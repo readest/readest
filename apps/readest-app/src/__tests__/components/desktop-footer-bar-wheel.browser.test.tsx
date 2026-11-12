@@ -26,15 +26,20 @@ vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ appService: null }),
 }));
 
-vi.mock('@/store/readerStore', () => ({
-  useReaderStore: () => ({
+// The reader reads the store through selectors.
+vi.mock('@/store/readerStore', () => {
+  const state = {
+    viewStates: {},
     hoveredBookKey: 'book1',
     getView: () => null,
     getViewState: () => null,
     getProgress: () => null,
     getViewSettings: () => null,
-  }),
-}));
+  };
+  return {
+    useReaderStore: (select?: (s: typeof state) => unknown) => (select ? select(state) : state),
+  };
+});
 
 vi.mock('@/app/reader/components/footerbar/PageJumpInput', () => ({
   default: () => <span className='mx-2 text-sm'>12 / 345</span>,

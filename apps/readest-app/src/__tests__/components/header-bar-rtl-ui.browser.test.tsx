@@ -71,6 +71,7 @@ const viewSettings = {
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: select({
     bookKeys: ['book-1'],
+    viewStates: {},
     // Hovered, so the header is shown.
     hoveredBookKey: 'book-1',
     getView: () => null,

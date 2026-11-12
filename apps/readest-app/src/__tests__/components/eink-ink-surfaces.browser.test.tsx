@@ -38,13 +38,18 @@ vi.mock('@/hooks/useTranslation', () => ({
 vi.mock('@/store/readerProgressStore', () => ({
   useBookProgress: () => h.progress,
 }));
-vi.mock('@/store/readerStore', () => ({
-  useReaderStore: () => ({
+// The reader reads the store through selectors.
+vi.mock('@/store/readerStore', () => {
+  const state = {
+    viewStates: {},
     hoveredBookKey: 'book-1',
     getView: () => h.view,
     getViewSettings: () => h.viewSettings,
-  }),
-}));
+  };
+  return {
+    useReaderStore: (select?: (s: typeof state) => unknown) => (select ? select(state) : state),
+  };
+});
 vi.mock('@/store/bookDataStore', () => ({
   ...bookDataStoreHooks(() => ({
     getBookData: () => h.bookData,

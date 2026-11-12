@@ -18,13 +18,18 @@ let viewSettings: { translationEnabled: boolean; translateTargetLang: string };
 vi.mock('@/store/bookDataStore', () => ({
   ...bookDataStoreHooks(() => ({ getBookData: () => ({ book }) })),
 }));
-vi.mock('@/store/readerStore', () => ({
-  useReaderStore: () => ({
+vi.mock('@/store/readerStore', () => {
+  const state = {
+    viewStates: {},
     getViewSettings: () => viewSettings,
     setViewSettings: vi.fn(),
     setHoveredBookKey: vi.fn(),
-  }),
-}));
+  };
+  // Called with a selector, or without one for the whole state.
+  return {
+    useReaderStore: (select?: (s: typeof state) => unknown) => (select ? select(state) : state),
+  };
+});
 
 const renderToggler = (
   bookProps: { format: string; primaryLanguage: string },

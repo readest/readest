@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { useThemeStore } from '@/store/themeStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useBookViewState } from '@/app/reader/hooks/useBookViewState';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useTTSControl } from '@/app/reader/hooks/useTTSControl';
 import { useTTSDownloads } from '@/app/reader/hooks/useTTSDownloads';
@@ -20,8 +21,9 @@ interface TTSControlProps {
 const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
   const _ = useTranslation();
   const { safeAreaInsets } = useThemeStore();
-  const { getViewSettings } = useReaderStore();
-  const { settings } = useSettingsStore();
+  const getViewSettings = useReaderStore((s) => s.getViewSettings);
+  const settings = useSettingsStore((s) => s.settings);
+  useBookViewState(bookKey);
 
   const [showPlayerSheet, setShowPlayerSheet] = useState(false);
   const [miniPlayerHovered, setMiniPlayerHovered] = useState(false);
