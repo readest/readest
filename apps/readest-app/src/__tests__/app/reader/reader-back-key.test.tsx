@@ -12,6 +12,11 @@ const h = vi.hoisted(() => ({
   isSideBarVisible: false,
   setHoveredBookKey: vi.fn(),
   settingsDialog: null as (() => () => void) | null,
+  // A store read by a selector, whole, or through getState.
+  store: <T,>(state: () => T) =>
+    Object.assign((select?: (s: T) => unknown) => (select ? select(state()) : state()), {
+      getState: state,
+    }),
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ back: vi.fn() }) }));
@@ -34,30 +39,30 @@ vi.mock('@/app/reader/hooks/useScreenBrightness', () => ({ useScreenBrightness: 
 vi.mock('@/hooks/useTransferQueue', () => ({ useTransferManager: vi.fn() }));
 vi.mock('@/hooks/useReplicaPull', () => ({ useReplicaPull: vi.fn() }));
 vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: () => ({ settings: { alwaysShowStatusBar: false, globalReadSettings: {} } }),
+  useSettingsStore: h.store(() => ({
+    settings: { alwaysShowStatusBar: false, globalReadSettings: {} },
+  })),
 }));
-vi.mock('@/store/readerStore', () => {
-  const state = () => ({
+vi.mock('@/store/readerStore', () => ({
+  useReaderStore: h.store(() => ({
     hoveredBookKey: h.hoveredBookKey,
     setHoveredBookKey: h.setHoveredBookKey,
-  });
-  return { useReaderStore: Object.assign(state, { getState: state }) };
-});
+  })),
+}));
 vi.mock('@/store/sidebarStore', () => ({
-  useSidebarStore: () => ({
+  useSidebarStore: h.store(() => ({
     isSideBarVisible: h.isSideBarVisible,
-    getIsSideBarVisible: () => h.isSideBarVisible,
     setSideBarVisible: vi.fn(),
-  }),
+  })),
 }));
 vi.mock('@/store/notebookStore', () => ({
-  useNotebookStore: () => ({ getIsNotebookVisible: () => false, setNotebookVisible: vi.fn() }),
+  useNotebookStore: h.store(() => ({ isNotebookVisible: false, setNotebookVisible: vi.fn() })),
 }));
 vi.mock('@/store/deviceStore', () => ({
-  useDeviceControlStore: () => ({
+  useDeviceControlStore: h.store(() => ({
     acquireBackKeyInterception: vi.fn(),
     releaseBackKeyInterception: vi.fn(),
-  }),
+  })),
 }));
 vi.mock('@/styles/fonts', () => ({ mountAdditionalFonts: vi.fn() }));
 vi.mock('@/utils/open', () => ({ interceptWindowOpen: vi.fn() }));
