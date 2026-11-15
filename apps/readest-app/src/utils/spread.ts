@@ -1,5 +1,4 @@
 import { invoke } from '@tauri-apps/api/core';
-import { Inflate } from 'fflate';
 import type { Entry } from '@zip.js/zip.js';
 
 import type { BookDoc, SectionItem } from '@/libs/document';
@@ -28,9 +27,10 @@ const isWide = async (file: Blob, entry?: Entry) => {
   const end = Math.min(compressedSize, HEAD_LIMIT);
   const head = method ? new Uint8Array(HEAD_LIMIT) : null;
   let length = 0;
+  // fflate builds its tables as it loads: only once a page is deflated.
   const inflate =
     head &&
-    new Inflate((chunk) => {
+    new (await import('fflate')).Inflate((chunk) => {
       const kept = chunk.subarray(0, HEAD_LIMIT - length);
       head.set(kept, length);
       length += kept.length;
