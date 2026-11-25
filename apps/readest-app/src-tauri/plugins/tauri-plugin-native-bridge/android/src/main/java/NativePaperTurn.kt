@@ -39,6 +39,7 @@ class NativePaperArgs {
     var commit = false; var velocity = 0f
     var columns = 1
     var flip = false
+    var keepCover = false
 }
 
 /** CSS px -> WebView px as [left, top, width, height]. The CSS viewport can
@@ -308,14 +309,19 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                     p.resolve()
                 }
                 "finish" -> {
-                    presented(p) {
-                        if (args.turnId != turnId) {
-                            p.resolve(JSObject().put("ready", false).put("cancelled", true)); return@presented
-                        }
+                    if (args.keepCover && !dirtyAfterFinish) {
                         active = false; dragging = false
-                        view?.alpha = if (dirtyAfterFinish) 0f else 0.004f
-                        if (dirtyAfterFinish) { view?.clear(false); dirtyAfterFinish = false }
-                        p.resolve()
+                        p.resolve(JSObject().put("coverHeld", true))
+                    } else {
+                        presented(p) {
+                            if (args.turnId != turnId) {
+                                p.resolve(JSObject().put("ready", false).put("cancelled", true)); return@presented
+                            }
+                            active = false; dragging = false
+                            view?.alpha = if (dirtyAfterFinish) 0f else 0.004f
+                            if (dirtyAfterFinish) { view?.clear(false); dirtyAfterFinish = false }
+                            p.resolve()
+                        }
                     }
                 }
                 "invalidate" -> {
