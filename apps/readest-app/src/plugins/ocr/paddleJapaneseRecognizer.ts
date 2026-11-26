@@ -22,7 +22,7 @@ const DICTIONARY: ModelAsset = {
 
 const LINE_HEIGHT = 48;
 // The model reads the end of a line better with space after it. Lines of the same
-// width are read together.
+// width are read together, which is faster on several threads only and takes more memory.
 const LINE_PADDING = 64;
 const LINE_WIDTH_STEP = 32;
 const BATCH_SIZE = 8;
@@ -143,6 +143,8 @@ const decodeLine = (scores: Float32Array, characters: string[]): MangaRecognitio
       if (score > bestScore) {
         best = index;
         bestScore = score;
+        // The scores of a step sum to 1.
+        if (score > 0.5) break;
       }
     }
     if (best === last) continue;
@@ -212,12 +214,13 @@ export class PaddleJapaneseRecognizer implements MangaRecognizer {
       else batches.set(width, [index]);
     }
     const results: Array<MangaRecognition | null> = crops.map(() => null);
+    const batchSize = runtime.env.wasm.numThreads === 1 ? 1 : BATCH_SIZE;
     let recognized = 0;
     for (const [width, indexes] of batches) {
-      for (let start = 0; start < indexes.length; start += BATCH_SIZE) {
+      for (let start = 0; start < indexes.length; start += batchSize) {
         await yieldToCancellation(signal);
         this.#model.throwIfTerminated();
-        const batch = indexes.slice(start, start + BATCH_SIZE);
+        const batch = indexes.slice(start, start + batchSize);
         const size = 3 * LINE_HEIGHT * width;
         const pixels = new Float32Array(batch.length * size);
         for (const [position, index] of batch.entries()) {
