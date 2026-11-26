@@ -13,12 +13,23 @@ export const loadOnnxRuntime = async (): Promise<OnnxRuntime> => {
   return runtime;
 };
 
+let creating: Promise<unknown> = Promise.resolve();
+
+/** Creates a session, reading its weights where they are when they're in a file of their own. */
 export const createOnnxSession = (
   runtime: OnnxRuntime,
   model: ArrayBuffer,
-): Promise<InferenceSession> =>
-  runtime.InferenceSession.create(model, {
-    executionProviders: ['wasm'],
-    executionMode: 'sequential',
-    graphOptimizationLevel: 'all',
-  });
+  weights?: { path: string; data: ArrayBuffer },
+): Promise<InferenceSession> => {
+  const create = () =>
+    runtime.InferenceSession.create(model, {
+      executionProviders: ['wasm'],
+      executionMode: 'sequential',
+      graphOptimizationLevel: 'all',
+      ...(weights && { externalData: [weights] }),
+    });
+  // One at a time: the runtime drops every file of weights once a session is created.
+  const session = creating.then(create);
+  creating = session.catch(() => undefined);
+  return session;
+};
