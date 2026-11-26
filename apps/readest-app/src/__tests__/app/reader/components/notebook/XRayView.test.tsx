@@ -39,6 +39,7 @@ vi.mock('@/services/xray/xrayService', async () => {
   };
 });
 
+import XRayStatus from '@/app/reader/components/annotator/XRayStatus';
 import XRayView from '@/app/reader/components/notebook/XRayView';
 import { XRay } from '@/services/xray/snapshot';
 import type { XRayData, XRayEntity } from '@/services/xray/types';
@@ -135,5 +136,17 @@ describe('XRayView', () => {
     expect(
       screen.getByText('Add an OpenAI-compatible translator in Custom Translators to use it.'),
     ).toBeTruthy();
+  });
+});
+
+describe('XRayStatus', () => {
+  it('offers the update above the mentions of a name not in the X-Ray', async () => {
+    const mentions = [1, 2, 3, 4, 5].map((n) => ({ text: `Clara ${n}.`, section: n, offset: 0 }));
+    h.getBookMentions.mockResolvedValue({ count: 5, mentions });
+    render(<XRayStatus bookKey='hash-1' word='Clara' />);
+    await act(async () => {});
+    const update = screen.getByRole('button', { name: 'Update X-Ray' });
+    const first = screen.getByText('“Clara 1.”');
+    expect(update.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

@@ -107,7 +107,6 @@ const XRayStatus: React.FC<{ bookKey: string; word?: string }> = ({ bookKey, wor
   if (xray === undefined) return null;
   return (
     <div className='flex min-h-full flex-col items-center justify-center gap-4 px-4 py-3 text-center'>
-      {word && <XRayMentionList bookKey={bookKey} names={[word]} />}
       <p className='not-eink:opacity-70 text-sm'>
         {!isXRayAvailable()
           ? _('Add an OpenAI-compatible translator in Custom Translators to use it.')
@@ -116,6 +115,8 @@ const XRayStatus: React.FC<{ bookKey: string; word?: string }> = ({ bookKey, wor
             : _('X-Ray uses only what you have read.')}
       </p>
       {isXRayAvailable() && <XRayUpdateButton bookKey={bookKey} />}
+      {/* Below the update, which a popup would otherwise put out of sight. */}
+      {word && <XRayMentionList bookKey={bookKey} names={[word]} />}
     </div>
   );
 };
