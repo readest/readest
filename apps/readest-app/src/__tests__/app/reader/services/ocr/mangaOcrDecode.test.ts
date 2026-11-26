@@ -1,37 +1,42 @@
 import { expect, it } from 'vitest';
 import { decodeMangaText } from '@/plugins/ocr/mangaOcrDecode';
 
+/** Reads each beam's whole text, as the decoder does with what it keeps of it. */
+const makeReader = (read: (text: number[]) => Record<number, number>) => {
+  let texts: number[][] = [[]];
+  return async (tokens: readonly number[], parents: readonly number[]) => {
+    texts = tokens.map((token, index) => [...texts[parents[index]!]!, token]);
+    const choices = texts.map((text) =>
+      Object.entries({ 7: -90, 8: -91, 9: -92, 10: -93, ...read(text) })
+        .map(([token, score]) => ({ token: BigInt(token), score }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 4),
+    );
+    return {
+      tokens: BigInt64Array.from(choices.flat(), ({ token }) => token),
+      scores: Float32Array.from(choices.flat(), ({ score }) => score),
+    };
+  };
+};
+
 it('keeps a better sentence even when its first character loses greedy decoding', async () => {
-  const result = await decodeMangaText(async (sequences) => {
-    const logits = new Float32Array(sequences.length * 6144).fill(-100);
-    for (const [index, tokens] of sequences.entries()) {
-      const offset = index * 6144;
-      if (tokens.length === 1) {
-        logits[offset + 5] = 1;
-        logits[offset + 6] = 0.9;
-      } else if (tokens[1] === 6) {
-        logits[offset + 3] = 10;
-      } else {
-        for (let token = 0; token < 6144; token++) logits[offset + token] = 0;
-      }
-    }
-    return logits;
-  });
+  const result = await decodeMangaText(
+    makeReader((text): Record<number, number> => {
+      if (text.length === 1) return { 5: -0.6, 6: -0.7 };
+      return text[1] === 6 ? { 3: 0 } : { 3: -8, 4: -8, 5: -8, 6: -8 };
+    }),
+  );
   expect(result.tokens).toEqual([6]);
   expect(result.confidence).toBeGreaterThan(50);
 });
 
 it('blocks repeated trigrams and stops cancelled decoding', async () => {
-  const result = await decodeMangaText(async (sequences) => {
-    const logits = new Float32Array(sequences.length * 6144).fill(-100);
-    for (let i = 0; i < sequences.length; i++) {
-      logits[i * 6144 + 5] = 10;
-      logits[i * 6144 + 3] = 9;
-    }
-    return logits;
-  });
+  const result = await decodeMangaText(makeReader(() => ({ 5: -0.3, 3: -1.3 })));
   expect(result.tokens).toEqual([5, 5, 5]);
   await expect(
-    decodeMangaText(async () => new Float32Array(), AbortSignal.abort()),
+    decodeMangaText(
+      makeReader(() => ({})),
+      AbortSignal.abort(),
+    ),
   ).rejects.toThrow();
 });

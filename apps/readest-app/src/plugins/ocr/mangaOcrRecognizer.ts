@@ -1,4 +1,4 @@
-import type { InferenceSession } from 'onnxruntime-web';
+import type { InferenceSession, Tensor } from 'onnxruntime-web/wasm';
 import { loadModelAsset, type ModelAsset } from './modelAssets';
 import { decodeMangaText } from './mangaOcrDecode';
 import { LazyModel } from './lazyModel';
@@ -13,19 +13,29 @@ import {
 } from './paddleJapaneseRecognizer';
 import { yieldToCancellation } from './yieldToCancellation';
 
-const REVISION = '3e8ddcd02cd50e897358223fce8b2784e44093ab';
-const BASE_URL = `https://huggingface.co/WhiteHades/manga-ocr-browser/resolve/${REVISION}`;
+const BASE_URL =
+  'https://huggingface.co/WhiteHades/manga-ocr-browser/resolve/794be3bdb5f7d2189b073cbce286fc8263ad2892';
 const ASSETS = [
   {
-    url: `${BASE_URL}/encoder_model_quantized.onnx.gz`,
-    sha256: 'ddd1af56963093795705fa38da6ce7e6567d1658e7c7359db7e13fcd37dbf279',
-    bytes: 86_967_767,
+    url: `${BASE_URL}/encoder.onnx`,
+    sha256: '63fac11c4ee536c6ec95c2f0dd6d7bb24a9834f7fea69e36d4fae4eb5153432a',
+    bytes: 295_000,
+  },
+  {
+    url: `${BASE_URL}/encoder.data.gz`,
+    sha256: '1589addd92daaf6b7460568c4538a399714bfa7858b72637fe31858d23a49182',
+    bytes: 88_992_768,
     gzip: true,
   },
   {
-    url: `${BASE_URL}/decoder_model_quantized.onnx.gz`,
-    sha256: '2e7177d2b0a59f1c612b694ed70c13971bee765cc2b2bc7bc9376e4753652f27',
-    bytes: 29_627_936,
+    url: `${BASE_URL}/decoder.onnx`,
+    sha256: '870277a3356cf841b11f34bbab917d9f927be04c0e6971d79accfd5ee293816b',
+    bytes: 101_518,
+  },
+  {
+    url: `${BASE_URL}/decoder.data.gz`,
+    sha256: 'b53316be01211fcdbe124ab80eaaf602437c2b2622294957304756205f696b97',
+    bytes: 27_081_216,
     gzip: true,
   },
   {
@@ -34,6 +44,9 @@ const ASSETS = [
     bytes: 24_072,
   },
 ] satisfies ModelAsset[];
+
+// What the decoder keeps of the tokens it has read.
+const KEPT = ['key_0', 'value_0', 'key_1', 'value_1'];
 
 interface Model {
   runtime: OnnxRuntime;
@@ -61,11 +74,18 @@ const loadModel = async (
     ),
   ]);
   signal.throwIfAborted();
-  const encoder = await createOnnxSession(runtime, files[0]!);
+  const [encoderModel, encoderData, decoderModel, decoderData, vocabularyFile] = files;
+  const encoder = await createOnnxSession(runtime, encoderModel!, {
+    path: 'encoder.data',
+    data: encoderData!,
+  });
   try {
     signal.throwIfAborted();
-    const decoder = await createOnnxSession(runtime, files[1]!);
-    const vocabulary = new TextDecoder().decode(files[2]).trimEnd().split(/\r?\n/u);
+    const decoder = await createOnnxSession(runtime, decoderModel!, {
+      path: 'decoder.data',
+      data: decoderData!,
+    });
+    const vocabulary = new TextDecoder().decode(vocabularyFile).trimEnd().split(/\r?\n/u);
     return { runtime, encoder, decoder, vocabulary };
   } catch (error) {
     await encoder.release();
@@ -154,40 +174,32 @@ export class MangaOcrRecognizer implements MangaRecognizer {
       for (let channel = 0; channel < 3; channel++) pixels[channel * 224 * 224 + i] = gray;
     }
     const image = new runtime.Tensor('float32', pixels, [1, 3, 224, 224]);
-    const { last_hidden_state: hidden } = await encoder.run({ pixel_values: image });
-    if (!hidden || !(hidden.data instanceof Float32Array)) {
-      throw new Error('MangaOCR returned invalid image features');
-    }
-    const features = hidden.data;
-    const result = await decodeMangaText(async (sequences) => {
+    const tensor = (data: Float32Array, dims: readonly number[]) =>
+      new runtime.Tensor('float32', data, dims);
+    const integers = (values: readonly number[], dims: readonly number[]) =>
+      new runtime.Tensor('int64', BigInt64Array.from(values, BigInt), dims);
+    const features = await encoder.run({ pixel_values: image });
+    let kept: Tensor[] = KEPT.map((name) =>
+      tensor(new Float32Array(), name.startsWith('key') ? [1, 12, 64, 0] : [1, 12, 0, 64]),
+    );
+    const result = await decodeMangaText(async (tokens, parents, position) => {
       this.#model.throwIfTerminated();
-      const count = sequences.length;
-      const length = sequences[0]!.length;
-      const ids = new BigInt64Array(count * length);
-      const repeated = new Float32Array(features.length * count);
-      for (const [index, tokens] of sequences.entries()) {
-        for (let i = 0; i < length; i++) ids[index * length + i] = BigInt(tokens[i]!);
-        // The WASM proxy transfers its input buffers, so preserve the original
-        // encoder result for subsequent decoder steps.
-        repeated.set(features, index * features.length);
+      const feeds: Record<string, Tensor> = {
+        ...Object.fromEntries(KEPT.map((name, index) => [`past_${name}`, kept[index]!])),
+        input_ids: integers(tokens, [tokens.length, 1]),
+        position: integers([position], [1, 1]),
+        beams: integers(parents, [parents.length]),
+      };
+      // The WASM proxy transfers its inputs, and these are read at every step.
+      for (const [name, { data, dims }] of Object.entries(features)) {
+        feeds[name] = tensor((data as Float32Array).slice(), dims);
       }
-      const { logits } = await decoder.run({
-        input_ids: new runtime.Tensor('int64', ids, [count, length]),
-        encoder_hidden_states: new runtime.Tensor('float32', repeated, [
-          count,
-          ...hidden.dims.slice(1),
-        ]),
-      });
-      const scores = logits?.data;
-      if (!(scores instanceof Float32Array) || scores.length !== count * length * 6144) {
-        throw new Error('MangaOCR returned invalid decoder output');
-      }
-      const last = new Float32Array(count * 6144);
-      for (let i = 0; i < count; i++) {
-        const end = (i + 1) * length * 6144;
-        last.set(scores.subarray(end - 6144, end), i * 6144);
-      }
-      return last;
+      const output = await decoder.run(feeds);
+      kept = KEPT.map((name) => output[name]!);
+      return {
+        tokens: output['tokens']!.data as BigInt64Array,
+        scores: output['scores']!.data as Float32Array,
+      };
     }, signal);
     const text = result.tokens
       .filter((id) => id > 4)

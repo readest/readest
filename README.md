@@ -265,6 +265,7 @@ The following libraries and frameworks are used in this software:
 - [Tesseract.js](https://github.com/naptha/tesseract.js) and [tesseract.js-core](https://github.com/naptha/tesseract.js-core), which are licensed under the Apache License 2.0.
 - [comic text detector](https://huggingface.co/mayocream/koharu) and its [smaller copy](https://huggingface.co/WhiteHades/comic-text-detector-browser), which are licensed under the GNU Affero General Public License 3.0.
 - [PP-OCRv6](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx), which is licensed under the Apache License 2.0.
+- [MangaOCR](https://github.com/kha-white/manga-ocr), which is licensed under the Apache License 2.0.
 
 See the [OCR third-party notices](apps/readest-app/vendor-notices/THIRD_PARTY_NOTICES.md) for pinned model revisions and license texts.
 
