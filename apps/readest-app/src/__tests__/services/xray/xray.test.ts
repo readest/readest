@@ -121,6 +121,39 @@ describe('a book without text, such as a comic', () => {
   });
 });
 
+describe('front matter', () => {
+  it('is left out of passages and mentions', async () => {
+    const pages = [
+      'Anna, a novel',
+      'Contents: Anna dies',
+      'About Anna',
+      'Anna met Boris.',
+      'Anna left.',
+    ];
+    const sections = pages.map((text, index) => ({
+      id: `s${index}`,
+      createDocument: async () => {
+        const doc = document.implementation.createHTMLDocument();
+        doc.body.innerHTML = `<p>${text}</p>`;
+        return doc;
+      },
+    }));
+    const landmarks = [
+      { type: ['title-page'], href: 's0' },
+      { type: ['bodymatter'], href: 's2' },
+      { type: ['toc'], href: 's1' },
+      { type: ['text'], href: 's3' },
+    ];
+    const resolveHref = (href: string) => ({ index: Number(href.slice(1)) });
+    const bookDoc = { sections, landmarks, resolveHref } as unknown as BookDoc;
+    const passages = await collect(bookDoc, -1, pageAt(4, 5));
+    expect(passages.map(({ text }) => text)).toEqual(['About Anna ', 'Anna met Boris. ', 'Anna ']);
+    const { count, mentions } = await findMentions(bookDoc, pageAt(4, 5), ['Anna'], 5);
+    expect(count).toBe(3);
+    expect(mentions[0]!.text).toBe('About Anna');
+  });
+});
+
 describe('readPassages', () => {
   it('ends before the page being read and parses only the sections it needs', async () => {
     const { bookDoc, parsed } = createBook();

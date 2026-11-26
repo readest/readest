@@ -1,7 +1,7 @@
 import type { BookDoc } from '@/libs/document';
 import { extractSentence } from '@/services/vocabulary/entry';
 import { XCFI } from '@/utils/xcfi';
-import { hasText, loadSection } from './bookText';
+import { loadSection, readsStory } from './bookText';
 import { namePattern, startsWord } from './names';
 
 /** Around a mention, enough to hold its sentence. */
@@ -49,8 +49,9 @@ export const findMentions = async (
   // The first mention, then a window that slides to the latest ones.
   const found: { section: number; offset: number; word: string }[] = [];
   let count = 0;
+  const isStory = await readsStory(bookDoc);
   for (let section = 0; section <= current; section++) {
-    if (!hasText(bookDoc.sections[section]!)) continue;
+    if (!isStory(section)) continue;
     let text = texts.get(section);
     if (text === undefined || section === current) {
       const loaded = await loadSection(bookDoc, section);
