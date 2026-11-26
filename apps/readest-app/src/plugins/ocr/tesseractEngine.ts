@@ -309,6 +309,11 @@ export class TesseractOcrEngine {
     signal?.throwIfAborted();
     this.#onProgress?.({ status: 'detecting manga text', progress: 1 });
     if (this.#terminated) throw new Error('OCR engine has been terminated');
+    const result = {
+      ...prepared.page,
+      ...(this.#textLanguage ? { language: this.#textLanguage } : {}),
+    };
+    if (!detectedBlocks.length) return { ...result, blocks: [] };
     const totalLines = detectedBlocks.reduce((total, block) => total + block.lines.length, 0);
 
     const imageData = readCanvasRgba(prepared.image);
@@ -372,11 +377,7 @@ export class TesseractOcrEngine {
         writingMode: detectedBlock.vertical ? 'vertical-rl' : 'horizontal-tb',
       });
     }
-    return {
-      ...prepared.page,
-      ...(this.#textLanguage ? { language: this.#textLanguage } : {}),
-      blocks,
-    };
+    return { ...result, blocks };
   }
 
   /** Reads the crops whose Japanese text is clear enough to keep. */
