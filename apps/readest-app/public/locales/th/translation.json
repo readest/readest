@@ -3010,5 +3010,7 @@
   "This Month": "เดือนนี้",
   "Highest Monthly Average": "ค่าเฉลี่ยรายเดือนสูงสุด",
   "Reading Speed by Book": "ความเร็วในการอ่านตามหนังสือ",
-  "How fast you read in each language, and how it changes over time": "คุณอ่านเร็วแค่ไหนในแต่ละภาษา และเปลี่ยนแปลงอย่างไรเมื่อเวลาผ่านไป"
+  "How fast you read in each language, and how it changes over time": "คุณอ่านเร็วแค่ไหนในแต่ละภาษา และเปลี่ยนแปลงอย่างไรเมื่อเวลาผ่านไป",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "เปิดด้านบนเพื่อแสดงทุกครั้งที่ค้นหา หรือเพิ่มเครื่องมือ X-Ray ในแถบเครื่องมือการเลือกเพื่อแสดงเฉพาะเมื่อคุณแตะ",
+  "The AI provider returned an invalid reply.": "ผู้ให้บริการ AI ส่งคำตอบที่ไม่ถูกต้อง"
 }

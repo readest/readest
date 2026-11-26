@@ -3010,5 +3010,7 @@
   "This Month": "今月",
   "Highest Monthly Average": "月平均の最高値",
   "Reading Speed by Book": "本ごとの読書速度",
-  "How fast you read in each language, and how it changes over time": "言語ごとの読書速度と、その時間の経過による変化"
+  "How fast you read in each language, and how it changes over time": "言語ごとの読書速度と、その時間の経過による変化",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "上でオンにするとすべての検索で表示します。選択ツールバーに X-Ray ツールを追加すると、タップしたときだけ表示します。",
+  "The AI provider returned an invalid reply.": "AI プロバイダーが無効な応答を返しました。"
 }

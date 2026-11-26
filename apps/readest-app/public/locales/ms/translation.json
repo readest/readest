@@ -3010,5 +3010,7 @@
   "This Month": "Bulan Ini",
   "Highest Monthly Average": "Purata Bulanan Tertinggi",
   "Reading Speed by Book": "Kelajuan Membaca mengikut Buku",
-  "How fast you read in each language, and how it changes over time": "Sepantas mana anda membaca dalam setiap bahasa dan bagaimana ia berubah dari semasa ke semasa"
+  "How fast you read in each language, and how it changes over time": "Sepantas mana anda membaca dalam setiap bahasa dan bagaimana ia berubah dari semasa ke semasa",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Hidupkannya di atas untuk memaparkannya pada setiap carian, atau tambah alat X-Ray pada bar alat pilihan untuk memaparkannya hanya apabila anda mengetiknya.",
+  "The AI provider returned an invalid reply.": "Penyedia AI memberikan balasan yang tidak sah."
 }

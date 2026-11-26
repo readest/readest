@@ -3089,5 +3089,7 @@
   "This Month": "এই মাস",
   "Highest Monthly Average": "সর্বোচ্চ মাসিক গড়",
   "Reading Speed by Book": "বই অনুযায়ী পড়ার গতি",
-  "How fast you read in each language, and how it changes over time": "প্রতিটি ভাষায় আপনি কত দ্রুত পড়েন এবং সময়ের সাথে তা কীভাবে বদলায়"
+  "How fast you read in each language, and how it changes over time": "প্রতিটি ভাষায় আপনি কত দ্রুত পড়েন এবং সময়ের সাথে তা কীভাবে বদলায়",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "প্রতিটি খোঁজে দেখাতে উপরে এটি চালু করুন, অথবা শুধু ট্যাপ করলে দেখাতে X-Ray টুলটি নির্বাচন টুলবারে যোগ করুন।",
+  "The AI provider returned an invalid reply.": "AI প্রদানকারী একটি অবৈধ উত্তর দিয়েছে।"
 }

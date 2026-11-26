@@ -3010,5 +3010,7 @@
   "This Month": "本月",
   "Highest Monthly Average": "最高月平均",
   "Reading Speed by Book": "各書閱讀速度",
-  "How fast you read in each language, and how it changes over time": "你在每種語言中的閱讀速度，以及它隨時間的變化"
+  "How fast you read in each language, and how it changes over time": "你在每種語言中的閱讀速度，以及它隨時間的變化",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "在上方開啟後每次查詢都會顯示，或將 X-Ray 工具加入選取工具列，僅在點按時顯示。",
+  "The AI provider returned an invalid reply.": "AI 服務供應商傳回了無效的回覆。"
 }
