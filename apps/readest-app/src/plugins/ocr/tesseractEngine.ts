@@ -10,6 +10,7 @@ import type {
 
 import { ComicTextDetector, type ComicTextBlock, type ComicTextLine } from './comicTextDetector';
 import { LazyModel } from './lazyModel';
+import { pageCacheKey, readCachedPage, storePage } from './pageCache';
 import { loadModelAsset } from './modelAssets';
 import {
   drawMangaTextCrop,
@@ -223,6 +224,7 @@ export class TesseractOcrEngine {
   readonly #mangaMode: boolean;
   readonly #textLanguage?: string;
   readonly #minimumConfidence: number;
+  readonly #cacheOptions: string;
   readonly #onProgress?: (progress: OcrEngineProgress) => void;
   readonly #createWorker: TesseractWorkerFactory;
   readonly #createMangaDetector: MangaTextDetectorFactory;
@@ -252,6 +254,7 @@ export class TesseractOcrEngine {
     this.#mangaMode = options.mangaMode ?? false;
     this.#textLanguage = options.textLanguage;
     this.#minimumConfidence = this.#mangaMode ? MINIMUM_MANGA_CONFIDENCE : 0;
+    this.#cacheOptions = JSON.stringify([this.#languages, this.#mangaMode, this.#textLanguage]);
     this.#onProgress = options.onProgress;
     this.#createWorker = workerFactory;
     this.#createMangaDetector = mangaDetectorFactory;
@@ -262,12 +265,19 @@ export class TesseractOcrEngine {
 
   async recognize(image: ImageLike, page: OcrImagePage, signal?: AbortSignal): Promise<OcrPage> {
     signal?.throwIfAborted();
-    return this.#mangaMode
+    // A page read before, in this book or after the book was opened again.
+    const key = await pageCacheKey(image, page, this.#cacheOptions);
+    const cached = key && (await readCachedPage(key));
+    signal?.throwIfAborted();
+    if (cached) return { ...cached, pageIndex: page.pageIndex };
+    const result = await (this.#mangaMode
       ? this.#recognizeManga(image, page, signal)
       : this.#recognizeWholePage(
           isOcrCanvas(image) ? prepareCanvas(image, page) : { image, page },
           signal,
-        );
+        ));
+    if (key && !this.#terminated) void storePage(key, result);
+    return result;
   }
 
   async terminate(): Promise<void> {
