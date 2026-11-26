@@ -272,6 +272,43 @@ describe('extractXRay', () => {
   });
 });
 
+describe('a broken reply', () => {
+  const input = { bookTitle: 'Sea', bookAuthor: 'A', sourceLang: 'en', targetLang: 'de' };
+  const signal = new AbortController().signal;
+  const translator = () => useCustomTranslatorStore.getState().translators[0]!;
+  const page = (text: string) => ({ position: 0, text: text.padEnd(1000), cfiAt: () => '' });
+
+  it('keeps the items before where its JSON breaks', async () => {
+    const good = JSON.stringify(entity('Anna', 'Anna met Boris.'));
+    h.generateChatText.mockResolvedValue(`{"entities": [${good}, {"name": "Bo"ris"}]}`);
+    const tooLong = vi.fn();
+    const data = await extractXRay(
+      translator(),
+      [page('Anna met Boris.')],
+      [],
+      input,
+      signal,
+      undefined,
+      tooLong,
+    );
+    expect(data.entities.map(({ name }) => name)).toEqual(['Anna']);
+    expect(tooLong).toHaveBeenCalledWith(1000);
+  });
+
+  it('is asked again in halves when it has no JSON at all', async () => {
+    h.generateChatText
+      .mockResolvedValueOnce('Sorry, that is too much text.')
+      .mockResolvedValue(reply(entity('Anna', 'Anna met Boris.', 1)));
+    const passages = [1, 2, 3, 4].map(() => page('Anna met Boris.'));
+    const tooLong = vi.fn();
+    const data = await extractXRay(translator(), passages, [], input, signal, undefined, tooLong);
+    const sent = h.generateChatText.mock.calls.map(([, { prompt }]) => JSON.parse(prompt).passages);
+    expect(sent.map((part) => part.length)).toEqual([4, 2, 2]);
+    expect(data.entities).toHaveLength(2);
+    expect(tooLong).toHaveBeenCalledWith(4000);
+  });
+});
+
 describe('XRay', () => {
   const batch = (name: string, aliases: string[], cfi: string): XRayData => ({
     entities: [
@@ -444,6 +481,23 @@ describe('updateXRay', () => {
       expect(h.generateChatText).toHaveBeenCalledTimes(6);
       const sent = h.generateChatText.mock.calls.flatMap(passagesOf).join('');
       expect(sent).toBe(CHAPTERS[0]!.repeat(2500));
+    });
+
+    it('asks about less at once after a broken reply', async () => {
+      useCustomTranslatorStore.setState({
+        translators: [
+          { ...useCustomTranslatorStore.getState().translators[0]!, id: 'small', model: 'small' },
+        ],
+      });
+      h.generateChatText
+        .mockResolvedValueOnce('{"entities": [')
+        .mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+      await updateXRay(BOOK, { wholeBatches: true });
+      const sizes = h.generateChatText.mock.calls.map(
+        ([, { prompt }]) => (JSON.parse(prompt).passages as string[]).join('').length,
+      );
+      expect(sizes[0]).toBeGreaterThan(11_000);
+      expect(Math.max(...sizes.slice(4))).toBeLessThanOrEqual(6_000);
     });
 
     it('keeps the batches before a failure and reads on from there', async () => {
