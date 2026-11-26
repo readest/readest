@@ -175,6 +175,24 @@ describe('groundXRay', () => {
       [{ text: 'Anna met Boris.', cfi: 'cfi-5' }],
     ]);
   });
+
+  it('places a quote whose quotation marks and dashes the model restyled', () => {
+    const book: XRayPassage[] = [
+      {
+        position: 0,
+        text: '“Off with her head!” the Queen—shouting—said.',
+        cfiAt: (at) => `${at}`,
+      },
+    ];
+    const data = groundXRay(
+      { entities: [entity('Queen', '"Off with her head!" the Queen-shouting-said...')] },
+      book,
+    );
+    // As the book has it, without the quotation mark and ellipsis around it.
+    expect(data.entities[0]!.quotes).toEqual([
+      { text: 'Off with her head!” the Queen—shouting—said', cfi: '1' },
+    ]);
+  });
 });
 
 describe('extractXRay', () => {

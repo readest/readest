@@ -52,21 +52,31 @@ const string = (item: Item, key: string): string => {
   return typeof value === 'string' ? value.trim() : '';
 };
 
+// Models restyle quotation marks and dashes. One character each, so places stay.
+const plain = (text: string) => text.replace(/[“”„«»‘’‚"`]/g, "'").replace(/[–—]/g, '-');
+
 /** Keeps the items backed by a quote that is in the passages sent. */
 export const groundXRay = (reply: Item, passages: readonly XRayPassage[]): XRayData => {
+  const texts = passages.map(({ text }) => plain(text));
   const grounded = <T extends object>(value: unknown, read: (item: Item) => T | null) =>
     items(value, (item) => {
       const result = read(item);
       if (!result) return null;
       const quotes = items<XRayQuote>(item['quotes'], (quote) => {
-        const text = string(quote, 'text').replace(/\s+/g, ' ');
-        const named = passages[quote['passage'] as number];
+        const text = plain(string(quote, 'text').replace(/\s+/g, ' ')).replace(
+          /^['\s]+|(?:['\s…]|\.{3})+$/g,
+          '',
+        );
+        if (!text) return null;
         // Models often number the passage of a verbatim quote wrong.
-        const passage = named?.text.includes(text)
+        const named = quote['passage'] as number;
+        const index = texts[named]?.includes(text)
           ? named
-          : passages.find((p) => p.text.includes(text));
-        const at = text && passage ? passage.text.indexOf(text) : -1;
-        return at < 0 ? null : { text, cfi: passage!.cfiAt(at) };
+          : texts.findIndex((passage) => passage.includes(text));
+        if (index < 0) return null;
+        const at = texts[index]!.indexOf(text);
+        const passage = passages[index]!;
+        return { text: passage.text.slice(at, at + text.length), cfi: passage.cfiAt(at) };
       });
       return quotes.length ? { ...result, quotes } : null;
     });
