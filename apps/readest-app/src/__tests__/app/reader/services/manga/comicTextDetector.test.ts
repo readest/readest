@@ -37,10 +37,10 @@ const createRuntime = () => {
 
 /** What the model makes of a page without text: logits of its blocks, and its lines. */
 const createDetectorOutputs = (width = 1024, height = 1024) => ({
-  647: { data: new Float32Array((width * height * 21) / 64).fill(-10) },
-  762: { data: new Float32Array((width * height * 21) / 256).fill(-10) },
-  877: { data: new Float32Array((width * height * 21) / 1024).fill(-10) },
-  1179: { data: new Float32Array(width * height) },
+  blocks_8: { data: new Float32Array((width * height * 21) / 64).fill(-10) },
+  blocks_16: { data: new Float32Array((width * height * 21) / 256).fill(-10) },
+  blocks_32: { data: new Float32Array((width * height * 21) / 1024).fill(-10) },
+  lines: { data: new Float32Array(width * height) },
 });
 
 const mockCanvas = () => {
@@ -75,7 +75,6 @@ beforeEach(() => {
     };
   });
   vi.doMock('@/plugins/ocr/modelAssets', () => ({ loadModelAsset: mocks.fetchModel }));
-  vi.doMock('@/plugins/ocr/trimOnnxModel', () => ({ trimOnnxModel: (model: unknown) => model }));
 });
 
 const fillRectangle = (
@@ -113,7 +112,8 @@ describe('Comic text detection', () => {
       const first = detector.detect(source, page);
       const second = detector.detect(source, page);
       requests.push(first, second);
-      expect(mocks.fetchModel).toHaveBeenCalledOnce();
+      // The model, and its weights.
+      expect(mocks.fetchModel).toHaveBeenCalledTimes(2);
       await vi.waitFor(() => expect(mocks.loadRuntime).toHaveBeenCalledOnce());
       expect(mocks.createSession).not.toHaveBeenCalled();
 
@@ -144,7 +144,7 @@ describe('Comic text detection', () => {
     const failedAttempt = deferred<ArrayBuffer>();
     mocks.fetchModel
       .mockReturnValueOnce(failedAttempt.promise)
-      .mockResolvedValueOnce(new ArrayBuffer(1));
+      .mockResolvedValue(new ArrayBuffer(1));
     mockCanvas();
     const { ComicTextDetector } = await import('@/plugins/ocr/comicTextDetector');
     const detector = new ComicTextDetector();
@@ -153,7 +153,7 @@ describe('Comic text detection', () => {
     try {
       const failed = detector.detect(source, { width: 1200, height: 1800 });
       requests.push(failed);
-      await vi.waitFor(() => expect(mocks.fetchModel).toHaveBeenCalledOnce());
+      await vi.waitFor(() => expect(mocks.fetchModel).toHaveBeenCalledTimes(2));
       const failedSignal = mocks.fetchModel.mock.calls[0]?.[1].signal;
       failedAttempt.reject(new Error('model fetch failed'));
       await expect(failed).rejects.toThrow('model fetch failed');
@@ -161,7 +161,7 @@ describe('Comic text detection', () => {
 
       const retried = await detector.detect(source, { width: 1200, height: 1800 });
       expect(retried).toEqual([]);
-      expect(mocks.fetchModel).toHaveBeenCalledTimes(2);
+      expect(mocks.fetchModel).toHaveBeenCalledTimes(4);
       expect(mocks.createSession).toHaveBeenCalledOnce();
     } finally {
       failedAttempt.reject(new Error('test cleanup'));
@@ -181,7 +181,7 @@ describe('Comic text detection', () => {
     let inFlight: Promise<unknown> | undefined;
     try {
       inFlight = detector.detect(source, { width: 1200, height: 1800 });
-      expect(mocks.fetchModel).toHaveBeenCalledOnce();
+      expect(mocks.fetchModel).toHaveBeenCalledTimes(2);
       await vi.waitFor(() => expect(mocks.loadRuntime).toHaveBeenCalledOnce());
       const signal = mocks.fetchModel.mock.calls[0]?.[1].signal;
       const termination = detector.terminate();
@@ -236,13 +236,13 @@ describe('Comic text detection', () => {
 
   it('maps the pinned detector output to ordered Japanese text lines', () => {
     const outputs = createDetectorOutputs();
-    const blocks = outputs[877].data;
+    const blocks = outputs.blocks_32.data;
     // The block of the cell at 512, 384: 116 by 95, and Japanese.
     const cell = 12 * 32 + 16;
     for (const [value, logit] of [0, 0, 0, 0.041, 3, -3, 3].entries()) {
       blocks[value * 32 * 32 + cell] = logit;
     }
-    const lines = outputs[1179].data;
+    const lines = outputs.lines.data;
     fillRectangle(lines, 480, 375, 544, 393);
     // A line outside of any block, and a block without a line.
     fillRectangle(lines, 100, 800, 200, 830);
@@ -252,7 +252,7 @@ describe('Comic text detection', () => {
     }
 
     const result = postprocessComicDetectorOutputs(
-      [outputs[647].data, outputs[762].data, blocks, lines],
+      [outputs.blocks_8.data, outputs.blocks_16.data, blocks, lines],
       { width: 1024, height: 1024 },
     );
 

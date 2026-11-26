@@ -4,20 +4,26 @@ import { loadModelAsset, type ModelAsset } from './modelAssets';
 import { LazyModel } from './lazyModel';
 import { createOnnxSession, loadOnnxRuntime, type OnnxRuntime } from './onnxRuntime';
 import { createOcrCanvas, isHtmlCanvas } from './canvas';
-import { trimOnnxModel } from './trimOnnxModel';
 
 const INPUT_SIZE = 1024;
+// The comic text detector without its empty channels, its text mask and its line
+// borders, for pages of any shape.
+const BASE_URL =
+  'https://huggingface.co/WhiteHades/comic-text-detector-browser/resolve/0d479099c1567610420dd66d7fe64b90c34c22f3';
 const MODEL: ModelAsset = {
-  url: 'https://huggingface.co/mayocream/koharu/resolve/15439cba09df388c51de6e47c6020bc31edab41f/comictextdetector.onnx',
-  sha256: '1a86ace74961413cbd650002e7bb4dcec4980ffa21b2f19b86933372071d718f',
-  bytes: 94_669_756,
+  url: `${BASE_URL}/comic_text_detector.onnx`,
+  sha256: '75b772efd4feff6fbfcd3e37f0aaa86fa3b94d57bdda808488c7f4510cf86390',
+  bytes: 61_122,
+};
+const WEIGHTS: ModelAsset = {
+  url: `${BASE_URL}/comic_text_detector.data`,
+  sha256: 'dc6c1e9e4c98bf67f10fa0d1a87cc234836dccbc2bcee34180bbf0604a624844',
+  bytes: 28_773_888,
 };
 
-// The model reads square pages only, and goes on to a text mask and to line borders
-// that aren't needed. Read before that, its blocks and lines come for any page.
 const BLOCK_LEVELS = [
   {
-    output: '647',
+    output: 'blocks_8',
     stride: 8,
     anchors: [
       [10, 13],
@@ -26,7 +32,7 @@ const BLOCK_LEVELS = [
     ],
   },
   {
-    output: '762',
+    output: 'blocks_16',
     stride: 16,
     anchors: [
       [30, 61],
@@ -35,7 +41,7 @@ const BLOCK_LEVELS = [
     ],
   },
   {
-    output: '877',
+    output: 'blocks_32',
     stride: 32,
     anchors: [
       [116, 90],
@@ -45,7 +51,7 @@ const BLOCK_LEVELS = [
   },
 ];
 const BLOCK_VALUES = 7;
-const LINES_OUTPUT = '1179';
+const LINES_OUTPUT = 'lines';
 const OUTPUTS = [...BLOCK_LEVELS.map(({ output }) => output), LINES_OUTPUT];
 // What the sides of the model's input are multiples of.
 const INPUT_STEP = 64;
@@ -553,15 +559,17 @@ const loadModel = async (
   signal: AbortSignal,
   onProgress?: (progress: number) => void,
 ): Promise<Model> => {
-  const [runtime, model] = await Promise.all([
+  const [runtime, model, data] = await Promise.all([
     loadOnnxRuntime(),
-    loadModelAsset(MODEL, {
+    loadModelAsset(MODEL, { signal }),
+    loadModelAsset(WEIGHTS, {
       signal,
-      onProgress: (loaded) => onProgress?.(loaded / MODEL.bytes),
+      onProgress: (loaded) => onProgress?.(loaded / WEIGHTS.bytes),
     }),
   ]);
   signal.throwIfAborted();
-  return { runtime, session: await createOnnxSession(runtime, trimOnnxModel(model, OUTPUTS)) };
+  const weights = { path: 'comic_text_detector.data', data };
+  return { runtime, session: await createOnnxSession(runtime, model, weights) };
 };
 
 export class ComicTextDetector {
