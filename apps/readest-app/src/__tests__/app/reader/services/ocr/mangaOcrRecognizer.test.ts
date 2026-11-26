@@ -32,13 +32,27 @@ vi.mock('onnxruntime-web/wasm', () => {
         release: mocks.release,
         run: async (feeds: Record<string, Tensor>) => {
           if (feeds['pixel_values'])
-            return { last_hidden_state: new Tensor('float32', new Float32Array(1), [1, 1, 1]) };
+            return { cross_key_0: new Tensor('float32', new Float32Array(1), [1, 1, 1, 1]) };
           mocks.onDecoderRun();
-          const [count, length] = feeds['input_ids']!.dims as [number, number];
-          const data = new Float32Array(count * length * 6144).fill(-100);
-          for (let i = 0; i < count; i++)
-            data[(i * length + length - 1) * 6144 + (length === 1 ? 5 : 3)] = 20;
-          return { logits: new Tensor('float32', data, [count, length, 6144]) };
+          const kept = new Tensor('float32', new Float32Array(1), [1, 1, 1, 1]);
+          const count = feeds['input_ids']!.dims[0]!;
+          const best = feeds['position']!.data[0] === 0n ? 5n : 3n;
+          return {
+            tokens: new Tensor(
+              'int64',
+              BigInt64Array.from({ length: count * 4 }, (_, i) => (i % 4 ? BigInt(6 + i) : best)),
+              [count, 1, 4],
+            ),
+            scores: new Tensor(
+              'float32',
+              Float32Array.from({ length: count * 4 }, (_, i) => (i % 4 ? -100 : 0)),
+              [count, 1, 4],
+            ),
+            key_0: kept,
+            value_0: kept,
+            key_1: kept,
+            value_1: kept,
+          };
         },
       }),
     },
@@ -65,7 +79,7 @@ it('loads refinement only for weak text, reuses models, and releases them on can
     mocks.fast.mockImplementation(async () => [{ text: '犬', confidence: 60 }]);
     expect(await recognizer.recognize(crops)).toMatchObject([{ text: '猫' }]);
     expect(await recognizer.recognize(crops)).toMatchObject([{ text: '猫' }]);
-    expect(mocks.load).toHaveBeenCalledTimes(3);
+    expect(mocks.load).toHaveBeenCalledTimes(5);
     const cancellation = new AbortController();
     mocks.onDecoderRun.mockClear();
     mocks.onDecoderRun.mockImplementationOnce(() => cancellation.abort());
@@ -76,7 +90,7 @@ it('loads refinement only for weak text, reuses models, and releases them on can
     expect(mocks.release).not.toHaveBeenCalled();
     mocks.onDecoderRun.mockReset();
     expect(await recognizer.recognize(crops)).toMatchObject([{ text: '猫' }]);
-    expect(mocks.load).toHaveBeenCalledTimes(3);
+    expect(mocks.load).toHaveBeenCalledTimes(5);
     await recognizer.terminate();
     await expect(recognizer.recognize(crops)).rejects.toThrow();
     expect(mocks.release).toHaveBeenCalledTimes(2);
