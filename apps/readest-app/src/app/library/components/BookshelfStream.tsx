@@ -23,6 +23,7 @@ import type { BookshelfDefinition } from '@/types/bookshelf';
 import { bookshelfName } from '@/services/bookshelves/definitions';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLibraryPagination } from '../hooks/useLibraryPagination';
+import RediscoverHighlight from './RediscoverHighlight';
 
 export interface ShelfSection {
   definition: BookshelfDefinition;
@@ -286,9 +287,15 @@ const StreamFooter = ({ context }: { context?: StreamContext }) => (
     {context?.action && <div className='transform-wrapper'>{context.action}</div>}
   </div>
 );
+const StreamHeader = ({ context }: { context?: StreamContext }) => (
+  <div className='transform-wrapper flow-root' style={{ zoom: context?.scale ?? 1 }}>
+    <RediscoverHighlight />
+  </div>
+);
 const COMPONENTS: Components<StreamRow, StreamContext> = {
   Item: StreamItem,
   Footer: StreamFooter,
+  Header: StreamHeader,
 };
 export default function BookshelfStream({
   sections,
