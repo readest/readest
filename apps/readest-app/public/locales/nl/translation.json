@@ -3074,5 +3074,6 @@
   "Highlight Current Paragraph": "Huidige alinea markeren",
   "Highlight Button": "Markeerknop",
   "Export to Anki puts this dictionary's entry on the back of each card": "Exporteren naar Anki zet het lemma uit dit woordenboek op de achterkant van elke kaart",
-  "Looking up dictionary entries ({{done}}/{{total}})…": "Woordenboeklemma's opzoeken ({{done}}/{{total}})…"
+  "Looking up dictionary entries ({{done}}/{{total}})…": "Woordenboeklemma's opzoeken ({{done}}/{{total}})…",
+  "The AI provider stopped responding.": "De AI-provider reageert niet meer."
 }

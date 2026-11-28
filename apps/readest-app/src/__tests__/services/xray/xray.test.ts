@@ -202,6 +202,51 @@ describe('extractXRay', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     expect(options.abortSignal.aborted).toBe(true);
   });
+
+  const extractOnce = () =>
+    extractXRay(
+      useCustomTranslatorStore.getState().translators[0]!,
+      [{ position: 0, text: 'Soon Anna met Boris.', cfiAt: () => '' }],
+      [],
+      { bookTitle: 'Sea', bookAuthor: 'A', sourceLang: 'en', targetLang: 'de' },
+      new AbortController().signal,
+    );
+
+  // #8013: the SDK words that abort as a failed response on Android.
+  it('says a server gone silent stopped responding', async () => {
+    vi.useFakeTimers();
+    h.generateChatText.mockImplementation((_translator, { abortSignal, onProgress }) => {
+      onProgress('text-delta');
+      return new Promise((_resolve, fail) =>
+        abortSignal.addEventListener('abort', () =>
+          fail(new Error('Failed to process successful response')),
+        ),
+      );
+    });
+    const failed = expect(extractOnce()).rejects.toThrow('The AI provider stopped responding.');
+    await vi.advanceTimersByTimeAsync(61_000);
+    await failed;
+  });
+
+  // #8013: Android freezes an app in the background, and the reading of the
+  // reply with it. Its timers then fire late, with the reply waiting.
+  it('waits again for a reply once the app is back from a freeze', async () => {
+    vi.useFakeTimers();
+    let options!: { abortSignal: AbortSignal; onProgress: (type: string) => void };
+    h.generateChatText.mockImplementation((_translator, sent) => {
+      options = sent;
+      return new Promise(() => {});
+    });
+    void extractOnce().catch(() => {});
+    options.onProgress('text-delta');
+    await vi.advanceTimersByTimeAsync(30_000);
+    // Frozen for 90 seconds.
+    vi.setSystemTime(Date.now() + 90_000);
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(options.abortSignal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(options.abortSignal.aborted).toBe(true);
+  });
 });
 
 describe('XRay', () => {

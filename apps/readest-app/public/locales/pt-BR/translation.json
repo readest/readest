@@ -3153,5 +3153,6 @@
   "Highlight Current Paragraph": "Destacar o parágrafo atual",
   "Highlight Button": "Botão de destaque",
   "Export to Anki puts this dictionary's entry on the back of each card": "A exportação para o Anki coloca o verbete deste dicionário no verso de cada cartão",
-  "Looking up dictionary entries ({{done}}/{{total}})…": "Buscando verbetes do dicionário ({{done}}/{{total}})…"
+  "Looking up dictionary entries ({{done}}/{{total}})…": "Buscando verbetes do dicionário ({{done}}/{{total}})…",
+  "The AI provider stopped responding.": "O provedor de IA parou de responder."
 }
