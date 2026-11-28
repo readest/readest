@@ -28,6 +28,9 @@ const h = vi.hoisted(() => ({
   // The rects the toolbar is positioned against, and where it renders.
   rects: [] as Rect[],
   toolbar: null as null | Position,
+  // The toolbar's size, as placed and as rendered.
+  placedSizes: [] as [number, number][],
+  rendered: null as null | { width: number; height: number; columns?: number },
 }));
 
 const settings = {
@@ -165,7 +168,10 @@ vi.mock('@/utils/sel', async (importOriginal) => {
       h.rects.push(rect);
       return { point: { x: 120, y: 200 }, dir: 'up' as const };
     },
-    getPopupPosition: () => ({ point: { x: 120, y: 140 }, dir: 'up' as const }),
+    getPopupPosition: (_target: unknown, _rect: Rect, width: number, height: number) => {
+      h.placedSizes.push([width, height]);
+      return { point: { x: 120, y: 140 }, dir: 'up' as const };
+    },
   };
 });
 
@@ -175,8 +181,19 @@ vi.mock('@/services/transformService', () => ({
 vi.mock('@/app/reader/components/annotator/AnnotationRangeEditor', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/annotator/SelectionRangeEditor', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/annotator/AnnotationPopup', () => ({
-  default: ({ position }: { position: Position }) => {
+  default: ({
+    position,
+    popupWidth,
+    popupHeight,
+    toolbarColumns,
+  }: {
+    position: Position;
+    popupWidth: number;
+    popupHeight: number;
+    toolbarColumns?: number;
+  }) => {
     h.toolbar = position;
+    h.rendered = { width: popupWidth, height: popupHeight, columns: toolbarColumns };
     return null;
   },
 }));
@@ -196,6 +213,9 @@ afterEach(() => {
   document.getElementById('gridcell-book-1')?.remove();
   h.rects = [];
   h.toolbar = null;
+  h.placedSizes = [];
+  h.rendered = null;
+  h.viewSettings.annotationToolbarItems = ['copy'];
 });
 
 test('places the selection toolbar inside the safe area off the Duo', () => {
@@ -231,4 +251,47 @@ test('places the selection toolbar inside the safe area off the Duo', () => {
   expect(h.rects.at(-1)).toEqual({ left: 0, top: 59, right: 393, bottom: 818 });
   // Placed relative to the safe region, then shifted back to cell coordinates.
   expect(h.toolbar?.point).toEqual({ x: 120, y: 140 + 59 });
+});
+
+// #8013: on a phone, the tools past the ninth scrolled out of sight with no
+// scrollbar. They take a second row, and the toolbar is placed at that height.
+test.each([
+  [8, { width: 300, height: 44, columns: undefined }],
+  [10, { width: 220, height: 88, columns: 5 }],
+])('sizes a toolbar of %i tools to rows that fit', (count, size) => {
+  h.viewSettings.annotationToolbarItems = [
+    'copy',
+    'copylink',
+    'annotate',
+    'search',
+    'dictionary',
+    'vocabulary',
+    'translate',
+    'tts',
+    'proofread',
+    'quotecard',
+  ].slice(0, count);
+  const gridCell = document.createElement('div');
+  gridCell.id = 'gridcell-book-1';
+  gridCell.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, right: 360, bottom: 780, width: 360, height: 780 }) as DOMRect;
+  document.body.appendChild(gridCell);
+  render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+  const doc = document.implementation.createHTMLDocument('page');
+  doc.body.innerHTML = '<p>a passage</p>';
+  const range = doc.createRange();
+  range.selectNodeContents(doc.body.firstChild!);
+  act(() =>
+    h.setSelection!({
+      key: 'book-1',
+      text: 'a passage',
+      page: 1,
+      range,
+      index: 2,
+      cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:9)',
+    }),
+  );
+
+  expect(h.rendered).toEqual(size);
+  expect(h.placedSizes[0]).toEqual([size.width, size.height]);
 });

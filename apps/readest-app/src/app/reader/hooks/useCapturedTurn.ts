@@ -428,8 +428,9 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
       // Apple Books), so the capture spans the full cell, not just the
       // text content box.
       getContentRect: () =>
-        // Buffered EPUB sheets exclude app chrome: page counters and controls
-        // stay live, rather than caching the current page's counter on a neighbour.
+        // Buffered EPUB sheets take the renderer box. The running header and
+        // footer paint inside it, so while a neighbour is captured they show
+        // that page (the page preview in FoliateViewer, #8068).
         bufferedPagesEnabled()
           ? view.renderer.getBoundingClientRect()
           : (document.getElementById(`gridcell-${bookKey}`)?.getBoundingClientRect() ?? null),

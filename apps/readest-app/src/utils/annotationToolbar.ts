@@ -135,3 +135,12 @@ export const reorderToolbar = (
   next.splice(to, 0, spliced[0]!);
   return next;
 };
+
+// The selection toolbar's 32px tools and its 8px padding. Rows of even length
+// hold the tools that don't fit `maxWidth`, which used to scroll out of sight
+// with no scrollbar (#8013).
+export const getToolbarGrid = (count: number, maxWidth: number) => {
+  const perRow = Math.max(1, Math.floor((maxWidth - 16) / 32));
+  const rows = Math.max(1, Math.ceil(count / perRow));
+  return { rows, columns: Math.ceil(count / rows) };
+};
