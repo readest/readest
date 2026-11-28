@@ -60,7 +60,8 @@ describe('useXRayNames (#8015)', () => {
 
   it('marks the names a new X-Ray knows', async () => {
     const doc = document.implementation.createHTMLDocument('1');
-    renderHook(() => useXRayNames('book-1', makeView([doc]), PAGE_1, 0));
+    const view = makeView([doc]);
+    renderHook(() => useXRayNames('book-1', view, PAGE_1, 0));
     await waitFor(() => expect(markedWith(doc)).toHaveLength(1));
 
     h.entities = [...h.entities, { name: 'Rabbit', aliases: [] }];
@@ -106,7 +107,8 @@ describe('useXRayNames (#8015)', () => {
     ['without premium', () => (h.available = false)],
   ])('clears the names %s', async (_label, turnOff) => {
     const doc = document.implementation.createHTMLDocument('1');
-    renderHook(() => useXRayNames('book-1', makeView([doc]), PAGE_1, 0));
+    const view = makeView([doc]);
+    renderHook(() => useXRayNames('book-1', view, PAGE_1, 0));
     await waitFor(() => expect(markedWith(doc)).toHaveLength(1));
 
     act(() => {
