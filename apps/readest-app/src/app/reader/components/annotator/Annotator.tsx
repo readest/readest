@@ -174,7 +174,7 @@ const PositionFollowers: React.FC<{
   const getView = useReaderStore((s) => s.getView);
   const progress = useBookProgress(bookKey);
   useXRayAutoUpdate(bookKey, progress?.location);
-  useXRayNames(bookKey, getView(bookKey), progress?.sectionHref);
+  useXRayNames(bookKey, getView(bookKey), progress?.location, contentEpoch);
   useBookOrbitNotesSync(bookKey);
   useGrimmoryNotesSync(bookKey);
   useHardcoverSync(bookKey);

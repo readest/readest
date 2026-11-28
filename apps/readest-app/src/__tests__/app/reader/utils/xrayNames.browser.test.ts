@@ -25,6 +25,12 @@ describe('markXRayNames', () => {
     expect(marked()).toEqual(['Alice', 'White Rabbit', '白兔']);
   });
 
+  it('matches a name that a line of the source breaks', () => {
+    const doc = setPage('<p>Alice saw the White\n    Rabbit run.</p>');
+    markXRayNames(doc, ['White Rabbit']);
+    expect(marked()).toEqual(['White\n    Rabbit']);
+  });
+
   it('leaves links and Word Lens hints alone', () => {
     const doc = setPage(
       '<p><a href="#n1">Alice</a> met <ruby>Alice<rt>Alice</rt></ruby> and Alice.</p>',

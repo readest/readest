@@ -5,35 +5,41 @@ import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import type { FoliateView } from '@/types/view';
 
 /**
- * Underlines the names the X-Ray knows up to the current page in the sections
- * on screen, when switched on (#8015). They are marked again for a new
- * section, so a name met further on is not shown early, and for a new X-Ray.
+ * Underlines the names the X-Ray knows up to the page at `location` in the
+ * sections on screen, when switched on (#8015). They are marked again when a
+ * turn or a new X-Ray changes the names, and when `contentEpoch` says Word
+ * Lens or a translation rewrote the text.
  */
 export const useXRayNames = (
   bookKey: string,
   view: FoliateView | null | undefined,
-  sectionHref: string | undefined,
+  location: string | undefined,
+  contentEpoch: number,
 ) => {
   const enabled = useCustomDictionaryStore((s) => s.settings.xrayInline) === true;
   const revision = useXRayStore((s) => s.revision);
-  // Off, the page is left alone unless names were underlined to clear.
-  const shown = useRef(false);
+  // The names underlined, null when none are, and what they were marked for.
+  const names = useRef<string[] | null>(null);
+  const marked = useRef<{ view?: FoliateView; key: string }>({ key: '' });
   useEffect(() => {
-    if (!view || (!enabled && !shown.current)) return;
-    shown.current = enabled;
-    let names: string[] = [];
+    // Off, the page is left alone unless names were underlined to clear.
+    if (!view || (!enabled && !names.current)) return;
     let live = true;
     const onLoad = (event: Event) => {
       const doc = (event as CustomEvent<{ doc?: Document }>).detail?.doc;
-      if (doc) markXRayNames(doc, names);
+      if (doc && names.current) markXRayNames(doc, names.current);
     };
     view.addEventListener('load', onLoad);
     void (enabled && isXRayAvailable() ? getBookXRay(bookKey) : Promise.resolve(null)).then(
       (xray) => {
-        if (!live) return;
-        names = xray?.entities.flatMap(({ name, aliases }) => [name, ...aliases]) ?? [];
+        const next = xray?.entities.flatMap(({ name, aliases }) => [name, ...aliases]) ?? [];
+        const key = `${contentEpoch}\n${next.join('\n')}`;
+        // Most turns reach no new name.
+        if (!live || (marked.current.view === view && marked.current.key === key)) return;
+        marked.current = { view, key };
+        names.current = next.length ? next : null;
         for (const { doc } of view.renderer.getContents()) {
-          if (doc) markXRayNames(doc, names);
+          if (doc) markXRayNames(doc, next);
         }
       },
     );
@@ -41,5 +47,5 @@ export const useXRayNames = (
       live = false;
       view.removeEventListener('load', onLoad);
     };
-  }, [bookKey, view, sectionHref, enabled, revision]);
+  }, [bookKey, view, location, contentEpoch, enabled, revision]);
 };

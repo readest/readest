@@ -13,7 +13,8 @@ export const namePattern = (names: readonly string[]) =>
         const escaped = name
           .trim()
           .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-          .replace(/\s+/g, ' ');
+          // A line of the source may break the name.
+          .replace(/\s+/g, '\\s+');
         return CJK.test(name) ? escaped : `${escaped}(?![\\p{L}\\p{N}])`;
       })
       .join('|'),
