@@ -1436,8 +1436,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           }
           break;
         // The OS takes the word while the in-app dictionaries, which System
-        // Dictionary on in the list would lock, stay on (#8016). A device
-        // without one, which the setting can sync to, keeps the toolbar.
+        // Dictionary on in the list would lock, stay on (#8016). A platform
+        // without one, which the setting can sync to, keeps the toolbar. An
+        // Android with no dictionary app stays silent, as that row does.
         case 'systemdictionary':
           if (selection && isSingleLookupTerm(selection.text) && isSystemDictionarySupported()) {
             handleSystemDictionary();
