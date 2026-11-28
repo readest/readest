@@ -115,7 +115,7 @@ describe('StatisticsDb', () => {
     stats = StatisticsDb.from(await freshStatsDb());
   });
 
-  // Speed is saved with the page event it rode on, from its first sample's start.
+  // A speed sample is saved with the page event it rode on, dated by its own start.
   const readAt = (
     md5: string,
     startTime: number,
@@ -132,7 +132,7 @@ describe('StatisticsDb', () => {
       },
     ]);
 
-  it('dates speed by its first sample, not by the page event that carried it', async () => {
+  it('dates a speed sample by its own start, not by the page event that carried it', async () => {
     // An idle pause saved the page; the next page, opened after midnight, carries its sample.
     const midnight = 86_400_000;
     const speed = { lang: 'en', unit: 'words' as const, count: 500, durationMs: 150_000 };

@@ -8,7 +8,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
 import { TrackerCore, type FlushedEvent } from '@/services/statistics/trackerCore';
-import { ReadingSpeedTracker, sumPageSpeed } from '@/services/statistics/readingSpeed';
+import { ReadingSpeedTracker } from '@/services/statistics/readingSpeed';
 import { getBookHashFromKey, ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import { DEFAULT_STATS_TRACKING_CONFIG, type ReadingSpeedSample } from '@/types/statistics';
 import { SyncClient } from '@/libs/sync';
@@ -144,7 +144,7 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
   const persist = async (events: FlushedEvent[]): Promise<void> => {
     const db = dbRef.current;
     if (!db || !bookMd5 || events.length === 0) return;
-    const speed = sumPageSpeed(speedRef.current.splice(0));
+    const speed = speedRef.current.splice(0).map(({ lang = '', ...s }) => ({ ...s, lang }));
     const last = events.length - 1;
     try {
       await db.recordEvents(

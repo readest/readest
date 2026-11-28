@@ -45,7 +45,7 @@ export type ReadingSpeed = {
 /** `lang` is the base language the text was counted in ('en', 'zh'), or '' when unknown. */
 export type ReadingSpeedSample = ReadingSpeed & { startTimeMs: number; lang?: string };
 
-/** The speed samples a page event carries, summed per language and unit from the first one's start. */
+/** A speed sample a page event carries. */
 export type PageSpeed = ReadingSpeedSample & { lang: string };
 
 /** Tunables for the tracker's flush/idle behavior. KOReader-aligned defaults. */

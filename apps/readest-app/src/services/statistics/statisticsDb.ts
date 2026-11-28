@@ -278,11 +278,11 @@ export class StatisticsDb {
   }
 
   /**
-   * Keep the speed a page event carries: as the event's ext, and as rows for
-   * the speed queries, dated by their first sample (a page can carry one that
-   * started before it). Every device does this for every event it holds, so
-   * one it already has, such as its own coming back from the server, meets
-   * the same keys and changes nothing.
+   * Keep the speed samples a page event carries: as the event's ext, and as
+   * rows for the speed queries, each dated by its own start (a page can carry
+   * one that started before it). Every device does this for every event it
+   * holds, so one it already has, such as its own coming back from the
+   * server, meets the same keys and changes nothing.
    */
   private async insertPageSpeed(
     md5: string,

@@ -161,6 +161,44 @@ describe('ReadingStatsTracker while TTS plays', () => {
     ]);
   });
 
+  it('keeps each sample a page carries, with its own start', async () => {
+    // An idle pause saved page 1 before midnight, so page 2 carries page 1's
+    // sample with its own, which starts after midnight.
+    const midnight = new Date(2026, 10, 30).getTime();
+    vi.setSystemTime(midnight - 170_000);
+    const doc = new Window().document as unknown as Document;
+    const page = 'word '.repeat(500);
+    const text = doc.createTextNode(page.repeat(3));
+    doc.body.append(text);
+    const openPage = (current: number) => {
+      setPage(current);
+      const range = doc.createRange();
+      range.setStart(text, current * page.length);
+      range.setEnd(text, (current + 1) * page.length - 1);
+      mocks.progress = { ...mocks.progress!, index: 0, range };
+    };
+    openPage(0);
+    const { rerender, unmount } = mount();
+    await settle(180_000);
+    openPage(1);
+    rerender(<ReadingStatsTracker bookKey={BOOK_KEY} />);
+    await settle(60_000);
+    openPage(2);
+    rerender(<ReadingStatsTracker bookKey={BOOK_KEY} />);
+    await settle(5_000);
+    unmount();
+    await settle();
+
+    const saved = mocks.db.recordEvents.mock.calls.flatMap(([, events]) => events);
+    const sample = { lang: 'en', unit: 'words', count: 500 };
+    expect(saved.filter((e) => e.speed).map((e) => e.speed)).toEqual([
+      [
+        { ...sample, durationMs: 180_000, startTimeMs: midnight - 170_000 },
+        { ...sample, durationMs: 60_000, startTimeMs: midnight + 10_000 },
+      ],
+    ]);
+  });
+
   it('stops recording page dwell while TTS is playing', async () => {
     const { rerender } = mount();
     await settle();
