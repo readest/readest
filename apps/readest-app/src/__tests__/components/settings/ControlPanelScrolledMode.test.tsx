@@ -64,6 +64,7 @@ vi.mock('@/helpers/settings', () => ({
 
 vi.mock('@/services/environment', () => ({
   isTauriAppPlatform: () => false,
+  getInitializedAppService: () => null,
 }));
 
 vi.mock('@/utils/share', () => ({
