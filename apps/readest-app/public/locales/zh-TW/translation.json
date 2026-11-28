@@ -2996,5 +2996,7 @@
   "Highlight Button": "劃線按鈕",
   "Export to Anki puts this dictionary's entry on the back of each card": "匯出到 Anki 時，會把此辭典的詞條放到每張卡片的背面",
   "Looking up dictionary entries ({{done}}/{{total}})…": "正在查詢辭典詞條 ({{done}}/{{total}})…",
-  "The AI provider stopped responding.": "AI 服務商已停止回應。"
+  "The AI provider stopped responding.": "AI 服務商已停止回應。",
+  "Underline Names in the Text": "在內文中為名稱加底線",
+  "Tap one to see its X-Ray.": "點按一個名稱即可查看其 X-Ray。"
 }

@@ -2996,5 +2996,7 @@
   "Highlight Button": "འོག་ཐིག་གི་མཐེབ་གནོན།",
   "Export to Anki puts this dictionary's entry on the back of each card": "Anki ལ་ཕྱིར་འདྲེན་གྱིས་ཤོག་བྱང་རེ་རེའི་རྒྱབ་ངོས་སུ་ཚིག་མཛོད་འདིའི་འགྲེལ་བཤད་འཇོག",
   "Looking up dictionary entries ({{done}}/{{total}})…": "ཚིག་མཛོད་ཀྱི་འགྲེལ་བཤད་འཚོལ་བཞིན་པ། ({{done}}/{{total}})…",
-  "The AI provider stopped responding.": "AI མཁོ་སྤྲོད་པས་ལན་འདེབས་མཚམས་བཞག་སོང་།"
+  "The AI provider stopped responding.": "AI མཁོ་སྤྲོད་པས་ལན་འདེབས་མཚམས་བཞག་སོང་།",
+  "Underline Names in the Text": "ཡིག་ཆའི་ནང་གི་མིང་ལ་འོག་ཐིག་འཐེན།",
+  "Tap one to see its X-Ray.": "X-Ray ལྟ་བར་མིང་གཅིག་ལ་མཐེབ་གནོན་གནང་།"
 }

@@ -3075,5 +3075,7 @@
   "Highlight Button": "Κουμπί επισήμανσης",
   "Export to Anki puts this dictionary's entry on the back of each card": "Η εξαγωγή σε Anki βάζει το λήμμα αυτού του λεξικού στο πίσω μέρος κάθε κάρτας",
   "Looking up dictionary entries ({{done}}/{{total}})…": "Αναζήτηση λημμάτων λεξικού ({{done}}/{{total}})…",
-  "The AI provider stopped responding.": "Ο πάροχος AI σταμάτησε να αποκρίνεται."
+  "The AI provider stopped responding.": "Ο πάροχος AI σταμάτησε να αποκρίνεται.",
+  "Underline Names in the Text": "Υπογράμμιση ονομάτων στο κείμενο",
+  "Tap one to see its X-Ray.": "Πατήστε ένα για να δείτε το X-Ray του."
 }

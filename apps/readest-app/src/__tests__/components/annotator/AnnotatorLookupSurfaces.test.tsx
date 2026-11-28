@@ -50,6 +50,14 @@ const h = vi.hoisted(() => ({
   },
   updateBooknotes: vi.fn(),
   deselect: vi.fn(),
+  // The sections on screen, for the tests that need them.
+  renderer: undefined as
+    | undefined
+    | {
+        getContents: () => { doc: Document; index: number }[];
+        addEventListener: () => void;
+        removeEventListener: () => void;
+      },
   restoreSelectionRange: vi.fn(() => true),
   lookupSettings: {
     providerEnabled: {} as Record<string, boolean>,
@@ -141,7 +149,11 @@ vi.mock('@/store/bookDataStore', () => {
 
 vi.mock('@/store/readerStore', () => {
   const state = {
-    getView: () => ({ deselect: h.deselect, getCFI: () => 'epubcfi(/6/2!/4/2)' }),
+    getView: () => ({
+      deselect: h.deselect,
+      getCFI: () => 'epubcfi(/6/2!/4/2)',
+      renderer: h.renderer,
+    }),
     getViewsById: () => [],
     getViewSettings: () => h.viewSettings,
   };
@@ -456,6 +468,7 @@ beforeEach(() => {
   h.viewSettings.enableAnnotationQuickActions = false;
   h.viewSettings.annotationQuickAction = '';
   h.restoreSelectionRange.mockReturnValue(true);
+  h.renderer = undefined;
   h.updateBooknotes.mockImplementation(() => h.config);
   h.sidebar.isSideBarPinned = false;
   h.viewSettings.keepSelectionAfterLookup = false;
@@ -627,6 +640,53 @@ describe('the X-Ray tool', () => {
 
     const button = screen.getByRole('button', { name: 'X-Ray' }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
+  });
+});
+
+// #8015: names the X-Ray knows are underlined in the page; a tap on one opens
+// what the X-Ray knows, with no toolbar in between.
+describe('a tap on a name the X-Ray underlines (#8015)', () => {
+  const tapName = async (name: string) => {
+    if (!document.querySelector('#gridcell-book-1')) {
+      const gridCell = document.createElement('div');
+      gridCell.id = 'gridcell-book-1';
+      document.body.append(gridCell);
+    }
+    const paragraph = document.createElement('p');
+    paragraph.textContent = name;
+    document.body.append(paragraph);
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    h.renderer = {
+      getContents: () => [{ doc: document, index: 0 }],
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    h.isTextSelected.current = false;
+    await act(async () => {
+      await eventDispatcher.dispatch('xray-name', { bookKey: 'book-1', range });
+    });
+  };
+
+  test('opens the X-Ray of the name alone', async () => {
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await tapName('Alice');
+
+    const surface = screen.getByTestId('dictionary-surface');
+    expect(surface.dataset['xrayOnly']).toBe('true');
+    expect(surface.dataset['word']).toBe('Alice');
+    expect(useXRayStore.getState().lookup?.word).toBe('Alice');
+    expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
+  });
+
+  test('shows it in the X-Ray tab while that is on screen', async () => {
+    useXRayStore.setState({ isDocked: true });
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await tapName('Alice');
+
+    expect(useXRayStore.getState().lookup?.word).toBe('Alice');
+    expect(screen.queryByTestId('dictionary-surface')).toBeNull();
+    expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
   });
 });
 

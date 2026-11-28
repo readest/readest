@@ -3233,5 +3233,7 @@
   "Highlight Button": "Gumb za označevanje",
   "Export to Anki puts this dictionary's entry on the back of each card": "Izvoz v Anki doda geslo iz tega slovarja na hrbtno stran vsake kartice",
   "Looking up dictionary entries ({{done}}/{{total}})…": "Iskanje slovarskih gesel ({{done}}/{{total}})…",
-  "The AI provider stopped responding.": "Ponudnik UI se je nehal odzivati."
+  "The AI provider stopped responding.": "Ponudnik UI se je nehal odzivati.",
+  "Underline Names in the Text": "Podčrtaj imena v besedilu",
+  "Tap one to see its X-Ray.": "Tapnite ime, da vidite njegov X-Ray."
 }

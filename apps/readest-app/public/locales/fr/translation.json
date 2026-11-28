@@ -3154,5 +3154,7 @@
   "Highlight Button": "Bouton Surligner",
   "Export to Anki puts this dictionary's entry on the back of each card": "L'exportation vers Anki place l'entrée de ce dictionnaire au verso de chaque carte",
   "Looking up dictionary entries ({{done}}/{{total}})…": "Recherche des entrées du dictionnaire ({{done}}/{{total}})…",
-  "The AI provider stopped responding.": "Le fournisseur d'IA ne répond plus."
+  "The AI provider stopped responding.": "Le fournisseur d'IA ne répond plus.",
+  "Underline Names in the Text": "Souligner les noms dans le texte",
+  "Tap one to see its X-Ray.": "Touchez-en un pour voir son X-Ray."
 }
