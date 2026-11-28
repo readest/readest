@@ -1435,6 +1435,16 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
             handleShowAnnotPopup();
           }
           break;
+        // The OS takes the word while the in-app dictionaries, which System
+        // Dictionary on in the list would lock, stay on (#8016). A device
+        // without one, which the setting can sync to, keeps the toolbar.
+        case 'systemdictionary':
+          if (selection && isSingleLookupTerm(selection.text) && isSystemDictionarySupported()) {
+            handleSystemDictionary();
+          } else {
+            handleShowAnnotPopup();
+          }
+          break;
         case 'translate':
           handleTranslation();
           break;
