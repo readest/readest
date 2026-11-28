@@ -31,7 +31,15 @@ const event = (page: number, startTime: number, count: number) => ({
   startTime,
   duration: 10,
   totalPages: 50,
-  speed: [{ lang: 'en', unit: 'words' as const, count, durationMs: 10_000 }],
+  speed: [
+    {
+      lang: 'en',
+      unit: 'words' as const,
+      count,
+      durationMs: 10_000,
+      startTimeMs: startTime * 1000,
+    },
+  ],
 });
 
 const wirePage = (book_hash: string, start_time: number, extra: object = {}) => ({

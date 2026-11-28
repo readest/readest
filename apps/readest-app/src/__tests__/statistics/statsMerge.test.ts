@@ -58,7 +58,15 @@ describe('mergeBook', () => {
       startTime,
       duration: 10,
       totalPages: 50,
-      speed: [{ lang: 'en', unit: 'words' as const, count, durationMs: 10_000 }],
+      speed: [
+        {
+          lang: 'en',
+          unit: 'words' as const,
+          count,
+          durationMs: 10_000,
+          startTimeMs: startTime * 1000,
+        },
+      ],
     });
     // split view can open page 1 of both books in the same second: after the
     // merge it is one event, and its speed counts once

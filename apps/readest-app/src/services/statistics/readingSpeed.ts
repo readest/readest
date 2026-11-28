@@ -143,16 +143,16 @@ const countPassedUnits = (passed: Range, language: string) => {
   };
 };
 
-/** Sum samples per language and unit, as a page event carries them. */
+/** Sum samples, oldest first, per language and unit, as a page event carries them. */
 export const sumPageSpeed = (samples: ReadingSpeedSample[]): PageSpeed[] => {
   const sums = new Map<string, PageSpeed>();
-  for (const { lang = '', unit, count, durationMs } of samples) {
+  for (const { lang = '', unit, count, durationMs, startTimeMs } of samples) {
     const sum = sums.get(`${lang}:${unit}`);
     if (sum) {
       sum.count += count;
       sum.durationMs += durationMs;
     } else {
-      sums.set(`${lang}:${unit}`, { lang, unit, count, durationMs });
+      sums.set(`${lang}:${unit}`, { lang, unit, count, durationMs, startTimeMs });
     }
   }
   return [...sums.values()];

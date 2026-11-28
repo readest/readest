@@ -32,12 +32,13 @@ const MAX_PAGE_SECONDS = DEFAULT_STATS_TRACKING_CONFIG.maxEventSeconds;
 const isPositiveInt = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
 
 const isPageSpeed = (s: unknown): s is PageSpeed => {
-  const { lang, unit, count, durationMs } = (s ?? {}) as Partial<PageSpeed>;
+  const { lang, unit, count, durationMs, startTimeMs } = (s ?? {}) as Partial<PageSpeed>;
   return (
     typeof lang === 'string' &&
     (unit === 'words' || unit === 'characters') &&
     isPositiveInt(count) &&
-    isPositiveInt(durationMs)
+    isPositiveInt(durationMs) &&
+    isPositiveInt(startTimeMs)
   );
 };
 
@@ -48,9 +49,13 @@ const isPageSpeed = (s: unknown): s is PageSpeed => {
 export const readPageSpeed = (ext: unknown): PageSpeed[] | undefined => {
   const speed = (ext as { speed?: unknown } | null)?.speed;
   if (!Array.isArray(speed)) return undefined;
-  const valid = speed
-    .filter(isPageSpeed)
-    .map(({ lang, unit, count, durationMs }) => ({ lang, unit, count, durationMs }));
+  const valid = speed.filter(isPageSpeed).map(({ lang, unit, count, durationMs, startTimeMs }) => ({
+    lang,
+    unit,
+    count,
+    durationMs,
+    startTimeMs,
+  }));
   return valid.length ? valid : undefined;
 };
 
@@ -274,9 +279,10 @@ export class StatisticsDb {
 
   /**
    * Keep the speed a page event carries: as the event's ext, and as rows for
-   * the speed queries, starting where the event does. Every device does this
-   * for every event it holds, so one it already has, such as its own coming
-   * back from the server, meets the same keys and changes nothing.
+   * the speed queries, dated by their first sample (a page can carry one that
+   * started before it). Every device does this for every event it holds, so
+   * one it already has, such as its own coming back from the server, meets
+   * the same keys and changes nothing.
    */
   private async insertPageSpeed(
     md5: string,
@@ -288,12 +294,11 @@ export class StatisticsDb {
        ON CONFLICT DO NOTHING`,
       [md5, e.page, e.startTime, JSON.stringify({ speed: e.speed })],
     );
-    for (const [i, speed] of e.speed.entries()) {
-      // A millisecond apart: two languages in one event don't share a key.
+    for (const speed of e.speed) {
       await this.db.execute(
         `INSERT INTO readest_reading_speed (start_time_ms, book_md5, unit, count, duration_ms, lang)
          VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-        [e.startTime * 1000 + i, md5, speed.unit, speed.count, speed.durationMs, speed.lang],
+        [speed.startTimeMs, md5, speed.unit, speed.count, speed.durationMs, speed.lang],
       );
     }
   }
@@ -362,8 +367,11 @@ export class StatisticsDb {
   async getEventsForPush(
     sinceStartTime: number,
   ): Promise<{ events: PageStatEvent[]; books: StatBook[] }> {
-    const rows = await this.db.select<DatabaseRow>(
-      `SELECT b.md5 AS bookMd5, b.title AS title, b.authors AS authors,
+    // Under the write lock: an event and its speed are saved in two statements,
+    // and a push that read the event alone would move its cursor past the speed.
+    const rows = await this.exclusive(() =>
+      this.db.select<DatabaseRow>(
+        `SELECT b.md5 AS bookMd5, b.title AS title, b.authors AS authors,
               p.page AS page, p.start_time AS startTime, p.duration AS duration,
               p.total_pages AS totalPages, x.ext AS ext
        FROM page_stat_data p JOIN book b ON b.id = p.id_book
@@ -371,7 +379,8 @@ export class StatisticsDb {
          ON x.book_hash = b.md5 AND x.page = p.page AND x.start_time = p.start_time
        WHERE p.start_time > ?
        ORDER BY p.start_time ASC`,
-      [sinceStartTime],
+        [sinceStartTime],
+      ),
     );
     const events: PageStatEvent[] = rows.map((r) => ({
       bookMd5: String(r['bookMd5']),
@@ -400,13 +409,13 @@ export class StatisticsDb {
   // one's still-open BEGIN ("cannot start a transaction within a transaction",
   // Sentry READEST-N). The per-op native lock can't make a multi-statement
   // transaction atomic on its own, so pulls and deletions run one at a time.
-  private async exclusive(work: () => Promise<void>): Promise<void> {
+  private async exclusive<T>(work: () => Promise<T>): Promise<T> {
     const prev = this.writeLock;
     let release!: () => void;
     this.writeLock = new Promise<void>((resolve) => (release = resolve));
     await prev;
     try {
-      await work();
+      return await work();
     } finally {
       release();
     }
@@ -430,8 +439,12 @@ export class StatisticsDb {
     await this.exclusive(() => this.deleteEventsBefore(md5, Number.MAX_SAFE_INTEGER));
   }
 
-  /** Every page event of a book, oldest first. */
+  /** Every page event of a book with its speed, oldest first. */
   async getBookEvents(md5: string): Promise<PageStatEvent[]> {
+    return this.exclusive(() => this.selectBookEvents(md5));
+  }
+
+  private async selectBookEvents(md5: string): Promise<PageStatEvent[]> {
     const rows = await this.db.select<{
       page: number;
       startTime: number;
@@ -474,7 +487,7 @@ export class StatisticsDb {
     await this.exclusive(async () => {
       await this.db.execute('BEGIN');
       try {
-        const events = await this.getBookEvents(source);
+        const events = await this.selectBookEvents(source);
         const id = await this.upsertBook(target);
         for (const e of events) {
           await this.insertPageEvent(id, e);
@@ -545,7 +558,8 @@ export class StatisticsDb {
             idByMd5.set(e.bookMd5, id);
           }
           await this.insertPageEvent(id, e);
-          await this.insertPageSpeed(e.bookMd5, e);
+          // From another device or a backup: keep only the speed this version can read.
+          await this.insertPageSpeed(e.bookMd5, { ...e, speed: readPageSpeed(e) });
           touched.add(id);
         }
         for (const id of touched) await this.recomputeBookTotals(id);

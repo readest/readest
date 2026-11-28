@@ -145,6 +145,7 @@ describe('ReadingStatsTracker while TTS plays', () => {
     [750, 180_000],
   ])('saves the %i words passed during a forward turn after %i ms with a page event', async (words, ms) => {
     const openPage = pageOf(words);
+    const startTimeMs = Date.now();
     openPage(0);
     const { rerender, unmount } = mount();
     await settle(ms);
@@ -156,7 +157,7 @@ describe('ReadingStatsTracker while TTS plays', () => {
 
     const saved = mocks.db.recordEvents.mock.calls.flatMap(([, events]) => events);
     expect(saved.filter((e) => e.speed).map((e) => e.speed)).toEqual([
-      [{ lang: 'en', unit: 'words', count: words, durationMs: ms }],
+      [{ lang: 'en', unit: 'words', count: words, durationMs: ms, startTimeMs }],
     ]);
   });
 

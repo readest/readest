@@ -48,8 +48,14 @@ function server() {
 }
 
 const BOOK = { bookMd5: 'm1', title: 'Book', authors: 'A' };
-const en: PageSpeed = { lang: 'en', unit: 'words', count: 250, durationMs: 60_000 };
-const fr: PageSpeed = { lang: 'fr', unit: 'words', count: 40, durationMs: 15_000 };
+const en: PageSpeed = {
+  lang: 'en',
+  unit: 'words',
+  count: 250,
+  durationMs: 60_000,
+  startTimeMs: 100_000,
+};
+const fr: PageSpeed = { ...en, lang: 'fr', count: 40, durationMs: 15_000, startTimeMs: 160_400 };
 
 describe('reading speed in page events', () => {
   it('counts on another device, and once when a device pulls its own events', async () => {
@@ -125,6 +131,7 @@ describe('reading speed in page events', () => {
                   { ...en, count: -1 },
                   { ...en, durationMs: 1.5 },
                   { ...en, lang: 7 },
+                  { ...en, startTimeMs: undefined },
                   null,
                   en,
                 ],
