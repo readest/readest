@@ -17,7 +17,7 @@ import { pushStatsToBookOrbit } from '@/services/bookorbit/statsPush';
 import { GrimmoryClient, grimmoryAccountKey } from '@/services/grimmory/GrimmoryClient';
 import { GrimmorySyncStore } from '@/services/grimmory/GrimmorySyncStore';
 import { pushStatsToGrimmory } from '@/services/grimmory/statsPush';
-import { pushStats, pullStats } from '@/services/statistics/statsSync';
+import { pushStats, pullStats, pushSpeeds, pullSpeeds } from '@/services/statistics/statsSync';
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
@@ -107,7 +107,10 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
   };
 
   const pushToAllTargets = (db: StatisticsDb, closing = false) => {
-    if (syncEnabled()) runBestEffort(pushStats(db, new SyncClient()));
+    if (syncEnabled()) {
+      runBestEffort(pushStats(db, new SyncClient()));
+      runBestEffort(pushSpeeds(db, new SyncClient()));
+    }
     const bookOrbitPush = bookOrbitStatsPush(db);
     if (bookOrbitPush) runBestEffort(bookOrbitPush);
     const grimmoryPush = grimmoryStatsPush(db, closing);
@@ -129,7 +132,10 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
       StatisticsDb.open(appService).then((db) => {
         if (cancelled) return;
         dbRef.current = db;
-        if (syncEnabled()) runBestEffort(pullStats(db, new SyncClient()));
+        if (syncEnabled()) {
+          runBestEffort(pullStats(db, new SyncClient()));
+          runBestEffort(pullSpeeds(db, new SyncClient()));
+        }
       }),
     );
     return () => {

@@ -17,10 +17,17 @@ vi.mock('@/utils/misc', async (importOriginal) => ({
   getLocale: () => 'de-DE',
 }));
 vi.mock('@/services/statistics/statisticsDb', () => ({ StatisticsDb: db }));
-const sync = vi.hoisted(() => ({ user: null as object | null, pullStats: vi.fn() }));
+const sync = vi.hoisted(() => ({
+  user: null as object | null,
+  pullStats: vi.fn(),
+  pullSpeeds: vi.fn(async () => {}),
+}));
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: sync.user }) }));
 vi.mock('@/services/sync/syncCategories', () => ({ isSyncCategoryEnabled: () => true }));
-vi.mock('@/services/statistics/statsSync', () => ({ pullStats: sync.pullStats }));
+vi.mock('@/services/statistics/statsSync', () => ({
+  pullStats: sync.pullStats,
+  pullSpeeds: sync.pullSpeeds,
+}));
 vi.mock('@/libs/sync', () => ({ SyncClient: class {} }));
 
 afterEach(() => {
@@ -276,6 +283,26 @@ describe('ReadingStatsDialog', () => {
     await openDialog();
     expect(sync.pullStats).toHaveBeenCalled();
     expect(await screen.findByText('40')).toBeTruthy();
+    sync.user = null;
+  });
+
+  it('pulls reading speed from other devices too, and still shows pages when it fails', async () => {
+    let pulled = false;
+    sync.user = { id: 'u' };
+    sync.pullStats.mockImplementation(async () => {
+      pulled = true;
+    });
+    sync.pullSpeeds.mockRejectedValue(new Error('Failed to pull speeds: Not Found'));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    db.open.mockResolvedValue({
+      ...emptySpeeds,
+      getQuarterHourDurations: async () => [],
+      getBookQuarterHourDurations: async () => [],
+      getReadingTotals: async () => ({ seconds: 0, books: pulled ? 40 : 3, pages: 0 }),
+    });
+    await openDialog();
+    expect(await screen.findByText('40')).toBeTruthy();
+    expect(sync.pullSpeeds).toHaveBeenCalled();
     sync.user = null;
   });
 

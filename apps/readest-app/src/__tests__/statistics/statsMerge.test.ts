@@ -99,6 +99,8 @@ describe('mergeBookStats', () => {
   const client = () => ({
     pullChanges: vi.fn().mockResolvedValue({ statBooks: [], statPages: [] }),
     pushChanges: vi.fn().mockResolvedValue({}),
+    pullSpeeds: vi.fn().mockResolvedValue([]),
+    pushSpeeds: vi.fn().mockResolvedValue(undefined),
   });
 
   it('pulls, pushes the events under the target in chunks, then deletes the source', async () => {

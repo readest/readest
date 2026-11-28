@@ -15,6 +15,7 @@ describe('hot sync API routes', () => {
     ['/api/sync', () => import('@/pages/api/sync')],
     ['/api/sync/replicas', () => import('@/pages/api/sync/replicas')],
     ['/api/sync/vocabulary', () => import('@/pages/api/sync/vocabulary')],
+    ['/api/sync/speeds', () => import('@/pages/api/sync/speeds')],
     ['/api/send/inbox/claim', () => import('@/pages/api/send/inbox/claim')],
   ])('%s does not load language detection or DOMPurify', async (_route, load) => {
     const loaded: string[] = [];

@@ -30,6 +30,8 @@ vi.mock('@/services/statistics/statisticsDb', () => ({
 vi.mock('@/services/statistics/statsSync', () => ({
   pushStats: vi.fn(),
   pullStats: vi.fn(),
+  pushSpeeds: vi.fn(),
+  pullSpeeds: vi.fn(),
 }));
 vi.mock('@/services/sync/syncCategories', () => ({ isSyncCategoryEnabled: () => false }));
 vi.mock('@/store/settingsStore', () => ({

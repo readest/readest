@@ -130,12 +130,15 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
         if (user && isSyncCategoryEnabled('stats')) {
           // Loaded here so the menus that import this dialog don't pull the
           // sync client (and its API base URL) into their module graph.
-          const [{ SyncClient }, { pullStats }] = await Promise.all([
+          const [{ SyncClient }, { pullStats, pullSpeeds }] = await Promise.all([
             import('@/libs/sync'),
             import('@/services/statistics/statsSync'),
           ]);
           await pullStats(db, new SyncClient()).catch((err) =>
             console.warn('Failed to pull reading stats:', err),
+          );
+          await pullSpeeds(db, new SyncClient()).catch((err) =>
+            console.warn('Failed to pull reading speed:', err),
           );
           await load(db);
         }

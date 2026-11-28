@@ -22,7 +22,18 @@ interface BookRow extends DatabaseRow {
   pages: number;
 }
 
-type CursorKey = 'push' | 'pull' | 'bookorbit-push' | `grimmory-push:${string}`;
+type CursorKey =
+  | 'push'
+  | 'pull'
+  | 'speed-push'
+  | 'speed-pull'
+  | 'bookorbit-push'
+  | `grimmory-push:${string}`;
+
+/** Speed in one book, language and unit over a quarter hour, keyed by its first sample. */
+export type SpeedBucket = ReadingSpeedSample & { bookMd5: string; lang: string };
+
+const QUARTER_MS = 900_000;
 
 // Readest caps one page visit at this, so a longer event spans several pages
 // (a CrossPoint session recorded in whole percents) and says nothing about pace.
@@ -322,6 +333,72 @@ export class StatisticsDb {
     return this.upsertBook({ bookMd5, title: bookMd5, authors: '' });
   }
 
+  /**
+   * This device's speed in each book, language and unit for every quarter hour
+   * holding a sample newer than `since` (Unix ms), oldest change first: a
+   * quarter hour still being read is sent again, grown, under the same key.
+   */
+  async getSpeedBucketsForPush(since: number): Promise<(SpeedBucket & { lastMs: number })[]> {
+    return this.db.select<SpeedBucket & { lastMs: number }>(
+      `SELECT book_md5 AS bookMd5, MIN(start_time_ms) AS startTimeMs, lang, unit,
+              SUM(count) AS count, SUM(duration_ms) AS durationMs, MAX(start_time_ms) AS lastMs
+       FROM readest_reading_speed
+       WHERE remote = 0 AND start_time_ms >= ?
+       GROUP BY book_md5, start_time_ms / ${QUARTER_MS}, lang, unit
+       HAVING MAX(start_time_ms) > ?
+       ORDER BY lastMs`,
+      [Math.floor(since / QUARTER_MS) * QUARTER_MS, since],
+    );
+  }
+
+  /** All of a book's speed as pushed rows: this device's by quarter hour, and the pulled ones. */
+  async getBookSpeedBuckets(md5: string): Promise<SpeedBucket[]> {
+    const own = await this.db.select<SpeedBucket>(
+      `SELECT book_md5 AS bookMd5, MIN(start_time_ms) AS startTimeMs, lang, unit,
+              SUM(count) AS count, SUM(duration_ms) AS durationMs
+       FROM readest_reading_speed WHERE book_md5 = ? AND remote = 0
+       GROUP BY book_md5, start_time_ms / ${QUARTER_MS}, lang, unit`,
+      [md5],
+    );
+    const pulled = await this.db.select<SpeedBucket>(
+      `SELECT book_md5 AS bookMd5, start_time_ms AS startTimeMs, lang, unit,
+              count, duration_ms AS durationMs
+       FROM readest_reading_speed WHERE book_md5 = ? AND remote = 1`,
+      [md5],
+    );
+    return [...own, ...pulled].sort((a, b) => a.startTimeMs - b.startTimeMs);
+  }
+
+  /**
+   * Keep speed pulled from other devices. A row only grows while its quarter
+   * hour lasts, so the longer copy wins; this device's own row coming back
+   * meets its first sample's key and is ignored, its samples already count.
+   */
+  async applyRemoteSpeeds(rows: SpeedBucket[]): Promise<void> {
+    if (rows.length === 0) return;
+    await this.exclusive(async () => {
+      await this.db.execute('BEGIN');
+      try {
+        for (const r of rows) {
+          await this.db.execute(
+            `INSERT INTO readest_reading_speed
+               (start_time_ms, book_md5, unit, count, duration_ms, lang, remote)
+             VALUES (?, ?, ?, ?, ?, ?, 1)
+             ON CONFLICT (start_time_ms, book_md5, unit) DO UPDATE
+               SET count = excluded.count, duration_ms = excluded.duration_ms, lang = excluded.lang
+               WHERE readest_reading_speed.remote = 1
+                 AND excluded.duration_ms > readest_reading_speed.duration_ms`,
+            [r.startTimeMs, r.bookMd5, r.unit, r.count, r.durationMs, r.lang],
+          );
+        }
+        await this.db.execute('COMMIT');
+      } catch (err) {
+        await this.db.execute('ROLLBACK');
+        throw err;
+      }
+    });
+  }
+
   /** Events with start_time > cursor, joined to their md5, for pushing. */
   async getEventsForPush(
     sinceStartTime: number,
@@ -437,9 +514,10 @@ export class StatisticsDb {
         await this.recomputeBookTotals(id);
         // A sample both hold at the same moment stays once, like a page event.
         await this.db.execute(
-          `INSERT INTO readest_reading_speed (start_time_ms, book_md5, unit, count, duration_ms, lang)
-           SELECT start_time_ms, ?, unit, count, duration_ms, lang FROM readest_reading_speed
-           WHERE book_md5 = ? ON CONFLICT DO NOTHING`,
+          `INSERT INTO readest_reading_speed
+             (start_time_ms, book_md5, unit, count, duration_ms, lang, remote)
+           SELECT start_time_ms, ?, unit, count, duration_ms, lang, remote
+           FROM readest_reading_speed WHERE book_md5 = ? ON CONFLICT DO NOTHING`,
           [target.bookMd5, source],
         );
         await this.deleteEventsBefore(source, Number.MAX_SAFE_INTEGER);

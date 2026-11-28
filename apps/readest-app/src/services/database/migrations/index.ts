@@ -226,6 +226,12 @@ const migrations: Record<SchemaType, MigrationEntry[]> = {
       name: '2026112801_statistics_reading_speed_lang',
       sql: `ALTER TABLE readest_reading_speed ADD COLUMN lang text NOT NULL DEFAULT ''`,
     },
+    {
+      // 1 for speed pulled from another device: one row per book, language and
+      // unit for a quarter hour it read in. This device pushes only its own.
+      name: '2026112802_statistics_reading_speed_remote',
+      sql: `ALTER TABLE readest_reading_speed ADD COLUMN remote integer NOT NULL DEFAULT 0`,
+    },
   ],
   // Per-book search index/cache: one search.db in each book's directory
   // (beside cover.png), holding extracted section text so library full-text
