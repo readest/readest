@@ -157,12 +157,15 @@ impl<T> ComCell<T> {
 unsafe impl<T> Sync for ComCell<T> {}
 unsafe impl<T> Send for ComCell<T> {}
 
+// Not agile: COM must run every call on the STA that created the provider, which
+// owns the preview window and pumps its messages.
 #[implement(
     IThumbnailProvider,
     IInitializeWithItem,
     IPreviewHandler,
     IObjectWithSite,
-    IOleWindow
+    IOleWindow,
+    Agile = false
 )]
 pub struct ThumbnailProvider {
     file_path: ComCell<Option<PathBuf>>,
@@ -708,5 +711,29 @@ mod tests {
             Some("{3A84F9C2-6164-485C-A7D9-4B27F8AC009E}"),
             ours
         ));
+    }
+
+    #[test]
+    fn provider_is_not_agile() {
+        // An agile object (IAgileObject, free-threaded IMarshal) lets prevhost.exe
+        // run the host's calls on RPC worker threads. The preview window is then
+        // owned by a thread that never pumps messages, and the File Open dialog
+        // hangs when it tears the preview down (#8073).
+        const IID_IMARSHAL: GUID = GUID::from_u128(0x00000003_0000_0000_c000_000000000046);
+        let provider: IUnknown = ThumbnailProvider::new().into();
+        for (name, iid) in [
+            (
+                "IAgileObject",
+                windows::Win32::System::Com::IAgileObject::IID,
+            ),
+            ("IMarshal", IID_IMARSHAL),
+        ] {
+            let mut ptr = std::ptr::null_mut();
+            let hr = unsafe { provider.query(&iid, &mut ptr) };
+            assert!(
+                hr.is_err() && ptr.is_null(),
+                "{name} must not be implemented, or COM bypasses the provider's apartment"
+            );
+        }
     }
 }
