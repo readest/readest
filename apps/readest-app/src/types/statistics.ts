@@ -11,6 +11,8 @@ export interface PageStatEvent {
   startTime: number; // Unix seconds
   duration: number; // seconds
   totalPages: number;
+  /** Speed read while the page was open; syncs in the event's `ext`. */
+  speed?: PageSpeed[];
 }
 
 /** KOReader book identity — the only book metadata that syncs. */
@@ -42,6 +44,9 @@ export type ReadingSpeed = {
 
 /** `lang` is the base language the text was counted in ('en', 'zh'), or '' when unknown. */
 export type ReadingSpeedSample = ReadingSpeed & { startTimeMs: number; lang?: string };
+
+/** The speed samples a page event carries, summed per language and unit. */
+export type PageSpeed = ReadingSpeed & { lang: string };
 
 /** Tunables for the tracker's flush/idle behavior. KOReader-aligned defaults. */
 export interface StatsTrackingConfig {

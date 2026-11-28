@@ -5,21 +5,17 @@ import { Window } from 'happy-dom';
 import type { BookProgress } from '@/types/book';
 
 const mocks = vi.hoisted(() => ({
-  user: null as object | null,
-  pullStats: vi.fn(),
-  pullSpeeds: vi.fn(),
   open: vi.fn(),
   getBookData: vi.fn(() => null as unknown),
   progress: null as BookProgress | null,
   playbackState: null as 'playing' | 'paused' | null,
   db: {
     recordEvents: vi.fn(),
-    insertReadingSpeed: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: {} }) }));
-vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: mocks.user }) }));
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('@/store/readerProgressStore', () => ({
   useBookProgress: () => mocks.progress,
   getBookProgress: () => mocks.progress,
@@ -32,11 +28,9 @@ vi.mock('@/services/statistics/statisticsDb', () => ({
 }));
 vi.mock('@/services/statistics/statsSync', () => ({
   pushStats: vi.fn(),
-  pullStats: mocks.pullStats,
-  pushSpeeds: vi.fn(),
-  pullSpeeds: mocks.pullSpeeds,
+  pullStats: vi.fn(),
 }));
-vi.mock('@/services/sync/syncCategories', () => ({ isSyncCategoryEnabled: () => !!mocks.user }));
+vi.mock('@/services/sync/syncCategories', () => ({ isSyncCategoryEnabled: () => false }));
 vi.mock('@/store/settingsStore', () => ({
   useSettingsStore: { getState: () => ({ settings: { bookorbit: {}, grimmory: {} } }) },
 }));
@@ -72,27 +66,6 @@ describe('ReadingStatsTracker', () => {
     await waitFor(() => {
       expect(warn).toHaveBeenCalledWith('[stats] background operation failed:', error);
     });
-  });
-});
-
-describe('ReadingStatsTracker sync', () => {
-  afterEach(() => {
-    cleanup();
-    mocks.user = null;
-  });
-
-  it('pulls reading speed only once the page pull has applied deletions', async () => {
-    mocks.user = { id: 'u' };
-    let finishStats!: () => void;
-    mocks.pullStats.mockReturnValue(new Promise<void>((resolve) => (finishStats = resolve)));
-    mocks.pullSpeeds.mockResolvedValue(true);
-    mocks.open.mockResolvedValue(mocks.db);
-    render(<ReadingStatsTracker bookKey='book-1' />);
-
-    await waitFor(() => expect(mocks.pullStats).toHaveBeenCalled());
-    expect(mocks.pullSpeeds).not.toHaveBeenCalled();
-    finishStats();
-    await waitFor(() => expect(mocks.pullSpeeds).toHaveBeenCalled());
   });
 });
 
@@ -167,25 +140,24 @@ describe('ReadingStatsTracker while TTS plays', () => {
 
   it.each([
     [80, 20_000],
-    // A desktop two-page spread read at 250 words/min outlasts the idle timeout.
+    // A desktop two-page spread read at 250 words/min outlasts the idle timeout,
+    // which has already saved that page: the next page carries it.
     [750, 180_000],
-  ])('records the %i words passed during a forward turn after %i ms', async (words, ms) => {
+  ])('saves the %i words passed during a forward turn after %i ms with a page event', async (words, ms) => {
     const openPage = pageOf(words);
-    const startTimeMs = Date.now();
     openPage(0);
-    const { rerender } = mount();
+    const { rerender, unmount } = mount();
     await settle(ms);
     openPage(1);
     rerender(<ReadingStatsTracker bookKey={BOOK_KEY} />);
+    await settle(5_000);
+    unmount();
     await settle();
 
-    expect(mocks.db.insertReadingSpeed).toHaveBeenCalledWith('md5-1', {
-      unit: 'words',
-      count: words,
-      startTimeMs,
-      durationMs: ms,
-      lang: 'en',
-    });
+    const saved = mocks.db.recordEvents.mock.calls.flatMap(([, events]) => events);
+    expect(saved.filter((e) => e.speed).map((e) => e.speed)).toEqual([
+      [{ lang: 'en', unit: 'words', count: words, durationMs: ms }],
+    ]);
   });
 
   it('stops recording page dwell while TTS is playing', async () => {

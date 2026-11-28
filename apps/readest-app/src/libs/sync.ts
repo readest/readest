@@ -2,7 +2,6 @@ import { Book, BookConfig, BookNote, BookDataRecord } from '@/types/book';
 import { getAPIBaseUrl } from '@/services/environment';
 import { getAccessToken } from '@/utils/access';
 import { fetchWithTimeout } from '@/utils/fetch';
-import type { ReadingSpeedUnit } from '@/types/statistics';
 
 const SYNC_API_ENDPOINT = getAPIBaseUrl() + '/sync';
 
@@ -45,28 +44,6 @@ export interface StatPageRecord {
   updated_at_ms?: number; // epoch ms, attached by the GET response for cursor math
   deleted_at?: string | null;
   deleted_at_ms?: number; // set by the GET response when the book's statistics were deleted
-}
-
-/**
- * Reading speed in one book, language and unit over a quarter hour on one
- * device, keyed by that device's first sample in it (#8023). /api/sync/speeds.
- */
-export interface StatSpeedRecord {
-  book_hash: string;
-  start_time_ms: number;
-  lang: string;
-  unit: ReadingSpeedUnit;
-  count: number;
-  duration_ms: number;
-  updated_at?: string; // server-stamped, the pull cursor
-  deleted?: boolean; // set by the pull when the book's statistics were deleted after it
-}
-
-/** The last row a speed pull got, to page after it. */
-export interface SpeedCursor {
-  ts: string;
-  book: string;
-  start: number;
 }
 
 export interface SyncResult {
@@ -139,47 +116,6 @@ export class SyncClient {
       result.books = [...(result.books ?? []), ...(batch.books ?? [])];
     }
     return result;
-  }
-
-  /**
-   * Speed rows changed after `since`, oldest first, at most `limit`; null when
-   * the server has no speed sync (a server without the route answers 404).
-   */
-  async pullSpeeds(since: SpeedCursor | null, limit: number): Promise<StatSpeedRecord[] | null> {
-    const token = await getAccessToken();
-    if (!token) throw new Error('Not authenticated');
-    const params = new URLSearchParams({ limit: String(limit) });
-    if (since) {
-      params.set('since_ts', since.ts);
-      params.set('since_book', since.book);
-      params.set('since_start', String(since.start));
-    }
-    const res = await fetchWithTimeout(
-      `${SYNC_API_ENDPOINT}/speeds?${params}`,
-      { headers: { Authorization: `Bearer ${token}` } },
-      15000,
-    );
-    if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`Failed to pull speeds: ${res.statusText}`);
-    return ((await res.json()) as { rows: StatSpeedRecord[] }).rows;
-  }
-
-  /** Whether the rows were stored: false when the server has no speed sync. */
-  async pushSpeeds(rows: StatSpeedRecord[]): Promise<boolean> {
-    const token = await getAccessToken();
-    if (!token) throw new Error('Not authenticated');
-    const res = await fetchWithTimeout(
-      `${SYNC_API_ENDPOINT}/speeds`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ rows }),
-      },
-      15000,
-    );
-    if (res.status === 404) return false;
-    if (!res.ok) throw new Error(`Failed to push speeds: ${res.statusText}`);
-    return true;
   }
 
   private async pushRequest(payload: SyncData): Promise<SyncResult> {

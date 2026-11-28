@@ -114,46 +114,60 @@ describe('StatisticsDb', () => {
     stats = StatisticsDb.from(await freshStatsDb());
   });
 
-  it('keeps local speed samples idempotent and queries intervals that start before the boundary', async () => {
-    const sample = { unit: 'words' as const, count: 30, startTimeMs: 50_000, durationMs: 20_000 };
-    await stats.insertReadingSpeed('m1', sample);
-    await stats.insertReadingSpeed('m1', sample);
-    await stats.insertReadingSpeed('m2', { ...sample, unit: 'characters', count: 80 });
+  // Speed is saved with the page event it rode on, and its rows start there.
+  const readAt = (
+    md5: string,
+    startTime: number,
+    speed: { lang: string; unit: 'words' | 'characters'; count: number; durationMs: number },
+    title = md5,
+  ) =>
+    stats.recordEvents({ bookMd5: md5, title, authors: '' }, [
+      { page: 1, startTime, duration: speed.durationMs / 1000, totalPages: 9, speed: [speed] },
+    ]);
+
+  it('keeps speed idempotent and queries intervals that start before the boundary', async () => {
+    const speed = { lang: 'en', unit: 'words' as const, count: 30, durationMs: 20_000 };
+    await readAt('m1', 50, speed);
+    await readAt('m1', 50, speed);
+    await readAt('m2', 50, { ...speed, lang: 'zh', unit: 'characters', count: 80 });
     expect(await stats.getReadingSpeedSamples(60_000, 90_000)).toHaveLength(2);
     expect(await stats.getReadingSpeedSamples(70_000, 90_000)).toEqual([]);
     expect(await stats.getReadingSpeedTotals()).toEqual([
       { unit: 'characters', count: 80, durationMs: 20_000 },
       { unit: 'words', count: 30, durationMs: 20_000 },
     ]);
-    expect(await stats.getReadingTotals()).toEqual({ seconds: 0, books: 0, pages: 0 });
   });
 
   it('sums speed by quarter hour and language, and by book', async () => {
-    await stats.upsertBook({ bookMd5: 'm1', title: 'English Book', authors: 'Author' });
     const at = (minute: number) => minute * 60_000;
-    const sample = (minute: number, lang: string, count: number) => ({
-      unit: lang === 'zh' ? ('characters' as const) : ('words' as const),
-      lang,
-      count,
-      startTimeMs: at(minute),
-      durationMs: 20_000,
-    });
-    await stats.insertReadingSpeed('m1', sample(1, 'en', 60));
-    await stats.insertReadingSpeed('m1', sample(2, 'en', 80));
-    await stats.insertReadingSpeed('m1', sample(16, 'en', 70));
-    await stats.insertReadingSpeed('m2', sample(2, 'zh', 200));
+    const read = (md5: string, title: string, minute: number, lang: string, count: number) =>
+      readAt(
+        md5,
+        minute * 60,
+        {
+          unit: lang === 'zh' ? ('characters' as const) : ('words' as const),
+          lang,
+          count,
+          durationMs: 20_000,
+        },
+        title,
+      );
+    await read('m1', 'English Book', 1, 'en', 60);
+    await read('m1', 'English Book', 2, 'en', 80);
+    await read('m1', 'English Book', 16, 'en', 70);
+    await read('m2', 'Chinese Book', 2, 'zh', 200);
 
     expect(await stats.getReadingSpeedQuarters()).toEqual([
       { quarter: 0, lang: 'en', unit: 'words', count: 140, durationMs: 40_000 },
       { quarter: 0, lang: 'zh', unit: 'characters', count: 200, durationMs: 20_000 },
       { quarter: 1, lang: 'en', unit: 'words', count: 70, durationMs: 20_000 },
     ]);
-    // Most recently read first; a book without statistics keeps its hash as the title.
+    // Most recently read first.
     expect(await stats.getBookReadingSpeeds()).toEqual([
       {
         md5: 'm1',
         title: 'English Book',
-        authors: 'Author',
+        authors: '',
         lang: 'en',
         unit: 'words',
         count: 210,
@@ -162,7 +176,7 @@ describe('StatisticsDb', () => {
       },
       {
         md5: 'm2',
-        title: 'm2',
+        title: 'Chinese Book',
         authors: '',
         lang: 'zh',
         unit: 'characters',
@@ -175,18 +189,9 @@ describe('StatisticsDb', () => {
 
   it('counts a book’s speed once when the book has two metadata rows', async () => {
     // KOReader keys book rows on (title, authors, md5), so one md5 can have two.
-    await stats.upsertBook({ bookMd5: 'm1', title: 'Title', authors: 'Author' });
+    await readAt('m1', 0, { unit: 'words', lang: 'en', count: 60, durationMs: 20_000 }, 'Title');
     const db = (stats as unknown as { db: DatabaseService }).db;
-    await db.execute(
-      `INSERT INTO book (title, authors, md5) VALUES ('Other Title', 'Author', 'm1')`,
-    );
-    await stats.insertReadingSpeed('m1', {
-      unit: 'words',
-      lang: 'en',
-      count: 60,
-      startTimeMs: 0,
-      durationMs: 20_000,
-    });
+    await db.execute(`INSERT INTO book (title, authors, md5) VALUES ('Other Title', '', 'm1')`);
     expect(await stats.getBookReadingSpeeds()).toEqual([
       expect.objectContaining({ md5: 'm1', title: 'Title', count: 60, durationMs: 20_000 }),
     ]);
@@ -213,15 +218,19 @@ describe('StatisticsDb', () => {
     ).rejects.toThrow('sync failed');
     await pullStarted;
 
-    const sample = { unit: 'words' as const, count: 30, startTimeMs: 50_000, durationMs: 20_000 };
-    const write = shared.insertReadingSpeed('local', sample);
+    const speed = { lang: 'en', unit: 'words' as const, count: 30, durationMs: 20_000 };
+    const write = shared.recordEvents({ bookMd5: 'local', title: 'Local', authors: '' }, [
+      { page: 1, startTime: 50, duration: 20, totalPages: 9, speed: [speed] },
+    ]);
     // If the insert bypasses the transaction queue, let it finish before rollback.
     if (execute.mock.calls.some(([sql]) => sql.includes('INSERT INTO readest_reading_speed'))) {
       await write;
     }
     failPull(new Error('sync failed'));
     await Promise.all([pull, write]);
-    expect(await shared.getReadingSpeedSamples(0, 100_000)).toEqual([sample]);
+    expect(await shared.getReadingSpeedSamples(0, 100_000)).toEqual([
+      { startTimeMs: 50_000, unit: 'words', count: 30, durationMs: 20_000 },
+    ]);
   });
 
   it('upserts a book by md5 and returns a stable id_book', async () => {

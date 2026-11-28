@@ -1,16 +1,9 @@
-import type { SpeedBucket, StatisticsDb } from './statisticsDb';
-import type {
-  SyncClient,
-  SpeedCursor,
-  StatPageRecord,
-  StatBookRecord,
-  StatSpeedRecord,
-} from '@/libs/sync';
+import { readPageSpeed, type StatisticsDb } from './statisticsDb';
+import type { SyncClient, StatPageRecord, StatBookRecord } from '@/libs/sync';
 import type { PageStatEvent, StatBook } from '@/types/statistics';
 
 type PushClient = Pick<SyncClient, 'pushChanges'>;
 type PullClient = Pick<SyncClient, 'pullChanges'>;
-type SpeedClient = Pick<SyncClient, 'pushSpeeds' | 'pullSpeeds'>;
 
 const toWirePage = (e: PageStatEvent): StatPageRecord => ({
   book_hash: e.bookMd5,
@@ -18,21 +11,14 @@ const toWirePage = (e: PageStatEvent): StatPageRecord => ({
   start_time: e.startTime,
   duration: e.duration,
   total_pages: e.totalPages,
+  // Other devices work reading speed out from it (#8023).
+  ...(e.speed ? { ext: { speed: e.speed } } : {}),
 });
 
 const toWireBook = (b: StatBook): StatBookRecord => ({
   book_hash: b.bookMd5,
   title: b.title,
   authors: b.authors,
-});
-
-const toWireSpeed = (b: SpeedBucket): StatSpeedRecord => ({
-  book_hash: b.bookMd5,
-  start_time_ms: b.startTimeMs,
-  lang: b.lang,
-  unit: b.unit,
-  count: b.count,
-  duration_ms: b.durationMs,
 });
 
 /** Events per push request — bounds request size for a large offline backlog. */
@@ -104,6 +90,7 @@ export async function pullStats(stats: StatisticsDb, client: PullClient): Promis
         startTime: p.start_time,
         duration: p.duration,
         totalPages: p.total_pages,
+        speed: readPageSpeed(p.ext),
       }));
     await stats.applyRemoteEvents(books, events);
     // Advance the cursor to the newest page-event updated_at_ms. Stop when a
@@ -113,66 +100,6 @@ export async function pullStats(stats: StatisticsDb, client: PullClient): Promis
     if (newest <= since) break;
     await stats.setCursor('pull', newest);
   }
-}
-
-/** Speed rows per request, both ways. */
-const SPEED_PAGE = 1000;
-const SPEED_PUSH_CHUNK = 500;
-/**
- * The server stamps updated_at before its write commits, so a slow write can
- * land behind a cursor already handed out. Re-reading the last minute catches
- * it; applying a row again changes nothing.
- */
-const SPEED_PULL_OVERLAP_MS = 60_000;
-
-/**
- * Push this device's reading speed (#8023): one row per book, language and
- * unit for each quarter hour with a sample past the push cursor.
- */
-export async function pushSpeeds(stats: StatisticsDb, client: SpeedClient): Promise<void> {
-  const cursor = await stats.getCursor('speed-push');
-  const buckets = await stats.getSpeedBucketsForPush(cursor);
-  for (let i = 0; i < buckets.length; i += SPEED_PUSH_CHUNK) {
-    const chunk = buckets.slice(i, i + SPEED_PUSH_CHUNK);
-    // A server without speed sync: keep the cursor, so all of it goes once it has.
-    if (!(await client.pushSpeeds(chunk.map(toWireSpeed)))) return;
-    // Oldest change first, so a chunk's last row is the newest sample sent.
-    await stats.setCursor('speed-push', chunk[chunk.length - 1]!.lastMs);
-  }
-}
-
-/**
- * Pull other devices' reading speed changed since the pull cursor, a page at a
- * time. False when the server has no speed sync.
- */
-export async function pullSpeeds(stats: StatisticsDb, client: SpeedClient): Promise<boolean> {
-  const saved = await stats.getCursor('speed-pull');
-  let since: SpeedCursor | null = saved
-    ? { ts: new Date(saved - SPEED_PULL_OVERLAP_MS).toISOString(), book: '', start: 0 }
-    : null;
-  for (;;) {
-    const rows = await client.pullSpeeds(since, SPEED_PAGE);
-    if (!rows) return false;
-    if (rows.length === 0) break;
-    await stats.applyRemoteSpeeds(
-      rows
-        .filter((r) => !r.deleted)
-        .map((r) => ({
-          bookMd5: r.book_hash,
-          startTimeMs: r.start_time_ms,
-          lang: r.lang,
-          unit: r.unit,
-          count: r.count,
-          durationMs: r.duration_ms,
-        })),
-    );
-    const last = rows[rows.length - 1]!;
-    since = { ts: last.updated_at!, book: last.book_hash, start: last.start_time_ms };
-    const newest = Date.parse(last.updated_at!);
-    if (newest > (await stats.getCursor('speed-pull'))) await stats.setCursor('speed-pull', newest);
-    if (rows.length < SPEED_PAGE) break;
-  }
-  return true;
 }
 
 /**
@@ -204,26 +131,12 @@ const pushDeletions = (client: PushClient, books: StatBook[]) =>
  */
 export async function mergeBookStats(
   stats: StatisticsDb,
-  client: (PushClient & PullClient & SpeedClient) | null,
+  client: (PushClient & PullClient) | null,
   sources: StatBook[],
   target: StatBook,
 ): Promise<void> {
   if (client) {
     await pullStats(stats, client);
-    // Reading speed follows the pages to the target; a server without speed
-    // sync still merges the pages. Like theirs, a failure stops before deletion.
-    if (await pullSpeeds(stats, client)) {
-      for (const source of sources) {
-        const buckets = await stats.getBookSpeedBuckets(source.bookMd5);
-        for (let i = 0; i < buckets.length; i += SPEED_PUSH_CHUNK) {
-          await client.pushSpeeds(
-            buckets
-              .slice(i, i + SPEED_PUSH_CHUNK)
-              .map((b) => toWireSpeed({ ...b, bookMd5: target.bookMd5 })),
-          );
-        }
-      }
-    }
     for (const source of sources) {
       const events = await stats.getBookEvents(source.bookMd5);
       for (let i = 0; i < events.length; i += PUSH_CHUNK) {

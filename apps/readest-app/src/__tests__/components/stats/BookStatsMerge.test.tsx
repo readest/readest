@@ -24,7 +24,6 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: sync.user }) }
 vi.mock('@/services/sync/syncCategories', () => ({ isSyncCategoryEnabled: () => true }));
 vi.mock('@/services/statistics/statsSync', () => ({
   pullStats: sync.pullStats,
-  pullSpeeds: async () => {},
   deleteBookStats: sync.deleteBookStats,
   mergeBookStats: sync.mergeBookStats,
 }));
