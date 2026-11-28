@@ -3153,5 +3153,6 @@
   "Highlight Current Paragraph": "Surligner le paragraphe actuel",
   "Highlight Button": "Bouton Surligner",
   "Export to Anki puts this dictionary's entry on the back of each card": "L'exportation vers Anki place l'entrée de ce dictionnaire au verso de chaque carte",
-  "Looking up dictionary entries ({{done}}/{{total}})…": "Recherche des entrées du dictionnaire ({{done}}/{{total}})…"
+  "Looking up dictionary entries ({{done}}/{{total}})…": "Recherche des entrées du dictionnaire ({{done}}/{{total}})…",
+  "The AI provider stopped responding.": "Le fournisseur d'IA ne répond plus."
 }

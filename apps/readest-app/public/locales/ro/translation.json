@@ -3153,5 +3153,6 @@
   "Highlight Current Paragraph": "Evidențiază paragraful curent",
   "Highlight Button": "Butonul de evidențiere",
   "Export to Anki puts this dictionary's entry on the back of each card": "Exportul în Anki pune intrarea din acest dicționar pe spatele fiecărui card",
-  "Looking up dictionary entries ({{done}}/{{total}})…": "Se caută intrările din dicționar ({{done}}/{{total}})…"
+  "Looking up dictionary entries ({{done}}/{{total}})…": "Se caută intrările din dicționar ({{done}}/{{total}})…",
+  "The AI provider stopped responding.": "Furnizorul de IA nu mai răspunde."
 }

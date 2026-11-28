@@ -3074,5 +3074,6 @@
   "Highlight Current Paragraph": "Aktuális bekezdés kiemelése",
   "Highlight Button": "Kiemelés gomb",
   "Export to Anki puts this dictionary's entry on the back of each card": "Az Ankiba exportálás ennek a szótárnak a szócikkét teszi minden kártya hátoldalára",
-  "Looking up dictionary entries ({{done}}/{{total}})…": "Szótári szócikkek keresése ({{done}}/{{total}})…"
+  "Looking up dictionary entries ({{done}}/{{total}})…": "Szótári szócikkek keresése ({{done}}/{{total}})…",
+  "The AI provider stopped responding.": "Az MI-szolgáltató nem válaszol többé."
 }

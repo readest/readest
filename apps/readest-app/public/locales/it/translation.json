@@ -3153,5 +3153,6 @@
   "Highlight Current Paragraph": "Evidenzia il paragrafo corrente",
   "Highlight Button": "Pulsante Evidenzia",
   "Export to Anki puts this dictionary's entry on the back of each card": "L'esportazione in Anki mette la voce di questo dizionario sul retro di ogni scheda",
-  "Looking up dictionary entries ({{done}}/{{total}})…": "Ricerca delle voci del dizionario ({{done}}/{{total}})…"
+  "Looking up dictionary entries ({{done}}/{{total}})…": "Ricerca delle voci del dizionario ({{done}}/{{total}})…",
+  "The AI provider stopped responding.": "Il fornitore di IA ha smesso di rispondere."
 }

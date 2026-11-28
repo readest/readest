@@ -3390,5 +3390,6 @@
   "Highlight Current Paragraph": "تمييز الفقرة الحالية",
   "Highlight Button": "زر التمييز",
   "Export to Anki puts this dictionary's entry on the back of each card": "يضع التصدير إلى Anki مدخل هذا القاموس على ظهر كل بطاقة",
-  "Looking up dictionary entries ({{done}}/{{total}})…": "جارٍ البحث عن مداخل القاموس ({{done}}/{{total}})…"
+  "Looking up dictionary entries ({{done}}/{{total}})…": "جارٍ البحث عن مداخل القاموس ({{done}}/{{total}})…",
+  "The AI provider stopped responding.": "توقف مزود الذكاء الاصطناعي عن الاستجابة."
 }

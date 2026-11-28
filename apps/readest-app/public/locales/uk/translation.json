@@ -3232,5 +3232,6 @@
   "Highlight Current Paragraph": "Виділяти поточний абзац",
   "Highlight Button": "Кнопка виділення",
   "Export to Anki puts this dictionary's entry on the back of each card": "Експорт в Anki додає статтю з цього словника на зворот кожної картки",
-  "Looking up dictionary entries ({{done}}/{{total}})…": "Пошук словникових статей ({{done}}/{{total}})…"
+  "Looking up dictionary entries ({{done}}/{{total}})…": "Пошук словникових статей ({{done}}/{{total}})…",
+  "The AI provider stopped responding.": "Постачальник ШІ перестав відповідати."
 }
