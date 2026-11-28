@@ -82,6 +82,7 @@ import { DEFAULT_NOTE_EXPORT_CONFIG } from '@/services/constants';
 import { canShareText, shareSelectedText } from '@/utils/share';
 import {
   getToolbarToolTypes,
+  getToolbarGrid,
   shouldShowHighlightOptions,
   supportsProofread,
 } from '@/utils/annotationToolbar';
@@ -421,17 +422,21 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       (globalToggleAvailable ? 30 + highlightOptionsGap : 0),
   );
   const highlightOptionsAvailable = shouldShowHighlightOptions(toolbarToolTypes, selection ?? null);
-  const annotPopupWidth =
-    annotationNotes.length > 0 || noteEditorTarget
-      ? annotPopupMaxWidth
-      : Math.min(
-          Math.max(
-            Math.max(toolbarToolTypes.length, 1) * annotPopupToolSize,
-            highlightOptionsAvailable ? highlightOptionsMinWidth : 0,
-          ),
-          annotPopupMaxWidth,
-        );
-  const annotPopupHeight = useResponsiveSize(44);
+  const showsNotes = annotationNotes.length > 0 || !!noteEditorTarget;
+  // The tools that don't fit wrap onto more rows (#8013).
+  const toolbarGrid = showsNotes
+    ? { rows: 1, columns: 0 }
+    : getToolbarGrid(toolbarToolTypes.length, annotPopupMaxWidth);
+  const annotPopupWidth = showsNotes
+    ? annotPopupMaxWidth
+    : Math.min(
+        Math.max(
+          Math.max(toolbarGrid.columns, 1) * annotPopupToolSize,
+          highlightOptionsAvailable ? highlightOptionsMinWidth : 0,
+        ),
+        annotPopupMaxWidth,
+      );
+  const annotPopupHeight = useResponsiveSize(44) * toolbarGrid.rows;
   // The style/color strip that rides on the toolbar's far side, with its gap.
   const highlightOptionsBlock = useResponsiveSize(28 + 16);
   // Set while the toolbar shares its side with the footnote popup because the
@@ -3133,6 +3138,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
             selectedColor={selectedColor}
             popupWidth={annotPopupWidth}
             popupHeight={annotPopupHeight}
+            toolbarColumns={toolbarGrid.rows > 1 ? toolbarGrid.columns : undefined}
             globalToggleAvailable={globalToggleAvailable}
             globalToggleActive={globalToggleActive}
             onToggleGlobal={handleToggleGlobal}

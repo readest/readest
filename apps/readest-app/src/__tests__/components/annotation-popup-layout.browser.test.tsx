@@ -86,7 +86,7 @@ vi.mock('@/app/reader/utils/annotatorUtil', () => ({
 
 import AnnotationPopup from '@/app/reader/components/annotator/AnnotationPopup';
 import { annotationToolButtons } from '@/app/reader/components/annotator/AnnotationTools';
-import { DEFAULT_ANNOTATION_TOOLBAR_ITEMS } from '@/utils/annotationToolbar';
+import { DEFAULT_ANNOTATION_TOOLBAR_ITEMS, getToolbarGrid } from '@/utils/annotationToolbar';
 
 // ── Constants ───────────────────────────────────────────────────────────
 
@@ -562,5 +562,73 @@ describe('note card over the popup box', () => {
       expect({ selector, ...pick(panel) }).toEqual({ selector, ...pick(box) });
       unmount();
     }
+  });
+});
+
+// #8013: past the tools that fit, the toolbar scrolled the rest out of sight
+// with no scrollbar. They wrap onto a second row, with the style/color strip
+// clear of both.
+describe('a toolbar with more tools than fit', () => {
+  const allTools = annotationToolButtons.map(({ label, Icon }) => ({
+    tooltipText: label,
+    Icon,
+    onClick: vi.fn(),
+  }));
+  const { rows, columns } = getToolbarGrid(allTools.length, POPUP_W);
+
+  it.each([
+    'up',
+    'down',
+    'left',
+    'right',
+  ] as const)('shows every tool, in rows, with the strip beside them (%s)', async (dir) => {
+    const vertical = dir === 'left' || dir === 'right';
+    const point = { x: 200, y: 200 };
+    const { container } = render(
+      <div style={{ position: 'fixed', left: 0, top: 0, width: 700, height: 600 }}>
+        <AnnotationPopup
+          bookKey='test'
+          dir='ltr'
+          isVertical={vertical}
+          buttons={allTools}
+          notes={[]}
+          position={{ dir, point }}
+          trianglePosition={{ dir, point: { x: point.x, y: point.y + 20 } }}
+          highlightOptionsVisible
+          selectedStyle='highlight'
+          selectedColor='yellow'
+          popupWidth={POPUP_W}
+          popupHeight={POPUP_H * rows}
+          toolbarColumns={columns}
+          onHighlight={vi.fn()}
+          onDismiss={vi.fn()}
+        />
+      </div>,
+    );
+    const popup = container.querySelector<HTMLElement>('#popup-container')!.getBoundingClientRect();
+    const tools = [...container.querySelectorAll('.selection-buttons button')].map((button) =>
+      button.getBoundingClientRect(),
+    );
+    expect(rows).toBe(2);
+    expect(tools).toHaveLength(allTools.length);
+    for (const tool of tools) {
+      expect(tool.left).toBeGreaterThanOrEqual(popup.left);
+      expect(tool.right).toBeLessThanOrEqual(popup.right);
+      expect(tool.top).toBeGreaterThanOrEqual(popup.top);
+      expect(tool.bottom).toBeLessThanOrEqual(popup.bottom);
+    }
+    const lines = new Set(tools.map((tool) => Math.round(vertical ? tool.left : tool.top)));
+    expect(lines.size).toBe(rows);
+
+    const options = container.querySelector<HTMLElement>('.highlight-options')!;
+    await vi.waitFor(() => {
+      for (const button of options.querySelectorAll('button')) {
+        const rect = button.getBoundingClientRect();
+        const clear = vertical
+          ? rect.right <= popup.left || rect.left >= popup.right
+          : rect.bottom <= popup.top || rect.top >= popup.bottom;
+        expect(clear).toBe(true);
+      }
+    });
   });
 });
