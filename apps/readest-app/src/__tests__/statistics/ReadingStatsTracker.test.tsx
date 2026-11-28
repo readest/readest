@@ -5,6 +5,9 @@ import { Window } from 'happy-dom';
 import type { BookProgress } from '@/types/book';
 
 const mocks = vi.hoisted(() => ({
+  user: null as object | null,
+  pullStats: vi.fn(),
+  pullSpeeds: vi.fn(),
   open: vi.fn(),
   getBookData: vi.fn(() => null as unknown),
   progress: null as BookProgress | null,
@@ -16,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: {} }) }));
-vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock('@/store/readerProgressStore', () => ({
   useBookProgress: () => mocks.progress,
   getBookProgress: () => mocks.progress,
@@ -29,11 +32,11 @@ vi.mock('@/services/statistics/statisticsDb', () => ({
 }));
 vi.mock('@/services/statistics/statsSync', () => ({
   pushStats: vi.fn(),
-  pullStats: vi.fn(),
+  pullStats: mocks.pullStats,
   pushSpeeds: vi.fn(),
-  pullSpeeds: vi.fn(),
+  pullSpeeds: mocks.pullSpeeds,
 }));
-vi.mock('@/services/sync/syncCategories', () => ({ isSyncCategoryEnabled: () => false }));
+vi.mock('@/services/sync/syncCategories', () => ({ isSyncCategoryEnabled: () => !!mocks.user }));
 vi.mock('@/store/settingsStore', () => ({
   useSettingsStore: { getState: () => ({ settings: { bookorbit: {}, grimmory: {} } }) },
 }));
@@ -69,6 +72,27 @@ describe('ReadingStatsTracker', () => {
     await waitFor(() => {
       expect(warn).toHaveBeenCalledWith('[stats] background operation failed:', error);
     });
+  });
+});
+
+describe('ReadingStatsTracker sync', () => {
+  afterEach(() => {
+    cleanup();
+    mocks.user = null;
+  });
+
+  it('pulls reading speed only once the page pull has applied deletions', async () => {
+    mocks.user = { id: 'u' };
+    let finishStats!: () => void;
+    mocks.pullStats.mockReturnValue(new Promise<void>((resolve) => (finishStats = resolve)));
+    mocks.pullSpeeds.mockResolvedValue(true);
+    mocks.open.mockResolvedValue(mocks.db);
+    render(<ReadingStatsTracker bookKey='book-1' />);
+
+    await waitFor(() => expect(mocks.pullStats).toHaveBeenCalled());
+    expect(mocks.pullSpeeds).not.toHaveBeenCalled();
+    finishStats();
+    await waitFor(() => expect(mocks.pullSpeeds).toHaveBeenCalled());
   });
 });
 

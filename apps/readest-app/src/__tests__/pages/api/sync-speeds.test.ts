@@ -132,6 +132,7 @@ describe('POST /api/sync/speeds', () => {
   it('stores valid rows through the merge RPC and reports the rest', async () => {
     const res = await post({
       rows: [
+        null,
         row(),
         row({ unit: 'pages' as never }),
         row({ count: 0 }),
@@ -140,7 +141,7 @@ describe('POST /api/sync/speeds', () => {
       ],
     });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ rejected: ['x:1000', 'x:1000', ':1000', 'x:1.5'] });
+    expect(await res.json()).toEqual({ rejected: [':', 'x:1000', 'x:1000', ':1000', 'x:1.5'] });
     expect(rpcMock).toHaveBeenCalledWith('upsert_stat_speeds', { p_rows: [row()] });
   });
 

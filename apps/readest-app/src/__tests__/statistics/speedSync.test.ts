@@ -46,7 +46,7 @@ const pulled = (r: StatSpeedRecord) => ({
   durationMs: r.duration_ms,
 });
 const speedClient = () => ({
-  pushSpeeds: vi.fn().mockResolvedValue(undefined),
+  pushSpeeds: vi.fn().mockResolvedValue(true),
   pullSpeeds: vi.fn().mockResolvedValue([]),
 });
 
@@ -110,21 +110,30 @@ describe('pushSpeeds', () => {
   });
 });
 
+describe('pushSpeeds on a server without speed sync', () => {
+  it('stops quietly and keeps the cursor, to push everything once it has', async () => {
+    const stats = await db();
+    await stats.insertReadingSpeed('a', words(Q + 1_000));
+    const client = speedClient();
+    client.pushSpeeds.mockResolvedValue(false);
+    await pushSpeeds(stats, client as never);
+    expect(await stats.getCursor('speed-push')).toBe(0);
+  });
+});
+
 describe('pullSpeeds', () => {
   it('counts other devices’ speed once, skips deleted books’ and its own rows', async () => {
     const stats = await db();
     await stats.insertReadingSpeed('a', words(Q + 1_000, 50));
     await stats.insertReadingSpeed('a', words(Q + 40_000, 70));
     const client = speedClient();
-    client.pullSpeeds
-      .mockResolvedValueOnce([
-        // this device's own row coming back: its samples already count
-        row({ start_time_ms: Q + 1_000, count: 120, duration_ms: 60_000 }),
-        row({ book_hash: 'b', start_time_ms: Q + 5_000, count: 120 }),
-        row({ book_hash: 'gone', start_time_ms: Q + 9_000, deleted: true }),
-        row({ book_hash: 'b', start_time_ms: Q + 5_000, count: 150, duration_ms: 45_000 }),
-      ])
-      .mockResolvedValueOnce([]);
+    client.pullSpeeds.mockResolvedValueOnce([
+      // this device's own row coming back: its samples already count
+      row({ start_time_ms: Q + 1_000, count: 120, duration_ms: 60_000 }),
+      row({ book_hash: 'b', start_time_ms: Q + 5_000, count: 120 }),
+      row({ book_hash: 'gone', start_time_ms: Q + 9_000, deleted: true }),
+      row({ book_hash: 'b', start_time_ms: Q + 5_000, count: 150, duration_ms: 45_000 }),
+    ]);
 
     await pullSpeeds(stats, client as never);
     expect(await stats.getReadingSpeedTotals()).toEqual([
@@ -210,8 +219,7 @@ describe('mergeBookStats', () => {
     await stats.insertPageEvent(id, { page: 1, startTime: 100, duration: 30, totalPages: 9 });
     await stats.insertReadingSpeed('old', words(Q + 1_000));
     const client = { ...pages(), ...speedClient() };
-    client.pullSpeeds.mockRejectedValue(new Error('Failed to pull speeds: Not Found'));
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    client.pullSpeeds.mockResolvedValue(null);
 
     await mergeBookStats(stats, client as never, [{ bookMd5: 'old', title: 'OLD', authors: '' }], {
       bookMd5: 'new',
@@ -219,6 +227,25 @@ describe('mergeBookStats', () => {
       authors: '',
     });
     expect((await stats.getBookStats()).map((b) => b.md5)).toEqual(['new']);
-    expect(client.pushChanges).toHaveBeenCalled();
+    expect(client.pushSpeeds).not.toHaveBeenCalled();
+  });
+
+  it('changes nothing when moving the speed fails, so the merge can be retried', async () => {
+    const stats = await db();
+    const id = await stats.upsertBook({ bookMd5: 'old', title: 'OLD', authors: '' });
+    await stats.insertPageEvent(id, { page: 1, startTime: 100, duration: 30, totalPages: 9 });
+    await stats.insertReadingSpeed('old', words(Q + 1_000));
+    const client = { ...pages(), ...speedClient() };
+    client.pushSpeeds.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    await expect(
+      mergeBookStats(stats, client as never, [{ bookMd5: 'old', title: 'OLD', authors: '' }], {
+        bookMd5: 'new',
+        title: 'NEW',
+        authors: '',
+      }),
+    ).rejects.toThrow('Failed to fetch');
+    expect(client.pushChanges).not.toHaveBeenCalled();
+    expect((await stats.getBookStats()).map((b) => b.md5)).toEqual(['old']);
   });
 });

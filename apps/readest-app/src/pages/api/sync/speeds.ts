@@ -25,7 +25,9 @@ const quote = (v: string) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"
 const isPositive = (v: unknown, max: number): v is number =>
   Number.isSafeInteger(v) && (v as number) > 0 && (v as number) <= max;
 
-const isValid = (r: Partial<StatSpeedRecord>) =>
+const isValid = (r: Partial<StatSpeedRecord> | null) =>
+  typeof r === 'object' &&
+  r !== null &&
   typeof r.book_hash === 'string' &&
   r.book_hash.length > 0 &&
   r.book_hash.length <= 128 &&
@@ -112,7 +114,7 @@ export async function POST(req: NextRequest) {
   // otherwise one bad row would block every later push from that device.
   const valid: StatSpeedRecord[] = [];
   const rejected: string[] = [];
-  for (const r of rows as Partial<StatSpeedRecord>[]) {
+  for (const r of rows as (Partial<StatSpeedRecord> | null)[]) {
     if (isValid(r)) {
       const { book_hash, start_time_ms, lang, unit, count, duration_ms } = r as StatSpeedRecord;
       valid.push({ book_hash, start_time_ms, lang, unit, count, duration_ms });

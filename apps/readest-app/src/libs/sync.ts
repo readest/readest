@@ -141,8 +141,11 @@ export class SyncClient {
     return result;
   }
 
-  /** Speed rows changed after `since`, oldest first, at most `limit`. */
-  async pullSpeeds(since: SpeedCursor | null, limit: number): Promise<StatSpeedRecord[]> {
+  /**
+   * Speed rows changed after `since`, oldest first, at most `limit`; null when
+   * the server has no speed sync (a server without the route answers 404).
+   */
+  async pullSpeeds(since: SpeedCursor | null, limit: number): Promise<StatSpeedRecord[] | null> {
     const token = await getAccessToken();
     if (!token) throw new Error('Not authenticated');
     const params = new URLSearchParams({ limit: String(limit) });
@@ -156,11 +159,13 @@ export class SyncClient {
       { headers: { Authorization: `Bearer ${token}` } },
       15000,
     );
+    if (res.status === 404) return null;
     if (!res.ok) throw new Error(`Failed to pull speeds: ${res.statusText}`);
     return ((await res.json()) as { rows: StatSpeedRecord[] }).rows;
   }
 
-  async pushSpeeds(rows: StatSpeedRecord[]): Promise<void> {
+  /** Whether the rows were stored: false when the server has no speed sync. */
+  async pushSpeeds(rows: StatSpeedRecord[]): Promise<boolean> {
     const token = await getAccessToken();
     if (!token) throw new Error('Not authenticated');
     const res = await fetchWithTimeout(
@@ -172,7 +177,9 @@ export class SyncClient {
       },
       15000,
     );
+    if (res.status === 404) return false;
     if (!res.ok) throw new Error(`Failed to push speeds: ${res.statusText}`);
+    return true;
   }
 
   private async pushRequest(payload: SyncData): Promise<SyncResult> {

@@ -133,8 +133,13 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
         if (cancelled) return;
         dbRef.current = db;
         if (syncEnabled()) {
-          runBestEffort(pullStats(db, new SyncClient()));
-          runBestEffort(pullSpeeds(db, new SyncClient()));
+          // Speed after pages: a book deleted on another device must be gone
+          // first, or speed fetched before the deletion could bring it back.
+          runBestEffort(
+            pullStats(db, new SyncClient()).finally(() =>
+              runBestEffort(pullSpeeds(db, new SyncClient())),
+            ),
+          );
         }
       }),
     );

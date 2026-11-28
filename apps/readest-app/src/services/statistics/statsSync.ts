@@ -134,20 +134,25 @@ export async function pushSpeeds(stats: StatisticsDb, client: SpeedClient): Prom
   const buckets = await stats.getSpeedBucketsForPush(cursor);
   for (let i = 0; i < buckets.length; i += SPEED_PUSH_CHUNK) {
     const chunk = buckets.slice(i, i + SPEED_PUSH_CHUNK);
-    await client.pushSpeeds(chunk.map(toWireSpeed));
+    // A server without speed sync: keep the cursor, so all of it goes once it has.
+    if (!(await client.pushSpeeds(chunk.map(toWireSpeed)))) return;
     // Oldest change first, so a chunk's last row is the newest sample sent.
     await stats.setCursor('speed-push', chunk[chunk.length - 1]!.lastMs);
   }
 }
 
-/** Pull other devices' reading speed changed since the pull cursor, a page at a time. */
-export async function pullSpeeds(stats: StatisticsDb, client: SpeedClient): Promise<void> {
+/**
+ * Pull other devices' reading speed changed since the pull cursor, a page at a
+ * time. False when the server has no speed sync.
+ */
+export async function pullSpeeds(stats: StatisticsDb, client: SpeedClient): Promise<boolean> {
   const saved = await stats.getCursor('speed-pull');
   let since: SpeedCursor | null = saved
     ? { ts: new Date(saved - SPEED_PULL_OVERLAP_MS).toISOString(), book: '', start: 0 }
     : null;
   for (;;) {
     const rows = await client.pullSpeeds(since, SPEED_PAGE);
+    if (!rows) return false;
     if (rows.length === 0) break;
     await stats.applyRemoteSpeeds(
       rows
@@ -167,6 +172,7 @@ export async function pullSpeeds(stats: StatisticsDb, client: SpeedClient): Prom
     if (newest > (await stats.getCursor('speed-pull'))) await stats.setCursor('speed-pull', newest);
     if (rows.length < SPEED_PAGE) break;
   }
+  return true;
 }
 
 /**
@@ -204,10 +210,9 @@ export async function mergeBookStats(
 ): Promise<void> {
   if (client) {
     await pullStats(stats, client);
-    // Reading speed follows the pages to the target where the server syncs it;
-    // a server without speed sync still merges the pages.
-    try {
-      await pullSpeeds(stats, client);
+    // Reading speed follows the pages to the target; a server without speed
+    // sync still merges the pages. Like theirs, a failure stops before deletion.
+    if (await pullSpeeds(stats, client)) {
       for (const source of sources) {
         const buckets = await stats.getBookSpeedBuckets(source.bookMd5);
         for (let i = 0; i < buckets.length; i += SPEED_PUSH_CHUNK) {
@@ -218,8 +223,6 @@ export async function mergeBookStats(
           );
         }
       }
-    } catch (err) {
-      console.warn('[stats] reading speed not merged on the server:', err);
     }
     for (const source of sources) {
       const events = await stats.getBookEvents(source.bookMd5);
