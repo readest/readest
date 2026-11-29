@@ -77,11 +77,8 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
     }
 
     private val main = Handler(Looper.getMainLooper())
-    private val uploadThread = HandlerThread(
-        "ReadestPaperUpload",
-        android.os.Process.THREAD_PRIORITY_DISPLAY
-    ).apply { start() }
-    private val uploadHandler = Handler(uploadThread.looper)
+    private var uploadThread: HandlerThread? = null
+    private var uploadHandler: Handler? = null
     @Volatile private var disposed = false
     private val pages = LinkedHashMap<String, PageEntry>()
     private val runtimeShader: RuntimeShader? = runCatching { RuntimeShader(CURL_AGSL_SHADER) }
@@ -186,7 +183,15 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
             done(false, pages.keys.toList(), null)
             return
         }
-        uploadHandler.post bg@{
+        val handler = uploadHandler ?: HandlerThread(
+            "ReadestPaperUpload",
+            android.os.Process.THREAD_PRIORITY_DISPLAY
+        ).let { thread ->
+            thread.start()
+            uploadThread = thread
+            Handler(thread.looper).also { uploadHandler = it }
+        }
+        handler.post bg@{
             if (disposed || !valid() || bitmap.isRecycled) {
                 if (recycleBitmap && !bitmap.isRecycled) bitmap.recycle()
                 main.post { done(false, pages.keys.toList(), null) }
@@ -321,7 +326,9 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
     override fun dispose() {
         disposed = true
         discardPresentation()
-        uploadThread.quitSafely()
+        uploadThread?.quitSafely()
+        uploadThread = null
+        uploadHandler = null
         val evicted = pages.values.toList()
         pages.clear()
         currentKey = null
@@ -418,23 +425,16 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
 
         val shader = runtimeShader ?: run { drawFlat(canvas, sheetEntry); return }
         // Match NativePaperMesh single-column cylindrical curl parameters 1:1.
-        val slope = (0.2 - 2.0 * (grabY - 0.5)) * (1.0 - pose)
-        val norm = kotlin.math.hypot(1.0, slope)
-        val nx = (1.0 / norm).toFloat()
-        val ny = (slope / norm).toFloat()
-        val bend = w * 0.7
-        val fold = (w - (w + bend) * pose).toFloat()
-        val arcLen = (bend / norm).toFloat()
-        val radius = (arcLen / Math.PI).toFloat()
+        val curl = CylindricalCurlMath.params(w.toFloat(), pose, grabY)
 
         shader.setInputShader("uFront", sheetEntry.shader)
         shader.setInputShader("uBack", baseEntry.shader)
         shader.setFloatUniform("uSize", w.toFloat(), h.toFloat())
         shader.setFloatUniform("uMirror", if (rtl) 1f else 0f)
-        shader.setFloatUniform("uFold", fold)
-        shader.setFloatUniform("uNormal", nx, ny)
-        shader.setFloatUniform("uRadius", radius)
-        shader.setFloatUniform("uArcLen", arcLen)
+        shader.setFloatUniform("uFold", curl.fold)
+        shader.setFloatUniform("uNormal", curl.nx, curl.ny)
+        shader.setFloatUniform("uRadius", curl.radius)
+        shader.setFloatUniform("uArcLen", curl.arcLen)
 
         dstRectF.set(0f, 0f, w.toFloat(), h.toFloat())
         canvas.drawRect(dstRectF, shaderPaint)
@@ -606,7 +606,7 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
                     float sq = sqrt(disc);
                     float silAlpha = clamp(disc / max(2.0 * R * A, 1.0) + 0.5, 0.0, 1.0);
 
-                    // Lower root (front-facing curved sheet).
+                    // Lower root: ray enters outer front face (f'(zLo) < 0, matching NativePaperMesh area > 0).
                     float zLo = (B - sq) / A;
                     float dLo = d0 + zLo * vd;
                     if (zLo >= 0.0 && zLo <= 2.0 * R && dLo >= 0.0) {
@@ -620,7 +620,7 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
                         }
                     }
 
-                    // Upper root (back-facing curved sheet, closer to viewer).
+                    // Upper root: ray hits inner back face (f'(zHi) > 0, matching NativePaperMesh area < 0).
                     float zHi = (B + sq) / A;
                     float dHi = d0 + zHi * vd;
                     if (zHi >= 0.0 && zHi <= 2.0 * R && dHi >= 0.0) {
@@ -669,9 +669,15 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
                 if (lut.b < half(0.65)) {
                     return half4(uPaper.rgb * lut.g, half(1.0));
                 }
-                float sourceX = uMirror > 0.5 ? 1.0 - float(lut.r) : float(lut.r);
-                float sourceY = 0.5 + (fragCoord.y / uSize.y - 0.5) * float(lut.b);
-                float2 texCoord = clamp(float2(sourceX, sourceY), float2(0.0), float2(1.0)) * uSize;
+                float2 texCoord;
+                if (abs(float(lut.b) - 1.0) < 0.0005 && abs(float(lut.g) - 1.0) < 0.0005 && abs(float(lut.r) - bookX) < 1.5 / uLutWidth) {
+                    // Flat resting/unbent columns keep exact pixel-center alignment to avoid linear-filter softening.
+                    texCoord = fragCoord;
+                } else {
+                    float sourceX = uMirror > 0.5 ? 1.0 - float(lut.r) : float(lut.r);
+                    float sourceY = 0.5 + (fragCoord.y / uSize.y - 0.5) * float(lut.b);
+                    texCoord = clamp(float2(sourceX, sourceY), float2(0.0), float2(1.0)) * uSize;
+                }
                 half4 paper = uFront.eval(texCoord);
                 half3 rgb = paper.rgb + uPaper.rgb * (half(1.0) - paper.a);
                 return half4(rgb * lut.g, half(1.0));

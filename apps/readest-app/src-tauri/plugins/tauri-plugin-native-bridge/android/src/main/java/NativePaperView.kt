@@ -434,11 +434,15 @@ internal class NativePaperView(context: Context) : TextureView(context),
         stats.record(stamp)
     }
 
-    /** Start a fresh frame-timing sample for one turn. */
-    override fun resetFrameStats() = stats.reset()
+    /** Start a fresh frame-timing sample for one turn on the GL worker. */
+    override fun resetFrameStats() {
+        worker.post { if (!dead) stats.reset() }
+    }
 
-    /** Log this turn's submitted-frame gaps; no-op unless the log tag is enabled. */
-    override fun logFrameStats(label: String, skipped: Int) = stats.log(label, skipped)
+    /** Log this turn's submitted-frame gaps on the GL worker; no-op unless the log tag is enabled. */
+    override fun logFrameStats(label: String, skipped: Int) {
+        worker.post { if (!dead) stats.log(label, skipped) }
+    }
 
     /** Compile a GL shader and surface its compile diagnostic on failure. */
     private fun shader(type: Int, source: String): Int {

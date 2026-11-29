@@ -66,6 +66,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
     private var popup: PopupWindow? = null
     @Volatile private var owner = 0
     @Volatile private var generation = 0
+    private var surfaceGeneration = 0
     @Volatile private var active = false
     private var dragging = false
     private var turnId = 0
@@ -137,6 +138,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
     private fun failAll(message: String) {
         animation?.let { choreographer.removeFrameCallback(it) }; animation = null
         animationPending = null; active = false; dragging = false; cancelled = true
+        surfaceGeneration++
         popup?.dismiss(); popup = null; hostContainer = null
         view?.onFailure = null; view?.dispose(); view = null
         owner = 0
@@ -187,44 +189,50 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
         webView.resources.displayMetrics.density, webView.width, webView.height)
 
     /**
-     * API 33+ phones draw Curl and single-column Page Flip with HWUI's RuntimeShader:
+     * API 33+ single-column layouts draw Curl and Page Flip with HWUI's RuntimeShader:
      * no second thread, no SurfaceTexture queue, and no presentation handshake.
      * Two-column spreads and API < 33 fall back to the EGL TextureView surface.
      */
     private fun createSurface(forceGl: Boolean = false): PaperSurface {
-        if (!forceGl && PREFER_RUNTIME_SURFACE && Build.VERSION.SDK_INT >= 33 &&
-            activity.resources.configuration.smallestScreenWidthDp < 600
-        ) {
+        if (!forceGl && PREFER_RUNTIME_SURFACE && Build.VERSION.SDK_INT >= 33) {
             val runtime = runCatching { NativePaperRuntimeView(activity) }.getOrNull()
-            if (runtime != null && runtime.isUsable) return runtime
+            if (runtime != null) {
+                if (runtime.isUsable) return runtime
+                runtime.dispose()
+            }
         }
         return NativePaperView(activity)
     }
 
-    /** Switch between RuntimeShader and EGL surface bidirectionally when spreads or fallbacks need it. */
-    private fun ensureSurfaceFor(needsSpread: Boolean, needsFlip: Boolean) {
-        val currentSurface = view ?: return
-        val container = hostContainer ?: return
-        val canUseRuntime = PREFER_RUNTIME_SURFACE && Build.VERSION.SDK_INT >= 33 &&
-            activity.resources.configuration.smallestScreenWidthDp < 600
+    /** Switch between RuntimeShader and EGL surface bidirectionally when spreads or fallbacks need it,
+     * invoking [onReady] once all transferred page bitmaps have finished uploading onto the new surface. */
+    private fun ensureSurfaceFor(needsSpread: Boolean, needsFlip: Boolean, onReady: () -> Unit) {
+        val currentSurface = view ?: run { onReady(); return }
+        val container = hostContainer ?: run { onReady(); return }
+        val canUseRuntime = PREFER_RUNTIME_SURFACE && Build.VERSION.SDK_INT >= 33
         val nextSurface: PaperSurface = when {
             needsSpread -> {
-                if (currentSurface !is NativePaperView) createSurface(forceGl = true) else return
+                if (currentSurface !is NativePaperView) createSurface(forceGl = true)
+                else { onReady(); return }
             }
             canUseRuntime -> {
                 if (currentSurface is NativePaperRuntimeView) {
-                    if (needsFlip && !currentSurface.supportsFlip) createSurface(forceGl = true) else return
+                    if (needsFlip && !currentSurface.supportsFlip) createSurface(forceGl = true)
+                    else { onReady(); return }
                 } else {
                     val runtime = runCatching { NativePaperRuntimeView(activity) }.getOrNull()
                     if (runtime != null && runtime.isUsable && (!needsFlip || runtime.supportsFlip)) {
                         runtime
                     } else {
+                        runtime?.dispose()
+                        onReady()
                         return
                     }
                 }
             }
-            else -> return
+            else -> { onReady(); return }
         }
+        val switchGen = ++surfaceGeneration
         val savedBitmaps = currentSurface.takeBitmaps()
         val prevAlpha = currentSurface.windowAlpha
         nextSurface.windowAlpha = when {
@@ -242,14 +250,25 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
             )
         )
         view = nextSurface
-        // Queue cached bitmaps onto the replacement surface before scene() renders.
-        for ((k, bmp) in savedBitmaps) {
-            if (!bmp.isRecycled) {
-                nextSurface.upload(k, bmp, { !bmp.isRecycled }, recycleBitmap = true) { _, _, _ -> }
-            }
-        }
         currentSurface.onFailure = null
         currentSurface.dispose()
+        if (savedBitmaps.isEmpty()) {
+            onReady()
+            return
+        }
+        // Upload cached bitmaps onto the replacement surface and wait for them to commit
+        // before starting the scene (RuntimeShader uploads promote to HARDWARE asynchronously).
+        var remaining = savedBitmaps.size
+        val validTransfer = { view === nextSurface && surfaceGeneration == switchGen }
+        for ((k, bmp) in savedBitmaps) {
+            if (bmp.isRecycled) {
+                if (--remaining == 0) onReady()
+                continue
+            }
+            nextSurface.upload(k, bmp, validTransfer, recycleBitmap = true) { _, _, _ ->
+                if (--remaining == 0) onReady()
+            }
+        }
     }
 
     /** Create or resize the native cover, refusing a competing owner during an active turn. */
@@ -259,6 +278,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
             if (active) return false
             pending.toList().filter { it !== keep }.forEach { it.resolve(JSObject().put("ready", false).put("cancelled", true)) }
             captures.clear(); latestCapture.clear(); requestKeys.clear(); uploadedRequests.clear()
+            surfaceGeneration++
             popup?.dismiss(); view?.onFailure = null; view?.dispose(); popup = null; hostContainer = null; view = null
             owner = args.owner; generation = args.generation
         }
@@ -364,20 +384,27 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                     }
                 }
                 "start" -> {
-                    ensureSurfaceFor(args.columns >= 2, args.flip)
-                    if (view == null) {
-                        p.resolve(JSObject().put("ready", false)); return
-                    }
                     turnId = args.turnId
                     cancelled = false; completeRequested = false
-                    if (args.flip && args.columns < 2 && view?.supportsFlip != true && view is NativePaperView) {
-                        view!!.whenReady {
-                            if (!p.live) return@whenReady
-                            if (turnId == args.turnId) startScene(args, p)
-                            else p.resolve(JSObject().put("ready", false).put("cancelled", true))
+                    ensureSurfaceFor(args.columns >= 2, args.flip) {
+                        if (!p.live) return@ensureSurfaceFor
+                        if (turnId != args.turnId) {
+                            p.resolve(JSObject().put("ready", false).put("cancelled", true))
+                            return@ensureSurfaceFor
                         }
-                    } else {
-                        startScene(args, p)
+                        val surface = view
+                        if (surface == null) {
+                            p.resolve(JSObject().put("ready", false)); return@ensureSurfaceFor
+                        }
+                        if (args.flip && args.columns < 2 && !surface.supportsFlip && surface is NativePaperView) {
+                            surface.whenReady {
+                                if (!p.live) return@whenReady
+                                if (turnId == args.turnId) startScene(args, p)
+                                else p.resolve(JSObject().put("ready", false).put("cancelled", true))
+                            }
+                        } else {
+                            startScene(args, p)
+                        }
                     }
                 }
                 "move" -> {
@@ -616,12 +643,12 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
         val span = abs(animationTarget - from)
         val duration = maxOf(100f, minOf(240f, if (abs(args.velocity) > 0.3f)
             span * width / (abs(args.velocity) * webView.resources.displayMetrics.density) else 240f * span))
+        curlSkips = 0
+        view?.resetFrameStats()
         if (span < 0.001f) { completeAnimation(); return }
         val directHwui = view?.supportsSyncScene == true
         var last = 0L
         var elapsed = 0f
-        curlSkips = 0
-        view?.resetFrameStats()
         val callback = object : Choreographer.FrameCallback {
             override fun doFrame(now: Long) {
                 if (animationPending !== p || !p.live) return
@@ -723,6 +750,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
         animationPending = null; active = false; dragging = false
         pending.toList().filter { it !== keep }.forEach { it.resolve(JSObject().put("ready", false).put("cancelled", true)) }
         captures.clear()
+        surfaceGeneration++
         popup?.dismiss(); popup = null; hostContainer = null; view?.onFailure = null; view?.dispose(); view = null
         latestCapture.clear(); requestKeys.clear(); uploadedRequests.clear(); owner = 0
     }
