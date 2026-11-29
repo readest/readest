@@ -2996,5 +2996,7 @@
   "Highlight Button": "ハイライトボタン",
   "Export to Anki puts this dictionary's entry on the back of each card": "Anki へのエクスポートで、この辞書の項目を各カードの裏面に追加します",
   "Looking up dictionary entries ({{done}}/{{total}})…": "辞書の項目を検索中 ({{done}}/{{total}})…",
-  "The AI provider stopped responding.": "AIプロバイダーからの応答が途絶えました。"
+  "The AI provider stopped responding.": "AIプロバイダーからの応答が途絶えました。",
+  "Underline Names in the Text": "本文中の名前に下線を引く",
+  "Tap one to see its X-Ray.": "タップするとその X-Ray を表示します。"
 }

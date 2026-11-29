@@ -3075,5 +3075,7 @@
   "Highlight Button": "ඉස්මතු කිරීමේ බොත්තම",
   "Export to Anki puts this dictionary's entry on the back of each card": "Anki වෙත නිර්යාතය එක් එක් කාඩ්පතේ පිටුපසට මෙම ශබ්දකෝෂයේ ඇතුළත් කිරීම එක් කරයි",
   "Looking up dictionary entries ({{done}}/{{total}})…": "ශබ්දකෝෂ ඇතුළත් කිරීම් සොයමින් ({{done}}/{{total}})…",
-  "The AI provider stopped responding.": "AI සපයන්නා ප්‍රතිචාර දැක්වීම නැවැත්වීය."
+  "The AI provider stopped responding.": "AI සපයන්නා ප්‍රතිචාර දැක්වීම නැවැත්වීය.",
+  "Underline Names in the Text": "පෙළෙහි නම් යටින් ඉරි අඳින්න",
+  "Tap one to see its X-Ray.": "එහි X-Ray බැලීමට එකක් තට්ටු කරන්න."
 }

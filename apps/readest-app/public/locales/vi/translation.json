@@ -2996,5 +2996,7 @@
   "Highlight Button": "Nút đánh dấu",
   "Export to Anki puts this dictionary's entry on the back of each card": "Xuất sang Anki sẽ đặt mục từ của từ điển này ở mặt sau mỗi thẻ",
   "Looking up dictionary entries ({{done}}/{{total}})…": "Đang tra mục từ trong từ điển ({{done}}/{{total}})…",
-  "The AI provider stopped responding.": "Nhà cung cấp AI đã ngừng phản hồi."
+  "The AI provider stopped responding.": "Nhà cung cấp AI đã ngừng phản hồi.",
+  "Underline Names in the Text": "Gạch chân tên trong văn bản",
+  "Tap one to see its X-Ray.": "Chạm vào một tên để xem X-Ray của nó."
 }

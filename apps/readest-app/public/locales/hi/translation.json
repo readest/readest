@@ -3075,5 +3075,7 @@
   "Highlight Button": "हाइलाइट बटन",
   "Export to Anki puts this dictionary's entry on the back of each card": "Anki में निर्यात हर कार्ड के पीछे इस शब्दकोश की प्रविष्टि जोड़ता है",
   "Looking up dictionary entries ({{done}}/{{total}})…": "शब्दकोश की प्रविष्टियाँ खोजी जा रही हैं ({{done}}/{{total}})…",
-  "The AI provider stopped responding.": "AI प्रदाता ने जवाब देना बंद कर दिया।"
+  "The AI provider stopped responding.": "AI प्रदाता ने जवाब देना बंद कर दिया।",
+  "Underline Names in the Text": "पाठ में नामों को रेखांकित करें",
+  "Tap one to see its X-Ray.": "उसका X-Ray देखने के लिए किसी एक पर टैप करें।"
 }

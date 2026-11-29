@@ -3075,5 +3075,7 @@
   "Highlight Button": "Hervorheben-Taste",
   "Export to Anki puts this dictionary's entry on the back of each card": "Der Export nach Anki setzt den Eintrag dieses Wörterbuchs auf die Rückseite jeder Karte",
   "Looking up dictionary entries ({{done}}/{{total}})…": "Wörterbucheinträge werden nachgeschlagen ({{done}}/{{total}})…",
-  "The AI provider stopped responding.": "Der KI-Anbieter antwortet nicht mehr."
+  "The AI provider stopped responding.": "Der KI-Anbieter antwortet nicht mehr.",
+  "Underline Names in the Text": "Namen im Text unterstreichen",
+  "Tap one to see its X-Ray.": "Tippe auf einen, um sein X-Ray zu sehen."
 }

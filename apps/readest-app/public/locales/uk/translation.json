@@ -3233,5 +3233,7 @@
   "Highlight Button": "Кнопка виділення",
   "Export to Anki puts this dictionary's entry on the back of each card": "Експорт в Anki додає статтю з цього словника на зворот кожної картки",
   "Looking up dictionary entries ({{done}}/{{total}})…": "Пошук словникових статей ({{done}}/{{total}})…",
-  "The AI provider stopped responding.": "Постачальник ШІ перестав відповідати."
+  "The AI provider stopped responding.": "Постачальник ШІ перестав відповідати.",
+  "Underline Names in the Text": "Підкреслювати імена в тексті",
+  "Tap one to see its X-Ray.": "Торкніться імені, щоб побачити його X-Ray."
 }
