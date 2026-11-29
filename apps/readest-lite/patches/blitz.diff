@@ -3255,7 +3255,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/mod.rs blitz/packages/blitz-dom/sr
          {
 -            node.layout_style()
 +            style.flags |= stylo_taffy::StyleFlags::RENDERED_LEGEND;
-         }
++        }
 +        style
 +    }
 +
@@ -3647,7 +3647,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/mod.rs blitz/packages/blitz-dom/sr
 +        }
 +        if matches!(style.clone_position(), Position::Absolute | Position::Fixed) {
 +            return !position.top.is_auto() && !position.bottom.is_auto();
-+        }
+         }
 +        let Some(parent) = node.layout_parent.get().map(|id| &self.nodes[id]) else {
 +            return false;
 +        };
@@ -3813,7 +3813,57 @@ diff -ruN blitz/packages/blitz-dom/src/layout/mod.rs blitz/packages/blitz-dom/sr
      }
  
      fn set_unrounded_layout(&mut self, node_id: NodeId, layout: &Layout) {
-@@ -846,13 +1322,45 @@
+@@ -684,6 +1160,49 @@
+             tree.compute_child_layout_internal(node_id, inputs, None)
+         })
+     }
++
++    /// A transformed child contributes its transformed bounds to its parent's scrollable overflow,
++    /// as in Chromium: readest-app's `.touch-target::before` (a 44px box moved back over its
++    /// button by `translate(-50%, -50%)`) overflowed a list 30px to the right of its button.
++    /// Only in horizontal writing modes, whose layout axes are the transform's.
++    fn transform_overflow_contribution(
++        &self,
++        child_node_id: NodeId,
++        location: taffy::Point<f32>,
++        size: Size<f32>,
++        rect: taffy::Rect<f32>,
++    ) -> taffy::Rect<f32> {
++        #[cfg(feature = "writing-mode")]
++        if stylo_taffy::WritingModeExt::swaps_axes(self.layout_wm) {
++            return rect;
++        }
++        let Some(style) = self.node_from_id(child_node_id).primary_styles() else {
++            return rect;
++        };
++        let reference_box = euclid::Rect::new(
++            euclid::Point2D::new(CSSPixelLength::new(0.0), CSSPixelLength::new(0.0)),
++            euclid::Size2D::new(
++                CSSPixelLength::new(size.width),
++                CSSPixelLength::new(size.height),
++            ),
++        );
++        let Some(transform) = crate::resolve_2d_transform(style.get_box(), reference_box) else {
++            return rect;
++        };
++        let (x, y) = (f64::from(location.x), f64::from(location.y));
++        let bounds = transform.transform_rect_bbox(kurbo::Rect::new(
++            f64::from(rect.left) - x,
++            f64::from(rect.top) - y,
++            f64::from(rect.right) - x,
++            f64::from(rect.bottom) - y,
++        ));
++        taffy::Rect {
++            left: (bounds.x0 + x) as f32,
++            right: (bounds.x1 + x) as f32,
++            top: (bounds.y0 + y) as f32,
++            bottom: (bounds.y1 + y) as f32,
++        }
++    }
+ }
+ 
+ impl LayoutContainingBlock for LayoutPassState<'_> {
+@@ -846,13 +1365,45 @@
      }
  }
  
@@ -3861,7 +3911,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/mod.rs blitz/packages/blitz-dom/sr
      }
  
      fn is_out_of_flow(&self, node_id: NodeId) -> bool {
-@@ -972,3 +1480,25 @@
+@@ -972,3 +1523,25 @@
          })
      }
  }
