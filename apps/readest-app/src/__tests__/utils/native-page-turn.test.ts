@@ -608,48 +608,56 @@ describe('Android native page-turn pipeline', () => {
     }
   });
 
-  it('binds data-native-turn-frozen strictly to start..settling and thaws on navigate/error', async () => {
+  it('binds data-native-turn-frozen strictly to the turning host cell during start..settling and thaws on navigate/error', async () => {
     const f = fixture();
     const frozenAtOp: Record<string, string | undefined> = {};
     let frozenAtNavigate: string | undefined;
     const baseCall = f.call.getMockImplementation()!;
     f.call.mockImplementation(async (args) => {
       const res = await baseCall(args);
-      frozenAtOp[args.op] = document.documentElement.dataset['nativeTurnFrozen'];
+      frozenAtOp[args.op] = document.body.dataset['nativeTurnFrozen'];
       return res;
     });
     const baseNavigate = f.navigate.getMockImplementation()!;
     f.navigate.mockImplementation(async (forward) => {
-      frozenAtNavigate = document.documentElement.dataset['nativeTurnFrozen'];
+      frozenAtNavigate = document.body.dataset['nativeTurnFrozen'];
       await baseNavigate(forward);
     });
     try {
       await f.controller.prepareCapture('curl');
-      expect(document.documentElement.dataset['nativeTurnFrozen']).toBeUndefined();
+      expect(document.body.dataset['nativeTurnFrozen']).toBeUndefined();
 
       expect(await f.controller.beginDrag(true, false, 'curl')).toBe(true);
-      expect(document.documentElement.dataset['nativeTurnFrozen']).toBe('true');
+      expect(document.body.dataset['nativeTurnFrozen']).toBe('true');
+      // Document root must stay untouched so sibling parallel-view readers are not hidden.
+      expect(document.documentElement.dataset['nativeTurnFrozen']).toBeUndefined();
 
       await f.controller.endDrag(true);
       expect(frozenAtOp['capture']).toBeUndefined();
       expect(frozenAtOp['animate']).toBe('true');
       expect(frozenAtNavigate).toBeUndefined();
       expect(frozenAtOp['finish']).toBeUndefined();
-      expect(document.documentElement.dataset['nativeTurnFrozen']).toBeUndefined();
+      expect(document.body.dataset['nativeTurnFrozen']).toBeUndefined();
 
-      // Also clears cleanly when animate fails.
-      f.call.mockImplementationOnce(async () => {
-        throw new Error('animate failed');
+      // Also clears cleanly when animate itself fails (rejecting animate specifically, not cover).
+      let frozenWhenAnimateRejected: string | undefined;
+      f.call.mockImplementation(async (args) => {
+        if (args.op === 'animate') {
+          frozenWhenAnimateRejected = document.body.dataset['nativeTurnFrozen'];
+          throw new Error('animate failed');
+        }
+        return baseCall(args);
       });
-      await expect(f.controller.turn(true, false, 'curl')).rejects.toThrow();
-      expect(document.documentElement.dataset['nativeTurnFrozen']).toBeUndefined();
+      await expect(f.controller.turn(true, false, 'curl')).rejects.toThrow('animate failed');
+      expect(frozenWhenAnimateRejected).toBe('true');
+      expect(document.body.dataset['nativeTurnFrozen']).toBeUndefined();
     } finally {
-      delete document.documentElement.dataset['nativeTurnFrozen'];
+      delete document.body.dataset['nativeTurnFrozen'];
       f.controller.dispose();
     }
   });
 
-  it('suppresses op: move IPC while beginDrag is still preparing before start resolves', async () => {
+  it('suppresses op: move IPC before start resolves and replays the buffered drag pose once start settles with touchTracked: false', async () => {
     const f = fixture();
     let releaseStart!: (result: NativePaperResult) => void;
     const baseCall = f.call.getMockImplementation()!;
@@ -675,9 +683,16 @@ describe('Android native page-turn pipeline', () => {
       await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
       expect(f.call.mock.calls.some(([args]) => args.op === 'move')).toBe(false);
 
-      // Once start resolves with touchTracked: false, moveDrag emits op: move.
+      // Once start resolves with touchTracked: false, the buffered pose (0.35) is replayed
+      // even if the user holds still without further moveDrag calls.
       releaseStart({ ready: true, touchTracked: false });
       expect(await dragging).toBe(true);
+      await vi.waitFor(() =>
+        expect(
+          f.call.mock.calls.some(([args]) => args.op === 'move' && args.progress === 0.35),
+        ).toBe(true),
+      );
+
       f.controller.moveDrag(0.55, 0.6);
       await vi.waitFor(() =>
         expect(
@@ -686,6 +701,96 @@ describe('Android native page-turn pipeline', () => {
       );
 
       await f.controller.endDrag(false);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('does not freeze the host when start resolves after dispose', async () => {
+    const f = fixture();
+    let releaseStart!: (result: NativePaperResult) => void;
+    const baseCall = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => {
+      if (args.op === 'start') {
+        return await new Promise<NativePaperResult>((resolve) => {
+          releaseStart = resolve;
+        });
+      }
+      return baseCall(args);
+    });
+    try {
+      await f.controller.prepareCapture('curl');
+      const dragging = f.controller.beginDrag(true, false, 'curl');
+      await vi.waitFor(() => expect(releaseStart).toBeTypeOf('function'));
+
+      f.controller.dispose();
+      releaseStart({ ready: true, touchTracked: true });
+      expect(await dragging).toBe(false);
+      expect(document.body.dataset['nativeTurnFrozen']).toBeUndefined();
+    } finally {
+      delete document.body.dataset['nativeTurnFrozen'];
+      f.controller.dispose();
+    }
+  });
+
+  it('reconciles resident keys when an aborted capture still returns native keys', async () => {
+    const f = fixture();
+    let resolveAdjacent!: (result: NativePaperResult) => void;
+    const baseCall = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => {
+      if (args.op === 'capture' && args.key === '2') {
+        f.events.push('capture');
+        return await new Promise<NativePaperResult>((resolve) => {
+          resolveAdjacent = resolve;
+        });
+      }
+      return baseCall(args);
+    });
+    try {
+      // Seed page 0 and page 1 first, then start warm-up for page 2.
+      const warm = f.controller.prepareCapture('curl');
+      await vi.waitFor(() => expect(resolveAdjacent).toBeTypeOf('function'));
+
+      // Abort warm-up by starting a backward drag (opposite direction).
+      const drag = f.controller.beginDrag(false, false, 'curl');
+      // Native finished uploading page 2 before abort arrived and evicted page 0.
+      resolveAdjacent({ ready: true, keys: ['1', '2'] });
+      await warm;
+      expect(await drag).toBe(true);
+      // Because `#keys` reconciled to ['1', '2'], the backward turn had to capture '0' instead of assuming it was resident.
+      expect(f.call.mock.calls.some(([args]) => args.op === 'capture' && args.key === '0')).toBe(
+        true,
+      );
+      await f.controller.endDrag(false);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('releases a warm-up held cover when an interrupting drag is rejected at a boundary', async () => {
+    const f = fixture();
+    let releaseCapture!: (result: NativePaperResult) => void;
+    const baseCall = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => {
+      if (args.op === 'capture' && args.key === '2') {
+        f.events.push('capture');
+        return await new Promise<NativePaperResult>((resolve) => {
+          releaseCapture = resolve;
+        });
+      }
+      return baseCall(args);
+    });
+    try {
+      const warm = f.controller.prepareCapture('curl');
+      await vi.waitFor(() => expect(releaseCapture).toBeTypeOf('function'));
+
+      // Mark atEnd so the interrupting forward drag hands off cover, then rejects at boundary.
+      (f.renderer as unknown as { atEnd: boolean }).atEnd = true;
+      const drag = f.controller.beginDrag(true, false, 'curl');
+      releaseCapture({ ready: true, keys: ['1', '2'] });
+      await warm;
+      expect(await drag).toBe(false);
+      expect(f.events.at(-1)).toBe('idle');
     } finally {
       f.controller.dispose();
     }

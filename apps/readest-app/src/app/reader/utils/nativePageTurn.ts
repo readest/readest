@@ -77,7 +77,7 @@ export class NativePageTurn extends CapturedPageTurn {
   #moveRaf = 0;
   #request = 0;
   #turn = 0;
-  #webViewFrozen = false;
+  #frozenHost: HTMLElement | null = null;
   #cancellations = new Set<Promise<unknown>>();
   #invalidations: Promise<unknown> = Promise.resolve();
   #invalidationHeld = false;
@@ -139,20 +139,23 @@ export class NativePageTurn extends CapturedPageTurn {
     if (nativeOwner && nativeOwner !== this) nativeOwner.invalidateNativePages();
     nativeOwner = this;
   }
-  /** Hide the underlying WebView once the native sheet covers the screen at `start`. */
+  /** Hide the turning cell's WebView once the native sheet covers it at `start`. */
   #freezeWebView() {
-    if (this.#webViewFrozen || typeof document === 'undefined') return;
-    this.#webViewFrozen = true;
-    document.documentElement.dataset['nativeTurnFrozen'] = 'true';
+    if (this.#frozenHost) return;
+    const host = this.host.getHostElement?.();
+    if (!host) return;
+    this.#frozenHost = host;
+    host.dataset['nativeTurnFrozen'] = 'true';
   }
-  /** Restore the underlying WebView before navigation commits and cover removal. */
+  /** Restore the turning cell's WebView before navigation commits and cover removal. */
   #thawWebView() {
-    if (!this.#webViewFrozen || typeof document === 'undefined') return;
-    this.#webViewFrozen = false;
-    delete document.documentElement.dataset['nativeTurnFrozen'];
+    const host = this.#frozenHost;
+    if (!host) return;
+    this.#frozenHost = null;
+    delete host.dataset['nativeTurnFrozen'];
   }
   /** Abort idle previews so input can restore and use the live paginator.
-   * Already-uploaded resident keys remain valid on the native side. */
+   * Already-uploaded resident keys are kept in sync with native `result.keys`. */
   #stopWarm() {
     if (this.#abort && !this.#abort.signal.aborted) {
       this.#abort.abort();
@@ -178,6 +181,11 @@ export class NativePageTurn extends CapturedPageTurn {
       if (signal?.aborted || generation !== this.#generation || !this.#allowed()) return false;
       const result = await this.#call({ op: 'capture', key, requestId, ...rect });
       signal?.removeEventListener('abort', cancel);
+      // Even if this capture was aborted mid-flight, an upload that already completed on
+      // native may have evicted an older texture; reconcile `#keys` with native's bank.
+      if (generation === this.#generation && result.keys && !this.#invalidationHeld) {
+        this.#keys = new Set(result.keys);
+      }
       if (
         generation !== this.#generation ||
         signal?.aborted ||
@@ -186,8 +194,7 @@ export class NativePageTurn extends CapturedPageTurn {
       )
         return false;
       // A held invalidation will delete the other pages native reports.
-      if (result.keys && !this.#invalidationHeld) this.#keys = new Set(result.keys);
-      else this.#keys.add(key);
+      if (!result.keys || this.#invalidationHeld) this.#keys.add(key);
       while (this.#keys.size > 3) this.#keys.delete(this.#keys.values().next().value!);
       return true;
     } finally {
@@ -412,6 +419,8 @@ export class NativePageTurn extends CapturedPageTurn {
           await this.#capture(destination, rect);
         }
         if (!destination || !this.#keys.has(destination) || !this.#allowed()) return false;
+        const startProgress = session.progress;
+        const startGrabY = session.grabY;
         const result = await this.#call({
           op: 'start',
           turnId: session.id,
@@ -420,18 +429,26 @@ export class NativePageTurn extends CapturedPageTurn {
           destination,
           forward,
           rtl,
-          progress: session.progress,
-          grabY: session.grabY,
+          progress: startProgress,
+          grabY: startGrabY,
           // A spread turns its outer column as a leaf hinged at the spine.
           columns: this.host.getColumnCount?.() ?? 1,
           // The native scene may still curl, e.g. a spread.
           flip: this.host.isPageFlip?.() ?? false,
         });
         if (result.ready === false) throw new Error('Native paper scene was not started');
+        if (this.#dead || this.#scene !== scene || !this.#allowed()) return false;
         this.#coverHeld = false;
         this.#freezeWebView();
         scene.started = true;
         scene.touchTracked = result.touchTracked === true;
+        if (
+          !scene.touchTracked &&
+          !session.released &&
+          (session.progress !== startProgress || session.grabY !== startGrabY)
+        ) {
+          this.moveDrag(session.progress, session.grabY);
+        }
         if (resident) await this.host.onCovered?.('curl', true);
         return true;
       } catch (error) {
@@ -444,11 +461,11 @@ export class NativePageTurn extends CapturedPageTurn {
     const ready = run.then(
       async (started) => {
         if (!started && this.#scene?.session === session) await this.#restore(this.#scene);
+        if (!started && this.#session === session) this.#session = null;
         if (!started && this.#coverHeld && this.#turn === session.id && !this.#session) {
           this.#coverHeld = false;
           await this.#call({ op: 'idle' }).catch(() => {});
         }
-        if (!started && this.#session === session) this.#session = null;
         return started;
       },
       (error) => {
