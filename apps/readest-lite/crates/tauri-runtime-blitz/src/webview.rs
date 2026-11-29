@@ -2184,4 +2184,18 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn a_request_reads_its_body() {
+        // @tauri-apps/plugin-http's fetch: `new Request(input, init).arrayBuffer()` is the body it
+        // sends. Chromium's values.
+        let logs = page(
+            "const show = (b) => new Uint8Array(b).join(' ');
+            const url = 'https://example.com/';
+            new Request(url, { method: 'POST', body: 'hé' }).arrayBuffer().then((b) => console.log('text', show(b)));
+            new Request(url, { method: 'PUT', body: new Uint8Array([1, 2]) }).arrayBuffer().then((b) => console.log('bytes', show(b)));
+            new Request(url).arrayBuffer().then((b) => console.log('none', b.byteLength));",
+        );
+        assert_eq!(logs, ["text 104 195 169", "bytes 1 2", "none 0"]);
+    }
 }

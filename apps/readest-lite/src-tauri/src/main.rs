@@ -64,6 +64,7 @@ fn plugins<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
         // from the command line) stay readable after a relaunch, as in readest-app.
         .plugin(tauri_plugin_persisted_scope::init())
         .plugin(tauri_plugin_os::init())
+        .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_turso::init())
         .plugin(picker::init())
 }

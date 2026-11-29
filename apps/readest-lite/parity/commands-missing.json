@@ -1,5 +1,4 @@
 {
-  "plugin:http|*": "Readest's HTTP client (tauriFetch, plugin-http): OPDS catalogs, KOSync, WebDAV/Google Drive/OneDrive/S3 sync, translators, AI, Audiobookshelf, BookOrbit, Grimmory, Notion, Readwise, RSS and more. Not registered in Lite, whose runtime answers fetch() itself.",
   "plugin:websocket|*": "Edge TTS voices for Read Aloud (libs/edgeTTS.ts).",
   "plugin:native-tts|*": "Read Aloud with the system's voices (speech-dispatcher on Linux).",
   "plugin:oauth|*": "Sign-in through a local OAuth redirect (app/auth/page.tsx).",
