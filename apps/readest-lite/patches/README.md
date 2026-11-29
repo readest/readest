@@ -278,6 +278,11 @@
   caption's min-content width is measured width-only, since a full measure wraps its text at that
   width and a cached layout at the table's width doesn't wrap it back. Blitz skipped captions (no
   box, nothing drawn), so their text was missing from books.
+- `blitz-dom` layout: a transformed box adds its transformed bounds to its parent's scrollable
+  overflow, as in Chromium (with taffy.diff; horizontal writing modes only). Readest's
+  `.touch-target::before` (a 44px hit area moved back over its button by `translate(-50%, -50%)`)
+  counted 30px right of the button, so the Online Library's catalog list got a horizontal
+  scrollbar and was 15px taller than Readest's.
 - `blitz-dom` node: an inline element's fragments leave out the box placed for an absolutely
   positioned descendant unless the element has nothing else on that line (an empty positioned
   link is still the containing block of its `::before`). That box sits before the collapsible
@@ -376,6 +381,10 @@ Blitz's pin, the crate alone (`src`, `Cargo.toml`); the root `Cargo.toml` patche
   counted the flex basis alone: Readest's toast (`width: max-content`, its message `flex: 1;
   overflow-y: auto; min-width: 60vw`) was 271px wide where Readest's is 432, its close button
   outside it.
+- `tree/traits`, `compute/block`, `compute/flexbox`, `compute/grid/alignment`, `compute/oof`: a
+  child's scrollable overflow contribution goes through `transform_overflow_contribution`, a
+  `LayoutPartialTree` method that leaves it unchanged unless the tree knows transforms (Blitz's
+  applies the child's CSS transform, with blitz.diff).
 
 ## tauri.diff (readest/tauri d6ef6e4c7, feat/cef)
 
