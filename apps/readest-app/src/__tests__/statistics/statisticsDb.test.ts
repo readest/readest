@@ -79,7 +79,7 @@ describe('statistics migration', () => {
     await migrate(existing, migrations);
 
     expect(await StatisticsDb.from(existing).getReadingSpeedQuarters()).toEqual([
-      { quarter: 1, lang: '', unit: 'words', count: 50, durationMs: 20_000 },
+      { quarter: 1, md5: 'old', lang: '', unit: 'words', count: 50, durationMs: 20_000 },
     ]);
   });
 
@@ -266,10 +266,11 @@ describe('StatisticsDb', () => {
     await read('m1', 'English Book', 16, 'en', 70);
     await read('m2', 'Chinese Book', 2, 'zh', 200);
 
+    // per book, so speed with no language can be named after its book
     expect(await stats.getReadingSpeedQuarters()).toEqual([
-      { quarter: 0, lang: 'en', unit: 'words', count: 140, durationMs: 40_000 },
-      { quarter: 0, lang: 'zh', unit: 'characters', count: 200, durationMs: 20_000 },
-      { quarter: 1, lang: 'en', unit: 'words', count: 70, durationMs: 20_000 },
+      { quarter: 0, md5: 'm1', lang: 'en', unit: 'words', count: 140, durationMs: 40_000 },
+      { quarter: 0, md5: 'm2', lang: 'zh', unit: 'characters', count: 200, durationMs: 20_000 },
+      { quarter: 1, md5: 'm1', lang: 'en', unit: 'words', count: 70, durationMs: 20_000 },
     ]);
     // Most recently read first.
     expect(await stats.getBookReadingSpeeds()).toEqual([

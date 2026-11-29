@@ -5,8 +5,10 @@ import {
   getSpeedChange,
   getSpeedLanguages,
   getSpeedPoints,
+  nameSpeedLanguages,
   sumSpeeds,
   toPace,
+  type BookReadingSpeed,
   type ReadingSpeedQuarter,
 } from '@/services/statistics/readingSpeedStats';
 import type { ReadingSpeedUnit } from '@/types/statistics';
@@ -19,6 +21,7 @@ const quarter = (
   minutes: number,
 ): ReadingSpeedQuarter => ({
   quarter: date.getTime() / 900_000,
+  md5: 'm1',
   lang,
   unit,
   count,
@@ -98,5 +101,48 @@ describe('reading speed by language', () => {
       ['2026-10', 200],
       ['2026-11', 275],
     ]);
+  });
+});
+
+describe('nameSpeedLanguages', () => {
+  it('names speed with no language after its book, only for showing', () => {
+    const languageOf = (md5: string, unit: ReadingSpeedUnit) =>
+      md5 === 'm1' ? 'fr' : unit === 'words' ? 'de' : '';
+    const q = (md5: string, lang: string, unit: ReadingSpeedUnit, count: number) => ({
+      quarter: 7,
+      md5,
+      lang,
+      unit,
+      count,
+      durationMs: 60_000,
+    });
+    const book = (md5: string, lang: string, count: number, lastRead: number) => ({
+      md5,
+      title: md5,
+      authors: '',
+      lang,
+      unit: 'words' as const,
+      count,
+      durationMs: 60_000,
+      lastRead,
+    });
+    const quarters = [
+      q('m1', '', 'words', 300),
+      q('m1', 'it', 'words', 50),
+      q('m2', '', 'characters', 400),
+    ];
+    const books: BookReadingSpeed[] = [book('m1', 'fr', 100, 9_000), book('m1', '', 300, 5_000)];
+
+    const named = nameSpeedLanguages(quarters, books, languageOf);
+    expect(named.speedQuarters.map((s) => [s.md5, s.lang, s.unit])).toEqual([
+      ['m1', 'fr', 'words'],
+      ['m1', 'it', 'words'],
+      ['m2', '', 'characters'],
+    ]);
+    // a book's rows that now share a language become one
+    expect(named.bookSpeeds).toEqual([{ ...book('m1', 'fr', 400, 9_000), durationMs: 120_000 }]);
+    // nothing given is changed
+    expect(quarters[0]!.lang).toBe('');
+    expect(books[1]!.lang).toBe('');
   });
 });

@@ -36,6 +36,8 @@ const segmenters = new Map<string, Intl.Segmenter>();
 // Include nearby text from the same node to segment words cut by a viewport edge.
 const WORD_CONTEXT_LENGTH = 64;
 
+const COUNTED_IN_CHARACTERS = /^(zh|ja|yue)(-|$)/i;
+
 const getLocale = (language: string) => {
   if (!language || /^(und|mul|zxx)$/i.test(language)) return '';
   try {
@@ -56,7 +58,7 @@ export const countReadingUnits = (
   const letters = !locale && eastAsian.test(source) ? source.match(/\p{L}/gu) : null;
   const predominantlyEastAsian =
     letters && letters.filter((letter) => eastAsian.test(letter)).length * 2 > letters.length;
-  if (/^(zh|ja|yue)(-|$)/i.test(locale) || predominantlyEastAsian) {
+  if (COUNTED_IN_CHARACTERS.test(locale) || predominantlyEastAsian) {
     return {
       unit: 'characters',
       count: text.normalize('NFC').match(/[\p{L}\p{N}]/gu)?.length ?? 0,
@@ -121,6 +123,16 @@ const getBaseLanguage = (language: string) => {
   const locale = getLocale(language);
   return locale ? new Intl.Locale(locale).language : '';
 };
+
+/**
+ * A language to show for speed saved with none: the first of `languages`
+ * whose text counts in `unit`, as a base language, or ''.
+ */
+export const guessSpeedLanguage = (unit: ReadingSpeedUnit, ...languages: (string | undefined)[]) =>
+  languages
+    .map((language) => getBaseLanguage(language ?? ''))
+    .find((lang) => lang && (COUNTED_IN_CHARACTERS.test(lang) ? 'characters' : 'words') === unit) ??
+  '';
 
 /** Count the words or characters in `passed`, with the text around it for cut-off words. */
 const countPassedUnits = (passed: Range, language: string) => {

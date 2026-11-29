@@ -319,12 +319,17 @@ export class StatisticsDb {
     );
   }
 
-  /** Speed in each quarter hour (`start_time_ms / 900000`) and language, folded into local days in JS. */
+  /**
+   * Speed in each quarter hour (`start_time_ms / 900000`), book and language,
+   * folded into local days in JS. Per book, so speed with no language can be
+   * shown as its book's.
+   */
   async getReadingSpeedQuarters(): Promise<ReadingSpeedQuarter[]> {
     return this.db.select<ReadingSpeedQuarter>(
-      `SELECT start_time_ms / 900000 AS quarter, lang, unit,
+      `SELECT start_time_ms / 900000 AS quarter, book_md5 AS md5, lang, unit,
               SUM(count) AS count, SUM(duration_ms) AS durationMs
-       FROM readest_reading_speed GROUP BY quarter, lang, unit ORDER BY quarter, lang, unit`,
+       FROM readest_reading_speed GROUP BY quarter, book_md5, lang, unit
+       ORDER BY quarter, lang, unit, book_md5`,
     );
   }
 

@@ -5,6 +5,8 @@ import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
+import { useLibraryStore } from '@/store/libraryStore';
+import type { AppService } from '@/types/system';
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import {
   getDailyReadingSpeeds,
@@ -14,10 +16,11 @@ import {
 } from '@/services/statistics/readingStats';
 import {
   getSpeedLanguages,
+  nameSpeedLanguages,
   type BookReadingSpeed,
   type ReadingSpeedQuarter,
 } from '@/services/statistics/readingSpeedStats';
-import type { ReadingSpeed } from '@/types/statistics';
+import type { ReadingSpeed, ReadingSpeedUnit } from '@/types/statistics';
 import { BoxedList, NavigationRow, SettingsRow } from '@/components/settings/primitives';
 import SubPageHeader from '@/components/settings/SubPageHeader';
 import { formatDuration } from '@/utils/duration';
@@ -50,7 +53,21 @@ interface ReadingStats {
   bookSpeeds: BookReadingSpeed[];
 }
 
-const readStats = async (db: StatisticsDb): Promise<ReadingStats> => {
+/**
+ * The language to show for a book's speed that has none: the book's in the
+ * library, else the app's.
+ */
+const getLanguageOf = async (appService: AppService) => {
+  // The reader doesn't load the library, so a book opened on its own reads it here.
+  const library = useLibraryStore.getState().library;
+  const books = library.length ? library : await appService.loadLibraryBooks();
+  const languages = new Map(books.map((book) => [book.hash, book.primaryLanguage]));
+  const { guessSpeedLanguage } = await import('@/services/statistics/readingSpeed');
+  return (md5: string, unit: ReadingSpeedUnit) =>
+    guessSpeedLanguage(unit, languages.get(md5), getLocale());
+};
+
+const readStats = async (db: StatisticsDb, appService: AppService): Promise<ReadingStats> => {
   const today = new Date();
   const dayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   const dayEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
@@ -63,14 +80,24 @@ const readStats = async (db: StatisticsDb): Promise<ReadingStats> => {
     db.getBookReadingSpeeds(),
   ]);
   const dailySpeed = getDailyReadingSpeeds(samples, dayStart, dayEnd);
+  const unnamed = speedQuarters.some((s) => !s.lang) || bookSpeeds.some((s) => !s.lang);
   return {
     db,
     daily: getDailySeconds(quarters),
     totals,
     dailySpeed,
     totalSpeed,
-    speedQuarters,
-    bookSpeeds,
+    ...(unnamed
+      ? nameSpeedLanguages(
+          speedQuarters,
+          bookSpeeds,
+          // Naming is only for showing: without it, the speeds show as unknown.
+          await getLanguageOf(appService).catch((err) => {
+            console.warn('Failed to read book languages:', err);
+            return () => '';
+          }),
+        )
+      : { speedQuarters, bookSpeeds }),
   };
 };
 
@@ -119,7 +146,7 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
     if (!appService) return;
     let cancelled = false;
     const load = async (db: StatisticsDb) => {
-      const loaded = await readStats(db);
+      const loaded = await readStats(db, appService);
       if (!cancelled) setStats(loaded);
     };
     StatisticsDb.open(appService)
@@ -246,11 +273,13 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
           selecting={selecting}
           onSelectingDone={() => setSelecting(false)}
           reloadKey={stats}
-          onChange={() =>
-            void readStats(stats.db)
-              .then(setStats)
-              .catch(() => {})
-          }
+          onChange={() => {
+            if (appService) {
+              void readStats(stats.db, appService)
+                .then(setStats)
+                .catch(() => {});
+            }
+          }}
         />
       </div>
     );

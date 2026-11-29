@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { countReadingUnits, ReadingSpeedTracker } from '@/services/statistics/readingSpeed';
+import {
+  countReadingUnits,
+  guessSpeedLanguage,
+  ReadingSpeedTracker,
+} from '@/services/statistics/readingSpeed';
 import { getDailyReadingSpeeds } from '@/services/statistics/readingStats';
 
 describe('countReadingUnits', () => {
@@ -193,6 +197,20 @@ describe('ReadingSpeedTracker', () => {
     expect(tracker.onPosition(next(0), 30_000 + readingMs(20), false, 'en')).toMatchObject({
       count: 20,
     });
+  });
+});
+
+describe('guessSpeedLanguage', () => {
+  it('takes the first language counted in the unit, as its base language', () => {
+    expect(guessSpeedLanguage('words', 'fr-CA', 'de-DE')).toBe('fr');
+    expect(guessSpeedLanguage('characters', 'zh-Hant-TW', 'en')).toBe('zh');
+    // no book language: the app's
+    expect(guessSpeedLanguage('words', undefined, 'de-DE')).toBe('de');
+    expect(guessSpeedLanguage('words', '', 'de-DE')).toBe('de');
+    // a Chinese book's word counts are not Chinese, nor is an English app's characters
+    expect(guessSpeedLanguage('words', 'zh', 'ja-JP')).toBe('');
+    expect(guessSpeedLanguage('characters', undefined, 'en-US')).toBe('');
+    expect(guessSpeedLanguage('characters', 'en', 'ja-JP')).toBe('ja');
   });
 });
 

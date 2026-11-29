@@ -2,8 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import ReadingHeatmap from '@/components/stats/ReadingHeatmap';
 import ReadingTimeChart from '@/components/stats/ReadingTimeChart';
+import type { Book } from '@/types/book';
 
-const env = vi.hoisted(() => ({ appService: {}, envConfig: {} }));
+const env = vi.hoisted(() => ({
+  appService: { loadLibraryBooks: async () => [] } as object,
+  envConfig: {},
+}));
 const db = vi.hoisted(() => ({
   open: vi.fn(),
 }));
@@ -208,6 +212,73 @@ describe('ReadingStatsDialog', () => {
     render(<ReadingStatsDialog />);
     await act(async () => setReadingStatsDialogVisible(true));
   };
+
+  // Speed with no language (saved before languages were recorded, v0.12.26):
+  // its books' library languages as `books` lists them.
+  const unnamedSpeed = async (books: Book[], fromDisk = false) => {
+    const { useLibraryStore } = await import('@/store/libraryStore');
+    useLibraryStore.setState({ library: fromDisk ? [] : books });
+    const loadLibraryBooks = vi.fn(async () => books);
+    const quarter = Math.floor(Date.now() / 900_000);
+    const q = (md5: string, lang: string, unit: string, count: number) => ({
+      quarter,
+      md5,
+      lang,
+      unit,
+      count,
+      durationMs: 60_000,
+    });
+    db.open.mockResolvedValue({
+      ...emptySpeeds,
+      getReadingSpeedQuarters: async () => [
+        q('m1', '', 'words', 300),
+        q('m1', 'fr', 'words', 100),
+        q('gone', '', 'words', 150),
+        q('gone', '', 'characters', 420),
+      ],
+      getQuarterHourDurations: async () => [],
+      getBookQuarterHourDurations: async () => [],
+      getReadingTotals: async () => ({ seconds: 0, books: 0, pages: 0 }),
+    });
+    const appService = env.appService;
+    env.appService = { loadLibraryBooks };
+    try {
+      await openDialog();
+      await screen.findByRole('button', { name: /Französisch/ });
+    } finally {
+      env.appService = appService;
+      useLibraryStore.setState({ library: [] });
+    }
+    return { loadLibraryBooks };
+  };
+
+  it('shows speed with no language as its book’s language, else the app’s', async () => {
+    const { loadLibraryBooks } = await unnamedSpeed([
+      { hash: 'm1', primaryLanguage: 'fr-CA' } as Book,
+    ]);
+    // the book's French joins the French recorded since
+    expect(screen.getByRole('button', { name: /Französisch/ }).textContent).toContain(
+      '200 words/min',
+    );
+    // a book no longer in the library: the app is in German
+    expect(screen.getByRole('button', { name: /Deutsch/ }).textContent).toContain('150 words/min');
+    // but its characters aren't German
+    expect(screen.getByRole('button', { name: /Unknown/ }).textContent).toContain(
+      '420 characters/min',
+    );
+    expect(loadLibraryBooks).not.toHaveBeenCalled();
+  });
+
+  it('reads the library from disk for speed with no language when it isn’t loaded', async () => {
+    const { loadLibraryBooks } = await unnamedSpeed(
+      [{ hash: 'm1', primaryLanguage: 'fr' } as Book],
+      true,
+    );
+    expect(loadLibraryBooks).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Französisch/ }).textContent).toContain(
+      '200 words/min',
+    );
+  });
 
   it('formats all-time counts with the app locale', async () => {
     db.open.mockResolvedValue({
@@ -448,18 +519,38 @@ describe('Reading speed by language', () => {
     expect(xs.map((x) => Math.round(x))).toEqual([0, 9, 100]);
   });
 
-  it('tells apart languages that were not recorded, by their unit', async () => {
+  it('still shows speed with no language when the library can’t be read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const appService = env.appService;
+    env.appService = {
+      loadLibraryBooks: async () => {
+        throw new Error('unreadable library');
+      },
+    };
+    try {
+      await openStats([quarter(new Date(2026, 10, 3, 9), '', 'words', 2500, 10)]);
+      await vi.waitFor(() =>
+        expect(screen.queryByRole('button', { name: /Unknown/ })).not.toBeNull(),
+      );
+    } finally {
+      env.appService = appService;
+      warn.mockRestore();
+    }
+  });
+
+  it('shows a language that wasn’t recorded as the app’s, else as unknown by its unit', async () => {
+    // books not in the library, read with the app in German
     await openStats([
       quarter(new Date(2026, 10, 2, 8), '', 'words', 2500, 10),
       quarter(new Date(2026, 10, 3, 9), '', 'characters', 16_000, 40),
     ]);
-    fireEvent.click((await screen.findAllByRole('button', { name: /Unknown/ }))[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: /Unknown/ }));
     const options = [
       ...(screen.getByRole('combobox', { name: 'Language' }) as HTMLSelectElement).options,
     ];
     expect(options.map((option) => option.textContent)).toEqual([
       'Unknown · characters/min',
-      'Unknown · words/min',
+      'Deutsch',
     ]);
   });
 });

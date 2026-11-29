@@ -1,8 +1,8 @@
 import type { ReadingSpeed, ReadingSpeedUnit } from '@/types/statistics';
 import { shiftPeriod, toDateKey, type ReadingRange } from './readingStats';
 
-/** Speed measured in one quarter hour (Unix ms / 900000), in one language. */
-export type ReadingSpeedQuarter = ReadingSpeed & { quarter: number; lang: string };
+/** Speed measured in one book in one quarter hour (Unix ms / 900000), in one language. */
+export type ReadingSpeedQuarter = ReadingSpeed & { quarter: number; md5: string; lang: string };
 
 export type BookReadingSpeed = ReadingSpeed & {
   md5: string;
@@ -45,6 +45,33 @@ const add = (total: ReadingSpeed | null | undefined, speed: ReadingSpeed): Readi
   count: (total?.count ?? 0) + speed.count,
   durationMs: (total?.durationMs ?? 0) + speed.durationMs,
 });
+
+/**
+ * Show speed with no language (saved before languages were recorded, or from
+ * a book that names none) in the one `languageOf` gives its book. Only for
+ * showing: what is saved keeps no language.
+ */
+export const nameSpeedLanguages = (
+  speedQuarters: ReadingSpeedQuarter[],
+  bookSpeeds: BookReadingSpeed[],
+  languageOf: (md5: string, unit: ReadingSpeedUnit) => string,
+) => {
+  const named = <T extends { md5: string; lang: string; unit: ReadingSpeedUnit }>(speed: T): T =>
+    speed.lang ? speed : { ...speed, lang: languageOf(speed.md5, speed.unit) };
+  // A book's speeds that now share a language are one.
+  const books = new Map<string, BookReadingSpeed>();
+  for (const book of bookSpeeds.map(named)) {
+    const key = `${book.md5}:${getSpeedKey(book)}`;
+    const held = books.get(key);
+    books.set(
+      key,
+      held
+        ? { ...held, ...add(held, book), lastRead: Math.max(held.lastRead, book.lastRead) }
+        : book,
+    );
+  }
+  return { speedQuarters: speedQuarters.map(named), bookSpeeds: [...books.values()] };
+};
 
 /** Languages read, most measured reading first. */
 export const getSpeedLanguages = (quarters: ReadingSpeedQuarter[]): SpeedLanguage[] => {
