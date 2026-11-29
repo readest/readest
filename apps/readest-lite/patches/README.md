@@ -371,6 +371,11 @@ Blitz's pin, the crate alone (`src`, `Cargo.toml`); the root `Cargo.toml` patche
   is measured. A container centred in its line was given its measured height as a known but
   indefinite size, and Readest's library header grouped its buttons in a 36px box where Readest
   has 32px.
+- `compute/flexbox`: a scroll container's contribution to the container's min- or max-content
+  main size is its flex basis clamped by its min and max main size, as any item's is. Taffy
+  counted the flex basis alone: Readest's toast (`width: max-content`, its message `flex: 1;
+  overflow-y: auto; min-width: 60vw`) was 271px wide where Readest's is 432, its close button
+  outside it.
 
 ## tauri.diff (readest/tauri d6ef6e4c7, feat/cef)
 
