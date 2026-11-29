@@ -89,6 +89,22 @@ describe('Android native page-turn pipeline', () => {
     }
   });
 
+  // Android picks its paper surface (RuntimeShader for one column, GL for a
+  // spread) when the first page of a layout is captured, before any start.
+  it('tells every capture how many columns the spread shows', async () => {
+    for (const columns of [1, 2]) {
+      const f = fixture(columns);
+      try {
+        expect(await f.controller.turn(true, false)).toBe(true);
+        const captures = f.call.mock.calls.filter(([args]) => args.op === 'capture');
+        expect(captures.length).toBeGreaterThan(0);
+        for (const [args] of captures) expect(args).toMatchObject({ columns });
+      } finally {
+        f.controller.dispose();
+      }
+    }
+  });
+
   it('asks the native scene for Page Flip only while it is the chosen style', async () => {
     for (const [flip, expected] of [
       [undefined, false],

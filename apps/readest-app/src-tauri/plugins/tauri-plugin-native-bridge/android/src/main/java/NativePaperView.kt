@@ -22,15 +22,9 @@ import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** A native GL scene in a separate window: Activity PixelCopy never sees it. */
-internal class NativePaperView(context: Context) : TextureView(context),
-    TextureView.SurfaceTextureListener, PaperSurface {
+internal class NativePaperView(context: Context) : TextureView(context), TextureView.SurfaceTextureListener, PaperSurface {
     override val host: View get() = this
-    override var windowAlpha: Float
-        get() = alpha
-        set(value) { alpha = value }
-    override val isUsable: Boolean get() = true
-    private val maxCachedPages = paperPageCacheSize(context)
-    private val thread = HandlerThread("ReadestPaperGL", android.os.Process.THREAD_PRIORITY_DISPLAY).apply { start() }
+    private val thread = HandlerThread("ReadestPaperGL").apply { start() }
     private val worker = Handler(thread.looper)
     private val main = Handler(Looper.getMainLooper())
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
@@ -44,11 +38,7 @@ internal class NativePaperView(context: Context) : TextureView(context),
     private val mesh = NativePaperMesh()
     private val buffer = ByteBuffer.allocateDirect(8192 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val queued = AtomicBoolean(false)
-    override val isDrawQueued: Boolean get() = queued.get()
-    private val stats = FrameStats()
     private val bitmaps = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Bitmap, Boolean>())
-    private val retainBitmaps = PREFER_RUNTIME_SURFACE && android.os.Build.VERSION.SDK_INT >= 33
-    private val retainedBitmaps = LinkedHashMap<String, Bitmap>()
     override var onFailure: ((Exception) -> Unit)? = null
     private var program = 0
     private var pageUniform = 0
@@ -60,14 +50,13 @@ internal class NativePaperView(context: Context) : TextureView(context),
     private var shadeAttribute = 0
     private var pixelsWide = 1
     private var pixelsHigh = 1
-    private var isEs3 = false
     private var current: String? = null
     private var destination: String? = null
     private var forward = true
     private var rtl = false
     private var columns = 1
-    private data class PoseSnapshot(val progress: Float, val grabY: Float)
-    @Volatile private var poseSnapshot = PoseSnapshot(0f, 0.5f)
+    @Volatile private var progress = 0f
+    @Volatile private var grabY = 0.5f
     private class PresentedFrame(val done: (Exception?) -> Unit) {
         @Volatile var timestamp = 0L
     }
@@ -106,60 +95,23 @@ internal class NativePaperView(context: Context) : TextureView(context),
         }
     }
 
-    override fun whenReady(done: () -> Unit) {
-        execute { main.post(done) }
-    }
-
-    override fun takeBitmaps(): Map<String, Bitmap> = synchronized(retainedBitmaps) {
-        val snapshot = retainedBitmaps.filterValues { !it.isRecycled }
-        retainedBitmaps.clear()
-        snapshot
-    }
-
-    private fun pruneRetainedBitmapsLocked() {
-        val iterator = retainedBitmaps.entries.iterator()
-        while (iterator.hasNext()) {
-            val entry = iterator.next()
-            if (!textures.containsKey(entry.key)) {
-                val bmp = entry.value
-                iterator.remove()
-                if (!bmp.isRecycled) bmp.recycle()
-            }
-        }
-    }
-
-    /** Upload a valid keyed bitmap, optionally recycling its pixels, and retain up to cache limit textures. */
-    override fun upload(
-        key: String,
-        bitmap: Bitmap,
-        valid: () -> Boolean,
-        recycleBitmap: Boolean,
-        done: (Boolean, List<String>, Exception?) -> Unit
-    ) {
-        if (dead) {
-            if (recycleBitmap) bitmap.recycle()
-            done(false, emptyList(), IllegalStateException("Paper surface disposed"))
-            return
-        }
-        if (recycleBitmap) bitmaps.add(bitmap)
+    /** Upload a valid keyed bitmap, recycle its pixels, and retain at most three textures. */
+    override fun upload(key: String, bitmap: Bitmap, valid: () -> Boolean, done: (Boolean, List<String>, Exception?) -> Unit) {
+        if (dead) { bitmap.recycle(); done(false, emptyList(), IllegalStateException("Paper surface disposed")); return }
+        bitmaps.add(bitmap)
         execute {
             var accepted = false
-            var keepBitmap = false
             val error = try {
-                if (valid() && !bitmap.isRecycled) {
+                if (valid()) {
                     // A replacement goes into a new texture, so a request that
                     // turns stale cannot take the resident page with it.
                     val id = IntArray(1).also { GL.glGenTextures(1, it, 0) }[0]
                     GL.glBindTexture(GL.GL_TEXTURE_2D, id)
-                    GL.glTexParameteri(
-                        GL.GL_TEXTURE_2D,
-                        GL.GL_TEXTURE_MIN_FILTER,
-                        GL.GL_LINEAR
-                    )
+                    GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR)
                     GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_LINEAR)
                     GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_S, GL.GL_CLAMP_TO_EDGE)
                     GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_T, GL.GL_CLAMP_TO_EDGE)
-                    paperColors[key] = samplePaperColor(bitmap)
+                    paperColors[key] = bitmap.getPixel(2, 2)
                     GLUtils.texImage2D(GL.GL_TEXTURE_2D, 0, bitmap, 0)
                     check(GL.glGetError() == GL.GL_NO_ERROR) { "Cannot upload native page texture" }
                     if (!valid()) {
@@ -167,73 +119,30 @@ internal class NativePaperView(context: Context) : TextureView(context),
                     } else {
                         textures.remove(key)?.let { GL.glDeleteTextures(1, intArrayOf(it), 0) }
                         textures[key] = id
-                        while (textures.size > maxCachedPages) {
+                        while (textures.size > 3) {
                             val oldest = textures.keys.firstOrNull { it != current && it != destination } ?: break
                             val old = textures.remove(oldest)!!
                             GL.glDeleteTextures(1, intArrayOf(old), 0)
-                        }
-                        if (retainBitmaps) {
-                            synchronized(retainedBitmaps) {
-                                val previous = retainedBitmaps.remove(key)
-                                if (previous != null && previous !== bitmap && !previous.isRecycled) {
-                                    previous.recycle()
-                                }
-                                retainedBitmaps[key] = bitmap
-                                pruneRetainedBitmapsLocked()
-                            }
-                            keepBitmap = true
                         }
                         accepted = true
                     }
                 }
                 null
             } catch (e: Exception) { e }
-            finally {
-                if (recycleBitmap) {
-                    bitmaps.remove(bitmap)
-                    if (!keepBitmap && !bitmap.isRecycled) bitmap.recycle()
-                }
-            }
+            finally { bitmap.recycle(); bitmaps.remove(bitmap) }
             paperColors.keys.retainAll(textures.keys)
             val keys = textures.keys.toList()
             main.post { done(accepted, keys, error) }
         }
     }
 
-    private fun samplePaperColor(bitmap: Bitmap): Int {
-        val w = bitmap.width
-        val h = bitmap.height
-        val x0 = 2.coerceAtMost(w - 1)
-        val y0 = 2.coerceAtMost(h - 1)
-        val x1 = (w - 3).coerceAtLeast(0)
-        val y1 = (h - 3).coerceAtLeast(0)
-        val c0 = bitmap.getPixel(x0, y0) or (0xFF shl 24)
-        val c1 = bitmap.getPixel(x1, y0) or (0xFF shl 24)
-        val c2 = bitmap.getPixel(x0, y1) or (0xFF shl 24)
-        val c3 = bitmap.getPixel(x1, y1) or (0xFF shl 24)
-        return when {
-            c0 == c1 || c0 == c2 || c0 == c3 -> c0
-            c1 == c2 || c1 == c3 -> c1
-            c2 == c3 -> c2
-            else -> c0
-        }
-    }
-
     /** Select the resident source and destination textures and draw the initial pose. */
-    override fun scene(
-        from: String,
-        to: String,
-        forwards: Boolean,
-        mirrored: Boolean,
-        progress: Float,
-        grabY: Float,
-        columns: Int,
-        done: (Exception?) -> Unit
-    ) {
+    override fun scene(from: String, to: String, forwards: Boolean, mirrored: Boolean,
+              p: Float, y: Float, spreadColumns: Int, done: (Exception?) -> Unit) {
         report(done) {
             check(textures.containsKey(from) && textures.containsKey(to)) { "Native page textures are not ready" }
-            current = from; destination = to; forward = forwards; rtl = mirrored; this.columns = columns
-            poseSnapshot = PoseSnapshot(progress.coerceIn(0f, 1f), grabY)
+            current = from; destination = to; forward = forwards; rtl = mirrored; columns = spreadColumns
+            progress = p; grabY = y
             render()
         }
     }
@@ -247,23 +156,14 @@ internal class NativePaperView(context: Context) : TextureView(context),
 
     /** Draw the newest pose, coalescing updates that do not require an acknowledgement. */
     fun draw(p: Float, y: Float, done: ((Exception?) -> Unit)? = null) {
-        poseSnapshot = PoseSnapshot(p.coerceIn(0f, 1f), y)
-        if (done != null) {
-            report(done) { render() }
-            return
-        }
-        if (queued.compareAndSet(false, true)) {
-            execute {
-                queued.set(false)
-                render()
-            }
-        }
+        progress = p.coerceIn(0f, 1f); grabY = y
+        if (done != null) { report(done) { render() }; return }
+        if (queued.compareAndSet(false, true)) execute { queued.set(false); render() }
     }
-
-    override fun draw(progress: Float, grabY: Float) = draw(progress, grabY, null)
+    override fun draw(p: Float, y: Float) = draw(p, y, null)
 
     /** A swap submission is not yet an image acquired by TextureView. */
-    override fun drawPresented(progress: Float, grabY: Float, done: (Exception?) -> Unit) {
+    override fun drawPresented(p: Float, y: Float, done: (Exception?) -> Unit) {
         check(presentation == null) { "A native paper frame is still awaiting presentation" }
         val frame = PresentedFrame(done)
         presentation = frame
@@ -279,7 +179,7 @@ internal class NativePaperView(context: Context) : TextureView(context),
             }
         }) {
             if (presentation === frame) {
-                poseSnapshot = PoseSnapshot(progress.coerceIn(0f, 1f), grabY)
+                progress = p.coerceIn(0f, 1f); grabY = y
                 val stamp = System.nanoTime()
                 frame.timestamp = stamp
                 render(stamp)
@@ -305,7 +205,6 @@ internal class NativePaperView(context: Context) : TextureView(context),
         execute {
             val removed = textures.filterKeys { !preserveScene || (it != current && it != destination) }
             for ((key, id) in removed) { GL.glDeleteTextures(1, intArrayOf(id), 0); textures.remove(key) }
-            synchronized(retainedBitmaps) { pruneRetainedBitmapsLocked() }
             if (!preserveScene) { current = null; destination = null; render() }
         }
     }
@@ -313,10 +212,7 @@ internal class NativePaperView(context: Context) : TextureView(context),
     /** Remove a captured texture only if its request is still the latest owner of that key. */
     override fun drop(key: String, valid: () -> Boolean, done: () -> Unit) {
         execute {
-            if (valid()) {
-                textures.remove(key)?.let { GL.glDeleteTextures(1, intArrayOf(it), 0) }
-                synchronized(retainedBitmaps) { pruneRetainedBitmapsLocked() }
-            }
+            if (valid()) textures.remove(key)?.let { GL.glDeleteTextures(1, intArrayOf(it), 0) }
             main.post { done() }
         }
     }
@@ -346,9 +242,6 @@ internal class NativePaperView(context: Context) : TextureView(context),
         buffer.position(0); GL.glVertexAttribPointer(posAttribute, 2, GL.GL_FLOAT, false, 24, buffer)
         buffer.position(2); GL.glVertexAttribPointer(surfaceAttribute, 3, GL.GL_FLOAT, false, 24, buffer)
         buffer.position(5); GL.glVertexAttribPointer(shadeAttribute, 1, GL.GL_FLOAT, false, 24, buffer)
-        GL.glEnableVertexAttribArray(posAttribute)
-        GL.glEnableVertexAttribArray(surfaceAttribute)
-        GL.glEnableVertexAttribArray(shadeAttribute)
         GL.glDrawArrays(GL.GL_TRIANGLES, 0, count)
     }
 
@@ -406,24 +299,18 @@ internal class NativePaperView(context: Context) : TextureView(context),
     /** Draw both layers and submit the EGL buffer with a producer presentation timestamp. */
     private fun render(stamp: Long = System.nanoTime()) {
         if (!ready) return
-        val snap = poseSnapshot
-        val progress = snap.progress
-        val grabY = snap.grabY
         GL.glViewport(0, 0, pixelsWide, pixelsHigh)
-        // Always clear color and depth before drawing so uninitialized VRAM or
-        // stale depth values never corrupt startup, clear, or transitions, and
-        // TBDR GPUs can discard the previous tile buffer cleanly.
         GL.glClearColor(0f, 0f, 0f, 0f)
         GL.glClear(GL.GL_COLOR_BUFFER_BIT or GL.GL_DEPTH_BUFFER_BIT)
-        val base = if (forward) destination else current
-        val sheet = if (forward) current else destination
-        val pose = if (forward) progress else 1f - progress
         GL.glUseProgram(program)
         GL.glUniform2f(pageUniform, pixelsWide.toFloat(), pixelsHigh.toFloat())
         GL.glUniform1i(textureUniform, 0)
         GL.glUniform1i(backUniform, 1)
         GL.glFrontFace(if (rtl) GL.GL_CW else GL.GL_CCW)
         GL.glActiveTexture(GL.GL_TEXTURE0)
+        val base = if (forward) destination else current
+        val sheet = if (forward) current else destination
+        val pose = if (forward) progress else 1f - progress
         drawPage(base, 0f, 0.5f)
         if (flipMode && flipProgram != 0 && columns < 2) drawFlip(sheet)
         // A backward spread turn is the previous spread's forward turn, reversed.
@@ -431,17 +318,6 @@ internal class NativePaperView(context: Context) : TextureView(context),
         else drawPage(sheet, pose, grabY)
         check(EGLExt.eglPresentationTimeANDROID(display, eglSurface, stamp)) { "Cannot timestamp native paper frame" }
         check(EGL14.eglSwapBuffers(display, eglSurface)) { "Native paper frame could not be presented" }
-        stats.record(stamp)
-    }
-
-    /** Start a fresh frame-timing sample for one turn on the GL worker. */
-    override fun resetFrameStats() {
-        worker.post { if (!dead) stats.reset() }
-    }
-
-    /** Log this turn's submitted-frame gaps on the GL worker; no-op unless the log tag is enabled. */
-    override fun logFrameStats(label: String, skipped: Int) {
-        worker.post { if (!dead) stats.log(label, skipped) }
     }
 
     /** Compile a GL shader and surface its compile diagnostic on failure. */
@@ -468,29 +344,13 @@ internal class NativePaperView(context: Context) : TextureView(context),
             // an ES3 context also runs the curl's ES2 shaders unchanged.
             val es3 = EGL14.eglChooseConfig(display, attrs(EGLExt.EGL_OPENGL_ES3_BIT_KHR), 0, configs, 0, 1, count, 0) && count[0] > 0
             if (!es3) check(EGL14.eglChooseConfig(display, attrs(EGL14.EGL_OPENGL_ES2_BIT), 0, configs, 0, 1, count, 0) && count[0] > 0)
-            isEs3 = es3
             val config = configs[0]!!
             eglContext = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT,
                 intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, if (es3) 3 else 2, EGL14.EGL_NONE), 0)
             windowSurface = Surface(texture)
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
-                try {
-                    val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
-                    val currentDisplay = dm?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
-                    // The rate the panel is already running at, not its peak:
-                    // asking for the peak forces a display mode switch at the
-                    // start of every turn, which itself drops frames.
-                    val hz = currentDisplay?.mode?.refreshRate ?: 0f
-                    if (hz > 1f) stats.refreshNs = (1_000_000_000.0 / hz).toLong()
-                } catch (_: Throwable) {}
-            }
             eglSurface = EGL14.eglCreateWindowSurface(display, config, windowSurface,
                 intArrayOf(EGL14.EGL_NONE), 0)
             check(EGL14.eglMakeCurrent(display, eglSurface, eglSurface, eglContext))
-            // Vsync-locked producer: the pose is already paced by Choreographer,
-            // so swapping in step with the consumer keeps latency flat instead
-            // of letting the buffer queue drift a frame or two behind the finger.
-            EGL14.eglSwapInterval(display, 0)
             pixelsWide = width; pixelsHigh = height
             val precision = IntArray(1)
             GL.glGetShaderPrecisionFormat(GL.GL_FRAGMENT_SHADER, GL.GL_HIGH_FLOAT, IntArray(2), 0, precision, 0)
@@ -539,10 +399,6 @@ internal class NativePaperView(context: Context) : TextureView(context),
     /** Clear page identities and destroy EGL resources on the rendering worker. */
     private fun release() {
         ready = false; textures.clear(); current = null; destination = null
-        synchronized(retainedBitmaps) {
-            retainedBitmaps.values.forEach { if (!it.isRecycled) it.recycle() }
-            retainedBitmaps.clear()
-        }
         if (display != EGL14.EGL_NO_DISPLAY) {
             EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
             EGL14.eglDestroySurface(display, eglSurface); EGL14.eglDestroyContext(display, eglContext)
@@ -667,9 +523,7 @@ internal class NativePaperView(context: Context) : TextureView(context),
                 float border=clamp(1.0-min(edge.x,edge.y),0.0,1.0);
                 color=mix(color,vec3(0.5),0.4*border);
               }
-              // Paper is never see-through: a texture whose alpha is stale must not
-              // composite the reader underneath, which reads as full-screen noise.
-              gl_FragColor=vec4(color,1.0);
+              gl_FragColor=vec4(color,page.a);
             }
         """
     }

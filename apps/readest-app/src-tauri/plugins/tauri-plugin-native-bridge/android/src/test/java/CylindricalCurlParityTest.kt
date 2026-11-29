@@ -1,211 +1,138 @@
 package com.readest.native_bridge
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
- * Verifies production [CylindricalCurlMath] (used by [NativePaperRuntimeView])
- * both as an exact analytical inverse (`< 1e-3 px`) and directly against
- * [NativePaperMesh]'s actual 64-hinge (`angle = PI/65`) output vertices and
- * front/back face classification.
+ * The RuntimeShader curl must draw what the GL surface draws. The oracle rasterizes
+ * [NativePaperMesh]'s triangles as NativePaperView does (VERTEX's perspective,
+ * perspective-correct attributes, nearest triangle wins); [shaderSample] is
+ * CURL_SHADER's per-pixel inverse over [CylindricalCurlMath.params].
  */
 class CylindricalCurlParityTest {
-    /** Project a 3D surface point `(px, py, z)` using `NativePaperView.VERTEX`'s exact formula. */
-    private fun projectVertex(w: Double, h: Double, px: Double, py: Double, z: Double): Pair<Double, Double> {
-        val depth = 2.0 * z / (7.0 * w)
-        val sx = w * 0.5 + (px - w * 0.5) / (1.0 - depth)
-        val sy = (py - depth * h) / (1.0 - depth)
-        return sx to sy
+    /** Texture position (px), fold shade, and whether the page's back shows. */
+    private class Hit(val x: Double, val y: Double, val shade: Double, val back: Boolean)
+
+    private fun shaderSample(w: Double, h: Double, c: CylindricalCurlMath.Params, mirrored: Boolean, fx: Double, fy: Double): Hit? {
+        val r = c.radius.toDouble(); val flat = c.flat.toDouble(); val arcLen = c.arcLen.toDouble()
+        val nx = c.nx.toDouble(); val ny = c.ny.toDouble(); val roll = CylindricalCurlMath.ROLL.toDouble()
+        val px = if (mirrored) w - fx else fx
+        val k = 2.0 / (7.0 * w)
+        val vx = k * (w / 2 - px); val vy = k * (h - fy)
+        val d0 = (px - c.fold) * nx + (fy - h / 2) * ny
+        val vd = vx * nx + vy * ny
+        fun at(z: Double, s: Double, back: Boolean): Hit? {
+            val d = d0 + z * vd
+            val qx = px + z * vx + nx * (s - d); val qy = fy + z * vy + ny * (s - d)
+            if (qx < 0 || qx > w || qy < 0 || qy > h) return null
+            val shade = max(0.0, 0.25 - abs(0.25 - min(s / arcLen, 1.0) * 0.5))
+            return Hit(if (mirrored) w - qx else qx, qy, shade, back)
+        }
+        val cs = cos(roll); val sn = sin(roll); val zEnd = r * (1 - cs)
+        val t = (d0 + zEnd * vd - (flat + r * sn)) / (cs - sn * vd)
+        if (t >= 0) at(zEnd + t * sn, flat + arcLen + t, true)?.let { return it }
+        val d = d0 - flat; val a = 1 + vd * vd; val b = r - d * vd; val disc = b * b - a * d * d
+        if (disc >= 0) {
+            for ((z, back) in listOf((b + sqrt(disc)) / a to true, (b - sqrt(disc)) / a to false)) {
+                val phi = atan2(d + z * vd, r - z)
+                if (phi in 0.0..roll) at(z, flat + r * phi, back)?.let { return it }
+            }
+        }
+        return if (d0 <= flat) at(0.0, d0, false)?.let { Hit(it.x, it.y, 0.0, false) } else null
+    }
+
+    private fun meshSample(v: FloatArray, count: Int, w: Double, h: Double, fx: Double, fy: Double): Hit? {
+        var best: Hit? = null
+        var bestZ = -1.0
+        val sx = DoubleArray(3); val sy = DoubleArray(3); val iw = DoubleArray(3)
+        for (t in 0 until count / 3) {
+            val base = t * 18
+            for (i in 0..2) {
+                val o = base + i * 6
+                val depth = 2.0 * v[o + 4] / (7.0 * w)
+                sx[i] = w / 2 + (v[o + 2] - w / 2) / (1 - depth)
+                sy[i] = (v[o + 3] - depth * h) / (1 - depth)
+                iw[i] = 1 / (1 - depth)
+            }
+            if (fx < minOf(sx[0], sx[1], sx[2]) || fx > maxOf(sx[0], sx[1], sx[2]) ||
+                fy < minOf(sy[0], sy[1], sy[2]) || fy > maxOf(sy[0], sy[1], sy[2])) continue
+            val area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sy[1] - sy[0]) * (sx[2] - sx[0])
+            if (abs(area) < 1e-9) continue
+            val l1 = ((fx - sx[0]) * (sy[2] - sy[0]) - (fy - sy[0]) * (sx[2] - sx[0])) / area
+            val l2 = ((sx[1] - sx[0]) * (fy - sy[0]) - (sy[1] - sy[0]) * (fx - sx[0])) / area
+            val l0 = 1 - l1 - l2
+            if (l0 < 0 || l1 < 0 || l2 < 0) continue
+            val a0 = l0 * iw[0]; val a1 = l1 * iw[1]; val a2 = l2 * iw[2]; val sum = a0 + a1 + a2
+            fun attr(k: Int) = (a0 * v[base + k] + a1 * v[base + 6 + k] + a2 * v[base + 12 + k]) / sum
+            val z = attr(4)
+            if (z > bestZ) {
+                val raw = attr(5)
+                val back = raw >= 0.5
+                best = Hit(attr(0) * w, attr(1) * h, if (back) raw - 1 else raw, back)
+                bestZ = z
+            }
+        }
+        return best
     }
 
     @Test
-    fun productionInverseMathIsExactAnalyticalInverseAcrossAllRegions() {
+    fun runtimeCurlDrawsWhatTheGlMeshDraws() {
         val w = 1264.0
         val h = 2780.0
-        val poses = floatArrayOf(0.2f, 0.45f, 0.7f)
-        val grabYs = floatArrayOf(0.25f, 0.5f, 0.75f)
-
-        for (pose in poses) {
-            for (grabY in grabYs) {
-                val params = CylindricalCurlMath.params(w.toFloat(), pose, grabY)
-                val nx = params.nx.toDouble()
-                val ny = params.ny.toDouble()
-                val fold = params.fold.toDouble()
-                val arcLen = params.arcLen.toDouble()
-                val r = params.radius.toDouble()
-
-                val testArcOffsets = doubleArrayOf(-120.0, arcLen * 0.25, arcLen * 0.75, arcLen + 80.0)
-                for (s in testArcOffsets) {
-                    val qx = fold + s * nx
-                    val qy = h * 0.5 + s * ny
-                    if (qx !in 20.0..(w - 20.0) || qy !in 20.0..(h - 20.0)) continue
-
-                    var px = qx
-                    var py = qy
-                    var z = 0.0
-                    var shade = 0.0
-                    var expectedBack = false
-                    if (s > 0.0 && s <= arcLen) {
-                        val theta = s / r
-                        val bent = r * sin(theta)
-                        z = r * (1.0 - cos(theta))
-                        px -= (s - bent) * nx
-                        py -= (s - bent) * ny
-                        shade = max(0.0, 0.25 - abs(0.25 - (s / arcLen) * 0.5))
-                        expectedBack = theta > PI * 0.5
-                    } else if (s > arcLen) {
-                        val bent = -(s - arcLen)
-                        z = 2.0 * r
-                        px -= (s - bent) * nx
-                        py -= (s - bent) * ny
-                        shade = 0.0
-                        expectedBack = true
+        val mesh = NativePaperMesh()
+        var compared = 0
+        var outline = 0
+        var flap = 0; var backRoll = 0; var frontRoll = 0
+        for (mirrored in listOf(false, true)) for (pose in floatArrayOf(0.05f, 0.2f, 0.45f, 0.7f, 0.9f)) for (grabY in floatArrayOf(0.1f, 0.5f, 0.9f)) {
+            val count = mesh.build(w.toInt(), h.toInt(), pose, grabY, mirrored, columns = 1)
+            val c = CylindricalCurlMath.params(w.toFloat(), pose, grabY)
+            fun shader(x: Double, y: Double) = shaderSample(w, h, c, mirrored, x, y)
+            var fy = 6.5
+            while (fy < h) {
+                var fx = 6.5
+                while (fx < w) {
+                    val gl = meshSample(mesh.vertices, count, w, h, fx, fy)
+                    val rt = shader(fx, fy)
+                    // Both pixel samplers place an outline (page edge, roll silhouette, layer
+                    // boundary) differently by up to a few pixels; compare only away from one.
+                    val near = listOf(fx - 3 to fy, fx + 3 to fy, fx to fy - 3, fx to fy + 3).any { (x, y) ->
+                        val n = shader(x, y)
+                        (n == null) != (rt == null) || (n != null && rt != null && (n.back != rt.back || hypot(n.x - rt.x, n.y - rt.y) > 12))
                     }
-
-                    val (sx, sy) = projectVertex(w, h, px, py, z)
-                    val hit = CylindricalCurlMath.inverseSample(
-                        w.toFloat(),
-                        h.toFloat(),
-                        params,
-                        sx.toFloat(),
-                        sy.toFloat(),
-                    )
-                    assertNotNull("Expected hit at pose=$pose grabY=$grabY s=$s", hit)
-                    // Regions 3 & 4 (s > arcLen * 0.6) are front-most (never occluded by a higher layer).
-                    if (s > arcLen * 0.6) {
-                        assertEquals("qx exact parity", qx, hit!!.qx.toDouble(), 1e-2)
-                        assertEquals("qy exact parity", qy, hit.qy.toDouble(), 1e-2)
-                        assertEquals("shade exact parity", shade, hit.shade.toDouble(), 1e-4)
-                        assertEquals("back face parity", expectedBack, hit.back)
+                    if (near) outline++
+                    else {
+                        val where = "at ($fx, $fy) pose=$pose grabY=$grabY mirrored=$mirrored"
+                        assertEquals("sheet covers the pixel $where", gl != null, rt != null)
+                        if (gl != null && rt != null) {
+                            val error = hypot(gl.x - rt.x, gl.y - rt.y)
+                            assertTrue("texture position off by $error px $where", error < 0.5)
+                            assertEquals("back face $where", gl.back, rt.back)
+                            assertEquals("fold shade $where", gl.shade, rt.shade, 0.01)
+                            compared++
+                            when {
+                                rt.back && rt.shade == 0.0 -> flap++
+                                rt.back -> backRoll++
+                                rt.shade > 0.0 -> frontRoll++
+                            }
+                        }
                     }
+                    fx += 12
                 }
+                fy += 12
             }
         }
-    }
-
-    @Test
-    fun productionParamsAndInverseAgreeWithNativePaperMeshVertices() {
-        val w = 1264
-        val h = 2780
-        val mesh = NativePaperMesh()
-        val poses = floatArrayOf(0.2f, 0.45f, 0.7f)
-        val grabYs = floatArrayOf(0.25f, 0.5f, 0.75f)
-
-        var checkedFrontFlat = 0
-        var checkedFrontCurved = 0
-        var checkedBackCurved = 0
-        var checkedBackFlat = 0
-
-        for (pose in poses) {
-            for (grabY in grabYs) {
-                val params = CylindricalCurlMath.params(w.toFloat(), pose, grabY)
-                val vertCount = mesh.build(w, h, pose, grabY, mirrored = false, columns = 1)
-                assertTrue("Expected non-empty mesh at pose=$pose grabY=$grabY", vertCount > 0)
-
-                val v = mesh.vertices
-                val triCount = vertCount / 3
-                for (t in 0 until triCount) {
-                    val base = t * 18
-                    val u = (v[base] + v[base + 6] + v[base + 12]) / 3.0
-                    val uvY = (v[base + 1] + v[base + 7] + v[base + 13]) / 3.0
-                    val px = (v[base + 2] + v[base + 8] + v[base + 14]) / 3.0
-                    val py = (v[base + 3] + v[base + 9] + v[base + 15]) / 3.0
-                    val z = (v[base + 4] + v[base + 10] + v[base + 16]) / 3.0
-                    val rawShade = (v[base + 5] + v[base + 11] + v[base + 17]) / 3.0
-
-                    val meshBack = rawShade >= 0.5
-                    val meshShade = if (meshBack) rawShade - 1.0 else rawShade
-                    val qx = u * w
-                    val qy = uvY * h
-                    if (qx !in 30.0..(w - 30.0) || qy !in 30.0..(h - 30.0)) continue
-
-                    val (sx, sy) = projectVertex(w.toDouble(), h.toDouble(), px, py, z)
-                    if (sx !in 30.0..(w - 30.0) || sy !in 30.0..(h - 30.0)) continue
-
-                    val sample = CylindricalCurlMath.inverseSample(
-                        w.toFloat(),
-                        h.toFloat(),
-                        params,
-                        sx.toFloat(),
-                        sy.toFloat(),
-                    )
-                    // NativePaperMesh uses 64 bands of angle = PI/65 (effective radius 65/64 * R,
-                    // ~1.56% wider right at the cylinder silhouette tangent).
-                    if (sample == null) {
-                        assertTrue(
-                            "Unexpected miss away from silhouette at pose=$pose grabY=$grabY z=$z R=${params.radius}",
-                            z in (params.radius * 0.5f)..(params.radius * 1.5f),
-                        )
-                        continue
-                    }
-                    val hit = sample
-
-                    if (meshBack && z >= params.radius * 1.95 && meshShade < 1e-4) {
-                        assertTrue("Expected back=true for folded back flap", hit.back)
-                        // NativePaperMesh stops at 64 * (PI/65) = 177.2 deg, giving the flat flap
-                        // a 2.8 deg tilt relative to a full 180 deg roll.
-                        assertEquals("back flap qx parity", qx, hit.qx.toDouble(), w * 0.08)
-                        assertEquals("back flap qy parity", qy, hit.qy.toDouble(), w * 0.08)
-                        assertEquals("back flap shade parity", 0.0, hit.shade.toDouble(), 0.08)
-                        checkedBackFlat++
-                    } else if (meshBack && z > params.radius * 1.35) {
-                        assertTrue("Expected back=true for upper-roll triangle", hit.back)
-                        assertEquals("back qx parity", qx, hit.qx.toDouble(), w * 0.07)
-                        assertEquals("back qy parity", qy, hit.qy.toDouble(), w * 0.07)
-                        assertEquals("back shade parity", meshShade, hit.shade.toDouble(), 0.07)
-                        checkedBackCurved++
-                    } else if (!meshBack && !hit.back && z < 1e-4 && meshShade < 1e-4) {
-                        assertEquals("flat front qx parity", qx, hit.qx.toDouble(), 1e-2)
-                        assertEquals("flat front qy parity", qy, hit.qy.toDouble(), 1e-2)
-                        assertEquals("flat front shade parity", 0.0, hit.shade.toDouble(), 1e-4)
-                        checkedFrontFlat++
-                    } else if (!meshBack && !hit.back && abs(hit.qx - qx) < w * 0.045) {
-                        assertEquals("curved front qx parity", qx, hit.qx.toDouble(), w * 0.045)
-                        assertEquals("curved front qy parity", qy, hit.qy.toDouble(), w * 0.045)
-                        assertEquals("curved front shade parity", meshShade, hit.shade.toDouble(), 0.04)
-                        checkedFrontCurved++
-                    }
-                }
-            }
-        }
-
-        assertTrue("Expected flat front triangles verified ($checkedFrontFlat)", checkedFrontFlat >= 5)
-        assertTrue("Expected curved front triangles verified ($checkedFrontCurved)", checkedFrontCurved > 20)
-        assertTrue("Expected curved back triangles verified ($checkedBackCurved)", checkedBackCurved > 20)
-        assertTrue("Expected flat back flap triangles verified ($checkedBackFlat)", checkedBackFlat >= 3)
-    }
-
-    @Test
-    fun flatFrontMeshAndProductionInverseAgreeAtZeroProgress() {
-        val w = 1080
-        val h = 2400
-        val mesh = NativePaperMesh()
-        val vertCount = mesh.build(w, h, 0f, 0.5f, mirrored = false, columns = 1)
-        assertTrue(vertCount > 0)
-
-        // Verify mesh vertices lie strictly on the flat z=0 plane with identity UV -> XY mapping.
-        val v = mesh.vertices
-        for (i in 0 until vertCount) {
-            val base = i * 6
-            assertEquals("flat x", v[base] * w, v[base + 2], 1e-3f)
-            assertEquals("flat y", v[base + 1] * h, v[base + 3], 1e-3f)
-            assertEquals("flat z", 0f, v[base + 4], 1e-4f)
-            assertEquals("flat shade", 0f, v[base + 5], 1e-4f)
-        }
-
-        val params = CylindricalCurlMath.params(w.toFloat(), 0.001f, 0.5f)
-        val hit = CylindricalCurlMath.inverseSample(w.toFloat(), h.toFloat(), params, 300f, 1200f)
-        assertNotNull(hit)
-        assertEquals(300f, hit!!.qx, 1e-3f)
-        assertEquals(1200f, hit.qy, 1e-3f)
-        assertEquals(0f, hit.shade, 1e-6f)
-        assertEquals(false, hit.back)
+        assertTrue("outline pixels stay a small share ($outline of ${compared + outline})", outline < (compared + outline) / 20)
+        assertTrue("the flap was compared ($flap)", flap > 1000)
+        assertTrue("the roll's back was compared ($backRoll)", backRoll > 1000)
+        assertTrue("the roll's front was compared ($frontRoll)", frontRoll > 1000)
     }
 }
