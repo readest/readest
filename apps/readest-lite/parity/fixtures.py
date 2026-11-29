@@ -3,8 +3,9 @@
 features.epub: a footnote (epub:type noteref -> footnote), a link to a later chapter, an image and
 a table, each on the first page of its chapter. The link's target id is "dest": Readest's sanitizer
 (DOMPurify) drops an id that names a document or form property, such as "target". book.txt,
-book.fb2 and book.cbz: the same short text, and three pages of a comic. Every byte is fixed, so
-both apps get the same book (and the same book hash).
+book.fb2 and book.cbz: the same short text, and three pages of a comic. opds.xml: an OPDS catalog
+listing features.epub, for a scenario that serves DIR (`serve`). Every byte is fixed, so both apps
+get the same book (and the same book hash).
 """
 import os, struct, sys, zipfile, zlib
 
@@ -74,4 +75,12 @@ open(f'{out}/book.fb2', 'w').write(
     '</author><book-title>Parity FB2</book-title><lang>en</lang></title-info></description><body>'
     '<section><title><p>Chapter 1</p></title>' + ''.join(f'<p>{p}</p>' for p in paragraphs) + '</section></body></FictionBook>\n')
 write_zip(f'{out}/book.cbz', [(f'page{i}.png', png(300, 420, 60 * i)) for i in (1, 2, 3)])
-print(f'features.epub book.txt book.fb2 book.cbz -> {out}')
+open(f'{out}/opds.xml', 'w').write(
+    '<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom">'
+    '<id>urn:readest-lite:parity</id><title>Parity Catalog</title><updated>2026-01-01T00:00:00Z</updated>'
+    '<link rel="self" href="opds.xml" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>'
+    '<entry><id>urn:readest-lite:parity-features</id><title>Parity Features</title>'
+    '<updated>2026-01-01T00:00:00Z</updated><author><name>Readest Lite</name></author>'
+    '<summary>A footnote, a link, an image and a table.</summary>'
+    '<link rel="http://opds-spec.org/acquisition" href="features.epub" type="application/epub+zip"/></entry></feed>\n')
+print(f'features.epub book.txt book.fb2 book.cbz opds.xml -> {out}')

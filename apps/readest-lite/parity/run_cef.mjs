@@ -88,12 +88,16 @@ const xvfb = spawn('Xvfb', [display, '-screen', '0', '2400x1600x24', '-dpi', '96
 await sleep(1500);
 delete env.WAYLAND_DISPLAY;
 Object.assign(env, { DISPLAY: display, XDG_SESSION_TYPE: 'x11' });
+// `serve`: [DIR, PORT], DIR served at http://127.0.0.1:PORT/ for the run (an OPDS catalog).
+const server = scenario.serve && spawn('python3', ['-m', 'http.server', String(scenario.serve[1]), '--bind',
+  '127.0.0.1', '--directory', scenario.serve[0]], { stdio: 'ignore' });
 const app = spawn('dbus-run-session', ['--', binary, ...(scenario.book ? [scenario.book] : [])], {
   env, stdio: ['ignore', 'ignore', fs.openSync(`${out}/stderr.log`, 'w')], detached: true,
 });
 const kill = () => {
   try { process.kill(-app.pid, 'SIGTERM'); } catch {}
   try { xvfb.kill(); } catch {}
+  try { server?.kill(); } catch {}
 };
 process.on('exit', kill);
 
