@@ -35,7 +35,8 @@ at 2), e-ink or not, and steps:
 | `drag:X,Y>X2,Y2` | A finger drag with no long press (a selection handle, a swipe) |
 
 Scenario keys: `book`, `size`, `scale`, `eink`, `fonts`, `settings` (saved settings to start with),
-`online` (hosts that bypass the closed proxy), `probe` (a script whose result each capture
+`online` (hosts that bypass the closed proxy), `serve` (`[DIR, PORT]`: DIR served at
+`http://127.0.0.1:PORT/` during the run), `probe` (a script whose result each capture
 records), `capture_ms`, `step_ms`, `settle_ms`, and `after` (run_all.sh starts both apps on a copy
 of their homes from that scenario's run, as after a restart; by hand, set `PARITY_HOME`).
 
@@ -164,7 +165,7 @@ Readest's HTTP client (tauriFetch). The harness is offline, so each scenario ser
 
 | Feature | P | Status | Scenario / note |
 | --- | --- | --- | --- |
-| OPDS catalog: add, browse, download a book | P2 | ○ | W2, a local feed |
+| OPDS catalog: add, browse, download a book | P2 | ✓ | opds-catalog (a local feed: `serve`) |
 | KOSync progress sync | P2 | ○ | W2, needs a local KOSync server |
 | WebDAV file sync | P3 | ○ | W3, needs a local WebDAV server |
 | Translators, AI, Readwise, Hardcover and the other integrations | P3 | ○ | W3, each needs a local stub |
@@ -198,7 +199,7 @@ while KOReader is open; close the owner's Lite only after 5 idle minutes and reo
 | Speed | `perfi.sh` (turns), `tapn.sh` (tap latency, 3000 ms gaps), re-open time | No regression against the installed build, in blocks, never alternating |
 | Memory | `memrun.sh` re-open + 20 turns | RSS within the last build's |
 
-## 6. Known differences (2026-11-28)
+## 6. Known differences (2026-11-30)
 
 | Where | Difference | Cause | Status |
 | --- | --- | --- | --- |
@@ -218,6 +219,12 @@ while KOReader is open; close the owner's Lite only after 5 idle minutes and reo
 | Tables, collapsed borders | The outer border takes the cells' width when the table's own is wider (a 40x30 table where Chromium's is 44x34) | Blitz's border-collapse resolution | Open |
 | Steps after a tap | Readest's tapped element (or what replaced it there) keeps `:hover` | The harness clicks with a mouse that stays in CEF; Lite gets a finger | Harness: reader-links step 5's darker gray button passes the ink check |
 | Comic and fixed-layout pages | Boxes in hidden page frames: Readest gives a `display: none` frame's document no boxes and a frame with no `src` an empty `about:blank` document; Lite lays out the first and gives the second no document | Blitz | Open, nothing visible (format-cbz, every step) |
+| Placeholders | Drawn at the field's font size and in full ink: Add OPDS Catalog's are 16 px where Readest's are 14 (`placeholder:text-sm`; the Custom Headers one wraps to four lines), and the disabled OPDS search box's is solid where Readest's is light gray | Lite paints a placeholder with its `::placeholder` color only, not its font size or `opacity` (daisyUI gives a disabled input's 0.2) | Open, next after captions (opds-catalog steps 3-8, 10-12) |
+| Toasts | 271 px wide where Readest's is 432, and the close button lies outside the box, unseen | The toast is `width: max-content`; in Taffy's max-content size of a flex row, a scroll container item (the message, `overflow-y: auto`) counts its flex basis without its `min-width: 60vw` | Open (opds-catalog step 12) |
+| A textarea | No resize grip at its corner | Blitz draws none | Open, small |
+| Online Library's catalog list | Its scroll box (`overflow-y: auto; pb-4`) is 15 px taller: 31 px under its content where Readest has 16 | Not found yet (15 px is a classic scrollbar's width) | Open, below the fold (opds-catalog step 9) |
+| Tables, an empty `<tbody>` | No box; Chromium gives it a zero-height box at its place | Lite's row group rect comes from its rows' grid tracks | Open, nothing visible (opds-catalog step 11) |
+| Forms | Enter in a field submits only a form with one text field, with no `submit` event; an empty `required` field doesn't stop a submit | Blitz's implicit submission; Lite has no constraint validation | Open |
 
 ## 7. Plan
 

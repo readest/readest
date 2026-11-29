@@ -92,6 +92,10 @@ if scenario.get('settings'):  # saved settings the app starts with (Readest fill
     json.dump(scenario['settings'], open(f'{home}/.config/com.bilingify.readest-lite/settings.json', 'w'))
 if scenario.get('fonts'):  # the only fonts installed (run_cef.mjs gives Readest the same)
     env['BLITZ_FONTS'] = scenario['fonts']
+# `serve`: [DIR, PORT], DIR served at http://127.0.0.1:PORT/ for the run (an OPDS catalog).
+server = subprocess.Popen([sys.executable, '-m', 'http.server', str(scenario['serve'][1]), '--bind', '127.0.0.1',
+                           '--directory', scenario['serve'][0]], stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL) if scenario.get('serve') else None
 args = ['dbus-run-session', '--', binary] + ([scenario['book']] if scenario.get('book') else [])
 # Its own process group, ended however this script ends: the app outlives a signal to
 # dbus-run-session alone, and a silent app would hold the loop below past the deadline.
@@ -124,6 +128,7 @@ try:
 finally:
     watchdog.cancel()
     stop()
+    if server: server.terminate()
     try: proc.wait(10)
     except subprocess.TimeoutExpired: stop(signal.SIGKILL)
     log.close()
