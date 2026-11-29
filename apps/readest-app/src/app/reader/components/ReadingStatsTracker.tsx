@@ -45,6 +45,9 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
   // Speed samples wait here for the next page event saved, which syncs them.
   const speedRef = useRef<ReadingSpeedSample[]>([]);
   const dbRef = useRef<StatisticsDb | null>(null);
+  // Events flushed before the DB opens wait for it: on a first web visit its
+  // WASM can take minutes to load.
+  const dbOpenRef = useRef<Promise<StatisticsDb | null>>(Promise.resolve(null));
   const idleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // While this book is being read aloud, TtsStatsRecorder owns the clock and
@@ -127,8 +130,10 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
   useEffect(() => {
     if (!appService) return;
     let cancelled = false;
+    const opening = StatisticsDb.open(appService);
+    dbOpenRef.current = opening.catch(() => null);
     runBestEffort(
-      StatisticsDb.open(appService).then((db) => {
+      opening.then((db) => {
         if (cancelled) return;
         dbRef.current = db;
         if (syncEnabled()) runBestEffort(pullStats(db, new SyncClient()));
@@ -142,9 +147,10 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
 
   // Persist flushed events into the statistics DB.
   const persist = async (events: FlushedEvent[]): Promise<void> => {
-    const db = dbRef.current;
-    if (!db || !bookMd5 || events.length === 0) return;
+    if (!bookMd5 || events.length === 0) return;
     const speed = speedRef.current.splice(0).map(({ lang = '', ...s }) => ({ ...s, lang }));
+    const db = dbRef.current ?? (await dbOpenRef.current);
+    if (!db) return;
     const last = events.length - 1;
     try {
       await db.recordEvents(
