@@ -3077,5 +3077,17 @@
   "Looking up dictionary entries ({{done}}/{{total}})…": "ლექსიკონის სტატიების ძიება ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "AI პროვაიდერმა პასუხის გაცემა შეწყვიტა.",
   "Underline Names in the Text": "სახელების ხაზგასმა ტექსტში",
-  "Tap one to see its X-Ray.": "შეეხეთ ერთ-ერთს მისი X-Ray-ის სანახავად."
+  "Tap one to see its X-Ray.": "შეეხეთ ერთ-ერთს მისი X-Ray-ის სანახავად.",
+  "characters/min": "სიმბოლო/წთ",
+  "words/min": "სიტყვა/წთ",
+  "Average Speed": "საშუალო სიჩქარე",
+  "Change from Previous Period": "ცვლილება წინა პერიოდთან შედარებით",
+  "No reading speed measured": "კითხვის სიჩქარე არ არის გაზომილი",
+  "Measured Reading Time": "გაზომილი კითხვის დრო",
+  "{{change}} this month": "{{change}} ამ თვეში",
+  "This Week": "ამ კვირაში",
+  "This Month": "ამ თვეში",
+  "Highest Monthly Average": "უმაღლესი თვიური საშუალო",
+  "Reading Speed by Book": "კითხვის სიჩქარე წიგნების მიხედვით",
+  "How fast you read in each language, and how it changes over time": "რამდენად სწრაფად კითხულობთ თითოეულ ენაზე და როგორ იცვლება ეს დროთა განმავლობაში"
 }

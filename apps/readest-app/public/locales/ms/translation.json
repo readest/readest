@@ -2998,5 +2998,17 @@
   "Looking up dictionary entries ({{done}}/{{total}})…": "Mencari entri kamus ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "Penyedia AI berhenti memberi respons.",
   "Underline Names in the Text": "Gariskan Nama dalam Teks",
-  "Tap one to see its X-Ray.": "Ketik salah satu untuk melihat X-Ray-nya."
+  "Tap one to see its X-Ray.": "Ketik salah satu untuk melihat X-Ray-nya.",
+  "characters/min": "aksara/min",
+  "words/min": "perkataan/min",
+  "Average Speed": "Kelajuan Purata",
+  "Change from Previous Period": "Perubahan daripada Tempoh Sebelumnya",
+  "No reading speed measured": "Tiada kelajuan membaca diukur",
+  "Measured Reading Time": "Masa Membaca Diukur",
+  "{{change}} this month": "{{change}} bulan ini",
+  "This Week": "Minggu Ini",
+  "This Month": "Bulan Ini",
+  "Highest Monthly Average": "Purata Bulanan Tertinggi",
+  "Reading Speed by Book": "Kelajuan Membaca mengikut Buku",
+  "How fast you read in each language, and how it changes over time": "Sepantas mana anda membaca dalam setiap bahasa dan bagaimana ia berubah dari semasa ke semasa"
 }

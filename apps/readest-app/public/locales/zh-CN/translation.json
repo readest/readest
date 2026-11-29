@@ -2998,5 +2998,17 @@
   "Looking up dictionary entries ({{done}}/{{total}})…": "正在查询词典词条 ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "AI 服务商已停止响应。",
   "Underline Names in the Text": "在正文中为名称加下划线",
-  "Tap one to see its X-Ray.": "点按一个名称即可查看其 X-Ray。"
+  "Tap one to see its X-Ray.": "点按一个名称即可查看其 X-Ray。",
+  "characters/min": "字/分钟",
+  "words/min": "词/分钟",
+  "Average Speed": "平均速度",
+  "Change from Previous Period": "与上一周期相比",
+  "No reading speed measured": "尚未测得阅读速度",
+  "Measured Reading Time": "已测阅读时长",
+  "{{change}} this month": "本月 {{change}}",
+  "This Week": "本周",
+  "This Month": "本月",
+  "Highest Monthly Average": "最高月平均",
+  "Reading Speed by Book": "各书阅读速度",
+  "How fast you read in each language, and how it changes over time": "你在每种语言中的阅读速度，以及它随时间的变化"
 }

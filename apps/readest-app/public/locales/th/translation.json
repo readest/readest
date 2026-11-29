@@ -2998,5 +2998,17 @@
   "Looking up dictionary entries ({{done}}/{{total}})…": "กำลังค้นหาคำอธิบายในพจนานุกรม ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "ผู้ให้บริการ AI หยุดตอบสนอง",
   "Underline Names in the Text": "ขีดเส้นใต้ชื่อในข้อความ",
-  "Tap one to see its X-Ray.": "แตะชื่อเพื่อดู X-Ray ของชื่อนั้น"
+  "Tap one to see its X-Ray.": "แตะชื่อเพื่อดู X-Ray ของชื่อนั้น",
+  "characters/min": "ตัวอักษร/นาที",
+  "words/min": "คำ/นาที",
+  "Average Speed": "ความเร็วเฉลี่ย",
+  "Change from Previous Period": "การเปลี่ยนแปลงจากช่วงก่อนหน้า",
+  "No reading speed measured": "ยังไม่มีการวัดความเร็วในการอ่าน",
+  "Measured Reading Time": "เวลาอ่านที่วัดได้",
+  "{{change}} this month": "{{change}} ในเดือนนี้",
+  "This Week": "สัปดาห์นี้",
+  "This Month": "เดือนนี้",
+  "Highest Monthly Average": "ค่าเฉลี่ยรายเดือนสูงสุด",
+  "Reading Speed by Book": "ความเร็วในการอ่านตามหนังสือ",
+  "How fast you read in each language, and how it changes over time": "คุณอ่านเร็วแค่ไหนในแต่ละภาษา และเปลี่ยนแปลงอย่างไรเมื่อเวลาผ่านไป"
 }

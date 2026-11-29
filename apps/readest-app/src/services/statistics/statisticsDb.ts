@@ -3,12 +3,14 @@ import type { DatabaseService, DatabaseRow } from '@/types/database';
 import { DEFAULT_STATS_TRACKING_CONFIG, MAX_READING_SPEED_SAMPLE_MS } from '@/types/statistics';
 import type {
   BookStats,
+  PageSpeed,
   PageStatEvent,
   ReadingSpeed,
   ReadingSpeedSample,
   StatBook,
 } from '@/types/statistics';
 import type { BookQuarterHourDuration } from './readingStats';
+import type { BookReadingSpeed, ReadingSpeedQuarter } from './readingSpeedStats';
 
 interface BookRow extends DatabaseRow {
   id: number;
@@ -26,6 +28,39 @@ type CursorKey = 'push' | 'pull' | 'bookorbit-push' | `grimmory-push:${string}`;
 // Readest caps one page visit at this, so a longer event spans several pages
 // (a CrossPoint session recorded in whole percents) and says nothing about pace.
 const MAX_PAGE_SECONDS = DEFAULT_STATS_TRACKING_CONFIG.maxEventSeconds;
+
+const isPositiveInt = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
+
+const isPageSpeed = (s: unknown): s is PageSpeed => {
+  const { lang, unit, count, durationMs, startTimeMs } = (s ?? {}) as Partial<PageSpeed>;
+  return (
+    typeof lang === 'string' &&
+    (unit === 'words' || unit === 'characters') &&
+    isPositiveInt(count) &&
+    isPositiveInt(durationMs) &&
+    isPositiveInt(startTimeMs)
+  );
+};
+
+/**
+ * The speed in a page event's `ext` (#8023). Other devices and clients write
+ * it, so an entry this can't read is dropped.
+ */
+export const readPageSpeed = (ext: unknown): PageSpeed[] | undefined => {
+  const speed = (ext as { speed?: unknown } | null)?.speed;
+  if (!Array.isArray(speed)) return undefined;
+  const valid = speed.filter(isPageSpeed).map(({ lang, unit, count, durationMs, startTimeMs }) => ({
+    lang,
+    unit,
+    count,
+    durationMs,
+    startTimeMs,
+  }));
+  return valid.length ? valid : undefined;
+};
+
+const speedOf = (ext: unknown) =>
+  typeof ext === 'string' ? readPageSpeed(JSON.parse(ext)) : undefined;
 
 /**
  * Per-tab singleton open promise. OPFS permits only ONE access handle per file
@@ -242,16 +277,30 @@ export class StatisticsDb {
     return rows[0] ?? { seconds: 0, books: 0, pages: 0 };
   }
 
-  // Local samples extend the stats DB without changing KOReader page events or
-  // the sync protocol. Queued so the write can't land inside a pull's open BEGIN.
-  async insertReadingSpeed(bookMd5: string, sample: ReadingSpeedSample): Promise<void> {
-    await this.exclusive(async () => {
+  /**
+   * Keep the speed samples a page event carries: as the event's ext, and as
+   * rows for the speed queries, each dated by its own start (a page can carry
+   * one that started before it). Every device does this for every event it
+   * holds, so one it already has, such as its own coming back from the
+   * server, meets the same keys and changes nothing.
+   */
+  private async insertPageSpeed(
+    md5: string,
+    e: { page: number; startTime: number; speed?: PageSpeed[] },
+  ): Promise<void> {
+    if (!e.speed?.length) return;
+    await this.db.execute(
+      `INSERT INTO readest_page_ext (book_hash, page, start_time, ext) VALUES (?, ?, ?, ?)
+       ON CONFLICT DO NOTHING`,
+      [md5, e.page, e.startTime, JSON.stringify({ speed: e.speed })],
+    );
+    for (const speed of e.speed) {
       await this.db.execute(
-        `INSERT INTO readest_reading_speed (start_time_ms, book_md5, unit, count, duration_ms)
-         VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-        [sample.startTimeMs, bookMd5, sample.unit, sample.count, sample.durationMs],
+        `INSERT INTO readest_reading_speed (start_time_ms, book_md5, unit, count, duration_ms, lang)
+         VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+        [speed.startTimeMs, md5, speed.unit, speed.count, speed.durationMs, speed.lang],
       );
-    });
+    }
   }
 
   async getReadingSpeedSamples(startMs: number, endMs: number): Promise<ReadingSpeedSample[]> {
@@ -267,6 +316,36 @@ export class StatisticsDb {
     return this.db.select<ReadingSpeed>(
       `SELECT unit, SUM(count) AS count, SUM(duration_ms) AS durationMs
        FROM readest_reading_speed GROUP BY unit ORDER BY unit`,
+    );
+  }
+
+  /**
+   * Speed in each quarter hour (`start_time_ms / 900000`), book and language,
+   * folded into local days in JS. Per book, so speed with no language can be
+   * shown as its book's.
+   */
+  async getReadingSpeedQuarters(): Promise<ReadingSpeedQuarter[]> {
+    return this.db.select<ReadingSpeedQuarter>(
+      `SELECT start_time_ms / 900000 AS quarter, book_md5 AS md5, lang, unit,
+              SUM(count) AS count, SUM(duration_ms) AS durationMs
+       FROM readest_reading_speed GROUP BY quarter, book_md5, lang, unit
+       ORDER BY quarter, lang, unit, book_md5`,
+    );
+  }
+
+  /** Each book's speed in each language, most recently read first. */
+  async getBookReadingSpeeds(): Promise<BookReadingSpeed[]> {
+    return this.db.select<BookReadingSpeed>(
+      // KOReader keys book rows on (title, authors, md5): join the first row of
+      // each md5 only, so a book with two rows isn't counted twice.
+      `SELECT r.book_md5 AS md5, COALESCE(b.title, r.book_md5) AS title,
+              COALESCE(b.authors, '') AS authors, r.lang AS lang, r.unit AS unit,
+              SUM(r.count) AS count, SUM(r.duration_ms) AS durationMs,
+              MAX(r.start_time_ms + r.duration_ms) AS lastRead
+       FROM readest_reading_speed r
+       LEFT JOIN (SELECT md5, MIN(id) AS id FROM book GROUP BY md5) f ON f.md5 = r.book_md5
+       LEFT JOIN book b ON b.id = f.id
+       GROUP BY r.book_md5, r.lang, r.unit ORDER BY lastRead DESC`,
     );
   }
 
@@ -293,13 +372,20 @@ export class StatisticsDb {
   async getEventsForPush(
     sinceStartTime: number,
   ): Promise<{ events: PageStatEvent[]; books: StatBook[] }> {
-    const rows = await this.db.select<DatabaseRow>(
-      `SELECT b.md5 AS bookMd5, b.title AS title, b.authors AS authors,
-              p.page AS page, p.start_time AS startTime, p.duration AS duration, p.total_pages AS totalPages
+    // Under the write lock: an event and its speed are saved in two statements,
+    // and a push that read the event alone would move its cursor past the speed.
+    const rows = await this.exclusive(() =>
+      this.db.select<DatabaseRow>(
+        `SELECT b.md5 AS bookMd5, b.title AS title, b.authors AS authors,
+              p.page AS page, p.start_time AS startTime, p.duration AS duration,
+              p.total_pages AS totalPages, x.ext AS ext
        FROM page_stat_data p JOIN book b ON b.id = p.id_book
+       LEFT JOIN readest_page_ext x
+         ON x.book_hash = b.md5 AND x.page = p.page AND x.start_time = p.start_time
        WHERE p.start_time > ?
        ORDER BY p.start_time ASC`,
-      [sinceStartTime],
+        [sinceStartTime],
+      ),
     );
     const events: PageStatEvent[] = rows.map((r) => ({
       bookMd5: String(r['bookMd5']),
@@ -307,6 +393,7 @@ export class StatisticsDb {
       startTime: Number(r['startTime']),
       duration: Number(r['duration']),
       totalPages: Number(r['totalPages']),
+      speed: speedOf(r['ext']),
     }));
     const bookMap = new Map<string, StatBook>();
     for (const r of rows) {
@@ -327,13 +414,13 @@ export class StatisticsDb {
   // one's still-open BEGIN ("cannot start a transaction within a transaction",
   // Sentry READEST-N). The per-op native lock can't make a multi-statement
   // transaction atomic on its own, so pulls and deletions run one at a time.
-  private async exclusive(work: () => Promise<void>): Promise<void> {
+  private async exclusive<T>(work: () => Promise<T>): Promise<T> {
     const prev = this.writeLock;
     let release!: () => void;
     this.writeLock = new Promise<void>((resolve) => (release = resolve));
     await prev;
     try {
-      await work();
+      return await work();
     } finally {
       release();
     }
@@ -357,21 +444,28 @@ export class StatisticsDb {
     await this.exclusive(() => this.deleteEventsBefore(md5, Number.MAX_SAFE_INTEGER));
   }
 
-  /** Every page event of a book, oldest first. */
+  /** Every page event of a book with its speed, oldest first. */
   async getBookEvents(md5: string): Promise<PageStatEvent[]> {
+    return this.exclusive(() => this.selectBookEvents(md5));
+  }
+
+  private async selectBookEvents(md5: string): Promise<PageStatEvent[]> {
     const rows = await this.db.select<{
       page: number;
       startTime: number;
       duration: number;
       totalPages: number;
+      ext: string | null;
     }>(
       `SELECT p.page AS page, p.start_time AS startTime, p.duration AS duration,
-              p.total_pages AS totalPages
+              p.total_pages AS totalPages, x.ext AS ext
        FROM page_stat_data p JOIN book b ON b.id = p.id_book
+       LEFT JOIN readest_page_ext x
+         ON x.book_hash = b.md5 AND x.page = p.page AND x.start_time = p.start_time
        WHERE b.md5 = ? ORDER BY p.start_time, p.page`,
       [md5],
     );
-    return rows.map((r) => ({ bookMd5: md5, ...r }));
+    return rows.map(({ ext, ...r }) => ({ bookMd5: md5, ...r, speed: speedOf(ext) }));
   }
 
   /**
@@ -383,13 +477,13 @@ export class StatisticsDb {
    * deletion or pull in progress: run between them, the events could go to a
    * row that is then deleted, or be deleted without being merged.
    */
-  async recordEvents(
-    book: StatBook,
-    events: { page: number; startTime: number; duration: number; totalPages: number }[],
-  ): Promise<void> {
+  async recordEvents(book: StatBook, events: Omit<PageStatEvent, 'bookMd5'>[]): Promise<void> {
     await this.exclusive(async () => {
       const id = await this.upsertBook(book);
-      for (const e of events) await this.insertPageEvent(id, e);
+      for (const e of events) {
+        await this.insertPageEvent(id, e);
+        await this.insertPageSpeed(book.bookMd5, e);
+      }
       await this.recomputeBookTotals(id);
     });
   }
@@ -398,14 +492,18 @@ export class StatisticsDb {
     await this.exclusive(async () => {
       await this.db.execute('BEGIN');
       try {
-        const events = await this.getBookEvents(source);
+        const events = await this.selectBookEvents(source);
         const id = await this.upsertBook(target);
-        for (const e of events) await this.insertPageEvent(id, e);
+        for (const e of events) {
+          await this.insertPageEvent(id, e);
+          await this.insertPageSpeed(target.bookMd5, e);
+        }
         await this.recomputeBookTotals(id);
-        // A sample both hold at the same moment stays once, like a page event.
+        // Speed saved before it rode on page events (#8023), and a sample both
+        // hold at the same moment stays once, like a page event.
         await this.db.execute(
-          `INSERT INTO readest_reading_speed (start_time_ms, book_md5, unit, count, duration_ms)
-           SELECT start_time_ms, ?, unit, count, duration_ms FROM readest_reading_speed
+          `INSERT INTO readest_reading_speed (start_time_ms, book_md5, unit, count, duration_ms, lang)
+           SELECT start_time_ms, ?, unit, count, duration_ms, lang FROM readest_reading_speed
            WHERE book_md5 = ? ON CONFLICT DO NOTHING`,
           [target.bookMd5, source],
         );
@@ -427,6 +525,10 @@ export class StatisticsDb {
       `DELETE FROM readest_reading_speed WHERE book_md5 = ? AND start_time_ms < ?`,
       [md5, Math.min(before * 1000, Number.MAX_SAFE_INTEGER)],
     );
+    await this.db.execute(`DELETE FROM readest_page_ext WHERE book_hash = ? AND start_time < ?`, [
+      md5,
+      before,
+    ]);
     const rows = await this.db.select<BookRow>(`SELECT id FROM book WHERE md5 = ?`, [md5]);
     for (const { id } of rows) {
       await this.db.execute(`DELETE FROM page_stat_data WHERE id_book = ? AND start_time < ?`, [
@@ -461,6 +563,8 @@ export class StatisticsDb {
             idByMd5.set(e.bookMd5, id);
           }
           await this.insertPageEvent(id, e);
+          // From another device or a backup: keep only the speed this version can read.
+          await this.insertPageSpeed(e.bookMd5, { ...e, speed: readPageSpeed(e) });
           touched.add(id);
         }
         for (const id of touched) await this.recomputeBookTotals(id);

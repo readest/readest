@@ -3156,5 +3156,17 @@
   "Looking up dictionary entries ({{done}}/{{total}})…": "Se caută intrările din dicționar ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "Furnizorul de IA nu mai răspunde.",
   "Underline Names in the Text": "Subliniază numele în text",
-  "Tap one to see its X-Ray.": "Atinge unul pentru a-i vedea X-Ray-ul."
+  "Tap one to see its X-Ray.": "Atinge unul pentru a-i vedea X-Ray-ul.",
+  "characters/min": "caractere/min",
+  "words/min": "cuvinte/min",
+  "Average Speed": "Viteză medie",
+  "Change from Previous Period": "Schimbare față de perioada anterioară",
+  "No reading speed measured": "Nu s-a măsurat viteza de citire",
+  "Measured Reading Time": "Timp de citire măsurat",
+  "{{change}} this month": "{{change}} luna aceasta",
+  "This Week": "Săptămâna aceasta",
+  "This Month": "Luna aceasta",
+  "Highest Monthly Average": "Cea mai mare medie lunară",
+  "Reading Speed by Book": "Viteza de citire pe carte",
+  "How fast you read in each language, and how it changes over time": "Cât de repede citești în fiecare limbă și cum se schimbă în timp"
 }

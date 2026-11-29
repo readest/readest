@@ -3156,5 +3156,17 @@
   "Looking up dictionary entries ({{done}}/{{total}})…": "מחפש ערכים במילון ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "ספק ה-AI הפסיק להגיב.",
   "Underline Names in the Text": "קו תחתון לשמות בטקסט",
-  "Tap one to see its X-Ray.": "הקישו על שם כדי לראות את ה-X-Ray שלו."
+  "Tap one to see its X-Ray.": "הקישו על שם כדי לראות את ה-X-Ray שלו.",
+  "characters/min": "תווים לדקה",
+  "words/min": "מילים לדקה",
+  "Average Speed": "מהירות ממוצעת",
+  "Change from Previous Period": "שינוי מהתקופה הקודמת",
+  "No reading speed measured": "לא נמדדה מהירות קריאה",
+  "Measured Reading Time": "זמן קריאה שנמדד",
+  "{{change}} this month": "{{change}} החודש",
+  "This Week": "השבוע",
+  "This Month": "החודש",
+  "Highest Monthly Average": "הממוצע החודשי הגבוה ביותר",
+  "Reading Speed by Book": "מהירות קריאה לפי ספר",
+  "How fast you read in each language, and how it changes over time": "כמה מהר אתם קוראים בכל שפה ואיך זה משתנה לאורך זמן"
 }

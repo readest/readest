@@ -3156,5 +3156,17 @@
   "Looking up dictionary entries ({{done}}/{{total}})…": "Ricerca delle voci del dizionario ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "Il fornitore di IA ha smesso di rispondere.",
   "Underline Names in the Text": "Sottolinea i nomi nel testo",
-  "Tap one to see its X-Ray.": "Toccane uno per vederne l’X-Ray."
+  "Tap one to see its X-Ray.": "Toccane uno per vederne l’X-Ray.",
+  "characters/min": "caratteri/min",
+  "words/min": "parole/min",
+  "Average Speed": "Velocità media",
+  "Change from Previous Period": "Variazione rispetto al periodo precedente",
+  "No reading speed measured": "Nessuna velocità di lettura misurata",
+  "Measured Reading Time": "Tempo di lettura misurato",
+  "{{change}} this month": "{{change}} questo mese",
+  "This Week": "Questa settimana",
+  "This Month": "Questo mese",
+  "Highest Monthly Average": "Media mensile più alta",
+  "Reading Speed by Book": "Velocità di lettura per libro",
+  "How fast you read in each language, and how it changes over time": "Quanto velocemente leggi in ogni lingua e come cambia nel tempo"
 }

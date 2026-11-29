@@ -2998,5 +2998,17 @@
   "Looking up dictionary entries ({{done}}/{{total}})…": "사전 항목 찾는 중 ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "AI 제공처가 응답을 멈췄습니다.",
   "Underline Names in the Text": "본문의 이름에 밑줄 표시",
-  "Tap one to see its X-Ray.": "탭하면 해당 X-Ray를 볼 수 있습니다."
+  "Tap one to see its X-Ray.": "탭하면 해당 X-Ray를 볼 수 있습니다.",
+  "characters/min": "자/분",
+  "words/min": "단어/분",
+  "Average Speed": "평균 속도",
+  "Change from Previous Period": "이전 기간 대비 변화",
+  "No reading speed measured": "측정된 독서 속도가 없습니다",
+  "Measured Reading Time": "측정된 독서 시간",
+  "{{change}} this month": "이번 달 {{change}}",
+  "This Week": "이번 주",
+  "This Month": "이번 달",
+  "Highest Monthly Average": "최고 월평균",
+  "Reading Speed by Book": "책별 독서 속도",
+  "How fast you read in each language, and how it changes over time": "언어별 독서 속도와 시간에 따른 변화"
 }

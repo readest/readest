@@ -2998,5 +2998,17 @@
   "Looking up dictionary entries ({{done}}/{{total}})…": "ཚིག་མཛོད་ཀྱི་འགྲེལ་བཤད་འཚོལ་བཞིན་པ། ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "AI མཁོ་སྤྲོད་པས་ལན་འདེབས་མཚམས་བཞག་སོང་།",
   "Underline Names in the Text": "ཡིག་ཆའི་ནང་གི་མིང་ལ་འོག་ཐིག་འཐེན།",
-  "Tap one to see its X-Ray.": "X-Ray ལྟ་བར་མིང་གཅིག་ལ་མཐེབ་གནོན་གནང་།"
+  "Tap one to see its X-Ray.": "X-Ray ལྟ་བར་མིང་གཅིག་ལ་མཐེབ་གནོན་གནང་།",
+  "characters/min": "ཡིག་འབྲུ་/སྐར་མ",
+  "words/min": "ཚིག་/སྐར་མ",
+  "Average Speed": "ཆ་སྙོམས་མྱུར་ཚད།",
+  "Change from Previous Period": "དུས་མཚམས་སྔ་མ་ལས་འགྱུར་བ།",
+  "No reading speed measured": "ཀློག་པའི་མྱུར་ཚད་ཚད་འཇལ་བྱས་མེད།",
+  "Measured Reading Time": "ཚད་འཇལ་བྱས་པའི་ཀློག་དུས།",
+  "{{change}} this month": "ཟླ་བ་འདིར་ {{change}}",
+  "This Week": "གཟའ་འཁོར་འདི།",
+  "This Month": "ཟླ་བ་འདི།",
+  "Highest Monthly Average": "ཟླ་རེའི་ཆ་སྙོམས་མཐོ་ཤོས།",
+  "Reading Speed by Book": "དཔེ་དེབ་ལྟར་ཀློག་པའི་མྱུར་ཚད།",
+  "How fast you read in each language, and how it changes over time": "སྐད་ཡིག་རེ་རེར་ཁྱེད་ཀྱིས་ཀློག་པའི་མྱུར་ཚད་དང་དུས་ཚོད་ལ་བསྟུན་ནས་འགྱུར་ལྡོག"
 }

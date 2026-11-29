@@ -3235,5 +3235,17 @@
   "Looking up dictionary entries ({{done}}/{{total}})…": "Iskanje slovarskih gesel ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "Ponudnik UI se je nehal odzivati.",
   "Underline Names in the Text": "Podčrtaj imena v besedilu",
-  "Tap one to see its X-Ray.": "Tapnite ime, da vidite njegov X-Ray."
+  "Tap one to see its X-Ray.": "Tapnite ime, da vidite njegov X-Ray.",
+  "characters/min": "znakov/min",
+  "words/min": "besed/min",
+  "Average Speed": "Povprečna hitrost",
+  "Change from Previous Period": "Sprememba glede na prejšnje obdobje",
+  "No reading speed measured": "Hitrost branja ni izmerjena",
+  "Measured Reading Time": "Izmerjen čas branja",
+  "{{change}} this month": "{{change}} ta mesec",
+  "This Week": "Ta teden",
+  "This Month": "Ta mesec",
+  "Highest Monthly Average": "Najvišje mesečno povprečje",
+  "Reading Speed by Book": "Hitrost branja po knjigah",
+  "How fast you read in each language, and how it changes over time": "Kako hitro berete v posameznem jeziku in kako se to spreminja skozi čas"
 }
