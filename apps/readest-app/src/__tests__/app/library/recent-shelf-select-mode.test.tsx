@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Book } from '@/types/book';
 import { BookMetadata } from '@/libs/document';
 
@@ -134,6 +134,47 @@ describe('RecentShelf select mode', () => {
 
     expect(handleSetSelectMode).toHaveBeenCalledWith(true);
     expect(toggleSelection).toHaveBeenCalledWith('aaa');
+    expect(onOpenBook).not.toHaveBeenCalled();
+  });
+
+  it('selects a book after a small touch drift during a long press', () => {
+    vi.useFakeTimers();
+    const onOpenBook = vi.fn();
+    const toggleSelection = vi.fn();
+    const handleSetSelectMode = vi.fn();
+    render(
+      <RecentShelf
+        {...baseProps}
+        onOpenBook={onOpenBook}
+        toggleSelection={toggleSelection}
+        handleSetSelectMode={handleSetSelectMode}
+      />,
+    );
+
+    const slide = screen.getByRole('button', { name: 'Book aaa' });
+    const start = { pointerId: 1, clientX: 10, clientY: 10, pointerType: 'touch' };
+    const drift = { ...start, clientY: 22 };
+    fireEvent.pointerDown(slide, start);
+    fireEvent.pointerMove(slide, drift);
+    act(() => void vi.advanceTimersByTime(500));
+    fireEvent.pointerUp(slide, drift);
+
+    expect(handleSetSelectMode).toHaveBeenCalledExactlyOnceWith(true);
+    expect(toggleSelection).toHaveBeenCalledExactlyOnceWith('aaa');
+    expect(onOpenBook).not.toHaveBeenCalled();
+  });
+
+  it('does not open a book when a touch drifts out of the tap range and returns', () => {
+    const onOpenBook = vi.fn();
+    render(<RecentShelf {...baseProps} onOpenBook={onOpenBook} />);
+
+    const slide = screen.getByRole('button', { name: 'Book aaa' });
+    const start = { pointerId: 1, clientX: 10, clientY: 10, pointerType: 'touch' };
+    fireEvent.pointerDown(slide, start);
+    fireEvent.pointerMove(slide, { ...start, clientX: 22 });
+    fireEvent.pointerMove(slide, start);
+    fireEvent.pointerUp(slide, start);
+
     expect(onOpenBook).not.toHaveBeenCalled();
   });
 

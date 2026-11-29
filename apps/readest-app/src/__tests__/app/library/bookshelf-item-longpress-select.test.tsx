@@ -45,9 +45,10 @@ vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (text: string) => text,
 }));
 
-vi.mock('@/app/library/hooks/useOpenBook', () => ({
-  useOpenBook: () => ({ openBook: vi.fn() }),
-}));
+vi.mock('@/app/library/hooks/useOpenBook', () => {
+  const openBook = vi.fn();
+  return { useOpenBook: () => ({ openBook }) };
+});
 
 vi.mock('@/app/library/components/BookItem', () => ({
   default: () => null,
@@ -113,6 +114,42 @@ describe('long-press selection on Android (issue #5596)', () => {
   afterEach(() => {
     vi.useRealTimers();
     cleanup();
+  });
+
+  it('keeps a touch long press through a small drift', () => {
+    const onToggle = vi.fn();
+    render(<Harness onToggle={onToggle} />);
+    const item = getItem();
+    const start = { pointerId: 1, clientX: 50, clientY: 50, pointerType: 'touch' };
+    const drift = { ...start, clientX: 62 };
+
+    fireEvent.pointerDown(item, start);
+    fireEvent.pointerMove(item, drift);
+    act(() => void vi.advanceTimersByTime(499));
+    expect(onToggle).not.toHaveBeenCalled();
+
+    act(() => void vi.advanceTimersByTime(1));
+    expect(onToggle).toHaveBeenCalledExactlyOnceWith('hash-1');
+
+    fireEvent.pointerUp(item, drift);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { pointerType: 'touch', clientX: 67 },
+    { pointerType: 'mouse', clientX: 62 },
+  ])('cancels a $pointerType long press outside its movement tolerance', (movement) => {
+    const onToggle = vi.fn();
+    render(<Harness onToggle={onToggle} />);
+    const item = getItem();
+    const start = { pointerId: 1, clientX: 50, clientY: 50, pointerType: movement.pointerType };
+
+    fireEvent.pointerDown(item, start);
+    fireEvent.pointerMove(item, { ...start, ...movement });
+    act(() => void vi.advanceTimersByTime(500));
+    fireEvent.pointerUp(item, start);
+
+    expect(onToggle).not.toHaveBeenCalled();
   });
 
   it('selects once when the WebView fires contextmenu after the long-press timer', () => {

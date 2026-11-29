@@ -7,6 +7,7 @@ interface UseLongPressOptions {
   onCancel?: () => void;
   threshold?: number;
   moveThreshold?: number;
+  touchLongPressMoveThreshold?: number;
 }
 
 interface UseLongPressResult {
@@ -30,6 +31,7 @@ export const useLongPress = (
     onCancel,
     threshold = 500,
     moveThreshold = 10,
+    touchLongPressMoveThreshold = moveThreshold,
   }: UseLongPressOptions,
   deps: React.DependencyList,
 ): UseLongPressResult => {
@@ -41,6 +43,7 @@ export const useLongPress = (
   const hasPointerEventsRef = useRef(false);
   const pointerEventTimeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
   const isLongPressTriggered = useRef(false);
+  const tapCancelled = useRef(false);
 
   const reset = useCallback(() => {
     setPressing(false);
@@ -70,6 +73,7 @@ export const useLongPress = (
       pointerId.current = e.pointerId;
       startPosRef.current = { x: e.clientX, y: e.clientY };
       isLongPressTriggered.current = false;
+      tapCancelled.current = false;
 
       pressDelayRef.current = setTimeout(() => {
         setPressing(true);
@@ -93,19 +97,24 @@ export const useLongPress = (
       const deltaX = Math.abs(e.clientX - startPosRef.current.x);
       const deltaY = Math.abs(e.clientY - startPosRef.current.y);
 
-      if (deltaX > moveThreshold || deltaY > moveThreshold) {
+      const distance = Math.max(deltaX, deltaY);
+      if (distance > moveThreshold) tapCancelled.current = true;
+
+      const longPressMoveThreshold =
+        e.pointerType === 'touch' ? touchLongPressMoveThreshold : moveThreshold;
+      if (distance > longPressMoveThreshold) {
         onCancel?.();
         reset();
       }
     },
-    [moveThreshold, onCancel, reset],
+    [moveThreshold, touchLongPressMoveThreshold, onCancel, reset],
   );
 
   const handlePointerUp = useCallback(
     (e: React.PointerEvent) => {
       if (e.pointerId !== pointerId.current) return;
 
-      if (!isLongPressTriggered.current && startPosRef.current) {
+      if (!isLongPressTriggered.current && !tapCancelled.current && startPosRef.current) {
         const deltaX = Math.abs(e.clientX - startPosRef.current.x);
         const deltaY = Math.abs(e.clientY - startPosRef.current.y);
 

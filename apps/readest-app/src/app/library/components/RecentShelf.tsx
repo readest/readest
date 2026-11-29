@@ -5,6 +5,7 @@ import { Book } from '@/types/book';
 import { LibraryCoverFitType } from '@/types/settings';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLongPress } from '@/hooks/useLongPress';
+import { LIBRARY_TOUCH_LONG_PRESS_MOVE_THRESHOLD } from '../utils/libraryUtils';
 import BookItem from './BookItem';
 
 /**
@@ -93,7 +94,11 @@ const RecentSlide: React.FC<RecentSlideProps> = ({
   // propagation). A swipe-to-scroll moves past useLongPress's moveThreshold and
   // cancels the tap, so horizontal scrolling never opens a book.
   const { pressing, handlers } = useLongPress(
-    { onTap: handleActivate, onLongPress: handleSelect },
+    {
+      onTap: handleActivate,
+      onLongPress: handleSelect,
+      touchLongPressMoveThreshold: LIBRARY_TOUCH_LONG_PRESS_MOVE_THRESHOLD,
+    },
     [book, isSelectMode, onOpenBook, toggleSelection, handleSetSelectMode],
   );
 
