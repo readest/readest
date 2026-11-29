@@ -651,4 +651,35 @@ describe('Android native page-turn pipeline', () => {
       f.controller.dispose();
     }
   });
+
+  it('skips rollback navigation when disposed after settle-time lookahead navigated', async () => {
+    const f = fixture();
+    let resolveAnimate!: (result: NativePaperResult) => void;
+    const baseCall = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => {
+      if (args.op === 'animate') {
+        f.events.push('animate');
+        return await new Promise<NativePaperResult>((resolve) => {
+          resolveAnimate = resolve;
+        });
+      }
+      return baseCall(args);
+    });
+    try {
+      await f.controller.prepareCapture('curl');
+      f.call.mockClear();
+
+      const turn = f.controller.turn(true, false, 'curl');
+      await vi.waitFor(() => expect(f.navigate).toHaveBeenCalledTimes(1));
+
+      // Reader unmounts before animate settles; resolving animate as cancelled
+      // must not call host.navigate(!forward) on the disposed controller.
+      f.controller.dispose();
+      resolveAnimate({ cancelled: true });
+      await turn;
+      expect(f.navigate).toHaveBeenCalledTimes(1);
+    } finally {
+      f.controller.dispose();
+    }
+  });
 });

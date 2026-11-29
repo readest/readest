@@ -522,6 +522,7 @@ export class NativePageTurn extends CapturedPageTurn {
           lookaheadAbort?.abort();
         }
         await lookahead;
+        if (this.#dead) return;
         if (confirmed && !scene.navigated) await this.#navigate(scene.forward);
         if (!confirmed && scene.navigated) await this.#navigate(!scene.forward);
         // The final reading position is settled. A later presentation error
