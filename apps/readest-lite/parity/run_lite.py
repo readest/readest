@@ -78,6 +78,13 @@ env = {k: v for k, v in os.environ.items() if k != 'DBUS_SESSION_BUS_ADDRESS'
 env.update(HOME=home, BLITZ_TAURI_SIZE=f'{w * scale}x{h * scale}', BLITZ_TAURI_SCALE=str(scale), BLITZ_TAURI_OUT=frames_dir,
            BLITZ_TAURI_INIT=init, BLITZ_TAURI_TAPS=';'.join(steps),
            BLITZ_TAURI_TAP_MS=str(scenario.get('step_ms', 3000)))
+# Offline but for the hosts a scenario lists as `online` and their subdomains, as run_cef.mjs runs
+# Readest: Lite's two HTTP clients read these (its fetch, ureq, matches a subdomain only by the
+# `.host` form; plugin:http, reqwest, either way).
+for k in ('http_proxy', 'https_proxy', 'all_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY'):
+    env[k] = 'http://127.0.0.1:9'
+online = [h for host in scenario.get('online', []) for h in (host, '.' + host)]
+env['no_proxy'] = env['NO_PROXY'] = ','.join(['127.0.0.1', 'localhost'] + online)
 if scenario.get('eink'):  # Readest's e-ink mode, as the Kindle launcher starts it
     env['READEST_LITE_EINK'] = '1'
 if scenario.get('settings'):  # saved settings the app starts with (Readest fills in the rest)
