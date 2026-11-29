@@ -367,7 +367,7 @@ fn spawn_event_pump(service: &Service, mut server_rx: mpsc::Receiver<ServerEvent
     tokio::spawn(async move {
         while let Some(event) = server_rx.recv().await {
             // Register is handled here, in the async pump, so it can await
-            // `add_device`; every other event is synchronous. A peer answering
+            // `observe_inbound`; every other event is synchronous. A peer answering
             // this device's announcement (or probing it during a scan)
             // registers over HTTP -- feed it into discovery so `list_devices`
             // learns who answered. Without this, only multicast responders
@@ -437,7 +437,7 @@ pub async fn register_peer(
         }),
         download: info.download,
     };
-    discovery.add_device(device).await;
+    discovery.observe_inbound(device).await;
 }
 
 fn handle_server_event(
@@ -449,13 +449,13 @@ fn handle_server_event(
 ) {
     match event {
         // Register is intercepted in spawn_event_pump (it needs to await
-        // discovery.add_device), so it never reaches this synchronous handler.
+        // discovery.observe_inbound), so it never reaches this synchronous handler.
         ServerEventV2::Register { .. } => {}
         ServerEventV2::PrepareUpload {
             session_id,
             ip,
             info,
-            cert_fingerprint: _,
+            sender_fingerprint: _,
             files,
             decision_tx,
         } => {
@@ -766,7 +766,6 @@ pub async fn run_send(
     use localsend::http::client::ClientError;
     use localsend::http::dto_v2::PrepareUploadRequestDtoV2;
     use localsend::model::transfer::FileContent;
-    use tokio_stream::wrappers::ReceiverStream;
 
     let end =
         |session_id: Option<String>, status: &str, error: Option<String>, files_sent: usize| {
@@ -872,8 +871,11 @@ pub async fn run_send(
             let files_done = sent_files;
             let mut streamed = 0u64;
             let mut last_emit = std::time::Instant::now();
-            let stream = ReceiverStream::new(FileContent::Path(job.path.clone()).into_receiver())
-                .map(move |chunk: bytes::Bytes| {
+            let stream = FileContent::Path(job.path.clone()).into_stream().map(
+                move |chunk: Result<bytes::Bytes, std::io::Error>| {
+                    // A read failure arrives as a final Err item (not a silent
+                    // early end); fail the upload rather than send a short body.
+                    let chunk = chunk?;
                     streamed += chunk.len() as u64;
                     if last_emit.elapsed() >= std::time::Duration::from_millis(250) {
                         last_emit = std::time::Instant::now();
@@ -886,7 +888,8 @@ pub async fn run_send(
                         });
                     }
                     Ok::<bytes::Bytes, anyhow::Error>(chunk)
-                });
+                },
+            );
             localsend::reqwest::Body::wrap_stream(stream)
         };
         match client
@@ -1335,7 +1338,7 @@ mod tests {
 
         let discovery = test_discovery("Reader").await;
         discovery
-            .add_device(DiscoveredDevice {
+            .observe_inbound(DiscoveredDevice {
                 alias: "Phone".into(),
                 version: "2.1".into(),
                 device_model: Some("Android".into()),
@@ -1388,7 +1391,7 @@ mod tests {
 
         let discovery = test_discovery("Found").await;
         discovery
-            .add_device(DiscoveredDevice {
+            .observe_inbound(DiscoveredDevice {
                 alias: "Laptop".into(),
                 version: "2.1".into(),
                 device_model: Some("macOS".into()),
