@@ -108,6 +108,7 @@ device (no CEF reference), **–** out of scope (section 4).
 | Footnote popup | P1 | ✓ | reader-links |
 | Internal links and Jump Return | P2 | ✓ | reader-links |
 | Image viewer | P2 | ✓ | reader-links |
+| Tables with captions, above and below the grid | P2 | ✓ | reader-tables |
 | Table viewer | P3 | ○ | W3, features.epub |
 | Scrolled mode | P2 | ○ | W2 |
 | Vertical text (ja) | P2 | ✓ | format-vertical-ja (known difference) |
