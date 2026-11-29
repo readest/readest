@@ -56,6 +56,8 @@ const h = vi.hoisted(() => ({
     saveLookupsToVocabulary: true,
   },
   invokeSystemDictionary: vi.fn(),
+  // Off on web, Linux and Windows.
+  systemDictionarySupported: true,
   recordLookup: vi.fn(),
   // Whether the looked-up word is marked Learning or Mastered.
   wordMarked: false,
@@ -200,7 +202,7 @@ vi.mock('@/services/dictionaries/providers/contextProvider', async (importOrigin
 
 vi.mock('@/services/dictionaries/systemDictionary', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/dictionaries/systemDictionary')>()),
-  isSystemDictionarySupported: () => true,
+  isSystemDictionarySupported: () => h.systemDictionarySupported,
   invokeSystemDictionary: h.invokeSystemDictionary,
 }));
 
@@ -448,6 +450,7 @@ beforeEach(() => {
   h.isTextSelected.current = true;
   h.lookupSettings.providerEnabled = {};
   h.lookupSettings.saveLookupsToVocabulary = true;
+  h.systemDictionarySupported = true;
   h.wordMarked = false;
   h.viewSettings.annotationToolbarItems = ['copy'];
   h.contextTranslator = { id: 'llm' };
@@ -652,6 +655,66 @@ describe('the System Dictionary tool (#6728)', () => {
     });
     expect(h.invokeSystemDictionary).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('dictionary-surface').dataset['word']).toBe('serendipity');
+  });
+});
+
+// #8016: System Dictionary on in the list locks the other dictionaries, X-Ray
+// among them. As the quick action, it sends the word to the OS with them on.
+describe('the System Dictionary quick action (#8016)', () => {
+  const longPress = async (text: string) => {
+    if (!document.querySelector('#gridcell-book-1')) {
+      const gridCell = document.createElement('div');
+      gridCell.id = 'gridcell-book-1';
+      document.body.append(gridCell);
+    }
+    const paragraph = document.createElement('p');
+    paragraph.textContent = text;
+    document.body.append(paragraph);
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    await act(async () => {
+      h.setSelection?.(() => ({
+        key: 'book-1',
+        text,
+        cfi: 'epubcfi(/6/2!/4/2)',
+        range,
+        index: 0,
+        page: 1,
+      }));
+    });
+  };
+
+  beforeEach(() => {
+    h.viewSettings.enableAnnotationQuickActions = true;
+    h.viewSettings.annotationQuickAction = 'systemdictionary';
+    h.lookupSettings.providerEnabled = { 'builtin:xray': true };
+    h.invokeSystemDictionary.mockResolvedValue(true);
+  });
+
+  test('hands a long-pressed word to the OS with the in-app dictionaries on', async () => {
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await longPress('serendipity');
+
+    expect(h.invokeSystemDictionary.mock.calls[0]?.[0]).toBe('serendipity');
+    expect(screen.queryByTestId('dictionary-surface')).toBeNull();
+    expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
+  });
+
+  test('opens the toolbar for a selection longer than a word', async () => {
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await longPress('a whole sentence of the book');
+
+    expect(h.invokeSystemDictionary).not.toHaveBeenCalled();
+    expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
+  });
+
+  test('opens the toolbar on a device without a system dictionary', async () => {
+    h.systemDictionarySupported = false;
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await longPress('serendipity');
+
+    expect(h.invokeSystemDictionary).not.toHaveBeenCalled();
+    expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
   });
 });
 
