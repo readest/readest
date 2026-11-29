@@ -10,6 +10,20 @@ diff -ruN stylo/style/properties/counted_unknown_properties.py stylo/style/prope
      "-webkit-user-modify",
      "-webkit-margin-before",
      "-webkit-margin-after",
+diff -ruN stylo/style/properties/data.py stylo/style/properties/data.py
+--- stylo/style/properties/data.py
++++ stylo/style/properties/data.py
+@@ -1303,7 +1303,9 @@
+         # ::placeholder can't be SVG text
+         props -= PropertyRestrictions.svg_text_properties()
+         # Historically ::placeholder's line-height was !important in the UA sheet.
+-        props.remove("line-height")
++        # Chromium applies it, as to any element.
++        if data.engine == "gecko":
++            props.remove("line-height")
+ 
+         return props
+ 
 diff -ruN stylo/style/properties/longhands.toml stylo/style/properties/longhands.toml
 --- stylo/style/properties/longhands.toml
 +++ stylo/style/properties/longhands.toml
