@@ -52,6 +52,28 @@ class NativePaperRuntimeViewTest {
         }
     }
 
+    // Like NativePaperView, a capture that is already stale is refused before it is
+    // read, so even an unreadable one reports no error and doesn't end the turn.
+    @Test fun aStaleCaptureIsRefusedBeforeItIsRead() {
+        val accepted = AtomicBoolean(true)
+        val error = AtomicReference<Exception?>()
+        val reported = CountDownLatch(1)
+        lateinit var view: NativePaperRuntimeView
+        instrumentation.runOnMainSync {
+            view = NativePaperRuntimeView(instrumentation.targetContext)
+            view.upload("0:0", Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888), { false }) { ok, _, e ->
+                accepted.set(ok); error.set(e); reported.countDown()
+            }
+        }
+        try {
+            assertTrue("upload reported back", reported.await(5, TimeUnit.SECONDS))
+            assertFalse("page not accepted", accepted.get())
+            assertNull("a stale capture is not an error", error.get())
+        } finally {
+            instrumentation.runOnMainSync { view.dispose() }
+        }
+    }
+
     // Renders the same curl poses with the GL mesh and with the production CURL_SHADER:
     // geometry, back tint and fold shade must match pixel for pixel, short of filtering.
     @Test fun runtimeCurlDrawsWhatTheGlCurlDraws() {

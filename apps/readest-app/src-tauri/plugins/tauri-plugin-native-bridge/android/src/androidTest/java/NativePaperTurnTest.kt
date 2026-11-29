@@ -632,9 +632,7 @@ open class NativePaperTurnTest {
             instrumentation.runOnMainSync {
                 val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
                 var checks = 0
-                // GL checks before and after its texture upload; RuntimeShader checks once, when it commits.
-                val valid = if (runtimeShader) { { false } } else { { checks++ == 0 } }
-                f.nativeView().upload("current", bitmap, valid) { ok, resident, _ ->
+                f.nativeView().upload("current", bitmap, { checks++ == 0 }) { ok, resident, _ ->
                     accepted = ok; keys = resident; done.countDown()
                 }
             }

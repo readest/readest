@@ -87,10 +87,12 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
         val worker = uploads ?: HandlerThread("ReadestPaperUpload", Process.THREAD_PRIORITY_DISPLAY)
             .apply { start() }.let { Handler(it.looper) }.also { uploads = it }
         worker.post read@{
-            // Report a capture too small to read like NativePaperView does, instead of ending the app.
-            val paperColor = try { bitmap.getPixel(2, 2) } catch (error: Exception) {
+            // Like NativePaperView: refuse a stale capture unread, and fail the upload of
+            // one too small to read instead of ending the app.
+            val paperColor = try { if (valid()) bitmap.getPixel(2, 2) else null } catch (error: Exception) { error }
+            if (paperColor !is Int) {
                 bitmap.recycle()
-                main.post { done(false, pages.keys.toList(), error) }
+                main.post { done(false, pages.keys.toList(), paperColor as Exception?) }
                 return@read
             }
             val stored = runCatching { bitmap.copy(Bitmap.Config.HARDWARE, false) }.getOrNull() ?: bitmap
