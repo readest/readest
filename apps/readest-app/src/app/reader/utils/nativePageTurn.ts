@@ -185,6 +185,8 @@ export class NativePageTurn extends CapturedPageTurn {
       // native may have evicted an older texture; reconcile `#keys` with native's bank.
       if (generation === this.#generation && result.keys && !this.#invalidationHeld) {
         this.#keys = new Set(result.keys);
+        // Its `abortCapture` drops the aborted upload itself.
+        if (signal?.aborted) this.#keys.delete(key);
       }
       if (
         generation !== this.#generation ||
@@ -228,7 +230,7 @@ export class NativePageTurn extends CapturedPageTurn {
     this.#abort = abort;
     const run = (async () => {
       if (!(await this.#capture(key, rect, abort.signal))) return false;
-      if (abort.signal.aborted || currentOnly) return !abort.signal.aborted;
+      if (abort.signal.aborted || this.#touchRetained) return !abort.signal.aborted;
       const toWarm = deltas.filter((delta) => {
         const adjacent = this.#key(delta);
         return !!adjacent && !this.#keys.has(adjacent);
@@ -239,7 +241,7 @@ export class NativePageTurn extends CapturedPageTurn {
       let covered = true;
       try {
         for (const delta of toWarm) {
-          if (abort.signal.aborted || !this.#allowed()) break;
+          if (abort.signal.aborted || this.#touchRetained || !this.#allowed()) break;
           const adjacent = this.#key(delta);
           if (!adjacent || this.#keys.has(adjacent)) continue;
           this.#warmingKey = adjacent;
@@ -296,9 +298,11 @@ export class NativePageTurn extends CapturedPageTurn {
     return run;
   }
 
-  /** Mark touch retention without tearing down an already-running idle warm-up. */
+  /** Return a previewed page to the live paginator on contact. A capture of the
+   * current page keeps running, so a turn can still take it over. */
   override retainPreparedCapture() {
     this.#touchRetained = true;
+    if (this.#warmingKey) this.#stopWarm();
     super.retainPreparedCapture();
   }
   /** Release touch retention so subsequent idle warm-ups can preview neighbours again. */
@@ -314,8 +318,11 @@ export class NativePageTurn extends CapturedPageTurn {
   /** Invalidate preparation and cancel an active scene when interaction becomes blocked. */
   override invalidatePreparedCapture() {
     this.#stopWarm();
-    if (this.#scene && !this.#allowed())
+    if (this.#scene && !this.#allowed()) {
+      // Native `cancel` hides its sheet, so the reader must show again.
+      this.#thawWebView();
       void this.#call({ op: 'cancel', turnId: this.#scene.session.id }).catch(() => {});
+    }
     super.invalidatePreparedCapture();
   }
   /** Retake the page on screen at the next warm-up. Its pixels changed after its
@@ -357,6 +364,8 @@ export class NativePageTurn extends CapturedPageTurn {
     if (!this.#eligible(style)) return super.beginDrag(forward, rtl, style);
     this.#claim();
     this.#lastForward = forward;
+    // The turn takes over the touch, so warm-ups after it preview neighbours again.
+    this.#touchRetained = false;
     if (this.#scene && !this.#session)
       void this.#call({ op: 'complete', turnId: this.#scene.session.id }).catch(() => {});
     if (this.#session) void this.endDrag(false).catch(() => {});
@@ -570,6 +579,9 @@ export class NativePageTurn extends CapturedPageTurn {
   async #restore(scene: Scene) {
     if (this.#scene !== scene) return;
     this.#scene = null;
+    // A held cover still carries the turn id that raised it, so native drops
+    // this scene's `finish`; it is lowered with `idle` instead.
+    const coverHeld = this.#coverHeld;
     this.#coverHeld = false;
     this.#thawWebView();
     this.#restoring = true;
@@ -580,6 +592,7 @@ export class NativePageTurn extends CapturedPageTurn {
       await this.host.onCancelled?.('curl');
     } finally {
       await this.#call({ op: 'finish', turnId: scene.session.id }).catch(() => {});
+      if (coverHeld) await this.#call({ op: 'idle' }).catch(() => {});
       this.#restoring = false;
       this.#releaseInvalidation();
     }
