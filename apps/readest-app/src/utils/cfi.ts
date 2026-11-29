@@ -1,4 +1,5 @@
 import * as CFI from 'foliate-js/epubcfi.js';
+import type { BookNote } from '@/types/book';
 
 const unwrapCfi = (cfi: string): string => {
   const match = cfi.match(/^epubcfi\((.+)\)$/);
@@ -20,6 +21,18 @@ export function isCfiInLocation(cfi: string, location: string | null | undefined
     return false;
   }
 }
+
+// Whether a live bookmark falls on the page at this location.
+export const isLocationBookmarked = (
+  booknotes: BookNote[] | undefined,
+  location: string | null | undefined,
+): boolean =>
+  (booknotes ?? []).some(
+    (booknote) =>
+      booknote.type === 'bookmark' &&
+      !booknote.deletedAt &&
+      isCfiInLocation(booknote.cfi, location),
+  );
 
 /**
  * Batch variant of {@link isCfiInLocation}. The standalone function calls
