@@ -292,6 +292,12 @@
       this.relatedTarget = i.relatedTarget || null;
     }
   }
+  class SubmitEvent extends Event {
+    constructor(t, i = {}) {
+      super(t, i);
+      this.submitter = i.submitter || null;
+    }
+  }
   class PromiseRejectionEvent extends Event {
     constructor(t, i = {}) {
       super(t, i);
@@ -457,7 +463,27 @@
     ev.eventPhase = 0;
     ev.currentTarget = null;
     globalThis.event = prev;
+    if (ev.type === 'click' && ev instanceof MouseEvent && !ev.defaultPrevented)
+      ev._submitCancelled = submitActivation(path);
     return ev.defaultPrevented;
+  }
+  // A submit button's activation behavior, after a click no listener cancelled: its form's
+  // `submit`, which script cancels to handle the form itself (React's onSubmit). Returns whether
+  // it was cancelled. When it wasn't, Blitz sends the form for a click from input (its default
+  // action); not for one from `click()`.
+  function submitActivation(path) {
+    const el = path.find((t) => t instanceof HTMLButtonElement || t instanceof HTMLInputElement);
+    if (!el || el.disabled) return false;
+    const type = (el.getAttribute('type') || '').toLowerCase();
+    const submits =
+      el.localName === 'button'
+        ? type !== 'button' && type !== 'reset'
+        : el.localName === 'input' && (type === 'submit' || type === 'image');
+    const form = submits && el.form;
+    if (!form) return false;
+    const ev = new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: el });
+    ev.isTrusted = true;
+    return !form.dispatchEvent(ev);
   }
 
   // ---- Nodes ----
@@ -1509,7 +1535,17 @@
       });
   };
   reflect(HTMLElement, ['lang', 'dir']);
+  // The form a control submits: its `form` attribute's, else the form it is in.
+  function formOwner(el) {
+    const id = el.getAttribute('form');
+    if (id === null) return el.closest('form');
+    const form = docOf(el).getElementById(id);
+    return form instanceof HTMLFormElement ? form : null;
+  }
   class HTMLInputElement extends HTMLElement {
+    get form() {
+      return formOwner(this);
+    }
     get value() {
       return this.getAttribute('value') || '';
     }
@@ -1624,6 +1660,9 @@
     }
   }
   class HTMLButtonElement extends HTMLElement {
+    get form() {
+      return formOwner(this);
+    }
     get disabled() {
       return this.hasAttribute('disabled');
     }
@@ -3876,6 +3915,7 @@
     KeyboardEvent,
     InputEvent,
     FocusEvent,
+    SubmitEvent,
     CustomEvent,
     NamedNodeMap,
     NodeIterator,
@@ -3958,7 +3998,9 @@
       dispatch(path, ev);
       if (p) dragRange(type, init, path[0]);
       if (type === 'pointerup' || type === 'pointercancel') captures.delete(ev.pointerId);
-      return (ev.defaultPrevented ? 1 : 0) | (ev._stop ? 2 : 0) | (anyCalled ? 4 : 0);
+      // A form whose `submit` script cancelled isn't sent.
+      const held = ev.defaultPrevented || ev._submitCancelled;
+      return (held ? 1 : 0) | (ev._stop ? 2 : 0) | (anyCalled ? 4 : 0);
     },
     // Runs due timers, then the rAF callbacks once a frame is due; returns 1 when they ran.
     __blitzTimers(now) {
