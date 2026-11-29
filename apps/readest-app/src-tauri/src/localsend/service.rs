@@ -505,10 +505,8 @@ fn handle_server_event<R: Runtime>(
             session_id,
             ip,
             info,
-            // Renamed upstream to `sender_fingerprint`. On HTTPS, readest's
-            // only protocol, it is still the verified client-certificate
-            // fingerprint (None = anonymous sender), so the local name stays
-            // `cert_fingerprint` and the `is_some()` gate below is unchanged.
+            // On HTTPS, readest's only protocol, this is the verified
+            // client-certificate fingerprint (None = anonymous sender).
             sender_fingerprint: cert_fingerprint,
             files,
             decision_tx,
