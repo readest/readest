@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Book } from '@/types/book';
 import { BookMetadata } from '@/libs/document';
+
+const appService = vi.hoisted(() => ({ appPlatform: 'web' }));
+
+vi.mock('@/context/EnvContext', () => ({
+  useEnv: () => ({ appService }),
+}));
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string) => key,
@@ -32,6 +38,7 @@ import RecentShelf from '@/app/library/components/RecentShelf';
 
 // jsdom has no ResizeObserver; the shelf only uses it to place scroll arrows.
 beforeEach(() => {
+  appService.appPlatform = 'web';
   global.ResizeObserver = class {
     observe() {}
     unobserve() {}
@@ -135,6 +142,63 @@ describe('RecentShelf select mode', () => {
     expect(handleSetSelectMode).toHaveBeenCalledWith(true);
     expect(toggleSelection).toHaveBeenCalledWith('aaa');
     expect(onOpenBook).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'before selection',
+    'after selection',
+  ])('suppresses a web touch context menu %s without changing the selection count', (when) => {
+    vi.useFakeTimers();
+    const onOpenBook = vi.fn();
+    const toggleSelection = vi.fn();
+    render(
+      <RecentShelf {...baseProps} onOpenBook={onOpenBook} toggleSelection={toggleSelection} />,
+    );
+
+    const slide = screen.getByRole('button', { name: 'Book aaa' });
+    const touch = { pointerId: 1, clientX: 10, clientY: 10, pointerType: 'touch' };
+    const contextMenu = new PointerEvent('contextmenu', {
+      ...touch,
+      bubbles: true,
+      cancelable: true,
+    });
+    fireEvent.pointerDown(slide, touch);
+    act(() => void vi.advanceTimersByTime(300));
+    if (when === 'before selection') expect(fireEvent(slide, contextMenu)).toBe(false);
+    expect(toggleSelection).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(200));
+    expect(toggleSelection).toHaveBeenCalledExactlyOnceWith('aaa');
+    fireEvent.pointerUp(slide, touch);
+    if (when === 'after selection') expect(fireEvent(slide, contextMenu)).toBe(false);
+    fireEvent.click(slide, { detail: 1 });
+
+    expect(toggleSelection).toHaveBeenCalledExactlyOnceWith('aaa');
+    expect(onOpenBook).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { platform: 'tauri', pointerType: 'touch' },
+    { platform: 'web', pointerType: undefined },
+  ])('preserves the context menu on $platform for pointer type $pointerType', ({
+    platform,
+    pointerType,
+  }) => {
+    appService.appPlatform = platform;
+    vi.useFakeTimers();
+    const toggleSelection = vi.fn();
+    render(<RecentShelf {...baseProps} onOpenBook={noop} toggleSelection={toggleSelection} />);
+
+    const slide = screen.getByRole('button', { name: 'Book aaa' });
+    const touch = { pointerId: 1, clientX: 10, clientY: 10, pointerType: 'touch' };
+    fireEvent.pointerDown(slide, touch);
+    act(() => void vi.advanceTimersByTime(300));
+    const menu = pointerType
+      ? new PointerEvent('contextmenu', { pointerType, bubbles: true, cancelable: true })
+      : new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    expect(fireEvent(slide, menu)).toBe(true);
+    act(() => void vi.advanceTimersByTime(300));
+
+    expect(toggleSelection).not.toHaveBeenCalled();
   });
 
   it('keyboard activation toggles selection while in select mode', () => {
