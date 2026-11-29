@@ -1,6 +1,6 @@
 {
   "identifier": "default",
-  "description": "Readest's default capability, cut to the plugins Readest Lite registers (core, fs, os, turso, and its own dialog)",
+  "description": "Readest's default capability, cut to the plugins Readest Lite registers (core, fs, os, http, turso, and its own dialog)",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -79,6 +79,47 @@
         },
         {
           "path": "/private/var/mobile/Containers/Data/Application/**/*"
+        }
+      ]
+    },
+    {
+      "identifier": "http:default",
+      "allow": [
+        {
+          "url": "https://*.readest.com"
+        },
+        {
+          "url": "https://github.com/readest/*"
+        },
+        {
+          "url": "https://*.deepl.com"
+        },
+        {
+          "url": "https://*.cloudflarestorage.com"
+        },
+        {
+          "url": "https://edge.microsoft.com"
+        },
+        {
+          "url": "https://translate.toil.cc"
+        },
+        {
+          "url": "https://*.microsofttranslator.com"
+        },
+        {
+          "url": "https://translate.googleapis.com"
+        },
+        {
+          "url": "http://*:*"
+        },
+        {
+          "url": "https://*:*"
+        },
+        {
+          "url": "http://*"
+        },
+        {
+          "url": "https://*"
         }
       ]
     },
