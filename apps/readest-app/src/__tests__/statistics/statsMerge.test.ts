@@ -51,21 +51,34 @@ describe('mergeBook', () => {
     expect((await stats.getBookStats()).map((b) => b.md5).sort()).toEqual(['new', 'other']);
   });
 
-  it('moves the source’s reading speed samples onto the target', async () => {
+  it('moves the source’s reading speed onto the target', async () => {
     const stats = await db();
-    await seed(stats, 'old', [{ page: 1, startTime: 100, duration: 30 }]);
-    await seed(stats, 'new', [{ page: 1, startTime: 300, duration: 30 }]);
-    // split view can start both books' samples on the same millisecond
-    const sample = { unit: 'words' as const, count: 30, startTimeMs: 100_000, durationMs: 10_000 };
-    await stats.insertReadingSpeed('old', sample);
-    await stats.insertReadingSpeed('new', sample);
-    await stats.insertReadingSpeed('old', { ...sample, startTimeMs: 200_000, count: 20 });
+    const event = (page: number, startTime: number, count: number) => ({
+      page,
+      startTime,
+      duration: 10,
+      totalPages: 50,
+      speed: [
+        {
+          lang: 'en',
+          unit: 'words' as const,
+          count,
+          durationMs: 10_000,
+          startTimeMs: startTime * 1000,
+        },
+      ],
+    });
+    // split view can open page 1 of both books in the same second: after the
+    // merge it is one event, and its speed counts once
+    await stats.recordEvents(OLD, [event(1, 100, 30), event(2, 200, 20)]);
+    await stats.recordEvents(NEW, [event(1, 100, 30)]);
 
     await stats.mergeBook('old', NEW);
     expect(await stats.getReadingSpeedTotals()).toEqual([
       { unit: 'words', count: 50, durationMs: 20_000 },
     ]);
-    // deleting the merged book now removes every sample it took over
+    expect((await stats.getBookEvents('new')).map((e) => e.speed?.[0]?.count)).toEqual([30, 20]);
+    // deleting the merged book now removes all the speed it took over
     await stats.deleteBook('new');
     expect(await stats.getReadingSpeedTotals()).toEqual([]);
   });

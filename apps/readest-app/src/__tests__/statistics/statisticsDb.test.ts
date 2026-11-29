@@ -6,6 +6,7 @@ import { getMigrations } from '@/services/database/migrations';
 import type { DatabaseService } from '@/types/database';
 import type { AppService } from '@/types/system';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
+import type { PageSpeed } from '@/types/statistics';
 
 async function freshStatsDb(): Promise<DatabaseService> {
   // In-memory libsql DB; run the same migrations production uses.
@@ -65,6 +66,23 @@ describe('statistics migration', () => {
     expect(await stats.getReadingSpeedTotals()).toEqual([]);
   });
 
+  it('keeps speed samples recorded before languages were, with no language', async () => {
+    const existing = await NodeDatabaseService.open(':memory:');
+    const migrations = getMigrations('statistics');
+    const speedTable = migrations.findIndex((m) => m.name.endsWith('_statistics_reading_speed'));
+    await migrate(existing, migrations.slice(0, speedTable + 1));
+    await existing.execute(
+      `INSERT INTO readest_reading_speed (start_time_ms, book_md5, unit, count, duration_ms)
+       VALUES (900000, 'old', 'words', 50, 20000)`,
+    );
+
+    await migrate(existing, migrations);
+
+    expect(await StatisticsDb.from(existing).getReadingSpeedQuarters()).toEqual([
+      { quarter: 1, md5: 'old', lang: '', unit: 'words', count: 50, durationMs: 20_000 },
+    ]);
+  });
+
   it('seeds the numbers helper table 1..1000', async () => {
     const rows = await db.select<{ c: number }>(`SELECT COUNT(*) AS c FROM numbers`);
     expect(rows[0]!.c).toBe(1000);
@@ -97,18 +115,196 @@ describe('StatisticsDb', () => {
     stats = StatisticsDb.from(await freshStatsDb());
   });
 
-  it('keeps local speed samples idempotent and queries intervals that start before the boundary', async () => {
-    const sample = { unit: 'words' as const, count: 30, startTimeMs: 50_000, durationMs: 20_000 };
-    await stats.insertReadingSpeed('m1', sample);
-    await stats.insertReadingSpeed('m1', sample);
-    await stats.insertReadingSpeed('m2', { ...sample, unit: 'characters', count: 80 });
+  // A speed sample is saved with the page event it rode on, dated by its own start.
+  const readAt = (
+    md5: string,
+    startTime: number,
+    speed: { lang: string; unit: 'words' | 'characters'; count: number; durationMs: number },
+    title = md5,
+  ) =>
+    stats.recordEvents({ bookMd5: md5, title, authors: '' }, [
+      {
+        page: 1,
+        startTime,
+        duration: speed.durationMs / 1000,
+        totalPages: 9,
+        speed: [{ ...speed, startTimeMs: startTime * 1000 }],
+      },
+    ]);
+
+  it('dates a speed sample by its own start, not by the page event that carried it', async () => {
+    // An idle pause saved the page; the next page, opened after midnight, carries its sample.
+    const midnight = 86_400_000;
+    const speed = { lang: 'en', unit: 'words' as const, count: 500, durationMs: 150_000 };
+    await stats.recordEvents({ bookMd5: 'm1', title: 'm1', authors: '' }, [
+      {
+        page: 2,
+        startTime: midnight / 1000 + 30,
+        duration: 20,
+        totalPages: 9,
+        speed: [{ ...speed, startTimeMs: midnight - 120_000 }],
+      },
+    ]);
+    expect(await stats.getReadingSpeedSamples(midnight - 900_000, midnight)).toEqual([
+      { startTimeMs: midnight - 120_000, unit: 'words', count: 500, durationMs: 150_000 },
+    ]);
+    expect((await stats.getBookReadingSpeeds())[0]!.lastRead).toBe(midnight + 30_000);
+  });
+
+  it('keeps only the speed it can read from another device or a backup', async () => {
+    const speed = { lang: 'en', unit: 'words', count: 30, durationMs: 20_000, startTimeMs: 50_000 };
+    const event = {
+      bookMd5: 'm1',
+      page: 1,
+      startTime: 50,
+      duration: 20,
+      totalPages: 9,
+      speed: [{ ...speed, unit: 'syllables' } as unknown as PageSpeed, speed as PageSpeed],
+    };
+    await expect(stats.applyRemoteEvents([], [event])).resolves.toBeUndefined();
+    expect(await stats.getReadingTotals()).toMatchObject({ seconds: 20 });
+    expect(await stats.getReadingSpeedTotals()).toEqual([
+      { unit: 'words', count: 30, durationMs: 20_000 },
+    ]);
+  });
+
+  it('counts two pages of a book that start in the same second', async () => {
+    // e.g. the same book in both panes of split view, or on two devices
+    const speed = { lang: 'en', unit: 'words' as const, count: 30, durationMs: 20_000 };
+    await stats.recordEvents({ bookMd5: 'm1', title: 'm1', authors: '' }, [
+      {
+        page: 1,
+        startTime: 50,
+        duration: 20,
+        totalPages: 9,
+        speed: [{ ...speed, startTimeMs: 50_000 }],
+      },
+    ]);
+    await stats.applyRemoteEvents(
+      [],
+      [
+        {
+          bookMd5: 'm1',
+          page: 7,
+          startTime: 50,
+          duration: 20,
+          totalPages: 9,
+          speed: [{ ...speed, startTimeMs: 50_400 }],
+        },
+      ],
+    );
+    expect(await stats.getReadingSpeedTotals()).toEqual([
+      { unit: 'words', count: 60, durationMs: 40_000 },
+    ]);
+  });
+
+  it.each([
+    ['getEventsForPush', (s: StatisticsDb) => s.getEventsForPush(0).then((r) => r.events)],
+    ['getBookEvents', (s: StatisticsDb) => s.getBookEvents('m1')],
+  ])('%s reads an event with its speed, not between the two', async (_, read) => {
+    // A push that read the event alone would move its cursor past the speed.
+    const db = await freshStatsDb();
+    const shared = StatisticsDb.from(db);
+    const execute = db.execute.bind(db);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let reached!: () => void;
+    const atSpeed = new Promise<void>((resolve) => (reached = resolve));
+    vi.spyOn(db, 'execute').mockImplementation(async (sql, params) => {
+      if (sql.includes('INSERT INTO readest_page_ext')) {
+        reached();
+        await held;
+      }
+      return execute(sql, params);
+    });
+    const speed = { lang: 'en', unit: 'words' as const, count: 30, durationMs: 20_000 };
+    const write = shared.recordEvents({ bookMd5: 'm1', title: 'm1', authors: '' }, [
+      {
+        page: 1,
+        startTime: 50,
+        duration: 20,
+        totalPages: 9,
+        speed: [{ ...speed, startTimeMs: 50_000 }],
+      },
+    ]);
+    await atSpeed;
+    const events = read(shared);
+    release();
+    await write;
+    expect((await events).map((e) => e.speed)).toEqual([[{ ...speed, startTimeMs: 50_000 }]]);
+  });
+
+  it('keeps speed idempotent and queries intervals that start before the boundary', async () => {
+    const speed = { lang: 'en', unit: 'words' as const, count: 30, durationMs: 20_000 };
+    await readAt('m1', 50, speed);
+    await readAt('m1', 50, speed);
+    await readAt('m2', 50, { ...speed, lang: 'zh', unit: 'characters', count: 80 });
     expect(await stats.getReadingSpeedSamples(60_000, 90_000)).toHaveLength(2);
     expect(await stats.getReadingSpeedSamples(70_000, 90_000)).toEqual([]);
     expect(await stats.getReadingSpeedTotals()).toEqual([
       { unit: 'characters', count: 80, durationMs: 20_000 },
       { unit: 'words', count: 30, durationMs: 20_000 },
     ]);
-    expect(await stats.getReadingTotals()).toEqual({ seconds: 0, books: 0, pages: 0 });
+  });
+
+  it('sums speed by quarter hour and language, and by book', async () => {
+    const at = (minute: number) => minute * 60_000;
+    const read = (md5: string, title: string, minute: number, lang: string, count: number) =>
+      readAt(
+        md5,
+        minute * 60,
+        {
+          unit: lang === 'zh' ? ('characters' as const) : ('words' as const),
+          lang,
+          count,
+          durationMs: 20_000,
+        },
+        title,
+      );
+    await read('m1', 'English Book', 1, 'en', 60);
+    await read('m1', 'English Book', 2, 'en', 80);
+    await read('m1', 'English Book', 16, 'en', 70);
+    await read('m2', 'Chinese Book', 2, 'zh', 200);
+
+    // per book, so speed with no language can be named after its book
+    expect(await stats.getReadingSpeedQuarters()).toEqual([
+      { quarter: 0, md5: 'm1', lang: 'en', unit: 'words', count: 140, durationMs: 40_000 },
+      { quarter: 0, md5: 'm2', lang: 'zh', unit: 'characters', count: 200, durationMs: 20_000 },
+      { quarter: 1, md5: 'm1', lang: 'en', unit: 'words', count: 70, durationMs: 20_000 },
+    ]);
+    // Most recently read first.
+    expect(await stats.getBookReadingSpeeds()).toEqual([
+      {
+        md5: 'm1',
+        title: 'English Book',
+        authors: '',
+        lang: 'en',
+        unit: 'words',
+        count: 210,
+        durationMs: 60_000,
+        lastRead: at(16) + 20_000,
+      },
+      {
+        md5: 'm2',
+        title: 'Chinese Book',
+        authors: '',
+        lang: 'zh',
+        unit: 'characters',
+        count: 200,
+        durationMs: 20_000,
+        lastRead: at(2) + 20_000,
+      },
+    ]);
+  });
+
+  it('counts a book’s speed once when the book has two metadata rows', async () => {
+    // KOReader keys book rows on (title, authors, md5), so one md5 can have two.
+    await readAt('m1', 0, { unit: 'words', lang: 'en', count: 60, durationMs: 20_000 }, 'Title');
+    const db = (stats as unknown as { db: DatabaseService }).db;
+    await db.execute(`INSERT INTO book (title, authors, md5) VALUES ('Other Title', '', 'm1')`);
+    expect(await stats.getBookReadingSpeeds()).toEqual([
+      expect.objectContaining({ md5: 'm1', title: 'Title', count: 60, durationMs: 20_000 }),
+    ]);
   });
 
   it('keeps a local speed write when an overlapping sync transaction rolls back', async () => {
@@ -132,15 +328,25 @@ describe('StatisticsDb', () => {
     ).rejects.toThrow('sync failed');
     await pullStarted;
 
-    const sample = { unit: 'words' as const, count: 30, startTimeMs: 50_000, durationMs: 20_000 };
-    const write = shared.insertReadingSpeed('local', sample);
+    const speed = { lang: 'en', unit: 'words' as const, count: 30, durationMs: 20_000 };
+    const write = shared.recordEvents({ bookMd5: 'local', title: 'Local', authors: '' }, [
+      {
+        page: 1,
+        startTime: 50,
+        duration: 20,
+        totalPages: 9,
+        speed: [{ ...speed, startTimeMs: 50_000 }],
+      },
+    ]);
     // If the insert bypasses the transaction queue, let it finish before rollback.
     if (execute.mock.calls.some(([sql]) => sql.includes('INSERT INTO readest_reading_speed'))) {
       await write;
     }
     failPull(new Error('sync failed'));
     await Promise.all([pull, write]);
-    expect(await shared.getReadingSpeedSamples(0, 100_000)).toEqual([sample]);
+    expect(await shared.getReadingSpeedSamples(0, 100_000)).toEqual([
+      { startTimeMs: 50_000, unit: 'words', count: 30, durationMs: 20_000 },
+    ]);
   });
 
   it('upserts a book by md5 and returns a stable id_book', async () => {

@@ -86,6 +86,17 @@ describe('settingsAdapter', () => {
     }
   });
 
+  test('round-trips X-Ray names underlined in the text (#8015)', () => {
+    for (const xrayInline of [true, false]) {
+      const fields = settingsAdapter.pack({
+        name: 'singleton',
+        patch: { dictionarySettings: { providerOrder: [], providerEnabled: {}, xrayInline } },
+      });
+      expect(fields['dictionarySettings.xrayInline']).toBe(xrayInline);
+      expect(settingsAdapter.unpack(fields).patch.dictionarySettings).toMatchObject({ xrayInline });
+    }
+  });
+
   test('declares no `binary` capability — bundled metadata only', () => {
     expect(settingsAdapter.binary).toBeUndefined();
   });

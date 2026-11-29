@@ -1009,6 +1009,15 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
               void saveCustomDictionaries(envConfig);
             }}
           />
+          <SettingsSwitchRow
+            label={_('Underline Names in the Text')}
+            description={_('Tap one to see its X-Ray.')}
+            checked={settings.xrayInline ?? false}
+            onChange={() => {
+              setContextOptions({ xrayInline: !settings.xrayInline });
+              void saveCustomDictionaries(envConfig);
+            }}
+          />
           <SettingsRow label={_('Maximum Output Tokens')}>
             <SettingsInput
               type='number'

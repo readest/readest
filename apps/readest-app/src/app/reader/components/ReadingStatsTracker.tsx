@@ -10,7 +10,7 @@ import { StatisticsDb } from '@/services/statistics/statisticsDb';
 import { TrackerCore, type FlushedEvent } from '@/services/statistics/trackerCore';
 import { ReadingSpeedTracker } from '@/services/statistics/readingSpeed';
 import { getBookHashFromKey, ttsSessionManager } from '@/services/tts/TTSSessionManager';
-import { DEFAULT_STATS_TRACKING_CONFIG } from '@/types/statistics';
+import { DEFAULT_STATS_TRACKING_CONFIG, type ReadingSpeedSample } from '@/types/statistics';
 import { SyncClient } from '@/libs/sync';
 import { BookOrbitClient } from '@/services/bookorbit/BookOrbitClient';
 import { pushStatsToBookOrbit } from '@/services/bookorbit/statsPush';
@@ -42,6 +42,8 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
   const { user } = useAuth();
   const coreRef = useRef(new TrackerCore(DEFAULT_STATS_TRACKING_CONFIG));
   const [speedTracker] = useState(() => new ReadingSpeedTracker());
+  // Speed samples wait here for the next page event saved, which syncs them.
+  const speedRef = useRef<ReadingSpeedSample[]>([]);
   const dbRef = useRef<StatisticsDb | null>(null);
   const idleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -142,8 +144,13 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
   const persist = async (events: FlushedEvent[]): Promise<void> => {
     const db = dbRef.current;
     if (!db || !bookMd5 || events.length === 0) return;
+    const speed = speedRef.current.splice(0).map(({ lang = '', ...s }) => ({ ...s, lang }));
+    const last = events.length - 1;
     try {
-      await db.recordEvents({ bookMd5, title, authors }, events);
+      await db.recordEvents(
+        { bookMd5, title, authors },
+        speed.length ? events.map((e, i) => (i === last ? { ...e, speed } : e)) : events,
+      );
       schedulePush();
     } catch (err) {
       // The statistics DB can be closed mid-write on app/tab teardown
@@ -169,21 +176,18 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
   };
 
   const trackSpeed = (position: BookProgress | null) => {
-    if (!appService || !bookMd5 || document.visibilityState === 'hidden') return;
+    if (!bookMd5 || document.visibilityState === 'hidden') return;
     const scrolled = !!useReaderStore.getState().getViewSettings(bookKey)?.scrolled;
     const sample = speedTracker.onPosition(position, Date.now(), scrolled, bookLanguage);
-    if (sample) {
-      runBestEffort(
-        StatisticsDb.open(appService).then((db) => db.insertReadingSpeed(bookMd5, sample)),
-      );
-    }
+    if (sample) speedRef.current.push(sample);
   };
 
-  // Page changes drive the tracker.
+  // Page changes drive the tracker. Speed first: a page turn ends the sample
+  // and saves the page, which carries it.
   useEffect(() => {
     if (ttsPlayingRef.current) return;
-    openPageAt(progress?.pageinfo);
     trackSpeed(progress);
+    openPageAt(progress?.pageinfo);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progress?.pageinfo]);
 
