@@ -88,7 +88,7 @@ export default function JumpReturn({
       }}
     >
       <div className='bg-base-200 eink-bordered pointer-events-auto flex min-w-0 items-center rounded-xl shadow-lg'>
-        <button type='button' onClick={move} className='btn btn-ghost min-w-0 px-3'>
+        <button type='button' onClick={move} className='btn btn-ghost min-w-0 shrink px-3'>
           <span className='truncate'>{chapter ? `${label} · ${chapter}` : label}</span>
         </button>
         <button
