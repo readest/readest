@@ -299,7 +299,7 @@ export class NativePageTurn extends CapturedPageTurn {
   }
 
   /** Return a previewed page to the live paginator on contact. A capture of the
-   * current page keeps running, so a turn can still take it over. */
+   * current page leaves the viewport alone, so it keeps running. */
   override retainPreparedCapture() {
     this.#touchRetained = true;
     if (this.#warmingKey) this.#stopWarm();
