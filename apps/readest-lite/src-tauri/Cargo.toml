@@ -17,6 +17,9 @@ percent-encoding = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-os = "2"
 tauri-plugin-persisted-scope = "2"
+# Readest's HTTP client (tauriFetch): OPDS catalogs, KOSync, file sync, translators, AI, release
+# notes. Readest's features: its OAuth token exchange sets the Origin header itself.
+tauri-plugin-http = { version = "2", features = ["dangerous-settings", "unsafe-headers"] }
 # The database Readest's reading statistics, library search, dictionaries and TTS cache use.
 tauri-plugin-turso = { path = "../../readest-app/src-tauri/plugins/tauri-plugin-turso" }
 

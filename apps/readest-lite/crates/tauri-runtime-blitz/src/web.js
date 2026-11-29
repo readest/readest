@@ -420,6 +420,10 @@
         init.body === undefined ? (input instanceof Request ? input.body : null) : init.body;
       this.signal = init.signal || null;
     }
+    // The bytes @tauri-apps/plugin-http's fetch sends.
+    arrayBuffer() {
+      return Promise.resolve(toBuffer(this.body) || new ArrayBuffer(0));
+    }
   }
 
   const pending = new Map();

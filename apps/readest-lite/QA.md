@@ -158,15 +158,27 @@ device (no CEF reference), **–** out of scope (section 4).
 | A highlight or note made in one app reaches the other | P1 | ○ | W2, behavior.py |
 | Sign in with email in the UI | P2 | ○ | W2 (the harness signs in by token today) |
 
+### Online (`plugin:http`)
+
+Readest's HTTP client (tauriFetch). The harness is offline, so each scenario serves what it reads.
+
+| Feature | P | Status | Scenario / note |
+| --- | --- | --- | --- |
+| OPDS catalog: add, browse, download a book | P2 | ○ | W2, a local feed |
+| KOSync progress sync | P2 | ○ | W2, needs a local KOSync server |
+| WebDAV file sync | P3 | ○ | W3, needs a local WebDAV server |
+| Translators, AI, Readwise, Hardcover and the other integrations | P3 | ○ | W3, each needs a local stub |
+| What's New (release notes) | P3 | ○ | Needs readest.com: device check |
+
 ## 4. Out of scope
 
-Built on commands Lite doesn't have (`parity/commands-missing.json`): OPDS, KOSync, WebDAV and the
-other file-sync providers, translators, AI, Read Aloud (no TTS plugin), system clipboard (Copy),
-share sheet, save dialogs (export annotations, Save As), backup and restore, import from a folder,
-upload to Readest Cloud, LocalSend (BookDrop), the in-app browser and clipping, OAuth sign-in,
-the updater, audiobooks, handwriting, widgets. For each, Lite must fail quietly: no `js error`,
-no stuck spinner. Whether Lite gets any of them (`plugin:http` would bring the first six) is the
-owner's decision.
+Built on commands Lite doesn't have (`parity/commands-missing.json`): Read Aloud (no TTS plugin),
+system clipboard (Copy), share sheet, save dialogs (export annotations, Save As), backup and
+restore, import from a folder, upload to Readest Cloud, LocalSend (BookDrop), the in-app browser
+and clipping, OAuth sign-in (so Google Drive and OneDrive sync), the updater, audiobooks,
+handwriting, widgets. For each, Lite must fail quietly: no `js error`, no stuck spinner. Which of
+them Lite gets is the owner's decision; the owner chose `plugin:http` (2026-11-30), so what goes
+through it is in section 3 (Online).
 
 ## 5. Device QA (Kindle Voyage)
 
@@ -224,7 +236,10 @@ separate commits.
   sessions); reader-search step 6 (one run in three on rb19 and rb20, the results); dialog-tab
   step 2 (rb21, the Settings dialog); reader-links step 6 (a tap handled in 835 ms, so the image
   viewer's zoom badge was still up). Find whether Lite renders late under load or the capture is
-  early.
+  early. A unit test too: tauri-runtime-blitz's
+  `a_resize_observer_that_changes_nothing_does_not_hold_the_frame_back` failed once, in the first
+  run after a rebuild (2026-11-30, its message not kept), and passed in 27 runs after (15 full
+  suites, 12 alone under CPU load).
 - H5: Done: Lite's step image is the frame at the capture moment, as CEF's screenshot is. It was
   the last frame before the next input, so it could show what came later (reader-links step 3:
   the link-target highlight already gone).
