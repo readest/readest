@@ -877,6 +877,7 @@ describe('FoliateView CFI navigation (browser)', () => {
       view.removeEventListener('relocate', onRelocate);
       const relocated = relocates.at(-1)!;
       expect(preview).toMatchObject({
+        cfi: relocated['cfi'],
         fraction: relocated['fraction'],
         section: relocated['section'],
         location: relocated['location'],

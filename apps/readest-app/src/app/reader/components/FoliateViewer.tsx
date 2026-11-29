@@ -465,6 +465,7 @@ const FoliateViewer: React.FC<{
     setPagePreview(bookKey, {
       progress: {
         ...progress,
+        location: detail.cfi,
         sectionHref: detail.tocItem?.href,
         sectionLabel: detail.tocItem?.label,
         pageItem: detail.pageItem,
