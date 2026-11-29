@@ -440,7 +440,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     window.history.replaceState(null, '', cleanHref);
   }, [searchParams]);
 
-  // Unified navigation function that handles scroll position and direction.
+  // Unified group navigation; also sets the navigation direction.
   // Workaround for a Next.js 16.2 static-export regression: navigating to a
   // same-pathname URL with an empty search string causes `router.replace()`
   // to silently no-op (e.g. `/library?group=foo` -> `/library`), which broke

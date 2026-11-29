@@ -700,12 +700,12 @@ describe('mixed bookshelf stream in Chromium', () => {
         {'title' in item ? item.title : item.name}
       </button>
     );
-    const stream = (scrollKey: string, count: number) => (
+    const stream = (scrollKey: string, count: number, columns = 5) => (
       <div style={{ width: 900, height: 600 }}>
         <BookshelfStream
           sections={[section('all', 'grid', count)]}
           autoColumns={false}
-          fixedColumns={5}
+          fixedColumns={columns}
           renderItem={renderTallItem}
           scrollKey={scrollKey}
         />
@@ -732,10 +732,13 @@ describe('mixed bookshelf stream in Chromium', () => {
     const scrollTop = rootScroller.scrollTop;
     const expectedBook = visibleId(view.container);
 
-    // Drill into a single-row folder while BookshelfStream stays mounted.
-    view.rerender(stream('test-group=clarke', 4));
+    // Drill into a folder tall enough to scroll while BookshelfStream stays
+    // mounted: it opens at its top, not at the parent's offset.
+    view.rerender(stream('test-group=clarke', 60));
     await waitFor(() => expect(visibleId(view.container)).toBe('all:0'));
-    expect(scrollerOf(view.container).scrollTop).toBe(0);
+    const groupScroller = scrollerOf(view.container);
+    expect(groupScroller.scrollHeight).toBeGreaterThan(groupScroller.clientHeight * 2);
+    expect(groupScroller.scrollTop).toBe(0);
 
     // Return to "All": Virtuoso restores measured row heights + offset cleanly.
     view.rerender(stream('test-all', 300));
@@ -756,6 +759,13 @@ describe('mixed bookshelf stream in Chromium', () => {
         />
       </div>,
     );
+    await waitFor(() => expect(scrollerOf(view.container).scrollTop).toBe(scrollTop));
+
+    // The column count changed while inside the group (a resize, a rotated
+    // tablet): the snapshot no longer fits the rows, so the offset comes back.
+    view.rerender(stream('test-group=clarke', 60));
+    await waitFor(() => expect(visibleId(view.container)).toBe('all:0'));
+    view.rerender(stream('test-all', 300, 4));
     await waitFor(() => expect(scrollerOf(view.container).scrollTop).toBe(scrollTop));
   });
   it('keeps very large carousels horizontally virtualized and scrollable', async () => {

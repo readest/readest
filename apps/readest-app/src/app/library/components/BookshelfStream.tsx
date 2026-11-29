@@ -50,7 +50,7 @@ interface StreamProps {
   navigationBottomInset?: number;
   /** Identifies the shelf view; its scroll state survives remounts (open a book, come back). */
   scrollKey?: string;
-  /** Group/shelf navigation key that remounts the scroller when drilling in or out; sort/view params stay out so updates remain in-place. */
+  /** Remounts the scroller when it changes (into or out of a group), so each view restores its own position. */
   navigationKey?: string;
 }
 // Module-scoped so the position outlives the library page while the reader is open.
@@ -321,9 +321,14 @@ const VirtuosoShelf = ({
   renderRowContent,
 }: VirtuosoShelfProps) => {
   const virtuoso = useRef<VirtuosoHandle>(null);
-  const [restoreState] = useState(() => {
+  // When the rows changed while away (a new column count, a book added), the
+  // snapshot's measured sizes no longer fit; keep its offset alone.
+  const [restore] = useState(() => {
     const saved = scrollKey === undefined ? undefined : savedScrollStates.get(scrollKey);
-    return saved?.rowKeys === rowKeys ? saved.state : undefined;
+    if (!saved) return {};
+    return saved.rowKeys === rowKeys
+      ? { state: saved.state }
+      : { scrollTop: saved.state.scrollTop };
   });
   const latest = useRef({ scrollKey, rowKeys });
   useLayoutEffect(() => {
@@ -342,7 +347,7 @@ const VirtuosoShelf = ({
   // Virtuoso mounts its footer before it has measured the viewport and placed
   // any row, which flashed the import action at the top of the page on every
   // library load. Hold it back until these rows are on screen (or there are
-  // none to wait for); a shelf switch swaps the rows without a remount.
+  // none to wait for); a sort or search swaps the rows without a remount.
   const [renderedRows, setRenderedRows] = useState<StreamRow[] | null>(null);
   const showAction = renderedRows === rows || rows.length === 0;
   const context = useMemo(
@@ -350,10 +355,12 @@ const VirtuosoShelf = ({
     [footerHeight, importAction, showAction, scale],
   );
   return (
+    // Hide native scrollbars before the deferred overlay initializes.
     <div className='min-h-0 flex-1' data-overlayscrollbars-initialize=''>
       <Virtuoso
         ref={virtuoso}
-        restoreStateFrom={restoreState}
+        restoreStateFrom={restore.state}
+        initialScrollTop={restore.scrollTop}
         style={scale !== 1 ? { overflowX: 'hidden' } : undefined}
         data={rows}
         overscan={pageNavigation ? Math.max(400, height) : 400}
@@ -495,7 +502,6 @@ export default function BookshelfStream({
         className='flex h-full min-h-0 w-full flex-col'
         data-testid='bookshelf-stream'
       >
-        {/* Hide native scrollbars before the deferred overlay initializes. */}
         <VirtuosoShelf
           key={navigationKey ?? scrollKey ?? '__default__'}
           scrollKey={scrollKey}
