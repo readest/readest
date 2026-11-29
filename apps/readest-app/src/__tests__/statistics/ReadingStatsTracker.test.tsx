@@ -199,6 +199,29 @@ describe('ReadingStatsTracker while TTS plays', () => {
     ]);
   });
 
+  it('keeps the pages read and the book closed before the statistics DB opens', async () => {
+    // On a slow first web visit the DB's WASM can take minutes to load.
+    let opened!: (db: typeof mocks.db) => void;
+    mocks.open.mockReturnValue(new Promise((resolve) => (opened = resolve)));
+    const { rerender, unmount } = mount();
+    await settle(30_000);
+    setPage(1);
+    rerender(<ReadingStatsTracker bookKey={BOOK_KEY} />);
+    await settle(20_000);
+    unmount();
+    await settle();
+    expect(mocks.db.recordEvents).not.toHaveBeenCalled();
+
+    await act(async () => opened(mocks.db));
+    await settle();
+
+    const saved = mocks.db.recordEvents.mock.calls.flatMap(([, events]) => events);
+    expect(saved.map((e) => [e.page, e.duration])).toEqual([
+      [1, 30],
+      [2, 20],
+    ]);
+  });
+
   it('stops recording page dwell while TTS is playing', async () => {
     const { rerender } = mount();
     await settle();
