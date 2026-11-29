@@ -245,7 +245,12 @@ separate commits.
   early. A unit test too: tauri-runtime-blitz's
   `a_resize_observer_that_changes_nothing_does_not_hold_the_frame_back` failed once, in the first
   run after a rebuild (2026-11-30, its message not kept), and passed in 27 runs after (15 full
-  suites, 12 alone under CPU load).
+  suites, 12 alone under CPU load). reader-search steps 6 and 7 failed on every run on 2026-11-30
+  (load average ~55), with that day's hosts and with 11-28's: Lite drew results for 6.7-7.2 s
+  after the typing (4.0 s on 11-28, when both passed), past the 6 s capture, and the result
+  tapped at 7 s got no search highlight. With 8 s more before the tap, it got one. Whether
+  Readest draws none for a tap while its search still runs isn't known: its search had finished
+  by the capture (961 results drawn in every run).
 - H5: Done: Lite's step image is the frame at the capture moment, as CEF's screenshot is. It was
   the last frame before the next input, so it could show what came later (reader-links step 3:
   the link-target highlight already gone).
