@@ -3,9 +3,10 @@
 features.epub: a footnote (epub:type noteref -> footnote), a link to a later chapter, an image and
 a table, each on the first page of its chapter. The link's target id is "dest": Readest's sanitizer
 (DOMPurify) drops an id that names a document or form property, such as "target". book.txt,
-book.fb2 and book.cbz: the same short text, and three pages of a comic. opds.xml: an OPDS catalog
-listing features.epub, for a scenario that serves DIR (`serve`). Every byte is fixed, so both apps
-get the same book (and the same book hash).
+book.fb2 and book.cbz: the same short text, and three pages of a comic. tables.epub: tables with
+captions, above and below. opds.xml: an OPDS catalog listing features.epub, for a scenario that
+serves DIR (`serve`). Every byte is fixed, so both apps get the same book (and the same book
+hash).
 """
 import os, struct, sys, zipfile, zlib
 
@@ -47,25 +48,42 @@ chapters = [
     ('c4', 'Target', f'<h1 id="dest">Target</h1><p>{TEXT}</p>'),
     ('notes', 'Notes', '<aside epub:type="footnote" id="n1"><p>1. The note: a beetle, of a kind.</p></aside>'),
 ]
-manifest = ''.join(f'<item id="{c}" href="{c}.xhtml" media-type="application/xhtml+xml"/>' for c, _, _ in chapters)
-spine = ''.join(f'<itemref idref="{c}"/>' for c, _, _ in chapters)
-nav = xhtml('Contents', '<nav epub:type="toc"><ol>' + ''.join(
-    f'<li><a href="{c}.xhtml">{t}</a></li>' for c, t, _ in chapters) + '</ol></nav>')
-opf = ('<?xml version="1.0" encoding="utf-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" '
-       'unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
-       '<dc:identifier id="id">readest-lite-parity-features</dc:identifier><dc:title>Parity Features</dc:title>'
-       '<dc:creator>Readest Lite</dc:creator><dc:language>en</dc:language>'
-       '<meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata><manifest>'
-       '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
-       f'<item id="img" href="img.png" media-type="image/png"/>{manifest}</manifest><spine>{spine}</spine></package>')
-container = ('<?xml version="1.0"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
-             '<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>'
-             '</rootfiles></container>')
-write_zip(f'{out}/features.epub',
-          [('META-INF/container.xml', container), ('OEBPS/content.opf', opf), ('OEBPS/nav.xhtml', nav),
-           ('OEBPS/img.png', png(160, 100, 160))]
-          + [(f'OEBPS/{c}.xhtml', xhtml(t, b)) for c, t, b in chapters],
-          stored_first=('mimetype', 'application/epub+zip'))
+
+
+def write_epub(path, ident, title, chapters, images=()):
+    """An EPUB 3 of `chapters` ((id, title, body) each) and `images` ((name, PNG bytes) each)."""
+    manifest = ''.join(f'<item id="{c}" href="{c}.xhtml" media-type="application/xhtml+xml"/>' for c, _, _ in chapters)
+    spine = ''.join(f'<itemref idref="{c}"/>' for c, _, _ in chapters)
+    nav = xhtml('Contents', '<nav epub:type="toc"><ol>' + ''.join(
+        f'<li><a href="{c}.xhtml">{t}</a></li>' for c, t, _ in chapters) + '</ol></nav>')
+    items = ''.join(f'<item id="{n.split(".")[0]}" href="{n}" media-type="image/png"/>' for n, _ in images)
+    opf = ('<?xml version="1.0" encoding="utf-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" '
+           'unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+           f'<dc:identifier id="id">{ident}</dc:identifier><dc:title>{title}</dc:title>'
+           '<dc:creator>Readest Lite</dc:creator><dc:language>en</dc:language>'
+           '<meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata><manifest>'
+           '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
+           f'{items}{manifest}</manifest><spine>{spine}</spine></package>')
+    container = ('<?xml version="1.0"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+                 '<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>'
+                 '</rootfiles></container>')
+    write_zip(path,
+              [('META-INF/container.xml', container), ('OEBPS/content.opf', opf), ('OEBPS/nav.xhtml', nav)]
+              + [(f'OEBPS/{n}', data) for n, data in images]
+              + [(f'OEBPS/{c}.xhtml', xhtml(t, b)) for c, t, b in chapters],
+              stored_first=('mimetype', 'application/epub+zip'))
+
+
+write_epub(f'{out}/features.epub', 'readest-lite-parity-features', 'Parity Features', chapters,
+           [('img.png', png(160, 100, 160))])
+# tables.epub: captioned tables, the caption above the grid and below it (caption-side).
+rows = ''.join(f'<tr><td>Row {i}</td><td>{i * 10}</td></tr>' for i in range(1, 4))
+write_epub(f'{out}/tables.epub', 'readest-lite-parity-tables', 'Parity Tables', [
+    ('t1', 'Tables', f'<h1>Tables</h1><p>{TEXT[:120]}</p>'
+                     f'<table border="1"><caption>Table 1. Pages by row</caption><tr><th>Name</th><th>Pages</th></tr>{rows}</table>'
+                     f'<p>{TEXT[:90]}</p><table border="1" style="caption-side: bottom"><caption>Table 2. A caption '
+                     f'below its table, long enough to wrap onto a second line</caption>{rows}</table><p>{TEXT[:90]}</p>'),
+])
 
 paragraphs = [TEXT[i:i + 90] for i in range(0, len(TEXT), 90)] * 4
 open(f'{out}/book.txt', 'w').write('Chapter 1\n\n' + '\n\n'.join(paragraphs) + '\n')
@@ -83,4 +101,4 @@ open(f'{out}/opds.xml', 'w').write(
     '<updated>2026-01-01T00:00:00Z</updated><author><name>Readest Lite</name></author>'
     '<summary>A footnote, a link, an image and a table.</summary>'
     '<link rel="http://opds-spec.org/acquisition" href="features.epub" type="application/epub+zip"/></entry></feed>\n')
-print(f'features.epub book.txt book.fb2 book.cbz opds.xml -> {out}')
+print(f'features.epub tables.epub book.txt book.fb2 book.cbz opds.xml -> {out}')
