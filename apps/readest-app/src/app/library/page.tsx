@@ -356,21 +356,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // scan (issue #5494).
   const autoImportGrantedFoldersRef = useRef<Set<string>>(new Set());
 
-  const getScrollKey = (group: string) => `library-scroll-${group || 'all'}`;
-
-  const saveScrollPosition = (group: string) => {
-    if (scrollRef.current) {
-      sessionStorage.setItem(getScrollKey(group), scrollRef.current.scrollTop.toString());
-    }
-  };
-
-  const restoreScrollPosition = useCallback((group: string) => {
-    const savedPosition = sessionStorage.getItem(getScrollKey(group));
-    if (savedPosition && scrollRef.current) {
-      scrollRef.current.scrollTop = parseInt(savedPosition, 10);
-    }
-  }, []);
-
   useTheme({ systemUIVisible: true, appThemeColor: 'base-200' });
   useUICSS();
 
@@ -469,9 +454,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     (targetGroup: string, shelfId?: string) => {
       const params = new URLSearchParams(window.location.search);
       const currentGroup = params.get('group') || '';
-
-      // Save current scroll position BEFORE navigation
-      saveScrollPosition(currentGroup);
 
       // Detect and set navigation direction
       const direction = currentGroup && !targetGroup ? 'back' : 'forward';
@@ -915,11 +897,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     setLibrarySearchTarget(target);
     setLibrarySearchConfig(config);
   }, [searchParams]);
-
-  useEffect(() => {
-    const group = searchParams?.get('group') || '';
-    restoreScrollPosition(group);
-  }, [searchParams, restoreScrollPosition]);
 
   // Track the current virtual group for the navigation header.
   useEffect(() => {

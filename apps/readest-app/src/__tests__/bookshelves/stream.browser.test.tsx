@@ -684,6 +684,64 @@ describe('mixed bookshelf stream in Chromium', () => {
     await waitFor(() => expect(visibleId(changed.container)).toBe('reading:0'));
     expect(scrollerOf(changed.container).scrollTop).toBe(0);
   });
+  it('restores the exact row after switching scrollKey into a sub-group and returning', async () => {
+    const renderTallItem: React.ComponentProps<typeof BookshelfStream>['renderItem'] = (
+      item,
+      _mode,
+      shelf,
+    ) => (
+      <button
+        tabIndex={0}
+        data-book={'hash' in item ? item.hash : item.id}
+        data-section={shelf.id}
+        className='eink-bordered w-full border p-2'
+        style={{ height: 340 }}
+      >
+        {'title' in item ? item.title : item.name}
+      </button>
+    );
+    const stream = (scrollKey: string, count: number) => (
+      <div style={{ width: 900, height: 600 }}>
+        <BookshelfStream
+          sections={[section('all', 'grid', count)]}
+          autoColumns={false}
+          fixedColumns={5}
+          renderItem={renderTallItem}
+          scrollKey={scrollKey}
+        />
+      </div>
+    );
+    const scrollerOf = (root: HTMLElement) =>
+      root.querySelector<HTMLElement>('[data-virtuoso-scroller]')!;
+    const firstVisible = (root: HTMLElement) => {
+      const top = scrollerOf(root).getBoundingClientRect().top;
+      return Array.from(root.querySelectorAll<HTMLElement>('[data-book]')).find(
+        (el) => el.getBoundingClientRect().bottom > top,
+      );
+    };
+    const visibleId = (root: HTMLElement) => {
+      const el = firstVisible(root);
+      return el && `${el.dataset['section']}:${el.dataset['book']}`;
+    };
+    const view = render(stream('test-all', 300));
+    await waitFor(() => expect(scrollerOf(view.container).scrollHeight).toBeGreaterThan(10000));
+    const rootScroller = scrollerOf(view.container);
+    rootScroller.scrollTop = 4500;
+    fireEvent.scroll(rootScroller);
+    await waitFor(() => expect(visibleId(view.container)).toMatch(/^all:\d{2,}$/));
+    const scrollTop = rootScroller.scrollTop;
+    const expectedBook = visibleId(view.container);
+
+    // Drill into a single-row folder while BookshelfStream stays mounted.
+    view.rerender(stream('test-group=clarke', 4));
+    await waitFor(() => expect(visibleId(view.container)).toBe('all:0'));
+    expect(scrollerOf(view.container).scrollTop).toBe(0);
+
+    // Return to "All": Virtuoso restores measured row heights + offset cleanly.
+    view.rerender(stream('test-all', 300));
+    await waitFor(() => expect(scrollerOf(view.container).scrollTop).toBe(scrollTop));
+    expect(visibleId(view.container)).toBe(expectedBook);
+  });
   it('keeps very large carousels horizontally virtualized and scrollable', async () => {
     document.documentElement.setAttribute('data-eink', 'true');
     const { container, getByRole } = render(

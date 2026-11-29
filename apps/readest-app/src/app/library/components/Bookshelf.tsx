@@ -1306,7 +1306,12 @@ const Bookshelf: React.FC<BookshelfProps> = ({
             parentGroupName={manualGroupName}
           >
             <BookshelfStream
-              scrollKey={searchParams?.toString() ?? ''}
+              scrollKey={(() => {
+                if (!searchParams) return '';
+                const params = new URLSearchParams(searchParams.toString());
+                if (params.get('group') === '') params.delete('group');
+                return params.toString();
+              })()}
               pageNavigation={!!settings.globalViewSettings?.isEink}
               hidePageButtons={settings.hideBookshelfPageButtons}
               navigationBottomInset={
