@@ -290,7 +290,13 @@ const COMPONENTS: Components<StreamRow, StreamContext> = {
   Item: StreamItem,
   Footer: StreamFooter,
 };
-export default function BookshelfStream({
+// A breadcrumb back to All changes the scrollKey without leaving the page.
+// Remount on it so the shelf being left saves its snapshot and the one coming
+// back restores its own: Virtuoso reads restoreStateFrom only on mount (#8104).
+export default function BookshelfStream(props: StreamProps) {
+  return <ShelfStream key={props.scrollKey} {...props} />;
+}
+function ShelfStream({
   sections,
   autoColumns,
   fixedColumns,

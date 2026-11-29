@@ -684,6 +684,48 @@ describe('mixed bookshelf stream in Chromium', () => {
     await waitFor(() => expect(visibleId(changed.container)).toBe('reading:0'));
     expect(scrollerOf(changed.container).scrollTop).toBe(0);
   });
+  it('returns to the same place after a breadcrumb back to All (#8104)', async () => {
+    const all = [
+      section('reading', 'carousel', 12),
+      section('books', 'list', 300),
+      section('more', 'grid', 60),
+    ];
+    const group = [section('group', 'grid', 2)];
+    const stream = (scrollKey: string, sections: ShelfSection[]) => (
+      <div style={{ width: 900, height: 600 }}>
+        <BookshelfStream
+          sections={sections}
+          autoColumns
+          fixedColumns={3}
+          renderItem={renderItem}
+          scrollKey={scrollKey}
+        />
+      </div>
+    );
+    const scrollerOf = (root: HTMLElement) =>
+      root.querySelector<HTMLElement>('[data-virtuoso-scroller]')!;
+    const firstVisible = (root: HTMLElement) => {
+      const top = scrollerOf(root).getBoundingClientRect().top;
+      const el = Array.from(root.querySelectorAll<HTMLElement>('[data-book]')).find(
+        (node) => node.getBoundingClientRect().bottom > top,
+      );
+      return el && `${el.dataset['section']}:${el.dataset['book']}`;
+    };
+    const { container, rerender } = render(stream('group=', all));
+    await waitFor(() => expect(scrollerOf(container).scrollHeight).toBeGreaterThan(8000));
+    scrollerOf(container).scrollTop = 6000;
+    fireEvent.scroll(scrollerOf(container));
+    await waitFor(() => expect(firstVisible(container)).toMatch(/^books:\d{2,}$/));
+    const scrollTop = scrollerOf(container).scrollTop;
+    const book = firstVisible(container);
+
+    // Into a group and back: the library page stays mounted the whole time.
+    rerender(stream('group=abc', group));
+    await waitFor(() => expect(firstVisible(container)).toBe('group:0'));
+    rerender(stream('group=', all));
+    await waitFor(() => expect(scrollerOf(container).scrollTop).toBe(scrollTop));
+    expect(firstVisible(container)).toBe(book);
+  });
   it('keeps very large carousels horizontally virtualized and scrollable', async () => {
     document.documentElement.setAttribute('data-eink', 'true');
     const { container, getByRole } = render(
