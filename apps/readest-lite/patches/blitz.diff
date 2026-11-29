@@ -770,10 +770,10 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
          self.stylist.device()
      }
  
-+    /// The colour the page's `::placeholder` rules give the placeholder of the input `node_id`, if
-+    /// any rule applies. Computed when painted: a rule's match can change without the input's own
-+    /// style changing (an ancestor's attribute).
-+    pub fn placeholder_color(&self, node_id: NodeId) -> Option<style::color::AbsoluteColor> {
++    /// The style the page's `::placeholder` rules give the placeholder of the input `node_id`, if
++    /// any rule applies. Its colour and opacity are read when painted: a rule's match can change
++    /// without the input's own style changing (an ancestor's attribute).
++    pub fn placeholder_style(&self, node_id: NodeId) -> Option<ServoArc<ComputedValues>> {
 +        use style::selector_parser::PseudoElement;
 +        use style::stylist::RuleInclusion;
 +        let node = &self.nodes[node_id];
@@ -788,8 +788,8 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
 +            &primary,
 +            true,
 +            None,
-+        )?;
-+        Some(style.clone_color())
++        );
++        style
 +    }
 +
 +    /// Whether the media query list `query` matches, as `matchMedia` answers: evaluated against
@@ -2536,7 +2536,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/construct.rs blitz/packages/blitz-
  }
  
  /// Handles the cases where there are text nodes or inline nodes that need to be wrapped in an anonymous block node
-@@ -854,6 +1058,52 @@
+@@ -854,7 +1058,57 @@
      out.maybe_push_anon_block(doc);
  }
  
@@ -2587,9 +2587,14 @@ diff -ruN blitz/packages/blitz-dom/src/layout/construct.rs blitz/packages/blitz-
 +}
 +
  fn create_text_editor(doc: &mut BaseDocument, input_element_id: NodeId, is_multiline: bool) {
++    // The placeholder is laid out in its `::placeholder` font, as Chromium's.
++    let placeholder_style = doc
++        .placeholder_style(input_element_id)
++        .map(|s| stylo_to_parley::style(input_element_id, &s));
      let node = &mut doc.nodes[input_element_id];
      let parley_style = node
-@@ -875,6 +1125,10 @@
+         .primary_styles()
+@@ -875,6 +1129,10 @@
      } else {
          node.attr(local_name!("value")).unwrap_or("").to_string()
      };
@@ -2600,7 +2605,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/construct.rs blitz/packages/blitz-
      let is_focussed = node.is_focussed();
      let element = &mut node.data.downcast_element_mut().unwrap();
      if !matches!(element.special_data, SpecialElementData::TextInput(_)) {
-@@ -894,33 +1148,59 @@
+@@ -894,33 +1152,64 @@
          unreachable!();
      };
  
@@ -2629,36 +2634,41 @@ diff -ruN blitz/packages/blitz-dom/src/layout/construct.rs blitz/packages/blitz-
 -    styles.insert(StyleProperty::Brush(parley_style.brush));
 -    editor.set_alignment(alignment);
 -    editor.set_base_direction(base_direction);
-+    let props = [
-+        StyleProperty::FontFamily(parley_style.font_family),
-+        StyleProperty::FontSize(parley_style.font_size),
-+        StyleProperty::FontWidth(parley_style.font_width),
-+        StyleProperty::FontStyle(parley_style.font_style),
-+        StyleProperty::FontWeight(parley_style.font_weight),
-+        StyleProperty::FontVariations(parley_style.font_variations),
-+        StyleProperty::FontFeatures(parley_style.font_features),
-+        StyleProperty::LineHeight(parley_style.line_height),
-+        StyleProperty::WordSpacing(parley_style.word_spacing),
-+        StyleProperty::LetterSpacing(parley_style.letter_spacing),
-+        StyleProperty::WordBreak(parley_style.word_break),
-+        StyleProperty::OverflowWrap(parley_style.overflow_wrap),
-+        // A single-line input's value is one line, however wide its content box.
-+        StyleProperty::TextWrapMode(if is_multiline {
-+            parley_style.text_wrap_mode
-+        } else {
-+            parley::TextWrapMode::NoWrap
-+        }),
-+        StyleProperty::WhiteSpaceCollapse(parley_style.white_space_collapse),
-+        StyleProperty::Brush(parley_style.brush),
-+    ];
++    let props = |parley_style: parley::TextStyle<'static, 'static, crate::node::TextBrush>| {
++        [
++            StyleProperty::FontFamily(parley_style.font_family),
++            StyleProperty::FontSize(parley_style.font_size),
++            StyleProperty::FontWidth(parley_style.font_width),
++            StyleProperty::FontStyle(parley_style.font_style),
++            StyleProperty::FontWeight(parley_style.font_weight),
++            StyleProperty::FontVariations(parley_style.font_variations),
++            StyleProperty::FontFeatures(parley_style.font_features),
++            StyleProperty::LineHeight(parley_style.line_height),
++            StyleProperty::WordSpacing(parley_style.word_spacing),
++            StyleProperty::LetterSpacing(parley_style.letter_spacing),
++            StyleProperty::WordBreak(parley_style.word_break),
++            StyleProperty::OverflowWrap(parley_style.overflow_wrap),
++            // A single-line input's value is one line, however wide its content box.
++            StyleProperty::TextWrapMode(if is_multiline {
++                parley_style.text_wrap_mode
++            } else {
++                parley::TextWrapMode::NoWrap
++            }),
++            StyleProperty::WhiteSpaceCollapse(parley_style.white_space_collapse),
++            StyleProperty::Brush(parley_style.brush),
++        ]
++    };
++    let placeholder_props = props(placeholder_style.unwrap_or_else(|| parley_style.clone()));
++    let props = props(parley_style);
 +    let scale = doc.viewport.scale_f64() as f32;
 +    let mut font_ctx = doc.font_ctx.lock().unwrap();
-+    let configure = |editor: &mut parley::PlainEditor<crate::node::TextBrush>| {
++    let configure = |editor: &mut parley::PlainEditor<crate::node::TextBrush>,
++                     props: &[StyleProperty<'static, crate::node::TextBrush>]| {
 +        editor.set_scale(scale);
 +        editor.set_width(None);
 +        let styles = editor.edit_styles();
 +        styles.retain(|_| false);
-+        for p in &props {
++        for p in props {
 +            styles.insert(p.clone());
 +        }
 +        editor.set_alignment(alignment);
@@ -2666,7 +2676,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/construct.rs blitz/packages/blitz-
 +    };
  
 -    editor.refresh_layout(&mut doc.font_ctx.lock().unwrap(), &mut doc.layout_ctx);
-+    configure(&mut text_input_data.editor);
++    configure(&mut text_input_data.editor, &props);
 +    text_input_data
 +        .editor
 +        .refresh_layout(&mut font_ctx, &mut doc.layout_ctx);
@@ -2679,7 +2689,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/construct.rs blitz/packages/blitz-
 +        if editor.raw_text() != text {
 +            editor.set_text(&text);
 +        }
-+        configure(&mut editor);
++        configure(&mut editor, &placeholder_props);
 +        editor.refresh_layout(&mut font_ctx, &mut doc.layout_ctx);
 +        editor
 +    });
@@ -7734,31 +7744,42 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          }
      }
  
-@@ -1076,6 +1263,37 @@
+@@ -1076,6 +1263,48 @@
                  };
              }
  
-+            // An empty input shows its placeholder in the colour its `::placeholder` rules give it,
-+            // or at half the text colour's opacity.
++            // An empty input shows its placeholder in the colour and opacity its `::placeholder`
++            // rules give it, or at half the text colour's opacity. A single-line input's
++            // placeholder sits on the baseline of its (empty) value's line, as Chromium's.
 +            let placeholder = input_data
 +                .placeholder
 +                .as_ref()
 +                .filter(|_| input_data.editor.raw_text().is_empty())
 +                .and_then(|ph| ph.try_layout());
 +            if let Some(layout) = placeholder {
-+                let color = match self.context.dom.placeholder_color(self.node.id) {
-+                    Some(color) => color.into_srgb_legacy().as_srgb_color(),
++                let color = match self.context.dom.placeholder_style(self.node.id) {
++                    Some(style) => {
++                        let color = style.clone_color().into_srgb_legacy().as_srgb_color();
++                        color.multiply_alpha(style.get_effects().opacity)
++                    }
 +                    None => {
 +                        let color = self.style.clone_color().into_srgb_legacy().as_srgb_color();
 +                        color.with_alpha(color.components[3] * 0.5)
 +                    }
++                };
++                let baseline = |l: &parley::Layout<_>| l.lines().next().map(|l| l.metrics().baseline);
++                let shift = match (input_data.is_multiline, input_data.editor.try_layout()) {
++                    (false, Some(value)) => baseline(value)
++                        .zip(baseline(layout))
++                        .map_or(0.0, |(v, p)| f64::from(v - p)),
++                    _ => 0.0,
 +                };
 +                let mut draw_text_context = self.context.draw_text_context.borrow_mut();
 +                crate::text::stroke_text(
 +                    scene,
 +                    layout.lines(),
 +                    self.context.dom,
-+                    transform,
++                    transform * Affine::translate((0.0, shift)),
 +                    TextPaintOptions {
 +                        scale: self.scale,
 +                        brush_override: Some(color),
@@ -7772,7 +7793,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
              // Render text
              let mut draw_text_context = self.context.draw_text_context.borrow_mut();
              crate::text::stroke_text(
-@@ -1152,6 +1370,63 @@
+@@ -1152,6 +1381,63 @@
          }
      }
  
@@ -7836,7 +7857,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
      fn draw_children(
          &self,
          scene: &mut impl PaintScene,
-@@ -1183,7 +1458,9 @@
+@@ -1183,7 +1469,9 @@
                  // the viewport and do not scroll with it, so cancel out the viewport
                  // scroll (applied in `paint_scene`). A fixed box contained by a
                  // transformed ancestor scrolls with it like any out-of-flow box.
@@ -7847,7 +7868,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                  let child_transform = if child.taffy_position() == taffy::Position::Fixed
                      && Some(self.node.id) == self.context.root_element_id
                  {
-@@ -1193,6 +1470,15 @@
+@@ -1193,6 +1481,15 @@
                          y: scroll.y * self.scale,
                      })
                  } else if let Some(offset) = child.lifted_paint_offset(self.node.id) {
@@ -7863,7 +7884,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                      parent_style_transform.pre_translate(kurbo::Vec2 {
                          x: offset.x as f64 * self.scale,
                          y: offset.y as f64 * self.scale,
-@@ -1200,7 +1486,37 @@
+@@ -1200,7 +1497,37 @@
                  } else {
                      parent_style_transform
                  };
@@ -7902,7 +7923,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
              }
          }
  
-@@ -1269,7 +1585,7 @@
+@@ -1269,7 +1596,7 @@
          let x = x + x_offset.px() as f64;
          let y = y + y_offset.px() as f64;
  
@@ -7911,7 +7932,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          let transform = (self.transform * viewport).then_translate(Vec2 { x, y });
  
          self.with_replaced_content_clip(
-@@ -1377,19 +1693,28 @@
+@@ -1377,19 +1704,28 @@
          }
      }
  
@@ -7949,7 +7970,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                  &sub_doc,
                  scale,
                  width,
-@@ -1398,6 +1723,15 @@
+@@ -1398,6 +1734,15 @@
                  initial_y,
                  self.custom_widget_scenes,
              );

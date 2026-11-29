@@ -10,11 +10,14 @@
   `blitz-paint`, `blitz-traits`, `stylo_taffy`, `debug_timer`).
 - `<input placeholder>` is laid out and painted (`blitz-dom` layout/construct, damage, node/text;
   `blitz-paint` render): a second text editor holds the placeholder, drawn while the input is
-  empty in the colour of the page's `::placeholder` rules (`blitz-dom` document
-  `placeholder_color`, computed when painted), or at half alpha when none applies. Readest's
+  empty in the colour and opacity of the page's `::placeholder` rules (`blitz-dom` document
+  `placeholder_style`, read when painted), or at half alpha when none applies. Readest's
   search box showed nothing without it, and its e-ink mode makes placeholders solid ink. A
   `placeholder` set again rebuilds the input's box (`blitz-dom` mutator), so its new text is
   drawn: the library's search box kept "Search Books..." once it read "Search in 3 books...".
+  As in Chromium, the placeholder is laid out in its `::placeholder` font and line height
+  (Readest's `placeholder:text-sm` fields), a single-line input's on its value's baseline and a
+  textarea's from the top of its content box (with stylo.diff for the line height).
 - `blitz-dom` node/serialize: `currentColor` in inline SVG is serialized as `rgba()`, so SVG
   icons take their CSS colour instead of black.
 - `blitz-paint` render/box_shadow: fully transparent inset shadows are skipped. daisyUI's
@@ -349,6 +352,8 @@ one of each).
   as Chromium keeps it, instead of snapped to a 60th of a pixel. Readest's `0.813em` body text is
   13.008px there and was 13px here, so every unitless line height built on it was 0.011 px short
   and lines drifted down the page.
+- `style` properties: `line-height` applies to `::placeholder` for Servo, as in Chromium (Gecko's
+  UA sheet once forced it). Readest's `placeholder:text-xs` textareas set it.
 
 ## taffy.diff (DioxusLabs/taffy fca167cf6)
 
