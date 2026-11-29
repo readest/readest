@@ -248,10 +248,12 @@ separate commits.
   after the typing (4.0 s on 11-28, when both passed), past the 6 s capture, and the result
   tapped at 7 s got no search highlight. With 8 s more before the tap, it got one. Whether
   Readest draws none for a tap while its search still runs isn't known: its search had finished
-  by the capture (961 results drawn in every run). dictionary-de in that day's sweep (load
-  average ~55): after step 1's double tap Lite showed no Dictionary button, so step 2 found
-  nothing to tap and the run stopped at 2 of 4 captures; rerun in both apps it failed only the
-  steps it always fails.
+  by the capture (961 results drawn in every run). dictionary-de: step 1's double tap selected
+  no word in 5 of 9 Lite runs on 2026-11-30 (load average ~55), on three hosts, alone and in
+  sweeps, so step 2 found no Dictionary button and the run stopped at 2 of 4 captures; it had
+  selected the word in every earlier run. The harness sends both taps at once, after 37-72 ms of
+  handlers in passing and failing runs alike. Find why, and whether a double tap on the device
+  can miss the same way.
 - H5: Done: Lite's step image is the frame at the capture moment, as CEF's screenshot is. It was
   the last frame before the next input, so it could show what came later (reader-links step 3:
   the link-target highlight already gone).
