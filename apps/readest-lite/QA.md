@@ -220,7 +220,6 @@ while KOReader is open; close the owner's Lite only after 5 idle minutes and reo
 | Steps after a tap | Readest's tapped element (or what replaced it there) keeps `:hover` | The harness clicks with a mouse that stays in CEF; Lite gets a finger | Harness: reader-links step 5's darker gray button passes the ink check |
 | Comic and fixed-layout pages | Boxes in hidden page frames: Readest gives a `display: none` frame's document no boxes and a frame with no `src` an empty `about:blank` document; Lite lays out the first and gives the second no document | Blitz | Open, nothing visible (format-cbz, every step) |
 | A textarea | No resize grip at its corner | Blitz draws none | Open, small |
-| Online Library's catalog list | Its scroll box (`overflow-y: auto; pb-4`) is 15 px taller: 31 px under its content where Readest has 16 | Not found yet (15 px is a classic scrollbar's width) | Open, below the fold (opds-catalog step 9) |
 | Tables, an empty `<tbody>` | No box; Chromium gives it a zero-height box at its place | Lite's row group rect comes from its rows' grid tracks | Open, nothing visible (opds-catalog steps 11-12) |
 | Forms | Enter in a field submits only a form with one text field, with no `submit` event; an empty `required` field doesn't stop a submit | Blitz's implicit submission; Lite has no constraint validation | Open |
 
