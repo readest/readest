@@ -267,6 +267,14 @@
   Chromium (`table_track_box`): a row spans the columns over its track, a group its rows, and
   with collapsed borders each reaches the middle of the borders around it. Blitz lays out only
   the cells, so they were 0,0,0,0 (and a parity capture of any page showing a table differed).
+- `blitz-dom` layout, layout/table; `blitz-paint` render: a table's `<caption>`s, as in Chromium
+  (CSS 2's table wrapper box): each is a block across the table's border box, above the grid or
+  below it (`caption-side`), its margins inside the table's box, and the table is at least as
+  wide as their min-content widths. Taffy lays the grid out with the captions' heights added to
+  its top and bottom padding; the table's background and border go around the grid only. A
+  caption's min-content width is measured width-only, since a full measure wraps its text at that
+  width and a cached layout at the table's width doesn't wrap it back. Blitz skipped captions (no
+  box, nothing drawn), so their text was missing from books.
 - `blitz-dom` node: an inline element's fragments leave out the box placed for an absolutely
   positioned descendant unless the element has nothing else on that line (an empty positioned
   link is still the containing block of its `::before`). That box sits before the collapsible
