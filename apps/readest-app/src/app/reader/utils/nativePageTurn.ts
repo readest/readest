@@ -34,16 +34,26 @@ export interface NativePaperCommand {
   velocity?: number;
   columns?: number;
   flip?: boolean;
+  allowActive?: boolean;
 }
 export interface NativePaperResult {
   ready?: boolean;
   touchTracked?: boolean;
   cancelled?: boolean;
+  canPipelineCapture?: boolean;
   keys?: string[];
 }
 type Rect = { x: number; y: number; width: number; height: number };
 type Session = { id: number; released: boolean; progress: number; grabY: number };
-type Scene = { session: Session; forward: boolean; navigated: boolean; touchTracked: boolean };
+type Scene = {
+  session: Session;
+  forward: boolean;
+  key: string;
+  destination: string | null;
+  navigated: boolean;
+  touchTracked: boolean;
+  canPipelineCapture: boolean;
+};
 // The native scene outlives a page reload. Start each page load at its own
 // owner, or a reloaded reader inherits the old page's generation and every
 // capture is refused. Kept within a 32-bit Int for the Kotlin side.
@@ -62,6 +72,7 @@ export class NativePageTurn extends CapturedPageTurn {
   #queue: Promise<unknown> = Promise.resolve();
   #warming: Promise<boolean> | null = null;
   #abort: AbortController | null = null;
+  #lookaheadAbort: AbortController | null = null;
   #moveRaf = 0;
   #request = 0;
   #turn = 0;
@@ -132,7 +143,7 @@ export class NativePageTurn extends CapturedPageTurn {
   }
 
   /** Capture one keyed native texture, restoring temporary host chrome after completion. */
-  async #capture(key: string, rect: Rect, signal?: AbortSignal) {
+  async #capture(key: string, rect: Rect, signal?: AbortSignal, allowActive = false) {
     await this.#invalidations;
     if (this.#keys.has(key)) return true;
     if (!this.#allowed() || signal?.aborted) return false;
@@ -148,7 +159,13 @@ export class NativePageTurn extends CapturedPageTurn {
     try {
       restore = await this.host.preparePixelCapture?.();
       if (signal?.aborted || generation !== this.#generation || !this.#allowed()) return false;
-      const result = await this.#call({ op: 'capture', key, requestId, ...rect });
+      const result = await this.#call({
+        op: 'capture',
+        key,
+        requestId,
+        ...rect,
+        ...(allowActive ? { allowActive: true } : {}),
+      });
       if (
         generation !== this.#generation ||
         signal?.aborted ||
@@ -158,8 +175,22 @@ export class NativePageTurn extends CapturedPageTurn {
         return false;
       // A held invalidation will delete the other pages native reports.
       if (result.keys && !this.#invalidationHeld) this.#keys = new Set(result.keys);
-      else this.#keys.add(key);
-      while (this.#keys.size > 3) this.#keys.delete(this.#keys.values().next().value!);
+      else {
+        this.#keys.delete(key);
+        this.#keys.add(key);
+      }
+      while (this.#keys.size > 3) {
+        const scene = this.#scene;
+        let evict: string | undefined;
+        for (const candidate of this.#keys) {
+          if (!scene || (candidate !== scene.key && candidate !== scene.destination)) {
+            evict = candidate;
+            break;
+          }
+        }
+        if (!evict) break;
+        this.#keys.delete(evict);
+      }
       return true;
     } finally {
       signal?.removeEventListener('abort', cancel);
@@ -245,6 +276,7 @@ export class NativePageTurn extends CapturedPageTurn {
    * turn may hold them: the live page under the cover can be parked on a neighbouring page. */
   invalidateNativePages() {
     this.#abort?.abort();
+    this.#lookaheadAbort?.abort();
     this.#generation++;
     this.#keys.clear();
     this.#invalidationHeld = true;
@@ -283,7 +315,15 @@ export class NativePageTurn extends CapturedPageTurn {
       const rect = this.#rect();
       const key = this.#key();
       if (!rect || !key) return false;
-      const scene: Scene = { session, forward, navigated: false, touchTracked: false };
+      const scene: Scene = {
+        session,
+        forward,
+        key,
+        destination: null,
+        navigated: false,
+        touchTracked: false,
+        canPipelineCapture: false,
+      };
       this.#scene = scene;
       try {
         await this.host.onBeforeCapture?.('curl');
@@ -316,6 +356,7 @@ export class NativePageTurn extends CapturedPageTurn {
           await this.#capture(destination, rect);
         }
         if (!destination || !this.#keys.has(destination) || !this.#allowed()) return false;
+        scene.destination = destination;
         const result = await this.#call({
           op: 'start',
           turnId: session.id,
@@ -333,6 +374,7 @@ export class NativePageTurn extends CapturedPageTurn {
         });
         if (result.ready === false) throw new Error('Native paper scene was not started');
         scene.touchTracked = result.touchTracked === true;
+        scene.canPipelineCapture = result.canPipelineCapture === true;
         if (resident) await this.host.onCovered?.('curl', true);
         return true;
       } catch (error) {
@@ -404,8 +446,82 @@ export class NativePageTurn extends CapturedPageTurn {
         // Shorten that scene's tail too, preserving a visible native animation.
         if (this.#turn > session.id)
           void this.#call({ op: 'complete', turnId: session.id }).catch(() => {});
-        const result = await settling;
+
+        let settlingDone = false;
+        void settling.then(
+          () => {
+            settlingDone = true;
+          },
+          () => {
+            settlingDone = true;
+          },
+        );
+
+        let lookahead: Promise<void> | null = null;
+        let lookaheadAbort: AbortController | null = null;
+        const canPipeline =
+          commit &&
+          scene.canPipelineCapture &&
+          !scene.navigated &&
+          !this.#invalidationHeld &&
+          this.#allowed() &&
+          !!this.native.renderer.previewPage;
+
+        if (canPipeline) {
+          const abort = new AbortController();
+          lookaheadAbort = abort;
+          this.#lookaheadAbort = abort;
+          lookahead = (async () => {
+            // Defer one microtask so `op: 'animate'` dispatches first and any
+            // immediate rejection/cancellation resolves before touching WebView.
+            await Promise.resolve();
+            if (
+              settlingDone ||
+              abort.signal.aborted ||
+              this.#dead ||
+              this.#invalidationHeld ||
+              !this.#allowed()
+            ) {
+              return;
+            }
+            const rect = this.#rect();
+            if (!rect) return;
+            // Under the opaque PopupWindow settle animation, commit navigation
+            // to Page N+1 now and pre-capture Page N+2 into the 3-page LRU
+            // (evicting the unused Page N-1) so consecutive rapid turns start
+            // immediately with zero capture stall.
+            await this.#navigate(scene.forward);
+            scene.navigated = true;
+            if (abort.signal.aborted || this.#dead || this.#invalidationHeld || !this.#allowed()) {
+              return;
+            }
+            const nextKey = this.#key(scene.forward ? 1 : -1);
+            if (!nextKey || this.#keys.has(nextKey)) return;
+            await this.native.renderer.previewPage!(
+              scene.forward,
+              () => this.#capture(nextKey, rect, abort.signal, true),
+              abort.signal,
+            );
+          })()
+            .catch(() => {})
+            .finally(() => {
+              if (this.#lookaheadAbort === abort) this.#lookaheadAbort = null;
+            });
+        }
+
+        let result: NativePaperResult;
+        try {
+          result = await settling;
+        } catch (error) {
+          lookaheadAbort?.abort();
+          await lookahead;
+          throw error;
+        }
         const confirmed = commit && !result.cancelled && this.#allowed();
+        if (!confirmed || this.#invalidationHeld) {
+          lookaheadAbort?.abort();
+        }
+        await lookahead;
         if (confirmed && !scene.navigated) await this.#navigate(scene.forward);
         if (!confirmed && scene.navigated) await this.#navigate(!scene.forward);
         // The final reading position is settled. A later presentation error
@@ -460,6 +576,7 @@ export class NativePageTurn extends CapturedPageTurn {
     this.#dead = true;
     if (nativeOwner === this) nativeOwner = null;
     this.#abort?.abort();
+    this.#lookaheadAbort?.abort();
     cancelAnimationFrame(this.#moveRaf);
     this.#keys.clear();
     this.#scene = null;

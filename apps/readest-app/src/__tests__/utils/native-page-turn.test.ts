@@ -34,7 +34,10 @@ const fixture = (columns?: number, flip?: () => boolean) => {
   });
   const call = vi.fn(async (args: NativePaperCommand): Promise<NativePaperResult> => {
     events.push(args.op);
-    return { touchTracked: true };
+    return {
+      touchTracked: true,
+      ...(args.op === 'start' ? { canPipelineCapture: true } : {}),
+    };
   });
   const controller = new NativePageTurn(
     {
@@ -560,6 +563,90 @@ describe('Android native page-turn pipeline', () => {
       expect(f.navigate).not.toHaveBeenCalled();
       expect(f.capture).not.toHaveBeenCalled();
       expect(f.events.at(-1)).toBe('finish');
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('pipelines navigation and N+2 lookahead capture during committed settle so consecutive turns start immediately', async () => {
+    const f = fixture();
+    let resolveAnimate!: (result: NativePaperResult) => void;
+    let animateCount = 0;
+    const baseCall = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => {
+      if (args.op === 'animate' && ++animateCount === 1) {
+        f.events.push('animate');
+        return await new Promise<NativePaperResult>((resolve) => {
+          resolveAnimate = resolve;
+        });
+      }
+      return baseCall(args);
+    });
+    try {
+      await f.controller.prepareCapture('curl');
+      f.call.mockClear();
+      f.events.length = 0;
+
+      // Turn 1: page 1 -> 2. While animate is settling, JS pipelines navigate(1->2)
+      // and captures page 3 with allowActive: true.
+      const turn1 = f.controller.turn(true, false, 'curl');
+      await vi.waitFor(() =>
+        expect(
+          f.call.mock.calls.some(
+            ([args]) => args.op === 'capture' && args.key === '3' && args.allowActive === true,
+          ),
+        ).toBe(true),
+      );
+      expect(f.navigate).toHaveBeenCalledTimes(1);
+
+      resolveAnimate({ touchTracked: true });
+      expect(await turn1).toBe(true);
+      // Must NOT navigate a second time after settling finishes.
+      expect(f.navigate).toHaveBeenCalledTimes(1);
+
+      // Turn 2: page 2 -> 3 must start as a resident hit (no cover / no pre-start capture).
+      f.call.mockClear();
+      expect(await f.controller.beginDrag(true, false, 'curl')).toBe(true);
+      expect(f.call.mock.calls.map(([args]) => args.op)).toEqual(['start']);
+      await f.controller.endDrag(true);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('skips settle-time lookahead capture when native start does not report canPipelineCapture (e.g. iOS)', async () => {
+    const f = fixture();
+    const previewSpy = vi.spyOn(f.renderer, 'previewPage');
+    let resolveAnimate!: (result: NativePaperResult) => void;
+    f.call.mockImplementation(async (args) => {
+      f.events.push(args.op);
+      if (args.op === 'animate') {
+        return await new Promise<NativePaperResult>((resolve) => {
+          resolveAnimate = resolve;
+        });
+      }
+      return { touchTracked: true };
+    });
+    try {
+      await f.controller.prepareCapture('curl');
+      previewSpy.mockClear();
+      f.call.mockClear();
+
+      const turn = f.controller.turn(true, false, 'curl');
+      await vi.waitFor(() =>
+        expect(f.call.mock.calls.some(([args]) => args.op === 'animate')).toBe(true),
+      );
+      // Give any accidental lookahead task multiple turns to fire while animate is still pending.
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(previewSpy).not.toHaveBeenCalled();
+      expect(
+        f.call.mock.calls.some(([args]) => args.op === 'capture' && args.allowActive === true),
+      ).toBe(false);
+
+      resolveAnimate({ touchTracked: true });
+      expect(await turn).toBe(true);
+      expect(f.navigate).toHaveBeenCalledTimes(1);
     } finally {
       f.controller.dispose();
     }
