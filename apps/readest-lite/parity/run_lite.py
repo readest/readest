@@ -32,9 +32,11 @@ hooks = """
   let n = 0, last = -Infinity;
   const emit = (i) => console.log('PARITY ' + JSON.stringify(__parityCapture(i)));
   const onInput = () => {
-    // The two taps of a double tap (`2x:`) are one step.
-    if (performance.now() - last < 300) return;
+    // Inputs less than 300 ms apart are one step: the two taps of a double tap (`2x:`), the keys
+    // of a `type:` however long it takes.
+    const quick = performance.now() - last < 300;
     last = performance.now();
+    if (quick) return;
     if (n === 0) emit(0);
     const i = ++n;
     setTimeout(() => emit(i), %d);
