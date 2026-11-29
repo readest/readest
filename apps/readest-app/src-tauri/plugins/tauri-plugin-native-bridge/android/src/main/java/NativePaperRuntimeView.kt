@@ -86,8 +86,13 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
     override fun upload(key: String, bitmap: Bitmap, valid: () -> Boolean, done: (Boolean, List<String>, Exception?) -> Unit) {
         val worker = uploads ?: HandlerThread("ReadestPaperUpload", Process.THREAD_PRIORITY_DISPLAY)
             .apply { start() }.let { Handler(it.looper) }.also { uploads = it }
-        worker.post {
-            val paperColor = bitmap.getPixel(2, 2)
+        worker.post read@{
+            // Report a capture too small to read like NativePaperView does, instead of ending the app.
+            val paperColor = try { bitmap.getPixel(2, 2) } catch (error: Exception) {
+                bitmap.recycle()
+                main.post { done(false, pages.keys.toList(), error) }
+                return@read
+            }
             val stored = runCatching { bitmap.copy(Bitmap.Config.HARDWARE, false) }.getOrNull() ?: bitmap
             if (stored !== bitmap) bitmap.recycle()
             main.post commit@{
