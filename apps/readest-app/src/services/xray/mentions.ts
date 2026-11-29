@@ -2,6 +2,7 @@ import type { BookDoc } from '@/libs/document';
 import { extractSentence } from '@/services/vocabulary/entry';
 import { XCFI } from '@/utils/xcfi';
 import { hasText, loadSection } from './bookText';
+import { namePattern, startsWord } from './names';
 
 /** Around a mention, enough to hold its sentence. */
 const CONTEXT_CHARS = 400;
@@ -9,30 +10,6 @@ const CONTEXT_CHARS = 400;
 // The text of the sections of the book being read: their documents are only
 // needed again for the mentions shown.
 let cached: { bookDoc: BookDoc; texts: Map<number, string> } | null = null;
-
-// A name between other letters is another word; CJK has no spaces to tell.
-const CJK = /[぀-ヿ㐀-鿿가-힯]/;
-const WORD = /[\p{L}\p{N}]/u;
-
-const namePattern = (names: readonly string[]) =>
-  new RegExp(
-    names
-      .filter((name) => name.trim())
-      .sort((a, b) => b.length - a.length)
-      .map((name) => {
-        const escaped = name
-          .trim()
-          .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-          .replace(/\s+/g, ' ');
-        return CJK.test(name) ? escaped : `${escaped}(?![\\p{L}\\p{N}])`;
-      })
-      .join('|'),
-    'gu',
-  );
-
-/** Whether a match starts a word. Older WebKit has no lookbehind to do it in the pattern. */
-const startsWord = (text: string, { 0: match, index }: RegExpExecArray) =>
-  CJK.test(match) || !WORD.test(text[index - 1] ?? '');
 
 export interface XRayMention {
   /** Its sentence. */

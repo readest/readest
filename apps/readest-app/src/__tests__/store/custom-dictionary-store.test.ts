@@ -1080,6 +1080,14 @@ describe('customDictionaryStore — context dictionary (#5544)', () => {
     });
   });
 
+  it('keeps X-Ray names underlined in the text across loads (#8015)', async () => {
+    seedPersisted({ providerOrder: [], providerEnabled: {}, xrayInline: true });
+    await useCustomDictionaryStore.getState().loadCustomDictionaries(fakeEnv);
+    expect(useCustomDictionaryStore.getState().settings.xrayInline).toBe(true);
+    useCustomDictionaryStore.getState().setContextOptions({ xrayInline: false });
+    expect(useCustomDictionaryStore.getState().settings.xrayInline).toBe(false);
+  });
+
   it('keeps the chosen translator across loads and updates it', async () => {
     seedPersisted({
       providerOrder: ['builtin:context'],

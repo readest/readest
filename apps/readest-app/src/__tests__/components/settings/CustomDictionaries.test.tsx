@@ -547,6 +547,22 @@ describe('CustomDictionaries — context dictionary (#5544)', () => {
     });
   });
 
+  // #8015: a tap on one opens what the X-Ray knows.
+  it('underlines X-Ray names in the text once switched on', async () => {
+    useCustomTranslatorStore.setState({ translators: [llm('a')], prompts: [], loaded: true });
+    seedSettings(contextSettings);
+    const saveCustomDictionaries = vi.fn().mockResolvedValue(undefined);
+    useCustomDictionaryStore.setState({ saveCustomDictionaries });
+    render(<CustomDictionaries onBack={() => {}} />);
+
+    const toggle = screen.getByRole('checkbox', { name: /^Underline Names in the Text/ });
+    expect((toggle as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(toggle);
+
+    await waitFor(() => expect(saveCustomDictionaries).toHaveBeenCalled());
+    expect(useCustomDictionaryStore.getState().settings.xrayInline).toBe(true);
+  });
+
   it.each(['instructions', 'tokens'])('persists %s when dismissed without blurring', (field) => {
     useCustomTranslatorStore.setState({ translators: [llm('a')], prompts: [], loaded: true });
     seedSettings({ ...contextSettings, contextPromptId: 'custom' });
