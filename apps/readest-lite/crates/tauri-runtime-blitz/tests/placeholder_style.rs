@@ -119,3 +119,61 @@ fn a_placeholder_set_again_is_drawn_with_its_new_text() {
         "the input still shows its first placeholder"
     );
 }
+
+/// The bounding box (x0, y0, x1, y1) of the dark pixels cairo paints for `body` on white (200x60).
+fn ink_box(body: &str) -> Option<(usize, usize, usize, usize)> {
+    let mut surface = render(&mut doc_after(body, None));
+    let stride = surface.stride() as usize;
+    let data = surface.data().unwrap();
+    let mut b: Option<(usize, usize, usize, usize)> = None;
+    for y in 0..60 {
+        for x in 0..200 {
+            if data[y * stride + x * 4 + 1] < 128 {
+                b = Some(b.map_or((x, y, x, y), |(x0, y0, x1, y1)| {
+                    (x0.min(x), y0.min(y), x1.max(x), y1.max(y))
+                }));
+            }
+        }
+    }
+    b
+}
+
+// Chromium draws a placeholder in its `::placeholder` font: readest-app's `placeholder:text-sm`
+// fields (Add OPDS Catalog) have 14px placeholders in 16px inputs. A single-line input's
+// placeholder sits on the baseline its value would (Chromium: 12px, 24px and 12px/30px
+// placeholders in a 16px input all end on the value's last ink row); a textarea's starts at the
+// top of its content box, in its own line height.
+
+#[test]
+fn a_placeholder_takes_its_rule_s_font_size_on_the_value_s_baseline() {
+    let rule = "<style>.search::placeholder { color: black; font-size: 15px }</style>";
+    let placeholder = ink_box(&format!("{rule}{INPUT}")).unwrap();
+    let small = ink_box(&INPUT.replace("placeholder='Search'", "value='Search'").replace("30px", "15px")).unwrap();
+    let value = ink_box(&INPUT.replace("placeholder='Search'", "value='Search'")).unwrap();
+    // As wide as the value at 15px, and on the 30px value's baseline.
+    assert_eq!(
+        (placeholder.2 - placeholder.0, placeholder.3),
+        (small.2 - small.0, value.3)
+    );
+}
+
+#[test]
+fn a_textarea_s_placeholder_takes_its_rule_s_font_and_line_height() {
+    let textarea = "<textarea class='search' placeholder='Search' style='border: 0; padding: 0; \
+        margin: 0; font-size: 30px; color: black; width: 180px; height: 60px'></textarea>";
+    let rule = "<style>.search::placeholder { color: black; font-size: 15px; line-height: 40px }</style>";
+    let text = textarea
+        .replace(" placeholder='Search'", "")
+        .replace("font-size: 30px", "font-size: 15px; line-height: 40px")
+        .replace("></textarea>", ">Search</textarea>");
+    assert_eq!(ink_box(&format!("{rule}{textarea}")), ink_box(&text));
+}
+
+#[test]
+fn a_placeholder_takes_its_rule_s_opacity() {
+    // daisyUI's disabled input: `::placeholder { opacity: .2 }`. Chromium paints black at 0.2
+    // as 203.
+    let body = format!("<style>.search::placeholder {{ color: black; opacity: .2 }}</style>{INPUT}");
+    let (_, g, _) = darkest(&body);
+    assert!((200..=206).contains(&g), "darkest placeholder pixel {g}");
+}
