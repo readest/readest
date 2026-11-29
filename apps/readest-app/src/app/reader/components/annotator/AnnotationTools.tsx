@@ -12,6 +12,7 @@ import { BsTranslate } from 'react-icons/bs';
 import { FaHeadphones } from 'react-icons/fa6';
 import { IoIosBuild } from 'react-icons/io';
 import { AnnotationToolType } from '@/types/annotator';
+import { isSystemDictionarySupported } from '@/services/dictionaries/systemDictionary';
 import { stubTranslation as _ } from '@/utils/misc';
 
 type AnnotationToolButton = {
@@ -96,6 +97,7 @@ export const annotationToolButtons = createAnnotationToolButtons([
     label: _('System Dictionary'),
     tooltip: _('Look up text in the system dictionary after selection'),
     Icon: LuBookOpenText,
+    quickAction: true,
   },
   {
     type: 'vocabulary',
@@ -147,3 +149,9 @@ export const annotationToolButtons = createAnnotationToolButtons([
 export const annotationToolQuickActions = annotationToolButtons.filter(
   (button) => button.quickAction,
 );
+
+// The quick actions to offer here: System Dictionary needs the OS's (#8016).
+export const getOfferedQuickActions = () =>
+  annotationToolQuickActions.filter(
+    (button) => button.type !== 'systemdictionary' || isSystemDictionarySupported(),
+  );

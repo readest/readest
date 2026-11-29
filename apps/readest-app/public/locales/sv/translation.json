@@ -3076,6 +3076,8 @@
   "Export to Anki puts this dictionary's entry on the back of each card": "Export till Anki lägger den här ordbokens uppslag på baksidan av varje kort",
   "Looking up dictionary entries ({{done}}/{{total}})…": "Slår upp ordboksuppslag ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "AI-leverantören slutade svara.",
+  "Underline Names in the Text": "Stryk under namn i texten",
+  "Tap one to see its X-Ray.": "Tryck på ett för att se dess X-Ray.",
   "characters/min": "tecken/min",
   "words/min": "ord/min",
   "Average Speed": "Genomsnittlig hastighet",

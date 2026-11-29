@@ -282,6 +282,7 @@ describe('reader relocation during an Auto Scroll wipe', () => {
 describe('page preview under a native page turn', () => {
   const tocItem = { label: 'Chapter 2', href: 'ch2.xhtml' };
   const next = {
+    cfi: 'epubcfi(/6/8!/4/2,/1:0,/3:10)',
     location: { current: 8, next: 10, total: 10 },
     section: { current: 3, total: 4 },
     time: { section: 0.5, total: 0.5 },
@@ -314,7 +315,8 @@ describe('page preview under a native page turn', () => {
 
     expect(previewed()).toMatchObject({
       progress: {
-        location: 'epubcfi(/6/6)',
+        // The previewed page's own CFI, which the bookmark ribbon matches (#8076).
+        location: next.cfi,
         sectionLabel: 'Chapter 2',
         sectionHref: 'ch2.xhtml',
         section: next.section,

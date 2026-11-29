@@ -2997,6 +2997,8 @@
   "Export to Anki puts this dictionary's entry on the back of each card": "导出到 Anki 时，会把此词典的词条放到每张卡片的背面",
   "Looking up dictionary entries ({{done}}/{{total}})…": "正在查询词典词条 ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "AI 服务商已停止响应。",
+  "Underline Names in the Text": "在正文中为名称加下划线",
+  "Tap one to see its X-Ray.": "点按一个名称即可查看其 X-Ray。",
   "characters/min": "字/分钟",
   "words/min": "词/分钟",
   "Average Speed": "平均速度",

@@ -3234,6 +3234,8 @@
   "Export to Anki puts this dictionary's entry on the back of each card": "Eksport do Anki umieszcza hasło z tego słownika na odwrocie każdej karty",
   "Looking up dictionary entries ({{done}}/{{total}})…": "Wyszukiwanie haseł w słowniku ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "Dostawca AI przestał odpowiadać.",
+  "Underline Names in the Text": "Podkreślaj nazwy w tekście",
+  "Tap one to see its X-Ray.": "Dotknij jednej, aby zobaczyć jej X-Ray.",
   "characters/min": "znaków/min",
   "words/min": "słów/min",
   "Average Speed": "Średnia szybkość",

@@ -3076,6 +3076,8 @@
   "Export to Anki puts this dictionary's entry on the back of each card": "Exporteren naar Anki zet het lemma uit dit woordenboek op de achterkant van elke kaart",
   "Looking up dictionary entries ({{done}}/{{total}})…": "Woordenboeklemma's opzoeken ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "De AI-provider reageert niet meer.",
+  "Underline Names in the Text": "Namen in de tekst onderstrepen",
+  "Tap one to see its X-Ray.": "Tik op een naam om de X-Ray ervan te zien.",
   "characters/min": "tekens/min",
   "words/min": "woorden/min",
   "Average Speed": "Gemiddelde snelheid",

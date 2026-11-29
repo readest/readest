@@ -3076,6 +3076,8 @@
   "Export to Anki puts this dictionary's entry on the back of each card": "Anki-ში ექსპორტი ამ ლექსიკონის სტატიას თითოეული ბარათის უკანა მხარეს ათავსებს",
   "Looking up dictionary entries ({{done}}/{{total}})…": "ლექსიკონის სტატიების ძიება ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "AI პროვაიდერმა პასუხის გაცემა შეწყვიტა.",
+  "Underline Names in the Text": "სახელების ხაზგასმა ტექსტში",
+  "Tap one to see its X-Ray.": "შეეხეთ ერთ-ერთს მისი X-Ray-ის სანახავად.",
   "characters/min": "სიმბოლო/წთ",
   "words/min": "სიტყვა/წთ",
   "Average Speed": "საშუალო სიჩქარე",

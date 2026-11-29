@@ -2997,6 +2997,8 @@
   "Export to Anki puts this dictionary's entry on the back of each card": "Anki로 내보내면 이 사전의 항목을 각 카드 뒷면에 넣습니다",
   "Looking up dictionary entries ({{done}}/{{total}})…": "사전 항목 찾는 중 ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "AI 제공처가 응답을 멈췄습니다.",
+  "Underline Names in the Text": "본문의 이름에 밑줄 표시",
+  "Tap one to see its X-Ray.": "탭하면 해당 X-Ray를 볼 수 있습니다.",
   "characters/min": "자/분",
   "words/min": "단어/분",
   "Average Speed": "평균 속도",

@@ -50,6 +50,7 @@ import { useNotionSync } from '../../hooks/useNotionSync';
 import { useObsidianSync } from '../../hooks/useObsidianSync';
 import { useTextSelector } from '../../hooks/useTextSelector';
 import { useXRayAutoUpdate } from '../../hooks/useXRayAutoUpdate';
+import { useXRayNames } from '../../hooks/useXRayNames';
 import { useSaveBooknoteNoteText } from '../../hooks/useSaveBooknoteNoteText';
 import { placeToolbar, Point, Position, Rect, TextSelection } from '@/utils/sel';
 import {
@@ -173,6 +174,7 @@ const PositionFollowers: React.FC<{
   const getView = useReaderStore((s) => s.getView);
   const progress = useBookProgress(bookKey);
   useXRayAutoUpdate(bookKey, progress?.location);
+  useXRayNames(bookKey, getView(bookKey), progress?.location, contentEpoch);
   useBookOrbitNotesSync(bookKey);
   useGrimmoryNotesSync(bookKey);
   useHardcoverSync(bookKey);
@@ -360,6 +362,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   // selection-change effect opens the dictionary popup instead of the
   // annotation toolbar. Cleared as soon as it's consumed.
   const pendingWordLensDictRef = useRef(false);
+  // Set by a tap on a name the X-Ray underlines (#8015).
+  const pendingXRayNameRef = useRef(false);
 
   // The lookup surfaces read the selection they were opened on, but it can be
   // cleared without the dismiss that closes them: the instant highlight quick
@@ -1191,8 +1195,29 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       });
     };
     eventDispatcher.on('wordlens-dictionary', handleWordLensDictionary);
+    // X-Ray: a tap on a name it underlines opens what it knows (#8015), over
+    // a selection of the name as a gloss tap makes one.
+    const handleXRayName = (event: CustomEvent) => {
+      const { bookKey: key, range } = event.detail as { bookKey: string; range: Range };
+      if (key !== bookKey) return;
+      const view = getView(bookKey);
+      const doc = range.startContainer.ownerDocument;
+      const index = view?.renderer?.getContents().find((c) => c.doc === doc)?.index;
+      if (index == null) return;
+      pendingXRayNameRef.current = true;
+      setSelection({
+        key: bookKey,
+        text: range.toString(),
+        range,
+        index,
+        cfi: view?.getCFI(index, range),
+        page: index + 1,
+      });
+    };
+    eventDispatcher.on('xray-name', handleXRayName);
     return () => {
       eventDispatcher.off('wordlens-dictionary', handleWordLensDictionary);
+      eventDispatcher.off('xray-name', handleXRayName);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookKey]);
@@ -1440,6 +1465,17 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
             handleShowAnnotPopup();
           }
           break;
+        // The OS takes the word while the in-app dictionaries, which System
+        // Dictionary on in the list would lock, stay on (#8016). A platform
+        // without one, which the setting can sync to, keeps the toolbar. An
+        // Android with no dictionary app stays silent, as that row does.
+        case 'systemdictionary':
+          if (selection && isSingleLookupTerm(selection.text) && isSystemDictionarySupported()) {
+            handleSystemDictionary();
+          } else {
+            handleShowAnnotPopup();
+          }
+          break;
         case 'translate':
           handleTranslation();
           break;
@@ -1477,6 +1513,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       // tap whose synthesized range yields an off-frame/zero position).
       const wantWordLensDict = pendingWordLensDictRef.current;
       pendingWordLensDictRef.current = false;
+      const wantXRayName = pendingXRayNameRef.current;
+      pendingXRayNameRef.current = false;
       const gridFrame = document.querySelector(`#gridcell-${bookKey}`);
       if (!gridFrame) return;
       // Clamp to the safe region, not the physical cell (the Dynamic Island, a
@@ -1540,6 +1578,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         // as the selection-toolbar and instant-quick-action dictionary paths.
         // Shown in the Notebook, the tap needs nothing more from the word.
         if (handleDictionary()) handleDismissPopupAndSelection();
+      } else if (wantXRayName) {
+        if (handleXRay()) handleDismissPopupAndSelection();
       } else if (
         enableAnnotationQuickActions &&
         annotationQuickAction &&
@@ -2210,17 +2250,18 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   };
 
   // Looks the name up in the X-Ray alone: in its Notebook tab while that is on
-  // screen, else in the dictionary popup.
+  // screen, and then returns true, else in the dictionary popup.
   const handleXRay = () => {
-    if (!selection?.text) return;
+    if (!selection?.text) return false;
     setXRayLookup(selection.text);
-    if (useXRayStore.getState().isDocked) return;
+    if (useXRayStore.getState().isDocked) return true;
     setShowAnnotPopup(false);
     void suppressNativeSelectionHandles();
     setDictionaryInSheet(isSheetViewport());
     setDictionaryContextOnly(false);
     setDictionaryXRayOnly(true);
     setShowDictionaryPopup(true);
+    return false;
   };
 
   // Pin to Notebook in the popup: the lookup moves into the Dictionary tab of a

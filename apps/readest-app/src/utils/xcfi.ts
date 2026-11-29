@@ -89,7 +89,7 @@ export class XCFI {
         // Note that all indices in XPointer/XPath are 1-based
         // but the text() offsets are 0-based. crengine omits the [N] when
         // the book has a single spine item: /body/DocFragment/body/...
-        const match = cfiOrXPath.match(/^\/body\/DocFragment(?:\[(\d+)\])?\//);
+        const match = cfiOrXPath.match(/^\/body\/DocFragment(?:\[(\d+)\])?(?:\/|\.\d+$|$)/);
         if (match) {
           return match[1] ? parseInt(match[1], 10) - 1 : 0;
         }
@@ -434,12 +434,14 @@ export class XCFI {
       segments = path.split('/').filter(Boolean);
       segments = segments.slice(this.anchor.path.split('/').filter(Boolean).length);
     } else {
-      const pathMatch = path.match(/^\/body\/DocFragment(?:\[\d+\])?\/body(.*)$/);
+      // A bare `/body/DocFragment[N]` (Kavita sends `/body/DocFragment[N].0`
+      // for "start of chapter") names the section itself: start at its body.
+      const pathMatch = path.match(/^\/body\/DocFragment(?:\[\d+\])?(?:\/body(.*))?$/);
       if (!pathMatch) {
         throw new Error(`Invalid XPointer format: ${path}`);
       }
       current = this.document.body;
-      segments = pathMatch[1]!.split('/').filter(Boolean);
+      segments = (pathMatch[1] ?? '').split('/').filter(Boolean);
     }
 
     for (const [depth, segment] of segments.entries()) {

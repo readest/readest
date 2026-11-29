@@ -3076,6 +3076,8 @@
   "Export to Anki puts this dictionary's entry on the back of each card": "Anki’ga eksport har bir kartaning orqa tomoniga ushbu lug'at maqolasini qo'yadi",
   "Looking up dictionary entries ({{done}}/{{total}})…": "Lug'at maqolalari qidirilmoqda ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "AI provayderi javob berishni toʻxtatdi.",
+  "Underline Names in the Text": "Matndagi nomlarning tagiga chizish",
+  "Tap one to see its X-Ray.": "X-Ray’ini ko‘rish uchun birortasiga bosing.",
   "characters/min": "belgi/daqiqa",
   "words/min": "soʻz/daqiqa",
   "Average Speed": "Oʻrtacha tezlik",

@@ -3155,6 +3155,8 @@
   "Export to Anki puts this dictionary's entry on the back of each card": "Exportul în Anki pune intrarea din acest dicționar pe spatele fiecărui card",
   "Looking up dictionary entries ({{done}}/{{total}})…": "Se caută intrările din dicționar ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "Furnizorul de IA nu mai răspunde.",
+  "Underline Names in the Text": "Subliniază numele în text",
+  "Tap one to see its X-Ray.": "Atinge unul pentru a-i vedea X-Ray-ul.",
   "characters/min": "caractere/min",
   "words/min": "cuvinte/min",
   "Average Speed": "Viteză medie",

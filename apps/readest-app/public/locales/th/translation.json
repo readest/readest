@@ -2997,6 +2997,8 @@
   "Export to Anki puts this dictionary's entry on the back of each card": "การส่งออกไปยัง Anki จะใส่คำอธิบายจากพจนานุกรมนี้ไว้ด้านหลังการ์ดแต่ละใบ",
   "Looking up dictionary entries ({{done}}/{{total}})…": "กำลังค้นหาคำอธิบายในพจนานุกรม ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "ผู้ให้บริการ AI หยุดตอบสนอง",
+  "Underline Names in the Text": "ขีดเส้นใต้ชื่อในข้อความ",
+  "Tap one to see its X-Ray.": "แตะชื่อเพื่อดู X-Ray ของชื่อนั้น",
   "characters/min": "ตัวอักษร/นาที",
   "words/min": "คำ/นาที",
   "Average Speed": "ความเร็วเฉลี่ย",

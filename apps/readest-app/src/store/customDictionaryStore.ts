@@ -141,6 +141,7 @@ interface DictionaryStoreState {
       | 'contextMaxOutputTokens'
       | 'xrayAutoUpdate'
       | 'xrayMaxOutputTokens'
+      | 'xrayInline'
     >,
   ): void;
 
@@ -700,6 +701,7 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
         contextMaxOutputTokens: persistedSettings.contextMaxOutputTokens,
         xrayAutoUpdate: persistedSettings.xrayAutoUpdate,
         xrayMaxOutputTokens: persistedSettings.xrayMaxOutputTokens,
+        xrayInline: persistedSettings.xrayInline,
       };
       set({ dictionaries, settings: settingsMerged });
       return true;

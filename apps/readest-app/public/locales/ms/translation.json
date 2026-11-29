@@ -2997,6 +2997,8 @@
   "Export to Anki puts this dictionary's entry on the back of each card": "Eksport ke Anki meletakkan entri kamus ini di belakang setiap kad",
   "Looking up dictionary entries ({{done}}/{{total}})…": "Mencari entri kamus ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "Penyedia AI berhenti memberi respons.",
+  "Underline Names in the Text": "Gariskan Nama dalam Teks",
+  "Tap one to see its X-Ray.": "Ketik salah satu untuk melihat X-Ray-nya.",
   "characters/min": "aksara/min",
   "words/min": "perkataan/min",
   "Average Speed": "Kelajuan Purata",

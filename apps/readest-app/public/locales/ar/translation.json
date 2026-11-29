@@ -3392,6 +3392,8 @@
   "Export to Anki puts this dictionary's entry on the back of each card": "يضع التصدير إلى Anki مدخل هذا القاموس على ظهر كل بطاقة",
   "Looking up dictionary entries ({{done}}/{{total}})…": "جارٍ البحث عن مداخل القاموس ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "توقف مزود الذكاء الاصطناعي عن الاستجابة.",
+  "Underline Names in the Text": "وضع خط تحت الأسماء في النص",
+  "Tap one to see its X-Ray.": "اضغط على أحدها لرؤية X-Ray الخاص به.",
   "characters/min": "حرف/دقيقة",
   "words/min": "كلمة/دقيقة",
   "Average Speed": "متوسط السرعة",

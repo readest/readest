@@ -3234,6 +3234,8 @@
   "Export to Anki puts this dictionary's entry on the back of each card": "Экспорт в Anki добавляет статью из этого словаря на обратную сторону каждой карточки",
   "Looking up dictionary entries ({{done}}/{{total}})…": "Поиск словарных статей ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "Провайдер ИИ перестал отвечать.",
+  "Underline Names in the Text": "Подчёркивать имена в тексте",
+  "Tap one to see its X-Ray.": "Нажмите на имя, чтобы увидеть его X-Ray.",
   "characters/min": "знаков/мин",
   "words/min": "слов/мин",
   "Average Speed": "Средняя скорость",

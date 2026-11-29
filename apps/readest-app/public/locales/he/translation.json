@@ -3155,6 +3155,8 @@
   "Export to Anki puts this dictionary's entry on the back of each card": "הייצוא ל-Anki מוסיף את הערך של המילון הזה לגב כל כרטיס",
   "Looking up dictionary entries ({{done}}/{{total}})…": "מחפש ערכים במילון ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "ספק ה-AI הפסיק להגיב.",
+  "Underline Names in the Text": "קו תחתון לשמות בטקסט",
+  "Tap one to see its X-Ray.": "הקישו על שם כדי לראות את ה-X-Ray שלו.",
   "characters/min": "תווים לדקה",
   "words/min": "מילים לדקה",
   "Average Speed": "מהירות ממוצעת",

@@ -3076,6 +3076,8 @@
   "Export to Anki puts this dictionary's entry on the back of each card": "Anki-তে রপ্তানি প্রতিটি কার্ডের পেছনে এই অভিধানের ভুক্তি যোগ করে",
   "Looking up dictionary entries ({{done}}/{{total}})…": "অভিধানের ভুক্তি খোঁজা হচ্ছে ({{done}}/{{total}})…",
   "The AI provider stopped responding.": "AI প্রদানকারী সাড়া দেওয়া বন্ধ করেছে।",
+  "Underline Names in the Text": "লেখায় নামগুলোর নিচে দাগ দিন",
+  "Tap one to see its X-Ray.": "এর X-Ray দেখতে একটিতে ট্যাপ করুন।",
   "characters/min": "অক্ষর/মিনিট",
   "words/min": "শব্দ/মিনিট",
   "Average Speed": "গড় গতি",

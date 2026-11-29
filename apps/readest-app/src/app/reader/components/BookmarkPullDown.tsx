@@ -3,9 +3,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RiArrowDownLine } from 'react-icons/ri';
 
 import { useReaderStore } from '@/store/readerStore';
+import { useBookConfig } from '@/store/bookDataStore';
+import { usePagePreview } from '@/store/readerProgressStore';
 import { useThemeStore } from '@/store/themeStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
+import { isLocationBookmarked } from '@/utils/cfi';
 import { setLayeredTurnTouchClaimed } from '@/app/reader/utils/iframeEventHandlers';
 import { hasVerticalPanning } from '@/app/reader/hooks/usePagination';
 import {
@@ -54,6 +57,13 @@ const BookmarkPullDown: React.FC<BookmarkPullDownProps> = ({ bookKey, ribbonHidd
   const _ = useTranslation();
   const { safeAreaInsets, isIPhoneDuo } = useThemeStore();
   const ribbonVisible = useReaderStore((s) => !!s.viewStates[bookKey]?.ribbonVisible);
+  // A native page turn captures the next or previous page with the ribbon
+  // over it (#8076): while it does, the ribbon shows that page's bookmark.
+  const preview = usePagePreview(bookKey);
+  const booknotes = useBookConfig(bookKey)?.booknotes;
+  const ribbonShown = preview
+    ? isLocationBookmarked(booknotes, preview.progress.location)
+    : ribbonVisible;
   const isBwEink = useReaderStore((s) => {
     const viewSettings = s.viewStates[bookKey]?.viewSettings;
     return !!viewSettings?.isEink && !viewSettings.isColorEink;
@@ -358,7 +368,7 @@ const BookmarkPullDown: React.FC<BookmarkPullDownProps> = ({ bookKey, ribbonHidd
 
   return (
     <>
-      {!pulling && ribbonVisible && !ribbonHidden && <Ribbon isBwEink={isBwEink} />}
+      {!pulling && ribbonShown && !ribbonHidden && <Ribbon isBwEink={isBwEink} />}
       {pulling && (
         <div className='pointer-events-none absolute inset-0 z-20'>
           <div
