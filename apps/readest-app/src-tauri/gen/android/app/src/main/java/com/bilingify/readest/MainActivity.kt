@@ -38,6 +38,9 @@ internal fun shouldCaptureNativeLearnKey(keyCode: Int): Boolean = when (keyCode)
     else -> false
 }
 
+private fun isVolumeKey(keyCode: Int): Boolean =
+    keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+
 // A volume key whose DOWN is intercepted must have its UP intercepted too.
 // BOOX firmware changes the volume on the key's UP, so a page turn intercepted
 // on DOWN alone still changed the volume when the button was released.
@@ -240,6 +243,7 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
             // DOM identity and complete modifier chord are preserved.
             if (keyLearnModeEnabled && shouldCaptureNativeLearnKey(keyCode)) {
                 forwardKeyToWebView(keyNameFor(keyCode), keyCode)
+                if (isVolumeKey(keyCode)) consumedVolumeKeys.onDownConsumed(keyCode)
                 return true
             }
 
@@ -260,9 +264,7 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
 
                 if (shouldIntercept) {
                     forwardKeyToWebView(keyName, keyCode)
-                    if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
-                        consumedVolumeKeys.onDownConsumed(keyCode)
-                    }
+                    if (isVolumeKey(keyCode)) consumedVolumeKeys.onDownConsumed(keyCode)
                     return true
                 }
             }
