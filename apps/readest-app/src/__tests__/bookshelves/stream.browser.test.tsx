@@ -741,6 +741,22 @@ describe('mixed bookshelf stream in Chromium', () => {
     view.rerender(stream('test-all', 300));
     await waitFor(() => expect(scrollerOf(view.container).scrollTop).toBe(scrollTop));
     expect(visibleId(view.container)).toBe(expectedBook);
+
+    // Changing sort or view with the same navigationKey updates items in-place without remounting or resetting scroll.
+    const sortedSections = [{ ...section('all', 'grid', 300), items: books(300).reverse() }];
+    view.rerender(
+      <div style={{ width: 900, height: 600 }}>
+        <BookshelfStream
+          sections={sortedSections}
+          autoColumns={false}
+          fixedColumns={5}
+          renderItem={renderTallItem}
+          scrollKey='test-all&sort=author&order=desc'
+          navigationKey='test-all'
+        />
+      </div>,
+    );
+    await waitFor(() => expect(scrollerOf(view.container).scrollTop).toBe(scrollTop));
   });
   it('keeps very large carousels horizontally virtualized and scrollable', async () => {
     document.documentElement.setAttribute('data-eink', 'true');

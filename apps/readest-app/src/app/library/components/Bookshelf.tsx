@@ -1312,6 +1312,23 @@ const Bookshelf: React.FC<BookshelfProps> = ({
                 if (params.get('group') === '') params.delete('group');
                 return params.toString();
               })()}
+              navigationKey={(() => {
+                if (!searchParams) return '';
+                const params = new URLSearchParams(searchParams.toString());
+                if (params.get('group') === '') params.delete('group');
+                for (const param of [
+                  'sort',
+                  'order',
+                  'thenSort',
+                  'thenOrder',
+                  'view',
+                  'editBookshelf',
+                  't',
+                ]) {
+                  params.delete(param);
+                }
+                return params.toString();
+              })()}
               pageNavigation={!!settings.globalViewSettings?.isEink}
               hidePageButtons={settings.hideBookshelfPageButtons}
               navigationBottomInset={

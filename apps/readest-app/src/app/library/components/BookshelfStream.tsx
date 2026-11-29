@@ -50,6 +50,8 @@ interface StreamProps {
   navigationBottomInset?: number;
   /** Identifies the shelf view; its scroll state survives remounts (open a book, come back). */
   scrollKey?: string;
+  /** Group/shelf navigation key that remounts the scroller when drilling in or out; sort/view params stay out so updates remain in-place. */
+  navigationKey?: string;
 }
 // Module-scoped so the position outlives the library page while the reader is open.
 // Virtuoso's measured sizes are per row index, so a snapshot is kept with the
@@ -387,6 +389,7 @@ export default function BookshelfStream({
   hidePageButtons = false,
   navigationBottomInset = 0,
   scrollKey,
+  navigationKey,
 }: StreamProps) {
   const _ = useTranslation();
   const root = useRef<HTMLDivElement>(null);
@@ -494,7 +497,7 @@ export default function BookshelfStream({
       >
         {/* Hide native scrollbars before the deferred overlay initializes. */}
         <VirtuosoShelf
-          key={scrollKey ?? '__default__'}
+          key={navigationKey ?? scrollKey ?? '__default__'}
           scrollKey={scrollKey}
           rows={rows}
           rowKeys={rowKeys}
