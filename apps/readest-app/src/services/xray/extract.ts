@@ -99,9 +99,13 @@ export const groundXRay = (reply: Item, passages: readonly XRayPassage[]): XRayD
   };
 };
 
+// What restarts the wait of each request whose reply hasn't started.
+const waiting = new Set<() => void>();
+
 /**
- * One streamed request that stops with `signal`, when its reply hasn't started
- * in five minutes, or when the reply then goes silent for a minute.
+ * One streamed request that stops with `signal`, when nothing has been streamed
+ * to it or to the others for five minutes, or when its reply then goes silent
+ * for a minute.
  */
 const ask = async (
   translator: CustomTranslator,
@@ -129,7 +133,9 @@ const ask = async (
       abort();
     }, ms);
   };
-  wait(FIRST_REPLY_TIMEOUT_MS);
+  const waitForReply = () => wait(FIRST_REPLY_TIMEOUT_MS);
+  waiting.add(waitForReply);
+  waitForReply();
   signal.addEventListener('abort', abort, { once: true });
   try {
     const text = await generateChatText(translator, {
@@ -143,7 +149,10 @@ const ask = async (
       onText: () => {},
       onProgress: (type) => {
         // The SDK starts its stream before the server takes the request.
-        if (type !== 'start') wait(IDLE_TIMEOUT_MS);
+        if (type === 'start') return;
+        waiting.delete(waitForReply);
+        wait(IDLE_TIMEOUT_MS);
+        for (const restart of waiting) restart();
       },
     });
     signal.throwIfAborted();
@@ -153,6 +162,7 @@ const ask = async (
     if (silent) throw new Error(_('The AI provider stopped responding.'));
     throw err;
   } finally {
+    waiting.delete(waitForReply);
     clearTimeout(timer);
     signal.removeEventListener('abort', abort);
   }

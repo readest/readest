@@ -203,6 +203,29 @@ describe('extractXRay', () => {
     expect(options.abortSignal.aborted).toBe(true);
   });
 
+  it('keeps a request waiting while another one is answered', async () => {
+    vi.useFakeTimers();
+    const sent: { abortSignal: AbortSignal; onProgress: (type: string) => void }[] = [];
+    h.generateChatText.mockImplementation((_translator, options) => {
+      sent.push(options);
+      return new Promise(() => {});
+    });
+    const passages = [{ position: 0, text: 'Soon Anna met Boris.', cfiAt: () => '' }];
+    const input = { bookTitle: 'Sea', bookAuthor: 'A', sourceLang: 'en', targetLang: 'de' };
+    const translator = useCustomTranslatorStore.getState().translators[0]!;
+    const signal = new AbortController().signal;
+    for (let i = 0; i < 2; i++)
+      extractXRay(translator, passages, [], input, signal).catch(() => {});
+    // The server answers the first for nine minutes, then takes the second.
+    for (let minute = 0; minute < 9; minute++) {
+      sent[0]!.onProgress('text-delta');
+      await vi.advanceTimersByTimeAsync(55_000);
+    }
+    expect(sent[1]!.abortSignal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(sent[1]!.abortSignal.aborted).toBe(true);
+  });
+
   const extractOnce = () =>
     extractXRay(
       useCustomTranslatorStore.getState().translators[0]!,
