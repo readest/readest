@@ -5,6 +5,7 @@ import { renderHook } from '@testing-library/react';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
 import type { EnvConfigType } from '@/services/environment';
+import { getOpdsArchiveBookHash } from '@/services/opds/archiveSource';
 
 /**
  * Issue #5265 (the residue of #5084): "Delete locally" must never cost the user
@@ -134,6 +135,30 @@ describe('useOpenBook — a missing local file must not delete the cloud copy (#
     expect(deleteIntents).toEqual([]);
     expect(navigateToReader).not.toHaveBeenCalled();
   });
+});
+
+it('opens a streamed OPDS comic without fetching it from a file mirror', async () => {
+  routing.backends = ['gdrive'];
+  const source = {
+    catalogId: '1'.repeat(32),
+    publicationId: '2'.repeat(32),
+    feedPath: null,
+    acquisitionId: '3'.repeat(32),
+    acquisitionIndex: 0,
+  };
+  const hash = getOpdsArchiveBookHash(null, source);
+  const book = makeBook({
+    hash,
+    format: 'CBZ',
+    metadata: { title: 'Comic', author: 'Fixture', language: 'en', opdsArchiveSource: source },
+  });
+  const { result, handleBookDownload } = setup(false);
+
+  await result.current.openBook(book);
+  await flushNavigation();
+
+  expect(handleBookDownload).not.toHaveBeenCalled();
+  expect(navigateToReader).toHaveBeenCalledWith(expect.anything(), [hash], undefined);
 });
 
 describe('useOpenBook — audiobooks open in the player, not the reader', () => {

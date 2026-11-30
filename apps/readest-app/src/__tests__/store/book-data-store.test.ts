@@ -13,6 +13,7 @@ import { useBookDataStore, flushPendingLibrarySave } from '@/store/bookDataStore
 import type { BookData } from '@/store/bookDataStore';
 import type { BookConfig, BookNote, Book } from '@/types/book';
 import { useLibraryStore } from '@/store/libraryStore';
+import { getOpdsArchiveBookHash } from '@/services/opds/archiveSource';
 import type { EnvConfigType } from '@/services/environment';
 import type { AppService } from '@/types/system';
 import type { SystemSettings } from '@/types/settings';
@@ -365,6 +366,33 @@ describe('bookDataStore', () => {
 
       const after = useLibraryStore.getState().library;
       expect(after).not.toBe(before);
+    });
+
+    test('keeps a streamed OPDS archive unsaved when its reading progress changes', async () => {
+      const envConfig = makeEnvConfig({ saveBookConfig: vi.fn(), saveLibraryBooks: vi.fn() });
+      const source = {
+        catalogId: '1'.repeat(32),
+        publicationId: '2'.repeat(32),
+        feedPath: null,
+        acquisitionId: '3'.repeat(32),
+        acquisitionIndex: 0,
+      };
+      const hash = getOpdsArchiveBookHash(null, source);
+      const book = makeLibraryBook({
+        hash,
+        format: 'CBZ',
+        downloadedAt: null,
+        metadata: { title: 'Comic', author: 'Fixture', language: 'en', opdsArchiveSource: source },
+      });
+      useLibraryStore.getState().setLibrary([book]);
+      const data = makeBookData(hash, { progress: [5, 12] });
+
+      await useBookDataStore.getState().saveConfig(envConfig, hash, data.config!, FAKE_SETTINGS);
+
+      expect(useLibraryStore.getState().library[0]).toMatchObject({
+        downloadedAt: null,
+        progress: [5, 12],
+      });
     });
 
     test('moves the saved book to the front of the library', async () => {
