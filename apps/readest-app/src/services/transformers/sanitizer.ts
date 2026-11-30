@@ -130,11 +130,23 @@ export const getSectionDocumentType = (type: string) =>
 export function sanitizeSvg(content: string): string {
   const doc = new DOMParser().parseFromString(content, 'image/svg+xml');
   if (doc.querySelector('parsererror') || doc.documentElement.localName !== 'svg') return '';
+  // Outlined lettering uses SVG instances of paths in this document. Keep
+  // those instances without allowing a use element to load another document.
+  for (const use of doc.querySelectorAll('use')) {
+    const references = [
+      use.getAttribute('href'),
+      use.getAttributeNS('http://www.w3.org/1999/xlink', 'href'),
+    ].filter((href) => href !== null);
+    if (!references.length || references.some((href) => !/^#[^\s#]+$/.test(href))) {
+      use.remove();
+    }
+  }
   DOMPurify.sanitize(doc.documentElement, {
     IN_PLACE: true,
     USE_PROFILES: { svg: true, svgFilters: true },
+    ADD_TAGS: ['use'],
     FORBID_TAGS: ['script', 'foreignObject', 'iframe', 'object', 'embed'],
-    FORBID_ATTR: ['srcdoc'],
+    FORBID_ATTR: ['srcdoc', 'xml:base'],
     ALLOWED_URI_REGEXP:
       /^(?:(?:(?:f|ht)tps?|mailto|tel|blob|data):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
   });
