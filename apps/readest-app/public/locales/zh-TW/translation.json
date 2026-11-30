@@ -1104,6 +1104,7 @@
   "Please confirm that this OPDS connection will be proxied through Readest servers on the web app before continuing.": "繼續前請確認此 OPDS 連線將透過網頁應用程式中的 Readest 伺服器進行代理。",
   "Custom Headers (optional)": "自訂標頭（選填）",
   "Add one header per line using \"Header-Name: value\".": "每行新增一個標頭，格式為 \"Header-Name: value\"。",
+  "I understand that the web app may send these credentials or headers through the Readest proxy.": "我瞭解，網頁應用程式可能會透過 Readest 代理傳送這些憑證或請求標頭。",
   "I understand this OPDS connection will be proxied through Readest servers on the web app. If I do not trust Readest with these credentials or headers, I should use the native app instead.": "我了解此 OPDS 連線將透過網頁應用程式中的 Readest 伺服器進行代理。若我不信任 Readest 處理這些憑證或標頭，我應該使用原生應用程式。",
   "Unable to connect to Hardcover. Please check your network connection.": "無法連線到 Hardcover。請檢查您的網路連線。",
   "Disconnected from Hardcover": "已中斷與 Hardcover 的連線",

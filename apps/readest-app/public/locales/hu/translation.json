@@ -245,6 +245,7 @@
   "Password": "Jelszó",
   "Custom Headers (optional)": "Egyéni fejlécek (opcionális)",
   "Add one header per line using \"Header-Name: value\".": "Soronként egy fejléc, a \"Fejléc-Név: érték\" formátumban.",
+  "I understand that the web app may send these credentials or headers through the Readest proxy.": "Tudomásul veszem, hogy a webalkalmazás a Readest proxyján keresztül küldheti el ezeket a hitelesítési adatokat vagy fejléceket.",
   "I understand this OPDS connection will be proxied through Readest servers on the web app. If I do not trust Readest with these credentials or headers, I should use the native app instead.": "Tudomásul veszem, hogy ez az OPDS-kapcsolat a Readest szerverein keresztül lesz továbbítva a webalkalmazásban. Ha nem bízom meg a Readestben a hitelesítő adataimat illetően, inkább a natív alkalmazást kell használnom.",
   "Description (optional)": "Leírás (opcionális)",
   "A brief description of this catalog": "A katalógus rövid leírása",

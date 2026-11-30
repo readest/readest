@@ -1102,6 +1102,7 @@
   "Please confirm that this OPDS connection will be proxied through Readest servers on the web app before continuing.": "لطفاً تأیید کنید که این اتصال OPDS از طریق سرورهای Readest در برنامه وب پروکسی خواهد شد.",
   "Custom Headers (optional)": "سرآیندهای سفارشی (اختیاری)",
   "Add one header per line using \"Header-Name: value\".": "در هر خط یک سرآیند با استفاده از \"Header-Name: value\" اضافه کنید.",
+  "I understand that the web app may send these credentials or headers through the Readest proxy.": "می‌پذیرم که برنامهٔ وب ممکن است این اطلاعات ورود یا سرآیندها را از طریق پراکسی Readest ارسال کند.",
   "I understand this OPDS connection will be proxied through Readest servers on the web app. If I do not trust Readest with these credentials or headers, I should use the native app instead.": "متوجه هستم که این اتصال OPDS از طریق سرورهای Readest در برنامه وب پروکسی خواهد شد. اگر به Readest برای این اعتبارنامه‌ها یا سرآیندها اعتماد ندارم، باید از برنامه بومی استفاده کنم.",
   "Unable to connect to Hardcover. Please check your network connection.": "اتصال به Hardcover ممکن نیست. لطفاً اتصال شبکه خود را بررسی کنید.",
   "Disconnected from Hardcover": "قطع اتصال از Hardcover",

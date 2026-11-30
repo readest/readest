@@ -1,3 +1,4 @@
+import { repairOPDSXML } from '@/services/opds/repairXML';
 import { isOPDSCatalog } from 'foliate-js/opds.js';
 import { replace as expandURITemplate, getVariables } from 'foliate-js/uri-template.js';
 import { OPDSBaseLink, OPDSCatalog } from '@/types/opds';
@@ -118,14 +119,20 @@ export const parseOPDSXML = (text: string): Document => {
   const doc = new DOMParser().parseFromString(text, getSafeDOMParserMimeType(MIME.XML));
   if (!hasXMLParseError(doc)) return doc;
 
-  const rootMatch = text.match(/<([A-Za-z_][\w.:-]*)/);
+  const repaired = repairOPDSXML(text);
+  if (repaired !== text) {
+    const retry = new DOMParser().parseFromString(repaired, getSafeDOMParserMimeType(MIME.XML));
+    if (!hasXMLParseError(retry)) return retry;
+  }
+
+  const rootMatch = repaired.match(/<([A-Za-z_][\w.:-]*)/);
   const rootName = rootMatch?.[1];
   if (rootMatch && rootName !== undefined) {
     const startIdx = rootMatch.index ?? 0;
     const closeTag = `</${rootName}>`;
-    const closeIdx = text.lastIndexOf(closeTag);
+    const closeIdx = repaired.lastIndexOf(closeTag);
     if (closeIdx > startIdx) {
-      const sliced = text.slice(startIdx, closeIdx + closeTag.length);
+      const sliced = repaired.slice(startIdx, closeIdx + closeTag.length);
       const retry = new DOMParser().parseFromString(sliced, getSafeDOMParserMimeType(MIME.XML));
       if (!hasXMLParseError(retry)) return retry;
     }

@@ -41,15 +41,15 @@ import {
 import {
   getProxiedURL,
   fetchWithAuth,
-  probeAuth,
   needsImageProxy,
-  needsProxy,
+  getOPDSDirectFetchOptions,
+  prepareOPDSDownload,
+  scopeOPDSCredentials,
   needsNativeImageFetch,
   probeFilename,
 } from './utils/opdsReq';
 import { getPublicationDetailHref, parsePublicationDocument } from './utils/opdsPublication';
 import { ImportError } from '@/services/errors';
-import { READEST_OPDS_USER_AGENT } from '@/services/constants';
 import { findBookByOPDSSources, upsertOPDSSourceMapping } from '@/services/opds/sourceMap';
 import { applyOPDSCover, getOPDSCoverHref, getOPDSImageCacheFilename } from '@/services/opds/cover';
 import { applyOPDSMetadata, getOPDSBookMetadata } from '@/services/opds/metadata';
@@ -153,6 +153,15 @@ export default function BrowserPage() {
   const customHeadersRef = useRef<Record<string, string>>({});
   // The saved catalog whose certificate choice applies (to its own origin).
   const certOwnerRef = useRef<SelfSignedCertOption & { url?: string }>({});
+  const catalogCredentialsFor = useCallback(
+    (url: string) =>
+      scopeOPDSCredentials(url, certOwnerRef.current.url, {
+        username: usernameRef.current ?? undefined,
+        password: passwordRef.current ?? undefined,
+        customHeaders: customHeadersRef.current,
+      }),
+    [],
+  );
   const startURLRef = useRef<string | null | undefined>(undefined);
   const loadingOPDSRef = useRef(false);
   const historyIndexRef = useRef(-1);
@@ -238,9 +247,7 @@ export default function BrowserPage() {
 
       try {
         const useProxy = isWebAppPlatform();
-        const username = usernameRef.current || '';
-        const password = passwordRef.current || '';
-        const customHeaders = customHeadersRef.current;
+        const { username, password, customHeaders } = catalogCredentialsFor(url);
         const res = await fetchWithAuth(
           url,
           username,
@@ -400,7 +407,7 @@ export default function BrowserPage() {
         loadingOPDSRef.current = false;
       }
     },
-    [_, router, quickSearch, addToHistory],
+    [_, router, quickSearch, addToHistory, catalogCredentialsFor],
   );
 
   useEffect(() => {
@@ -527,9 +534,7 @@ export default function BrowserPage() {
     async (url: string): Promise<OPDSPublication | null> => {
       try {
         const useProxy = isWebAppPlatform();
-        const username = usernameRef.current || '';
-        const password = passwordRef.current || '';
-        const customHeaders = customHeadersRef.current;
+        const { username, password, customHeaders } = catalogCredentialsFor(url);
         const res = await fetchWithAuth(
           url,
           username,
@@ -547,7 +552,7 @@ export default function BrowserPage() {
         return null;
       }
     },
-    [],
+    [catalogCredentialsFor],
   );
 
   // When a publication is listed in summary form but advertises a `rel="self"`
@@ -616,29 +621,11 @@ export default function BrowserPage() {
           }
           return;
         } else {
-          const username = usernameRef.current || '';
-          const password = passwordRef.current || '';
-          const customHeaders = customHeadersRef.current;
-          const useProxy = needsProxy(url);
-          const downloadUrl = useProxy ? getProxiedURL(url, true, customHeaders) : url;
-          const headers: Record<string, string> = {
-            'User-Agent': READEST_OPDS_USER_AGENT,
-            Accept: '*/*',
-            ...(!useProxy ? customHeaders : {}),
-          };
-          if (username || password) {
-            const authHeader = await probeAuth(
-              url,
-              username,
-              password,
-              useProxy,
-              customHeaders,
-              allowsSelfSignedCertAt(certOwnerRef.current, url),
-            );
-            if (authHeader) {
-              headers['Authorization'] = authHeader;
-            }
-          }
+          const downloadRequest = await prepareOPDSDownload(
+            url,
+            catalogCredentialsFor(url),
+            allowsSelfSignedCertAt(certOwnerRef.current, url),
+          );
 
           const pathname = decodeURIComponent(new URL(url).pathname);
           const ext = getFileExtFromMimeType(parsed?.mediaType) || getFileExtFromPath(pathname);
@@ -651,8 +638,7 @@ export default function BrowserPage() {
             appService,
             dst: dstFilePath,
             cfp: '',
-            url: downloadUrl,
-            headers,
+            ...downloadRequest,
             singleThreaded: true,
             skipSslVerification: allowsSelfSignedCertAt(certOwnerRef.current, url),
             onProgress,
@@ -688,17 +674,13 @@ export default function BrowserPage() {
             // the same cover. Best effort: never fail the import over it.
             if (book && publicationCoverHref) {
               try {
+                const coverUrl = resolveURL(publicationCoverHref, state.baseURL);
                 await applyOPDSCover({
                   appService,
                   book,
-                  coverUrl: resolveURL(publicationCoverHref, state.baseURL),
-                  username,
-                  password,
-                  customHeaders,
-                  allowSelfSignedCert: allowsSelfSignedCertAt(
-                    certOwnerRef.current,
-                    resolveURL(publicationCoverHref, state.baseURL),
-                  ),
+                  coverUrl,
+                  ...catalogCredentialsFor(coverUrl),
+                  allowSelfSignedCert: allowsSelfSignedCertAt(certOwnerRef.current, coverUrl),
                 });
               } catch (coverError) {
                 console.warn('OPDS: failed to apply the feed cover:', coverError);
@@ -780,6 +762,7 @@ export default function BrowserPage() {
       catalogSourceId,
       publication,
       publicationCoverHref,
+      catalogCredentialsFor,
       settings.bookorbit,
     ],
   );
@@ -854,17 +837,13 @@ export default function BrowserPage() {
           // effort, exactly like the download path (#5270).
           if (publicationCoverHref) {
             try {
+              const coverUrl = resolveURL(publicationCoverHref, state.baseURL);
               await applyOPDSCover({
                 appService,
                 book: stub,
-                coverUrl: resolveURL(publicationCoverHref, state.baseURL),
-                username: usernameRef.current || '',
-                password: passwordRef.current || '',
-                customHeaders: customHeadersRef.current,
-                allowSelfSignedCert: allowsSelfSignedCertAt(
-                  certOwnerRef.current,
-                  resolveURL(publicationCoverHref, state.baseURL),
-                ),
+                coverUrl,
+                ...catalogCredentialsFor(coverUrl),
+                allowSelfSignedCert: allowsSelfSignedCertAt(certOwnerRef.current, coverUrl),
               });
             } catch (coverError) {
               console.warn('OPDS: failed to apply the feed cover:', coverError);
@@ -886,6 +865,7 @@ export default function BrowserPage() {
     [
       state.baseURL,
       catalogId,
+      catalogCredentialsFor,
       appService,
       libraryLoaded,
       router,
@@ -898,55 +878,39 @@ export default function BrowserPage() {
   const handleGenerateCachedImageUrl = useCallback(
     async (url: string, cacheVersion?: string) => {
       if (!appService) return url;
-      const username = usernameRef.current || '';
-      const password = passwordRef.current || '';
-      const customHeaders = customHeadersRef.current;
+      const credentials = catalogCredentialsFor(url);
       if (
-        !username &&
-        !password &&
-        Object.keys(customHeaders).length === 0 &&
-        !needsNativeImageFetch(url)
+        !credentials.username &&
+        !credentials.password &&
+        Object.keys(credentials.customHeaders ?? {}).length === 0 &&
+        !needsNativeImageFetch(url) &&
+        !getOPDSDirectFetchOptions(url)
       ) {
         return needsImageProxy(url) ? getProxiedURL(url, true) : url;
       }
 
-      const cachedKey = getOPDSImageCacheFilename(url, cacheVersion);
+      const version = isWebAppPlatform()
+        ? JSON.stringify([cacheVersion, credentials])
+        : cacheVersion;
+      const cachedKey = getOPDSImageCacheFilename(url, version);
       const cachePrefix = await appService.resolveFilePath('', 'Cache');
       const cachedPath = `${cachePrefix}/${cachedKey}`;
       if (await appService.exists(cachedPath, 'None')) {
         return await appService.getImageURL(cachedPath);
       } else {
-        const useProxy = needsProxy(url);
-        const downloadUrl = useProxy ? getProxiedURL(url, true, customHeaders) : url;
-        const headers: Record<string, string> = {
-          ...(!useProxy ? customHeaders : {}),
-        };
-        if (username || password) {
-          const authHeader = await probeAuth(
-            url,
-            username,
-            password,
-            useProxy,
-            customHeaders,
-            allowsSelfSignedCertAt(certOwnerRef.current, url),
-          );
-          if (authHeader) {
-            headers['Authorization'] = authHeader;
-          }
-        }
+        const skipSslVerification = allowsSelfSignedCertAt(certOwnerRef.current, url);
         await downloadFile({
           appService,
           dst: cachedPath,
           cfp: '',
-          url: downloadUrl,
+          ...(await prepareOPDSDownload(url, credentials, skipSslVerification, 'image/*')),
           singleThreaded: true,
-          skipSslVerification: allowsSelfSignedCertAt(certOwnerRef.current, url),
-          headers,
+          skipSslVerification,
         });
         return await appService.getImageURL(cachedPath);
       }
     },
-    [appService],
+    [appService, catalogCredentialsFor],
   );
 
   const handleBack = useCallback(() => {
@@ -1183,11 +1147,9 @@ export default function BrowserPage() {
       id: Date.now().toString(),
       name: newCatalogName.trim(),
       url: state.currentURL,
-      username: usernameRef.current || undefined,
-      password: passwordRef.current || undefined,
-      customHeaders: customHeadersRef.current,
+      ...catalogCredentialsFor(state.currentURL),
       autoDownload: catalog?.autoDownload || false,
-      allowSelfSignedCert: allowsSelfSignedCert(certOwnerRef.current),
+      allowSelfSignedCert: allowsSelfSignedCertAt(certOwnerRef.current, state.currentURL),
     });
 
     useCustomOPDSStore.getState().saveCustomOPDSCatalogs(envConfig);
@@ -1199,7 +1161,7 @@ export default function BrowserPage() {
     });
 
     setShowAddCatalog(false);
-  }, [newCatalogName, state.currentURL, catalog, envConfig, _]);
+  }, [newCatalogName, state.currentURL, catalog, catalogCredentialsFor, envConfig, _]);
 
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
 

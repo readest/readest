@@ -12,7 +12,7 @@ type CachedResponseWillBeUsed = (options: {
 }) => Promise<Response | null | undefined>;
 type CacheKeyWillBeUsed = (options: { request: Request; mode: string }) => Promise<string>;
 type Route = {
-  matcher: (options: { url: URL; request: Pick<Request, 'mode'> }) => boolean;
+  matcher: (options: { url: URL; request: Pick<Request, 'mode' | 'cache'> }) => boolean;
   handler: {
     options: {
       cacheName?: string;
@@ -102,9 +102,9 @@ const fire = async (type: string) => {
   await Promise.all(pending);
 };
 
-const routeFor = (path: string, mode: RequestMode = 'navigate') =>
+const routeFor = (path: string, mode: RequestMode = 'navigate', cache: RequestCache = 'default') =>
   serwist.runtimeCaching.find(({ matcher }) =>
-    matcher({ url: new URL(path, ORIGIN), request: { mode } }),
+    matcher({ url: new URL(path, ORIGIN), request: { mode, cache } }),
   );
 const savedBody = async (path: string) =>
   (await (await caches.open(PAGES_CACHE_NAME.html)).match(`${ORIGIN}${path}`))?.text();
@@ -151,6 +151,13 @@ describe('service worker page cache', () => {
       routeFor('/user')?.handler.options.cacheName,
       'a navigation outside the library and the reader',
     ).not.toBe(PAGES_CACHE_NAME.html);
+  });
+
+  test('does not cache direct OPDS requests that opt out of caching', () => {
+    for (const path of ['/catalog/library.xml', '/catalog/images/cover.svg']) {
+      expect(routeFor(path, 'same-origin', 'no-store')).toBeUndefined();
+      expect(routeFor(path, 'same-origin')).toBeDefined();
+    }
   });
 
   // In a tab the reader is saved under its full /reader/<ids> path, which the

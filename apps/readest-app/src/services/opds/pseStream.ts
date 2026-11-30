@@ -1,10 +1,10 @@
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
-import { isTauriAppPlatform } from '@/services/environment';
+import { isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
 import { READEST_OPDS_USER_AGENT } from '@/services/constants';
 import { useSettingsStore } from '@/store/settingsStore';
 import {
-  needsProxy,
-  getProxiedURL,
+  createOPDSWebFetcher,
+  scopeOPDSCredentials,
   probeAuth,
   withOriginSuppressed,
 } from '@/app/opds/utils/opdsReq';
@@ -39,15 +39,21 @@ const DEFAULT_MAX_WIDTH = '2000';
 export const createPseStreamPageLoader = (data: PseStreamData) => {
   const settings = useSettingsStore.getState().settings;
   const catalog = settings.opdsCatalogs?.find((c) => c.id === data.catalogId);
-  const username = catalog?.username || '';
-  const password = catalog?.password || '';
-  const customHeaders = normalizeCustomHeaders(catalog?.customHeaders);
+  const {
+    username,
+    password,
+    customHeaders = {},
+  } = scopeOPDSCredentials(data.url, catalog?.url, {
+    username: catalog?.username ?? undefined,
+    password: catalog?.password ?? undefined,
+    customHeaders: normalizeCustomHeaders(catalog?.customHeaders),
+  });
   let authHeaderPromise: Promise<string | null> | null = null;
 
   return async (pageIndex: number): Promise<Blob> => {
     let url = data.url.replace(PAGE_NUMBER_PATTERN, pageIndex.toString());
     url = url.replace(MAX_WIDTH_PATTERN, DEFAULT_MAX_WIDTH);
-    const useProxy = needsProxy(url);
+    const useProxy = isWebAppPlatform();
     const allowSelfSignedCert = allowsSelfSignedCertAt(catalog ?? {}, url);
 
     if (!authHeaderPromise) {
@@ -58,14 +64,17 @@ export const createPseStreamPageLoader = (data: PseStreamData) => {
     }
     const authHeader = await authHeaderPromise;
 
-    const fetchURL = useProxy ? getProxiedURL(url, true, customHeaders) : url;
     const headers: Record<string, string> = withOriginSuppressed({
       'User-Agent': READEST_OPDS_USER_AGENT,
       ...(!useProxy ? customHeaders : {}),
       ...(authHeader ? { Authorization: authHeader } : {}),
     });
-    const fetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
-    const res = await tlsFetch(fetch, fetchURL, { headers }, allowSelfSignedCert);
+    const fetch = isTauriAppPlatform()
+      ? tauriFetch
+      : useProxy
+        ? createOPDSWebFetcher(url, customHeaders, true)
+        : window.fetch;
+    const res = await tlsFetch(fetch, url, { headers }, allowSelfSignedCert);
     if (!res.ok) {
       throw new Error(`Failed to fetch page ${pageIndex}: ${res.statusText}`);
     }

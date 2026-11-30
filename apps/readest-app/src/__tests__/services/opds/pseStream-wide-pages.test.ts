@@ -6,14 +6,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openPseStreamBook } from '@/services/opds/pseStream';
 
-vi.mock('@/services/environment', () => ({ isTauriAppPlatform: () => false }));
+vi.mock('@/services/environment', () => ({
+  isTauriAppPlatform: () => false,
+  isWebAppPlatform: () => false,
+}));
 vi.mock('@/services/constants', () => ({ READEST_OPDS_USER_AGENT: 'Readest' }));
 vi.mock('@/store/settingsStore', () => ({
   useSettingsStore: { getState: () => ({ settings: { opdsCatalogs: [] } }) },
 }));
 vi.mock('@/app/opds/utils/opdsReq', () => ({
-  needsProxy: () => false,
-  getProxiedURL: (url: string) => url,
+  scopeOPDSCredentials: (_url: string, _owner: string, credentials: unknown) => credentials,
   probeAuth: async () => null,
   withOriginSuppressed: (headers: Record<string, string>) => headers,
 }));
