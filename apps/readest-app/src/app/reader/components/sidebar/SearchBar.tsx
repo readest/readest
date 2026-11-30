@@ -20,6 +20,8 @@ import {
   type LibrarySearchSession,
 } from '@/services/librarySearchService';
 import { BookSearchConfig, BookSearchMatch, BookSearchResult } from '@/types/book';
+import type { BookDoc } from '@/libs/document';
+import type { FoliateView } from '@/types/view';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { debounce } from '@/utils/debounce';
 import { isCJKStr } from '@/utils/lang';
@@ -39,6 +41,13 @@ const MAX_SEARCH_HISTORY = 10;
 // long book cost chapters × results (#7584), so a running search publishes
 // its progress and results at most this often.
 const PUBLISH_INTERVAL_MS = 250;
+
+// Closing the sidebar unmounts SearchBar while the reader keeps its results.
+// Track the last fully displayed search per open file without retaining closed books.
+const completedSearches = new WeakMap<
+  File,
+  { queryKey: string; toc: BookDoc['toc']; view: FoliateView | null; results: BookSearchResult[] }
+>();
 
 interface SearchBarProps {
   isVisible: boolean;
@@ -232,8 +241,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
 
   const handleSearch = useCallback(
     async (term: string) => {
-      console.log('searching for:', term);
-      const book = bookData.book;
+      const { book, file, bookDoc } = bookData;
       if (!book || !appService) return;
 
       // Read the latest config from the store, not the render closure: an option
@@ -242,6 +250,36 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
       // `config` is stale by one change. getConfig reflects the just-set value.
       const searchConfig = getConfig(bookKey)!.searchConfig as BookSearchConfig;
 
+      // Progress can be null before the first relocate. Section search then
+      // falls back to the whole book until a current section is available.
+      const sectionIndex =
+        searchConfig.scope === 'section' ? getBookProgress(bookKey)?.section.current : undefined;
+      const queryKey = JSON.stringify([
+        bookKey,
+        term,
+        searchConfig.scope,
+        sectionIndex,
+        searchConfig.mode,
+        searchConfig.matchCase,
+        searchConfig.matchDiacritics,
+        searchConfig.nearbyWords,
+      ]);
+      // Files opened in place or fetched from a URL can change outside the reader.
+      const localFile = book.filePath || book.url ? null : file;
+      const cached = localFile && completedSearches.get(localFile);
+      const toc = bookDoc?.toc;
+      if (
+        cached &&
+        cached.queryKey === queryKey &&
+        cached.toc === toc &&
+        cached.view === getView(bookKey) &&
+        getSearchStatus(bookKey) === 'completed' &&
+        getSearchNavState(bookKey).searchResults === cached.results
+      ) {
+        return;
+      }
+
+      console.log('searching for:', term);
       searchControllerRef.current?.abort();
       const controller = new AbortController();
       searchControllerRef.current = controller;
@@ -252,13 +290,8 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
       setSearchError(bookKey, null);
       getView(bookKey)?.clearSearch();
 
-      // progress is null until the book emits its first relocate event, so a
-      // search fired right after opening has no current section to scope to.
-      // Fall back to searching the whole book rather than throwing.
-      const sectionIndex =
-        searchConfig.scope === 'section' ? getBookProgress(bookKey)?.section.current : undefined;
-
       const results: BookSearchResult[] = [];
+      let completedResults: BookSearchResult[] | null = null;
       const stopped = () =>
         controller.signal.aborted ||
         getSearchStatus(bookKey) === 'terminated' ||
@@ -347,8 +380,9 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
             setSearchProgress(bookKey, 1);
             return;
           } else if (event.type === 'book-completed') {
+            completedResults = [...results];
             setSearchStatus(bookKey, 'completed');
-            setSearchResults(bookKey, [...results]);
+            setSearchResults(bookKey, completedResults);
             setSearchProgress(bookKey, 1);
             progressChanged = resultsChanged = false;
             if (results.length > 0) {
@@ -367,6 +401,14 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
             if (stopped()) return;
             if (item === 'done') break;
           }
+        }
+        if (!stopped() && localFile && completedResults) {
+          completedSearches.set(localFile, {
+            queryKey,
+            toc,
+            view: currentView,
+            results: completedResults,
+          });
         }
       } catch (err) {
         if (controller.signal.aborted) return;
@@ -388,6 +430,8 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
       appService,
       getConfig,
       getView,
+      getSearchNavState,
+      getSearchStatus,
       setSearchResults,
       setSearchProgress,
       setSearchError,

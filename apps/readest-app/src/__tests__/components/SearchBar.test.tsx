@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   // getProgress returns null until the book emits its first relocate event.
   progress: null as { section: { current: number } } | null,
   searchTerm: 'alice',
+  file: null as File | null,
+  matchCase: false,
+  searchStatus: vi.fn(),
   searchLibraryBooks: vi.fn(),
   viewSearch: vi.fn(),
   viewAvailable: true,
@@ -39,8 +42,13 @@ vi.mock('@/store/settingsStore', () => ({
 
 vi.mock('@/store/bookDataStore', () => ({
   ...bookDataStoreHooks(() => ({
-    getBookData: () => ({ book: { hash: 'book-hash', primaryLanguage: 'en' } }),
-    getConfig: () => ({ searchConfig: { scope: 'section', mode: 'contains' } }),
+    getBookData: () => ({
+      book: { hash: 'book-hash', primaryLanguage: 'en' },
+      file: mocks.file,
+    }),
+    getConfig: () => ({
+      searchConfig: { scope: 'section', mode: 'contains', matchCase: mocks.matchCase },
+    }),
     setConfig: vi.fn(),
     saveConfig: vi.fn(),
   })),
@@ -50,13 +58,15 @@ vi.mock('@/store/readerProgressStore', () => ({
   getBookProgress: () => mocks.progress,
 }));
 
-vi.mock('@/store/readerStore', () => ({
-  useReaderStore: () => ({
-    getView: () =>
-      mocks.viewAvailable ? { search: mocks.viewSearch, clearSearch: vi.fn() } : null,
-    getViewSettings: () => ({}),
-  }),
-}));
+vi.mock('@/store/readerStore', () => {
+  const view = { search: mocks.viewSearch, clearSearch: vi.fn() };
+  return {
+    useReaderStore: () => ({
+      getView: () => (mocks.viewAvailable ? view : null),
+      getViewSettings: () => ({}),
+    }),
+  };
+});
 
 vi.mock('@/store/sidebarStore', () => ({
   useSidebarStore: () => ({
@@ -64,9 +74,13 @@ vi.mock('@/store/sidebarStore', () => ({
     setSearchResults: mocks.setSearchResults,
     setSearchProgress: vi.fn(),
     setSearchError: mocks.setSearchError,
-    setSearchStatus: vi.fn(),
-    getSearchStatus: () => 'searching',
-    getSearchNavState: () => ({ searchTerm: mocks.searchTerm, searchError: null }),
+    setSearchStatus: mocks.searchStatus,
+    getSearchStatus: () => mocks.searchStatus.mock.lastCall?.[1] ?? null,
+    getSearchNavState: () => ({
+      searchTerm: mocks.searchTerm,
+      searchError: mocks.setSearchError.mock.lastCall?.[1] ?? null,
+      searchResults: mocks.setSearchResults.mock.lastCall?.[1] ?? null,
+    }),
   }),
 }));
 
@@ -83,6 +97,10 @@ describe('SearchBar', () => {
     vi.useFakeTimers();
     mocks.viewAvailable = true;
     mocks.searchTerm = 'alice';
+    mocks.file = new File(['book'], 'book.epub');
+    mocks.matchCase = false;
+    mocks.progress = null;
+    mocks.searchStatus.mockClear();
     mocks.searchLibraryBooks.mockReset();
     mocks.searchLibraryBooks.mockImplementation(async function* () {
       yield { type: 'book-completed', book: { hash: 'book-hash' }, matchCount: 0 };
@@ -102,12 +120,82 @@ describe('SearchBar', () => {
   });
 
   const renderBar = async () => {
-    render(<SearchBar isVisible bookKey='book-1' onHideSearchBar={vi.fn()} />);
+    const bar = render(<SearchBar isVisible bookKey='book-1' onHideSearchBar={vi.fn()} />);
     // The search term change is debounced by 500ms before handleSearch runs.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(600);
     });
+    return bar;
   };
+
+  it('reuses completed results and highlights after the sidebar remounts', async () => {
+    mocks.resolveSearchResultCfis.mockResolvedValue([{ cfi: 'test-cfi' }]);
+    mocks.searchLibraryBooks.mockImplementation(async function* () {
+      yield {
+        type: 'result',
+        result: { index: 0, label: 'Chapter', subitems: [{ locator: {}, excerpt: 'Match' }] },
+      };
+      yield { type: 'book-completed', book: { hash: 'book-hash' }, matchCount: 1 };
+    });
+
+    const bar = await renderBar();
+    const publishedResults = mocks.setSearchResults.mock.lastCall?.[1];
+    expect(publishedResults).toEqual([
+      { index: 0, label: 'Chapter', subitems: [{ cfi: 'test-cfi', excerpt: 'Match' }] },
+    ]);
+    bar.unmount();
+    await renderBar();
+
+    expect(mocks.searchLibraryBooks).toHaveBeenCalledTimes(1);
+    expect(mocks.resolveSearchResultCfis).toHaveBeenCalledTimes(1);
+    expect(mocks.viewSearch).toHaveBeenCalledTimes(1);
+    expect(mocks.setSearchResults.mock.lastCall?.[1]).toBe(publishedResults);
+  });
+
+  it.each([
+    [
+      'the current section changes',
+      () => {
+        mocks.progress = { section: { current: 4 } };
+      },
+    ],
+    [
+      'the options change',
+      () => {
+        mocks.matchCase = true;
+      },
+    ],
+    [
+      'the open file changes',
+      () => {
+        mocks.file = new File(['new book'], 'book.epub');
+      },
+    ],
+    [
+      'the query changes',
+      () => {
+        mocks.searchTerm = 'rabbit';
+      },
+    ],
+    [
+      'the reader view is no longer mounted',
+      () => {
+        mocks.viewAvailable = false;
+      },
+    ],
+    [
+      'the results were cleared',
+      () => {
+        mocks.setSearchResults('book-1', null);
+      },
+    ],
+  ])('searches again on reopen when %s', async (_label, change) => {
+    const bar = await renderBar();
+    bar.unmount();
+    change();
+    await renderBar();
+    expect(mocks.searchLibraryBooks).toHaveBeenCalledTimes(2);
+  });
 
   it('searches without a mounted reader view', async () => {
     mocks.viewAvailable = false;
