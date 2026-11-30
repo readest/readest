@@ -480,4 +480,17 @@ describe('TTSMiniPlayer', () => {
     expect(busy.getAttribute('aria-busy')).toBe('true');
     expect(busy.querySelector('svg circle')).toBeTruthy();
   });
+
+  test('reports pointer hover on the card while still dropping the toolbar', () => {
+    const onPointerHoverChange = vi.fn();
+    render(<TTSMiniPlayer {...makeProps({ onPointerHoverChange })} />);
+    const card = screen.getByRole('status');
+
+    fireEvent.mouseEnter(card);
+    expect(onPointerHoverChange).toHaveBeenCalledWith(true);
+    expect(readerState.setHoveredBookKey).toHaveBeenCalledWith('');
+
+    fireEvent.mouseLeave(card);
+    expect(onPointerHoverChange).toHaveBeenCalledWith(false);
+  });
 });
