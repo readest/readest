@@ -144,7 +144,11 @@ export const updateXRay = async (
       getXRayEnd(appService, bookHash),
     ]);
     const shorten = (tooLong: number) => {
-      batchChars = Math.min(batchChars, Math.max(MIN_CHARS, tooLong / 2));
+      batchChars = Math.min(
+        batchChars,
+        Math.max(MIN_CHARS, tooLong / 2),
+        batchLimits.get(limitKey) ?? Infinity,
+      );
       batchLimits.set(limitKey, batchChars);
     };
     const known = new Set(names);
