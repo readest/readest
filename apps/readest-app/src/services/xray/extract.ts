@@ -133,6 +133,7 @@ const ask = async (
   const controller = new AbortController();
   const abort = () => controller.abort();
   let silent = false;
+  let received = '';
   let timer: ReturnType<typeof setTimeout> | undefined;
   // Android freezes an app in the background, and the reading of its reply
   // with it: the reply may be waiting when the timer fires late, so it waits
@@ -159,7 +160,9 @@ const ask = async (
       abortSignal: controller.signal,
       // Local models often break the JSON without it, closing a string with a curly quote.
       json: true,
-      onText: () => {},
+      onText: (text) => {
+        received = text;
+      },
       onProgress: (type) => {
         // The SDK starts its stream before the server takes the request.
         if (type === 'start') return;
@@ -173,6 +176,12 @@ const ask = async (
   } catch (err) {
     // The SDK words this abort as a failed response or an aborted signal.
     if (silent) throw new Error(_('The AI provider stopped responding.'));
+    // Ollama ended the stream of a reply early, with requests waiting behind
+    // it: what came counts as a reply cut off.
+    if (received && (err as Error | undefined)?.name === 'AI_InvalidResponseDataError') {
+      signal.throwIfAborted();
+      return received;
+    }
     throw err;
   } finally {
     waiting.delete(waitForReply);

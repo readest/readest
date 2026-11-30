@@ -358,6 +358,29 @@ describe('a broken reply', () => {
     expect(data.entities).toHaveLength(2);
     expect(tooLong).toHaveBeenCalledWith(4000);
   });
+
+  // Ollama ended the stream of a reply early, with requests waiting behind it.
+  it('keeps the items of a reply whose stream ended early', async () => {
+    const good = JSON.stringify(entity('Anna', 'Anna met Boris.'));
+    h.generateChatText.mockImplementation(async (_translator, { onText }) => {
+      await onText(`{"entities": [${good}, {"name": "Bo`);
+      throw Object.assign(new Error('Response stream ended without a finish reason.'), {
+        name: 'AI_InvalidResponseDataError',
+      });
+    });
+    const tooLong = vi.fn();
+    const data = await extractXRay(
+      translator(),
+      [page('Anna met Boris.')],
+      [],
+      input,
+      signal,
+      undefined,
+      tooLong,
+    );
+    expect(data.entities.map(({ name }) => name)).toEqual(['Anna']);
+    expect(tooLong).toHaveBeenCalledWith(1000);
+  });
 });
 
 describe('XRay', () => {
