@@ -8,11 +8,20 @@ import {
   type QuoteHighlight,
 } from '../utils/rediscoverHighlight';
 import RediscoverHighlightCard from './RediscoverHighlightCard';
+import type { Book } from '@/types/book';
+import { saveSysSettings } from '@/helpers/settings';
 
-export default function RediscoverHighlight() {
-  const { appService } = useEnv();
+interface RediscoverHighlightProps {
+  onOpenQuote?: (book: Book, cfi: string) => void;
+}
+
+export default function RediscoverHighlight({ onOpenQuote }: RediscoverHighlightProps) {
+  const { appService, envConfig } = useEnv();
   const library = useLibraryStore((state) => state.library);
   const settings = useSettingsStore((state) => state.settings);
+  const enabled = useSettingsStore(
+    (state) => state.settings.libraryRandomHighlightsEnabled ?? false,
+  );
   const [quotes, setQuotes] = useState<QuoteHighlight[]>([]);
   const [selected, setSelected] = useState<QuoteHighlight>();
 
@@ -22,7 +31,7 @@ export default function RediscoverHighlight() {
     setQuotes([]);
     setSelected(undefined);
 
-    if (!appService) return;
+    if (!appService || !enabled) return;
 
     async function load() {
       const loaded = await loadQuoteHighlights(library, async (book) => {
@@ -46,7 +55,7 @@ export default function RediscoverHighlight() {
     return () => {
       cancelled = true;
     };
-  }, [appService, library, settings]);
+  }, [appService, library, settings, enabled]);
 
   function shuffle() {
     const alternatives = quotes.filter(
@@ -58,7 +67,7 @@ export default function RediscoverHighlight() {
     setSelected(candidates.find((quote) => quote.highlight === highlight));
   }
 
-  if (!selected) return null;
+  if (!enabled || !selected) return null;
 
   return (
     <RediscoverHighlightCard
@@ -66,6 +75,14 @@ export default function RediscoverHighlight() {
       title={selected.book.title}
       author={selected.book.author}
       onShuffle={shuffle}
+      onDismiss={() => {
+        void saveSysSettings(envConfig, 'libraryRandomHighlightsEnabled', false).catch(
+          (error: unknown) => {
+            console.error('Failed to save highlight visibility', error);
+          },
+        );
+      }}
+      onOpen={onOpenQuote ? () => onOpenQuote(selected.book, selected.highlight.cfi) : undefined}
     />
   );
 }

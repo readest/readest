@@ -5,6 +5,8 @@ interface RediscoverHighlightCardProps {
   title: string;
   author: string;
   onShuffle: () => void;
+  onOpen?: () => void;
+  onDismiss?: () => void;
 }
 
 export default function RediscoverHighlightCard({
@@ -12,6 +14,8 @@ export default function RediscoverHighlightCard({
   title,
   author,
   onShuffle,
+  onOpen,
+  onDismiss,
 }: RediscoverHighlightCardProps) {
   const _ = useTranslation();
 
@@ -40,7 +44,25 @@ export default function RediscoverHighlightCard({
         </p>
       </div>
 
-      <div className='mt-4 flex justify-end'>
+      <div className='mt-4 flex flex-wrap justify-end gap-2'>
+        {onDismiss && (
+          <button
+            type='button'
+            onClick={onDismiss}
+            className='btn btn-ghost min-h-11 rounded-full px-4 focus-visible:ring-2 focus-visible:ring-base-content/15'
+          >
+            {_('Hide highlights')}
+          </button>
+        )}
+        {onOpen && (
+          <button
+            type='button'
+            onClick={onOpen}
+            className='btn btn-ghost min-h-11 rounded-full px-4 focus-visible:ring-2 focus-visible:ring-base-content/15'
+          >
+            {_('Open in book')}
+          </button>
+        )}
         <button
           type='button'
           onClick={onShuffle}

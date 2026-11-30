@@ -51,6 +51,7 @@ interface StreamProps {
   navigationBottomInset?: number;
   /** Identifies the shelf view; its scroll state survives remounts (open a book, come back). */
   scrollKey?: string;
+  onOpenQuote?: (book: Book, cfi: string) => void;
 }
 // Module-scoped so the position outlives the library page while the reader is open.
 // Virtuoso's measured sizes are per row index, so a snapshot is kept with the
@@ -265,6 +266,7 @@ interface StreamContext {
   height: number;
   action?: ReactNode;
   scale: number;
+  onOpenQuote?: (book: Book, cfi: string) => void;
 }
 const StreamItem = ({
   children,
@@ -289,7 +291,7 @@ const StreamFooter = ({ context }: { context?: StreamContext }) => (
 );
 const StreamHeader = ({ context }: { context?: StreamContext }) => (
   <div className='transform-wrapper flow-root' style={{ zoom: context?.scale ?? 1 }}>
-    <RediscoverHighlight />
+    <RediscoverHighlight onOpenQuote={context?.onOpenQuote} />
   </div>
 );
 const COMPONENTS: Components<StreamRow, StreamContext> = {
@@ -312,6 +314,7 @@ export default function BookshelfStream({
   hidePageButtons = false,
   navigationBottomInset = 0,
   scrollKey,
+  onOpenQuote,
 }: StreamProps) {
   const _ = useTranslation();
   const root = useRef<HTMLDivElement>(null);
@@ -374,8 +377,13 @@ export default function BookshelfStream({
   const [renderedRows, setRenderedRows] = useState<StreamRow[] | null>(null);
   const showAction = renderedRows === rows || rows.length === 0;
   const context = useMemo(
-    () => ({ height: footerHeight, action: showAction ? importAction : undefined, scale }),
-    [footerHeight, importAction, showAction, scale],
+    () => ({
+      height: footerHeight,
+      action: showAction ? importAction : undefined,
+      scale,
+      onOpenQuote,
+    }),
+    [footerHeight, importAction, showAction, scale, onOpenQuote],
   );
   return (
     <LibraryPageDurationsContext.Provider value={pageDurations || {}}>

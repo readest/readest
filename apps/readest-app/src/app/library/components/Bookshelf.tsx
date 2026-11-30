@@ -1306,6 +1306,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
             parentGroupName={manualGroupName}
           >
             <BookshelfStream
+              onOpenQuote={openBook}
               scrollKey={searchParams?.toString() ?? ''}
               pageNavigation={!!settings.globalViewSettings?.isEink}
               hidePageButtons={settings.hideBookshelfPageButtons}

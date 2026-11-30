@@ -141,6 +141,9 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
   const [hideBookshelfPageButtons, setHideBookshelfPageButtons] = useState(
     settings.hideBookshelfPageButtons,
   );
+  const [libraryRandomHighlightsEnabled, setLibraryRandomHighlightsEnabled] = useState(
+    settings.libraryRandomHighlightsEnabled ?? false,
+  );
   const [allowScript, setAllowScript] = useState(viewSettings.allowScript);
   const [isAutoCheckUpdates, setIsAutoCheckUpdates] = useState(settings.autoCheckUpdates);
   const [isNightlyChannel, setIsNightlyChannel] = useState(settings.updateChannel === 'nightly');
@@ -454,6 +457,17 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
     saveSysSettings(envConfig, 'hideBookshelfPageButtons', hideBookshelfPageButtons);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hideBookshelfPageButtons]);
+  useEffect(() => {
+    if (libraryRandomHighlightsEnabled === (settings.libraryRandomHighlightsEnabled ?? false)) {
+      return;
+    }
+
+    void saveSysSettings(
+      envConfig,
+      'libraryRandomHighlightsEnabled',
+      libraryRandomHighlightsEnabled,
+    );
+  }, [libraryRandomHighlightsEnabled]);
 
   useEffect(() => {
     if (viewSettings.allowScript === allowScript) return;
@@ -786,6 +800,13 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
           disabled={!settings.globalViewSettings?.isEink}
           onChange={() => setHideBookshelfPageButtons(!hideBookshelfPageButtons)}
           data-setting-id='settings.control.hideBookshelfPageButtons'
+        />
+        <SettingsSwitchRow
+          label={_('Show random highlights')}
+          description={_('Rediscover saved highlights in your library')}
+          checked={libraryRandomHighlightsEnabled}
+          onChange={() => setLibraryRandomHighlightsEnabled(!libraryRandomHighlightsEnabled)}
+          data-setting-id='settings.control.libraryRandomHighlightsEnabled'
         />
         {appService?.hasOrientationLock && (
           <SettingsRow label={_('Orientation')}>

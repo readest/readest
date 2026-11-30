@@ -280,3 +280,28 @@ describe('Settings > Behavior > Device > Orientation', () => {
     expect(lockScreenOrientation).toHaveBeenLastCalledWith({ orientation: 'landscape' });
   });
 });
+describe('Show random highlights', () => {
+  it('allows hiding the highlight card and saves the preference', async () => {
+    sysSettings['libraryRandomHighlightsEnabled'] = true;
+
+    try {
+      render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+
+      const toggle = screen
+        .getByText('Show random highlights')
+        .closest('[data-setting-id="settings.control.libraryRandomHighlightsEnabled"]')
+        ?.querySelector('input');
+
+      expect(toggle).toBeTruthy();
+      expect((toggle as HTMLInputElement).checked).toBe(true);
+
+      fireEvent.click(toggle as HTMLInputElement);
+
+      await waitFor(() => {
+        expect(saveSysSettings).toHaveBeenCalledWith({}, 'libraryRandomHighlightsEnabled', false);
+      });
+    } finally {
+      delete sysSettings['libraryRandomHighlightsEnabled'];
+    }
+  });
+});
