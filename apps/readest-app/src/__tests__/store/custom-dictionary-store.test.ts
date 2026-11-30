@@ -1062,18 +1062,30 @@ describe('customDictionaryStore — context dictionary (#5544)', () => {
       contextPromptId: 'custom',
       contextSystemPrompt: 'Explain historical context.',
       contextMaxOutputTokens: 4096,
+      xrayMaxOutputTokens: 8192,
     };
     seedPersisted({ providerOrder: [], providerEnabled: {}, ...options });
     await useCustomDictionaryStore.getState().loadCustomDictionaries(fakeEnv);
     expect(useCustomDictionaryStore.getState().settings).toMatchObject(options);
-    useCustomDictionaryStore
-      .getState()
-      .setContextOptions({ contextPromptId: 'default', contextMaxOutputTokens: 0 });
+    useCustomDictionaryStore.getState().setContextOptions({
+      contextPromptId: 'default',
+      contextMaxOutputTokens: 0,
+      xrayMaxOutputTokens: 0,
+    });
     expect(useCustomDictionaryStore.getState().settings).toMatchObject({
       contextPromptId: 'default',
       contextMaxOutputTokens: 0,
+      xrayMaxOutputTokens: 0,
       contextSystemPrompt: options.contextSystemPrompt,
     });
+  });
+
+  it('keeps X-Ray names underlined in the text across loads (#8015)', async () => {
+    seedPersisted({ providerOrder: [], providerEnabled: {}, xrayInline: true });
+    await useCustomDictionaryStore.getState().loadCustomDictionaries(fakeEnv);
+    expect(useCustomDictionaryStore.getState().settings.xrayInline).toBe(true);
+    useCustomDictionaryStore.getState().setContextOptions({ xrayInline: false });
+    expect(useCustomDictionaryStore.getState().settings.xrayInline).toBe(false);
   });
 
   it('keeps the chosen translator across loads and updates it', async () => {

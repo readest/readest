@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => ({
   playbackState: null as 'playing' | 'paused' | null,
   db: {
     recordEvents: vi.fn(),
-    insertReadingSpeed: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -100,6 +99,7 @@ describe('ReadingStatsTracker while TTS plays', () => {
     mocks.db.recordEvents.mockResolvedValue(undefined);
     mocks.getBookData.mockReturnValue({
       book: { hash: 'md5-1', title: 'Book', author: 'Author' },
+      bookDoc: { metadata: { language: 'en-US' } },
     } as unknown as null);
     mocks.playbackState = null;
     setPage(0);
@@ -140,24 +140,86 @@ describe('ReadingStatsTracker while TTS plays', () => {
 
   it.each([
     [80, 20_000],
-    // A desktop two-page spread read at 250 words/min outlasts the idle timeout.
+    // A desktop two-page spread read at 250 words/min outlasts the idle timeout,
+    // which has already saved that page: the next page carries it.
     [750, 180_000],
-  ])('records the %i words passed during a forward turn after %i ms', async (words, ms) => {
+  ])('saves the %i words passed during a forward turn after %i ms with a page event', async (words, ms) => {
     const openPage = pageOf(words);
     const startTimeMs = Date.now();
     openPage(0);
-    const { rerender } = mount();
+    const { rerender, unmount } = mount();
     await settle(ms);
     openPage(1);
     rerender(<ReadingStatsTracker bookKey={BOOK_KEY} />);
+    await settle(5_000);
+    unmount();
     await settle();
 
-    expect(mocks.db.insertReadingSpeed).toHaveBeenCalledWith('md5-1', {
-      unit: 'words',
-      count: words,
-      startTimeMs,
-      durationMs: ms,
-    });
+    const saved = mocks.db.recordEvents.mock.calls.flatMap(([, events]) => events);
+    expect(saved.filter((e) => e.speed).map((e) => e.speed)).toEqual([
+      [{ lang: 'en', unit: 'words', count: words, durationMs: ms, startTimeMs }],
+    ]);
+  });
+
+  it('keeps each sample a page carries, with its own start', async () => {
+    // An idle pause saved page 1 before midnight, so page 2 carries page 1's
+    // sample with its own, which starts after midnight.
+    const midnight = new Date(2026, 10, 30).getTime();
+    vi.setSystemTime(midnight - 170_000);
+    const doc = new Window().document as unknown as Document;
+    const page = 'word '.repeat(500);
+    const text = doc.createTextNode(page.repeat(3));
+    doc.body.append(text);
+    const openPage = (current: number) => {
+      setPage(current);
+      const range = doc.createRange();
+      range.setStart(text, current * page.length);
+      range.setEnd(text, (current + 1) * page.length - 1);
+      mocks.progress = { ...mocks.progress!, index: 0, range };
+    };
+    openPage(0);
+    const { rerender, unmount } = mount();
+    await settle(180_000);
+    openPage(1);
+    rerender(<ReadingStatsTracker bookKey={BOOK_KEY} />);
+    await settle(60_000);
+    openPage(2);
+    rerender(<ReadingStatsTracker bookKey={BOOK_KEY} />);
+    await settle(5_000);
+    unmount();
+    await settle();
+
+    const saved = mocks.db.recordEvents.mock.calls.flatMap(([, events]) => events);
+    const sample = { lang: 'en', unit: 'words', count: 500 };
+    expect(saved.filter((e) => e.speed).map((e) => e.speed)).toEqual([
+      [
+        { ...sample, durationMs: 180_000, startTimeMs: midnight - 170_000 },
+        { ...sample, durationMs: 60_000, startTimeMs: midnight + 10_000 },
+      ],
+    ]);
+  });
+
+  it('keeps the pages read and the book closed before the statistics DB opens', async () => {
+    // On a slow first web visit the DB's WASM can take minutes to load.
+    let opened!: (db: typeof mocks.db) => void;
+    mocks.open.mockReturnValue(new Promise((resolve) => (opened = resolve)));
+    const { rerender, unmount } = mount();
+    await settle(30_000);
+    setPage(1);
+    rerender(<ReadingStatsTracker bookKey={BOOK_KEY} />);
+    await settle(20_000);
+    unmount();
+    await settle();
+    expect(mocks.db.recordEvents).not.toHaveBeenCalled();
+
+    await act(async () => opened(mocks.db));
+    await settle();
+
+    const saved = mocks.db.recordEvents.mock.calls.flatMap(([, events]) => events);
+    expect(saved.map((e) => [e.page, e.duration])).toEqual([
+      [1, 30],
+      [2, 20],
+    ]);
   });
 
   it('stops recording page dwell while TTS is playing', async () => {

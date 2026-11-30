@@ -6,7 +6,7 @@ import { createSupabaseClient } from '@/utils/supabase';
 import { BookConfig, BookDataRecord } from '@/types/book';
 import { transformBookConfigToDB } from '@/utils/transform';
 import { transformBookNoteToDB } from '@/utils/transform';
-import { transformBookToDB } from '@/utils/transform';
+import { sanitizeString, transformBookToDB } from '@/utils/transform';
 import { runMiddleware, corsAllMethods } from '@/utils/cors';
 import {
   SyncData,
@@ -1180,8 +1180,9 @@ export async function POST(req: NextRequest) {
       const toRow = (b: StatBookRecord) => ({
         user_id: user.id,
         book_hash: b.book_hash,
-        title: b.title,
-        authors: b.authors,
+        // KOReader's statistics database can hold a NUL in a title (#8095).
+        title: sanitizeString(b.title),
+        authors: sanitizeString(b.authors),
         updated_at: now,
       });
       const live = statBooks.filter((b) => !b.deleted_at).map(toRow);

@@ -10,18 +10,26 @@ import type { Renderer } from '@/types/view';
 
 const fixture = (columns?: number, flip?: () => boolean) => {
   let page = 1;
+  let allowed = true;
   const events: string[] = [];
   const renderer = {
     setAttribute: vi.fn(),
     removeAttribute: vi.fn(),
     getPageTurnKey: (delta = 0) => String(page + delta),
-    previewPage: async <T>(forward: boolean, read: () => Promise<T>) => {
+    previewPage: async <T>(forward: boolean, read: () => Promise<T>, signal?: AbortSignal) => {
       const original = page;
       page += forward ? 1 : -1;
-      try {
-        return { key: String(page), value: await read() };
-      } finally {
+      const key = String(page);
+      // Like the paginator, an abort returns to the live page at once.
+      const restore = () => {
         page = original;
+      };
+      signal?.addEventListener('abort', restore, { once: true });
+      try {
+        return { key, value: await read() };
+      } finally {
+        signal?.removeEventListener('abort', restore);
+        restore();
       }
     },
   } as unknown as Renderer;
@@ -34,7 +42,10 @@ const fixture = (columns?: number, flip?: () => boolean) => {
   });
   const call = vi.fn(async (args: NativePaperCommand): Promise<NativePaperResult> => {
     events.push(args.op);
-    return { touchTracked: true };
+    return {
+      touchTracked: true,
+      ...(args.op === 'finish' && args.keepCover ? { coverHeld: true } : {}),
+    };
   });
   const controller = new NativePageTurn(
     {
@@ -42,12 +53,16 @@ const fixture = (columns?: number, flip?: () => boolean) => {
       getContentRect: () => new DOMRect(0, 0, 360, 780),
       ...(columns ? { getColumnCount: () => columns } : {}),
       ...(flip ? { isPageFlip: flip } : {}),
+      isCaptureAllowed: () => allowed,
       capture,
       navigate,
     },
     { renderer, enabled: () => true, call },
   );
-  return { controller, call, capture, navigate, events, renderer };
+  const block = () => {
+    allowed = false;
+  };
+  return { controller, call, capture, navigate, events, renderer, block };
 };
 
 describe('Android native page-turn pipeline', () => {
@@ -83,6 +98,22 @@ describe('Android native page-turn pipeline', () => {
         expect(f.call.mock.calls.find(([args]) => args.op === 'start')?.[0]).toMatchObject({
           columns,
         });
+      } finally {
+        f.controller.dispose();
+      }
+    }
+  });
+
+  // Android picks its paper surface (RuntimeShader for one column, GL for a
+  // spread) when the first page of a layout is captured, before any start.
+  it('tells every capture how many columns the spread shows', async () => {
+    for (const columns of [1, 2]) {
+      const f = fixture(columns);
+      try {
+        expect(await f.controller.turn(true, false)).toBe(true);
+        const captures = f.call.mock.calls.filter(([args]) => args.op === 'capture');
+        expect(captures.length).toBeGreaterThan(0);
+        for (const [args] of captures) expect(args).toMatchObject({ columns });
       } finally {
         f.controller.dispose();
       }
@@ -560,6 +591,419 @@ describe('Android native page-turn pipeline', () => {
       expect(f.navigate).not.toHaveBeenCalled();
       expect(f.capture).not.toHaveBeenCalled();
       expect(f.events.at(-1)).toBe('finish');
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('reuses an in-flight matching warm-up capture and hands off the cover without idle/recapture', async () => {
+    const f = fixture();
+    let releaseSecondCapture!: (result: NativePaperResult) => void;
+    let captureCount = 0;
+    const baseCall = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => {
+      if (args.op === 'capture' && ++captureCount === 2) {
+        f.events.push('capture');
+        return await new Promise<NativePaperResult>((resolve) => {
+          releaseSecondCapture = resolve;
+        });
+      }
+      return baseCall(args);
+    });
+    try {
+      const warming = f.controller.prepareCapture('curl');
+      await vi.waitFor(() => expect(captureCount).toBe(2));
+
+      // Dragging toward page '2' while page '2' is mid-capture must NOT abort or wait for idle.
+      const dragging = f.controller.beginDrag(true, false, 'curl');
+      releaseSecondCapture({ ready: true });
+
+      expect(await warming).toBe(true);
+      expect(await dragging).toBe(true);
+
+      const capturedKeys = f.call.mock.calls
+        .filter(([args]) => args.op === 'capture')
+        .map(([args]) => args.key);
+      expect(capturedKeys).toEqual(['1', '2']);
+      expect(f.call.mock.calls.some(([args]) => args.op === 'abortCapture')).toBe(false);
+      expect(f.events).not.toContain('idle');
+      expect(f.events.indexOf('cover')).toBeLessThan(f.events.indexOf('start'));
+      expect(f.call.mock.calls.filter(([args]) => args.op === 'cover')).toHaveLength(1);
+
+      await f.controller.endDrag(true);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('binds data-native-turn-frozen strictly to the turning host cell during start..settling and thaws on navigate/error', async () => {
+    const f = fixture();
+    const frozenAtOp: Record<string, string | undefined> = {};
+    let frozenAtNavigate: string | undefined;
+    const baseCall = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => {
+      const res = await baseCall(args);
+      frozenAtOp[args.op] = document.body.dataset['nativeTurnFrozen'];
+      return res;
+    });
+    const baseNavigate = f.navigate.getMockImplementation()!;
+    f.navigate.mockImplementation(async (forward) => {
+      frozenAtNavigate = document.body.dataset['nativeTurnFrozen'];
+      await baseNavigate(forward);
+    });
+    try {
+      await f.controller.prepareCapture('curl');
+      expect(document.body.dataset['nativeTurnFrozen']).toBeUndefined();
+
+      expect(await f.controller.beginDrag(true, false, 'curl')).toBe(true);
+      expect(document.body.dataset['nativeTurnFrozen']).toBe('true');
+      // Document root must stay untouched so sibling parallel-view readers are not hidden.
+      expect(document.documentElement.dataset['nativeTurnFrozen']).toBeUndefined();
+
+      await f.controller.endDrag(true);
+      expect(frozenAtOp['capture']).toBeUndefined();
+      expect(frozenAtOp['animate']).toBe('true');
+      expect(frozenAtNavigate).toBeUndefined();
+      expect(frozenAtOp['finish']).toBeUndefined();
+      expect(document.body.dataset['nativeTurnFrozen']).toBeUndefined();
+
+      // Also clears cleanly when animate itself fails (rejecting animate specifically, not cover).
+      let frozenWhenAnimateRejected: string | undefined;
+      f.call.mockImplementation(async (args) => {
+        if (args.op === 'animate') {
+          frozenWhenAnimateRejected = document.body.dataset['nativeTurnFrozen'];
+          throw new Error('animate failed');
+        }
+        return baseCall(args);
+      });
+      await expect(f.controller.turn(true, false, 'curl')).rejects.toThrow('animate failed');
+      expect(frozenWhenAnimateRejected).toBe('true');
+      expect(document.body.dataset['nativeTurnFrozen']).toBeUndefined();
+    } finally {
+      delete document.body.dataset['nativeTurnFrozen'];
+      f.controller.dispose();
+    }
+  });
+
+  it('suppresses op: move IPC before start resolves and replays the buffered drag pose once start settles with touchTracked: false', async () => {
+    const f = fixture();
+    let releaseStart!: (result: NativePaperResult) => void;
+    const baseCall = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => {
+      if (args.op === 'start') {
+        f.events.push('start');
+        return await new Promise<NativePaperResult>((resolve) => {
+          releaseStart = resolve;
+        });
+      }
+      return baseCall(args);
+    });
+    try {
+      await f.controller.prepareCapture('curl');
+      f.call.mockClear();
+      const dragging = f.controller.beginDrag(true, false, 'curl');
+      await vi.waitFor(() =>
+        expect(f.call.mock.calls.some(([args]) => args.op === 'start')).toBe(true),
+      );
+
+      // Move calls before start resolves must only buffer session state, not emit op: move IPCs.
+      f.controller.moveDrag(0.35, 0.5);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+      expect(f.call.mock.calls.some(([args]) => args.op === 'move')).toBe(false);
+
+      // Once start resolves with touchTracked: false, the buffered pose (0.35) is replayed
+      // even if the user holds still without further moveDrag calls.
+      releaseStart({ ready: true, touchTracked: false });
+      expect(await dragging).toBe(true);
+      await vi.waitFor(() =>
+        expect(
+          f.call.mock.calls.some(([args]) => args.op === 'move' && args.progress === 0.35),
+        ).toBe(true),
+      );
+
+      f.controller.moveDrag(0.55, 0.6);
+      await vi.waitFor(() =>
+        expect(
+          f.call.mock.calls.some(([args]) => args.op === 'move' && args.progress === 0.55),
+        ).toBe(true),
+      );
+
+      await f.controller.endDrag(false);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('does not freeze the host when start resolves after dispose', async () => {
+    const f = fixture();
+    let releaseStart!: (result: NativePaperResult) => void;
+    const baseCall = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => {
+      if (args.op === 'start') {
+        return await new Promise<NativePaperResult>((resolve) => {
+          releaseStart = resolve;
+        });
+      }
+      return baseCall(args);
+    });
+    try {
+      await f.controller.prepareCapture('curl');
+      const dragging = f.controller.beginDrag(true, false, 'curl');
+      await vi.waitFor(() => expect(releaseStart).toBeTypeOf('function'));
+
+      f.controller.dispose();
+      releaseStart({ ready: true, touchTracked: true });
+      expect(await dragging).toBe(false);
+      expect(document.body.dataset['nativeTurnFrozen']).toBeUndefined();
+    } finally {
+      delete document.body.dataset['nativeTurnFrozen'];
+      f.controller.dispose();
+    }
+  });
+
+  it('reconciles resident keys when an aborted capture still returns native keys', async () => {
+    const f = fixture();
+    let resolveAdjacent!: (result: NativePaperResult) => void;
+    let adjacentCaptures = 0;
+    const baseCall = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => {
+      if (args.op === 'capture' && args.key === '2' && ++adjacentCaptures === 1) {
+        f.events.push('capture');
+        return await new Promise<NativePaperResult>((resolve) => {
+          resolveAdjacent = resolve;
+        });
+      }
+      return baseCall(args);
+    });
+    const captures = (key: string) =>
+      f.call.mock.calls.filter(([args]) => args.op === 'capture' && args.key === key).length;
+    try {
+      // Make page 0 resident beside page 1, then warm page 2.
+      expect(await f.controller.turn(false, false, 'curl')).toBe(true);
+      expect(await f.controller.turn(true, false, 'curl')).toBe(true);
+      expect(captures('0')).toBe(1);
+      const warm = f.controller.prepareCapture('curl');
+      await vi.waitFor(() => expect(resolveAdjacent).toBeTypeOf('function'));
+
+      // Abort warm-up by starting a backward drag (opposite direction).
+      const drag = f.controller.beginDrag(false, false, 'curl');
+      // Native uploaded page 2 before the abort arrived, evicting page 0. Its
+      // `abortCapture` then drops page 2 again.
+      resolveAdjacent({ ready: true, keys: ['1', '2'] });
+      await warm;
+      expect(await drag).toBe(true);
+      // Page 0 was evicted, so the backward turn takes it again.
+      expect(captures('0')).toBe(2);
+      await f.controller.endDrag(false);
+
+      // The aborted upload of page 2 is not resident either.
+      expect(await f.controller.turn(true, false, 'curl')).toBe(true);
+      expect(captures('2')).toBe(2);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  // A PDF page draws its sharp layer once shown, so its sheet is retaken.
+  it('keeps a refreshed page stale when an aborted warm-up returns native keys', async () => {
+    const f = fixture();
+    let resolveAdjacent!: (result: NativePaperResult) => void;
+    const baseCall = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => {
+      if (args.op === 'capture' && args.key === '2' && !resolveAdjacent) {
+        f.events.push('capture');
+        return await new Promise<NativePaperResult>((resolve) => {
+          resolveAdjacent = resolve;
+        });
+      }
+      return baseCall(args);
+    });
+    const captures = (key: string) =>
+      f.call.mock.calls.filter(([args]) => args.op === 'capture' && args.key === key).length;
+    try {
+      const warm = f.controller.prepareCapture('curl');
+      await vi.waitFor(() => expect(resolveAdjacent).toBeTypeOf('function'));
+      expect(captures('1')).toBe(1);
+
+      f.controller.refreshCurrentPage();
+      // Native finished page 2 before the abort, and still holds the old page 1.
+      resolveAdjacent({ ready: true, keys: ['1', '2'] });
+      await warm;
+
+      expect(await f.controller.turn(true, false, 'curl')).toBe(true);
+      expect(captures('1')).toBe(2);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('lowers a held cover when the turn that adopted it fails before start', async () => {
+    const f = fixture();
+    // Native binds the cover to the turn that raised it and drops another turn's `finish`.
+    let nativeTurn = 0;
+    let coverUp = false;
+    f.call.mockImplementation(async (args) => {
+      f.events.push(args.op);
+      if (args.op === 'cover' || args.op === 'start') {
+        nativeTurn = args.turnId ?? 0;
+        coverUp = true;
+      } else if (args.op === 'idle') {
+        coverUp = false;
+      } else if (args.op === 'finish') {
+        if (args.turnId !== nativeTurn) return { ready: false, cancelled: true };
+        if (args.keepCover) return { coverHeld: true };
+        coverUp = false;
+      } else if (args.op === 'capture' && args.key === '3') {
+        // The queued turn cannot take its destination sheet.
+        return { ready: false };
+      }
+      return { touchTracked: true };
+    });
+    try {
+      await f.controller.prepareCapture('curl');
+      const turns = await Promise.all([
+        f.controller.turn(true, false, 'curl'),
+        f.controller.turn(true, false, 'curl'),
+      ]);
+      expect(turns).toEqual([true, false]);
+      // Only the warm-up raised a cover: the second turn adopted the held one.
+      expect(f.call.mock.calls.filter(([args]) => args.op === 'cover')).toHaveLength(1);
+      expect(coverUp).toBe(false);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('warms both neighbouring pages again after a cancelled swipe', async () => {
+    const f = fixture();
+    try {
+      // A swipe retains the prepared surface on touch-down. A DOM touch end
+      // takes the drag path, which does not release it, and a cancelled
+      // turn sends no relocate to release it either.
+      f.controller.retainPreparedCapture();
+      expect(await f.controller.beginDrag(true, false, 'curl')).toBe(true);
+      await f.controller.endDrag(false);
+
+      expect(await f.controller.prepareCapture('curl')).toBe(true);
+      expect(f.call.mock.calls.some(([args]) => args.op === 'capture' && args.key === '0')).toBe(
+        true,
+      );
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('returns a touched page from a warm-up preview to the live page', async () => {
+    const f = fixture();
+    let releaseAdjacent!: (result: NativePaperResult) => void;
+    const baseCall = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => {
+      if (args.op === 'capture' && args.key === '2') {
+        f.events.push('capture');
+        return await new Promise<NativePaperResult>((resolve) => {
+          releaseAdjacent = resolve;
+        });
+      }
+      return baseCall(args);
+    });
+    // The paginator restores the live page when its preview signal aborts.
+    const preview = f.renderer.previewPage!;
+    let previewSignal: AbortSignal | undefined;
+    f.renderer.previewPage = (forward, read, signal) => {
+      previewSignal = signal;
+      return preview(forward, read, signal);
+    };
+    try {
+      const warm = f.controller.prepareCapture('curl');
+      await vi.waitFor(() => expect(releaseAdjacent).toBeTypeOf('function'));
+      expect(f.renderer.getPageTurnKey!()).toBe('2');
+
+      // A finger lands while page 2 is parked under the cover, e.g. on a link.
+      f.controller.retainPreparedCapture();
+      expect(previewSignal?.aborted).toBe(true);
+      releaseAdjacent({ ready: true });
+      await warm;
+      // No further preview starts under the finger.
+      expect(f.call.mock.calls.some(([args]) => args.op === 'capture' && args.key === '0')).toBe(
+        false,
+      );
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('shows the reader again when an overlay cancels a native turn mid-drag', async () => {
+    const f = fixture();
+    try {
+      expect(await f.controller.beginDrag(true, false, 'curl')).toBe(true);
+      expect(document.body.dataset['nativeTurnFrozen']).toBe('true');
+
+      // Native `cancel` hides its sheet while the finger is still down.
+      f.block();
+      f.controller.invalidatePreparedCapture();
+      expect(f.events.at(-1)).toBe('cancel');
+      expect(document.body.dataset['nativeTurnFrozen']).toBeUndefined();
+      await f.controller.endDrag(false);
+    } finally {
+      delete document.body.dataset['nativeTurnFrozen'];
+      f.controller.dispose();
+    }
+  });
+
+  it('releases a warm-up held cover when an interrupting drag is rejected at a boundary', async () => {
+    const f = fixture();
+    let releaseCapture!: (result: NativePaperResult) => void;
+    const baseCall = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => {
+      if (args.op === 'capture' && args.key === '2') {
+        f.events.push('capture');
+        return await new Promise<NativePaperResult>((resolve) => {
+          releaseCapture = resolve;
+        });
+      }
+      return baseCall(args);
+    });
+    try {
+      const warm = f.controller.prepareCapture('curl');
+      await vi.waitFor(() => expect(releaseCapture).toBeTypeOf('function'));
+
+      // Mark atEnd so the interrupting forward drag hands off cover, then rejects at boundary.
+      (f.renderer as unknown as { atEnd: boolean }).atEnd = true;
+      const drag = f.controller.beginDrag(true, false, 'curl');
+      releaseCapture({ ready: true, keys: ['1', '2'] });
+      await warm;
+      expect(await drag).toBe(false);
+      expect(f.events.at(-1)).toBe('idle');
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('re-covers on the next queued turn when native finish does not report coverHeld (e.g. iOS)', async () => {
+    const f = fixture();
+    // Simulate a native bridge (such as iOS) that ignores keepCover and lowers its cover on finish.
+    f.call.mockImplementation(async (args) => {
+      f.events.push(args.op);
+      return { touchTracked: true };
+    });
+    try {
+      await f.controller.prepareCapture('curl');
+      f.call.mockClear();
+
+      expect(
+        await Promise.all([
+          f.controller.turn(true, false, 'curl'),
+          f.controller.turn(true, false, 'curl'),
+        ]),
+      ).toEqual([true, true]);
+
+      // Turn 2 needed to capture page 3 and native did not hold the cover, so it must re-cover first.
+      const ops = f.call.mock.calls.map(([args]) => args);
+      const second = ops.filter((args) => args.op === 'start')[1]?.turnId;
+      const cover = ops.findIndex((args) => args.op === 'cover' && args.turnId === second);
+      const capture = ops.findIndex((args) => args.op === 'capture' && args.key === '3');
+      expect(cover).toBeGreaterThan(-1);
+      expect(cover).toBeLessThan(capture);
     } finally {
       f.controller.dispose();
     }

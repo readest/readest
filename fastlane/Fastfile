@@ -63,6 +63,16 @@ platform :android do
       skip_upload_changelogs: true
     )
   end
+
+  # Read by scripts/release-google-play.sh: Play refuses a versionCode it has
+  # already seen, on any track.
+  desc "Print the highest versionCode on any Google Play track"
+  lane :latest_version_code do
+    codes = %w[production beta alpha internal].flat_map do |track|
+      google_play_track_version_codes(track: track)
+    end
+    puts "LATEST_VERSION_CODE=#{codes.max || 0}"
+  end
 end
 
 # fastlane executes lanes from the ./fastlane folder, so paths are anchored to the
@@ -164,7 +174,12 @@ def submit_apple_build(deliver_opts, testflight_opts)
     # (Before fastlane/metadata/en-US existed this only sent the two inline
     # fields and left the rest of App Store Connect untouched.)
     skip_metadata: false,
-    release_notes: { "en-US" => release_notes_text },
+    # "default" fills every localization in the metadata folder, not just en-US.
+    # An update needs What's New in each language it is listed in, so without it
+    # the zh-Hans, ja, de-DE... folders would make the submission fail. The notes
+    # come from release-notes.json, which is English, so every language gets them
+    # in English until that file carries translations.
+    release_notes: { "default" => release_notes_text },
     promotional_text: { "en-US" => PROMOTIONAL_TEXT },
     precheck_include_in_app_purchases: false,
     submission_information: { add_id_info_uses_idfa: false },

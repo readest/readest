@@ -5,6 +5,7 @@ import {
   stripReasoning,
 } from '@/services/translators/custom/openaiCompatible';
 import type { CustomTranslator } from '@/types/translation';
+import { stubTranslation as _ } from '@/utils/misc';
 import type { XRayPassage } from './bookText';
 import { XRAY_ENTITY_TYPES, type XRayData, type XRayEntityType, type XRayQuote } from './types';
 
@@ -12,6 +13,8 @@ import { XRAY_ENTITY_TYPES, type XRayData, type XRayEntityType, type XRayQuote }
 // waiting, with nothing streamed, until their turn.
 const FIRST_REPLY_TIMEOUT_MS = 300_000;
 const IDLE_TIMEOUT_MS = 60_000;
+// A timer this late found the app frozen in the background (#8013).
+const FROZEN_MS = 10_000;
 
 const QUOTES = '"quotes": [{"passage": 0, "text": ""}]';
 const XRAY_PROMPT = `You build a spoiler-free X-Ray of the book "{{bookTitle}}" by {{bookAuthor}} for its reader.
@@ -105,18 +108,34 @@ const ask = async (
   system: string,
   prompt: string,
   signal: AbortSignal,
+  maxOutputTokens?: number,
 ): Promise<string> => {
   signal.throwIfAborted();
   // Our own controller: tauriFetch leaves an unhandled rejection when the
   // signal of a finished request fires (see openaiCompatible.ts).
   const controller = new AbortController();
   const abort = () => controller.abort();
-  let timer = setTimeout(abort, FIRST_REPLY_TIMEOUT_MS);
+  let silent = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Android freezes an app in the background, and the reading of its reply
+  // with it: the reply may be waiting when the timer fires late, so it waits
+  // again then.
+  const wait = (ms: number) => {
+    clearTimeout(timer);
+    const due = Date.now() + ms;
+    timer = setTimeout(() => {
+      if (Date.now() - due > FROZEN_MS) return wait(ms);
+      silent = true;
+      abort();
+    }, ms);
+  };
+  wait(FIRST_REPLY_TIMEOUT_MS);
   signal.addEventListener('abort', abort, { once: true });
   try {
     const text = await generateChatText(translator, {
       system,
       prompt,
+      maxOutputTokens,
       maxRetries: 1,
       abortSignal: controller.signal,
       // Local models often break the JSON without it, closing a string with a curly quote.
@@ -124,13 +143,15 @@ const ask = async (
       onText: () => {},
       onProgress: (type) => {
         // The SDK starts its stream before the server takes the request.
-        if (type === 'start') return;
-        clearTimeout(timer);
-        timer = setTimeout(abort, IDLE_TIMEOUT_MS);
+        if (type !== 'start') wait(IDLE_TIMEOUT_MS);
       },
     });
     signal.throwIfAborted();
     return text;
+  } catch (err) {
+    // The SDK words this abort as a failed response or an aborted signal.
+    if (silent) throw new Error(_('The AI provider stopped responding.'));
+    throw err;
   } finally {
     clearTimeout(timer);
     signal.removeEventListener('abort', abort);
@@ -150,10 +171,11 @@ export const extractXRay = async (
   known: readonly string[],
   input: XRayExtractInput,
   signal: AbortSignal,
+  maxOutputTokens?: number,
 ): Promise<XRayData> => {
   const prompt = JSON.stringify({ known, passages: passages.map(({ text }) => text) });
   const reply = stripReasoning(
-    await ask(translator, renderPrompt(XRAY_PROMPT, input), prompt, signal),
+    await ask(translator, renderPrompt(XRAY_PROMPT, input), prompt, signal, maxOutputTokens),
   );
   const [{ parsePartialJson }] = await loadSDK();
   // A reply cut off at the output limit still keeps its complete items.

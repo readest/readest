@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { countReadingUnits, ReadingSpeedTracker } from '@/services/statistics/readingSpeed';
+import {
+  countReadingUnits,
+  guessSpeedLanguage,
+  ReadingSpeedTracker,
+} from '@/services/statistics/readingSpeed';
 import { getDailyReadingSpeeds } from '@/services/statistics/readingStats';
 
 describe('countReadingUnits', () => {
@@ -20,8 +24,9 @@ describe('countReadingUnits', () => {
   });
 });
 
-const section = (text: string, index = 0) => {
+const section = (text: string, index = 0, lang = '') => {
   const doc = new Window().document as unknown as Document;
+  if (lang) doc.documentElement.setAttribute('lang', lang);
   const node = doc.createTextNode(text);
   doc.body.append(node);
   return (start: number, end = node.length) => {
@@ -100,6 +105,7 @@ describe('ReadingSpeedTracker', () => {
       count: 36,
       startTimeMs: 0,
       durationMs: 12_000,
+      lang: '',
     });
   });
 
@@ -164,6 +170,22 @@ describe('ReadingSpeedTracker', () => {
     });
   });
 
+  it('records the language that chose the unit: the section’s, else the book’s', () => {
+    const turn = (position: ReturnType<typeof section>, end: number, language: string) => {
+      const tracker = new ReadingSpeedTracker();
+      tracker.onPosition(position(0, end), 0, false, language);
+      return tracker.onPosition(position(end), 20_000, false, language);
+    };
+    const english = `${words(80)} next`;
+    expect(turn(section(english), 400, 'en-US')).toMatchObject({ unit: 'words', lang: 'en' });
+    expect(turn(section(english), 400, '')).toMatchObject({ unit: 'words', lang: '' });
+    const chinese = `${'一二三四五六七八九十'.repeat(20)}下一页`;
+    expect(turn(section(chinese, 0, 'zh-Hant'), 200, 'en')).toMatchObject({
+      unit: 'characters',
+      lang: 'zh',
+    });
+  });
+
   it('counts an adjacent chapter turn only after finishing the previous chapter', () => {
     const first = section(words(20), 0);
     const next = section(words(20), 1);
@@ -175,6 +197,20 @@ describe('ReadingSpeedTracker', () => {
     expect(tracker.onPosition(next(0), 30_000 + readingMs(20), false, 'en')).toMatchObject({
       count: 20,
     });
+  });
+});
+
+describe('guessSpeedLanguage', () => {
+  it('takes the first language counted in the unit, as its base language', () => {
+    expect(guessSpeedLanguage('words', 'fr-CA', 'de-DE')).toBe('fr');
+    expect(guessSpeedLanguage('characters', 'zh-Hant-TW', 'en')).toBe('zh');
+    // no book language: the app's
+    expect(guessSpeedLanguage('words', undefined, 'de-DE')).toBe('de');
+    expect(guessSpeedLanguage('words', '', 'de-DE')).toBe('de');
+    // a Chinese book's word counts are not Chinese, nor is an English app's characters
+    expect(guessSpeedLanguage('words', 'zh', 'ja-JP')).toBe('');
+    expect(guessSpeedLanguage('characters', undefined, 'en-US')).toBe('');
+    expect(guessSpeedLanguage('characters', 'en', 'ja-JP')).toBe('ja');
   });
 });
 

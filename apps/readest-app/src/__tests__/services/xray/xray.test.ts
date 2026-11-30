@@ -49,6 +49,7 @@ import {
 } from '@/services/xray/xrayService';
 import type { XRayData } from '@/services/xray/types';
 import type { BookDoc } from '@/libs/document';
+import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
 
 const BOOK = 'hash-1';
@@ -201,6 +202,51 @@ describe('extractXRay', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     expect(options.abortSignal.aborted).toBe(true);
   });
+
+  const extractOnce = () =>
+    extractXRay(
+      useCustomTranslatorStore.getState().translators[0]!,
+      [{ position: 0, text: 'Soon Anna met Boris.', cfiAt: () => '' }],
+      [],
+      { bookTitle: 'Sea', bookAuthor: 'A', sourceLang: 'en', targetLang: 'de' },
+      new AbortController().signal,
+    );
+
+  // #8013: the SDK words that abort as a failed response on Android.
+  it('says a server gone silent stopped responding', async () => {
+    vi.useFakeTimers();
+    h.generateChatText.mockImplementation((_translator, { abortSignal, onProgress }) => {
+      onProgress('text-delta');
+      return new Promise((_resolve, fail) =>
+        abortSignal.addEventListener('abort', () =>
+          fail(new Error('Failed to process successful response')),
+        ),
+      );
+    });
+    const failed = expect(extractOnce()).rejects.toThrow('The AI provider stopped responding.');
+    await vi.advanceTimersByTimeAsync(61_000);
+    await failed;
+  });
+
+  // #8013: Android freezes an app in the background, and the reading of the
+  // reply with it. Its timers then fire late, with the reply waiting.
+  it('waits again for a reply once the app is back from a freeze', async () => {
+    vi.useFakeTimers();
+    let options!: { abortSignal: AbortSignal; onProgress: (type: string) => void };
+    h.generateChatText.mockImplementation((_translator, sent) => {
+      options = sent;
+      return new Promise(() => {});
+    });
+    void extractOnce().catch(() => {});
+    options.onProgress('text-delta');
+    await vi.advanceTimersByTimeAsync(30_000);
+    // Frozen for 90 seconds.
+    vi.setSystemTime(Date.now() + 90_000);
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(options.abortSignal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(options.abortSignal.aborted).toBe(true);
+  });
 });
 
 describe('XRay', () => {
@@ -331,6 +377,23 @@ describe('updateXRay', () => {
     await updateXRay(BOOK);
     const prompts = h.generateChatText.mock.calls.map(([, { prompt }]) => JSON.parse(prompt));
     expect(prompts.map(({ known }) => known)).toEqual([[], ['Anna']]);
+  });
+
+  it('asks for the output limit set for X-Ray, and the provider default without one', async () => {
+    const setLimit = (xrayMaxOutputTokens: number) =>
+      useCustomDictionaryStore.setState(({ settings }) => ({
+        settings: { ...settings, xrayMaxOutputTokens },
+      }));
+    h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+    setLimit(0);
+    h.location = pageAt(1);
+    await updateXRay(BOOK);
+    setLimit(8192);
+    h.location = pageAt(2);
+    await updateXRay(BOOK);
+    setLimit(0);
+    const limits = h.generateChatText.mock.calls.map(([, options]) => options.maxOutputTokens);
+    expect(limits).toEqual([undefined, 8192]);
   });
 
   describe('with a long book', () => {

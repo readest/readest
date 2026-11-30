@@ -22,6 +22,7 @@ import { useBookshelfDate } from '@/hooks/useBookshelfDate';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { navigateToLibrary, navigateToReader, showReaderWindow } from '@/utils/nav';
 import {
+  bookshelfStreamKeys,
   canRemoveFromDeviceOnly,
   createBookFilter,
   createBookSorter,
@@ -911,7 +912,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     return () => osInstance()?.destroy();
   }, [scroller, initialize, osInstance]);
 
-  // Expose the Virtuoso scroller to the parent for pull-to-refresh & scroll save.
+  // Expose the Virtuoso scroller to the parent for pull-to-refresh.
   const handleScrollerRef = useCallback(
     (el: HTMLElement | Window | null) => {
       const div = el instanceof HTMLElement ? el : null;
@@ -1307,7 +1308,8 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           >
             <BookshelfStream
               onOpenQuote={openBook}
-              scrollKey={searchParams?.toString() ?? ''}
+              {...bookshelfStreamKeys(searchParams?.toString() ?? '')}
+              {...bookshelfStreamKeys(searchParams?.toString() ?? '')}
               pageNavigation={!!settings.globalViewSettings?.isEink}
               hidePageButtons={settings.hideBookshelfPageButtons}
               navigationBottomInset={

@@ -2,6 +2,7 @@ import { DOUBLE_CLICK_INTERVAL_THRESHOLD_MS, LONG_HOLD_THRESHOLD } from '@/servi
 import { eventDispatcher } from '@/utils/event';
 import type { ImageViewerGesture, ViewSettings } from '@/types/book';
 import { findGlossWord } from '@/app/reader/utils/wordlensRuby';
+import { xrayNameAt } from '@/app/reader/utils/xrayNames';
 import { TURN_GESTURE_LEFT_INSET_ATTRIBUTE } from './brightnessGesture';
 import { hasReaderModal } from './readerOverlay';
 import { hasScrollRoomY } from './wheelGesture';
@@ -775,6 +776,13 @@ export const handleClick = (
       return;
     }
 
+    // X-Ray: a tap on a name it underlines opens what it knows (#8015).
+    const xrayName = element && xrayNameAt(element.ownerDocument, event.clientX, event.clientY);
+    if (xrayName) {
+      eventDispatcher.dispatch('xray-name', { bookKey, range: xrayName });
+      return;
+    }
+
     // In reflowable books a single tap on an image/table opens the image gallery
     // / table zoom (#4584) — it is the only gesture that does, since long-press
     // fired mid-scroll and was removed (#5069). Media filling the page, and any
@@ -805,9 +813,9 @@ export const handleClick = (
   };
   if (!doubleClickDisabled.current) {
     setTimeout(() => {
-      if (Date.now() - lastClickTime >= DOUBLE_CLICK_INTERVAL_THRESHOLD_MS) {
-        postSingleClick();
-      }
+      // No click came since this one. Timed from now instead, a timer the
+      // thread ran late (#8018) reads a double-click as a single one.
+      if (lastClickTime === now) postSingleClick();
     }, DOUBLE_CLICK_INTERVAL_THRESHOLD_MS);
   } else {
     // Mouse clicks remain synchronous. A touch-synthesized click waits one
