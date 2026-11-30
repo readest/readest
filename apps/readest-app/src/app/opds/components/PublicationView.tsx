@@ -1,5 +1,6 @@
 'use client';
 
+import { hasPsePageNumber } from '@/services/opds/pseStream';
 import clsx from 'clsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
@@ -160,7 +161,17 @@ export function PublicationView({
   );
 
   const streamLinks = useMemo(() => {
-    return (linksByRel.get(REL.STREAM) || []) as OPDSStreamLink[];
+    const links = (linksByRel.get(REL.STREAM) || []) as OPDSStreamLink[];
+    return links.flatMap(({ href, properties }) => {
+      const count = Number(properties?.['pse:count'] ?? properties?.numberOfItems ?? 0);
+      return typeof href === 'string' &&
+        href.trim() &&
+        Number.isSafeInteger(count) &&
+        count > 0 &&
+        (count === 1 || hasPsePageNumber(href))
+        ? [{ href, count }]
+        : [];
+    });
   }, [linksByRel]);
 
   const archiveLink = publication.links
@@ -591,34 +602,24 @@ export function PublicationView({
                   </button>
                 )}
 
-              {streamLinks.map((link, idx) => {
-                if (!link.href) return null;
-                const countRaw =
-                  link.properties?.['pse:count'] ?? link.properties?.numberOfItems ?? 0;
-                const count = Number(countRaw);
-
-                if (count > 0) {
-                  return (
-                    <button
-                      key={`stream-${idx}`}
-                      type='button'
-                      onClick={() =>
-                        onStream?.(
-                          link.href!,
-                          count,
-                          publication.metadata?.title || '',
-                          authorNames.join(' & '),
-                        )
-                      }
-                      disabled={downloading || !!downloadedBook}
-                      className={clsx('btn btn-secondary min-w-20 rounded-3xl')}
-                    >
-                      {_('Read (Stream)')}
-                    </button>
-                  );
-                }
-                return null;
-              })}
+              {streamLinks.map(({ href, count }, idx) => (
+                <button
+                  key={`stream-${idx}`}
+                  type='button'
+                  onClick={() =>
+                    onStream?.(
+                      href,
+                      count,
+                      publication.metadata?.title || '',
+                      authorNames.join(' & '),
+                    )
+                  }
+                  disabled={downloading || !!downloadedBook}
+                  className={clsx('btn btn-secondary min-w-20 rounded-3xl')}
+                >
+                  {_('Read (Stream)')}
+                </button>
+              ))}
 
               {audioTracks.length > 0 && (
                 <button

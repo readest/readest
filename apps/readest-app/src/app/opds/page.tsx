@@ -82,6 +82,7 @@ import { closeOPDSBrowser, stashOPDSReturnTarget } from './utils/opdsClose';
 import { findExistingBookForPublication } from './utils/findExistingBook';
 import Dialog from '@/components/Dialog';
 import { uniqueId } from '@/utils/misc';
+import { formatTitle } from '@/utils/book';
 import { getHorizontalInsetStyle } from '@/utils/insets';
 import {
   allowsSelfSignedCert,
@@ -980,7 +981,7 @@ export default function BrowserPage() {
         url,
         transport,
         {
-          title: publication.metadata.title,
+          title: metadata.title && formatTitle(metadata.title),
           author: Array.isArray(metadata.author) ? metadata.author.join(' & ') : metadata.author,
           coverUrl,
         },
