@@ -1073,6 +1073,29 @@ describe('Android native page-turn pipeline', () => {
     }
   });
 
+  it('captures the page after next while the next queued turn waits for the settle', async () => {
+    const f = fixture();
+    const settles = holdSettles(f);
+    try {
+      // Both turns are queued before either has a scene, as with rapid taps
+      // or `Promise.all` of `view.next()`.
+      const first = f.controller.turn(true, false);
+      const second = f.controller.turn(true, false);
+      await vi.waitFor(() => expect(settleCapture(f)?.key).toBe('3'));
+      f.call.mockClear();
+      settles[0]!({});
+      expect(await first).toBe(true);
+      await vi.waitFor(() => expect(settles).toHaveLength(2));
+      // The queued turn starts from resident sheets, under the held cover.
+      expect(f.call.mock.calls.map(([args]) => args.op)).toEqual(['finish', 'start', 'animate']);
+      settles[1]!({});
+      expect(await second).toBe(true);
+      expect(f.navigate).toHaveBeenCalledTimes(2);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
   it('leaves the page after next to the warm-up when a turn is not part of a burst', async () => {
     const f = fixture();
     const settles = holdSettles(f);

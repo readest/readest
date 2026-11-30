@@ -53,8 +53,10 @@ type Scene = {
   navigated: boolean;
   started: boolean;
   touchTracked: boolean;
-  /** Capture the page after next during the committed settle. */
-  lookahead: boolean;
+  /** Started while the previous turn or its warm-up still ran. */
+  burst: boolean;
+  /** Native can take a capture while this scene settles. */
+  canPipelineCapture: boolean;
 };
 // The native scene outlives a page reload. Start each page load at its own
 // owner, or a reloaded reader inherits the old page's generation and every
@@ -411,7 +413,8 @@ export class NativePageTurn extends CapturedPageTurn {
         navigated: false,
         started: false,
         touchTracked: false,
-        lookahead: false,
+        burst,
+        canPipelineCapture: false,
       };
       this.#scene = scene;
       try {
@@ -470,7 +473,7 @@ export class NativePageTurn extends CapturedPageTurn {
         this.#freezeWebView();
         scene.started = true;
         scene.touchTracked = result.touchTracked === true;
-        scene.lookahead = burst && result.canPipelineCapture === true;
+        scene.canPipelineCapture = result.canPipelineCapture === true;
         if (
           !scene.touchTracked &&
           !session.released &&
@@ -560,9 +563,12 @@ export class NativePageTurn extends CapturedPageTurn {
         // Shorten that scene's tail too, preserving a visible native animation.
         if (this.#turn > session.id)
           void this.#call({ op: 'complete', turnId: session.id }).catch(() => {});
+        // Only a burst outpaces the warm-up after each turn: a turn that
+        // started while another one ran, or one with the next already queued.
         const lookahead =
           commit &&
-          scene.lookahead &&
+          scene.canPipelineCapture &&
+          (scene.burst || this.#turn > session.id) &&
           !scene.navigated &&
           !this.#invalidationHeld &&
           this.#allowed() &&
