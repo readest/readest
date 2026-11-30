@@ -157,6 +157,7 @@ type DownloadFileParams = {
   cfp: string;
   url?: string;
   headers?: Record<string, string>;
+  webFetch?: typeof fetch;
   singleThreaded?: boolean;
   skipSslVerification?: boolean;
   onProgress?: ProgressHandler;
@@ -168,6 +169,7 @@ export const downloadFile = async ({
   cfp,
   url,
   headers,
+  webFetch,
   singleThreaded,
   skipSslVerification,
   onProgress,
@@ -200,6 +202,7 @@ export const downloadFile = async ({
         downloadUrl,
         onProgress,
         headers,
+        webFetch,
       );
       await appService.writeFile(dst, 'None', await blob.arrayBuffer());
       return responseHeaders;

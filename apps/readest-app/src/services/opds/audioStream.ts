@@ -30,7 +30,7 @@ import {
   withOriginSuppressed,
 } from '@/app/opds/utils/opdsReq';
 import { READEST_OPDS_USER_AGENT } from '@/services/constants';
-import { isTauriAppPlatform } from '@/services/environment';
+import { isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
 import { useSettingsStore } from '@/store/settingsStore';
 import { normalizeCustomHeaders } from '@/utils/customHeaders';
 import { id3TagSize, parseMp3Duration } from '@/utils/mp3Duration';
@@ -116,6 +116,16 @@ export const resolveOpdsAudioAuth = async (
 
   let authHeader: string | null = null;
   try {
+    // The web player cannot use authenticated media, so there is no HEAD to probe.
+    if (isWebAppPlatform()) {
+      return {
+        authHeader: createBasicAuth(username, password),
+        customHeaders,
+        hasCredentials,
+        origin,
+        allowSelfSignedCert,
+      };
+    }
     // The probe is itself a credentialed request, against a URL the feed chose,
     // so it gets the same origin check as the track requests below.
     if (origin && originOf(probeUrl) !== origin) throw new Error('foreign track origin');

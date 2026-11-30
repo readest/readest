@@ -14,17 +14,17 @@ vi.mock('@/services/environment', () => ({
 }));
 
 vi.mock('@tauri-apps/plugin-http', () => ({
-  fetch: vi.fn(),
+  fetch: vi.fn(async () => new Response()),
 }));
 
 vi.mock('@/libs/storage', () => ({
   downloadFile: vi.fn().mockResolvedValue({ 'content-disposition': '' }),
 }));
 
-vi.mock('@/app/opds/utils/opdsReq', () => ({
+vi.mock('@/app/opds/utils/opdsReq', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/app/opds/utils/opdsReq')>()),
   fetchWithAuth: vi.fn(),
   probeAuth: vi.fn().mockResolvedValue(null),
-  needsProxy: vi.fn(() => false),
   getProxiedURL: vi.fn((url: string) => url),
   probeFilename: vi.fn().mockResolvedValue(''),
 }));

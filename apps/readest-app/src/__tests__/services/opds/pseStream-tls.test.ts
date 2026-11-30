@@ -8,14 +8,16 @@ const h = vi.hoisted(() => ({
   catalogs: [] as Array<{ id: string; url: string; allowSelfSignedCert?: boolean }>,
 }));
 
-vi.mock('@/services/environment', () => ({ isTauriAppPlatform: () => false }));
+vi.mock('@/services/environment', () => ({
+  isTauriAppPlatform: () => false,
+  isWebAppPlatform: () => false,
+}));
 vi.mock('@/services/constants', () => ({ READEST_OPDS_USER_AGENT: 'Readest' }));
 vi.mock('@/store/settingsStore', () => ({
   useSettingsStore: { getState: () => ({ settings: { opdsCatalogs: h.catalogs } }) },
 }));
 vi.mock('@/app/opds/utils/opdsReq', () => ({
-  needsProxy: () => false,
-  getProxiedURL: (url: string) => url,
+  scopeOPDSCredentials: (_url: string, _owner: string, credentials: unknown) => credentials,
   probeAuth: async () => null,
   withOriginSuppressed: (headers: Record<string, string>) => headers,
 }));

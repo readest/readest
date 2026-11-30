@@ -108,6 +108,19 @@ describe('resolveOpdsAudioAuth credential handling', () => {
     );
   };
 
+  it('does not send a HEAD probe for authenticated Web audio', async () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'web');
+    const probe = vi.fn(() => null);
+    h.probeImpl = probe;
+    try {
+      const auth = await load({ id: 'cat-1', url: CATALOG, username: 'u', password: 'p' });
+      expect(needsAudioAuth(auth)).toBe(true);
+      expect(probe).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('still authenticates when the auth probe throws', async () => {
     h.probeImpl = () => {
       throw new Error('network down');

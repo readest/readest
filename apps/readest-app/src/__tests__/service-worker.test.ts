@@ -177,6 +177,13 @@ describe('service worker page cache', () => {
     ).not.toBe(PAGES_CACHE_NAME.html);
   });
 
+  test('does not cache direct OPDS requests that opt out of caching', () => {
+    for (const path of ['/catalog/library.xml', '/catalog/images/cover.svg']) {
+      expect(routeFor(path, 'same-origin', { cache: 'no-store' })).toBeUndefined();
+      expect(routeFor(path, 'same-origin')).toBeDefined();
+    }
+  });
+
   // In a tab the reader is saved under its full /reader/<ids> path, which the
   // first-segment cache key doesn't match.
   test('falls back to the full reader path, within the age limit', async () => {

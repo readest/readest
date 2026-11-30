@@ -87,6 +87,7 @@ const serwist = new Serwist({
     // Fonts: CacheFirst strategy for maximum performance
     {
       matcher: ({ url, request }) => {
+        if (request.cache === 'no-store') return false;
         // Match font files by extension
         const isFontFile = /\.(woff2?|ttf|otf|eot|svg)(\?.*)?$/i.test(url.pathname);
         // Match font requests by destination
@@ -115,8 +116,8 @@ const serwist = new Serwist({
     },
     // Other external resources
     {
-      matcher: ({ url }) => {
-        if (url.pathname.startsWith('/api/')) {
+      matcher: ({ url, request }) => {
+        if (request.cache === 'no-store' || url.pathname.startsWith('/api/')) {
           return false;
         }
         return /^https?.*/.test(url.href);

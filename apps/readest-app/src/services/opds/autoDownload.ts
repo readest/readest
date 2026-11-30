@@ -3,12 +3,11 @@ import type { AppService } from '@/types/system';
 import type { OPDSCatalog } from '@/types/opds';
 import { downloadFile } from '@/libs/storage';
 import { getFileExtFromMimeType } from '@/libs/document';
-import { needsProxy, getProxiedURL, probeAuth, probeFilename } from '@/app/opds/utils/opdsReq';
+import { prepareOPDSDownload, scopeOPDSCredentials, probeFilename } from '@/app/opds/utils/opdsReq';
 import { resolveURL, parseMediaType, getFileExtFromPath } from '@/app/opds/utils/opdsUtils';
 import { normalizeCustomHeaders } from '@/utils/customHeaders';
 import { allowsSelfSignedCertAt } from '@/utils/tls';
 import { recordFlow } from '@/services/sync/dataFlow/log';
-import { READEST_OPDS_USER_AGENT } from '@/services/constants';
 import { applyOPDSCover } from './cover';
 import { applyOPDSMetadata } from './metadata';
 import { checkFeedForNewItems } from './feedChecker';
@@ -75,32 +74,17 @@ async function downloadAndImport(
     console.log(`[OPDS] "${item.title}" already imported for this source — skipping re-download`);
     return { book: existing, downloaded: false };
   }
-  const username = catalog.username ?? '';
-  const password = catalog.password ?? '';
-  const customHeaders = normalizeCustomHeaders(catalog.customHeaders);
-  const allowSelfSignedCert = allowsSelfSignedCertAt(catalog, url);
-  const useProxy = needsProxy(url);
-
-  const downloadUrl = useProxy ? getProxiedURL(url, true, customHeaders) : url;
-  const headers: Record<string, string> = {
-    'User-Agent': READEST_OPDS_USER_AGENT,
-    Accept: '*/*',
-    ...(!useProxy ? customHeaders : {}),
+  const credentials = {
+    username: catalog.username ?? undefined,
+    password: catalog.password ?? undefined,
+    customHeaders: normalizeCustomHeaders(catalog.customHeaders),
   };
-
-  if (username || password) {
-    const authHeader = await probeAuth(
-      url,
-      username,
-      password,
-      useProxy,
-      customHeaders,
-      allowSelfSignedCert,
-    );
-    if (authHeader) {
-      headers['Authorization'] = authHeader;
-    }
-  }
+  const allowSelfSignedCert = allowsSelfSignedCertAt(catalog, url);
+  const downloadRequest = await prepareOPDSDownload(
+    url,
+    scopeOPDSCredentials(url, catalog.url, credentials),
+    allowSelfSignedCert,
+  );
 
   const parsed = parseMediaType(item.mimeType);
   const rawPathname = new URL(url).pathname;
@@ -123,8 +107,7 @@ async function downloadAndImport(
     appService,
     dst: dstFilePath,
     cfp: '',
-    url: downloadUrl,
-    headers,
+    ...downloadRequest,
     singleThreaded: true,
     // Same per-catalog self-signed/private-CA opt-in as the manual download
     // path (#2871): the native downloader's rustls validation ignores the OS
@@ -157,9 +140,7 @@ async function downloadAndImport(
         appService,
         book,
         coverUrl,
-        username,
-        password,
-        customHeaders,
+        ...scopeOPDSCredentials(coverUrl, catalog.url, credentials),
         allowSelfSignedCert: allowsSelfSignedCertAt(catalog, coverUrl),
       });
     } catch (error) {

@@ -38,7 +38,7 @@ const appService = {
   copyFile: vi.fn(async () => {}),
   deleteFile: vi.fn(async () => {}),
   saveLibraryBooks: vi.fn(async () => {}),
-  importBook: vi.fn(async (_file: string, books: Book[]) => {
+  importBook: vi.fn(async (_file: string | File, books: Book[]) => {
     // Like the real importBook: append to the array it was given.
     books.push(newBook);
     return newBook;
@@ -104,17 +104,49 @@ const { useLibraryStore } = await import('@/store/libraryStore');
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'web');
   h.onDownload = null;
+  appService.importBook.mockClear();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(new Uint8Array([1, 2, 3]), {
+          headers: { 'Content-Disposition': 'attachment; filename="New Book.epub"' },
+        }),
+    ),
+  );
   h.runFileLibrarySyncPass.mockClear();
   useLibraryStore.getState().setLibrary([{ hash: 'old', title: 'Old Book' } as Book]);
 });
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
 describe('OPDS download → library.json sync (#7464)', () => {
+  it('uses the direct Web download with no cookies or cache for a same-origin acquisition', async () => {
+    render(<BrowserPage />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    const url = new URL('/catalog/new.epub', window.location.origin).href;
+    await act(async () => {
+      await h.onDownload!(url, 'application/epub+zip');
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      url,
+      expect.objectContaining({ mode: 'same-origin', credentials: 'omit', cache: 'no-store' }),
+    );
+    expect(appService.importBook.mock.calls[0]?.[0]).toMatchObject({
+      name: 'New Book.epub',
+      size: 3,
+    });
+  });
+
   it('schedules a library sync pass for a book downloaded after the mount-time pass', async () => {
     render(<BrowserPage />);
     await act(async () => {
@@ -130,6 +162,10 @@ describe('OPDS download → library.json sync (#7464)', () => {
 
     await act(async () => {
       await h.onDownload!('https://catalog.example/new.epub', 'application/epub+zip');
+    });
+    expect(appService.importBook.mock.calls[0]?.[0]).toMatchObject({
+      name: 'New Book.epub',
+      size: 3,
     });
     expect(useLibraryStore.getState().library.map((b) => b.hash)).toContain('new-book');
 
