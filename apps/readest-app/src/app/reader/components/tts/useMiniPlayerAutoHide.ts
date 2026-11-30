@@ -40,12 +40,13 @@ export const useMiniPlayerAutoHide = (
   playerStyle: TTSPlayerStyle,
   mounted: boolean,
   buffering = false,
+  pointerInside = false,
 ) => {
   const { hoveredBookKey } = useReaderStore();
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
-    if (!mounted || playerStyle === 'minimal' || hoveredBookKey === bookKey) {
+    if (!mounted || playerStyle === 'minimal' || hoveredBookKey === bookKey || pointerInside) {
       setVisible(true);
       return;
     }
@@ -55,7 +56,7 @@ export const useMiniPlayerAutoHide = (
     }
     const timeout = setTimeout(() => setVisible(false), LINGER_MS);
     return () => clearTimeout(timeout);
-  }, [mounted, playerStyle, hoveredBookKey, bookKey, buffering]);
+  }, [mounted, playerStyle, hoveredBookKey, bookKey, buffering, pointerInside]);
 
   return visible;
 };

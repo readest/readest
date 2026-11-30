@@ -82,6 +82,7 @@ type TTSMiniPlayerProps = {
   onStop: () => void;
   onExpand: () => void;
   onGetPlaybackInfo: () => TTSPlaybackInfo | null;
+  onPointerHoverChange?: (hovered: boolean) => void;
 };
 
 // Mini-player shown while a TTS session is active: passive progress line with
@@ -111,6 +112,7 @@ const TTSMiniPlayer = ({
   onStop,
   onExpand,
   onGetPlaybackInfo,
+  onPointerHoverChange,
 }: TTSMiniPlayerProps) => {
   const _ = useTranslation();
   const { appService } = useEnv();
@@ -233,7 +235,17 @@ const TTSMiniPlayer = ({
             }
           : {}),
       }}
-      onMouseEnter={() => !appService?.isMobile && setHoveredBookKey('')}
+      onPointerEnter={(e) => {
+        if (!appService?.isMobile && e.pointerType === 'mouse') {
+          setHoveredBookKey('');
+          onPointerHoverChange?.(true);
+        }
+      }}
+      onPointerLeave={(e) => {
+        if (!appService?.isMobile && e.pointerType === 'mouse') {
+          onPointerHoverChange?.(false);
+        }
+      }}
       onTouchStart={() => !appService?.isMobile && setHoveredBookKey('')}
     >
       <div className='not-eink:bg-base-300 eink-bordered relative overflow-hidden rounded-2xl shadow-lg'>

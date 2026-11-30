@@ -22,6 +22,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
   const { getViewSettings } = useReaderStore();
 
   const [showPlayerSheet, setShowPlayerSheet] = useState(false);
+  const [miniPlayerHovered, setMiniPlayerHovered] = useState(false);
   const backButtonTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [shouldMountBackButton, setShouldMountBackButton] = useState(false);
   const [isBackButtonVisible, setIsBackButtonVisible] = useState(false);
@@ -46,11 +47,15 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
   const audioTransport = tts.ttsClientsInited && tts.audioTransport;
   const miniPlayerMounted = tts.showIndicator && !showPlayerSheet;
   const buffering = !tts.ttsClientsInited || tts.buffering;
+  useEffect(() => {
+    if (!miniPlayerMounted) setMiniPlayerHovered(false);
+  }, [miniPlayerMounted]);
   const miniPlayerVisible = useMiniPlayerAutoHide(
     bookKey,
     playerStyle,
     miniPlayerMounted,
     buffering,
+    miniPlayerHovered,
   );
 
   useEffect(() => {
@@ -129,6 +134,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
           onStop={handleStop}
           onExpand={handleExpand}
           onGetPlaybackInfo={tts.handleGetPlaybackInfo}
+          onPointerHoverChange={setMiniPlayerHovered}
         />
       )}
       {showPlayerSheet && (

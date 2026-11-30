@@ -480,4 +480,21 @@ describe('TTSMiniPlayer', () => {
     expect(busy.getAttribute('aria-busy')).toBe('true');
     expect(busy.querySelector('svg circle')).toBeTruthy();
   });
+
+  test('notifies hover state only for mouse pointer events while ignoring touch pointer events', () => {
+    const onPointerHoverChange = vi.fn();
+    render(<TTSMiniPlayer {...makeProps({ onPointerHoverChange })} />);
+    const card = screen.getByRole('status');
+
+    fireEvent.pointerEnter(card, { pointerType: 'touch' });
+    fireEvent.pointerLeave(card, { pointerType: 'touch' });
+    expect(onPointerHoverChange).not.toHaveBeenCalled();
+
+    fireEvent.pointerEnter(card, { pointerType: 'mouse' });
+    expect(readerState.setHoveredBookKey).toHaveBeenCalledWith('');
+    expect(onPointerHoverChange).toHaveBeenCalledWith(true);
+
+    fireEvent.pointerLeave(card, { pointerType: 'mouse' });
+    expect(onPointerHoverChange).toHaveBeenCalledWith(false);
+  });
 });

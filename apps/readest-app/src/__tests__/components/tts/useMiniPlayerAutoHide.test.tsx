@@ -245,4 +245,34 @@ describe('useMiniPlayerAutoHide', () => {
     rerender();
     expect(result.current).toBe(true);
   });
+
+  it('suspends the auto-hide countdown while pointerInside is true and starts 5s after leaving', () => {
+    let pointerInside = false;
+    setHovered(BOOK);
+    const { result, rerender } = renderHook(() =>
+      useMiniPlayerAutoHide(BOOK, 'full', true, false, pointerInside),
+    );
+
+    // Moving onto the mini player clears the toolbar hover and sets pointerInside.
+    setHovered('');
+    pointerInside = true;
+    rerender();
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(result.current).toBe(true);
+
+    // Leaving the card starts a fresh 5s linger countdown.
+    pointerInside = false;
+    rerender();
+    act(() => {
+      vi.advanceTimersByTime(4999);
+    });
+    expect(result.current).toBe(true);
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(result.current).toBe(false);
+  });
 });
