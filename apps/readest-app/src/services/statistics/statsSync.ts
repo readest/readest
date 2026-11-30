@@ -1,4 +1,4 @@
-import type { StatisticsDb } from './statisticsDb';
+import { readPageSpeed, type StatisticsDb } from './statisticsDb';
 import type { SyncClient, StatPageRecord, StatBookRecord } from '@/libs/sync';
 import type { PageStatEvent, StatBook } from '@/types/statistics';
 
@@ -11,6 +11,8 @@ const toWirePage = (e: PageStatEvent): StatPageRecord => ({
   start_time: e.startTime,
   duration: e.duration,
   total_pages: e.totalPages,
+  // Other devices work reading speed out from it (#8023).
+  ...(e.speed ? { ext: { speed: e.speed } } : {}),
 });
 
 const toWireBook = (b: StatBook): StatBookRecord => ({
@@ -88,6 +90,7 @@ export async function pullStats(stats: StatisticsDb, client: PullClient): Promis
         startTime: p.start_time,
         duration: p.duration,
         totalPages: p.total_pages,
+        speed: readPageSpeed(p.ext),
       }));
     await stats.applyRemoteEvents(books, events);
     // Advance the cursor to the newest page-event updated_at_ms. Stop when a

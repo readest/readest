@@ -263,6 +263,8 @@ export interface DictionarySettings {
   xrayAutoUpdate?: boolean;
   /** X-Ray's output cap, apart from the dictionary's. Zero means the provider's default. */
   xrayMaxOutputTokens?: number;
+  /** Underline the names the X-Ray knows in the text; a tap opens their X-Ray (#8015). */
+  xrayInline?: boolean;
 }
 
 /** Stable ids for the built-in providers. */

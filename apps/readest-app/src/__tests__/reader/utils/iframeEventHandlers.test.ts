@@ -685,6 +685,50 @@ describe('single-tap opens image gallery / table zoom in reflowable books (#4584
   });
 });
 
+// #8015: a tap on a name the X-Ray underlines opens what it knows, not a page turn.
+describe('a tap on a name the X-Ray underlines', () => {
+  let postSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    postSpy = vi.spyOn(window, 'postMessage').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.doUnmock('@/app/reader/utils/xrayNames');
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const tapWith = async (name: Range | null) => {
+    vi.doMock('@/app/reader/utils/xrayNames', () => ({ xrayNameAt: () => name }));
+    const { eventDispatcher } = await import('@/utils/event');
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    const { handleClick, handleMousedown, handleMouseup } = await importHandlers();
+    const paragraph = document.createElement('p');
+    document.body.append(paragraph);
+    handleMousedown('book-1', mouseEvent());
+    handleMouseup('book-1', mouseEvent());
+    handleClick('book-1', { current: false }, false, false, mouseEvent({ target: paragraph }));
+    vi.advanceTimersByTime(260);
+    return dispatch;
+  };
+
+  test('opens its X-Ray instead of turning the page', async () => {
+    const name = document.createRange();
+    const dispatch = await tapWith(name);
+    expect(dispatch).toHaveBeenCalledWith('xray-name', { bookKey: 'book-1', range: name });
+    expect(postedTypes(postSpy)).not.toContain('iframe-single-click');
+  });
+
+  test('turns the page from anywhere else', async () => {
+    const dispatch = await tapWith(null);
+    expect(dispatch).not.toHaveBeenCalledWith('xray-name', expect.anything());
+    expect(postedTypes(postSpy)).toContain('iframe-single-click');
+  });
+});
+
 describe('long-press does not open the image gallery / table zoom (#5069)', () => {
   // A hold over an image/table used to arm a 500ms timer, cancelled only once the
   // pointer travelled 10px. A slow scroll covers less than that in half a second, so

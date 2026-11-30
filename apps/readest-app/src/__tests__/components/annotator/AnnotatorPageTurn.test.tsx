@@ -50,6 +50,8 @@ const h = vi.hoisted(() => ({
   },
   renders: 0,
   followers: 0,
+  // What the X-Ray names follow: the page and the text's rewrites (#8015).
+  xrayNames: [] as { location?: string; contentEpoch: number }[],
   setSelection: null as null | ((selection: TextSelection) => void),
   buttons: [] as { tooltipText: string; onClick: () => void }[],
   quoteCard: null as null | { chapter?: string },
@@ -182,6 +184,11 @@ vi.mock('@/app/reader/hooks/usePageboundSync', () => ({
   },
 }));
 vi.mock('@/app/reader/hooks/useNotionSync', () => ({ useNotionSync: () => {} }));
+vi.mock('@/app/reader/hooks/useXRayNames', () => ({
+  useXRayNames: (_key: string, _view: unknown, location?: string, contentEpoch = 0) => {
+    h.xrayNames.push({ location, contentEpoch });
+  },
+}));
 vi.mock('@/app/reader/hooks/useFoliateEvents', () => ({ useFoliateEvents: () => {} }));
 vi.mock('@/app/reader/hooks/useRendererInputListeners', () => ({
   useRendererInputListeners: () => {},
@@ -309,6 +316,31 @@ describe('Annotator on a page turn', () => {
       });
 
       expect(h.view.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: 'a1' }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // #8015: the names the X-Ray knows stop at the page, and Word Lens rewrites
+  // the text they are underlined in.
+  test('hands the X-Ray names the page, and a Word Lens rewrite', async () => {
+    vi.useFakeTimers();
+    try {
+      turnTo('epubcfi(/6/4!/4,/2/1:0,/8/1:9)', 2);
+      render(
+        <Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />,
+      );
+      turnTo('epubcfi(/6/4!/4,/10/1:0,/16/1:9)', 3);
+      expect(h.xrayNames.at(-1)).toEqual({
+        location: 'epubcfi(/6/4!/4,/10/1:0,/16/1:9)',
+        contentEpoch: 0,
+      });
+
+      await act(async () => {
+        await eventDispatcher.dispatch('wordlens-glosses-changed', { bookKey: 'book-1' });
+        vi.advanceTimersByTime(150);
+      });
+      expect(h.xrayNames.at(-1)?.contentEpoch).toBe(1);
     } finally {
       vi.useRealTimers();
     }

@@ -26,6 +26,20 @@ import { SIZE_PER_LOC, SIZE_PER_TIME_UNIT } from '@/services/constants';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
 
+// Only these pick which view is shown; sort, view and search update it in place.
+const NAVIGATION_PARAMS = ['group', 'shelf', 'groupBy'];
+/** Keys for a library URL's query string. `?group=` is All on its way to a bare URL. */
+export const bookshelfStreamKeys = (search: string) => {
+  const params = new URLSearchParams(search);
+  if (!params.get('group')) params.delete('group');
+  const navigation = new URLSearchParams();
+  for (const name of NAVIGATION_PARAMS) {
+    const value = params.get(name);
+    if (value) navigation.set(name, value);
+  }
+  return { scrollKey: params.toString(), navigationKey: navigation.toString() };
+};
+
 /** Valid sort types for the library */
 const VALID_SORT_TYPES: LibrarySortByType[] = Object.values(LibrarySortByType);
 
