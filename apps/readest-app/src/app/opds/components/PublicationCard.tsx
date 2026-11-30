@@ -3,12 +3,15 @@
 import { useMemo } from 'react';
 import { CachedImage } from '@/components/CachedImage';
 import { OPDSPublication, REL } from '@/types/opds';
-import { getFormatExt, isAudioLink } from '@/services/opds/formats';
+import { getFormatExt, isAudioLink, isOpdsArchiveAcquisition } from '@/services/opds/formats';
+import type { OPDSArchiveThumbnailLoader } from '@/services/opds/archiveThumbnails';
+import { canReadOPDSArchive } from '@/services/opds/archiveTransport';
 import { formatDate } from '@/utils/book';
 import { getLocale } from '@/utils/misc';
 import { getURLFilename } from '@/utils/path';
 import { useTranslation } from '@/hooks/useTranslation';
 import { formatContributorName } from '../utils/opdsUtils';
+import { ArchiveThumbnail } from './ArchiveThumbnail';
 
 interface PublicationCardProps {
   publication: OPDSPublication;
@@ -17,6 +20,7 @@ interface PublicationCardProps {
   onClick: () => void;
   resolveURL: (url: string, base: string) => string;
   onGenerateCachedImageUrl: (url: string, cacheVersion?: string) => Promise<string>;
+  loadArchiveThumbnail?: OPDSArchiveThumbnailLoader;
 }
 
 export function PublicationCard({
@@ -26,6 +30,7 @@ export function PublicationCard({
   onClick,
   resolveURL,
   onGenerateCachedImageUrl,
+  loadArchiveThumbnail,
 }: PublicationCardProps) {
   const _ = useTranslation();
   const locale = getLocale();
@@ -47,6 +52,41 @@ export function PublicationCard({
   const imageLink =
     (details && thumbnailImage) || coverImage || thumbnailImage || publication.images?.[0];
   const imageUrl = imageLink?.href ? resolveURL(imageLink.href, baseURL) : null;
+  const archiveLink =
+    !imageUrl && loadArchiveThumbnail
+      ? publication.links
+          ?.filter(isOpdsArchiveAcquisition)
+          .find((link) => canReadOPDSArchive(resolveURL(link.href, baseURL)))
+      : null;
+  const archiveUrl = archiveLink ? resolveURL(archiveLink.href, baseURL) : null;
+  const archiveVersion = publication.metadata?.modified ?? publication.metadata?.updated;
+
+  const renderCover = (alt: string, className: string, sizes: string, version?: string) => {
+    const cover = (
+      <CachedImage
+        src={imageUrl}
+        alt={alt}
+        fill
+        className={className}
+        sizes={sizes}
+        cacheVersion={version}
+        onGenerateCachedImageUrl={onGenerateCachedImageUrl}
+      />
+    );
+    if (!archiveUrl || !loadArchiveThumbnail) return cover;
+    return (
+      <ArchiveThumbnail
+        key={JSON.stringify([archiveUrl, archiveVersion])}
+        url={archiveUrl}
+        version={archiveVersion}
+        load={loadArchiveThumbnail}
+        alt={alt}
+        className={className}
+        sizes={sizes}
+        fallback={cover}
+      />
+    );
+  };
 
   const authors = useMemo(() => {
     const author = publication.metadata?.author;
@@ -74,15 +114,7 @@ export function PublicationCard({
         className='border-base-content/15 hover:bg-base-200 focus-visible:outline-primary flex w-full cursor-pointer items-center gap-3 border-b px-4 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2'
       >
         <span className='bg-base-200 relative h-12 w-8 shrink-0 overflow-hidden rounded-sm'>
-          <CachedImage
-            src={imageUrl}
-            alt=''
-            fill
-            className='object-contain'
-            sizes='32px'
-            cacheVersion={updated}
-            onGenerateCachedImageUrl={onGenerateCachedImageUrl}
-          />
+          {renderCover('', 'object-contain', '32px', updated)}
         </span>
         <span className='min-w-0 flex-1 text-sm wrap-anywhere'>
           <span className='block font-semibold'>{title}</span>
@@ -106,15 +138,12 @@ export function PublicationCard({
   return (
     <div role='none' onClick={onClick} className='card cursor-pointer transition-shadow'>
       <figure className='bg-base-200 relative aspect-[28/41] overflow-hidden rounded-sm shadow-md'>
-        <CachedImage
-          src={imageUrl}
-          alt={publicationTitle || 'Book cover'}
-          fill
-          className='object-cover'
-          sizes='(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw'
-          cacheVersion={publication.metadata?.updated}
-          onGenerateCachedImageUrl={onGenerateCachedImageUrl}
-        />
+        {renderCover(
+          publicationTitle || 'Book cover',
+          'object-cover',
+          '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw',
+          publication.metadata?.updated,
+        )}
       </figure>
       <div className='py-3'>
         <h3 className='card-title line-clamp-1 text-sm'>{publicationTitle || 'Untitled'}</h3>

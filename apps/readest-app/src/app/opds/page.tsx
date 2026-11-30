@@ -16,6 +16,10 @@ import {
   type OPDSArchivePreview,
 } from '@/services/opds/archivePreview';
 import { canReadOPDSArchive, createOPDSArchiveTransport } from '@/services/opds/archiveTransport';
+import {
+  createOPDSArchiveThumbnailLoader,
+  readOPDSArchiveThumbnail,
+} from '@/services/opds/archiveThumbnails';
 import { Toast } from '@/components/Toast';
 import { useThemeStore } from '@/store/themeStore';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -955,12 +959,11 @@ export default function BrowserPage() {
     [appService],
   );
 
-  const prepareArchive = useCallback(
-    async (url: string, controller: AbortController) => {
-      if (!libraryLoaded || !publication) return null;
+  const createArchiveTransport = useCallback(
+    (url: string) => {
       const ownerUrl = certOwnerRef.current.url ?? catalogUrl ?? state.baseURL;
       const sameCatalogOrigin = new URL(url).origin === new URL(ownerUrl).origin;
-      const transport = createOPDSArchiveTransport(url, {
+      return createOPDSArchiveTransport(url, {
         ...(sameCatalogOrigin
           ? {
               username: usernameRef.current ?? undefined,
@@ -970,13 +973,28 @@ export default function BrowserPage() {
           : {}),
         allowSelfSignedCert: allowsSelfSignedCertAt(certOwnerRef.current, url),
       });
+    },
+    [catalogUrl, state.baseURL],
+  );
+
+  const loadArchiveThumbnail = useMemo(
+    () =>
+      createOPDSArchiveThumbnailLoader((url, signal) =>
+        readOPDSArchiveThumbnail(url, createArchiveTransport(url), signal),
+      ),
+    [createArchiveTransport],
+  );
+
+  const prepareArchive = useCallback(
+    async (url: string, controller: AbortController) => {
+      if (!libraryLoaded || !publication) return null;
       const metadata = getOPDSBookMetadata(publication);
       const coverUrl = publicationCoverHref
         ? resolveURL(publicationCoverHref, state.baseURL)
         : undefined;
       const preview = await prepareOPDSArchivePreview(
         url,
-        transport,
+        createArchiveTransport(url),
         {
           title: publication.metadata.title,
           author: Array.isArray(metadata.author) ? metadata.author.join(' & ') : metadata.author,
@@ -997,7 +1015,7 @@ export default function BrowserPage() {
       libraryLoaded,
       publication,
       state.baseURL,
-      catalogUrl,
+      createArchiveTransport,
       publicationCoverHref,
       handleGenerateCachedImageUrl,
     ],
@@ -1328,6 +1346,7 @@ export default function BrowserPage() {
             onPublicationSelect={handlePublicationSelect}
             resolveURL={resolveURL}
             onGenerateCachedImageUrl={handleGenerateCachedImageUrl}
+            loadArchiveThumbnail={loadArchiveThumbnail}
             isOPDSCatalog={isOPDSCatalog}
             onAddCatalog={handleOpenAddCatalog}
             scrollKey={state.currentURL}

@@ -11,6 +11,7 @@ import {
 } from 'react-virtuoso';
 import { IoAdd, IoChevronBack, IoChevronForward, IoFilter } from 'react-icons/io5';
 import { useTranslation } from '@/hooks/useTranslation';
+import type { OPDSArchiveThumbnailLoader } from '@/services/opds/archiveThumbnails';
 import {
   OPDSFeed,
   OPDSGenericLink,
@@ -30,6 +31,7 @@ interface FeedViewProps {
   onNavigate: (url: string) => void;
   onPublicationSelect: (groupIndex: number, itemIndex: number) => void;
   onGenerateCachedImageUrl: (url: string, cacheVersion?: string) => Promise<string>;
+  loadArchiveThumbnail?: OPDSArchiveThumbnailLoader;
   isOPDSCatalog: (type?: string) => boolean;
   onAddCatalog?: () => void;
   /** Identifies the feed; its scroll position survives remounts (open a book, come back). */
@@ -122,6 +124,7 @@ type FeedDetailsProps = Pick<
   | 'resolveURL'
   | 'onPublicationSelect'
   | 'onGenerateCachedImageUrl'
+  | 'loadArchiveThumbnail'
   | 'scrollKey'
 > & {
   onNavigate: (url: string) => void;
@@ -139,6 +142,7 @@ function FeedDetails({
   onNavigate,
   onPublicationSelect,
   onGenerateCachedImageUrl,
+  loadArchiveThumbnail,
   scrollKey,
   renderGroupHeading,
 }: FeedDetailsProps) {
@@ -225,6 +229,7 @@ function FeedDetails({
                   }}
                   resolveURL={resolveURL}
                   onGenerateCachedImageUrl={onGenerateCachedImageUrl}
+                  loadArchiveThumbnail={loadArchiveThumbnail}
                 />
               );
           }
@@ -241,6 +246,7 @@ export function FeedView({
   onNavigate,
   onPublicationSelect,
   onGenerateCachedImageUrl,
+  loadArchiveThumbnail,
   onAddCatalog,
   scrollKey,
 }: FeedViewProps) {
@@ -321,9 +327,17 @@ export function FeedView({
         onClick={() => onPublicationSelect(-1, index)}
         resolveURL={resolveURL}
         onGenerateCachedImageUrl={onGenerateCachedImageUrl}
+        loadArchiveThumbnail={loadArchiveThumbnail}
       />
     ),
-    [feed.publications, baseURL, onPublicationSelect, resolveURL, onGenerateCachedImageUrl],
+    [
+      feed.publications,
+      baseURL,
+      onPublicationSelect,
+      resolveURL,
+      onGenerateCachedImageUrl,
+      loadArchiveThumbnail,
+    ],
   );
 
   return (
@@ -433,6 +447,7 @@ export function FeedView({
               onNavigate={handleNavigationClick}
               onPublicationSelect={onPublicationSelect}
               onGenerateCachedImageUrl={onGenerateCachedImageUrl}
+              loadArchiveThumbnail={loadArchiveThumbnail}
               scrollKey={scrollKey}
               renderGroupHeading={renderGroupHeading}
             />
@@ -516,6 +531,7 @@ export function FeedView({
                             onClick={() => onPublicationSelect(groupIndex, itemIndex)}
                             resolveURL={resolveURL}
                             onGenerateCachedImageUrl={onGenerateCachedImageUrl}
+                            loadArchiveThumbnail={loadArchiveThumbnail}
                           />
                         </div>
                       )}
@@ -530,6 +546,7 @@ export function FeedView({
                           onClick={() => onPublicationSelect(groupIndex, itemIndex)}
                           resolveURL={resolveURL}
                           onGenerateCachedImageUrl={onGenerateCachedImageUrl}
+                          loadArchiveThumbnail={loadArchiveThumbnail}
                         />
                       ))}
                     </div>
