@@ -177,3 +177,55 @@ test('releases a ranged OPDS comic when another book replaces it in the reader',
   expect(close).toHaveBeenCalledOnce();
   expect(getOPDSArchivePreview(hash)).toBeUndefined();
 });
+
+test.each([
+  false,
+  true,
+])('disregards a closed archive pane when loading finishes (rejected=%s)', async (rejected) => {
+  const hash = 'parallelArchive';
+  const initial = 'parallelArchive-1';
+  const later = 'parallelArchive-2';
+  const close = vi.fn(async () => {});
+  registerOPDSArchivePreview({
+    book: { hash, title: 'Archive', author: '', format: 'CBZ', createdAt: 0, updatedAt: 0 },
+    file: new RemoteFile('https://catalog.example/issue.cbz', 'issue.cbz'),
+    doc: {
+      metadata: { title: 'Archive', author: '', language: 'en' },
+      rendition: { layout: 'pre-paginated' },
+      dir: 'ltr',
+      sections: [],
+      splitTOCHref: () => [],
+      getCover: async () => null,
+    },
+    close,
+  });
+  const { promise, resolve, reject } = Promise.withResolvers<{
+    viewSettings: object;
+    updatedAt: number;
+  }>();
+  const config = { viewSettings: {}, updatedAt: 0 };
+  const loadingConfig = vi.fn().mockResolvedValueOnce(config).mockReturnValueOnce(promise);
+  const app = { getAppService: async () => ({ loadBookConfig: loadingConfig }) } as never;
+  const reader = useReaderStore.getState();
+  const openingInitial = reader.initViewState(app, hash, initial);
+  reader.setBookKeys([initial]);
+  await openingInitial;
+  expect(reader.getViewState(initial)?.loading).toBe(false);
+
+  const pending = reader.initViewState(app, hash, later, false);
+  reader.setBookKeys([initial, later]);
+  await vi.waitFor(() => expect(loadingConfig).toHaveBeenCalledTimes(2));
+  expect(reader.getViewState(later)?.loading).toBe(true);
+  reader.setBookKeys([initial]);
+  expect(reader.getViewState(later)).toBeNull();
+  try {
+    if (rejected) reject(new Error('Cancelled pane could not load its config'));
+    else resolve(config);
+    await pending;
+    expect(reader.getViewState(later)).toBeNull();
+    expect(reader.getViewState(initial)?.loading).toBe(false);
+    expect(close).not.toHaveBeenCalled();
+  } finally {
+    reader.setBookKeys([]);
+  }
+});
