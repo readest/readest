@@ -88,6 +88,7 @@ const consume = vi.fn(() => true);
 
 beforeEach(() => {
   h.viewSettings = { scrolled: false };
+  h.setHoveredBookKey.mockClear();
   consume.mockClear();
 });
 
@@ -109,5 +110,35 @@ describe('usePagination click beside the page', () => {
     const { view, click } = setup();
     await click(window.innerWidth - 10);
     expect(view.next).toHaveBeenCalledOnce();
+  });
+
+  // #8116: in Single Section Scroll, clicking the empty area below a short
+  // section in the center 25% band must toggle the toolbars instead of turning
+  // the page (or silently doing nothing at exact 50% width).
+  test('clicking the middle 25% outside the iframe toggles toolbars instead of turning (#8116)', async () => {
+    h.viewSettings = { scrolled: true };
+    const { view, click } = setup();
+    const w = window.innerWidth;
+
+    await click(w * 0.4375);
+    await click(w * 0.5);
+    await click(w * 0.5625);
+
+    expect(h.setHoveredBookKey).toHaveBeenCalledTimes(3);
+    expect(h.setHoveredBookKey).toHaveBeenCalledWith(BOOK_KEY);
+    expect(view.prev).not.toHaveBeenCalled();
+    expect(view.next).not.toHaveBeenCalled();
+  });
+
+  test('clicking left or right of the center band outside the iframe turns pages (#8116)', async () => {
+    h.viewSettings = { scrolled: true };
+    const { view, click } = setup();
+    const w = window.innerWidth;
+
+    await click(w * 0.25);
+    expect(view.prev).toHaveBeenCalledOnce();
+    await click(w * 0.75);
+    expect(view.next).toHaveBeenCalledOnce();
+    expect(h.setHoveredBookKey).not.toHaveBeenCalled();
   });
 });

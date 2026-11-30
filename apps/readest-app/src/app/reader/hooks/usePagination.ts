@@ -334,6 +334,48 @@ export const usePagination = (
       });
     };
 
+    const handleClickZone = (
+      clickX: number,
+      zoneStartX: number,
+      zoneWidth: number,
+      viewSettings: NonNullable<ReturnType<typeof getViewSettings>>,
+      onCenterAction?: () => boolean,
+    ) => {
+      const zoneCenterX = zoneStartX + zoneWidth / 2;
+      const centerStartX = zoneStartX + zoneWidth * 0.375;
+      const centerEndX = zoneStartX + zoneWidth * 0.625;
+      if (viewSettings.disableClick || (clickX >= centerStartX && clickX <= centerEndX)) {
+        if (onCenterAction?.()) return;
+        // toggle visibility of the header bar and the footer bar
+        setHoveredBookKey(hoveredBookKey ? null : bookKey);
+        return;
+      }
+
+      if (hoveredBookKey) {
+        setHoveredBookKey(null);
+        return;
+      }
+
+      const side: PaginationSide =
+        clickX >= zoneCenterX
+          ? viewSettings.fullscreenClickArea
+            ? 'down'
+            : viewSettings.swapClickArea
+              ? 'left'
+              : 'right'
+          : viewSettings.fullscreenClickArea
+            ? 'down'
+            : viewSettings.swapClickArea
+              ? 'right'
+              : 'left';
+
+      if (viewSettings.readingRulerEnabled && dispatchReadingRulerMove(side)) {
+        return;
+      }
+
+      viewPagination(viewRef.current, viewSettings, side);
+    };
+
     if (msg instanceof MessageEvent) {
       if (msg.data && msg.data.bookKey === bookKey) {
         const viewSettings = getViewSettings(bookKey)!;
@@ -369,19 +411,13 @@ export const usePagination = (
             const column = Math.floor((screenX - viewStartX) / zoneWidth);
             const zoneStartX =
               viewStartX + Math.max(0, Math.min(column, columnCount - 1)) * zoneWidth;
-            const zoneCenterX = zoneStartX + zoneWidth / 2;
             const consumed = eventDispatcher.dispatchSync('iframe-single-click', {
               bookKey,
               windowX: msg.data.windowX,
               windowY: msg.data.windowY,
             });
             if (!consumed) {
-              const centerStartX = zoneStartX + zoneWidth * 0.375;
-              const centerEndX = zoneStartX + zoneWidth * 0.625;
-              if (
-                viewSettings.disableClick! ||
-                (screenX >= centerStartX && screenX <= centerEndX)
-              ) {
+              handleClickZone(screenX, zoneStartX, zoneWidth, viewSettings, () => {
                 // A page-filling image/table leaves nowhere else to tap for
                 // its viewer, so the center opens it (#6424). Only media
                 // from the reader's own handlers, which post from this window.
@@ -398,36 +434,10 @@ export const usePagination = (
                     { type: 'iframe-open-media', bookKey, ...msg.data.media },
                     '*',
                   );
-                  return;
+                  return true;
                 }
-                // toggle visibility of the header bar and the footer bar
-                setHoveredBookKey(hoveredBookKey ? null : bookKey);
-                return;
-              }
-
-              if (hoveredBookKey) {
-                setHoveredBookKey(null);
-                return;
-              }
-
-              const side: PaginationSide =
-                screenX >= zoneCenterX
-                  ? viewSettings.fullscreenClickArea
-                    ? 'down'
-                    : viewSettings.swapClickArea
-                      ? 'left'
-                      : 'right'
-                  : viewSettings.fullscreenClickArea
-                    ? 'down'
-                    : viewSettings.swapClickArea
-                      ? 'right'
-                      : 'left';
-
-              if (viewSettings.readingRulerEnabled && dispatchReadingRulerMove(side)) {
-                return;
-              }
-
-              viewPagination(viewRef.current, viewSettings, side);
+                return false;
+              });
             }
           }
         } else if (msg.data.type === 'iframe-wheel' && !viewSettings.scrolled) {
@@ -509,9 +519,10 @@ export const usePagination = (
     } else {
       if (msg.type === 'click') {
         const { clientX } = msg;
-        // A click beside the page lands here, outside the page iframes. Like a
-        // click on the page, it dismisses the selection toolbar first instead
-        // of turning the page under it (#6958).
+        // A click beside or below the page (e.g. a short section in Single
+        // Section Scroll) lands here, outside the page iframes. Give single-click
+        // consumers the first chance (#6958), then apply the same center-25%
+        // toolbar zone and side page-turn zones as iframe clicks (#8116).
         if (
           eventDispatcher.dispatchSync('iframe-single-click', {
             bookKey,
@@ -521,17 +532,12 @@ export const usePagination = (
         ) {
           return;
         }
-        const width = window.innerWidth;
-        const leftThreshold = width * 0.5;
-        const rightThreshold = width * 0.5;
         const viewSettings = getViewSettings(bookKey);
-        if (!viewSettings?.disableClick) {
-          if (clientX < leftThreshold) {
-            viewPagination(viewRef.current, viewSettings, 'left');
-          } else if (clientX > rightThreshold) {
-            viewPagination(viewRef.current, viewSettings, 'right');
-          }
-        }
+        if (!viewSettings) return;
+        const viewRect = containerRef.current?.getBoundingClientRect();
+        const zoneStartX = viewRect && viewRect.width > 0 ? viewRect.left : 0;
+        const zoneWidth = viewRect && viewRect.width > 0 ? viewRect.width : window.innerWidth;
+        handleClickZone(clientX, zoneStartX, zoneWidth, viewSettings);
       }
     }
   };
