@@ -999,7 +999,12 @@ export class FileSyncEngine {
       }
 
       // 2) Also scan the books/ directory so legacy uploads (no library.json
-      //    entry) and index/disk drift are still picked up.
+      //    entry) and index/disk drift are still picked up. A folder the index
+      //    tombstones is neither: re-adding it as a new "Unknown" book would
+      //    stamp a fresh updatedAt and undo the deletion on every device.
+      const remoteTombstones = new Set(
+        (remoteIndex?.books ?? []).filter((rb) => rb.deletedAt).map((rb) => rb.hash),
+      );
       try {
         const booksDirPath = `${buildBasePath(this.provider.rootPath)}/${SYNC_BOOKS_DIR}`;
         const dirEntries = await this.provider.list(booksDirPath);
@@ -1007,7 +1012,7 @@ export class FileSyncEngine {
         for (const entry of dirEntries) {
           if (!entry.isDirectory) continue;
           remoteHashDirs.add(entry.name);
-          if (!allBooksMap.has(entry.name)) {
+          if (!allBooksMap.has(entry.name) && !remoteTombstones.has(entry.name)) {
             candidateHashes.add(entry.name);
           }
         }
@@ -1296,10 +1301,28 @@ export class FileSyncEngine {
       // the authorization to this deletion and rejects a stale marker left by a
       // prior delete/re-import cycle. Discovery scoping still avoids repeated
       // DELETEs, and send mode (which never lists) remains a safe no-op.
-      const dirsToGc = Array.from(remoteHashDirs).filter((hash) => {
-        const book = indexByHash.get(hash);
-        return !!book?.deletedAt && book.fileSyncDeletionRequestedAt === book.deletedAt;
-      });
+      //
+      // The run that first publishes such a tombstone cannot rely on the
+      // listing: the index it pulled still has the book, so an unchanged etag
+      // skips discovery, and the folder would outlive the deletion until some
+      // later cold start. Delete it directly in that run (a missing folder is
+      // not an error). Once published, only the listing path applies, so this
+      // stays one request per deletion.
+      const isAuthorized = (b: Book | undefined): boolean =>
+        !!b?.deletedAt && b.fileSyncDeletionRequestedAt === b.deletedAt;
+      const newlyDeleted = !canPull
+        ? []
+        : Array.from(indexByHash.values()).filter((b) => {
+            if (!isAuthorized(b)) return false;
+            const published = remoteAllByHash.get(b.hash);
+            return !!published && !isAuthorized(published);
+          });
+      const dirsToGc = Array.from(
+        new Set([
+          ...Array.from(remoteHashDirs).filter((hash) => isAuthorized(indexByHash.get(hash))),
+          ...newlyDeleted.map((b) => b.hash),
+        ]),
+      );
       await runPool(dirsToGc, concurrency, async (hash) => {
         try {
           await deleteRemoteBookDir(this.provider, hash);

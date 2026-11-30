@@ -326,3 +326,110 @@ describe('FileSyncEngine.syncLibrary — deletion propagation (#4860)', () => {
     expect(h2?.deletedAt).toBe(300);
   });
 });
+
+describe('FileSyncEngine.syncLibrary — a deleted book must stay deleted', () => {
+  const bookDirListing = async (path: string) =>
+    path.endsWith('/books')
+      ? [{ name: 'h1', path: '/Readest/books/h1', isDirectory: true }]
+      : [{ name: 'Book h1.epub', path: '/Readest/books/h1/Book h1.epub', isDirectory: false }];
+
+  const indexOnly = (books: Book[]) => async (p: string) =>
+    p.endsWith('library.json') ? JSON.stringify(makeIndex(books)) : null;
+
+  test.each([
+    ['with file-delete intent', { fileSyncDeletionRequestedAt: 200 }],
+    ['without file-delete intent', {}],
+  ])('a new device does not re-add a tombstoned book whose folder is still there (%s)', async (_name, intent) => {
+    const captured: Captured = { writes: [], deletedDirs: [] };
+    const provider = fakeProvider({
+      readText: indexOnly([makeBook('h1', { updatedAt: 200, deletedAt: 200, ...intent })]),
+      list: bookDirListing,
+      captured,
+    });
+    const addBookToLibrary = vi.fn<(b: Book) => Promise<void>>(async () => {});
+
+    const res = await new FileSyncEngine(provider, fakeStore({ addBookToLibrary })).syncLibrary(
+      [],
+      { strategy: 'silent', syncBooks: true, deviceId: 'new' },
+    );
+
+    expect(addBookToLibrary).not.toHaveBeenCalled();
+    expect(res.booksAdded).toBe(0);
+  });
+
+  test('the run that publishes a deletion removes the folder even when discovery is skipped', async () => {
+    const captured: Captured = { writes: [], deletedDirs: [] };
+    const index = JSON.stringify(makeIndex([makeBook('h1', { updatedAt: 100 })]));
+    const list = vi.fn(bookDirListing);
+    const provider = fakeProvider({
+      // A constant etag: the remote provably did not change between runs.
+      head: async () => ({ etag: 'v1', size: 1 }),
+      readText: async (p) => (p.endsWith('library.json') ? index : null),
+      list,
+      captured,
+    });
+    const engine = new FileSyncEngine(provider, fakeStore());
+    const options = { strategy: 'silent' as const, syncBooks: false, deviceId: 'd' };
+
+    // Warm the index cache with a run that has nothing to publish.
+    await engine.syncLibrary([makeBook('h1', { updatedAt: 100 })], options);
+    list.mockClear();
+    captured.writes.length = 0;
+
+    await engine.syncLibrary(
+      [makeBook('h1', { updatedAt: 300, deletedAt: 300, fileSyncDeletionRequestedAt: 300 })],
+      options,
+    );
+
+    expect(list).not.toHaveBeenCalled();
+    expect(captured.deletedDirs).toEqual(['/Readest/books/h1']);
+  });
+
+  test('does not repeat the folder delete once the tombstone is published', async () => {
+    const captured: Captured = { writes: [], deletedDirs: [] };
+    const tombstone = makeBook('h1', {
+      updatedAt: 300,
+      deletedAt: 300,
+      fileSyncDeletionRequestedAt: 300,
+    });
+    const provider = fakeProvider({ readText: indexOnly([tombstone]), captured });
+
+    await new FileSyncEngine(provider, fakeStore()).syncLibrary([tombstone], {
+      strategy: 'silent',
+      syncBooks: false,
+      deviceId: 'd',
+    });
+
+    expect(captured.deletedDirs).toEqual([]);
+  });
+
+  test('does not remove the folder when a newly published tombstone has no file-delete intent', async () => {
+    const captured: Captured = { writes: [], deletedDirs: [] };
+    const provider = fakeProvider({
+      readText: indexOnly([makeBook('h1', { updatedAt: 100 })]),
+      captured,
+    });
+
+    await new FileSyncEngine(provider, fakeStore()).syncLibrary(
+      [makeBook('h1', { updatedAt: 300, deletedAt: 300 })],
+      { strategy: 'silent', syncBooks: false, deviceId: 'd' },
+    );
+
+    expect(captured.deletedDirs).toEqual([]);
+  });
+
+  test('a book a peer re-imported after deleting it is still delivered to a new device', async () => {
+    const provider = fakeProvider({
+      readText: indexOnly([makeBook('h1', { updatedAt: 400, deletedAt: null })]),
+      list: bookDirListing,
+    });
+
+    const res = await new FileSyncEngine(provider, fakeStore()).syncLibrary([], {
+      strategy: 'silent',
+      syncBooks: true,
+      deviceId: 'new',
+    });
+
+    expect(res.booksAdded).toBe(1);
+  });
+});
