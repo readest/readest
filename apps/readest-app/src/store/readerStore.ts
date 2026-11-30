@@ -229,13 +229,18 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
   ) => {
     const booksData = useBookDataStore.getState().booksData;
     const bookData = booksData[id];
+    const archive = getOPDSArchivePreview(id);
+    const archiveViewerKey = archive ? `${key}-${uniqueId()}` : undefined;
+    const isCurrentArchiveView = () =>
+      get().viewStates[key]?.viewerKey === archiveViewerKey &&
+      getOPDSArchivePreview(id) === archive;
     set((state) => ({
       viewStates: {
         ...state.viewStates,
         [key]: {
           key: '',
           view: null,
-          viewerKey: '',
+          viewerKey: archiveViewerKey ?? '',
           isPrimary: false,
           loading: true,
           inited: false,
@@ -251,7 +256,6 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
         },
       },
     }));
-    const archive = getOPDSArchivePreview(id);
     try {
       const appService = await envConfig.getAppService();
       const { settings } = useSettingsStore.getState();
@@ -395,6 +399,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
         config.viewSettings?.sortedTOC ?? false,
         config.viewSettings?.convertChineseVariant ?? 'none',
       );
+      if (archive && !isCurrentArchiveView()) return;
       if (!bookDoc.metadata.title && file) {
         bookDoc.metadata.title = getBaseFilename(file.name);
       }
@@ -434,11 +439,11 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
 
       const isFixedLayout =
         bookDoc.rendition?.layout === 'pre-paginated' || FIXED_LAYOUT_FORMATS.has(book.format);
-      if (archive && getOPDSArchivePreview(id) !== archive) return;
       if (archive && getOpdsArchiveSource(book)) {
         const { persistOpdsArchive } = await import('@/services/opds/archiveHistory');
+        if (!isCurrentArchiveView()) return;
         await persistOpdsArchive(appService, archive);
-        if (getOPDSArchivePreview(id) !== archive) return;
+        if (!isCurrentArchiveView()) return;
       }
       if (!book.downloadedAt && !book.uploadedAt && getOpdsArchiveSource(book)) {
         void transferManager.waitUntilReady().then(() => {
@@ -464,7 +469,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
             ...state.viewStates[key],
             key,
             view: null,
-            viewerKey: `${key}-${uniqueId()}`,
+            viewerKey: archiveViewerKey ?? `${key}-${uniqueId()}`,
             isPrimary,
             loading: false,
             inited: false,
@@ -482,8 +487,8 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       }));
     } catch (error) {
       if (archive) {
-        if (getOPDSArchivePreview(id) !== archive) return;
-        await closeOPDSArchivePreview(id)?.catch(console.warn);
+        if (!isCurrentArchiveView()) return;
+        void closeOPDSArchivePreview(id)?.catch(console.warn);
       }
       console.error(error);
       set((state) => ({

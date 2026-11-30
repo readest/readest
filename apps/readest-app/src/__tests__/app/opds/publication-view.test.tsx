@@ -88,6 +88,7 @@ const renderArchive = (
   ) => Promise<OPDSArchivePreview | null>,
   onReadArchive = vi.fn(),
   book = archivePublication,
+  onStream?: (href: string, count: number, title: string, author: string) => void,
 ) => (
   <DropdownProvider>
     <PublicationView
@@ -98,6 +99,7 @@ const renderArchive = (
       onNavigate={vi.fn()}
       onPrepareArchive={onPrepareArchive}
       onReadArchive={onReadArchive}
+      onStream={onStream}
       canReadArchive={() => true}
       onGenerateCachedImageUrl={vi.fn(async (url: string) => url)}
     />
@@ -169,6 +171,67 @@ describe('PublicationView', () => {
     expect(
       (screen.getByRole('button', { name: 'Open Access' }) as HTMLButtonElement).disabled,
     ).toBe(false);
+  });
+
+  it.each([
+    { href: '/pages/{pageNumber}' },
+    { properties: { 'pse:count': 12 } },
+    { href: '/pages/{pageNumber}', properties: { 'pse:count': 0 } },
+    { href: '/pages/{pageNumber}', properties: { 'pse:count': Infinity } },
+    { href: '/pages/first.jpg', properties: { 'pse:count': 12 } },
+  ])('offers range reading when a PSE link cannot stream pages (%j)', (link) => {
+    const prepare = vi.fn(async () => null);
+    const stream = vi.fn();
+    render(
+      renderArchive(
+        prepare,
+        vi.fn(),
+        {
+          ...archivePublication,
+          images: [{ href: '/cover.jpg', type: 'image/jpeg' }],
+          links: [...archivePublication.links, { rel: REL.STREAM, ...link }],
+        },
+        stream,
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Read (Stream)' }));
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(
+      'https://catalog.example/issue.zip',
+      expect.any(AbortController),
+    );
+    expect(stream).not.toHaveBeenCalled();
+  });
+
+  it('prefers a usable PSE link over range reading', () => {
+    const prepare = vi.fn(async () => null);
+    const stream = vi.fn();
+    render(
+      renderArchive(
+        prepare,
+        vi.fn(),
+        {
+          ...archivePublication,
+          images: [{ href: '/cover.jpg', type: 'image/jpeg' }],
+          links: [
+            ...archivePublication.links,
+            {
+              rel: REL.STREAM,
+              href: '/pages/{pageNumber}',
+              properties: { numberOfItems: 12 },
+            },
+          ],
+        },
+        stream,
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Read (Stream)' }));
+    expect(stream).toHaveBeenCalledExactlyOnceWith(
+      '/pages/{pageNumber}',
+      12,
+      'Calibre Entry',
+      'Author',
+    );
+    expect(prepare).not.toHaveBeenCalled();
   });
 
   it('removes the streaming action when the cover probe receives a full response to Range', async () => {
