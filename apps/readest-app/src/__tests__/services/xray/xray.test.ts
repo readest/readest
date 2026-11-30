@@ -438,6 +438,19 @@ describe('a broken reply', () => {
     );
   });
 
+  it('fails the batch when a reply cut off has no item yet', async () => {
+    // Saved as read, the batch would never be asked about again.
+    h.generateChatText.mockImplementation(async (_translator, { onText }) => {
+      await onText('{"entities": [{"name": "Anna", "facts": [{"key": "Home", "value": "Kazan"}');
+      throw Object.assign(new Error('Response stream ended without a finish reason.'), {
+        name: 'AI_InvalidResponseDataError',
+      });
+    });
+    await expect(
+      extractXRay(translator(), [page('Anna met Boris.')], [], input, signal),
+    ).rejects.toThrow('The AI provider returned an invalid reply.');
+  });
+
   // Ollama ended the stream of a reply early, with requests waiting behind it.
   it('keeps the items of a reply whose stream ended early', async () => {
     const good = JSON.stringify(entity('Anna', 'Anna met Boris.'));

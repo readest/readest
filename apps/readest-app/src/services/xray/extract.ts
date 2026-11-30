@@ -223,7 +223,10 @@ const extract = async (
   const parsed = await parseReply(stripReasoning(await request(passages)));
   const chars = passages.reduce((sum, { text }) => sum + text.length, 0);
   if (!parsed?.whole) onTooLong(chars);
-  if (parsed) return groundXRay(parsed.reply, passages);
+  const data = parsed && groundXRay(parsed.reply, passages);
+  // The batch is saved as read, so a reply cut off before any item fails it.
+  const kept = data && (data.entities.length || data.relationships.length || data.events.length);
+  if (data && (parsed.whole || kept)) return data;
   if (chars <= MIN_CHARS || passages.length < 2) return null;
   // A small model loses track of a long request.
   const middle = Math.ceil(passages.length / 2);
