@@ -189,7 +189,7 @@ describe('FeedView details view', () => {
       ...pub('Long series title'),
       metadata: { title: 'Long series title', subtitle: { en: 'Illustrated', ja: '挿絵版' } },
       links: [{ rel: 'download', href: '/comics/Series%20%2312.zip' }],
-    } as unknown as OPDSPublication;
+    } satisfies OPDSPublication;
     renderFeed({ metadata: { title: 'Catalog' }, links: [], publications: [publication] });
 
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
