@@ -2,6 +2,7 @@ import { DOUBLE_CLICK_INTERVAL_THRESHOLD_MS, LONG_HOLD_THRESHOLD } from '@/servi
 import { eventDispatcher } from '@/utils/event';
 import type { ImageViewerGesture, ViewSettings } from '@/types/book';
 import { findGlossWord } from '@/app/reader/utils/wordlensRuby';
+import { xrayNameAt } from '@/app/reader/utils/xrayNames';
 import { TURN_GESTURE_LEFT_INSET_ATTRIBUTE } from './brightnessGesture';
 import { hasReaderModal } from './readerOverlay';
 import { hasScrollRoomY } from './wheelGesture';
@@ -772,6 +773,13 @@ export const handleClick = (
     if (glossWord) {
       const ruby = element?.closest('ruby.wl-gloss') ?? null;
       eventDispatcher.dispatch('wordlens-dictionary', { bookKey, element: ruby, word: glossWord });
+      return;
+    }
+
+    // X-Ray: a tap on a name it underlines opens what it knows (#8015).
+    const xrayName = element && xrayNameAt(element.ownerDocument, event.clientX, event.clientY);
+    if (xrayName) {
+      eventDispatcher.dispatch('xray-name', { bookKey, range: xrayName });
       return;
     }
 

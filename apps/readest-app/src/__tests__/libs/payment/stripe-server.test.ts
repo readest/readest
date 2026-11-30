@@ -13,6 +13,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const stripeMocks = vi.hoisted(() => ({
   subscriptionsRetrieve: vi.fn(),
   subscriptionsList: vi.fn(),
+  paymentIntentsRetrieve: vi.fn(),
 }));
 
 const db = vi.hoisted(() => ({
@@ -27,6 +28,7 @@ vi.mock('stripe', () => {
         retrieve: stripeMocks.subscriptionsRetrieve,
         list: stripeMocks.subscriptionsList,
       },
+      paymentIntents: { retrieve: stripeMocks.paymentIntentsRetrieve },
     };
   }
   MockStripe.createFetchHttpClient = () => ({});
@@ -106,9 +108,26 @@ const makeSub = (id: string, plan: string, status = 'active') => ({
   },
 });
 
+// A subscription as `subscriptions.list` returns it with
+// `data.latest_invoice.payments` expanded: the latest invoice is paid by one
+// PaymentIntent.
+const listedSub = (id: string, status: string, paymentIntent: string) => ({
+  id,
+  status,
+  latest_invoice: {
+    id: `in_${id}`,
+    payments: {
+      data: [
+        { status: 'open', payment: { type: 'payment_intent', payment_intent: paymentIntent } },
+      ],
+    },
+  },
+});
+
 beforeEach(() => {
   stripeMocks.subscriptionsRetrieve.mockReset();
   stripeMocks.subscriptionsList.mockReset();
+  stripeMocks.paymentIntentsRetrieve.mockReset();
   db.existingSubscription = null;
   db.planUpdates = [];
   process.env['STRIPE_SECRET_KEY_DEV'] = 'sk_test_dummy';
@@ -153,6 +172,32 @@ describe('getHighestActivePlan', () => {
     stripeMocks.subscriptionsRetrieve.mockResolvedValue(makeSub('sub_pro', 'pro'));
 
     expect(await getHighestActivePlan(getStripe(), 'cus_1')).toBe('pro');
+  });
+
+  // Switching plans bills the difference at once. Paid by bank debit (ACH),
+  // that payment stays `processing` for days, and Stripe marks the
+  // subscription `past_due` until it clears.
+  it('keeps the plan of a past_due subscription whose latest payment is still processing', async () => {
+    stripeMocks.subscriptionsList.mockResolvedValue({
+      data: [listedSub('sub_plus', 'past_due', 'pi_ach')],
+    });
+    stripeMocks.paymentIntentsRetrieve.mockResolvedValue({ id: 'pi_ach', status: 'processing' });
+    stripeMocks.subscriptionsRetrieve.mockResolvedValue(makeSub('sub_plus', 'plus', 'past_due'));
+
+    expect(await getHighestActivePlan(getStripe(), 'cus_1')).toBe('plus');
+  });
+
+  it('drops a past_due subscription once its latest payment has failed', async () => {
+    stripeMocks.subscriptionsList.mockResolvedValue({
+      data: [listedSub('sub_plus', 'past_due', 'pi_ach')],
+    });
+    stripeMocks.paymentIntentsRetrieve.mockResolvedValue({
+      id: 'pi_ach',
+      status: 'requires_payment_method',
+    });
+    stripeMocks.subscriptionsRetrieve.mockResolvedValue(makeSub('sub_plus', 'plus', 'past_due'));
+
+    expect(await getHighestActivePlan(getStripe(), 'cus_1')).toBe('free');
   });
 
   it('returns "free" when no subscription is active', async () => {
@@ -201,6 +246,19 @@ describe('createOrUpdateSubscription', () => {
     await createOrUpdateSubscription('user-1', 'cus_1', 'sub_plus');
 
     expect(db.planUpdates.at(-1)?.['plan']).toBe('pro');
+  });
+
+  it('keeps the new plan while the bank debit for a plan switch is processing', async () => {
+    db.existingSubscription = { id: 1 };
+    stripeMocks.subscriptionsRetrieve.mockResolvedValue(makeSub('sub_1', 'plus', 'past_due'));
+    stripeMocks.subscriptionsList.mockResolvedValue({
+      data: [listedSub('sub_1', 'past_due', 'pi_ach')],
+    });
+    stripeMocks.paymentIntentsRetrieve.mockResolvedValue({ id: 'pi_ach', status: 'processing' });
+
+    await createOrUpdateSubscription('user-1', 'cus_1', 'sub_1');
+
+    expect(db.planUpdates.at(-1)?.['plan']).toBe('plus');
   });
 
   it('downgrades to "free" when the only subscription becomes inactive', async () => {
