@@ -227,9 +227,10 @@ const extract = async (
   const found: XRayData[] = [];
   for (const half of [passages.slice(0, middle), passages.slice(middle)]) {
     const data = await extract(half, request, onTooLong);
-    if (data) found.push(data);
+    // The batch is saved as read, so a half without items fails it.
+    if (!data) return null;
+    found.push(data);
   }
-  if (!found.length) return null;
   return {
     entities: found.flatMap(({ entities }) => entities),
     relationships: found.flatMap(({ relationships }) => relationships),

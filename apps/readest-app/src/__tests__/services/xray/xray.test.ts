@@ -378,6 +378,18 @@ describe('a broken reply', () => {
     expect(tooLong).toHaveBeenCalledWith(4000);
   });
 
+  it('fails the batch when a half of it still has no JSON', async () => {
+    // Saved as read, the half without items would never be asked about again.
+    h.generateChatText
+      .mockResolvedValueOnce('Sorry, that is too much text.')
+      .mockResolvedValueOnce(reply(entity('Anna', 'Anna met Boris.', 1)))
+      .mockResolvedValue('Sorry.');
+    const passages = [1, 2, 3, 4].map(() => page('Anna met Boris.'));
+    await expect(extractXRay(translator(), passages, [], input, signal)).rejects.toThrow(
+      'The AI provider returned an invalid reply.',
+    );
+  });
+
   // Ollama ended the stream of a reply early, with requests waiting behind it.
   it('keeps the items of a reply whose stream ended early', async () => {
     const good = JSON.stringify(entity('Anna', 'Anna met Boris.'));
