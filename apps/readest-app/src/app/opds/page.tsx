@@ -10,6 +10,8 @@ import { useAuth } from '@/context/AuthContext';
 import { isWebAppPlatform } from '@/services/environment';
 import { recordFlow } from '@/services/sync/dataFlow/log';
 import { downloadFile } from '@/libs/storage';
+import { downloadOPDSFile } from '@/services/opds/download';
+import { getPathFilename } from '@/utils/path';
 import { Toast } from '@/components/Toast';
 import { useThemeStore } from '@/store/themeStore';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -610,6 +612,14 @@ export default function BrowserPage() {
       onProgress?: (progress: { progress: number; total: number }) => void,
     ) => {
       if (!appService || !libraryLoaded) return;
+      let releaseDownload: (() => Promise<void>) | undefined;
+      const releaseSource = () => {
+        const release = releaseDownload;
+        releaseDownload = undefined;
+        return release?.().catch((error: unknown) => {
+          console.warn('OPDS: failed to remove a temporary download:', error);
+        });
+      };
       try {
         const url = resolveURL(href, state.baseURL);
         const parsed = parseMediaType(type);
@@ -621,9 +631,10 @@ export default function BrowserPage() {
           }
           return;
         } else {
+          const credentials = catalogCredentialsFor(url);
           const downloadRequest = await prepareOPDSDownload(
             url,
-            catalogCredentialsFor(url),
+            credentials,
             allowsSelfSignedCertAt(certOwnerRef.current, url),
           );
 
@@ -631,30 +642,41 @@ export default function BrowserPage() {
           const ext = getFileExtFromMimeType(parsed?.mediaType) || getFileExtFromPath(pathname);
           const basename = uniqueId();
           const filename = ext ? `${basename}.${ext}` : basename;
-          let dstFilePath = await appService?.resolveFilePath(filename, 'Cache');
-          console.log('Downloading to:', url, dstFilePath);
-
-          const responseHeaders = await downloadFile({
-            appService,
-            dst: dstFilePath,
-            cfp: '',
-            ...downloadRequest,
-            singleThreaded: true,
-            skipSslVerification: allowsSelfSignedCertAt(certOwnerRef.current, url),
-            onProgress,
-          });
-          const probedFilename = await probeFilename(responseHeaders);
-          if (probedFilename) {
-            const newFilePath = await appService?.resolveFilePath(probedFilename, 'Cache');
-            await appService?.copyFile(dstFilePath, 'None', newFilePath, 'None');
-            await appService?.deleteFile(dstFilePath, 'None');
-            console.log('Renamed downloaded file to:', newFilePath);
-            dstFilePath = newFilePath;
+          let source: string | File;
+          if (isWebAppPlatform()) {
+            const download = await downloadOPDSFile(
+              url,
+              { headers: downloadRequest.headers },
+              onProgress,
+              !!getOPDSDirectFetchOptions(url, credentials.customHeaders),
+              downloadRequest.webFetch,
+            );
+            releaseDownload = download.release;
+            const name = getPathFilename(await probeFilename(download.headers)) || filename;
+            source = new File([download.blob], name);
+          } else {
+            source = await appService.resolveFilePath(filename, 'Cache');
+            const responseHeaders = await downloadFile({
+              appService,
+              dst: source,
+              cfp: '',
+              ...downloadRequest,
+              singleThreaded: true,
+              skipSslVerification: allowsSelfSignedCertAt(certOwnerRef.current, url),
+              onProgress,
+            });
+            const probedFilename = await probeFilename(responseHeaders);
+            if (probedFilename) {
+              const newFilePath = await appService.resolveFilePath(probedFilename, 'Cache');
+              await appService.copyFile(source, 'None', newFilePath, 'None');
+              await appService.deleteFile(source, 'None');
+              source = newFilePath;
+            }
           }
 
           const { library, setLibrary } = useLibraryStore.getState();
           try {
-            const book = await appService.importBook(dstFilePath, library);
+            const book = await appService.importBook(source, library).finally(releaseSource);
             recordFlow({
               connector: 'opds',
               direction: 'pull',
@@ -752,6 +774,8 @@ export default function BrowserPage() {
           error: e instanceof Error ? e.message : String(e),
         });
         throw e;
+      } finally {
+        await releaseSource();
       }
     },
     [
