@@ -1,3 +1,4 @@
+import { getOPDSLocalizedText } from '@/services/opds/metadata';
 import type { Book } from '@/types/book';
 import type { OPDSPublication } from '@/types/opds';
 
@@ -8,7 +9,7 @@ export const findExistingBookForPublication = (
   publication: OPDSPublication | null | undefined,
   library: Book[] | null | undefined,
 ): Book | null => {
-  const title = normalizeTitle(publication?.metadata?.title);
+  const title = normalizeTitle(getOPDSLocalizedText(publication?.metadata?.title));
   if (!title || !library?.length) return null;
 
   return (

@@ -25,6 +25,27 @@ describe('PublicationCard cover cache version (issue #5492)', () => {
     vi.clearAllMocks();
   });
 
+  it('falls back to Atom updated for the date and cover when the OPDS modification date is invalid', () => {
+    const { container } = render(
+      <PublicationCard
+        details
+        publication={{
+          ...publication,
+          metadata: { ...publication.metadata, modified: 'invalid-date' },
+        }}
+        baseURL='https://catalog.example.com/opds'
+        onClick={vi.fn()}
+        resolveURL={(href, base) => new URL(href, base).href}
+        onGenerateCachedImageUrl={vi.fn(async (url: string) => url)}
+      />,
+    );
+
+    expect(container.querySelector('time')?.dateTime).toBe('2025-06-01T00:00:00Z');
+    expect(screen.getByTestId('cached-image').getAttribute('data-cache-version')).toBe(
+      '2025-06-01T00:00:00Z',
+    );
+  });
+
   it("passes the entry's Atom updated value so a replaced cover invalidates the cache", () => {
     render(
       <PublicationCard

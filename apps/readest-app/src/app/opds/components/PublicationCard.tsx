@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { CachedImage } from '@/components/CachedImage';
 import { OPDSPublication, REL } from '@/types/opds';
+import { getOPDSLocalizedText } from '@/services/opds/metadata';
 import { getFormatExt, isAudioLink, isOpdsArchiveAcquisition } from '@/services/opds/formats';
 import type { OPDSArchiveThumbnailLoader } from '@/services/opds/archiveThumbnails';
 import { canReadOPDSArchive } from '@/services/opds/archiveTransport';
@@ -34,7 +35,7 @@ export function PublicationCard({
 }: PublicationCardProps) {
   const _ = useTranslation();
   const locale = getLocale();
-  const publicationTitle = getLocalizedText(publication.metadata?.title, locale);
+  const publicationTitle = getOPDSLocalizedText(publication.metadata?.title, locale);
   const thumbnailImage = useMemo(() => {
     const thumbnails = publication.images?.filter((img) =>
       REL.THUMBNAIL.some((rel: string) => img.rel?.includes(rel)),
@@ -95,7 +96,7 @@ export function PublicationCard({
     const authorList = Array.isArray(author) ? author : [author];
 
     return authorList
-      .map((a) => getLocalizedText(typeof a === 'string' ? a : a?.name, locale))
+      .map((a) => getOPDSLocalizedText(typeof a === 'string' ? a : a?.name, locale))
       .filter((name): name is string => Boolean(name))
       .map(formatContributorName);
   }, [publication.metadata?.author, locale]);
@@ -103,10 +104,11 @@ export function PublicationCard({
   if (details) {
     const filename = getPublicationFilename(publication, baseURL);
     const title = publicationTitle || filename || _('Untitled');
-    const subtitle = getLocalizedText(publication.metadata?.subtitle, locale);
-    const updated = publication.metadata?.modified ?? publication.metadata?.updated;
-    const modified =
-      updated && Number.isFinite(Date.parse(updated)) ? formatDate(updated) : undefined;
+    const subtitle = getOPDSLocalizedText(publication.metadata?.subtitle, locale);
+    const updated = [publication.metadata?.modified, publication.metadata?.updated].find(
+      (value): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)),
+    );
+    const modified = formatDate(updated);
     return (
       <button
         type='button'
@@ -152,21 +154,6 @@ export function PublicationCard({
         )}
       </div>
     </div>
-  );
-}
-
-function getLocalizedText(value: unknown, locale: string): string | undefined {
-  if (typeof value === 'string') return value;
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const texts = Object.entries(value).filter(
-    (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length > 0,
-  );
-  const language = locale.toLowerCase();
-  const base = language.split('-')[0];
-  return (
-    texts.find(([tag]) => tag.toLowerCase() === language)?.[1] ??
-    texts.find(([tag]) => tag.toLowerCase().split('-')[0] === base)?.[1] ??
-    texts[0]?.[1]
   );
 }
 
