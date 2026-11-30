@@ -444,6 +444,21 @@ describe('a broken reply', () => {
     expect(tooLong).toHaveBeenCalledWith(4000);
   });
 
+  it('asks again in halves about a reply cut off before its end', async () => {
+    // Saved as read, the passages after the cut would never be asked about.
+    const anna = JSON.stringify(entity('Anna', 'Anna met Boris.'));
+    h.generateChatText
+      .mockResolvedValueOnce(`{"entities": [${anna}, {"name": "Bo`)
+      .mockResolvedValue(reply(entity('Boris', 'Anna met Boris.', 1)));
+    const passages = [1, 2, 3, 4].map(() => page('Anna met Boris.'));
+    const tooLong = vi.fn();
+    const data = await extractXRay(translator(), passages, [], input, signal, undefined, tooLong);
+    const sent = h.generateChatText.mock.calls.map(([, { prompt }]) => JSON.parse(prompt).passages);
+    expect(sent.map((part) => part.length)).toEqual([4, 2, 2]);
+    expect(data.entities.map(({ name }) => name)).toEqual(['Boris', 'Boris']);
+    expect(tooLong).toHaveBeenCalledWith(4000);
+  });
+
   it('fails the batch when a half of it still has no JSON', async () => {
     // Saved as read, the half without items would never be asked about again.
     h.generateChatText

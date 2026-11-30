@@ -246,10 +246,13 @@ const extract = async (
   const chars = passages.reduce((sum, { text }) => sum + text.length, 0);
   if (!parsed?.whole) onTooLong(chars);
   const data = parsed && groundXRay(parsed.reply, passages);
-  // The batch is saved as read, so a reply cut off before any item fails it.
-  const kept = data && (data.entities.length || data.relationships.length || data.events.length);
-  if (data && (parsed.whole || kept)) return data;
-  if (chars <= MIN_CHARS || passages.length < 2) return null;
+  if (data && parsed.whole) return data;
+  // The batch is saved as read, so a reply that broke or was cut off is asked
+  // about again in halves, for the passages after where it stopped.
+  if (chars <= MIN_CHARS || passages.length < 2) {
+    const kept = data && (data.entities.length || data.relationships.length || data.events.length);
+    return kept ? data : null;
+  }
   // A small model loses track of a long request.
   const middle = Math.ceil(passages.length / 2);
   const found: XRayData[] = [];
