@@ -7,6 +7,7 @@ import {
 import type { CustomTranslator } from '@/types/translation';
 import { stubTranslation as _ } from '@/utils/misc';
 import type { XRayPassage } from './bookText';
+import { xrayKey } from './snapshot';
 import { XRAY_ENTITY_TYPES, type XRayData, type XRayEntityType, type XRayQuote } from './types';
 
 // A server that answers one request at a time keeps the others sent with it
@@ -262,8 +263,17 @@ const extract = async (
     if (!data) return null;
     found.push(data);
   }
+  // From before the cut, the names the halves missed: none twice, none lost.
+  const named = new Set(
+    found
+      .flatMap(({ entities }) => entities.flatMap(({ name, aliases }) => [name, ...aliases]))
+      .map(xrayKey),
+  );
+  const missed = (data?.entities ?? []).filter(
+    ({ name, aliases }) => ![name, ...aliases].some((other) => named.has(xrayKey(other))),
+  );
   return {
-    entities: found.flatMap(({ entities }) => entities),
+    entities: [...missed, ...found.flatMap(({ entities }) => entities)],
     relationships: found.flatMap(({ relationships }) => relationships),
     events: found.flatMap(({ events }) => events),
   };

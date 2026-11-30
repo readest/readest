@@ -455,8 +455,21 @@ describe('a broken reply', () => {
     const data = await extractXRay(translator(), passages, [], input, signal, undefined, tooLong);
     const sent = h.generateChatText.mock.calls.map(([, { prompt }]) => JSON.parse(prompt).passages);
     expect(sent.map((part) => part.length)).toEqual([4, 2, 2]);
-    expect(data.entities.map(({ name }) => name)).toEqual(['Boris', 'Boris']);
+    expect(data.entities.map(({ name }) => name)).toEqual(['Anna', 'Boris', 'Boris']);
     expect(tooLong).toHaveBeenCalledWith(4000);
+  });
+
+  it('keeps the names of a reply cut off that its halves missed', async () => {
+    const anna = JSON.stringify(entity('anna ', 'Anna met Boris.'));
+    const clara = JSON.stringify(entity('Clara', 'Anna met Boris.'));
+    h.generateChatText
+      .mockResolvedValueOnce(`{"entities": [${anna}, ${clara}, {"name": "Bo`)
+      .mockResolvedValueOnce(reply(entity('Anna', 'Anna met Boris.')))
+      .mockResolvedValueOnce(reply(entity('Boris', 'Anna met Boris.')));
+    const passages = [1, 2, 3, 4].map(() => page('Anna met Boris.'));
+    const data = await extractXRay(translator(), passages, [], input, signal);
+    // Anna once, as the halves have her; Clara, whom they missed, from before the cut.
+    expect(data.entities.map(({ name }) => name)).toEqual(['Clara', 'Anna', 'Boris']);
   });
 
   it('fails the batch when a half of it still has no JSON', async () => {
