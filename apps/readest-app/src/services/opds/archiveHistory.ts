@@ -1,4 +1,6 @@
 import { getFeed, getPublication } from 'foliate-js/opds.js';
+import { fetchWithAuth, getOPDSDirectFetchOptions } from '@/app/opds/utils/opdsReq';
+import { isWebAppPlatform } from '@/services/environment';
 import { looksLikeXMLContent, parseOPDSXML, resolveURL } from '@/app/opds/utils/opdsUtils';
 import { SyncClient } from '@/libs/sync';
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
@@ -12,7 +14,7 @@ import {
   isReadestCloudEnabled,
   isReadestCloudStorageActive,
 } from '@/services/sync/cloudSyncProvider';
-import { computeOpdsCatalogContentId } from '@/services/sync/adapters/opdsCatalog';
+import { findOpdsArchiveCatalog, opdsArchiveCatalogId } from './archiveCatalog';
 import {
   canAccessOpdsArchiveHash,
   getActiveOpdsArchiveScope,
@@ -29,9 +31,6 @@ import { createOPDSArchiveTransport } from './archiveTransport';
 import { getFormatName, isOpdsArchiveAcquisition } from './formats';
 import { MAX_PAGES_PER_FEED } from './types';
 import type { OpdsArchiveSource } from './archiveSource';
-
-export const opdsArchiveCatalogId = (catalog: OPDSCatalog): string =>
-  catalog.contentId ?? computeOpdsCatalogContentId(catalog.url);
 
 export const createOpdsArchiveSource = (
   catalog: OPDSCatalog,
@@ -70,17 +69,6 @@ export const createOpdsArchiveSource = (
   return source;
 };
 
-export const findOpdsArchiveCatalog = (book: Book): OPDSCatalog | undefined => {
-  const source = getOpdsArchiveSource(book);
-  if (!source || !canAccessOpdsArchiveHash(book.hash, getActiveOpdsArchiveScope()))
-    return undefined;
-  return useSettingsStore
-    .getState()
-    .settings.opdsCatalogs?.find(
-      (candidate) => opdsArchiveCatalogId(candidate) === source.catalogId && !candidate.disabled,
-    );
-};
-
 export const resolveOpdsArchiveSource = async (
   book: Book,
   signal?: AbortSignal,
@@ -98,8 +86,17 @@ export const resolveOpdsArchiveSource = async (
 
   for (let page = 0; page < pending.length && page < MAX_PAGES_PER_FEED; page++) {
     const pageURL = pending[page]!;
-    const transport = createOPDSArchiveTransport(pageURL, catalog);
-    const response = await transport(pageURL, { signal });
+    const response =
+      isWebAppPlatform() && !getOPDSDirectFetchOptions(pageURL, catalog.customHeaders)
+        ? await fetchWithAuth(
+            pageURL,
+            catalog.username,
+            catalog.password,
+            true,
+            { signal },
+            catalog.customHeaders,
+          )
+        : await createOPDSArchiveTransport(pageURL, catalog)(pageURL, { signal });
     if (!response.ok) continue;
     const responseURL = response.url || pageURL;
     const { publications, links } = parseArchivePage(await response.text());

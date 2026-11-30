@@ -25,6 +25,7 @@ import { stubTranslation as _ } from '@/utils/misc';
 import { SIZE_PER_LOC, SIZE_PER_TIME_UNIT } from '@/services/constants';
 import { isOpdsArchiveHash } from '@/services/opds/archiveSource';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
+import { findOpdsArchiveCatalog } from '@/services/opds/archiveCatalog';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
 
 // Only these pick which view is shown; sort, view and search update it in place.
@@ -270,12 +271,13 @@ export const selectAbsOfflineBooks = (
 
 /**
  * Whether a bulk "Remove from Device Only" may drop this book's local file
- * (#7318): only when the book stays somewhere else — the cloud, or the
- * Audiobookshelf server for an offline ABS download — so the library keeps a
+ * (#7318): only when the book stays somewhere else — the cloud, the OPDS
+ * catalog for a streamed comic, or the Audiobookshelf server — so the library keeps a
  * copy to download again.
  */
 export const canRemoveFromDeviceOnly = (book: Book): boolean =>
-  (!!book.downloadedAt && !!book.uploadedAt) || !!book.absDownloadedAt;
+  (!!book.downloadedAt && (!!book.uploadedAt || !!findOpdsArchiveCatalog(book))) ||
+  !!book.absDownloadedAt;
 
 // Calibre custom column names and values, flattened for searching (#4811).
 const getCalibreColumnsText = (item: Book) =>

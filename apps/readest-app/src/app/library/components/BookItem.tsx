@@ -20,6 +20,8 @@ import { navigateToLogin } from '@/utils/nav';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
 import { isOpdsArchiveHash } from '@/services/opds/archiveSource';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
+import { getOpdsArchiveSource } from '@/services/opds/archiveSource';
+import { findOpdsArchiveCatalog } from '@/services/opds/archiveCatalog';
 import { isAudiobook } from '@/utils/audiobook';
 import { formatAuthors, formatDescription, formatSeries } from '@/utils/book';
 import { splitDuration } from '@/utils/time';
@@ -128,6 +130,9 @@ const BookItem: React.FC<BookItemProps> = ({
   // A podcast show has no total duration or resume position of its own (those
   // live per-episode, a later task), so the row badges its episode count
   // instead of the duration/remaining-time label audiobooks get.
+  const hasStreamedArchive = !!getOpdsArchiveSource(book);
+  const needsArchiveDownload = hasStreamedArchive && !book.downloadedAt;
+
   const episodeCountLabel = _('{{count}} episodes', { count: book.episodeCount ?? 0 });
 
   return (
@@ -181,6 +186,23 @@ const BookItem: React.FC<BookItemProps> = ({
               </span>
             )}
           </div>
+        )}
+        {needsArchiveDownload && !isTransferring && (
+          <button
+            type='button'
+            className='eink-bordered bg-base-100/90 text-base-content absolute bottom-1 start-1 z-10 rounded-sm p-1.5'
+            disabled={!findOpdsArchiveCatalog(book)}
+            title={_('Download for Offline')}
+            aria-label={_('Download for Offline')}
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleBookDownload(book, { queued: true });
+            }}
+          >
+            <LiaCloudDownloadAltSolid size={iconSize15} />
+          </button>
         )}
         {seriesIndex !== undefined && (
           <span className='eink-bordered bg-base-100/90 text-base-content absolute end-1 top-1 rounded-sm px-1 text-[10px] font-semibold leading-4 shadow-sm'>
@@ -335,6 +357,7 @@ const BookItem: React.FC<BookItemProps> = ({
                   !isFeedBook(book) &&
                   !isOpdsArchiveHash(book.hash) &&
                   !isAudiobook(book) &&
+                  !needsArchiveDownload &&
                   (!book.uploadedAt || (book.uploadedAt && !book.downloadedAt)) && (
                     <button
                       aria-label={!book.uploadedAt ? _('Upload Book') : _('Download Book')}

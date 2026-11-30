@@ -23,6 +23,8 @@ import {
   resolveCurrentShelfBooks,
   withTimeRemainingLast,
 } from '../../app/library/utils/libraryUtils';
+import { useSettingsStore } from '@/store/settingsStore';
+import { getOpdsArchiveBookHash } from '@/services/opds/archiveSource';
 import { Book, BooksGroup, ReadingStatus } from '../../types/book';
 import { LibraryGroupByType, LibrarySortByType } from '../../types/settings';
 import { BookMetadata } from '@/libs/document';
@@ -2148,6 +2150,44 @@ describe('canRemoveFromDeviceOnly', () => {
 
   it('accepts an Audiobookshelf offline download', () => {
     expect(canRemoveFromDeviceOnly(createMockBook({ absDownloadedAt: 200 }))).toBe(true);
+  });
+
+  it('accepts a downloaded comic that can be fetched again from its OPDS catalog', () => {
+    const source = {
+      catalogId: '1'.repeat(32),
+      publicationId: '2'.repeat(32),
+      feedPath: null,
+      acquisitionId: '3'.repeat(32),
+      acquisitionIndex: 0,
+    };
+    const previous = useSettingsStore.getState().settings;
+    const book = createMockBook({
+      hash: getOpdsArchiveBookHash(null, source),
+      format: 'CBZ',
+      downloadedAt: 200,
+      metadata: { title: 'Streamed comic', opdsArchiveSource: source },
+    });
+    useSettingsStore.setState({
+      settings: {
+        ...previous,
+        opdsCatalogs: [
+          {
+            id: 'test-catalog',
+            name: 'Fixture',
+            url: 'https://catalog.example/feed.xml',
+            contentId: source.catalogId,
+          },
+        ],
+      },
+    });
+    try {
+      expect(canRemoveFromDeviceOnly(book)).toBe(true);
+      expect(canRemoveFromDeviceOnly({ ...book, downloadedAt: null })).toBe(false);
+      useSettingsStore.setState({ settings: { ...previous, opdsCatalogs: [] } });
+      expect(canRemoveFromDeviceOnly(book)).toBe(false);
+    } finally {
+      useSettingsStore.setState({ settings: previous });
+    }
   });
 
   it('rejects a local-only book, whose file would be lost', () => {

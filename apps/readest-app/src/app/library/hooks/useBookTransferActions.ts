@@ -6,6 +6,7 @@ import { createProgressThrottle, toProgressPercent, type ProgressPayload } from 
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
+import { getOpdsArchiveSource } from '@/services/opds/archiveSource';
 import { transferManager } from '@/services/transferManager';
 import {
   getActiveFileSyncBackends,
@@ -151,6 +152,10 @@ export const useBookTransferActions = (
   const handleBookDownload = useCallback(
     async (book: Book, downloadOptions: BookDownloadOptions = {}) => {
       const { redownload = false, queued = false, silent = false } = downloadOptions;
+      if (getOpdsArchiveSource(book) && !book.downloadedAt && !book.uploadedAt) {
+        const queuedId = transferManager.queueDownload(book, 1, silent);
+        return !!queuedId;
+      }
       const settingsNow = useSettingsStore.getState().settings;
       const backends = getActiveFileSyncBackends(settingsNow);
       const readest = isReadestCloudEnabled(settingsNow);

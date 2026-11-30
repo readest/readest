@@ -101,7 +101,7 @@ export async function resolveBookContentSource(
   }
 
   if (getOpdsArchiveSource(book)) {
-    const { findOpdsArchiveCatalog } = await import('./opds/archiveHistory');
+    const { findOpdsArchiveCatalog } = await import('./opds/archiveCatalog');
     if (findOpdsArchiveCatalog(book)) {
       return { kind: 'stream', path: book.hash, base: 'None', scheme: 'opds-archive' };
     }

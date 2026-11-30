@@ -1,6 +1,7 @@
 import LibraryEmptyState from './LibraryEmptyState';
 import LibraryImportButton from './LibraryImportButton';
 import clsx from 'clsx';
+import { getOpdsArchiveSource } from '@/services/opds/archiveSource';
 import { MdManageSearch } from 'react-icons/md';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -556,13 +557,19 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   const runDeletion = async (
     books: Book[],
     deleteBook: (book: Book, syncBooks?: boolean) => Promise<boolean>,
+    canDelete?: (book: Book) => Promise<boolean>,
   ) => {
     const run = ++deletionRunRef.current;
     const concurrency = 20;
 
     for (let i = 0; i < books.length && run === deletionRunRef.current; i += concurrency) {
       const batch = books.slice(i, i + concurrency);
-      await Promise.all(batch.map((book) => deleteBook(book, false)));
+      await Promise.all(
+        batch.map(async (book) => {
+          if (canDelete && !(await canDelete(book))) return;
+          if (run === deletionRunRef.current) await deleteBook(book, false);
+        }),
+      );
     }
     handlePushLibrary();
     // Cancel already closed this run's alert, and a newer run owns the one
@@ -582,7 +589,25 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   // "Remove from Device Only" (#7318) skips the selected books that would be
   // left with no copy anywhere, or that have nothing on this device.
   const confirmDeleteLocalCopies = () =>
-    runDeletion(getBooksToDelete().filter(canRemoveFromDeviceOnly), handleBookDeleteLocalCopy);
+    runDeletion(
+      getBooksToDelete().filter(canRemoveFromDeviceOnly),
+      handleBookDeleteLocalCopy,
+      async (book) => {
+        if (book.uploadedAt || book.absDownloadedAt || !getOpdsArchiveSource(book)) return true;
+        try {
+          const { reopenOpdsArchive } = await import('@/services/opds/archiveHistory');
+          const { file, doc } = await reopenOpdsArchive(book);
+          await Promise.allSettled([file.close(), doc.destroy?.()]);
+          return true;
+        } catch {
+          eventDispatcher.dispatch('toast', {
+            type: 'error',
+            message: _('Failed to delete book: {{title}}', { title: book.title }),
+          });
+          return false;
+        }
+      },
+    );
 
   const deleteSelectedBooks = () => {
     // Expand any group ids in the selection into the book hashes they

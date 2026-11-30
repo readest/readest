@@ -52,6 +52,7 @@ interface PublicationViewProps {
     href: string,
     type?: string,
     onProgress?: (progress: { progress: number; total: number }) => void,
+    redownload?: boolean,
   ) => Promise<Book | null | undefined>;
   canReadArchive?: (url: string) => boolean;
   onPrepareArchive?: (
@@ -275,12 +276,17 @@ export function PublicationView({
     setProgress(null);
 
     try {
-      const book = await onDownload(href, type, (prog) => {
-        if (prog.total > 0) {
-          const percentage = Math.floor((prog.progress / prog.total) * 100);
-          setProgress(percentage);
-        }
-      });
+      const book = await onDownload(
+        href,
+        type,
+        (prog) => {
+          if (prog.total > 0) {
+            const percentage = Math.floor((prog.progress / prog.total) * 100);
+            setProgress(percentage);
+          }
+        },
+        forceDownload,
+      );
       if (book) {
         setDownloadedBook(book);
       }

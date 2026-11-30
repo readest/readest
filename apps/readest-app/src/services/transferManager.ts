@@ -12,6 +12,7 @@ import { TranslationFunc } from '@/hooks/useTranslation';
 import { createProgressThrottle, ProgressHandler, ProgressPayload } from '@/utils/transfer';
 import { eventDispatcher } from '@/utils/event';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
+import { getOpdsArchiveSource } from './opds/archiveSource';
 import { getTransferMessages } from './transferMessages';
 
 const TRANSFER_QUEUE_KEY = 'readest_transfer_queue';
@@ -631,6 +632,10 @@ class TransferManager {
     const provider = useTransferStore.getState().transfers[transfer.id]?.provider;
     const settings = useSettingsStore.getState().settings;
     const isAudiobook = book?.format === 'ABS';
+    if (book && getOpdsArchiveSource(book) && !book.uploadedAt) {
+      recordFlow({ connector: 'opds', direction: 'pull', kind: 'books', error });
+      return;
+    }
     // With no cloud copy to fall back on, this download was the file backends' alone.
     if (
       error &&
@@ -671,6 +676,22 @@ class TransferManager {
 
     if (!book) {
       throw new Error(_('Book not found in library'));
+    }
+
+    if (getOpdsArchiveSource(book) && !book.uploadedAt && transfer.type === 'download') {
+      const { downloadOpdsArchiveForOffline } = await import('./opds/archiveOffline');
+      await downloadOpdsArchiveForOffline(
+        this.appService!,
+        book,
+        progressHandler,
+        abortController.signal,
+      );
+      if (abortController.signal.aborted) return;
+      const latest = this.getLibrary!().find(({ hash }) => hash === book.hash);
+      if (latest && !latest.deletedAt) {
+        await this.updateBook!({ ...latest, downloadedAt: Date.now() });
+      }
+      return;
     }
 
     if (book.format === 'ABS' && transfer.type === 'download') {

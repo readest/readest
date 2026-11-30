@@ -41,6 +41,7 @@ import { getBaseFilename } from '@/utils/path';
 import { SUPPORTED_LANGNAMES } from '@/services/constants';
 import { useSettingsStore } from './settingsStore';
 import { BookData, useBookDataStore } from './bookDataStore';
+import { transferManager } from '@/services/transferManager';
 import { useLibraryStore } from './libraryStore';
 import { clearBookProgress, getBookProgress, setBookProgress } from './readerProgressStore';
 import { uniqueId } from '@/utils/misc';
@@ -438,6 +439,14 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
         const { persistOpdsArchive } = await import('@/services/opds/archiveHistory');
         await persistOpdsArchive(appService, archive);
         if (getOPDSArchivePreview(id) !== archive) return;
+      }
+      if (!book.downloadedAt && !book.uploadedAt && getOpdsArchiveSource(book)) {
+        void transferManager.waitUntilReady().then(() => {
+          const current = useLibraryStore.getState().getBookByHash(book.hash);
+          if (current && !current.deletedAt && !current.downloadedAt && !current.uploadedAt) {
+            transferManager.queueDownload(current, 10, true);
+          }
+        });
       }
       const newBookData: BookData = { id, book, file, config, bookDoc, docFormat, isFixedLayout };
       useBookDataStore.setState((state) => ({

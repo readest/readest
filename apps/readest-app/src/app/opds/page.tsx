@@ -2,7 +2,11 @@
 
 import clsx from 'clsx';
 import { createOpdsArchiveSource } from '@/services/opds/archiveHistory';
-import { getOpdsArchiveBookHash, readOpdsArchiveOwner } from '@/services/opds/archiveSource';
+import {
+  getOpdsArchiveBookHash,
+  getOpdsArchiveSource,
+  readOpdsArchiveOwner,
+} from '@/services/opds/archiveSource';
 import { useEffect, useState, useCallback, useRef, useMemo, useId } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { isOPDSCatalog, getPublication, getFeed, getOpenSearch } from 'foliate-js/opds.js';
@@ -613,11 +617,52 @@ export default function BrowserPage() {
 
   const publicationCoverHref = publication ? getOPDSCoverHref(publication) : undefined;
 
+  const findArchiveSource = useCallback(
+    (href: string) => {
+      const detailHref = basePublication && getPublicationDetailHref(basePublication)?.href;
+      const detail =
+        detailPublication?.source === basePublication ? detailPublication?.resolved : undefined;
+      const detailSource =
+        catalog && detailHref && detail
+          ? createOpdsArchiveSource(
+              catalog,
+              detail,
+              href,
+              resolveURL(detailHref, state.baseURL),
+              state.baseURL,
+            )
+          : undefined;
+      return (
+        detailSource ??
+        (catalog && basePublication
+          ? createOpdsArchiveSource(catalog, basePublication, href, state.currentURL, state.baseURL)
+          : undefined)
+      );
+    },
+    [basePublication, catalog, detailPublication, state.baseURL, state.currentURL],
+  );
+
+  const getLibraryArchive = useCallback(
+    (url: string) => {
+      const source = findArchiveSource(url);
+      if (!source) return undefined;
+      const hash = getOpdsArchiveBookHash(readOpdsArchiveOwner(), source);
+      const book = useLibraryStore.getState().getBookByHash(hash);
+      return book &&
+        !book.deletedAt &&
+        getOpdsArchiveSource(book)?.acquisitionId === source.acquisitionId
+        ? book
+        : undefined;
+    },
+    [findArchiveSource],
+  );
+
   const handleDownload = useCallback(
     async (
       href: string,
       type?: string,
       onProgress?: (progress: { progress: number; total: number }) => void,
+      redownload = false,
     ) => {
       if (!appService || !libraryLoaded) return;
       let releaseDownload: (() => Promise<void>) | undefined;
@@ -630,6 +675,23 @@ export default function BrowserPage() {
       };
       try {
         const url = resolveURL(href, state.baseURL);
+        const archive = getLibraryArchive(url);
+        if (archive) {
+          const { downloadOpdsArchiveForOffline } = await import('@/services/opds/archiveOffline');
+          await downloadOpdsArchiveForOffline(
+            appService,
+            archive,
+            onProgress,
+            new AbortController().signal,
+            redownload,
+          );
+          const store = useLibraryStore.getState();
+          const current = store.getBookByHash(archive.hash);
+          if (!current || current.deletedAt) return undefined;
+          const saved = { ...current, downloadedAt: Date.now() };
+          await store.updateBook(envConfig, saved);
+          return saved;
+        }
         const parsed = parseMediaType(type);
         if (parsed?.mediaType === MIME.HTML) {
           if (isWebAppPlatform()) {
@@ -788,6 +850,8 @@ export default function BrowserPage() {
     },
     [
       user,
+      envConfig,
+      getLibraryArchive,
       state.baseURL,
       appService,
       libraryLoaded,
@@ -996,24 +1060,7 @@ export default function BrowserPage() {
   const handleReadArchive = useCallback(
     (preview: OPDSArchivePreview) => {
       const href = preview.file.url;
-      const detailHref = basePublication && getPublicationDetailHref(basePublication)?.href;
-      const detail =
-        detailPublication?.source === basePublication ? detailPublication?.resolved : undefined;
-      const detailSource =
-        catalog && detailHref && detail
-          ? createOpdsArchiveSource(
-              catalog,
-              detail,
-              href,
-              resolveURL(detailHref, state.baseURL),
-              state.baseURL,
-            )
-          : undefined;
-      const source =
-        detailSource ??
-        (catalog && basePublication
-          ? createOpdsArchiveSource(catalog, basePublication, href, state.currentURL, state.baseURL)
-          : undefined);
+      const source = findArchiveSource(href);
       if (source) {
         const hash = getOpdsArchiveBookHash(readOpdsArchiveOwner(), source);
         const existing = useLibraryStore.getState().getBookByHash(hash);
@@ -1038,16 +1085,7 @@ export default function BrowserPage() {
       registerOPDSArchivePreview(preview);
       navigateToReader(router, [preview.book.hash]);
     },
-    [
-      _,
-      basePublication,
-      catalog,
-      detailPublication,
-      publication,
-      router,
-      state.baseURL,
-      state.currentURL,
-    ],
+    [_, findArchiveSource, publication, router],
   );
 
   const handleBack = useCallback(() => {
@@ -1238,6 +1276,12 @@ export default function BrowserPage() {
         })
         .map((link) => resolveURL(link.href!, state.baseURL)) ?? [];
 
+    const savedArchive = sourceUrls.map(getLibraryArchive).find((book) => book?.downloadedAt);
+    if (savedArchive) {
+      setExistingBookForPublication(savedArchive);
+      return;
+    }
+
     if (libraryLoaded && appService && catalogSourceId && sourceUrls.length > 0) {
       void findBookByOPDSSources(appService, {
         catalogId: catalogSourceId,
@@ -1257,7 +1301,15 @@ export default function BrowserPage() {
     return () => {
       cancelled = true;
     };
-  }, [appService, catalogSourceId, publication, state.baseURL, library, libraryLoaded]);
+  }, [
+    appService,
+    catalogSourceId,
+    getLibraryArchive,
+    publication,
+    state.baseURL,
+    library,
+    libraryLoaded,
+  ]);
 
   const handleOpenAddCatalog = useCallback(() => {
     const defaultName =

@@ -134,6 +134,7 @@ describe('PublicationView', () => {
         '/download/book.epub',
         'application/epub+zip',
         expect.any(Function),
+        true,
       );
     });
     expect(navigateToReader).not.toHaveBeenCalled();
@@ -531,6 +532,7 @@ describe('PublicationView', () => {
         '/get/epub/56/Calibre_Library',
         'application/epub+zip',
         expect.any(Function),
+        false,
       );
       expect(screen.queryByText('KFX')).toBeNull();
     });
@@ -550,6 +552,7 @@ describe('PublicationView', () => {
         '/get/epub/1/lib',
         'application/epub+zip',
         expect.any(Function),
+        false,
       );
     });
 

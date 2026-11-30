@@ -4,6 +4,7 @@ import BookshelvesDialog from './components/BookshelvesDialog';
 
 import clsx from 'clsx';
 import * as React from 'react';
+import { getOpdsArchiveSource } from '@/services/opds/archiveSource';
 import { MdChevronRight } from 'react-icons/md';
 import { useState, useRef, useEffect, Suspense, useCallback } from 'react';
 import { ReadonlyURLSearchParams, useSearchParams } from 'next/navigation';
@@ -1266,7 +1267,18 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         // queued cloud delete) but hands 'purge' to deleteBook, which also wipes
         // the entire Books/<hash>/ folder (config/nav/cover) — issue #4615.
         if (deleteAction === 'local' || deleteAction === 'both' || deleteAction === 'purge') {
-          await appService?.deleteBook(book, deleteAction === 'purge' ? 'purge' : 'local');
+          const remove = async () =>
+            appService?.deleteBook(book, deleteAction === 'purge' ? 'purge' : 'local');
+          if (getOpdsArchiveSource(book)) {
+            const transfer = useTransferStore
+              .getState()
+              .getTransferByBookHash(book.hash, 'download');
+            if (transfer) transferManager.cancelTransfer(transfer.id);
+            const { deleteOpdsArchiveCopy } = await import('@/services/opds/archiveOffline');
+            await deleteOpdsArchiveCopy(book, remove);
+          } else {
+            await remove();
+          }
           if (deleteAction === 'both' || deleteAction === 'purge') {
             // The tombstone also bumps `updatedAt`, so it outranks the row's
             // own older page-turn progress in the whole-row sync merge — see
