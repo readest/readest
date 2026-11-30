@@ -1,6 +1,12 @@
 import { MIMETYPES, getFileExtFromMimeType } from '@/libs/document';
 import { SUPPORTED_BOOK_EXTS } from '@/services/constants';
 import { parseMediaType } from '@/app/opds/utils/opdsUtils';
+import {
+  REL,
+  type OPDSAcquisitionLink,
+  type OPDSGenericLink,
+  type OPDSStreamLink,
+} from '@/types/opds';
 
 /** Minimal shape shared by every OPDS link we need to identify a format from. */
 export interface FormatLink {
@@ -251,4 +257,15 @@ export const pickPreferredLink = <T extends FormatLink>(links: T[]): T | undefin
     }
   }
   return best;
+};
+
+export const isOpdsArchiveAcquisition = (
+  link: OPDSAcquisitionLink | OPDSGenericLink | OPDSStreamLink | undefined,
+): link is OPDSAcquisitionLink & { href: string } => {
+  if (!link?.href || link.properties?.indirectAcquisition?.length) return false;
+  const rels = Array.isArray(link.rel) ? link.rel : [link.rel ?? ''];
+  return (
+    rels.some((rel) => rel === 'download' || rel === REL.ACQ || rel === `${REL.ACQ}/open-access`) &&
+    ['zip', 'cbz'].includes(getFormatName(link))
+  );
 };

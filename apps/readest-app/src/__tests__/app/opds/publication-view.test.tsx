@@ -1,10 +1,11 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Book } from '@/types/book';
 import { REL, type OPDSPublication } from '@/types/opds';
 import { PublicationView } from '@/app/opds/components/PublicationView';
 import { parsePublicationDocument } from '@/app/opds/utils/opdsPublication';
 import { DropdownProvider } from '@/context/DropdownContext';
+import { openOPDSArchive, type OPDSArchivePreview } from '@/services/opds/archivePreview';
 
 const navigateToReader = vi.hoisted(() => vi.fn());
 
@@ -75,6 +76,34 @@ const existingBook: Book = {
   updatedAt: 0,
 };
 
+const archivePublication: OPDSPublication = {
+  ...publication,
+  links: [{ ...publication.links[0]!, href: '/issue.zip', type: 'application/zip' }],
+};
+
+const renderArchive = (
+  onPrepareArchive: (
+    url: string,
+    controller: AbortController,
+  ) => Promise<OPDSArchivePreview | null>,
+  onReadArchive = vi.fn(),
+  book = archivePublication,
+) => (
+  <DropdownProvider>
+    <PublicationView
+      publication={book}
+      baseURL='https://catalog.example/opds'
+      resolveURL={(href, base) => new URL(href, base).toString()}
+      onDownload={vi.fn(async () => null)}
+      onNavigate={vi.fn()}
+      onPrepareArchive={onPrepareArchive}
+      onReadArchive={onReadArchive}
+      canReadArchive={() => true}
+      onGenerateCachedImageUrl={vi.fn(async (url: string) => url)}
+    />
+  </DropdownProvider>
+);
+
 describe('PublicationView', () => {
   afterEach(() => {
     cleanup();
@@ -108,6 +137,145 @@ describe('PublicationView', () => {
       );
     });
     expect(navigateToReader).not.toHaveBeenCalled();
+  });
+
+  it('offers range reading alongside the normal ZIP acquisition', async () => {
+    const prepare = vi.fn(async () => null);
+    render(
+      <DropdownProvider>
+        <PublicationView
+          publication={{
+            ...publication,
+            images: [{ href: '/cover.jpg', type: 'image/jpeg' }],
+            links: [{ ...publication.links![0]!, href: '/issue.zip', type: 'application/zip' }],
+          }}
+          baseURL='https://catalog.example/opds'
+          resolveURL={(href, base) => new URL(href, base).toString()}
+          onDownload={vi.fn(async () => null)}
+          onNavigate={vi.fn()}
+          onPrepareArchive={prepare}
+          onReadArchive={vi.fn()}
+          canReadArchive={() => true}
+          onGenerateCachedImageUrl={vi.fn(async (url: string) => url)}
+        />
+      </DropdownProvider>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Open Access' })).toBeTruthy();
+    expect(prepare).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Read (Stream)' }));
+    await waitFor(() => expect(prepare).toHaveBeenCalledOnce());
+    expect(
+      (screen.getByRole('button', { name: 'Open Access' }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+  });
+
+  it('removes the streaming action when the cover probe receives a full response to Range', async () => {
+    const fetchArchive = vi.fn(async () => new Response('The full archive', { status: 200 }));
+    render(
+      <DropdownProvider>
+        <PublicationView
+          publication={{
+            ...publication,
+            links: [{ ...publication.links[0]!, href: '/issue.zip', type: 'application/zip' }],
+          }}
+          baseURL='https://catalog.example/opds'
+          resolveURL={(href, base) => new URL(href, base).toString()}
+          onDownload={vi.fn(async () => null)}
+          onNavigate={vi.fn()}
+          onPrepareArchive={async (url, controller) => {
+            await openOPDSArchive(url, fetchArchive, controller.signal);
+            return null;
+          }}
+          onReadArchive={vi.fn()}
+          canReadArchive={() => true}
+          onGenerateCachedImageUrl={vi.fn(async (url: string) => url)}
+        />
+      </DropdownProvider>,
+    );
+    await waitFor(() => expect(fetchArchive).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Read (Stream)' })).toBeNull());
+    const download = screen.getByRole<HTMLButtonElement>('button', { name: 'Open Access' });
+    expect(download.disabled).toBe(false);
+  });
+
+  it('selects the full open-access archive ahead of a sample or a paid link', async () => {
+    const prepare = vi.fn(async () => null);
+    render(
+      renderArchive(prepare, vi.fn(), {
+        ...archivePublication,
+        links: [
+          { rel: `${REL.ACQ}/sample`, href: '/sample.zip', type: 'application/zip' },
+          { rel: `${REL.ACQ}/buy`, href: '/purchase.zip', type: 'application/zip' },
+          ...archivePublication.links,
+        ],
+      }),
+    );
+    await waitFor(() =>
+      expect(prepare).toHaveBeenCalledWith(
+        'https://catalog.example/issue.zip',
+        expect.any(AbortController),
+      ),
+    );
+  });
+
+  it.each([
+    ['download'],
+    [['download']],
+  ])('offers both ZIP operations for OPDS 2 rel %j', async (rel) => {
+    const prepare = vi.fn(async () => null);
+    render(
+      renderArchive(prepare, vi.fn(), {
+        ...archivePublication,
+        links: [{ rel, href: '/issue.zip', type: 'application/zip' }],
+      }),
+    );
+    expect(screen.getByRole('button', { name: 'Download CBZ' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Read (Stream)' })).toBeTruthy();
+    await waitFor(() =>
+      expect(prepare).toHaveBeenCalledExactlyOnceWith(
+        'https://catalog.example/issue.zip',
+        expect.any(AbortController),
+      ),
+    );
+  });
+
+  it('opens the chosen archive when a detail refresh preserves its URL', async () => {
+    const result = {} as OPDSArchivePreview;
+    const { promise, resolve } = Promise.withResolvers<OPDSArchivePreview>();
+    const read = vi.fn();
+    const prepare = vi.fn(() => promise);
+    const { rerender } = render(renderArchive(prepare, read));
+    fireEvent.click(screen.getByRole('button', { name: 'Read (Stream)' }));
+    rerender(
+      renderArchive(() => promise, read, {
+        ...archivePublication,
+        metadata: { ...archivePublication.metadata, title: 'Updated title' },
+      }),
+    );
+    await act(async () => resolve(result));
+    expect(read).toHaveBeenCalledExactlyOnceWith(result);
+  });
+
+  it('starts a fresh preview after the previous cover read aborted on error', async () => {
+    const result = { book: {} } as OPDSArchivePreview;
+    const { promise, reject } = Promise.withResolvers<OPDSArchivePreview>();
+    const read = vi.fn();
+    const prepare = vi
+      .fn<Parameters<typeof renderArchive>[0]>()
+      .mockImplementationOnce((_url, controller) => {
+        return promise.catch((error) => {
+          controller.abort();
+          throw error;
+        });
+      })
+      .mockResolvedValueOnce(result);
+    render(renderArchive(prepare, read));
+    const stream = screen.getByRole<HTMLButtonElement>('button', { name: 'Read (Stream)' });
+    fireEvent.click(stream);
+    await act(async () => reject(new Error('Cover read interrupted')));
+    fireEvent.click(stream);
+    await waitFor(() => expect(read).toHaveBeenCalledExactlyOnceWith(result));
   });
 
   it('navigates when a tag with an OPDS link is clicked', () => {

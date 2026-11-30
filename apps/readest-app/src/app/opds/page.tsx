@@ -10,6 +10,12 @@ import { useAuth } from '@/context/AuthContext';
 import { isWebAppPlatform } from '@/services/environment';
 import { recordFlow } from '@/services/sync/dataFlow/log';
 import { downloadFile } from '@/libs/storage';
+import {
+  prepareOPDSArchivePreview,
+  registerOPDSArchivePreview,
+  type OPDSArchivePreview,
+} from '@/services/opds/archivePreview';
+import { canReadOPDSArchive, createOPDSArchiveTransport } from '@/services/opds/archiveTransport';
 import { Toast } from '@/components/Toast';
 import { useThemeStore } from '@/store/themeStore';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -949,6 +955,62 @@ export default function BrowserPage() {
     [appService],
   );
 
+  const prepareArchive = useCallback(
+    async (url: string, controller: AbortController) => {
+      if (!libraryLoaded || !publication) return null;
+      const ownerUrl = certOwnerRef.current.url ?? catalogUrl ?? state.baseURL;
+      const sameCatalogOrigin = new URL(url).origin === new URL(ownerUrl).origin;
+      const transport = createOPDSArchiveTransport(url, {
+        ...(sameCatalogOrigin
+          ? {
+              username: usernameRef.current ?? undefined,
+              password: passwordRef.current ?? undefined,
+              customHeaders: customHeadersRef.current,
+            }
+          : {}),
+        allowSelfSignedCert: allowsSelfSignedCertAt(certOwnerRef.current, url),
+      });
+      const metadata = getOPDSBookMetadata(publication);
+      const coverUrl = publicationCoverHref
+        ? resolveURL(publicationCoverHref, state.baseURL)
+        : undefined;
+      const preview = await prepareOPDSArchivePreview(
+        url,
+        transport,
+        {
+          title: publication.metadata.title,
+          author: Array.isArray(metadata.author) ? metadata.author.join(' & ') : metadata.author,
+          coverUrl,
+        },
+        controller,
+      );
+      if (coverUrl) {
+        void handleGenerateCachedImageUrl(coverUrl, publication.metadata.updated)
+          .then((image) => {
+            if (!controller.signal.aborted) preview.book.coverImageUrl = image;
+          })
+          .catch(() => undefined);
+      }
+      return preview;
+    },
+    [
+      libraryLoaded,
+      publication,
+      state.baseURL,
+      catalogUrl,
+      publicationCoverHref,
+      handleGenerateCachedImageUrl,
+    ],
+  );
+
+  const handleReadArchive = useCallback(
+    (preview: OPDSArchivePreview) => {
+      registerOPDSArchivePreview(preview);
+      navigateToReader(router, [preview.book.hash]);
+    },
+    [router],
+  );
+
   const handleBack = useCallback(() => {
     if (historyIndex > 0) {
       const newIndex = historyIndex - 1;
@@ -1278,6 +1340,9 @@ export default function BrowserPage() {
             baseURL={state.baseURL}
             existingBook={existingBookForPublication}
             onDownload={handleDownload}
+            canReadArchive={canReadOPDSArchive}
+            onPrepareArchive={libraryLoaded ? prepareArchive : undefined}
+            onReadArchive={handleReadArchive}
             onStream={handleStream}
             onPlayAudio={handlePlayAudio}
             resolveURL={resolveURL}

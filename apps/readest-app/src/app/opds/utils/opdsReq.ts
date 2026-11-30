@@ -140,7 +140,7 @@ export const getProxiedURL = (
 /**
  * Parse Digest authentication challenge from WWW-Authenticate header
  */
-const parseDigestChallenge = (challenge: string): Record<string, string> => {
+export const parseDigestChallenge = (challenge: string): Record<string, string> => {
   const params: Record<string, string> = {};
   const regex = /(\w+)=["']?([^"',]+)["']?/g;
   let match;
@@ -197,10 +197,11 @@ export const createDigestAuth = async (
   wwwAuthenticate: string,
   method: string,
   uri: string,
+  nonceCount = 1,
 ): Promise<string> => {
   const params = parseDigestChallenge(wwwAuthenticate);
   const cnonce = Math.random().toString(36).slice(2);
-  const nc = '00000001';
+  const nc = nonceCount.toString(16).padStart(8, '0');
   const response = await generateDigestResponse(
     username,
     password,

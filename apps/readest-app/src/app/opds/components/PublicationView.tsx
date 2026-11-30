@@ -1,7 +1,8 @@
 'use client';
 
 import clsx from 'clsx';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { IoPricetag } from 'react-icons/io5';
 import { MdArrowDropDown } from 'react-icons/md';
@@ -15,6 +16,7 @@ import {
   classifyAcquisitionLink,
   getFormatName,
   getFormatTier,
+  isOpdsArchiveAcquisition,
   pickPreferredLink,
 } from '@/services/opds/formats';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -27,6 +29,10 @@ import { groupByArray, getOPDSNavLink, formatContributorName } from '../utils/op
 import { getOPDSDescriptionHtml } from '../utils/opdsContent';
 import Dropdown from '@/components/Dropdown';
 import MenuItem from '@/components/MenuItem';
+import {
+  UnsupportedOPDSArchiveError,
+  type OPDSArchivePreview,
+} from '@/services/opds/archivePreview';
 
 interface PublicationViewProps {
   publication: OPDSPublication;
@@ -47,6 +53,12 @@ interface PublicationViewProps {
     type?: string,
     onProgress?: (progress: { progress: number; total: number }) => void,
   ) => Promise<Book | null | undefined>;
+  canReadArchive?: (url: string) => boolean;
+  onPrepareArchive?: (
+    url: string,
+    controller: AbortController,
+  ) => Promise<OPDSArchivePreview | null>;
+  onReadArchive?: (preview: OPDSArchivePreview) => void;
   onStream?: (href: string, count: number, title: string, author: string) => void;
   onPlayAudio?: (tracks: OpdsAudioTrackLink[], title: string, author: string) => void;
   onGenerateCachedImageUrl: (url: string, cacheVersion?: string) => Promise<string>;
@@ -59,6 +71,9 @@ export function PublicationView({
   resolveURL,
   onNavigate,
   onDownload,
+  canReadArchive,
+  onPrepareArchive,
+  onReadArchive,
   onStream,
   onPlayAudio,
   onGenerateCachedImageUrl,
@@ -91,7 +106,11 @@ export function PublicationView({
   }, [existingBook]);
 
   const linksByRel = useMemo(
-    () => groupByArray(publication.links, (link) => link.rel),
+    () =>
+      groupByArray(publication.links, (link) => {
+        const rels = Array.isArray(link.rel) ? link.rel : [link.rel];
+        return [...new Set(rels.map((rel) => (rel === 'download' ? REL.ACQ : rel)))];
+      }),
     [publication.links],
   );
 
@@ -143,6 +162,92 @@ export function PublicationView({
   const streamLinks = useMemo(() => {
     return (linksByRel.get(REL.STREAM) || []) as OPDSStreamLink[];
   }, [linksByRel]);
+
+  const archiveLink = publication.links
+    ?.filter(isOpdsArchiveAcquisition)
+    .find((link) => canReadArchive?.(resolveURL(link.href, baseURL)));
+  const archiveUrl = archiveLink?.href ? resolveURL(archiveLink.href, baseURL) : null;
+  const archiveKey = archiveUrl
+    ? JSON.stringify([publication.metadata.id ?? publication.metadata.identifier, archiveUrl])
+    : null;
+  const archiveSession = useRef<{
+    key: string;
+    controller: AbortController;
+    promise: Promise<OPDSArchivePreview | null>;
+    opened: boolean;
+    cancelled: boolean;
+  } | null>(null);
+  const [archiveCover, setArchiveCover] = useState<{ key: string; cover: string }>();
+  const [openingArchive, setOpeningArchive] = useState<string>();
+  const [unsupportedArchive, setUnsupportedArchive] = useState<string>();
+
+  const prepareArchive = useCallback(() => {
+    if (!archiveUrl || !archiveKey || !onPrepareArchive || unsupportedArchive === archiveKey) {
+      return null;
+    }
+    if (!archiveSession.current) {
+      const controller = new AbortController();
+      const session = {
+        key: archiveKey,
+        controller,
+        promise: onPrepareArchive(archiveUrl, controller).catch((error: unknown) => {
+          if (archiveSession.current === session) {
+            archiveSession.current = null;
+            if (error instanceof UnsupportedOPDSArchiveError) setUnsupportedArchive(archiveKey);
+          }
+          throw error;
+        }),
+        opened: false,
+        cancelled: false,
+      };
+      archiveSession.current = session;
+    }
+    return archiveSession.current;
+  }, [archiveUrl, archiveKey, onPrepareArchive, unsupportedArchive]);
+
+  useEffect(() => {
+    return () => {
+      const session = archiveSession.current;
+      if (session?.key !== archiveKey) return;
+      archiveSession.current = null;
+      if (!session.opened) {
+        session.cancelled = true;
+        session.controller.abort();
+        void session.promise.then((preview) => preview?.close()).catch(() => undefined);
+      }
+    };
+  }, [archiveKey]);
+
+  useEffect(() => {
+    if (archiveKey && !imageUrl) {
+      const session = prepareArchive();
+      void session?.promise
+        .then((preview) => {
+          const cover = preview?.book.coverImageUrl;
+          if (cover && !session.cancelled) setArchiveCover({ key: archiveKey, cover });
+        })
+        .catch(() => undefined);
+    }
+  }, [archiveKey, imageUrl, prepareArchive]);
+
+  const handleReadArchive = async () => {
+    if (!archiveKey || !onReadArchive || openingArchive === archiveKey) return;
+    const session = prepareArchive();
+    if (!session) return;
+    setOpeningArchive(archiveKey);
+    try {
+      const preview = await session.promise;
+      if (!preview || session.controller.signal.aborted) return;
+      session.opened = true;
+      onReadArchive(preview);
+    } catch {
+      if (!session.cancelled) {
+        eventDispatcher.dispatch('toast', { type: 'error', message: _('Failed to start stream') });
+      }
+    } finally {
+      setOpeningArchive((opening) => (opening === archiveKey ? undefined : opening));
+    }
+  };
 
   // Audio is streamed by the player, so it never belongs in the download
   // buttons -- an entry with both (an audiobook plus its ebook) keeps the
@@ -307,15 +412,25 @@ export function PublicationView({
       <div className='mb-6 flex w-full flex-row items-start gap-6 max-[320px]:flex-col'>
         <div className='h-44 shrink-0 sm:h-56 md:h-64'>
           <div className='bg-base-200 relative aspect-[28/41] h-full overflow-hidden rounded-none shadow-lg'>
-            <CachedImage
-              src={imageUrl}
-              alt={publication.metadata?.title || 'Book cover'}
-              fill
-              className='object-cover'
-              sizes='(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw'
-              cacheVersion={publication.metadata?.updated}
-              onGenerateCachedImageUrl={onGenerateCachedImageUrl}
-            />
+            {!imageUrl && archiveCover && archiveCover.key === archiveKey ? (
+              <Image
+                src={archiveCover.cover}
+                alt={publication.metadata?.title || 'Book cover'}
+                fill
+                unoptimized
+                className='object-cover'
+              />
+            ) : (
+              <CachedImage
+                src={imageUrl}
+                alt={publication.metadata?.title || 'Book cover'}
+                fill
+                className='object-cover'
+                sizes='(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw'
+                cacheVersion={publication.metadata?.updated}
+                onGenerateCachedImageUrl={onGenerateCachedImageUrl}
+              />
+            )}
           </div>
         </div>
 
@@ -459,6 +574,22 @@ export function PublicationView({
                   </div>
                 );
               })}
+
+              {archiveKey &&
+                unsupportedArchive !== archiveKey &&
+                onPrepareArchive &&
+                onReadArchive &&
+                !downloadedBook &&
+                !streamLinks.length && (
+                  <button
+                    type='button'
+                    className={clsx(FLAT_ACTION, 'min-w-20 rounded-3xl px-4')}
+                    disabled={downloading || openingArchive === archiveKey}
+                    onClick={handleReadArchive}
+                  >
+                    {_('Read (Stream)')}
+                  </button>
+                )}
 
               {streamLinks.map((link, idx) => {
                 if (!link.href) return null;

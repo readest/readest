@@ -8,7 +8,11 @@ import type { BookData } from '@/store/bookDataStore';
 
 vi.mock('@/store/bookDataStore', async () => {
   const { create } = await import('zustand');
-  return { useBookDataStore: create(() => ({ booksData: {} })) };
+  const useBookDataStore = create(() => ({
+    booksData: {},
+    clearBookData: () => useBookDataStore.setState({ booksData: {} }),
+  }));
+  return { useBookDataStore };
 });
 vi.mock('@/store/settingsStore', () => {
   const { create } = require('zustand');
@@ -39,7 +43,9 @@ vi.mock('@/services/rss/feedReader', () => ({ openFeedBookDoc: vi.fn() }));
 import { useReaderStore } from '@/store/readerStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
-import { DocumentLoader } from '@/libs/document';
+import { DocumentLoader, type BookDoc } from '@/libs/document';
+import { getOPDSArchivePreview, registerOPDSArchivePreview } from '@/services/opds/archivePreview';
+import { RemoteFile } from '@/utils/file';
 
 const book = { hash: 'stub', format: 'ABS', title: 'Streamed' };
 
@@ -114,4 +120,60 @@ describe('readerStore records the parsed document format', () => {
       vi.useRealTimers();
     }
   });
+});
+
+test('opens and closes a ranged OPDS comic without loading a local or library copy', async () => {
+  const hash = 'archive';
+  const doc: BookDoc = {
+    metadata: { title: 'Archive', author: '', language: 'en' },
+    rendition: { layout: 'pre-paginated' },
+    dir: 'ltr',
+    sections: [],
+    splitTOCHref: () => [],
+    getCover: async () => null,
+  };
+  const file = new RemoteFile('https://catalog.example/issue.cbz', 'issue.cbz');
+  const close = vi.fn(async () => {});
+  registerOPDSArchivePreview({
+    book: { hash, title: 'Archive', author: '', format: 'CBZ', createdAt: 0, updatedAt: 0 },
+    file,
+    doc,
+    close,
+  });
+  const loadBookContent = vi.fn();
+  const appService = {
+    loadBookContent,
+    loadBookConfig: async () => ({ viewSettings: {}, updatedAt: 0 }),
+  };
+  const reader = useReaderStore.getState();
+  await reader.initViewState({ getAppService: async () => appService } as never, hash, 'archive-1');
+  expect(useBookDataStore.getState().booksData[hash]).toMatchObject({
+    bookDoc: doc,
+    file,
+    docFormat: 'CBZ',
+  });
+  expect(loadBookContent).not.toHaveBeenCalled();
+  reader.clearViewState('archive-1');
+  expect(getOPDSArchivePreview(hash)).toBeUndefined();
+  expect(close).toHaveBeenCalledOnce();
+  expect(useBookDataStore.getState().booksData[hash]).toBeUndefined();
+});
+
+test('releases a ranged OPDS comic when another book replaces it in the reader', async () => {
+  const hash = 'archive';
+  const file = new RemoteFile('https://catalog.example/issue.cbz', 'issue.cbz');
+  const close = vi.fn(async () => file.close());
+  registerOPDSArchivePreview({
+    book: { hash, title: 'Archive', author: '', format: 'CBZ', createdAt: 0, updatedAt: 0 },
+    file,
+    doc: {} as BookDoc,
+    close,
+  });
+  const reader = useReaderStore.getState();
+  reader.setBookKeys(['archive-1', 'archive-2']);
+  reader.setBookKeys(['archive-2']);
+  expect(close).not.toHaveBeenCalled();
+  reader.setBookKeys(['another-1']);
+  expect(close).toHaveBeenCalledOnce();
+  expect(getOPDSArchivePreview(hash)).toBeUndefined();
 });

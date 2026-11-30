@@ -1,6 +1,6 @@
 import { PAGES_CACHE_NAME } from '@serwist/next/worker';
 import type { PrecacheEntry, SerwistGlobalConfig } from 'serwist';
-import { NetworkFirst, CacheFirst, ExpirationPlugin, Serwist } from 'serwist';
+import { NetworkFirst, NetworkOnly, CacheFirst, ExpirationPlugin, Serwist } from 'serwist';
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -39,6 +39,13 @@ const serwist = new Serwist({
     ],
   },
   runtimeCaching: [
+    {
+      matcher: ({ request }) =>
+        request.mode === 'same-origin' &&
+        request.cache === 'no-store' &&
+        request.headers.has('range'),
+      handler: new NetworkOnly(),
+    },
     {
       matcher: ({ url, request }) => isClientRoute(url) && request.mode === 'navigate',
       handler: new NetworkFirst({
