@@ -84,6 +84,7 @@ const renderMinimal = (viewportWidth: number) => {
     row: play.parentElement as HTMLElement,
     card: play.closest('.rounded-2xl') as HTMLElement,
     settings: screen.getByLabelText('Playback settings'),
+    transport: screen.getByLabelText('Previous Sentence'),
     time,
     label: time.querySelector('span') as HTMLElement,
   };
@@ -156,10 +157,13 @@ describe('minimal mini player on a 360dp Android phone', () => {
   test('a wide card keeps the untightened transport spacing and text-sm', async () => {
     await page.viewport(DESKTOP, 900);
     scale.value = 1;
-    const { card, settings, label } = renderMinimal(DESKTOP);
+    const { card, transport, label } = renderMinimal(DESKTOP);
     expect(card.clientWidth).toBeCloseTo(448, 0); // sm:max-w-md
-    // p-1 is 4px; the @max-[360px] collapse must not reach a 448px card.
-    expect(parseFloat(getComputedStyle(settings).paddingLeft)).toBeCloseTo(4, 0);
+    // p-1 is 4px; the @max-[360px] collapse must not reach a 448px card. Read a
+    // transport button: the settings box carries p-1 unconditionally, so it
+    // would keep 4px even if the gate leaked past a wide card.
+    expect(parseFloat(getComputedStyle(transport).paddingLeft)).toBeCloseTo(4, 0);
+    expect(parseFloat(getComputedStyle(transport).paddingRight)).toBeCloseTo(4, 0);
     expect(parseFloat(getComputedStyle(label).fontSize)).toBeCloseTo(14, 0);
     expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth + 1);
   });
