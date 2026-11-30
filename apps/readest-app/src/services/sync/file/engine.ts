@@ -1315,7 +1315,10 @@ export class FileSyncEngine {
         : Array.from(indexByHash.values()).filter((b) => {
             if (!isAuthorized(b)) return false;
             const published = remoteAllByHash.get(b.hash);
-            return !!published && !isAuthorized(published);
+            if (!published) return false;
+            // An older authorized tombstone does not cover a later deletion
+            // (re-imported and deleted again before the next sync).
+            return !(isAuthorized(published) && published.deletedAt! >= b.deletedAt!);
           });
       const dirsToGc = Array.from(
         new Set([
