@@ -184,11 +184,12 @@ export class NativePageTurn extends CapturedPageTurn {
       const result = await this.#call({ op: 'capture', key, requestId, columns, ...rect });
       signal?.removeEventListener('abort', cancel);
       // Even if this capture was aborted mid-flight, an upload that already completed on
-      // native may have evicted an older texture; reconcile `#keys` with native's bank.
+      // native may have evicted an older texture, so drop what native no longer holds.
+      // Native's list never adds a page back: one retaken as stale (`refreshCurrentPage`)
+      // stays out, and the aborted upload is dropped by its own `abortCapture`.
       if (generation === this.#generation && result.keys && !this.#invalidationHeld) {
-        this.#keys = new Set(result.keys);
-        // Its `abortCapture` drops the aborted upload itself.
-        if (signal?.aborted) this.#keys.delete(key);
+        const resident = new Set(result.keys);
+        for (const page of this.#keys) if (!resident.has(page)) this.#keys.delete(page);
       }
       if (
         generation !== this.#generation ||
@@ -197,8 +198,7 @@ export class NativePageTurn extends CapturedPageTurn {
         result.ready === false
       )
         return false;
-      // A held invalidation will delete the other pages native reports.
-      if (!result.keys || this.#invalidationHeld) this.#keys.add(key);
+      this.#keys.add(key);
       while (this.#keys.size > 3) this.#keys.delete(this.#keys.values().next().value!);
       return true;
     } finally {

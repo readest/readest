@@ -16,13 +16,20 @@ const fixture = (columns?: number, flip?: () => boolean) => {
     setAttribute: vi.fn(),
     removeAttribute: vi.fn(),
     getPageTurnKey: (delta = 0) => String(page + delta),
-    previewPage: async <T>(forward: boolean, read: () => Promise<T>) => {
+    previewPage: async <T>(forward: boolean, read: () => Promise<T>, signal?: AbortSignal) => {
       const original = page;
       page += forward ? 1 : -1;
-      try {
-        return { key: String(page), value: await read() };
-      } finally {
+      const key = String(page);
+      // Like the paginator, an abort returns to the live page at once.
+      const restore = () => {
         page = original;
+      };
+      signal?.addEventListener('abort', restore, { once: true });
+      try {
+        return { key, value: await read() };
+      } finally {
+        signal?.removeEventListener('abort', restore);
+        restore();
       }
     },
   } as unknown as Renderer;
@@ -797,6 +804,39 @@ describe('Android native page-turn pipeline', () => {
     }
   });
 
+  // A PDF page draws its sharp layer once shown, so its sheet is retaken.
+  it('keeps a refreshed page stale when an aborted warm-up returns native keys', async () => {
+    const f = fixture();
+    let resolveAdjacent!: (result: NativePaperResult) => void;
+    const baseCall = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => {
+      if (args.op === 'capture' && args.key === '2' && !resolveAdjacent) {
+        f.events.push('capture');
+        return await new Promise<NativePaperResult>((resolve) => {
+          resolveAdjacent = resolve;
+        });
+      }
+      return baseCall(args);
+    });
+    const captures = (key: string) =>
+      f.call.mock.calls.filter(([args]) => args.op === 'capture' && args.key === key).length;
+    try {
+      const warm = f.controller.prepareCapture('curl');
+      await vi.waitFor(() => expect(resolveAdjacent).toBeTypeOf('function'));
+      expect(captures('1')).toBe(1);
+
+      f.controller.refreshCurrentPage();
+      // Native finished page 2 before the abort, and still holds the old page 1.
+      resolveAdjacent({ ready: true, keys: ['1', '2'] });
+      await warm;
+
+      expect(await f.controller.turn(true, false, 'curl')).toBe(true);
+      expect(captures('1')).toBe(2);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
   it('lowers a held cover when the turn that adopted it fails before start', async () => {
     const f = fixture();
     // Native binds the cover to the turn that raised it and drops another turn's `finish`.
@@ -950,14 +990,20 @@ describe('Android native page-turn pipeline', () => {
       await f.controller.prepareCapture('curl');
       f.call.mockClear();
 
-      await Promise.all([
-        f.controller.turn(true, false, 'curl'),
-        f.controller.turn(true, false, 'curl'),
-      ]);
+      expect(
+        await Promise.all([
+          f.controller.turn(true, false, 'curl'),
+          f.controller.turn(true, false, 'curl'),
+        ]),
+      ).toEqual([true, true]);
 
-      const coverOps = f.call.mock.calls.filter(([args]) => args.op === 'cover');
       // Turn 2 needed to capture page 3 and native did not hold the cover, so it must re-cover first.
-      expect(coverOps.length).toBeGreaterThanOrEqual(1);
+      const ops = f.call.mock.calls.map(([args]) => args);
+      const second = ops.filter((args) => args.op === 'start')[1]?.turnId;
+      const cover = ops.findIndex((args) => args.op === 'cover' && args.turnId === second);
+      const capture = ops.findIndex((args) => args.op === 'capture' && args.key === '3');
+      expect(cover).toBeGreaterThan(-1);
+      expect(cover).toBeLessThan(capture);
     } finally {
       f.controller.dispose();
     }
