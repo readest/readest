@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { MdChevronLeft, MdChevronRight } from 'react-icons/md';
 import { Book } from '@/types/book';
 import { LibraryCoverFitType } from '@/types/settings';
-import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLongPress } from '@/hooks/useLongPress';
 import BookItem from './BookItem';
@@ -74,8 +73,6 @@ const RecentSlide: React.FC<RecentSlideProps> = ({
   showTimeRemaining,
   transferProgress,
 }) => {
-  const { appService } = useEnv();
-
   // Same select vocabulary as the grid (`BookshelfItem`): long-press enters
   // select mode and selects; while in select mode a tap toggles instead of
   // opening the book.
@@ -96,11 +93,7 @@ const RecentSlide: React.FC<RecentSlideProps> = ({
   // propagation). A swipe-to-scroll moves past useLongPress's moveThreshold and
   // cancels the tap, so horizontal scrolling never opens a book.
   const { pressing, handlers } = useLongPress(
-    {
-      onTap: handleActivate,
-      onLongPress: handleSelect,
-      suppressTouchContextMenu: appService?.appPlatform === 'web',
-    },
+    { onTap: handleActivate, onLongPress: handleSelect },
     [book, isSelectMode, onOpenBook, toggleSelection, handleSetSelectMode],
   );
 
