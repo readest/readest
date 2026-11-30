@@ -9,7 +9,8 @@ import { useEnv } from '@/context/EnvContext';
 import { useSettingsStore } from '@/store/settingsStore';
 import { flushPendingLibrarySave, useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
-import { getOPDSArchivePreview } from '@/services/opds/archivePreview';
+import { canAccessOpdsArchiveHash, opdsArchiveOwnerScope } from '@/services/opds/archiveSource';
+import { isTransientOpdsArchive } from '@/services/opds/archivePreview';
 import { useReaderStore } from '@/store/readerStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useAndroidGamepadConnection } from '@/hooks/useAndroidGamepadConnection';
@@ -175,6 +176,22 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   }, []);
 
   useEffect(() => {
+    const scope = opdsArchiveOwnerScope(user?.id ?? null);
+    const hidden = bookKeys.filter((key) => !canAccessOpdsArchiveHash(key.split('-')[0]!, scope));
+    if (hidden.length === 0) return;
+    hidden.forEach(clearViewState);
+    const remaining = bookKeys.filter((key) => !hidden.includes(key));
+    setBookKeys(remaining);
+    if (!remaining.length) {
+      void envConfig
+        .getAppService()
+        .then((service) => closeReaderWindowOrGoToLibrary(service, router));
+    } else if (hidden.includes(sideBarBookKey ?? '')) {
+      setSideBarBookKey(remaining[0]!);
+    }
+  }, [bookKeys, clearViewState, envConfig, router, setBookKeys, sideBarBookKey, user?.id]);
+
+  useEffect(() => {
     const handleManageAudiobook = (event: CustomEvent) => {
       const detail = event.detail as { bookKey?: string } | undefined;
       if (detail?.bookKey) setAudiobookBookKey(detail.bookKey);
@@ -236,7 +253,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     if (bookKeys && bookKeys.length > 0) {
       const settings = useSettingsStore.getState().settings;
       const lastOpenBooks = bookKeys
-        .filter((key) => !getOPDSArchivePreview(key))
+        .filter((key) => !isTransientOpdsArchive(key))
         .map((key) => key.split('-')[0]!);
       if (settings.lastOpenBooks?.toString() !== lastOpenBooks.toString()) {
         settings.lastOpenBooks = lastOpenBooks;
@@ -266,7 +283,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   }, [bookKeys, appService?.hasWindow]);
 
   const saveBookConfig = async (bookKey: string) => {
-    if (getOPDSArchivePreview(bookKey)) return;
+    if (isTransientOpdsArchive(bookKey)) return;
     const config = getConfig(bookKey);
     const { book } = getBookData(bookKey) || {};
     const { isPrimary } = getViewState(bookKey) || {};

@@ -1,3 +1,4 @@
+import { canAccessOpdsArchiveHash, getActiveOpdsArchiveScope } from '@/services/opds/archiveSource';
 import { create } from 'zustand';
 import type { BaseDir } from '@/types/system';
 import type { CloudSyncProviderKind } from '@/services/sync/cloudSyncProvider';
@@ -413,10 +414,14 @@ export const useTransferStore = create<TransferState>((set, get) => ({
   resumeQueue: () => set({ isQueuePaused: false }),
 
   clearCompleted: () => {
+    const scope = getActiveOpdsArchiveScope();
     set((state) => {
       const remaining: Record<string, TransferItem> = {};
       Object.entries(state.transfers).forEach(([id, transfer]) => {
-        if (transfer.status !== 'completed') {
+        if (
+          transfer.status !== 'completed' ||
+          !canAccessOpdsArchiveHash(transfer.bookHash, scope)
+        ) {
           remaining[id] = transfer;
         }
       });
@@ -425,10 +430,14 @@ export const useTransferStore = create<TransferState>((set, get) => ({
   },
 
   clearFailed: () => {
+    const scope = getActiveOpdsArchiveScope();
     set((state) => {
       const remaining: Record<string, TransferItem> = {};
       Object.entries(state.transfers).forEach(([id, transfer]) => {
-        if (transfer.status !== 'failed' && transfer.status !== 'cancelled') {
+        if (
+          (transfer.status !== 'failed' && transfer.status !== 'cancelled') ||
+          !canAccessOpdsArchiveHash(transfer.bookHash, scope)
+        ) {
           remaining[id] = transfer;
         }
       });
@@ -437,10 +446,11 @@ export const useTransferStore = create<TransferState>((set, get) => ({
   },
 
   clearPending: () => {
+    const scope = getActiveOpdsArchiveScope();
     set((state) => {
       const remaining: Record<string, TransferItem> = {};
       Object.entries(state.transfers).forEach(([id, transfer]) => {
-        if (transfer.status !== 'pending') {
+        if (transfer.status !== 'pending' || !canAccessOpdsArchiveHash(transfer.bookHash, scope)) {
           remaining[id] = transfer;
         }
       });
@@ -451,8 +461,10 @@ export const useTransferStore = create<TransferState>((set, get) => ({
   clearAll: () => set({ transfers: {} }),
 
   getPendingTransfers: () => {
+    const scope = getActiveOpdsArchiveScope();
     return Object.values(get().transfers).filter(
-      (t) => t.kind !== 'file' && t.status === 'pending',
+      (t) =>
+        t.kind !== 'file' && t.status === 'pending' && canAccessOpdsArchiveHash(t.bookHash, scope),
     );
   },
 
@@ -463,7 +475,11 @@ export const useTransferStore = create<TransferState>((set, get) => ({
   },
 
   getFailedTransfers: () => {
-    return Object.values(get().transfers).filter(isFailedLikeTransfer);
+    const scope = getActiveOpdsArchiveScope();
+    return Object.values(get().transfers).filter(
+      (transfer) =>
+        isFailedLikeTransfer(transfer) && canAccessOpdsArchiveHash(transfer.bookHash, scope),
+    );
   },
 
   getCompletedTransfers: () => {

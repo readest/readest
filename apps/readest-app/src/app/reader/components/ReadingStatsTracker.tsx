@@ -17,6 +17,11 @@ import { pushStatsToBookOrbit } from '@/services/bookorbit/statsPush';
 import { GrimmoryClient, grimmoryAccountKey } from '@/services/grimmory/GrimmoryClient';
 import { GrimmorySyncStore } from '@/services/grimmory/GrimmorySyncStore';
 import { pushStatsToGrimmory } from '@/services/grimmory/statsPush';
+import {
+  canAccessOpdsArchiveHash,
+  getActiveOpdsArchiveScope,
+  isOpdsArchiveHash,
+} from '@/services/opds/archiveSource';
 import { pushStats, pullStats } from '@/services/statistics/statsSync';
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -148,6 +153,11 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
   // Persist flushed events into the statistics DB.
   const persist = async (events: FlushedEvent[]): Promise<void> => {
     if (!bookMd5 || events.length === 0) return;
+    if (
+      isOpdsArchiveHash(bookMd5) &&
+      !canAccessOpdsArchiveHash(bookMd5, getActiveOpdsArchiveScope())
+    )
+      return;
     const speed = speedRef.current.splice(0).map(({ lang = '', ...s }) => ({ ...s, lang }));
     const db = dbRef.current ?? (await dbOpenRef.current);
     if (!db) return;

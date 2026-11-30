@@ -1,3 +1,4 @@
+import { getOpdsArchiveSource } from './archiveSource';
 import { DocumentLoader, type BookDoc } from '@/libs/document';
 import type { Book } from '@/types/book';
 import { RemoteFile } from '@/utils/file';
@@ -185,4 +186,9 @@ export const closeOPDSArchivePreview = (id: string) => {
   const preview = previews.get(id);
   previews.delete(id);
   return preview?.close();
+};
+
+export const isTransientOpdsArchive = (key: string): boolean => {
+  const preview = getOPDSArchivePreview(key);
+  return !!preview && !getOpdsArchiveSource(preview.book);
 };

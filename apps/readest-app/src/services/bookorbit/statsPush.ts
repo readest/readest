@@ -1,3 +1,4 @@
+import { isOpdsArchiveHash } from '@/services/opds/archiveSource';
 import type { PageStatEvent, StatBook } from '@/types/statistics';
 import type { PageStatsBookWire } from './types';
 
@@ -48,7 +49,9 @@ export const pushStatsToBookOrbit = async (
   const { events: rawEvents } = await stats.getEventsForPush(cursor);
   // The server validates startTime >= 1 and totalPages >= 1; dropping the
   // stragglers locally keeps one bad row from failing a whole chunk.
-  const events = rawEvents.filter((event) => event.startTime >= 1 && event.totalPages >= 1);
+  const events = rawEvents.filter(
+    (event) => !isOpdsArchiveHash(event.bookMd5) && event.startTime >= 1 && event.totalPages >= 1,
+  );
   if (events.length === 0) return;
 
   let i = 0;

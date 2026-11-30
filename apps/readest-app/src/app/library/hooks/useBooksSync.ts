@@ -15,6 +15,14 @@ import {
   getActiveFileSyncBackends,
 } from '@/services/sync/cloudSyncProvider';
 import { isDemoBook } from '@/services/demoBooks';
+import {
+  canAccessOpdsArchiveHash,
+  getOpdsArchiveSource,
+  getActiveOpdsArchiveScope,
+  isOpdsArchiveHash,
+  opdsArchiveOwnerScope,
+  OPDS_ARCHIVE_LIBRARY_OWNER_KEY,
+} from '@/services/opds/archiveSource';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { ensureFeedBookCover } from '@/services/rss/feedBook';
 import { fetchAbsBookCover } from '@/services/audiobookshelf/librarySync';
@@ -36,6 +44,35 @@ export const useBooksSync = () => {
   const { setLibrary, setIsSyncing, setIsPullingLibrary, setSyncProgress } = useLibraryStore();
   const { useSyncInited, syncedBooks, syncBooks, lastSyncedAtBooks } = useSync();
   const isPullingRef = useRef(false);
+  useEffect(() => {
+    if (!appService || !libraryLoaded) return;
+    const scope = getActiveOpdsArchiveScope();
+    const state = useLibraryStore.getState();
+    if (!state.opdsArchiveScope || scope === state.opdsArchiveScope) return;
+    state.setLibrary(state.library);
+    state.setSelectedBooks(
+      state.getSelectedBooks().filter((hash) => canAccessOpdsArchiveHash(hash, scope)),
+    );
+    state.setCurrentBookshelf(
+      state.currentBookshelf.filter(({ hash }) => canAccessOpdsArchiveHash(hash, scope)),
+    );
+    let active = true;
+    void appService
+      .loadLibraryBooks()
+      .then((persisted) => {
+        if (!active || scope !== getActiveOpdsArchiveScope()) return;
+        const live = useLibraryStore.getState().library;
+        const hashes = new Set(live.map(({ hash }) => hash));
+        const restored = persisted.filter(
+          ({ hash }) => isOpdsArchiveHash(hash) && !hashes.has(hash),
+        );
+        if (restored.length) setLibrary([...live, ...restored]);
+      })
+      .catch(console.warn);
+    return () => {
+      active = false;
+    };
+  }, [appService, libraryLoaded, setLibrary, user?.id]);
   // A library change that lands while a sync is in flight must not be lost.
   // The post-import chain (push, pull, follow-up pull) runs for seconds and a
   // book's upload completes inside it, stamping `uploadedAt` — the field
@@ -51,10 +88,11 @@ export const useBooksSync = () => {
   const getNewBooks = useCallback(() => {
     if (!user) return {};
     const library = useLibraryStore.getState().library;
+    const scope = opdsArchiveOwnerScope(user.id);
     const newBooks = library
       // Demo books are the sample shelf we hand anonymous web visitors, not the
       // user's content — they never go to the cloud (issue #5049).
-      .filter((book) => !isDemoBook(book))
+      .filter((book) => !isDemoBook(book) && canAccessOpdsArchiveHash(book.hash, scope))
       .filter(
         (book) =>
           !book.syncedAt ||
@@ -127,7 +165,11 @@ export const useBooksSync = () => {
         let nativeSynced = 0;
         if (runNativePull) {
           const library = useLibraryStore.getState().library;
-          const since = (libraryLoaded && library.length === 0) || fullRefresh ? 0 : undefined;
+          const scope = opdsArchiveOwnerScope(user.id);
+          const lastOwner = localStorage.getItem(OPDS_ARCHIVE_LIBRARY_OWNER_KEY);
+          const ownerChanged = lastOwner !== null && lastOwner !== scope;
+          const since =
+            (libraryLoaded && library.length === 0) || fullRefresh || ownerChanged ? 0 : undefined;
           // The shelf shows nothing (deleted books stay in the library as tombstones). Not
           // isSyncing: books arriving while it is set wait 10 s to be added.
           const emptyShelf = libraryLoaded && library.every((book) => book.deletedAt);
@@ -225,6 +267,7 @@ export const useBooksSync = () => {
         .library.filter(isDemoBook)
         .map((book) => book.hash),
     );
+    const scope = opdsArchiveOwnerScope(user?.id ?? null);
     const cloudBooks = syncedBooks.filter(
       // An ABS row arrives with its `abs://` filePath rebuilt from
       // `metadata.absSource` (transformBookFromDB). A row that still has none
@@ -233,7 +276,10 @@ export const useBooksSync = () => {
       // resolve the server or item it came from. Drop it rather than shelving
       // an unopenable entry.
       (book) =>
-        !demoHashes.has(book.hash) && !(isAudiobook(book) && !parseAbsFilePath(book.filePath)),
+        !demoHashes.has(book.hash) &&
+        !(isAudiobook(book) && !parseAbsFilePath(book.filePath)) &&
+        canAccessOpdsArchiveHash(book.hash, scope) &&
+        (!isOpdsArchiveHash(book.hash) || !!getOpdsArchiveSource(book)),
     );
     if (!cloudBooks.length) return;
 
@@ -249,7 +295,10 @@ export const useBooksSync = () => {
     // refreshed (the loop mutates coverDownloadedAt).
     const oldBooksNeedsDownload = oldBooks.filter((book) => {
       const matchingBook = syncedByHash.get(book.hash);
-      return !!matchingBook && needsCoverRefresh(book, matchingBook);
+      return (
+        !!matchingBook &&
+        needsCoverRefresh(book, matchingBook, isOpdsArchiveHash(matchingBook.hash))
+      );
     });
     const coverRefreshHashes = new Set(oldBooksNeedsDownload.map((book) => book.hash));
 
@@ -339,7 +388,10 @@ export const useBooksSync = () => {
     const newBooks = cloudBooks.filter(
       (newBook) =>
         !bookHashesInLibrary.has(newBook.hash) &&
-        (newBook.uploadedAt || isFeedBook(newBook) || isAudiobook(newBook)) &&
+        (newBook.uploadedAt ||
+          isFeedBook(newBook) ||
+          isAudiobook(newBook) ||
+          getOpdsArchiveSource(newBook)) &&
         !newBook.deletedAt,
     );
 
@@ -393,7 +445,7 @@ export const useBooksSync = () => {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [syncedBooks]);
+  }, [syncedBooks, user?.id]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const debouncedUpdateLibrary = useCallback(

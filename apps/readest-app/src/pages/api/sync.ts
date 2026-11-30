@@ -7,6 +7,7 @@ import { BookConfig, BookDataRecord } from '@/types/book';
 import { transformBookConfigToDB } from '@/utils/transform';
 import { transformBookNoteToDB } from '@/utils/transform';
 import { sanitizeString, transformBookToDB } from '@/utils/transform';
+import { canAccessOpdsArchiveHash, opdsArchiveOwnerScope } from '@/services/opds/archiveSource';
 import { runMiddleware, corsAllMethods } from '@/utils/cors';
 import {
   SyncData,
@@ -803,6 +804,18 @@ export async function POST(req: NextRequest) {
   const supabase = createSupabaseClient(token);
   const body = await req.json();
   const { books = [], configs = [], notes = [], statBooks = [], statPages = [] } = body as SyncData;
+  const scope = opdsArchiveOwnerScope(user.id);
+  const cannotAccess = (hash: unknown) =>
+    typeof hash === 'string' && !canAccessOpdsArchiveHash(hash, scope);
+  if (
+    books.some(({ hash }) => cannotAccess(hash)) ||
+    configs.some(({ bookHash }) => cannotAccess(bookHash)) ||
+    notes.some(({ bookHash }) => cannotAccess(bookHash)) ||
+    statBooks.some(({ book_hash }) => cannotAccess(book_hash)) ||
+    statPages.some(({ book_hash }) => cannotAccess(book_hash))
+  ) {
+    return NextResponse.json({ error: 'Not authorized for this OPDS archive' }, { status: 403 });
+  }
 
   const BATCH_SIZE = 100;
   const upsertRecords = async (

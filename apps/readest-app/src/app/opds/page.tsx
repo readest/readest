@@ -1,6 +1,8 @@
 'use client';
 
 import clsx from 'clsx';
+import { createOpdsArchiveSource } from '@/services/opds/archiveHistory';
+import { getOpdsArchiveBookHash, readOpdsArchiveOwner } from '@/services/opds/archiveSource';
 import { useEffect, useState, useCallback, useRef, useMemo, useId } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { isOPDSCatalog, getPublication, getFeed, getOpenSearch } from 'foliate-js/opds.js';
@@ -1005,10 +1007,59 @@ export default function BrowserPage() {
 
   const handleReadArchive = useCallback(
     (preview: OPDSArchivePreview) => {
+      const href = preview.file.url;
+      const detailHref = basePublication && getPublicationDetailHref(basePublication)?.href;
+      const detail =
+        detailPublication?.source === basePublication ? detailPublication?.resolved : undefined;
+      const detailSource =
+        catalog && detailHref && detail
+          ? createOpdsArchiveSource(
+              catalog,
+              detail,
+              href,
+              resolveURL(detailHref, state.baseURL),
+              state.baseURL,
+            )
+          : undefined;
+      const source =
+        detailSource ??
+        (catalog && basePublication
+          ? createOpdsArchiveSource(catalog, basePublication, href, state.currentURL, state.baseURL)
+          : undefined);
+      if (source) {
+        const hash = getOpdsArchiveBookHash(readOpdsArchiveOwner(), source);
+        const existing = useLibraryStore.getState().getBookByHash(hash);
+        const title = publication?.metadata.title || _('Untitled');
+        const book = {
+          ...preview.book,
+          title,
+          sourceTitle: title,
+          ...existing,
+          hash,
+          deletedAt: null,
+          metadata: {
+            title,
+            author: preview.book.author,
+            language: preview.doc.metadata.language,
+            ...existing?.metadata,
+            opdsArchiveSource: source,
+          },
+        };
+        preview.book = book;
+      }
       registerOPDSArchivePreview(preview);
       navigateToReader(router, [preview.book.hash]);
     },
-    [router],
+    [
+      _,
+      basePublication,
+      catalog,
+      detailPublication,
+      publication,
+      router,
+      state.baseURL,
+      state.currentURL,
+    ],
   );
 
   const handleBack = useCallback(() => {

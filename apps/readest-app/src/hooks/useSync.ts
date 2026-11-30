@@ -15,6 +15,14 @@ import { DBBook, DBBookConfig, DBBookNote } from '@/types/records';
 import { Book, BookConfig, BookDataRecord, BookNote } from '@/types/book';
 import { navigateToLogin } from '@/utils/nav';
 import { useReaderStore } from '@/store/readerStore';
+import { useLibraryStore } from '@/store/libraryStore';
+import {
+  canAccessOpdsArchiveHash,
+  OPDS_ARCHIVE_LIBRARY_OWNER_KEY,
+  getActiveOpdsArchiveScope,
+  isOpdsArchiveHash,
+  parseOpdsArchiveSource,
+} from '@/services/opds/archiveSource';
 
 const transformsFromDB = {
   books: transformBookFromDB,
@@ -53,9 +61,27 @@ export const computeMaxTimestamp = (records: BookDataRecord[]): number => {
 export const countSyncedRecords = (
   type: SyncType,
   records: BookDataRecord[] | null | undefined,
+  knownBookHashes: ReadonlySet<string> = new Set(),
 ): number => {
   if (!records?.length) return 0;
-  return records.filter((rec) => !rec.deleted_at && (type !== 'books' || !!rec.uploaded_at)).length;
+  const scope = getActiveOpdsArchiveScope();
+  return records.filter((rec) => {
+    if (rec.deleted_at) return false;
+    if (type !== 'books') return true;
+    if (!isOpdsArchiveHash(rec.book_hash)) return !!rec.uploaded_at;
+    if (knownBookHashes.has(rec.book_hash) || !canAccessOpdsArchiveHash(rec.book_hash, scope)) {
+      return false;
+    }
+    try {
+      const { metadata, format } = rec as BookDataRecord & Pick<DBBook, 'metadata' | 'format'>;
+      return (
+        format === 'CBZ' &&
+        !!parseOpdsArchiveSource(JSON.parse(metadata ?? '{}')?.opdsArchiveSource)
+      );
+    } catch {
+      return false;
+    }
+  }).length;
 };
 
 const FLOW_KINDS = { books: 'books', configs: 'progress', notes: 'notes' } as const;
@@ -212,6 +238,7 @@ export function useSync(bookKey?: string) {
     bookId?: string,
     metaHash?: string,
   ) => {
+    const owner = type === 'books' ? getActiveOpdsArchiveScope() : undefined;
     setSyncing(true);
     setSyncError(null);
 
@@ -225,6 +252,7 @@ export function useSync(bookKey?: string) {
           },
           since,
           (cursor) => {
+            if (owner !== getActiveOpdsArchiveScope()) return;
             // Persist the cursor per page so an interrupted initial sync
             // resumes from the last page instead of restarting from `since`.
             setLastSyncedAt(cursor);
@@ -236,6 +264,10 @@ export function useSync(bookKey?: string) {
       } else {
         const result = await syncClient.pullChanges(since, type, bookId, metaHash);
         records = (result as unknown as Record<string, BookDataRecord[] | null | undefined>)[type];
+      }
+      if (owner && owner !== getActiveOpdsArchiveScope()) return 0;
+      if (owner && typeof localStorage !== 'undefined') {
+        localStorage.setItem(OPDS_ARCHIVE_LIBRARY_OWNER_KEY, owner);
       }
       setSyncResult({ ...syncResult, [type]: records });
       // A pull looks back further than the cursor, so it brings records again.
@@ -272,7 +304,11 @@ export function useSync(bookKey?: string) {
           }
           break;
       }
-      return countSyncedRecords(type, records);
+      const knownBookHashes =
+        type === 'books'
+          ? new Set(useLibraryStore.getState().library.map(({ hash }) => hash))
+          : undefined;
+      return countSyncedRecords(type, records, knownBookHashes);
     } catch (err: unknown) {
       console.error(err);
       recordCloudFlow(

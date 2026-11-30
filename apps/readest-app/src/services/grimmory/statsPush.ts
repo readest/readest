@@ -1,3 +1,4 @@
+import { isOpdsArchiveHash } from '@/services/opds/archiveSource';
 import type { PageStatEvent } from '@/types/statistics';
 import type { GrimmoryClient } from './GrimmoryClient';
 import { GrimmoryRequestError } from './GrimmoryClient';
@@ -113,7 +114,9 @@ const pushOnce = async (params: PushParams): Promise<void> => {
   const cursorKey: CursorKey = `grimmory-push:${account}`;
   const cursor = await db.getCursor(cursorKey);
   const { events: rawEvents } = await db.getEventsForPush(cursor);
-  const events = rawEvents.filter((e) => e.startTime >= 1 && e.totalPages >= 1 && e.duration > 0);
+  const events = rawEvents.filter(
+    (e) => !isOpdsArchiveHash(e.bookMd5) && e.startTime >= 1 && e.totalPages >= 1 && e.duration > 0,
+  );
   if (events.length === 0) return;
 
   const matches = await store.getBooks(account);

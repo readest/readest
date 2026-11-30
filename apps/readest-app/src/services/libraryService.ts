@@ -1,6 +1,7 @@
 import { FileSystem, SaveLibraryBooksOptions } from '@/types/system';
 import { Book } from '@/types/book';
 import { getLibraryFilename } from '@/utils/book';
+import { canAccessOpdsArchiveHash, getActiveOpdsArchiveScope } from './opds/archiveSource';
 import { safeLoadJSON, safeSaveJSON } from './persistence';
 
 const COVER_CONCURRENCY = 20;
@@ -26,13 +27,15 @@ export async function loadLibraryBooks(
   }
 
   const books = await safeLoadJSON<Book[]>(fs, libraryFilename, 'Books', []);
+  const scope = getActiveOpdsArchiveScope();
+  const visible = books.filter(({ hash }) => canAccessOpdsArchiveHash(hash, scope));
 
-  await processInBatches(books, COVER_CONCURRENCY, async (book) => {
+  await processInBatches(visible, COVER_CONCURRENCY, async (book) => {
     book.coverImageUrl = await generateCoverImageUrl(book);
     book.updatedAt ??= book.lastUpdated || Date.now();
   });
 
-  return books;
+  return visible;
 }
 
 export async function saveLibraryBooks(
@@ -40,11 +43,15 @@ export async function saveLibraryBooks(
   books: Book[],
   options?: SaveLibraryBooksOptions,
 ): Promise<void> {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const incoming = books.map(({ coverImageUrl, ...rest }) => rest);
+  const scope = getActiveOpdsArchiveScope();
+  const incoming = books
+    .filter(({ hash }) => canAccessOpdsArchiveHash(hash, scope))
+    .map(({ coverImageUrl: _coverImageUrl, ...rest }) => rest);
+  const existing = await safeLoadJSON<Book[]>(fs, getLibraryFilename(), 'Books', []);
 
   if (options?.replace) {
-    await safeSaveJSON(fs, getLibraryFilename(), 'Books', incoming);
+    const otherAccounts = existing.filter(({ hash }) => !canAccessOpdsArchiveHash(hash, scope));
+    await safeSaveJSON(fs, getLibraryFilename(), 'Books', [...otherAccounts, ...incoming]);
     return;
   }
 
@@ -54,7 +61,6 @@ export async function saveLibraryBooks(
   // This stops a stale or partially-loaded in-memory library (e.g. the
   // cold-start "Open with" race) from wiping library.json. Deliberate removals
   // must go through `{ replace: true }`.
-  const existing = await safeLoadJSON<Book[]>(fs, getLibraryFilename(), 'Books', []);
   const merged = new Map<string, Book>();
   for (const book of existing) merged.set(book.hash, book);
   for (const book of incoming) merged.set(book.hash, book); // incoming wins per hash

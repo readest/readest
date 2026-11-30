@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
 import { migrate } from '@/services/database/migrate';
 import { getMigrations } from '@/services/database/migrations';
@@ -540,5 +540,36 @@ describe('library reading paces', () => {
     }
     expect(await stats.getMedianPageDurationSecs(id)).toBe(50);
     expect((await stats.getMedianPageDurationsSecs())['percents']).toBe(50);
+  });
+});
+
+describe('streamed archive statistics ownership', () => {
+  afterEach(() => localStorage.removeItem('user'));
+
+  it('includes only the current account’s archive in totals and transfer records', async () => {
+    const stats = StatisticsDb.from(await freshStatsDb());
+    const archiveA = 'oae5273795c15fc42ed01301b1017e6ed3' + '1'.repeat(32);
+    const archiveB = 'oa25670cb70b76e5d95c6d30a6acd98ea7' + '1'.repeat(32);
+    for (const [bookMd5, duration] of [
+      ['local-book', 10],
+      [archiveA, 20],
+      [archiveB, 40],
+    ] as const) {
+      await stats.recordEvents({ bookMd5, title: bookMd5, authors: '' }, [
+        { page: 1, startTime: 1000, duration, totalPages: 2 },
+      ]);
+    }
+
+    localStorage.setItem('user', JSON.stringify({ id: 'account-a' }));
+    expect(await stats.getReadingTotals()).toEqual({ seconds: 30, books: 2, pages: 2 });
+    expect(
+      (await stats.getEventsForPush(0, 'archive')).books.map(({ bookMd5 }) => bookMd5),
+    ).toEqual([archiveA]);
+
+    localStorage.setItem('user', JSON.stringify({ id: 'account-b' }));
+    expect(await stats.getReadingTotals()).toEqual({ seconds: 50, books: 2, pages: 2 });
+    expect(
+      (await stats.getEventsForPush(0, 'archive')).books.map(({ bookMd5 }) => bookMd5),
+    ).toEqual([archiveB]);
   });
 });

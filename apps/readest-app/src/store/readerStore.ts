@@ -20,6 +20,12 @@ import {
   openPseStreamBook,
   parsePseStreamFileName,
 } from '@/services/opds/pseStream';
+import {
+  canAccessOpdsArchiveHash,
+  getActiveOpdsArchiveScope,
+  getOpdsArchiveSource,
+} from '@/services/opds/archiveSource';
+import { getLocalBookFilename } from '@/utils/book';
 import { closeOPDSArchivePreview, getOPDSArchivePreview } from '@/services/opds/archivePreview';
 import type { FileSystem } from '@/types/system';
 import { isFeedBookUrl, parseFeedBookUrl } from '@/services/rss/feedBookUrl';
@@ -250,7 +256,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       const { settings } = useSettingsStore.getState();
       const { getBookByHash, library } = useLibraryStore.getState();
       const book = archive?.book ?? getBookByHash(id);
-      if (!book) {
+      if (!book || !canAccessOpdsArchiveHash(book.hash, getActiveOpdsArchiveScope())) {
         console.error(
           `Book ${id} not found in library (size=${library.length}); likely the in-memory entry was dropped by a library reload.`,
         );
@@ -287,6 +293,15 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
           bookDoc = archive.doc;
           docFormat = 'CBZ';
           file = archive.file;
+        } else if (
+          getOpdsArchiveSource(book) &&
+          !(await appService.exists(getLocalBookFilename(book), 'Books'))
+        ) {
+          const { reopenOpdsArchive } = await import('@/services/opds/archiveHistory');
+          const streamed = await reopenOpdsArchive(book);
+          file = streamed.file;
+          bookDoc = streamed.doc;
+          docFormat = 'CBZ';
         } else if (isPseStream) {
           const data = parsePseStreamFileName(book.url!);
           const doc = await openPseStreamBook(data, makeWidePages(await configPromise));
@@ -382,7 +397,9 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       if (!bookDoc.metadata.title && file) {
         bookDoc.metadata.title = getBaseFilename(file.name);
       }
-      book.sourceTitle = formatTitle(bookDoc.metadata.title);
+      if (!getOpdsArchiveSource(book)) {
+        book.sourceTitle = formatTitle(bookDoc.metadata.title);
+      }
       // Correct language codes mistakenly set with language names
       if (typeof bookDoc.metadata?.language === 'string') {
         if (bookDoc.metadata.language in SUPPORTED_LANGNAMES) {
@@ -410,13 +427,18 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       // book.metaHash = book.metaHash ?? getMetadataHash(bookDoc.metadata);
       // PDF metaHash is salted with the original import filename (issue #5411),
       // which is lost after import — keep the value stamped at import time.
-      if (book.format !== 'PDF' || !book.metaHash) {
+      if (!getOpdsArchiveSource(book) && (book.format !== 'PDF' || !book.metaHash)) {
         book.metaHash = getMetadataHash(bookDoc.metadata);
       }
 
       const isFixedLayout =
         bookDoc.rendition?.layout === 'pre-paginated' || FIXED_LAYOUT_FORMATS.has(book.format);
       if (archive && getOPDSArchivePreview(id) !== archive) return;
+      if (archive && getOpdsArchiveSource(book)) {
+        const { persistOpdsArchive } = await import('@/services/opds/archiveHistory');
+        await persistOpdsArchive(appService, archive);
+        if (getOPDSArchivePreview(id) !== archive) return;
+      }
       const newBookData: BookData = { id, book, file, config, bookDoc, docFormat, isFixedLayout };
       useBookDataStore.setState((state) => ({
         booksData: {

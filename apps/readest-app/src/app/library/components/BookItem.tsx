@@ -18,6 +18,7 @@ import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
 import { navigateToLogin } from '@/utils/nav';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
+import { isOpdsArchiveHash } from '@/services/opds/archiveSource';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isAudiobook } from '@/utils/audiobook';
 import { formatAuthors, formatDescription, formatSeries } from '@/utils/book';
@@ -332,6 +333,7 @@ const BookItem: React.FC<BookItemProps> = ({
                   // uploadedAt/downloadedAt set, so without this check the badge
                   // would render forever and Upload would always fail.
                   !isFeedBook(book) &&
+                  !isOpdsArchiveHash(book.hash) &&
                   !isAudiobook(book) &&
                   (!book.uploadedAt || (book.uploadedAt && !book.downloadedAt)) && (
                     <button

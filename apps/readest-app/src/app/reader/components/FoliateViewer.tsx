@@ -13,7 +13,8 @@ import { FoliateView, wrappedFoliateView } from '@/types/view';
 import { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
-import { getOPDSArchivePreview } from '@/services/opds/archivePreview';
+import { isOpdsArchiveHash } from '@/services/opds/archiveSource';
+import { isTransientOpdsArchive } from '@/services/opds/archivePreview';
 import { useReaderStore } from '@/store/readerStore';
 import { getBookProgress, setPagePreview } from '@/store/readerProgressStore';
 import { useBookDataStore } from '@/store/bookDataStore';
@@ -164,16 +165,17 @@ const PositionFollowers: React.FC<{
   bookKey: string;
   viewRef: React.RefObject<FoliateView | null>;
 }> = ({ bookKey, viewRef }) => {
-  const persistentKey = getOPDSArchivePreview(bookKey) ? '' : bookKey;
+  const persistentKey = isTransientOpdsArchive(bookKey) ? '' : bookKey;
+  const externalSyncKey = isOpdsArchiveHash(bookKey.split('-')[0]!) ? '' : persistentKey;
   useProgressSync(persistentKey);
   useABSProgressSync(persistentKey);
   useProgressAutoSave(persistentKey);
   const syncs = [
-    useKOSync(persistentKey),
-    useKOSync(persistentKey, bookOrbitProgressProvider),
-    useKOSync(persistentKey, grimmoryProgressProvider),
+    useKOSync(externalSyncKey),
+    useKOSync(externalSyncKey, bookOrbitProgressProvider),
+    useKOSync(externalSyncKey, grimmoryProgressProvider),
   ];
-  useFileSync(persistentKey);
+  useFileSync(externalSyncKey);
   useTextTranslation(bookKey, viewRef.current);
 
   return syncs.map((sync, i) =>
@@ -293,7 +295,7 @@ const FoliateViewer: React.FC<{
   }, [toastMessage]);
 
   useUICSS(bookKey);
-  useBookCoverAutoSave(getOPDSArchivePreview(bookKey) ? '' : bookKey);
+  useBookCoverAutoSave(isTransientOpdsArchive(bookKey) ? '' : bookKey);
 
   // Coalesce setProgress writes within a single animation frame.
   //

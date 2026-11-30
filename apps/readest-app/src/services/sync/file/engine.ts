@@ -1,3 +1,4 @@
+import { isOpdsArchiveHash } from '@/services/opds/archiveSource';
 import { Book, BookConfig, BookNote } from '@/types/book';
 import type { ProgressHandler } from '@/utils/transfer';
 import { isAudiobook } from '@/utils/audiobook';
@@ -552,6 +553,7 @@ export class FileSyncEngine {
    * the rest of the library.
    */
   async syncLibrary(books: Book[], options: SyncLibraryOptions): Promise<SyncLibraryResult> {
+    books = books.filter(({ hash }) => !isOpdsArchiveHash(hash));
     const result: SyncLibraryResult = {
       totalBooks: books.length,
       configsUploaded: 0,

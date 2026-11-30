@@ -15,6 +15,8 @@ import { IoShareSocialOutline } from 'react-icons/io5';
 import { LuFolderPlus } from 'react-icons/lu';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useLibraryStore } from '@/store/libraryStore';
+import { isOpdsArchiveHash } from '@/services/opds/archiveSource';
 import { isMd5 } from '@/utils/md5';
 
 interface SelectModeActionsProps {
@@ -77,8 +79,11 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
   const _ = useTranslation();
 
   const hasSelection = selectedBooks.length > 0;
-  const hasValidBooks = selectedBooks.every((id) => isMd5(id));
+  const hasValidBooks = selectedBooks.every((id) => isMd5(id) || isOpdsArchiveHash(id));
   const hasSingleSelection = selectedBooks.length === 1;
+  const hasArchiveFiles = useLibraryStore((state) =>
+    selectedBooks.every((id) => !isOpdsArchiveHash(id) || !!state.getBookByHash(id)?.downloadedAt),
+  );
   const rootRef = useRef<HTMLDivElement | null>(null);
   useKeyDownActions({ onCancel, elementRef: rootRef });
 
@@ -180,9 +185,11 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
         {sendEnabled && (
           <button
             onClick={onSend}
+            disabled={!hasArchiveFiles}
             className={clsx(
               'flex flex-col items-center justify-center gap-1',
-              (!hasSingleSelection || !hasValidBooks) && 'btn-disabled opacity-50',
+              (!hasSingleSelection || !hasValidBooks || !hasArchiveFiles) &&
+                'btn-disabled opacity-50',
             )}
           >
             <IoShareSocialOutline />
@@ -192,9 +199,10 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
         {sendNearbyEnabled && (
           <button
             onClick={onSendNearby}
+            disabled={!hasArchiveFiles}
             className={clsx(
               'flex flex-col items-center justify-center gap-1',
-              (!hasSelection || !hasValidBooks) && 'btn-disabled opacity-50',
+              (!hasSelection || !hasValidBooks || !hasArchiveFiles) && 'btn-disabled opacity-50',
             )}
           >
             <MdWifiTethering />
@@ -204,9 +212,10 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
         {onPack && (
           <button
             onClick={onPack}
+            disabled={!hasArchiveFiles}
             className={clsx(
               'flex flex-col items-center justify-center gap-1',
-              (!hasSelection || !hasValidBooks) && 'btn-disabled opacity-50',
+              (!hasSelection || !hasValidBooks || !hasArchiveFiles) && 'btn-disabled opacity-50',
             )}
           >
             <MdOutlineArchive />

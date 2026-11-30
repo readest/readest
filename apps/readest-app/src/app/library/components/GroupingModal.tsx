@@ -5,6 +5,7 @@ import { HiOutlineFolder, HiOutlineFolderAdd, HiOutlineFolderRemove } from 'reac
 import { IoMdArrowBack } from 'react-icons/io';
 
 import { Book, BookGroupType } from '@/types/book';
+import { isOpdsArchiveHash } from '@/services/opds/archiveSource';
 import { isMd5 } from '@/utils/md5';
 import { setBookGroup } from '@/utils/book';
 import { useEnv } from '@/context/EnvContext';
@@ -85,7 +86,7 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
       : sortedCurrentGroups;
 
   const isSelectedBooksHasGroup =
-    selectedBooks.some((hash) => !isMd5(hash)) ||
+    selectedBooks.some((hash) => !isMd5(hash) && !isOpdsArchiveHash(hash)) ||
     selectedBooks
       .map((hash) => libraryBooks.find((book) => book.hash === hash)?.groupId)
       .some((group) => group && group !== BOOK_UNGROUPED_NAME);

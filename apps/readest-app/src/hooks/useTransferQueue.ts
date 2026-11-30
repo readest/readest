@@ -3,6 +3,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from './useTranslation';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useTransferStore, TransferType, isFailedLikeTransfer } from '@/store/transferStore';
+import { canAccessOpdsArchiveHash, getActiveOpdsArchiveScope } from '@/services/opds/archiveSource';
 import { transferManager } from '@/services/transferManager';
 import { Book } from '@/types/book';
 
@@ -15,7 +16,14 @@ export function useTransferQueue(libraryLoaded = true, delayInit = 0) {
   const { envConfig, appService } = useEnv();
   const _ = useTranslation();
 
-  const transfers = useTransferStore((state) => state.transfers);
+  const records = useTransferStore((state) => state.transfers);
+  useLibraryStore((state) => state.opdsArchiveScope);
+  const scope = getActiveOpdsArchiveScope();
+  const transfers = useMemo(
+    () =>
+      Object.values(records).filter(({ bookHash }) => canAccessOpdsArchiveHash(bookHash, scope)),
+    [records, scope],
+  );
   const isQueuePaused = useTransferStore((state) => state.isQueuePaused);
   const setIsTransferQueueOpen = useTransferStore((state) => state.setIsTransferQueueOpen);
 
@@ -92,7 +100,7 @@ export function useTransferQueue(libraryLoaded = true, delayInit = 0) {
   }, []);
 
   const stats = useMemo(() => {
-    const transferList = Object.values(transfers);
+    const transferList = transfers;
     return {
       pending: transferList.filter((t) => t.status === 'pending').length,
       active: transferList.filter((t) => t.status === 'in_progress').length,
@@ -103,19 +111,19 @@ export function useTransferQueue(libraryLoaded = true, delayInit = 0) {
   }, [transfers]);
 
   const pendingTransfers = useMemo(() => {
-    return Object.values(transfers).filter((t) => t.status === 'pending');
+    return transfers.filter((t) => t.status === 'pending');
   }, [transfers]);
 
   const activeTransfers = useMemo(() => {
-    return Object.values(transfers).filter((t) => t.status === 'in_progress');
+    return transfers.filter((t) => t.status === 'in_progress');
   }, [transfers]);
 
   const failedTransfers = useMemo(() => {
-    return Object.values(transfers).filter(isFailedLikeTransfer);
+    return transfers.filter(isFailedLikeTransfer);
   }, [transfers]);
 
   const completedTransfers = useMemo(() => {
-    return Object.values(transfers).filter((t) => t.status === 'completed');
+    return transfers.filter((t) => t.status === 'completed');
   }, [transfers]);
 
   const hasActiveTransfers = useMemo(() => {
@@ -123,7 +131,7 @@ export function useTransferQueue(libraryLoaded = true, delayInit = 0) {
   }, [pendingTransfers, activeTransfers]);
 
   return {
-    transfers: Object.values(transfers),
+    transfers,
     isQueuePaused,
     stats,
     pendingTransfers,

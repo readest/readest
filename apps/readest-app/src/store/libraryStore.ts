@@ -2,12 +2,18 @@ import { create } from 'zustand';
 import { Book, BookGroupType, ReadingStatus } from '@/types/book';
 import { EnvConfigType, isTauriAppPlatform } from '@/services/environment';
 import { BOOK_UNGROUPED_NAME } from '@/services/constants';
+import {
+  canAccessOpdsArchiveHash,
+  getActiveOpdsArchiveScope,
+  isOpdsArchiveHash,
+} from '@/services/opds/archiveSource';
 import { md5Fingerprint } from '@/utils/md5';
 import { isMainAppWindow } from '@/utils/window';
 
 interface LibraryState {
   library: Book[]; // might contain deleted books
   libraryLoaded: boolean;
+  opdsArchiveScope?: string;
   isSyncing: boolean;
   // An empty library waiting for its book list from Readest Cloud (minutes on
   // a slow network), before isSyncing shows the books being added.
@@ -95,6 +101,9 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   getBookByHash: (hash: string) => {
     const { library, hashIndex } = get();
     const idx = hashIndex.get(hash);
+    if (isOpdsArchiveHash(hash) && !canAccessOpdsArchiveHash(hash, getActiveOpdsArchiveScope())) {
+      return undefined;
+    }
     return idx !== undefined ? library[idx] : undefined;
   },
 
@@ -106,6 +115,10 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   setCheckLastOpenBooks: (check) => set({ checkLastOpenBooks: check }),
   setCheckPendingLaunchLink: (check) => set({ checkPendingLaunchLink: check }),
   setLibrary: (books) => {
+    const scope = getActiveOpdsArchiveScope();
+    if (books.some(({ hash }) => isOpdsArchiveHash(hash))) {
+      books = books.filter(({ hash }) => canAccessOpdsArchiveHash(hash, scope));
+    }
     const coverThumbnails = new Map(get().coverThumbnails);
     const liveCoverHashes = new Map(
       books.filter((book) => !book.deletedAt).map((book) => [book.hash, book.coverHash ?? null]),
@@ -116,6 +129,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     set({
       library: books,
       libraryLoaded: true,
+      opdsArchiveScope: scope,
       hashIndex: buildHashIndex(books),
       visibleLibrary: books.filter((b) => !b.deletedAt),
       coverThumbnails,
@@ -199,6 +213,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       set({
         library,
         libraryLoaded: true,
+        opdsArchiveScope: getActiveOpdsArchiveScope(),
         hashIndex: buildHashIndex(library),
         visibleLibrary: library.filter((b) => !b.deletedAt),
       });

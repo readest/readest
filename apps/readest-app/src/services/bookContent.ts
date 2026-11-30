@@ -3,6 +3,7 @@ import type { FileSystem } from '@/types/system';
 import { EXTS } from '@/libs/document';
 import { getDir, getLocalBookFilename } from '@/utils/book';
 import { isContentURI, isValidURL } from '@/utils/misc';
+import { getOpdsArchiveSource } from './opds/archiveSource';
 import { isPseStreamFileName } from './opds/pseStream';
 import { isFeedBookUrl } from '@/services/rss/feedBookUrl';
 import { findABSServerById } from '@/store/absServerStore';
@@ -13,7 +14,7 @@ export type BookContentSource =
   | { kind: 'managed'; path: string; base: 'Books'; legacy?: boolean }
   | { kind: 'external'; path: string; base: 'None' }
   | { kind: 'url'; path: string; base: 'None'; fetcher?: typeof fetch }
-  | { kind: 'stream'; path: string; base: 'None'; scheme: 'pse' }
+  | { kind: 'stream'; path: string; base: 'None'; scheme: 'pse' | 'opds-archive' }
   | { kind: 'feed'; path: string; base: 'None' }
   | { kind: 'missing' };
 
@@ -99,6 +100,12 @@ export async function resolveBookContentSource(
     }
   }
 
+  if (getOpdsArchiveSource(book)) {
+    const { findOpdsArchiveCatalog } = await import('./opds/archiveHistory');
+    if (findOpdsArchiveCatalog(book)) {
+      return { kind: 'stream', path: book.hash, base: 'None', scheme: 'opds-archive' };
+    }
+  }
   const legacyManagedSource = await resolveLegacyManagedSource(fs, book);
   return legacyManagedSource ?? { kind: 'missing' };
 }

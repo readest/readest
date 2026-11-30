@@ -1,3 +1,4 @@
+import { isOpdsArchiveHash } from '@/services/opds/archiveSource';
 import type { Book } from '@/types/book';
 import type { OPDSPublication } from '@/types/opds';
 
@@ -14,7 +15,9 @@ export const findExistingBookForPublication = (
   return (
     library.find((book) => {
       const bookTitle = typeof book.metadata?.title === 'string' ? book.metadata.title : book.title;
-      return !book.deletedAt && normalizeTitle(bookTitle) === title;
+      return (
+        !book.deletedAt && !isOpdsArchiveHash(book.hash) && normalizeTitle(bookTitle) === title
+      );
     }) ?? null
   );
 };

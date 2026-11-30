@@ -23,6 +23,7 @@ import { md5Fingerprint } from '@/utils/md5';
 import type { TranslationFunc } from '@/hooks/useTranslation';
 import { stubTranslation as _ } from '@/utils/misc';
 import { SIZE_PER_LOC, SIZE_PER_TIME_UNIT } from '@/services/constants';
+import { isOpdsArchiveHash } from '@/services/opds/archiveSource';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
 
@@ -241,6 +242,7 @@ export const selectDownloadableBooks = (
       hashes.has(book.hash) &&
       !book.deletedAt &&
       !isFeedBook(book) &&
+      !isOpdsArchiveHash(book.hash) &&
       !!book.uploadedAt &&
       !book.downloadedAt,
   );
@@ -1313,8 +1315,12 @@ const coverMs = (t?: number | null) => t ?? 0;
  *    local `coverUpdatedAt`) is not made to overwrite it with the stale cloud
  *    copy before its own push lands.
  */
-export const needsCoverRefresh = (local: CoverSyncFields, synced: CoverSyncFields): boolean => {
-  if (synced.deletedAt || !synced.uploadedAt) return false;
+export const needsCoverRefresh = (
+  local: CoverSyncFields,
+  synced: CoverSyncFields,
+  coverOnly = false,
+): boolean => {
+  if (synced.deletedAt || !(synced.uploadedAt || (coverOnly && synced.coverHash))) return false;
   if (!local.coverDownloadedAt) return true; // first download
   if (!synced.coverHash) return false; // nothing to compare (legacy book)
   if (coverMs(synced.coverUpdatedAt) <= coverMs(local.coverUpdatedAt)) return false;
@@ -1384,10 +1390,13 @@ export const getBookContextMenuItemIds = (
   ) {
     ids.push('clearStatus');
   }
-  ids.push('showDetails', 'showInFinder', 'searchGoodreads');
+  const archive = isOpdsArchiveHash(book.hash);
+  ids.push('showDetails');
+  if (!archive || book.downloadedAt) ids.push('showInFinder');
+  ids.push('searchGoodreads');
   // A feed book has no file to move: every transfer action would fail, and the
   // share dialog uploads before it can hand out a link (issue #5307).
-  if (!isFeedBook(book)) {
+  if (!isFeedBook(book) && !archive) {
     if (book.uploadedAt && !book.downloadedAt) ids.push('download');
     if (!book.uploadedAt && book.downloadedAt) ids.push('upload');
     // Share is offered for any local-or-uploaded book; the dialog uploads first
@@ -1396,6 +1405,7 @@ export const getBookContextMenuItemIds = (
     // LocalSend needs the file on this device; cloud-only books are excluded.
     if (opts?.localSend && (book.downloadedAt || book.filePath)) ids.push('sendNearby');
   }
+  if (archive && opts?.localSend && book.downloadedAt) ids.push('sendNearby');
   // Keep an Audiobookshelf book's media on the device (#6256); needs a native
   // filesystem, so the caller enables it on Tauri only.
   if (opts?.absOffline && isAbsOfflineCapable(book)) {
