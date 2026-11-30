@@ -293,6 +293,24 @@ describe('groundXRay', () => {
       [{ text: 'And then... Boris.', cfi: '17' }],
     ]);
   });
+
+  it('places a quote with both ellipsis forms, each restyled', () => {
+    const book: XRayPassage[] = [
+      { position: 0, text: 'Wait… Anna... Boris.', cfiAt: (at) => `${at}` },
+    ];
+    const data = groundXRay({ entities: [entity('Anna', 'Wait... Anna… Boris.')] }, book);
+    expect(data.entities[0]!.quotes).toEqual([{ text: 'Wait… Anna... Boris.', cfi: '0' }]);
+  });
+
+  it('places a restyled quote in the passage the reply names first', () => {
+    const book: XRayPassage[] = ['Anna said... yes.', 'Anna said… yes.'].map((text, i) => ({
+      position: i,
+      text,
+      cfiAt: (at) => `${i}:${at}`,
+    }));
+    const data = groundXRay({ entities: [entity('Anna', 'Anna said... yes.', 1)] }, book);
+    expect(data.entities[0]!.quotes).toEqual([{ text: 'Anna said… yes.', cfi: '1:0' }]);
+  });
 });
 
 describe('extractXRay', () => {

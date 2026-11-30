@@ -52,8 +52,29 @@ const string = (item: Item, key: string): string => {
   return typeof value === 'string' ? value.trim() : '';
 };
 
-// Models restyle quotation marks and dashes. One character each, so places stay.
-const plain = (text: string) => text.replace(/[“”„«»‘’‚"`]/g, "'").replace(/[–—]/g, '-');
+const QUOTE_MARK = /[“”„«»‘’‚"`]/;
+const DASH = /[–—]/;
+
+/**
+ * Text as models restyle it: quotation marks, dashes and ellipses in one form
+ * each. `at` holds where each character of it is in `text`, and its length.
+ */
+const plain = (text: string): { text: string; at: number[] } => {
+  let out = '';
+  const at: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    at.push(i);
+    if (text.startsWith('...', i)) {
+      out += '…';
+      i += 2;
+      continue;
+    }
+    const char = text[i]!;
+    out += QUOTE_MARK.test(char) ? "'" : DASH.test(char) ? '-' : char;
+  }
+  at.push(text.length);
+  return { text: out, at };
+};
 
 /** Keeps the items backed by a quote that is in the passages sent. */
 export const groundXRay = (reply: Item, passages: readonly XRayPassage[]): XRayData => {
@@ -63,23 +84,24 @@ export const groundXRay = (reply: Item, passages: readonly XRayPassage[]): XRayD
       const result = read(item);
       if (!result) return null;
       const quotes = items<XRayQuote>(item['quotes'], (quote) => {
-        const text = plain(string(quote, 'text').replace(/\s+/g, ' ')).replace(
-          /^['\s]+|(?:['\s…]|\.{3})+$/g,
+        const text = plain(string(quote, 'text').replace(/\s+/g, ' ')).text.replace(
+          /^['\s]+|['\s…]+$/g,
           '',
         );
         if (!text) return null;
         // Models often number the passage of a verbatim quote wrong.
         const named = quote['passage'] as number;
-        const find = (text: string) =>
-          texts[named]?.includes(text) ? named : texts.findIndex((p) => p.includes(text));
-        // They also write an ellipsis as one character or as three dots.
-        const found = [text, text.replace(/\.{3}/g, '…'), text.replace(/…/g, '...')]
-          .map((text) => ({ text, index: find(text) }))
-          .find(({ index }) => index >= 0);
-        if (!found) return null;
-        const at = texts[found.index]!.indexOf(found.text);
-        const passage = passages[found.index]!;
-        return { text: passage.text.slice(at, at + found.text.length), cfi: passage.cfiAt(at) };
+        const index = texts[named]?.text.includes(text)
+          ? named
+          : texts.findIndex((passage) => passage.text.includes(text));
+        if (index < 0) return null;
+        const { text: plainText, at } = texts[index]!;
+        const start = plainText.indexOf(text);
+        const passage = passages[index]!;
+        return {
+          text: passage.text.slice(at[start], at[start + text.length]),
+          cfi: passage.cfiAt(at[start]!),
+        };
       });
       return quotes.length ? { ...result, quotes } : null;
     });
