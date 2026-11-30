@@ -63,5 +63,12 @@ describe('fixed-layout page colors', () => {
 
     renderer.pageColors = { background: '#fff', foreground: '#000', keepImages: true };
     expect(onZoom).toHaveBeenCalled();
+
+    // Toggling Apply Theme Colors off passes `{}` (#8137); clearing
+    // colors must re-render without throwing on `this.#pageColors.background`.
+    onZoom.mockClear();
+    renderer.pageColors = {};
+    await waitFor(() => onZoom.mock.calls.length > 0);
+    expect(renderer.pageColors).toEqual({});
   });
 });
