@@ -148,7 +148,9 @@ export class NativePageTurn extends CapturedPageTurn {
     try {
       restore = await this.host.preparePixelCapture?.();
       if (signal?.aborted || generation !== this.#generation || !this.#allowed()) return false;
-      const result = await this.#call({ op: 'capture', key, requestId, ...rect });
+      // Android picks its paper surface for this column count before the upload.
+      const columns = this.host.getColumnCount?.() ?? 1;
+      const result = await this.#call({ op: 'capture', key, requestId, columns, ...rect });
       if (
         generation !== this.#generation ||
         signal?.aborted ||

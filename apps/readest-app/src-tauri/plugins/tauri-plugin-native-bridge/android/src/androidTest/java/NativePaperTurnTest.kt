@@ -4,7 +4,13 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.HardwareRenderer
+import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.RenderNode
+import android.hardware.HardwareBuffer
+import android.media.ImageReader
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -20,19 +26,43 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.tauri.plugin.JSObject
 import org.junit.Assert.*
+import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
-@RunWith(AndroidJUnit4::class)
-class NativePaperTurnTest {
-    private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
-    private val w = 360
-    private val h = 640
+/** The surface's last frame, like TextureView.getBitmap: the cover's alpha is not applied. */
+internal fun paperFrame(surface: PaperSurface): Bitmap? {
+    if (surface is NativePaperView) return surface.bitmap
+    val view = surface.host
+    if (view.width == 0 || view.height == 0) return null
+    val reader = ImageReader.newInstance(view.width, view.height, PixelFormat.RGBA_8888, 1,
+        HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE)
+    val renderer = HardwareRenderer()
+    try {
+        val root = RenderNode("frame").apply { setPosition(0, 0, view.width, view.height) }
+        val canvas = root.beginRecording(); view.draw(canvas); root.endRecording()
+        renderer.setSurface(reader.surface); renderer.setContentRoot(root)
+        renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw()
+        return reader.acquireNextImage()?.use { image ->
+            image.hardwareBuffer?.use { Bitmap.wrapHardwareBuffer(it, null)?.copy(Bitmap.Config.ARGB_8888, false) }
+        }
+    } finally { renderer.destroy(); reader.close() }
+}
 
-    private inner class Harness : AutoCloseable {
+/** The controller on the GL surface; [NativePaperTurnRuntimeShaderTest] runs the same tests on RuntimeShader. */
+@RunWith(AndroidJUnit4::class)
+open class NativePaperTurnTest {
+    protected open val runtimeShader = false
+    protected val instrumentation get() = InstrumentationRegistry.getInstrumentation()
+    protected val w = 360
+    protected val h = 640
+
+    internal inner class Harness : AutoCloseable {
         val activity = instrumentation.startActivitySync(Intent(instrumentation.targetContext,
             ClipUrlTestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         lateinit var web: WebView
@@ -57,6 +87,8 @@ class NativePaperTurnTest {
                 val root = FrameLayout(activity)
                 root.addView(web, FrameLayout.LayoutParams(w, h)); activity.setContentView(root)
                 paper = NativePaperTurn(activity, web)
+                if (!runtimeShader) NativePaperTurn::class.java.getDeclaredField("runtimeUnavailable")
+                    .apply { isAccessible = true }.setBoolean(paper, true)
                 web.setOnTouchListener { _, event -> paper.touch(event); false }
                 web.loadDataWithBaseURL("https://readest-native.invalid/", """
                     <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -85,7 +117,10 @@ class NativePaperTurnTest {
             assertNull("Native $op: ${error.get()}", error.get())
             return result.get()
         }
-        fun capture(key: String): JSObject = command("capture") { this.key = key; requestId = ++request }
+        fun capture(key: String, columns: Int = 1): JSObject =
+            command("capture") { this.key = key; requestId = ++request; this.columns = columns }.also {
+                assertEquals("Surface for a $columns-column capture", runtimeShader && columns < 2, nativeView().usesRuntimeShader)
+            }
         fun color(color: String) {
             val done = CountDownLatch(1)
             instrumentation.runOnMainSync {
@@ -93,14 +128,15 @@ class NativePaperTurnTest {
             }
             assertTrue(done.await(3, TimeUnit.SECONDS))
         }
-        fun nativeView(): NativePaperView {
+        fun nativeView(): PaperSurface {
             val field = NativePaperTurn::class.java.getDeclaredField("view").apply { isAccessible = true }
-            return field.get(paper) as NativePaperView
+            return field.get(paper) as PaperSurface
         }
+        fun glView() = nativeView() as NativePaperView
         fun nativePixel(x: Int = w / 2, y: Int = h / 2): Int {
             var pixel = 0
             instrumentation.runOnMainSync {
-                val image = nativeView().bitmap
+                val image = paperFrame(nativeView())
                 assertNotNull("Native texture frame available", image)
                 pixel = image!!.getPixel(x, y); image.recycle()
             }
@@ -140,14 +176,15 @@ class NativePaperTurnTest {
         }
     }
 
-    private fun absColor(a: Int, b: Int) = maxOf(kotlin.math.abs(Color.red(a) - Color.red(b)),
+    protected fun absColor(a: Int, b: Int) = maxOf(kotlin.math.abs(Color.red(a) - Color.red(b)),
         kotlin.math.abs(Color.green(a) - Color.green(b)), kotlin.math.abs(Color.blue(a) - Color.blue(b)))
 
     @Test fun spreadTurnsItsOuterColumnOntoTheFacingPage() {
         Harness().use { f ->
-            f.color("linear-gradient(90deg,rgb(255,0,0) 50%,rgb(0,255,0) 50%)"); f.capture("current")
+            // A spread always turns on the GL surface; capture asserts it.
+            f.color("linear-gradient(90deg,rgb(255,0,0) 50%,rgb(0,255,0) 50%)"); f.capture("current", columns = 2)
             f.command("cover") { key = "current" }
-            f.color("linear-gradient(90deg,rgb(0,0,255) 50%,rgb(255,255,0) 50%)"); f.capture("next")
+            f.color("linear-gradient(90deg,rgb(0,0,255) 50%,rgb(255,255,0) 50%)"); f.capture("next", columns = 2)
             f.command("start") { key = "current"; destination = "next"; progress = 0.6f; columns = 2 }
             // Mid-turn, the inner column is still the current spread's page.
             f.awaitNativeColor(Color.RED, 4, h / 2)
@@ -164,10 +201,10 @@ class NativePaperTurnTest {
             f.capture("red"); f.command("cover") { key = "red" }
             f.color("lime"); f.capture("green")
             f.command("start") { key = "red"; destination = "green"; progress = 0.3f }
-            instrumentation.runOnMainSync { assertEquals(1f, f.nativeView().alpha, 0f) }
+            instrumentation.runOnMainSync { assertEquals(1f, f.nativeView().host.alpha, 0f) }
             f.command("cancel")
             instrumentation.runOnMainSync {
-                assertEquals("A cancelled drag must not leave a stale native cover", 0f, f.nativeView().alpha, 0f)
+                assertEquals("A cancelled drag must not leave a stale native cover", 0f, f.nativeView().host.alpha, 0f)
             }
             f.command("finish")
             f.command("start") { key = "green"; destination = "red"; forward = false; turnId = 1 }
@@ -178,6 +215,7 @@ class NativePaperTurnTest {
     }
 
     @Test fun aCancelBeforeTheSceneIsReadyKeepsTheCoverHidden() {
+        assumeFalse("RuntimeShader prepares its scene before start returns", runtimeShader)
         Harness().use { f ->
             f.capture("red"); f.command("cover") { key = "red" }
             f.color("lime"); f.capture("green")
@@ -187,14 +225,14 @@ class NativePaperTurnTest {
             var alpha = -1f
             instrumentation.runOnMainSync {
                 f.paper.command(f.args("start") { key = "red"; destination = "green"; progress = 0.3f }) { _, _ ->
-                    alpha = f.nativeView().alpha; started.countDown()
+                    alpha = f.nativeView().host.alpha; started.countDown()
                 }
                 f.paper.command(f.args("cancel")) { _, _ -> }
             }
             assertTrue(started.await(6, TimeUnit.SECONDS))
             assertEquals("A cancelled scene must not restore its cover", 0f, alpha, 0f)
             f.command("finish")
-            instrumentation.runOnMainSync { assertNotEquals(1f, f.nativeView().alpha) }
+            instrumentation.runOnMainSync { assertNotEquals(1f, f.nativeView().host.alpha) }
         }
     }
 
@@ -246,7 +284,7 @@ class NativePaperTurnTest {
                 f.holdPresentation = true
                 f.paper.command(f.args("idle")) { _, _ -> idle.countDown() }
                 assertEquals("Do not expose the previous preview before restoration is painted",
-                    1f, f.nativeView().alpha, 0f)
+                    1f, f.nativeView().host.alpha, 0f)
                 assertEquals("Idle must wait for the restored WebView frame", 1L, idle.count)
             }
             f.color("red")
@@ -263,13 +301,13 @@ class NativePaperTurnTest {
     @Test fun preservesSinglePixelDetailAtFullPhoneResolution() {
         Harness().use { f ->
             val rows = 2339
-            lateinit var canvas: NativePaperView
+            lateinit var canvas: PaperSurface
             lateinit var window: PopupWindow
             val rendered = CountDownLatch(1)
             val error = AtomicReference<Exception>()
             instrumentation.runOnMainSync {
-                canvas = NativePaperView(f.activity)
-                window = PopupWindow(canvas, w, rows, false).apply {
+                canvas = if (runtimeShader) NativePaperRuntimeView(f.activity) else NativePaperView(f.activity)
+                window = PopupWindow(canvas.host, w, rows, false).apply {
                     isClippingEnabled = false
                     showAtLocation(f.web, Gravity.TOP or Gravity.LEFT, 0, 0)
                 }
@@ -287,7 +325,7 @@ class NativePaperTurnTest {
                 assertTrue(rendered.await(6, TimeUnit.SECONDS)); assertNull(error.get())
                 instrumentation.waitForIdleSync()
                 instrumentation.runOnMainSync {
-                    val image = canvas.bitmap!!
+                    val image = paperFrame(canvas)!!
                     try {
                         assertEquals(rows, image.height)
                         for (y in 32 until rows - 32) {
@@ -327,7 +365,7 @@ class NativePaperTurnTest {
         Harness().use { f ->
             f.capture("one")
             var attrs: WindowManager.LayoutParams? = null
-            instrumentation.runOnMainSync { attrs = f.nativeView().rootView.layoutParams as WindowManager.LayoutParams }
+            instrumentation.runOnMainSync { attrs = f.nativeView().host.rootView.layoutParams as WindowManager.LayoutParams }
             // Without ALT_FOCUSABLE_IM a not-focusable window sits above the IME, and
             // Android drops keyboard touches that pass through another app's window.
             assertEquals("Cover is Z-ordered below the keyboard", WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
@@ -365,7 +403,7 @@ class NativePaperTurnTest {
             f.color("lime"); f.command("finish") { turnId = 11 }
             f.command("start") { key = "green"; destination = "red"; forward = false; turnId = 12 }
             f.command("finish") { turnId = 11 }
-            instrumentation.runOnMainSync { assertEquals(1f, f.nativeView().alpha, 0f) }
+            instrumentation.runOnMainSync { assertEquals(1f, f.nativeView().host.alpha, 0f) }
             f.command("animate") { commit = true; turnId = 12 }
             f.awaitNativeColor(Color.RED)
             f.color("red"); f.command("finish") { turnId = 12 }
@@ -432,6 +470,7 @@ class NativePaperTurnTest {
     }
 
     @Test fun everyTapPresentsCurvedFramesEvenWhenTheGlWorkerFallsBehind() {
+        assumeFalse("RuntimeShader has no GL worker", runtimeShader)
         Harness().use { f ->
             f.capture("red"); f.command("cover") { key = "red" }
             f.color("lime"); f.capture("green"); f.color("red")
@@ -448,7 +487,7 @@ class NativePaperTurnTest {
                 val done = CountDownLatch(1)
                 val error = AtomicReference<String>()
                 instrumentation.runOnMainSync {
-                    val canvas = f.nativeView()
+                    val canvas = f.glView()
                     canvas.surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
                         override fun onSurfaceTextureAvailable(t: android.graphics.SurfaceTexture, w: Int, h: Int) = canvas.onSurfaceTextureAvailable(t, w, h)
                         override fun onSurfaceTextureSizeChanged(t: android.graphics.SurfaceTexture, w: Int, h: Int) = canvas.onSurfaceTextureSizeChanged(t, w, h)
@@ -478,6 +517,7 @@ class NativePaperTurnTest {
     }
 
     @Test fun cancellingAnUnpresentedFrameDoesNotCompleteTheFollowingTurn() {
+        assumeFalse("RuntimeShader has no GL worker to hold a frame on", runtimeShader)
         Harness().use { f ->
             f.capture("red"); f.command("cover") { key = "red" }
             f.color("lime"); f.capture("green"); f.color("red")
@@ -486,7 +526,7 @@ class NativePaperTurnTest {
             val done = CountDownLatch(1)
             val result = AtomicReference<JSObject>()
             instrumentation.runOnMainSync {
-                val worker = NativePaperView::class.java.getDeclaredField("worker").apply { isAccessible = true }.get(f.nativeView()) as Handler
+                val worker = NativePaperView::class.java.getDeclaredField("worker").apply { isAccessible = true }.get(f.glView()) as Handler
                 worker.post { release.await(2, TimeUnit.SECONDS) }
                 f.paper.command(f.args("animate") { commit = true }) { value, _ -> result.set(value); done.countDown() }
             }
@@ -547,7 +587,7 @@ class NativePaperTurnTest {
             assertEquals(Color.GREEN, f.activityPixel()) // Old live page still covered.
             f.color("red"); f.command("finish")
             assertEquals(Color.RED, f.activityPixel())
-            instrumentation.runOnMainSync { assertTrue(f.nativeView().alpha < 0.01f) }
+            instrumentation.runOnMainSync { assertTrue(f.nativeView().host.alpha < 0.01f) }
         }
     }
 
@@ -645,6 +685,33 @@ class NativePaperTurnTest {
                 f.command("finish")
                 assertEquals(if (forwards) Color.GREEN else Color.RED, f.activityPixel())
             }
+        }
+    }
+}
+
+/** The same controller tests on the API 33+ RuntimeShader surface, which phones use for single-column turns. */
+@RunWith(AndroidJUnit4::class)
+class NativePaperTurnRuntimeShaderTest : NativePaperTurnTest() {
+    override val runtimeShader = true
+
+    @Before fun needsRuntimeShader() = assumeTrue(Build.VERSION.SDK_INT >= 33)
+
+    @Test fun aSpreadTurnsOnGlAndOneColumnTurnsBackOnRuntimeShader() {
+        Harness().use { f ->
+            f.capture("red")
+            // Rotating to a spread relayouts and recaptures; capture asserts the surface.
+            f.capture("red", columns = 2); f.command("cover") { key = "red" }
+            f.color("lime"); f.capture("green", columns = 2); f.color("red")
+            f.command("start") { key = "red"; destination = "green"; columns = 2 }
+            f.command("animate") { commit = true }
+            f.awaitNativeColor(Color.GREEN)
+            f.color("lime"); f.command("finish")
+            f.capture("green"); f.command("cover") { key = "green" }
+            f.color("red"); f.capture("red")
+            f.command("start") { key = "green"; destination = "red" }
+            f.command("animate") { commit = true }
+            f.awaitNativeColor(Color.RED)
+            f.color("red"); f.command("finish")
         }
     }
 }

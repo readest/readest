@@ -15,6 +15,7 @@ import android.view.PixelCopy
 import android.view.WindowManager
 import android.webkit.WebView
 import android.widget.PopupWindow
+import androidx.annotation.ChecksSdkIntAtLeast
 import app.tauri.annotation.InvokeArg
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
@@ -59,7 +60,9 @@ internal fun webViewRegion(x: Float, y: Float, width: Float, height: Float, dens
 internal class NativePaperTurn(private val activity: Activity, private val webView: WebView) {
     private val main = Handler(Looper.getMainLooper())
     private val choreographer = Choreographer.getInstance()
-    private var view: NativePaperView? = null
+    private var view: PaperSurface? = null
+    // A device whose AGSL does not compile draws every turn with GL.
+    private var runtimeUnavailable = false
     private var popup: PopupWindow? = null
     @Volatile private var owner = 0
     @Volatile private var generation = 0
@@ -155,7 +158,9 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
 
     /** Create or resize the native cover, refusing a competing owner during an active turn. */
     private fun ensureRegion(args: NativePaperArgs, keep: Pending): Boolean {
-        if (owner != args.owner) {
+        // A column count change follows a relayout, which invalidated every page,
+        // so the new surface type starts from an empty bank.
+        if (owner != args.owner || view?.let { it.usesRuntimeShader != wantsRuntime(args.columns) } == true) {
             // A competing idle capture must not tear down the active reader.
             if (active) return false
             pending.toList().filter { it !== keep }.forEach { it.resolve(JSObject().put("ready", false).put("cancelled", true)) }
@@ -169,12 +174,12 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
         val left = screen[0] + x
         val top = screen[1] + y
         if (view == null) {
-            val canvas = NativePaperView(activity).apply {
-                alpha = 0.004f
+            val canvas = createSurface(args.columns).apply {
+                host.alpha = 0.004f
                 onFailure = { failAll("Native paper GL: ${it.message}") }
             }
             view = canvas
-            popup = PopupWindow(canvas, w, h, false).apply {
+            popup = PopupWindow(canvas.host, w, h, false).apply {
                 animationStyle = 0; enterTransition = null; exitTransition = null
                 isTouchable = false; isClippingEnabled = false
                 // Stay under the keyboard: Android drops IME touches that pass through this window (#7171).
@@ -187,6 +192,20 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
         } else popup?.update(left, top, w, h)
         width = w; height = h; regionX = x
         return true
+    }
+
+    /** API 33+ draws single-column turns with RuntimeShader in the popup's own
+     * frames; spreads and older devices draw with GL on a TextureView. */
+    @ChecksSdkIntAtLeast(api = 33)
+    private fun wantsRuntime(columns: Int) = columns < 2 && Build.VERSION.SDK_INT >= 33 && !runtimeUnavailable
+
+    private fun createSurface(columns: Int): PaperSurface {
+        if (wantsRuntime(columns)) {
+            val runtime = NativePaperRuntimeView(activity)
+            if (runtime.isUsable) return runtime
+            runtime.dispose(); runtimeUnavailable = true
+        }
+        return NativePaperView(activity)
     }
 
     /** Dispatch an owner-scoped bridge command and settle its completion callback. */
@@ -235,7 +254,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                     view!!.scene(current, current, true, false, 0f, 0.5f, 1) { error ->
                         if (!p.live) return@scene
                         if (error != null) failAll(error.message ?: "Native cover failed")
-                        else { view?.alpha = 1f; painted(p) { p.resolve() } }
+                        else { view?.host?.alpha = 1f; painted(p) { p.resolve() } }
                     }
                 }
                 "idle" -> {
@@ -243,7 +262,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                     // Preview restoration has reached JS, but its WebView
                     // buffer may still contain the previous neighbouring page.
                     presented(p) {
-                        if (turnId == coveredTurn) view?.alpha = 0.004f
+                        if (turnId == coveredTurn) view?.host?.alpha = 0.004f
                         p.resolve()
                     }
                 }
@@ -280,7 +299,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                             active = true; dragging = false
                             p.resolve(JSObject().put("touchTracked", false))
                         } else {
-                            active = true; dragging = !bufferedRelease; view?.alpha = 1f
+                            active = true; dragging = !bufferedRelease; view?.host?.alpha = 1f
                             if (trackNativeTouch && finger) { updateFinger(); requestDraw() }
                             p.resolve(JSObject().put("touchTracked", trackNativeTouch))
                         }
@@ -303,7 +322,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                     else {
                         progress = 0f
                         if (flipping) { flip.reset(); pushFlip() }
-                        view?.alpha = 0f; requestDraw()
+                        view?.host?.alpha = 0f; requestDraw()
                     }
                     p.resolve()
                 }
@@ -313,7 +332,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                             p.resolve(JSObject().put("ready", false).put("cancelled", true)); return@presented
                         }
                         active = false; dragging = false
-                        view?.alpha = if (dirtyAfterFinish) 0f else 0.004f
+                        view?.host?.alpha = if (dirtyAfterFinish) 0f else 0.004f
                         if (dirtyAfterFinish) { view?.clear(false); dirtyAfterFinish = false }
                         p.resolve()
                     }
@@ -322,7 +341,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                     captures.values.toList().forEach { it.resolve(JSObject().put("ready", false)) }
                     captures.clear(); latestCapture.clear()
                     dirtyAfterFinish = active
-                    if (!active) view?.alpha = 0f
+                    if (!active) view?.host?.alpha = 0f
                     view?.clear(active)
                     p.resolve()
                 }
@@ -436,6 +455,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
         val duration = maxOf(100f, minOf(240f, if (abs(args.velocity) > 0.3f)
             span * width / (abs(args.velocity) * webView.resources.displayMetrics.density) else 240f * span))
         if (span < 0.001f) { completeAnimation(); return }
+        val paced = view?.usesRuntimeShader == true
         var last = 0L
         var elapsed = 0f
         val callback = object : Choreographer.FrameCallback {
@@ -451,14 +471,16 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                 val settleDuration = if (completeRequested) minOf(duration, 100f) else duration
                 val t = (elapsed / settleDuration).coerceAtMost(1f)
                 progress = from + (animationTarget - from) * t
-                if (t < 1f) view?.drawPresented(progress, grabY) { error ->
+                if (t >= 1f) completeAnimation()
+                // A RuntimeShader pose draws in this vsync's traversal.
+                else if (paced) { view?.draw(progress, grabY); choreographer.postFrameCallback(this) }
+                else view?.drawPresented(progress, grabY) { error ->
                     if (animationPending !== p || !p.live) return@drawPresented
                     if (error != null) failAll(error.message ?: "Native animation frame failed")
                     // Acquisition already paces us to a displayed frame.
                     // Submit the next pose now, avoiding an extra idle vsync.
                     else doFrame(System.nanoTime())
                 }
-                else completeAnimation()
             }
         }
         animation = callback; choreographer.postFrameCallback(callback)
