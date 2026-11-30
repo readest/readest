@@ -236,7 +236,7 @@ const TTSMiniPlayer = ({
       onMouseEnter={() => !appService?.isMobile && setHoveredBookKey('')}
       onTouchStart={() => !appService?.isMobile && setHoveredBookKey('')}
     >
-      <div className='not-eink:bg-base-300 eink-bordered relative overflow-hidden rounded-2xl shadow-lg'>
+      <div className='not-eink:bg-base-300 eink-bordered @container relative overflow-hidden rounded-2xl shadow-lg'>
         {hasTimeline && (
           // E-ink has no legible grey tints: delineate the track with a crisp
           // 1px hairline, drop the buffer fill, and paint progress solid.
@@ -362,7 +362,7 @@ const TTSMiniPlayer = ({
               type='button'
               aria-label={_('Playback settings')}
               onClick={onExpand}
-              className='text-base-content/70 flex w-14 shrink justify-center rounded-full p-1'
+              className='text-base-content/70 flex w-14 shrink-0 justify-center rounded-full p-1'
             >
               <SpeedSettingsIcon
                 size={iconSize26}
@@ -371,7 +371,7 @@ const TTSMiniPlayer = ({
             </button>
             <button
               type='button'
-              className='shrink-0 rounded-full p-1'
+              className='shrink-0 rounded-full p-1 @max-[360px]:px-0'
               aria-label={audioTransport ? _('Previous Chapter') : _('Previous Paragraph')}
               onClick={() => onBackward(false)}
             >
@@ -383,7 +383,7 @@ const TTSMiniPlayer = ({
             </button>
             <button
               type='button'
-              className='shrink-0 rounded-full p-1'
+              className='shrink-0 rounded-full p-1 @max-[360px]:px-0'
               aria-label={audioTransport ? _('Back 15 Seconds') : _('Previous Sentence')}
               onClick={() => onBackward(true)}
             >
@@ -395,7 +395,7 @@ const TTSMiniPlayer = ({
             </button>
             <button
               type='button'
-              className='relative shrink-0 rounded-full p-1'
+              className='relative shrink-0 rounded-full p-1 @max-[360px]:px-0'
               aria-label={isPlaying ? _('Pause') : _('Play')}
               aria-busy={buffering}
               onClick={onTogglePlay}
@@ -406,7 +406,7 @@ const TTSMiniPlayer = ({
             </button>
             <button
               type='button'
-              className='shrink-0 rounded-full p-1'
+              className='shrink-0 rounded-full p-1 @max-[360px]:px-0'
               aria-label={audioTransport ? _('Forward 30 Seconds') : _('Next Sentence')}
               onClick={() => onForward(true)}
             >
@@ -422,7 +422,7 @@ const TTSMiniPlayer = ({
                 started it. */}
             <button
               type='button'
-              className='shrink-0 rounded-full p-1'
+              className='shrink-0 rounded-full p-1 @max-[360px]:px-0'
               aria-label={audioTransport ? _('Next Chapter') : _('Next Paragraph')}
               onClick={() => onForward(false)}
             >
@@ -440,18 +440,23 @@ const TTSMiniPlayer = ({
                 if (e.key === 'Enter' || e.key === ' ') onExpand();
               }}
               aria-label={_('Open Read Aloud player')}
-              className='flex w-14 min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5'
+              className='flex w-max min-w-14 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5'
             >
-              {/* A fixed 4rem box matching the settings glyph's, not a flexible
-                  or content-sized one: the latter would re-position every glyph
-                  each time the label changes width ("-9:59" -> "-10:00"), and
-                  the mirrored pair is what keeps the play glyph centered.
-                  Scales with the UI font since both the box and the text are
-                  rem-based (#5310). Default shrink is deliberate: on a tiny
-                  card at a large font scale the box gives way and the label
-                  truncates, rather than pushing a transport glyph off the
-                  edge. An armed sleep timer stacks on its own line so it can
-                  never squeeze the time into truncation. */}
+              {/* A fixed *floor*, not a fixed width: max-content against a
+                  3.5rem minimum matches the settings glyph's box for every
+                  label up to five columns ("-9:59", "-10:00") and only grows
+                  when the system font scale makes the text wider than that. A
+                  hard w-14 clipped the time to "-3…" on a 360dp phone at a
+                  large font size (#8118). Growing costs the mirrored-pair
+                  symmetry a little at those sizes, which is the right trade:
+                  a label that fits beats a play glyph on the exact midpoint.
+                  No CSS length can follow the system font scale -- it grows the
+                  glyphs and leaves rem and px untouched (#7972) -- so the row
+                  makes room instead: below a 360px card the transport's
+                  horizontal padding collapses (@max-[360px]:px-0), the same
+                  "close up the spacing, keep the glyph sizes" move the player
+                  sheet makes in #7916. An armed sleep timer stacks on its own
+                  line so it can never squeeze the time into truncation. */}
               {compactLabel && (
                 // max-w-full is load-bearing: a nowrap span is a flex item in a
                 // column, and without it the cross size resolves to the text's
