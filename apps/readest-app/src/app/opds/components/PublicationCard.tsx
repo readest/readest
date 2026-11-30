@@ -3,10 +3,16 @@
 import { useMemo } from 'react';
 import { CachedImage } from '@/components/CachedImage';
 import { OPDSPublication, REL } from '@/types/opds';
+import { getFormatExt, isAudioLink } from '@/services/opds/formats';
+import { formatDate } from '@/utils/book';
+import { getLocale } from '@/utils/misc';
+import { getURLFilename } from '@/utils/path';
+import { useTranslation } from '@/hooks/useTranslation';
 import { formatContributorName } from '../utils/opdsUtils';
 
 interface PublicationCardProps {
   publication: OPDSPublication;
+  details?: boolean;
   baseURL: string;
   onClick: () => void;
   resolveURL: (url: string, base: string) => string;
@@ -15,16 +21,20 @@ interface PublicationCardProps {
 
 export function PublicationCard({
   publication,
+  details = false,
   baseURL,
   onClick,
   resolveURL,
   onGenerateCachedImageUrl,
 }: PublicationCardProps) {
+  const _ = useTranslation();
+  const locale = getLocale();
+  const publicationTitle = getLocalizedText(publication.metadata?.title, locale);
   const thumbnailImage = useMemo(() => {
     const thumbnails = publication.images?.filter((img) =>
       REL.THUMBNAIL.some((rel: string) => img.rel?.includes(rel)),
     );
-    return thumbnails?.[0] || publication.images?.[0];
+    return thumbnails?.[0];
   }, [publication.images]);
 
   const coverImage = useMemo(() => {
@@ -34,7 +44,8 @@ export function PublicationCard({
     return covers?.[0];
   }, [publication.images]);
 
-  const imageLink = coverImage || thumbnailImage;
+  const imageLink =
+    (details && thumbnailImage) || coverImage || thumbnailImage || publication.images?.[0];
   const imageUrl = imageLink?.href ? resolveURL(imageLink.href, baseURL) : null;
 
   const authors = useMemo(() => {
@@ -44,17 +55,60 @@ export function PublicationCard({
     const authorList = Array.isArray(author) ? author : [author];
 
     return authorList
-      .map((a) => (typeof a === 'string' ? a : a?.name))
+      .map((a) => getLocalizedText(typeof a === 'string' ? a : a?.name, locale))
       .filter((name): name is string => Boolean(name))
       .map(formatContributorName);
-  }, [publication.metadata?.author]);
+  }, [publication.metadata?.author, locale]);
+
+  if (details) {
+    const filename = getPublicationFilename(publication, baseURL);
+    const title = publicationTitle || filename || _('Untitled');
+    const subtitle = getLocalizedText(publication.metadata?.subtitle, locale);
+    const updated = publication.metadata?.modified ?? publication.metadata?.updated;
+    const modified =
+      updated && Number.isFinite(Date.parse(updated)) ? formatDate(updated) : undefined;
+    return (
+      <button
+        type='button'
+        onClick={onClick}
+        className='border-base-content/15 hover:bg-base-200 focus-visible:outline-primary flex w-full cursor-pointer items-center gap-3 border-b px-4 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2'
+      >
+        <span className='bg-base-200 relative h-12 w-8 shrink-0 overflow-hidden rounded-sm'>
+          <CachedImage
+            src={imageUrl}
+            alt=''
+            fill
+            className='object-contain'
+            sizes='32px'
+            cacheVersion={updated}
+            onGenerateCachedImageUrl={onGenerateCachedImageUrl}
+          />
+        </span>
+        <span className='min-w-0 flex-1 text-sm wrap-anywhere'>
+          <span className='block font-semibold'>{title}</span>
+          {subtitle && <span className='text-base-content/70 block'>{subtitle}</span>}
+          {filename && filename !== title && (
+            <span className='text-base-content/70 block text-xs'>{filename}</span>
+          )}
+          {authors && authors.length > 0 && (
+            <span className='text-base-content/70 block text-xs'>{authors.join(' & ')}</span>
+          )}
+          {modified && (
+            <time dateTime={updated} className='text-base-content/70 block text-xs'>
+              {modified}
+            </time>
+          )}
+        </span>
+      </button>
+    );
+  }
 
   return (
     <div role='none' onClick={onClick} className='card cursor-pointer transition-shadow'>
       <figure className='bg-base-200 relative aspect-[28/41] overflow-hidden rounded-sm shadow-md'>
         <CachedImage
           src={imageUrl}
-          alt={publication.metadata?.title || 'Book cover'}
+          alt={publicationTitle || 'Book cover'}
           fill
           className='object-cover'
           sizes='(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw'
@@ -63,9 +117,7 @@ export function PublicationCard({
         />
       </figure>
       <div className='py-3'>
-        <h3 className='card-title line-clamp-1 text-sm'>
-          {publication.metadata?.title || 'Untitled'}
-        </h3>
+        <h3 className='card-title line-clamp-1 text-sm'>{publicationTitle || 'Untitled'}</h3>
         {authors && authors.length > 0 && (
           <p className='text-base-content/70 line-clamp-1 text-xs'>{authors.join(' & ')}</p>
         )}
@@ -73,3 +125,48 @@ export function PublicationCard({
     </div>
   );
 }
+
+function getLocalizedText(value: unknown, locale: string): string | undefined {
+  if (typeof value === 'string') return value;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const texts = Object.entries(value).filter(
+    (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length > 0,
+  );
+  const language = locale.toLowerCase();
+  const base = language.split('-')[0];
+  return (
+    texts.find(([tag]) => tag.toLowerCase() === language)?.[1] ??
+    texts.find(([tag]) => tag.toLowerCase().split('-')[0] === base)?.[1] ??
+    texts[0]?.[1]
+  );
+}
+
+function getPublicationFilename(publication: OPDSPublication, baseURL: string) {
+  for (const { rel, href, title } of publication.links ?? []) {
+    const rels = Array.isArray(rel) ? rel : (rel ?? '').split(/\s+/);
+    if (
+      !rels.some(
+        (value) => value === 'download' || value === REL.ACQ || value.startsWith(`${REL.ACQ}/`),
+      )
+    )
+      continue;
+
+    const advertisedTitle = title?.trim();
+    if (advertisedTitle && isBookFilename(advertisedTitle)) return advertisedTitle;
+    if (!href) continue;
+    try {
+      const filename = getURLFilename(new URL(href, baseURL).href);
+      if (isBookFilename(filename)) return filename;
+    } catch {
+      // A malformed acquisition URL does not provide a filename.
+    }
+  }
+  return undefined;
+}
+
+const isBookFilename = (name: string) => {
+  const extension = name.match(/\.[a-z0-9]+$/i)?.[0];
+  if (!extension) return false;
+  const href = `file${extension}`;
+  return Boolean(getFormatExt({ href }) || isAudioLink({ href }));
+};

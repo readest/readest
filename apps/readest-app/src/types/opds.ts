@@ -92,6 +92,7 @@ export interface OPDSPublication {
   metadata: {
     id?: string;
     updated?: string;
+    modified?: string;
     title?: string;
     subtitle?: string;
     description?: string;

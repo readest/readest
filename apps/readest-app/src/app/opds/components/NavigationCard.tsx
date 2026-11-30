@@ -6,26 +6,42 @@ import { OPDSNavigationItem, SYMBOL } from '@/types/opds';
 
 interface NavigationCardProps {
   item: OPDSNavigationItem;
+  details?: boolean;
   baseURL: string;
   onClick: (href: string) => void;
   resolveURL: (url: string, base: string) => string;
 }
 
-export function NavigationCard({ item, baseURL, onClick, resolveURL }: NavigationCardProps) {
+export function NavigationCard({
+  item,
+  details = false,
+  baseURL,
+  onClick,
+  resolveURL,
+}: NavigationCardProps) {
   const _ = useTranslation();
   const href = resolveURL(item.href || '', baseURL);
   const summary = item[SYMBOL.SUMMARY];
+  const Item = details ? 'button' : 'div';
 
   return (
-    <div
-      role='none'
+    <Item
+      role={details ? undefined : 'none'}
+      type={details ? 'button' : undefined}
       onClick={() => onClick(href)}
-      className='card bg-base-100 border-base-300 hover:bg-base-200/30 cursor-pointer rounded-lg border shadow-xs transition-shadow'
+      className={
+        details
+          ? 'border-base-content/15 hover:bg-base-200 focus-visible:outline-primary w-full cursor-pointer border-b text-start focus-visible:outline-2 focus-visible:-outline-offset-2'
+          : 'card bg-base-100 border-base-300 hover:bg-base-200/30 cursor-pointer rounded-lg border shadow-xs transition-shadow'
+      }
     >
-      <div className='card-body flex justify-center p-4'>
+      <div className={details ? 'px-4 py-3' : 'card-body flex justify-center p-4'}>
         <div className='flex items-start gap-3'>
           <div className='min-w-0 flex-1'>
-            <h3 title={item.title || _('Untitled')} className='line-clamp-1 text-sm font-semibold'>
+            <h3
+              title={item.title || _('Untitled')}
+              className={`text-sm font-semibold ${details ? 'wrap-anywhere' : 'line-clamp-1'}`}
+            >
               {item.title || _('Untitled')}
             </h3>
             {item.properties?.numberOfItems && (
@@ -44,6 +60,6 @@ export function NavigationCard({ item, baseURL, onClick, resolveURL }: Navigatio
           </div>
         </div>
       </div>
-    </div>
+    </Item>
   );
 }
