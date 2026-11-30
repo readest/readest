@@ -70,13 +70,16 @@ export const groundXRay = (reply: Item, passages: readonly XRayPassage[]): XRayD
         if (!text) return null;
         // Models often number the passage of a verbatim quote wrong.
         const named = quote['passage'] as number;
-        const index = texts[named]?.includes(text)
-          ? named
-          : texts.findIndex((passage) => passage.includes(text));
-        if (index < 0) return null;
-        const at = texts[index]!.indexOf(text);
-        const passage = passages[index]!;
-        return { text: passage.text.slice(at, at + text.length), cfi: passage.cfiAt(at) };
+        const find = (text: string) =>
+          texts[named]?.includes(text) ? named : texts.findIndex((p) => p.includes(text));
+        // They also write an ellipsis as one character or as three dots.
+        const found = [text, text.replace(/\.{3}/g, '…'), text.replace(/…/g, '...')]
+          .map((text) => ({ text, index: find(text) }))
+          .find(({ index }) => index >= 0);
+        if (!found) return null;
+        const at = texts[found.index]!.indexOf(found.text);
+        const passage = passages[found.index]!;
+        return { text: passage.text.slice(at, at + found.text.length), cfi: passage.cfiAt(at) };
       });
       return quotes.length ? { ...result, quotes } : null;
     });

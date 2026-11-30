@@ -279,6 +279,20 @@ describe('groundXRay', () => {
       { text: 'Off with her head!” the Queen—shouting—said', cfi: '1' },
     ]);
   });
+
+  it('places a quote whose ellipsis the model restyled', () => {
+    const book: XRayPassage[] = [
+      { position: 0, text: 'Wait… Anna said. And then... Boris.', cfiAt: (at) => `${at}` },
+    ];
+    const data = groundXRay(
+      { entities: [entity('Anna', 'Wait... Anna said.'), entity('Boris', 'And then… Boris.')] },
+      book,
+    );
+    expect(data.entities.map(({ quotes }) => quotes)).toEqual([
+      [{ text: 'Wait… Anna said.', cfi: '0' }],
+      [{ text: 'And then... Boris.', cfi: '17' }],
+    ]);
+  });
 });
 
 describe('extractXRay', () => {
