@@ -135,7 +135,7 @@ export const readsStory = (bookDoc: BookDoc): Promise<(index: number) => boolean
     story = (async () => {
       const { landmarks, resolveHref } = bookDoc as BookDoc & Landmarks;
       const asides = new Set<number>();
-      let body = 0;
+      let body: number | undefined;
       for (const { href, type = [] } of landmarks ?? []) {
         const isBody = type.some((t) => BODY.has(t));
         if (!href || !(isBody || type.some((t) => ASIDES.has(t)))) continue;
@@ -144,9 +144,10 @@ export const readsStory = (bookDoc: BookDoc): Promise<(index: number) => boolean
           .catch(() => undefined);
         if (index === undefined || index < 0) continue;
         if (!isBody) asides.add(index);
-        else if (!body || index < body) body = index;
+        else if (body === undefined || index < body) body = index;
       }
-      return (index) => index >= body && !asides.has(index) && hasText(bookDoc.sections[index]!);
+      const start = body ?? 0;
+      return (index) => index >= start && !asides.has(index) && hasText(bookDoc.sections[index]!);
     })();
     storyOf.set(bookDoc, story);
   }

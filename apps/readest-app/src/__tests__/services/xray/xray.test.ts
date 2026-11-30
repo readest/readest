@@ -152,6 +152,25 @@ describe('front matter', () => {
     expect(count).toBe(3);
     expect(mentions[0]!.text).toBe('About Anna');
   });
+
+  it('keeps a story that starts at the first section', async () => {
+    const sections = ['Anna met Boris.', 'Anna left.'].map((text, index) => ({
+      id: `s${index}`,
+      createDocument: async () => {
+        const doc = document.implementation.createHTMLDocument();
+        doc.body.innerHTML = `<p>${text}</p>`;
+        return doc;
+      },
+    }));
+    const landmarks = [
+      { type: ['bodymatter'], href: 's0' },
+      { type: ['text'], href: 's1' },
+    ];
+    const resolveHref = (href: string) => ({ index: Number(href.slice(1)) });
+    const bookDoc = { sections, landmarks, resolveHref } as unknown as BookDoc;
+    const passages = await collect(bookDoc, -1, pageAt(1, 4));
+    expect(passages.map(({ text }) => text)).toEqual(['Anna met Boris. ', 'Anna']);
+  });
 });
 
 describe('readPassages', () => {
