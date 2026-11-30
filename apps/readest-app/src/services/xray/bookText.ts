@@ -139,7 +139,9 @@ export const readsStory = (bookDoc: BookDoc): Promise<(index: number) => boolean
       for (const { href, type = [] } of landmarks ?? []) {
         const isBody = type.some((t) => BODY.has(t));
         if (!href || !(isBody || type.some((t) => ASIDES.has(t)))) continue;
-        const index = await Promise.resolve(resolveHref?.call(bookDoc, href))
+        // A malformed href throws at once (decodeURI).
+        const index = await Promise.resolve()
+          .then(() => resolveHref?.call(bookDoc, href))
           .then((found) => found?.index)
           .catch(() => undefined);
         if (index === undefined || index < 0) continue;

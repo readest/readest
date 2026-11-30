@@ -171,6 +171,28 @@ describe('front matter', () => {
     const passages = await collect(bookDoc, -1, pageAt(1, 4));
     expect(passages.map(({ text }) => text)).toEqual(['Anna met Boris. ', 'Anna']);
   });
+
+  const twoPages = () =>
+    ['Anna, a novel. Anna met Boris.', 'Anna left.'].map((text, index) => ({
+      id: `s${index}`,
+      createDocument: async () => {
+        const doc = document.implementation.createHTMLDocument();
+        doc.body.innerHTML = `<p>${text}</p>`;
+        return doc;
+      },
+    }));
+
+  it('reads the book when a landmark cannot be resolved', async () => {
+    const landmarks = [
+      { type: ['title-page'], href: '%E0' },
+      { type: ['bodymatter'], href: 's1' },
+    ];
+    // As foliate does, with decodeURI.
+    const resolveHref = (href: string) => ({ index: Number(decodeURI(href).slice(1)) });
+    const bookDoc = { sections: twoPages(), landmarks, resolveHref } as unknown as BookDoc;
+    const passages = await collect(bookDoc, -1, pageAt(1, 4));
+    expect(passages.map(({ text }) => text)).toEqual(['Anna']);
+  });
 });
 
 describe('readPassages', () => {
