@@ -135,6 +135,8 @@ export const readsStory = (bookDoc: BookDoc): Promise<(index: number) => boolean
     story = (async () => {
       const { landmarks, resolveHref } = bookDoc as BookDoc & Landmarks;
       const asides = new Set<number>();
+      // Where the story starts, which a title page may share.
+      const bodies = new Set<number>();
       let body: number | undefined;
       for (const { href, type = [] } of landmarks ?? []) {
         const isBody = type.some((t) => BODY.has(t));
@@ -146,10 +148,21 @@ export const readsStory = (bookDoc: BookDoc): Promise<(index: number) => boolean
           .catch(() => undefined);
         if (index === undefined || index < 0) continue;
         if (!isBody) asides.add(index);
-        else if (body === undefined || index < body) body = index;
+        else {
+          bodies.add(index);
+          if (body === undefined || index < body) body = index;
+        }
       }
       const start = body ?? 0;
-      return (index) => index >= start && !asides.has(index) && hasText(bookDoc.sections[index]!);
+      const isStory = (index: number) =>
+        index >= start &&
+        (bodies.has(index) || !asides.has(index)) &&
+        hasText(bookDoc.sections[index]!);
+      // A book in one file may have no landmark of where its story starts.
+      if (!bookDoc.sections.some((_, index) => isStory(index))) {
+        return (index) => hasText(bookDoc.sections[index]!);
+      }
+      return isStory;
     })();
     storyOf.set(bookDoc, story);
   }

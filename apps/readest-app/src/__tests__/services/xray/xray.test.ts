@@ -182,6 +182,18 @@ describe('front matter', () => {
       },
     }));
 
+  it('keeps a section where the story starts after its title page', async () => {
+    // A book in one file, or a title page and the first chapter in one.
+    const landmarks = [
+      { type: ['title-page'], href: 's0' },
+      { type: ['bodymatter'], href: 's0#start' },
+    ];
+    const resolveHref = (href: string) => ({ index: Number(href.slice(1, 2)) });
+    const bookDoc = { sections: twoPages(), landmarks, resolveHref } as unknown as BookDoc;
+    const passages = await collect(bookDoc, -1, pageAt(1, 4));
+    expect(passages.map(({ text }) => text)).toEqual(['Anna, a novel. Anna met Boris. ', 'Anna']);
+  });
+
   it('reads the book when a landmark cannot be resolved', async () => {
     const landmarks = [
       { type: ['title-page'], href: '%E0' },
