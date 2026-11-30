@@ -77,6 +77,19 @@ describe('Overlayer.highlight merges rects on the same line (#6578)', () => {
     expect(shapes(g)).toHaveLength(2);
   });
 
+  it('keeps two lines apart when the second ends just before the first starts (#8117)', () => {
+    // A font box taller than the line height makes consecutive lines overlap
+    // a little; "their" starts at x=200 and "cradle" ends at x=195 below it.
+    const g = Overlayer.highlight(
+      toRects([
+        { left: 200, top: 100, width: 200, height: 24 },
+        { left: 20, top: 120, width: 175, height: 24 },
+      ]),
+      { radiusPadding: 0 },
+    );
+    expect(shapes(g)).toHaveLength(2);
+  });
+
   it('keeps a much taller inline box, like an image, separate', () => {
     const g = Overlayer.highlight(
       toRects([
