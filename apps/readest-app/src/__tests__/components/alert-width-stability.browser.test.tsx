@@ -14,7 +14,7 @@
 
 import { describe, it, expect, afterEach, beforeAll, vi } from 'vitest';
 import { render, cleanup, fireEvent, screen } from '@testing-library/react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string) => s,
@@ -65,6 +65,44 @@ describe('Alert width stability', () => {
     // The toggle swapped in the longer warning copy and the longer button label.
     expect(screen.getByText('Purge & Delete')).toBeTruthy();
     expect(alertWidth()).toBe(before);
+  });
+
+  it('keeps scope selection safe and the dialog stable in a narrow RTL e-ink view', async () => {
+    await page.viewport(360, 640);
+    const onConfirm = vi.fn();
+    const onConfirmDeviceOnly = vi.fn();
+    render(
+      <div data-eink='true' dir='rtl'>
+        <AlertBar>
+          <DeleteConfirmAlert
+            title='Confirm Deletion'
+            message='Are you sure to delete 4 selected books?'
+            showPurgeToggle
+            deviceOnlyCount={3}
+            onCancel={vi.fn()}
+            onConfirm={onConfirm}
+            onConfirmDeviceOnly={onConfirmDeviceOnly}
+          />
+        </AlertBar>
+      </div>,
+    );
+
+    const before = alertWidth();
+    const library = screen.getByRole<HTMLInputElement>('radio', { name: 'Delete from Library' });
+    const device = screen.getByRole<HTMLInputElement>('radio', { name: 'Remove from Device Only' });
+    library.focus();
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    expect(device.checked).toBe(true);
+    expect(library.checked).toBe(false);
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onConfirmDeviceOnly).not.toHaveBeenCalled();
+    expect(alertWidth()).toBe(before);
+    expect(before).toBeLessThanOrEqual(360);
+
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    expect(onConfirmDeviceOnly).toHaveBeenCalledOnce();
+    expect(onConfirm).not.toHaveBeenCalled();
+    await page.viewport(1024, 768);
   });
 
   it('sizes the delete popup like every other alert', () => {

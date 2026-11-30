@@ -5,7 +5,8 @@ import { render, cleanup, fireEvent, screen } from '@testing-library/react';
 import DeleteConfirmAlert from '@/components/DeleteConfirmAlert';
 
 vi.mock('@/hooks/useTranslation', () => ({
-  useTranslation: () => (s: string) => s,
+  useTranslation: () => (s: string, options?: { count: number }) =>
+    options ? s.replace('{{count}}', String(options.count)) : s,
 }));
 
 // The wrapped <Alert> calls useKeyDownActions, which reads these.
@@ -84,22 +85,23 @@ describe('DeleteConfirmAlert purge toggle', () => {
   });
 });
 
-describe('DeleteConfirmAlert device-only toggle', () => {
+describe('DeleteConfirmAlert removal scope', () => {
   // #7318: the bulk delete offers "Remove from Device Only" for the selected
   // books that have a cloud copy.
-  it('omits the device-only toggle unless some books can be removed from the device', () => {
+  it('omits scope choices unless some books can be removed from the device', () => {
     setup({ deviceOnlyCount: 0, onConfirmDeviceOnly: vi.fn() });
-    expect(screen.queryByText('Remove from Device Only')).toBeNull();
+    expect(screen.queryByRole('radiogroup')).toBeNull();
   });
 
-  it('confirms a device-only removal instead of a delete when the toggle is on', () => {
+  it('confirms a device-only removal when that scope is selected', () => {
     const onConfirmDeviceOnly = vi.fn();
     const { onConfirm } = setup({ deviceOnlyCount: 3, onConfirmDeviceOnly });
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Remove from Device Only' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Remove from Device Only' }));
+    expect(screen.getByRole('heading', { name: 'Confirm Removal' })).toBeTruthy();
     // A device-only removal cannot also purge, so the purge toggle goes away.
     expect(screen.queryByRole('checkbox', { name: 'Purge all reading data' })).toBeNull();
-    // Nor is it a delete: the delete count gives way to the toggle's own count.
+    // Nor is it a delete: the delete count gives way to the device-only option's count.
     expect(screen.queryByText('Are you sure to delete the selected book?')).toBeNull();
 
     const confirm = screen.getByText('Remove').closest('button')!;
@@ -108,22 +110,42 @@ describe('DeleteConfirmAlert device-only toggle', () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
-  it('toggles instead of confirming when Enter is pressed on a toggle', () => {
+  it('selects either scope without confirming when Enter is pressed on it', () => {
     const onConfirmDeviceOnly = vi.fn();
     const { onConfirm } = setup({ deviceOnlyCount: 3, onConfirmDeviceOnly });
 
-    const toggle = screen.getByRole('checkbox', { name: 'Remove from Device Only' });
-    fireEvent.keyDown(toggle, { key: 'Enter' });
+    const device = screen.getByRole<HTMLInputElement>('radio', { name: 'Remove from Device Only' });
+    const library = screen.getByRole<HTMLInputElement>('radio', { name: 'Delete from Library' });
+    fireEvent.keyDown(device, { key: 'Enter' });
+    expect(device.checked).toBe(true);
+    fireEvent.keyDown(library, { key: 'Enter' });
+    expect(library.checked).toBe(true);
+    expect(device.checked).toBe(false);
     expect(onConfirm).not.toHaveBeenCalled();
     expect(onConfirmDeviceOnly).not.toHaveBeenCalled();
-    expect((toggle as HTMLInputElement).checked).toBe(true);
   });
 
-  it('still deletes from cloud and device when the toggle is left off', () => {
+  it('explains both scopes and defaults to deleting from the library', () => {
     const onConfirmDeviceOnly = vi.fn();
     const { onConfirm } = setup({ deviceOnlyCount: 3, onConfirmDeviceOnly });
 
-    fireEvent.click(screen.getByText('Delete').closest('button')!);
+    expect(screen.getByRole('radiogroup', { name: 'Removal scope' })).toBeTruthy();
+    expect(
+      screen.getByRole('radio', {
+        name: 'Delete from Library',
+        description: 'Delete the selected books from your library, including any cloud copies.',
+        checked: true,
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('radio', {
+        name: 'Remove from Device Only',
+        description: 'Remove downloaded files for 3 book(s) and keep the books in your library.',
+        checked: false,
+      }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(onConfirm).toHaveBeenCalledWith(false);
     expect(onConfirmDeviceOnly).not.toHaveBeenCalled();
   });
