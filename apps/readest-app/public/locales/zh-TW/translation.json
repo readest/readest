@@ -3010,5 +3010,10 @@
   "This Month": "本月",
   "Highest Monthly Average": "最高月平均",
   "Reading Speed by Book": "各書閱讀速度",
-  "How fast you read in each language, and how it changes over time": "你在每種語言中的閱讀速度，以及它隨時間的變化"
+  "How fast you read in each language, and how it changes over time": "你在每種語言中的閱讀速度，以及它隨時間的變化",
+  "Rediscover a highlight": "重溫一處標記",
+  "Hide highlights": "隱藏標記",
+  "Another quote": "另一段摘錄",
+  "Show random highlights": "顯示隨機標記",
+  "Rediscover saved highlights in your library": "重溫書庫中儲存的標記"
 }

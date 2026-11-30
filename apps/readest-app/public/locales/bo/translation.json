@@ -3010,5 +3010,10 @@
   "This Month": "ཟླ་བ་འདི།",
   "Highest Monthly Average": "ཟླ་རེའི་ཆ་སྙོམས་མཐོ་ཤོས།",
   "Reading Speed by Book": "དཔེ་དེབ་ལྟར་ཀློག་པའི་མྱུར་ཚད།",
-  "How fast you read in each language, and how it changes over time": "སྐད་ཡིག་རེ་རེར་ཁྱེད་ཀྱིས་ཀློག་པའི་མྱུར་ཚད་དང་དུས་ཚོད་ལ་བསྟུན་ནས་འགྱུར་ལྡོག"
+  "How fast you read in each language, and how it changes over time": "སྐད་ཡིག་རེ་རེར་ཁྱེད་ཀྱིས་ཀློག་པའི་མྱུར་ཚད་དང་དུས་ཚོད་ལ་བསྟུན་ནས་འགྱུར་ལྡོག",
+  "Rediscover a highlight": "གཙོ་གནད་ཅིག་ཡང་བསྐྱར་རྙེད་པ།",
+  "Hide highlights": "གཙོ་གནད་སྦེད་པ།",
+  "Another quote": "ལུང་ཚིག་གཞན་ཞིག",
+  "Show random highlights": "སྟབས་བསྟུན་གཙོ་གནད་སྟོན་པ།",
+  "Rediscover saved highlights in your library": "དཔེ་མཛོད་ནང་ཉར་ཚགས་བྱས་པའི་གཙོ་གནད་ཡང་བསྐྱར་རྙེད་པ།"
 }

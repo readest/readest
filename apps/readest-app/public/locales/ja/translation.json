@@ -3010,5 +3010,10 @@
   "This Month": "今月",
   "Highest Monthly Average": "月平均の最高値",
   "Reading Speed by Book": "本ごとの読書速度",
-  "How fast you read in each language, and how it changes over time": "言語ごとの読書速度と、その時間の経過による変化"
+  "How fast you read in each language, and how it changes over time": "言語ごとの読書速度と、その時間の経過による変化",
+  "Rediscover a highlight": "ハイライトを再発見",
+  "Hide highlights": "ハイライトを非表示",
+  "Another quote": "別の引用",
+  "Show random highlights": "ランダムなハイライトを表示",
+  "Rediscover saved highlights in your library": "ライブラリに保存したハイライトを再発見"
 }

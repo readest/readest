@@ -3010,5 +3010,10 @@
   "This Month": "เดือนนี้",
   "Highest Monthly Average": "ค่าเฉลี่ยรายเดือนสูงสุด",
   "Reading Speed by Book": "ความเร็วในการอ่านตามหนังสือ",
-  "How fast you read in each language, and how it changes over time": "คุณอ่านเร็วแค่ไหนในแต่ละภาษา และเปลี่ยนแปลงอย่างไรเมื่อเวลาผ่านไป"
+  "How fast you read in each language, and how it changes over time": "คุณอ่านเร็วแค่ไหนในแต่ละภาษา และเปลี่ยนแปลงอย่างไรเมื่อเวลาผ่านไป",
+  "Rediscover a highlight": "ค้นพบไฮไลต์อีกครั้ง",
+  "Hide highlights": "ซ่อนไฮไลต์",
+  "Another quote": "ข้อความอ้างอิงอื่น",
+  "Show random highlights": "แสดงไฮไลต์แบบสุ่ม",
+  "Rediscover saved highlights in your library": "ค้นพบไฮไลต์ที่บันทึกไว้ในคลังของคุณอีกครั้ง"
 }
