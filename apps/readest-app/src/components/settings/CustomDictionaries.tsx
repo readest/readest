@@ -125,6 +125,7 @@ const builtinLabel = (id: string, _: (key: string) => string): string => {
   if (id === BUILTIN_PROVIDER_IDS.wiktionary) return _('Wiktionary');
   if (id === BUILTIN_PROVIDER_IDS.wikipedia) return _('Wikipedia');
   if (id === BUILTIN_PROVIDER_IDS.context) return _('Context Dictionary');
+  if (id === BUILTIN_PROVIDER_IDS.xray) return _('X-Ray');
   if (id === BUILTIN_PROVIDER_IDS.systemDictionary) return _('System Dictionary');
   return id;
 };
@@ -475,7 +476,7 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
         });
         continue;
       }
-      if (id === BUILTIN_PROVIDER_IDS.context) {
+      if (id === BUILTIN_PROVIDER_IDS.context || id === BUILTIN_PROVIDER_IDS.xray) {
         rows.push({
           id,
           label: builtinLabel(id, _),
@@ -984,6 +985,51 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
                 const value = Number(event.target.value);
                 if (!event.target.value || (Number.isSafeInteger(value) && value > 0)) {
                   setContextOptions({ contextMaxOutputTokens: value });
+                  void saveCustomDictionaries(envConfig);
+                }
+              }}
+            />
+          </SettingsRow>
+        </BoxedList>
+      )}
+
+      {contextTranslator && (
+        <BoxedList
+          className='mt-4'
+          title={_('X-Ray')}
+          description={_(
+            'Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.',
+          )}
+        >
+          <SettingsSwitchRow
+            label={_('Update While Reading')}
+            checked={settings.xrayAutoUpdate ?? false}
+            onChange={() => {
+              setContextOptions({ xrayAutoUpdate: !settings.xrayAutoUpdate });
+              void saveCustomDictionaries(envConfig);
+            }}
+          />
+          <SettingsSwitchRow
+            label={_('Underline Names in the Text')}
+            description={_('Tap one to see its X-Ray.')}
+            checked={settings.xrayInline ?? false}
+            onChange={() => {
+              setContextOptions({ xrayInline: !settings.xrayInline });
+              void saveCustomDictionaries(envConfig);
+            }}
+          />
+          <SettingsRow label={_('Maximum Output Tokens')}>
+            <SettingsInput
+              type='number'
+              min={1}
+              step={1}
+              aria-label={`${_('X-Ray')}: ${_('Maximum Output Tokens')}`}
+              placeholder={_('Provider Default')}
+              value={settings.xrayMaxOutputTokens || ''}
+              onChange={(event) => {
+                const value = Number(event.target.value);
+                if (!event.target.value || (Number.isSafeInteger(value) && value > 0)) {
+                  setContextOptions({ xrayMaxOutputTokens: value });
                   void saveCustomDictionaries(envConfig);
                 }
               }}

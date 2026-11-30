@@ -3,14 +3,16 @@ import { FiSearch } from 'react-icons/fi';
 import { FiCopy } from 'react-icons/fi';
 import { FiLink } from 'react-icons/fi';
 import { FiShare } from 'react-icons/fi';
+import { MdQrCode2 } from 'react-icons/md';
 import { FiImage } from 'react-icons/fi';
 import { PiHighlighterFill } from 'react-icons/pi';
-import { LuBookA, LuBookOpenText, LuBookPlus, LuSparkles } from 'react-icons/lu';
+import { LuBookA, LuBookOpenText, LuBookPlus, LuScanSearch, LuSparkles } from 'react-icons/lu';
 import { BsPencilSquare } from 'react-icons/bs';
 import { BsTranslate } from 'react-icons/bs';
 import { FaHeadphones } from 'react-icons/fa6';
 import { IoIosBuild } from 'react-icons/io';
 import { AnnotationToolType } from '@/types/annotator';
+import { isSystemDictionarySupported } from '@/services/dictionaries/systemDictionary';
 import { stubTranslation as _ } from '@/utils/misc';
 
 type AnnotationToolButton = {
@@ -85,10 +87,17 @@ export const annotationToolButtons = createAnnotationToolButtons([
     Icon: LuSparkles,
   },
   {
+    type: 'xray',
+    label: _('X-Ray'),
+    tooltip: _('Look up text in the X-Ray after selection'),
+    Icon: LuScanSearch,
+  },
+  {
     type: 'systemdictionary',
     label: _('System Dictionary'),
     tooltip: _('Look up text in the system dictionary after selection'),
     Icon: LuBookOpenText,
+    quickAction: true,
   },
   {
     type: 'vocabulary',
@@ -124,6 +133,12 @@ export const annotationToolButtons = createAnnotationToolButtons([
     quickAction: true,
   },
   {
+    type: 'shareqr',
+    label: _('Share as QR Code'),
+    tooltip: _('Show a QR code for the selected text'),
+    Icon: MdQrCode2,
+  },
+  {
     type: 'quotecard',
     label: _('Quote Card'),
     tooltip: _('Create a quote card image from the selection'),
@@ -134,3 +149,9 @@ export const annotationToolButtons = createAnnotationToolButtons([
 export const annotationToolQuickActions = annotationToolButtons.filter(
   (button) => button.quickAction,
 );
+
+// The quick actions to offer here: System Dictionary needs the OS's (#8016).
+export const getOfferedQuickActions = () =>
+  annotationToolQuickActions.filter(
+    (button) => button.type !== 'systemdictionary' || isSystemDictionarySupported(),
+  );

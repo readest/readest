@@ -19,12 +19,14 @@ export const ALL_ANNOTATION_TOOL_TYPES: AnnotationToolType[] = [
   'search',
   'dictionary',
   'contextdictionary',
+  'xray',
   'systemdictionary',
   'vocabulary',
   'translate',
   'tts',
   'proofread',
   'share',
+  'shareqr',
   'quotecard',
 ];
 
@@ -33,7 +35,7 @@ export const ALL_ANNOTATION_TOOL_TYPES: AnnotationToolType[] = [
 // 'copylink' is opt-in the same way (#5452) — a niche action most readers
 // never need, reachable by adding it in Customize Toolbar. So is
 // 'contextdictionary', which asks the AI alone and spends the user's tokens
-// (#7497), and 'systemdictionary', which hands the word to the OS Look Up
+// (#7497), and 'xray', which asks the X-Ray alone, and 'systemdictionary', which hands the word to the OS Look Up
 // while Dictionary keeps the in-app dictionaries (#6728), and 'vocabulary', which
 // saves the word to the vocabulary list without opening the dictionary.
 export const DEFAULT_ANNOTATION_TOOLBAR_ITEMS: AnnotationToolType[] = [
@@ -132,4 +134,13 @@ export const reorderToolbar = (
   const spliced = next.splice(from, 1);
   next.splice(to, 0, spliced[0]!);
   return next;
+};
+
+// The selection toolbar's 32px tools and its 8px padding. Rows of even length
+// hold the tools that don't fit `maxWidth`, which used to scroll out of sight
+// with no scrollbar (#8013).
+export const getToolbarGrid = (count: number, maxWidth: number) => {
+  const perRow = Math.max(1, Math.floor((maxWidth - 16) / 32));
+  const rows = Math.max(1, Math.ceil(count / perRow));
+  return { rows, columns: Math.ceil(count / rows) };
 };

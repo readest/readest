@@ -8,6 +8,8 @@ import { getEnabledCustomTTSServices } from '@/store/customTTSStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBookProgress } from '@/store/readerProgressStore';
 import { useProofreadStore } from '@/store/proofreadStore';
+import { FoliateView } from '@/types/view';
+import { ViewSettings } from '@/types/book';
 import { TransformContext } from '@/services/transformers/types';
 import { proofreadTransformer } from '@/services/transformers/proofread';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -21,9 +23,10 @@ import { DEFAULT_SENTENCE_GAP_SEC } from '@/services/tts/EdgeTTSClient';
 import { DEFAULT_PARAGRAPH_GAP_SEC, TTSLoopState } from '@/services/tts/TTSController';
 import { scaleGapForRate } from '@/services/tts/gap';
 import { eventDispatcher } from '@/utils/event';
+import { MEDIA_HIGHLIGHT_KEY } from '@/utils/shortcutKeys';
 import { genSSMLRaw, parseSSMLLang } from '@/utils/ssml';
 import { throttle } from '@/utils/throttle';
-import { isCfiInLocation } from '@/utils/cfi';
+import { isCfiInLocation, startInNextText } from '@/utils/cfi';
 import { getLocale } from '@/utils/misc';
 import { getPDFSpeechLang } from '@/utils/lang';
 import { estimateTTSTime } from '@/utils/ttsTime';
@@ -68,6 +71,59 @@ const isRendered = (range: Range) =>
   Array.from(range.getClientRects()).some(
     (r) => r.width > 0 && r.height > 0 && r.x >= 0 && r.y >= 0,
   );
+
+// In scrolled mode, the text the view follows lands this many lines below the
+// top, so the lines just read stay on screen above it (#7895).
+const SCROLLED_FOLLOW_CONTEXT_LINES = 3;
+
+const lineHeightAt = (range: Range) => {
+  const node = range.startContainer;
+  const el = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+  const style = el && el.ownerDocument.defaultView?.getComputedStyle(el);
+  if (!style) return 0;
+  // A 'normal' line height has no px value; browsers draw it at about 1.2em.
+  return parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
+};
+
+// Whether the scrolled view places followed text itself. Vertical text scrolls
+// sideways, and a fixed-layout page measures its text from the page while the
+// renderer counts from the book's start: foliate places both, as before.
+const placesScrolledFollow = (view: FoliateView) =>
+  view.renderer.scrolled &&
+  view.renderer.sideProp === 'height' &&
+  view.book.rendition?.layout !== 'pre-paginated';
+
+// Scroll once the text reaches an edge of the view. Measured, not compared
+// with the last relocate's visible range: a scroll relocates only after a
+// debounce, and a word spoken meanwhile must not scroll again.
+const followInScrolledView = (view: FoliateView, range: Range, viewSettings: ViewSettings) => {
+  const rect = range.getBoundingClientRect();
+  const { start, end, sideProp } = view.renderer;
+  const rangeTop = rect[sideProp === 'height' ? 'y' : 'x'];
+  const rangeBottom = rangeTop + rect[sideProp === 'height' ? 'height' : 'width'];
+
+  const headerScrollOverlap = viewSettings.showHeader ? viewSettings.marginTopPx : 0;
+  const footerScrollOverlap = viewSettings.showFooter ? viewSettings.marginBottomPx : 0;
+  // Overlap only applies to fixed-layout scrolling (see viewPagination).
+  const scrollingOverlap =
+    view.book.rendition?.layout === 'pre-paginated' ? viewSettings.scrollingOverlap : 0;
+  const outOfView =
+    rangeBottom > end - footerScrollOverlap - scrollingOverlap ||
+    rangeTop < start + headerScrollOverlap + scrollingOverlap;
+  if (!outOfView) return;
+  if (!placesScrolledFollow(view)) {
+    view.renderer.scrollToAnchor?.(range);
+    return;
+  }
+  // At most halfway down, or in a short view the text would stay below it.
+  // Never inside the header band the check above counts as hidden: text
+  // landing there would be followed again on every line.
+  const context = Math.max(
+    Math.min(SCROLLED_FOLLOW_CONTEXT_LINES * lineHeightAt(range), (end - start) / 2),
+    headerScrollOverlap,
+  );
+  view.renderer.containerPosition += rangeTop - start - context;
+};
 
 export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProps) => {
   const _ = useTranslation();
@@ -177,12 +233,22 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     }
   };
 
-  const handleTTSHighlightSentence = (event: CustomEvent) => {
-    const detail = event.detail as { bookKey: string } | undefined;
+  const handleTTSHighlight = (event: CustomEvent) => {
+    const detail = event.detail as { bookKey: string; unit: 'sentence' | 'paragraph' } | undefined;
     if (detail?.bookKey !== bookKey) return;
-    const sentence = ttsControllerRef.current?.getSpokenSentence();
-    if (!sentence) return;
-    eventDispatcher.dispatch('create-tts-highlight', { bookKey, ...sentence });
+    const controller = ttsControllerRef.current;
+    const passage =
+      detail.unit === 'paragraph'
+        ? controller?.getSpokenParagraph()
+        : controller?.getSpokenSentence();
+    if (!passage) return;
+    eventDispatcher.dispatch('create-tts-highlight', { bookKey, ...passage });
+  };
+
+  // The player's highlight button is the media notification's: it runs the
+  // action the button is bound to in Keyboard Shortcuts (#6060).
+  const handleHighlight = () => {
+    eventDispatcher.dispatch('shortcut-button', { key: MEDIA_HIGHLIGHT_KEY, bookKey });
   };
 
   // Set the TTS rate from the app bus. The RSVP overlay is full-screen, so its
@@ -231,7 +297,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     eventDispatcher.on('tts-backward', handleTTSBackward);
     eventDispatcher.on('tts-toggle-play', handleTTSTogglePlay);
     eventDispatcher.on('tts-set-rate', handleTTSSetRate);
-    eventDispatcher.on('tts-highlight-sentence', handleTTSHighlightSentence);
+    eventDispatcher.on('tts-highlight', handleTTSHighlight);
     eventDispatcher.on('tts-sync-request', handleTTSSyncRequest);
     return () => {
       eventDispatcher.off('tts-speak', handleTTSSpeak);
@@ -241,7 +307,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       eventDispatcher.off('tts-backward', handleTTSBackward);
       eventDispatcher.off('tts-toggle-play', handleTTSTogglePlay);
       eventDispatcher.off('tts-set-rate', handleTTSSetRate);
-      eventDispatcher.off('tts-highlight-sentence', handleTTSHighlightSentence);
+      eventDispatcher.off('tts-highlight', handleTTSHighlight);
       eventDispatcher.off('tts-sync-request', handleTTSSyncRequest);
       if (ttsControllerRef.current) {
         const controller = ttsControllerRef.current;
@@ -371,6 +437,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           preprocessCallback: preprocessSSMLForTTS,
           onSectionChange: handleSectionChange,
         });
+        ttsMediaBridge.refreshPlaybackState(controller);
         const speakingLang = controller.getSpeakingLang();
         if (speakingLang) setTtsLang(speakingLang);
         syncClientCapabilities();
@@ -572,24 +639,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
             : range;
         followSentenceAcrossPages(followRange);
       } else {
-        const rect = range.getBoundingClientRect();
-        const { start, end, sideProp } = view.renderer;
-        const rangeTop = rect[sideProp === 'height' ? 'y' : 'x'];
-        const rangeBottom = rangeTop + rect[sideProp === 'height' ? 'height' : 'width'];
-
-        const showHeader = viewSettings.showHeader;
-        const showFooter = viewSettings.showFooter;
-        const headerScrollOverlap = showHeader ? viewSettings.marginTopPx : 0;
-        const footerScrollOverlap = showFooter ? viewSettings.marginBottomPx : 0;
-        // Overlap only applies to fixed-layout scrolling (see viewPagination).
-        const scrollingOverlap =
-          view.book.rendition?.layout === 'pre-paginated' ? viewSettings.scrollingOverlap : 0;
-        const outOfView =
-          rangeBottom > end - footerScrollOverlap - scrollingOverlap ||
-          rangeTop < start + headerScrollOverlap + scrollingOverlap;
-        if (outOfView) {
-          view.renderer.scrollToAnchor?.(range);
-        }
+        followInScrolledView(view, range, viewSettings);
       }
     };
 
@@ -617,8 +667,14 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       if (hlContents.some(({ doc }) => (doc.getSelection()?.toString().length ?? 0) > 0)) return;
 
       const wordRange = anchor(doc);
+      if (!wordRange || !isRendered(wordRange)) return;
+      if (placesScrolledFollow(view)) {
+        const viewSettings = getViewSettings(bookKey);
+        if (viewSettings) followInScrolledView(view, wordRange, viewSettings);
+        return;
+      }
       const visibleRange = getProgress(bookKey)?.range as Range | undefined;
-      if (!wordRange || !visibleRange || !isRendered(wordRange)) return;
+      if (!visibleRange) return;
 
       try {
         const ahead = wordRange.compareBoundaryPoints(Range.END_TO_START, visibleRange) > 0;
@@ -955,7 +1011,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           const { index, anchor } = view.resolveCFI(ttsCfi);
           const { doc } = view.renderer.getContents().find((x) => x.index === index) || {};
           if (doc) {
-            ttsFromRange = anchor(doc);
+            const anchored = anchor(doc);
+            ttsFromRange = anchored && startInNextText(anchored);
             ttsFromIndex = index;
           }
         }
@@ -988,9 +1045,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         // Gesture-path audio unlocks, BEFORE any network/plugin await: WebKit
         // rejects AudioContext.resume() outside the user-gesture window, and
         // speak() itself only runs after preprocessing and preload fetches.
-        // The silent keep-alive element runs on ALL platforms — desktop
-        // Chromium only surfaces hardware media keys while an
-        // HTMLMediaElement is playing, and Edge playback no longer has one.
+        // The silent keep-alive element runs in browsers only (the apps'
+        // native media sessions replace it) — desktop Chromium only surfaces
+        // hardware media keys while an HTMLMediaElement is playing, and Edge
+        // playback no longer has one.
         unblockAudio();
         void ensureSharedAudioContext();
         // No use_background_audio here: on iOS the native-tts media session
@@ -1441,6 +1499,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     bookRemainingSec: ttsTime.bookRemainingSec,
     finishAtTimestamp: ttsTime.finishAtTimestamp,
     handleTogglePlay,
+    handleHighlight,
     handleBackward,
     handleForward,
     handleToggleLoop,

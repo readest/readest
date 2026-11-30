@@ -14,6 +14,7 @@ import { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
 import { useReaderStore } from '@/store/readerStore';
+import { getBookProgress, setPagePreview } from '@/store/readerProgressStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useCustomFontStore } from '@/store/customFontStore';
@@ -69,7 +70,7 @@ import { applyScrollableStyle, applyTableTouchScroll } from '@/utils/scrollable'
 import { bindInlineEventHandlers } from '@/utils/inlineEventHandlers';
 import { classifyAndTagStandaloneDiagrams } from '@/utils/imageClassifier';
 import { mountAdditionalFonts, mountCustomFont } from '@/styles/fonts';
-import { mountWhiteTransparencyFilter } from '@/utils/imageBackground';
+import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
 import { layoutWarichu, relayoutWarichu } from '@/utils/warichu';
 import { refreshSectionGlosses, whenSelectionClears } from '@/app/reader/utils/wordlensSection';
 import { useVocabularyStore } from '@/store/vocabularyStore';
@@ -185,6 +186,13 @@ const PositionFollowers: React.FC<{
     ) : null,
   );
 };
+
+// Foliate rounds a location down, so the book's last page reads total / total.
+const pageInfoAt = ({ current, next, total }: PageInfo, atEnd: boolean): PageInfo => ({
+  current: atEnd && total > 0 ? total - 1 : current,
+  next,
+  total,
+});
 
 const FoliateViewer: React.FC<{
   bookKey: string;
@@ -394,10 +402,7 @@ const FoliateViewer: React.FC<{
     pendingRelocateRef.current = null;
     if (!event) return;
     const detail = event.detail;
-    const atEnd = viewRef.current?.renderer.atEnd || false;
-    const { current, next, total } = detail.location as PageInfo;
-    const currentPage = atEnd && total > 0 ? total - 1 : current;
-    const pageInfo = { current: currentPage, next, total };
+    const pageInfo = pageInfoAt(detail.location, viewRef.current?.renderer.atEnd || false);
     setProgress(
       bookKey,
       detail.cfi,
@@ -443,6 +448,39 @@ const FoliateViewer: React.FC<{
     // A CarPlay-only WebView can report "visible" without a phone scene
     // driving animation frames. TTS still needs its reading position.
     relocateTimeoutRef.current = setTimeout(commitRelocate, 100);
+  };
+
+  // A native page turn paints the next or previous page under its cover to
+  // capture it, header and footer included (#8068). Foliate names that page,
+  // then null once the reading position is back on screen.
+  const pagePreviewHandler = (event: Event) => {
+    const detail = (event as CustomEvent).detail;
+    const progress = getBookProgress(bookKey);
+    if (!detail?.location || !progress) {
+      setPagePreview(bookKey, null);
+      return;
+    }
+    const pageinfo = pageInfoAt(detail.location, detail.atEnd);
+    // What setProgress would store for a relocation to that page.
+    setPagePreview(bookKey, {
+      progress: {
+        ...progress,
+        location: detail.cfi,
+        sectionHref: detail.tocItem?.href,
+        sectionLabel: detail.tocItem?.label,
+        pageItem: detail.pageItem,
+        section: detail.section,
+        pageinfo,
+        timeinfo: detail.time,
+        fraction: detail.fraction,
+        index: detail.section.current,
+        range: detail.range,
+        page: pageinfo.current + 1,
+      },
+      page: detail.page,
+      pages: detail.pages,
+      atEnd: detail.atEnd,
+    });
   };
 
   useEffect(() => {
@@ -689,6 +727,7 @@ const FoliateViewer: React.FC<{
       }
 
       mountWhiteTransparencyFilter(detail.doc);
+      mountDarkMonochromeFilter(detail.doc, getThemeCode().fg);
       applyImageStyle(detail.doc, useThemeStore.getState().isDarkMode, bookData?.isFixedLayout);
       applyScrollableStyle(detail.doc);
       applyTableTouchScroll(detail.doc);
@@ -1054,6 +1093,7 @@ const FoliateViewer: React.FC<{
     onLoad: docLoadHandler,
     onStabilized: stabilizedHandler,
     onRelocate: progressRelocateHandler,
+    onPreview: pagePreviewHandler,
     onRendererRelocate: docRelocateHandler,
     onNavigateStart: navigateStartHandler,
     onNavigateEnd: navigateEndHandler,
@@ -1102,7 +1142,7 @@ const FoliateViewer: React.FC<{
           isScript: boolean;
           type: string;
           href: string;
-          url?: string;
+          url?: Promise<string | undefined>;
           allow?: boolean;
         }>;
         if (detail.isScript) {
@@ -1110,18 +1150,20 @@ const FoliateViewer: React.FC<{
         }
         if (isFontType(detail.type) && detail.href?.startsWith('fonts/')) {
           const fontFileName = detail.href.split('/').pop()?.toLowerCase();
-          getAvailableFonts().forEach(async (font) => {
-            const customFontFileName = font.path.split('/').pop()?.toLowerCase();
-            if (fontFileName && fontFileName === customFontFileName) {
-              if (!font.loaded) {
-                const loadedFont = await loadFont(envConfig, font.id);
-                font.blobUrl = loadedFont?.blobUrl;
-              }
-              if (font.blobUrl) {
-                detail.url = font.blobUrl;
-              }
-            }
-          });
+          // A cloud-only font has no file on disk yet; prefer one already loaded.
+          const fonts = getAvailableFonts().filter(
+            (font) =>
+              !font.unavailable && font.path.split('/').pop()?.toLowerCase() === fontFileName,
+          );
+          const font = fonts.find((font) => font.loaded) ?? fonts[0];
+          // foliate reads `detail.url` as soon as this handler returns, then
+          // returns it from its async loadItem, so it waits for the promise.
+          if (font) {
+            detail.url = loadFont(envConfig, font.id).then(
+              (font) => font.blobUrl,
+              () => undefined,
+            );
+          }
         }
       };
       const viewWidth = appService?.isMobile ? screen.width : window.innerWidth;
@@ -1422,6 +1464,7 @@ const FoliateViewer: React.FC<{
           applyFixedlayoutStyles(doc, pageSettings, undefined, bookData?.book?.format);
         }
         applyThemeModeClass(doc, isDarkMode);
+        mountDarkMonochromeFilter(doc, getThemeCode().fg);
         classifyAndTagStandaloneDiagrams(doc, isDarkMode, bookData?.isFixedLayout);
         applyScrollModeClass(doc, viewSettings.scrolled || false);
         applyEinkModeAttribute(doc, viewSettings.isEink || false);

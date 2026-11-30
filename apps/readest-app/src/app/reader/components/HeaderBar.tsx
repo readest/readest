@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { PiScribbleLoop } from 'react-icons/pi';
 import { VscLibrary } from 'react-icons/vsc';
 import { MdOutlineMenu } from 'react-icons/md';
 
@@ -22,8 +23,10 @@ import { AnnotationToolType } from '@/types/annotator';
 import { saveViewSettings } from '@/helpers/settings';
 import { getHeaderTriggerHeight, getHorizontalInsetStyle } from '@/utils/insets';
 import { getBookDataAttributes } from '@/utils/book';
+import { eventDispatcher } from '@/utils/event';
 import { isForcedMobileLayout } from '../utils/mobileLayout';
 import { HighlighterIcon } from '@/components/HighlighterIcon';
+import Button from '@/components/Button';
 import Dropdown from '@/components/Dropdown';
 import ModalPortal from '@/components/ModalPortal';
 import WindowButtons from '@/components/WindowButtons';
@@ -237,7 +240,11 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
         role='banner'
         aria-label={_('Header Bar')}
         className={clsx(
-          `header-bar bg-base-100 absolute top-0 z-10 flex h-11 w-full items-center pr-4`,
+          `header-bar bg-base-100 absolute top-0 flex h-11 w-full items-center pr-4`,
+          // The desktop wrapper has no z-index, so at z-10 the open menu ties
+          // with the page chrome rendered later (the footer's tap strip) and
+          // loses where they overlap (#7966).
+          isDropdownOpen ? 'z-20' : 'z-10',
           `shadow-xs eink:border-b eink:border-base-content transition-[opacity,margin-top] duration-300`,
           trafficLightInHeader ? 'pl-20' : isSideBarVisible ? 'ps-4' : 'ps-4 sm:ps-1.5',
           appService?.hasRoundedWindow && 'rounded-window-top-right',
@@ -291,8 +298,14 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
               <VscLibrary size={iconSize18} className='fill-base-content' />
             </button>
             <BookmarkToggler bookKey={bookKey} />
-            <TranslationToggler bookKey={bookKey} />
             <DuoBookModeToggler bookKey={bookKey} />
+            {/* Last in the scroller, so it sits beside the Quick Action
+                button: the two instant tools stay together (#8044). */}
+            <Button
+              icon={<PiScribbleLoop size={iconSize18} />}
+              label={_('Instant {{action}}', { action: _('Draw') })}
+              onClick={() => eventDispatcher.dispatch('handwriting', { action: 'toggle', bookKey })}
+            />
           </div>
           {enableAnnotationQuickActions && (
             <Dropdown
@@ -354,6 +367,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
 
         <div className='header-tools-end bg-base-100 z-20 ms-auto flex h-full min-w-max items-center gap-x-4 ps-2 max-[350px]:gap-x-2'>
+          <TranslationToggler bookKey={bookKey} />
           <NotebookToggler bookKey={bookKey} />
           <Dropdown
             label={_('View Options')}

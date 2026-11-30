@@ -5,7 +5,7 @@ import type { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useThemeStore } from '@/store/themeStore';
-import { useBookProgress } from '@/store/readerProgressStore';
+import { useBookProgress, usePagePreview } from '@/store/readerProgressStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useBookDataStore } from '@/store/bookDataStore';
 import {
@@ -33,7 +33,7 @@ import StatusInfo from './StatusInfo.tsx';
 import StickyProgressBar from './StickyProgressBar.tsx';
 import { convertPagesToTimeRemainingMinutes } from '@/app/library/utils/libraryUtils.ts';
 import { formatDuration } from '@/utils/duration';
-import { getMarginalInlinePadding } from '@/utils/insets';
+import { getMarginalInlinePadding, getVerticalChromeBand } from '@/utils/insets';
 import { SIZE_PER_LOC, SIZE_PER_TIME_UNIT } from '@/services/constants';
 import { getChapterScreensVersion, subscribeChapterScreens } from '@/utils/chapterScreens';
 import { getScreenPageInfo, usesScreenPages } from '../utils/screenPages';
@@ -106,8 +106,11 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   const bookData = getBookData(bookKey);
   const viewSettings = getViewSettings(bookKey)!;
   // Reactive: this is the on-screen footer that has to refresh on every
-  // page turn. Reads from readerProgressStore only.
-  const progress = useBookProgress(bookKey);
+  // page turn. Reads from readerProgressStore only: the reading position, or
+  // the page a native turn is capturing under its cover.
+  const preview = usePagePreview(bookKey);
+  const liveProgress = useBookProgress(bookKey);
+  const progress = preview?.progress ?? liveProgress;
   const { section, pageinfo } = progress || {};
 
   const showDoubleBorder = viewSettings.vertical && viewSettings.doubleBorder;
@@ -135,7 +138,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   // same pages (screenPages.ts). Fixed layout keeps its real page pairs,
   // scrolled mode has no spreads, and formats without section sizes keep the
   // byte-grid pair.
-  const { page: current = 0, pages: total = 0 } = view?.renderer || {};
+  const { page: current = 0, pages: total = 0 } = preview ?? view?.renderer ?? {};
   const sectionFractions = view?.getSectionFractions() ?? [];
   const sectionIndex = section?.current ?? 0;
   const sections = bookData?.bookDoc?.sections;
@@ -143,7 +146,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   // re-renders the pair.
   useSyncExternalStore(subscribeChapterScreens, getChapterScreensVersion);
   const calibratedPair = usesScreenPages(viewSettings, bookData?.isFixedLayout, sections)
-    ? getScreenPageInfo(bookKey, view, sections!, progress)
+    ? getScreenPageInfo(bookKey, view, sections!, progress, preview ?? view?.renderer)
     : null;
   const referenceInfo =
     readingProgressStyle === 'reference'
@@ -335,6 +338,8 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   const fontSize = getChromeFontSize(viewSettings, isEink);
   const showStatusInfo = hasTimeInfo || hasBatteryInfo;
 
+  const sideBand = getVerticalChromeBand(gridInsets.left, contentInsets.left - gridInsets.left);
+
   // The text is centered in the marginBottomPx strip, so on phones with rounded
   // screen corners a small bottom margin drops its ends into the corner arc.
   // Pull them inward just enough to clear it; the book layout is untouched.
@@ -388,8 +393,8 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
               bottom: `${gridInsets.bottom + (contentInsets.bottom - gridInsets.bottom) * 1.5}px`,
               left: showDoubleBorder
                 ? `calc(${contentInsets.left}px)`
-                : `calc(${Math.max(0, Math.max(16, contentInsets.left) - 32)}px)`,
-              width: showDoubleBorder ? '32px' : `${Math.max(16, contentInsets.left)}px`,
+                : `calc(${sideBand.offset}px)`,
+              width: showDoubleBorder ? '32px' : `${sideBand.width}px`,
             }
           : {
               ...(isIPhoneDuo

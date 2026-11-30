@@ -12,7 +12,7 @@ import { uniqueId } from '@/utils/misc';
 import Button from '@/components/Button';
 import { getCurrentPage } from '@/utils/book';
 import { eventDispatcher } from '@/utils/event';
-import { isCfiInLocation } from '@/utils/cfi';
+import { isCfiInLocation, isLocationBookmarked } from '@/utils/cfi';
 import { nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 
@@ -35,14 +35,7 @@ const BookmarkToggler: React.FC<BookmarkTogglerProps> = ({ bookKey }) => {
   // re-renders the button only when that changes.
   const booknotes = config?.booknotes;
   const locationBookmarked = useBookProgressValue(bookKey, ({ location }) =>
-    location
-      ? (booknotes ?? []).some(
-          (booknote) =>
-            booknote.type === 'bookmark' &&
-            !booknote.deletedAt &&
-            isCfiInLocation(booknote.cfi, location),
-        )
-      : undefined,
+    location ? isLocationBookmarked(booknotes, location) : undefined,
   );
   const iconSize18 = useResponsiveSize(18);
 

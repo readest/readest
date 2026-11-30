@@ -29,10 +29,14 @@ import { getPopupBounds, offsetPosition, PopupBounds } from '@/utils/insets';
 import { Insets } from '@/types/misc';
 import { FootnoteHandler } from 'foliate-js/footnotes.js';
 import { mountAdditionalFonts, mountCustomFont } from '@/styles/fonts';
-import { mountWhiteTransparencyFilter } from '@/utils/imageBackground';
+import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
 import { eventDispatcher } from '@/utils/event';
 import { getCfiSpinePrefix } from '@/utils/cfi';
-import { isLinkTargetVisible, shouldCheckAsFootnote } from '../utils/footnoteHeuristics';
+import {
+  isLinkTargetVisible,
+  linksToDeclaredNote,
+  shouldCheckAsFootnote,
+} from '../utils/footnoteHeuristics';
 import { showTransientHighlight } from '../utils/transientHighlight';
 import { drawAnnotationOverlay } from '../utils/annotatorUtil';
 import { refreshSectionGlosses } from '../utils/wordlensSection';
@@ -47,6 +51,7 @@ import { isCJKLang } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
 import { Overlay } from '@/components/Overlay';
 import Popup from '@/components/Popup';
+import { suppressSystemSelectionMenu } from '@/hooks/useSystemSelectionMenu';
 
 interface FootnotePopupProps {
   bookKey: string;
@@ -73,11 +78,31 @@ const popupHeight = 88;
 // to `auto` too, so the popup wrapped its document in a spurious vertical and
 // horizontal scrollbar (#5999).
 const popupBorder = 1;
+// `getPopupPosition` leaves this gap between the anchor point and the box on
+// the right/down sides (sel.ts: `position.point.x + 6` / `+ 6`). The max size
+// must reserve it: sizing the box to the whole room up to the anchor made the
+// clamp pull its edge back onto the anchor, where the box covered the triangle
+// and the arrow disappeared (#8031).
+const popupAnchorGap = 6;
 // Every size the popup computes comes from measuring content — the paginator's
 // `viewSize`, the height of the synthesized paragraph — but the number handed
 // to `Popup` is the outer box. Grow the measurement by the border, or the
 // content ends up 2px short of the room it asked for and scrolls for it.
 const popupSizeForContent = (contentSize: number) => contentSize + 2 * popupBorder;
+
+// Some EPUBs mark a noteref with an inline `<a><img></a>` (e.g. the 脂評
+// edition of 紅樓夢). In vertical writing the anchor's client rect includes an
+// inline-box pad, ~13px wider than the visible image here, so `getPosition`
+// aimed the triangle past the marker and into the popup; `Popup` then hid it
+// as `triangleHidden`. Select the image's own rect instead (#8031). Text-only
+// links keep their element rect so their existing placement is unchanged.
+const getNoterefTarget = (element: Element): Element | Range => {
+  const image = element.querySelector('img');
+  if (!image || (element.textContent ?? '').trim()) return element;
+  const range = element.ownerDocument.createRange();
+  range.selectNode(image);
+  return range;
+};
 
 const chromeButtonClassName = clsx(
   'btn btn-ghost btn-circle eink-bordered text-base-content bg-base-200/80 hover:bg-base-200',
@@ -201,6 +226,8 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
   };
 
   const [popupBounds, setPopupBounds] = useState<PopupBounds | null>(null);
+  // The width of the bounds the anchor was measured in.
+  const anchorWidthRef = useRef(0);
   const [responsiveWidth, setResponsiveWidth] = useState(popupWidth);
   const [responsiveHeight, setResponsiveHeight] = useState(popupHeight);
   const sizeAdjustCountRef = useRef(0);
@@ -210,6 +237,37 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
   const contentSizeFrameRef = useRef<number | null>(null);
   const size18 = useResponsiveSize(18);
   const popupPadding = useResponsiveSize(10);
+
+  // A pinned panel resizes the book cell without resizing the window. Only a
+  // width change refits: the soft keyboard shortens the cell, and the popup
+  // stays put over a note being typed in it (#6390).
+  useEffect(() => {
+    if (!showPopup) return;
+    const cell = containerRef.current?.closest(`#gridcell-${bookKey}`);
+    if (!cell) return;
+    let { width } = cell.getBoundingClientRect();
+    const observer = new ResizeObserver(() => {
+      const rect = cell.getBoundingClientRect();
+      if (rect.width === width) return;
+      width = rect.width;
+      setPopupBounds(getPopupBounds(rect, gridInsetsRef.current));
+    });
+    observer.observe(cell);
+    return () => observer.disconnect();
+  }, [bookKey, showPopup]);
+
+  const width = popupBounds
+    ? Math.min(
+        responsiveWidth,
+        Math.max(0, popupBounds.rect.right - popupBounds.rect.left - 2 * popupPadding),
+      )
+    : responsiveWidth;
+  const height = popupBounds
+    ? Math.min(
+        responsiveHeight,
+        Math.max(0, popupBounds.rect.bottom - popupBounds.rect.top - 2 * popupPadding),
+      )
+    : responsiveHeight;
 
   // The cell less its safe-area insets, so the popup stays clear of the
   // Dynamic Island, a camera cutout and the home indicator (#7389). In cell
@@ -236,20 +294,20 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
   // measured and at the position the 88px seed had placed it at -- in a
   // vertical book, where a long note measures 300-600px, that frame hung off
   // the right edge of the screen before snapping back a frame later.
-  const popupPosition = useMemo(() => {
+  const popupPlacement = useMemo(() => {
     if (!anchor || !popupBounds) return null;
     // The anchor is in cell coordinates; getPopupPosition works relative to the
     // bounds' origin, so shift there and back (a no-op off the Duo).
     const { rect, origin } = popupBounds;
-    const popupPos = getPopupPosition(
-      offsetPosition(anchor, { x: -origin.x, y: -origin.y }),
-      rect,
-      responsiveWidth,
-      responsiveHeight,
-      popupPadding,
-    );
-    return offsetPosition(popupPos, origin);
-  }, [anchor, popupBounds, responsiveWidth, responsiveHeight, popupPadding]);
+    const localAnchor = offsetPosition(anchor, { x: -origin.x, y: -origin.y });
+    const position = getPopupPosition(localAnchor, rect, width, height, popupPadding);
+    return {
+      position: offsetPosition(position, origin),
+      // At another width the page has reflowed and the noteref is no longer
+      // where the arrow was measured; it is again once a panel gives the space back.
+      triangle: rect.right - rect.left === anchorWidthRef.current ? anchor : undefined,
+    };
+  }, [anchor, popupBounds, width, height, popupPadding]);
 
   const getMaxHeight = useCallback(() => {
     const safe = getSafeArea();
@@ -257,7 +315,8 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
     if (trianglePositionRef.current?.dir === 'up') {
       availableHeight = trianglePositionRef.current.point.y - safe.top - popupPadding;
     } else if (trianglePositionRef.current?.dir === 'down') {
-      availableHeight = safe.bottom - trianglePositionRef.current.point.y - popupPadding;
+      availableHeight =
+        safe.bottom - trianglePositionRef.current.point.y - popupPadding - popupAnchorGap;
     }
     return availableHeight;
   }, [popupPadding]);
@@ -268,7 +327,8 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
     if (trianglePositionRef.current?.dir === 'left') {
       availableWidth = trianglePositionRef.current.point.x - safe.left - popupPadding;
     } else if (trianglePositionRef.current?.dir === 'right') {
-      availableWidth = safe.right - trianglePositionRef.current.point.x - popupPadding;
+      availableWidth =
+        safe.right - trianglePositionRef.current.point.x - popupPadding - popupAnchorGap;
     }
     return availableWidth;
   }, [popupPadding]);
@@ -432,6 +492,7 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
         const bookData = getBookData(bookKey)!;
         keepTextAlignment(doc);
         mountWhiteTransparencyFilter(doc);
+        mountDarkMonochromeFilter(doc, getThemeCode().fg);
         mountAdditionalFonts(doc, isCJKLang(bookData.book?.primaryLanguage));
         getLoadedFonts().forEach((font) => {
           mountCustomFont(doc, font);
@@ -474,6 +535,10 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
         };
         let selectionTimer: ReturnType<typeof setTimeout> | null = null;
         doc.addEventListener('selectionchange', () => {
+          // iOS (#8045): as in the book, the toolbar is Readest's, not the system's.
+          if (appService?.isIOSApp && !doc.getSelection()?.isCollapsed) {
+            suppressSystemSelectionMenu(true);
+          }
           if (selectionTimer) clearTimeout(selectionTimer);
           selectionTimer = setTimeout(() => report(false), 250);
         });
@@ -709,13 +774,14 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
     const bounds = getPopupBounds(gridFrame.getBoundingClientRect(), gridInsetsRef.current);
     const viewSettings = getViewSettings(bookKey)!;
     const triangPos = offsetPosition(
-      getPosition(detail.a, bounds.rect, popupPadding, viewSettings.vertical),
+      getPosition(getNoterefTarget(detail.a), bounds.rect, popupPadding, viewSettings.vertical),
       bounds.origin,
     );
     stopTrackingPopupContentSize();
     setPopupVertical(null);
     seedPopupSize(viewSettings.vertical);
     setPopupBounds(bounds);
+    anchorWidthRef.current = bounds.rect.right - bounds.rect.left;
     setTrianglePosition(triangPos);
     trianglePositionRef.current = triangPos;
 
@@ -727,7 +793,10 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
       'footnote-ref',
       'noteref',
     ];
-    if (footnoteClasses.some((cls) => anchor.classList.contains(cls))) {
+    if (
+      footnoteClasses.some((cls) => anchor.classList.contains(cls)) ||
+      linksToDeclaredNote(anchor)
+    ) {
       detail['follow'] = true;
     }
     if (shouldCheckAsFootnote(anchor)) {
@@ -816,6 +885,19 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
     return () => eventDispatcher.off('paragraph-focus', onParagraphFocus);
   }, [bookKey, showPopup, handleDismissPopup]);
 
+  useEffect(() => {
+    const renderer = view?.renderer;
+    if (!showPopup || !renderer) return;
+    // A TOC entry, a booknote or a search result in a panel beside the cell
+    // takes the book away from the noteref. A reflow ('anchor') keeps it.
+    const onRelocate = (event: Event) => {
+      const { reason } = (event as CustomEvent<{ reason?: string }>).detail ?? {};
+      if (reason === 'navigation' || reason === 'selection') handleDismissPopup();
+    };
+    renderer.addEventListener('relocate', onRelocate);
+    return () => renderer.removeEventListener('relocate', onRelocate);
+  }, [view, showPopup, handleDismissPopup]);
+
   // Handle custom footnote popup event from iframe event
   const handleFootnotePopupEvent = (event: CustomEvent) => {
     const { element, footnote } = event.detail;
@@ -878,6 +960,7 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
 
       footnoteRef.current.replaceChildren(elem);
       setPopupBounds(bounds);
+      anchorWidthRef.current = bounds.rect.right - bounds.rect.left;
       setTrianglePosition(triangPos);
       trianglePositionRef.current = triangPos;
       setShowPopup(true);
@@ -1044,8 +1127,9 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
 
   return (
     <div ref={containerRef} role='toolbar' tabIndex={-1}>
-      {/* Above Paragraph mode's z-40 backdrop, below the popup's z-[42] band. */}
-      {showPopup && <Overlay className='z-[41]' onDismiss={handleDismissPopup} />}
+      {/* Keep the dismiss layer above Paragraph mode but inside the book cell,
+          so a pinned panel beside the cell stays interactive. */}
+      {showPopup && <Overlay className='absolute! z-[41]' onDismiss={handleDismissPopup} />}
       {/* The note's text is selectable, so the selection toolbar and the range
           handles open against a selection that lives inside this popup — they
           have to draw over it, exactly as they do over the book page. That used
@@ -1072,10 +1156,10 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
       >
         <Popup
           isOpen={showPopup}
-          width={responsiveWidth}
-          height={responsiveHeight}
-          position={showPopup ? popupPosition! : undefined}
-          trianglePosition={showPopup ? anchor! : undefined}
+          width={width}
+          height={height}
+          position={showPopup ? popupPlacement?.position : undefined}
+          trianglePosition={showPopup ? popupPlacement?.triangle : undefined}
           safeAreaInsets={gridInsets}
           // Keep the texture surface stationary while the note scrolls inside it.
           className='footnote-popup select-text pointer-events-auto overflow-clip'

@@ -5,8 +5,22 @@ import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
+import { useLibraryStore } from '@/store/libraryStore';
+import type { AppService } from '@/types/system';
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
-import { getDailySeconds, getStreaks, toDateKey } from '@/services/statistics/readingStats';
+import {
+  getDailyReadingSpeeds,
+  getDailySeconds,
+  getStreaks,
+  toDateKey,
+} from '@/services/statistics/readingStats';
+import {
+  getSpeedLanguages,
+  nameSpeedLanguages,
+  type BookReadingSpeed,
+  type ReadingSpeedQuarter,
+} from '@/services/statistics/readingSpeedStats';
+import type { ReadingSpeed, ReadingSpeedUnit } from '@/types/statistics';
 import { BoxedList, NavigationRow, SettingsRow } from '@/components/settings/primitives';
 import SubPageHeader from '@/components/settings/SubPageHeader';
 import { formatDuration } from '@/utils/duration';
@@ -15,6 +29,8 @@ import ReadingTimeChart from './ReadingTimeChart';
 import ReadingHeatmap from './ReadingHeatmap';
 import ReadingCalendar from './ReadingCalendar';
 import BookStatsList from './BookStatsList';
+import { formatReadingSpeed } from './formatReadingSpeed';
+import { ReadingSpeedPage, ReadingSpeedSection } from './ReadingSpeedStats';
 
 export const setReadingStatsDialogVisible = (visible: boolean) => {
   const dialog = document.getElementById('reading_stats_window');
@@ -30,22 +46,68 @@ interface ReadingStats {
   db: StatisticsDb;
   daily: Map<string, number>;
   totals: { seconds: number; books: number; pages: number };
+  /** Speeds by date key, for the day the statistics were read. */
+  dailySpeed: Map<string, ReadingSpeed[]>;
+  totalSpeed: ReadingSpeed[];
+  speedQuarters: ReadingSpeedQuarter[];
+  bookSpeeds: BookReadingSpeed[];
 }
 
-const readStats = async (db: StatisticsDb): Promise<ReadingStats> => {
-  const [quarters, totals] = await Promise.all([
+/**
+ * The language to show for a book's speed that has none: the book's in the
+ * library, else the app's.
+ */
+const getLanguageOf = async (appService: AppService) => {
+  // The reader doesn't load the library, so a book opened on its own reads it here.
+  const library = useLibraryStore.getState().library;
+  const books = library.length ? library : await appService.loadLibraryBooks();
+  const languages = new Map(books.map((book) => [book.hash, book.primaryLanguage]));
+  const { guessSpeedLanguage } = await import('@/services/statistics/readingSpeed');
+  return (md5: string, unit: ReadingSpeedUnit) =>
+    guessSpeedLanguage(unit, languages.get(md5), getLocale());
+};
+
+const readStats = async (db: StatisticsDb, appService: AppService): Promise<ReadingStats> => {
+  const today = new Date();
+  const dayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const dayEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
+  const [quarters, totals, samples, totalSpeed, speedQuarters, bookSpeeds] = await Promise.all([
     db.getQuarterHourDurations(),
     db.getReadingTotals(),
+    db.getReadingSpeedSamples(dayStart, dayEnd),
+    db.getReadingSpeedTotals(),
+    db.getReadingSpeedQuarters(),
+    db.getBookReadingSpeeds(),
   ]);
-  return { db, daily: getDailySeconds(quarters), totals };
+  const dailySpeed = getDailyReadingSpeeds(samples, dayStart, dayEnd);
+  const unnamed = speedQuarters.some((s) => !s.lang) || bookSpeeds.some((s) => !s.lang);
+  return {
+    db,
+    daily: getDailySeconds(quarters),
+    totals,
+    dailySpeed,
+    totalSpeed,
+    ...(unnamed
+      ? nameSpeedLanguages(
+          speedQuarters,
+          bookSpeeds,
+          // Naming is only for showing: without it, the speeds show as unknown.
+          await getLanguageOf(appService).catch((err) => {
+            console.warn('Failed to read book languages:', err);
+            return () => '';
+          }),
+        )
+      : { speedQuarters, bookSpeeds }),
+  };
 };
 
 /** A sub-page of the dialog, or null for the statistics themselves. */
-type StatsPage = 'calendar' | 'books' | null;
+type StatsPage = 'calendar' | 'books' | 'speed' | null;
 
 const PAGE_ENTRY: Record<NonNullable<StatsPage>, string> = {
   calendar: 'stats.readingCalendar',
   books: 'stats.books',
+  speed: 'stats.readingSpeed',
 };
 
 interface ReadingStatsContentProps {
@@ -61,6 +123,8 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
   const [failed, setFailed] = useState(false);
   // Statistics by Book is checking entries to merge or delete (#7812).
   const [selecting, setSelecting] = useState(false);
+  // The language the Reading Speed page shows.
+  const [speedKey, setSpeedKey] = useState('');
   const contentRef = useRef<HTMLDivElement>(null);
   const shownPage = useRef(page);
 
@@ -82,7 +146,7 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
     if (!appService) return;
     let cancelled = false;
     const load = async (db: StatisticsDb) => {
-      const loaded = await readStats(db);
+      const loaded = await readStats(db, appService);
       if (!cancelled) setStats(loaded);
     };
     StatisticsDb.open(appService)
@@ -125,6 +189,10 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
   const streaks = getStreaks(daily);
   const time = (seconds: number) => formatDuration(Math.floor(seconds / 60), _);
   const days = (count: number) => _('{{count}} days', { count });
+  const speed = (speeds: ReadingSpeed[]) => formatReadingSpeed(speeds, getLocale(), _) ?? '—';
+  // A speed rarely fits beside its label on a phone: it then moves below the
+  // label instead of squeezing it, since long words can't break (#7892).
+  const speedRow = 'flex-wrap py-3';
 
   if (page === 'calendar') {
     return (
@@ -140,6 +208,30 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
         <BoxedList innerClassName='px-2! py-3'>
           <ReadingCalendar db={stats.db} daily={daily} />
         </BoxedList>
+      </div>
+    );
+  }
+
+  const speedLanguages = getSpeedLanguages(stats.speedQuarters);
+
+  if (page === 'speed') {
+    return (
+      <div ref={contentRef} className='pb-6'>
+        <div tabIndex={-1} data-subpage-heading className='outline-hidden'>
+          <SubPageHeader
+            parentLabel={_('Reading Statistics')}
+            currentLabel={_('Reading Speed')}
+            description={_('How fast you read in each language, and how it changes over time')}
+            onBack={() => onPage(null)}
+          />
+        </div>
+        <ReadingSpeedPage
+          languages={speedLanguages}
+          quarters={stats.speedQuarters}
+          books={stats.bookSpeeds}
+          selected={speedKey}
+          onSelect={setSpeedKey}
+        />
       </div>
     );
   }
@@ -181,11 +273,13 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
           selecting={selecting}
           onSelectingDone={() => setSelecting(false)}
           reloadKey={stats}
-          onChange={() =>
-            void readStats(stats.db)
-              .then(setStats)
-              .catch(() => {})
-          }
+          onChange={() => {
+            if (appService) {
+              void readStats(stats.db, appService)
+                .then(setStats)
+                .catch(() => {});
+            }
+          }}
         />
       </div>
     );
@@ -208,9 +302,25 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
           className='pe-0 text-start'
         />
       </BoxedList>
+      {speedLanguages.length > 0 && (
+        <ReadingSpeedSection
+          languages={speedLanguages}
+          quarters={stats.speedQuarters}
+          data-setting-id={PAGE_ENTRY.speed}
+          onOpen={(key) => {
+            setSpeedKey(key);
+            onPage('speed');
+          }}
+        />
+      )}
       <BoxedList title={_('Overview')}>
         <SettingsRow label={_('Today')}>
           <span className='tabular-nums'>{time(daily.get(toDateKey(new Date())) ?? 0)}</span>
+        </SettingsRow>
+        <SettingsRow label={_('Reading Speed Today')} className={speedRow}>
+          <span dir='auto' className='ms-auto text-end tabular-nums'>
+            {speed(stats.dailySpeed.get(toDateKey(new Date())) ?? [])}
+          </span>
         </SettingsRow>
         <SettingsRow label={_('Current Streak')}>
           <span className='tabular-nums'>{days(streaks.current)}</span>
@@ -222,6 +332,11 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
       <BoxedList title={_('All Time')}>
         <SettingsRow label={_('Reading Time')}>
           <span className='tabular-nums'>{time(totals.seconds)}</span>
+        </SettingsRow>
+        <SettingsRow label={_('Reading Speed')} className={speedRow}>
+          <span dir='auto' className='ms-auto text-end tabular-nums'>
+            {speed(stats.totalSpeed)}
+          </span>
         </SettingsRow>
         <SettingsRow label={_('Books')}>
           <span className='tabular-nums'>{totals.books.toLocaleString(getLocale())}</span>

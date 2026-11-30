@@ -133,6 +133,25 @@ describe('iframeEventHandlers click gestures', () => {
     expect(types).not.toContain('iframe-single-click');
   });
 
+  test('a double-click whose handling holds the thread posts no single click (#8018)', async () => {
+    const { handleClick, handleMousedown, handleMouseup } = await importHandlers();
+    const doubleClickDisabled = { current: false };
+
+    handleMousedown('book-1', mouseEvent());
+    handleMouseup('book-1', mouseEvent());
+    handleClick('book-1', doubleClickDisabled, false, false, mouseEvent());
+    vi.advanceTimersByTime(100);
+    handleMousedown('book-1', mouseEvent());
+    handleMouseup('book-1', mouseEvent());
+    handleClick('book-1', doubleClickDisabled, false, false, mouseEvent({ target: document.body }));
+    // Selecting the word blocks the thread for half a second (the first jieba
+    // lookup in a Chinese book on Android), so the first click's timer runs late.
+    vi.setSystemTime(Date.now() + 500);
+    vi.advanceTimersByTime(260);
+
+    expect(postedTypes(postSpy)).not.toContain('iframe-single-click');
+  });
+
   test('a double-click reports where it landed in the window, not just in its section (#6583)', async () => {
     const { handleClick, handleMousedown, handleMouseup } = await importHandlers();
     const doubleClickDisabled = { current: false };
@@ -663,6 +682,50 @@ describe('single-tap opens image gallery / table zoom in reflowable books (#4584
       expect(types).toContain('iframe-open-media');
       expect(types).not.toContain('iframe-single-click');
     });
+  });
+});
+
+// #8015: a tap on a name the X-Ray underlines opens what it knows, not a page turn.
+describe('a tap on a name the X-Ray underlines', () => {
+  let postSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    postSpy = vi.spyOn(window, 'postMessage').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.doUnmock('@/app/reader/utils/xrayNames');
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const tapWith = async (name: Range | null) => {
+    vi.doMock('@/app/reader/utils/xrayNames', () => ({ xrayNameAt: () => name }));
+    const { eventDispatcher } = await import('@/utils/event');
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    const { handleClick, handleMousedown, handleMouseup } = await importHandlers();
+    const paragraph = document.createElement('p');
+    document.body.append(paragraph);
+    handleMousedown('book-1', mouseEvent());
+    handleMouseup('book-1', mouseEvent());
+    handleClick('book-1', { current: false }, false, false, mouseEvent({ target: paragraph }));
+    vi.advanceTimersByTime(260);
+    return dispatch;
+  };
+
+  test('opens its X-Ray instead of turning the page', async () => {
+    const name = document.createRange();
+    const dispatch = await tapWith(name);
+    expect(dispatch).toHaveBeenCalledWith('xray-name', { bookKey: 'book-1', range: name });
+    expect(postedTypes(postSpy)).not.toContain('iframe-single-click');
+  });
+
+  test('turns the page from anywhere else', async () => {
+    const dispatch = await tapWith(null);
+    expect(dispatch).not.toHaveBeenCalledWith('xray-name', expect.anything());
+    expect(postedTypes(postSpy)).toContain('iframe-single-click');
   });
 });
 

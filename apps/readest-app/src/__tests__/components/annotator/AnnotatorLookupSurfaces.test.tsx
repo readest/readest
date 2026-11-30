@@ -50,12 +50,22 @@ const h = vi.hoisted(() => ({
   },
   updateBooknotes: vi.fn(),
   deselect: vi.fn(),
+  // The sections on screen, for the tests that need them.
+  renderer: undefined as
+    | undefined
+    | {
+        getContents: () => { doc: Document; index: number }[];
+        addEventListener: () => void;
+        removeEventListener: () => void;
+      },
   restoreSelectionRange: vi.fn(() => true),
   lookupSettings: {
     providerEnabled: {} as Record<string, boolean>,
     saveLookupsToVocabulary: true,
   },
   invokeSystemDictionary: vi.fn(),
+  // Off on web, Linux and Windows.
+  systemDictionarySupported: true,
   recordLookup: vi.fn(),
   // Whether the looked-up word is marked Learning or Mastered.
   wordMarked: false,
@@ -141,7 +151,11 @@ vi.mock('@/store/bookDataStore', () => {
 
 vi.mock('@/store/readerStore', () => {
   const state = {
-    getView: () => ({ deselect: h.deselect, getCFI: () => 'epubcfi(/6/2!/4/2)' }),
+    getView: () => ({
+      deselect: h.deselect,
+      getCFI: () => 'epubcfi(/6/2!/4/2)',
+      renderer: h.renderer,
+    }),
     getViewsById: () => [],
     getViewSettings: () => h.viewSettings,
   };
@@ -200,7 +214,7 @@ vi.mock('@/services/dictionaries/providers/contextProvider', async (importOrigin
 
 vi.mock('@/services/dictionaries/systemDictionary', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/dictionaries/systemDictionary')>()),
-  isSystemDictionarySupported: () => true,
+  isSystemDictionarySupported: () => h.systemDictionarySupported,
   invokeSystemDictionary: h.invokeSystemDictionary,
 }));
 
@@ -331,23 +345,27 @@ vi.mock('@/app/reader/components/annotator/DictionaryPopup', () => ({
     trianglePosition,
     popupHeight,
     contextOnly,
+    xrayOnly,
     onPin,
   }: {
     word: string;
     onDismiss: () => void;
     position: { point: { y: number } };
-    trianglePosition: { point: { y: number } };
+    trianglePosition: { point: { x: number; y: number } };
     popupHeight: number;
     contextOnly?: boolean;
+    xrayOnly?: boolean;
     onPin?: (lookup: { word: string; lang?: string }) => void;
   }) => (
     <div
       data-testid='dictionary-surface'
       data-kind='popup'
       data-context-only={String(!!contextOnly)}
+      data-xray-only={String(!!xrayOnly)}
       data-word={word.trim()}
       data-top={position.point.y}
       data-height={popupHeight}
+      data-triangle-x={trianglePosition.point.x}
       data-triangle-y={trianglePosition.point.y}
     >
       <button type='button' data-testid='dictionary-dismiss' onClick={onDismiss} />
@@ -365,17 +383,20 @@ vi.mock('@/app/reader/components/annotator/DictionarySheet', () => ({
     word,
     onDismiss,
     contextOnly,
+    xrayOnly,
     onPin,
   }: {
     word: string;
     onDismiss: () => void;
     contextOnly?: boolean;
+    xrayOnly?: boolean;
     onPin?: (lookup: { word: string; lang?: string }) => void;
   }) => (
     <div
       data-testid='dictionary-surface'
       data-kind='sheet'
       data-context-only={String(!!contextOnly)}
+      data-xray-only={String(!!xrayOnly)}
       data-word={word.trim()}
     >
       <button type='button' data-testid='dictionary-dismiss' onClick={onDismiss} />
@@ -399,6 +420,7 @@ vi.mock('@/app/reader/components/annotator/ProofreadPopup', () => ({
 }));
 
 import Annotator from '@/app/reader/components/annotator/Annotator';
+import { useXRayStore } from '@/services/xray/xrayService';
 import { useDictionaryDockStore } from '@/store/dictionaryDockStore';
 
 const selectText = async (text = 'selected text') => {
@@ -440,6 +462,7 @@ beforeEach(() => {
   h.isTextSelected.current = true;
   h.lookupSettings.providerEnabled = {};
   h.lookupSettings.saveLookupsToVocabulary = true;
+  h.systemDictionarySupported = true;
   h.wordMarked = false;
   h.viewSettings.annotationToolbarItems = ['copy'];
   h.contextTranslator = { id: 'llm' };
@@ -448,10 +471,12 @@ beforeEach(() => {
   h.viewSettings.enableAnnotationQuickActions = false;
   h.viewSettings.annotationQuickAction = '';
   h.restoreSelectionRange.mockReturnValue(true);
+  h.renderer = undefined;
   h.updateBooknotes.mockImplementation(() => h.config);
   h.sidebar.isSideBarPinned = false;
   h.viewSettings.keepSelectionAfterLookup = false;
   useDictionaryDockStore.setState({ lookup: null, isDocked: false });
+  useXRayStore.setState({ lookup: null, isDocked: false });
   vi.clearAllMocks();
 });
 
@@ -572,6 +597,102 @@ describe('the Context Dictionary tool (#7497)', () => {
   });
 });
 
+describe('the X-Ray tool', () => {
+  test('asks the X-Ray alone and saves no vocabulary; Dictionary asks every one', async () => {
+    h.viewSettings.annotationToolbarItems = ['dictionary', 'xray'];
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await selectText('Anna');
+
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'X-Ray' }));
+    });
+    expect(screen.getByTestId('dictionary-surface').dataset['xrayOnly']).toBe('true');
+    expect(useXRayStore.getState().lookup?.word).toBe('Anna');
+    expect(useDictionaryDockStore.getState().lookup).toBeNull();
+
+    act(() => {
+      fireEvent.click(screen.getByTestId('dictionary-dismiss'));
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Dictionary' }));
+    });
+    expect(screen.getByTestId('dictionary-surface').dataset['xrayOnly']).toBe('false');
+  });
+
+  test('looks up in its own Notebook tab while that is on screen', async () => {
+    useXRayStore.setState({ isDocked: true });
+    h.viewSettings.annotationToolbarItems = ['xray'];
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await selectText('Boris');
+
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'X-Ray' }));
+    });
+    expect(screen.queryByTestId('dictionary-surface')).toBeNull();
+    expect(useXRayStore.getState().lookup?.word).toBe('Boris');
+  });
+
+  test.each([
+    ['an OpenAI-compatible translator', () => (h.contextTranslator = undefined)],
+    ['premium', () => (h.token = null)],
+  ])('is unavailable without %s', async (_name, withhold) => {
+    withhold();
+    h.viewSettings.annotationToolbarItems = ['xray'];
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await selectText('Anna');
+
+    const button = screen.getByRole('button', { name: 'X-Ray' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+  });
+});
+
+// #8015: names the X-Ray knows are underlined in the page; a tap on one opens
+// what the X-Ray knows, with no toolbar in between.
+describe('a tap on a name the X-Ray underlines (#8015)', () => {
+  const tapName = async (name: string) => {
+    if (!document.querySelector('#gridcell-book-1')) {
+      const gridCell = document.createElement('div');
+      gridCell.id = 'gridcell-book-1';
+      document.body.append(gridCell);
+    }
+    const paragraph = document.createElement('p');
+    paragraph.textContent = name;
+    document.body.append(paragraph);
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    h.renderer = {
+      getContents: () => [{ doc: document, index: 0 }],
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    h.isTextSelected.current = false;
+    await act(async () => {
+      await eventDispatcher.dispatch('xray-name', { bookKey: 'book-1', range });
+    });
+  };
+
+  test('opens the X-Ray of the name alone', async () => {
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await tapName('Alice');
+
+    const surface = screen.getByTestId('dictionary-surface');
+    expect(surface.dataset['xrayOnly']).toBe('true');
+    expect(surface.dataset['word']).toBe('Alice');
+    expect(useXRayStore.getState().lookup?.word).toBe('Alice');
+    expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
+  });
+
+  test('shows it in the X-Ray tab while that is on screen', async () => {
+    useXRayStore.setState({ isDocked: true });
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await tapName('Alice');
+
+    expect(useXRayStore.getState().lookup?.word).toBe('Alice');
+    expect(screen.queryByTestId('dictionary-surface')).toBeNull();
+    expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
+  });
+});
+
 describe('the System Dictionary tool (#6728)', () => {
   test('hands the word to the OS while the Dictionary tool keeps the in-app dictionaries', async () => {
     h.invokeSystemDictionary.mockResolvedValue(true);
@@ -594,6 +715,66 @@ describe('the System Dictionary tool (#6728)', () => {
     });
     expect(h.invokeSystemDictionary).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('dictionary-surface').dataset['word']).toBe('serendipity');
+  });
+});
+
+// #8016: System Dictionary on in the list locks the other dictionaries, X-Ray
+// among them. As the quick action, it sends the word to the OS with them on.
+describe('the System Dictionary quick action (#8016)', () => {
+  const longPress = async (text: string) => {
+    if (!document.querySelector('#gridcell-book-1')) {
+      const gridCell = document.createElement('div');
+      gridCell.id = 'gridcell-book-1';
+      document.body.append(gridCell);
+    }
+    const paragraph = document.createElement('p');
+    paragraph.textContent = text;
+    document.body.append(paragraph);
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    await act(async () => {
+      h.setSelection?.(() => ({
+        key: 'book-1',
+        text,
+        cfi: 'epubcfi(/6/2!/4/2)',
+        range,
+        index: 0,
+        page: 1,
+      }));
+    });
+  };
+
+  beforeEach(() => {
+    h.viewSettings.enableAnnotationQuickActions = true;
+    h.viewSettings.annotationQuickAction = 'systemdictionary';
+    h.lookupSettings.providerEnabled = { 'builtin:xray': true };
+    h.invokeSystemDictionary.mockResolvedValue(true);
+  });
+
+  test('hands a long-pressed word to the OS with the in-app dictionaries on', async () => {
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await longPress('serendipity');
+
+    expect(h.invokeSystemDictionary.mock.calls[0]?.[0]).toBe('serendipity');
+    expect(screen.queryByTestId('dictionary-surface')).toBeNull();
+    expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
+  });
+
+  test('opens the toolbar for a selection longer than a word', async () => {
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await longPress('a whole sentence of the book');
+
+    expect(h.invokeSystemDictionary).not.toHaveBeenCalled();
+    expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
+  });
+
+  test('opens the toolbar on a device without a system dictionary', async () => {
+    h.systemDictionarySupported = false;
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await longPress('serendipity');
+
+    expect(h.invokeSystemDictionary).not.toHaveBeenCalled();
+    expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
   });
 });
 
@@ -849,6 +1030,61 @@ describe('the instant dictionary hands the selection back when it closes', () =>
       delete (Range.prototype as { getClientRects?: unknown }).getClientRects;
       gridCell.remove();
       setViewport(innerWidth, innerHeight);
+    }
+  });
+
+  test('places the popup again when a pinned panel narrows the cell', async () => {
+    const observers: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          observers.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const { innerWidth, innerHeight } = window;
+    Object.defineProperty(window, 'innerWidth', { value: 1180, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 820, configurable: true });
+    // The window keeps its size; the cell narrows, and the word reflows with it.
+    let cellWidth = 1180;
+    let gridCell = document.querySelector<HTMLElement>('#gridcell-book-1');
+    if (!gridCell) {
+      gridCell = document.createElement('div');
+      gridCell.id = 'gridcell-book-1';
+      document.body.append(gridCell);
+    }
+    gridCell.getBoundingClientRect = () => new DOMRect(0, 0, cellWidth, 820);
+    Object.defineProperty(Range.prototype, 'getClientRects', {
+      configurable: true,
+      value: () => [new DOMRect(cellWidth - 200, 300, 100, 20)],
+    });
+    h.realPopupGeometry = true;
+    try {
+      render(
+        <Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />,
+      );
+      await selectWord();
+      const popup = screen.getByTestId('dictionary-surface');
+      expect(Number(popup.dataset['triangleX'])).toBe(1030);
+
+      cellWidth = 600;
+      await act(async () => {
+        for (const callback of observers) callback([], {} as ResizeObserver);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      });
+
+      expect(screen.getByTestId('dictionary-surface')).toBe(popup);
+      expect(Number(popup.dataset['triangleX']), 'popup anchor').toBe(450);
+    } finally {
+      h.realPopupGeometry = false;
+      delete (Range.prototype as { getClientRects?: unknown }).getClientRects;
+      gridCell.remove();
+      Object.defineProperty(window, 'innerWidth', { value: innerWidth, configurable: true });
+      Object.defineProperty(window, 'innerHeight', { value: innerHeight, configurable: true });
+      vi.unstubAllGlobals();
     }
   });
 

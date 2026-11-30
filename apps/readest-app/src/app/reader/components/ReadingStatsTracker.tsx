@@ -1,14 +1,16 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getBookProgress, useBookProgress } from '@/store/readerProgressStore';
+import { useReaderStore } from '@/store/readerStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
 import { TrackerCore, type FlushedEvent } from '@/services/statistics/trackerCore';
+import { ReadingSpeedTracker } from '@/services/statistics/readingSpeed';
 import { getBookHashFromKey, ttsSessionManager } from '@/services/tts/TTSSessionManager';
-import { DEFAULT_STATS_TRACKING_CONFIG } from '@/types/statistics';
+import { DEFAULT_STATS_TRACKING_CONFIG, type ReadingSpeedSample } from '@/types/statistics';
 import { SyncClient } from '@/libs/sync';
 import { BookOrbitClient } from '@/services/bookorbit/BookOrbitClient';
 import { pushStatsToBookOrbit } from '@/services/bookorbit/statsPush';
@@ -19,6 +21,8 @@ import { pushStats, pullStats } from '@/services/statistics/statsSync';
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
+import type { BookProgress } from '@/types/book';
+import { getBookLangCode } from '@/utils/book';
 
 const nowSec = () => Math.floor(Date.now() / 1000);
 
@@ -37,7 +41,13 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
   const getBookData = useBookDataStore((s) => s.getBookData);
   const { user } = useAuth();
   const coreRef = useRef(new TrackerCore(DEFAULT_STATS_TRACKING_CONFIG));
+  const [speedTracker] = useState(() => new ReadingSpeedTracker());
+  // Speed samples wait here for the next page event saved, which syncs them.
+  const speedRef = useRef<ReadingSpeedSample[]>([]);
   const dbRef = useRef<StatisticsDb | null>(null);
+  // Events flushed before the DB opens wait for it: on a first web visit its
+  // WASM can take minutes to load.
+  const dbOpenRef = useRef<Promise<StatisticsDb | null>>(Promise.resolve(null));
   const idleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // While this book is being read aloud, TtsStatsRecorder owns the clock and
@@ -57,6 +67,7 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
   const title = book?.title ?? '';
   // Book.author is the single-string author field; upsertBook takes authors: string.
   const authors = book?.author ?? '';
+  const bookLanguage = getBookLangCode(bookData?.bookDoc?.metadata?.language);
 
   const syncEnabled = () => !!user && isSyncCategoryEnabled('stats');
 
@@ -119,8 +130,10 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
   useEffect(() => {
     if (!appService) return;
     let cancelled = false;
+    const opening = StatisticsDb.open(appService);
+    dbOpenRef.current = opening.catch(() => null);
     runBestEffort(
-      StatisticsDb.open(appService).then((db) => {
+      opening.then((db) => {
         if (cancelled) return;
         dbRef.current = db;
         if (syncEnabled()) runBestEffort(pullStats(db, new SyncClient()));
@@ -134,10 +147,16 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
 
   // Persist flushed events into the statistics DB.
   const persist = async (events: FlushedEvent[]): Promise<void> => {
-    const db = dbRef.current;
-    if (!db || !bookMd5 || events.length === 0) return;
+    if (!bookMd5 || events.length === 0) return;
+    const speed = speedRef.current.splice(0).map(({ lang = '', ...s }) => ({ ...s, lang }));
+    const db = dbRef.current ?? (await dbOpenRef.current);
+    if (!db) return;
+    const last = events.length - 1;
     try {
-      await db.recordEvents({ bookMd5, title, authors }, events);
+      await db.recordEvents(
+        { bookMd5, title, authors },
+        speed.length ? events.map((e, i) => (i === last ? { ...e, speed } : e)) : events,
+      );
       schedulePush();
     } catch (err) {
       // The statistics DB can be closed mid-write on app/tab teardown
@@ -149,6 +168,7 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
 
   const armIdle = () => {
     if (idleRef.current) clearTimeout(idleRef.current);
+    // The speed tracker keeps timing: it judges a long page by its pace.
     idleRef.current = setTimeout(
       () => void persist(coreRef.current.onIdle(nowSec())),
       DEFAULT_STATS_TRACKING_CONFIG.idleTimeoutSeconds * 1000,
@@ -161,9 +181,18 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
     armIdle();
   };
 
-  // Page changes drive the tracker.
+  const trackSpeed = (position: BookProgress | null) => {
+    if (!bookMd5 || document.visibilityState === 'hidden') return;
+    const scrolled = !!useReaderStore.getState().getViewSettings(bookKey)?.scrolled;
+    const sample = speedTracker.onPosition(position, Date.now(), scrolled, bookLanguage);
+    if (sample) speedRef.current.push(sample);
+  };
+
+  // Page changes drive the tracker. Speed first: a page turn ends the sample
+  // and saves the page, which carries it.
   useEffect(() => {
     if (ttsPlayingRef.current) return;
+    trackSpeed(progress);
     openPageAt(progress?.pageinfo);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progress?.pageinfo]);
@@ -182,9 +211,12 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
       ttsPlayingRef.current = playing;
       if (playing) {
         if (idleRef.current) clearTimeout(idleRef.current);
+        speedTracker.reset();
         void persist(coreRef.current.onIdle(nowSec()));
       } else {
-        openPageAt(getBookProgress(bookKey)?.pageinfo);
+        const position = getBookProgress(bookKey);
+        openPageAt(position?.pageinfo);
+        trackSpeed(position);
       }
     };
     eventDispatcher.on('tts-playback-state', onPlaybackState);
@@ -197,7 +229,10 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
     const onVis = () => {
       if (document.visibilityState === 'hidden') {
         if (idleRef.current) clearTimeout(idleRef.current);
+        speedTracker.reset();
         void persist(coreRef.current.onHide(nowSec()));
+      } else if (!ttsPlayingRef.current) {
+        trackSpeed(getBookProgress(bookKey));
       }
     };
     document.addEventListener('visibilitychange', onVis);
@@ -210,6 +245,7 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
     return () => {
       if (idleRef.current) clearTimeout(idleRef.current);
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
+      speedTracker.reset();
       runBestEffort(
         persist(coreRef.current.onClose(nowSec())).then(() => {
           if (dbRef.current) pushToAllTargets(dbRef.current, true);

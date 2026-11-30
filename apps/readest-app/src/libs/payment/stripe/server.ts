@@ -1,9 +1,11 @@
 import Stripe from 'stripe';
 import { UserPlan } from '@/types/quota';
+import { GiftTier } from '@/types/gift';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { PaymentStatus, StripePaymentData, StripeProductMetadata } from '@/types/payment';
 import { updateUserStorage } from '../storage';
 import { resolveUserPlan } from '../entitlements';
+import { activateGiftCard, revokeGiftCardForPayment } from '../gift/server';
 
 let stripe: Stripe | null;
 
@@ -37,9 +39,33 @@ const getSubscriptionPlan = (subscription: Stripe.Subscription): UserPlan => {
   return product?.metadata?.plan || 'free';
 };
 
+// Switching plans bills the difference at once. Paid by bank debit (ACH), that
+// payment stays `processing` for days and Stripe marks the subscription
+// `past_due` until it clears, while a new subscription paid the same way is
+// `active` from the start. Keep the plan while the payment is in flight;
+// `invoice.paid` or `invoice.payment_failed` resolves it again once it settles.
+const isLatestPaymentProcessing = async (stripe: Stripe, sub: Stripe.Subscription) => {
+  const invoice = sub.latest_invoice;
+  if (!invoice || typeof invoice === 'string') return false;
+  const intents = (invoice.payments?.data ?? [])
+    .filter((p) => p.status === 'open')
+    .flatMap((p) => p.payment.payment_intent ?? []);
+  const statuses = await Promise.all(
+    intents.map(async (pi) =>
+      typeof pi === 'string' ? (await stripe.paymentIntents.retrieve(pi)).status : pi.status,
+    ),
+  );
+  return statuses.includes('processing');
+};
+
+const isEntitledSubscription = async (stripe: Stripe, sub: Stripe.Subscription) =>
+  ['active', 'trialing'].includes(sub.status) ||
+  (sub.status === 'past_due' && (await isLatestPaymentProcessing(stripe, sub)));
+
 /**
  * Resolve the highest plan among a customer's currently active (or trialing)
- * Stripe subscriptions. Returns `'free'` when none are active. This keeps the
+ * Stripe subscriptions, counting a past_due one whose payment is still
+ * processing. Returns `'free'` when none are entitled. This keeps the
  * `plans` table correct regardless of the order in which subscription webhooks
  * arrive when multiple subscriptions overlap.
  */
@@ -51,10 +77,12 @@ export const getHighestActivePlan = async (
     customer: customerId,
     status: 'all',
     limit: 100,
+    expand: ['data.latest_invoice.payments'],
   });
-  const activeSubscriptions = subscriptions.filter((sub) =>
-    ['active', 'trialing'].includes(sub.status),
+  const entitled = await Promise.all(
+    subscriptions.map((sub) => isEntitledSubscription(stripe, sub)),
   );
+  const activeSubscriptions = subscriptions.filter((_, i) => entitled[i]);
   const plans = await Promise.all(
     activeSubscriptions.map(async (sub) => {
       const detailed = await stripe.subscriptions.retrieve(sub.id, {
@@ -150,9 +178,10 @@ export const createOrUpdatePayment = async (
   // Without this, re-running this for a refunded session restores the
   // entitlement.
   const refunded = (paymentIntent.latest_charge as Stripe.Charge | null)?.refunded;
+  const status: PaymentStatus = refunded ? 'refunded' : (paymentIntent.status as PaymentStatus);
   const lineItem = session.line_items?.data[0];
   const product = lineItem?.price?.product as Stripe.Product & {
-    metadata: { plan: UserPlan; storageGB: string };
+    metadata: { plan: UserPlan; storageGB: string; gift?: GiftTier };
   };
   const productMetadata = product?.metadata;
 
@@ -165,7 +194,7 @@ export const createOrUpdatePayment = async (
       stripe_payment_intent_id: paymentIntent.id,
       amount: paymentIntent.amount,
       currency: paymentIntent.currency,
-      status: refunded ? 'refunded' : (paymentIntent.status as PaymentStatus),
+      status,
       payment_method: paymentIntent.payment_method as string | null,
       product_id: product?.id,
       storage_gb: productMetadata?.storageGB ? parseInt(productMetadata.storageGB) : 0,
@@ -181,6 +210,25 @@ export const createOrUpdatePayment = async (
       throw error;
     }
     await updateUserStorage(userId);
+
+    // A gift card follows its payment: active only while it is paid for. The
+    // webhook and `/api/stripe/check` both land here, and activation is
+    // idempotent on the payment intent.
+    const gift = productMetadata?.gift;
+    if (gift === 'plus' || gift === 'pro') {
+      if (refunded) {
+        await revokeGiftCardForPayment('stripe_payment_intent_id', paymentIntent.id);
+      } else if (COMPLETED_PAYMENT_STATUSES.includes(status)) {
+        await activateGiftCard({
+          buyerId: userId,
+          tier: gift,
+          provider: 'stripe',
+          column: 'stripe_payment_intent_id',
+          paymentRef: paymentIntent.id,
+          giftCardId: session.metadata?.['giftCardId'],
+        });
+      }
+    }
   } catch (error) {
     console.error('Error creating or updating payment:', error);
     throw error;

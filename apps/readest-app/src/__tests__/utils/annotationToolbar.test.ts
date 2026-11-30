@@ -11,6 +11,7 @@ import {
   reorderToolbar,
   shouldShowHighlightOptions,
   supportsProofread,
+  getToolbarGrid,
 } from '@/utils/annotationToolbar';
 
 describe('annotationToolbar helpers', () => {
@@ -64,11 +65,13 @@ describe('annotationToolbar helpers', () => {
       'search',
       'dictionary',
       'contextdictionary',
+      'xray',
       'vocabulary',
       'translate',
       'tts',
       'proofread',
       'share',
+      'shareqr',
       'quotecard',
     ]);
   });
@@ -108,6 +111,11 @@ describe('annotationToolbar helpers', () => {
     expect(DEFAULT_ANNOTATION_TOOLBAR_ITEMS).not.toContain('quotecard');
     expect(getAvailableToolTypes(DEFAULT_ANNOTATION_TOOLBAR_ITEMS, false)).toContain('quotecard');
     expect(getToolbarToolTypes(['copy', 'quotecard'], false)).toEqual(['copy', 'quotecard']);
+  });
+
+  test('offers QR sharing as an opt-in tool without a native share sheet', () => {
+    expect(getAvailableToolTypes(DEFAULT_ANNOTATION_TOOLBAR_ITEMS, false)).toContain('shareqr');
+    expect(getToolbarToolTypes(undefined, false)).not.toContain('shareqr');
   });
 
   test('getAvailableToolTypes hides share when !canShare', () => {
@@ -189,5 +197,22 @@ describe('shouldShowHighlightOptions (#5983)', () => {
 
   test('hidden with no selection', () => {
     expect(shouldShowHighlightOptions(toolbarWithHighlight, null)).toBe(false);
+  });
+});
+
+// #8013: past what fits, the tools scrolled out of sight with no scrollbar.
+describe('getToolbarGrid', () => {
+  test('keeps one row while the 32px tools fit', () => {
+    // A 360px phone leaves a 335px toolbar: nine tools and its padding.
+    expect(getToolbarGrid(9, 335)).toEqual({ rows: 1, columns: 9 });
+    expect(getToolbarGrid(8, 300)).toEqual({ rows: 1, columns: 8 });
+    expect(getToolbarGrid(0, 300)).toEqual({ rows: 1, columns: 0 });
+  });
+
+  test('wraps the rest onto rows of even length', () => {
+    expect(getToolbarGrid(10, 335)).toEqual({ rows: 2, columns: 5 });
+    expect(getToolbarGrid(9, 300)).toEqual({ rows: 2, columns: 5 });
+    expect(getToolbarGrid(16, 300)).toEqual({ rows: 2, columns: 8 });
+    expect(getToolbarGrid(16, 200)).toEqual({ rows: 4, columns: 4 });
   });
 });

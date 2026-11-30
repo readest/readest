@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import { useState, useEffect, memo } from 'react';
+import { isWebAppPlatform } from '@/services/environment';
 
 interface CachedImageProps {
   src: string | null;
@@ -134,8 +135,28 @@ const CachedImageComponent = ({
     );
   }
 
+  // The web app is cross-origin isolated (COEP: require-corp), which blocks a
+  // no-cors image from another origin unless it sends CORP. A CORS request is
+  // accepted: the OPDS proxies and directly loaded covers send
+  // Access-Control-Allow-Origin.
+  const crossOrigin =
+    isWebAppPlatform() && /^https?:\/\//.test(cachedUrl) ? 'anonymous' : undefined;
+
+  // Catalog CDNs with hotlink protection (opds.wol.moe) answer 403 to a
+  // Referer from another site, such as the Android/Windows webview's
+  // `http://tauri.localhost/`. Native OPDS readers send none, so neither do we.
   if (fill) {
-    return <Image src={cachedUrl} alt={alt} fill className={className} sizes={sizes} />;
+    return (
+      <Image
+        src={cachedUrl}
+        alt={alt}
+        fill
+        className={className}
+        sizes={sizes}
+        crossOrigin={crossOrigin}
+        referrerPolicy='no-referrer'
+      />
+    );
   }
 
   return (
@@ -146,6 +167,8 @@ const CachedImageComponent = ({
       height={height}
       className={className}
       sizes={sizes}
+      crossOrigin={crossOrigin}
+      referrerPolicy='no-referrer'
     />
   );
 };
