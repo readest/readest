@@ -69,12 +69,14 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
     @Volatile private var owner = 0
     @Volatile private var generation = 0
     @Volatile private var active = false
+    // Read with `current` and `destination` by a speculative capture's `valid()`
+    // on the surface's upload thread.
     @Volatile private var dragging = false
     private var turnId = 0
     private var bufferedRelease = false
     private var dirtyAfterFinish = false
-    private var current = ""
-    private var destination = ""
+    @Volatile private var current = ""
+    @Volatile private var destination = ""
     private var forward = true
     private var rtl = false
     private var progress = 0f
@@ -86,7 +88,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
     private var downX = 0f; private var downY = 0f
     private var lastX = 0f; private var lastY = 0f
     private var drawScheduled = false
-    private var cancelled = false
+    @Volatile private var cancelled = false
     private var completeRequested = false
     private var animation: Choreographer.FrameCallback? = null
     private var animationPending: Pending? = null
@@ -170,10 +172,10 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
             popup?.dismiss(); view?.onFailure = null; view?.dispose(); popup = null; view = null
             owner = args.owner; generation = args.generation
         }
-        // Pipelined lookahead capture during a committed settle animation reuses
-        // the existing PopupWindow without relayouting it mid-frame.
-        if (active && args.allowActive && view != null) return true
         val (x, y, w, h) = region(args)
+        // A capture during a committed settle keeps the playing cover where it
+        // is, and an empty region refuses only that capture.
+        if (active && args.allowActive && view != null) return w > 0 && h > 0
         check(w > 0 && h > 0) { "Empty native page region" }
         val screen = IntArray(2); webView.getLocationOnScreen(screen)
         val left = screen[0] + x
@@ -306,7 +308,9 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                         } else {
                             active = true; dragging = !bufferedRelease; view?.host?.alpha = 1f
                             if (trackNativeTouch && finger) { updateFinger(); requestDraw() }
-                            p.resolve(JSObject().put("touchTracked", trackNativeTouch).put("canPipelineCapture", true))
+                            // Only the RuntimeShader surface takes uploads off the thread that draws the settle.
+                            p.resolve(JSObject().put("touchTracked", trackNativeTouch)
+                                .put("canPipelineCapture", view?.usesRuntimeShader == true))
                         }
                     }
                 }
