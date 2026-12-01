@@ -671,6 +671,32 @@ describe('findMentions', () => {
       'Anna vint.',
     ]);
   });
+
+  // The sentence ends at the "!", inside the quotation marks: “Anna! showed no closing one.
+  it('keeps the closing quotation mark of a sentence in quotation marks', async () => {
+    const html = [
+      '<p>He rose. "Anna!" he said.</p>',
+      '<p>He rose. “Anna!” he said.</p>',
+      '<p>Er rief. »Anna!« sagte er.</p>',
+      '<p>He said, “Anna is here.” Then he left.</p>',
+      '<p>The page being read.</p>',
+    ];
+    const sections = html.map((text) => ({
+      createDocument: async () => {
+        const doc = document.implementation.createHTMLDocument();
+        doc.body.innerHTML = text;
+        return doc;
+      },
+    }));
+    const bookDoc = { sections } as unknown as BookDoc;
+    const { mentions } = await findMentions(bookDoc, pageAt(4), ['Anna'], 4);
+    expect(mentions.map(({ text }) => text)).toEqual([
+      '"Anna!"',
+      '“Anna!”',
+      '»Anna!«',
+      'He said, “Anna is here.',
+    ]);
+  });
 });
 
 describe('updateXRay', () => {
