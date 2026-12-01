@@ -317,6 +317,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       | typeof LibraryGroupByType.Author
       | typeof LibraryGroupByType.Tag
       | typeof LibraryGroupByType.Subject
+      | typeof LibraryGroupByType.Group
       | typeof LibraryGroupByType.Status;
     groupName: string;
     localized?: boolean;
@@ -929,6 +930,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         groupBy === LibraryGroupByType.Author ||
         groupBy === LibraryGroupByType.Tag ||
         groupBy === LibraryGroupByType.Subject ||
+        groupBy === LibraryGroupByType.Group ||
         groupBy === LibraryGroupByType.Status)
     ) {
       // Find the group to get its name

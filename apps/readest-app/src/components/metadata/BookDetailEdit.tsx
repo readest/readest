@@ -137,6 +137,16 @@ const BookDetailEdit: React.FC<BookDetailEditProps> = ({
       value: metadata.identifier || '',
       placeholder: _('Keep existing source identifier'),
     },
+    {
+      field: 'group',
+      label: _('Group'),
+      value:
+        (metadata as { group?: string; groupName?: string }).group ??
+        (book as { groupName?: string; group?: string }).groupName ??
+        (book as { groupName?: string; group?: string }).group ??
+        '',
+      placeholder: _('Enter group name'),
+    },
   ];
   const metadataFullwidthFields = [
     {

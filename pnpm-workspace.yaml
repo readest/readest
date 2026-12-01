@@ -1,10 +1,10 @@
 packages:
-  - apps/*
-  - apps/readest-app/workers/send-email
-  - apps/readest-app/workers/iap-reconcile
-  - apps/readest-app/extensions/*
-  - packages/foliate-js
-
+  - 'apps/*'
+  - 'apps/readest-app/workers/send-email'
+  - 'apps/readest-app/workers/iap-reconcile'
+  - 'apps/readest-app/extensions/*'
+  - 'packages/*'
+  
 allowBuilds:
   '@sentry/cli': true
   core-js: true

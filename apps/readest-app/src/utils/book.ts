@@ -148,7 +148,7 @@ export const getContributorNames = (
 };
 
 // biome-ignore format: keep the language codes compact on a single line
-const LASTNAME_AUTHOR_SORT_LANGS = [ 'ar', 'bo', 'de', 'en', 'es', 'fr', 'hi', 'it', 'nl', 'pl', 'pt', 'ru', 'th', 'tr', 'uk' ];
+const LASTNAME_AUTHOR_SORT_LANGS = ['ar', 'bo', 'de', 'en', 'es', 'fr', 'hi', 'it', 'nl', 'pl', 'pt', 'ru', 'th', 'tr', 'uk'];
 
 const formatAuthorName = (name: string, lastNameFirst: boolean) => {
   if (!name) return '';
@@ -402,6 +402,13 @@ export const getBookWithUpdatedMetadata = (
     // (which dominates updatedAt) cannot clobber this edit (issue #5438), and
     // updatedAt stays put so the edit doesn't reorder Date Read (#6414).
     metadataUpdatedAt: Date.now(),
+    ...((metadata as { group?: string; groupName?: string }).group !== undefined
+      ? {
+          groupName:
+            (metadata as { group?: string; groupName?: string }).group?.trim() || undefined,
+          group: (metadata as { group?: string; groupName?: string }).group?.trim() || undefined,
+        }
+      : {}),
   };
   const newCoverImageUrl = metadata.coverImageBlobUrl || metadata.coverImageUrl;
   if (newCoverImageUrl) {

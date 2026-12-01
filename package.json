@@ -2,6 +2,10 @@
   "name": "@readest/monorepo",
   "private": true,
   "repository": "readest/readest",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "test": "pnpm --filter @readest/readest-app test",
     "test:lua": "pnpm --filter @readest/readest-app test:lua",

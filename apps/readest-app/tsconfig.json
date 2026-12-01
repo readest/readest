@@ -7,7 +7,6 @@
     "skipLibCheck": true,
     "strict": true,
     "noEmit": true,
-    "rootDir": "../..",
     "esModuleInterop": true,
     "module": "preserve",
     "moduleResolution": "bundler",
@@ -28,7 +27,9 @@
       "@simplecc/*": ["../../packages/simplecc-wasm/dist/web/*"],
       "js-mdict": ["../../packages/js-mdict/src/index.ts"],
       "fflate": ["./node_modules/fflate"],
-      "tauri-plugin-turso": ["./src-tauri/plugins/tauri-plugin-turso/guest-js"]
+      "tauri-plugin-turso": ["./src-tauri/plugins/tauri-plugin-turso/guest-js"],
+      "foliate-js": ["../../packages/foliate-js/index.js", "../../packages/foliate-js"],
+      "foliate-js/*": ["../../packages/foliate-js/*"]
     }
   },
   "include": [
