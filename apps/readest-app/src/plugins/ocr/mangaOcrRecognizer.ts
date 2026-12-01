@@ -1,8 +1,8 @@
-import type { InferenceSession, Tensor } from 'onnxruntime-web/wasm';
+import type { InferenceSession, Tensor } from 'onnxruntime-web/webgpu';
 import { loadModelAsset, type ModelAsset } from './modelAssets';
 import { decodeMangaText } from './mangaOcrDecode';
 import { LazyModel } from './lazyModel';
-import { createOnnxSession, loadOnnxRuntime, type OnnxRuntime } from './onnxRuntime';
+import { createOnnxSession, hasGpu, loadOnnxRuntime, type OnnxRuntime } from './onnxRuntime';
 import { createOcrCanvas } from './canvas';
 import { drawMangaTextCrop, type MangaTextCrop } from './mangaTextCrop';
 import {
@@ -45,6 +45,26 @@ const ASSETS = [
   },
 ] satisfies ModelAsset[];
 
+// The encoder in 4-bit blocks, for a graphics card, which runs int8 layers on the CPU.
+const GPU_BASE_URL =
+  'https://huggingface.co/WhiteHades/manga-ocr-browser/resolve/0277813db3dd28a0d07099ffca4917bb3bba0d2f';
+const GPU_ENCODER = [
+  {
+    url: `${GPU_BASE_URL}/encoder-q4.onnx`,
+    sha256: 'd30f52964a24bb8490bb87ec96222a0e89563151aaaf7f9a8d3b4b1c4b77b568',
+    bytes: 216_322,
+  },
+  {
+    url: `${GPU_BASE_URL}/encoder-q4.data`,
+    sha256: '3b63488f20822b665328eb1f06354c9bb9c70523468e43cfbdf58e8f6d799b7e',
+    bytes: 58_027_008,
+  },
+] satisfies ModelAsset[];
+
+// Lines read with less confidence are read again by MangaOCR. Tuned on 600 balloons of
+// JMangaBench_Read: 5.4% of characters wrong without it, 5.1% from here, 5.0% from 80.
+const REFINE_BELOW = 60;
+
 // What the decoder keeps of the tokens it has read.
 const KEPT = ['key_0', 'value_0', 'key_1', 'value_1'];
 
@@ -59,11 +79,13 @@ const loadModel = async (
   signal: AbortSignal,
   onProgress?: (progress: number) => void,
 ): Promise<Model> => {
-  const loaded = ASSETS.map(() => 0);
-  const total = ASSETS.reduce((sum, { bytes }) => sum + bytes, 0);
+  const gpu = await hasGpu();
+  const assets = gpu ? [...GPU_ENCODER, ...ASSETS.slice(2)] : ASSETS;
+  const loaded = assets.map(() => 0);
+  const total = assets.reduce((sum, { bytes }) => sum + bytes, 0);
   const [runtime, ...files] = await Promise.all([
     loadOnnxRuntime(),
-    ...ASSETS.map((asset, index) =>
+    ...assets.map((asset, index) =>
       loadModelAsset(asset, {
         signal,
         onProgress: (bytes) => {
@@ -75,16 +97,20 @@ const loadModel = async (
   ]);
   signal.throwIfAborted();
   const [encoderModel, encoderData, decoderModel, decoderData, vocabularyFile] = files;
-  const encoder = await createOnnxSession(runtime, encoderModel!, {
-    path: 'encoder.data',
-    data: encoderData!,
-  });
+  const encoder = await createOnnxSession(
+    runtime,
+    encoderModel!,
+    { path: gpu ? 'encoder-q4.data' : 'encoder.data', data: encoderData! },
+    gpu,
+  );
   try {
     signal.throwIfAborted();
-    const decoder = await createOnnxSession(runtime, decoderModel!, {
-      path: 'decoder.data',
-      data: decoderData!,
-    });
+    const decoder = await createOnnxSession(
+      runtime,
+      decoderModel!,
+      { path: 'decoder.data', data: decoderData! },
+      false,
+    );
     const vocabulary = new TextDecoder().decode(vocabularyFile).trimEnd().split(/\r?\n/u);
     return { runtime, encoder, decoder, vocabulary };
   } catch (error) {
@@ -119,9 +145,7 @@ export class MangaOcrRecognizer implements MangaRecognizer {
     const results = await this.#fast.recognize(crops, { signal });
     let recognized = 0;
     for (const [index, fast] of results.entries()) {
-      // ponytail: confidence routing can miss confident errors. Our sample favoured
-      // Paddle narration; revisit this threshold with broader labelled samples.
-      if (!this.#mangaUnavailable && !(fast && fast.confidence >= 80)) {
+      if (!this.#mangaUnavailable && !(fast && fast.confidence >= REFINE_BELOW)) {
         await yieldToCancellation(signal);
         results[index] = await this.#refine(crops[index]!, fast, signal);
       }

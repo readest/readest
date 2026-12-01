@@ -63,7 +63,7 @@
     "copy-pdfjs": "pnpm copy-pdfjs-worker && pnpm copy-pdfjs-wasm && pnpm copy-pdfjs-fonts && pnpm copy-flatten-pdfjs-css",
     "copy-tesseract-worker": "cpx \"./node_modules/tesseract.js/{LICENSE.md,dist/worker.min.js,dist/worker.min.js.LICENSE.txt}\" ./public/vendor/tesseract",
     "copy-tesseract-core": "cpx \"./node_modules/tesseract.js-core/{LICENSE,tesseract-core-lstm.wasm.js,tesseract-core-simd-lstm.wasm.js,tesseract-core-relaxedsimd-lstm.wasm.js}\" ./public/vendor/tesseract/core",
-    "copy-onnxruntime": "cpx \"./node_modules/onnxruntime-web/dist/{ort-wasm-simd-threaded.mjs,ort-wasm-simd-threaded.wasm}\" ./public/vendor/onnxruntime",
+    "copy-onnxruntime": "cpx \"./node_modules/onnxruntime-web/dist/{ort-wasm-simd-threaded.asyncify.mjs,ort-wasm-simd-threaded.asyncify.wasm}\" ./public/vendor/onnxruntime",
     "copy-third-party-notices": "cpx \"./vendor-notices/{LICENSE-APACHE-2.0.txt,LICENSE-MIT-ONNXRUNTIME.txt,LICENSE-MIT-TESSERACT-DATA.txt,ONNXRUNTIME-ThirdPartyNotices.txt,THIRD_PARTY_NOTICES.md}\" ./public/vendor/licenses",
     "setup-pdfjs": "pnpm prepare-vendor && pnpm copy-pdfjs",
     "setup-tesseract": "pnpm prepare-vendor && pnpm copy-tesseract-worker && pnpm copy-tesseract-core && pnpm copy-third-party-notices",

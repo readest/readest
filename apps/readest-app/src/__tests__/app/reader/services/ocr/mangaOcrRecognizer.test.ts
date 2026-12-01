@@ -15,7 +15,7 @@ vi.mock('@/plugins/ocr/paddleJapaneseRecognizer', () => ({
   },
 }));
 vi.mock('@/plugins/ocr/modelAssets', () => ({ loadModelAsset: mocks.load }));
-vi.mock('onnxruntime-web/wasm', () => {
+vi.mock('onnxruntime-web/webgpu', () => {
   class Tensor {
     constructor(
       public type: string,
@@ -76,7 +76,7 @@ it('loads refinement only for weak text, reuses models, and releases them on can
   try {
     expect(await recognizer.recognize(crops)).toEqual([{ text: '犬', confidence: 99 }]);
     expect(mocks.load).not.toHaveBeenCalled();
-    mocks.fast.mockImplementation(async () => [{ text: '犬', confidence: 60 }]);
+    mocks.fast.mockImplementation(async () => [{ text: '犬', confidence: 50 }]);
     expect(await recognizer.recognize(crops)).toMatchObject([{ text: '猫' }]);
     expect(await recognizer.recognize(crops)).toMatchObject([{ text: '猫' }]);
     expect(mocks.load).toHaveBeenCalledTimes(5);

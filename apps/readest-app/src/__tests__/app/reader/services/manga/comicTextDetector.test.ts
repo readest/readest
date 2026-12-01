@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   extractComicLines,
-  postprocessComicDetectorOutputs,
+  groupComicLines,
+  type ComicTextLine,
 } from '@/plugins/ocr/comicTextDetector';
 
 const mocks = vi.hoisted(() => ({
@@ -35,12 +36,9 @@ const createRuntime = () => {
   };
 };
 
-/** What the model makes of a page without text: logits of its blocks, and its lines. */
-const createDetectorOutputs = (width = 1024, height = 1024) => ({
-  blocks_8: { data: new Float32Array((width * height * 21) / 64).fill(-10) },
-  blocks_16: { data: new Float32Array((width * height * 21) / 256).fill(-10) },
-  blocks_32: { data: new Float32Array((width * height * 21) / 1024).fill(-10) },
-  lines: { data: new Float32Array(width * height) },
+/** What the model makes of a page without text: a map of where its lines are. */
+const createDetectorOutputs = (width = 640, height = 960) => ({
+  map: { data: new Float32Array(width * height) },
 });
 
 const mockCanvas = () => {
@@ -67,14 +65,18 @@ beforeEach(() => {
   mocks.fetchModel.mockReset();
   mocks.createSession.mockReset();
   vi.resetModules();
-  vi.doMock('onnxruntime-web/wasm', async () => {
+  vi.doMock('onnxruntime-web/webgpu', async () => {
     const runtime = await mocks.loadRuntime();
     return {
       ...runtime,
-      InferenceSession: { create: (...args: unknown[]) => mocks.createSession(...args) },
+      InferenceSession: {
+        create: (...args: unknown[]) => mocks.createSession(...args),
+      },
     };
   });
-  vi.doMock('@/plugins/ocr/modelAssets', () => ({ loadModelAsset: mocks.fetchModel }));
+  vi.doMock('@/plugins/ocr/modelAssets', () => ({
+    loadModelAsset: mocks.fetchModel,
+  }));
 });
 
 const fillRectangle = (
@@ -95,8 +97,9 @@ describe('Comic text detection', () => {
   it('starts runtime and model loading together and shares one session across pages', async () => {
     const runtime = deferred<ReturnType<typeof createRuntime>>();
     const model = deferred<ArrayBuffer>();
-    const run = vi.fn(async (_: { images: { dims: number[] } }) => createDetectorOutputs(704));
+    const run = vi.fn(async (_: { x: { dims: number[] } }) => createDetectorOutputs());
     mocks.createSession.mockResolvedValue({
+      outputNames: ['map'],
       run,
       release: vi.fn(async () => undefined),
     });
@@ -112,8 +115,7 @@ describe('Comic text detection', () => {
       const first = detector.detect(source, page);
       const second = detector.detect(source, page);
       requests.push(first, second);
-      // The model, and its weights.
-      expect(mocks.fetchModel).toHaveBeenCalledTimes(2);
+      expect(mocks.fetchModel).toHaveBeenCalledOnce();
       await vi.waitFor(() => expect(mocks.loadRuntime).toHaveBeenCalledOnce());
       expect(mocks.createSession).not.toHaveBeenCalled();
 
@@ -125,7 +127,7 @@ describe('Comic text detection', () => {
       expect(secondResult).toEqual([]);
       expect(run).toHaveBeenCalledTimes(2);
       // As wide as the page, not a square.
-      expect(run.mock.calls[0]![0].images.dims).toEqual([1, 3, 1024, 704]);
+      expect(run.mock.calls[0]![0].x.dims).toEqual([1, 3, 960, 640]);
       expect(mocks.createSession).toHaveBeenCalledOnce();
     } finally {
       runtime.resolve(createRuntime());
@@ -137,7 +139,8 @@ describe('Comic text detection', () => {
 
   it('aborts a failed model attempt and retries with a fresh attempt', async () => {
     mocks.createSession.mockResolvedValue({
-      run: vi.fn(async () => createDetectorOutputs(704)),
+      outputNames: ['map'],
+      run: vi.fn(async () => createDetectorOutputs()),
       release: vi.fn(async () => undefined),
     });
     mocks.loadRuntime.mockResolvedValue(createRuntime());
@@ -153,15 +156,18 @@ describe('Comic text detection', () => {
     try {
       const failed = detector.detect(source, { width: 1200, height: 1800 });
       requests.push(failed);
-      await vi.waitFor(() => expect(mocks.fetchModel).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(mocks.fetchModel).toHaveBeenCalledOnce());
       const failedSignal = mocks.fetchModel.mock.calls[0]?.[1].signal;
       failedAttempt.reject(new Error('model fetch failed'));
       await expect(failed).rejects.toThrow('model fetch failed');
       expect(failedSignal?.aborted).toBe(true);
 
-      const retried = await detector.detect(source, { width: 1200, height: 1800 });
+      const retried = await detector.detect(source, {
+        width: 1200,
+        height: 1800,
+      });
       expect(retried).toEqual([]);
-      expect(mocks.fetchModel).toHaveBeenCalledTimes(4);
+      expect(mocks.fetchModel).toHaveBeenCalledTimes(2);
       expect(mocks.createSession).toHaveBeenCalledOnce();
     } finally {
       failedAttempt.reject(new Error('test cleanup'));
@@ -181,7 +187,7 @@ describe('Comic text detection', () => {
     let inFlight: Promise<unknown> | undefined;
     try {
       inFlight = detector.detect(source, { width: 1200, height: 1800 });
-      expect(mocks.fetchModel).toHaveBeenCalledTimes(2);
+      expect(mocks.fetchModel).toHaveBeenCalledOnce();
       await vi.waitFor(() => expect(mocks.loadRuntime).toHaveBeenCalledOnce());
       const signal = mocks.fetchModel.mock.calls[0]?.[1].signal;
       const termination = detector.terminate();
@@ -212,12 +218,12 @@ describe('Comic text detection', () => {
       inFlight = detector.detect(source, { width: 1200, height: 1800 });
       await vi.waitFor(() => expect(mocks.createSession).toHaveBeenCalledOnce());
       const termination = detector.terminate();
-      session.resolve({ release });
+      session.resolve({ release, run: vi.fn() });
       await expect(inFlight).rejects.toMatchObject({ name: 'AbortError' });
       await termination;
       expect(release).toHaveBeenCalledOnce();
     } finally {
-      session.resolve({ release });
+      session.resolve({ release, run: vi.fn() });
       if (inFlight) await Promise.allSettled([inFlight]);
       await detector.terminate();
     }
@@ -228,40 +234,76 @@ describe('Comic text detection', () => {
     fillRectangle(lines, 100, 100, 120, 160);
     fillRectangle(lines, 100, 100, 140, 110);
 
-    const [line] = extractComicLines(lines, { width: 1024, height: 1024 });
+    const page = { width: 1024, height: 1024 };
+    const [line] = extractComicLines(lines, page, page);
 
     expect(line?.vertical).toBe(true);
     expect(line?.box).toEqual({ xMin: 82, yMin: 82, xMax: 157, yMax: 177 });
   });
 
-  it('maps the pinned detector output to ordered Japanese text lines', () => {
-    const outputs = createDetectorOutputs();
-    const blocks = outputs.blocks_32.data;
-    // The block of the cell at 512, 384: 116 by 95, and Japanese.
-    const cell = 12 * 32 + 16;
-    for (const [value, logit] of [0, 0, 0, 0.041, 3, -3, 3].entries()) {
-      blocks[value * 32 * 32 + cell] = logit;
-    }
-    const lines = outputs.lines.data;
-    fillRectangle(lines, 480, 375, 544, 393);
-    // A line outside of any block, and a block without a line.
-    fillRectangle(lines, 100, 800, 200, 830);
-    const other = 28 * 32 + 28;
-    for (const [value, logit] of [0, 0, 0, 0, 3, -3, 3].entries()) {
-      blocks[value * 32 * 32 + other] = logit;
-    }
-
-    const result = postprocessComicDetectorOutputs(
-      [outputs.blocks_8.data, outputs.blocks_16.data, blocks, lines],
-      { width: 1024, height: 1024 },
+  it('groups side by side lines into blocks read from the right, without furigana', () => {
+    const line = (xMin: number, yMin: number, xMax: number, yMax: number): ComicTextLine => ({
+      polygon: [],
+      box: { xMin, yMin, xMax, yMax },
+      score: 0.9,
+      vertical: yMax - yMin > xMax - xMin,
+    });
+    const page = { width: 1000, height: 1000 };
+    const blocks = groupComicLines(
+      [
+        // One balloon of three columns, and furigana beside its first.
+        line(500, 100, 530, 300),
+        line(540, 100, 570, 260),
+        line(580, 120, 610, 280),
+        line(609, 130, 621, 170),
+        // Another balloon further left, and a caption across the page.
+        line(100, 100, 130, 250),
+        line(300, 800, 700, 830),
+      ],
+      page,
     );
 
-    expect(result.map(({ language, lines }) => [language, lines.length])).toEqual([
-      ['ja', 1],
-      ['ja', 1],
-      ['unknown', 1],
+    expect(
+      blocks.map(({ vertical, lines }) => [vertical, lines.map(({ box }) => box.xMin)]),
+    ).toEqual([
+      [true, [580, 540, 500]],
+      [true, [100]],
+      [false, [300]],
     ]);
-    expect(result[0]!.lines[0]!.vertical).toBe(false);
-    expect(result[1]!.box).toEqual({ xMin: 854, yMin: 867, xMax: 970, yMax: 957 });
+  });
+  it('keeps columns, directions and the side of furigana apart', () => {
+    const line = (xMin: number, yMin: number, xMax: number, yMax: number): ComicTextLine => ({
+      polygon: [],
+      box: { xMin, yMin, xMax, yMax },
+      score: 0.9,
+      vertical: yMax - yMin > xMax - xMin,
+    });
+    const page = { width: 1000, height: 1000 };
+    const read = (lines: ComicTextLine[]) =>
+      groupComicLines(lines, page).map(({ vertical, lines }) => [
+        vertical,
+        lines.map(({ box }) => [box.xMin, box.yMin]),
+      ]);
+    // Columns a few pixels apart in a chain stay separate, read from the right.
+    expect(
+      read([line(100, 100, 120, 300), line(109, 120, 129, 320), line(118, 100, 138, 300)]),
+    ).toEqual([
+      [
+        true,
+        [
+          [118, 100],
+          [109, 120],
+          [100, 100],
+        ],
+      ],
+    ]);
+    // A square glyph between a column and a caption doesn't join them.
+    expect(
+      read([line(500, 100, 530, 300), line(500, 305, 530, 335), line(300, 340, 560, 370)]).length,
+    ).toBe(2);
+    // Small text to the left of a column isn't furigana.
+    expect(
+      read([line(500, 100, 530, 300), line(488, 120, 500, 200)]).flatMap(([, lines]) => lines),
+    ).toHaveLength(2);
   });
 });
