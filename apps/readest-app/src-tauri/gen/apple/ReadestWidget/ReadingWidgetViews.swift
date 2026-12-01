@@ -15,6 +15,20 @@ extension View {
   }
 }
 
+extension Image {
+  /// Keeps a book cover in full color on a tinted or clear Home Screen. Those
+  /// render the widget in accented mode, which paints every opaque pixel of an
+  /// image white unless the image opts out (iOS 18+).
+  @ViewBuilder
+  func fullColorInAccentedMode() -> some View {
+    if #available(iOS 18.0, *) {
+      widgetAccentedRenderingMode(.fullColor)
+    } else {
+      self
+    }
+  }
+}
+
 private func bookURL(_ hash: String) -> URL { URL(string: "readest://book/\(hash)")! }
 
 // MARK: - Progress Bar (overlaid along the bottom of the cover)
@@ -45,6 +59,7 @@ private struct CoverCell: View {
         if let image = WidgetSnapshotStore.coverImage(for: book.hash) {
           Image(uiImage: image)
             .resizable()
+            .fullColorInAccentedMode()
             .aspectRatio(contentMode: .fill)
         } else {
           Color(.secondarySystemBackground)
