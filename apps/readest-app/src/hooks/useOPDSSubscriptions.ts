@@ -31,6 +31,8 @@ export function useOPDSSubscriptions() {
       try {
         isSyncingRef.current = true;
         const librarySnapshot = [...useLibraryStore.getState().library];
+        // importBook appends rows to the snapshot past this point.
+        const snapshotSize = librarySnapshot.length;
 
         // Runs per catalog, BEFORE the service records the downloaded entries
         // in knownEntryIds — an entry in there is never downloaded again, so
@@ -54,10 +56,20 @@ export function useOPDSSubscriptions() {
           // snapshot, not the store (#6703). Carry it over, or the tombstone is
           // never saved or pushed: the cloud keeps the old hash live and the
           // next pull shelves it again as a duplicate next to the updated book.
-          const retiredBooks = librarySnapshot.filter(
-            (b) => b.deletedAt && !existingHashes.has(b.hash),
+          // If the store replaced that row meanwhile (a progress save while the
+          // book is open), the copy still holds the retired hash: the tombstone
+          // takes its place, so only the re-keyed row stays live.
+          const retired = new Map(
+            librarySnapshot
+              .slice(snapshotSize)
+              .filter((b) => b.deletedAt)
+              .map((b) => [b.hash, b]),
           );
-          const merged = [...uniqueNewBooks, ...currentLibrary, ...retiredBooks];
+          const merged = [
+            ...uniqueNewBooks,
+            ...currentLibrary.map((b) => (!b.deletedAt && retired.get(b.hash)) || b),
+            ...[...retired.values()].filter((b) => !existingHashes.has(b.hash)),
+          ];
           useLibraryStore.getState().setLibrary(merged);
           await appService.saveLibraryBooks(merged);
         };
