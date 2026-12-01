@@ -230,6 +230,7 @@ export class TTSController extends EventTarget {
   #sectionTimeline: SectionTimeline | null = null;
   #timelineSectionIndex: number = -1;
   #currentSentenceIndex: number = -1;
+  #seekByQueue: Promise<void> = Promise.resolve();
   // Set while an utterance has been handed to the client but no audio has been
   // heard from it yet — synthesis, network, decode, or a recording still
   // loading. The first event the speak() iterator yields IS the first audible
@@ -1554,7 +1555,15 @@ export class TTSController extends EventTarget {
 
   // Move through the recording by a span of recording seconds. The timeline
   // counts seconds at the playback rate, so the span is scaled back first.
-  async seekBy(seconds: number): Promise<void> {
+  // Skips run one after another: a tap before the previous seek has landed
+  // starts from where that seek went, not from the old position.
+  seekBy(seconds: number): Promise<void> {
+    const run = this.#seekByQueue.then(() => this.#seekBy(seconds));
+    this.#seekByQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  async #seekBy(seconds: number): Promise<void> {
     await this.initViewTTS();
     await this.ensureTimeline();
     const info = this.getPlaybackInfo();

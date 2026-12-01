@@ -812,6 +812,48 @@ describe('narration mark source and timeline', () => {
     }
   });
 
+  test('quick repeated skips each move the narration by their interval', async () => {
+    const starts: number[] = [];
+    const audio = Object.assign(new EventTarget(), {
+      currentTime: 0,
+      paused: true,
+      play: async () => {
+        starts.push(audio.currentTime);
+        audio.paused = false;
+      },
+      pause: () => {
+        audio.paused = true;
+      },
+    });
+    vi.stubGlobal('Audio', function () {
+      return audio;
+    });
+    const previousCreateObjectURL = URL.createObjectURL;
+    const previousRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = () => 'blob:narration';
+    URL.revokeObjectURL = () => {};
+    const controller = new TTSController(null, makeView([true]));
+    try {
+      await controller.init();
+      await controller.initViewTTS(0);
+      await controller.start();
+      await vi.waitFor(() => expect(starts).toEqual([0]));
+      audio.currentTime = 0.5;
+
+      // Two taps before the first seek has landed: the second starts from
+      // where the first one went, not from the old position.
+      await Promise.all([controller.seekBy(2), controller.seekBy(2)]);
+      await vi.waitFor(() => expect(starts.at(-1)).toBe(4.5));
+      expect(controller.getPlaybackInfo()?.position).toBe(4.5);
+    } finally {
+      await controller.stop();
+      await controller.ttsMediaOverlayClient.shutdown();
+      vi.unstubAllGlobals();
+      URL.createObjectURL = previousCreateObjectURL;
+      URL.revokeObjectURL = previousRevokeObjectURL;
+    }
+  });
+
   test('offers the next section to the client on every preload, loading it once', async () => {
     // The client takes it only once this section's last audio file plays, so
     // an offer made earlier in the section must be repeated (#7193).
