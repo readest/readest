@@ -12,6 +12,8 @@ import { TranslationFunc } from '@/hooks/useTranslation';
 import { createProgressThrottle, ProgressHandler, ProgressPayload } from '@/utils/transfer';
 import { eventDispatcher } from '@/utils/event';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
+import { getLocalBookFilename } from '@/utils/book';
+import { getOpdsArchiveSource, isOpdsArchiveHash } from './opds/archiveSource';
 import { getTransferMessages } from './transferMessages';
 
 const TRANSFER_QUEUE_KEY = 'readest_transfer_queue';
@@ -185,7 +187,7 @@ class TransferManager {
     }
 
     // ABS books stream from the server; there is no local file to upload.
-    if (isAudiobook(book)) return null;
+    if (isAudiobook(book) || isOpdsArchiveHash(book.hash)) return null;
 
     // Readest Cloud storage is not written to while a third-party
     // provider is selected. Before settings hydrate the entry is queued
@@ -631,6 +633,16 @@ class TransferManager {
     const provider = useTransferStore.getState().transfers[transfer.id]?.provider;
     const settings = useSettingsStore.getState().settings;
     const isAudiobook = book?.format === 'ABS';
+    if (book && getOpdsArchiveSource(book) && transfer.type === 'download' && !book.uploadedAt) {
+      recordFlow({
+        connector: 'opds',
+        direction: 'pull',
+        kind: 'books',
+        bookTitle: book.title,
+        error,
+      });
+      return;
+    }
     // With no cloud copy to fall back on, this download was the file backends' alone.
     if (
       error &&
@@ -673,6 +685,28 @@ class TransferManager {
       throw new Error(_('Book not found in library'));
     }
 
+    if (transfer.type === 'download' && !book.uploadedAt && getOpdsArchiveSource(book)) {
+      const app = this.appService!;
+      const { downloadOpdsArchiveForOffline } = await import('./opds/archiveOffline');
+      const path = await downloadOpdsArchiveForOffline(
+        app,
+        book,
+        progressHandler,
+        abortController.signal,
+      );
+      const latest = this.getLibrary!().find(({ hash }) => hash === book.hash);
+      if (!latest || latest.deletedAt || abortController.signal.aborted) {
+        await app.deleteFile(path, 'Books');
+        return;
+      }
+      if (getLocalBookFilename(latest) !== path) {
+        await app.deleteFile(path, 'Books');
+        throw new Error('Book filename changed during download');
+      }
+      await this.updateBook!({ ...latest, downloadedAt: Date.now() });
+      return;
+    }
+
     if (book.format === 'ABS' && transfer.type === 'download') {
       const { downloadAbsForOffline } = await import('@/services/audiobookshelf/offline');
       await downloadAbsForOffline(this.appService!, book, progressHandler, abortController.signal);
@@ -683,6 +717,7 @@ class TransferManager {
     }
 
     if (transfer.type === 'upload') {
+      if (isOpdsArchiveHash(book.hash)) throw new Error('OPDS archive copies stay on this device');
       await this.appService!.uploadBook(book, progressHandler);
       book.uploadedAt = Date.now();
       await this.updateBook!(book);

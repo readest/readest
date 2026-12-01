@@ -48,6 +48,20 @@ describe('findExistingBookForPublication', () => {
     ).toBeNull();
   });
 
+  it('does not match a streamed archive by its title', () => {
+    const archive = book('Shared Title', {
+      hash: 'oa' + 'a'.repeat(64),
+      format: 'CBZ',
+      downloadedAt: 1,
+    });
+    const imported = book('Shared Title');
+
+    expect(findExistingBookForPublication(publication('Shared Title'), [archive])).toBeNull();
+    expect(findExistingBookForPublication(publication('Shared Title'), [archive, imported])).toBe(
+      imported,
+    );
+  });
+
   it('returns null without a title match', () => {
     expect(findExistingBookForPublication(publication(), [book('Untitled')])).toBeNull();
     expect(findExistingBookForPublication(publication('A'), [book('B')])).toBeNull();

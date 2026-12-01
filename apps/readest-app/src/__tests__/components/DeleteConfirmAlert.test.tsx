@@ -92,6 +92,15 @@ describe('DeleteConfirmAlert device-only toggle', () => {
     expect(screen.queryByText('Remove from Device Only')).toBeNull();
   });
 
+  it('offers local removal without a cloud-copy description for catalog books', () => {
+    const remove = vi.fn();
+    setup({ deviceOnlyCount: 1, deviceOnlyCloudCopies: false, onConfirmDeviceOnly: remove });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Remove from Device Only' }));
+    expect(screen.queryByText(/keep them in the cloud/i)).toBeNull();
+    fireEvent.click(screen.getByText('Remove').closest('button')!);
+    expect(remove).toHaveBeenCalledOnce();
+  });
+
   it('confirms a device-only removal instead of a delete when the toggle is on', () => {
     const onConfirmDeviceOnly = vi.fn();
     const { onConfirm } = setup({ deviceOnlyCount: 3, onConfirmDeviceOnly });

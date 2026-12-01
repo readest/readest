@@ -11,7 +11,6 @@ import { audioMimeType, pickAudioLinks } from '@/services/opds/audiobook';
 import { isAudioLink } from '@/services/opds/formats';
 import type { OpdsAudioTrackLink } from '@/services/opds/audiobook';
 import { getOPDSCoverHref } from '@/services/opds/cover';
-import { canStreamOpdsArchive } from '@/services/opds/archiveStream';
 import {
   classifyAcquisitionLink,
   getFormatName,
@@ -26,11 +25,9 @@ import { navigateToReader } from '@/utils/nav';
 import { CachedImage } from '@/components/CachedImage';
 import { groupByArray, getOPDSNavLink, formatContributorName } from '../utils/opdsUtils';
 import { getOPDSDescriptionHtml } from '../utils/opdsContent';
+import { getArchiveStreamUrl, pseCount } from '../utils/findExistingBook';
 import Dropdown from '@/components/Dropdown';
 import MenuItem from '@/components/MenuItem';
-
-const pseCount = (link: OPDSStreamLink) =>
-  Number(link.properties?.['pse:count'] ?? link.properties?.numberOfItems ?? 0);
 
 interface PublicationViewProps {
   publication: OPDSPublication;
@@ -152,20 +149,10 @@ export function PublicationView({
 
   // A ZIP or CBZ the catalog gives away can be read in place by byte ranges
   // (#8130). A PSE stream already reads it page by page, so it comes first.
-  const archiveUrl = useMemo(() => {
-    if (streamLinks.some((link) => link.href && pseCount(link) > 0)) return null;
-    const urls = acquisitionLinks
-      .filter(({ rel }) => rel === REL.ACQ || rel === `${REL.ACQ}/open-access`)
-      .flatMap(({ links }) => links)
-      .filter(
-        (link) =>
-          link.href &&
-          !link.properties?.indirectAcquisition?.length &&
-          ['cbz', 'zip'].includes(getFormatName(link)),
-      )
-      .map((link) => resolveURL(link.href!, baseURL));
-    return urls.find(canStreamOpdsArchive) ?? null;
-  }, [streamLinks, acquisitionLinks, resolveURL, baseURL]);
+  const archiveUrl = useMemo(
+    () => getArchiveStreamUrl(publication.links, (href) => resolveURL(href, baseURL)),
+    [publication.links, resolveURL, baseURL],
+  );
 
   // Audio is streamed by the player, so it never belongs in the download
   // buttons -- an entry with both (an audiobook plus its ebook) keeps the

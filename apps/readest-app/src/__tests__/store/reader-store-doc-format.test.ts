@@ -6,9 +6,18 @@ import { md5 } from 'js-md5';
 
 import type { BookData } from '@/store/bookDataStore';
 
+const offline = vi.hoisted(() => ({
+  queueDownload: vi.fn(),
+  waitUntilReady: vi.fn(async () => undefined),
+  clearBookData: vi.fn(),
+}));
+vi.mock('@/services/transferManager', () => ({ transferManager: offline }));
+
 vi.mock('@/store/bookDataStore', async () => {
   const { create } = await import('zustand');
-  return { useBookDataStore: create(() => ({ booksData: {} })) };
+  return {
+    useBookDataStore: create(() => ({ booksData: {}, clearBookData: offline.clearBookData })),
+  };
 });
 vi.mock('@/store/settingsStore', () => {
   const { create } = require('zustand');
@@ -114,4 +123,26 @@ describe('readerStore records the parsed document format', () => {
       vi.useRealTimers();
     }
   });
+});
+
+test('queues a background copy after an identifiable archive opens', async () => {
+  const id = 'a'.repeat(32);
+  const libraryBook = {
+    hash: `oa${id}${id}`,
+    format: 'CBZ',
+    title: 'Streamed',
+    metadata: {
+      title: 'Streamed',
+      opdsArchiveSource: { catalogId: id, publicationId: id, acquisitionId: id, feedPath: null },
+    },
+  };
+  useBookDataStore.setState({ booksData: {} });
+
+  await open(libraryBook, new File([], 'streamed.cbz'));
+
+  await vi.waitFor(() =>
+    expect(offline.queueDownload).toHaveBeenCalledExactlyOnceWith(libraryBook, 10, true),
+  );
+  await useReaderStore.getState().clearViewState('stub-1');
+  expect(offline.clearBookData).toHaveBeenCalledWith('stub');
 });

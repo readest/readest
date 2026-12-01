@@ -239,6 +239,7 @@ export const runFileLibrarySyncPass = async (
  * caller's job.
  */
 export const runFileBookUpload = async (envConfig: EnvConfigType, book: Book): Promise<boolean> => {
+  if (isOpdsArchiveHash(book.hash)) return false;
   const backends = getActiveFileSyncBackends(useSettingsStore.getState().settings);
   let anyUploaded = false;
   for (const kind of backends) {
@@ -328,3 +329,4 @@ export const runFileFontDownload = async (
   }
   return false;
 };
+import { isOpdsArchiveHash } from '@/services/opds/archiveSource';

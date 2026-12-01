@@ -5,7 +5,7 @@ import Alert from './Alert';
 
 const ToggleRow: React.FC<{
   label: string;
-  description: string;
+  description?: string;
   checked: boolean;
   destructive?: boolean;
   onChange: (checked: boolean) => void;
@@ -24,7 +24,7 @@ const ToggleRow: React.FC<{
         <span className={clsx('text-sm font-medium', danger && 'not-eink:text-error')}>
           {label}
         </span>
-        <span className='text-neutral-content text-xs'>{description}</span>
+        {description && <span className='text-neutral-content text-xs'>{description}</span>}
       </div>
       <input
         type='checkbox'
@@ -59,7 +59,7 @@ const ToggleRow: React.FC<{
  * where colour alone is not enough.
  *
  * The bulk delete also offers "Remove from Device Only" (#7318) for the
- * `deviceOnlyCount` selected books that have a cloud copy. Turning it on
+ * `deviceOnlyCount` selected books that have a source to download from. Turning it on
  * replaces the delete with `onConfirmDeviceOnly`, which keeps every book in
  * the library, so the delete message and purge toggle are hidden while it is
  * on.
@@ -69,6 +69,7 @@ const DeleteConfirmAlert: React.FC<{
   message: string;
   showPurgeToggle?: boolean;
   deviceOnlyCount?: number;
+  deviceOnlyCloudCopies?: boolean;
   onCancel: () => void;
   onConfirm: (purgeData: boolean) => void;
   onConfirmDeviceOnly?: () => void;
@@ -77,6 +78,7 @@ const DeleteConfirmAlert: React.FC<{
   message,
   showPurgeToggle = false,
   deviceOnlyCount = 0,
+  deviceOnlyCloudCopies = true,
   onCancel,
   onConfirm,
   onConfirmDeviceOnly,
@@ -99,10 +101,13 @@ const DeleteConfirmAlert: React.FC<{
       {showDeviceOnlyToggle && (
         <ToggleRow
           label={_('Remove from Device Only')}
-          description={_(
-            'Remove the downloaded files of {{count}} book(s) and keep them in the cloud.',
-            { count: deviceOnlyCount },
-          )}
+          description={
+            deviceOnlyCloudCopies
+              ? _('Remove the downloaded files of {{count}} book(s) and keep them in the cloud.', {
+                  count: deviceOnlyCount,
+                })
+              : undefined
+          }
           checked={deviceOnly}
           onChange={setDeviceOnly}
         />

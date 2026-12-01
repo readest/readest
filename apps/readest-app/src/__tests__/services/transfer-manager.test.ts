@@ -255,6 +255,15 @@ describe('TransferManager', () => {
 
   // ── queueUpload ──────────────────────────────────────────────────
   describe('queueUpload', () => {
+    test('does not queue a local OPDS archive for cloud upload', async () => {
+      const book = makeBook({ hash: `oa${'a'.repeat(64)}`, format: 'CBZ', downloadedAt: 1 });
+      const appService = makeAppService();
+      await transferManager.initialize(appService as never, () => [book], vi.fn(), translationFn);
+
+      expect(transferManager.queueUpload(book)).toBeNull();
+      expect(appService['uploadBook']).not.toHaveBeenCalled();
+    });
+
     test('returns null when not initialized', () => {
       const result = transferManager.queueUpload(makeBook());
       expect(result).toBeNull();

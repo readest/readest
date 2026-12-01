@@ -12,6 +12,7 @@ import {
 } from 'react-icons/md';
 
 import { Book } from '@/types/book';
+import { isOpdsArchiveHash } from '@/services/opds/archiveSource';
 import { BookMetadata } from '@/libs/document';
 import { openExternalUrl } from '@/utils/open';
 import { sanitizeHtml } from '@/utils/sanitize';
@@ -163,11 +164,14 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
               </button>
             )}
             {/* A feed book is fileless — there is nothing to push (#5307). */}
-            {book.downloadedAt && !isFeedBook(book) && onUpload && (
-              <button onClick={onUpload} title={_('Upload to Cloud')}>
-                <MdOutlineCloudUpload className='fill-base-content' />
-              </button>
-            )}
+            {book.downloadedAt &&
+              !isFeedBook(book) &&
+              !isOpdsArchiveHash(book.hash) &&
+              onUpload && (
+                <button onClick={onUpload} title={_('Upload to Cloud')}>
+                  <MdOutlineCloudUpload className='fill-base-content' />
+                </button>
+              )}
             {onDownloadOffline && !book.absDownloadedAt && (
               <button
                 onClick={onDownloadOffline}

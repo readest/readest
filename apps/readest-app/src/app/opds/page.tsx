@@ -29,6 +29,7 @@ import { useLibrary } from '@/hooks/useLibrary';
 import { useLibraryFileSync } from '@/app/library/hooks/useLibraryFileSync';
 import { eventDispatcher } from '@/utils/event';
 import { navigateToReader } from '@/utils/nav';
+import { getLocalBookFilename } from '@/utils/book';
 import { getFileExtFromMimeType } from '@/libs/document';
 import { OPDSFeed, OPDSPublication, OPDSSearch, REL } from '@/types/opds';
 import {
@@ -78,7 +79,7 @@ import { SearchView } from './components/SearchView';
 import { Navigation } from './components/Navigation';
 import { normalizeCustomHeaders } from '@/utils/customHeaders';
 import { closeOPDSBrowser, stashOPDSReturnTarget } from './utils/opdsClose';
-import { findExistingBookForPublication } from './utils/findExistingBook';
+import { findExistingBookForPublication, getArchiveStreamUrl } from './utils/findExistingBook';
 import Dialog from '@/components/Dialog';
 import { uniqueId } from '@/utils/misc';
 import { getHorizontalInsetStyle } from '@/utils/insets';
@@ -832,12 +833,40 @@ export default function BrowserPage() {
     [state.baseURL, catalogId, appService, libraryLoaded, router, _],
   );
 
+  const getArchiveHistorySource = useCallback(
+    (url: string) =>
+      user && catalog && publication
+        ? createOpdsArchiveSource(catalog, publication, url, state.currentURL, state.baseURL)
+        : undefined,
+    [user, catalog, publication, state.currentURL, state.baseURL],
+  );
+
+  const getSavedArchive = useCallback(
+    async (hash: string) => {
+      const book = useLibraryStore.getState().getBookByHash(hash);
+      if (!appService || !book?.downloadedAt || book.deletedAt) return null;
+      const exists = await appService
+        .exists(getLocalBookFilename(book), 'Books')
+        .catch(() => false);
+      return exists && canAccessOpdsArchiveHash(hash) ? book : null;
+    },
+    [appService],
+  );
+
   // A ZIP or CBZ read in place (#8130) is a hidden row like a PSE stream's:
   // the reader opens it by byte ranges, and its hash keeps the reading position
   // for the next time.
   const handleStreamArchive = useCallback(
     async (url: string, title: string, author: string) => {
       if (!libraryLoaded) return;
+      const archiveUrl = buildOpdsArchiveUrl({ url, catalogId });
+      const source = getArchiveHistorySource(url);
+      const hash = source && user ? getOpdsArchiveBookHash(user.id, source) : md5(archiveUrl);
+      if (!canAccessOpdsArchiveHash(hash)) return;
+      if (source && (await getSavedArchive(hash))) {
+        navigateToReader(router, [hash]);
+        return;
+      }
       try {
         // A server that cannot send a byte range fails here, in the catalog,
         // where Download still works, rather than in the reader.
@@ -852,12 +881,6 @@ export default function BrowserPage() {
         });
         return;
       }
-      const archiveUrl = buildOpdsArchiveUrl({ url, catalogId });
-      const source =
-        user && catalog && publication
-          ? createOpdsArchiveSource(catalog, publication, url, state.currentURL, state.baseURL)
-          : undefined;
-      const hash = source && user ? getOpdsArchiveBookHash(user.id, source) : md5(archiveUrl);
       if (!canAccessOpdsArchiveHash(hash)) return;
       const { library, setLibrary } = useLibraryStore.getState();
       const existing = library.find((book) => book.hash === hash);
@@ -890,10 +913,8 @@ export default function BrowserPage() {
     },
     [
       catalogId,
-      catalog,
-      publication,
-      state.currentURL,
-      state.baseURL,
+      getArchiveHistorySource,
+      getSavedArchive,
       user,
       appService,
       libraryLoaded,
@@ -1220,9 +1241,13 @@ export default function BrowserPage() {
   useEffect(() => {
     let cancelled = false;
 
-    const metadataMatch = libraryLoaded
-      ? findExistingBookForPublication(publication, library)
+    const archiveUrl = publication
+      ? getArchiveStreamUrl(publication.links, (href) => resolveURL(href, state.baseURL))
       : null;
+    const source = archiveUrl && getArchiveHistorySource(archiveUrl);
+    const archiveHash = source && user ? getOpdsArchiveBookHash(user.id, source) : undefined;
+    const metadataMatch =
+      libraryLoaded && !archiveHash ? findExistingBookForPublication(publication, library) : null;
     setExistingBookForPublication(metadataMatch);
 
     const sourceUrls =
@@ -1233,26 +1258,42 @@ export default function BrowserPage() {
         })
         .map((link) => resolveURL(link.href!, state.baseURL)) ?? [];
 
-    if (libraryLoaded && appService && catalogSourceId && sourceUrls.length > 0) {
-      void findBookByOPDSSources(appService, {
-        catalogId: catalogSourceId,
-        sourceUrls,
-        library,
-      })
-        .then((book) => {
-          if (!cancelled && book) setExistingBookForPublication(book);
-        })
-        .catch((error) => {
-          // Best-effort lookup: if the source-map database is corrupt or
-          // unavailable (web OPFS), skip the "Open & Read" badge rather
-          // than emit an unhandled rejection on every page view.
-          console.warn('OPDS: source map lookup failed:', error);
+    if (libraryLoaded && appService && publication) {
+      void (async () => {
+        const savedArchive = archiveHash ? await getSavedArchive(archiveHash) : null;
+        if (cancelled) return;
+        if (savedArchive) {
+          setExistingBookForPublication(savedArchive);
+          return;
+        }
+        if (!catalogSourceId || sourceUrls.length === 0) return;
+        const book = await findBookByOPDSSources(appService, {
+          catalogId: catalogSourceId,
+          sourceUrls,
+          library,
         });
+        if (!cancelled && book) setExistingBookForPublication(book);
+      })().catch((error) => {
+        // Best-effort lookup: if the source-map database is corrupt or
+        // unavailable (web OPFS), skip the "Open & Read" badge rather
+        // than emit an unhandled rejection on every page view.
+        console.warn('OPDS: source map lookup failed:', error);
+      });
     }
     return () => {
       cancelled = true;
     };
-  }, [appService, catalogSourceId, publication, state.baseURL, library, libraryLoaded]);
+  }, [
+    appService,
+    catalogSourceId,
+    publication,
+    state.baseURL,
+    library,
+    libraryLoaded,
+    getArchiveHistorySource,
+    getSavedArchive,
+    user,
+  ]);
 
   const handleOpenAddCatalog = useCallback(() => {
     const defaultName =

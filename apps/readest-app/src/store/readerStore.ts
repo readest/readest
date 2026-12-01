@@ -23,6 +23,7 @@ import {
 import type { FileSystem } from '@/types/system';
 import { isFeedBookUrl, parseFeedBookUrl } from '@/services/rss/feedBookUrl';
 import { openFeedBookDoc } from '@/services/rss/feedReader';
+import { getOpdsArchiveSource } from '@/services/opds/archiveSource';
 import { computeBookNav, hydrateBookNav, isBookNavCacheCurrent, updateToc } from '@/services/nav';
 import {
   formatTitle,
@@ -180,14 +181,13 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       delete viewStates[key];
       return { viewStates };
     });
-    // A streamed ABS ebook reads through a RemoteFile that authenticates with
-    // a short-lived access token, so its cached BookDoc must not outlive the
-    // last open view: the next open resolves the stream afresh against the
-    // store's current token. Local books keep their cache for instant reopens.
+    // Reopen remote books with current authentication or a newly saved local copy.
     const id = key.split('-')[0]!;
     if (Object.keys(get().viewStates).some((k) => k.split('-')[0] === id)) return;
     const book = useLibraryStore.getState().getBookByHash(id);
-    if (book && isAbsEbook(book)) useBookDataStore.getState().clearBookData(id);
+    if (book && (isAbsEbook(book) || getOpdsArchiveSource(book))) {
+      useBookDataStore.getState().clearBookData(id);
+    }
   },
   getViewState: (key: string) => get().viewStates[key] || null,
   // Closed books keep their keys but drop their view states; failed ones load again.
@@ -429,6 +429,22 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
           },
         },
       }));
+      if (!book.deletedAt && !book.downloadedAt && getOpdsArchiveSource(book)) {
+        void import('@/services/transferManager')
+          .then(async ({ transferManager }) => {
+            await transferManager.waitUntilReady();
+            const current = useLibraryStore.getState().getBookByHash(book.hash);
+            if (
+              current &&
+              !current.deletedAt &&
+              !current.downloadedAt &&
+              getOpdsArchiveSource(current)
+            ) {
+              transferManager.queueDownload(current, 10, true);
+            }
+          })
+          .catch((error) => console.warn('Failed to queue an OPDS archive download:', error));
+      }
     } catch (error) {
       console.error(error);
       set((state) => ({

@@ -544,6 +544,7 @@ export abstract class BaseAppService implements AppService {
   }
 
   async uploadBook(book: Book, onProgress?: ProgressHandler): Promise<void> {
+    if (isOpdsArchiveHash(book.hash)) throw new Error('OPDS archive copies stay on this device');
     return CloudSvc.uploadBook(this.fs, this.resolveFilePath.bind(this), book, onProgress);
   }
 
@@ -686,3 +687,4 @@ export abstract class BaseAppService implements AppService {
     }
   }
 }
+import { isOpdsArchiveHash } from '@/services/opds/archiveSource';

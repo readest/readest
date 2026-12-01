@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import React, { useEffect, useRef, useState } from 'react';
 
 import { Book } from '@/types/book';
+import { isOpdsArchiveHash } from '@/services/opds/archiveSource';
 import { getBookWithUpdatedMetadata } from '@/utils/book';
 import { BookMetadata } from '@/libs/document';
 import { useEnv } from '@/context/EnvContext';
@@ -273,7 +274,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   // Sharing uploads the book to the Readest backend and mints a public link, so
   // it needs a signed-in user and a resolvable on-disk file. `fileSize` is only
   // non-null when getBookFileSize could actually open the local file.
-  const shareEnabled = !!user && fileSize !== null;
+  const shareEnabled = !!user && fileSize !== null && !isOpdsArchiveHash(book.hash);
 
   const currentDeleteConfig = activeDeleteAction ? deleteConfigs[activeDeleteAction] : null;
 

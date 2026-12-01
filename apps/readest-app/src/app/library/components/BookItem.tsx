@@ -18,6 +18,7 @@ import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
 import { navigateToLogin } from '@/utils/nav';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
+import { getOpdsArchiveSource } from '@/services/opds/archiveSource';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isAudiobook } from '@/utils/audiobook';
 import { formatAuthors, formatDescription, formatSeries } from '@/utils/book';
@@ -107,6 +108,7 @@ const BookItem: React.FC<BookItemProps> = ({
   // total length when unplayed, remaining time once started (mirrors the
   // scrubber's "-remaining" convention).
   const isAbsBook = isAudiobook(book);
+  const isOpdsArchive = !!getOpdsArchiveSource(book);
   const isPodcastShow = book.absMediaType === 'podcast';
   const absDuration = book.duration ?? 0;
   const absCurrentTime = book.progress?.[0] ?? 0;
@@ -180,6 +182,16 @@ const BookItem: React.FC<BookItemProps> = ({
               </span>
             )}
           </div>
+        )}
+        {isOpdsArchive && !book.downloadedAt && !isTransferring && (
+          <span
+            role='img'
+            title={_('Download for Offline')}
+            aria-label={_('Download for Offline')}
+            className='eink-bordered bg-base-100 text-base-content pointer-events-none absolute start-1 top-1 rounded-sm p-1'
+          >
+            <LiaCloudDownloadAltSolid size={iconSize15} aria-hidden='true' />
+          </span>
         )}
         {seriesIndex !== undefined && (
           <span className='eink-bordered bg-base-100/90 text-base-content absolute end-1 top-1 rounded-sm px-1 text-[10px] font-semibold leading-4 shadow-sm'>
@@ -333,6 +345,7 @@ const BookItem: React.FC<BookItemProps> = ({
                   // would render forever and Upload would always fail.
                   !isFeedBook(book) &&
                   !isAudiobook(book) &&
+                  !isOpdsArchive &&
                   (!book.uploadedAt || (book.uploadedAt && !book.downloadedAt)) && (
                     <button
                       aria-label={!book.uploadedAt ? _('Upload Book') : _('Download Book')}

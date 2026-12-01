@@ -15,6 +15,7 @@ import { useAutoFocus } from '@/hooks/useAutoFocus';
 import { useSettingsStore } from '@/store/settingsStore';
 import { isAbsBookOrphaned, useABSServerStore } from '@/store/absServerStore';
 import { useLibraryStore } from '@/store/libraryStore';
+import { isOpdsArchiveHash } from '@/services/opds/archiveSource';
 import { selectActiveBookDownloadProgress, useTransferStore } from '@/store/transferStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useMedianPageDurationsSecs } from '@/hooks/useMedianPageDurationSecs';
@@ -556,13 +557,19 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   const runDeletion = async (
     books: Book[],
     deleteBook: (book: Book, syncBooks?: boolean) => Promise<boolean>,
+    canDelete?: (book: Book) => Promise<boolean>,
   ) => {
     const run = ++deletionRunRef.current;
     const concurrency = 20;
 
     for (let i = 0; i < books.length && run === deletionRunRef.current; i += concurrency) {
       const batch = books.slice(i, i + concurrency);
-      await Promise.all(batch.map((book) => deleteBook(book, false)));
+      await Promise.all(
+        batch.map(async (book) => {
+          if (canDelete && !(await canDelete(book))) return;
+          if (run === deletionRunRef.current) await deleteBook(book, false);
+        }),
+      );
     }
     handlePushLibrary();
     // Cancel already closed this run's alert, and a newer run owns the one
@@ -582,7 +589,15 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   // "Remove from Device Only" (#7318) skips the selected books that would be
   // left with no copy anywhere, or that have nothing on this device.
   const confirmDeleteLocalCopies = () =>
-    runDeletion(getBooksToDelete().filter(canRemoveFromDeviceOnly), handleBookDeleteLocalCopy);
+    runDeletion(
+      getBooksToDelete().filter(canRemoveFromDeviceOnly),
+      handleBookDeleteLocalCopy,
+      async (book) => {
+        if (!isOpdsArchiveHash(book.hash) || book.uploadedAt) return true;
+        const { canRestoreOpdsArchive } = await import('@/services/opds/archiveOffline');
+        return canRestoreOpdsArchive(book);
+      },
+    );
 
   const deleteSelectedBooks = () => {
     // Expand any group ids in the selection into the book hashes they
@@ -1255,6 +1270,8 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     </div>
   ) : undefined;
 
+  const deviceOnlyBooks = showDeleteAlert ? getBooksToDelete().filter(canRemoveFromDeviceOnly) : [];
+
   return (
     <div
       ref={autofocusRef}
@@ -1410,7 +1427,8 @@ const Bookshelf: React.FC<BookshelfProps> = ({
               count: getBooksToDelete().length,
             })}
             showPurgeToggle
-            deviceOnlyCount={getBooksToDelete().filter(canRemoveFromDeviceOnly).length}
+            deviceOnlyCount={deviceOnlyBooks.length}
+            deviceOnlyCloudCopies={deviceOnlyBooks.every((book) => !!book.uploadedAt)}
             onCancel={() => {
               deletionRunRef.current++;
               setShowDeleteAlert(false);
