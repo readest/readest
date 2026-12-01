@@ -3168,5 +3168,12 @@
   "This Month": "Ce mois-ci",
   "Highest Monthly Average": "Meilleure moyenne mensuelle",
   "Reading Speed by Book": "Vitesse de lecture par livre",
-  "How fast you read in each language, and how it changes over time": "Votre vitesse de lecture dans chaque langue et son évolution au fil du temps"
+  "How fast you read in each language, and how it changes over time": "Votre vitesse de lecture dans chaque langue et son évolution au fil du temps",
+  "Text recognition failed on page {{page}}": "Échec de la reconnaissance du texte à la page {{page}}",
+  "Text recognition failed": "Échec de la reconnaissance du texte",
+  "Recognize Text": "Reconnaissance du texte",
+  "Text Language": "Langue du texte",
+  "Recognizing text: {{progress}}%": "Reconnaissance du texte : {{progress}} %",
+  "Preparing text recognition...": "Préparation de la reconnaissance du texte...",
+  "Text recognition continues in the background.": "La reconnaissance du texte se poursuit en arrière-plan."
 }

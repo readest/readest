@@ -3010,5 +3010,12 @@
   "This Month": "本月",
   "Highest Monthly Average": "最高月平均",
   "Reading Speed by Book": "各書閱讀速度",
-  "How fast you read in each language, and how it changes over time": "你在每種語言中的閱讀速度，以及它隨時間的變化"
+  "How fast you read in each language, and how it changes over time": "你在每種語言中的閱讀速度，以及它隨時間的變化",
+  "Text recognition failed on page {{page}}": "第 {{page}} 頁文字辨識失敗",
+  "Text recognition failed": "文字辨識失敗",
+  "Recognize Text": "文字辨識",
+  "Text Language": "文字語言",
+  "Recognizing text: {{progress}}%": "正在辨識文字：{{progress}}%",
+  "Preparing text recognition...": "正在準備文字辨識...",
+  "Text recognition continues in the background.": "文字辨識將在背景繼續。"
 }

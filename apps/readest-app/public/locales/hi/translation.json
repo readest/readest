@@ -3089,5 +3089,12 @@
   "This Month": "इस महीने",
   "Highest Monthly Average": "सर्वाधिक मासिक औसत",
   "Reading Speed by Book": "पुस्तक के अनुसार पढ़ने की गति",
-  "How fast you read in each language, and how it changes over time": "आप हर भाषा में कितनी तेज़ी से पढ़ते हैं और समय के साथ यह कैसे बदलता है"
+  "How fast you read in each language, and how it changes over time": "आप हर भाषा में कितनी तेज़ी से पढ़ते हैं और समय के साथ यह कैसे बदलता है",
+  "Text recognition failed on page {{page}}": "पृष्ठ {{page}} पर टेक्स्ट पहचान विफल रही",
+  "Text recognition failed": "टेक्स्ट पहचान विफल रही",
+  "Recognize Text": "टेक्स्ट पहचान",
+  "Text Language": "टेक्स्ट की भाषा",
+  "Recognizing text: {{progress}}%": "टेक्स्ट पहचाना जा रहा है: {{progress}}%",
+  "Preparing text recognition...": "टेक्स्ट पहचान की तैयारी हो रही है...",
+  "Text recognition continues in the background.": "टेक्स्ट पहचान बैकग्राउंड में जारी रहेगी।"
 }

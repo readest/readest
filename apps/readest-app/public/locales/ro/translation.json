@@ -3168,5 +3168,12 @@
   "This Month": "Luna aceasta",
   "Highest Monthly Average": "Cea mai mare medie lunară",
   "Reading Speed by Book": "Viteza de citire pe carte",
-  "How fast you read in each language, and how it changes over time": "Cât de repede citești în fiecare limbă și cum se schimbă în timp"
+  "How fast you read in each language, and how it changes over time": "Cât de repede citești în fiecare limbă și cum se schimbă în timp",
+  "Text recognition failed on page {{page}}": "Recunoașterea textului a eșuat la pagina {{page}}",
+  "Text recognition failed": "Recunoașterea textului a eșuat",
+  "Recognize Text": "Recunoașterea textului",
+  "Text Language": "Limba textului",
+  "Recognizing text: {{progress}}%": "Se recunoaște textul: {{progress}}%",
+  "Preparing text recognition...": "Se pregătește recunoașterea textului...",
+  "Text recognition continues in the background.": "Recunoașterea textului continuă în fundal."
 }

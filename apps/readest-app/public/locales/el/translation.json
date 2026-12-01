@@ -3089,5 +3089,12 @@
   "This Month": "Αυτόν τον μήνα",
   "Highest Monthly Average": "Υψηλότερος μηνιαίος μέσος όρος",
   "Reading Speed by Book": "Ταχύτητα ανάγνωσης ανά βιβλίο",
-  "How fast you read in each language, and how it changes over time": "Πόσο γρήγορα διαβάζετε σε κάθε γλώσσα και πώς αλλάζει με τον χρόνο"
+  "How fast you read in each language, and how it changes over time": "Πόσο γρήγορα διαβάζετε σε κάθε γλώσσα και πώς αλλάζει με τον χρόνο",
+  "Text recognition failed on page {{page}}": "Η αναγνώριση κειμένου απέτυχε στη σελίδα {{page}}",
+  "Text recognition failed": "Η αναγνώριση κειμένου απέτυχε",
+  "Recognize Text": "Αναγνώριση κειμένου",
+  "Text Language": "Γλώσσα κειμένου",
+  "Recognizing text: {{progress}}%": "Αναγνώριση κειμένου: {{progress}}%",
+  "Preparing text recognition...": "Προετοιμασία αναγνώρισης κειμένου...",
+  "Text recognition continues in the background.": "Η αναγνώριση κειμένου συνεχίζεται στο παρασκήνιο."
 }

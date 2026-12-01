@@ -3010,5 +3010,12 @@
   "This Month": "ཟླ་བ་འདི།",
   "Highest Monthly Average": "ཟླ་རེའི་ཆ་སྙོམས་མཐོ་ཤོས།",
   "Reading Speed by Book": "དཔེ་དེབ་ལྟར་ཀློག་པའི་མྱུར་ཚད།",
-  "How fast you read in each language, and how it changes over time": "སྐད་ཡིག་རེ་རེར་ཁྱེད་ཀྱིས་ཀློག་པའི་མྱུར་ཚད་དང་དུས་ཚོད་ལ་བསྟུན་ནས་འགྱུར་ལྡོག"
+  "How fast you read in each language, and how it changes over time": "སྐད་ཡིག་རེ་རེར་ཁྱེད་ཀྱིས་ཀློག་པའི་མྱུར་ཚད་དང་དུས་ཚོད་ལ་བསྟུན་ནས་འགྱུར་ལྡོག",
+  "Text recognition failed on page {{page}}": "ཤོག་ངོས་ {{page}} ཐོག་གི་ཡི་གེ་ངོས་འཛིན་ཕམ་པ།",
+  "Text recognition failed": "ཡི་གེ་ངོས་འཛིན་ཕམ་པ།",
+  "Recognize Text": "ཡི་གེ་ངོས་འཛིན།",
+  "Text Language": "ཡི་གེའི་སྐད་ཡིག",
+  "Recognizing text: {{progress}}%": "ཡི་གེ་ངོས་འཛིན་བྱེད་བཞིན་པ། {{progress}}%",
+  "Preparing text recognition...": "ཡི་གེ་ངོས་འཛིན་གྲ་སྒྲིག་བྱེད་བཞིན་པ།...",
+  "Text recognition continues in the background.": "ཡི་གེ་ངོས་འཛིན་རྒྱབ་ལྗོངས་སུ་མུ་མཐུད་བྱེད་བཞིན་ཡོད།"
 }

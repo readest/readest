@@ -3089,5 +3089,12 @@
   "This Month": "این ماه",
   "Highest Monthly Average": "بالاترین میانگین ماهانه",
   "Reading Speed by Book": "سرعت مطالعه بر اساس کتاب",
-  "How fast you read in each language, and how it changes over time": "سرعت مطالعه شما در هر زبان و تغییر آن در طول زمان"
+  "How fast you read in each language, and how it changes over time": "سرعت مطالعه شما در هر زبان و تغییر آن در طول زمان",
+  "Text recognition failed on page {{page}}": "تشخیص متن در صفحه {{page}} ناموفق بود",
+  "Text recognition failed": "تشخیص متن ناموفق بود",
+  "Recognize Text": "تشخیص متن",
+  "Text Language": "زبان متن",
+  "Recognizing text: {{progress}}%": "در حال تشخیص متن: {{progress}}%",
+  "Preparing text recognition...": "در حال آماده‌سازی تشخیص متن...",
+  "Text recognition continues in the background.": "تشخیص متن در پس‌زمینه ادامه می‌یابد."
 }

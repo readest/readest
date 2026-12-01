@@ -3010,5 +3010,12 @@
   "This Month": "Tháng này",
   "Highest Monthly Average": "Trung bình tháng cao nhất",
   "Reading Speed by Book": "Tốc độ đọc theo sách",
-  "How fast you read in each language, and how it changes over time": "Bạn đọc nhanh thế nào ở mỗi ngôn ngữ và tốc độ đó thay đổi ra sao theo thời gian"
+  "How fast you read in each language, and how it changes over time": "Bạn đọc nhanh thế nào ở mỗi ngôn ngữ và tốc độ đó thay đổi ra sao theo thời gian",
+  "Text recognition failed on page {{page}}": "Không thể nhận dạng văn bản ở trang {{page}}",
+  "Text recognition failed": "Không thể nhận dạng văn bản",
+  "Recognize Text": "Nhận dạng văn bản",
+  "Text Language": "Ngôn ngữ văn bản",
+  "Recognizing text: {{progress}}%": "Đang nhận dạng văn bản: {{progress}}%",
+  "Preparing text recognition...": "Đang chuẩn bị nhận dạng văn bản...",
+  "Text recognition continues in the background.": "Quá trình nhận dạng văn bản tiếp tục chạy trong nền."
 }

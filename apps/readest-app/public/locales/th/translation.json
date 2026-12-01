@@ -3010,5 +3010,12 @@
   "This Month": "เดือนนี้",
   "Highest Monthly Average": "ค่าเฉลี่ยรายเดือนสูงสุด",
   "Reading Speed by Book": "ความเร็วในการอ่านตามหนังสือ",
-  "How fast you read in each language, and how it changes over time": "คุณอ่านเร็วแค่ไหนในแต่ละภาษา และเปลี่ยนแปลงอย่างไรเมื่อเวลาผ่านไป"
+  "How fast you read in each language, and how it changes over time": "คุณอ่านเร็วแค่ไหนในแต่ละภาษา และเปลี่ยนแปลงอย่างไรเมื่อเวลาผ่านไป",
+  "Text recognition failed on page {{page}}": "การรู้จำข้อความในหน้า {{page}} ล้มเหลว",
+  "Text recognition failed": "การรู้จำข้อความล้มเหลว",
+  "Recognize Text": "การรู้จำข้อความ",
+  "Text Language": "ภาษาของข้อความ",
+  "Recognizing text: {{progress}}%": "กำลังรู้จำข้อความ: {{progress}}%",
+  "Preparing text recognition...": "กำลังเตรียมการรู้จำข้อความ...",
+  "Text recognition continues in the background.": "การรู้จำข้อความจะดำเนินต่อในเบื้องหลัง"
 }

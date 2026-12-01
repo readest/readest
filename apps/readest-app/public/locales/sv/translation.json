@@ -3089,5 +3089,12 @@
   "This Month": "Denna månad",
   "Highest Monthly Average": "Högsta månadsgenomsnitt",
   "Reading Speed by Book": "Läshastighet per bok",
-  "How fast you read in each language, and how it changes over time": "Hur snabbt du läser på varje språk och hur det förändras över tid"
+  "How fast you read in each language, and how it changes over time": "Hur snabbt du läser på varje språk och hur det förändras över tid",
+  "Text recognition failed on page {{page}}": "Textigenkänning misslyckades på sidan {{page}}",
+  "Text recognition failed": "Textigenkänning misslyckades",
+  "Recognize Text": "Textigenkänning",
+  "Text Language": "Textspråk",
+  "Recognizing text: {{progress}}%": "Känner igen text: {{progress}}%",
+  "Preparing text recognition...": "Förbereder textigenkänning...",
+  "Text recognition continues in the background.": "Textigenkänningen fortsätter i bakgrunden."
 }

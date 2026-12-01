@@ -3089,5 +3089,12 @@
   "This Month": "এই মাস",
   "Highest Monthly Average": "সর্বোচ্চ মাসিক গড়",
   "Reading Speed by Book": "বই অনুযায়ী পড়ার গতি",
-  "How fast you read in each language, and how it changes over time": "প্রতিটি ভাষায় আপনি কত দ্রুত পড়েন এবং সময়ের সাথে তা কীভাবে বদলায়"
+  "How fast you read in each language, and how it changes over time": "প্রতিটি ভাষায় আপনি কত দ্রুত পড়েন এবং সময়ের সাথে তা কীভাবে বদলায়",
+  "Text recognition failed on page {{page}}": "পৃষ্ঠা {{page}}-এ টেক্সট শনাক্তকরণ ব্যর্থ হয়েছে",
+  "Text recognition failed": "টেক্সট শনাক্তকরণ ব্যর্থ হয়েছে",
+  "Recognize Text": "টেক্সট শনাক্তকরণ",
+  "Text Language": "টেক্সটের ভাষা",
+  "Recognizing text: {{progress}}%": "টেক্সট শনাক্ত করা হচ্ছে: {{progress}}%",
+  "Preparing text recognition...": "টেক্সট শনাক্তকরণ প্রস্তুত করা হচ্ছে...",
+  "Text recognition continues in the background.": "টেক্সট শনাক্তকরণ ব্যাকগ্রাউন্ডে চলতে থাকবে।"
 }

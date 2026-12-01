@@ -3089,5 +3089,12 @@
   "This Month": "இந்த மாதம்",
   "Highest Monthly Average": "அதிகபட்ச மாத சராசரி",
   "Reading Speed by Book": "புத்தக வாரியாக வாசிப்பு வேகம்",
-  "How fast you read in each language, and how it changes over time": "ஒவ்வொரு மொழியிலும் நீங்கள் எவ்வளவு வேகமாக வாசிக்கிறீர்கள், அது காலப்போக்கில் எப்படி மாறுகிறது"
+  "How fast you read in each language, and how it changes over time": "ஒவ்வொரு மொழியிலும் நீங்கள் எவ்வளவு வேகமாக வாசிக்கிறீர்கள், அது காலப்போக்கில் எப்படி மாறுகிறது",
+  "Text recognition failed on page {{page}}": "பக்கம் {{page}} இல் உரை அறிதல் தோல்வியடைந்தது",
+  "Text recognition failed": "உரை அறிதல் தோல்வியடைந்தது",
+  "Recognize Text": "உரை அறிதல்",
+  "Text Language": "உரையின் மொழி",
+  "Recognizing text: {{progress}}%": "உரை அறியப்படுகிறது: {{progress}}%",
+  "Preparing text recognition...": "உரை அறிதலுக்குத் தயாராகிறது...",
+  "Text recognition continues in the background.": "உரை அறிதல் பின்னணியில் தொடர்கிறது."
 }
