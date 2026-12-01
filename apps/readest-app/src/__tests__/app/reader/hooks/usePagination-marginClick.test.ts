@@ -6,6 +6,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 const h = vi.hoisted(() => ({
   viewSettings: { scrolled: false } as Record<string, unknown>,
   bookData: {} as Record<string, unknown>,
+  hoveredBookKey: null as string | null,
   setHoveredBookKey: vi.fn(),
 }));
 
@@ -25,10 +26,10 @@ vi.mock('@/store/readerStore', () => ({
     () => ({
       getViewSettings: () => h.viewSettings,
       getViewState: () => ({ inited: true }),
-      hoveredBookKey: null,
+      hoveredBookKey: h.hoveredBookKey,
       setHoveredBookKey: h.setHoveredBookKey,
     }),
-    { getState: () => ({ hoveredBookKey: null }) },
+    { getState: () => ({ hoveredBookKey: h.hoveredBookKey }) },
   ),
 }));
 vi.mock('@/store/bookDataStore', () => ({
@@ -53,24 +54,23 @@ import { eventDispatcher } from '@/utils/event';
 
 const BOOK_KEY = 'book-1';
 
-// A click beside the page (a reflowable book's side margins, the space around a
-// PDF page) lands on the reader's container, not in a page iframe. It must give
-// the same single-click consumers the first chance a click on the page gets,
+// A click beside or below the page (a reflowable book's side margins, the space
+// around a PDF page, the empty lower viewport of a short section in Single
+// Section Scroll) lands on the reader's container, not in a page iframe. It must
+// give the same single-click consumers the first chance a click on the page gets,
 // so it dismisses the selection toolbar instead of turning the page under it
-// (#6958).
-const setup = () => {
+// (#6958), and it resolves through the same left/centre/right zones (#8116).
+const setup = ({ left = 0, width = 1000 } = {}) => {
   const view = {
     renderer: { scrolled: false, getAttribute: () => null },
     book: { dir: 'ltr' as const, rendition: {} },
     next: vi.fn(),
     prev: vi.fn(),
   };
+  const container = document.createElement('div');
+  container.getBoundingClientRect = () => ({ left, width }) as DOMRect;
   const { result } = renderHook(() =>
-    usePagination(
-      BOOK_KEY,
-      { current: view as unknown as FoliateView },
-      { current: document.createElement('div') },
-    ),
+    usePagination(BOOK_KEY, { current: view as unknown as FoliateView }, { current: container }),
   );
   const click = async (clientX: number) => {
     await act(async () => {
@@ -81,13 +81,25 @@ const setup = () => {
       } as React.MouseEvent<HTMLDivElement, MouseEvent>);
     });
   };
-  return { view, click };
+  // A click on the page arrives from its iframe with the point in this window.
+  const tap = async (windowX: number, screenX: number) => {
+    await act(async () => {
+      await result.current.handlePageFlip(
+        new MessageEvent('message', {
+          data: { bookKey: BOOK_KEY, type: 'iframe-single-click', windowX, screenX },
+        }),
+      );
+    });
+  };
+  return { view, click, tap };
 };
 
 const consume = vi.fn(() => true);
 
 beforeEach(() => {
   h.viewSettings = { scrolled: false };
+  h.hoveredBookKey = null;
+  h.setHoveredBookKey.mockClear();
   consume.mockClear();
 });
 
@@ -109,5 +121,72 @@ describe('usePagination click beside the page', () => {
     const { view, click } = setup();
     await click(window.innerWidth - 10);
     expect(view.next).toHaveBeenCalledOnce();
+  });
+});
+
+describe('usePagination click zones outside the page iframes', () => {
+  // Container 0..1000: center band 375..625.
+  test('the middle band toggles the bars instead of turning the page', async () => {
+    const { view, click } = setup();
+    await click(400);
+    expect(h.setHoveredBookKey).toHaveBeenCalledWith(BOOK_KEY);
+    expect(view.prev).not.toHaveBeenCalled();
+    expect(view.next).not.toHaveBeenCalled();
+  });
+
+  test('the exact center toggles instead of being swallowed', async () => {
+    const { view, click } = setup();
+    await click(500);
+    expect(h.setHoveredBookKey).toHaveBeenCalledWith(BOOK_KEY);
+    expect(view.prev).not.toHaveBeenCalled();
+    expect(view.next).not.toHaveBeenCalled();
+  });
+
+  test('the outer bands still turn the page', async () => {
+    const left = setup();
+    await left.click(100);
+    expect(left.view.prev).toHaveBeenCalledOnce();
+
+    const right = setup();
+    await right.click(900);
+    expect(right.view.next).toHaveBeenCalledOnce();
+    expect(h.setHoveredBookKey).not.toHaveBeenCalled();
+  });
+
+  test('with click-to-paginate off, any click outside the page toggles', async () => {
+    h.viewSettings = { scrolled: true, disableClick: true };
+    const { view, click } = setup();
+    await click(100);
+    expect(h.setHoveredBookKey).toHaveBeenCalledWith(BOOK_KEY);
+    expect(view.prev).not.toHaveBeenCalled();
+  });
+
+  test('a click with the bars showing only hides them', async () => {
+    h.hoveredBookKey = BOOK_KEY;
+    const { view, click } = setup();
+    await click(100);
+    expect(h.setHoveredBookKey).toHaveBeenCalledWith(null);
+    expect(view.prev).not.toHaveBeenCalled();
+  });
+
+  test('the zones follow the book view, not the window (parallel read)', async () => {
+    // The right-hand book of two, 512..1024: center band 704..832.
+    const center = setup({ left: 512, width: 512 });
+    await center.click(768);
+    expect(h.setHoveredBookKey).toHaveBeenCalledWith(BOOK_KEY);
+    expect(center.view.next).not.toHaveBeenCalled();
+
+    const left = setup({ left: 512, width: 512 });
+    await left.click(560);
+    expect(left.view.prev).toHaveBeenCalledOnce();
+  });
+
+  test('a click on the page resolves through the same zones as one beside it', async () => {
+    // The screen point is 300px off the window point (a browser side panel, a
+    // window frame): the point in the window picks the zone.
+    const { view, tap } = setup();
+    await tap(500, 800);
+    expect(h.setHoveredBookKey).toHaveBeenCalledWith(BOOK_KEY);
+    expect(view.next).not.toHaveBeenCalled();
   });
 });

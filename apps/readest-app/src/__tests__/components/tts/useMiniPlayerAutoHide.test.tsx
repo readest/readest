@@ -183,6 +183,64 @@ describe('useMiniPlayerAutoHide', () => {
     expect(result.current).toBe(false);
   });
 
+  it('holds the full player while the pointer is on the card, then lingers 5s after it leaves', () => {
+    let pointerInside = false;
+    const { result, rerender } = renderHook(() =>
+      useMiniPlayerAutoHide(BOOK, 'full', true, false, pointerInside),
+    );
+
+    // Entering the card clears hoveredBookKey, but the pointer hold must cancel
+    // the countdown that would otherwise hide it mid-interaction.
+    pointerInside = true;
+    rerender();
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(result.current).toBe(true);
+
+    pointerInside = false;
+    rerender();
+    expect(result.current).toBe(true);
+    act(() => {
+      vi.advanceTimersByTime(4999);
+    });
+    expect(result.current).toBe(true);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(result.current).toBe(false);
+  });
+
+  it('cancels a countdown already in flight when the pointer enters the card', () => {
+    let pointerInside = false;
+    const { result, rerender } = renderHook(() =>
+      useMiniPlayerAutoHide(BOOK, 'full', true, false, pointerInside),
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(4000);
+    });
+    // 1s into the 5s linger the pointer arrives: its stale remainder must not
+    // fire while the transport buttons are being used.
+    pointerInside = true;
+    rerender();
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(result.current).toBe(true);
+
+    pointerInside = false;
+    rerender();
+    act(() => {
+      vi.advanceTimersByTime(4999);
+    });
+    expect(result.current).toBe(true);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(result.current).toBe(false);
+  });
+
   it('keeps the minimal player visible for the whole session', () => {
     const { result } = renderHook(() => useMiniPlayerAutoHide(BOOK, 'minimal', true));
 

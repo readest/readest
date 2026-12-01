@@ -40,6 +40,13 @@ export const bookshelfStreamKeys = (search: string) => {
   return { scrollKey: params.toString(), navigationKey: navigation.toString() };
 };
 
+// How far a touch may drift during a hold on a cover and still select it.
+// The browser cancels the pointer once it starts a pan, so this only takes
+// effect where the platform's touch slop is larger than the 10 px tap limit:
+// desktop Chromium starts a pan past 15 px, while Android starts one at about
+// 8 px (its 8dp touch slop), so Android phones keep today's behavior.
+export const LIBRARY_TOUCH_LONG_PRESS_MOVE_THRESHOLD = 16;
+
 /** Valid sort types for the library */
 const VALID_SORT_TYPES: LibrarySortByType[] = Object.values(LibrarySortByType);
 
