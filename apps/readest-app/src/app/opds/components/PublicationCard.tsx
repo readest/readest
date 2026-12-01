@@ -5,6 +5,7 @@ import { CachedImage } from '@/components/CachedImage';
 import { OPDSPublication, REL } from '@/types/opds';
 import { getFormatExt } from '@/services/opds/formats';
 import { getURLFilename } from '@/utils/path';
+import { useTranslation } from '@/hooks/useTranslation';
 import { formatContributorName } from '../utils/opdsUtils';
 
 interface PublicationCardProps {
@@ -25,6 +26,7 @@ export function PublicationCard({
   resolveURL,
   onGenerateCachedImageUrl,
 }: PublicationCardProps) {
+  const _ = useTranslation();
   const thumbnailImage = useMemo(() => {
     const thumbnails = publication.images?.filter((img) =>
       REL.THUMBNAIL.some((rel: string) => img.rel?.includes(rel)),
@@ -55,7 +57,7 @@ export function PublicationCard({
   }, [publication.metadata?.author]);
 
   if (list) {
-    const title = publication.metadata?.title || 'Untitled';
+    const title = publication.metadata?.title || _('Untitled');
     const filename = getAcquisitionFilename(publication, baseURL);
     return (
       <button
@@ -119,8 +121,9 @@ const getAcquisitionFilename = ({ links }: OPDSPublication, baseURL: string) => 
     const rels = Array.isArray(rel) ? rel : [rel ?? ''];
     if (!href || !rels.some((value) => value.startsWith(REL.ACQ))) continue;
     try {
-      const filename = getURLFilename(new URL(href, baseURL).href);
-      if (getFormatExt({ href: filename })) return filename;
+      const url = new URL(href, baseURL);
+      // Checked before decoding: a decoded '#' or '?' would end the path early.
+      if (getFormatExt({ href: url.pathname })) return getURLFilename(url.href);
     } catch {
       // A malformed link names no file.
     }

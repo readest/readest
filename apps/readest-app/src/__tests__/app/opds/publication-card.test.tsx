@@ -4,6 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OPDSPublication } from '@/types/opds';
 import { PublicationCard } from '@/app/opds/components/PublicationCard';
 
+vi.mock('@/hooks/useTranslation', () => ({
+  useTranslation: () => (key: string) => `translated ${key}`,
+}));
+
 vi.mock('@/components/CachedImage', () => ({
   CachedImage: ({ src, cacheVersion }: { src?: string | null; cacheVersion?: string }) => (
     <div data-testid='cached-image' data-src={src ?? ''} data-cache-version={cacheVersion ?? ''} />
@@ -59,6 +63,7 @@ describe('PublicationCard list row (#8127)', () => {
 
   it.each([
     ['/books/Series%20v12%20(2020).cbz', 'Series v12 (2020).cbz'],
+    ['/books/Volume%2312.txt', 'Volume#12.txt'],
     ['/opds/books/12/file/Series%20%2312.epub?apikey=x', 'Series #12.epub'],
     ['/fetch.php?id=12&type=epub', null],
     ['/opds/download/12/epub/', null],
@@ -80,6 +85,11 @@ describe('PublicationCard list row (#8127)', () => {
       'Series 12.cbz',
     );
     expect(screen.getByRole('button').textContent).toBe('Series 12.cbz');
+  });
+
+  it("names an untitled entry in the reader's language", () => {
+    renderRow({}, '');
+    expect(screen.getByRole('button').textContent).toBe('translated Untitled');
   });
 
   it('shows the thumbnail rather than the full cover', () => {
