@@ -1224,6 +1224,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
 
   // Throttled by the scrubber: preview the location under an in-flight drag
   // (navigate + highlight) without moving the session.
+  const handleSeekRelative = useCallback(async (seconds: number) => {
+    await ttsControllerRef.current?.seekBy(seconds);
+  }, []);
+
   const handleSeekPreview = useCallback((seconds: number) => {
     ttsControllerRef.current?.previewSeekTime(seconds);
   }, []);
@@ -1514,6 +1518,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     handleBackToCurrentTTSLocation,
     handleSeekTo,
     handleSeekPreview,
+    handleSeekRelative,
     handleGetPlaybackInfo,
     handleSupportsPlaybackInfo,
     handleGetLyrics,

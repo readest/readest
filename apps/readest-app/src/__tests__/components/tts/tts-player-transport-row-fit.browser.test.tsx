@@ -92,6 +92,7 @@ const renderSheet = (width: number, iconScale: number, audioTransport = false) =
       voiceId=''
       onSelectTimeout={vi.fn()}
       onSeek={vi.fn().mockResolvedValue(undefined)}
+      onSeekRelative={vi.fn().mockResolvedValue(undefined)}
       onSeekPreview={vi.fn()}
       onGetPlaybackInfo={vi.fn().mockReturnValue(null)}
       supportsLyrics={false}

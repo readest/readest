@@ -702,6 +702,26 @@ describe('narration mark source and timeline', () => {
     expect(stop).not.toHaveBeenCalled();
   });
 
+  test('relative one-second jumps seek within the active EPUB narration clip', async () => {
+    const controller = new TTSController(null, makeView([true]));
+    await controller.init();
+    await controller.initViewTTS(0);
+    await controller.ensureTimeline();
+    controller.dispatchSpeakMark({ offset: 0, name: '0', text: 'First', language: 'en' });
+    vi.spyOn(controller, 'getPlaybackInfo').mockReturnValue({
+      position: 1.5,
+      duration: 7,
+      measuredFraction: 1,
+    });
+    const seekWithin = vi
+      .spyOn(controller.ttsMediaOverlayClient, 'seekToChunkPosition')
+      .mockResolvedValue(true);
+
+    await controller.seekBy(1);
+    await controller.seekBy(-1);
+    expect(seekWithin.mock.calls).toEqual([[2.5], [0.5]]);
+  });
+
   test('offers the next section to the client on every preload, loading it once', async () => {
     // The client takes it only once this section's last audio file plays, so
     // an offer made earlier in the section must be repeated (#7193).

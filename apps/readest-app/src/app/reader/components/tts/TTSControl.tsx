@@ -168,6 +168,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
           voiceId={tts.voiceId}
           onSelectTimeout={tts.handleSelectTimeout}
           onSeek={tts.handleSeekTo}
+          onSeekRelative={tts.handleSeekRelative}
           onSeekPreview={tts.handleSeekPreview}
           onGetPlaybackInfo={tts.handleGetPlaybackInfo}
           supportsLyrics={tts.supportsLyrics}

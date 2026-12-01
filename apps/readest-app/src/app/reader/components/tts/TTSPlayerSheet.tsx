@@ -26,7 +26,7 @@ import { useAppRouter } from '@/hooks/useAppRouter';
 import { TTSVoice, TTSVoicesGroup } from '@/services/tts';
 import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
 import type { TTSLoopState } from '@/services/tts/TTSController';
-import { saveViewSettings } from '@/helpers/settings';
+import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
 import { useReaderStore } from '@/store/readerStore';
@@ -120,6 +120,7 @@ type TTSPlayerSheetProps = {
   voiceId: string;
   onSelectTimeout: (bookKey: string, value: number) => void;
   onSeek: (seconds: number) => Promise<void>;
+  onSeekRelative: (seconds: number) => Promise<void>;
   onSeekPreview: (seconds: number) => void;
   onGetPlaybackInfo: () => TTSPlaybackInfo | null;
   // Lyric view (#5755). Present only when the engine aligns audio to the text;
@@ -169,6 +170,7 @@ const TTSPlayerSheet = ({
   voiceId,
   onSelectTimeout,
   onSeek,
+  onSeekRelative,
   onSeekPreview,
   onGetPlaybackInfo,
   supportsLyrics,
@@ -290,6 +292,27 @@ const TTSPlayerSheet = ({
     group.voices.some((voice) => voice.id === MEDIA_OVERLAY_VOICE_ID),
   );
   const isNarrating = selectedVoice === MEDIA_OVERLAY_VOICE_ID;
+  const canCustomizeNarrationSkip = isNarrating && hasTimeline && !audioTransport;
+  const { settings } = useSettingsStore();
+  const savedInterval = settings.ttsNarrationSkipSeconds;
+  const skipInterval =
+    canCustomizeNarrationSkip &&
+    savedInterval &&
+    Number.isSafeInteger(savedInterval) &&
+    savedInterval >= 1
+      ? savedInterval
+      : undefined;
+
+  const saveSkipInterval = (input: HTMLInputElement) => {
+    const current = useSettingsStore.getState().settings.ttsNarrationSkipSeconds;
+    const value = input.valueAsNumber;
+    if (input.validity.badInput || (input.value && (!Number.isSafeInteger(value) || value < 1))) {
+      input.value = current?.toString() ?? '';
+      return;
+    }
+    const next = input.value ? value : undefined;
+    if (next !== current) void saveSysSettings(envConfig, 'ttsNarrationSkipSeconds', next);
+  };
 
   // Fresh open: land on the main view with current rate/voice.
   useEffect(() => {
@@ -432,10 +455,18 @@ const TTSPlayerSheet = ({
   // view floats the standard dialog close pill over its top-right corner.
   // Transport labels by step size: sentence and paragraph for speech, time
   // skip and audiobook chapter for a paired recording.
-  const prevLargeLabel = audioTransport ? _('Previous Chapter') : _('Previous Paragraph');
+  const prevLargeLabel = skipInterval
+    ? _('Back {{seconds}} Seconds', { seconds: skipInterval })
+    : audioTransport
+      ? _('Previous Chapter')
+      : _('Previous Paragraph');
   const prevSmallLabel = audioTransport ? _('Back 15 Seconds') : _('Previous Sentence');
   const nextSmallLabel = audioTransport ? _('Forward 30 Seconds') : _('Next Sentence');
-  const nextLargeLabel = audioTransport ? _('Next Chapter') : _('Next Paragraph');
+  const nextLargeLabel = skipInterval
+    ? _('Forward {{seconds}} Seconds', { seconds: skipInterval })
+    : audioTransport
+      ? _('Next Chapter')
+      : _('Next Paragraph');
   const loopLabel =
     loopState === 'off'
       ? _('Set Repeat Start (A)')
@@ -651,11 +682,17 @@ const TTSPlayerSheet = ({
                 className={arrowButtonClass}
                 title={prevLargeLabel}
                 aria-label={prevLargeLabel}
-                onClick={() => onBackward(false)}
+                onClick={() =>
+                  skipInterval ? void onSeekRelative(-skipInterval) : onBackward(false)
+                }
                 disabled={!clientsReady}
               >
                 {audioTransport ? (
                   <MdSkipPrevious size={iconSize24} />
+                ) : skipInterval ? (
+                  <span className='block max-w-10 truncate font-semibold tabular-nums'>
+                    −{skipInterval}
+                  </span>
                 ) : (
                   <MdKeyboardDoubleArrowLeft size={iconSize24} />
                 )}
@@ -710,11 +747,17 @@ const TTSPlayerSheet = ({
                 className={arrowButtonClass}
                 title={nextLargeLabel}
                 aria-label={nextLargeLabel}
-                onClick={() => onForward(false)}
+                onClick={() =>
+                  skipInterval ? void onSeekRelative(skipInterval) : onForward(false)
+                }
                 disabled={!clientsReady}
               >
                 {audioTransport ? (
                   <MdSkipNext size={iconSize24} />
+                ) : skipInterval ? (
+                  <span className='block max-w-10 truncate font-semibold tabular-nums'>
+                    +{skipInterval}
+                  </span>
                 ) : (
                   <MdKeyboardDoubleArrowRight size={iconSize24} />
                 )}
@@ -823,8 +866,30 @@ const TTSPlayerSheet = ({
         />
       )}
       {view === 'speed' && (
-        <div className='flex w-full flex-col items-center pb-4 pt-2'>
+        <div className='flex w-full flex-col items-center gap-4 pb-4 pt-2'>
           <SpeedRuler rate={rate} onSelect={handleSelectRate} />
+          {canCustomizeNarrationSkip && (
+            <BoxedList className='w-full'>
+              <SettingsRow
+                label={_('Skip Interval (Seconds)')}
+                description={_('Leave blank to skip by paragraph.')}
+              >
+                <input
+                  type='number'
+                  inputMode='numeric'
+                  min={1}
+                  step={1}
+                  aria-label={_('Skip Interval (Seconds)')}
+                  defaultValue={skipInterval ?? ''}
+                  className='input input-sm eink-bordered w-20 text-end'
+                  onBlur={(event) => saveSkipInterval(event.currentTarget)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') event.currentTarget.blur();
+                  }}
+                />
+              </SettingsRow>
+            </BoxedList>
+          )}
         </div>
       )}
       {view === 'voice' && (
