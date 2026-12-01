@@ -189,6 +189,11 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     eventDispatcher.dispatch('rsvp-start', { bookKey });
   };
 
+  const handleStartPacer = () => {
+    setIsDropdownOpen?.(false);
+    eventDispatcher.dispatch('pacer-start', { bookKey });
+  };
+
   const toggleAutoScroll = () => {
     setIsDropdownOpen?.(false);
     eventDispatcher.dispatch('autoscroll-toggle', { bookKey });
@@ -556,6 +561,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
           <MenuItem label={_('Speed Reading Mode')} shortcut='Shift+V' onClick={handleStartRSVP} />
         </>
       )}
+      <MenuItem label={_('Pacer Mode')} onClick={handleStartPacer} />
 
       <hr aria-hidden='true' className='border-base-300 my-1' />
 

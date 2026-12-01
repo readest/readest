@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ViewMenu from '@/app/reader/components/ViewMenu';
+import { eventDispatcher } from '@/utils/event';
 
 const mockView = {
   book: { dir: undefined as string | undefined },
@@ -316,6 +317,7 @@ describe('ViewMenu layout', () => {
     render(<ViewMenu bookKey='book-1' />);
     expect(screen.queryByText('Paragraph Mode')).toBeNull();
     expect(screen.queryByText('Speed Reading Mode')).toBeNull();
+    expect(screen.getByText('Pacer Mode')).toBeTruthy();
   });
 
   it('keeps Paragraph and Speed Reading modes for reflowable books', () => {
@@ -324,6 +326,17 @@ describe('ViewMenu layout', () => {
     render(<ViewMenu bookKey='book-1' />);
     expect(screen.getByText('Paragraph Mode')).toBeTruthy();
     expect(screen.getByText('Speed Reading Mode')).toBeTruthy();
+    expect(screen.getByText('Pacer Mode')).toBeTruthy();
+  });
+
+  it('starts the pacer from the menu', () => {
+    const closeMenu = vi.fn();
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    render(<ViewMenu bookKey='book-1' setIsDropdownOpen={closeMenu} />);
+    fireEvent.click(screen.getByText('Pacer Mode'));
+    expect(closeMenu).toHaveBeenCalledWith(false);
+    expect(dispatch).toHaveBeenCalledWith('pacer-start', { bookKey: 'book-1' });
+    dispatch.mockRestore();
   });
 
   it.each([
@@ -342,14 +355,15 @@ describe('ViewMenu layout', () => {
     render(<ViewMenu bookKey='book-1' />);
     const seq = menuSequence();
     const autoScroll = seq.indexOf('Auto Scroll');
-    expect(seq.slice(autoScroll, autoScroll + 5)).toEqual([
+    expect(seq.slice(autoScroll, autoScroll + 6)).toEqual([
       'Auto Scroll',
       'Apply Theme Colors',
       'hr',
       'Webtoon Mode',
+      'Pacer Mode',
       'hr',
     ]);
-    expect(seq[autoScroll + 5]).toBe('Sign in to Sync');
+    expect(seq[autoScroll + 6]).toBe('Sign in to Sync');
   });
 });
 
