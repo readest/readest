@@ -15,8 +15,6 @@ import {
   KeyCandidate,
 } from '@/utils/keybinding';
 import { getCachedEinkRefreshSupported, refreshEinkScreen } from '@/utils/bridge';
-import { isTauriAppPlatform } from '@/services/environment';
-import { tauriGetWindowLogicalPosition } from '@/utils/window';
 import { getReadingRulerMoveDirection } from '../utils/readingRuler';
 import { isPageOverflowing } from '../utils/pageOverflow';
 import { isDragPastPanEdge } from '../utils/turnGestureArena';
@@ -34,30 +32,21 @@ const swapLeftRight = (side: PaginationSide) => {
   return side;
 };
 
-// The middle 25% of the view toggles the bars; the outer bands turn the page.
-const CENTRE_ZONE_START = 0.375;
-const CENTRE_ZONE_END = 0.625;
-
 // Zones are measured on the reader container, not the window, so a click on the
-// page and a click on the blank space beside or below it land on the same band.
-// A short section (Single Section Scroll) leaves the lower viewport outside every
-// iframe, and those clicks reach the handler as container clicks, not page ones.
-const getClickZone = (clientX: number, viewRect: DOMRect | null, columnCount: number) => {
-  const hasRect = !!viewRect && viewRect.width > 0;
-  const viewLeft = hasRect ? viewRect.left : 0;
-  const viewWidth = hasRect ? viewRect.width : window.innerWidth;
-  const zoneWidth = viewWidth / columnCount;
+// page and one on the blank space beside or below it land in the same band.
+const getClickZone = (clientX: number, viewRect: DOMRect, columnCount: number) => {
+  const zoneWidth = viewRect.width / columnCount;
   const column = Math.max(
     0,
-    Math.min(Math.floor((clientX - viewLeft) / zoneWidth), columnCount - 1),
+    Math.min(Math.floor((clientX - viewRect.left) / zoneWidth), columnCount - 1),
   );
-  const zoneStartX = viewLeft + column * zoneWidth;
+  const zoneStartX = viewRect.left + column * zoneWidth;
   return { zoneStartX, zoneCenterX: zoneStartX + zoneWidth / 2, zoneWidth };
 };
 
-const isCentreZone = (clientX: number, zoneStartX: number, zoneWidth: number) =>
-  clientX >= zoneStartX + zoneWidth * CENTRE_ZONE_START &&
-  clientX <= zoneStartX + zoneWidth * CENTRE_ZONE_END;
+// The middle 25% of a zone toggles the bars; the outer bands turn the page.
+const isCenterZone = (clientX: number, zoneStartX: number, zoneWidth: number) =>
+  clientX >= zoneStartX + zoneWidth * 0.375 && clientX <= zoneStartX + zoneWidth * 0.625;
 
 const resolveTurnSide = (viewSettings: ViewSettings, forward: boolean): PaginationSide => {
   if (viewSettings.fullscreenClickArea) return 'down';
@@ -371,28 +360,10 @@ export const usePagination = (
         if (msg.data.type === 'iframe-single-click') {
           const viewElement = containerRef.current;
           if (viewElement) {
-            // Prefer the point the iframe already resolved into this window: it
-            // needs no window-origin round trip and cannot drift when the
-            // reported origin is stale. `screenX` stays as a fallback for
-            // senders that post only screen coordinates.
+            // The click's point in this window, as a click beside the page
+            // reports it, so both resolve through the same zones (#8116).
             const viewRect = viewElement.getBoundingClientRect();
-            let clientX: number = msg.data.windowX;
-            if (typeof clientX !== 'number') {
-              let windowStartX = 0;
-              // Currently for tauri APP the window.screenX is always 0
-              if (isTauriAppPlatform()) {
-                if (!appService?.isMobile) {
-                  const windowPosition = (await tauriGetWindowLogicalPosition()) as {
-                    x: number;
-                    y: number;
-                  };
-                  windowStartX = windowPosition.x;
-                }
-              } else {
-                windowStartX = window.screenX;
-              }
-              clientX = msg.data.screenX - windowStartX;
-            }
+            const clientX: number = msg.data.windowX;
             // A page-filling image or table in a two-page spread fills only its
             // column, so the zones are measured on that column; the spread's
             // own center falls on the gutter (#6745).
@@ -411,11 +382,7 @@ export const usePagination = (
               windowY: msg.data.windowY,
             });
             if (!consumed) {
-              // Read the live value: the handler is not rebuilt on every render
-              // of the reader, so the closure copy can lag behind a toggle that
-              // just happened (#8116).
-              const barsShown = useReaderStore.getState().hoveredBookKey;
-              if (viewSettings.disableClick || isCentreZone(clientX, zoneStartX, zoneWidth)) {
+              if (viewSettings.disableClick || isCenterZone(clientX, zoneStartX, zoneWidth)) {
                 // A page-filling image/table leaves nowhere else to tap for
                 // its viewer, so the center opens it (#6424). Only media
                 // from the reader's own handlers, which post from this window.
@@ -435,11 +402,11 @@ export const usePagination = (
                   return;
                 }
                 // toggle visibility of the header bar and the footer bar
-                setHoveredBookKey(barsShown ? null : bookKey);
+                setHoveredBookKey(hoveredBookKey ? null : bookKey);
                 return;
               }
 
-              if (barsShown) {
+              if (hoveredBookKey) {
                 setHoveredBookKey(null);
                 return;
               }
@@ -547,15 +514,14 @@ export const usePagination = (
         return;
       }
       const viewSettings = getViewSettings(bookKey);
-      if (!viewSettings) return;
-      const viewRect = containerRef.current?.getBoundingClientRect() ?? null;
+      const viewRect = containerRef.current?.getBoundingClientRect();
+      if (!viewSettings || !viewRect) return;
       const { zoneStartX, zoneCenterX, zoneWidth } = getClickZone(clientX, viewRect, 1);
-      const barsShown = useReaderStore.getState().hoveredBookKey;
-      if (viewSettings.disableClick || isCentreZone(clientX, zoneStartX, zoneWidth)) {
-        setHoveredBookKey(barsShown ? null : bookKey);
+      if (viewSettings.disableClick || isCenterZone(clientX, zoneStartX, zoneWidth)) {
+        setHoveredBookKey(hoveredBookKey ? null : bookKey);
         return;
       }
-      if (barsShown) {
+      if (hoveredBookKey) {
         setHoveredBookKey(null);
         return;
       }

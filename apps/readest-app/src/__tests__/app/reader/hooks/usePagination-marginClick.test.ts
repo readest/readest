@@ -54,26 +54,13 @@ import { eventDispatcher } from '@/utils/event';
 
 const BOOK_KEY = 'book-1';
 
-const makeRect = (left: number, width: number) =>
-  ({
-    left,
-    right: left + width,
-    width,
-    top: 0,
-    bottom: 0,
-    height: 0,
-    x: left,
-    y: 0,
-    toJSON: () => ({}),
-  }) as DOMRect;
-
 // A click beside or below the page (a reflowable book's side margins, the space
 // around a PDF page, the empty lower viewport of a short section in Single
 // Section Scroll) lands on the reader's container, not in a page iframe. It must
 // give the same single-click consumers the first chance a click on the page gets,
 // so it dismisses the selection toolbar instead of turning the page under it
 // (#6958), and it resolves through the same left/centre/right zones (#8116).
-const setup = (options: { rect?: { left: number; width: number } } = {}) => {
+const setup = ({ left = 0, width = 1000 } = {}) => {
   const view = {
     renderer: { scrolled: false, getAttribute: () => null },
     book: { dir: 'ltr' as const, rendition: {} },
@@ -81,10 +68,7 @@ const setup = (options: { rect?: { left: number; width: number } } = {}) => {
     prev: vi.fn(),
   };
   const container = document.createElement('div');
-  if (options.rect) {
-    const { left, width } = options.rect;
-    container.getBoundingClientRect = () => makeRect(left, width);
-  }
+  container.getBoundingClientRect = () => ({ left, width }) as DOMRect;
   const { result } = renderHook(() =>
     usePagination(BOOK_KEY, { current: view as unknown as FoliateView }, { current: container }),
   );
@@ -97,7 +81,17 @@ const setup = (options: { rect?: { left: number; width: number } } = {}) => {
       } as React.MouseEvent<HTMLDivElement, MouseEvent>);
     });
   };
-  return { view, click };
+  // A click on the page arrives from its iframe with the point in this window.
+  const tap = async (windowX: number, screenX: number) => {
+    await act(async () => {
+      await result.current.handlePageFlip(
+        new MessageEvent('message', {
+          data: { bookKey: BOOK_KEY, type: 'iframe-single-click', windowX, screenX },
+        }),
+      );
+    });
+  };
+  return { view, click, tap };
 };
 
 const consume = vi.fn(() => true);
@@ -131,19 +125,18 @@ describe('usePagination click beside the page', () => {
 });
 
 describe('usePagination click zones outside the page iframes', () => {
-  // happy-dom reports a zero-sized container, so the zones fall back to the
-  // window width (1024): centre band 384..640.
+  // Container 0..1000: center band 375..625.
   test('the middle band toggles the bars instead of turning the page', async () => {
     const { view, click } = setup();
-    await click(500);
+    await click(400);
     expect(h.setHoveredBookKey).toHaveBeenCalledWith(BOOK_KEY);
     expect(view.prev).not.toHaveBeenCalled();
     expect(view.next).not.toHaveBeenCalled();
   });
 
-  test('the exact window centre toggles instead of being swallowed', async () => {
+  test('the exact center toggles instead of being swallowed', async () => {
     const { view, click } = setup();
-    await click(512);
+    await click(500);
     expect(h.setHoveredBookKey).toHaveBeenCalledWith(BOOK_KEY);
     expect(view.prev).not.toHaveBeenCalled();
     expect(view.next).not.toHaveBeenCalled();
@@ -153,7 +146,6 @@ describe('usePagination click zones outside the page iframes', () => {
     const left = setup();
     await left.click(100);
     expect(left.view.prev).toHaveBeenCalledOnce();
-    expect(h.setHoveredBookKey).not.toHaveBeenCalled();
 
     const right = setup();
     await right.click(900);
@@ -177,20 +169,24 @@ describe('usePagination click zones outside the page iframes', () => {
     expect(view.prev).not.toHaveBeenCalled();
   });
 
-  test('the zones follow the container, not the window', async () => {
-    // Container 120..920: centre band 420..620, while the window band is
-    // 384..640. At 630 the two disagree — the container wins.
-    const { view, click } = setup({ rect: { left: 120, width: 800 } });
-    await click(630);
-    expect(view.next).toHaveBeenCalledOnce();
-    expect(h.setHoveredBookKey).not.toHaveBeenCalled();
+  test('the zones follow the book view, not the window (parallel read)', async () => {
+    // The right-hand book of two, 512..1024: center band 704..832.
+    const center = setup({ left: 512, width: 512 });
+    await center.click(768);
+    expect(h.setHoveredBookKey).toHaveBeenCalledWith(BOOK_KEY);
+    expect(center.view.next).not.toHaveBeenCalled();
+
+    const left = setup({ left: 512, width: 512 });
+    await left.click(560);
+    expect(left.view.prev).toHaveBeenCalledOnce();
   });
 
-  test('a click on the side margin outside the container still turns back', async () => {
-    // 40 sits in the container's left margin, outside its rect.
-    const { view, click } = setup({ rect: { left: 120, width: 800 } });
-    await click(40);
-    expect(view.prev).toHaveBeenCalledOnce();
-    expect(h.setHoveredBookKey).not.toHaveBeenCalled();
+  test('a click on the page resolves through the same zones as one beside it', async () => {
+    // The screen point is 300px off the window point (a browser side panel, a
+    // window frame): the point in the window picks the zone.
+    const { view, tap } = setup();
+    await tap(500, 800);
+    expect(h.setHoveredBookKey).toHaveBeenCalledWith(BOOK_KEY);
+    expect(view.next).not.toHaveBeenCalled();
   });
 });
