@@ -51,7 +51,6 @@ import {
   needsImageProxy,
   needsProxy,
   needsNativeImageFetch,
-  getOPDSWebRequestOptions,
   probeFilename,
 } from './utils/opdsReq';
 import { getPublicationDetailHref, parsePublicationDocument } from './utils/opdsPublication';
@@ -628,7 +627,7 @@ export default function BrowserPage() {
           const username = usernameRef.current || '';
           const password = passwordRef.current || '';
           const customHeaders = customHeadersRef.current;
-          const useProxy = needsProxy(url, customHeaders);
+          const useProxy = needsProxy(url);
           const downloadUrl = useProxy ? getProxiedURL(url, true, customHeaders) : url;
           const headers: Record<string, string> = {
             'User-Agent': READEST_OPDS_USER_AGENT,
@@ -653,11 +652,10 @@ export default function BrowserPage() {
           const ext = getFileExtFromMimeType(parsed?.mediaType) || getFileExtFromPath(pathname);
           const basename = uniqueId();
           const filename = ext ? `${basename}.${ext}` : basename;
-          const webRequestOptions = getOPDSWebRequestOptions(url, useProxy);
           const temporary = isWebAppPlatform()
             ? await downloadOpdsWebFile(downloadUrl, {
                 headers,
-                request: webRequestOptions,
+                allowResume: !useProxy,
                 onProgress,
               })
             : undefined;
@@ -674,7 +672,6 @@ export default function BrowserPage() {
               cfp: '',
               url: downloadUrl,
               headers,
-              webRequestOptions,
               singleThreaded: true,
               skipSslVerification: allowsSelfSignedCertAt(certOwnerRef.current, url),
               onProgress,
@@ -1032,7 +1029,7 @@ export default function BrowserPage() {
       if (await appService.exists(cachedPath, 'None')) {
         return await appService.getImageURL(cachedPath);
       } else {
-        const useProxy = needsProxy(url, customHeaders);
+        const useProxy = needsProxy(url);
         const downloadUrl = useProxy ? getProxiedURL(url, true, customHeaders) : url;
         const headers: Record<string, string> = {
           ...(!useProxy ? customHeaders : {}),
@@ -1058,7 +1055,6 @@ export default function BrowserPage() {
           singleThreaded: true,
           skipSslVerification: allowsSelfSignedCertAt(certOwnerRef.current, url),
           headers,
-          webRequestOptions: getOPDSWebRequestOptions(url, useProxy),
         });
         return await appService.getImageURL(cachedPath);
       }

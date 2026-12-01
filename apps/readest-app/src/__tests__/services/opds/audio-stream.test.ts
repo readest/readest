@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 // hundreds of MB of the user's private, self-hosted library, and a shared
 // deployment has no business carrying it. These tests pin that policy.
 vi.mock('@/app/opds/utils/opdsReq', () => ({
-  getOPDSWebRequestOptions: () => undefined,
   needsProxy: (url: string) => url.startsWith('http') && h.isWeb,
   probeAuth: async () => h.probeImpl(),
   createBasicAuth: (u: string, p: string) => 'Basic ' + btoa(`${u}:${p}`),

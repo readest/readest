@@ -1,4 +1,3 @@
-import { getOPDSWebRequestOptions } from '@/app/opds/utils/opdsReq';
 import { downloadFile } from '@/libs/storage';
 import { isWebAppPlatform } from '@/services/environment';
 import type { Book } from '@/types/book';
@@ -44,12 +43,17 @@ export async function downloadOpdsArchiveForOffline(
   signal.throwIfAborted();
 
   if (isWebAppPlatform()) {
-    const policy = { ...getOPDSWebRequestOptions(url), signal };
-    const temporary = await downloadOpdsWebFile(url, { headers, request: policy, onProgress });
+    const request = { mode: 'same-origin', credentials: 'omit', signal } as const;
+    const temporary = await downloadOpdsWebFile(url, {
+      headers,
+      request,
+      onProgress,
+      allowResume: true,
+    });
     try {
       const file =
         temporary?.file ??
-        new File([(await webDownload(url, onProgress, headers, policy)).blob], 'archive.cbz');
+        new File([(await webDownload(url, onProgress, headers, request)).blob], 'archive.cbz');
       signal.throwIfAborted();
       await app.writeFile(destination, 'Books', file);
     } finally {

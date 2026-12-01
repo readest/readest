@@ -6,11 +6,11 @@ import { isWebAppPlatform } from '@/services/environment';
 import { SyncClient } from '@/libs/sync';
 import { isReadestCloudEnabled } from '@/services/sync/cloudSyncProvider';
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
-import { computeOpdsCatalogContentId } from '@/services/sync/adapters/opdsCatalog';
 import { useSettingsStore } from '@/store/settingsStore';
 import type { Book } from '@/types/book';
 import { REL, type OPDSCatalog, type OPDSFeed, type OPDSPublication } from '@/types/opds';
 import { allowsSelfSignedCertAt } from '@/utils/tls';
+import { findOpdsArchiveCatalog, getOpdsArchiveCatalogId } from './archiveCatalog';
 import {
   canAccessOpdsArchiveHash,
   getOpdsArchiveSource,
@@ -19,9 +19,6 @@ import {
 } from './archiveSource';
 import { canStreamOpdsArchive } from './archiveStream';
 import { getFormatName } from './formats';
-
-const catalogKey = (catalog: OPDSCatalog) =>
-  catalog.contentId ?? computeOpdsCatalogContentId(catalog.url);
 
 const acquisitionKey = (url: URL) => md5(url.origin + url.pathname);
 
@@ -77,7 +74,7 @@ export const createOpdsArchiveSource = (
     )
       return undefined;
     const source = parseOpdsArchiveSource({
-      catalogId: catalogKey(catalog),
+      catalogId: getOpdsArchiveCatalogId(catalog),
       publicationId: publicationKey(publication, url),
       acquisitionId: acquisitionKey(url),
       feedPath: feed.search === root.search ? null : '?' + feed.searchParams.toString(),
@@ -86,16 +83,6 @@ export const createOpdsArchiveSource = (
   } catch {
     return undefined;
   }
-};
-
-export const findOpdsArchiveCatalog = (book: Book): OPDSCatalog | undefined => {
-  const source = getOpdsArchiveSource(book);
-  if (!source || !canAccessOpdsArchiveHash(book.hash)) return undefined;
-  return useSettingsStore
-    .getState()
-    .settings.opdsCatalogs?.find(
-      (candidate) => !candidate.disabled && catalogKey(candidate) === source.catalogId,
-    );
 };
 
 const parsePublications = (text: string): OPDSPublication[] => {

@@ -4,12 +4,7 @@ import type { AppService } from '@/types/system';
 import type { OPDSGenericLink } from '@/types/opds';
 import { REL } from '@/types/opds';
 import { downloadFile } from '@/libs/storage';
-import {
-  getProxiedURL,
-  getOPDSWebRequestOptions,
-  needsProxy,
-  probeAuth,
-} from '@/app/opds/utils/opdsReq';
+import { getProxiedURL, needsProxy, probeAuth } from '@/app/opds/utils/opdsReq';
 import { READEST_OPDS_USER_AGENT } from '@/services/constants';
 import { getCoverFilename } from '@/utils/book';
 import { uniqueId } from '@/utils/misc';
@@ -88,7 +83,7 @@ export const applyOPDSCover = async ({
   customHeaders = {},
   allowSelfSignedCert = false,
 }: ApplyOPDSCoverParams): Promise<boolean> => {
-  const useProxy = needsProxy(coverUrl, customHeaders);
+  const useProxy = needsProxy(coverUrl);
   const downloadUrl = useProxy ? getProxiedURL(coverUrl, true, customHeaders) : coverUrl;
   const headers: Record<string, string> = {
     'User-Agent': READEST_OPDS_USER_AGENT,
@@ -117,7 +112,6 @@ export const applyOPDSCover = async ({
       cfp: '',
       url: downloadUrl,
       headers,
-      webRequestOptions: getOPDSWebRequestOptions(coverUrl, useProxy),
       singleThreaded: true,
       // Same per-catalog self-signed/private-CA opt-in the book download uses (#4988).
       skipSslVerification: allowSelfSignedCert,

@@ -15,9 +15,6 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/services/environment', () => ({ isWebAppPlatform: () => true }));
-vi.mock('@/app/opds/utils/opdsReq', () => ({
-  getOPDSWebRequestOptions: () => ({ mode: 'same-origin', credentials: 'omit' }),
-}));
 vi.mock('@/libs/storage', () => ({ downloadFile: vi.fn() }));
 vi.mock('@/services/opds/archiveHistory', () => ({ resolveOpdsArchiveSource: mocks.source }));
 vi.mock('@/services/opds/archiveStream', () => ({

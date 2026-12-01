@@ -23,7 +23,7 @@ import { md5Fingerprint } from '@/utils/md5';
 import type { TranslationFunc } from '@/hooks/useTranslation';
 import { stubTranslation as _ } from '@/utils/misc';
 import { SIZE_PER_LOC, SIZE_PER_TIME_UNIT } from '@/services/constants';
-import { findOpdsArchiveCatalog } from '@/services/opds/archiveHistory';
+import { findOpdsArchiveCatalog } from '@/services/opds/archiveCatalog';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isOpdsArchiveHash } from '@/services/opds/archiveSource';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';

@@ -78,7 +78,7 @@ describe('WebAppService', () => {
   it('opens an OPDS download after its temporary file is removed', async () => {
     const name = 'sample-alice.epub';
     const url = new URL('../fixtures/data/sample-alice.epub', import.meta.url).href;
-    const download = (await downloadOpdsWebFile(url, { request: { mode: 'same-origin' } }))!;
+    const download = (await downloadOpdsWebFile(url, { allowResume: true }))!;
     const root = await navigator.storage.getDirectory();
     let path: string;
     try {

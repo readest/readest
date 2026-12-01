@@ -5,7 +5,6 @@ import { useSettingsStore } from '@/store/settingsStore';
 import {
   needsProxy,
   getProxiedURL,
-  getOPDSWebRequestOptions,
   probeAuth,
   withOriginSuppressed,
 } from '@/app/opds/utils/opdsReq';
@@ -48,7 +47,7 @@ export const createPseStreamPageLoader = (data: PseStreamData) => {
   return async (pageIndex: number): Promise<Blob> => {
     let url = data.url.replace(PAGE_NUMBER_PATTERN, pageIndex.toString());
     url = url.replace(MAX_WIDTH_PATTERN, DEFAULT_MAX_WIDTH);
-    const useProxy = needsProxy(url, customHeaders);
+    const useProxy = needsProxy(url);
     const allowSelfSignedCert = allowsSelfSignedCertAt(catalog ?? {}, url);
 
     if (!authHeaderPromise) {
@@ -71,7 +70,7 @@ export const createPseStreamPageLoader = (data: PseStreamData) => {
     const res = await tlsFetch(
       fetch,
       fetchURL,
-      { headers, cache: 'no-store', ...getOPDSWebRequestOptions(url, useProxy) },
+      { headers, cache: 'no-store' },
       allowSelfSignedCert,
     );
     if (!res.ok) {

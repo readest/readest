@@ -25,7 +25,6 @@
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import {
   createBasicAuth,
-  getOPDSWebRequestOptions,
   needsProxy,
   probeAuth,
   withOriginSuppressed,
@@ -156,11 +155,8 @@ export const canStreamOpdsAudio = (auth: OpdsAudioAuth): boolean => !needsAudioA
  * Why an authenticated catalog cannot be played here, or null when it can.
  * Web has no route left once the proxy is off the table; native still does.
  */
-export const opdsAudioBlocker = (href: string, auth: OpdsAudioAuth): 'web-auth' | null => {
-  const customHeaders =
-    !auth.origin || originOf(href) === auth.origin ? auth.customHeaders : undefined;
-  return needsAudioAuth(auth) && needsProxy(href, customHeaders) ? 'web-auth' : null;
-};
+export const opdsAudioBlocker = (href: string, auth: OpdsAudioAuth): 'web-auth' | null =>
+  needsAudioAuth(auth) && needsProxy(href) ? 'web-auth' : null;
 
 /** The URL to give the media element: always the catalog's own. */
 export const buildOpdsAudioUrl = (href: string): string => href;
@@ -179,7 +175,7 @@ export const fetchOpdsAudioBlob = async (
   const res = await tlsFetch(
     doFetch,
     href,
-    { headers, cache: 'no-store', ...getOPDSWebRequestOptions(href) },
+    { headers, cache: 'no-store' },
     trackAllowsSelfSignedCert(href, auth),
   );
   if (!res.ok) throw new Error(`Failed to fetch audio: ${res.status} ${res.statusText}`);
@@ -218,7 +214,7 @@ const readRange = async (
     const res = await tlsFetch(
       doFetch,
       url,
-      { headers, signal: controller.signal, ...getOPDSWebRequestOptions(url) },
+      { headers, signal: controller.signal },
       trackAllowsSelfSignedCert(url, auth),
     );
     if (!res.ok) return null;
