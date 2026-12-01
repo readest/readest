@@ -56,8 +56,9 @@ export const getCellCornerRadii = (
   count: number,
   aspectRatio: number,
   radius: number,
+  rtl = false,
 ): BottomCornerRadii => {
-  const { right, bottom, left } = getInsetEdges(index, count, aspectRatio);
+  const { right, bottom, left } = getInsetEdges(index, count, aspectRatio, rtl);
   return {
     left: bottom && left ? radius : 0,
     right: bottom && right ? radius : 0,
