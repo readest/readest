@@ -292,6 +292,17 @@ export const isRemoteBookMissingLocally = (local: Book, remote: Book): boolean =
  * publishing must never DELETE what the remote already had.
  */
 export const resolvePublishedBook = (local: Book, remote: Book | undefined): Book => {
+  // Two tombstones: publish the newer deletion, with its own file-delete intent.
+  // Otherwise two devices that deleted at different times keep overwriting each
+  // other, and the later one repeats its folder DELETE on every sync.
+  if (local.deletedAt && remote?.deletedAt && remote.deletedAt > local.deletedAt) {
+    return {
+      ...local,
+      deletedAt: remote.deletedAt,
+      fileSyncDeletionRequestedAt: remote.fileSyncDeletionRequestedAt,
+      updatedAt: Math.max(local.updatedAt ?? 0, remote.updatedAt ?? 0),
+    };
+  }
   if (!remote || remote.deletedAt || local.deletedAt) return local;
   const group = pickFresherGroup(local, remote, (remote.updatedAt ?? 0) > (local.updatedAt ?? 0));
   // The metadata group resolves on its own `metadataUpdatedAt` clock here too,
