@@ -3249,5 +3249,8 @@
   "Reading Speed by Book": "Швидкість читання за книгами",
   "How fast you read in each language, and how it changes over time": "Як швидко ви читаєте кожною мовою і як це змінюється з часом",
   "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Увімкніть його вище, щоб показувати під час кожного пошуку, або додайте інструмент X-Ray на панель виділення, щоб показувати його лише після натискання.",
-  "The AI provider returned an invalid reply.": "Постачальник ШІ повернув недійсну відповідь."
+  "The AI provider returned an invalid reply.": "Постачальник ШІ повернув недійсну відповідь.",
+  "Confirm Removal": "Підтвердити вилучення",
+  "Removal scope": "Обсяг вилучення",
+  "Delete the selected books from your library, including any cloud copies.": "Видалити вибрані книги з вашої бібліотеки разом з усіма копіями в хмарі."
 }

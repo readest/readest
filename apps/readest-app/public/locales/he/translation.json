@@ -3170,5 +3170,8 @@
   "Reading Speed by Book": "מהירות קריאה לפי ספר",
   "How fast you read in each language, and how it changes over time": "כמה מהר אתם קוראים בכל שפה ואיך זה משתנה לאורך זמן",
   "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "הפעילו אותו למעלה כדי להציג אותו בכל חיפוש, או הוסיפו את כלי ה-X-Ray לסרגל הבחירה כדי להציג אותו רק כשתקישו עליו.",
-  "The AI provider returned an invalid reply.": "ספק הבינה המלאכותית החזיר תשובה לא תקינה."
+  "The AI provider returned an invalid reply.": "ספק הבינה המלאכותית החזיר תשובה לא תקינה.",
+  "Confirm Removal": "אשר הסרה",
+  "Removal scope": "היקף ההסרה",
+  "Delete the selected books from your library, including any cloud copies.": "מחיקת הספרים שנבחרו מהספרייה שלך, כולל כל העותקים בענן."
 }
