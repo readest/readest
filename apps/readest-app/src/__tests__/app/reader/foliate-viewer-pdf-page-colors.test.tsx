@@ -175,4 +175,13 @@ it('clears PDF renderer pageColors with an empty object when applyThemeToPDF tur
   };
   rerender(<FoliateViewer {...props} />);
   await waitFor(() => expect(rendererState.pageColors).toEqual({}));
+
+  // Every page load assigns the colors again, and must clear them the same way.
+  rendererState.pageColors = null;
+  const onLoad = vi.mocked(useFoliateEvents).mock.calls.find(([v]) => v)![1]!.onLoad!;
+  const doc = Object.assign(document.implementation.createHTMLDocument('page'), {
+    isEventListenersAdded: true,
+  });
+  onLoad(new CustomEvent('load', { detail: { doc, index: 1 } }));
+  expect(rendererState.pageColors).toEqual({});
 });
