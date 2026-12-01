@@ -4,7 +4,6 @@ import type { OPDSPublication, OPDSSubject } from '@/types/opds';
 import { SYMBOL } from '@/types/opds';
 import { getOPDSDescriptionHtml } from '@/app/opds/utils/opdsContent';
 import { formatAuthors, formatTitle, getPrimaryLanguage } from '@/utils/book';
-import { getLocale } from '@/utils/misc';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
 
 /**
@@ -16,31 +15,13 @@ export type OPDSBookMetadata = Omit<Partial<BookMetadata>, 'author'> & {
   author?: string | string[];
 };
 
-export function getOPDSLocalizedText(value: unknown, locale?: string): string | undefined {
-  if (typeof value === 'string') return value;
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const texts = Object.entries(value).filter(
-    (entry): entry is [string, string] =>
-      typeof entry[1] === 'string' && entry[1].trim().length > 0,
-  );
-  const language = (locale ?? getLocale()).toLowerCase();
-  const base = language.split('-')[0];
-  return (
-    texts.find(([tag]) => tag.toLowerCase() === language)?.[1] ??
-    texts.find(([tag]) => tag.toLowerCase().split('-')[0] === base)?.[1] ??
-    texts[0]?.[1]
-  );
-}
-
 // Atom parses persons to {name, links}; OPDS 2.0 JSON is cast unparsed, so
 // authors/publishers there may be plain strings or a single object.
-type PersonLike = string | { name?: unknown } | undefined;
+type PersonLike = string | { name?: string } | undefined;
 
 const personNames = (value: PersonLike | PersonLike[] | undefined): string[] => {
   const values = Array.isArray(value) ? value : [value];
-  return values
-    .map((v) => getOPDSLocalizedText(typeof v === 'string' ? v : v?.name)?.trim())
-    .filter((name): name is string => !!name);
+  return values.map((v) => (typeof v === 'string' ? v : (v?.name ?? '')).trim()).filter(Boolean);
 };
 
 const subjectNames = (value: string | OPDSSubject | Array<string | OPDSSubject> | undefined) => {
@@ -66,9 +47,9 @@ export const getOPDSBookMetadata = (publication: {
   if (!meta) return {};
   const result: OPDSBookMetadata = {};
 
-  const title = getOPDSLocalizedText(meta.title)?.trim();
+  const title = meta.title?.trim();
   if (title) result.title = title;
-  const subtitle = getOPDSLocalizedText(meta.subtitle)?.trim();
+  const subtitle = meta.subtitle?.trim();
   if (subtitle) result.subtitle = subtitle;
 
   const authors = personNames(meta.author);

@@ -3,19 +3,14 @@
 import { useMemo } from 'react';
 import { CachedImage } from '@/components/CachedImage';
 import { OPDSPublication, REL } from '@/types/opds';
-import { getOPDSLocalizedText } from '@/services/opds/metadata';
-import { getFormatExt, isAudioLink } from '@/services/opds/formats';
-import { formatDate } from '@/utils/book';
-import { getLocale } from '@/utils/misc';
+import { getFormatExt } from '@/services/opds/formats';
 import { getURLFilename } from '@/utils/path';
-import { useTranslation } from '@/hooks/useTranslation';
 import { formatContributorName } from '../utils/opdsUtils';
-
-const ISO_CALENDAR_DATE = /^([+-]\d{6}|\d{4})-(\d{2})-(\d{2})(?!\d)/;
 
 interface PublicationCardProps {
   publication: OPDSPublication;
-  details?: boolean;
+  /** A full-width row with a thumbnail and the whole title, for the list view. */
+  list?: boolean;
   baseURL: string;
   onClick: () => void;
   resolveURL: (url: string, base: string) => string;
@@ -24,20 +19,17 @@ interface PublicationCardProps {
 
 export function PublicationCard({
   publication,
-  details = false,
+  list = false,
   baseURL,
   onClick,
   resolveURL,
   onGenerateCachedImageUrl,
 }: PublicationCardProps) {
-  const _ = useTranslation();
-  const locale = getLocale();
-  const publicationTitle = getOPDSLocalizedText(publication.metadata?.title, locale);
   const thumbnailImage = useMemo(() => {
     const thumbnails = publication.images?.filter((img) =>
       REL.THUMBNAIL.some((rel: string) => img.rel?.includes(rel)),
     );
-    return thumbnails?.[0];
+    return thumbnails?.[0] || publication.images?.[0];
   }, [publication.images]);
 
   const coverImage = useMemo(() => {
@@ -47,8 +39,7 @@ export function PublicationCard({
     return covers?.[0];
   }, [publication.images]);
 
-  const imageLink =
-    (details && thumbnailImage) || coverImage || thumbnailImage || publication.images?.[0];
+  const imageLink = list ? thumbnailImage || coverImage : coverImage || thumbnailImage;
   const imageUrl = imageLink?.href ? resolveURL(imageLink.href, baseURL) : null;
 
   const authors = useMemo(() => {
@@ -58,51 +49,38 @@ export function PublicationCard({
     const authorList = Array.isArray(author) ? author : [author];
 
     return authorList
-      .map((a) => getOPDSLocalizedText(typeof a === 'string' ? a : a?.name, locale))
+      .map((a) => (typeof a === 'string' ? a : a?.name))
       .filter((name): name is string => Boolean(name))
       .map(formatContributorName);
-  }, [publication.metadata?.author, locale]);
+  }, [publication.metadata?.author]);
 
-  if (details) {
-    const filename = getPublicationFilename(publication, baseURL);
-    const title = publicationTitle || filename || _('Untitled');
-    const subtitle = getOPDSLocalizedText(publication.metadata?.subtitle, locale);
-    const updated = [publication.metadata?.modified, publication.metadata?.updated].find(
-      isValidPublicationDate,
-    );
-    const date = updated?.trim();
-    const dateOnly = date !== undefined && ISO_CALENDAR_DATE.exec(date)?.[0] === date;
-    const modified = formatDate(dateOnly ? date : updated, dateOnly);
+  if (list) {
+    const title = publication.metadata?.title || 'Untitled';
+    const filename = getAcquisitionFilename(publication, baseURL);
     return (
       <button
         type='button'
         onClick={onClick}
-        className='eink-bordered border-base-content/15 hover:bg-base-200 focus-visible:outline-primary flex w-full cursor-pointer items-center gap-3 border-b px-4 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2'
+        className='border-base-content/15 eink:border-base-content hover:bg-base-200 flex w-full items-center gap-3 border-b px-4 py-2 text-start'
       >
         <span className='bg-base-200 relative h-12 w-8 shrink-0 overflow-hidden rounded-sm'>
           <CachedImage
             src={imageUrl}
             alt=''
             fill
-            className='object-contain'
+            className='object-cover'
             sizes='32px'
-            cacheVersion={updated}
+            cacheVersion={publication.metadata?.updated}
             onGenerateCachedImageUrl={onGenerateCachedImageUrl}
           />
         </span>
         <span className='min-w-0 flex-1 text-sm wrap-anywhere'>
           <span className='block font-semibold'>{title}</span>
-          {subtitle && <span className='text-base-content/70 block'>{subtitle}</span>}
           {filename && filename !== title && (
             <span className='text-base-content/70 block text-xs'>{filename}</span>
           )}
           {authors && authors.length > 0 && (
             <span className='text-base-content/70 block text-xs'>{authors.join(' & ')}</span>
-          )}
-          {modified && (
-            <time dateTime={updated} className='text-base-content/70 block text-xs'>
-              {modified}
-            </time>
           )}
         </span>
       </button>
@@ -114,7 +92,7 @@ export function PublicationCard({
       <figure className='bg-base-200 relative aspect-[28/41] overflow-hidden rounded-sm shadow-md'>
         <CachedImage
           src={imageUrl}
-          alt={publicationTitle || 'Book cover'}
+          alt={publication.metadata?.title || 'Book cover'}
           fill
           className='object-cover'
           sizes='(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw'
@@ -123,7 +101,9 @@ export function PublicationCard({
         />
       </figure>
       <div className='py-3'>
-        <h3 className='card-title line-clamp-1 text-sm'>{publicationTitle || 'Untitled'}</h3>
+        <h3 className='card-title line-clamp-1 text-sm'>
+          {publication.metadata?.title || 'Untitled'}
+        </h3>
         {authors && authors.length > 0 && (
           <p className='text-base-content/70 line-clamp-1 text-xs'>{authors.join(' & ')}</p>
         )}
@@ -132,47 +112,18 @@ export function PublicationCard({
   );
 }
 
-function isValidPublicationDate(value: string | undefined): value is string {
-  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return false;
-  const calendarDate = ISO_CALENDAR_DATE.exec(value.trim());
-  if (!calendarDate) return true;
-
-  // Check the stated calendar day independently of the timestamp's offset.
-  const [isoDay, year, month, day] = calendarDate;
-  const date = new Date(`${isoDay}T00:00:00Z`);
-  return (
-    date.getUTCFullYear() === Number(year) &&
-    date.getUTCMonth() === Number(month) - 1 &&
-    date.getUTCDate() === Number(day)
-  );
-}
-
-function getPublicationFilename(publication: OPDSPublication, baseURL: string) {
-  for (const { rel, href, title } of publication.links ?? []) {
-    const rels = Array.isArray(rel) ? rel : (rel ?? '').split(/\s+/);
-    if (
-      !rels.some(
-        (value) => value === 'download' || value === REL.ACQ || value.startsWith(`${REL.ACQ}/`),
-      )
-    )
-      continue;
-
-    const advertisedTitle = title?.trim();
-    if (advertisedTitle && isBookFilename(advertisedTitle)) return advertisedTitle;
-    if (!href) continue;
+// The book's file name in its download link, which some catalogs (Komga, Kavita,
+// COPS) give and which can tell volumes apart where titles are cut short.
+const getAcquisitionFilename = ({ links }: OPDSPublication, baseURL: string) => {
+  for (const { rel, href } of links) {
+    const rels = Array.isArray(rel) ? rel : [rel ?? ''];
+    if (!href || !rels.some((value) => value.startsWith(REL.ACQ))) continue;
     try {
       const filename = getURLFilename(new URL(href, baseURL).href);
-      if (isBookFilename(filename)) return filename;
+      if (getFormatExt({ href: filename })) return filename;
     } catch {
-      // A malformed acquisition URL does not provide a filename.
+      // A malformed link names no file.
     }
   }
   return undefined;
-}
-
-const isBookFilename = (name: string) => {
-  const extension = name.match(/\.[a-z0-9]+$/i)?.[0];
-  if (!extension) return false;
-  const href = `file${extension}`;
-  return Boolean(getFormatExt({ href }) || isAudioLink({ href }));
 };

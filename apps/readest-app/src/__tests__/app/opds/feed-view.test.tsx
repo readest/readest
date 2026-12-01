@@ -51,12 +51,17 @@ const feedWithGroups = (groupTitles: string[]): OPDSFeed => ({
   })),
 });
 
-const renderFeed = (feed: OPDSFeed, onPublicationSelect = vi.fn(), onNavigate = vi.fn()) =>
+const renderFeed = (
+  feed: OPDSFeed,
+  onPublicationSelect = vi.fn(),
+  { listView = false, onNavigate = vi.fn() } = {},
+) =>
   render(
     <FeedView
       feed={feed}
       baseURL='https://opds.example.com/opds'
       resolveURL={(href, base) => new URL(href, base).toString()}
+      listView={listView}
       onNavigate={onNavigate}
       onPublicationSelect={onPublicationSelect}
       onGenerateCachedImageUrl={vi.fn(async (url: string) => url)}
@@ -119,85 +124,45 @@ describe('FeedView groups', () => {
   });
 });
 
-describe('FeedView details view', () => {
+describe('FeedView list view (#8127)', () => {
   afterEach(() => {
     cleanup();
-    localStorage.removeItem('opdsCatalogView');
-    localStorage.removeItem('i18nextLng');
+    vi.clearAllMocks();
   });
 
-  it('shows long publication titles and subtitles in a selectable row', () => {
-    const title = 'The Very Long History of a Very Small Town — Volume 12, Revised Edition';
+  it('shows a publication as one row with its title, file name and author', () => {
+    const title = 'The Very Long History of a Very Small Town, Volume 12, Revised Edition';
     const onPublicationSelect = vi.fn();
-    localStorage.setItem('i18nextLng', 'ja');
-    const feed: OPDSFeed = {
-      metadata: { title: 'Catalog' },
-      links: [],
-      publications: [
-        {
-          ...pub(title),
-          metadata: {
-            title,
-            subtitle: 'Commentary and Appendices',
-            updated: '2025-01-02T00:00:00Z',
+    renderFeed(
+      {
+        metadata: { title: 'Catalog' },
+        links: [],
+        publications: [
+          {
+            metadata: { title, author: [{ name: 'Doe| Jane', links: [] }] },
+            links: [
+              {
+                rel: 'http://opds-spec.org/acquisition',
+                href: './Small%20Town%20v12.epub?download=1',
+                type: 'application/epub+zip',
+              },
+            ],
+            images: [],
           },
-          links: [
-            {
-              rel: 'http://opds-spec.org/acquisition',
-              href: './Volume%2012.epub?download=1',
-            },
-          ],
-        },
-      ],
-    };
-    renderFeed(feed, onPublicationSelect);
+        ],
+      },
+      onPublicationSelect,
+      { listView: true },
+    );
 
-    expect(screen.getByRole('button', { name: 'Grid' }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     const row = screen.getByRole('button', { name: new RegExp(title) });
-    expect(row.textContent).toContain('Commentary and Appendices');
-    expect(row.textContent).toContain('Volume 12.epub');
-    expect(row.textContent).toContain('2025年1月2日');
+    expect(row.textContent).toContain('Small Town v12.epub');
+    expect(row.textContent).toContain('Doe, Jane');
     fireEvent.click(row);
     expect(onPublicationSelect).toHaveBeenCalledWith(-1, 0);
-
-    cleanup();
-    renderFeed(feed);
-    expect(screen.getByRole('button', { name: 'Details' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
-    expect(screen.getByRole('button', { name: new RegExp(title) })).toBeTruthy();
   });
 
-  it('uses the modification date from OPDS 2.0 publications', () => {
-    localStorage.setItem('i18nextLng', 'ja');
-    const publication = {
-      ...pub('OPDS 2.0 edition'),
-      metadata: { title: 'OPDS 2.0 edition', modified: '2026-06-05T12:00:00Z' },
-    };
-    renderFeed({ metadata: { title: 'Catalog' }, links: [], publications: [publication] });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
-    expect(screen.getByRole('button', { name: /OPDS 2.0 edition/ }).textContent).toContain(
-      '2026年6月5日',
-    );
-  });
-
-  it('shows a localized OPDS 2.0 subtitle and a decoded filename from a download link', () => {
-    localStorage.setItem('i18nextLng', 'ja');
-    const publication = {
-      ...pub('Long series title'),
-      metadata: { title: 'Long series title', subtitle: { en: 'Illustrated', ja: '挿絵版' } },
-      links: [{ rel: 'download', href: '/comics/Series%20%2312.zip' }],
-    } satisfies OPDSPublication;
-    renderFeed({ metadata: { title: 'Catalog' }, links: [], publications: [publication] });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
-    expect(screen.getByText('挿絵版')).toBeTruthy();
-    expect(screen.getByText('Series #12.zip')).toBeTruthy();
-  });
-
-  it('keeps grouped publications, navigation, facets, and pagination usable in details view', () => {
+  it('keeps links, groups, View All, facets and paging working', () => {
     const onPublicationSelect = vi.fn();
     const onNavigate = vi.fn();
     const feed: OPDSFeed = {
@@ -206,15 +171,20 @@ describe('FeedView details view', () => {
       links: [{ rel: 'next', href: './page-2' }],
       facets: [{ metadata: { title: 'Genre' }, links: [{ title: 'Fiction', href: './fiction' }] }],
     };
-    renderFeed(feed, onPublicationSelect, onNavigate);
-    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Recent A' }));
+    feed.groups![1]!.links = [{ rel: 'self', href: './recent' }];
+    renderFeed(feed, onPublicationSelect, { listView: true, onNavigate });
+
+    expect(screen.queryByTestId('group-carousel')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Popular' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Recent A/ }));
     expect(onPublicationSelect).toHaveBeenCalledWith(1, 0);
-    fireEvent.click(screen.getByRole('button', { name: 'Browse by author' }));
+    fireEvent.click(screen.getByRole('button', { name: /Browse by author/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'View All' }));
     fireEvent.click(screen.getByRole('button', { name: 'Fiction' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(onNavigate.mock.calls).toEqual([
       ['https://opds.example.com/authors'],
+      ['https://opds.example.com/recent'],
       ['https://opds.example.com/fiction'],
       ['https://opds.example.com/page-2'],
     ]);

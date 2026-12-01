@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Book } from '@/types/book';
 import type { BookMetadata } from '@/libs/document';
 import type { OPDSPublication } from '@/types/opds';
@@ -16,10 +16,7 @@ const book = (title: string, overrides: Partial<Book> = {}): Book => ({
   ...overrides,
 });
 
-const publication = (
-  title?: OPDSPublication['metadata']['title'],
-  author = 'Author',
-): OPDSPublication => ({
+const publication = (title?: string, author = 'Author'): OPDSPublication => ({
   metadata: {
     ...(title ? { title } : {}),
     author: [{ name: author, links: [] }],
@@ -49,47 +46,6 @@ describe('findExistingBookForPublication', () => {
         book('Deleted', { deletedAt: Date.now() }),
       ]),
     ).toBeNull();
-  });
-
-  it('matches a book imported before the interface locale changed', () => {
-    vi.stubGlobal('localStorage', { getItem: () => 'ja-JP' });
-    try {
-      const localized = publication({ en: 'Original title', ja: '巻の題名' });
-      const imported = book('ORIGINAL   TITLE', { hash: 'downloaded' });
-
-      expect(findExistingBookForPublication(localized, [imported])).toBe(imported);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it('does not choose between books that match different translations', () => {
-    vi.stubGlobal('localStorage', { getItem: () => 'ja-JP' });
-    try {
-      const localized = publication({ en: 'Original title', ja: '巻の題名' });
-      expect(
-        findExistingBookForPublication(localized, [book('Original title'), book('巻の題名')]),
-      ).toBeNull();
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it('preserves the first match for an ordinary title', () => {
-    const first = book('Shared title', { hash: 'first' });
-    expect(
-      findExistingBookForPublication(publication('Shared title'), [
-        first,
-        book('Shared title', { hash: 'second' }),
-      ]),
-    ).toBe(first);
-  });
-
-  it('preserves the first match when only one localized title matches', () => {
-    const localized = publication({ en: 'Shared title', ja: '巻の題名' });
-    const first = book('Shared title', { hash: 'first' });
-    const second = book('Shared title', { hash: 'second' });
-    expect(findExistingBookForPublication(localized, [first, second])).toBe(first);
   });
 
   it('returns null without a title match', () => {

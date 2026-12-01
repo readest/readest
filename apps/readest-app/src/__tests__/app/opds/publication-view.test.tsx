@@ -1,10 +1,7 @@
-import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Book } from '@/types/book';
 import { REL, type OPDSPublication } from '@/types/opds';
-import { PublicationCard } from '@/app/opds/components/PublicationCard';
-import { applyOPDSMetadata, getOPDSBookMetadata } from '@/services/opds/metadata';
 import { PublicationView } from '@/app/opds/components/PublicationView';
 import { parsePublicationDocument } from '@/app/opds/utils/opdsPublication';
 import { DropdownProvider } from '@/context/DropdownContext';
@@ -82,68 +79,6 @@ describe('PublicationView', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
-  });
-
-  it('opens a localized publication from its details row and imports the localized metadata', async () => {
-    localStorage.setItem('i18nextLng', 'ja-JP');
-    try {
-      const baseURL = 'https://calibre.example.com/opds';
-      const localized = parsePublicationDocument(
-        JSON.stringify({
-          ...publication,
-          metadata: {
-            title: { en: 'Calibre Entry', ja: '巻の題名' },
-            subtitle: { en: 'Illustrated', ja: '挿絵版' },
-          },
-        }),
-        baseURL,
-      )!;
-      const imported: Book = { ...existingBook, title: 'File title' };
-      const onDownload = vi.fn(async () => {
-        applyOPDSMetadata(imported, getOPDSBookMetadata(localized));
-        return imported;
-      });
-      const image = vi.fn(async (url: string) => url);
-      const resolveURL = (href: string, base: string) => new URL(href, base).href;
-
-      function Catalog() {
-        const [opened, setOpened] = useState(false);
-        return opened ? (
-          <PublicationView
-            publication={localized}
-            baseURL={baseURL}
-            resolveURL={resolveURL}
-            onDownload={onDownload}
-            onNavigate={vi.fn()}
-            onGenerateCachedImageUrl={image}
-          />
-        ) : (
-          <PublicationCard
-            details
-            publication={localized}
-            baseURL={baseURL}
-            resolveURL={resolveURL}
-            onClick={() => setOpened(true)}
-            onGenerateCachedImageUrl={image}
-          />
-        );
-      }
-
-      render(
-        <DropdownProvider>
-          <Catalog />
-        </DropdownProvider>,
-      );
-      fireEvent.click(screen.getByRole('button', { name: /巻の題名/ }));
-      expect(screen.getByRole('heading', { name: '巻の題名' })).toBeTruthy();
-      expect(screen.getByText('挿絵版')).toBeTruthy();
-
-      fireEvent.click(screen.getByRole('button', { name: 'Open Access' }));
-      await waitFor(() => expect(imported.metadata?.subtitle).toBe('挿絵版'));
-      expect(imported.title).toBe('巻の題名');
-    } finally {
-      localStorage.removeItem('i18nextLng');
-    }
   });
 
   it('keeps a Download Again override when a source match opens an existing book', async () => {
