@@ -124,12 +124,14 @@ export const webDownload = async (
   downloadUrl: string,
   onProgress?: ProgressHandler,
   headers?: Record<string, string>,
+  options?: Pick<RequestInit, 'mode' | 'credentials'>,
 ) => {
   // The caller keeps the file, so the service worker shouldn't store a copy.
   const response = await fetch(downloadUrl, {
     method: 'GET',
     headers: headers ? headers : undefined,
     cache: 'no-store',
+    ...options,
   });
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) {

@@ -159,6 +159,7 @@ type DownloadFileParams = {
   headers?: Record<string, string>;
   singleThreaded?: boolean;
   skipSslVerification?: boolean;
+  webRequestOptions?: Pick<RequestInit, 'mode' | 'credentials'>;
   onProgress?: ProgressHandler;
 };
 
@@ -170,6 +171,7 @@ export const downloadFile = async ({
   headers,
   singleThreaded,
   skipSslVerification,
+  webRequestOptions,
   onProgress,
 }: DownloadFileParams) => {
   try {
@@ -200,6 +202,7 @@ export const downloadFile = async ({
         downloadUrl,
         onProgress,
         headers,
+        webRequestOptions,
       );
       await appService.writeFile(dst, 'None', await blob.arrayBuffer());
       return responseHeaders;

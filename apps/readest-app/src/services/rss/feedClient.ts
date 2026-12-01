@@ -1,6 +1,6 @@
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { getProxiedURL, needsProxy } from '@/app/opds/utils/opdsReq';
-import { isTauriAppPlatform } from '@/services/environment';
+import { isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
 import { parseFeed } from './feedParser';
 import { discoverFeedUrls } from './feedDiscovery';
 import type { ParsedFeed } from '@/types/rss';
@@ -8,7 +8,10 @@ import type { ParsedFeed } from '@/types/rss';
 export async function fetchFeedText(url: string): Promise<string> {
   const doFetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
   const target = !isTauriAppPlatform() && needsProxy(url) ? getProxiedURL(url) : url;
-  const res = await doFetch(target, { method: 'GET' });
+  const res = await doFetch(target, {
+    method: 'GET',
+    ...(isWebAppPlatform() && target === url ? { cache: 'no-store' } : {}),
+  });
   if (!res.ok) throw new Error(`Failed to fetch feed: ${res.status} ${res.statusText}`);
   return res.text();
 }

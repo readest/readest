@@ -82,6 +82,21 @@ describe('webDownload', () => {
     expect((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].cache).toBe('no-store');
   });
 
+  test('forwards explicit browser credentials and mode options', async () => {
+    const fetchMock = vi.fn(async () => buildResponse(new Uint8Array([1]), '1'));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await webDownload('https://example.test/file', undefined, undefined, {
+      credentials: 'omit',
+      mode: 'same-origin',
+    });
+
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      'https://example.test/file',
+      expect.objectContaining({ credentials: 'omit', mode: 'same-origin', cache: 'no-store' }),
+    );
+  });
+
   test('rejects with Unauthorized for 401 / 403', async () => {
     globalThis.fetch = vi.fn(
       async () => new Response('', { status: 401 }),
