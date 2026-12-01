@@ -44,7 +44,6 @@ import { isCredentialsSyncEnabled } from '@/services/sync/syncCategories';
 import { isSyncError } from '@/libs/errors';
 import { OPDSCatalog } from '@/types/opds';
 import { isLanAddress } from '@/utils/network';
-import { getOPDSDirectFetchOptions } from '../utils/opdsReq';
 import { isSelfHosted } from '@/utils/access';
 import { allowsSelfSignedCert } from '@/utils/tls';
 import { eventDispatcher } from '@/utils/event';
@@ -443,10 +442,6 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
     newCatalog.password.trim().length > 0 ||
     newCatalog.customHeadersInput.trim().length > 0;
   const isWebCatalogProxyWarningRequired = isWebAppPlatform() && hasSensitiveWebOPDSInput;
-  const sameOriginCatalog = !!getOPDSDirectFetchOptions(newCatalog.url.trim());
-  const possibleProxyWarning = _(
-    'I understand that the web app may send these credentials or headers through the Readest proxy.',
-  );
 
   // Hydrate from settings + persist when the store mutates. Loading
   // happens once per mount; the store handles backfilling contentId
@@ -496,11 +491,9 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
 
     if (isWebCatalogProxyWarningRequired && !newCatalog.proxyConsent) {
       setProxyConsentError(
-        sameOriginCatalog
-          ? possibleProxyWarning
-          : _(
-              'Please confirm that this OPDS connection will be proxied through Readest servers on the web app before continuing.',
-            ),
+        _(
+          'Please confirm that this OPDS connection will be proxied through Readest servers on the web app before continuing.',
+        ),
       );
       return;
     }
@@ -985,11 +978,9 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
                         disabled={isValidating}
                       />
                       <span className='text-sm text-sm leading-6'>
-                        {sameOriginCatalog
-                          ? possibleProxyWarning
-                          : _(
-                              'I understand this OPDS connection will be proxied through Readest servers on the web app. If I do not trust Readest with these credentials or headers, I should use the native app instead.',
-                            )}
+                        {_(
+                          'I understand this OPDS connection will be proxied through Readest servers on the web app. If I do not trust Readest with these credentials or headers, I should use the native app instead.',
+                        )}
                       </span>
                     </label>
                     {proxyConsentError && (

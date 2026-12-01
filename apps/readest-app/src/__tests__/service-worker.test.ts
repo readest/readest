@@ -153,10 +153,12 @@ describe('service worker page cache', () => {
     ).not.toBe(PAGES_CACHE_NAME.html);
   });
 
-  test('does not cache direct OPDS requests that opt out of caching', () => {
-    for (const path of ['/catalog/library.xml', '/catalog/images/cover.svg']) {
-      expect(routeFor(path, 'same-origin', 'no-store')).toBeUndefined();
-      expect(routeFor(path, 'same-origin')).toBeDefined();
+  // Downloads, and the OPDS requests the web app sends to its own origin, ask
+  // not to be stored: books and feeds don't belong in the offline cache.
+  test('stores no request that asks not to be stored', () => {
+    for (const path of ['/opds/catalog.xml', '/opds/book.epub', '/opds/cover.svg']) {
+      expect(routeFor(path, 'cors')).toBeDefined();
+      expect(routeFor(path, 'cors', 'no-store')).toBeUndefined();
     }
   });
 

@@ -11,7 +11,7 @@ import type {
 } from '@/types/opds';
 import { REL } from '@/types/opds';
 import { isWebAppPlatform } from '@/services/environment';
-import { fetchWithAuth, scopeOPDSCredentials } from '@/app/opds/utils/opdsReq';
+import { fetchWithAuth } from '@/app/opds/utils/opdsReq';
 import { resolveURL, looksLikeXMLContent, parseOPDSXML } from '@/app/opds/utils/opdsUtils';
 import { normalizeCustomHeaders } from '@/utils/customHeaders';
 import { allowsSelfSignedCertAt } from '@/utils/tls';
@@ -150,14 +150,14 @@ async function fetchFeed(
   customHeaders: Record<string, string>,
   catalog: OPDSCatalog,
 ): Promise<{ feed: OPDSFeed; baseURL: string } | null> {
-  const credentials = scopeOPDSCredentials(url, catalog.url, { username, password, customHeaders });
+  const useProxy = isWebAppPlatform();
   const res = await fetchWithAuth(
     url,
-    credentials.username,
-    credentials.password,
-    isWebAppPlatform(),
+    username,
+    password,
+    useProxy,
     {},
-    credentials.customHeaders,
+    customHeaders,
     allowsSelfSignedCertAt(catalog, url),
   );
   if (!res.ok) {

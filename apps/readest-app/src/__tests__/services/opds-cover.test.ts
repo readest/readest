@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
 import type { OPDSGenericLink } from '@/types/opds';
@@ -15,14 +15,16 @@ vi.mock('@/libs/storage', () => ({
   downloadFile: vi.fn().mockResolvedValue({}),
 }));
 
-vi.mock('@tauri-apps/plugin-http', () => ({
-  fetch: vi.fn(async () => new Response()),
+vi.mock('@/app/opds/utils/opdsReq', () => ({
+  probeAuth: vi.fn().mockResolvedValue(null),
+  needsProxy: vi.fn(() => false),
+  getProxiedURL: vi.fn((url: string) => url),
 }));
 
 import { md5 } from 'js-md5';
 import { applyOPDSCover, getOPDSCoverHref, getOPDSImageCacheFilename } from '@/services/opds/cover';
 import { downloadFile } from '@/libs/storage';
-import { isWebAppPlatform, isTauriAppPlatform } from '@/services/environment';
+import { probeAuth, getProxiedURL, needsProxy } from '@/app/opds/utils/opdsReq';
 
 const createMockAppService = (coverBytes = new Uint8Array([1, 2, 3]).buffer) =>
   ({
@@ -89,11 +91,10 @@ describe('applyOPDSCover', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(downloadFile).mockResolvedValue({});
-    vi.mocked(isWebAppPlatform).mockReturnValue(false);
-    vi.mocked(isTauriAppPlatform).mockReturnValue(true);
+    vi.mocked(needsProxy).mockReturnValue(false);
+    vi.mocked(getProxiedURL).mockImplementation((url: string) => url);
+    vi.mocked(probeAuth).mockResolvedValue(null);
   });
-
-  afterEach(() => vi.unstubAllGlobals());
 
   it('overwrites the extracted cover with the one from the OPDS feed', async () => {
     const appService = createMockAppService();
@@ -126,6 +127,7 @@ describe('applyOPDSCover', () => {
   });
 
   it('sends basic auth and custom headers through the same probe as the book download', async () => {
+    vi.mocked(probeAuth).mockResolvedValue('Basic dXNlcjpwYXNz');
     const appService = createMockAppService();
 
     await applyOPDSCover({
@@ -148,10 +150,8 @@ describe('applyOPDSCover', () => {
   });
 
   it('sends the credential to the web proxy as a header, not in the proxied URL', async () => {
-    vi.mocked(isWebAppPlatform).mockReturnValue(true);
-    vi.mocked(isTauriAppPlatform).mockReturnValue(false);
-    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () => new Response());
-    vi.stubGlobal('window', { location: new URL('https://app.example'), fetch });
+    vi.mocked(needsProxy).mockReturnValue(true);
+    vi.mocked(probeAuth).mockResolvedValue('Basic dXNlcjpwYXNz');
 
     await applyOPDSCover({
       appService: createMockAppService(),
@@ -161,13 +161,7 @@ describe('applyOPDSCover', () => {
       password: 'pass',
     });
 
-    const request = vi.mocked(downloadFile).mock.calls[0]![0];
-    await request.webFetch!(request.url!, { headers: request.headers });
-    const [url, init] = fetch.mock.calls[1]!;
-    const target = new URL(String(url), 'https://app.example');
-    expect(target.pathname).toBe('/api/opds/proxy');
-    expect(target.searchParams.get('auth')).toBeNull();
-    expect(new Headers(init?.headers).get('Authorization')).toBe('Basic dXNlcjpwYXNz');
+    expect(vi.mocked(getProxiedURL).mock.calls.flat()).not.toContain('Basic dXNlcjpwYXNz');
     expect(downloadFile).toHaveBeenCalledWith(
       expect.objectContaining({
         headers: expect.objectContaining({ Authorization: 'Basic dXNlcjpwYXNz' }),

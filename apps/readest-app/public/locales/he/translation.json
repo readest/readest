@@ -1115,7 +1115,6 @@
   "Please confirm that this OPDS connection will be proxied through Readest servers on the web app before continuing.": "אנא אשר שחיבור OPDS זה יועבר דרך שרתי Readest באפליקציית האינטרנט לפני שתמשיך.",
   "Custom Headers (optional)": "כותרות מותאמות אישית (אופציונלי)",
   "Add one header per line using \"Header-Name: value\".": "הוסף כותרת אחת לכל שורה בפורמט \"Header-Name: value\".",
-  "I understand that the web app may send these credentials or headers through the Readest proxy.": "ברור לי שיישום האינטרנט עשוי לשלוח את פרטי ההתחברות או הכותרות האלו דרך שרת ה־proxy של Readest.",
   "I understand this OPDS connection will be proxied through Readest servers on the web app. If I do not trust Readest with these credentials or headers, I should use the native app instead.": "אני מבין שחיבור OPDS זה יועבר דרך שרתי Readest באפליקציית האינטרנט. אם אינני סומך על Readest עם פרטי ההתחברות או הכותרות האלה, עליי להשתמש באפליקציה המקורית.",
   "Unable to connect to Hardcover. Please check your network connection.": "לא ניתן להתחבר ל-Hardcover. אנא בדוק את חיבור הרשת שלך.",
   "Disconnected from Hardcover": "מנותק מ-Hardcover",

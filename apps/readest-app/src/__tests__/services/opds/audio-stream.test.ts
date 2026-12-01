@@ -108,19 +108,6 @@ describe('resolveOpdsAudioAuth credential handling', () => {
     );
   };
 
-  it('does not send a HEAD probe for authenticated Web audio', async () => {
-    vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'web');
-    const probe = vi.fn(() => null);
-    h.probeImpl = probe;
-    try {
-      const auth = await load({ id: 'cat-1', url: CATALOG, username: 'u', password: 'p' });
-      expect(needsAudioAuth(auth)).toBe(true);
-      expect(probe).not.toHaveBeenCalled();
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  });
-
   it('still authenticates when the auth probe throws', async () => {
     h.probeImpl = () => {
       throw new Error('network down');
@@ -217,12 +204,13 @@ describe('probeAudioDurationFromHead', () => {
 // and the catalog's password or Cloudflare Access headers must not follow it
 // there.
 describe('credential scoping', () => {
+  type Init = { headers: Record<string, string>; cache?: RequestCache };
   const capture = () => {
-    const calls: { url: string; headers: Record<string, string> }[] = [];
+    const calls: ({ url: string } & Init)[] = [];
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (url: string, init: { headers: Record<string, string> }) => {
-        calls.push({ url, headers: init.headers });
+      vi.fn(async (url: string, init: Init) => {
+        calls.push({ url, headers: init.headers, cache: init.cache });
         return {
           ok: true,
           status: 206,
@@ -242,6 +230,8 @@ describe('credential scoping', () => {
     await fetchOpdsAudioBlob(CATALOG, authed, 'audio/mpeg');
 
     expect(calls[0]!.headers['Authorization']).toBe('Basic abc');
+    // A whole track, which the service worker must not keep a copy of.
+    expect(calls[0]!.cache).toBe('no-store');
     vi.unstubAllGlobals();
   });
 

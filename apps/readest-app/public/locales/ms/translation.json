@@ -1089,7 +1089,6 @@
   "Please confirm that this OPDS connection will be proxied through Readest servers on the web app before continuing.": "Sila sahkan bahawa sambungan OPDS ini akan diproksi melalui pelayan Readest pada aplikasi web sebelum meneruskan.",
   "Custom Headers (optional)": "Pengepala Tersuai (pilihan)",
   "Add one header per line using \"Header-Name: value\".": "Tambah satu pengepala setiap baris menggunakan \"Header-Name: value\".",
-  "I understand that the web app may send these credentials or headers through the Readest proxy.": "Saya faham bahawa aplikasi web boleh menghantar kelayakan atau pengepala ini melalui proksi Readest.",
   "I understand this OPDS connection will be proxied through Readest servers on the web app. If I do not trust Readest with these credentials or headers, I should use the native app instead.": "Saya faham bahawa sambungan OPDS ini akan diproksi melalui pelayan Readest pada aplikasi web. Jika saya tidak mempercayai Readest dengan kelayakan atau pengepala ini, saya perlu menggunakan aplikasi natif.",
   "Unable to connect to Hardcover. Please check your network connection.": "Tidak dapat menyambung ke Hardcover. Sila semak sambungan rangkaian anda.",
   "Disconnected from Hardcover": "Diputuskan dari Hardcover",

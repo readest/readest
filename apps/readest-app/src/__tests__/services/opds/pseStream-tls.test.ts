@@ -8,16 +8,14 @@ const h = vi.hoisted(() => ({
   catalogs: [] as Array<{ id: string; url: string; allowSelfSignedCert?: boolean }>,
 }));
 
-vi.mock('@/services/environment', () => ({
-  isTauriAppPlatform: () => false,
-  isWebAppPlatform: () => false,
-}));
+vi.mock('@/services/environment', () => ({ isTauriAppPlatform: () => false }));
 vi.mock('@/services/constants', () => ({ READEST_OPDS_USER_AGENT: 'Readest' }));
 vi.mock('@/store/settingsStore', () => ({
   useSettingsStore: { getState: () => ({ settings: { opdsCatalogs: h.catalogs } }) },
 }));
 vi.mock('@/app/opds/utils/opdsReq', () => ({
-  scopeOPDSCredentials: (_url: string, _owner: string, credentials: unknown) => credentials,
+  needsProxy: () => false,
+  getProxiedURL: (url: string) => url,
   probeAuth: async () => null,
   withOriginSuppressed: (headers: Record<string, string>) => headers,
 }));
@@ -62,5 +60,15 @@ describe('createPseStreamPageLoader certificate choice', () => {
   it('verifies certificates for a catalog that turned the option off', async () => {
     h.catalogs = [{ id: 'catalog-1', url: data.url, allowSelfSignedCert: false }];
     expect(await fetchedInit()).not.toHaveProperty('danger');
+  });
+});
+
+describe('createPseStreamPageLoader caching', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // Like the proxy's streamed pages; fetched directly from a same-origin
+  // catalog, each page would otherwise land in the service worker cache.
+  it('asks for a page not to be stored', async () => {
+    expect(await fetchedInit()).toHaveProperty('cache', 'no-store');
   });
 });

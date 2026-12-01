@@ -1089,7 +1089,6 @@
   "Please confirm that this OPDS connection will be proxied through Readest servers on the web app before continuing.": "กรุณายืนยันว่าการเชื่อมต่อ OPDS นี้จะถูกส่งผ่านเซิร์ฟเวอร์ Readest บนเว็บแอปก่อนดำเนินการต่อ",
   "Custom Headers (optional)": "ส่วนหัวที่กำหนดเอง (ไม่บังคับ)",
   "Add one header per line using \"Header-Name: value\".": "เพิ่มส่วนหัวหนึ่งรายการต่อบรรทัดโดยใช้ \"Header-Name: value\"",
-  "I understand that the web app may send these credentials or headers through the Readest proxy.": "ฉันเข้าใจว่าเว็บแอปอาจส่งข้อมูลรับรองหรือส่วนหัวเหล่านี้ผ่านพร็อกซีของ Readest",
   "I understand this OPDS connection will be proxied through Readest servers on the web app. If I do not trust Readest with these credentials or headers, I should use the native app instead.": "ฉันเข้าใจว่าการเชื่อมต่อ OPDS นี้จะถูกส่งผ่านเซิร์ฟเวอร์ Readest บนเว็บแอป หากฉันไม่ไว้วางใจ Readest กับข้อมูลรับรองหรือส่วนหัวเหล่านี้ ฉันควรใช้แอปเนทีฟแทน",
   "Unable to connect to Hardcover. Please check your network connection.": "ไม่สามารถเชื่อมต่อกับ Hardcover ได้ กรุณาตรวจสอบการเชื่อมต่อเครือข่ายของคุณ",
   "Disconnected from Hardcover": "ตัดการเชื่อมต่อจาก Hardcover แล้ว",

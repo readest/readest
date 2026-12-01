@@ -1089,7 +1089,6 @@
   "Please confirm that this OPDS connection will be proxied through Readest servers on the web app before continuing.": "계속하기 전에 이 OPDS 연결이 웹 앱의 Readest 서버를 통해 프록시될 것임을 확인해 주세요.",
   "Custom Headers (optional)": "사용자 정의 헤더 (선택 사항)",
   "Add one header per line using \"Header-Name: value\".": "\"Header-Name: value\" 형식으로 한 줄에 하나의 헤더를 추가하세요.",
-  "I understand that the web app may send these credentials or headers through the Readest proxy.": "웹 앱이 이 인증 정보나 헤더를 Readest 프록시를 통해 보낼 수 있음을 이해했습니다.",
   "I understand this OPDS connection will be proxied through Readest servers on the web app. If I do not trust Readest with these credentials or headers, I should use the native app instead.": "이 OPDS 연결이 웹 앱의 Readest 서버를 통해 프록시될 것임을 이해합니다. 이 자격 증명이나 헤더에 대해 Readest를 신뢰하지 않는다면 네이티브 앱을 사용해야 합니다.",
   "Unable to connect to Hardcover. Please check your network connection.": "Hardcover에 연결할 수 없습니다. 네트워크 연결을 확인해 주세요.",
   "Disconnected from Hardcover": "Hardcover에서 연결 해제됨",

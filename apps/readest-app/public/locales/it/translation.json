@@ -1115,7 +1115,6 @@
   "Please confirm that this OPDS connection will be proxied through Readest servers on the web app before continuing.": "Conferma che questa connessione OPDS verrà instradata attraverso i server Readest nell'app web prima di continuare.",
   "Custom Headers (optional)": "Intestazioni personalizzate (facoltativo)",
   "Add one header per line using \"Header-Name: value\".": "Aggiungi un'intestazione per riga usando \"Header-Name: value\".",
-  "I understand that the web app may send these credentials or headers through the Readest proxy.": "Comprendo che l’app web può inviare queste credenziali o intestazioni tramite il proxy di Readest.",
   "I understand this OPDS connection will be proxied through Readest servers on the web app. If I do not trust Readest with these credentials or headers, I should use the native app instead.": "Capisco che questa connessione OPDS verrà instradata attraverso i server Readest nell'app web. Se non mi fido di Readest con queste credenziali o intestazioni, dovrei usare l'app nativa.",
   "Unable to connect to Hardcover. Please check your network connection.": "Impossibile connettersi a Hardcover. Controlla la connessione di rete.",
   "Disconnected from Hardcover": "Disconnesso da Hardcover",

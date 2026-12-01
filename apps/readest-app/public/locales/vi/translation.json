@@ -1089,7 +1089,6 @@
   "Please confirm that this OPDS connection will be proxied through Readest servers on the web app before continuing.": "Vui lòng xác nhận rằng kết nối OPDS này sẽ được chuyển tiếp qua máy chủ Readest trên ứng dụng web trước khi tiếp tục.",
   "Custom Headers (optional)": "Tiêu đề tùy chỉnh (tùy chọn)",
   "Add one header per line using \"Header-Name: value\".": "Thêm một tiêu đề mỗi dòng sử dụng \"Header-Name: value\".",
-  "I understand that the web app may send these credentials or headers through the Readest proxy.": "Tôi hiểu rằng ứng dụng web có thể gửi thông tin xác thực hoặc các tiêu đề này qua proxy Readest.",
   "I understand this OPDS connection will be proxied through Readest servers on the web app. If I do not trust Readest with these credentials or headers, I should use the native app instead.": "Tôi hiểu rằng kết nối OPDS này sẽ được chuyển tiếp qua máy chủ Readest trên ứng dụng web. Nếu tôi không tin tưởng Readest với các thông tin đăng nhập hoặc tiêu đề này, tôi nên sử dụng ứng dụng gốc.",
   "Unable to connect to Hardcover. Please check your network connection.": "Không thể kết nối với Hardcover. Vui lòng kiểm tra kết nối mạng của bạn.",
   "Disconnected from Hardcover": "Đã ngắt kết nối khỏi Hardcover",

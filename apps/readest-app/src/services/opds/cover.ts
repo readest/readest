@@ -4,7 +4,8 @@ import type { AppService } from '@/types/system';
 import type { OPDSGenericLink } from '@/types/opds';
 import { REL } from '@/types/opds';
 import { downloadFile } from '@/libs/storage';
-import { prepareOPDSDownload } from '@/app/opds/utils/opdsReq';
+import { getProxiedURL, needsProxy, probeAuth } from '@/app/opds/utils/opdsReq';
+import { READEST_OPDS_USER_AGENT } from '@/services/constants';
 import { getCoverFilename } from '@/utils/book';
 import { uniqueId } from '@/utils/misc';
 
@@ -82,18 +83,35 @@ export const applyOPDSCover = async ({
   customHeaders = {},
   allowSelfSignedCert = false,
 }: ApplyOPDSCoverParams): Promise<boolean> => {
+  const useProxy = needsProxy(coverUrl);
+  const downloadUrl = useProxy ? getProxiedURL(coverUrl, true, customHeaders) : coverUrl;
+  const headers: Record<string, string> = {
+    'User-Agent': READEST_OPDS_USER_AGENT,
+    Accept: 'image/*',
+    ...(!useProxy ? customHeaders : {}),
+  };
+  if (username || password) {
+    const authHeader = await probeAuth(
+      coverUrl,
+      username,
+      password,
+      useProxy,
+      customHeaders,
+      allowSelfSignedCert,
+    );
+    if (authHeader) {
+      headers['Authorization'] = authHeader;
+    }
+  }
+
   const tmpPath = await appService.resolveFilePath(`opds_cover_${uniqueId()}`, 'Cache');
   try {
     await downloadFile({
       appService,
       dst: tmpPath,
       cfp: '',
-      ...(await prepareOPDSDownload(
-        coverUrl,
-        { username, password, customHeaders },
-        allowSelfSignedCert,
-        'image/*',
-      )),
+      url: downloadUrl,
+      headers,
       singleThreaded: true,
       // Same per-catalog self-signed/private-CA opt-in the book download uses (#4988).
       skipSslVerification: allowSelfSignedCert,

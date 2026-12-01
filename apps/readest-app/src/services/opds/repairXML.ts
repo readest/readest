@@ -1,3 +1,9 @@
+/**
+ * Escapes the bare ampersands some OPDS servers leave in their feeds (for
+ * example `?a=1&b=2` in an href), which XML parsers reject. CDATA sections are
+ * left alone. The proxy applies it to the feeds it relays; parseOPDSXML applies
+ * it to the ones fetched directly.
+ */
 export const repairOPDSXML = (text: string): string => {
   let out = '';
   let inCdata = false;
@@ -24,17 +30,5 @@ export const repairOPDSXML = (text: string): string => {
     }
     out += text[i];
   }
-
   return out;
-};
-
-export const sanitizeXmlBuffer = (buf: ArrayBuffer): ArrayBuffer => {
-  let text = '';
-  const bytes = new Uint8Array(buf);
-  for (const byte of bytes) text += String.fromCharCode(byte);
-
-  const out = repairOPDSXML(text);
-  const outBytes = new Uint8Array(out.length);
-  for (let i = 0; i < out.length; i++) outBytes[i] = out.charCodeAt(i) & 0xff;
-  return outBytes.buffer;
 };

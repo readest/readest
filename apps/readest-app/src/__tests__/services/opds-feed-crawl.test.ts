@@ -16,8 +16,7 @@ vi.mock('@tauri-apps/plugin-http', () => ({
   fetch: vi.fn(),
 }));
 
-vi.mock('@/app/opds/utils/opdsReq', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/app/opds/utils/opdsReq')>()),
+vi.mock('@/app/opds/utils/opdsReq', () => ({
   fetchWithAuth: vi.fn(),
   needsProxy: vi.fn(() => false),
   getProxiedURL: vi.fn((url: string) => url),

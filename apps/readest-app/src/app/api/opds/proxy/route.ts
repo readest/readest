@@ -1,5 +1,5 @@
-import { sanitizeXmlBuffer } from '@/services/opds/repairXML';
 import { READEST_OPDS_USER_AGENT } from '@/services/constants';
+import { repairOPDSXML } from '@/services/opds/repairXML';
 import { NextRequest, NextResponse } from 'next/server';
 import { deserializeCustomHeaders } from '@/utils/customHeaders';
 import { isBlockedHost } from '@/utils/network';
@@ -36,6 +36,17 @@ const isPrivateHostAllowed = (hostname: string) => {
  * Throws `SsrfBlockedError` when a hop targets a blocked host or scheme.
  */
 class SsrfBlockedError extends Error {}
+
+const sanitizeXmlBuffer = (buf: ArrayBuffer): ArrayBuffer => {
+  let text = '';
+  const bytes = new Uint8Array(buf);
+  for (const byte of bytes) text += String.fromCharCode(byte);
+
+  const out = repairOPDSXML(text);
+  const outBytes = new Uint8Array(out.length);
+  for (let i = 0; i < out.length; i++) outBytes[i] = out.charCodeAt(i) & 0xff;
+  return outBytes.buffer;
+};
 
 async function fetchFollowingRedirects(
   startUrl: string,

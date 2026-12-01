@@ -73,6 +73,16 @@ describe('opdsReq', () => {
       expect(needsProxy('/local/path/image.jpg')).toBe(false);
       expect(needsProxy('data:image/png;base64,...')).toBe(false);
     });
+
+    // A self-hosted web app can serve a catalog on its own origin that its
+    // server can't reach through the public URL, while the browser can (#8126).
+    it("fetches only the web app's own origin directly", () => {
+      isWebAppPlatform.mockReturnValue(true);
+      const feed = new URL('/opds/catalog.xml', window.location.href);
+      expect(needsProxy(feed.href)).toBe(false);
+      feed.port = '8787';
+      expect(needsProxy(feed.href)).toBe(true);
+    });
   });
 
   describe('needsNativeImageFetch (#6637)', () => {
@@ -189,130 +199,6 @@ describe('opdsReq', () => {
       vi.unstubAllGlobals();
     });
 
-    it('fetches a same-origin catalog directly with origin-scoped headers', async () => {
-      isWebAppPlatform.mockReturnValue(true);
-      fetchMock.mockResolvedValue(makeResponse());
-      const url = new URL('/library/catalog.xml', window.location.href).href;
-
-      await fetchWithAuth(url, 'reader', 'fixture-password', true, {}, { 'X-Catalog': 'fixture' });
-
-      expect(fetchMock).toHaveBeenCalledWith(
-        url,
-        expect.objectContaining({
-          mode: 'same-origin',
-          credentials: 'omit',
-          cache: 'no-store',
-        }),
-      );
-      const headers = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
-      expect(headers.get('Authorization')).toBe('Basic ' + btoa('reader:fixture-password'));
-      expect(headers.get('X-Catalog')).toBe('fixture');
-    });
-
-    it('honors the catalog Accept header and explicit per-request header precedence', async () => {
-      isWebAppPlatform.mockReturnValue(true);
-      fetchMock.mockResolvedValue(makeResponse());
-      const url = new URL('/feed.xml', window.location.href).href;
-      await fetchWithAuth(url, undefined, undefined, true, {}, { accept: 'application/opds+json' });
-      await fetchWithAuth(
-        url,
-        undefined,
-        undefined,
-        true,
-        { headers: new Headers({ Accept: 'application/xml' }) },
-        { accept: 'application/opds+json' },
-      );
-      expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('Accept')).toBe(
-        'application/opds+json',
-      );
-      expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get('Accept')).toBe(
-        'application/xml',
-      );
-    });
-
-    it('cleans basic-auth URL userinfo and normalizes the scheme before direct fetch', async () => {
-      isWebAppPlatform.mockReturnValue(true);
-      fetchMock.mockResolvedValue(makeResponse());
-      const target = new URL('/feed.xml', window.location.href);
-      const expected = target.href;
-      target.username = 'reader';
-      target.password = 'fixture';
-      const value = target.href.replace(/^[a-z]+/, (scheme) => scheme.toUpperCase());
-      await fetchWithAuth(value, undefined, undefined, true);
-      expect(fetchMock.mock.calls[0]?.[0]).toBe(expected);
-      expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
-        mode: 'same-origin',
-        credentials: 'omit',
-      });
-      expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('Authorization')).toBe(
-        'Basic ' + btoa('reader:fixture'),
-      );
-    });
-
-    it('preserves a custom Cookie by choosing the proxy', async () => {
-      isWebAppPlatform.mockReturnValue(true);
-      fetchMock.mockResolvedValue(makeResponse());
-      const url = new URL('/feed.xml', window.location.href).href;
-      await fetchWithAuth(url, undefined, undefined, true, {}, { Cookie: 'session=fixture' });
-
-      const [request, init] = fetchMock.mock.calls[0]!;
-      const proxy = new URL(request, window.location.href);
-      expect(proxy.searchParams.get('url')).toBe(url);
-      expect(proxy.searchParams.get('headers')).toContain('session=fixture');
-      expect(new Headers(init.headers).has('Cookie')).toBe(false);
-    });
-
-    it('uses the existing proxy if a same-origin fetch cannot follow a redirect', async () => {
-      isWebAppPlatform.mockReturnValue(true);
-      fetchMock
-        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-        .mockResolvedValueOnce(makeResponse());
-      const url = new URL('/feed.xml', window.location.href).href;
-      await fetchWithAuth(url, undefined, undefined, true, {}, { 'X-Catalog': 'test' });
-
-      expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
-        mode: 'same-origin',
-        credentials: 'omit',
-        cache: 'no-store',
-      });
-      const [request, init] = fetchMock.mock.calls[1]!;
-      const proxy = new URL(request, window.location.href);
-      expect(proxy.searchParams.get('url')).toBe(url);
-      expect(proxy.searchParams.get('headers')).toContain('test');
-      expect(new Headers(init.headers).has('X-Catalog')).toBe(false);
-    });
-
-    it('scopes saved catalog authentication to its own origin, independently of direct routing', async () => {
-      const { scopeOPDSCredentials } = await import('@/app/opds/utils/opdsReq');
-      isWebAppPlatform.mockReturnValue(true);
-      const appCatalog = new URL('/feed.xml', window.location.href).href;
-      const otherCatalog = 'https://catalog.example/feed.xml';
-      const credentials = {
-        username: 'reader',
-        password: 'test',
-        customHeaders: { 'X-Test': 'secret' },
-      };
-      expect(scopeOPDSCredentials(appCatalog, otherCatalog, credentials)).toEqual({});
-      expect(scopeOPDSCredentials(otherCatalog, appCatalog, credentials)).toEqual({});
-      expect(
-        scopeOPDSCredentials(new URL('/entry.xml', appCatalog).href, appCatalog, credentials),
-      ).toBe(credentials);
-    });
-
-    it('keeps a different port on the OPDS proxy', async () => {
-      isWebAppPlatform.mockReturnValue(true);
-      fetchMock.mockResolvedValue(makeResponse());
-      const url = new URL('/library/catalog.xml', window.location.href);
-      url.port = url.port === '8787' ? '8788' : '8787';
-
-      await fetchWithAuth(url.href, undefined, undefined, true);
-
-      const [request, init] = fetchMock.mock.calls[0]!;
-      expect(new URL(request, window.location.origin).pathname).toBe('/api/opds/proxy');
-      expect(new URL(request, window.location.origin).searchParams.get('url')).toBe(url.href);
-      expect(init.mode).toBeUndefined();
-    });
-
     it('sends Basic auth on the first request when credentials are provided', async () => {
       // Servers that allow anonymous access return 200 without a challenge.
       // The credentials must be sent preemptively or the user keeps seeing
@@ -336,6 +222,26 @@ describe('opdsReq', () => {
       const init = fetchMock.mock.calls[0]![1] as RequestInit;
       const headers = init.headers as Record<string, string>;
       expect(headers['Authorization']).toBeUndefined();
+    });
+
+    it('fetches a same-origin catalog directly, with its credentials and headers (#8126)', async () => {
+      fetchMock.mockResolvedValue(makeResponse({ status: 200, body: '<feed/>' }));
+      const feed = new URL('/opds/catalog.xml', window.location.href).href;
+
+      await fetchWithAuth(feed, 'alice', 's3cret', true, {}, { 'X-Api-Key': 'key' });
+      await fetchWithAuth('https://opds.example.com/feed', undefined, undefined, true);
+
+      const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+      expect(url).toBe(feed);
+      const headers = init.headers as Record<string, string>;
+      expect(headers['Authorization']).toBe(`Basic ${btoa('alice:s3cret')}`);
+      expect(headers['X-Api-Key']).toBe('key');
+      // Kept out of the service worker's offline cache, unlike a proxied feed,
+      // whose cache headers the proxy sets.
+      expect(init.cache).toBe('no-store');
+      const [proxyUrl, proxyInit] = fetchMock.mock.calls[1]! as [string, RequestInit];
+      expect(new URL(proxyUrl, window.location.href).pathname).toBe('/api/opds/proxy');
+      expect(proxyInit.cache).toBeUndefined();
     });
 
     it('passes preemptive auth to the proxy as a header, never in its URL', async () => {
