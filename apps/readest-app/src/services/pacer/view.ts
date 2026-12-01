@@ -4,6 +4,9 @@ import { FoliateView } from '@/types/view';
 
 export const PACER_HIGHLIGHT_KEY = 'pacer-highlight';
 
+// How long to wait for the next section to load before giving up.
+const SECTION_LOAD_TIMEOUT_MS = 5000;
+
 export type PacerFollowSettings = Pick<
   ViewSettings,
   'showHeader' | 'showFooter' | 'marginTopPx' | 'marginBottomPx' | 'scrollingOverlap'
@@ -109,4 +112,32 @@ export const followPacerHighlight = (
     // The ranges belong to different documents while a section is loading.
     return false;
   }
+};
+
+/**
+ * Load the next section and resolve once it is showing. Resolves false at the
+ * end of the book, or when the section does not load.
+ */
+export const advancePacerSection = (view: FoliateView): Promise<boolean> => {
+  if (view.renderer.atEnd || !view.renderer.nextSection) return Promise.resolve(false);
+  const indexBefore = view.renderer.primaryIndex;
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      view.removeEventListener('relocate', onRelocate);
+      resolve(ok);
+    };
+    const timeout = setTimeout(() => finish(false), SECTION_LOAD_TIMEOUT_MS);
+    const onRelocate = (event: Event) => {
+      const detail = (event as CustomEvent<{ section?: { current?: number } }>).detail;
+      const newIndex = detail?.section?.current ?? view.renderer.primaryIndex;
+      if (newIndex === indexBefore) return;
+      finish(true);
+    };
+    view.addEventListener('relocate', onRelocate);
+    Promise.resolve(view.renderer.nextSection!()).catch(() => finish(false));
+  });
 };

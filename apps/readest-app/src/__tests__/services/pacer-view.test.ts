@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   PACER_HIGHLIGHT_KEY,
+  advancePacerSection,
   clearPacerHighlight,
   followPacerHighlight,
   showPacerHighlight,
@@ -169,5 +170,77 @@ describe('followPacerHighlight', () => {
 
     expect(followPacerHighlight(viewFor(true), word, null, layout)).toBe(false);
     expect(scrollToAnchor).not.toHaveBeenCalled();
+  });
+});
+
+describe('advancePacerSection', () => {
+  it('does not move past the end of the book', async () => {
+    const nextSection = vi.fn();
+    const view = {
+      renderer: { atEnd: true, primaryIndex: 3, nextSection },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as FoliateView;
+
+    await expect(advancePacerSection(view)).resolves.toBe(false);
+    expect(nextSection).not.toHaveBeenCalled();
+  });
+
+  it('resolves once the next section is showing', async () => {
+    const bus = new EventTarget();
+    const view = {
+      renderer: {
+        atEnd: false,
+        primaryIndex: 0,
+        nextSection: vi.fn(() => {
+          view.renderer.primaryIndex = 1;
+          bus.dispatchEvent(new CustomEvent('relocate', { detail: { section: { current: 1 } } }));
+          return Promise.resolve();
+        }),
+      },
+      addEventListener: bus.addEventListener.bind(bus),
+      removeEventListener: bus.removeEventListener.bind(bus),
+    } as unknown as FoliateView;
+
+    await expect(advancePacerSection(view)).resolves.toBe(true);
+    expect(view.renderer.nextSection).toHaveBeenCalledOnce();
+  });
+
+  it('ignores a relocate that stays on the same section', async () => {
+    const bus = new EventTarget();
+    const view = {
+      renderer: {
+        atEnd: false,
+        primaryIndex: 2,
+        nextSection: vi.fn(() => {
+          bus.dispatchEvent(new CustomEvent('relocate', { detail: { section: { current: 2 } } }));
+          view.renderer.primaryIndex = 3;
+          bus.dispatchEvent(new CustomEvent('relocate', { detail: { section: { current: 3 } } }));
+          return Promise.resolve();
+        }),
+      },
+      addEventListener: bus.addEventListener.bind(bus),
+      removeEventListener: bus.removeEventListener.bind(bus),
+    } as unknown as FoliateView;
+
+    await expect(advancePacerSection(view)).resolves.toBe(true);
+  });
+
+  it('gives up when the next section never loads', async () => {
+    vi.useFakeTimers();
+    const bus = new EventTarget();
+    const view = {
+      renderer: {
+        atEnd: false,
+        primaryIndex: 0,
+        nextSection: vi.fn(() => Promise.resolve()),
+      },
+      addEventListener: bus.addEventListener.bind(bus),
+      removeEventListener: bus.removeEventListener.bind(bus),
+    } as unknown as FoliateView;
+
+    const pending = advancePacerSection(view);
+    await vi.advanceTimersByTimeAsync(5000);
+    await expect(pending).resolves.toBe(false);
   });
 });
