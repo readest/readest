@@ -4,15 +4,18 @@ import { FoliateView } from '@/types/view';
 
 // One paragraph per entry, in section 0. Uses the window's own document, as
 // paragraph ends are found from computed styles.
-function makePacer(paragraphs: string[]) {
+function makePacer(paragraphs: string[], layout = 'reflowable') {
   const doc = document;
   doc.body.innerHTML = paragraphs.map((p) => `<p>${p}</p>`).join('');
   const view = {
+    book: { rendition: { layout } },
     renderer: { primaryIndex: 0, getContents: () => [{ doc, index: 0 }] },
     resolveCFI: (cfi: string) => ({
       index: 0,
       // Test CFIs name a word by its text: 'at:Three' starts at that word.
+      // 'unresolvable' resolves to nothing, as a PDF page's CFI can.
       anchor: (d: Document) => {
+        if (cfi === 'unresolvable') return null;
         const range = d.createRange();
         const text = d.body.querySelectorAll('p')[1]!.firstChild!;
         const start = text.textContent!.indexOf(cfi.slice(3));
@@ -105,15 +108,16 @@ describe('PacerController', () => {
     expect(shown).toEqual(['One two', 'three.']);
   });
 
-  test('back one sentence goes to the start of this sentence, then the one before', () => {
-    const { pacer, shown } = makePacer(['One two. Three four five']);
+  test('back one sentence goes to the start of the previous sentence, one further each time', () => {
+    const { pacer, shown } = makePacer(['One two. Three four. Five six seven']);
     pacer.setWpm(300);
     pacer.start();
-    vi.advanceTimersByTime(200 + 300 + 200 + 200); // One, two., Three, four
-    expect(shown.at(-1)).toBe('five');
+    vi.advanceTimersByTime(200 + 300 + 200 + 300 + 200); // One, two., Three, four., Five
+    expect(shown.at(-1)).toBe('six');
 
     pacer.backSentence();
     expect(shown.at(-1)).toBe('Three');
+    vi.advanceTimersByTime(200); // reading on, to 'four.'
     pacer.backSentence();
     expect(shown.at(-1)).toBe('One');
     pacer.backSentence();
@@ -127,6 +131,17 @@ describe('PacerController', () => {
     vi.advanceTimersByTime(400); // Title, One
     expect(shown.at(-1)).toBe('two');
     pacer.backSentence();
+    expect(shown.at(-1)).toBe('Title');
+  });
+
+  test('a PDF line is not a paragraph', () => {
+    // A PDF's text layer puts each line in a box of its own.
+    const { pacer, shown } = makePacer(['One two', 'three. Four five'], 'pre-paginated');
+    pacer.setWpm(300);
+    pacer.start();
+    vi.advanceTimersByTime(200 + 200 + 300 + 200); // One, two, three., Four
+    expect(shown.at(-1)).toBe('five');
+    pacer.backSentence();
     expect(shown.at(-1)).toBe('One');
   });
 
@@ -134,6 +149,12 @@ describe('PacerController', () => {
     const { pacer, shown } = makePacer(['One two', 'Three four']);
     pacer.start('at:four');
     expect(shown).toEqual(['four']);
+  });
+
+  test('starts at the first word when the position resolves to nothing', () => {
+    const { pacer, shown } = makePacer(['One two', 'Three four']);
+    pacer.start('unresolvable');
+    expect(shown).toEqual(['One']);
   });
 
   test('asks for the next section when the words run out', () => {

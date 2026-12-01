@@ -68,6 +68,10 @@ export class PacerController extends EventTarget {
     this.docIndex = renderer.primaryIndex;
     // Blank frames between repeated words have no place on the page.
     this.words = extractWords(content.doc, this.docIndex, this.language).filter((w) => w.range);
+    // A PDF's text layer puts each line in a box of its own, which is not a paragraph.
+    if (this.view.book?.rendition?.layout === 'pre-paginated') {
+      for (const word of this.words) word.blockEnd = false;
+    }
     this.index = cfi ? this.indexAt(cfi, content.doc) : 0;
     this.playing = true;
     this.startTime = Date.now();
@@ -109,12 +113,15 @@ export class PacerController extends EventTarget {
     this.emitState();
   }
 
-  /** Goes to the start of the current sentence, or of the previous one when already there. */
+  /** Goes to the start of the sentence before the current one. */
   backSentence(): void {
-    let i = this.index - 1;
-    while (i > 0 && !this.isSentenceStart(i)) i--;
-    this.index = Math.max(0, i);
+    this.index = this.sentenceStart(Math.max(0, this.sentenceStart(this.index) - 1));
     this.show();
+  }
+
+  private sentenceStart(i: number): number {
+    while (i > 0 && !this.isSentenceStart(i)) i--;
+    return i;
   }
 
   private isSentenceStart(i: number): boolean {
@@ -122,11 +129,12 @@ export class PacerController extends EventTarget {
     return !!prev.blockEnd || SENTENCE_END.test(prev.text);
   }
 
-  // The first word at or after `cfi`, or the section's first word when `cfi` is elsewhere.
+  // The first word at or after `cfi`, or the section's first word when `cfi` is
+  // elsewhere or resolves to nothing (as a PDF page's CFI can).
   private indexAt(cfi: string, doc: Document): number {
     const { index, anchor } = this.view.resolveCFI(cfi);
-    if (index !== this.docIndex) return 0;
-    const target = anchor(doc);
+    const target: Range | null = index === this.docIndex ? anchor(doc) : null;
+    if (!target) return 0;
     const i = this.words.findIndex(
       (w) => w.range!.compareBoundaryPoints(Range.START_TO_START, target) >= 0,
     );

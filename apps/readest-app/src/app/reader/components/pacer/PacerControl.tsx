@@ -25,8 +25,8 @@ import type {
 
 const MIN_WPM = 40;
 const MAX_WPM = 1000;
-// One tap moves the speed by this much. The engine itself snaps to steps of 5.
-const WPM_TAP = 25;
+// One tap moves the speed by one step of the engine's 5 WPM steps.
+const WPM_TAP = 5;
 
 interface PacerControlProps {
   bookKey: string;
