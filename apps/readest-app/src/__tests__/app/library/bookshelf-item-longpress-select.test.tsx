@@ -145,6 +145,25 @@ describe('long-press selection on Android (issue #5596)', () => {
   });
 
   it.each([
+    { name: 'opens a book on a touch tap', path: [] as number[], opens: true },
+    {
+      name: 'does not open a book when a touch drifts out of the tap range and returns',
+      path: [62, 50],
+      opens: false,
+    },
+  ])('$name', ({ path, opens }) => {
+    render(<Harness onToggle={vi.fn()} />);
+    const item = getItem();
+    const start = { pointerId: 1, clientX: 50, clientY: 50, pointerType: 'touch' };
+
+    fireEvent.pointerDown(item, start);
+    for (const clientX of path) fireEvent.pointerMove(item, { ...start, clientX });
+    fireEvent.pointerUp(item, start);
+
+    expect(openBook).toHaveBeenCalledTimes(opens ? 1 : 0);
+  });
+
+  it.each([
     { pointerType: 'touch', clientX: 67 },
     { pointerType: 'mouse', clientX: 62 },
   ])('cancels a $pointerType long press outside its movement tolerance', (movement) => {
