@@ -141,8 +141,17 @@ be flipped to the logical equivalent.
 **What doesn't follow the UI language:**
 
 - **The book.** Its direction comes from the writing mode in Settings, then
-  the book (`bookDoc.dir`, then its language). The UI language decides only
-  for a book that names no language.
+  the book itself (`bookDoc.dir`, its documents), and only then the UI
+  language. The foliate-js renderers set their own direction, and the corner
+  progress readout keeps `dir='ltr'`.
+- **Side panels.** The sidebar and notebook take the book's `dir`, so a
+  logical class on them resolves against the book, not the UI. They sit on
+  the UI's edges (sidebar at the start, notebook at the end), so their e-ink
+  rule, drag bar, floating position, safe-area inset and macOS traffic-light
+  room pick a physical side from `getDirFromUILanguage()`.
+- **Left-to-right strings.** A number with an en-US unit or an identifier
+  reads backwards in RTL text. `formatBytes` wraps its result in an LTR
+  isolate; a block of such text takes `dir='ltr'`.
 - **Physical edges and gestures.** A control tied to a screen edge or a swipe
   axis (the brightness and auto-scroll overlays) keeps `dir='ltr'` with a
   comment saying why.
