@@ -286,3 +286,61 @@ test.each([
     reader.setBookKeys([]);
   }
 });
+
+test('keeps a shared archive open when the second pane fails until the last reading pane closes', async () => {
+  const hash = 'sharedArchive';
+  const primary = 'sharedArchive-1';
+  const secondary = 'sharedArchive-2';
+  const close = vi.fn(async () => {});
+  const doc: BookDoc = {
+    metadata: { title: 'Archive', author: '', language: 'en' },
+    rendition: { layout: 'pre-paginated' },
+    dir: 'ltr',
+    sections: [],
+    splitTOCHref: () => [],
+    getCover: async () => null,
+  };
+  const archive = {
+    book: {
+      hash,
+      title: 'Archive',
+      author: '',
+      format: 'CBZ' as const,
+      createdAt: 0,
+      updatedAt: 0,
+    },
+    file: new RemoteFile('https://catalog.example/issue.cbz', 'issue.cbz'),
+    doc,
+    close,
+  };
+  registerOPDSArchivePreview(archive);
+  const failed = new Error('The second pane could not load its config');
+  const loadBookConfig = vi
+    .fn()
+    .mockResolvedValueOnce({ viewSettings: {}, updatedAt: 0 })
+    .mockRejectedValueOnce(failed);
+  const env = { getAppService: async () => ({ loadBookConfig }) } as never;
+  const reader = useReaderStore.getState();
+
+  try {
+    reader.setBookKeys([primary]);
+    await reader.initViewState(env, hash, primary);
+    const openingSecondary = reader.initViewState(env, hash, secondary, false);
+    reader.setBookKeys([primary, secondary]);
+    await expect(openingSecondary).rejects.toBe(failed);
+    expect(reader.getViewState(secondary)?.error).toBe('Failed to load book.');
+    expect(reader.getViewState(primary)?.error).toBeNull();
+    expect(useBookDataStore.getState().booksData[hash]?.bookDoc).toBe(doc);
+    expect(getOPDSArchivePreview(hash)).toBe(archive);
+    expect(close).not.toHaveBeenCalled();
+
+    reader.setBookKeys([secondary]);
+    expect(close).toHaveBeenCalledOnce();
+    expect(getOPDSArchivePreview(hash)).toBeUndefined();
+    expect(useBookDataStore.getState().booksData[hash]).toBeUndefined();
+  } finally {
+    reader.clearViewState(secondary);
+    reader.setBookKeys([]);
+  }
+  expect(close).toHaveBeenCalledOnce();
+});
