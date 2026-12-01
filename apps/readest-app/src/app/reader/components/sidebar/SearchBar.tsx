@@ -42,11 +42,11 @@ const MAX_SEARCH_HISTORY = 10;
 // its progress and results at most this often.
 const PUBLISH_INTERVAL_MS = 250;
 
-// Closing the sidebar unmounts SearchBar while the reader keeps its results.
-// Track the last fully displayed search per open file without retaining closed books.
+// Closing the sidebar unmounts SearchBar, but only closing the reader releases
+// the view. Key the saved results to that view's lifetime.
 const completedSearches = new WeakMap<
-  File,
-  { queryKey: string; toc: BookDoc['toc']; view: FoliateView | null; results: BookSearchResult[] }
+  FoliateView,
+  { queryKey: string; toc: BookDoc['toc']; file: File; results: BookSearchResult[] }
 >();
 
 interface SearchBarProps {
@@ -266,13 +266,14 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
       ]);
       // Files opened in place or fetched from a URL can change outside the reader.
       const localFile = book.filePath || book.url ? null : file;
-      const cached = localFile && completedSearches.get(localFile);
+      const view = getView(bookKey);
+      const cached = localFile && view && completedSearches.get(view);
       const toc = bookDoc?.toc;
       if (
         cached &&
         cached.queryKey === queryKey &&
         cached.toc === toc &&
-        cached.view === getView(bookKey) &&
+        cached.file === localFile &&
         getSearchStatus(bookKey) === 'completed' &&
         getSearchNavState(bookKey).searchResults === cached.results
       ) {
@@ -402,11 +403,11 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
             if (item === 'done') break;
           }
         }
-        if (!stopped() && localFile && completedResults) {
-          completedSearches.set(localFile, {
+        if (!stopped() && localFile && currentView && completedResults) {
+          completedSearches.set(currentView, {
             queryKey,
             toc,
-            view: currentView,
+            file: localFile,
             results: completedResults,
           });
         }

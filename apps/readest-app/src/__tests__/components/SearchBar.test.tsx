@@ -197,6 +197,15 @@ describe('SearchBar', () => {
     expect(mocks.searchLibraryBooks).toHaveBeenCalledTimes(2);
   });
 
+  it('does not reuse a completed search that had no reader view', async () => {
+    mocks.viewAvailable = false;
+    const bar = await renderBar();
+    bar.unmount();
+    await renderBar();
+
+    expect(mocks.searchLibraryBooks).toHaveBeenCalledTimes(2);
+  });
+
   it('searches without a mounted reader view', async () => {
     mocks.viewAvailable = false;
     await renderBar();
