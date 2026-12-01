@@ -355,6 +355,9 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   return (
     <div
       role='presentation'
+      // Book chrome, laid out left to right in every UI language: in an RTL
+      // UI, inheriting <html dir> drew "3 / 5" as "5 / 3".
+      dir='ltr'
       className={clsx(
         'progressinfo pointer-events-none absolute bottom-0 z-10 flex items-center justify-between font-sans',
         isEink ? 'font-normal' : 'font-extralight',
@@ -414,8 +417,8 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
                     ),
                   }
                 : {
-                    // The reader never sets dir=rtl on this container, so
-                    // inline start is always the physical left.
+                    // This container is dir=ltr, so inline start is always
+                    // the physical left.
                     paddingInlineStart: inlinePadding(
                       contentInsets.left,
                       cornerClearance(cornerRadii.left),

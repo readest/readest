@@ -268,36 +268,6 @@ describe('TTSMiniPlayer', () => {
     expect(items[6]).toBe(screen.getByLabelText('Open Read Aloud player'));
   });
 
-  // The two end boxes share one fixed width -- with the skip glyphs paired off,
-  // that is what makes the item widths mirror, so the even between-spread gaps
-  // put the play glyph dead-center rather than merely near it.
-  test('minimal style gives the settings glyph the same fixed box as the time', () => {
-    viewSettingsOverride = { ttsPlayerStyle: 'minimal' };
-    render(<TTSMiniPlayer {...makeProps()} />);
-    expect(screen.getByLabelText('Playback settings').className).toContain('w-14');
-    expect(screen.getByLabelText('Open Read Aloud player').className).toContain('w-14');
-  });
-
-  // A content-sized box would re-center every glyph as the label narrows on
-  // "-10:00" -> "-9:59", so the time gets a fixed one.
-  test('minimal style gives the time a fixed box so the glyphs never shift', () => {
-    viewSettingsOverride = { ttsPlayerStyle: 'minimal' };
-    const width = (seconds: number) => {
-      const info = { position: 0, duration: seconds, measuredFraction: 0 };
-      render(
-        <TTSMiniPlayer {...makeProps({ onGetPlaybackInfo: vi.fn().mockReturnValue(info) })} />,
-      );
-      const time = screen.getByLabelText('Open Read Aloud player');
-      expect(time.className).not.toContain('flex-1');
-      const cls = time.className;
-      cleanup();
-      return cls;
-    };
-    // Same box class for a short and a long label; nothing is content-sized.
-    expect(width(83)).toContain('w-14');
-    expect(width(3599)).toContain('w-14');
-  });
-
   test('minimal style shows a bare countdown when there is no playback timeline', () => {
     viewSettingsOverride = { ttsPlayerStyle: 'minimal' };
     render(

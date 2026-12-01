@@ -16,6 +16,7 @@ import { usePanelResize } from '@/hooks/usePanelResize';
 import { eventDispatcher } from '@/utils/event';
 import { BookNote } from '@/types/book';
 import { getBookDirFromLanguage } from '@/utils/book';
+import { getDirFromUILanguage } from '@/utils/rtl';
 import { getPanelHorizontalInsetStyle, getPanelTopInset } from '@/utils/insets';
 import { nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { Overlay } from '@/components/Overlay';
@@ -203,6 +204,9 @@ const Notebook: React.FC = () => {
   const viewSettings = getViewSettings(sideBarBookKey);
   if (!bookData?.bookDoc) return null;
   const languageDir = getBookDirFromLanguage(bookData.bookDoc.metadata.language);
+  // The panel takes the book's `dir`, but its screen edge follows the UI: the
+  // right, or the left in an RTL UI.
+  const uiRtl = getDirFromUILanguage() === 'rtl';
 
   return isNotebookVisible ? (
     <>
@@ -215,13 +219,14 @@ const Notebook: React.FC = () => {
       <div
         ref={notebookRef}
         className={clsx(
-          'notebook-container right-0 flex min-w-60 select-none flex-col',
+          'notebook-container flex min-w-60 select-none flex-col',
+          uiRtl ? 'left-0' : 'right-0',
           'full-height font-sans text-base font-normal transition-[padding-top] duration-300 sm:text-sm',
           viewSettings?.isEink ? 'bg-base-100' : 'bg-base-200',
           appService?.hasRoundedWindow && 'rounded-window-top-right rounded-window-bottom-right',
           isNotebookPinned ? 'z-20' : 'z-[45] shadow-2xl',
-          // Physical edge: the notebook sits on the right whatever the book's `dir`.
-          viewSettings?.isEink && 'border-base-content border-l',
+          // Physical edge: the rule faces the page whatever the book's `dir`.
+          viewSettings?.isEink && clsx('border-base-content', uiRtl ? 'border-r' : 'border-l'),
         )}
         role='group'
         aria-label={_('Notebook')}
@@ -238,8 +243,13 @@ const Notebook: React.FC = () => {
             safeAreaInsets,
           })}px`,
           // iPhone Duo's status-bar strip reports as a large left/right inset
-          // (#6307). A side panel is only padded on its screen edge (right).
-          ...getPanelHorizontalInsetStyle(safeAreaInsets, isIPhoneDuo, isMobile, 'right'),
+          // (#6307). A side panel is only padded on its screen edge.
+          ...getPanelHorizontalInsetStyle(
+            safeAreaInsets,
+            isIPhoneDuo,
+            isMobile,
+            uiRtl ? 'left' : 'right',
+          ),
         }}
       >
         <style jsx>{`
@@ -252,7 +262,8 @@ const Notebook: React.FC = () => {
         `}</style>
         <div
           className={clsx(
-            'drag-bar absolute -left-2 top-0 h-full w-0.5 cursor-col-resize bg-transparent p-2',
+            'drag-bar absolute top-0 h-full w-0.5 cursor-col-resize bg-transparent p-2',
+            uiRtl ? '-right-2' : '-left-2',
             isMobile && 'hidden',
           )}
           role='slider'

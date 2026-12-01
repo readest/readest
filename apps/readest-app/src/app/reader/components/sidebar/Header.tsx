@@ -6,6 +6,7 @@ import { MdArrowBackIosNew } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useTrafficLight } from '@/hooks/useTrafficLight';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
+import { getDirFromUILanguage } from '@/utils/rtl';
 import Dropdown from '@/components/Dropdown';
 import BookMenu from './BookMenu';
 import SidebarToggler from '../SidebarToggler';
@@ -30,7 +31,9 @@ const SidebarHeader: React.FC<{
       ref={headerRef}
       className={clsx(
         'sidebar-header flex h-11 items-center justify-between pe-2',
-        isTrafficLightVisible ? 'ps-1.5 sm:ps-20' : 'ps-1.5',
+        // Room for the macOS traffic lights at the window's top left, which an
+        // RTL UI gives to the notebook.
+        isTrafficLightVisible && getDirFromUILanguage() !== 'rtl' ? 'ps-1.5 sm:ps-20' : 'ps-1.5',
       )}
       dir='ltr'
     >

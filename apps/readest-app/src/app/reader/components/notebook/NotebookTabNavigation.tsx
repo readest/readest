@@ -7,6 +7,8 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { NotebookTab } from '@/store/notebookStore';
+import { useReaderStore } from '@/store/readerStore';
+import { useSidebarStore } from '@/store/sidebarStore';
 import { getNotebookTabs } from './notebookTabs';
 
 interface NotebookTabNavigationProps {
@@ -24,10 +26,16 @@ const NotebookTabNavigation: React.FC<NotebookTabNavigationProps> = ({
   const aiEnabled = settings?.aiSettings?.enabled ?? false;
 
   // The Dictionary tab keeps the latest lookup beside the notes (#7730). The
-  // X-Ray tab is there once the X-Ray is on or was pinned.
-  const xrayEnabled = useCustomDictionaryStore(
+  // X-Ray tab is there once the X-Ray is on, in the dictionaries or on the
+  // toolbar, or was pinned.
+  const xrayProvider = useCustomDictionaryStore(
     (s) => s.settings.providerEnabled[BUILTIN_PROVIDER_IDS.xray],
   );
+  const bookKey = useSidebarStore((s) => s.sideBarBookKey);
+  const xrayTool = useReaderStore(
+    (s) => !!bookKey && !!s.getViewSettings(bookKey)?.annotationToolbarItems?.includes('xray'),
+  );
+  const xrayEnabled = xrayProvider || xrayTool;
   const tabs: NotebookTab[] = ['notes'];
   if (aiEnabled) tabs.push('ai');
   tabs.push('dictionary');
