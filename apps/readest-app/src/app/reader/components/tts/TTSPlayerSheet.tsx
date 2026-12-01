@@ -883,7 +883,7 @@ const TTSPlayerSheet = ({
                   step={1}
                   aria-label={_('Skip Interval (Seconds)')}
                   defaultValue={skipInterval ?? ''}
-                  className='settings-content h-9 w-20 rounded-md border-0 bg-transparent pe-0 text-end shadow-none hover:bg-base-200/60 focus:bg-base-200/60 focus:outline-hidden'
+                  className='settings-content h-9 w-20 rounded-md border-0 bg-transparent pe-0 text-end shadow-none hover:bg-base-200/60 focus:bg-base-200 focus:outline-hidden'
                   onBlur={(event) => saveSkipInterval(event.currentTarget)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') event.currentTarget.blur();

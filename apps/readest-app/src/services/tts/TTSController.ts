@@ -577,7 +577,11 @@ export class TTSController extends EventTarget {
     this.#ttsDoc = doc;
     if (narration) {
       this.#mediaOverlaySection = narration;
+      const pendingOffset = newTts.getLastRange()
+        ? this.ttsMediaOverlayClient.getPendingChunkPosition()
+        : null;
       this.#attachNarrationSource(view.book);
+      if (pendingOffset !== null) this.ttsMediaOverlayClient.setNextChunkPosition(pendingOffset);
       this.ttsMediaOverlayClient.setSection(narration);
     }
     // The timeline maps the old document's ranges; rebuild lazily.
@@ -2316,9 +2320,9 @@ export class TTSController extends EventTarget {
     const ssml = this.#getTts()?.resume();
     // After a paused seek, the next utterance must position the recording
     // before it plays. Resuming the prior clock here would play stale audio.
-    const startsAtSeekTarget =
-      this.state === 'forward-paused' && this.ttsClient.getCapabilities().continuousTimeline;
-    if (this.state.includes('paused') && !startsAtSeekTarget) {
+    const resumesExistingAudio =
+      this.state === 'paused' || !this.ttsClient.getCapabilities().continuousTimeline;
+    if (this.state.includes('paused') && resumesExistingAudio) {
       this.resume();
     }
     this.#speak(ssml);

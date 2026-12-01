@@ -745,9 +745,12 @@ describe('narration mark source and timeline', () => {
   });
 
   test.each([
-    false,
-    true,
-  ])('starts the audio clock at the exact skip offset (paused: %s)', async (paused) => {
+    'playing',
+    'paused',
+    'paused then speed changed',
+    'paused then reader reopened',
+  ])('starts the audio clock at the exact skip offset (%s)', async (scenario) => {
+    const paused = scenario !== 'playing';
     const starts: number[] = [];
     const audio = Object.assign(new EventTarget(), {
       currentTime: 0,
@@ -779,6 +782,21 @@ describe('narration mark source and timeline', () => {
       await controller.seekBy(2);
       if (paused) {
         expect(starts).toEqual([0]);
+        if (scenario === 'paused then speed changed') await controller.setRate(2);
+        if (scenario === 'paused then reader reopened') {
+          controller.detachView();
+          const doc = makeDoc();
+          const nextView = makeView([true], [doc]);
+          vi.mocked(nextView.resolveCFI).mockReturnValue({
+            index: 0,
+            anchor: () => {
+              const second = doc.createRange();
+              second.selectNodeContents(doc.querySelector('#s2')!);
+              return second;
+            },
+          });
+          await controller.attachView(nextView, { bookKey: 'reopened' });
+        }
         await controller.start();
       }
       await vi.waitFor(() => expect(starts).toEqual([0, 3.5]));

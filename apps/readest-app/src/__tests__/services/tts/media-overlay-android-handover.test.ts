@@ -433,6 +433,25 @@ describe('Android narration handover to the next file', () => {
     expect(calls).toEqual([]);
   });
 
+  test('an explicit backward seek returns to the previous native recording', async () => {
+    const { a, b } = await start();
+    const { rest } = await playLastStanzaOfA(a, b);
+    rollOver(2000);
+    await rest;
+
+    calls = [];
+    client.setSection(a);
+    client.setNextChunkPosition(0.5);
+    const replay = client.speak(a.ssmlForBlock(1)!, new AbortController().signal);
+    expect((await replay.next()).value).toMatchObject({
+      code: 'boundary',
+      mark: a.pars[1]!.markName,
+    });
+    expect(calls).toContain('load poem1.mp3');
+    expect(calls).toContain('seek poem1.mp3 6.5s');
+    await replay.return?.(undefined);
+  });
+
   test('after the lock: stanzas of the old file still behind are skipped, never sought in the new file', async () => {
     const { a, b } = await start();
     // JS is still on stanza 1 of poem1.mp3 when the file runs out natively.

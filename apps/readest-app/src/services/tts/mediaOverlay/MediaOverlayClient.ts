@@ -292,7 +292,11 @@ export class MediaOverlayClient implements TTSClient {
   // each built its own element, and each one's #releaseAudio() revoked the
   // previous URL while it was still loading.
   async #ensureAudio(href: string): Promise<NarrationClock> {
-    if (this.#audio && this.#audioHref === href) {
+    if (
+      this.#audio &&
+      this.#audioHref === href &&
+      (this.#audio !== this.#player || this.#player?.href === href)
+    ) {
       this.#leaveLoadBehind(href);
       return this.#audio;
     }
@@ -604,9 +608,10 @@ export class MediaOverlayClient implements TTSClient {
       // The native player may have played on through this file and into the
       // next one while the WebView was suspended: its clips were heard, so
       // skip them rather than seeking into the file now playing.
+      const hasRequestedStart = runIndex === 0 && requestedStart !== null;
       if (this.#player && this.#audio === this.#player) {
         await this.#player.sync().catch(() => undefined);
-        if (this.#player.playedPast(run.audioHref)) continue;
+        if (!hasRequestedStart && this.#player.playedPast(run.audioHref)) continue;
       }
 
       const playbackSignal = this.#playback.signal;
@@ -638,10 +643,9 @@ export class MediaOverlayClient implements TTSClient {
       // the paragraph's first word ("me me"). Move the playhead only for a real
       // discontinuity: session start, a sentence skip, a scrub, a new audio file.
       const first = run.pars[0]!;
-      const requestedPosition =
-        runIndex === 0 && requestedStart !== null
-          ? first.clipBegin + Math.min(Math.max(requestedStart, 0), first.clipEnd - first.clipBegin)
-          : null;
+      const requestedPosition = hasRequestedStart
+        ? first.clipBegin + Math.min(Math.max(requestedStart, 0), first.clipEnd - first.clipBegin)
+        : null;
       const playhead = audio.currentTime;
       const alreadyRolling =
         playhead >= first.clipBegin - CLIP_CONTINUITY_TOLERANCE_SEC && playhead < first.clipEnd;
@@ -839,6 +843,10 @@ export class MediaOverlayClient implements TTSClient {
 
   setNextChunkPosition(seconds: number): void {
     this.#nextChunkPosition = Number.isFinite(seconds) ? Math.max(seconds, 0) : null;
+  }
+
+  getPendingChunkPosition(): number | null {
+    return this.#nextChunkPosition;
   }
 
   getChunkPosition(): number | null {
