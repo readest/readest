@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 
 import { DropdownProvider } from '@/context/DropdownContext';
 import HeaderBar from '@/app/reader/components/HeaderBar';
@@ -148,12 +148,13 @@ vi.mock('@/app/reader/components/tts/TTSControl', () => ({ default: () => null }
 
 const insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
-afterEach(() => {
+afterEach(async () => {
+  await userEvent.unhover(document.body);
   cleanup();
   h.setHoveredBookKey.mockReset();
 });
 
-it('gives chrome hover strips and margin bands their own compositor layers (#7796)', async () => {
+const renderChrome = async () => {
   await page.viewport(1200, 800);
   const { container } = render(
     <DropdownProvider>
@@ -191,23 +192,33 @@ it('gives chrome hover strips and margin bands their own compositor layers (#779
     </DropdownProvider>,
   );
 
-  const headerTrigger = container.firstElementChild!.firstElementChild!
-    .firstElementChild as HTMLElement;
-  const sectionInfo = container.querySelector('.sectioninfo') as HTMLElement;
-  const progressInfo = container.querySelector('.progressinfo') as HTMLElement;
-  const footerTrigger = container.firstElementChild!.querySelector(
-    ':scope > div.absolute.bottom-0.z-10:not(.footer-bar)',
-  ) as HTMLElement;
+  const root = container.firstElementChild as HTMLElement;
+  return {
+    headerTrigger: root.firstElementChild!.firstElementChild as HTMLElement,
+    sectionInfo: container.querySelector('.sectioninfo') as HTMLElement,
+    progressInfo: container.querySelector('.progressinfo') as HTMLElement,
+    footerTrigger: root.querySelector(
+      ':scope > div.absolute.bottom-0.z-10:not(.footer-bar)',
+    ) as HTMLElement,
+  };
+};
+
+it('gives chrome hover strips and margin bands their own compositor layers (#7796)', async () => {
+  const { headerTrigger, sectionInfo, progressInfo, footerTrigger } = await renderChrome();
 
   for (const el of [headerTrigger, sectionInfo, progressInfo, footerTrigger]) {
     expect(el).toBeTruthy();
     expect(getComputedStyle(el).transform).not.toBe('none');
   }
+});
 
-  fireEvent.mouseEnter(headerTrigger);
+it('reveals the toolbars on real pointer hover over the isolated strips', async () => {
+  const { headerTrigger, footerTrigger } = await renderChrome();
+
+  await userEvent.hover(headerTrigger);
   expect(h.setHoveredBookKey).toHaveBeenCalledWith('book-1');
   h.setHoveredBookKey.mockReset();
 
-  fireEvent.mouseEnter(footerTrigger);
+  await userEvent.hover(footerTrigger);
   expect(h.setHoveredBookKey).toHaveBeenCalledWith('book-1');
 });
