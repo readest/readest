@@ -11,7 +11,7 @@ import { audioMimeType, pickAudioLinks } from '@/services/opds/audiobook';
 import { isAudioLink } from '@/services/opds/formats';
 import type { OpdsAudioTrackLink } from '@/services/opds/audiobook';
 import { getOPDSCoverHref } from '@/services/opds/cover';
-import { canStreamOpdsArchive } from '@/services/opds/archiveStream';
+import { findStreamableOpdsArchive } from '@/services/opds/archiveStream';
 import {
   classifyAcquisitionLink,
   getFormatName,
@@ -23,7 +23,7 @@ import { formatDate, formatLanguage } from '@/utils/book';
 import { getImportErrorMessage, ImportError } from '@/services/errors';
 import { eventDispatcher } from '@/utils/event';
 import { navigateToReader } from '@/utils/nav';
-import { CachedImage } from '@/components/CachedImage';
+import { PublicationCover } from './PublicationCover';
 import { groupByArray, getOPDSNavLink, formatContributorName } from '../utils/opdsUtils';
 import { getOPDSDescriptionHtml } from '../utils/opdsContent';
 import Dropdown from '@/components/Dropdown';
@@ -35,6 +35,7 @@ const pseCount = (link: OPDSStreamLink) =>
 interface PublicationViewProps {
   publication: OPDSPublication;
   baseURL: string;
+  catalogId?: string;
   /**
    * Book in the user's library that already corresponds to this publication,
    * if any. When provided, the acquisition button skips Download and goes
@@ -60,6 +61,7 @@ interface PublicationViewProps {
 export function PublicationView({
   publication,
   baseURL,
+  catalogId,
   existingBook,
   resolveURL,
   onNavigate,
@@ -154,17 +156,12 @@ export function PublicationView({
   // (#8130). A PSE stream already reads it page by page, so it comes first.
   const archiveUrl = useMemo(() => {
     if (streamLinks.some((link) => link.href && pseCount(link) > 0)) return null;
-    const urls = acquisitionLinks
-      .filter(({ rel }) => rel === REL.ACQ || rel === `${REL.ACQ}/open-access`)
-      .flatMap(({ links }) => links)
-      .filter(
-        (link) =>
-          link.href &&
-          !link.properties?.indirectAcquisition?.length &&
-          ['cbz', 'zip'].includes(getFormatName(link)),
-      )
-      .map((link) => resolveURL(link.href!, baseURL));
-    return urls.find(canStreamOpdsArchive) ?? null;
+    return findStreamableOpdsArchive(
+      acquisitionLinks
+        .filter(({ rel }) => rel === REL.ACQ || rel === `${REL.ACQ}/open-access`)
+        .flatMap(({ links }) => links),
+      (href) => resolveURL(href, baseURL),
+    );
   }, [streamLinks, acquisitionLinks, resolveURL, baseURL]);
 
   // Audio is streamed by the player, so it never belongs in the download
@@ -330,7 +327,10 @@ export function PublicationView({
       <div className='mb-6 flex w-full flex-row items-start gap-6 max-[320px]:flex-col'>
         <div className='h-44 shrink-0 sm:h-56 md:h-64'>
           <div className='bg-base-200 relative aspect-[28/41] h-full overflow-hidden rounded-none shadow-lg'>
-            <CachedImage
+            <PublicationCover
+              publication={publication}
+              catalogId={catalogId}
+              resolve={(href) => resolveURL(href, baseURL)}
               src={imageUrl}
               alt={publication.metadata?.title || 'Book cover'}
               fill

@@ -221,6 +221,7 @@ export interface DocumentLoaderOptions {
    * each again as it loads, which `onFound` hears of. Only the reader asks.
    */
   widePages?: WidePagesOptions;
+  zipEntrySizeLimit?: number;
 }
 
 type PDFJSGlobal = {
@@ -321,11 +322,13 @@ export class DocumentLoader {
   private file: File;
   private nativeFilePath?: string;
   private widePages?: WidePagesOptions;
+  private zipEntrySizeLimit?: number;
 
   constructor(file: File, options: DocumentLoaderOptions = {}) {
     this.file = file;
     this.nativeFilePath = options.nativeFilePath;
     this.widePages = options.widePages;
+    this.zipEntrySizeLimit = options.zipEntrySizeLimit;
   }
 
   private async isZip(): Promise<boolean> {
@@ -429,6 +432,13 @@ export class DocumentLoader {
       (f: (entry: Entry, type?: string) => Promise<string | Blob> | null) =>
       (name: string, ...args: [string?]) => {
         const entry = getEntry(name);
+        if (
+          entry &&
+          this.zipEntrySizeLimit !== undefined &&
+          entry.uncompressedSize > this.zipEntrySizeLimit
+        ) {
+          throw new Error('ZIP entry exceeds the size limit');
+        }
         return entry ? f(entry, ...args) : null;
       };
 

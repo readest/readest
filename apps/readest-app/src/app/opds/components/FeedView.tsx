@@ -26,6 +26,7 @@ import { groupByArray } from '../utils/opdsUtils';
 interface FeedViewProps {
   feed: OPDSFeed;
   baseURL: string;
+  catalogId?: string;
   resolveURL: (url: string, base: string) => string;
   onNavigate: (url: string) => void;
   onPublicationSelect: (groupIndex: number, itemIndex: number) => void;
@@ -181,6 +182,7 @@ function FeedList({ feed, scrollKey, renderEntry }: FeedListProps) {
 export function FeedView({
   feed,
   baseURL,
+  catalogId,
   resolveURL,
   onNavigate,
   onPublicationSelect,
@@ -252,6 +254,7 @@ export function FeedView({
             publication={entry.publication}
             list
             baseURL={baseURL}
+            catalogId={catalogId}
             onClick={() => onPublicationSelect(entry.groupIndex, entry.itemIndex)}
             resolveURL={resolveURL}
             onGenerateCachedImageUrl={onGenerateCachedImageUrl}
@@ -265,12 +268,20 @@ export function FeedView({
       <PublicationCard
         publication={feed.publications![index]!}
         baseURL={baseURL}
+        catalogId={catalogId}
         onClick={() => onPublicationSelect(-1, index)}
         resolveURL={resolveURL}
         onGenerateCachedImageUrl={onGenerateCachedImageUrl}
       />
     ),
-    [feed.publications, baseURL, onPublicationSelect, resolveURL, onGenerateCachedImageUrl],
+    [
+      feed.publications,
+      baseURL,
+      catalogId,
+      onPublicationSelect,
+      resolveURL,
+      onGenerateCachedImageUrl,
+    ],
   );
 
   return (
@@ -432,6 +443,7 @@ export function FeedView({
                           <PublicationCard
                             publication={group.publications![itemIndex]!}
                             baseURL={baseURL}
+                            catalogId={catalogId}
                             onClick={() => onPublicationSelect(groupIndex, itemIndex)}
                             resolveURL={resolveURL}
                             onGenerateCachedImageUrl={onGenerateCachedImageUrl}
@@ -446,6 +458,7 @@ export function FeedView({
                           key={itemIndex}
                           publication={pub}
                           baseURL={baseURL}
+                          catalogId={catalogId}
                           onClick={() => onPublicationSelect(groupIndex, itemIndex)}
                           resolveURL={resolveURL}
                           onGenerateCachedImageUrl={onGenerateCachedImageUrl}

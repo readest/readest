@@ -29,9 +29,6 @@ vi.mock('@/utils/nav', () => ({
   navigateToReader,
 }));
 
-// Which routes can stream is archive-stream.test.ts's business.
-vi.mock('@/services/opds/archiveStream', () => ({ canStreamOpdsArchive: () => true }));
-
 const publication: OPDSPublication = {
   metadata: {
     title: 'Calibre Entry',
@@ -82,6 +79,7 @@ describe('PublicationView', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it('keeps a Download Again override when a source match opens an existing book', async () => {
@@ -446,6 +444,7 @@ describe('PublicationView', () => {
       links: OPDSPublication['links'],
       props: { existingBook?: Book; onStream?: () => void } = {},
     ) => {
+      vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'tauri');
       const onStreamArchive = vi.fn();
       render(
         <DropdownProvider>

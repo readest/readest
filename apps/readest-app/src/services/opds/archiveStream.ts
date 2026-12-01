@@ -6,8 +6,10 @@
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { withOriginSuppressed } from '@/app/opds/utils/opdsReq';
 import { isTauriAppPlatform } from '@/services/environment';
+import { REL, type OPDSPublication } from '@/types/opds';
 import { tlsFetch } from '@/utils/tls';
 import { resolveOpdsAudioAuth, trackAllowsSelfSignedCert, trackHeaders } from './audioStream';
+import { getFormatName, isAudioLink } from './formats';
 
 export const OPDS_ARCHIVE_SCHEME = 'opdsarchive://';
 
@@ -36,6 +38,27 @@ export const canStreamOpdsArchive = (url: string): boolean => {
   } catch {
     return false;
   }
+};
+
+export const findStreamableOpdsArchive = (
+  links: OPDSPublication['links'],
+  resolve: (href: string) => string,
+): string | undefined => {
+  for (const link of links) {
+    const rels = Array.isArray(link.rel) ? link.rel : [link.rel];
+    if (!rels.some((rel) => rel === REL.ACQ || rel === `${REL.ACQ}/open-access`)) continue;
+    if (
+      !link.href ||
+      link.properties?.indirectAcquisition?.length ||
+      isAudioLink(link) ||
+      !['cbz', 'zip'].includes(getFormatName(link))
+    ) {
+      continue;
+    }
+    const url = resolve(link.href);
+    if (canStreamOpdsArchive(url)) return url;
+  }
+  return undefined;
 };
 
 const matchesContentRange = (range: string, contentRange: string | null): boolean => {

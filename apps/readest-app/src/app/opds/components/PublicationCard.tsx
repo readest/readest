@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { CachedImage } from '@/components/CachedImage';
+import { PublicationCover } from './PublicationCover';
 import { OPDSPublication, REL } from '@/types/opds';
 import { getFormatExt } from '@/services/opds/formats';
 import { getURLFilename } from '@/utils/path';
@@ -13,6 +13,7 @@ interface PublicationCardProps {
   /** A full-width row with a thumbnail and the whole title, for the list view. */
   list?: boolean;
   baseURL: string;
+  catalogId?: string;
   onClick: () => void;
   resolveURL: (url: string, base: string) => string;
   onGenerateCachedImageUrl: (url: string, cacheVersion?: string) => Promise<string>;
@@ -22,6 +23,7 @@ export function PublicationCard({
   publication,
   list = false,
   baseURL,
+  catalogId,
   onClick,
   resolveURL,
   onGenerateCachedImageUrl,
@@ -66,7 +68,10 @@ export function PublicationCard({
         className='border-base-content/15 eink:border-base-content hover:bg-base-200 flex w-full items-center gap-3 border-b px-4 py-2 text-start'
       >
         <span className='bg-base-200 relative h-12 w-8 shrink-0 overflow-hidden rounded-sm'>
-          <CachedImage
+          <PublicationCover
+            publication={publication}
+            catalogId={catalogId}
+            resolve={(href) => resolveURL(href, baseURL)}
             src={imageUrl}
             alt=''
             fill
@@ -92,7 +97,10 @@ export function PublicationCard({
   return (
     <div role='none' onClick={onClick} className='card cursor-pointer transition-shadow'>
       <figure className='bg-base-200 relative aspect-[28/41] overflow-hidden rounded-sm shadow-md'>
-        <CachedImage
+        <PublicationCover
+          publication={publication}
+          catalogId={catalogId}
+          resolve={(href) => resolveURL(href, baseURL)}
           src={imageUrl}
           alt={publication.metadata?.title || 'Book cover'}
           fill

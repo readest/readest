@@ -1311,6 +1311,7 @@ export default function BrowserPage() {
           <FeedView
             feed={state.feed}
             baseURL={state.baseURL}
+            catalogId={catalogId}
             onNavigate={handleNavigate}
             onPublicationSelect={handlePublicationSelect}
             resolveURL={resolveURL}
@@ -1326,6 +1327,7 @@ export default function BrowserPage() {
           <PublicationView
             publication={publication}
             baseURL={state.baseURL}
+            catalogId={catalogId}
             existingBook={existingBookForPublication}
             onDownload={handleDownload}
             onStream={handleStream}
