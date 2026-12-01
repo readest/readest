@@ -24,6 +24,7 @@ import { useThemeStore } from '@/store/themeStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useTranslation } from '@/hooks/useTranslation';
 import { formatCompactTime, formatPlaybackTime } from '@/utils/time';
+import { getTextZoom } from '@/utils/style';
 import { isForcedMobileLayout } from '../../utils/mobileLayout';
 import { TTSPlaybackInfo, usePlaybackInfo } from './usePlaybackInfo';
 import { useCountdownLabel } from './useCountdownLabel';
@@ -33,8 +34,19 @@ import { getTTSMiniPlayerBottomOffset } from '../../utils/ttsMiniPlayerPosition'
 
 // Playback-settings glyph: a hex nut whose top-right edge is left open so
 // the current speed sits in the gap (podcast-player convention). The number
-// juts past the icon box on purpose; the button reserves room for it.
-const SpeedSettingsIcon = ({ size, label }: { size: number; label: string }) => (
+// juts past the icon box on purpose; the button reserves room for it. It is
+// part of the glyph, so it keeps the glyph's px scale under Android's system
+// font size (#8118): scaled back down rather than given a smaller font-size,
+// which the WebView's 8px minimum font size would undo at large zooms.
+const SpeedSettingsIcon = ({
+  size,
+  label,
+  zoom,
+}: {
+  size: number;
+  label: string;
+  zoom: number;
+}) => (
   <span className='relative inline-flex shrink-0'>
     <svg
       width={size}
@@ -54,11 +66,21 @@ const SpeedSettingsIcon = ({ size, label }: { size: number; label: string }) => 
       <path d='M19.33 9.46 L20.8 12 L16.4 19.62 L7.6 19.62 L3.2 12 L7.6 4.38 L12 4.38' />
       <circle cx='12' cy='12' r='3.2' />
     </svg>
-    <span className='absolute start-[56%] top-[5%] text-[9px] font-semibold leading-none tabular-nums'>
+    <span
+      className='absolute start-[56%] top-[5%] origin-top-left text-[9px] font-semibold leading-none tabular-nums'
+      style={zoom !== 1 ? { transform: `scale(${1 / zoom})` } : undefined}
+    >
       {label}
     </span>
   </span>
 );
+
+// How far the minimal row's time follows Android's system font size (#8118).
+// Past 1.5x the row has no room left for it and the play glyph is pushed off
+// center, so the time stops growing there; the full player, one tap away,
+// shows it at any size. 1.5x also keeps the time over an armed sleep timer
+// inside the row's 3.5rem height.
+const TIME_TEXT_ZOOM_CAP = 1.5;
 
 type TTSMiniPlayerProps = {
   bookKey: string;
@@ -215,6 +237,12 @@ const TTSMiniPlayer = ({
   // cannot fit even the bare glyphs.
   const transportClass = 'flex shrink-0 grow justify-center rounded-full py-1';
   const transportStyle = { width: Math.max(iconSize26, 32), maxWidth: iconSize26 + 8 };
+  // The WebView renders a declared font-size times its text zoom, so declare
+  // the time's text smaller by the zoom past the cap. 1 everywhere else.
+  const textZoom = getTextZoom();
+  const timeTextScale = Math.min(textZoom, TIME_TEXT_ZOOM_CAP) / textZoom;
+  const timeTextSize = (rem: number) =>
+    timeTextScale < 1 ? { fontSize: `${rem * timeTextScale}rem` } : undefined;
 
   return (
     <div
@@ -373,6 +401,7 @@ const TTSMiniPlayer = ({
             >
               <SpeedSettingsIcon
                 size={iconSize26}
+                zoom={textZoom}
                 label={formatRate(viewSettings?.ttsRate ?? 1.0)}
               />
             </button>
@@ -468,7 +497,10 @@ const TTSMiniPlayer = ({
                 // max-w-full is load-bearing: a nowrap span is a flex item in a
                 // column, and without it the cross size resolves to the text's
                 // width and spills over the transport instead of truncating.
-                <span className='text-base-content max-w-full truncate text-sm font-medium tabular-nums'>
+                <span
+                  className='text-base-content max-w-full truncate text-sm font-medium tabular-nums'
+                  style={timeTextSize(0.875)}
+                >
                   {compactLabel}
                 </span>
               )}
@@ -478,7 +510,10 @@ const TTSMiniPlayer = ({
                 // only the time may move the glyphs. justify-center overflows
                 // it evenly both sides; the icon's shrink-0 keeps it from
                 // collapsing into the zero width.
-                <span className='text-base-content/60 flex w-0 shrink-0 items-center justify-center gap-0.5 text-xs tabular-nums'>
+                <span
+                  className='text-base-content/60 flex w-0 shrink-0 items-center justify-center gap-0.5 text-xs tabular-nums'
+                  style={timeTextSize(0.75)}
+                >
                   <MdAlarm className='shrink-0' size={iconSize14} aria-hidden='true' />
                   {timerLabel}
                 </span>

@@ -7,7 +7,8 @@
  * box cut the countdown to "-3…" on a 360dp phone as soon as the system font
  * size went up (#8118). The box is now the 56px floor sized to its label, the
  * transport buttons give up their side padding first when the row runs out of
- * room, and the end boxes give way only after that.
+ * room, and the end boxes give way only after that. The time follows the system
+ * font size up to 1.5x; the speed badge on the settings glyph doesn't follow it.
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -17,6 +18,13 @@ import { page } from 'vitest/browser';
 import '@/styles/globals.css';
 
 const scale = vi.hoisted(() => ({ value: 1.25 }));
+// The WebView's text zoom as the app reads it; atFontScale applies the same
+// factor to the rendered text.
+const zoom = vi.hoisted(() => ({ value: 1 }));
+vi.mock('@/utils/style', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/style')>()),
+  getTextZoom: () => zoom.value,
+}));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) => key }));
 // The phone path of the real hook: 26px glyphs render at 32.5px below 480px.
 vi.mock('@/hooks/useResponsiveSize', () => ({
@@ -55,7 +63,10 @@ const PHONE_375 = 375;
 const PHONE_320 = 320; // iPhone mini with Display Zoom
 const DESKTOP = 1024;
 
-/** Android's text zoom: every text run's font size times factor, px untouched. */
+/**
+ * Android's text zoom: every text run renders at its declared font size times
+ * factor, px and rem lengths untouched.
+ */
 const atFontScale = (root: HTMLElement, factor: number) => {
   const texts = Array.from(root.querySelectorAll<HTMLElement>('*')).filter((el) =>
     Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()),
@@ -75,6 +86,7 @@ const renderMinimal = async (
   }: { factor?: number; timerMinutes?: number; remaining?: number } = {},
 ) => {
   await page.viewport(viewportWidth, 780);
+  zoom.value = factor;
   render(
     <div style={{ position: 'fixed', left: 0, top: 0, width: viewportWidth, height: 780 }}>
       <TTSMiniPlayer
@@ -112,6 +124,7 @@ const renderMinimal = async (
     settings: screen.getByLabelText('Playback settings'),
     transport: Array.from(row.querySelectorAll('button')).slice(1),
     label: time.querySelector('span') as HTMLElement,
+    badge: screen.getByText('1.1×'),
     /** The right edge of the row's content box: past it is the card's padding. */
     rowContentRight: rect(row).right - parseFloat(getComputedStyle(row).paddingRight),
     /** Play glyph's offset from the card's midpoint. */
@@ -215,6 +228,39 @@ describe('minimal mini player on narrow phones', () => {
     );
     expect(width(time)).toBeCloseTo(56, 0);
     expect(Math.abs(playOffset())).toBeLessThan(0.5);
+  });
+
+  // The row can't make room for the time much past 1.5x, and the full player
+  // shows it at any size, so the time stops growing there.
+  test.each([
+    [1.35, 14 * 1.35],
+    [2, 14 * 1.5],
+  ])('at %sx the time renders at %spx', async (factor, px) => {
+    const { label } = await renderMinimal(PHONE_360, { factor });
+    expect(parseFloat(getComputedStyle(label).fontSize)).toBeCloseTo(px, 1);
+    expect(isComplete(label), 'the label shows all of its text').toBe(true);
+  });
+
+  // The badge is part of the px-sized settings glyph: it keeps the glyph's
+  // scale instead of growing into the first skip glyph.
+  test('the speed badge keeps its size at 2x', async () => {
+    const at1x = width((await renderMinimal(PHONE_360)).badge);
+    cleanup();
+    const { badge, transport } = await renderMinimal(PHONE_360, { factor: 2 });
+    // Scaled text doesn't hit the 1x metrics to the pixel; growing would double it.
+    expect(Math.abs(width(badge) / at1x - 1), 'badge width vs 1x').toBeLessThan(0.1);
+    expect(badge.getBoundingClientRect().right).toBeLessThanOrEqual(
+      transport[0]!.getBoundingClientRect().left + 0.5,
+    );
+  });
+
+  test('the time over an armed sleep timer stays inside the row at 2x', async () => {
+    const { row, time, label } = await renderMinimal(PHONE_360, { factor: 2, timerMinutes: 45 });
+    const timer = screen.getByText(/^4\d:\d\d$/);
+    const r = row.getBoundingClientRect();
+    expect(time.scrollHeight).toBeLessThanOrEqual(time.clientHeight + 0.5);
+    expect(label.getBoundingClientRect().top).toBeGreaterThanOrEqual(r.top - 0.5);
+    expect(timer.getBoundingClientRect().bottom).toBeLessThanOrEqual(r.bottom + 0.5);
   });
 
   test('a wide card keeps the p-1 transport and text-sm', async () => {
