@@ -35,12 +35,14 @@ export interface NativePaperCommand {
   columns?: number;
   flip?: boolean;
   keepCover?: boolean;
+  allowActive?: boolean;
 }
 export interface NativePaperResult {
   ready?: boolean;
   touchTracked?: boolean;
   cancelled?: boolean;
   coverHeld?: boolean;
+  canPipelineCapture?: boolean;
   keys?: string[];
 }
 type Rect = { x: number; y: number; width: number; height: number };
@@ -51,6 +53,10 @@ type Scene = {
   navigated: boolean;
   started: boolean;
   touchTracked: boolean;
+  /** Started while the previous turn or its warm-up still ran. */
+  burst: boolean;
+  /** Native can take a capture while this scene settles. */
+  canPipelineCapture: boolean;
 };
 // The native scene outlives a page reload. Start each page load at its own
 // owner, or a reloaded reader inherits the old page's generation and every
@@ -74,6 +80,7 @@ export class NativePageTurn extends CapturedPageTurn {
   #warmingStopAfterKey: string | null = null;
   #warmingHandoffToTurnId: number | null = null;
   #abort: AbortController | null = null;
+  #lookaheadAbort: AbortController | null = null;
   #moveRaf = 0;
   #request = 0;
   #turn = 0;
@@ -163,7 +170,7 @@ export class NativePageTurn extends CapturedPageTurn {
   }
 
   /** Capture one keyed native texture, restoring temporary host chrome after completion. */
-  async #capture(key: string, rect: Rect, signal?: AbortSignal) {
+  async #capture(key: string, rect: Rect, signal?: AbortSignal, allowActive = false) {
     await this.#invalidations;
     if (this.#keys.has(key)) return true;
     if (!this.#allowed() || signal?.aborted) return false;
@@ -181,7 +188,14 @@ export class NativePageTurn extends CapturedPageTurn {
       if (signal?.aborted || generation !== this.#generation || !this.#allowed()) return false;
       // Android picks its paper surface for this column count before the upload.
       const columns = this.host.getColumnCount?.() ?? 1;
-      const result = await this.#call({ op: 'capture', key, requestId, columns, ...rect });
+      const result = await this.#call({
+        op: 'capture',
+        key,
+        requestId,
+        columns,
+        ...rect,
+        ...(allowActive ? { allowActive: true } : {}),
+      });
       signal?.removeEventListener('abort', cancel);
       // Even if this capture was aborted mid-flight, an upload that already completed on
       // native may have evicted an older texture, so drop what native no longer holds.
@@ -339,6 +353,7 @@ export class NativePageTurn extends CapturedPageTurn {
    * turn may hold them: the live page under the cover can be parked on a neighbouring page. */
   invalidateNativePages() {
     this.#abort?.abort();
+    this.#lookaheadAbort?.abort();
     this.#generation++;
     this.#keys.clear();
     this.#coverHeld = false;
@@ -365,6 +380,9 @@ export class NativePageTurn extends CapturedPageTurn {
   ): Promise<boolean> {
     if (!this.#eligible(style)) return super.beginDrag(forward, rtl, style);
     this.#claim();
+    // A turn that starts while the previous turn or its warm-up still runs is
+    // part of a burst, which the warm-up after each turn cannot keep up with.
+    const burst = !!this.#scene || !!this.#warming;
     this.#lastForward = forward;
     // The turn takes over the touch, so warm-ups after it preview neighbours again.
     this.#touchRetained = false;
@@ -395,6 +413,8 @@ export class NativePageTurn extends CapturedPageTurn {
         navigated: false,
         started: false,
         touchTracked: false,
+        burst,
+        canPipelineCapture: false,
       };
       this.#scene = scene;
       try {
@@ -453,6 +473,7 @@ export class NativePageTurn extends CapturedPageTurn {
         this.#freezeWebView();
         scene.started = true;
         scene.touchTracked = result.touchTracked === true;
+        scene.canPipelineCapture = result.canPipelineCapture === true;
         if (
           !scene.touchTracked &&
           !session.released &&
@@ -542,11 +563,36 @@ export class NativePageTurn extends CapturedPageTurn {
         // Shorten that scene's tail too, preserving a visible native animation.
         if (this.#turn > session.id)
           void this.#call({ op: 'complete', turnId: session.id }).catch(() => {});
-        const result = await settling;
+        // Only a burst outpaces the warm-up after each turn: a turn that
+        // started while another one ran, or one with the next already queued.
+        const lookahead =
+          commit &&
+          scene.canPipelineCapture &&
+          (scene.burst || this.#turn > session.id) &&
+          !scene.navigated &&
+          !this.#invalidationHeld &&
+          this.#allowed() &&
+          this.native.renderer.previewPage &&
+          this.host.isPreviewAllowed?.() !== false
+            ? this.#lookahead(scene)
+            : null;
+        // A failed navigation is rethrown below, once the settle has ended.
+        void lookahead?.catch(() => {});
+        let result: NativePaperResult;
+        try {
+          result = await settling;
+        } catch (error) {
+          this.#lookaheadAbort?.abort();
+          await lookahead?.catch(() => {});
+          throw error;
+        }
         this.#thawWebView();
         const confirmed = commit && !result.cancelled && this.#allowed();
+        if (!confirmed || this.#invalidationHeld) this.#lookaheadAbort?.abort();
+        await lookahead;
         if (confirmed && !scene.navigated) await this.#navigate(scene.forward);
-        if (!confirmed && scene.navigated) await this.#navigate(!scene.forward);
+        // A disposed reader keeps the page its settle navigated to.
+        if (!confirmed && scene.navigated && !this.#dead) await this.#navigate(!scene.forward);
         // The final reading position is settled. A later presentation error
         // must not undo a committed turn or repeat an already completed rollback.
         scene.navigated = false;
@@ -575,6 +621,31 @@ export class NativePageTurn extends CapturedPageTurn {
     });
     this.#queue = run.catch(() => {});
     return run;
+  }
+
+  /** Commit a burst turn's navigation under its settling sheet and capture the
+   * page after next, so the next turn starts from resident sheets. A failed
+   * capture leaves that page to the next turn; a failed navigation rejects. */
+  async #lookahead(scene: Scene) {
+    const abort = new AbortController();
+    this.#lookaheadAbort = abort;
+    const { signal } = abort;
+    try {
+      // `start` hid the cell's WebView, which would leave nothing to capture.
+      this.#thawWebView();
+      await this.#navigate(scene.forward);
+      scene.navigated = true;
+      const rect = this.#rect();
+      const next = this.#key(scene.forward ? 1 : -1);
+      if (signal.aborted || !rect || !next || this.#keys.has(next) || !this.#allowed()) return;
+      await this.native.renderer.previewPage!(
+        scene.forward,
+        () => this.#capture(next, rect, signal, true),
+        signal,
+      ).catch(() => {});
+    } finally {
+      if (this.#lookaheadAbort === abort) this.#lookaheadAbort = null;
+    }
   }
 
   /** Roll back a failed cold turn and release its cover without reusing stale texture keys. */
@@ -617,6 +688,7 @@ export class NativePageTurn extends CapturedPageTurn {
     this.#dead = true;
     if (nativeOwner === this) nativeOwner = null;
     this.#abort?.abort();
+    this.#lookaheadAbort?.abort();
     cancelAnimationFrame(this.#moveRaf);
     this.#thawWebView();
     this.#keys.clear();

@@ -39,6 +39,7 @@ vi.mock('@/services/xray/xrayService', async () => {
   };
 });
 
+import XRayStatus from '@/app/reader/components/annotator/XRayStatus';
 import XRayView from '@/app/reader/components/notebook/XRayView';
 import { XRay } from '@/services/xray/snapshot';
 import type { XRayData, XRayEntity } from '@/services/xray/types';
@@ -89,7 +90,11 @@ describe('XRayView', () => {
 
   it('shows the entry of a pinned lookup, where it was mentioned, and what it links to', async () => {
     const mention = { text: 'Anna came in.', section: 1, offset: 4 };
-    h.getBookMentions.mockResolvedValue({ count: 12, mentions: [mention] });
+    // Sentences that open with a quotation mark of their own, in three styles.
+    const spoken = ['“Anna!” he said.', "'Anna,' he said.", '»Anna«, sagte er.'].map(
+      (text, offset) => ({ text, section: 2, offset }),
+    );
+    h.getBookMentions.mockResolvedValue({ count: 12, mentions: [mention, ...spoken] });
     useXRayStore.setState({ lookup: { word: 'mrs. petrovna', id: 1 } });
     await renderView();
     expect(screen.queryByText('Boris')).toBeNull();
@@ -97,6 +102,7 @@ describe('XRayView', () => {
     expect(screen.getByText('Mentions · 12')).toBeTruthy();
     fireEvent.click(screen.getByText('“Anna came in.”'));
     expect(h.openMention).toHaveBeenCalledWith('hash-1', mention);
+    for (const { text } of spoken) expect(screen.getByText(text)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Anna · married to · Boris' }));
     await act(async () => {});
@@ -133,5 +139,17 @@ describe('XRayView', () => {
     expect(
       screen.getByText('Add an OpenAI-compatible translator in Custom Translators to use it.'),
     ).toBeTruthy();
+  });
+});
+
+describe('XRayStatus', () => {
+  it('offers the update above the mentions of a name not in the X-Ray', async () => {
+    const mentions = [1, 2, 3, 4, 5].map((n) => ({ text: `Clara ${n}.`, section: n, offset: 0 }));
+    h.getBookMentions.mockResolvedValue({ count: 5, mentions });
+    render(<XRayStatus bookKey='hash-1' word='Clara' />);
+    await act(async () => {});
+    const update = screen.getByRole('button', { name: 'Update X-Ray' });
+    const first = screen.getByText('“Clara 1.”');
+    expect(update.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

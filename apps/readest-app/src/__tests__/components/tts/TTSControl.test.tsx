@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string) => key,
@@ -47,8 +47,24 @@ vi.mock('@/store/readerProgressStore', () => ({
 
 vi.mock('@/app/reader/components/tts/TTSMiniPlayer', () => ({
   __esModule: true,
-  default: ({ onExpand, buffering }: { onExpand: () => void; buffering: boolean }) => (
-    <div data-testid='mini-player' aria-busy={buffering} onClick={onExpand} />
+  default: ({
+    onExpand,
+    buffering,
+    visible,
+    onPointerHoverChange,
+  }: {
+    onExpand: () => void;
+    buffering: boolean;
+    visible: boolean;
+    onPointerHoverChange: (inside: boolean) => void;
+  }) => (
+    <div
+      data-testid='mini-player'
+      data-visible={String(visible)}
+      aria-busy={buffering}
+      onClick={onExpand}
+      onPointerEnter={() => onPointerHoverChange(true)}
+    />
   ),
 }));
 
@@ -58,16 +74,19 @@ vi.mock('@/app/reader/components/tts/TTSPlayerSheet', () => ({
     isOpen,
     activeSectionIndex,
     clientsReady,
+    onClose,
   }: {
     isOpen: boolean;
     activeSectionIndex: number | null;
     clientsReady: boolean;
+    onClose: () => void;
   }) =>
     isOpen ? (
       <div
         data-testid='player-sheet'
         data-active-section={activeSectionIndex}
         data-ready={String(clientsReady)}
+        onClick={onClose}
       />
     ) : null,
 }));
@@ -156,6 +175,25 @@ describe('TTSControl', () => {
     expect(screen.getByTestId('player-sheet')).toBeTruthy();
     // The two surfaces never show at the same time.
     expect(screen.queryByTestId('mini-player')).toBeNull();
+  });
+
+  test('drops the pointer hold when the sheet replaces the card', () => {
+    vi.useFakeTimers();
+    try {
+      render(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+      // The pointer enters the card and opens the sheet: the card unmounts
+      // under the pointer, so no pointerleave ever reports it gone.
+      fireEvent.pointerEnter(screen.getByTestId('mini-player'));
+      fireEvent.click(screen.getByTestId('mini-player'));
+      fireEvent.click(screen.getByTestId('player-sheet'));
+      expect(screen.getByTestId('mini-player').getAttribute('data-visible')).toBe('true');
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(screen.getByTestId('mini-player').getAttribute('data-visible')).toBe('false');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('passes the TTS session section to the chapters indicator', () => {

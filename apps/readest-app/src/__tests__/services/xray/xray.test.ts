@@ -121,6 +121,92 @@ describe('a book without text, such as a comic', () => {
   });
 });
 
+describe('front matter', () => {
+  it('is left out of passages and mentions', async () => {
+    const pages = [
+      'Anna, a novel',
+      'Contents: Anna dies',
+      'About Anna',
+      'Anna met Boris.',
+      'Anna left.',
+    ];
+    const sections = pages.map((text, index) => ({
+      id: `s${index}`,
+      createDocument: async () => {
+        const doc = document.implementation.createHTMLDocument();
+        doc.body.innerHTML = `<p>${text}</p>`;
+        return doc;
+      },
+    }));
+    const landmarks = [
+      { type: ['title-page'], href: 's0' },
+      { type: ['bodymatter'], href: 's2' },
+      { type: ['toc'], href: 's1' },
+      { type: ['text'], href: 's3' },
+    ];
+    const resolveHref = (href: string) => ({ index: Number(href.slice(1)) });
+    const bookDoc = { sections, landmarks, resolveHref } as unknown as BookDoc;
+    const passages = await collect(bookDoc, -1, pageAt(4, 5));
+    expect(passages.map(({ text }) => text)).toEqual(['About Anna ', 'Anna met Boris. ', 'Anna ']);
+    const { count, mentions } = await findMentions(bookDoc, pageAt(4, 5), ['Anna'], 5);
+    expect(count).toBe(3);
+    expect(mentions[0]!.text).toBe('About Anna');
+  });
+
+  it('keeps a story that starts at the first section', async () => {
+    const sections = ['Anna met Boris.', 'Anna left.'].map((text, index) => ({
+      id: `s${index}`,
+      createDocument: async () => {
+        const doc = document.implementation.createHTMLDocument();
+        doc.body.innerHTML = `<p>${text}</p>`;
+        return doc;
+      },
+    }));
+    const landmarks = [
+      { type: ['bodymatter'], href: 's0' },
+      { type: ['text'], href: 's1' },
+    ];
+    const resolveHref = (href: string) => ({ index: Number(href.slice(1)) });
+    const bookDoc = { sections, landmarks, resolveHref } as unknown as BookDoc;
+    const passages = await collect(bookDoc, -1, pageAt(1, 4));
+    expect(passages.map(({ text }) => text)).toEqual(['Anna met Boris. ', 'Anna']);
+  });
+
+  const twoPages = () =>
+    ['Anna, a novel. Anna met Boris.', 'Anna left.'].map((text, index) => ({
+      id: `s${index}`,
+      createDocument: async () => {
+        const doc = document.implementation.createHTMLDocument();
+        doc.body.innerHTML = `<p>${text}</p>`;
+        return doc;
+      },
+    }));
+
+  it('keeps a section where the story starts after its title page', async () => {
+    // A book in one file, or a title page and the first chapter in one.
+    const landmarks = [
+      { type: ['title-page'], href: 's0' },
+      { type: ['bodymatter'], href: 's0#start' },
+    ];
+    const resolveHref = (href: string) => ({ index: Number(href.slice(1, 2)) });
+    const bookDoc = { sections: twoPages(), landmarks, resolveHref } as unknown as BookDoc;
+    const passages = await collect(bookDoc, -1, pageAt(1, 4));
+    expect(passages.map(({ text }) => text)).toEqual(['Anna, a novel. Anna met Boris. ', 'Anna']);
+  });
+
+  it('reads the book when a landmark cannot be resolved', async () => {
+    const landmarks = [
+      { type: ['title-page'], href: '%E0' },
+      { type: ['bodymatter'], href: 's1' },
+    ];
+    // As foliate does, with decodeURI.
+    const resolveHref = (href: string) => ({ index: Number(decodeURI(href).slice(1)) });
+    const bookDoc = { sections: twoPages(), landmarks, resolveHref } as unknown as BookDoc;
+    const passages = await collect(bookDoc, -1, pageAt(1, 4));
+    expect(passages.map(({ text }) => text)).toEqual(['Anna']);
+  });
+});
+
 describe('readPassages', () => {
   it('ends before the page being read and parses only the sections it needs', async () => {
     const { bookDoc, parsed } = createBook();
@@ -175,6 +261,78 @@ describe('groundXRay', () => {
       [{ text: 'Anna met Boris.', cfi: 'cfi-5' }],
     ]);
   });
+
+  it('places a quote whose quotation marks and dashes the model restyled', () => {
+    const book: XRayPassage[] = [
+      {
+        position: 0,
+        text: '“Off with her head!” the Queen—shouting—said.',
+        cfiAt: (at) => `${at}`,
+      },
+    ];
+    const data = groundXRay(
+      { entities: [entity('Queen', '"Off with her head!" the Queen-shouting-said...')] },
+      book,
+    );
+    // As the book has it, with its opening quotation mark and without the ellipsis.
+    expect(data.entities[0]!.quotes).toEqual([
+      { text: '“Off with her head!” the Queen—shouting—said', cfi: '0' },
+    ]);
+  });
+
+  // Shown in quotation marks of its own, it showed one too many: “Who are you?’ said…”
+  it('keeps the quotation marks of the book where the reply quoted them', () => {
+    const book: XRayPassage[] = [
+      { position: 0, text: '‘Who are you?’ said the Caterpillar.', cfiAt: (at) => `${at}` },
+    ];
+    const data = groundXRay(
+      {
+        entities: [
+          entity('Caterpillar', '"Who are you?" said the Caterpillar.'),
+          entity('Alice', '"Who are you?"'),
+          entity('Rabbit', 'Who are you?'),
+        ],
+      },
+      book,
+    );
+    expect(data.entities.map(({ quotes }) => quotes[0]!.text)).toEqual([
+      '‘Who are you?’ said the Caterpillar.',
+      '‘Who are you?’',
+      'Who are you?',
+    ]);
+  });
+
+  it('places a quote whose ellipsis the model restyled', () => {
+    const book: XRayPassage[] = [
+      { position: 0, text: 'Wait… Anna said. And then... Boris.', cfiAt: (at) => `${at}` },
+    ];
+    const data = groundXRay(
+      { entities: [entity('Anna', 'Wait... Anna said.'), entity('Boris', 'And then… Boris.')] },
+      book,
+    );
+    expect(data.entities.map(({ quotes }) => quotes)).toEqual([
+      [{ text: 'Wait… Anna said.', cfi: '0' }],
+      [{ text: 'And then... Boris.', cfi: '17' }],
+    ]);
+  });
+
+  it('places a quote with both ellipsis forms, each restyled', () => {
+    const book: XRayPassage[] = [
+      { position: 0, text: 'Wait… Anna... Boris.', cfiAt: (at) => `${at}` },
+    ];
+    const data = groundXRay({ entities: [entity('Anna', 'Wait... Anna… Boris.')] }, book);
+    expect(data.entities[0]!.quotes).toEqual([{ text: 'Wait… Anna... Boris.', cfi: '0' }]);
+  });
+
+  it('places a restyled quote in the passage the reply names first', () => {
+    const book: XRayPassage[] = ['Anna said... yes.', 'Anna said… yes.'].map((text, i) => ({
+      position: i,
+      text,
+      cfiAt: (at) => `${i}:${at}`,
+    }));
+    const data = groundXRay({ entities: [entity('Anna', 'Anna said... yes.', 1)] }, book);
+    expect(data.entities[0]!.quotes).toEqual([{ text: 'Anna said… yes.', cfi: '1:0' }]);
+  });
 });
 
 describe('extractXRay', () => {
@@ -201,6 +359,34 @@ describe('extractXRay', () => {
     expect(options.abortSignal.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(2_000);
     expect(options.abortSignal.aborted).toBe(true);
+  });
+
+  it('keeps a request waiting while another one is answered', async () => {
+    vi.useFakeTimers();
+    const sent: { abortSignal: AbortSignal; onProgress: (type: string) => void }[] = [];
+    h.generateChatText.mockImplementation((_translator, options) => {
+      sent.push(options);
+      return new Promise((_done, fail) =>
+        options.abortSignal.addEventListener('abort', () => fail(options.abortSignal.reason)),
+      );
+    });
+    const passages = [{ position: 0, text: 'Soon Anna met Boris.', cfiAt: () => '' }];
+    const input = { bookTitle: 'Sea', bookAuthor: 'A', sourceLang: 'en', targetLang: 'de' };
+    const translator = useCustomTranslatorStore.getState().translators[0]!;
+    const signal = new AbortController().signal;
+    const requests = [0, 1].map(() =>
+      extractXRay(translator, passages, [], input, signal).catch(() => {}),
+    );
+    // The server answers the first for nine minutes, then takes the second.
+    for (let minute = 0; minute < 9; minute++) {
+      sent[0]!.onProgress('text-delta');
+      await vi.advanceTimersByTimeAsync(55_000);
+    }
+    expect(sent[1]!.abortSignal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(sent[1]!.abortSignal.aborted).toBe(true);
+    // Both stopped, so none is left waiting for the tests after this one.
+    await Promise.all(requests);
   });
 
   const extractOnce = () =>
@@ -246,6 +432,134 @@ describe('extractXRay', () => {
     expect(options.abortSignal.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(61_000);
     expect(options.abortSignal.aborted).toBe(true);
+  });
+});
+
+describe('a broken reply', () => {
+  const input = { bookTitle: 'Sea', bookAuthor: 'A', sourceLang: 'en', targetLang: 'de' };
+  const signal = new AbortController().signal;
+  const translator = () => useCustomTranslatorStore.getState().translators[0]!;
+  const page = (text: string) => ({ position: 0, text: text.padEnd(1000), cfiAt: () => '' });
+
+  it('keeps the items before where its JSON breaks', async () => {
+    const good = JSON.stringify(entity('Anna', 'Anna met Boris.'));
+    h.generateChatText.mockResolvedValue(`{"entities": [${good}, {"name": "Bo"ris"}]}`);
+    const tooLong = vi.fn();
+    const data = await extractXRay(
+      translator(),
+      [page('Anna met Boris.')],
+      [],
+      input,
+      signal,
+      undefined,
+      tooLong,
+    );
+    expect(data.entities.map(({ name }) => name)).toEqual(['Anna']);
+    expect(tooLong).toHaveBeenCalledWith(1000);
+  });
+
+  // Each was asked again in halves, and the model asked about less from then on.
+  it.each([
+    ['a trailing comma', (anna: string) => `{"entities": [${anna},]}`],
+    ['a closing brace too many', (anna: string) => `{"entities": [${anna}]}}`],
+    ['a note after it', (anna: string) => `{"entities": [${anna}]}\nNote: {"done": true}`],
+  ])('is taken whole when its JSON closes, with %s', async (_shape, write) => {
+    h.generateChatText.mockResolvedValue(write(JSON.stringify(entity('Anna', 'Anna met Boris.'))));
+    const passages = [1, 2, 3, 4].map(() => page('Anna met Boris.'));
+    const tooLong = vi.fn();
+    const data = await extractXRay(translator(), passages, [], input, signal, undefined, tooLong);
+    expect(h.generateChatText).toHaveBeenCalledTimes(1);
+    expect(tooLong).not.toHaveBeenCalled();
+    expect(data.entities.map(({ name }) => name)).toEqual(['Anna']);
+  });
+
+  it('is asked again in halves when it has no JSON at all', async () => {
+    h.generateChatText
+      .mockResolvedValueOnce('Sorry, that is too much text.')
+      .mockResolvedValue(reply(entity('Anna', 'Anna met Boris.', 1)));
+    const passages = [1, 2, 3, 4].map(() => page('Anna met Boris.'));
+    const tooLong = vi.fn();
+    const data = await extractXRay(translator(), passages, [], input, signal, undefined, tooLong);
+    const sent = h.generateChatText.mock.calls.map(([, { prompt }]) => JSON.parse(prompt).passages);
+    expect(sent.map((part) => part.length)).toEqual([4, 2, 2]);
+    expect(data.entities).toHaveLength(2);
+    expect(tooLong).toHaveBeenCalledWith(4000);
+  });
+
+  it('asks again in halves about a reply cut off before its end', async () => {
+    // Saved as read, the passages after the cut would never be asked about.
+    const anna = JSON.stringify(entity('Anna', 'Anna met Boris.'));
+    h.generateChatText
+      .mockResolvedValueOnce(`{"entities": [${anna}, {"name": "Bo`)
+      .mockResolvedValue(reply(entity('Boris', 'Anna met Boris.', 1)));
+    const passages = [1, 2, 3, 4].map(() => page('Anna met Boris.'));
+    const tooLong = vi.fn();
+    const data = await extractXRay(translator(), passages, [], input, signal, undefined, tooLong);
+    const sent = h.generateChatText.mock.calls.map(([, { prompt }]) => JSON.parse(prompt).passages);
+    expect(sent.map((part) => part.length)).toEqual([4, 2, 2]);
+    expect(data.entities.map(({ name }) => name)).toEqual(['Anna', 'Boris', 'Boris']);
+    expect(tooLong).toHaveBeenCalledWith(4000);
+  });
+
+  it('keeps the names of a reply cut off that its halves missed', async () => {
+    const anna = JSON.stringify(entity('anna ', 'Anna met Boris.'));
+    const clara = JSON.stringify(entity('Clara', 'Anna met Boris.'));
+    h.generateChatText
+      .mockResolvedValueOnce(`{"entities": [${anna}, ${clara}, {"name": "Bo`)
+      .mockResolvedValueOnce(reply(entity('Anna', 'Anna met Boris.')))
+      .mockResolvedValueOnce(reply(entity('Boris', 'Anna met Boris.')));
+    const passages = [1, 2, 3, 4].map(() => page('Anna met Boris.'));
+    const data = await extractXRay(translator(), passages, [], input, signal);
+    // Anna once, as the halves have her; Clara, whom they missed, from before the cut.
+    expect(data.entities.map(({ name }) => name)).toEqual(['Clara', 'Anna', 'Boris']);
+  });
+
+  it('fails the batch when a half of it still has no JSON', async () => {
+    // Saved as read, the half without items would never be asked about again.
+    h.generateChatText
+      .mockResolvedValueOnce('Sorry, that is too much text.')
+      .mockResolvedValueOnce(reply(entity('Anna', 'Anna met Boris.', 1)))
+      .mockResolvedValue('Sorry.');
+    const passages = [1, 2, 3, 4].map(() => page('Anna met Boris.'));
+    await expect(extractXRay(translator(), passages, [], input, signal)).rejects.toThrow(
+      'The AI provider returned an invalid reply.',
+    );
+  });
+
+  it('fails the batch when a reply cut off has no item yet', async () => {
+    // Saved as read, the batch would never be asked about again.
+    h.generateChatText.mockImplementation(async (_translator, { onText }) => {
+      await onText('{"entities": [{"name": "Anna", "facts": [{"key": "Home", "value": "Kazan"}');
+      throw Object.assign(new Error('Response stream ended without a finish reason.'), {
+        name: 'AI_InvalidResponseDataError',
+      });
+    });
+    await expect(
+      extractXRay(translator(), [page('Anna met Boris.')], [], input, signal),
+    ).rejects.toThrow('The AI provider returned an invalid reply.');
+  });
+
+  // Ollama ended the stream of a reply early, with requests waiting behind it.
+  it('keeps the items of a reply whose stream ended early', async () => {
+    const good = JSON.stringify(entity('Anna', 'Anna met Boris.'));
+    h.generateChatText.mockImplementation(async (_translator, { onText }) => {
+      await onText(`{"entities": [${good}, {"name": "Bo`);
+      throw Object.assign(new Error('Response stream ended without a finish reason.'), {
+        name: 'AI_InvalidResponseDataError',
+      });
+    });
+    const tooLong = vi.fn();
+    const data = await extractXRay(
+      translator(),
+      [page('Anna met Boris.')],
+      [],
+      input,
+      signal,
+      undefined,
+      tooLong,
+    );
+    expect(data.entities.map(({ name }) => name)).toEqual(['Anna']);
+    expect(tooLong).toHaveBeenCalledWith(1000);
   });
 });
 
@@ -330,6 +644,58 @@ describe('findMentions', () => {
     // The quote's CFI is the name's own place, past the collapsed white space.
     const later = await findMentions(bookDoc, pageAt(2), ['Boris'], 2);
     expect(await cfiOfMention(bookDoc, later.mentions[0]!)).toBe('epubcfi(/6/4!/4/2/1:16)');
+  });
+
+  // Without its opening mark, a sentence showed a closing one of its own: “Anna, come," he said.”
+  it('keeps the opening quotation mark of a sentence, and drops the closing one before it', async () => {
+    const html = [
+      '<p>"Wait." "Anna, come," he said.</p>',
+      '<p>Er rief. »Anna, komm«, sagte er.</p>',
+      "<p>'Wait.' 'Anna, come,' he said.</p>",
+      '<p>« Attends. » Anna vint.</p>',
+      '<p>The page being read.</p>',
+    ];
+    const sections = html.map((text) => ({
+      createDocument: async () => {
+        const doc = document.implementation.createHTMLDocument();
+        doc.body.innerHTML = text;
+        return doc;
+      },
+    }));
+    const bookDoc = { sections } as unknown as BookDoc;
+    const { mentions } = await findMentions(bookDoc, pageAt(4), ['Anna'], 4);
+    expect(mentions.map(({ text }) => text)).toEqual([
+      '"Anna, come," he said.',
+      '»Anna, komm«, sagte er.',
+      "'Anna, come,' he said.",
+      'Anna vint.',
+    ]);
+  });
+
+  // The sentence ends at the "!", inside the quotation marks: “Anna! showed no closing one.
+  it('keeps the closing quotation mark of a sentence in quotation marks', async () => {
+    const html = [
+      '<p>He rose. "Anna!" he said.</p>',
+      '<p>He rose. “Anna!” he said.</p>',
+      '<p>Er rief. »Anna!« sagte er.</p>',
+      '<p>He said, “Anna is here.” Then he left.</p>',
+      '<p>The page being read.</p>',
+    ];
+    const sections = html.map((text) => ({
+      createDocument: async () => {
+        const doc = document.implementation.createHTMLDocument();
+        doc.body.innerHTML = text;
+        return doc;
+      },
+    }));
+    const bookDoc = { sections } as unknown as BookDoc;
+    const { mentions } = await findMentions(bookDoc, pageAt(4), ['Anna'], 4);
+    expect(mentions.map(({ text }) => text)).toEqual([
+      '"Anna!"',
+      '“Anna!”',
+      '»Anna!«',
+      'He said, “Anna is here.',
+    ]);
   });
 });
 
@@ -423,6 +789,47 @@ describe('updateXRay', () => {
       expect(sent).toBe(CHAPTERS[0]!.repeat(2500));
     });
 
+    it('asks about less at once after a broken reply', async () => {
+      useCustomTranslatorStore.setState({
+        translators: [
+          { ...useCustomTranslatorStore.getState().translators[0]!, id: 'small', model: 'small' },
+        ],
+      });
+      h.generateChatText
+        .mockResolvedValueOnce('{"entities": [')
+        .mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+      await updateXRay(BOOK, { wholeBatches: true });
+      const sizes = h.generateChatText.mock.calls.map(
+        ([, { prompt }]) => (JSON.parse(prompt).passages as string[]).join('').length,
+      );
+      expect(sizes[0]).toBeGreaterThan(11_000);
+      expect(Math.max(...sizes.slice(4))).toBeLessThanOrEqual(6_000);
+    });
+
+    // The last batch before the page is short: cut off once, it set every
+    // later batch of the model to the least size.
+    it('asks about as much at once after a short batch is cut off', async () => {
+      useCustomTranslatorStore.setState({
+        translators: [
+          { ...useCustomTranslatorStore.getState().translators[0]!, id: 'tail', model: 'tail' },
+        ],
+      });
+      const anna = JSON.stringify(entity('Anna', 'Anna met Boris in Kazan.'));
+      h.generateChatText.mockImplementation(async (_translator, { prompt }) =>
+        (JSON.parse(prompt).passages as string[]).join('').length < 6_000
+          ? `{"entities": [${anna}, {"name": "Bo`
+          : reply(entity('Anna', 'Anna met Boris in Kazan.')),
+      );
+      await updateXRay(BOOK);
+      h.location = pageAt(2);
+      const before = h.generateChatText.mock.calls.length;
+      await updateXRay(BOOK);
+      const sizes = h.generateChatText.mock.calls
+        .slice(before)
+        .map(([, { prompt }]) => (JSON.parse(prompt).passages as string[]).join('').length);
+      expect(Math.max(...sizes)).toBeGreaterThan(11_000);
+    });
+
     it('keeps the batches before a failure and reads on from there', async () => {
       h.generateChatText.mockImplementation(async () => {
         const call = h.generateChatText.mock.calls.length;
@@ -500,5 +907,27 @@ describe('updateXRay', () => {
     expect(h.generateChatText).toHaveBeenCalledTimes(1);
     h.premium = false;
     expect(await lookUp('anna')).toEqual({ ok: false, reason: 'unsupported' });
+  });
+
+  it('shows a quote that opens with its own quotation mark in that one alone', async () => {
+    const sections = ['<p>‘Anna, come,’ said Boris.</p>', '<p>The end.</p>'].map((html) => ({
+      createDocument: async () => {
+        const doc = document.implementation.createHTMLDocument();
+        doc.body.innerHTML = html;
+        return doc;
+      },
+    }));
+    h.bookData['bookDoc'] = { sections };
+    h.generateChatText.mockResolvedValueOnce(reply(entity('Anna', "'Anna, come,' said Boris.")));
+    h.location = pageAt(1);
+    await updateXRay(BOOK);
+    const container = document.createElement('div');
+    await xrayProvider.lookup('Anna', {
+      container,
+      signal: new AbortController().signal,
+      selection: { before: '', after: '', bookKey: BOOK },
+    });
+    const quotes = [...container.querySelectorAll('button[title]')].map((b) => b.textContent);
+    expect(quotes).toEqual(['‘Anna, come,’ said Boris.']);
   });
 });

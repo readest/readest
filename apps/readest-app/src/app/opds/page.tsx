@@ -16,6 +16,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { saveSysSettings } from '@/helpers/settings';
 import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import { queueOPDSBookUploads } from '@/services/opds/cloudUpload';
 import { useTransferQueue } from '@/hooks/useTransferQueue';
@@ -1164,6 +1165,9 @@ export default function BrowserPage() {
   }, [newCatalogName, state.currentURL, catalog, catalogCredentialsFor, envConfig, _]);
 
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
+  const listView = settings.opdsViewMode === 'list';
+  const handleToggleListView = () =>
+    saveSysSettings(envConfig, 'opdsViewMode', listView ? 'grid' : 'list');
 
   return (
     <div
@@ -1194,6 +1198,8 @@ export default function BrowserPage() {
           resolveURL={resolveURL}
           onNavigate={handleNavigate}
           onAddCatalog={handleOpenAddCatalog}
+          listView={viewMode === 'feed' ? listView : undefined}
+          onToggleListView={handleToggleListView}
         />
       </div>
       <main className='flex-1 overflow-auto'>
@@ -1231,6 +1237,7 @@ export default function BrowserPage() {
             isOPDSCatalog={isOPDSCatalog}
             onAddCatalog={handleOpenAddCatalog}
             scrollKey={state.currentURL}
+            listView={listView}
           />
         )}
 

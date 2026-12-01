@@ -3,10 +3,15 @@
 import { useMemo } from 'react';
 import { CachedImage } from '@/components/CachedImage';
 import { OPDSPublication, REL } from '@/types/opds';
+import { getFormatExt } from '@/services/opds/formats';
+import { getURLFilename } from '@/utils/path';
+import { useTranslation } from '@/hooks/useTranslation';
 import { formatContributorName } from '../utils/opdsUtils';
 
 interface PublicationCardProps {
   publication: OPDSPublication;
+  /** A full-width row with a thumbnail and the whole title, for the list view. */
+  list?: boolean;
   baseURL: string;
   onClick: () => void;
   resolveURL: (url: string, base: string) => string;
@@ -15,11 +20,13 @@ interface PublicationCardProps {
 
 export function PublicationCard({
   publication,
+  list = false,
   baseURL,
   onClick,
   resolveURL,
   onGenerateCachedImageUrl,
 }: PublicationCardProps) {
+  const _ = useTranslation();
   const thumbnailImage = useMemo(() => {
     const thumbnails = publication.images?.filter((img) =>
       REL.THUMBNAIL.some((rel: string) => img.rel?.includes(rel)),
@@ -34,7 +41,7 @@ export function PublicationCard({
     return covers?.[0];
   }, [publication.images]);
 
-  const imageLink = coverImage || thumbnailImage;
+  const imageLink = list ? thumbnailImage || coverImage : coverImage || thumbnailImage;
   const imageUrl = imageLink?.href ? resolveURL(imageLink.href, baseURL) : null;
 
   const authors = useMemo(() => {
@@ -48,6 +55,39 @@ export function PublicationCard({
       .filter((name): name is string => Boolean(name))
       .map(formatContributorName);
   }, [publication.metadata?.author]);
+
+  if (list) {
+    const title = publication.metadata?.title || _('Untitled');
+    const filename = getAcquisitionFilename(publication, baseURL);
+    return (
+      <button
+        type='button'
+        onClick={onClick}
+        className='border-base-content/15 eink:border-base-content hover:bg-base-200 flex w-full items-center gap-3 border-b px-4 py-2 text-start'
+      >
+        <span className='bg-base-200 relative h-12 w-8 shrink-0 overflow-hidden rounded-sm'>
+          <CachedImage
+            src={imageUrl}
+            alt=''
+            fill
+            className='object-cover'
+            sizes='32px'
+            cacheVersion={publication.metadata?.updated}
+            onGenerateCachedImageUrl={onGenerateCachedImageUrl}
+          />
+        </span>
+        <span className='min-w-0 flex-1 text-sm wrap-anywhere'>
+          <span className='block font-semibold'>{title}</span>
+          {filename && filename !== title && (
+            <span className='text-base-content/70 block text-xs'>{filename}</span>
+          )}
+          {authors && authors.length > 0 && (
+            <span className='text-base-content/70 block text-xs'>{authors.join(' & ')}</span>
+          )}
+        </span>
+      </button>
+    );
+  }
 
   return (
     <div role='none' onClick={onClick} className='card cursor-pointer transition-shadow'>
@@ -73,3 +113,20 @@ export function PublicationCard({
     </div>
   );
 }
+
+// The book's file name in its download link, which some catalogs (Komga, Kavita,
+// COPS) give and which can tell volumes apart where titles are cut short.
+const getAcquisitionFilename = ({ links }: OPDSPublication, baseURL: string) => {
+  for (const { rel, href } of links) {
+    const rels = Array.isArray(rel) ? rel : [rel ?? ''];
+    if (!href || !rels.some((value) => value.startsWith(REL.ACQ))) continue;
+    try {
+      const url = new URL(href, baseURL);
+      // Checked before decoding: a decoded '#' or '?' would end the path early.
+      if (getFormatExt({ href: url.pathname })) return getURLFilename(url.href);
+    } catch {
+      // A malformed link names no file.
+    }
+  }
+  return undefined;
+};
