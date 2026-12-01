@@ -1937,6 +1937,26 @@ export class TTSController extends EventTarget {
     return ssml;
   }
 
+  async #waitForPlaybackAfterCatchUp(signal: AbortSignal): Promise<boolean> {
+    // Keep the utterance pending so Resume can keep both audio and highlights
+    // going. Stop or another navigation cancels the pending utterance.
+    while (!signal.aborted && this.state === 'paused') {
+      await new Promise<void>((resolve) => {
+        const finish = () => {
+          this.removeEventListener('tts-state-change', onStateChange);
+          signal.removeEventListener('abort', finish);
+          resolve();
+        };
+        const onStateChange = () => {
+          if (this.state !== 'paused') finish();
+        };
+        this.addEventListener('tts-state-change', onStateChange);
+        signal.addEventListener('abort', finish, { once: true });
+      });
+    }
+    return !signal.aborted && this.state === 'playing';
+  }
+
   async #speak(ssml: string | undefined | Promise<string>, oneTime = false, isAutoAdvance = false) {
     // A handover, not a stop: this clears the previous utterance so the next one
     // can start. Recorded narration stays rolling through it, because the next
@@ -1969,6 +1989,10 @@ export class TTSController extends EventTarget {
         ) {
           const catchUp = await this.ttsClient.getPlaybackCatchUp(ssml, signal);
           if (signal.aborted) return;
+          if (catchUp && catchUp !== 'past-section') {
+            ssml = (await this.#preprocessSSML(this.#getTts()?.from(catchUp))) ?? ssml;
+          }
+          if (!(await this.#waitForPlaybackAfterCatchUp(signal))) return;
           if (catchUp === 'past-section') {
             resolve();
             if (this.stopAtChapterEnd && !this.#adjacentChunkAnchor(1)) {
@@ -1983,8 +2007,6 @@ export class TTSController extends EventTarget {
             }
             return;
           }
-          if (catchUp) ssml = (await this.#preprocessSSML(this.#getTts()?.from(catchUp))) ?? ssml;
-          if (signal.aborted) return;
         }
         if (!ssml) {
           this.#nossmlCnt++;

@@ -866,6 +866,9 @@ describe('MediaOverlayClient playback', () => {
       const range = await client.getPlaybackCatchUp(nextBlock, signal.signal);
       expect(range?.toString()).toBe('Paragraph 4.');
 
+      positionMs = 5100;
+      expect(await client.getPlaybackCatchUp(nextBlock, signal.signal)).toBe('past-section');
+
       const [nextSection] = await makeSection(par('p1', 0, 10, 'ch2.mp3'), html);
       await client.preloadSection(nextSection);
       positionMs = 2000;

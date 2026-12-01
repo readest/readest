@@ -583,7 +583,7 @@ export class MediaOverlayClient implements TTSClient {
     const first = this.#parsFor(ssml)[0];
     if (!first) return null;
     const position = await player.sync().catch(() => null);
-    if (signal.aborted || this.#section !== section || !position?.playing || player.paused) {
+    if (signal.aborted || this.#section !== section || !position || position.index < 0) {
       return null;
     }
     const href = player.href;
@@ -592,7 +592,12 @@ export class MediaOverlayClient implements TTSClient {
       return null;
     }
     const last = section.pars.at(-1);
-    if (last && player.playedPast(last.audioHref)) return 'past-section';
+    if (
+      last &&
+      (player.playedPast(last.audioHref) || (href === last.audioHref && time >= last.clipEnd))
+    ) {
+      return 'past-section';
+    }
     const firstIndex = section.pars.indexOf(first);
     return (
       section.pars.find(
