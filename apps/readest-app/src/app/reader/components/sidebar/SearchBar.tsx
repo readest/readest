@@ -293,6 +293,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
 
       const results: BookSearchResult[] = [];
       let completedResults: BookSearchResult[] | null = null;
+      let hasUnresolvedMatches = false;
       const stopped = () =>
         controller.signal.aborted ||
         getSearchStatus(bookKey) === 'terminated' ||
@@ -351,7 +352,10 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
             const subitems: BookSearchMatch[] = [];
             event.result.subitems.forEach((match, index) => {
               const entry = resolved[index];
-              if (!entry) return;
+              if (!entry) {
+                hasUnresolvedMatches = true;
+                return;
+              }
               subitems.push({
                 cfi: entry.cfi,
                 ...(entry.cfis ? { cfis: entry.cfis } : {}),
@@ -403,7 +407,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
             if (item === 'done') break;
           }
         }
-        if (!stopped() && localFile && currentView && completedResults) {
+        if (!stopped() && !hasUnresolvedMatches && localFile && currentView && completedResults) {
           completedSearches.set(currentView, {
             queryKey,
             toc,

@@ -197,6 +197,34 @@ describe('SearchBar', () => {
     expect(mocks.searchLibraryBooks).toHaveBeenCalledTimes(2);
   });
 
+  it('retries matching locations that could not be resolved before the sidebar reopened', async () => {
+    mocks.resolveSearchResultCfis
+      .mockResolvedValueOnce([{ cfi: 'first' }, null])
+      .mockResolvedValueOnce([{ cfi: 'first' }, { cfi: 'second' }]);
+    mocks.searchLibraryBooks.mockImplementation(async function* () {
+      yield {
+        type: 'result',
+        result: {
+          index: 0,
+          label: 'Chapter',
+          subitems: [
+            { locator: {}, excerpt: 'First match' },
+            { locator: {}, excerpt: 'Second match' },
+          ],
+        },
+      };
+      yield { type: 'book-completed', book: { hash: 'book-hash' }, matchCount: 2 };
+    });
+
+    const bar = await renderBar();
+    expect(mocks.setSearchResults.mock.lastCall?.[1]?.[0].subitems).toHaveLength(1);
+    bar.unmount();
+    await renderBar();
+
+    expect(mocks.searchLibraryBooks).toHaveBeenCalledTimes(2);
+    expect(mocks.setSearchResults.mock.lastCall?.[1]?.[0].subitems).toHaveLength(2);
+  });
+
   it('does not reuse a completed search that had no reader view', async () => {
     mocks.viewAvailable = false;
     const bar = await renderBar();
