@@ -583,11 +583,20 @@ export class MediaOverlayClient implements TTSClient {
     const first = this.#parsFor(ssml)[0];
     if (!first) return null;
     const position = await player.sync().catch(() => null);
-    if (signal.aborted || this.#section !== section || !position || position.index < 0) {
+    if (
+      signal.aborted ||
+      this.#section !== section ||
+      this.#audio !== player ||
+      !position ||
+      position.index < 0 ||
+      player.ended
+    ) {
       return null;
     }
+    // Read the file and its clock together: another poll may have applied
+    // a newer position by the time this continuation runs.
     const href = player.href;
-    const time = position.positionMs / 1000;
+    const time = player.currentTime;
     if (href === first.audioHref ? time < first.clipEnd : !player.playedPast(first.audioHref)) {
       return null;
     }
@@ -599,13 +608,11 @@ export class MediaOverlayClient implements TTSClient {
       return 'past-section';
     }
     const firstIndex = section.pars.indexOf(first);
+    // Between clips, advance to the upcoming text rather than replaying a
+    // mark whose clip has ended.
     return (
       section.pars.find(
-        (par, index) =>
-          index > firstIndex &&
-          par.audioHref === href &&
-          par.clipBegin <= time &&
-          time < par.clipEnd,
+        (par, index) => index > firstIndex && par.audioHref === href && time < par.clipEnd,
       )?.range ?? null
     );
   }

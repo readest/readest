@@ -829,7 +829,7 @@ describe('MediaOverlayClient playback', () => {
 
   test('locates the current native clip after the recording passes several paragraphs', async () => {
     const html = [1, 2, 3, 4, 5].map((n) => `<p id="p${n}">Paragraph ${n}.</p>`).join('');
-    const smil = [1, 2, 3, 4, 5].map((n) => par(`p${n}`, n - 1, n)).join('');
+    const smil = [1, 2, 3, 4, 5].map((n) => par(`p${n}`, n === 3 ? 2.5 : n - 1, n)).join('');
     [section, book] = await makeSection(smil, html);
     let positionMs = 0;
     let index = 0;
@@ -862,6 +862,9 @@ describe('MediaOverlayClient playback', () => {
       const nextBlock = section.ssmlForBlock(1)!;
       positionMs = 1100;
       expect(await client.getPlaybackCatchUp(nextBlock, signal.signal)).toBeNull();
+      positionMs = 2200;
+      const afterGap = await client.getPlaybackCatchUp(nextBlock, signal.signal);
+      expect(afterGap?.toString()).toBe('Paragraph 3.');
       positionMs = 3200;
       const range = await client.getPlaybackCatchUp(nextBlock, signal.signal);
       expect(range?.toString()).toBe('Paragraph 4.');

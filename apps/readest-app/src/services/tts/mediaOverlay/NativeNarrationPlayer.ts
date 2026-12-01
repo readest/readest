@@ -93,6 +93,8 @@ export class NativeNarrationPlayer {
   // Counts loads, so a position read that overlapped one is dropped: it may
   // describe the playlist the load replaced.
   #loads = 0;
+  #positionRequest = 0;
+  #appliedPositionRequest = 0;
   // Staged copies of book audio this player wrote, by href.
   #staged = new Map<string, string>();
   // Writes in flight, by href. Streaming a chapter takes long enough for a
@@ -666,13 +668,27 @@ export class NativeNarrationPlayer {
   async sync(): Promise<PlayoutPosition | null> {
     if (this.#resolvedSession === null) return null;
     const loads = this.#loads;
+    const playlist = this.#playlist;
+    const request = ++this.#positionRequest;
     const pos = await invoke<PlayoutPosition>('plugin:native-tts|playout_position');
-    if (pos.session !== this.#resolvedSession || loads !== this.#loads) return null;
+    // Polls and on-demand reads can overlap. A late response must not pair
+    // the old file's time with the new file after a rollover.
+    const reached = pos.index >= 0 ? pos.index : (pos.endedIndex ?? -1);
+    if (
+      pos.session !== this.#resolvedSession ||
+      loads !== this.#loads ||
+      playlist !== this.#playlist ||
+      request < this.#appliedPositionRequest ||
+      (reached >= 0 &&
+        (reached < this.#nativeIndex || (playlist.length > 0 && reached >= playlist.length)))
+    ) {
+      return null;
+    }
+    this.#appliedPositionRequest = request;
     const seenIndex = this.#seenIndex;
     this.#seenIndex = pos.index;
     // Where the player is, or the item it ended on: either may be past the
     // file JS last knew of.
-    const reached = pos.index >= 0 ? pos.index : (pos.endedIndex ?? -1);
     if (reached > this.#nativeIndex && reached < this.#playlist.length) {
       this.#rollTo(reached);
     }
