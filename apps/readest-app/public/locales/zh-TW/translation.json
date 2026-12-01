@@ -3015,5 +3015,9 @@
   "The AI provider returned an invalid reply.": "AI 服務供應商傳回了無效的回覆。",
   "Confirm Removal": "確認移除",
   "Removal scope": "移除範圍",
-  "Delete the selected books from your library, including any cloud copies.": "從書庫中刪除所選書籍，包括雲端的副本。"
+  "Delete the selected books from your library, including any cloud copies.": "從書庫中刪除所選書籍，包括雲端的副本。",
+  "Back {{count}} Seconds_other": "倒退 {{count}} 秒",
+  "Forward {{count}} Seconds_other": "快轉 {{count}} 秒",
+  "Skip Interval (Seconds)": "跳轉間隔（秒）",
+  "Leave blank to skip by paragraph.": "留空則按段落跳轉。"
 }

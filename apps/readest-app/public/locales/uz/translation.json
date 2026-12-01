@@ -3094,5 +3094,11 @@
   "The AI provider returned an invalid reply.": "AI provayderi noto‘g‘ri javob qaytardi.",
   "Confirm Removal": "Olib tashlashni tasdiqlash",
   "Removal scope": "Olib tashlash doirasi",
-  "Delete the selected books from your library, including any cloud copies.": "Tanlangan kitoblarni bulutdagi nusxalari bilan birga kutubxonangizdan oʻchirish."
+  "Delete the selected books from your library, including any cloud copies.": "Tanlangan kitoblarni bulutdagi nusxalari bilan birga kutubxonangizdan oʻchirish.",
+  "Back {{count}} Seconds_one": "{{count}} soniya orqaga",
+  "Back {{count}} Seconds_other": "{{count}} soniya orqaga",
+  "Forward {{count}} Seconds_one": "{{count}} soniya oldinga",
+  "Forward {{count}} Seconds_other": "{{count}} soniya oldinga",
+  "Skip Interval (Seconds)": "O‘tkazish oralig‘i (soniya)",
+  "Leave blank to skip by paragraph.": "Xatboshi bo‘yicha o‘tish uchun bo‘sh qoldiring."
 }

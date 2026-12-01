@@ -44,7 +44,12 @@ import { getBookProgress } from '@/store/readerProgressStore';
 import { MULTILINGUAL_LANG } from '@/services/tts/types';
 import { getPagePreviewText, getSampleText } from '@/services/tts/voicePreviewText';
 import Dialog from '@/components/Dialog';
-import { BoxedList, SettingsRow, SettingsSelect } from '@/components/settings/primitives';
+import {
+  BoxedList,
+  SettingsInput,
+  SettingsRow,
+  SettingsSelect,
+} from '@/components/settings/primitives';
 import VoiceList from '@/components/tts/VoiceList';
 import { PageInfo } from '@/types/book';
 import { TTSPlaybackInfo } from './usePlaybackInfo';
@@ -127,6 +132,9 @@ type TTSPlayerSheetProps = {
   // supportsLyrics false keeps the cover player.
   supportsLyrics: boolean;
   supportsNarrationTimeSkip: boolean;
+  // Seconds the outer buttons skip in recorded narration, replacing the
+  // paragraph steps; undefined keeps the paragraph steps.
+  skipInterval?: number;
   // Playing, but nothing audible yet — the transport button wears a ring.
   buffering: boolean;
   onGetLyrics: () => Promise<TTSLyrics | null>;
@@ -176,6 +184,7 @@ const TTSPlayerSheet = ({
   onGetPlaybackInfo,
   supportsLyrics,
   supportsNarrationTimeSkip,
+  skipInterval,
   buffering,
   onGetLyrics,
   onGetActiveIndex,
@@ -295,15 +304,6 @@ const TTSPlayerSheet = ({
   );
   const isNarrating = selectedVoice === MEDIA_OVERLAY_VOICE_ID;
   const canCustomizeNarrationSkip = supportsNarrationTimeSkip && hasTimeline && !audioTransport;
-  const { settings } = useSettingsStore();
-  const savedInterval = settings.ttsNarrationSkipSeconds;
-  const skipInterval =
-    canCustomizeNarrationSkip &&
-    savedInterval &&
-    Number.isSafeInteger(savedInterval) &&
-    savedInterval >= 1
-      ? savedInterval
-      : undefined;
 
   const saveSkipInterval = (input: HTMLInputElement) => {
     const current = useSettingsStore.getState().settings.ttsNarrationSkipSeconds;
@@ -458,14 +458,14 @@ const TTSPlayerSheet = ({
   // Transport labels by step size: sentence and paragraph for speech, time
   // skip and audiobook chapter for a paired recording.
   const prevLargeLabel = skipInterval
-    ? _('Back {{seconds}} Seconds', { seconds: skipInterval })
+    ? _('Back {{count}} Seconds', { count: skipInterval })
     : audioTransport
       ? _('Previous Chapter')
       : _('Previous Paragraph');
   const prevSmallLabel = audioTransport ? _('Back 15 Seconds') : _('Previous Sentence');
   const nextSmallLabel = audioTransport ? _('Forward 30 Seconds') : _('Next Sentence');
   const nextLargeLabel = skipInterval
-    ? _('Forward {{seconds}} Seconds', { seconds: skipInterval })
+    ? _('Forward {{count}} Seconds', { count: skipInterval })
     : audioTransport
       ? _('Next Chapter')
       : _('Next Paragraph');
@@ -871,21 +871,22 @@ const TTSPlayerSheet = ({
         <div className='flex w-full flex-col items-center gap-4 pb-4 pt-2'>
           <SpeedRuler rate={rate} onSelect={handleSelectRate} />
           {canCustomizeNarrationSkip && (
-            <BoxedList className='w-full'>
-              <SettingsRow
-                label={_('Skip Interval (Seconds)')}
-                description={_('Leave blank to skip by paragraph.')}
-              >
-                <input
+            // The hint goes under the card: a row description is clamped to
+            // one line and cut it off on a phone.
+            <BoxedList className='w-full' description={_('Leave blank to skip by paragraph.')}>
+              <SettingsRow label={_('Skip Interval (Seconds)')}>
+                <SettingsInput
                   type='number'
                   inputMode='numeric'
                   min={1}
                   step={1}
                   aria-label={_('Skip Interval (Seconds)')}
                   defaultValue={skipInterval ?? ''}
-                  className='settings-content h-9 w-20 rounded-md border-0 bg-transparent pe-0 text-end shadow-none hover:bg-base-200/60 focus:bg-base-200 focus:outline-hidden'
+                  className='w-20'
                   onBlur={(event) => saveSkipInterval(event.currentTarget)}
-                  onKeyDown={(event) => {
+                  // Capture phase: Dialog stops every keydown from bubbling
+                  // past its box, so a bubbling Enter handler never runs.
+                  onKeyDownCapture={(event) => {
                     if (event.key === 'Enter') event.currentTarget.blur();
                   }}
                 />

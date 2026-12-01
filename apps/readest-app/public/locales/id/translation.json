@@ -3015,5 +3015,9 @@
   "The AI provider returned an invalid reply.": "Penyedia AI mengembalikan balasan yang tidak valid.",
   "Confirm Removal": "Konfirmasi Penghapusan",
   "Removal scope": "Cakupan penghapusan",
-  "Delete the selected books from your library, including any cloud copies.": "Hapus buku yang dipilih dari perpustakaan Anda, termasuk salinannya di cloud."
+  "Delete the selected books from your library, including any cloud copies.": "Hapus buku yang dipilih dari perpustakaan Anda, termasuk salinannya di cloud.",
+  "Back {{count}} Seconds_other": "Mundur {{count}} Detik",
+  "Forward {{count}} Seconds_other": "Maju {{count}} Detik",
+  "Skip Interval (Seconds)": "Interval Lompatan (Detik)",
+  "Leave blank to skip by paragraph.": "Kosongkan untuk melompat per paragraf."
 }

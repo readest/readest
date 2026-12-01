@@ -3173,5 +3173,13 @@
   "The AI provider returned an invalid reply.": "Le fournisseur d’IA a renvoyé une réponse non valide.",
   "Confirm Removal": "Confirmer le retrait",
   "Removal scope": "Portée de la suppression",
-  "Delete the selected books from your library, including any cloud copies.": "Supprimer les livres sélectionnés de votre bibliothèque, y compris leurs copies dans le Cloud."
+  "Delete the selected books from your library, including any cloud copies.": "Supprimer les livres sélectionnés de votre bibliothèque, y compris leurs copies dans le Cloud.",
+  "Back {{count}} Seconds_one": "Reculer de {{count}} seconde",
+  "Back {{count}} Seconds_many": "Reculer de {{count}} secondes",
+  "Back {{count}} Seconds_other": "Reculer de {{count}} secondes",
+  "Forward {{count}} Seconds_one": "Avancer de {{count}} seconde",
+  "Forward {{count}} Seconds_many": "Avancer de {{count}} secondes",
+  "Forward {{count}} Seconds_other": "Avancer de {{count}} secondes",
+  "Skip Interval (Seconds)": "Intervalle de saut (secondes)",
+  "Leave blank to skip by paragraph.": "Laissez vide pour sauter par paragraphe."
 }

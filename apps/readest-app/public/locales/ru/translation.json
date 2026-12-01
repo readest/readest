@@ -3252,5 +3252,15 @@
   "The AI provider returned an invalid reply.": "Поставщик ИИ вернул недопустимый ответ.",
   "Confirm Removal": "Подтвердить удаление",
   "Removal scope": "Объём удаления",
-  "Delete the selected books from your library, including any cloud copies.": "Удалить выбранные книги из библиотеки вместе со всеми копиями в облаке."
+  "Delete the selected books from your library, including any cloud copies.": "Удалить выбранные книги из библиотеки вместе со всеми копиями в облаке.",
+  "Back {{count}} Seconds_one": "Назад на {{count}} секунду",
+  "Back {{count}} Seconds_few": "Назад на {{count}} секунды",
+  "Back {{count}} Seconds_many": "Назад на {{count}} секунд",
+  "Back {{count}} Seconds_other": "Назад на {{count}} секунды",
+  "Forward {{count}} Seconds_one": "Вперёд на {{count}} секунду",
+  "Forward {{count}} Seconds_few": "Вперёд на {{count}} секунды",
+  "Forward {{count}} Seconds_many": "Вперёд на {{count}} секунд",
+  "Forward {{count}} Seconds_other": "Вперёд на {{count}} секунды",
+  "Skip Interval (Seconds)": "Интервал перемотки (секунды)",
+  "Leave blank to skip by paragraph.": "Оставьте пустым, чтобы переходить по абзацам."
 }

@@ -3094,5 +3094,11 @@
   "The AI provider returned an invalid reply.": "Yapay zekâ sağlayıcısı geçersiz bir yanıt döndürdü.",
   "Confirm Removal": "Kaldırmayı Onayla",
   "Removal scope": "Kaldırma kapsamı",
-  "Delete the selected books from your library, including any cloud copies.": "Seçili kitapları buluttaki kopyaları dahil kütüphanenizden silin."
+  "Delete the selected books from your library, including any cloud copies.": "Seçili kitapları buluttaki kopyaları dahil kütüphanenizden silin.",
+  "Back {{count}} Seconds_one": "{{count}} Saniye Geri",
+  "Back {{count}} Seconds_other": "{{count}} Saniye Geri",
+  "Forward {{count}} Seconds_one": "{{count}} Saniye İleri",
+  "Forward {{count}} Seconds_other": "{{count}} Saniye İleri",
+  "Skip Interval (Seconds)": "Atlama Aralığı (Saniye)",
+  "Leave blank to skip by paragraph.": "Paragraf paragraf atlamak için boş bırakın."
 }

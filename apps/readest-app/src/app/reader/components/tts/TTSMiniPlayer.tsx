@@ -101,6 +101,10 @@ type TTSMiniPlayerProps = {
   onTogglePlay: () => void;
   onBackward: (byMark: boolean) => void;
   onForward: (byMark: boolean) => void;
+  // Recorded narration with a skip interval set: the paragraph steps seek by
+  // that many seconds instead (#8083).
+  skipInterval?: number;
+  onSeekRelative: (seconds: number) => void;
   onStop: () => void;
   onExpand: () => void;
   onGetPlaybackInfo: () => TTSPlaybackInfo | null;
@@ -131,6 +135,8 @@ const TTSMiniPlayer = ({
   onTogglePlay,
   onBackward,
   onForward,
+  skipInterval,
+  onSeekRelative,
   onStop,
   onExpand,
   onGetPlaybackInfo,
@@ -416,11 +422,21 @@ const TTSMiniPlayer = ({
               type='button'
               className={transportClass}
               style={transportStyle}
-              aria-label={audioTransport ? _('Previous Chapter') : _('Previous Paragraph')}
-              onClick={() => onBackward(false)}
+              aria-label={
+                skipInterval
+                  ? _('Back {{count}} Seconds', { count: skipInterval })
+                  : audioTransport
+                    ? _('Previous Chapter')
+                    : _('Previous Paragraph')
+              }
+              onClick={() => (skipInterval ? onSeekRelative(-skipInterval) : onBackward(false))}
             >
               {audioTransport ? (
                 <MdSkipPrevious size={iconSize26} />
+              ) : skipInterval ? (
+                <span className='block max-w-10 truncate font-semibold tabular-nums'>
+                  −{skipInterval}
+                </span>
               ) : (
                 <MdKeyboardDoubleArrowLeft size={iconSize26} />
               )}
@@ -471,11 +487,21 @@ const TTSMiniPlayer = ({
               type='button'
               className={transportClass}
               style={transportStyle}
-              aria-label={audioTransport ? _('Next Chapter') : _('Next Paragraph')}
-              onClick={() => onForward(false)}
+              aria-label={
+                skipInterval
+                  ? _('Forward {{count}} Seconds', { count: skipInterval })
+                  : audioTransport
+                    ? _('Next Chapter')
+                    : _('Next Paragraph')
+              }
+              onClick={() => (skipInterval ? onSeekRelative(skipInterval) : onForward(false))}
             >
               {audioTransport ? (
                 <MdSkipNext size={iconSize26} />
+              ) : skipInterval ? (
+                <span className='block max-w-10 truncate font-semibold tabular-nums'>
+                  +{skipInterval}
+                </span>
               ) : (
                 <MdKeyboardDoubleArrowRight size={iconSize26} />
               )}

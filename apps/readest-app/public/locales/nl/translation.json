@@ -3094,5 +3094,11 @@
   "The AI provider returned an invalid reply.": "De AI-aanbieder gaf een ongeldig antwoord.",
   "Confirm Removal": "Verwijderen bevestigen",
   "Removal scope": "Bereik van verwijderen",
-  "Delete the selected books from your library, including any cloud copies.": "Verwijder de geselecteerde boeken uit je bibliotheek, inclusief eventuele kopieën in de cloud."
+  "Delete the selected books from your library, including any cloud copies.": "Verwijder de geselecteerde boeken uit je bibliotheek, inclusief eventuele kopieën in de cloud.",
+  "Back {{count}} Seconds_one": "{{count}} seconde terug",
+  "Back {{count}} Seconds_other": "{{count}} seconden terug",
+  "Forward {{count}} Seconds_one": "{{count}} seconde vooruit",
+  "Forward {{count}} Seconds_other": "{{count}} seconden vooruit",
+  "Skip Interval (Seconds)": "Spronginterval (seconden)",
+  "Leave blank to skip by paragraph.": "Laat leeg om per alinea te springen."
 }

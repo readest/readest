@@ -468,8 +468,7 @@ describe('TTSPlayerSheet', () => {
   });
 
   test('a custom recorded narration interval replaces only the paragraph steps', () => {
-    settings.ttsNarrationSkipSeconds = 3;
-    const props = makeProps({ supportsNarrationTimeSkip: true });
+    const props = makeProps({ supportsNarrationTimeSkip: true, skipInterval: 3 });
     render(<TTSPlayerSheet {...props} />);
     fireEvent.click(screen.getByRole('button', { name: 'Back 3 Seconds' }));
     fireEvent.click(screen.getByRole('button', { name: 'Forward 3 Seconds' }));

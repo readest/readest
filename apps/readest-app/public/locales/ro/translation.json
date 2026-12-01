@@ -3173,5 +3173,13 @@
   "The AI provider returned an invalid reply.": "Furnizorul de IA a trimis un răspuns nevalid.",
   "Confirm Removal": "Confirmați eliminarea",
   "Removal scope": "Domeniul eliminării",
-  "Delete the selected books from your library, including any cloud copies.": "Șterge cărțile selectate din biblioteca ta, inclusiv eventualele copii din cloud."
+  "Delete the selected books from your library, including any cloud copies.": "Șterge cărțile selectate din biblioteca ta, inclusiv eventualele copii din cloud.",
+  "Back {{count}} Seconds_one": "Înapoi {{count}} secundă",
+  "Back {{count}} Seconds_few": "Înapoi {{count}} secunde",
+  "Back {{count}} Seconds_other": "Înapoi {{count}} de secunde",
+  "Forward {{count}} Seconds_one": "Înainte {{count}} secundă",
+  "Forward {{count}} Seconds_few": "Înainte {{count}} secunde",
+  "Forward {{count}} Seconds_other": "Înainte {{count}} de secunde",
+  "Skip Interval (Seconds)": "Interval de salt (secunde)",
+  "Leave blank to skip by paragraph.": "Lăsați gol pentru a sări pe paragrafe."
 }

@@ -3252,5 +3252,15 @@
   "The AI provider returned an invalid reply.": "Ponudnik UI je vrnil neveljaven odgovor.",
   "Confirm Removal": "Potrdi odstranitev",
   "Removal scope": "Obseg odstranitve",
-  "Delete the selected books from your library, including any cloud copies.": "Izbrane knjige izbriši iz knjižnice, vključno z morebitnimi kopijami v oblaku."
+  "Delete the selected books from your library, including any cloud copies.": "Izbrane knjige izbriši iz knjižnice, vključno z morebitnimi kopijami v oblaku.",
+  "Back {{count}} Seconds_one": "Nazaj {{count}} sekundo",
+  "Back {{count}} Seconds_two": "Nazaj {{count}} sekundi",
+  "Back {{count}} Seconds_few": "Nazaj {{count}} sekunde",
+  "Back {{count}} Seconds_other": "Nazaj {{count}} sekund",
+  "Forward {{count}} Seconds_one": "Naprej {{count}} sekundo",
+  "Forward {{count}} Seconds_two": "Naprej {{count}} sekundi",
+  "Forward {{count}} Seconds_few": "Naprej {{count}} sekunde",
+  "Forward {{count}} Seconds_other": "Naprej {{count}} sekund",
+  "Skip Interval (Seconds)": "Interval preskoka (sekunde)",
+  "Leave blank to skip by paragraph.": "Pustite prazno za preskok po odstavkih."
 }

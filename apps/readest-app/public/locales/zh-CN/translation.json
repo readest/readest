@@ -3015,5 +3015,9 @@
   "The AI provider returned an invalid reply.": "AI 服务商返回了无效的回复。",
   "Confirm Removal": "确认移除",
   "Removal scope": "移除范围",
-  "Delete the selected books from your library, including any cloud copies.": "从书库中删除所选书籍，包括云端的副本。"
+  "Delete the selected books from your library, including any cloud copies.": "从书库中删除所选书籍，包括云端的副本。",
+  "Back {{count}} Seconds_other": "后退 {{count}} 秒",
+  "Forward {{count}} Seconds_other": "快进 {{count}} 秒",
+  "Skip Interval (Seconds)": "跳转间隔（秒）",
+  "Leave blank to skip by paragraph.": "留空则按段落跳转。"
 }

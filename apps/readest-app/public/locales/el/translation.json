@@ -3094,5 +3094,11 @@
   "The AI provider returned an invalid reply.": "Ο πάροχος ΤΝ επέστρεψε μη έγκυρη απάντηση.",
   "Confirm Removal": "Επιβεβαίωση αφαίρεσης",
   "Removal scope": "Εύρος αφαίρεσης",
-  "Delete the selected books from your library, including any cloud copies.": "Διαγραφή των επιλεγμένων βιβλίων από τη βιβλιοθήκη σας, μαζί με τυχόν αντίγραφα στο cloud."
+  "Delete the selected books from your library, including any cloud copies.": "Διαγραφή των επιλεγμένων βιβλίων από τη βιβλιοθήκη σας, μαζί με τυχόν αντίγραφα στο cloud.",
+  "Back {{count}} Seconds_one": "Πίσω {{count}} δευτερόλεπτο",
+  "Back {{count}} Seconds_other": "Πίσω {{count}} δευτερόλεπτα",
+  "Forward {{count}} Seconds_one": "Μπροστά {{count}} δευτερόλεπτο",
+  "Forward {{count}} Seconds_other": "Μπροστά {{count}} δευτερόλεπτα",
+  "Skip Interval (Seconds)": "Διάστημα παράλειψης (δευτερόλεπτα)",
+  "Leave blank to skip by paragraph.": "Αφήστε κενό για μετάβαση ανά παράγραφο."
 }

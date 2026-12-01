@@ -3410,5 +3410,19 @@
   "The AI provider returned an invalid reply.": "أعاد مزوّد الذكاء الاصطناعي ردًا غير صالح.",
   "Confirm Removal": "تأكيد الإزالة",
   "Removal scope": "نطاق الإزالة",
-  "Delete the selected books from your library, including any cloud copies.": "حذف الكتب المحددة من مكتبتك، بما في ذلك أي نسخ في السحابة."
+  "Delete the selected books from your library, including any cloud copies.": "حذف الكتب المحددة من مكتبتك، بما في ذلك أي نسخ في السحابة.",
+  "Back {{count}} Seconds_zero": "رجوع {{count}} ثانية",
+  "Back {{count}} Seconds_one": "رجوع ثانية واحدة",
+  "Back {{count}} Seconds_two": "رجوع ثانيتين",
+  "Back {{count}} Seconds_few": "رجوع {{count}} ثوانٍ",
+  "Back {{count}} Seconds_many": "رجوع {{count}} ثانية",
+  "Back {{count}} Seconds_other": "رجوع {{count}} ثانية",
+  "Forward {{count}} Seconds_zero": "تقديم {{count}} ثانية",
+  "Forward {{count}} Seconds_one": "تقديم ثانية واحدة",
+  "Forward {{count}} Seconds_two": "تقديم ثانيتين",
+  "Forward {{count}} Seconds_few": "تقديم {{count}} ثوانٍ",
+  "Forward {{count}} Seconds_many": "تقديم {{count}} ثانية",
+  "Forward {{count}} Seconds_other": "تقديم {{count}} ثانية",
+  "Skip Interval (Seconds)": "مدة التخطي (بالثواني)",
+  "Leave blank to skip by paragraph.": "اتركه فارغًا للتخطي بالفقرة."
 }

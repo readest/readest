@@ -3015,5 +3015,9 @@
   "The AI provider returned an invalid reply.": "ผู้ให้บริการ AI ส่งคำตอบที่ไม่ถูกต้อง",
   "Confirm Removal": "ยืนยันการนำออก",
   "Removal scope": "ขอบเขตการนำออก",
-  "Delete the selected books from your library, including any cloud copies.": "ลบหนังสือที่เลือกออกจากคลังหนังสือของคุณ รวมถึงสำเนาบนคลาวด์ทั้งหมด"
+  "Delete the selected books from your library, including any cloud copies.": "ลบหนังสือที่เลือกออกจากคลังหนังสือของคุณ รวมถึงสำเนาบนคลาวด์ทั้งหมด",
+  "Back {{count}} Seconds_other": "ถอยหลัง {{count}} วินาที",
+  "Forward {{count}} Seconds_other": "เดินหน้า {{count}} วินาที",
+  "Skip Interval (Seconds)": "ระยะการข้าม (วินาที)",
+  "Leave blank to skip by paragraph.": "เว้นว่างไว้เพื่อข้ามทีละย่อหน้า"
 }

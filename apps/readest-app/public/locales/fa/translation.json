@@ -3094,5 +3094,11 @@
   "The AI provider returned an invalid reply.": "ارائه‌دهندهٔ هوش مصنوعی پاسخ نامعتبری برگرداند.",
   "Confirm Removal": "تأیید حذف",
   "Removal scope": "دامنه حذف",
-  "Delete the selected books from your library, including any cloud copies.": "کتاب‌های انتخاب‌شده را از کتابخانه شما، همراه با نسخه‌های ابری آن‌ها، حذف می‌کند."
+  "Delete the selected books from your library, including any cloud copies.": "کتاب‌های انتخاب‌شده را از کتابخانه شما، همراه با نسخه‌های ابری آن‌ها، حذف می‌کند.",
+  "Back {{count}} Seconds_one": "{{count}} ثانیه به عقب",
+  "Back {{count}} Seconds_other": "{{count}} ثانیه به عقب",
+  "Forward {{count}} Seconds_one": "{{count}} ثانیه به جلو",
+  "Forward {{count}} Seconds_other": "{{count}} ثانیه به جلو",
+  "Skip Interval (Seconds)": "فاصلهٔ پرش (ثانیه)",
+  "Leave blank to skip by paragraph.": "برای پرش پاراگراف‌به‌پاراگراف خالی بگذارید."
 }

@@ -3094,5 +3094,11 @@
   "The AI provider returned an invalid reply.": "AI প্রদানকারী একটি অবৈধ উত্তর দিয়েছে।",
   "Confirm Removal": "সরানো নিশ্চিত করুন",
   "Removal scope": "সরানোর পরিসর",
-  "Delete the selected books from your library, including any cloud copies.": "নির্বাচিত বইগুলো ক্লাউডের কপিসহ আপনার লাইব্রেরি থেকে মুছে ফেলুন।"
+  "Delete the selected books from your library, including any cloud copies.": "নির্বাচিত বইগুলো ক্লাউডের কপিসহ আপনার লাইব্রেরি থেকে মুছে ফেলুন।",
+  "Back {{count}} Seconds_one": "{{count}} সেকেন্ড পেছনে",
+  "Back {{count}} Seconds_other": "{{count}} সেকেন্ড পেছনে",
+  "Forward {{count}} Seconds_one": "{{count}} সেকেন্ড সামনে",
+  "Forward {{count}} Seconds_other": "{{count}} সেকেন্ড সামনে",
+  "Skip Interval (Seconds)": "স্কিপের ব্যবধান (সেকেন্ড)",
+  "Leave blank to skip by paragraph.": "অনুচ্ছেদ ধরে স্কিপ করতে ফাঁকা রাখুন।"
 }

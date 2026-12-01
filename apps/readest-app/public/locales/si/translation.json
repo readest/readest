@@ -3094,5 +3094,11 @@
   "The AI provider returned an invalid reply.": "AI සපයන්නා වලංගු නොවන පිළිතුරක් ලබා දුන්නේය.",
   "Confirm Removal": "ඉවත් කිරීම තහවුරු කරන්න",
   "Removal scope": "ඉවත් කිරීමේ විෂය පථය",
-  "Delete the selected books from your library, including any cloud copies.": "තෝරාගත් පොත් Cloud පිටපත් ද ඇතුළුව ඔබේ පුස්තකාලයෙන් මකා දමන්න."
+  "Delete the selected books from your library, including any cloud copies.": "තෝරාගත් පොත් Cloud පිටපත් ද ඇතුළුව ඔබේ පුස්තකාලයෙන් මකා දමන්න.",
+  "Back {{count}} Seconds_one": "තත්පර {{count}} ක් පසුපසට",
+  "Back {{count}} Seconds_other": "තත්පර {{count}} ක් පසුපසට",
+  "Forward {{count}} Seconds_one": "තත්පර {{count}} ක් ඉදිරියට",
+  "Forward {{count}} Seconds_other": "තත්පර {{count}} ක් ඉදිරියට",
+  "Skip Interval (Seconds)": "මඟහැරීමේ පරතරය (තත්පර)",
+  "Leave blank to skip by paragraph.": "ඡේද අනුව මඟහැරීමට හිස්ව තබන්න."
 }

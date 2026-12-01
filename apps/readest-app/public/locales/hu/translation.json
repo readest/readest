@@ -3094,5 +3094,11 @@
   "The AI provider returned an invalid reply.": "Az MI-szolgáltató érvénytelen választ adott.",
   "Confirm Removal": "Eltávolítás megerősítése",
   "Removal scope": "Az eltávolítás hatóköre",
-  "Delete the selected books from your library, including any cloud copies.": "A kijelölt könyvek törlése a könyvtárból, a felhőben lévő másolatokkal együtt."
+  "Delete the selected books from your library, including any cloud copies.": "A kijelölt könyvek törlése a könyvtárból, a felhőben lévő másolatokkal együtt.",
+  "Back {{count}} Seconds_one": "{{count}} másodperc vissza",
+  "Back {{count}} Seconds_other": "{{count}} másodperc vissza",
+  "Forward {{count}} Seconds_one": "{{count}} másodperc előre",
+  "Forward {{count}} Seconds_other": "{{count}} másodperc előre",
+  "Skip Interval (Seconds)": "Ugrási időköz (másodperc)",
+  "Leave blank to skip by paragraph.": "Hagyja üresen a bekezdésenkénti ugráshoz."
 }

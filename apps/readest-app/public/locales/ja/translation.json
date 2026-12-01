@@ -3015,5 +3015,9 @@
   "The AI provider returned an invalid reply.": "AI プロバイダーが無効な応答を返しました。",
   "Confirm Removal": "削除の確認",
   "Removal scope": "削除の範囲",
-  "Delete the selected books from your library, including any cloud copies.": "選択した本をクラウド上のコピーも含めてライブラリから削除します。"
+  "Delete the selected books from your library, including any cloud copies.": "選択した本をクラウド上のコピーも含めてライブラリから削除します。",
+  "Back {{count}} Seconds_other": "{{count}}秒戻る",
+  "Forward {{count}} Seconds_other": "{{count}}秒進む",
+  "Skip Interval (Seconds)": "スキップ間隔（秒）",
+  "Leave blank to skip by paragraph.": "空欄にすると段落単位でスキップします。"
 }

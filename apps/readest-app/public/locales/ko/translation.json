@@ -3015,5 +3015,9 @@
   "The AI provider returned an invalid reply.": "AI 제공자가 잘못된 응답을 보냈습니다.",
   "Confirm Removal": "제거 확인",
   "Removal scope": "제거 범위",
-  "Delete the selected books from your library, including any cloud copies.": "선택한 책을 클라우드 사본을 포함하여 라이브러리에서 삭제합니다."
+  "Delete the selected books from your library, including any cloud copies.": "선택한 책을 클라우드 사본을 포함하여 라이브러리에서 삭제합니다.",
+  "Back {{count}} Seconds_other": "{{count}}초 뒤로",
+  "Forward {{count}} Seconds_other": "{{count}}초 앞으로",
+  "Skip Interval (Seconds)": "건너뛰기 간격(초)",
+  "Leave blank to skip by paragraph.": "비워 두면 단락 단위로 건너뜁니다."
 }

@@ -3015,5 +3015,9 @@
   "The AI provider returned an invalid reply.": "AI མཁོ་སྤྲོད་པས་ནོར་འཁྲུལ་ཅན་གྱི་ལན་ཞིག་སླར་ལོག་བྱས་སོང་།",
   "Confirm Removal": "ཕྱིར་འཐེན་གཏན་འཁེལ།",
   "Removal scope": "ཕྱིར་འཐེན་གྱི་ཁྱབ་ཁོངས།",
-  "Delete the selected books from your library, including any cloud copies.": "གདམ་ཟིན་པའི་དེབ་རྣམས་ཁྱེད་ཀྱི་དེབ་མཛོད་ནས་བསུབ་རྒྱུ། སྤྲི་དོན་ཐོག་གི་འདྲ་བཤུས་ཡོད་ཚད་ཚུད།"
+  "Delete the selected books from your library, including any cloud copies.": "གདམ་ཟིན་པའི་དེབ་རྣམས་ཁྱེད་ཀྱི་དེབ་མཛོད་ནས་བསུབ་རྒྱུ། སྤྲི་དོན་ཐོག་གི་འདྲ་བཤུས་ཡོད་ཚད་ཚུད།",
+  "Back {{count}} Seconds_other": "སྐར་ཆ་ {{count}} རྒྱབ་ལ་བཤུད་པ།",
+  "Forward {{count}} Seconds_other": "སྐར་ཆ་ {{count}} མདུན་ལ་བཤུད་པ།",
+  "Skip Interval (Seconds)": "བཤུད་པའི་བར་ཐག (སྐར་ཆ།)",
+  "Leave blank to skip by paragraph.": "དོན་ཚན་རེ་རེ་བཞིན་བཤུད་ན་སྟོང་པར་ཞོག"
 }

@@ -103,6 +103,7 @@ const renderMinimal = async (
         onTogglePlay={() => {}}
         onBackward={() => {}}
         onForward={() => {}}
+        onSeekRelative={() => {}}
         onStop={() => {}}
         onExpand={() => {}}
         onGetPlaybackInfo={() => ({ position: 0, duration: remaining, measuredFraction: 0 })}
