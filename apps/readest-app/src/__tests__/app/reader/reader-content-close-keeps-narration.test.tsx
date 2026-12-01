@@ -182,8 +182,8 @@ describe('ReaderContent closing the last book while Read Aloud is live', () => {
     await flushPendingLibrarySave();
   });
 
-  const renderReader = async () => {
-    render(<ReaderContent settings={{} as SystemSettings} />);
+  const renderReader = async (openBookInNewWindow = false) => {
+    render(<ReaderContent settings={{ openBookInNewWindow } as SystemSettings} />);
     await waitFor(() => expect(h.captured.onCloseBook).toBeDefined());
   };
 
@@ -237,6 +237,35 @@ describe('ReaderContent closing the last book while Read Aloud is live', () => {
     expect(h.closeWindow).not.toHaveBeenCalled();
     expect(h.ensureMainLibraryWindow).not.toHaveBeenCalled();
     expect(h.navigateToLibrary).toHaveBeenCalled();
+    expectLaunchRestoresDisarmed();
+  });
+
+  test.each([
+    true,
+    false,
+  ])('Go to Library focuses the main window and keeps a separate reader open (Read Aloud: %s)', async (hasLiveSession) => {
+    setLiveSession(hasLiveSession);
+    await renderReader(true);
+    await act(async () => {
+      await h.captured.onGoToLibrary!();
+    });
+
+    expect(h.ensureMainLibraryWindow).toHaveBeenCalledWith(h.appService);
+    expect(h.closeWindow).not.toHaveBeenCalled();
+    expect(h.navigateToLibrary).not.toHaveBeenCalled();
+    expect(h.appService.saveBookConfig).not.toHaveBeenCalled();
+    expect(dispatchSpy).not.toHaveBeenCalledWith('tts-close-book', expect.anything());
+  });
+
+  test('Go to Library in the main window returns to the library even with separate windows enabled', async () => {
+    h.windowLabel = 'main';
+    await renderReader(true);
+    await act(async () => {
+      await h.captured.onGoToLibrary!();
+    });
+
+    expect(h.navigateToLibrary).toHaveBeenCalled();
+    expect(h.ensureMainLibraryWindow).not.toHaveBeenCalled();
     expectLaunchRestoresDisarmed();
   });
 

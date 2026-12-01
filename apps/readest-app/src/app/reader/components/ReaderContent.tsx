@@ -396,6 +396,15 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   };
 
   const handleCloseBooksToLibrary = async () => {
+    if (
+      appService?.hasWindow &&
+      settings.openBookInNewWindow &&
+      getCurrentWindow().label !== 'main'
+    ) {
+      await ensureMainLibraryWindow(appService);
+      return;
+    }
+
     // SPA navigation in the main window (or on web) keeps the webview alive:
     // TTS may continue headless. Non-main Tauri windows close their webview
     // below, unless Read Aloud is live: its session and mini player belong to
