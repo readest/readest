@@ -144,8 +144,9 @@ be flipped to the logical equivalent.
   the book itself (`bookDoc.dir`, its documents), and only then the UI
   language. The foliate-js renderers set their own direction, and the corner
   progress readout keeps `dir='ltr'`.
-- **Side panels.** The sidebar and notebook take the book's `dir`, so a
-  logical class on them resolves against the book, not the UI. They sit on
+- **Side panels.** The sidebar and notebook are `dir='rtl'` only for a book
+  paged right to left in an RTL language, and `ltr` otherwise; their headers
+  are always `ltr`. A logical class on them never follows the UI. They sit on
   the UI's edges (sidebar at the start, notebook at the end), so their e-ink
   rule, drag bar, floating position, safe-area inset and macOS traffic-light
   room pick a physical side from `getDirFromUILanguage()`.
