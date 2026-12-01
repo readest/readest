@@ -262,6 +262,7 @@ describe('VocabularyView', () => {
     const select = screen.getByRole('combobox', { name: 'Book' });
     expect(within(select).getAllByRole('option')).toHaveLength(4);
     const editions = within(select).getByRole('option', { name: /Frank Herbert/ });
+    Object.assign(select.parentElement!, { scrollIntoView: vi.fn() });
     fireEvent.change(select, { target: { value: (editions as HTMLOptionElement).value } });
     expect(listWords().sort()).toEqual(['sandworm', 'spice']);
   });
