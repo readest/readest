@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PublicationCard } from '@/app/opds/components/PublicationCard';
 import { REL, type OPDSPublication } from '@/types/opds';
 
-vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (text: string) => text }));
 vi.mock('@/components/CachedImage', () => ({
   CachedImage: ({ src }: { src: string | null }) => (
     <span data-testid='catalog-cover' data-src={src} />
@@ -56,7 +55,7 @@ const cardProps = {
 };
 
 describe('OPDS archive covers in the catalog list', () => {
-  it.each([false, true])('loads a cover for a visible ZIP card, details=%s', async (details) => {
+  it.each([false, true])('loads a cover for a visible ZIP card, list=%s', async (list) => {
     vi.stubGlobal('IntersectionObserver', VisibilityObserver);
     vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'web');
     vi.stubGlobal('location', new URL(cardProps.baseURL));
@@ -67,9 +66,10 @@ describe('OPDS archive covers in the catalog list', () => {
       result: Promise.resolve(new Blob(['image'], { type: 'image/png' })),
       release,
     }));
-    const props = { ...cardProps, details, publication: archive, loadArchiveThumbnail };
+    const props = { ...cardProps, list, publication: archive, loadArchiveThumbnail };
     const { unmount } = render(<PublicationCard {...props} />);
     expect(loadArchiveThumbnail).not.toHaveBeenCalled();
+    expect(VisibilityObserver.observers).toHaveLength(1);
     const observer = VisibilityObserver.observers[0]!;
     expect(observer.observe).toHaveBeenCalledOnce();
     await act(async () => observer.emit(false));
@@ -79,7 +79,7 @@ describe('OPDS archive covers in the catalog list', () => {
       'https://catalog.example/volume12.zip',
       '2026-01-01',
     );
-    expect(screen.getByAltText(details ? '' : 'Volume 12').getAttribute('src')).toBe('blob:cover');
+    expect(screen.getByAltText(list ? '' : 'Volume 12').getAttribute('src')).toBe('blob:cover');
     unmount();
     expect(release).toHaveBeenCalledOnce();
     expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:cover');
@@ -115,11 +115,12 @@ describe('OPDS archive covers in the catalog list', () => {
     expect(release).toHaveBeenCalledOnce();
   });
 
-  it('uses the catalog image without opening the archive', () => {
+  it.each([false, true])('uses the catalog image without opening the archive, list=%s', (list) => {
     vi.stubGlobal('IntersectionObserver', VisibilityObserver);
     const loadArchiveThumbnail = vi.fn();
     const props = {
       ...cardProps,
+      list,
       publication: { ...archive, images: [{ href: '/cover.jpg', rel: REL.COVER[0] }] },
       loadArchiveThumbnail,
     };

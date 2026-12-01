@@ -36,9 +36,9 @@ interface FeedViewProps {
   onAddCatalog?: () => void;
   /** Identifies the feed; its scroll position survives remounts (open a book, come back). */
   scrollKey?: string;
+  /** Shows the entries as full-width rows with whole titles instead of covers (#8127). */
+  listView?: boolean;
 }
-
-const viewPreferenceKey = 'opdsCatalogView';
 
 const gridClassName = 'grid grid-cols-3 gap-4 px-4 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6';
 const navigationClassName =
@@ -110,130 +110,71 @@ function PublicationsGrid({ publications, scrollKey, itemContent }: Publications
   );
 }
 
-type DetailItem =
+type ListEntry =
   | { kind: 'group'; group: OPDSGroup }
   | { kind: 'navigation'; item: OPDSNavigationItem }
   | { kind: 'publication'; publication: OPDSPublication; groupIndex: number; itemIndex: number };
 
-const savedDetails = new Map<string, { entryKeys: string; state: StateSnapshot }>();
-
-type FeedDetailsProps = Pick<
-  FeedViewProps,
-  | 'feed'
-  | 'baseURL'
-  | 'resolveURL'
-  | 'onPublicationSelect'
-  | 'onGenerateCachedImageUrl'
-  | 'loadArchiveThumbnail'
-  | 'scrollKey'
-> & {
-  onNavigate: (url: string) => void;
-  renderGroupHeading: (
-    group: OPDSGroup,
-    compact: boolean,
-    navigate: (url: string) => void,
-  ) => ReactNode;
+const listEntryKey = (entry: ListEntry) => {
+  switch (entry.kind) {
+    case 'group':
+      return `group:${entry.group.metadata?.title}`;
+    case 'navigation':
+      return `navigation:${entry.item.href}`;
+    case 'publication':
+      return entry.publication.metadata.id ?? entry.publication.metadata.title ?? '';
+  }
 };
 
-function FeedDetails({
-  feed,
-  baseURL,
-  resolveURL,
-  onNavigate,
-  onPublicationSelect,
-  onGenerateCachedImageUrl,
-  loadArchiveThumbnail,
-  scrollKey,
-  renderGroupHeading,
-}: FeedDetailsProps) {
+// Like savedScrollTops, but a list snapshot also holds the measured row heights,
+// which vary with how far each title wraps.
+const savedListStates = new Map<string, { entryKeys: string; state: StateSnapshot }>();
+
+interface FeedListProps {
+  feed: OPDSFeed;
+  scrollKey?: string;
+  renderEntry: (entry: ListEntry) => ReactNode;
+}
+
+function FeedList({ feed, scrollKey, renderEntry }: FeedListProps) {
   const list = useRef<VirtuosoHandle>(null);
-  const { items, entryKeys } = useMemo(() => {
-    const items: DetailItem[] = [];
-    const addEntries = (section: OPDSFeed | OPDSGroup, groupIndex: number) => {
-      section.navigation?.forEach((item) => items.push({ kind: 'navigation', item }));
+  const { entries, entryKeys } = useMemo(() => {
+    const entries: ListEntry[] = [];
+    const addSection = (section: OPDSFeed | OPDSGroup, groupIndex: number) => {
+      section.navigation?.forEach((item) => entries.push({ kind: 'navigation', item }));
       section.publications?.forEach((publication, itemIndex) =>
-        items.push({ kind: 'publication', publication, groupIndex, itemIndex }),
+        entries.push({ kind: 'publication', publication, groupIndex, itemIndex }),
       );
     };
-    addEntries(feed, -1);
+    addSection(feed, -1);
     feed.groups?.forEach((group, groupIndex) => {
-      if (group.metadata) items.push({ kind: 'group', group });
-      addEntries(group, groupIndex);
+      if (group.metadata) entries.push({ kind: 'group', group });
+      addSection(group, groupIndex);
     });
-
-    const entryKeys = JSON.stringify(
-      items.map((item) => {
-        switch (item.kind) {
-          case 'group':
-            return [item.kind, item.group.metadata?.title];
-          case 'navigation':
-            return [item.kind, item.item.href, item.item.title];
-          case 'publication': {
-            const { metadata, links } = item.publication;
-            return [item.kind, metadata?.id ?? metadata?.title, links?.[0]?.href];
-          }
-        }
-      }),
-    );
-    return { items, entryKeys };
+    return { entries, entryKeys: entries.map(listEntryKey).join('\n') };
   }, [feed]);
   const [restoreState] = useState(() => {
-    const saved = scrollKey === undefined ? undefined : savedDetails.get(scrollKey);
+    const saved = scrollKey === undefined ? undefined : savedListStates.get(scrollKey);
     return saved?.entryKeys === entryKeys ? saved.state : undefined;
   });
 
-  const savePosition = () => {
-    if (scrollKey === undefined) return;
-    list.current?.getState((state) => savedDetails.set(scrollKey, { entryKeys, state }));
-  };
-  const navigate = (href: string) => {
-    savePosition();
-    onNavigate(href);
-  };
+  // Saved as the list goes away, however the feed was left (a book, a link,
+  // paging, a facet, the grid), so coming back finds the latest position.
+  // Layout cleanups run while the list is still in the document.
+  useLayoutEffect(() => {
+    const handle = list.current;
+    if (scrollKey === undefined || !handle) return;
+    return () => handle.getState((state) => savedListStates.set(scrollKey, { entryKeys, state }));
+  }, [scrollKey, entryKeys]);
 
   return (
-    <section className='opds-publications min-h-0 flex-1'>
+    <section className='opds-list min-h-0 flex-1'>
       <Virtuoso
         ref={list}
         style={{ height: '100%' }}
-        totalCount={items.length}
+        totalCount={entries.length}
         restoreStateFrom={restoreState}
-        itemContent={(index) => {
-          const item = items[index]!;
-          switch (item.kind) {
-            case 'group':
-              return (
-                <div className='flow-root pt-4'>
-                  {renderGroupHeading(item.group, true, navigate)}
-                </div>
-              );
-            case 'navigation':
-              return (
-                <NavigationCard
-                  item={item.item}
-                  details
-                  baseURL={baseURL}
-                  onClick={navigate}
-                  resolveURL={resolveURL}
-                />
-              );
-            case 'publication':
-              return (
-                <PublicationCard
-                  publication={item.publication}
-                  details
-                  baseURL={baseURL}
-                  onClick={() => {
-                    savePosition();
-                    onPublicationSelect(item.groupIndex, item.itemIndex);
-                  }}
-                  resolveURL={resolveURL}
-                  onGenerateCachedImageUrl={onGenerateCachedImageUrl}
-                  loadArchiveThumbnail={loadArchiveThumbnail}
-                />
-              );
-          }
-        }}
+        itemContent={(index) => renderEntry(entries[index]!)}
       />
     </section>
   );
@@ -249,35 +190,15 @@ export function FeedView({
   loadArchiveThumbnail,
   onAddCatalog,
   scrollKey,
+  listView = false,
 }: FeedViewProps) {
   const _ = useTranslation();
-  const [details, setDetails] = useState(() => {
-    try {
-      return window.localStorage.getItem(viewPreferenceKey) === 'details';
-    } catch {
-      return false;
-    }
-  });
-  const selectView = (details: boolean) => {
-    setDetails(details);
-    try {
-      window.localStorage.setItem(viewPreferenceKey, details ? 'details' : 'grid');
-    } catch {
-      // The view can still change when storage is unavailable.
-    }
-  };
   const linksByRel = useMemo(() => groupByArray(feed.links, (link) => link.rel), [feed.links]);
 
   const pagination = useMemo(() => {
     return ['first', 'previous', 'next', 'last'].map((rel) => linksByRel.get(rel));
   }, [linksByRel]);
 
-  const hasEntries =
-    feed.publications?.length ||
-    feed.navigation?.length ||
-    feed.groups?.some((group) => group.publications?.length || group.navigation?.length);
-
-  const showDetails = details && Boolean(hasEntries);
   const hasFacets = feed.facets && feed.facets.length > 0;
 
   // When a feed lists several groups, full grids make scrolling past them
@@ -297,27 +218,51 @@ export function FeedView({
     onNavigate(url);
   };
 
-  const renderGroupHeading = (
-    group: OPDSGroup,
-    compact: boolean,
-    navigate: (url: string) => void,
-  ) =>
+  const renderGroupHeading = (group: OPDSGroup, compact: boolean) =>
     group.metadata && (
-      <div className={`flex items-center justify-between gap-2 px-4 ${compact ? 'mb-2' : 'mb-4'}`}>
-        <h2 className={`min-w-0 wrap-anywhere font-bold ${compact ? 'text-lg' : 'text-2xl'}`}>
+      <div className={`flex items-center justify-between px-4 ${compact ? 'mb-2' : 'mb-4'}`}>
+        <h2 className={compact ? 'text-lg font-bold' : 'text-2xl font-bold'}>
           {group.metadata.title}
         </h2>
         {group.links && group.links.length > 0 && (
           <button
-            type='button'
-            onClick={() => navigate(group.links?.[0]?.href || '')}
-            className='btn btn-sm btn-ghost shrink-0'
+            onClick={() => handleNavigationClick(group.links[0]?.href || '')}
+            className='btn btn-sm btn-ghost'
           >
             {_('View All')}
           </button>
         )}
       </div>
     );
+
+  const renderListEntry = (entry: ListEntry) => {
+    switch (entry.kind) {
+      case 'group':
+        return <div className='pt-4'>{renderGroupHeading(entry.group, true)}</div>;
+      case 'navigation':
+        return (
+          <NavigationCard
+            item={entry.item}
+            list
+            baseURL={baseURL}
+            onClick={handleNavigationClick}
+            resolveURL={resolveURL}
+          />
+        );
+      case 'publication':
+        return (
+          <PublicationCard
+            publication={entry.publication}
+            list
+            baseURL={baseURL}
+            onClick={() => onPublicationSelect(entry.groupIndex, entry.itemIndex)}
+            resolveURL={resolveURL}
+            onGenerateCachedImageUrl={onGenerateCachedImageUrl}
+            loadArchiveThumbnail={loadArchiveThumbnail}
+          />
+        );
+    }
+  };
 
   const itemContent = useCallback(
     (index: number) => (
@@ -343,34 +288,10 @@ export function FeedView({
   return (
     <div className='flex h-full flex-col'>
       {/* Header */}
-      <div className='opds-header flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 py-6'>
-        <div className='min-w-0 wrap-anywhere'>
-          {feed.metadata?.title && (
-            <h1 className='mb-2 text-xl font-bold'>{feed.metadata.title}</h1>
-          )}
-          {feed.metadata?.subtitle && (
-            <p className='text-base-content/70 text-sm'>{feed.metadata.subtitle}</p>
-          )}
-        </div>
-        {Boolean(hasEntries) && (
-          <div className='join'>
-            <button
-              type='button'
-              className={`btn join-item min-h-11 ${details ? 'btn-ghost eink-bordered' : 'btn-contrast'}`}
-              aria-pressed={!details}
-              onClick={() => selectView(false)}
-            >
-              {_('Grid')}
-            </button>
-            <button
-              type='button'
-              className={`btn join-item min-h-11 ${details ? 'btn-contrast' : 'btn-ghost eink-bordered'}`}
-              aria-pressed={details}
-              onClick={() => selectView(true)}
-            >
-              {_('Details')}
-            </button>
-          </div>
+      <div className='opds-header shrink-0 px-4 py-6'>
+        {feed.metadata?.title && <h1 className='mb-2 text-xl font-bold'>{feed.metadata.title}</h1>}
+        {feed.metadata?.subtitle && (
+          <p className='text-base-content/70 text-sm'>{feed.metadata.subtitle}</p>
         )}
       </div>
 
@@ -438,22 +359,17 @@ export function FeedView({
 
         {/* Main Content */}
         <div className='flex min-w-0 flex-1 flex-col'>
-          {showDetails && (
-            <FeedDetails
+          {listView && (
+            <FeedList
               key={scrollKey}
               feed={feed}
-              baseURL={baseURL}
-              resolveURL={resolveURL}
-              onNavigate={handleNavigationClick}
-              onPublicationSelect={onPublicationSelect}
-              onGenerateCachedImageUrl={onGenerateCachedImageUrl}
-              loadArchiveThumbnail={loadArchiveThumbnail}
               scrollKey={scrollKey}
-              renderGroupHeading={renderGroupHeading}
+              renderEntry={renderListEntry}
             />
           )}
+
           {/* Navigation Items */}
-          {!showDetails && feed.navigation && feed.navigation.length > 0 && (
+          {!listView && feed.navigation && feed.navigation.length > 0 && (
             <section className='opds-navigation shrink-0 pb-6'>
               <div className={navigationClassName}>
                 {feed.navigation.map((item, index: number) => (
@@ -470,7 +386,7 @@ export function FeedView({
           )}
 
           {/* Publications Grid - Takes remaining space */}
-          {!showDetails && feed.publications && feed.publications.length > 0 && (
+          {!listView && feed.publications && feed.publications.length > 0 && (
             <section className='opds-publications min-h-0 flex-1'>
               <PublicationsGrid
                 key={scrollKey}
@@ -482,10 +398,10 @@ export function FeedView({
           )}
 
           {/* Groups */}
-          {!showDetails &&
+          {!listView &&
             feed.groups?.map((group, groupIndex: number) => (
               <section key={groupIndex} className={`shrink-0 ${useCarousel ? 'mb-6' : 'mb-12'}`}>
-                {renderGroupHeading(group, useCarousel, handleNavigationClick)}
+                {renderGroupHeading(group, useCarousel)}
 
                 {group.navigation &&
                   (useCarousel ? (
