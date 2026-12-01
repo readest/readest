@@ -14,7 +14,10 @@ vi.mock('@/plugins/ocr/paddleRecognizer', () => ({
     terminate = mocks.terminate;
   },
 }));
-vi.mock('@/plugins/ocr/modelAssets', () => ({ loadModelAsset: mocks.load }));
+vi.mock('@/plugins/ocr/modelAssets', () => ({
+  MODELS_URL: 'https://models',
+  loadModelAsset: mocks.load,
+}));
 vi.mock('onnxruntime-web/webgpu', () => {
   class Tensor {
     constructor(

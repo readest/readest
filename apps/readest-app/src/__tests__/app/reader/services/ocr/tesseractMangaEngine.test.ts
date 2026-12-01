@@ -12,6 +12,7 @@ import {
 import { getTesseractLanguages } from '@/plugins/ocr/tesseractLanguages';
 
 vi.mock('@/plugins/ocr/modelAssets', () => ({
+  MODELS_URL: 'https://models',
   loadModelAsset: vi.fn(async () => new ArrayBuffer(1)),
 }));
 

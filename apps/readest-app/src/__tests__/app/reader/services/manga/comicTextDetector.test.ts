@@ -75,6 +75,7 @@ beforeEach(() => {
     };
   });
   vi.doMock('@/plugins/ocr/modelAssets', () => ({
+    MODELS_URL: 'https://models',
     loadModelAsset: mocks.fetchModel,
   }));
 });

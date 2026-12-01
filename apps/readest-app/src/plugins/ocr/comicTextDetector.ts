@@ -1,13 +1,13 @@
 import type { OcrBoundingBox } from '@/services/plugins/ocr';
 import type { InferenceSession } from 'onnxruntime-web/webgpu';
-import { loadModelAsset, type ModelAsset } from './modelAssets';
+import { loadModelAsset, MODELS_URL, type ModelAsset } from './modelAssets';
 import { LazyModel } from './lazyModel';
 import { createOnnxSession, loadOnnxRuntime, type OnnxRuntime } from './onnxRuntime';
 import { createOcrCanvas, isHtmlCanvas } from './canvas';
 
 // PP-OCRv6 tiny, fine-tuned on manga by Kellenok, Apache-2.0. It marks text lines.
 const MODEL: ModelAsset = {
-  url: 'https://huggingface.co/Kellenok/PP-OCRv6_manga/resolve/d65838996a00ef6b1c73ca3a700d7a8c5fbbef8a/det/manga_det.onnx',
+  url: `${MODELS_URL}/det/manga_det.onnx`,
   sha256: '97c434ae8deaad83513fb132b605d5085a3af8ffac2cb15e2aa096815c206172',
   bytes: 1_816_958,
 };
