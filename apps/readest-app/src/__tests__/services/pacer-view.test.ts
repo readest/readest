@@ -2,9 +2,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   PACER_HIGHLIGHT_KEY,
   clearPacerHighlight,
+  followPacerHighlight,
   showPacerHighlight,
+  type PacerFollowSettings,
 } from '@/services/pacer/view';
 import type { FoliateView } from '@/types/view';
+
+const layout: PacerFollowSettings = {
+  showHeader: false,
+  showFooter: false,
+  marginTopPx: 0,
+  marginBottomPx: 0,
+  scrollingOverlap: 0,
+};
 
 const draw = vi.fn();
 
@@ -30,6 +40,7 @@ const slice = (text: Text, start: number, end: number) => {
 
 afterEach(() => {
   draw.mockClear();
+  vi.useRealTimers();
 });
 
 describe('showPacerHighlight', () => {
@@ -83,5 +94,80 @@ describe('showPacerHighlight', () => {
 
     expect(first.remove).toHaveBeenCalledWith(PACER_HIGHLIGHT_KEY);
     expect(second.remove).toHaveBeenCalledWith(PACER_HIGHLIGHT_KEY);
+  });
+});
+
+describe('followPacerHighlight', () => {
+  const scrollToAnchor = vi.fn();
+
+  const viewFor = (scrolled: boolean) =>
+    ({
+      book: { rendition: { layout: 'reflowable' } },
+      renderer: {
+        scrolled,
+        start: 0,
+        end: 400,
+        sideProp: 'height',
+        scrollToAnchor,
+      },
+    }) as unknown as FoliateView;
+
+  afterEach(() => {
+    scrollToAnchor.mockClear();
+  });
+
+  it('leaves a word that is on the page where it is', () => {
+    const { text } = textDoc();
+    const visible = slice(text, 0, 10);
+    const word = slice(text, 2, 5);
+
+    expect(followPacerHighlight(viewFor(false), word, visible, layout)).toBe(false);
+    expect(scrollToAnchor).not.toHaveBeenCalled();
+  });
+
+  it('turns the page when the word is past the page', () => {
+    const { text } = textDoc();
+    const visible = slice(text, 0, 10);
+    const word = slice(text, 20, 25);
+
+    expect(followPacerHighlight(viewFor(false), word, visible, layout)).toBe(true);
+    expect(scrollToAnchor).toHaveBeenCalledWith(word);
+  });
+
+  it('turns the page when the word is before the page', () => {
+    const { text } = textDoc();
+    const visible = slice(text, 10, 20);
+    const word = slice(text, 0, 4);
+
+    expect(followPacerHighlight(viewFor(false), word, visible, layout)).toBe(true);
+    expect(scrollToAnchor).toHaveBeenCalledWith(word);
+  });
+
+  it('holds still for text the book does not show', () => {
+    const { text } = textDoc();
+    const word = slice(text, 20, 25);
+    word.getClientRects = () => [] as unknown as DOMRectList;
+
+    expect(followPacerHighlight(viewFor(false), word, slice(text, 0, 10), layout)).toBe(false);
+    expect(scrollToAnchor).not.toHaveBeenCalled();
+  });
+
+  it('scrolls when the word is below the scrolled view', () => {
+    const { text } = textDoc();
+    const word = slice(text, 0, 5);
+    word.getBoundingClientRect = () => ({ x: 0, y: 480, width: 40, height: 20 }) as DOMRect;
+    const view = viewFor(true);
+
+    expect(followPacerHighlight(view, word, null, layout)).toBe(true);
+    expect(scrollToAnchor).toHaveBeenCalledWith(word);
+  });
+
+  it('does not scroll a word already inside the scrolled view', () => {
+    const { text } = textDoc();
+    const word = slice(text, 0, 5);
+    word.getBoundingClientRect = () => ({ x: 0, y: 80, width: 40, height: 20 }) as DOMRect;
+
+    expect(followPacerHighlight(viewFor(true), word, null, layout)).toBe(false);
+    expect(scrollToAnchor).not.toHaveBeenCalled();
   });
 });

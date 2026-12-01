@@ -1,7 +1,13 @@
 import { expandRangeOverRuby } from '@/utils/ruby';
+import { ViewSettings } from '@/types/book';
 import { FoliateView } from '@/types/view';
 
 export const PACER_HIGHLIGHT_KEY = 'pacer-highlight';
+
+export type PacerFollowSettings = Pick<
+  ViewSettings,
+  'showHeader' | 'showFooter' | 'marginTopPx' | 'marginBottomPx' | 'scrollingOverlap'
+>;
 
 export type PacerHighlightDraw = (rects: DOMRectList, options: Record<string, unknown>) => unknown;
 
@@ -15,6 +21,13 @@ interface PacerContent {
   index?: number;
   overlayer?: PacerOverlayer;
 }
+
+// Text the book hides has no box on the page. Foliate then settles the anchor
+// on the section start, so the view holds still until a shown word arrives.
+const isRendered = (range: Range) =>
+  Array.from(range.getClientRects()).some(
+    (r) => r.width > 0 && r.height > 0 && r.x >= 0 && r.y >= 0,
+  );
 
 const contentsOf = (view: FoliateView) => view.renderer.getContents() as PacerContent[];
 
@@ -49,5 +62,51 @@ export const showPacerHighlight = (
 export const clearPacerHighlight = (view: FoliateView): void => {
   for (const { overlayer } of contentsOf(view)) {
     overlayer?.remove(PACER_HIGHLIGHT_KEY);
+  }
+};
+
+/**
+ * Turn the page or scroll when `range` is outside the visible page. On-page
+ * words stay put. Returns whether the view was asked to move.
+ */
+export const followPacerHighlight = (
+  view: FoliateView,
+  range: Range,
+  visibleRange: Range | null | undefined,
+  settings: PacerFollowSettings,
+): boolean => {
+  if (!isRendered(range)) return false;
+
+  if (view.renderer.scrolled) {
+    const rect = range.getBoundingClientRect();
+    const { start, end, sideProp } = view.renderer;
+    const rangeTop = rect[sideProp === 'height' ? 'y' : 'x'];
+    const rangeBottom = rangeTop + rect[sideProp === 'height' ? 'height' : 'width'];
+    const headerOverlap = settings.showHeader ? settings.marginTopPx : 0;
+    const footerOverlap = settings.showFooter ? settings.marginBottomPx : 0;
+    const scrollingOverlap =
+      view.book?.rendition?.layout === 'pre-paginated' ? settings.scrollingOverlap : 0;
+    const outOfView =
+      rangeBottom > end - footerOverlap - scrollingOverlap ||
+      rangeTop < start + headerOverlap + scrollingOverlap;
+    if (!outOfView) return false;
+    view.renderer.scrollToAnchor?.(range);
+    return true;
+  }
+
+  if (!visibleRange) return false;
+  try {
+    // comparePoint is -1 before the page, 0 on it, 1 after it. A word that
+    // overlaps the page must not turn it. (compareBoundaryPoints is the wrong
+    // tool here: jsdom swaps two of its modes, and the on-page case is easy
+    // to get backwards.)
+    const after = visibleRange.comparePoint(range.startContainer, range.startOffset) === 1;
+    const before = visibleRange.comparePoint(range.endContainer, range.endOffset) === -1;
+    if (!after && !before) return false;
+    view.renderer.scrollToAnchor?.(range);
+    return true;
+  } catch {
+    // The ranges belong to different documents while a section is loading.
+    return false;
   }
 };
