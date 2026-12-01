@@ -114,12 +114,13 @@ export function PublicationCard({
       aria-label={title}
       aria-pressed={selected}
       disabled={disabled}
-      className='card cursor-pointer text-start transition-shadow disabled:cursor-default disabled:opacity-50'
+      className='card w-full cursor-pointer text-start transition-shadow disabled:cursor-default disabled:opacity-50'
       {...pressHandlers}
     >
       <span
+        data-cover
         className={clsx(
-          'bg-base-200 relative block w-full aspect-[28/41] overflow-hidden rounded-sm not-eink:shadow-md',
+          'bg-base-200 relative block w-full aspect-[28/41] overflow-hidden rounded-sm shadow-md',
           selected && 'ring-base-content ring-2',
         )}
       >
