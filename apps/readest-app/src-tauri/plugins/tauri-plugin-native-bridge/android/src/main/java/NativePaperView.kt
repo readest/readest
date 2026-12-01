@@ -16,12 +16,14 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.view.Surface
 import android.view.TextureView
+import android.view.View
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** A native GL scene in a separate window: Activity PixelCopy never sees it. */
-internal class NativePaperView(context: Context) : TextureView(context), TextureView.SurfaceTextureListener {
+internal class NativePaperView(context: Context) : TextureView(context), TextureView.SurfaceTextureListener, PaperSurface {
+    override val host: View get() = this
     private val thread = HandlerThread("ReadestPaperGL").apply { start() }
     private val worker = Handler(thread.looper)
     private val main = Handler(Looper.getMainLooper())
@@ -37,7 +39,7 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
     private val buffer = ByteBuffer.allocateDirect(8192 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val queued = AtomicBoolean(false)
     private val bitmaps = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Bitmap, Boolean>())
-    var onFailure: ((Exception) -> Unit)? = null
+    override var onFailure: ((Exception) -> Unit)? = null
     private var program = 0
     private var pageUniform = 0
     private var textureUniform = 0
@@ -70,7 +72,7 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
     /** Each page's paper colour, shown on the back of a flipped sheet. */
     private val paperColors = java.util.concurrent.ConcurrentHashMap<String, Int>()
     /** Page Flip needs GLSL ES 3.00; without it the scene curls. */
-    val supportsFlip get() = flipProgram != 0
+    override val supportsFlip get() = flipProgram != 0
 
     init {
         isOpaque = false
@@ -94,17 +96,19 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
     }
 
     /** Upload a valid keyed bitmap, recycle its pixels, and retain at most three textures. */
-    fun upload(key: String, bitmap: Bitmap, valid: () -> Boolean, done: (Boolean, List<String>, Exception?) -> Unit) {
+    override fun upload(key: String, bitmap: Bitmap, valid: () -> Boolean, done: (Boolean, List<String>, Exception?) -> Unit) {
         if (dead) { bitmap.recycle(); done(false, emptyList(), IllegalStateException("Paper surface disposed")); return }
         bitmaps.add(bitmap)
         execute {
             var accepted = false
+            var provisional = 0
             val error = try {
                 if (valid()) {
                     // A replacement goes into a new texture, so a request that
                     // turns stale cannot take the resident page with it.
                     val id = IntArray(1).also { GL.glGenTextures(1, it, 0) }[0]
-                    GL.glBindTexture(GL.GL_TEXTURE_2D, id)
+                    provisional = id
+                    GL.glBindTexture(GL.GL_TEXTURE_2D, provisional)
                     GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR)
                     GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_LINEAR)
                     GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_S, GL.GL_CLAMP_TO_EDGE)
@@ -113,10 +117,12 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
                     GLUtils.texImage2D(GL.GL_TEXTURE_2D, 0, bitmap, 0)
                     check(GL.glGetError() == GL.GL_NO_ERROR) { "Cannot upload native page texture" }
                     if (!valid()) {
-                        GL.glDeleteTextures(1, intArrayOf(id), 0)
+                        GL.glDeleteTextures(1, intArrayOf(provisional), 0)
+                        provisional = 0
                     } else {
                         textures.remove(key)?.let { GL.glDeleteTextures(1, intArrayOf(it), 0) }
-                        textures[key] = id
+                        textures[key] = provisional
+                        provisional = 0
                         while (textures.size > 3) {
                             val oldest = textures.keys.firstOrNull { it != current && it != destination } ?: break
                             val old = textures.remove(oldest)!!
@@ -126,7 +132,10 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
                     }
                 }
                 null
-            } catch (e: Exception) { e }
+            } catch (e: Exception) {
+                if (provisional != 0) GL.glDeleteTextures(1, intArrayOf(provisional), 0)
+                e
+            }
             finally { bitmap.recycle(); bitmaps.remove(bitmap) }
             paperColors.keys.retainAll(textures.keys)
             val keys = textures.keys.toList()
@@ -135,7 +144,7 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
     }
 
     /** Select the resident source and destination textures and draw the initial pose. */
-    fun scene(from: String, to: String, forwards: Boolean, mirrored: Boolean,
+    override fun scene(from: String, to: String, forwards: Boolean, mirrored: Boolean,
               p: Float, y: Float, spreadColumns: Int, done: (Exception?) -> Unit) {
         report(done) {
             check(textures.containsKey(from) && textures.containsKey(to)) { "Native page textures are not ready" }
@@ -146,7 +155,7 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
     }
 
     /** Hand over the latest [PageFlipModel.frame], or null to curl this scene. */
-    fun setFlip(frame: FloatArray?) {
+    override fun setFlip(frame: FloatArray?) {
         if (frame == null) { flipMode = false; return }
         synchronized(flipFrame) { frame.copyInto(flipFrame) }
         flipMode = true
@@ -158,9 +167,10 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
         if (done != null) { report(done) { render() }; return }
         if (queued.compareAndSet(false, true)) execute { queued.set(false); render() }
     }
+    override fun draw(p: Float, y: Float) = draw(p, y, null)
 
     /** A swap submission is not yet an image acquired by TextureView. */
-    fun drawPresented(p: Float, y: Float, done: (Exception?) -> Unit) {
+    override fun drawPresented(p: Float, y: Float, done: (Exception?) -> Unit) {
         check(presentation == null) { "A native paper frame is still awaiting presentation" }
         val frame = PresentedFrame(done)
         presentation = frame
@@ -185,7 +195,7 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
     }
 
     /** Invalidate an old frame callback so it cannot complete a replacement submission. */
-    fun discardPresentation() { presentation = null }
+    override fun discardPresentation() { presentation = null }
 
     /** Confirm the hardware layer acquired this request's timestamp before completing it. */
     private fun acknowledgePresentation(frame: PresentedFrame) {
@@ -198,7 +208,7 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
     }
 
     /** Evict obsolete textures, optionally preserving both sheets of the active scene. */
-    fun clear(preserveScene: Boolean) {
+    override fun clear(preserveScene: Boolean) {
         execute {
             val removed = textures.filterKeys { !preserveScene || (it != current && it != destination) }
             for ((key, id) in removed) { GL.glDeleteTextures(1, intArrayOf(id), 0); textures.remove(key) }
@@ -207,7 +217,7 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
     }
 
     /** Remove a captured texture only if its request is still the latest owner of that key. */
-    fun drop(key: String, valid: () -> Boolean, done: () -> Unit) {
+    override fun drop(key: String, valid: () -> Boolean, done: () -> Unit) {
         execute {
             if (valid()) textures.remove(key)?.let { GL.glDeleteTextures(1, intArrayOf(it), 0) }
             main.post { done() }
@@ -405,7 +415,7 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
         display = EGL14.EGL_NO_DISPLAY; eglContext = EGL14.EGL_NO_CONTEXT; eglSurface = EGL14.EGL_NO_SURFACE
     }
     /** Stop presentation callbacks and enqueue final worker resource cleanup. */
-    fun dispose() {
+    override fun dispose() {
         dead = true
         discardPresentation()
         worker.post {
