@@ -48,7 +48,16 @@ export function useOPDSSubscriptions() {
           // row that importBook resurrected in place (cleared its `deletedAt`).
           // Skipping the save would leave the book tombstoned on disk after a
           // restart and never downloaded again (#5658).
-          const merged = [...uniqueNewBooks, ...currentLibrary];
+          // An update of a book already in the library (same metaHash, new
+          // file) re-keys its row in place, and importBook appends a deletedAt
+          // tombstone for the retired hash to the array it was given — the
+          // snapshot, not the store (#6703). Carry it over, or the tombstone is
+          // never saved or pushed: the cloud keeps the old hash live and the
+          // next pull shelves it again as a duplicate next to the updated book.
+          const retiredBooks = librarySnapshot.filter(
+            (b) => b.deletedAt && !existingHashes.has(b.hash),
+          );
+          const merged = [...uniqueNewBooks, ...currentLibrary, ...retiredBooks];
           useLibraryStore.getState().setLibrary(merged);
           await appService.saveLibraryBooks(merged);
         };
