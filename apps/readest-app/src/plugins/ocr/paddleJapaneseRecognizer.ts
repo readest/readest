@@ -1,23 +1,24 @@
-import type { InferenceSession } from 'onnxruntime-web/wasm';
+import type { InferenceSession } from 'onnxruntime-web/webgpu';
 import { loadModelAsset, type ModelAsset } from './modelAssets';
 import { LazyModel } from './lazyModel';
-import { createOnnxSession, loadOnnxRuntime, type OnnxRuntime } from './onnxRuntime';
+import { createOnnxSession, hasGpu, loadOnnxRuntime, type OnnxRuntime } from './onnxRuntime';
 import { MANGA_CROP_BORDER, type MangaTextCrop } from './mangaTextCrop';
 import { yieldToCancellation } from './yieldToCancellation';
 
-const MODEL_REVISION = 'b8f84f0b80c529de40b4fbb3544b84fa7233a513';
-const DICTIONARY_REVISION = '2661c7c0ef5c613e8f93c6e93b2e052399f0f854';
+// PP-OCRv6 small, fine-tuned on manga by Kellenok, Apache-2.0.
+const BASE_URL =
+  'https://huggingface.co/Kellenok/PP-OCRv6_manga/resolve/d65838996a00ef6b1c73ca3a700d7a8c5fbbef8a';
 
 const MODEL: ModelAsset = {
-  url: `https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/${MODEL_REVISION}/inference.onnx`,
-  sha256: '5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634',
-  bytes: 21_159_378,
+  url: `${BASE_URL}/rec/manga_rec.onnx`,
+  sha256: '5288bd221a9a047c6b7d1ff56bb98de8c875fb613df98ebe8754946448bda540',
+  bytes: 21_334_702,
 };
 
 const DICTIONARY: ModelAsset = {
-  url: `https://cdn.jsdelivr.net/gh/PaddlePaddle/PaddleOCR@${DICTIONARY_REVISION}/ppocr/utils/dict/ppocrv6_dict.txt`,
-  sha256: 'b5f2bfe2bdd9448429e3e82b51c789775d9b42f2403d082b00662eb77e401c5d',
-  bytes: 74_947,
+  url: `${BASE_URL}/ppocrv6_dict.txt`,
+  sha256: '4f0f8971ecb95e3a4d278985d6eaac154413e81fda0b4c941db17389580e9e9b',
+  bytes: 76_327,
 };
 
 const LINE_HEIGHT = 48;
@@ -26,6 +27,12 @@ const LINE_HEIGHT = 48;
 const LINE_PADDING = 64;
 const LINE_WIDTH_STEP = 32;
 const BATCH_SIZE = 8;
+// A graphics card reads more lines at once for the same time, as long as their
+// scores fit in half of the smallest buffer every card can bind, 128 MiB.
+const GPU_BATCH_SIZE = 32;
+const GPU_BATCH_BYTES = 64 * 1024 * 1024;
+// The model reads a step of a line for every 8 pixels of its width.
+const STEP_WIDTH = 8;
 // Pixels are read in -1 to 1.
 const PIXEL_VALUES = Float32Array.from(
   { length: 256 },
@@ -214,9 +221,16 @@ export class PaddleJapaneseRecognizer implements MangaRecognizer {
       else batches.set(width, [index]);
     }
     const results: Array<MangaRecognition | null> = crops.map(() => null);
-    const batchSize = runtime.env.wasm.numThreads === 1 ? 1 : BATCH_SIZE;
+    const gpu = await hasGpu();
+    const threads = runtime.env.wasm.numThreads;
     let recognized = 0;
     for (const [width, indexes] of batches) {
+      const scoreBytes = (width / STEP_WIDTH) * (characters.length + 1) * 4;
+      const batchSize = gpu
+        ? Math.max(1, Math.min(GPU_BATCH_SIZE, Math.floor(GPU_BATCH_BYTES / scoreBytes)))
+        : threads === 1
+          ? 1
+          : BATCH_SIZE;
       for (let start = 0; start < indexes.length; start += batchSize) {
         await yieldToCancellation(signal);
         this.#model.throwIfTerminated();

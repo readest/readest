@@ -34,6 +34,8 @@ const MINIMUM_OCR_LONG_EDGE = 1800;
 const MAXIMUM_OCR_SCALE = 3;
 const MAXIMUM_OCR_PIXELS = 3_000_000;
 const MINIMUM_MANGA_CONFIDENCE = 35;
+// Changes when manga pages are read another way, so none keeps older text.
+const MANGA_REVISION = 2;
 
 const isJapaneseLanguage = (language?: string): boolean => {
   const base = language?.trim().replaceAll('_', '-').toLowerCase().split('-')[0];
@@ -81,6 +83,7 @@ export interface MangaTextDetector {
   detect: (
     source: CanvasImageSource,
     page: Pick<OcrImagePage, 'width' | 'height'>,
+    japanese?: boolean,
   ) => Promise<ComicTextBlock[]>;
   terminate: () => Promise<void>;
 }
@@ -254,7 +257,11 @@ export class TesseractOcrEngine {
     this.#mangaMode = options.mangaMode ?? false;
     this.#textLanguage = options.textLanguage;
     this.#minimumConfidence = this.#mangaMode ? MINIMUM_MANGA_CONFIDENCE : 0;
-    this.#cacheOptions = JSON.stringify([this.#languages, this.#mangaMode, this.#textLanguage]);
+    this.#cacheOptions = JSON.stringify([
+      this.#languages,
+      this.#mangaMode && MANGA_REVISION,
+      this.#textLanguage,
+    ]);
     this.#onProgress = options.onProgress;
     this.#createWorker = workerFactory;
     this.#createMangaDetector = mangaDetectorFactory;
@@ -302,10 +309,11 @@ export class TesseractOcrEngine {
     this.#onProgress?.({ status: 'detecting manga text', progress: 0 });
     let detectedBlocks: ComicTextBlock[];
     try {
-      detectedBlocks = await this.#getMangaDetector().detect(prepared.image, {
-        width: prepared.page.width,
-        height: prepared.page.height,
-      });
+      detectedBlocks = await this.#getMangaDetector().detect(
+        prepared.image,
+        { width: prepared.page.width, height: prepared.page.height },
+        isJapaneseLanguage(this.#textLanguage),
+      );
     } catch (error) {
       signal?.throwIfAborted();
       if (this.#terminated) throw new Error('OCR engine has been terminated');
