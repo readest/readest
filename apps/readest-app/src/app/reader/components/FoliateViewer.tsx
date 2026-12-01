@@ -722,7 +722,9 @@ const FoliateViewer: React.FC<{
         const pageSettings = getPageViewSettings(viewSettings);
         applyFixedlayoutStyles(detail.doc, pageSettings, undefined, bookData.book?.format);
         if (bookData.book?.format === 'PDF' && renderer) {
-          renderer.pageColors = getPDFPageColors(pageSettings, getThemeCode());
+          // foliate-js fixed-layout reads `this.#pageColors.background` directly
+          // when re-rendering; pass `{}` rather than `undefined` to clear (#8137).
+          renderer.pageColors = getPDFPageColors(pageSettings, getThemeCode()) ?? {};
         }
       }
 
@@ -1472,7 +1474,7 @@ const FoliateViewer: React.FC<{
       });
 
       if (bookData?.book?.format === 'PDF' && themeCode && renderer) {
-        renderer.pageColors = getPDFPageColors(pageSettings, themeCode);
+        renderer.pageColors = getPDFPageColors(pageSettings, themeCode) ?? {};
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
