@@ -1,5 +1,5 @@
 import type { InferenceSession } from 'onnxruntime-web/webgpu';
-import { loadModelAsset, type ModelAsset } from './modelAssets';
+import { loadModelAsset, MODELS_URL, type ModelAsset } from './modelAssets';
 import { LazyModel } from './lazyModel';
 import { createOnnxSession, hasGpu, loadOnnxRuntime, type OnnxRuntime } from './onnxRuntime';
 import { MANGA_CROP_BORDER, type MangaTextCrop } from './mangaTextCrop';
@@ -12,54 +12,42 @@ export interface LineReader {
   spaced?: boolean;
 }
 
-// PaddlePaddle's PP-OCRv5 readers of a script, Apache-2.0, and their dictionaries.
-const PADDLE_DICTIONARIES =
-  'https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/b03f46425e8ff4442b268ce449e3eef758146cd4/ppocr/utils/dict';
+// PaddlePaddle's PP-OCRv5 mobile reader of a script, Apache-2.0, and its dictionary.
 const paddle = (
   script: string,
-  revision: string,
   [modelSha, modelBytes]: [string, number],
   [dictionarySha, dictionaryBytes]: [string, number],
 ): LineReader => ({
-  model: {
-    url: `https://huggingface.co/PaddlePaddle/${script}_PP-OCRv5_mobile_rec_onnx/resolve/${revision}/inference.onnx`,
-    sha256: modelSha,
-    bytes: modelBytes,
-  },
+  model: { url: `${MODELS_URL}/rec/${script}/inference.onnx`, sha256: modelSha, bytes: modelBytes },
   dictionary: {
-    url: `${PADDLE_DICTIONARIES}/ppocrv5_${script}_dict.txt`,
+    url: `${MODELS_URL}/rec/${script}/ppocrv5_${script}_dict.txt`,
     sha256: dictionarySha,
     bytes: dictionaryBytes,
   },
   spaced: true,
 });
 
-const KELLENOK =
-  'https://huggingface.co/Kellenok/PP-OCRv6_manga/resolve/d65838996a00ef6b1c73ca3a700d7a8c5fbbef8a';
-
 export const READERS = {
   // PP-OCRv6 small, fine-tuned on manga by Kellenok, Apache-2.0: Japanese and Chinese.
   cjk: {
     model: {
-      url: `${KELLENOK}/rec/manga_rec.onnx`,
+      url: `${MODELS_URL}/rec/cjk/manga_rec.onnx`,
       sha256: '5288bd221a9a047c6b7d1ff56bb98de8c875fb613df98ebe8754946448bda540',
       bytes: 21_334_702,
     },
     dictionary: {
-      url: `${KELLENOK}/ppocrv6_dict.txt`,
+      url: `${MODELS_URL}/rec/cjk/ppocrv6_dict.txt`,
       sha256: '4f0f8971ecb95e3a4d278985d6eaac154413e81fda0b4c941db17389580e9e9b',
       bytes: 76_327,
     },
   },
   th: paddle(
     'th',
-    '1d4adbbafb1034a2fd6618498575b81ea7b69f69',
     ['27618be66018f8598ac0a526a593f9f1cebf794e7eded93428e8fb016e537f5f', 7_891_015],
     ['57f5406f94bb6688fb7077f7be65f08bbd71cecf48c01ea26c522cb5c4836b7a', 1_767],
   ),
   ta: paddle(
     'ta',
-    '0db89798af0d5218fad9ea7ace0557526e9077f1',
     ['c6d2b682d2a0ea4cb1fccdba295976f93fd439964d16cdc666cadef531accbee', 7_885_691],
     ['85b541352ae18dc6ba6d47152d8bf8adff6b0266e605d2eef2990c1bf466117b', 1_723],
   ),
