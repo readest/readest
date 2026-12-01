@@ -1,14 +1,13 @@
 /**
- * The minimal TTS mini player's single row on a 360dp Android phone, measured
- * with real layout.
+ * The minimal TTS mini player's single row on narrow phones, measured with real
+ * layout.
  *
- * Android's system font scale grows glyphs only: rem and px are untouched, so
- * the card keeps its 327px width while the time label renders taller and wider.
- * A hard `w-14` on the time box therefore clipped the countdown to "-3…" as
- * soon as the system font size went up (#8118). The box is now max-content with
- * a 3.5rem floor, and below a 360px card the transport's horizontal padding
- * collapses so the row can pay for the wider label (#7916 makes the same move
- * in the player sheet). Wider cards keep the old spacing.
+ * Android's system font scale grows text only: rem and px are untouched, so the
+ * card keeps its width while the time label renders wider. A fixed `w-14` time
+ * box cut the countdown to "-3…" on a 360dp phone as soon as the system font
+ * size went up (#8118). The box is now the 56px floor sized to its label, the
+ * transport buttons give up their side padding first when the row runs out of
+ * room, and the end boxes give way only after that.
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -51,11 +50,31 @@ vi.mock('@/store/bookDataStore', async () => {
 
 import TTSMiniPlayer from '@/app/reader/components/tts/TTSMiniPlayer';
 
-const PHONE = 359; // 360dp class screen, minus the scrollbar-less viewport edge
+const PHONE_360 = 359; // the reporter's 360dp class screen
+const PHONE_375 = 375;
+const PHONE_320 = 320; // iPhone mini with Display Zoom
 const DESKTOP = 1024;
-const MARGIN = 16;
 
-const renderMinimal = (viewportWidth: number) => {
+/** Android's text zoom: every text run's font size times factor, px untouched. */
+const atFontScale = (root: HTMLElement, factor: number) => {
+  const texts = Array.from(root.querySelectorAll<HTMLElement>('*')).filter((el) =>
+    Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()),
+  );
+  const sizes = texts.map((el) => parseFloat(getComputedStyle(el).fontSize));
+  texts.forEach((el, i) => {
+    el.style.fontSize = `${sizes[i]! * factor}px`;
+  });
+};
+
+const renderMinimal = async (
+  viewportWidth: number,
+  {
+    factor = 1,
+    timerMinutes = 0,
+    remaining = 12120,
+  }: { factor?: number; timerMinutes?: number; remaining?: number } = {},
+) => {
+  await page.viewport(viewportWidth, 780);
   render(
     <div style={{ position: 'fixed', left: 0, top: 0, width: viewportWidth, height: 780 }}>
       <TTSMiniPlayer
@@ -66,7 +85,7 @@ const renderMinimal = (viewportWidth: number) => {
         visible
         hasTimeline
         audioTransport={false}
-        timeoutTimestamp={0}
+        timeoutTimestamp={timerMinutes ? Date.now() + timerMinutes * 60_000 : 0}
         chapterRemainingSec={null}
         gridInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
         onTogglePlay={() => {}}
@@ -74,26 +93,50 @@ const renderMinimal = (viewportWidth: number) => {
         onForward={() => {}}
         onStop={() => {}}
         onExpand={() => {}}
-        onGetPlaybackInfo={() => ({ position: 9000, duration: 21120, measuredFraction: 0.2 })}
+        onGetPlaybackInfo={() => ({ position: 0, duration: remaining, measuredFraction: 0 })}
       />
     </div>,
   );
+  await document.fonts.ready;
   const play = screen.getByLabelText('Pause');
+  const card = play.closest('.rounded-2xl') as HTMLElement;
+  atFontScale(card, factor);
+  const row = play.parentElement as HTMLElement;
   const time = screen.getByLabelText('Open Read Aloud player');
+  const rect = (el: Element) => el.getBoundingClientRect();
   return {
-    row: play.parentElement as HTMLElement,
-    card: play.closest('.rounded-2xl') as HTMLElement,
-    settings: screen.getByLabelText('Playback settings'),
-    transport: screen.getByLabelText('Previous Sentence'),
+    card,
+    row,
+    play,
     time,
+    settings: screen.getByLabelText('Playback settings'),
+    transport: Array.from(row.querySelectorAll('button')).slice(1),
     label: time.querySelector('span') as HTMLElement,
+    /** The right edge of the row's content box: past it is the card's padding. */
+    rowContentRight: rect(row).right - parseFloat(getComputedStyle(row).paddingRight),
+    /** Play glyph's offset from the card's midpoint. */
+    playOffset: () => {
+      const p = rect(play);
+      const c = rect(card);
+      return p.left + p.width / 2 - (c.left + c.width / 2);
+    },
   };
 };
 
-/** Android's text zoom in one line: it multiplies the rendered font size. */
-const atFontScale = (el: HTMLElement, factor: number) => {
-  const base = parseFloat(getComputedStyle(el).fontSize);
-  el.style.fontSize = `${base * factor}px`;
+const width = (el: Element) => el.getBoundingClientRect().width;
+
+/**
+ * Whether the label shows all of its text. scrollWidth rounds to whole pixels,
+ * but an ellipsis replaces the last glyph on any overflow, so compare against
+ * the label's own max-content width, measured off the row.
+ */
+const isComplete = (label: HTMLElement) => {
+  const probe = label.cloneNode(true) as HTMLElement;
+  Object.assign(probe.style, { position: 'absolute', maxWidth: 'none', width: 'max-content' });
+  document.body.appendChild(probe);
+  const natural = width(probe);
+  probe.remove();
+  return width(label) >= natural - 0.01;
 };
 
 beforeEach(() => {
@@ -104,67 +147,82 @@ afterEach(() => {
   cleanup();
 });
 
-describe('minimal mini player on a 360dp Android phone', () => {
-  test('the transport row fits its card instead of overrunning it', async () => {
-    await page.viewport(PHONE, 780);
-    const { row, card } = renderMinimal(PHONE);
-    expect(card.clientWidth).toBeCloseTo(PHONE - MARGIN * 2, 0);
-    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth + 1);
-    // The narrow-card gate is what makes the wider label affordable.
-    const transport = screen.getByLabelText('Previous Sentence');
-    expect(parseFloat(getComputedStyle(transport).paddingLeft)).toBeCloseTo(0, 0);
+describe('minimal mini player on narrow phones', () => {
+  test('a 360dp phone: the transport gives up padding, the end boxes keep 56px', async () => {
+    const { settings, time, transport, label, playOffset } = await renderMinimal(PHONE_360);
+    expect(width(settings)).toBeCloseTo(56, 0);
+    expect(width(time)).toBeCloseTo(56, 0);
+    expect(Math.abs(playOffset())).toBeLessThan(0.5);
+    // Only as much padding as the row needs, never below the 32px hit target.
+    for (const button of transport) {
+      expect(width(button)).toBeCloseTo(width(transport[0]!), 1);
+      expect(width(button)).toBeLessThan(40.5);
+      expect(width(button)).toBeGreaterThanOrEqual(32.5);
+    }
+    expect(isComplete(label), 'the label shows all of its text').toBe(true);
   });
 
-  test('both end boxes keep at least the 56px they mirror', async () => {
-    await page.viewport(PHONE, 780);
-    const { settings, time } = renderMinimal(PHONE);
-    expect(settings.getBoundingClientRect().width).toBeCloseTo(56, 0);
-    expect(time.getBoundingClientRect().width).toBeGreaterThanOrEqual(55.9);
+  // The widest label below 100 hours still fits the floor at the default font,
+  // so "-10:00" -> "-9:59" moves no glyph.
+  test('a six-column label stays inside the 56px floor', async () => {
+    const { time, label, playOffset } = await renderMinimal(PHONE_360, { remaining: 36000 });
+    expect(label.textContent).toBe('-10:00');
+    expect(isComplete(label), 'the label shows all of its text').toBe(true);
+    expect(width(time)).toBeCloseTo(56, 0);
+    expect(Math.abs(playOffset())).toBeLessThan(0.5);
+  });
+
+  test('a row that fits keeps the full p-1 transport', async () => {
+    const { settings, time, transport, playOffset } = await renderMinimal(PHONE_375);
+    for (const button of transport) expect(width(button)).toBeCloseTo(40.5, 1);
+    expect(width(settings)).toBeCloseTo(56, 0);
+    expect(width(time)).toBeCloseTo(56, 0);
+    expect(Math.abs(playOffset())).toBeLessThan(0.5);
   });
 
   // 1.35x is what the reported screenshot measured; 2x is Android's largest
-  // system font size, which the player sheet already survives.
+  // system font size.
   test.each([1, 1.35, 2])('the countdown is complete at a %sx font scale', async (factor) => {
-    await page.viewport(PHONE, 780);
-    const { row, time, label } = renderMinimal(PHONE);
-    atFontScale(label, factor);
+    const { time, label, rowContentRight } = await renderMinimal(PHONE_360, { factor });
     expect(label.textContent).toBe('-3:22');
-    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth + 1);
-    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth + 1);
-    const box = time.getBoundingClientRect().width;
-    expect(box).toBeGreaterThanOrEqual(55.9);
-    // Measured on this harness: the label needs 34px at 1x, 46px at 1.35x and
-    // 68px at 2x, so the floor holds until ~1.4x and the box grows to 68.1px
-    // for the largest Android system font size while the row keeps 16px spare.
-    if (factor < 1.5) expect(box).toBeCloseTo(56, 0);
-    else expect(box).toBeGreaterThan(60);
+    expect(isComplete(label), 'the label shows all of its text').toBe(true);
+    expect(width(time)).toBeGreaterThanOrEqual(55.9);
+    expect(time.getBoundingClientRect().right).toBeLessThanOrEqual(rowContentRight + 0.5);
   });
 
-  test('the row still ends inside the card at the largest font size', async () => {
-    await page.viewport(PHONE, 780);
-    const { card, settings, time, label } = renderMinimal(PHONE);
-    atFontScale(label, 2);
-    const timeRight = time.getBoundingClientRect().right;
-    const cardRight = card.getBoundingClientRect().right;
-    expect(timeRight).toBeLessThanOrEqual(cardRight + 0.5);
-    // The label is wider than 56px here, so the box has to have grown past its
-    // floor -- that growth, not a smaller font, is what keeps it readable.
-    expect(time.getBoundingClientRect().width).toBeGreaterThan(60);
-    // ...and it did not pay for that by shrinking the settings glyph's box.
-    expect(settings.getBoundingClientRect().width).toBeCloseTo(56, 0);
+  test('a 320px card fits the row inside its padding at the default font', async () => {
+    const { time, label, rowContentRight } = await renderMinimal(PHONE_320);
+    expect(isComplete(label), 'the label shows all of its text').toBe(true);
+    expect(time.getBoundingClientRect().right).toBeLessThanOrEqual(rowContentRight + 0.5);
   });
 
-  test('a wide card keeps the untightened transport spacing and text-sm', async () => {
-    await page.viewport(DESKTOP, 900);
+  // No room left anywhere: the label truncates inside the row rather than
+  // running past the card's edge, where overflow-hidden would cut it mid-glyph.
+  test('a 320px card at 2x truncates the label instead of clipping it', async () => {
+    const { card, label, rowContentRight } = await renderMinimal(PHONE_320, { factor: 2 });
+    expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(rowContentRight + 0.5);
+    expect(label.getBoundingClientRect().right).toBeLessThan(card.getBoundingClientRect().right);
+  });
+
+  // "149:59" is wider than the 56px floor at the default font; only the time
+  // label may size the box, so the glyphs stay put while a timer counts down.
+  test('a long sleep timer does not widen the time box', async () => {
+    const { time, playOffset } = await renderMinimal(PHONE_375, { timerMinutes: 150 });
+    const timer = screen.getByText(/^14\d:\d\d$/);
+    expect(width(timer.querySelector('svg')!), 'the alarm icon keeps its size').toBeCloseTo(
+      17.5,
+      1,
+    );
+    expect(width(time)).toBeCloseTo(56, 0);
+    expect(Math.abs(playOffset())).toBeLessThan(0.5);
+  });
+
+  test('a wide card keeps the p-1 transport and text-sm', async () => {
     scale.value = 1;
-    const { card, transport, label } = renderMinimal(DESKTOP);
+    const { card, transport, label } = await renderMinimal(DESKTOP);
     expect(card.clientWidth).toBeCloseTo(448, 0); // sm:max-w-md
-    // p-1 is 4px; the @max-[360px] collapse must not reach a 448px card. Read a
-    // transport button: the settings box carries p-1 unconditionally, so it
-    // would keep 4px even if the gate leaked past a wide card.
-    expect(parseFloat(getComputedStyle(transport).paddingLeft)).toBeCloseTo(4, 0);
-    expect(parseFloat(getComputedStyle(transport).paddingRight)).toBeCloseTo(4, 0);
+    for (const button of transport) expect(width(button)).toBeCloseTo(34, 1);
     expect(parseFloat(getComputedStyle(label).fontSize)).toBeCloseTo(14, 0);
-    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth + 1);
+    expect(isComplete(label), 'the label shows all of its text').toBe(true);
   });
 });

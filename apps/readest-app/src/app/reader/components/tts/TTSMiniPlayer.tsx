@@ -208,6 +208,13 @@ const TTSMiniPlayer = ({
       : chapterRemainingSec !== null
         ? `-${formatCompactTime(chapterRemainingSec)}`
         : '';
+  // A minimal-row transport button starts at its glyph (at least the 32px hit
+  // target) and grows back to 4px a side as the row has room, so on a 360dp
+  // phone or under a large Android system font (#8118) its side padding goes
+  // before the end boxes give up a pixel. They give way only once the row
+  // cannot fit even the bare glyphs.
+  const transportClass = 'flex shrink-0 grow justify-center rounded-full py-1';
+  const transportStyle = { width: Math.max(iconSize26, 32), maxWidth: iconSize26 + 8 };
 
   return (
     <div
@@ -236,7 +243,7 @@ const TTSMiniPlayer = ({
       onMouseEnter={() => !appService?.isMobile && setHoveredBookKey('')}
       onTouchStart={() => !appService?.isMobile && setHoveredBookKey('')}
     >
-      <div className='not-eink:bg-base-300 eink-bordered @container relative overflow-hidden rounded-2xl shadow-lg'>
+      <div className='not-eink:bg-base-300 eink-bordered relative overflow-hidden rounded-2xl shadow-lg'>
         {hasTimeline && (
           // E-ink has no legible grey tints: delineate the track with a crisp
           // 1px hairline, drop the buffer fill, and paint progress solid.
@@ -362,7 +369,7 @@ const TTSMiniPlayer = ({
               type='button'
               aria-label={_('Playback settings')}
               onClick={onExpand}
-              className='text-base-content/70 flex w-14 shrink-0 justify-center rounded-full p-1'
+              className='text-base-content/70 flex w-14 shrink justify-center rounded-full p-1'
             >
               <SpeedSettingsIcon
                 size={iconSize26}
@@ -371,7 +378,8 @@ const TTSMiniPlayer = ({
             </button>
             <button
               type='button'
-              className='shrink-0 rounded-full p-1 @max-[360px]:px-0'
+              className={transportClass}
+              style={transportStyle}
               aria-label={audioTransport ? _('Previous Chapter') : _('Previous Paragraph')}
               onClick={() => onBackward(false)}
             >
@@ -383,7 +391,8 @@ const TTSMiniPlayer = ({
             </button>
             <button
               type='button'
-              className='shrink-0 rounded-full p-1 @max-[360px]:px-0'
+              className={transportClass}
+              style={transportStyle}
               aria-label={audioTransport ? _('Back 15 Seconds') : _('Previous Sentence')}
               onClick={() => onBackward(true)}
             >
@@ -395,7 +404,8 @@ const TTSMiniPlayer = ({
             </button>
             <button
               type='button'
-              className='relative shrink-0 rounded-full p-1 @max-[360px]:px-0'
+              className={clsx(transportClass, 'relative')}
+              style={transportStyle}
               aria-label={isPlaying ? _('Pause') : _('Play')}
               aria-busy={buffering}
               onClick={onTogglePlay}
@@ -406,7 +416,8 @@ const TTSMiniPlayer = ({
             </button>
             <button
               type='button'
-              className='shrink-0 rounded-full p-1 @max-[360px]:px-0'
+              className={transportClass}
+              style={transportStyle}
               aria-label={audioTransport ? _('Forward 30 Seconds') : _('Next Sentence')}
               onClick={() => onForward(true)}
             >
@@ -422,7 +433,8 @@ const TTSMiniPlayer = ({
                 started it. */}
             <button
               type='button'
-              className='shrink-0 rounded-full p-1 @max-[360px]:px-0'
+              className={transportClass}
+              style={transportStyle}
               aria-label={audioTransport ? _('Next Chapter') : _('Next Paragraph')}
               onClick={() => onForward(false)}
             >
@@ -440,23 +452,18 @@ const TTSMiniPlayer = ({
                 if (e.key === 'Enter' || e.key === ' ') onExpand();
               }}
               aria-label={_('Open Read Aloud player')}
-              className='flex w-max min-w-14 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5'
+              className='flex min-w-14 shrink cursor-pointer flex-col items-center justify-center gap-0.5'
             >
-              {/* A fixed *floor*, not a fixed width: max-content against a
-                  3.5rem minimum matches the settings glyph's box for every
-                  label up to five columns ("-9:59", "-10:00") and only grows
-                  when the system font scale makes the text wider than that. A
-                  hard w-14 clipped the time to "-3…" on a 360dp phone at a
-                  large font size (#8118). Growing costs the mirrored-pair
-                  symmetry a little at those sizes, which is the right trade:
-                  a label that fits beats a play glyph on the exact midpoint.
-                  No CSS length can follow the system font scale -- it grows the
-                  glyphs and leaves rem and px untouched (#7972) -- so the row
-                  makes room instead: below a 360px card the transport's
-                  horizontal padding collapses (@max-[360px]:px-0), the same
-                  "close up the spacing, keep the glyph sizes" move the player
-                  sheet makes in #7916. An armed sleep timer stacks on its own
-                  line so it can never squeeze the time into truncation. */}
+              {/* The settings glyph's 3.5rem box as a floor, sized to the label
+                  above it. The floor holds every label at the default font, so
+                  the mirrored pair keeps the play glyph centered; an Android
+                  system font scale grows the text but not rem or px (#7972),
+                  and a fixed box then cut the time to "-3…" (#8118). A label
+                  that fits is worth the play glyph sitting off the midpoint.
+                  Default shrink is the last resort on a card too narrow for
+                  the row even with the transport down to its glyphs: the box
+                  gives way to its floor and the label truncates, rather than
+                  being cut off at the card's edge. */}
               {compactLabel && (
                 // max-w-full is load-bearing: a nowrap span is a flex item in a
                 // column, and without it the cross size resolves to the text's
@@ -466,8 +473,13 @@ const TTSMiniPlayer = ({
                 </span>
               )}
               {timerLabel && (
-                <span className='text-base-content/60 flex shrink-0 items-center gap-0.5 text-xs tabular-nums'>
-                  <MdAlarm size={iconSize14} aria-hidden='true' />
+                // An armed sleep timer stacks on its own line, w-0 so it never
+                // sizes the box (a "149:59" timer is wider than the floor):
+                // only the time may move the glyphs. justify-center overflows
+                // it evenly both sides; the icon's shrink-0 keeps it from
+                // collapsing into the zero width.
+                <span className='text-base-content/60 flex w-0 shrink-0 items-center justify-center gap-0.5 text-xs tabular-nums'>
+                  <MdAlarm className='shrink-0' size={iconSize14} aria-hidden='true' />
                   {timerLabel}
                 </span>
               )}

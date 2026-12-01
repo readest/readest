@@ -268,53 +268,6 @@ describe('TTSMiniPlayer', () => {
     expect(items[6]).toBe(screen.getByLabelText('Open Read Aloud player'));
   });
 
-  // The two end boxes share one 56px floor -- with the skip glyphs paired off,
-  // that is what makes the item widths mirror, so the even between-spread gaps
-  // put the play glyph dead-center rather than merely near it.
-  test('minimal style gives both end boxes the same 56px floor', () => {
-    viewSettingsOverride = { ttsPlayerStyle: 'minimal' };
-    render(<TTSMiniPlayer {...makeProps()} />);
-    expect(screen.getByLabelText('Playback settings').className).toContain('w-14');
-    expect(screen.getByLabelText('Open Read Aloud player').className).toContain('min-w-14');
-  });
-
-  // A hard w-14 clipped the countdown once the Android system font size grew
-  // the glyphs without growing the box (#8118), so the time box is a floor plus
-  // max-content: identical to the settings box for every label that fits in
-  // five columns, wider only when the label genuinely needs it.
-  test('minimal style floors the time box at 56px and grows it only past that', () => {
-    viewSettingsOverride = { ttsPlayerStyle: 'minimal' };
-    const width = (seconds: number) => {
-      const info = { position: 0, duration: seconds, measuredFraction: 0 };
-      render(
-        <TTSMiniPlayer {...makeProps({ onGetPlaybackInfo: vi.fn().mockReturnValue(info) })} />,
-      );
-      const time = screen.getByLabelText('Open Read Aloud player');
-      expect(time.className).not.toContain('flex-1');
-      const cls = time.className;
-      cleanup();
-      return cls;
-    };
-    // Same box class for a short and a long label; nothing is content-driven.
-    expect(width(83)).toContain('w-max');
-    expect(width(3599)).toContain('w-max');
-  });
-
-  // Android's system font scale grows the glyphs only -- rem and px stay put --
-  // so a shrinkable end box swallowed the transport's overflow and truncated
-  // the countdown to "-3…" on a 360dp phone. Both end boxes are pinned, and the
-  // transport pays for a wider label by closing its horizontal padding on a
-  // narrow card, the same move the player sheet makes (#7916).
-  test('minimal style pins both end boxes and closes the transport padding when narrow', () => {
-    viewSettingsOverride = { ttsPlayerStyle: 'minimal' };
-    render(<TTSMiniPlayer {...makeProps()} />);
-    expect(screen.getByLabelText('Playback settings').className).toContain('shrink-0');
-    expect(screen.getByLabelText('Open Read Aloud player').className).toContain('shrink-0');
-    const transport = screen.getByLabelText('Previous Sentence');
-    expect(transport.className).toContain('p-1');
-    expect(transport.className).toContain('@max-[360px]:px-0');
-  });
-
   test('minimal style shows a bare countdown when there is no playback timeline', () => {
     viewSettingsOverride = { ttsPlayerStyle: 'minimal' };
     render(
