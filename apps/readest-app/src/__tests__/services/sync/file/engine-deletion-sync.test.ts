@@ -440,6 +440,22 @@ describe('FileSyncEngine.syncLibrary — a deleted book must stay deleted', () =
     expect(captured.deletedDirs).toEqual([]);
   });
 
+  test('keeps the published file-delete intent when both deletions have the same time', async () => {
+    const row = (intent?: number) =>
+      makeBook('h1', { updatedAt: 400, deletedAt: 400, fileSyncDeletionRequestedAt: intent });
+    const captured: Captured = { writes: [], deletedDirs: [] };
+    const provider = fakeProvider({ readText: indexOnly([row(400)]), captured });
+
+    await new FileSyncEngine(provider, fakeStore()).syncLibrary([row()], {
+      strategy: 'silent',
+      syncBooks: false,
+      deviceId: 'd',
+    });
+
+    expect(libraryWrite(captured)).toBeUndefined();
+    expect(captured.deletedDirs).toEqual([]);
+  });
+
   test('does not remove the folder when a newly published tombstone has no file-delete intent', async () => {
     const captured: Captured = { writes: [], deletedDirs: [] };
     const provider = fakeProvider({

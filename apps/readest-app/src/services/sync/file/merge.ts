@@ -295,11 +295,17 @@ export const resolvePublishedBook = (local: Book, remote: Book | undefined): Boo
   // Two tombstones: publish the newer deletion, with its own file-delete intent.
   // Otherwise two devices that deleted at different times keep overwriting each
   // other, and the later one repeats its folder DELETE on every sync.
-  if (local.deletedAt && remote?.deletedAt && remote.deletedAt > local.deletedAt) {
+  // On a tie it is the same deletion, so an intent either side recorded stands.
+  if (local.deletedAt && remote?.deletedAt && remote.deletedAt >= local.deletedAt) {
+    const tied = remote.deletedAt === local.deletedAt;
     return {
       ...local,
       deletedAt: remote.deletedAt,
-      fileSyncDeletionRequestedAt: remote.fileSyncDeletionRequestedAt,
+      fileSyncDeletionRequestedAt:
+        tied && (local.fileSyncDeletionRequestedAt ?? 0) > (remote.fileSyncDeletionRequestedAt ?? 0)
+          ? local.fileSyncDeletionRequestedAt
+          : (remote.fileSyncDeletionRequestedAt ??
+            (tied ? local.fileSyncDeletionRequestedAt : undefined)),
       updatedAt: Math.max(local.updatedAt ?? 0, remote.updatedAt ?? 0),
     };
   }
