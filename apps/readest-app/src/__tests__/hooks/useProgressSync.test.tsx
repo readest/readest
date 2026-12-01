@@ -36,7 +36,7 @@ const h = vi.hoisted(() => {
     config,
     libraryBook,
     user: { id: 'u1' },
-    syncConfigsMock: vi.fn(async () => {}),
+    syncConfigsMock: vi.fn<(...args: unknown[]) => Promise<BookConfig[] | void>>(async () => {}),
     syncBooksMock: vi.fn(async () => {}),
     saveConfigMock: vi.fn(async () => {}),
     setConfigMock: vi.fn(),
@@ -124,7 +124,7 @@ vi.mock('@/store/libraryStore', () => ({
 }));
 
 vi.mock('@/utils/serializer', () => ({
-  serializeConfig: () =>
+  serializeConfig: vi.fn(() =>
     JSON.stringify({
       progress: [5, 100],
       location: 'cfi-loc',
@@ -136,6 +136,7 @@ vi.mock('@/utils/serializer', () => ({
         createdAt: 1,
       },
     }),
+  ),
 }));
 
 vi.mock('@/utils/xcfi', () => ({
@@ -169,6 +170,8 @@ vi.mock('@/utils/event', () => ({
 
 import { useProgressSync } from '@/app/reader/hooks/useProgressSync';
 import { SYNC_PROGRESS_INTERVAL_SEC } from '@/services/constants';
+import type { BookConfig } from '@/types/book';
+import { serializeConfig } from '@/utils/serializer';
 import { getXPointerFromCFI } from '@/utils/xcfi';
 
 const flushAutoSync = async () => {
@@ -195,6 +198,8 @@ beforeEach(() => {
   h.book.format = 'PDF';
   h.config.location = 'cfi-loc';
   h.config.updatedAt = 1000;
+  delete (h.config as BookConfig).readestPosition;
+  delete (h.config as BookConfig).viewSettings;
   h.state.syncedConfigs = [];
   h.state.progress = { location: 'cfi-loc' };
   h.state.viewSettings = { proofreadRules: [] };
@@ -323,6 +328,186 @@ describe('useProgressSync', () => {
     await advance(0);
 
     expect(h.view.goTo).toHaveBeenCalledWith('epubcfi(/6/24!/4/20/1:58)');
+  });
+
+  test('follows a rewind saved by another device after the current position', async () => {
+    (h.config as BookConfig).readestPosition = { revision: 'iPhone version', location: 'cfi-loc' };
+    const earlier = 'epubcfi(/6/24!/4/20/1:58)';
+    h.cfiCompareMock.mockReturnValue(1);
+    h.state.syncedConfigs = [
+      {
+        bookHash: 'h1',
+        location: earlier,
+        readestPosition: { revision: 'Android version', location: earlier },
+        updatedAt: 3000,
+      },
+    ];
+    renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+    expect(h.view.goTo).toHaveBeenCalledWith(earlier);
+  });
+
+  test('keeps an offline reading move when the cloud position is unchanged', async () => {
+    (h.config as BookConfig).readestPosition = { revision: 'iPhone version', location: 'old-cfi' };
+    h.cfiCompareMock.mockReturnValue(-1);
+    h.state.syncedConfigs = [
+      { bookHash: 'h1', location: 'old-cfi', readestPosition: { revision: 'iPhone version' } },
+    ];
+    renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+    expect(h.view.goTo).not.toHaveBeenCalled();
+    await flushAutoSync();
+    expect(h.syncConfigsMock).toHaveBeenCalledWith(
+      [expect.objectContaining({ readestPositionBase: 'iPhone version' })],
+      'h1',
+      'm1',
+      'push',
+    );
+  });
+
+  test('retries an unconfirmed position when the connection comes back', async () => {
+    const config = h.config as BookConfig;
+    const initial = { ...config };
+    const saved = 'epubcfi(/6/24!/4/20/1:58)';
+    const moved = 'epubcfi(/6/24!/4/20/1:79)';
+    const remote = {
+      bookHash: 'h1',
+      location: saved,
+      readestPosition: { revision: 'saved version', cloudLocation: saved },
+    };
+    config.location = moved;
+    config.readestPosition = { ...remote.readestPosition, location: saved };
+    h.state.syncedConfigs = [remote];
+    h.setConfigMock.mockImplementation((_bookKey, partialConfig) => {
+      Object.assign(config, partialConfig);
+    });
+    vi.mocked(serializeConfig)
+      .mockImplementationOnce((config) => JSON.stringify(config))
+      .mockImplementationOnce((config) => JSON.stringify(config));
+    try {
+      const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+      await flushAutoSync();
+      expect(pushCallCount()).toBe(1);
+      expect(h.saveConfigMock).toHaveBeenCalledWith(
+        expect.anything(),
+        'h1-view1',
+        expect.objectContaining({
+          pendingReadestPosition: expect.objectContaining({ location: moved }),
+        }),
+        expect.anything(),
+      );
+
+      h.syncConfigsMock.mockClear();
+      await act(async () => window.dispatchEvent(new Event('online')));
+      expect(pullCallCount()).toBe(1);
+      h.state.syncedConfigs = [{ ...remote }];
+      await act(async () => rerender());
+      await flushAutoSync();
+
+      expect(h.view.goTo).not.toHaveBeenCalled();
+      expect(h.syncConfigsMock).toHaveBeenCalledWith(
+        [expect.objectContaining({ location: moved, readestPositionBase: 'saved version' })],
+        'h1',
+        'm1',
+        'push',
+      );
+    } finally {
+      h.setConfigMock.mockReset();
+      vi.mocked(serializeConfig).mockReset();
+      delete config.readestPosition;
+      delete config.pendingReadestPosition;
+      Object.assign(config, initial);
+    }
+  });
+
+  test('records the version of a cloud row whose reading position was cleared', async () => {
+    h.state.syncedConfigs = [
+      { bookHash: 'h1', readestPosition: { revision: 'cleared version' }, updatedAt: 3000 },
+    ];
+    renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+    expect(h.setConfigMock).toHaveBeenCalledWith('h1-view1', {
+      readestPosition: { revision: 'cleared version', location: 'cfi-loc' },
+    });
+    expect(h.view.goTo).not.toHaveBeenCalled();
+  });
+
+  test('retries a saved unconfirmed position when the first pull outlasts the push timer', async () => {
+    const config = h.config as BookConfig;
+    const saved = 'epubcfi(/6/24!/4/20/1:58)';
+    const pending = 'epubcfi(/6/24!/4/20/1:79)';
+    config.readestPosition = { revision: 'saved version', cloudLocation: saved, location: saved };
+    config.pendingReadestPosition = { location: pending, progress: [15, 100] };
+    h.state.syncedConfigs = null;
+    vi.mocked(serializeConfig).mockImplementationOnce((config) => JSON.stringify(config));
+    try {
+      const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+      await flushAutoSync();
+      expect(pushCallCount()).toBe(0);
+
+      h.state.syncedConfigs = [
+        { bookHash: 'h1', location: saved, readestPosition: config.readestPosition },
+      ];
+      await act(async () => rerender());
+      await flushAutoSync();
+
+      expect(h.view.goTo).not.toHaveBeenCalled();
+      expect(h.syncConfigsMock).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            location: pending,
+            progress: [15, 100],
+            readestPositionBase: 'saved version',
+          }),
+        ],
+        'h1',
+        'm1',
+        'push',
+      );
+    } finally {
+      vi.mocked(serializeConfig).mockReset();
+      delete config.pendingReadestPosition;
+    }
+  });
+
+  test.each([
+    [100, 200, 200],
+    [120, 100, 120],
+  ])('merges a setting while the reader has no view settings (local %i, cloud %i)', async (localCount, cloudCount, expectedCount) => {
+    const config = h.config as BookConfig;
+    config.readestPosition = {
+      revision: 'old version',
+      location: config.location,
+      cloudLocation: config.location,
+      cloudReferencePageCount: 100,
+    };
+    config.viewSettings = { referencePageCount: localCount };
+    config.updatedAt = 4000;
+    h.state.viewSettings = null;
+    h.state.syncedConfigs = [
+      {
+        bookHash: 'h1',
+        location: config.location,
+        readestPosition: {
+          revision: 'new version',
+          cloudLocation: config.location,
+          cloudReferencePageCount: cloudCount,
+        },
+        updatedAt: 3000,
+        viewSettings: { referencePageCount: cloudCount },
+      },
+    ];
+    renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+    expect(h.saveConfigMock).toHaveBeenCalledWith(
+      expect.anything(),
+      'h1-view1',
+      expect.objectContaining({
+        readestPosition: expect.objectContaining({ revision: 'new version' }),
+        viewSettings: expect.objectContaining({ referencePageCount: expectedCount }),
+      }),
+      expect.anything(),
+    );
   });
 
   test('navigates to the synced location when the local config has no location yet', async () => {
@@ -1199,5 +1384,52 @@ describe('useProgressSync — KOReader-origin config (#5625)', () => {
 
     expect(h.view.goTo).toHaveBeenCalledWith('epubcfi(/6/30!/4/90/1:0)');
     expect(h.view.goToFraction).not.toHaveBeenCalled();
+  });
+
+  test('leaves the cloud position intact until its XPointer can be resolved', async () => {
+    const config = h.config as BookConfig;
+    config.readestPosition = { revision: 'previous version', location: config.location };
+    const location = 'epubcfi(/6/30!/4/90/1:0)';
+    const cloud = koConfig({
+      readestPosition: {
+        revision: 'KOReader version',
+        cloudXpointer: '/body/DocFragment[14]/body/p[45]/text().0',
+        cloudReferencePageCount: 256,
+      },
+      viewSettings: { referencePageCount: 256 },
+    });
+    h.state.syncedConfigs = [cloud];
+    h.getCFIFromXPointerMock.mockRejectedValueOnce(new Error('Section not loaded'));
+    const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+
+    expect(h.setViewSettingsMock).toHaveBeenCalledWith(
+      'h1-view1',
+      expect.objectContaining({ referencePageCount: 256 }),
+    );
+    expect(h.setConfigMock).not.toHaveBeenCalledWith(
+      'h1-view1',
+      expect.objectContaining({ readestPosition: expect.anything() }),
+    );
+    expect(h.view.goTo).not.toHaveBeenCalled();
+
+    h.syncConfigsMock.mockClear();
+    h.state.progress = { location: 'epubcfi(/6/10!/4/50/1:0)' };
+    await act(async () => rerender());
+    await flushAutoSync();
+    expect(pushCallCount()).toBe(0);
+    expect(pullCallCount()).toBe(1);
+
+    h.getCFIFromXPointerMock.mockResolvedValueOnce(location);
+    h.state.syncedConfigs = [{ ...cloud }];
+    await act(async () => rerender());
+    await advance(0);
+    expect(h.view.goTo).toHaveBeenCalledWith(location);
+    expect(h.setConfigMock).toHaveBeenCalledWith(
+      'h1-view1',
+      expect.objectContaining({
+        readestPosition: expect.objectContaining({ revision: 'KOReader version' }),
+      }),
+    );
   });
 });

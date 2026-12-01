@@ -21,7 +21,8 @@ vi.mock('@/utils/supabase', () => ({
           }),
         };
       }
-      const write = (rows: DBBookConfig[]) => {
+      const write = (input: DBBookConfig | DBBookConfig[]) => {
+        const rows = Array.isArray(input) ? input : [input];
         db.writes.push(...rows);
         db.config = rows[0] ?? null;
         return { select: async () => ({ data: rows, error: null }) };
@@ -32,6 +33,17 @@ vi.mock('@/utils/supabase', () => ({
         }),
         insert: write,
         upsert: write,
+        update: (fields: Partial<DBBookConfig>) => {
+          const request = {
+            eq: () => request,
+            is: () => request,
+            select: async () => {
+              if (!db.config) return { data: [], error: null };
+              return write({ ...db.config, ...fields }).select();
+            },
+          };
+          return request;
+        },
       };
     },
   }),

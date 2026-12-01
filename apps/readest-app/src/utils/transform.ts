@@ -62,6 +62,7 @@ export const transformBookConfigFromDB = (dbBookConfig: DBBookConfig): BookConfi
     tts_packs,
     updated_at,
   } = dbBookConfig;
+  const viewSettings: BookConfig['viewSettings'] = view_settings && JSON.parse(view_settings);
   return {
     bookHash: book_hash,
     metaHash: meta_hash,
@@ -70,8 +71,14 @@ export const transformBookConfigFromDB = (dbBookConfig: DBBookConfig): BookConfi
     progress: progress && JSON.parse(progress),
     rsvpPosition: rsvp_position && JSON.parse(rsvp_position),
     searchConfig: search_config && JSON.parse(search_config),
-    viewSettings: view_settings && JSON.parse(view_settings),
+    viewSettings,
     ...(tts_packs ? { ttsPacks: JSON.parse(tts_packs) } : {}),
+    readestPosition: {
+      revision: updated_at ?? null,
+      cloudLocation: location ?? undefined,
+      cloudXpointer: xpointer || undefined,
+      cloudReferencePageCount: viewSettings?.referencePageCount ?? 0,
+    },
     updatedAt: new Date(updated_at!).getTime(),
   } as BookConfig;
 };

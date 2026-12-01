@@ -306,21 +306,21 @@ export function useSync(bookKey?: string) {
     }
   };
 
-  const pushChanges = async (payload: SyncData): Promise<boolean> => {
+  const pushChanges = async (payload: SyncData): Promise<SyncResult | undefined> => {
     setSyncing(true);
     setSyncError(null);
     const pushedTypes = (['books', 'configs', 'notes'] as const).filter((type) => payload[type]);
 
     try {
       const result = await syncClient.pushChanges(payload);
-      setSyncResult(result);
+      setSyncResult({ ...result, configs: null });
       for (const type of pushedTypes) {
         const seenUpTo = lastSeenAt(type, bookKey);
         const rows = (payload[type] ?? []) as { updatedAt?: number }[];
         const changed = rows.filter((row) => (row.updatedAt ?? seenUpTo + 1) > seenUpTo);
         recordCloudFlow('push', type, changed.length);
       }
-      return true;
+      return result;
     } catch (err: unknown) {
       console.error(err);
       const message = err instanceof Error ? err.message : 'Error pushing changes';
@@ -330,7 +330,7 @@ export function useSync(bookKey?: string) {
       } else {
         setSyncError('Error pushing changes');
       }
-      return false;
+      return undefined;
     } finally {
       setSyncing(false);
     }
@@ -361,22 +361,27 @@ export function useSync(bookKey?: string) {
     async (bookConfigs?: BookConfig[], bookId?: string, metaHash?: string, op: SyncOp = 'both') => {
       if (!bookId && !lastSyncedAtInited) return;
       if (!isSyncCategoryEnabled('progress')) return;
+      let writtenConfigs: BookConfig[] | undefined;
       if ((op === 'push' || op === 'both') && bookConfigs?.length) {
         const pushed = await pushChanges({ configs: bookConfigs });
         if (pushed && bookId && bookKey) {
           setConfig(bookKey, { lastPushedAtConfig: Date.now() });
         }
+        writtenConfigs = pushed?.configs?.map((config) =>
+          transformBookConfigFromDB(config as unknown as DBBookConfig),
+        );
       }
       if (op === 'pull' || op === 'both') {
         await pullChanges(
           'configs',
-          lastSyncedAtConfigs,
+          bookId ? 0 : lastSyncedAtConfigs,
           setLastSyncedAtConfigs,
           setSyncingConfigs,
           bookId,
           metaHash,
         );
       }
+      return writtenConfigs;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [lastSyncedAtInited, lastSyncedAtConfigs],
@@ -388,7 +393,7 @@ export function useSync(bookKey?: string) {
       if (!isSyncCategoryEnabled('note')) return;
       let pushed: boolean | undefined;
       if ((op === 'push' || op === 'both') && bookNotes?.length) {
-        pushed = await pushChanges({ notes: bookNotes });
+        pushed = Boolean(await pushChanges({ notes: bookNotes }));
         if (pushed && bookId && bookKey) {
           setConfig(bookKey, { lastPushedAtNotes: Date.now() });
         }

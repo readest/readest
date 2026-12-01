@@ -6,6 +6,7 @@ import { useSync } from '@/hooks/useSync';
 import { BookConfig, FIXED_LAYOUT_FORMATS } from '@/types/book';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
+import { useParallelViewStore } from '@/store/parallelViewStore';
 import { useReaderStore } from '@/store/readerStore';
 import { getBookProgress, useBookProgress } from '@/store/readerProgressStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -18,7 +19,7 @@ import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
 import { DEFAULT_BOOK_SEARCH_CONFIG, SYNC_PROGRESS_INTERVAL_SEC } from '@/services/constants';
 import { getCFIFromXPointer, getXPointerFromCFI } from '@/utils/xcfi';
-import { isMalformedLocationCfi } from '@/utils/cfi';
+import { isCfiInLocation, isMalformedLocationCfi } from '@/utils/cfi';
 import { useWindowActiveChanged } from './useWindowActiveChanged';
 
 // Backoff schedule for the first-pull retry on book open. After these
@@ -73,10 +74,19 @@ export const useProgressSync = (bookKey: string) => {
   );
   const pullAttempt = useRef(0);
   const pullInFlight = useRef(false);
+  const applyingPull = useRef(false);
+  const unresolvedCloudPosition = useRef(false);
+  const closingReader = useRef(false);
+  const readerMounted = useRef(false);
+  const resumePendingProgress = useRef(false);
   const pendingResumePull = useRef(false);
   const pullRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingPush = useRef<Promise<void>>(Promise.resolve());
   const pendingFlush = useRef<Promise<void> | null>(null);
+  const ownsReadingPosition = () => {
+    const viewState = useReaderStore.getState().getViewState(bookKey);
+    return readerMounted.current && !!viewState && viewState.isPrimary !== false;
+  };
 
   const clearPendingPullRetry = () => {
     if (pullRetryTimer.current !== null) {
@@ -85,23 +95,118 @@ export const useProgressSync = (bookKey: string) => {
     }
   };
 
-  const pushConfig = async (bookKey: string, config: BookConfig | null) => {
+  const pushConfig = async (bookKey: string, config: BookConfig | null, retry = true) => {
     const book = getBookData(bookKey)?.book;
-    if (!config || !book || !user) return;
+    if (!config || !book || !user || !ownsReadingPosition()) return;
     const bookHash = book.hash;
     const metaHash = book.metaHash;
-    const newConfig = { ...config, bookHash, metaHash };
+    const pending = config.pendingReadestPosition;
+    const sent = { ...config, ...pending };
+    const sameLocalPosition = !pending && config.readestPosition?.location === config.location;
+    if (sent.location && !pending && !sameLocalPosition && !FIXED_LAYOUT_FORMATS.has(book.format)) {
+      try {
+        const view = getView(bookKey);
+        const contents = view?.renderer.getContents() ?? [];
+        const content =
+          contents.find((entry) => entry.index === view?.renderer.primaryIndex) ?? contents[0];
+        // A closed renderer may have dropped its sections before the position is sent.
+        const location = await getXPointerFromCFI(
+          sent.location,
+          content?.doc,
+          content?.index || 0,
+          getBookData(bookKey)?.bookDoc ?? undefined,
+          book.format,
+        );
+        sent.xpointer = location.xpointer;
+      } catch (error) {
+        sent.xpointer = '';
+        console.warn('Failed to convert CFI to XPointer', error);
+      }
+      if (getConfig(bookKey) === config && config.location === sent.location) {
+        config.xpointer = sent.xpointer;
+      }
+    }
+    const newConfig = { ...sent, bookHash, metaHash };
     const compressedConfig = JSON.parse(
       serializeConfig(newConfig, settings.globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG),
     );
     delete compressedConfig.booknotes;
     delete compressedConfig.audiobook;
+    delete compressedConfig.readestPosition;
+    delete compressedConfig.pendingReadestPosition;
+    compressedConfig.readestPositionBase = config.readestPosition?.revision ?? null;
+    if (sameLocalPosition && config.readestPosition) {
+      delete compressedConfig.location;
+      delete compressedConfig.xpointer;
+      delete compressedConfig.progress;
+    }
+    if (!sameLocalPosition && !pending && sent.location) {
+      const latest = getConfig(bookKey);
+      if (!latest || latest.readestPosition?.revision !== config.readestPosition?.revision) return;
+      const pendingReadestPosition = {
+        location: sent.location,
+        xpointer: sent.xpointer,
+        progress: sent.progress,
+      };
+      // Keep the attempted position even if the next reader opens before this request replies.
+      setConfig(bookKey, { pendingReadestPosition });
+      await saveConfig(envConfig, bookKey, { ...latest, pendingReadestPosition }, settings);
+    }
     // The /api/sync POST handler piggybacks books.progress + books.updated_at
     // off this configs push (saves the separate syncBooks round-trip that
     // used to keep the library record fresh while a reader stayed open —
     // see issue #4198). useBooksSync still seeds new books rows when the
     // user is on the library page.
-    await syncConfigs([compressedConfig], bookHash, metaHash, 'push');
+    const rows = await syncConfigs([compressedConfig], bookHash, metaHash, 'push');
+    const latestAtReply = getConfig(bookKey);
+    if (
+      !ownsReadingPosition() ||
+      !latestAtReply ||
+      latestAtReply.readestPosition?.revision !== config.readestPosition?.revision
+    ) {
+      return;
+    }
+    const current = rows?.find((row) => row.bookHash === bookHash);
+    if (!current?.readestPosition) return;
+    const sameCloudAnchor =
+      current.readestPosition.cloudLocation === config.readestPosition?.cloudLocation &&
+      current.readestPosition.cloudXpointer === config.readestPosition?.cloudXpointer;
+    const confirmedPosition =
+      !sameLocalPosition &&
+      current.location === sent.location &&
+      (current.xpointer || '') === (sent.xpointer || '');
+    const unchangedLocalPageCount =
+      latestAtReply.viewSettings?.referencePageCount === config.viewSettings?.referencePageCount;
+    const applied = await applyRemoteProgress(
+      [current],
+      true,
+      confirmedPosition ? sent.location : undefined,
+      unchangedLocalPageCount,
+    );
+    if (!applied) {
+      configPulled.current = false;
+      void pullWithRetry();
+      return;
+    }
+    if (unresolvedCloudPosition.current) return;
+    const latest = getConfig(bookKey);
+    const cloudCount = current.readestPosition.cloudReferencePageCount;
+    const localCount = latest?.viewSettings?.referencePageCount ?? 0;
+    const pendingCount = cloudCount !== undefined && localCount > 0 && localCount !== cloudCount;
+    const bookRules = (value: BookConfig) =>
+      (value.viewSettings?.proofreadRules ?? []).filter((rule) => rule.scope !== 'library');
+    const pendingRules =
+      latest && JSON.stringify(bookRules(latest)) !== JSON.stringify(bookRules(current));
+    if (
+      retry &&
+      latest?.readestPosition?.revision === current.readestPosition.revision &&
+      ((latest.location !== latest.readestPosition.location &&
+        (sameCloudAnchor || (pending && confirmedPosition))) ||
+        pendingCount ||
+        pendingRules)
+    ) {
+      await pushConfig(bookKey, latest, false);
+    }
   };
 
   const pullConfig = async (bookKey: string) => {
@@ -131,7 +236,7 @@ export const useProgressSync = (bookKey: string) => {
   // pull is in flight or a retry timer is pending is a no-op.
   const pullWithRetry = useCallback(async () => {
     if (configPulled.current) return;
-    if (pullInFlight.current) return;
+    if (pullInFlight.current || applyingPull.current) return;
     if (pullRetryTimer.current !== null) return;
     pendingResumePull.current = false;
     pullInFlight.current = true;
@@ -160,66 +265,49 @@ export const useProgressSync = (bookKey: string) => {
   }, [bookKey]);
 
   const syncConfig = async () => {
-    if (!configPulled.current) {
-      pullWithRetry();
+    if (!configPulled.current || unresolvedCloudPosition.current) {
+      configPulled.current = false;
+      if (!closingReader.current) void pullWithRetry();
     } else {
       // Skip pushes while previewing a deep-link target — the position in
       // memory reflects the annotation, not what the user is actually reading.
       if (useReaderStore.getState().getViewState(bookKey)?.previewMode) return;
       const config = getConfig(bookKey);
-      const view = getView(bookKey);
-      const book = getBookData(bookKey)?.book;
-      if (config && book && config.progress && config.progress[0] > 0) {
-        try {
-          const contents = view?.renderer.getContents() ?? [];
-          const primaryIndex = view?.renderer.primaryIndex;
-          const content = contents.find((x) => x.index === primaryIndex) ?? contents[0];
-          // The close-time push runs after the views are destroyed, even after
-          // the view state is cleared: load the section from the book then, or
-          // the previous push's XPointer goes out beside the new location and
-          // the next pull, which takes the further of the two, jumps back to
-          // it (#7041).
-          if (!FIXED_LAYOUT_FORMATS.has(book.format)) {
-            const xpointerResult = await getXPointerFromCFI(
-              config.location!,
-              content?.doc,
-              content?.index || 0,
-              getBookData(bookKey)?.bookDoc ?? undefined,
-              book.format,
-            );
-            config.xpointer = xpointerResult.xpointer;
-          }
-        } catch (error) {
-          // Don't send the previous push's XPointer beside the new location:
-          // the next pull would jump to it. Readers and the koplugin skip ''.
-          if (config.location) config.xpointer = '';
-          console.warn('Failed to convert CFI to XPointer', error);
-        }
+      if (config?.progress && config.progress[0] > 0) {
         await pushConfig(bookKey, config);
       }
     }
   };
 
+  const queuePush = () => {
+    pendingPush.current = pendingPush.current.then(syncConfig).catch((error) => {
+      console.error('Failed to sync reading position', error);
+    });
+  };
+
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const handleAutoSync = useCallback(
-    debounce(() => {
-      pendingPush.current = syncConfig();
-    }, SYNC_PROGRESS_INTERVAL_SEC * 1000),
-    [],
-  );
+  const handleAutoSync = useCallback(debounce(queuePush, SYNC_PROGRESS_INTERVAL_SEC * 1000), []);
 
   // Save the position before pushing it. The auto-save stamps updatedAt ~1.5s
   // after the last turn and the server keeps its row on a tie, so a push inside
   // that window was dropped and the next open jumped back to the old,
   // further position (#7041). Resolves once the push has reached the server.
   const flushPush = () => {
+    if (pendingFlush.current) return pendingFlush.current;
     const flush = (async () => {
       // Hold a scheduled push until the save lands: one that came due while
       // the save is on disk would carry the old updatedAt.
       const pushDue = handleAutoSync.pending();
       handleAutoSync.cancel();
       await eventDispatcher.dispatch('flush-progress-save', { bookKey });
-      if (pushDue) pendingPush.current = syncConfig();
+      const config = getConfig(bookKey);
+      if (
+        pushDue ||
+        closingReader.current ||
+        (config?.location && config.readestPosition?.location !== config.location)
+      ) {
+        queuePush();
+      }
       await pendingPush.current;
     })();
     pendingFlush.current = flush;
@@ -231,8 +319,9 @@ export const useProgressSync = (bookKey: string) => {
   };
 
   const handleSyncBookProgress = async (event: CustomEvent) => {
-    const { bookKey: syncBookKey } = event.detail;
+    const { bookKey: syncBookKey, closing } = event.detail;
     if (syncBookKey === bookKey) {
+      closingReader.current = Boolean(closing);
       // Flush any pending debounced push first so the latest local progress
       // reaches the cloud before we (re)pull. This covers the book-close case
       // (issue #4532): the reader can tear down inside the SYNC_PROGRESS_INTERVAL_SEC
@@ -240,6 +329,7 @@ export const useProgressSync = (bookKey: string) => {
       // other devices on the previous cloud-synced position. Must run while the
       // gate below is still open so syncConfig takes the push branch.
       await flushPush();
+      if (closing) return;
       // Manual pull-to-refresh: tear down any prior retry chain so the new
       // attempt starts fresh, rather than being short-circuited by the
       // "retry already pending" guard in pullWithRetry.
@@ -250,7 +340,7 @@ export const useProgressSync = (bookKey: string) => {
     }
   };
 
-  useWindowActiveChanged((isActive) => {
+  const handleActiveChanged = (isActive: boolean) => {
     if (!user || !progress) return;
     if (!isActive) {
       void flushPush();
@@ -259,16 +349,22 @@ export const useProgressSync = (bookKey: string) => {
     // The book stays mounted while Android is backgrounded. Pull again on
     // resume before a suspended auto-push can send the old local position.
     const resume = () => {
+      resumePendingProgress.current = true;
       handleAutoSync.cancel();
-      pendingResumePull.current = pullInFlight.current;
+      pendingResumePull.current = pullInFlight.current || applyingPull.current;
       configPulled.current = false;
       pullAttempt.current = 0;
       clearPendingPullRetry();
       void pullWithRetry();
     };
     // A quick return must not cancel the push the deactivation is still saving.
-    if (pendingFlush.current) pendingFlush.current.then(resume, resume);
-    else resume();
+    (pendingFlush.current ?? pendingPush.current).then(resume, resume);
+  };
+  useWindowActiveChanged(handleActiveChanged);
+  useEffect(() => {
+    const online = () => handleActiveChanged(true);
+    window.addEventListener('online', online);
+    return () => window.removeEventListener('online', online);
   });
 
   // Push: flush the pending push + pull when the book is closed or the user
@@ -318,18 +414,37 @@ export const useProgressSync = (bookKey: string) => {
   // Clean up any pending retry timer on unmount so it doesn't fire after the
   // reader has been torn down.
   useEffect(() => {
+    readerMounted.current = true;
     return () => {
+      readerMounted.current = false;
       pendingResumePull.current = false;
       clearPendingPullRetry();
     };
   }, []);
 
-  const applyRemoteProgress = async (syncedConfigs: BookConfig[]) => {
+  const applyRemoteProgress = async (
+    syncedConfigs: BookConfig[],
+    rejectedPush = false,
+    acknowledgedLocation?: string,
+    preferRemotePageCount = false,
+  ): Promise<boolean> => {
     const config = getConfig(bookKey);
     const book = getBookData(bookKey)?.book;
     const initialConfig = initialPullConfig.current;
     initialPullConfig.current = null;
-    if (!syncedConfigs || syncedConfigs.length === 0 || !config || !book) return;
+    if (!syncedConfigs.length || !config || !book || !ownsReadingPosition()) return true;
+    const mergedConfig: Partial<BookConfig> = {};
+    const rememberCloudPosition = (
+      position: NonNullable<BookConfig['readestPosition']>,
+      progress: Partial<Pick<BookConfig, 'location' | 'progress'>> = {},
+    ) => {
+      Object.assign(mergedConfig, progress, {
+        readestPosition: position,
+        pendingReadestPosition: undefined,
+      });
+    };
+    let refreshViewForRules = false;
+    let deferPositionSync = false;
 
     const bookHash = bookKey.split('-')[0]!;
     const metaHash = book.metaHash;
@@ -353,9 +468,13 @@ export const useProgressSync = (bookKey: string) => {
         c.bookHash === bookHash ||
         (c.metaHash === metaHash && !(c.bookHash && getBookByHash(c.bookHash)?.deletedAt)),
     );
+    const matchingExact = matches.find((c) => c.bookHash === bookHash);
+    if (!matchingExact && config.readestPosition?.revision) {
+      rememberCloudPosition({ revision: null });
+    }
     // Base config for the device-agnostic viewSettings merge below (proofread
     // rules, reference page count). Prefer the exact same-file config.
-    const syncedConfig = matches.find((c) => c.bookHash === bookHash) ?? matches[0];
+    const syncedConfig = matchingExact ?? matches[0];
     // Read-aloud packs merge as a union, with no save that would bump
     // updatedAt: recording audio must never move reading progress. Only this
     // file's config counts; a sibling hash keeps its audio in another folder.
@@ -371,6 +490,14 @@ export const useProgressSync = (bookKey: string) => {
       const view = getView(bookKey);
       const isPreviewing = () =>
         useReaderStore.getState().getViewState(bookKey)?.previewMode ?? false;
+      const mirrorSameBook = (move: (view: NonNullable<ReturnType<typeof getView>>) => void) => {
+        const reader = useReaderStore.getState();
+        for (const key of useParallelViewStore.getState().getParallels(bookKey) ?? []) {
+          if (key === bookKey || key.split('-')[0] !== bookHash) continue;
+          const parallelView = getView(key);
+          if (parallelView && !reader.getViewState(key)?.previewMode) move(parallelView);
+        }
+      };
       const announceSynced = () => {
         setHoveredBookKey(null);
         eventDispatcher.dispatch('hint', { bookKey, message: _('Reading Progress Synced') });
@@ -403,76 +530,138 @@ export const useProgressSync = (bookKey: string) => {
       const exactFraction = exactConfig ? (getConfigFraction(exactConfig) ?? 0) : 0;
       const localFraction = getBookProgress(bookKey)?.fraction ?? getConfigFraction(config) ?? 0;
 
-      if (
+      const followsSibling =
         view &&
         !isPreviewing() &&
         siblingFraction > exactFraction &&
-        siblingFraction > localFraction + SIBLING_FORWARD_EPSILON
-      ) {
+        siblingFraction > localFraction + SIBLING_FORWARD_EPSILON;
+      let remoteCFILocation = exactConfig?.location;
+      const xpointer = exactConfig?.xpointer;
+      if (xpointer && (!followsSibling || !remoteCFILocation) && view && bookData?.bookDoc) {
+        const contents = view.renderer.getContents();
+        const content =
+          contents.find((entry) => entry.index === view.renderer.primaryIndex) ?? contents[0];
+        try {
+          const candidateCFI = await getCFIFromXPointer(
+            xpointer,
+            content?.doc,
+            content?.index,
+            bookData.bookDoc,
+          );
+          if (
+            candidateCFI &&
+            (!remoteCFILocation || CFI.compare(remoteCFILocation, candidateCFI) < 0)
+          ) {
+            remoteCFILocation = candidateCFI;
+          }
+        } catch (error) {
+          console.warn('Failed to convert XPointer to CFI', error);
+        }
+      }
+      deferPositionSync = Boolean(xpointer && !remoteCFILocation);
+      if (deferPositionSync && view && !isPreviewing()) {
+        eventDispatcher.dispatch('hint', { bookKey, message: _('Sync failed') });
+      }
+
+      if (followsSibling) {
         // A sibling copy holds the furthest position after OPDS hash-churn.
         // Apply it ONLY by fraction (goToFraction resolves by cumulative section
         // size, never by node path), so it can't collapse to a section start the
         // way a cross-file CFI would.
-        view.goToFraction(siblingFraction);
+        if (exactConfig?.readestPosition && !deferPositionSync) {
+          rememberCloudPosition({
+            ...exactConfig.readestPosition,
+            location: config.location,
+          });
+        }
+        await view.goToFraction(siblingFraction);
+        mirrorSameBook((parallelView) => parallelView.goToFraction(siblingFraction));
         announceSynced();
       } else if (exactConfig) {
         const configCFI = config?.location;
-        let remoteCFILocation = exactConfig.location;
-        const xpointer = exactConfig.xpointer;
-        let xpointerUnresolved = false;
-        if (xpointer && view && bookData && bookData.bookDoc) {
-          const pContents = view.renderer.getContents();
-          const pIdx = view.renderer.primaryIndex;
-          const content = pContents.find((x) => x.index === pIdx) ?? pContents[0];
-          try {
-            const candidateCFI = await getCFIFromXPointer(
-              xpointer,
-              content?.doc,
-              content?.index,
-              bookData.bookDoc,
-            );
-            if (!remoteCFILocation || CFI.compare(remoteCFILocation, candidateCFI) < 0) {
-              remoteCFILocation = candidateCFI;
-            }
-          } catch (error) {
-            // Never let one unconvertible XPointer reject the whole pull — the
-            // proofread merge below still has to run, and swallowing the rest
-            // silently is what let the debounced auto-push overwrite a newer
-            // remote position with the local one (#5625).
-            console.warn('Failed to convert XPointer to CFI', error);
-            xpointerUnresolved = true;
-          }
-        }
+        const cloudPosition = exactConfig.readestPosition;
+        const knownPosition = config.readestPosition;
+        const cloudChanged = cloudPosition && cloudPosition.revision !== knownPosition?.revision;
+        const anchorUnchanged =
+          knownPosition &&
+          exactConfig.location === knownPosition.cloudLocation &&
+          (exactConfig.xpointer || undefined) === knownPosition.cloudXpointer;
+        const pending = config.pendingReadestPosition;
+        const matchingPending =
+          pending &&
+          pending.location === exactConfig.location &&
+          (pending.xpointer || undefined) === (exactConfig.xpointer || undefined);
+        const confirmedLocation =
+          acknowledgedLocation ?? (matchingPending ? pending.location : undefined);
         // Reading progress applies below. Proofread (find/replace) rules merge
         // separately just after; other config fields remain device-local.
         // TODO: general config sync via a more robust profile-based solution.
         if (remoteCFILocation) {
           const remoteIsAhead = !configCFI || CFI.compare(configCFI, remoteCFILocation) < 0;
-          // While previewing a deep-link target, do NOT yank the view to the
-          // remote position — the user came here to look at a specific
-          // annotation. The local config still gets updated; the next open
-          // resolves to the synced position normally.
-          if (remoteIsAhead && view && !isPreviewing()) {
-            view.goTo(remoteCFILocation);
+          const follow = cloudPosition
+            ? cloudChanged &&
+              !anchorUnchanged &&
+              !confirmedLocation &&
+              (Boolean(knownPosition) ||
+                remoteIsAhead ||
+                rejectedPush ||
+                (exactConfig.updatedAt ?? 0) >= localSavedAt)
+            : remoteIsAhead;
+          if (
+            follow &&
+            configCFI !== remoteCFILocation &&
+            view &&
+            !closingReader.current &&
+            !isPreviewing()
+          ) {
+            const before = view.lastLocation?.cfi;
+            await view.goTo(remoteCFILocation);
+            const after = view.lastLocation?.cfi;
+            if (
+              before &&
+              after === before &&
+              !isCfiInLocation(CFI.collapse(remoteCFILocation), after)
+            ) {
+              return false;
+            }
+            const location = remoteCFILocation;
+            mirrorSameBook((parallelView) => parallelView.goTo(location));
             announceSynced();
           }
-        } else if (xpointerUnresolved) {
-          // No CFI anywhere and the XPointer didn't resolve. The koplugin's
-          // [page, total] is CREngine's own pagination, so jumping by it is a
-          // guess that routinely lands in the wrong chapter — worse than not
-          // syncing (#5980). Stay put and say so. #5625's real damage was the
-          // debounced auto-push overwriting the newer remote position with the
-          // local one; that is prevented by the pull continuing below (the
-          // config still merges), not by moving the reader.
-          if (view && !isPreviewing()) {
-            eventDispatcher.dispatch('hint', { bookKey, message: _('Sync failed') });
+          if (cloudChanged && !isPreviewing()) {
+            const location = closingReader.current
+              ? remoteCFILocation
+              : (view?.lastLocation?.cfi ?? remoteCFILocation);
+            rememberCloudPosition(
+              {
+                ...cloudPosition,
+                location:
+                  confirmedLocation ??
+                  (anchorUnchanged
+                    ? knownPosition.location
+                    : follow
+                      ? location
+                      : remoteCFILocation),
+              },
+              follow ? { location, progress: exactConfig.progress ?? config.progress } : undefined,
+            );
           }
+        } else if (cloudChanged && !deferPositionSync && !isPreviewing()) {
+          const packSeed = exactConfig.updatedAt === 1;
+          rememberCloudPosition({
+            ...cloudPosition,
+            location: packSeed ? undefined : configCFI,
+          });
         }
       }
       // Two view settings cross devices; everything else in viewSettings stays
       // device-local. Both merges accumulate into one updatedViewSettings so a
       // pull that moves both still writes the config once.
-      const localViewSettings = getViewSettings(bookKey);
+      const liveViewSettings = getViewSettings(bookKey);
+      const savedViewSettings = config.viewSettings;
+      const localViewSettings =
+        liveViewSettings ??
+        (savedViewSettings ? { ...settings.globalViewSettings, ...savedViewSettings } : null);
       if (localViewSettings) {
         let updatedViewSettings = localViewSettings;
         let rulesChanged = false;
@@ -498,10 +687,19 @@ export const useProgressSync = (bookKey: string) => {
         // next push — carrying no count, because serializeConfig strips every
         // setting equal to global — erased it from the cloud row under the
         // server's whole-row last-writer-wins.
+        const lastCount = config.readestPosition?.cloudReferencePageCount;
+        const localCount = localViewSettings.referencePageCount ?? 0;
+        const remoteCount = syncedConfig.viewSettings?.referencePageCount ?? 0;
+        const localOnly =
+          lastCount !== undefined && remoteCount === lastCount && localCount !== lastCount;
+        const remoteOnly =
+          lastCount !== undefined && localCount === lastCount && remoteCount !== lastCount;
         const mergedPageCount = resolveReferencePageCount(
           localViewSettings.referencePageCount,
           syncedConfig.viewSettings?.referencePageCount,
-          (syncedConfig.updatedAt ?? 0) > (config.updatedAt ?? 0),
+          remoteOnly ||
+            (!localOnly &&
+              (preferRemotePageCount || (syncedConfig.updatedAt ?? 0) > (config.updatedAt ?? 0))),
         );
         // Compare against the NORMALIZED local value: an unset key and a 0 both
         // mean "no count", so neither may be rewritten into the other and bump
@@ -510,39 +708,78 @@ export const useProgressSync = (bookKey: string) => {
           updatedViewSettings = { ...updatedViewSettings, referencePageCount: mergedPageCount };
         }
         if (updatedViewSettings !== localViewSettings) {
-          setViewSettings(bookKey, updatedViewSettings);
-          await saveConfig(
-            envConfig,
-            bookKey,
-            { ...config, viewSettings: updatedViewSettings, updatedAt: Date.now() },
-            settings,
-          );
-          // Refresh a live view so merged rules take effect immediately; a
-          // not-yet-rendered view picks them up from viewSettings on first
-          // render. Skip while previewing a deep-link target. Only a rule
-          // change needs this — the footer reads the page count straight off
-          // viewSettings on its next render.
-          const isPreview = useReaderStore.getState().getViewState(bookKey)?.previewMode;
-          if (rulesChanged && getView(bookKey) && !isPreview) {
-            recreateViewer(envConfig, bookKey);
-          }
+          mergedConfig.viewSettings = updatedViewSettings;
+          refreshViewForRules = rulesChanged && !isPreviewing() && !closingReader.current;
         }
       }
     }
+    const latest = getConfig(bookKey);
+    if (
+      !ownsReadingPosition() ||
+      !latest ||
+      latest.readestPosition?.revision !== config.readestPosition?.revision
+    )
+      return true;
+    // An unreadable XPointer still represents real progress. A page turn must
+    // fetch it again before the reader can replace it.
+    unresolvedCloudPosition.current = deferPositionSync;
+    if (Object.keys(mergedConfig).length) {
+      if (mergedConfig.viewSettings && getViewSettings(bookKey)) {
+        setViewSettings(bookKey, { ...settings.globalViewSettings, ...mergedConfig.viewSettings });
+      }
+      setConfig(bookKey, mergedConfig);
+      await saveConfig(envConfig, bookKey, { ...latest, ...mergedConfig }, settings);
+      if (refreshViewForRules && getView(bookKey)) {
+        recreateViewer(envConfig, bookKey);
+      }
+    }
+    return true;
   };
 
-  // Pull: proccess the pulled progress
+  // Pull: reconcile the position before allowing another push.
   useEffect(() => {
-    if (!configPulled.current && syncedConfigs) {
-      configPulled.current = true;
-      // Pull succeeded — cancel any in-flight retry chain and reset the
-      // attempt counter so a future sync-book-progress event starts clean.
-      pullAttempt.current = 0;
+    if (!configPulled.current && !applyingPull.current && syncedConfigs) {
+      const hadPendingPosition = Boolean(getConfig(bookKey)?.pendingReadestPosition);
+      const finishPull = () => {
+        configPulled.current = true;
+        pullAttempt.current = 0;
+        if (runPendingResumePull()) return;
+        const config = getConfig(bookKey);
+        if (
+          !unresolvedCloudPosition.current &&
+          (config?.pendingReadestPosition ||
+            ((hadPendingPosition || resumePendingProgress.current) &&
+              config?.readestPosition?.location !== config?.location))
+        ) {
+          handleAutoSync();
+        }
+        resumePendingProgress.current = false;
+      };
       clearPendingPullRetry();
-      applyRemoteProgress(syncedConfigs).catch((error) => {
-        console.error('Failed to apply remote progress', error);
-      });
-      runPendingResumePull();
+      if (!syncedConfigs.length) {
+        unresolvedCloudPosition.current = false;
+        initialPullConfig.current = null;
+        if (ownsReadingPosition() && getConfig(bookKey)?.readestPosition?.revision) {
+          setConfig(bookKey, { readestPosition: undefined, pendingReadestPosition: undefined });
+        }
+        finishPull();
+        return;
+      }
+      applyingPull.current = true;
+      applyRemoteProgress(syncedConfigs)
+        .then((applied) => {
+          applyingPull.current = false;
+          if (applied === false) {
+            void pullWithRetry();
+            return;
+          }
+          finishPull();
+        })
+        .catch((error) => {
+          applyingPull.current = false;
+          console.error('Failed to apply remote progress', error);
+          void pullWithRetry();
+        });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncedConfigs]);

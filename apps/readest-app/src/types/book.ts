@@ -760,6 +760,19 @@ export interface BookConfig {
   panX?: number;
 
   lastSyncedAtConfig?: number;
+  readestPositionBase?: string | null;
+  readestPosition?: {
+    revision: string | null;
+    location?: string;
+    cloudLocation?: string;
+    cloudXpointer?: string;
+    cloudReferencePageCount?: number;
+  };
+  pendingReadestPosition?: {
+    location: string;
+    xpointer?: string;
+    progress?: BookConfig['progress'];
+  };
   lastSyncedAtNotes?: number;
   lastPushedAtConfig?: number;
   lastPushedAtNotes?: number;
