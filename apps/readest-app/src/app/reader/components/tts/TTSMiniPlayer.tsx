@@ -82,6 +82,7 @@ type TTSMiniPlayerProps = {
   onStop: () => void;
   onExpand: () => void;
   onGetPlaybackInfo: () => TTSPlaybackInfo | null;
+  onPointerHoverChange?: (inside: boolean) => void;
 };
 
 // Mini-player shown while a TTS session is active: passive progress line with
@@ -111,6 +112,7 @@ const TTSMiniPlayer = ({
   onStop,
   onExpand,
   onGetPlaybackInfo,
+  onPointerHoverChange,
 }: TTSMiniPlayerProps) => {
   const _ = useTranslation();
   const { appService } = useEnv();
@@ -234,6 +236,11 @@ const TTSMiniPlayer = ({
           : {}),
       }}
       onMouseEnter={() => !appService?.isMobile && setHoveredBookKey('')}
+      // Pointer events, not mouse events, for the auto-hide hold: a touch tap's
+      // compatibility mouseenter has no mouseleave after it, while a touch
+      // pointer leaves when the finger lifts.
+      onPointerEnter={() => !appService?.isMobile && onPointerHoverChange?.(true)}
+      onPointerLeave={() => !appService?.isMobile && onPointerHoverChange?.(false)}
       onTouchStart={() => !appService?.isMobile && setHoveredBookKey('')}
     >
       <div className='not-eink:bg-base-300 eink-bordered relative overflow-hidden rounded-2xl shadow-lg'>
