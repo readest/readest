@@ -82,8 +82,6 @@ type TTSMiniPlayerProps = {
   onStop: () => void;
   onExpand: () => void;
   onGetPlaybackInfo: () => TTSPlaybackInfo | null;
-  // Report pointer presence so the auto-hide hook can hold the card while its
-  // buttons are being used.
   onPointerHoverChange?: (inside: boolean) => void;
 };
 
@@ -237,17 +235,12 @@ const TTSMiniPlayer = ({
             }
           : {}),
       }}
-      onMouseEnter={() => {
-        if (appService?.isMobile) return;
-        // Dropping the toolbar is still what moves the card down; the hover
-        // hold is separate so using the buttons cannot arm the hide timer.
-        onPointerHoverChange?.(true);
-        setHoveredBookKey('');
-      }}
-      onMouseLeave={() => {
-        if (appService?.isMobile) return;
-        onPointerHoverChange?.(false);
-      }}
+      onMouseEnter={() => !appService?.isMobile && setHoveredBookKey('')}
+      // Pointer events, not mouse events, for the auto-hide hold: a touch tap's
+      // compatibility mouseenter has no mouseleave after it, while a touch
+      // pointer leaves when the finger lifts.
+      onPointerEnter={() => !appService?.isMobile && onPointerHoverChange?.(true)}
+      onPointerLeave={() => !appService?.isMobile && onPointerHoverChange?.(false)}
       onTouchStart={() => !appService?.isMobile && setHoveredBookKey('')}
     >
       <div className='not-eink:bg-base-300 eink-bordered relative overflow-hidden rounded-2xl shadow-lg'>

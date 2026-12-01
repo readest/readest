@@ -22,10 +22,6 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
   const { getViewSettings } = useReaderStore();
 
   const [showPlayerSheet, setShowPlayerSheet] = useState(false);
-  // Whether the pointer is over the mini player card. Entering the card clears
-  // hoveredBookKey to drop the toolbar, which would otherwise arm the 5s
-  // auto-hide mid-interaction; holding it here keeps the card up while its
-  // transport buttons are in use.
   const [miniPlayerHovered, setMiniPlayerHovered] = useState(false);
   const backButtonTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [shouldMountBackButton, setShouldMountBackButton] = useState(false);
@@ -58,9 +54,8 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
     buffering,
     miniPlayerHovered,
   );
-  // The sheet replaces the card, so no mouseleave ever fires on it: drop the
-  // hover hold when it unmounts or closing the sheet would leave a stale pointer
-  // state that keeps the card up indefinitely.
+  // A card unmounted under the pointer (the sheet replaced it) never reports
+  // pointerleave: drop the hold, or the card would never auto-hide again.
   useEffect(() => {
     if (!miniPlayerMounted) setMiniPlayerHovered(false);
   }, [miniPlayerMounted]);

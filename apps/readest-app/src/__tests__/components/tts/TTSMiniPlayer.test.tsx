@@ -481,16 +481,25 @@ describe('TTSMiniPlayer', () => {
     expect(busy.querySelector('svg circle')).toBeTruthy();
   });
 
-  test('reports pointer hover on the card while still dropping the toolbar', () => {
+  test('reports a pointer entering and leaving the card', () => {
     const onPointerHoverChange = vi.fn();
     render(<TTSMiniPlayer {...makeProps({ onPointerHoverChange })} />);
     const card = screen.getByRole('status');
 
-    fireEvent.mouseEnter(card);
-    expect(onPointerHoverChange).toHaveBeenCalledWith(true);
-    expect(readerState.setHoveredBookKey).toHaveBeenCalledWith('');
+    fireEvent.pointerEnter(card);
+    expect(onPointerHoverChange).toHaveBeenLastCalledWith(true);
+    fireEvent.pointerLeave(card);
+    expect(onPointerHoverChange).toHaveBeenLastCalledWith(false);
+  });
 
-    fireEvent.mouseLeave(card);
-    expect(onPointerHoverChange).toHaveBeenCalledWith(false);
+  test('does not hold the card on the mouse events a touch tap emulates', () => {
+    // A tap on a touchscreen desktop fires a compatibility mouseenter with no
+    // mouseleave after it, so a hold keyed on mouse events never lets go.
+    const onPointerHoverChange = vi.fn();
+    render(<TTSMiniPlayer {...makeProps({ onPointerHoverChange })} />);
+
+    fireEvent.mouseEnter(screen.getByRole('status'));
+    expect(readerState.setHoveredBookKey).toHaveBeenCalledWith('');
+    expect(onPointerHoverChange).not.toHaveBeenCalled();
   });
 });
