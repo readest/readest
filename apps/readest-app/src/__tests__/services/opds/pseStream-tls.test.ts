@@ -62,3 +62,13 @@ describe('createPseStreamPageLoader certificate choice', () => {
     expect(await fetchedInit()).not.toHaveProperty('danger');
   });
 });
+
+describe('createPseStreamPageLoader caching', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // Like the proxy's streamed pages; fetched directly from a same-origin
+  // catalog, each page would otherwise land in the service worker cache.
+  it('asks for a page not to be stored', async () => {
+    expect(await fetchedInit()).toHaveProperty('cache', 'no-store');
+  });
+});

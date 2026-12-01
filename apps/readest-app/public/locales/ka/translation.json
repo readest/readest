@@ -3089,5 +3089,7 @@
   "This Month": "ამ თვეში",
   "Highest Monthly Average": "უმაღლესი თვიური საშუალო",
   "Reading Speed by Book": "კითხვის სიჩქარე წიგნების მიხედვით",
-  "How fast you read in each language, and how it changes over time": "რამდენად სწრაფად კითხულობთ თითოეულ ენაზე და როგორ იცვლება ეს დროთა განმავლობაში"
+  "How fast you read in each language, and how it changes over time": "რამდენად სწრაფად კითხულობთ თითოეულ ენაზე და როგორ იცვლება ეს დროთა განმავლობაში",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "ჩართეთ ზემოთ, რომ ყოველ ძიებაზე გამოჩნდეს, ან დაამატეთ X-Ray ინსტრუმენტი მონიშვნის ხელსაწყოთა ზოლს, რომ მხოლოდ შეხებისას გამოჩნდეს.",
+  "The AI provider returned an invalid reply.": "AI მომწოდებელმა არასწორი პასუხი დააბრუნა."
 }

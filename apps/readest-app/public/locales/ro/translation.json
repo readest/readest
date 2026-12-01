@@ -3168,5 +3168,7 @@
   "This Month": "Luna aceasta",
   "Highest Monthly Average": "Cea mai mare medie lunară",
   "Reading Speed by Book": "Viteza de citire pe carte",
-  "How fast you read in each language, and how it changes over time": "Cât de repede citești în fiecare limbă și cum se schimbă în timp"
+  "How fast you read in each language, and how it changes over time": "Cât de repede citești în fiecare limbă și cum se schimbă în timp",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Activează-l mai sus pentru a-l afișa la fiecare căutare sau adaugă instrumentul X-Ray în bara de selecție pentru a-l afișa doar când îl atingi.",
+  "The AI provider returned an invalid reply.": "Furnizorul de IA a trimis un răspuns nevalid."
 }

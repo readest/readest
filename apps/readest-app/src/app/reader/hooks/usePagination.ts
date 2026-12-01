@@ -15,8 +15,6 @@ import {
   KeyCandidate,
 } from '@/utils/keybinding';
 import { getCachedEinkRefreshSupported, refreshEinkScreen } from '@/utils/bridge';
-import { isTauriAppPlatform } from '@/services/environment';
-import { tauriGetWindowLogicalPosition } from '@/utils/window';
 import { getReadingRulerMoveDirection } from '../utils/readingRuler';
 import { isPageOverflowing } from '../utils/pageOverflow';
 import { isDragPastPanEdge } from '../utils/turnGestureArena';
@@ -32,6 +30,28 @@ const swapLeftRight = (side: PaginationSide) => {
   if (side === 'left') return 'right';
   if (side === 'right') return 'left';
   return side;
+};
+
+// Zones are measured on the reader container, not the window, so a click on the
+// page and one on the blank space beside or below it land in the same band.
+const getClickZone = (clientX: number, viewRect: DOMRect, columnCount: number) => {
+  const zoneWidth = viewRect.width / columnCount;
+  const column = Math.max(
+    0,
+    Math.min(Math.floor((clientX - viewRect.left) / zoneWidth), columnCount - 1),
+  );
+  const zoneStartX = viewRect.left + column * zoneWidth;
+  return { zoneStartX, zoneCenterX: zoneStartX + zoneWidth / 2, zoneWidth };
+};
+
+// The middle 25% of a zone toggles the bars; the outer bands turn the page.
+const isCenterZone = (clientX: number, zoneStartX: number, zoneWidth: number) =>
+  clientX >= zoneStartX + zoneWidth * 0.375 && clientX <= zoneStartX + zoneWidth * 0.625;
+
+const resolveTurnSide = (viewSettings: ViewSettings, forward: boolean): PaginationSide => {
+  if (viewSettings.fullscreenClickArea) return 'down';
+  if (forward) return viewSettings.swapClickArea ? 'left' : 'right';
+  return viewSettings.swapClickArea ? 'right' : 'left';
 };
 
 const isPanningView = (view: FoliateView | null, viewSettings: ViewSettings | null | undefined) => {
@@ -340,23 +360,10 @@ export const usePagination = (
         if (msg.data.type === 'iframe-single-click') {
           const viewElement = containerRef.current;
           if (viewElement) {
-            const { screenX } = msg.data;
+            // The click's point in this window, as a click beside the page
+            // reports it, so both resolve through the same zones (#8116).
             const viewRect = viewElement.getBoundingClientRect();
-            let windowStartX;
-            // Currently for tauri APP the window.screenX is always 0
-            if (isTauriAppPlatform()) {
-              if (appService?.isMobile) {
-                windowStartX = 0;
-              } else {
-                const windowPosition = (await tauriGetWindowLogicalPosition()) as {
-                  x: number;
-                  y: number;
-                };
-                windowStartX = windowPosition.x;
-              }
-            } else {
-              windowStartX = window.screenX;
-            }
+            const clientX: number = msg.data.windowX;
             // A page-filling image or table in a two-page spread fills only its
             // column, so the zones are measured on that column; the spread's
             // own center falls on the gutter (#6745).
@@ -364,24 +371,18 @@ export const usePagination = (
               msg.data.media && !bookData.isFixedLayout && !viewSettings.vertical
                 ? (viewRef.current?.renderer.columnCount ?? 1)
                 : 1;
-            const zoneWidth = viewRect.width / columnCount;
-            const viewStartX = windowStartX + viewRect.left;
-            const column = Math.floor((screenX - viewStartX) / zoneWidth);
-            const zoneStartX =
-              viewStartX + Math.max(0, Math.min(column, columnCount - 1)) * zoneWidth;
-            const zoneCenterX = zoneStartX + zoneWidth / 2;
+            const { zoneStartX, zoneCenterX, zoneWidth } = getClickZone(
+              clientX,
+              viewRect,
+              columnCount,
+            );
             const consumed = eventDispatcher.dispatchSync('iframe-single-click', {
               bookKey,
               windowX: msg.data.windowX,
               windowY: msg.data.windowY,
             });
             if (!consumed) {
-              const centerStartX = zoneStartX + zoneWidth * 0.375;
-              const centerEndX = zoneStartX + zoneWidth * 0.625;
-              if (
-                viewSettings.disableClick! ||
-                (screenX >= centerStartX && screenX <= centerEndX)
-              ) {
+              if (viewSettings.disableClick || isCenterZone(clientX, zoneStartX, zoneWidth)) {
                 // A page-filling image/table leaves nowhere else to tap for
                 // its viewer, so the center opens it (#6424). Only media
                 // from the reader's own handlers, which post from this window.
@@ -410,18 +411,7 @@ export const usePagination = (
                 return;
               }
 
-              const side: PaginationSide =
-                screenX >= zoneCenterX
-                  ? viewSettings.fullscreenClickArea
-                    ? 'down'
-                    : viewSettings.swapClickArea
-                      ? 'left'
-                      : 'right'
-                  : viewSettings.fullscreenClickArea
-                    ? 'down'
-                    : viewSettings.swapClickArea
-                      ? 'right'
-                      : 'left';
+              const side = resolveTurnSide(viewSettings, clientX >= zoneCenterX);
 
               if (viewSettings.readingRulerEnabled && dispatchReadingRulerMove(side)) {
                 return;
@@ -506,33 +496,40 @@ export const usePagination = (
           runVolumeTurn('down');
         }
       }
-    } else {
-      if (msg.type === 'click') {
-        const { clientX } = msg;
-        // A click beside the page lands here, outside the page iframes. Like a
-        // click on the page, it dismisses the selection toolbar first instead
-        // of turning the page under it (#6958).
-        if (
-          eventDispatcher.dispatchSync('iframe-single-click', {
-            bookKey,
-            windowX: clientX,
-            windowY: msg.clientY,
-          })
-        ) {
-          return;
-        }
-        const width = window.innerWidth;
-        const leftThreshold = width * 0.5;
-        const rightThreshold = width * 0.5;
-        const viewSettings = getViewSettings(bookKey);
-        if (!viewSettings?.disableClick) {
-          if (clientX < leftThreshold) {
-            viewPagination(viewRef.current, viewSettings, 'left');
-          } else if (clientX > rightThreshold) {
-            viewPagination(viewRef.current, viewSettings, 'right');
-          }
-        }
+    } else if (msg.type === 'click') {
+      const { clientX } = msg;
+      // A click beside or below the page lands here, outside the page iframes.
+      // Like a click on the page, it dismisses the selection toolbar first
+      // instead of turning the page under it (#6958), and it resolves through
+      // the same zones: a short section in Single Section Scroll leaves the
+      // lower viewport outside every iframe, and the middle band must still
+      // toggle the bars there (#8116).
+      if (
+        eventDispatcher.dispatchSync('iframe-single-click', {
+          bookKey,
+          windowX: clientX,
+          windowY: msg.clientY,
+        })
+      ) {
+        return;
       }
+      const viewSettings = getViewSettings(bookKey);
+      const viewRect = containerRef.current?.getBoundingClientRect();
+      if (!viewSettings || !viewRect) return;
+      const { zoneStartX, zoneCenterX, zoneWidth } = getClickZone(clientX, viewRect, 1);
+      if (viewSettings.disableClick || isCenterZone(clientX, zoneStartX, zoneWidth)) {
+        setHoveredBookKey(hoveredBookKey ? null : bookKey);
+        return;
+      }
+      if (hoveredBookKey) {
+        setHoveredBookKey(null);
+        return;
+      }
+      const side = resolveTurnSide(viewSettings, clientX >= zoneCenterX);
+      if (viewSettings.readingRulerEnabled && dispatchReadingRulerMove(side)) {
+        return;
+      }
+      viewPagination(viewRef.current, viewSettings, side);
     }
   };
 

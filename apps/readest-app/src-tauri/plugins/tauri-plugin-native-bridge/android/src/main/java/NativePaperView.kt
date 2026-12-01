@@ -101,12 +101,14 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
         bitmaps.add(bitmap)
         execute {
             var accepted = false
+            var provisional = 0
             val error = try {
                 if (valid()) {
                     // A replacement goes into a new texture, so a request that
                     // turns stale cannot take the resident page with it.
                     val id = IntArray(1).also { GL.glGenTextures(1, it, 0) }[0]
-                    GL.glBindTexture(GL.GL_TEXTURE_2D, id)
+                    provisional = id
+                    GL.glBindTexture(GL.GL_TEXTURE_2D, provisional)
                     GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR)
                     GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_LINEAR)
                     GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_S, GL.GL_CLAMP_TO_EDGE)
@@ -115,10 +117,12 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
                     GLUtils.texImage2D(GL.GL_TEXTURE_2D, 0, bitmap, 0)
                     check(GL.glGetError() == GL.GL_NO_ERROR) { "Cannot upload native page texture" }
                     if (!valid()) {
-                        GL.glDeleteTextures(1, intArrayOf(id), 0)
+                        GL.glDeleteTextures(1, intArrayOf(provisional), 0)
+                        provisional = 0
                     } else {
                         textures.remove(key)?.let { GL.glDeleteTextures(1, intArrayOf(it), 0) }
-                        textures[key] = id
+                        textures[key] = provisional
+                        provisional = 0
                         while (textures.size > 3) {
                             val oldest = textures.keys.firstOrNull { it != current && it != destination } ?: break
                             val old = textures.remove(oldest)!!
@@ -128,7 +132,10 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
                     }
                 }
                 null
-            } catch (e: Exception) { e }
+            } catch (e: Exception) {
+                if (provisional != 0) GL.glDeleteTextures(1, intArrayOf(provisional), 0)
+                e
+            }
             finally { bitmap.recycle(); bitmaps.remove(bitmap) }
             paperColors.keys.retainAll(textures.keys)
             val keys = textures.keys.toList()

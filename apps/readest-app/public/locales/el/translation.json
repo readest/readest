@@ -3089,5 +3089,7 @@
   "This Month": "Αυτόν τον μήνα",
   "Highest Monthly Average": "Υψηλότερος μηνιαίος μέσος όρος",
   "Reading Speed by Book": "Ταχύτητα ανάγνωσης ανά βιβλίο",
-  "How fast you read in each language, and how it changes over time": "Πόσο γρήγορα διαβάζετε σε κάθε γλώσσα και πώς αλλάζει με τον χρόνο"
+  "How fast you read in each language, and how it changes over time": "Πόσο γρήγορα διαβάζετε σε κάθε γλώσσα και πώς αλλάζει με τον χρόνο",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Ενεργοποιήστε το παραπάνω για να εμφανίζεται σε κάθε αναζήτηση ή προσθέστε το εργαλείο X-Ray στη γραμμή επιλογής για να εμφανίζεται μόνο όταν το πατάτε.",
+  "The AI provider returned an invalid reply.": "Ο πάροχος ΤΝ επέστρεψε μη έγκυρη απάντηση."
 }

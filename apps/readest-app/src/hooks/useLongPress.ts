@@ -5,8 +5,10 @@ interface UseLongPressOptions {
   onLongPress?: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
   onCancel?: () => void;
+  suppressTouchContextMenu?: boolean;
   threshold?: number;
   moveThreshold?: number;
+  touchLongPressMoveThreshold?: number;
 }
 
 interface UseLongPressResult {
@@ -22,17 +24,16 @@ interface UseLongPressResult {
   };
 }
 
-export const useLongPress = (
-  {
-    onTap,
-    onLongPress,
-    onContextMenu,
-    onCancel,
-    threshold = 500,
-    moveThreshold = 10,
-  }: UseLongPressOptions,
-  deps: React.DependencyList,
-): UseLongPressResult => {
+export const useLongPress = ({
+  onTap,
+  onLongPress,
+  onContextMenu,
+  onCancel,
+  suppressTouchContextMenu = false,
+  threshold = 500,
+  moveThreshold = 10,
+  touchLongPressMoveThreshold = moveThreshold,
+}: UseLongPressOptions): UseLongPressResult => {
   const [pressing, setPressing] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout>>(null);
   const pressDelayRef = useRef<ReturnType<typeof setTimeout>>(null);
@@ -41,6 +42,11 @@ export const useLongPress = (
   const hasPointerEventsRef = useRef(false);
   const pointerEventTimeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
   const isLongPressTriggered = useRef(false);
+  const tapCancelled = useRef(false);
+  // The caller can re-render with new callbacks while a press is held (the
+  // library does on any update), so the timer calls the latest onLongPress.
+  const onLongPressRef = useRef(onLongPress);
+  onLongPressRef.current = onLongPress;
 
   const reset = useCallback(() => {
     setPressing(false);
@@ -70,7 +76,12 @@ export const useLongPress = (
       pointerId.current = e.pointerId;
       startPosRef.current = { x: e.clientX, y: e.clientY };
       isLongPressTriggered.current = false;
+      tapCancelled.current = false;
 
+      // A second finger on the item starts the press over: two pending timers
+      // would toggle it twice.
+      if (timerRef.current) clearTimeout(timerRef.current);
+      if (pressDelayRef.current) clearTimeout(pressDelayRef.current);
       pressDelayRef.current = setTimeout(() => {
         setPressing(true);
       }, 100);
@@ -78,12 +89,12 @@ export const useLongPress = (
       timerRef.current = setTimeout(() => {
         if (startPosRef.current) {
           isLongPressTriggered.current = true;
-          onLongPress?.();
+          onLongPressRef.current?.();
           setPressing(false);
         }
       }, threshold);
     },
-    [onLongPress, threshold],
+    [threshold],
   );
 
   const handlePointerMove = useCallback(
@@ -93,19 +104,24 @@ export const useLongPress = (
       const deltaX = Math.abs(e.clientX - startPosRef.current.x);
       const deltaY = Math.abs(e.clientY - startPosRef.current.y);
 
-      if (deltaX > moveThreshold || deltaY > moveThreshold) {
+      const distance = Math.max(deltaX, deltaY);
+      if (distance > moveThreshold) tapCancelled.current = true;
+
+      const longPressMoveThreshold =
+        e.pointerType === 'touch' ? touchLongPressMoveThreshold : moveThreshold;
+      if (distance > longPressMoveThreshold) {
         onCancel?.();
         reset();
       }
     },
-    [moveThreshold, onCancel, reset],
+    [moveThreshold, touchLongPressMoveThreshold, onCancel, reset],
   );
 
   const handlePointerUp = useCallback(
     (e: React.PointerEvent) => {
       if (e.pointerId !== pointerId.current) return;
 
-      if (!isLongPressTriggered.current && startPosRef.current) {
+      if (!isLongPressTriggered.current && !tapCancelled.current && startPosRef.current) {
         const deltaX = Math.abs(e.clientX - startPosRef.current.x);
         const deltaY = Math.abs(e.clientY - startPosRef.current.y);
 
@@ -145,6 +161,12 @@ export const useLongPress = (
 
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
+      if (suppressTouchContextMenu && (e.nativeEvent as PointerEvent).pointerType === 'touch') {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+
       // A touch long press produces two independent signals: our own timer and
       // the WebView's native `contextmenu`. Callers wire both to the same
       // action, so only the first one to arrive may run it. `contextmenu`
@@ -163,7 +185,7 @@ export const useLongPress = (
       }
       reset();
     },
-    [onContextMenu, reset],
+    [onContextMenu, reset, suppressTouchContextMenu],
   );
 
   useEffect(() => {
@@ -172,8 +194,7 @@ export const useLongPress = (
         clearTimeout(timerRef.current);
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  }, []);
 
   return {
     pressing,

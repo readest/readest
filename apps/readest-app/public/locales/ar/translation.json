@@ -3405,5 +3405,7 @@
   "This Month": "هذا الشهر",
   "Highest Monthly Average": "أعلى متوسط شهري",
   "Reading Speed by Book": "سرعة القراءة حسب الكتاب",
-  "How fast you read in each language, and how it changes over time": "مدى سرعة قراءتك بكل لغة وكيف تتغير مع الوقت"
+  "How fast you read in each language, and how it changes over time": "مدى سرعة قراءتك بكل لغة وكيف تتغير مع الوقت",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "شغّله في الأعلى لعرضه مع كل بحث، أو أضف أداة X-Ray إلى شريط أدوات التحديد لعرضه فقط عند النقر عليها.",
+  "The AI provider returned an invalid reply.": "أعاد مزوّد الذكاء الاصطناعي ردًا غير صالح."
 }

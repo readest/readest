@@ -20,6 +20,7 @@ import { FILE_REVEAL_LABELS, FILE_REVEAL_PLATFORMS } from '@/utils/os';
 import { Book, BooksGroup, ReadingStatus } from '@/types/book';
 import {
   getBookContextMenuItemIds,
+  LIBRARY_TOUCH_LONG_PRESS_MOVE_THRESHOLD,
   type BookContextMenuItemId,
 } from '@/app/library/utils/libraryUtils';
 import { isTauriAppPlatform } from '@/services/environment';
@@ -426,24 +427,23 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
     [item, itemSelected, isSelectMode, settings.localBooksDir],
   );
 
-  const { pressing, handlers } = useLongPress(
-    {
-      onLongPress: () => {
-        if (!dragEnabled) handleSelectItem();
-      },
-      onTap: () => {
-        if (!dragActive && !pressWasDragged.current) handleOpenItem();
-      },
-      onContextMenu: (e) => {
-        if (appService?.hasContextMenu) {
-          handleContextMenu({ x: e.clientX, y: e.clientY });
-        } else if (appService?.isAndroidApp) {
-          handleSelectItem();
-        }
-      },
+  const { pressing, handlers } = useLongPress({
+    touchLongPressMoveThreshold: dragEnabled ? undefined : LIBRARY_TOUCH_LONG_PRESS_MOVE_THRESHOLD,
+    onLongPress: () => {
+      if (!dragEnabled) handleSelectItem();
     },
-    [isSelectMode, handleSelectItem, handleOpenItem, handleContextMenu, dragEnabled, dragActive],
-  );
+    onTap: () => {
+      if (!dragActive && !pressWasDragged.current) handleOpenItem();
+    },
+    suppressTouchContextMenu: appService?.appPlatform === 'web',
+    onContextMenu: (e) => {
+      if (appService?.hasContextMenu) {
+        handleContextMenu({ x: e.clientX, y: e.clientY });
+      } else if (appService?.isAndroidApp) {
+        handleSelectItem();
+      }
+    },
+  });
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {

@@ -102,8 +102,8 @@ export const getHorizontalInsetStyle = (
 /**
  * Horizontal inset padding for a slide-in panel. The full-width mobile sheet
  * is padded on both sides; a side panel only meets the screen on `screenEdge`
- * (the sidebar is always physically left, the notebook right), and padding its
- * inner edge would leave a dead band against the page.
+ * (the sidebar's left, the notebook's right, swapped in an RTL UI), and
+ * padding its inner edge would leave a dead band against the page.
  */
 export const getPanelHorizontalInsetStyle = (
   insets: Insets | null | undefined,
