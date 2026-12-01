@@ -11,7 +11,9 @@ import {
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useTrafficLightStore } from '@/store/trafficLightStore';
 import { NotebookTab } from '@/store/notebookStore';
+import { getDirFromUILanguage } from '@/utils/rtl';
 import { getNotebookTabs } from './notebookTabs';
 
 const NotebookHeader: React.FC<{
@@ -35,6 +37,10 @@ const NotebookHeader: React.FC<{
   const { setSettingsDialogBookKey, setActiveSettingsItemId, setSettingsDialogOpen } =
     useSettingsStore();
   const { title, titleIcon: TitleIcon, settings } = getNotebookTabs(_)[activeTab];
+  // An RTL UI puts the notebook at the window's top left, under the macOS
+  // traffic lights.
+  const { isTrafficLightVisible } = useTrafficLightStore();
+  const trafficLightRoom = isTrafficLightVisible && getDirFromUILanguage() === 'rtl';
 
   const openSettings = (id: string) => {
     setSettingsDialogBookKey(bookKey);
@@ -57,7 +63,13 @@ const NotebookHeader: React.FC<{
   );
 
   return (
-    <div className='notebook-header relative flex h-11 items-center px-3' dir='ltr'>
+    <div
+      className={clsx(
+        'notebook-header relative flex h-11 items-center px-3',
+        trafficLightRoom && 'sm:ps-20',
+      )}
+      dir='ltr'
+    >
       <div className='absolute inset-0 z-[-1] flex items-center justify-center space-x-2'>
         <TitleIcon size={iconSize18} />
         <div className='notebook-title text-sm font-medium'>{title}</div>

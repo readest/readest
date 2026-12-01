@@ -997,9 +997,11 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
         <BoxedList
           className='mt-4'
           title={_('X-Ray')}
-          description={_(
+          description={`${_(
             'Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.',
-          )}
+          )} ${_(
+            'Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.',
+          )}`}
         >
           <SettingsSwitchRow
             label={_('Update While Reading')}

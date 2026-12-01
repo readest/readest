@@ -44,9 +44,9 @@ export interface Renderer extends HTMLElement {
   scrollProp: 'scrollLeft' | 'scrollTop';
   sideProp: 'width' | 'height';
   pageColors?: {
-    background: string;
-    foreground: string;
-    keepImages: boolean;
+    background?: string;
+    foreground?: string;
+    keepImages?: boolean;
   };
   columnCount?: number;
   open: (book: BookDoc) => Promise<void>;

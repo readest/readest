@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Navigation } from '@/app/opds/components/Navigation';
@@ -58,5 +58,38 @@ describe('OPDS Navigation header layout', () => {
 
     expect(leading.className).toMatch(/\bflex\b/);
     expect(leading.className).toMatch(/\bitems-center\b/);
+  });
+});
+
+describe('OPDS Navigation layout switch (#8127)', () => {
+  const renderHeader = (listView?: boolean, onToggleListView = vi.fn()) =>
+    render(
+      <Navigation
+        onGoStart={vi.fn()}
+        onSearch={vi.fn()}
+        canGoBack={false}
+        canGoForward={false}
+        hasSearch={false}
+        listView={listView}
+        onToggleListView={onToggleListView}
+      />,
+    );
+
+  it('offers the layout the feed is not using', () => {
+    const onToggleListView = vi.fn();
+    renderHeader(false, onToggleListView);
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+    expect(onToggleListView).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    renderHeader(true);
+    expect(screen.getByRole('button', { name: 'Grid' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'List' })).toBeNull();
+  });
+
+  it('has no layout switch away from a feed', () => {
+    renderHeader(undefined);
+    expect(screen.queryByRole('button', { name: 'List' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Grid' })).toBeNull();
   });
 });

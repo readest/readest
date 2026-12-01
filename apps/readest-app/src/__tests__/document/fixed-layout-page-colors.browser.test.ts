@@ -15,6 +15,7 @@ type Renderer = HTMLElement & {
   open(book: unknown): void;
   destroy(): void;
   pageColors: unknown;
+  goTo(target: { index: number }): Promise<void>;
 };
 
 const waitFor = async (condition: () => boolean, timeout = 4000): Promise<void> => {
@@ -63,5 +64,28 @@ describe('fixed-layout page colors', () => {
 
     renderer.pageColors = { background: '#fff', foreground: '#000', keepImages: true };
     expect(onZoom).toHaveBeenCalled();
+  });
+
+  // #8137: a paginated page reads the background color as it re-renders, and
+  // throws on `undefined`. Apply Theme Colors off clears the colors with `{}`.
+  it('clears the colors of a paginated page with an empty object', async () => {
+    const onZoom = vi.fn();
+    renderer = document.createElement('foliate-fxl') as Renderer;
+    renderer.style.width = '300px';
+    renderer.style.height = '600px';
+    document.body.append(renderer);
+    renderer.open({
+      dir: 'ltr',
+      rendition: { viewport: { width: 600, height: 1000 }, spread: 'none' },
+      sections: [{ load: async () => ({ src: 'srcdoc', data: PAGE_HTML, onZoom }), linear: 'yes' }],
+    });
+    await renderer.goTo({ index: 0 });
+
+    renderer.pageColors = { background: '#000', foreground: '#fff', keepImages: true };
+    await waitFor(() => onZoom.mock.calls.length > 0);
+    onZoom.mockClear();
+
+    renderer.pageColors = {};
+    expect(onZoom).toHaveBeenCalledWith(expect.objectContaining({ pageColors: {} }));
   });
 });
