@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import { getOPDSLocalizedText } from '@/services/opds/metadata';
 import { CachedImage } from '@/components/CachedImage';
 import { OPDSPublication, REL } from '@/types/opds';
 import { getFormatExt } from '@/services/opds/formats';
@@ -27,6 +28,7 @@ export function PublicationCard({
   onGenerateCachedImageUrl,
 }: PublicationCardProps) {
   const _ = useTranslation();
+  const publicationTitle = getOPDSLocalizedText(publication.metadata?.title);
   const thumbnailImage = useMemo(() => {
     const thumbnails = publication.images?.filter((img) =>
       REL.THUMBNAIL.some((rel: string) => img.rel?.includes(rel)),
@@ -57,7 +59,7 @@ export function PublicationCard({
   }, [publication.metadata?.author]);
 
   if (list) {
-    const title = publication.metadata?.title || _('Untitled');
+    const title = publicationTitle || _('Untitled');
     const filename = getAcquisitionFilename(publication, baseURL);
     return (
       <button
@@ -94,7 +96,7 @@ export function PublicationCard({
       <figure className='bg-base-200 relative aspect-[28/41] overflow-hidden rounded-sm shadow-md'>
         <CachedImage
           src={imageUrl}
-          alt={publication.metadata?.title || 'Book cover'}
+          alt={publicationTitle || 'Book cover'}
           fill
           className='object-cover'
           sizes='(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw'
@@ -103,9 +105,7 @@ export function PublicationCard({
         />
       </figure>
       <div className='py-3'>
-        <h3 className='card-title line-clamp-1 text-sm'>
-          {publication.metadata?.title || 'Untitled'}
-        </h3>
+        <h3 className='card-title line-clamp-1 text-sm'>{publicationTitle || 'Untitled'}</h3>
         {authors && authors.length > 0 && (
           <p className='text-base-content/70 line-clamp-1 text-xs'>{authors.join(' & ')}</p>
         )}
