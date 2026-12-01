@@ -327,7 +327,7 @@ export function FeedView({
       </div>
 
       {downloadable.size > 0 && (
-        <div className='flex shrink-0 items-center gap-2 px-4 pb-2'>
+        <div className='flex shrink-0 flex-wrap items-center gap-2 px-4 pb-2'>
           {selected ? (
             <>
               <button

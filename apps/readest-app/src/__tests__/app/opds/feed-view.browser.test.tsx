@@ -95,7 +95,11 @@ describe('OPDS feed scroll position in Chromium', () => {
 
 describe('OPDS publication cards in Chromium', () => {
   const titled = (titles: string[]): OPDSPublication[] =>
-    titles.map((title) => ({ metadata: { title, author: 'Jane Austen' }, links: [], images: [] }));
+    titles.map((title) => ({
+      metadata: { title, author: [{ name: 'Jane Austen', links: [] }] },
+      links: [],
+      images: [],
+    }));
   const longTitles = Array.from({ length: 11 }, (_, i) => `A much longer title, part ${i}`);
   const centerY = (el: Element) => {
     const rect = el.getBoundingClientRect();
@@ -129,6 +133,41 @@ describe('OPDS publication cards in Chromium', () => {
     const cover = getAllByText('Emma')[0]!.closest('button')!.firstElementChild!;
 
     await waitFor(() => expect(Math.abs(centerY(arrow) - centerY(cover))).toBeLessThan(1), WAIT);
+  });
+
+  it('keeps the selection bar on a narrow phone', async () => {
+    const { getByRole } = render(
+      <div style={{ width: 320, height: 600 }}>
+        <FeedView
+          feed={{
+            metadata: { title: 'Catalog' },
+            links: [],
+            publications: titled(['Emma']).map((publication) => ({
+              ...publication,
+              links: [
+                {
+                  rel: 'http://opds-spec.org/acquisition',
+                  href: 'emma.epub',
+                  type: 'application/epub+zip',
+                },
+              ],
+            })),
+          }}
+          baseURL='https://opds.example.com/opds'
+          resolveURL={(href, base) => new URL(href, base).toString()}
+          onNavigate={vi.fn()}
+          onPublicationSelect={vi.fn()}
+          onGenerateCachedImageUrl={vi.fn(async (url: string) => url)}
+          isOPDSCatalog={() => true}
+          onDownloadBatch={vi.fn(async () => [])}
+        />
+      </div>,
+    );
+    fireEvent.click(await waitFor(() => getByRole('button', { name: 'Select Books' }), WAIT));
+    fireEvent.click(await waitFor(() => getByRole('button', { name: 'Emma' }), WAIT));
+    const bar = getByRole('button', { name: 'Download Selected' }).parentElement!;
+
+    expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
   });
 });
 
