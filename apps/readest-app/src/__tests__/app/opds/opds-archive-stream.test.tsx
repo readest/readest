@@ -11,8 +11,10 @@ import type { Book } from '@/types/book';
 const h = vi.hoisted(() => ({
   onStreamArchive: null as null | ((url: string, title: string, author: string) => Promise<void>),
   status: 206,
+  user: null as { id: string } | null,
   navigateToReader: vi.fn(),
   toast: vi.fn(),
+  push: vi.fn(async () => ({})),
 }));
 
 const ARCHIVE = 'https://catalog.example/comic.cbz';
@@ -42,11 +44,33 @@ vi.mock('@/services/opds/archiveStream', async (importOriginal) => ({
   },
 }));
 
-const appService = { hasRoundedWindow: false, saveLibraryBooks: vi.fn(async () => {}) };
+const appService = {
+  hasRoundedWindow: false,
+  saveLibraryBooks: vi.fn(async (_books: Book[]) => {}),
+  createDir: vi.fn(async () => {}),
+};
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ appService, envConfig: { getAppService: async () => appService } }),
 }));
-vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/libs/sync', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/sync')>()),
+  SyncClient: class {
+    pushChanges = h.push;
+  },
+}));
+vi.mock('@/services/sync/cloudSyncProvider', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/sync/cloudSyncProvider')>()),
+  isReadestCloudEnabled: () => true,
+}));
+vi.mock('@/services/sync/syncCategories', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/sync/syncCategories')>()),
+  isSyncCategoryEnabled: () => true,
+}));
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: h.user }) }));
+vi.mock('@/services/environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/environment')>()),
+  isTauriAppPlatform: () => true,
+}));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
 vi.mock('@/hooks/useTheme', () => ({ useTheme: () => {} }));
 vi.mock('@/hooks/useTransferQueue', () => ({ useTransferQueue: () => {} }));
@@ -83,22 +107,29 @@ vi.mock('@/app/opds/utils/opdsReq', async (importOriginal) => ({
 
 const { default: BrowserPage } = await import('@/app/opds/page');
 const { useLibraryStore } = await import('@/store/libraryStore');
+const { useSettingsStore } = await import('@/store/settingsStore');
 
 const streamRows = () =>
   useLibraryStore.getState().library.filter((book) => book.url?.startsWith('opdsarchive://'));
 
 beforeEach(async () => {
   h.status = 206;
+  h.user = null;
+  localStorage.removeItem('user');
   h.onStreamArchive = null;
   h.navigateToReader.mockClear();
   h.toast.mockClear();
+  h.push.mockClear();
   useLibraryStore.getState().setLibrary([{ hash: 'old', title: 'Old Book' } as Book]);
   render(<BrowserPage />);
   await act(async () => {});
   expect(h.onStreamArchive).toBeTypeOf('function');
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  localStorage.removeItem('user');
+});
 
 describe('Read (Stream) on a ZIP or CBZ acquisition (#8130)', () => {
   it('opens a hidden CBZ row, and the same row again on the next open', async () => {
@@ -127,4 +158,31 @@ describe('Read (Stream) on a ZIP or CBZ acquisition (#8130)', () => {
       }),
     );
   });
+});
+
+it('persists one visible entry without recording the acquisition URL', async () => {
+  cleanup();
+  h.user = { id: 'user-1' };
+  localStorage.setItem('user', JSON.stringify(h.user));
+  const store = useSettingsStore.getState();
+  store.setSettings({
+    ...store.settings,
+    opdsCatalogs: [{ id: 'cat-1', name: 'Catalog', url: 'https://catalog.example/feed.xml' }],
+  } as typeof store.settings);
+  render(<BrowserPage />);
+  await act(async () => {});
+  await act(() => h.onStreamArchive!(ARCHIVE, 'Comic', 'Artist'));
+  await act(() => h.onStreamArchive!(ARCHIVE, 'Comic', 'Artist'));
+  const books = useLibraryStore.getState().getVisibleLibrary();
+  const reading = books.filter((book) => book.title === 'Comic');
+  expect(reading).toHaveLength(1);
+  expect(reading[0]!.metadata?.opdsArchiveSource).toBeDefined();
+  expect(reading[0]!.url).toBeUndefined();
+  expect(reading[0]!.uploadedAt).toBeUndefined();
+  expect(appService.saveLibraryBooks).toHaveBeenCalledWith(books);
+  expect(h.push).toHaveBeenCalledExactlyOnceWith({ books: [reading[0]] });
+  expect(h.navigateToReader.mock.calls.slice(-2).map((call) => call[1])).toEqual([
+    [reading[0]!.hash],
+    [reading[0]!.hash],
+  ]);
 });

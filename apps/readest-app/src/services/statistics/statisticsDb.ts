@@ -1,3 +1,4 @@
+import { canAccessOpdsArchiveHash, getActiveOpdsArchiveScope } from '@/services/opds/archiveSource';
 import type { AppService } from '@/types/system';
 import type { DatabaseService, DatabaseRow } from '@/types/database';
 import { DEFAULT_STATS_TRACKING_CONFIG, MAX_READING_SPEED_SAMPLE_MS } from '@/types/statistics';
@@ -23,7 +24,22 @@ interface BookRow extends DatabaseRow {
   pages: number;
 }
 
-type CursorKey = 'push' | 'pull' | 'bookorbit-push' | `grimmory-push:${string}`;
+type CursorKey =
+  | 'push'
+  | 'pull'
+  | 'bookorbit-push'
+  | `grimmory-push:${string}`
+  | `opds-archive-push:${string}`
+  | `opds-archive-pull:${string}`;
+
+type StatsBookScope = 'visible' | 'ordinary' | 'archive';
+const scopedBooks = (column: string, kind: StatsBookScope = 'visible') => {
+  const ordinary = `(${column} NOT LIKE 'oa%' OR length(${column}) <> 66)`;
+  const archive = `(${column} LIKE ? AND length(${column}) = 66)`;
+  if (kind === 'ordinary') return { where: ordinary, params: [] };
+  const where = kind === 'archive' ? archive : `(${ordinary} OR ${archive})`;
+  return { where, params: [`oa${getActiveOpdsArchiveScope()}%`] };
+};
 
 // Readest caps one page visit at this, so a longer event spans several pages
 // (a CrossPoint session recorded in whole percents) and says nothing about pace.
@@ -215,14 +231,15 @@ export class StatisticsDb {
 
   /** Load shelf paces in one query, using the same last-50 sample as book labels. */
   async getMedianPageDurationsSecs(): Promise<Record<string, number>> {
+    const scope = scopedBooks('b.md5');
     const rows = await this.db.select<{ md5: string; duration: number }>(
       `SELECT md5, duration FROM (
          SELECT b.md5, p.duration,
            ROW_NUMBER() OVER (PARTITION BY p.id_book ORDER BY p.start_time DESC, p.page DESC) AS recency
          FROM page_stat_data p JOIN book b ON b.id = p.id_book
-         WHERE p.duration <= ?
+         WHERE p.duration <= ? AND ${scope.where}
        ) WHERE recency <= 50 ORDER BY md5, duration`,
-      [MAX_PAGE_SECONDS],
+      [MAX_PAGE_SECONDS, ...scope.params],
     );
     const samples = new Map<string, number[]>();
     for (const { md5, duration } of rows) {
@@ -246,9 +263,12 @@ export class StatisticsDb {
    * instead of trusting SQL `localtime` to know the host's time zone.
    */
   async getQuarterHourDurations(): Promise<{ quarter: number; seconds: number }[]> {
+    const scope = scopedBooks('b.md5');
     return this.db.select<{ quarter: number; seconds: number }>(
-      `SELECT start_time / 900 AS quarter, SUM(duration) AS seconds
-       FROM page_stat_data GROUP BY quarter ORDER BY quarter`,
+      `SELECT p.start_time / 900 AS quarter, SUM(p.duration) AS seconds
+       FROM page_stat_data p JOIN book b ON b.id = p.id_book
+       WHERE ${scope.where} GROUP BY quarter ORDER BY quarter`,
+      scope.params,
     );
   }
 
@@ -257,22 +277,25 @@ export class StatisticsDb {
     startTime: number,
     endTime: number,
   ): Promise<BookQuarterHourDuration[]> {
+    const scope = scopedBooks('b.md5');
     return this.db.select<BookQuarterHourDuration>(
       `SELECT b.md5 AS bookMd5, b.title, b.authors,
               p.start_time / 900 AS quarter, SUM(p.duration) AS seconds
        FROM page_stat_data p JOIN book b ON b.id = p.id_book
-       WHERE p.start_time >= ? AND p.start_time < ? AND p.duration > 0
+       WHERE p.start_time >= ? AND p.start_time < ? AND p.duration > 0 AND ${scope.where}
        GROUP BY b.md5, b.title, b.authors, quarter ORDER BY quarter, b.md5`,
-      [startTime, endTime],
+      [startTime, endTime, ...scope.params],
     );
   }
 
   async getReadingTotals(): Promise<{ seconds: number; books: number; pages: number }> {
+    const scope = scopedBooks('b.md5');
     const rows = await this.db.select<{ seconds: number; books: number; pages: number }>(
       `SELECT COALESCE(SUM(duration), 0) AS seconds,
               COUNT(DISTINCT id_book) AS books,
               COUNT(DISTINCT id_book || '-' || page) AS pages
-       FROM page_stat_data`,
+       FROM page_stat_data p JOIN book b ON b.id = p.id_book WHERE ${scope.where}`,
+      scope.params,
     );
     return rows[0] ?? { seconds: 0, books: 0, pages: 0 };
   }
@@ -304,18 +327,21 @@ export class StatisticsDb {
   }
 
   async getReadingSpeedSamples(startMs: number, endMs: number): Promise<ReadingSpeedSample[]> {
+    const scope = scopedBooks('book_md5');
     return this.db.select<ReadingSpeedSample>(
       `SELECT start_time_ms AS startTimeMs, unit, count, duration_ms AS durationMs
        FROM readest_reading_speed
-       WHERE start_time_ms >= ? AND start_time_ms < ? AND start_time_ms + duration_ms > ?`,
-      [startMs - MAX_READING_SPEED_SAMPLE_MS, endMs, startMs],
+       WHERE start_time_ms >= ? AND start_time_ms < ? AND start_time_ms + duration_ms > ? AND ${scope.where}`,
+      [startMs - MAX_READING_SPEED_SAMPLE_MS, endMs, startMs, ...scope.params],
     );
   }
 
   async getReadingSpeedTotals(): Promise<ReadingSpeed[]> {
+    const scope = scopedBooks('book_md5');
     return this.db.select<ReadingSpeed>(
       `SELECT unit, SUM(count) AS count, SUM(duration_ms) AS durationMs
-       FROM readest_reading_speed GROUP BY unit ORDER BY unit`,
+       FROM readest_reading_speed WHERE ${scope.where} GROUP BY unit ORDER BY unit`,
+      scope.params,
     );
   }
 
@@ -325,16 +351,19 @@ export class StatisticsDb {
    * shown as its book's.
    */
   async getReadingSpeedQuarters(): Promise<ReadingSpeedQuarter[]> {
+    const scope = scopedBooks('book_md5');
     return this.db.select<ReadingSpeedQuarter>(
       `SELECT start_time_ms / 900000 AS quarter, book_md5 AS md5, lang, unit,
               SUM(count) AS count, SUM(duration_ms) AS durationMs
-       FROM readest_reading_speed GROUP BY quarter, book_md5, lang, unit
+       FROM readest_reading_speed WHERE ${scope.where} GROUP BY quarter, book_md5, lang, unit
        ORDER BY quarter, lang, unit, book_md5`,
+      scope.params,
     );
   }
 
   /** Each book's speed in each language, most recently read first. */
   async getBookReadingSpeeds(): Promise<BookReadingSpeed[]> {
+    const scope = scopedBooks('r.book_md5');
     return this.db.select<BookReadingSpeed>(
       // KOReader keys book rows on (title, authors, md5): join the first row of
       // each md5 only, so a book with two rows isn't counted twice.
@@ -345,11 +374,13 @@ export class StatisticsDb {
        FROM readest_reading_speed r
        LEFT JOIN (SELECT md5, MIN(id) AS id FROM book GROUP BY md5) f ON f.md5 = r.book_md5
        LEFT JOIN book b ON b.id = f.id
-       GROUP BY r.book_md5, r.lang, r.unit ORDER BY lastRead DESC`,
+       WHERE ${scope.where} GROUP BY r.book_md5, r.lang, r.unit ORDER BY lastRead DESC`,
+      scope.params,
     );
   }
 
   async getBookByMd5(md5: string): Promise<BookRow | null> {
+    if (!canAccessOpdsArchiveHash(md5)) return null;
     const rows = await this.db.select<BookRow>(`SELECT * FROM book WHERE md5 = ? LIMIT 1`, [md5]);
     return rows[0] ?? null;
   }
@@ -371,7 +402,9 @@ export class StatisticsDb {
   /** Events with start_time > cursor, joined to their md5, for pushing. */
   async getEventsForPush(
     sinceStartTime: number,
+    kind: StatsBookScope = 'visible',
   ): Promise<{ events: PageStatEvent[]; books: StatBook[] }> {
+    const scope = scopedBooks('b.md5', kind);
     // Under the write lock: an event and its speed are saved in two statements,
     // and a push that read the event alone would move its cursor past the speed.
     const rows = await this.exclusive(() =>
@@ -382,9 +415,9 @@ export class StatisticsDb {
        FROM page_stat_data p JOIN book b ON b.id = p.id_book
        LEFT JOIN readest_page_ext x
          ON x.book_hash = b.md5 AND x.page = p.page AND x.start_time = p.start_time
-       WHERE p.start_time > ?
+       WHERE p.start_time > ? AND ${scope.where}
        ORDER BY p.start_time ASC`,
-        [sinceStartTime],
+        [sinceStartTime, ...scope.params],
       ),
     );
     const events: PageStatEvent[] = rows.map((r) => ({
@@ -428,14 +461,15 @@ export class StatisticsDb {
 
   /** Per-book totals, most recently read first; only `md5` when given. */
   async getBookStats(md5?: string): Promise<BookStats[]> {
+    const scope = scopedBooks('b.md5');
     return this.db.select<BookStats>(
       `SELECT b.md5 AS md5, b.title AS title, b.authors AS authors,
               SUM(p.duration) AS seconds, COUNT(DISTINCT p.page) AS pages,
               MAX(p.start_time + p.duration) AS lastRead
        FROM page_stat_data p JOIN book b ON b.id = p.id_book
-       ${md5 ? 'WHERE b.md5 = ?' : ''}
+       WHERE ${scope.where} ${md5 ? 'AND b.md5 = ?' : ''}
        GROUP BY b.md5 ORDER BY lastRead DESC`,
-      md5 ? [md5] : [],
+      md5 ? [...scope.params, md5] : scope.params,
     );
   }
 

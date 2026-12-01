@@ -56,6 +56,18 @@ async function openIndexedDB(): Promise<IDBDatabase> {
   });
 }
 
+const readStoredFile = async (path: string): Promise<string | ArrayBuffer | Blob> => {
+  const db = await openIndexedDB();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction('files', 'readonly').objectStore('files').get(path);
+    request.onsuccess = () => {
+      if (request.result) resolve(request.result.content);
+      else reject(new Error(`File not found: ${path}`));
+    };
+    request.onerror = () => reject(request.error);
+  });
+};
+
 const indexedDBFileSystem: FileSystem = {
   resolvePath,
   async getPrefix(base: BaseDir) {
@@ -92,7 +104,7 @@ const indexedDBFileSystem: FileSystem = {
         fetcher,
       ).open();
     } else {
-      const content = await this.readFile(path, base, 'binary');
+      const content = await readStoredFile(this.resolvePath(path, base).fp);
       return new File([content], filename || getPathFilename(path));
     }
   },
@@ -120,57 +132,31 @@ const indexedDBFileSystem: FileSystem = {
     });
   },
   async readFile(path: string, base: BaseDir, mode: 'text' | 'binary') {
-    const { fp } = this.resolvePath(path, base);
-    const db = await openIndexedDB();
-
-    return new Promise<string | ArrayBuffer>((resolve, reject) => {
-      const transaction = db.transaction('files', 'readonly');
-      const store = transaction.objectStore('files');
-      const request = store.get(fp);
-
-      request.onsuccess = async () => {
-        if (request.result) {
-          const content = request.result.content;
-          if (mode === 'text') {
-            if (content instanceof Blob) {
-              resolve(await content.text());
-            } else if (content instanceof ArrayBuffer) {
-              resolve(new TextDecoder().decode(content));
-            } else {
-              resolve(content);
-            }
-          } else {
-            if (content instanceof Blob) {
-              const arrayBuffer = await content.arrayBuffer();
-              resolve(arrayBuffer);
-            } else if (content instanceof ArrayBuffer) {
-              resolve(content);
-            } else if (typeof content === 'string') {
-              resolve(new TextEncoder().encode(content).buffer as ArrayBuffer);
-            } else {
-              reject(new Error('Unsupported content type in IndexedDB'));
-            }
-          }
-        } else {
-          reject(new Error(`File not found: ${fp}`));
-        }
-      };
-
-      request.onerror = () => reject(request.error);
-    });
+    const content = await readStoredFile(this.resolvePath(path, base).fp);
+    if (mode === 'text') {
+      if (content instanceof Blob) return content.text();
+      if (content instanceof ArrayBuffer) return new TextDecoder().decode(content);
+      return content;
+    }
+    if (content instanceof Blob) return content.arrayBuffer();
+    if (content instanceof ArrayBuffer) return content;
+    return new TextEncoder().encode(content).buffer as ArrayBuffer;
   },
   async writeFile(path: string, base: BaseDir, content: string | ArrayBuffer | File) {
     const { fp } = this.resolvePath(path, base);
     const db = await openIndexedDB();
 
-    if (content instanceof File) {
-      content = await content.arrayBuffer();
-    }
+    const stored =
+      content instanceof RemoteFile
+        ? await content.arrayBuffer()
+        : content instanceof File
+          ? await new Response(content.stream()).blob()
+          : content;
     return new Promise<void>((resolve, reject) => {
       const transaction = db.transaction('files', 'readwrite');
       const store = transaction.objectStore('files');
 
-      store.put({ path: fp, content });
+      store.put({ path: fp, content: stored });
 
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error);

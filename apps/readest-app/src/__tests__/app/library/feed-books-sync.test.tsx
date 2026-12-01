@@ -74,6 +74,7 @@ vi.mock('@/services/rss/feedBook', () => ({ ensureFeedBookCover }));
 const { useBooksSync } = await import('@/app/library/hooks/useBooksSync');
 const { useLibraryStore } = await import('@/store/libraryStore');
 const { buildFeedBookUrl } = await import('@/services/rss/feedBookUrl');
+const { getOpdsArchiveBookHash } = await import('@/services/opds/archiveSource');
 
 const FEED_URL = 'https://www.saastr.com/feed/';
 
@@ -166,4 +167,31 @@ describe('feed books and the cloud book channel (issue #5307)', () => {
     );
     expect(pushed.has('feed-1')).toBe(true);
   });
+});
+
+it('admits a synced streamed comic without an uploaded file', async () => {
+  localStorage.setItem('user', JSON.stringify(contexts.auth.user));
+  try {
+    useLibraryStore.getState().setLibrary([]);
+    const source = {
+      catalogId: 'a'.repeat(32),
+      publicationId: 'b'.repeat(32),
+      acquisitionId: 'c'.repeat(32),
+      feedPath: null,
+    };
+    const book = makeBook({
+      hash: getOpdsArchiveBookHash(contexts.auth.user.id, source),
+      format: 'CBZ',
+      metadata: { title: 'Comic', author: '', language: '', opdsArchiveSource: source },
+      progress: [8, 40],
+    });
+    syncState.syncedBooks = [book];
+    const { unmount } = renderHook(() => useBooksSync());
+    await waitFor(() => {
+      expect(useLibraryStore.getState().getBookByHash(book.hash)?.progress).toEqual([8, 40]);
+    });
+    unmount();
+  } finally {
+    localStorage.removeItem('user');
+  }
 });

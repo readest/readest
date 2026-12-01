@@ -15,6 +15,7 @@ import { supabase } from '@/utils/supabase';
 import { claimGiftCards } from '@/libs/payment/gift/client';
 import { fetchSyncDevices, hasDeviceLimit } from '@/libs/syncDevices';
 import posthog from 'posthog-js';
+import { useLibraryStore } from '@/store/libraryStore';
 
 interface AuthContextType {
   token: string | null;
@@ -53,6 +54,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       localStorage.setItem('token', access_token);
       localStorage.setItem('refresh_token', refresh_token);
       localStorage.setItem('user', JSON.stringify(user));
+      useLibraryStore.getState().refreshOpdsArchiveAccount();
       posthog.identify(user.id);
       setToken(access_token);
       setUser(user);
@@ -64,6 +66,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         localStorage.removeItem('token');
         localStorage.removeItem('refresh_token');
         localStorage.removeItem('user');
+        useLibraryStore.getState().refreshOpdsArchiveAccount();
         setToken(null);
         setUser(null);
         return;
@@ -155,6 +158,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setUser(newUser);
       localStorage.setItem('token', newToken);
       localStorage.setItem('user', JSON.stringify(newUser));
+      useLibraryStore.getState().refreshOpdsArchiveAccount();
       // Gift cards bought for this email reach the account at sign-in; the
       // refreshed session then carries the gifted plan.
       claimGiftCards()
@@ -172,6 +176,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     signingOut.current = true;
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    useLibraryStore.getState().refreshOpdsArchiveAccount();
     setToken(null);
     setUser(null);
     try {

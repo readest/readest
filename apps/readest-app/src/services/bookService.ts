@@ -1231,7 +1231,7 @@ export async function resolveNativeBookFilePath(
   book: Book,
 ): Promise<string | null> {
   try {
-    const source = await resolveBookContentSource(fs, book);
+    const source = await resolveBookContentSource(fs, book, { resolveOpdsArchive: false });
     if (source.kind !== 'managed' && source.kind !== 'external') return null;
     const fp = await resolveFilePath(source.path, source.base);
     if (!fp) return null;
@@ -1336,7 +1336,12 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
     if (!bookDoc) return false;
 
     const kosyncFilename = book.metadata?.kosyncFilename;
-    book.metadata = { ...bookDoc.metadata, ...(kosyncFilename && { kosyncFilename }) };
+    const opdsArchiveSource = book.metadata?.opdsArchiveSource;
+    book.metadata = {
+      ...bookDoc.metadata,
+      ...(kosyncFilename && { kosyncFilename }),
+      ...(opdsArchiveSource && { opdsArchiveSource }),
+    };
     // A filename-salted metaHash can't be reproduced after import (the
     // original filename is lost), so keep the value stamped at import time.
     if (!isFilenameSalted(book.format) || !book.metaHash) {

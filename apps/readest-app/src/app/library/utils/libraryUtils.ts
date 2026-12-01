@@ -24,6 +24,7 @@ import type { TranslationFunc } from '@/hooks/useTranslation';
 import { stubTranslation as _ } from '@/utils/misc';
 import { SIZE_PER_LOC, SIZE_PER_TIME_UNIT } from '@/services/constants';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
+import { isOpdsArchiveHash } from '@/services/opds/archiveSource';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
 
 // Only these pick which view is shown; sort, view and search update it in place.
@@ -1394,7 +1395,7 @@ export const getBookContextMenuItemIds = (
   ids.push('showDetails', 'showInFinder', 'searchGoodreads');
   // A feed book has no file to move: every transfer action would fail, and the
   // share dialog uploads before it can hand out a link (issue #5307).
-  if (!isFeedBook(book)) {
+  if (!isFeedBook(book) && !isOpdsArchiveHash(book.hash)) {
     if (book.uploadedAt && !book.downloadedAt) ids.push('download');
     if (!book.uploadedAt && book.downloadedAt) ids.push('upload');
     // Share is offered for any local-or-uploaded book; the dialog uploads first

@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { PostgrestError } from '@supabase/supabase-js';
 import { createSupabaseClient } from '@/utils/supabase';
 import { BookConfig, BookDataRecord } from '@/types/book';
+import { canAccessOpdsArchiveHash } from '@/services/opds/archiveSource';
 import { transformBookConfigToDB } from '@/utils/transform';
 import { transformBookNoteToDB } from '@/utils/transform';
 import { sanitizeString, transformBookToDB } from '@/utils/transform';
@@ -803,6 +804,18 @@ export async function POST(req: NextRequest) {
   const supabase = createSupabaseClient(token);
   const body = await req.json();
   const { books = [], configs = [], notes = [], statBooks = [], statPages = [] } = body as SyncData;
+
+  const archiveOutsideAccount = (hash?: string) =>
+    !!hash && !canAccessOpdsArchiveHash(hash, user.id);
+  if (
+    books.some((row) => archiveOutsideAccount(row.hash)) ||
+    configs.some((row) => archiveOutsideAccount(row.bookHash)) ||
+    notes.some((row) => archiveOutsideAccount(row.bookHash)) ||
+    statBooks.some((row) => archiveOutsideAccount(row.book_hash)) ||
+    statPages.some((row) => archiveOutsideAccount(row.book_hash))
+  ) {
+    return NextResponse.json({ error: 'Not authorized for this OPDS archive' }, { status: 403 });
+  }
 
   const BATCH_SIZE = 100;
   const upsertRecords = async (

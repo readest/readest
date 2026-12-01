@@ -100,6 +100,7 @@ export type BookMetadata = {
 
   calibreColumns?: CalibreCustomColumn[];
   feedUrl?: string;
+  opdsArchiveSource?: import('@/services/opds/archiveSource').OpdsArchiveSource;
 
   // Audiobookshelf mirrors. An ABS stub is fileless: its identity is the
   // synthetic `abs://<serverId>/<itemId>` filePath, and the library badge is

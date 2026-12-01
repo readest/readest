@@ -1,3 +1,4 @@
+import { isOpdsArchiveUrl } from '@/services/opds/archiveSource';
 import type { TTSPacks } from '@/utils/ttsPacks';
 import { Book, BookConfig, BookNote } from '@/types/book';
 
@@ -184,6 +185,7 @@ export const stripDeviceLocalFields = (book: Book): Book => {
   for (const field of DEVICE_LOCAL_BOOK_FIELDS) {
     delete copy[field];
   }
+  if (copy.url && isOpdsArchiveUrl(copy.url)) delete copy.url;
   // Delete authorization belongs to one tombstone only. Never publish or
   // adopt it on a live row after a re-import/revival.
   if (!copy.deletedAt) delete copy.fileSyncDeletionRequestedAt;

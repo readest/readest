@@ -1,6 +1,7 @@
 import { Book, BookConfig, BookNote, BookDataRecord } from '@/types/book';
 import { getAPIBaseUrl } from '@/services/environment';
 import { getAccessToken } from '@/utils/access';
+import { canAccessOpdsArchiveHash } from '@/services/opds/archiveSource';
 import { fetchWithTimeout } from '@/utils/fetch';
 
 const SYNC_API_ENDPOINT = getAPIBaseUrl() + '/sync';
@@ -122,6 +123,15 @@ export class SyncClient {
     const token = await getAccessToken();
     if (!token) throw new Error('Not authenticated');
 
+    const canSend = (hash?: string | null) => !hash || canAccessOpdsArchiveHash(hash);
+    const scoped = {
+      ...payload,
+      books: payload.books?.filter(({ hash }) => canSend(hash)),
+      configs: payload.configs?.filter(({ bookHash }) => canSend(bookHash)),
+      notes: payload.notes?.filter(({ bookHash }) => canSend(bookHash)),
+      statBooks: payload.statBooks?.filter(({ book_hash }) => canSend(book_hash)),
+      statPages: payload.statPages?.filter(({ book_hash }) => canSend(book_hash)),
+    };
     const res = await fetchWithTimeout(
       SYNC_API_ENDPOINT,
       {
@@ -130,7 +140,7 @@ export class SyncClient {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(scoped),
       },
       15000,
     );

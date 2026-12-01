@@ -7,6 +7,7 @@ import type { DatabaseService } from '@/types/database';
 import type { AppService } from '@/types/system';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
 import type { PageSpeed } from '@/types/statistics';
+import { getOpdsArchiveBookHash } from '@/services/opds/archiveSource';
 
 async function freshStatsDb(): Promise<DatabaseService> {
   // In-memory libsql DB; run the same migrations production uses.
@@ -541,4 +542,33 @@ describe('library reading paces', () => {
     expect(await stats.getMedianPageDurationSecs(id)).toBe(50);
     expect((await stats.getMedianPageDurationsSecs())['percents']).toBe(50);
   });
+});
+
+it('isolates streamed comic totals by account, including when signed out', async () => {
+  const stats = StatisticsDb.from(await freshStatsDb());
+  const source = {
+    catalogId: 'a'.repeat(32),
+    publicationId: 'b'.repeat(32),
+    acquisitionId: 'c'.repeat(32),
+    feedPath: null,
+  };
+  for (const [bookMd5, duration] of [
+    ['local-book', 10],
+    [getOpdsArchiveBookHash('alice', source), 20],
+    [getOpdsArchiveBookHash('bob', source), 40],
+  ] as const) {
+    await stats.recordEvents({ bookMd5, title: bookMd5, authors: '' }, [
+      { page: 1, startTime: 1000, duration, totalPages: 2 },
+    ]);
+  }
+  try {
+    localStorage.setItem('user', JSON.stringify({ id: 'alice' }));
+    expect(await stats.getReadingTotals()).toEqual({ seconds: 30, books: 2, pages: 2 });
+    localStorage.setItem('user', JSON.stringify({ id: 'bob' }));
+    expect(await stats.getReadingTotals()).toEqual({ seconds: 50, books: 2, pages: 2 });
+    localStorage.removeItem('user');
+    expect(await stats.getReadingTotals()).toEqual({ seconds: 10, books: 1, pages: 1 });
+  } finally {
+    localStorage.removeItem('user');
+  }
 });

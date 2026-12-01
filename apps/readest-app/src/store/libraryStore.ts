@@ -3,6 +3,7 @@ import { Book, BookGroupType, ReadingStatus } from '@/types/book';
 import { EnvConfigType, isTauriAppPlatform } from '@/services/environment';
 import { BOOK_UNGROUPED_NAME } from '@/services/constants';
 import { md5Fingerprint } from '@/utils/md5';
+import { canAccessOpdsArchiveHash } from '@/services/opds/archiveSource';
 import { isMainAppWindow } from '@/utils/window';
 
 interface LibraryState {
@@ -34,6 +35,7 @@ interface LibraryState {
   setCheckLastOpenBooks: (check: boolean) => void;
   setCheckPendingLaunchLink: (check: boolean) => void;
   setLibrary: (books: Book[]) => void;
+  refreshOpdsArchiveAccount: () => void;
   setBookCoverThumbnail: (hash: string, coverHash: string | null, url: string) => void;
   // The third parameter is required (no `?`) so a future caller cannot
   // accidentally clear `readingStatus` by omitting it. Pass the desired final
@@ -69,6 +71,8 @@ function buildHashIndex(books: Book[]): Map<string, number> {
   return index;
 }
 
+const inactiveOpdsArchiveBooks = new Map<string, Book>();
+
 export const useLibraryStore = create<LibraryState>((set, get) => ({
   library: [],
   libraryLoaded: false,
@@ -93,6 +97,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   setSyncProgress: (progress: number) => set({ syncProgress: progress }),
   getVisibleLibrary: () => get().visibleLibrary,
   getBookByHash: (hash: string) => {
+    if (!canAccessOpdsArchiveHash(hash)) return undefined;
     const { library, hashIndex } = get();
     const idx = hashIndex.get(hash);
     return idx !== undefined ? library[idx] : undefined;
@@ -105,7 +110,29 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   setCheckOpenWithBooks: (check) => set({ checkOpenWithBooks: check }),
   setCheckLastOpenBooks: (check) => set({ checkLastOpenBooks: check }),
   setCheckPendingLaunchLink: (check) => set({ checkPendingLaunchLink: check }),
-  setLibrary: (books) => {
+  refreshOpdsArchiveAccount: () => {
+    const { library, libraryLoaded, setLibrary, selectedBooks, currentBookshelf } = get();
+    if (!libraryLoaded) return;
+    const accessibleRows = Array.from(inactiveOpdsArchiveBooks.values()).filter(({ hash }) =>
+      canAccessOpdsArchiveHash(hash),
+    );
+    if (accessibleRows.length || library.some(({ hash }) => !canAccessOpdsArchiveHash(hash))) {
+      setLibrary([...library, ...accessibleRows]);
+      set({
+        selectedBooks: new Set([...selectedBooks].filter((hash) => canAccessOpdsArchiveHash(hash))),
+        currentBookshelf: currentBookshelf.filter(({ hash }) => canAccessOpdsArchiveHash(hash)),
+      });
+    }
+  },
+  setLibrary: (incoming) => {
+    const books = incoming.filter((book) => {
+      if (canAccessOpdsArchiveHash(book.hash)) {
+        inactiveOpdsArchiveBooks.delete(book.hash);
+        return true;
+      }
+      inactiveOpdsArchiveBooks.set(book.hash, book);
+      return false;
+    });
     const coverThumbnails = new Map(get().coverThumbnails);
     const liveCoverHashes = new Map(
       books.filter((book) => !book.deletedAt).map((book) => [book.hash, book.coverHash ?? null]),
@@ -195,16 +222,17 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     const { libraryLoaded, refreshGroups } = get();
     if (!libraryLoaded) {
       const appService = await envConfig.getAppService();
-      library = await appService.loadLibraryBooks();
-      set({
-        library,
-        libraryLoaded: true,
-        hashIndex: buildHashIndex(library),
-        visibleLibrary: library.filter((b) => !b.deletedAt),
-      });
+      get().setLibrary(await appService.loadLibraryBooks());
+      library = get().library;
     }
 
-    const newLibrary = Array.from(new Map([...library, ...books].map((b) => [b.hash, b])).values());
+    const newLibrary = Array.from(
+      new Map(
+        [...library, ...books]
+          .filter(({ hash }) => canAccessOpdsArchiveHash(hash))
+          .map((b) => [b.hash, b]),
+      ).values(),
+    );
     set({
       library: newLibrary,
       hashIndex: buildHashIndex(newLibrary),

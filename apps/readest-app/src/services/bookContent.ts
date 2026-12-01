@@ -4,6 +4,8 @@ import { EXTS } from '@/libs/document';
 import { getDir, getLocalBookFilename } from '@/utils/book';
 import { isContentURI, isValidURL } from '@/utils/misc';
 import { isPseStreamFileName } from './opds/pseStream';
+import { canAccessOpdsArchiveHash, isOpdsArchiveHash } from './opds/archiveSource';
+import { resolveOpdsArchiveSource } from './opds/archiveHistory';
 import {
   createOpdsArchiveFetcher,
   isOpdsArchiveUrl,
@@ -51,9 +53,11 @@ async function resolveLegacyManagedSource(
 export async function resolveBookContentSource(
   fs: FileSystem,
   book: Book,
+  { resolveOpdsArchive = true }: { resolveOpdsArchive?: boolean } = {},
 ): Promise<BookContentSource> {
   // Prefer the managed copy when it exists; book.filePath is device-local and
   // can outlive a prior in-place/import mode.
+  if (!canAccessOpdsArchiveHash(book.hash)) return { kind: 'missing' };
   const managedPath = getLocalBookFilename(book);
   if (await fs.exists(managedPath, 'Books')) {
     return { kind: 'managed', path: managedPath, base: 'Books' };
@@ -113,6 +117,16 @@ export async function resolveBookContentSource(
     }
   }
 
+  if (isOpdsArchiveHash(book.hash)) {
+    const source = resolveOpdsArchive && (await resolveOpdsArchiveSource(book));
+    if (!source) return { kind: 'missing' };
+    return {
+      kind: 'url',
+      path: source.url,
+      base: 'None',
+      fetcher: createOpdsArchiveFetcher({ url: source.url, catalogId: source.catalog.id }),
+    };
+  }
   const legacyManagedSource = await resolveLegacyManagedSource(fs, book);
   return legacyManagedSource ?? { kind: 'missing' };
 }
