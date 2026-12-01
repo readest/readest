@@ -51,65 +51,14 @@ const isAppOrigin = (url: string): boolean => {
   }
 };
 
-const browserForbiddenHeaders = new Set([
-  'accept-charset',
-  'accept-encoding',
-  'access-control-request-headers',
-  'access-control-request-method',
-  'connection',
-  'content-length',
-  'cookie',
-  'cookie2',
-  'date',
-  'dnt',
-  'expect',
-  'host',
-  'keep-alive',
-  'origin',
-  'referer',
-  'set-cookie',
-  'te',
-  'trailer',
-  'transfer-encoding',
-  'upgrade',
-  'user-agent',
-  'via',
-]);
-const browserMethodOverrideHeaders = new Set([
-  'x-http-method',
-  'x-http-method-override',
-  'x-method-override',
-]);
-
-const cannotSendBrowserHeader = ([name, value]: [string, string]): boolean => {
-  const header = name.toLowerCase();
-  return (
-    browserForbiddenHeaders.has(header) ||
-    header.startsWith('proxy-') ||
-    header.startsWith('sec-') ||
-    (browserMethodOverrideHeaders.has(header) &&
-      value.split(',').some((method) => /^(connect|trace|track)$/i.test(method.trim())))
-  );
-};
-
 /**
  * The web app reaches OPDS servers through its proxy, except on its own
  * origin: a catalog self-hosted there is fetched directly, since the browser
  * can reach it even when the server can't reach its own public URL (#8126).
  */
-export const needsProxy = (url: string, customHeaders?: CustomHeaders): boolean =>
-  isWebAppPlatform() &&
-  url.startsWith('http') &&
-  (!isAppOrigin(url) ||
-    Object.entries(normalizeCustomHeaders(customHeaders)).some(cannotSendBrowserHeader));
-
-export const getOPDSWebRequestOptions = (
-  url: string,
-  proxied = false,
-): Pick<RequestInit, 'cache' | 'credentials' | 'mode'> | undefined =>
-  !proxied && isWebAppPlatform() && isAppOrigin(url)
-    ? { cache: 'no-store', credentials: 'omit', mode: 'same-origin' }
-    : undefined;
+export const needsProxy = (url: string): boolean => {
+  return isWebAppPlatform() && url.startsWith('http') && !isAppOrigin(url);
+};
 
 const isOnHost = (url: string, domain: string): boolean => {
   try {
@@ -337,8 +286,7 @@ export const probeAuth = async (
     return null;
   }
 
-  const proxied =
-    (useProxy || isAppOrigin(cleanUrl)) && needsProxy(cleanUrl, normalizedCustomHeaders);
+  const proxied = useProxy && needsProxy(cleanUrl);
   const fetchURL = proxied ? getProxiedURL(cleanUrl, false, normalizedCustomHeaders) : cleanUrl;
   const headers: Record<string, string> = withOriginSuppressed({
     'User-Agent': READEST_OPDS_USER_AGENT,
@@ -348,12 +296,7 @@ export const probeAuth = async (
 
   // Probe with HEAD request
   const fetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
-  const res = await tlsFetch(
-    fetch,
-    fetchURL,
-    { method: 'HEAD', headers, ...getOPDSWebRequestOptions(cleanUrl, proxied) },
-    allowSelfSignedCert,
-  );
+  const res = await tlsFetch(fetch, fetchURL, { method: 'HEAD', headers }, allowSelfSignedCert);
 
   // Check if authentication is required
   if (res.status === 401 || res.status === 403) {
@@ -456,13 +399,14 @@ export const fetchWithAuth = async (
   const preemptiveAuth =
     finalUsername && finalPassword ? createBasicAuth(finalUsername, finalPassword) : null;
 
-  const proxied =
-    (useProxy || isAppOrigin(cleanUrl)) && needsProxy(cleanUrl, normalizedCustomHeaders);
+  const proxied = useProxy && needsProxy(cleanUrl);
   const fetchURL = proxied ? getProxiedURL(cleanUrl, false, normalizedCustomHeaders) : cleanUrl;
+  // Fetched directly, a same-origin feed would land in the service worker's
+  // offline cache, which answers with the stored copy when the server is slow.
   const init: RequestInit = {
     ...options,
     method: options.method || 'GET',
-    ...getOPDSWebRequestOptions(cleanUrl, proxied),
+    ...(useProxy && !proxied ? { cache: 'no-store' } : {}),
   };
   const baseHeaders: Record<string, string> = withOriginSuppressed({
     'User-Agent': READEST_OPDS_USER_AGENT,

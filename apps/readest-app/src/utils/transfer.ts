@@ -201,9 +201,8 @@ export const webDownload = async (
   downloadUrl: string,
   onProgress?: ProgressHandler,
   headers?: Record<string, string>,
-  options?: Pick<RequestInit, 'mode' | 'credentials'>,
 ) => {
-  const response = await fetchWebDownload(downloadUrl, headers, options);
+  const response = await fetchWebDownload(downloadUrl, headers);
   const chunks: BlobPart[] = [];
   const { interrupted } = await readWebDownload(
     response,

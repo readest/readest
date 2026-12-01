@@ -5,6 +5,7 @@ interface OpdsWebDownloadOptions {
   headers?: HeadersInit;
   request?: Pick<RequestInit, 'mode' | 'credentials' | 'signal'>;
   onProgress?: ProgressHandler;
+  allowResume?: boolean;
 }
 
 const openTemporaryFile = async () => {
@@ -42,9 +43,17 @@ const requireFullResponse = async (response: Response) => {
   throw new Error(UploadFileError.DownloadFailed);
 };
 
+const isAppOrigin = (url: string): boolean => {
+  try {
+    return new URL(url).origin === globalThis.location?.origin;
+  } catch {
+    return false;
+  }
+};
+
 export const downloadOpdsWebFile = async (
   url: string,
-  { headers, request, onProgress }: OpdsWebDownloadOptions,
+  { headers, request, onProgress, allowResume }: OpdsWebDownloadOptions,
 ): Promise<
   { file: File; headers: Record<string, string>; release: () => Promise<void> } | undefined
 > => {
@@ -65,7 +74,9 @@ export const downloadOpdsWebFile = async (
       const offset = initial.receivedSize;
       const etag = response.headers.get('ETag');
       if (
-        request?.mode !== 'same-origin' ||
+        !allowResume ||
+        !isAppOrigin(url) ||
+        !isAppOrigin(response.url) ||
         size === undefined ||
         offset === 0 ||
         offset >= size ||
@@ -78,7 +89,10 @@ export const downloadOpdsWebFile = async (
       const resumeHeaders = new Headers(headers);
       resumeHeaders.set('Range', `bytes=${offset}-`);
       resumeHeaders.set('If-Range', etag);
-      const remainder = await fetchWebDownload(url, resumeHeaders, request);
+      const remainder = await fetchWebDownload(url, resumeHeaders, {
+        ...request,
+        mode: 'same-origin',
+      });
       let result;
       if (remainder.status === 206) {
         const length = responseSize(remainder);
