@@ -260,8 +260,8 @@ describe('VocabularyView', () => {
     ]);
     render(<VocabularyView />);
     const select = screen.getByRole('combobox', { name: 'Book' });
-    const editions = within(select).getByRole('option', { name: /Frank Herbert/ });
     expect(within(select).getAllByRole('option')).toHaveLength(4);
+    const editions = within(select).getByRole('option', { name: /Frank Herbert/ });
     fireEvent.change(select, { target: { value: (editions as HTMLOptionElement).value } });
     expect(listWords().sort()).toEqual(['sandworm', 'spice']);
   });
