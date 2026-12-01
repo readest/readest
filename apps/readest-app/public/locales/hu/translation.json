@@ -3089,5 +3089,7 @@
   "This Month": "Ebben a hónapban",
   "Highest Monthly Average": "Legmagasabb havi átlag",
   "Reading Speed by Book": "Olvasási sebesség könyvenként",
-  "How fast you read in each language, and how it changes over time": "Milyen gyorsan olvasol az egyes nyelveken, és hogyan változik ez idővel"
+  "How fast you read in each language, and how it changes over time": "Milyen gyorsan olvasol az egyes nyelveken, és hogyan változik ez idővel",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Kapcsold be fent, hogy minden keresésnél megjelenjen, vagy add hozzá az X-Ray eszközt a kijelölési eszköztárhoz, hogy csak koppintásra jelenjen meg.",
+  "The AI provider returned an invalid reply.": "Az MI-szolgáltató érvénytelen választ adott."
 }

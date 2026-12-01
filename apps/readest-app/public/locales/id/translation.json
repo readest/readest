@@ -3010,5 +3010,7 @@
   "This Month": "Bulan Ini",
   "Highest Monthly Average": "Rata-rata Bulanan Tertinggi",
   "Reading Speed by Book": "Kecepatan Membaca per Buku",
-  "How fast you read in each language, and how it changes over time": "Seberapa cepat Anda membaca dalam setiap bahasa dan bagaimana perubahannya dari waktu ke waktu"
+  "How fast you read in each language, and how it changes over time": "Seberapa cepat Anda membaca dalam setiap bahasa dan bagaimana perubahannya dari waktu ke waktu",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Aktifkan di atas untuk menampilkannya di setiap pencarian, atau tambahkan alat X-Ray ke bilah alat pilihan untuk menampilkannya hanya saat Anda mengetuknya.",
+  "The AI provider returned an invalid reply.": "Penyedia AI mengembalikan balasan yang tidak valid."
 }

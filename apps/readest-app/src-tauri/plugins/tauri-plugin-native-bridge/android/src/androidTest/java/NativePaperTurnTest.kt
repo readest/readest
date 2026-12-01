@@ -687,6 +687,99 @@ open class NativePaperTurnTest {
             }
         }
     }
+
+    /** Pages a | b (current, red) | c (destination, lime) are resident and the turn b -> c is settling. */
+    private fun settling(f: Harness): Pair<CountDownLatch, AtomicReference<Pair<JSObject?, String?>>> {
+        f.color("yellow"); f.capture("a")
+        f.color("red"); f.capture("b"); f.command("cover") { key = "b" }
+        f.color("lime"); f.capture("c"); f.color("red")
+        f.command("start") { key = "b"; destination = "c"; progress = 0.3f }
+        val done = CountDownLatch(1)
+        val out = AtomicReference<Pair<JSObject?, String?>>()
+        instrumentation.runOnMainSync {
+            f.paper.command(f.args("animate") { commit = true }) { value, error -> out.set(value to error); done.countDown() }
+        }
+        return done to out
+    }
+
+    private fun Harness.speculative(key: String, configure: NativePaperArgs.() -> Unit = {}) =
+        command("capture") { this.key = key; requestId = ++request; allowActive = true; configure() }
+
+    private fun assertSettled(done: CountDownLatch, out: AtomicReference<Pair<JSObject?, String?>>) {
+        assertTrue("animate completed", done.await(4, TimeUnit.SECONDS))
+        assertNull("animate error", out.get().second)
+        assertFalse("animate cancelled", out.get().first?.optBoolean("cancelled") ?: true)
+    }
+
+    @Test fun offersSettleCapturesOnlyOnTheRuntimeShaderSurface() {
+        Harness().use { f ->
+            f.capture("red"); f.command("cover") { key = "red" }
+            f.color("lime"); f.capture("green"); f.color("red")
+            val started = f.command("start") { key = "red"; destination = "green" }
+            assertEquals(runtimeShader, started.optBoolean("canPipelineCapture", false))
+            f.command("animate") { commit = true }
+            f.command("finish")
+        }
+    }
+
+    @Test fun capturesThePageAfterNextWhileACommittedTurnSettles() {
+        Harness().use { f ->
+            val (done, out) = settling(f)
+            f.color("blue")
+            val result = f.speculative("d")
+            assertTrue("speculative capture accepted: $result", result.optBoolean("ready", false))
+            val array = result.getJSONArray("keys")
+            val bank = (0 until array.length()).map { array.getString(it) }
+            assertTrue("live pages kept and d added: $bank", bank.containsAll(listOf("b", "c", "d")))
+            assertFalse("unused page evicted: $bank", "a" in bank)
+            assertSettled(done, out)
+            f.awaitNativeColor(Color.GREEN)
+            f.command("finish")
+            // The next turn starts from resident pages only.
+            f.command("start") { key = "c"; destination = "d"; turnId = 1 }
+            f.command("animate") { commit = true; turnId = 1 }
+            f.awaitNativeColor(Color.BLUE)
+            f.command("finish") { turnId = 1 }
+        }
+    }
+
+    @Test fun refusesUnflaggedAndLivePageCapturesWhileATurnSettles() {
+        Harness().use { f ->
+            val (done, out) = settling(f)
+            f.color("blue")
+            assertFalse(f.command("capture") { key = "d"; requestId = ++f.request }.optBoolean("ready", true))
+            assertFalse(f.speculative("c").optBoolean("ready", true))
+            assertFalse(f.speculative("b").optBoolean("ready", true))
+            assertSettled(done, out)
+            f.awaitNativeColor(Color.GREEN)
+            f.command("finish")
+        }
+    }
+
+    @Test fun keepsTheSettleWhenASpeculativeCaptureHasNoPixels() {
+        Harness().use { f ->
+            val (done, out) = settling(f)
+            // A CSS size that rounds to no device pixels.
+            val density = f.activity.resources.displayMetrics.density
+            assertFalse(f.speculative("d") { width = 0.1f / density }.optBoolean("ready", true))
+            assertSettled(done, out)
+            f.awaitNativeColor(Color.GREEN)
+            f.command("finish")
+        }
+    }
+
+    @Test fun keepsTheSettleWhenASpeculativeUploadFails() {
+        // RuntimeShader reads a pixel at (2,2) before storing a page, so a 1 px page fails its upload.
+        assumeTrue(runtimeShader)
+        Harness().use { f ->
+            val (done, out) = settling(f)
+            val density = f.activity.resources.displayMetrics.density
+            assertFalse(f.speculative("d") { width = 1f / density; height = 1f / density }.optBoolean("ready", true))
+            assertSettled(done, out)
+            f.awaitNativeColor(Color.GREEN)
+            f.command("finish")
+        }
+    }
 }
 
 /** The same controller tests on the API 33+ RuntimeShader surface, which phones use for single-column turns. */

@@ -3247,5 +3247,7 @@
   "This Month": "В этом месяце",
   "Highest Monthly Average": "Наивысшее среднее за месяц",
   "Reading Speed by Book": "Скорость чтения по книгам",
-  "How fast you read in each language, and how it changes over time": "Как быстро вы читаете на каждом языке и как это меняется со временем"
+  "How fast you read in each language, and how it changes over time": "Как быстро вы читаете на каждом языке и как это меняется со временем",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Включите его выше, чтобы показывать при каждом поиске, или добавьте инструмент X-Ray на панель выделения, чтобы показывать его только по нажатию.",
+  "The AI provider returned an invalid reply.": "Поставщик ИИ вернул недопустимый ответ."
 }

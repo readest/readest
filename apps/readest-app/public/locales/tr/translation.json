@@ -3089,5 +3089,7 @@
   "This Month": "Bu Ay",
   "Highest Monthly Average": "En Yüksek Aylık Ortalama",
   "Reading Speed by Book": "Kitaplara Göre Okuma Hızı",
-  "How fast you read in each language, and how it changes over time": "Her dilde ne kadar hızlı okuduğunuz ve bunun zamanla nasıl değiştiği"
+  "How fast you read in each language, and how it changes over time": "Her dilde ne kadar hızlı okuduğunuz ve bunun zamanla nasıl değiştiği",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Her aramada göstermek için yukarıdan açın ya da yalnızca dokunduğunuzda göstermek için X-Ray aracını seçim araç çubuğuna ekleyin.",
+  "The AI provider returned an invalid reply.": "Yapay zekâ sağlayıcısı geçersiz bir yanıt döndürdü."
 }

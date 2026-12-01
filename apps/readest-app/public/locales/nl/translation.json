@@ -3089,5 +3089,7 @@
   "This Month": "Deze maand",
   "Highest Monthly Average": "Hoogste maandgemiddelde",
   "Reading Speed by Book": "Leessnelheid per boek",
-  "How fast you read in each language, and how it changes over time": "Hoe snel je in elke taal leest en hoe dat in de loop van de tijd verandert"
+  "How fast you read in each language, and how it changes over time": "Hoe snel je in elke taal leest en hoe dat in de loop van de tijd verandert",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Zet het hierboven aan om het bij elke zoekopdracht te tonen, of voeg het X-Ray-hulpmiddel toe aan de selectiebalk om het alleen te tonen als je erop tikt.",
+  "The AI provider returned an invalid reply.": "De AI-aanbieder gaf een ongeldig antwoord."
 }

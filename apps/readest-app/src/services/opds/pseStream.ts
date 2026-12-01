@@ -65,7 +65,14 @@ export const createPseStreamPageLoader = (data: PseStreamData) => {
       ...(authHeader ? { Authorization: authHeader } : {}),
     });
     const fetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
-    const res = await tlsFetch(fetch, fetchURL, { headers }, allowSelfSignedCert);
+    // Not stored, like the proxy's streamed pages: fetched directly from a
+    // same-origin catalog, every page would land in the service worker cache.
+    const res = await tlsFetch(
+      fetch,
+      fetchURL,
+      { headers, cache: 'no-store' },
+      allowSelfSignedCert,
+    );
     if (!res.ok) {
       throw new Error(`Failed to fetch page ${pageIndex}: ${res.statusText}`);
     }

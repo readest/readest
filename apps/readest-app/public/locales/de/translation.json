@@ -3089,5 +3089,7 @@
   "This Month": "Dieser Monat",
   "Highest Monthly Average": "Höchster Monatsdurchschnitt",
   "Reading Speed by Book": "Lesetempo nach Buch",
-  "How fast you read in each language, and how it changes over time": "Wie schnell du in jeder Sprache liest und wie sich das mit der Zeit ändert"
+  "How fast you read in each language, and how it changes over time": "Wie schnell du in jeder Sprache liest und wie sich das mit der Zeit ändert",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Schalte es oben ein, um es bei jedem Nachschlagen anzuzeigen, oder füge das X-Ray-Werkzeug zur Auswahl-Werkzeugleiste hinzu, um es nur beim Antippen anzuzeigen.",
+  "The AI provider returned an invalid reply.": "Der KI-Anbieter hat eine ungültige Antwort gesendet."
 }

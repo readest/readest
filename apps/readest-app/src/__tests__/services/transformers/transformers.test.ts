@@ -759,6 +759,21 @@ describe('sanitizerTransformer', () => {
     expect(result).toContain('<!DOCTYPE html');
   });
 
+  test('keeps inline SVG glyph references to the chapter, drops references to other documents', async () => {
+    const html =
+      '<html><head></head><body><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">' +
+      '<defs><path id="glyph" d="M1 1h8v8z"/></defs>' +
+      '<use href="#glyph" x="10"/><use xlink:href="#glyph" x="30"/>' +
+      '<use href="https://example.invalid/glyphs.svg#glyph" x="50"/>' +
+      '<use href="#glyph" xlink:href="glyphs.svg#glyph" x="70"/>' +
+      '</svg></body></html>';
+    const result = await sanitizerTransformer.transform(makeCtx({ content: html }));
+    const uses = [...new DOMParser().parseFromString(result, 'text/html').querySelectorAll('use')];
+    expect(uses.map((use) => use.getAttribute('x'))).toEqual(['10', '30']);
+    expect(uses[0]?.getAttribute('href')).toBe('#glyph');
+    expect(uses[1]?.getAttributeNS('http://www.w3.org/1999/xlink', 'href')).toBe('#glyph');
+  });
+
   const sanitize = async (text: string) => {
     const html = `<html><head></head><body><p>${text}</p></body></html>`;
     return sanitizerTransformer.transform(makeCtx({ content: html }));
