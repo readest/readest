@@ -211,6 +211,27 @@ describe('TTSController section timeline', () => {
     expect(controller.getPlaybackInfo()).toBeNull();
   });
 
+  test('auto-advance starts from the live recording range after a stall', async () => {
+    const tts = controller.view.tts!;
+    vi.mocked(tts.next).mockReturnValueOnce('<speak>missed paragraph</speak>');
+    const liveRange = sentenceRanges[2]!;
+    controller.ttsClient.getPlaybackCatchUp = vi.fn().mockResolvedValue(liveRange);
+    controller.state = 'playing';
+
+    await controller.forward(false, true);
+
+    await vi.waitFor(() => expect(tts.from).toHaveBeenCalledWith(liveRange));
+    expect(controller.ttsClient.getPlaybackCatchUp).toHaveBeenCalledWith(
+      '<speak>missed paragraph</speak>',
+      expect.any(AbortSignal),
+    );
+    expect(controller.ttsClient.speak).not.toHaveBeenCalledWith(
+      '<speak>missed paragraph</speak>',
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
   test('getPlaybackInfo is null for clients without a media clock', async () => {
     await controller.setVoice('', 'en'); // empty voice id: falls through to web client
     controller.ttsClient = controller.ttsWebClient;

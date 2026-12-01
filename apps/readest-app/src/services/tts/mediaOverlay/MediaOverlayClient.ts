@@ -571,6 +571,40 @@ export class MediaOverlayClient implements TTSClient {
     return audio === this.#player && this.#player.playedPast(href);
   }
 
+  async getPlaybackCatchUp(
+    ssml: string,
+    signal: AbortSignal,
+  ): Promise<Range | 'past-section' | null> {
+    const player = this.#player;
+    const section = this.#section;
+    if (!player?.queuesNext || this.#audio !== player || !section || this.#loopedBack) {
+      return null;
+    }
+    const first = this.#parsFor(ssml)[0];
+    if (!first) return null;
+    const position = await player.sync().catch(() => null);
+    if (signal.aborted || this.#section !== section || !position?.playing || player.paused) {
+      return null;
+    }
+    const href = player.href;
+    const time = position.positionMs / 1000;
+    if (href === first.audioHref ? time < first.clipEnd : !player.playedPast(first.audioHref)) {
+      return null;
+    }
+    const last = section.pars.at(-1);
+    if (last && player.playedPast(last.audioHref)) return 'past-section';
+    const firstIndex = section.pars.indexOf(first);
+    return (
+      section.pars.find(
+        (par, index) =>
+          index > firstIndex &&
+          par.audioHref === href &&
+          par.clipBegin <= time &&
+          time < par.clipEnd,
+      )?.range ?? null
+    );
+  }
+
   async *speak(
     ssml: string,
     signal: AbortSignal,
