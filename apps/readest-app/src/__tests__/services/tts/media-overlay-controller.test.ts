@@ -722,6 +722,25 @@ describe('narration mark source and timeline', () => {
     expect(seekWithin.mock.calls).toEqual([[2.5], [0.5]]);
   });
 
+  test('a relative skip across EPUB narration clips keeps the offset in the next clip', async () => {
+    const controller = new TTSController(null, makeView([true]));
+    await controller.init();
+    await controller.initViewTTS(0);
+    await controller.ensureTimeline();
+    controller.dispatchSpeakMark({ offset: 0, name: '0', text: 'First', language: 'en' });
+    const client = controller.ttsMediaOverlayClient;
+    vi.spyOn(client, 'getChunkPosition').mockReturnValueOnce(1.5);
+    const setStart = vi.spyOn(client, 'setNextChunkPosition');
+
+    await controller.seekBy(2);
+    expect(setStart).toHaveBeenCalledExactlyOnceWith(0.5);
+    expect(controller.getPlaybackInfo()?.position).toBe(3.5);
+
+    await controller.seekBy(1);
+    expect(setStart).toHaveBeenLastCalledWith(1.5);
+    expect(controller.getPlaybackInfo()?.position).toBe(4.5);
+  });
+
   test('offers the next section to the client on every preload, loading it once', async () => {
     // The client takes it only once this section's last audio file plays, so
     // an offer made earlier in the section must be repeated (#7193).

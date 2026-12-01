@@ -751,6 +751,7 @@ export class MediaOverlayClient implements TTSClient {
 
   async stop(handover = false): Promise<void> {
     this.#currentPar = null;
+    this.#nextChunkPosition = null;
     // The element and its blob URL are kept: every paragraph advance calls
     // stop(), and re-fetching the chapter's audio each time would be absurd.
     if (handover && this.#audio && !this.#audio.paused) {
@@ -839,6 +840,8 @@ export class MediaOverlayClient implements TTSClient {
   }
 
   getChunkPosition(): number | null {
+    // A paused seek still positions the transport before it starts playing.
+    if (this.#nextChunkPosition !== null) return this.#nextChunkPosition;
     if (!this.#audio || !this.#currentPar) return null;
     const { clipBegin, clipEnd } = this.#currentPar;
     const position = this.#audio.currentTime - clipBegin;
@@ -883,5 +886,6 @@ export class MediaOverlayClient implements TTSClient {
     this.#currentPar = null;
     this.#section = null;
     this.#source = null;
+    this.#nextChunkPosition = null;
   }
 }
