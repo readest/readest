@@ -124,7 +124,10 @@ const SectionInfo: React.FC<SectionInfoProps> = ({
       />
       <div
         className={clsx(
-          'sectioninfo absolute flex items-center overflow-hidden font-sans',
+          // Isolate in its own compositor layer so the clickable header band
+          // does not keep Chromium from tracking the scrolled-mode overlay
+          // scrollbar during pauses (#7796).
+          'sectioninfo transform-gpu absolute flex items-center overflow-hidden font-sans',
           // A lifted band overlaps the notch mask (z-10) and must win as the
           // later sibling — z-auto would lose to any positive z. Only when
           // lifted: an unconditional z-10 also covers the desktop HeaderBar

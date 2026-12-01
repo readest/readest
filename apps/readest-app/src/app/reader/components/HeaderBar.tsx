@@ -210,7 +210,10 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
         role='none'
         tabIndex={-1}
         className={clsx(
-          'absolute top-0 z-10 w-full',
+          // Isolate in its own compositor layer so Chromium does not merge this
+          // z-10 hit-test strip with sibling chrome across the scrolled-mode
+          // overlay scrollbar and lose thumb drag on pauses (#7796).
+          'transform-gpu absolute top-0 z-10 w-full',
           isMobile || pointerInDoc ? 'pointer-events-none' : 'pointer-events-auto',
         )}
         style={{ height: `${triggerHeight}px` }}

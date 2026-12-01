@@ -300,7 +300,10 @@ const FooterBar: React.FC<FooterBarProps> = ({
         role='none'
         tabIndex={-1}
         className={clsx(
-          'absolute bottom-0 left-0 z-10 flex h-[52px] w-full',
+          // Isolate in its own compositor layer so Chromium does not merge this
+          // z-10 hit-test strip with sibling chrome across the scrolled-mode
+          // overlay scrollbar (#7796).
+          'transform-gpu absolute bottom-0 left-0 z-10 flex h-[52px] w-full',
           needHorizontalScroll && [HORIZONTAL_SCROLLBAR_LIFT, 'sm:h-7!'],
           isMobile || pointerInDoc ? 'pointer-events-none' : '',
         )}
