@@ -278,7 +278,7 @@ describe('NativeNarrationPlayer', () => {
       expect(await player.sync()).toEqual(position);
       respond({ session: 3, index: 0, positionMs: 90_000, playing: true });
 
-      expect(await pending).toBeNull();
+      expect(await pending).toEqual(position);
       expect(player.href).toBe('two.mp3');
       expect(player.currentTime).toBeCloseTo(4, 1);
     } finally {

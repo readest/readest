@@ -94,7 +94,7 @@ export class NativeNarrationPlayer {
   // describe the playlist the load replaced.
   #loads = 0;
   #positionRequest = 0;
-  #appliedPositionRequest = 0;
+  #latestPosition: { request: number; position: PlayoutPosition } | null = null;
   // Staged copies of book audio this player wrote, by href.
   #staged = new Map<string, string>();
   // Writes in flight, by href. Streaming a chapter takes long enough for a
@@ -664,27 +664,34 @@ export class NativeNarrationPlayer {
   // Read where the native player really is. Events sent while the WebView was
   // suspended can arrive late or not at all, so this is what reconciles a
   // rollover or an end of file it missed.
-  // Returns the position it applied, or null when it was dropped.
+  // Returns the latest applied position, or null if the session or playlist
+  // changed during the read or the reported item is no longer valid.
   async sync(): Promise<PlayoutPosition | null> {
     if (this.#resolvedSession === null) return null;
     const loads = this.#loads;
     const playlist = this.#playlist;
     const request = ++this.#positionRequest;
     const pos = await invoke<PlayoutPosition>('plugin:native-tts|playout_position');
-    // Polls and on-demand reads can overlap. A late response must not pair
-    // the old file's time with the new file after a rollover.
-    const reached = pos.index >= 0 ? pos.index : (pos.endedIndex ?? -1);
     if (
       pos.session !== this.#resolvedSession ||
       loads !== this.#loads ||
-      playlist !== this.#playlist ||
-      request < this.#appliedPositionRequest ||
-      (reached >= 0 &&
-        (reached < this.#nativeIndex || (playlist.length > 0 && reached >= playlist.length)))
+      playlist !== this.#playlist
     ) {
       return null;
     }
-    this.#appliedPositionRequest = request;
+    // An overlapping poll already applied a newer reading for this playlist.
+    // Keep that reading available to callers without rewriting the clock.
+    if (this.#latestPosition && request < this.#latestPosition.request) {
+      return this.#latestPosition.position;
+    }
+    const reached = pos.index >= 0 ? pos.index : (pos.endedIndex ?? -1);
+    if (
+      reached >= 0 &&
+      (reached < this.#nativeIndex || (playlist.length > 0 && reached >= playlist.length))
+    ) {
+      return null;
+    }
+    this.#latestPosition = { request, position: pos };
     const seenIndex = this.#seenIndex;
     this.#seenIndex = pos.index;
     // Where the player is, or the item it ended on: either may be past the

@@ -865,9 +865,21 @@ describe('MediaOverlayClient playback', () => {
       positionMs = 2200;
       const afterGap = await client.getPlaybackCatchUp(nextBlock, signal.signal);
       expect(afterGap?.toString()).toBe('Paragraph 3.');
+
+      const oldPosition = { session: 7, positionMs: 1100, index: 0, playing: true };
+      let respond!: (sample: typeof oldPosition) => void;
+      nativeInvoke.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            respond = resolve;
+          }),
+      );
+      const delayedCatchUp = client.getPlaybackCatchUp(nextBlock, signal.signal);
       positionMs = 3200;
       const range = await client.getPlaybackCatchUp(nextBlock, signal.signal);
       expect(range?.toString()).toBe('Paragraph 4.');
+      respond(oldPosition);
+      expect((await delayedCatchUp)?.toString()).toBe('Paragraph 4.');
 
       positionMs = 5100;
       expect(await client.getPlaybackCatchUp(nextBlock, signal.signal)).toBe('past-section');
