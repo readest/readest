@@ -8,7 +8,11 @@ import type { ParsedFeed } from '@/types/rss';
 export async function fetchFeedText(url: string): Promise<string> {
   const doFetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
   const target = !isTauriAppPlatform() && needsProxy(url) ? getProxiedURL(url) : url;
-  const res = await doFetch(target, { method: 'GET' });
+  // A same-origin feed is fetched directly; keep it out of the service worker cache.
+  const res = await doFetch(target, {
+    method: 'GET',
+    cache: target === url ? 'no-store' : 'default',
+  });
   if (!res.ok) throw new Error(`Failed to fetch feed: ${res.status} ${res.statusText}`);
   return res.text();
 }

@@ -12,7 +12,7 @@ type CachedResponseWillBeUsed = (options: {
 }) => Promise<Response | null | undefined>;
 type CacheKeyWillBeUsed = (options: { request: Request; mode: string }) => Promise<string>;
 type Route = {
-  matcher: (options: { url: URL; request: Pick<Request, 'mode'> }) => boolean;
+  matcher: (options: { url: URL; request: Pick<Request, 'mode' | 'cache'> }) => boolean;
   handler: {
     options: {
       cacheName?: string;
@@ -102,9 +102,9 @@ const fire = async (type: string) => {
   await Promise.all(pending);
 };
 
-const routeFor = (path: string, mode: RequestMode = 'navigate') =>
+const routeFor = (path: string, mode: RequestMode = 'navigate', cache: RequestCache = 'default') =>
   serwist.runtimeCaching.find(({ matcher }) =>
-    matcher({ url: new URL(path, ORIGIN), request: { mode } }),
+    matcher({ url: new URL(path, ORIGIN), request: { mode, cache } }),
   );
 const savedBody = async (path: string) =>
   (await (await caches.open(PAGES_CACHE_NAME.html)).match(`${ORIGIN}${path}`))?.text();
@@ -151,6 +151,15 @@ describe('service worker page cache', () => {
       routeFor('/user')?.handler.options.cacheName,
       'a navigation outside the library and the reader',
     ).not.toBe(PAGES_CACHE_NAME.html);
+  });
+
+  // Downloads, and the OPDS requests the web app sends to its own origin, ask
+  // not to be stored: books and feeds don't belong in the offline cache.
+  test('stores no request that asks not to be stored', () => {
+    for (const path of ['/opds/catalog.xml', '/opds/book.epub', '/opds/cover.svg']) {
+      expect(routeFor(path, 'cors')).toBeDefined();
+      expect(routeFor(path, 'cors', 'no-store')).toBeUndefined();
+    }
   });
 
   // In a tab the reader is saved under its full /reader/<ids> path, which the
