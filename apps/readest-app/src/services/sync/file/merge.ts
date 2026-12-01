@@ -301,11 +301,12 @@ export const resolvePublishedBook = (local: Book, remote: Book | undefined): Boo
     return {
       ...local,
       deletedAt: remote.deletedAt,
-      fileSyncDeletionRequestedAt:
-        tied && (local.fileSyncDeletionRequestedAt ?? 0) > (remote.fileSyncDeletionRequestedAt ?? 0)
-          ? local.fileSyncDeletionRequestedAt
-          : (remote.fileSyncDeletionRequestedAt ??
-            (tied ? local.fileSyncDeletionRequestedAt : undefined)),
+      fileSyncDeletionRequestedAt: tied
+        ? Math.max(
+            local.fileSyncDeletionRequestedAt ?? 0,
+            remote.fileSyncDeletionRequestedAt ?? 0,
+          ) || undefined
+        : remote.fileSyncDeletionRequestedAt,
       updatedAt: Math.max(local.updatedAt ?? 0, remote.updatedAt ?? 0),
     };
   }
