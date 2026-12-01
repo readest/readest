@@ -3010,5 +3010,7 @@
   "This Month": "Tháng này",
   "Highest Monthly Average": "Trung bình tháng cao nhất",
   "Reading Speed by Book": "Tốc độ đọc theo sách",
-  "How fast you read in each language, and how it changes over time": "Bạn đọc nhanh thế nào ở mỗi ngôn ngữ và tốc độ đó thay đổi ra sao theo thời gian"
+  "How fast you read in each language, and how it changes over time": "Bạn đọc nhanh thế nào ở mỗi ngôn ngữ và tốc độ đó thay đổi ra sao theo thời gian",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Bật ở trên để hiển thị trong mỗi lần tra cứu, hoặc thêm công cụ X-Ray vào thanh công cụ chọn để chỉ hiển thị khi bạn chạm vào.",
+  "The AI provider returned an invalid reply.": "Nhà cung cấp AI đã trả về phản hồi không hợp lệ."
 }

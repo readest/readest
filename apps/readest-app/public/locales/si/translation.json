@@ -3089,5 +3089,7 @@
   "This Month": "මෙම මාසය",
   "Highest Monthly Average": "ඉහළම මාසික සාමාන්‍යය",
   "Reading Speed by Book": "පොත අනුව කියවීමේ වේගය",
-  "How fast you read in each language, and how it changes over time": "ඔබ එක් එක් භාෂාවෙන් කොතරම් වේගයෙන් කියවනවාද සහ එය කාලයත් සමඟ වෙනස් වන ආකාරය"
+  "How fast you read in each language, and how it changes over time": "ඔබ එක් එක් භාෂාවෙන් කොතරම් වේගයෙන් කියවනවාද සහ එය කාලයත් සමඟ වෙනස් වන ආකාරය",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "සෑම සෙවීමකදීම පෙන්වීමට එය ඉහළින් සක්‍රිය කරන්න, නැතහොත් තට්ටු කළ විට පමණක් පෙන්වීමට X-Ray මෙවලම තේරීම් මෙවලම් තීරුවට එක් කරන්න.",
+  "The AI provider returned an invalid reply.": "AI සපයන්නා වලංගු නොවන පිළිතුරක් ලබා දුන්නේය."
 }

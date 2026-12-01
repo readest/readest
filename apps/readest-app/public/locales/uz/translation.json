@@ -3089,5 +3089,7 @@
   "This Month": "Bu oy",
   "Highest Monthly Average": "Eng yuqori oylik oʻrtacha",
   "Reading Speed by Book": "Kitoblar boʻyicha oʻqish tezligi",
-  "How fast you read in each language, and how it changes over time": "Har bir tilda qanchalik tez oʻqishingiz va bu vaqt oʻtishi bilan qanday oʻzgarishi"
+  "How fast you read in each language, and how it changes over time": "Har bir tilda qanchalik tez oʻqishingiz va bu vaqt oʻtishi bilan qanday oʻzgarishi",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Har bir qidiruvda ko‘rsatish uchun uni yuqorida yoqing yoki faqat bosganingizda ko‘rsatish uchun X-Ray vositasini belgilash asboblar paneliga qo‘shing.",
+  "The AI provider returned an invalid reply.": "AI provayderi noto‘g‘ri javob qaytardi."
 }

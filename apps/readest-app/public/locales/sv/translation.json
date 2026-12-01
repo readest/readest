@@ -3089,5 +3089,7 @@
   "This Month": "Denna månad",
   "Highest Monthly Average": "Högsta månadsgenomsnitt",
   "Reading Speed by Book": "Läshastighet per bok",
-  "How fast you read in each language, and how it changes over time": "Hur snabbt du läser på varje språk och hur det förändras över tid"
+  "How fast you read in each language, and how it changes over time": "Hur snabbt du läser på varje språk och hur det förändras över tid",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Slå på det ovan för att visa det vid varje uppslagning, eller lägg till X-Ray-verktyget i markeringsverktygsfältet för att visa det bara när du trycker på det.",
+  "The AI provider returned an invalid reply.": "AI-leverantören skickade ett ogiltigt svar."
 }

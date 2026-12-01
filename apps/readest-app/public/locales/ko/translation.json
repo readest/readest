@@ -3010,5 +3010,7 @@
   "This Month": "이번 달",
   "Highest Monthly Average": "최고 월평균",
   "Reading Speed by Book": "책별 독서 속도",
-  "How fast you read in each language, and how it changes over time": "언어별 독서 속도와 시간에 따른 변화"
+  "How fast you read in each language, and how it changes over time": "언어별 독서 속도와 시간에 따른 변화",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "위에서 켜면 검색할 때마다 표시되고, 선택 도구 모음에 X-Ray 도구를 추가하면 탭할 때만 표시됩니다.",
+  "The AI provider returned an invalid reply.": "AI 제공자가 잘못된 응답을 보냈습니다."
 }
