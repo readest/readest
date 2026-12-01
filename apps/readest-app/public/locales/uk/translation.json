@@ -3252,5 +3252,9 @@
   "The AI provider returned an invalid reply.": "Постачальник ШІ повернув недійсну відповідь.",
   "Confirm Removal": "Підтвердити вилучення",
   "Removal scope": "Обсяг вилучення",
-  "Delete the selected books from your library, including any cloud copies.": "Видалити вибрані книги з вашої бібліотеки разом з усіма копіями в хмарі."
+  "Delete the selected books from your library, including any cloud copies.": "Видалити вибрані книги з вашої бібліотеки разом з усіма копіями в хмарі.",
+  "Download Selected Books": "Завантажити вибрані книги",
+  "Downloads Processed": "Оброблені завантаження",
+  "Failed to download:": "Не вдалося завантажити:",
+  "Download Selected": "Завантажити вибране"
 }

@@ -3094,5 +3094,9 @@
   "The AI provider returned an invalid reply.": "Ο πάροχος ΤΝ επέστρεψε μη έγκυρη απάντηση.",
   "Confirm Removal": "Επιβεβαίωση αφαίρεσης",
   "Removal scope": "Εύρος αφαίρεσης",
-  "Delete the selected books from your library, including any cloud copies.": "Διαγραφή των επιλεγμένων βιβλίων από τη βιβλιοθήκη σας, μαζί με τυχόν αντίγραφα στο cloud."
+  "Delete the selected books from your library, including any cloud copies.": "Διαγραφή των επιλεγμένων βιβλίων από τη βιβλιοθήκη σας, μαζί με τυχόν αντίγραφα στο cloud.",
+  "Download Selected Books": "Λήψη επιλεγμένων βιβλίων",
+  "Downloads Processed": "Λήψεις που επεξεργάστηκαν",
+  "Failed to download:": "Η λήψη απέτυχε:",
+  "Download Selected": "Λήψη επιλεγμένων"
 }

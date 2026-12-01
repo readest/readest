@@ -3094,5 +3094,9 @@
   "The AI provider returned an invalid reply.": "AI প্রদানকারী একটি অবৈধ উত্তর দিয়েছে।",
   "Confirm Removal": "সরানো নিশ্চিত করুন",
   "Removal scope": "সরানোর পরিসর",
-  "Delete the selected books from your library, including any cloud copies.": "নির্বাচিত বইগুলো ক্লাউডের কপিসহ আপনার লাইব্রেরি থেকে মুছে ফেলুন।"
+  "Delete the selected books from your library, including any cloud copies.": "নির্বাচিত বইগুলো ক্লাউডের কপিসহ আপনার লাইব্রেরি থেকে মুছে ফেলুন।",
+  "Download Selected Books": "নির্বাচিত বই ডাউনলোড করুন",
+  "Downloads Processed": "প্রক্রিয়াকৃত ডাউনলোড",
+  "Failed to download:": "ডাউনলোড ব্যর্থ হয়েছে:",
+  "Download Selected": "নির্বাচিতগুলো ডাউনলোড করুন"
 }

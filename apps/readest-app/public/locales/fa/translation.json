@@ -3094,5 +3094,9 @@
   "The AI provider returned an invalid reply.": "ارائه‌دهندهٔ هوش مصنوعی پاسخ نامعتبری برگرداند.",
   "Confirm Removal": "تأیید حذف",
   "Removal scope": "دامنه حذف",
-  "Delete the selected books from your library, including any cloud copies.": "کتاب‌های انتخاب‌شده را از کتابخانه شما، همراه با نسخه‌های ابری آن‌ها، حذف می‌کند."
+  "Delete the selected books from your library, including any cloud copies.": "کتاب‌های انتخاب‌شده را از کتابخانه شما، همراه با نسخه‌های ابری آن‌ها، حذف می‌کند.",
+  "Download Selected Books": "دانلود کتاب‌های انتخاب‌شده",
+  "Downloads Processed": "دانلودهای پردازش‌شده",
+  "Failed to download:": "دانلود ناموفق بود:",
+  "Download Selected": "دانلود موارد انتخاب‌شده"
 }

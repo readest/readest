@@ -3410,5 +3410,9 @@
   "The AI provider returned an invalid reply.": "أعاد مزوّد الذكاء الاصطناعي ردًا غير صالح.",
   "Confirm Removal": "تأكيد الإزالة",
   "Removal scope": "نطاق الإزالة",
-  "Delete the selected books from your library, including any cloud copies.": "حذف الكتب المحددة من مكتبتك، بما في ذلك أي نسخ في السحابة."
+  "Delete the selected books from your library, including any cloud copies.": "حذف الكتب المحددة من مكتبتك، بما في ذلك أي نسخ في السحابة.",
+  "Download Selected Books": "تنزيل الكتب المحددة",
+  "Downloads Processed": "التنزيلات المعالجة",
+  "Failed to download:": "فشل التنزيل:",
+  "Download Selected": "تنزيل المحدد"
 }

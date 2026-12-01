@@ -3094,5 +3094,9 @@
   "The AI provider returned an invalid reply.": "AI provayderi noto‘g‘ri javob qaytardi.",
   "Confirm Removal": "Olib tashlashni tasdiqlash",
   "Removal scope": "Olib tashlash doirasi",
-  "Delete the selected books from your library, including any cloud copies.": "Tanlangan kitoblarni bulutdagi nusxalari bilan birga kutubxonangizdan oʻchirish."
+  "Delete the selected books from your library, including any cloud copies.": "Tanlangan kitoblarni bulutdagi nusxalari bilan birga kutubxonangizdan oʻchirish.",
+  "Download Selected Books": "Tanlangan kitoblarni yuklab olish",
+  "Downloads Processed": "Qayta ishlangan yuklamalar",
+  "Failed to download:": "Yuklab olib boʻlmadi:",
+  "Download Selected": "Tanlanganlarni yuklab olish"
 }

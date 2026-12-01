@@ -3173,5 +3173,9 @@
   "The AI provider returned an invalid reply.": "ספק הבינה המלאכותית החזיר תשובה לא תקינה.",
   "Confirm Removal": "אשר הסרה",
   "Removal scope": "היקף ההסרה",
-  "Delete the selected books from your library, including any cloud copies.": "מחיקת הספרים שנבחרו מהספרייה שלך, כולל כל העותקים בענן."
+  "Delete the selected books from your library, including any cloud copies.": "מחיקת הספרים שנבחרו מהספרייה שלך, כולל כל העותקים בענן.",
+  "Download Selected Books": "הורדת הספרים שנבחרו",
+  "Downloads Processed": "הורדות שעובדו",
+  "Failed to download:": "ההורדה נכשלה:",
+  "Download Selected": "הורדת הנבחרים"
 }
