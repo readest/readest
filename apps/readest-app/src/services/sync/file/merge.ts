@@ -294,7 +294,7 @@ export const isRemoteBookMissingLocally = (local: Book, remote: Book): boolean =
 export const resolvePublishedBook = (local: Book, remote: Book | undefined): Book => {
   // Two tombstones: publish the newer deletion, with its own file-delete intent.
   // Otherwise two devices that deleted at different times keep overwriting each
-  // other, and the later one repeats its folder DELETE on every sync.
+  // other's published row on every sync.
   // On a tie it is the same deletion, so an intent either side recorded stands.
   if (local.deletedAt && remote?.deletedAt && remote.deletedAt >= local.deletedAt) {
     const tied = remote.deletedAt === local.deletedAt;

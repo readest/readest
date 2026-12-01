@@ -1302,30 +1302,15 @@ export class FileSyncEngine {
       // prior delete/re-import cycle. Discovery scoping still avoids repeated
       // DELETEs, and send mode (which never lists) remains a safe no-op.
       //
-      // The run that first publishes such a tombstone cannot rely on the
-      // listing: the index it pulled still has the book, so an unchanged etag
-      // skips discovery, and the folder would outlive the deletion until some
-      // later cold start. Delete it directly in that run (a missing folder is
-      // not an error). Once published, only the listing path applies, so this
-      // stays one request per deletion.
-      const isAuthorized = (b: Book | undefined): boolean =>
-        !!b?.deletedAt && b.fileSyncDeletionRequestedAt === b.deletedAt;
-      const newlyDeleted = !canPull
-        ? []
-        : Array.from(indexByHash.values()).filter((b) => {
-            if (!isAuthorized(b)) return false;
-            const published = remoteAllByHash.get(b.hash);
-            if (!published) return false;
-            // An older authorized tombstone does not cover a later deletion
-            // (re-imported and deleted again before the next sync).
-            return !(isAuthorized(published) && published.deletedAt! >= b.deletedAt!);
-          });
-      const dirsToGc = Array.from(
-        new Set([
-          ...Array.from(remoteHashDirs).filter((hash) => isAuthorized(indexByHash.get(hash))),
-          ...newlyDeleted.map((b) => b.hash),
-        ]),
-      );
+      // A run that skipped discovery has no listing, so it leaves the folder
+      // alone. A successful index push drops the cached index below, so the
+      // next two-way run lists again and cleans up. Deleting straight away
+      // would act on an index read at the start of this run, from a path that
+      // never looked at the server's folders.
+      const dirsToGc = Array.from(remoteHashDirs).filter((hash) => {
+        const book = indexByHash.get(hash);
+        return !!book?.deletedAt && book.fileSyncDeletionRequestedAt === book.deletedAt;
+      });
       await runPool(dirsToGc, concurrency, async (hash) => {
         try {
           await deleteRemoteBookDir(this.provider, hash);

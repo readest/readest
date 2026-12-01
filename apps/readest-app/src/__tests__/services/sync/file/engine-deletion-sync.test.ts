@@ -357,12 +357,12 @@ describe('FileSyncEngine.syncLibrary — a deleted book must stay deleted', () =
     expect(res.booksAdded).toBe(0);
   });
 
-  test('the run that publishes a deletion removes the folder even when discovery is skipped', async () => {
+  test('the run after publishing a deletion lists again and removes the folder', async () => {
     const captured: Captured = { writes: [], deletedDirs: [] };
-    const index = JSON.stringify(makeIndex([makeBook('h1', { updatedAt: 100 })]));
+    let index = JSON.stringify(makeIndex([makeBook('h1', { updatedAt: 100 })]));
     const list = vi.fn(bookDirListing);
     const provider = fakeProvider({
-      // A constant etag: the remote provably did not change between runs.
+      // A constant etag: only dropping the cached index can bring discovery back.
       head: async () => ({ etag: 'v1', size: 1 }),
       readText: async (p) => (p.endsWith('library.json') ? index : null),
       list,
@@ -370,55 +370,26 @@ describe('FileSyncEngine.syncLibrary — a deleted book must stay deleted', () =
     });
     const engine = new FileSyncEngine(provider, fakeStore());
     const options = { strategy: 'silent' as const, syncBooks: false, deviceId: 'd' };
+    const deleted = makeBook('h1', {
+      updatedAt: 300,
+      deletedAt: 300,
+      fileSyncDeletionRequestedAt: 300,
+    });
 
     // Warm the index cache with a run that has nothing to publish.
     await engine.syncLibrary([makeBook('h1', { updatedAt: 100 })], options);
     list.mockClear();
     captured.writes.length = 0;
 
-    await engine.syncLibrary(
-      [makeBook('h1', { updatedAt: 300, deletedAt: 300, fileSyncDeletionRequestedAt: 300 })],
-      options,
-    );
-
+    // The publishing run skips discovery, so it must not delete anything.
+    await engine.syncLibrary([deleted], options);
     expect(list).not.toHaveBeenCalled();
-    expect(captured.deletedDirs).toEqual(['/Readest/books/h1']);
-  });
-
-  test('does not repeat the folder delete once the tombstone is published', async () => {
-    const captured: Captured = { writes: [], deletedDirs: [] };
-    const tombstone = makeBook('h1', {
-      updatedAt: 300,
-      deletedAt: 300,
-      fileSyncDeletionRequestedAt: 300,
-    });
-    const provider = fakeProvider({ readText: indexOnly([tombstone]), captured });
-
-    await new FileSyncEngine(provider, fakeStore()).syncLibrary([tombstone], {
-      strategy: 'silent',
-      syncBooks: false,
-      deviceId: 'd',
-    });
-
     expect(captured.deletedDirs).toEqual([]);
-  });
 
-  test.each([
-    ['a later deletion than the published one', 200, 400, ['/Readest/books/h1']],
-    ['an older deletion than the published one', 400, 200, []],
-  ])('with an authorized tombstone already published, %s', async (_name, publishedAt, localAt, expected) => {
-    const row = (at: number) =>
-      makeBook('h1', { updatedAt: at, deletedAt: at, fileSyncDeletionRequestedAt: at });
-    const captured: Captured = { writes: [], deletedDirs: [] };
-    const provider = fakeProvider({ readText: indexOnly([row(publishedAt)]), captured });
+    index = captured.writes.find((w) => w.path.endsWith('library.json'))!.body;
+    await engine.syncLibrary([deleted], options);
 
-    await new FileSyncEngine(provider, fakeStore()).syncLibrary([row(localAt)], {
-      strategy: 'silent',
-      syncBooks: false,
-      deviceId: 'd',
-    });
-
-    expect(captured.deletedDirs).toEqual(expected);
+    expect(captured.deletedDirs).toEqual(['/Readest/books/h1']);
   });
 
   test('two devices that deleted at different times settle on the newer tombstone', async () => {
@@ -434,10 +405,8 @@ describe('FileSyncEngine.syncLibrary — a deleted book must stay deleted', () =
       deviceId: 'd',
     });
 
-    // Nothing to rewrite or remove: publishing 200 back would make the other
-    // device repeat its folder DELETE, possibly over a re-upload in progress.
+    // Publishing 200 back would only make the two devices rewrite each other.
     expect(libraryWrite(captured)).toBeUndefined();
-    expect(captured.deletedDirs).toEqual([]);
   });
 
   test('keeps the published file-delete intent when both deletions have the same time', async () => {
@@ -453,13 +422,14 @@ describe('FileSyncEngine.syncLibrary — a deleted book must stay deleted', () =
     });
 
     expect(libraryWrite(captured)).toBeUndefined();
-    expect(captured.deletedDirs).toEqual([]);
   });
 
-  test('does not remove the folder when a newly published tombstone has no file-delete intent', async () => {
+  test('keeps the listed folder when a newly published tombstone has no file-delete intent', async () => {
     const captured: Captured = { writes: [], deletedDirs: [] };
+    const list = vi.fn(bookDirListing);
     const provider = fakeProvider({
       readText: indexOnly([makeBook('h1', { updatedAt: 100 })]),
+      list,
       captured,
     });
 
@@ -468,6 +438,7 @@ describe('FileSyncEngine.syncLibrary — a deleted book must stay deleted', () =
       { strategy: 'silent', syncBooks: false, deviceId: 'd' },
     );
 
+    expect(list).toHaveBeenCalled();
     expect(captured.deletedDirs).toEqual([]);
   });
 
