@@ -140,6 +140,22 @@ describe('long-press selection on Android (issue #5596)', () => {
     expect(onToggle).toHaveBeenCalledExactlyOnceWith('hash-1');
   });
 
+  it('selects once when a second finger lands on the cover during the hold', () => {
+    const onToggle = vi.fn();
+    render(<Harness onToggle={onToggle} />);
+    const item = getItem();
+
+    fireEvent.pointerDown(item, { pointerId: 1, pointerType: 'touch', clientX: 50, clientY: 50 });
+    act(() => void vi.advanceTimersByTime(200));
+    fireEvent.pointerDown(item, { pointerId: 2, pointerType: 'touch', clientX: 60, clientY: 60 });
+    // The first finger's hold ends and the library re-renders, as a browser
+    // would, before the second finger's timer would be due.
+    act(() => void vi.advanceTimersByTime(300));
+    act(() => void vi.advanceTimersByTime(500));
+
+    expect(onToggle).toHaveBeenCalledExactlyOnceWith('hash-1');
+  });
+
   it('keeps a touch long press through a small drift', () => {
     const onToggle = vi.fn();
     render(<Harness onToggle={onToggle} />);
