@@ -2,12 +2,13 @@ import { FoliateView } from '@/types/view';
 import { RsvpWord, RsvpState, RsvpPosition, RsvpStopPosition, RsvpStartChoice } from './types';
 import {
   containsCJK,
-  isCJKPunctuation,
-  splitTextIntoWords,
   getHyphenParts,
   CHUNK_SIZE_OPTIONS,
   getChunkEnd,
   getPrevChunkStart,
+  calculateORP,
+  extractWords,
+  getWordDuration,
 } from './utils';
 import { compare as compareCFI } from 'foliate-js/epubcfi.js';
 import { XCFI } from '@/utils/xcfi';
@@ -46,11 +47,6 @@ const START_DELAY_KEY = 'readest_rsvp_start_delay';
 const CHUNK_SIZE_KEY = 'readest_rsvp_chunk_size';
 const WARMUP_KEY = 'readest_rsvp_warmup';
 const LONG_WORD_DELAY_KEY = 'readest_rsvp_long_word_delay';
-// Warm-up: start at 70% of the set speed and reach it over the first 4 s.
-const WARMUP_MS = 4000;
-const WARMUP_START_FACTOR = 0.7;
-// Long-word delay: extra time on words of 9+ letters or numbers of 3+ digits.
-const LONG_WORD_DELAY_MS = 60;
 
 // Section-only CFI (no '!') sorts before any word CFI in that section.
 const stripCfiPath = (cfi: string): string => cfi.replace(/!.*\)$/, ')');
@@ -244,7 +240,7 @@ export class RSVPController extends EventTarget {
     const parts = getHyphenParts(word.text);
     if (parts.length <= 1) return word;
     const partText = parts[this.state.currentPartIndex] ?? word.text;
-    return { ...word, text: partText, orpIndex: this.calculateORP(partText) };
+    return { ...word, text: partText, orpIndex: calculateORP(partText) };
   }
 
   get currentCountdown(): number | null {
@@ -1232,9 +1228,9 @@ export class RSVPController extends EventTarget {
 
     const duration =
       this.chunkSize === 1
-        ? this.getWordDisplayDuration(this.currentDisplayWord!, this.state.wpm)
+        ? this.getWordDisplayDuration(this.currentDisplayWord!)
         : this.currentChunkIndices.reduce(
-            (sum, i) => sum + this.getWordDisplayDuration(this.state.words[i]!, this.state.wpm),
+            (sum, i) => sum + this.getWordDisplayDuration(this.state.words[i]!),
             0,
           );
 
@@ -1298,144 +1294,14 @@ export class RSVPController extends EventTarget {
       return this.cachedWords.words;
     }
 
-    const words = this.extractWordsFromElement(doc.body, doc, docIndex);
+    const words = extractWords(doc, docIndex, this.primaryLanguage, this.state.cjkCharMode);
     this.cachedWords = { docIndex, doc, words };
     return words;
   }
 
-  private extractWordsFromElement(
-    element: HTMLElement,
-    doc: Document,
-    docIndex: number,
-  ): RsvpWord[] {
-    const excludeTags = new Set(['SCRIPT', 'STYLE', 'NAV', 'HEADER', 'FOOTER', 'ASIDE']);
-    const words: RsvpWord[] = [];
-
-    const walk = (node: Node): void => {
-      if (node.nodeType === Node.TEXT_NODE) {
-        const text = node.textContent || '';
-        const nodeWords = splitTextIntoWords(text, this.primaryLanguage, this.state.cjkCharMode);
-
-        let offset = 0;
-        for (const word of nodeWords) {
-          const wordStart = text.indexOf(word, offset);
-          if (wordStart === -1) continue;
-
-          try {
-            const range = doc.createRange();
-            range.setStart(node, wordStart);
-            range.setEnd(node, wordStart + word.length);
-
-            // CFI is computed lazily — see savePositionToStorage(),
-            // stop(), and findWordIndexByCfi(). At 45k+ words/section,
-            // eager generation dominates extract time.
-            words.push({
-              text: word,
-              orpIndex: this.calculateORP(word),
-              pauseMultiplier: this.getPauseMultiplier(word),
-              range,
-              docIndex,
-            });
-          } catch {
-            words.push({
-              text: word,
-              orpIndex: this.calculateORP(word),
-              pauseMultiplier: this.getPauseMultiplier(word),
-            });
-          }
-
-          offset = wordStart + word.length;
-        }
-        return;
-      }
-
-      if (node.nodeType !== Node.ELEMENT_NODE) return;
-
-      const el = node as HTMLElement;
-      if (excludeTags.has(el.tagName.toUpperCase())) return;
-
-      const style = el.ownerDocument.defaultView?.getComputedStyle(el);
-      if (style?.display === 'none' || style?.visibility === 'hidden') return;
-
-      for (const child of Array.from(el.childNodes)) {
-        walk(child);
-      }
-      // A multi-word chunk never runs past the end of a paragraph or heading.
-      const last = words[words.length - 1];
-      if (last && style && !/^(inline|contents|ruby)/.test(style.display)) last.blockEnd = true;
-    };
-
-    walk(element);
-
-    // Insert a blank ISI frame between consecutive identical words.
-    return words.flatMap((word, i) =>
-      i + 1 < words.length && word.text === words[i + 1]!.text
-        ? [word, { text: ' ', orpIndex: 0, pauseMultiplier: 0.5 }]
-        : [word],
-    );
-  }
-
-  private calculateORP(word: string): number {
-    const hasCJK = containsCJK(word);
-
-    if (hasCJK) {
-      // Center the ORP on a real character — never on trailing punctuation.
-      // Char mode emits tokens like "是。" where a naive length/2 would land
-      // the focus on the punctuation instead of the character.
-      let coreLength = word.length;
-      while (coreLength > 0 && isCJKPunctuation(word[coreLength - 1]!)) {
-        coreLength--;
-      }
-      return Math.floor(Math.max(coreLength, 1) / 2);
-    }
-
-    const cleanWord = word.replace(/[^\p{L}\p{N}_]/gu, '');
-    const len = cleanWord.length;
-
-    if (len <= 1) return 0;
-    if (len <= 3) return 0;
-    if (len <= 5) return 1;
-    if (len <= 8) return 2;
-    return 3;
-  }
-
-  private getPauseMultiplier(word: string): number {
-    const hasCJK = containsCJK(word);
-
-    if (hasCJK) {
-      // CJK characters are information-dense, adjust pause based on character count
-      // With semantic segmentation, words can vary in length
-      const len = word.length;
-      if (len >= 5) return 1.4; // Longer compound words
-      if (len >= 4) return 1.3;
-      if (len >= 3) return 1.2;
-      if (len >= 2) return 1.0;
-      return 0.9; // Single characters
-    }
-
-    if (word.length > 12) return 1.3;
-    if (word.length > 8) return 1.1;
-    return 1.0;
-  }
-
-  private getWordDisplayDuration(word: RsvpWord, wpm: number): number {
-    let baseMs = 60000 / wpm;
-    if (this.state.warmup && this.playbackStartTime !== null) {
-      const ramp = Math.min(1, (Date.now() - this.playbackStartTime) / WARMUP_MS);
-      baseMs /= WARMUP_START_FACTOR + (1 - WARMUP_START_FACTOR) * ramp;
-    }
-    let duration = baseMs * word.pauseMultiplier;
-
-    if (this.state.longWordDelay) {
-      const letters = word.text.replace(/[^\p{L}\p{N}]/gu, '');
-      if (letters.length >= 9 || /\p{Nd}{3,}/u.test(word.text)) duration += LONG_WORD_DELAY_MS;
-    }
-
-    if (/[.!?,;:–—]$/.test(word.text)) {
-      duration += this.state.punctuationPauseMs;
-    }
-
-    return duration;
+  private getWordDisplayDuration(word: RsvpWord): number {
+    const elapsedMs = this.playbackStartTime === null ? null : Date.now() - this.playbackStartTime;
+    return getWordDuration(word, this.state, elapsedMs);
   }
 
   private emitStateChange(): void {
