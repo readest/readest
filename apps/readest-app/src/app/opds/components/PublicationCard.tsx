@@ -66,14 +66,14 @@ export function PublicationCard({
     const title = publicationTitle || filename || _('Untitled');
     const subtitle = getOPDSLocalizedText(publication.metadata?.subtitle, locale);
     const updated = [publication.metadata?.modified, publication.metadata?.updated].find(
-      (value): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)),
+      isValidPublicationDate,
     );
     const modified = formatDate(updated);
     return (
       <button
         type='button'
         onClick={onClick}
-        className='border-base-content/15 hover:bg-base-200 focus-visible:outline-primary flex w-full cursor-pointer items-center gap-3 border-b px-4 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2'
+        className='eink-bordered border-base-content/15 hover:bg-base-200 focus-visible:outline-primary flex w-full cursor-pointer items-center gap-3 border-b px-4 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2'
       >
         <span className='bg-base-200 relative h-12 w-8 shrink-0 overflow-hidden rounded-sm'>
           <CachedImage
@@ -125,6 +125,21 @@ export function PublicationCard({
         )}
       </div>
     </div>
+  );
+}
+
+function isValidPublicationDate(value: string | undefined): value is string {
+  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return false;
+  const calendarDate = /^([+-]\d{6}|\d{4})-(\d{2})-(\d{2})(?!\d)/.exec(value.trim());
+  if (!calendarDate) return true;
+
+  // Check the stated calendar day independently of the timestamp's offset.
+  const [isoDay, year, month, day] = calendarDate;
+  const date = new Date(`${isoDay}T00:00:00Z`);
+  return (
+    date.getUTCFullYear() === Number(year) &&
+    date.getUTCMonth() === Number(month) - 1 &&
+    date.getUTCDate() === Number(day)
   );
 }
 

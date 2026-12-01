@@ -25,13 +25,17 @@ describe('PublicationCard cover cache version (issue #5492)', () => {
     vi.clearAllMocks();
   });
 
-  it('falls back to Atom updated for the date and cover when the OPDS modification date is invalid', () => {
+  it.each([
+    'invalid-date',
+    '2014-02-30',
+    '2014-02-30T11:00:00+02:00',
+  ])('falls back to Atom updated for the date and cover when modified is %s', (modified) => {
     const { container } = render(
       <PublicationCard
         details
         publication={{
           ...publication,
-          metadata: { ...publication.metadata, modified: 'invalid-date' },
+          metadata: { ...publication.metadata, modified },
         }}
         baseURL='https://catalog.example.com/opds'
         onClick={vi.fn()}
@@ -44,6 +48,26 @@ describe('PublicationCard cover cache version (issue #5492)', () => {
     expect(screen.getByTestId('cached-image').getAttribute('data-cache-version')).toBe(
       '2025-06-01T00:00:00Z',
     );
+  });
+
+  it.each([
+    '2000-02-29',
+    '+002000-02-29',
+    '2024-02-29T23:50:00-02:00',
+    'Thu, 29 Feb 2024 23:50:00 GMT',
+  ])('uses the valid modification date %s in preference to the Atom date', (modified) => {
+    const { container } = render(
+      <PublicationCard
+        details
+        publication={{ ...publication, metadata: { ...publication.metadata, modified } }}
+        baseURL='https://catalog.example.com/opds'
+        onClick={vi.fn()}
+        resolveURL={(href, base) => new URL(href, base).href}
+        onGenerateCachedImageUrl={vi.fn(async (url: string) => url)}
+      />,
+    );
+
+    expect(container.querySelector('time')?.dateTime).toBe(modified);
   });
 
   it("passes the entry's Atom updated value so a replaced cover invalidates the cache", () => {
