@@ -24,6 +24,7 @@ import { ankiProfileOf } from '@/services/vocabulary/anki';
 import {
   filterEntries,
   lastSeen,
+  listBookGroups,
   listBooks,
   listLanguages,
   type VocabularySort,
@@ -113,7 +114,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
   const { appService } = useEnv();
   const entries = useVocabularyStore((s) => s.entries);
   const [state, setState] = useState<VocabularyState | undefined>();
-  const [bookHash, setBookHash] = useState('');
+  const [bookGroupId, setBookGroupId] = useState('');
   const [lang, setLang] = useState('');
   const [profileId, setProfileId] = useState('');
   const [query, setQuery] = useState('');
@@ -126,6 +127,8 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
 
   const all = useMemo(() => Object.values(entries), [entries]);
   const books = useMemo(() => listBooks(all), [all]);
+  const bookGroups = useMemo(() => listBookGroups(books), [books]);
+  const selectedBookGroup = bookGroups.find((group) => group.id === bookGroupId);
   const languages = useMemo(
     () =>
       listLanguages(all)
@@ -147,8 +150,12 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
   if (profileId && !profileShown) setProfileId('');
   const byBook = useMemo(
     () =>
-      filterEntries(all, { bookHash: bookHash || undefined, lang: lang || undefined, query }, sort),
-    [all, bookHash, lang, query, sort],
+      filterEntries(
+        all,
+        { bookHashes: selectedBookGroup?.hashes, lang: lang || undefined, query },
+        sort,
+      ),
+    [all, selectedBookGroup, lang, query, sort],
   );
   const byProfile = useMemo(
     () =>
@@ -442,11 +449,11 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
         <FilterChip
           icon={PiBooks}
           label={_('Book')}
-          value={bookHash}
-          onChange={setBookHash}
+          value={selectedBookGroup?.id ?? ''}
+          onChange={setBookGroupId}
           options={[
             { value: '', label: _('All Books') },
-            ...books.map((b) => ({ value: b.hash, label: b.title })),
+            ...bookGroups.map((group) => ({ value: group.id, label: group.label })),
           ]}
         />
         {profiles.length > 0 && (

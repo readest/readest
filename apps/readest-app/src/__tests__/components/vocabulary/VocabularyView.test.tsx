@@ -247,6 +247,25 @@ describe('VocabularyView', () => {
     );
   });
 
+  it('shows reimported editions as one book and includes words from both editions', () => {
+    const fromEdition = (word: string, bookHash: string, bookAuthor: string) =>
+      entry(word, {
+        occurrences: [{ sentence: word, at: 10, bookHash, bookTitle: 'Dune', bookAuthor }],
+      });
+    seed([
+      fromEdition('spice', 'dune-v1', 'Frank Herbert'),
+      fromEdition('sandworm', 'dune-v2', 'Frank Herbert'),
+      fromEdition('dunes', 'other-dune', 'Another Author'),
+      fromEdition('desert', 'unknown-dune', ''),
+    ]);
+    render(<VocabularyView />);
+    const select = screen.getByRole('combobox', { name: 'Book' });
+    const editions = within(select).getByRole('option', { name: /Frank Herbert/ });
+    expect(within(select).getAllByRole('option')).toHaveLength(4);
+    fireEvent.change(select, { target: { value: (editions as HTMLOptionElement).value } });
+    expect(listWords().sort()).toEqual(['sandworm', 'spice']);
+  });
+
   it('brings the book chip fully into view before its picker opens', () => {
     // The chip sits last in a sideways-scrolling row; its picker lines up with
     // the chip's edge, so a half-hidden chip opens a half-hidden picker.
