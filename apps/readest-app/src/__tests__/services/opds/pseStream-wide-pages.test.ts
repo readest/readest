@@ -12,6 +12,7 @@ vi.mock('@/store/settingsStore', () => ({
   useSettingsStore: { getState: () => ({ settings: { opdsCatalogs: [] } }) },
 }));
 vi.mock('@/app/opds/utils/opdsReq', () => ({
+  getOPDSWebRequestOptions: () => undefined,
   needsProxy: () => false,
   getProxiedURL: (url: string) => url,
   probeAuth: async () => null,

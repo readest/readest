@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 // hundreds of MB of the user's private, self-hosted library, and a shared
 // deployment has no business carrying it. These tests pin that policy.
 vi.mock('@/app/opds/utils/opdsReq', () => ({
+  getOPDSWebRequestOptions: () => undefined,
   needsProxy: (url: string) => url.startsWith('http') && h.isWeb,
   probeAuth: async () => h.probeImpl(),
   createBasicAuth: (u: string, p: string) => 'Basic ' + btoa(`${u}:${p}`),
@@ -204,12 +205,13 @@ describe('probeAudioDurationFromHead', () => {
 // and the catalog's password or Cloudflare Access headers must not follow it
 // there.
 describe('credential scoping', () => {
+  type Init = { headers: Record<string, string>; cache?: RequestCache };
   const capture = () => {
-    const calls: { url: string; headers: Record<string, string> }[] = [];
+    const calls: ({ url: string } & Init)[] = [];
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (url: string, init: { headers: Record<string, string> }) => {
-        calls.push({ url, headers: init.headers });
+      vi.fn(async (url: string, init: Init) => {
+        calls.push({ url, headers: init.headers, cache: init.cache });
         return {
           ok: true,
           status: 206,
@@ -229,6 +231,8 @@ describe('credential scoping', () => {
     await fetchOpdsAudioBlob(CATALOG, authed, 'audio/mpeg');
 
     expect(calls[0]!.headers['Authorization']).toBe('Basic abc');
+    // A whole track, which the service worker must not keep a copy of.
+    expect(calls[0]!.cache).toBe('no-store');
     vi.unstubAllGlobals();
   });
 

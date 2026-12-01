@@ -25,6 +25,7 @@
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import {
   createBasicAuth,
+  getOPDSWebRequestOptions,
   needsProxy,
   probeAuth,
   withOriginSuppressed,
@@ -155,13 +156,19 @@ export const canStreamOpdsAudio = (auth: OpdsAudioAuth): boolean => !needsAudioA
  * Why an authenticated catalog cannot be played here, or null when it can.
  * Web has no route left once the proxy is off the table; native still does.
  */
-export const opdsAudioBlocker = (href: string, auth: OpdsAudioAuth): 'web-auth' | null =>
-  needsAudioAuth(auth) && needsProxy(href) ? 'web-auth' : null;
+export const opdsAudioBlocker = (href: string, auth: OpdsAudioAuth): 'web-auth' | null => {
+  const customHeaders =
+    !auth.origin || originOf(href) === auth.origin ? auth.customHeaders : undefined;
+  return needsAudioAuth(auth) && needsProxy(href, customHeaders) ? 'web-auth' : null;
+};
 
 /** The URL to give the media element: always the catalog's own. */
 export const buildOpdsAudioUrl = (href: string): string => href;
 
-/** Whole-file fetch for the BlobAudioClock fallback (authenticated native). */
+/**
+ * Whole-file fetch for the BlobAudioClock fallback (authenticated native, or a
+ * same-origin catalog on the web, kept out of the service worker cache).
+ */
 export const fetchOpdsAudioBlob = async (
   href: string,
   auth: OpdsAudioAuth,
@@ -169,7 +176,12 @@ export const fetchOpdsAudioBlob = async (
 ): Promise<Blob> => {
   const headers = withOriginSuppressed(trackHeaders(href, auth));
   const doFetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
-  const res = await tlsFetch(doFetch, href, { headers }, trackAllowsSelfSignedCert(href, auth));
+  const res = await tlsFetch(
+    doFetch,
+    href,
+    { headers, cache: 'no-store', ...getOPDSWebRequestOptions(href) },
+    trackAllowsSelfSignedCert(href, auth),
+  );
   if (!res.ok) throw new Error(`Failed to fetch audio: ${res.status} ${res.statusText}`);
   return new Blob([await res.arrayBuffer()], { type: mimeType });
 };
@@ -206,7 +218,7 @@ const readRange = async (
     const res = await tlsFetch(
       doFetch,
       url,
-      { headers, signal: controller.signal },
+      { headers, signal: controller.signal, ...getOPDSWebRequestOptions(url) },
       trackAllowsSelfSignedCert(url, auth),
     );
     if (!res.ok) return null;

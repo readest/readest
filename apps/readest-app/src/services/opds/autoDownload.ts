@@ -3,7 +3,13 @@ import type { AppService } from '@/types/system';
 import type { OPDSCatalog } from '@/types/opds';
 import { downloadFile } from '@/libs/storage';
 import { getFileExtFromMimeType } from '@/libs/document';
-import { needsProxy, getProxiedURL, probeAuth, probeFilename } from '@/app/opds/utils/opdsReq';
+import {
+  needsProxy,
+  getProxiedURL,
+  getOPDSWebRequestOptions,
+  probeAuth,
+  probeFilename,
+} from '@/app/opds/utils/opdsReq';
 import { resolveURL, parseMediaType, getFileExtFromPath } from '@/app/opds/utils/opdsUtils';
 import { normalizeCustomHeaders } from '@/utils/customHeaders';
 import { allowsSelfSignedCertAt } from '@/utils/tls';
@@ -79,7 +85,7 @@ async function downloadAndImport(
   const password = catalog.password ?? '';
   const customHeaders = normalizeCustomHeaders(catalog.customHeaders);
   const allowSelfSignedCert = allowsSelfSignedCertAt(catalog, url);
-  const useProxy = needsProxy(url);
+  const useProxy = needsProxy(url, customHeaders);
 
   const downloadUrl = useProxy ? getProxiedURL(url, true, customHeaders) : url;
   const headers: Record<string, string> = {
@@ -125,6 +131,7 @@ async function downloadAndImport(
     cfp: '',
     url: downloadUrl,
     headers,
+    webRequestOptions: getOPDSWebRequestOptions(url, useProxy),
     singleThreaded: true,
     // Same per-catalog self-signed/private-CA opt-in as the manual download
     // path (#2871): the native downloader's rustls validation ignores the OS

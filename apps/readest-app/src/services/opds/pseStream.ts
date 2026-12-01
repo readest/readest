@@ -5,6 +5,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import {
   needsProxy,
   getProxiedURL,
+  getOPDSWebRequestOptions,
   probeAuth,
   withOriginSuppressed,
 } from '@/app/opds/utils/opdsReq';
@@ -47,7 +48,7 @@ export const createPseStreamPageLoader = (data: PseStreamData) => {
   return async (pageIndex: number): Promise<Blob> => {
     let url = data.url.replace(PAGE_NUMBER_PATTERN, pageIndex.toString());
     url = url.replace(MAX_WIDTH_PATTERN, DEFAULT_MAX_WIDTH);
-    const useProxy = needsProxy(url);
+    const useProxy = needsProxy(url, customHeaders);
     const allowSelfSignedCert = allowsSelfSignedCertAt(catalog ?? {}, url);
 
     if (!authHeaderPromise) {
@@ -65,7 +66,14 @@ export const createPseStreamPageLoader = (data: PseStreamData) => {
       ...(authHeader ? { Authorization: authHeader } : {}),
     });
     const fetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
-    const res = await tlsFetch(fetch, fetchURL, { headers }, allowSelfSignedCert);
+    // Not stored, like the proxy's streamed pages: fetched directly from a
+    // same-origin catalog, every page would land in the service worker cache.
+    const res = await tlsFetch(
+      fetch,
+      fetchURL,
+      { headers, cache: 'no-store', ...getOPDSWebRequestOptions(url, useProxy) },
+      allowSelfSignedCert,
+    );
     if (!res.ok) {
       throw new Error(`Failed to fetch page ${pageIndex}: ${res.statusText}`);
     }

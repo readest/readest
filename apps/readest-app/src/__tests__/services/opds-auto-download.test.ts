@@ -26,6 +26,7 @@ vi.mock('@/app/opds/utils/opdsReq', () => ({
   probeAuth: vi.fn().mockResolvedValue(null),
   needsProxy: vi.fn(() => false),
   getProxiedURL: vi.fn((url: string) => url),
+  getOPDSWebRequestOptions: vi.fn(),
   probeFilename: vi.fn().mockResolvedValue(''),
 }));
 

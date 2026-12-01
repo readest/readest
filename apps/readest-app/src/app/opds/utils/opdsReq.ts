@@ -43,9 +43,73 @@ const extractCredentialsFromURL = (
   return { url };
 };
 
-export const needsProxy = (url: string): boolean => {
-  return isWebAppPlatform() && url.startsWith('http');
+const isAppOrigin = (url: string): boolean => {
+  try {
+    return typeof window !== 'undefined' && new URL(url).origin === window.location.origin;
+  } catch {
+    return false;
+  }
 };
+
+const browserForbiddenHeaders = new Set([
+  'accept-charset',
+  'accept-encoding',
+  'access-control-request-headers',
+  'access-control-request-method',
+  'connection',
+  'content-length',
+  'cookie',
+  'cookie2',
+  'date',
+  'dnt',
+  'expect',
+  'host',
+  'keep-alive',
+  'origin',
+  'referer',
+  'set-cookie',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+  'user-agent',
+  'via',
+]);
+const browserMethodOverrideHeaders = new Set([
+  'x-http-method',
+  'x-http-method-override',
+  'x-method-override',
+]);
+
+const cannotSendBrowserHeader = ([name, value]: [string, string]): boolean => {
+  const header = name.toLowerCase();
+  return (
+    browserForbiddenHeaders.has(header) ||
+    header.startsWith('proxy-') ||
+    header.startsWith('sec-') ||
+    (browserMethodOverrideHeaders.has(header) &&
+      value.split(',').some((method) => /^(connect|trace|track)$/i.test(method.trim())))
+  );
+};
+
+/**
+ * The web app reaches OPDS servers through its proxy, except on its own
+ * origin: a catalog self-hosted there is fetched directly, since the browser
+ * can reach it even when the server can't reach its own public URL (#8126).
+ */
+export const needsProxy = (url: string, customHeaders?: CustomHeaders): boolean =>
+  isWebAppPlatform() &&
+  url.startsWith('http') &&
+  (!isAppOrigin(url) ||
+    Object.entries(normalizeCustomHeaders(customHeaders)).some(cannotSendBrowserHeader));
+
+export const getOPDSWebRequestOptions = (
+  url: string,
+  proxied = false,
+): Pick<RequestInit, 'cache' | 'credentials' | 'mode'> | undefined =>
+  !proxied && isWebAppPlatform() && isAppOrigin(url)
+    ? { cache: 'no-store', credentials: 'omit', mode: 'same-origin' }
+    : undefined;
 
 const isOnHost = (url: string, domain: string): boolean => {
   try {
@@ -273,16 +337,23 @@ export const probeAuth = async (
     return null;
   }
 
-  const fetchURL = useProxy ? getProxiedURL(cleanUrl, false, normalizedCustomHeaders) : cleanUrl;
+  const proxied =
+    (useProxy || isAppOrigin(cleanUrl)) && needsProxy(cleanUrl, normalizedCustomHeaders);
+  const fetchURL = proxied ? getProxiedURL(cleanUrl, false, normalizedCustomHeaders) : cleanUrl;
   const headers: Record<string, string> = withOriginSuppressed({
     'User-Agent': READEST_OPDS_USER_AGENT,
     Accept: 'application/atom+xml, application/xml, text/xml, */*',
-    ...(!useProxy ? normalizedCustomHeaders : {}),
+    ...(!proxied ? normalizedCustomHeaders : {}),
   });
 
   // Probe with HEAD request
   const fetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
-  const res = await tlsFetch(fetch, fetchURL, { method: 'HEAD', headers }, allowSelfSignedCert);
+  const res = await tlsFetch(
+    fetch,
+    fetchURL,
+    { method: 'HEAD', headers, ...getOPDSWebRequestOptions(cleanUrl, proxied) },
+    allowSelfSignedCert,
+  );
 
   // Check if authentication is required
   if (res.status === 401 || res.status === 403) {
@@ -385,11 +456,18 @@ export const fetchWithAuth = async (
   const preemptiveAuth =
     finalUsername && finalPassword ? createBasicAuth(finalUsername, finalPassword) : null;
 
-  const fetchURL = useProxy ? getProxiedURL(cleanUrl, false, normalizedCustomHeaders) : cleanUrl;
+  const proxied =
+    (useProxy || isAppOrigin(cleanUrl)) && needsProxy(cleanUrl, normalizedCustomHeaders);
+  const fetchURL = proxied ? getProxiedURL(cleanUrl, false, normalizedCustomHeaders) : cleanUrl;
+  const init: RequestInit = {
+    ...options,
+    method: options.method || 'GET',
+    ...getOPDSWebRequestOptions(cleanUrl, proxied),
+  };
   const baseHeaders: Record<string, string> = withOriginSuppressed({
     'User-Agent': READEST_OPDS_USER_AGENT,
     Accept: 'application/atom+xml, application/xml, text/xml, */*',
-    ...(!useProxy ? normalizedCustomHeaders : {}),
+    ...(!proxied ? normalizedCustomHeaders : {}),
     ...(options.headers as Record<string, string>),
   });
   const headers: Record<string, string> = {
@@ -398,12 +476,7 @@ export const fetchWithAuth = async (
   };
 
   const fetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
-  let res = await tlsFetch(
-    fetch,
-    fetchURL,
-    { ...options, method: options.method || 'GET', headers },
-    allowSelfSignedCert,
-  );
+  let res = await tlsFetch(fetch, fetchURL, { ...init, headers }, allowSelfSignedCert);
 
   // Calibre in 'digest' (or 'auto' over http) mode rejects a Basic
   // Authorization header outright with 400 "Unsupported authentication
@@ -412,12 +485,7 @@ export const fetchWithAuth = async (
   // surface the WWW-Authenticate challenge and let the retry below negotiate
   // the scheme the server actually wants.
   if (res.status === 400 && preemptiveAuth) {
-    res = await tlsFetch(
-      fetch,
-      fetchURL,
-      { ...options, method: options.method || 'GET', headers: baseHeaders },
-      allowSelfSignedCert,
-    );
+    res = await tlsFetch(fetch, fetchURL, { ...init, headers: baseHeaders }, allowSelfSignedCert);
   }
 
   // Handle authentication if needed
@@ -445,11 +513,7 @@ export const fetchWithAuth = async (
         res = await tlsFetch(
           fetch,
           fetchURL,
-          {
-            ...options,
-            method: options.method || 'GET',
-            headers: { ...headers, Authorization: authHeader },
-          },
+          { ...init, headers: { ...headers, Authorization: authHeader } },
           allowSelfSignedCert,
         );
       }
