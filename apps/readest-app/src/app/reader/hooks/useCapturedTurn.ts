@@ -480,6 +480,10 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
       // controller rechecks this gate before mounting or navigating so those
       // pixels can never be replayed by a later turn.
       isCaptureAllowed: () => !isCapturedSurfaceBlockedByOverlay(),
+      isPreviewAllowed: () => {
+        const state = useReaderStore.getState().viewStates[bookKey];
+        return !state?.ttsEnabled && !state?.autoScrollEnabled;
+      },
       onCovered: async (_style, surfaceAlreadyPainted) => {
         // A warm low-alpha surface has already survived a compositor paint.
         // Cold surfaces retain the conservative wait before touching live UI.

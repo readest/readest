@@ -51,13 +51,18 @@ const feedWithGroups = (groupTitles: string[]): OPDSFeed => ({
   })),
 });
 
-const renderFeed = (feed: OPDSFeed, onPublicationSelect = vi.fn()) =>
+const renderFeed = (
+  feed: OPDSFeed,
+  onPublicationSelect = vi.fn(),
+  { listView = false, onNavigate = vi.fn() } = {},
+) =>
   render(
     <FeedView
       feed={feed}
       baseURL='https://opds.example.com/opds'
       resolveURL={(href, base) => new URL(href, base).toString()}
-      onNavigate={vi.fn()}
+      listView={listView}
+      onNavigate={onNavigate}
       onPublicationSelect={onPublicationSelect}
       onGenerateCachedImageUrl={vi.fn(async (url: string) => url)}
       isOPDSCatalog={() => true}
@@ -116,5 +121,72 @@ describe('FeedView groups', () => {
 
     fireEvent.click(screen.getByText('Recent A'));
     expect(onPublicationSelect).toHaveBeenCalledWith(1, 0);
+  });
+});
+
+describe('FeedView list view (#8127)', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('shows a publication as one row with its title, file name and author', () => {
+    const title = 'The Very Long History of a Very Small Town, Volume 12, Revised Edition';
+    const onPublicationSelect = vi.fn();
+    renderFeed(
+      {
+        metadata: { title: 'Catalog' },
+        links: [],
+        publications: [
+          {
+            metadata: { title, author: [{ name: 'Doe| Jane', links: [] }] },
+            links: [
+              {
+                rel: 'http://opds-spec.org/acquisition',
+                href: './Small%20Town%20v12.epub?download=1',
+                type: 'application/epub+zip',
+              },
+            ],
+            images: [],
+          },
+        ],
+      },
+      onPublicationSelect,
+      { listView: true },
+    );
+
+    const row = screen.getByRole('button', { name: new RegExp(title) });
+    expect(row.textContent).toContain('Small Town v12.epub');
+    expect(row.textContent).toContain('Doe, Jane');
+    fireEvent.click(row);
+    expect(onPublicationSelect).toHaveBeenCalledWith(-1, 0);
+  });
+
+  it('keeps links, groups, View All, facets and paging working', () => {
+    const onPublicationSelect = vi.fn();
+    const onNavigate = vi.fn();
+    const feed: OPDSFeed = {
+      ...feedWithGroups(['Popular', 'Recent']),
+      navigation: [{ title: 'Browse by author', href: './authors' }],
+      links: [{ rel: 'next', href: './page-2' }],
+      facets: [{ metadata: { title: 'Genre' }, links: [{ title: 'Fiction', href: './fiction' }] }],
+    };
+    feed.groups![1]!.links = [{ rel: 'self', href: './recent' }];
+    renderFeed(feed, onPublicationSelect, { listView: true, onNavigate });
+
+    expect(screen.queryByTestId('group-carousel')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Popular' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Recent A/ }));
+    expect(onPublicationSelect).toHaveBeenCalledWith(1, 0);
+    fireEvent.click(screen.getByRole('button', { name: /Browse by author/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'View All' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fiction' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(onNavigate.mock.calls).toEqual([
+      ['https://opds.example.com/authors'],
+      ['https://opds.example.com/recent'],
+      ['https://opds.example.com/fiction'],
+      ['https://opds.example.com/page-2'],
+    ]);
   });
 });

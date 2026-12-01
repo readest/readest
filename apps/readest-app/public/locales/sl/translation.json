@@ -3247,5 +3247,7 @@
   "This Month": "Ta mesec",
   "Highest Monthly Average": "Najvišje mesečno povprečje",
   "Reading Speed by Book": "Hitrost branja po knjigah",
-  "How fast you read in each language, and how it changes over time": "Kako hitro berete v posameznem jeziku in kako se to spreminja skozi čas"
+  "How fast you read in each language, and how it changes over time": "Kako hitro berete v posameznem jeziku in kako se to spreminja skozi čas",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Vklopite ga zgoraj, da se prikaže ob vsakem iskanju, ali dodajte orodje X-Ray v orodno vrstico izbire, da se prikaže le, ko ga tapnete.",
+  "The AI provider returned an invalid reply.": "Ponudnik UI je vrnil neveljaven odgovor."
 }
