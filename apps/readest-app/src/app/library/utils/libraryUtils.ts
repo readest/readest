@@ -526,6 +526,16 @@ const compareBookByKey = (
       if (bTime === undefined) return -1;
       return aTime - bTime;
     }
+    case LibrarySortByType.Group: {
+      const aGroup = (a.groupName || a.group || '').trim();
+      const bGroup = (b.groupName || b.group || '').trim();
+      if (!aGroup && !bGroup) return 0;
+      if (!aGroup) return 1;
+      if (!bGroup) return -1;
+      return aGroup.localeCompare(bGroup, uiLanguage || navigator.language, {
+        sensitivity: 'base',
+      });
+    }
     default:
       return new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
   }

@@ -26,6 +26,7 @@ interface ViewMenuProps {
 const SORT_BY_ORDER: LibrarySortByType[] = [
   LibrarySortByType.Title,
   LibrarySortByType.Author,
+  LibrarySortByType.Group,
   LibrarySortByType.Format,
   LibrarySortByType.Pages,
   LibrarySortByType.Series,

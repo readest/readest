@@ -53,6 +53,7 @@ export const resolveBookshelfLayout = (
 export const BOOKSHELF_SORT_LABELS: Record<LibrarySortByType, string> = {
   title: _('Title'),
   author: _('Author'),
+  group: _('Group'),
   updated: _('Date Read'),
   created: _('Date Added'),
   series: _('Series'),

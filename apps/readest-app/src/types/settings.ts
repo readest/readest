@@ -18,6 +18,7 @@ export type LibraryViewModeType = 'grid' | 'list';
 export const LibrarySortByType = {
   Title: 'title',
   Author: 'author',
+  Group: 'group',
   Updated: 'updated',
   Created: 'created',
   Series: 'series',
