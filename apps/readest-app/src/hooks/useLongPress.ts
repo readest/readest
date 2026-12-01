@@ -24,19 +24,16 @@ interface UseLongPressResult {
   };
 }
 
-export const useLongPress = (
-  {
-    onTap,
-    onLongPress,
-    onContextMenu,
-    onCancel,
-    suppressTouchContextMenu = false,
-    threshold = 500,
-    moveThreshold = 10,
-    touchLongPressMoveThreshold = moveThreshold,
-  }: UseLongPressOptions,
-  deps: React.DependencyList,
-): UseLongPressResult => {
+export const useLongPress = ({
+  onTap,
+  onLongPress,
+  onContextMenu,
+  onCancel,
+  suppressTouchContextMenu = false,
+  threshold = 500,
+  moveThreshold = 10,
+  touchLongPressMoveThreshold = moveThreshold,
+}: UseLongPressOptions): UseLongPressResult => {
   const [pressing, setPressing] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout>>(null);
   const pressDelayRef = useRef<ReturnType<typeof setTimeout>>(null);
@@ -46,6 +43,10 @@ export const useLongPress = (
   const pointerEventTimeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
   const isLongPressTriggered = useRef(false);
   const tapCancelled = useRef(false);
+  // The caller can re-render with new callbacks while a press is held (the
+  // library does on any update), so the timer calls the latest onLongPress.
+  const onLongPressRef = useRef(onLongPress);
+  onLongPressRef.current = onLongPress;
 
   const reset = useCallback(() => {
     setPressing(false);
@@ -84,12 +85,12 @@ export const useLongPress = (
       timerRef.current = setTimeout(() => {
         if (startPosRef.current) {
           isLongPressTriggered.current = true;
-          onLongPress?.();
+          onLongPressRef.current?.();
           setPressing(false);
         }
       }, threshold);
     },
-    [onLongPress, threshold],
+    [threshold],
   );
 
   const handlePointerMove = useCallback(
@@ -189,8 +190,7 @@ export const useLongPress = (
         clearTimeout(timerRef.current);
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  }, []);
 
   return {
     pressing,

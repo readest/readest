@@ -125,6 +125,21 @@ describe('long-press selection on Android (issue #5596)', () => {
     cleanup();
   });
 
+  // The library hands each cover a new toggleSelection callback on every
+  // render (a transfer progress tick, a library update), as the harness does.
+  it('selects when the library re-renders during the hold', () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(<Harness onToggle={onToggle} />);
+    const item = getItem();
+
+    fireEvent.pointerDown(item, { pointerId: 1, clientX: 50, clientY: 50 });
+    act(() => void vi.advanceTimersByTime(300));
+    rerender(<Harness onToggle={onToggle} />);
+    act(() => void vi.advanceTimersByTime(200));
+
+    expect(onToggle).toHaveBeenCalledExactlyOnceWith('hash-1');
+  });
+
   it('keeps a touch long press through a small drift', () => {
     const onToggle = vi.fn();
     render(<Harness onToggle={onToggle} />);
