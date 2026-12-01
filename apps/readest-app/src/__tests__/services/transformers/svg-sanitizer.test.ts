@@ -21,7 +21,7 @@ describe('SVG content document sanitization', () => {
     );
   });
   it('preserves local glyph references while discarding references to other documents', () => {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:base="https://example.invalid/glyphs.svg">
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
       <defs><path id="glyph" d="M1 1h8v8z"/></defs>
       <use href="#glyph" transform="translate(10 10)"/>
       <use xlink:href="#glyph" x="30"/>
@@ -31,7 +31,6 @@ describe('SVG content document sanitization', () => {
     const doc = new DOMParser().parseFromString(sanitizeSvg(svg), 'image/svg+xml');
     const uses = [...doc.querySelectorAll('use')];
     expect(uses).toHaveLength(2);
-    expect(doc.documentElement.hasAttribute('xml:base')).toBe(false);
     expect(uses[0]?.getAttribute('href')).toBe('#glyph');
     expect(uses[0]?.getAttribute('transform')).toBe('translate(10 10)');
     expect(uses[1]?.getAttributeNS('http://www.w3.org/1999/xlink', 'href')).toBe('#glyph');

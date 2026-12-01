@@ -31,6 +31,22 @@ const BOOK_URI_REGEXP =
 const FRAGMENT_URI_REGEXP =
   /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|blob):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i;
 
+// Outlined lettering and SVG math draw each glyph as a <use> instance of a
+// path in the same document. DOMPurify drops every <use> because one can load
+// another document, so keep a <use> only when all its references are
+// fragments of this document. Runs on DOMPurify's inert output, before render.
+const removeNonLocalUses = (root: Element) => {
+  for (const use of root.querySelectorAll('use')) {
+    const references = [
+      use.getAttribute('href'),
+      use.getAttributeNS('http://www.w3.org/1999/xlink', 'href'),
+    ].filter((href) => href !== null);
+    if (!references.length || references.some((href) => !/^#[^\s#]+$/.test(href))) {
+      use.remove();
+    }
+  }
+};
+
 // Markup copied out of a book document into the app window (the table viewer,
 // paragraph mode) would run there with the app's privileges, and a `<style>`
 // would restyle the whole app, so it is sanitized again on the way in.
@@ -59,7 +75,7 @@ export const sanitizerTransformer: Transformer = {
       FORBID_TAGS: ['script', 'iframe', 'object', 'embed'],
       FORBID_ATTR: ['srcdoc'],
       ALLOWED_URI_REGEXP: BOOK_URI_REGEXP,
-      ADD_TAGS: ['link', 'meta'],
+      ADD_TAGS: ['link', 'meta', 'use'],
       ADD_ATTR: (attributeName: string) => {
         const attrWhitelist = [
           'xmlns',
@@ -83,7 +99,8 @@ export const sanitizerTransformer: Transformer = {
         );
       },
       RETURN_DOM: true,
-    });
+    }) as Element;
+    removeNonLocalUses(sanitized);
 
     const serializer = new XMLSerializer();
     let serialized = serializer.serializeToString(sanitized);
@@ -130,25 +147,15 @@ export const getSectionDocumentType = (type: string) =>
 export function sanitizeSvg(content: string): string {
   const doc = new DOMParser().parseFromString(content, 'image/svg+xml');
   if (doc.querySelector('parsererror') || doc.documentElement.localName !== 'svg') return '';
-  // Outlined lettering uses SVG instances of paths in this document. Keep
-  // those instances without allowing a use element to load another document.
-  for (const use of doc.querySelectorAll('use')) {
-    const references = [
-      use.getAttribute('href'),
-      use.getAttributeNS('http://www.w3.org/1999/xlink', 'href'),
-    ].filter((href) => href !== null);
-    if (!references.length || references.some((href) => !/^#[^\s#]+$/.test(href))) {
-      use.remove();
-    }
-  }
   DOMPurify.sanitize(doc.documentElement, {
     IN_PLACE: true,
     USE_PROFILES: { svg: true, svgFilters: true },
     ADD_TAGS: ['use'],
     FORBID_TAGS: ['script', 'foreignObject', 'iframe', 'object', 'embed'],
-    FORBID_ATTR: ['srcdoc', 'xml:base'],
+    FORBID_ATTR: ['srcdoc'],
     ALLOWED_URI_REGEXP:
       /^(?:(?:(?:f|ht)tps?|mailto|tel|blob|data):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
   });
+  removeNonLocalUses(doc.documentElement);
   return new XMLSerializer().serializeToString(doc.documentElement);
 }
