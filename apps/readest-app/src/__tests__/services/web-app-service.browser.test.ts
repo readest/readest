@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WebAppService } from '@/services/webAppService';
+import { downloadOpdsWebFile } from '@/services/opds/download';
+import { getLocalBookFilename } from '@/utils/book';
 import { fsTests } from './suites/fs-tests';
 import { libraryTests } from './suites/library-tests';
 import { bookTests } from './suites/book-tests';
@@ -59,6 +61,40 @@ describe('WebAppService', () => {
 
   it('should set localBooksDir after init', () => {
     expect(service.localBooksDir).toBe('Readest/Books');
+  });
+
+  it.each([
+    ['folder/安全 Manual.v2.pdf', undefined, '安全 Manual.v2.pdf'],
+    ['folder/first\\chapter.pdf', undefined, 'first\\chapter.pdf'],
+    ['folder/manual?rev1.pdf', undefined, 'manual?rev1.pdf'],
+    ['folder/Report%20Final.pdf', undefined, 'Report%20Final.pdf'],
+    ['folder/book.pdf', 'Original%20Name.pdf', 'Original%20Name.pdf'],
+  ])('openFile returns the resolved basename for %s', async (path, name, expected) => {
+    await service.fs.writeFile(path!, 'None', new ArrayBuffer(0));
+    const file = await service.fs.openFile(path!, 'None', name);
+    expect(file.name).toBe(expected);
+  });
+
+  it('opens an OPDS download after its temporary file is removed', async () => {
+    const name = 'sample-alice.epub';
+    const url = new URL('../fixtures/data/sample-alice.epub', import.meta.url).href;
+    const download = (await downloadOpdsWebFile(url, { request: { mode: 'same-origin' } }))!;
+    const root = await navigator.storage.getDirectory();
+    let path: string;
+    try {
+      await expect(root.getFileHandle(download.file.name)).resolves.toBeDefined();
+      const book = await service.importBook(new File([download.file], name), []);
+      expect(book?.format).toBe('EPUB');
+      path = getLocalBookFilename(book!);
+    } finally {
+      await download.release();
+    }
+    await expect(root.getFileHandle(download.file.name)).rejects.toHaveProperty(
+      'name',
+      'NotFoundError',
+    );
+    const persisted = await service.fs.openFile(path, 'Books');
+    expect(await persisted.arrayBuffer()).toEqual(await (await getBookFile(name)).arrayBuffer());
   });
 
   fsTests(() => service);

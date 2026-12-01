@@ -120,12 +120,11 @@ export const webUpload = (file: File, uploadUrl: string, onProgress?: ProgressHa
   });
 };
 
-export const webDownload = async (
+export const fetchWebDownload = async (
   downloadUrl: string,
-  onProgress?: ProgressHandler,
-  headers?: Record<string, string>,
-  options?: Pick<RequestInit, 'mode' | 'credentials'>,
-) => {
+  headers?: HeadersInit,
+  options?: Pick<RequestInit, 'mode' | 'credentials' | 'signal'>,
+): Promise<Response> => {
   // The caller keeps the file, so the service worker shouldn't store a copy.
   const response = await fetch(downloadUrl, {
     method: 'GET',
@@ -139,37 +138,82 @@ export const webDownload = async (
     }
     throw new Error(UploadFileError.DownloadFailed);
   }
+  return response;
+};
 
-  const responseHeaders = Object.fromEntries(response.headers.entries());
+export const readWebDownload = async (
+  response: Response,
+  write: (chunk: Uint8Array<ArrayBuffer>) => void | Promise<void>,
+  onProgress?: ProgressHandler,
+  offset = 0,
+  expectedSize?: number,
+) => {
   const contentLength =
     response.headers.get('Content-Length') || response.headers.get('X-Content-Length');
   // R2/S3 signed URLs frequently don't expose Content-Length over CORS, so
   // missing length is common in the wild. Fall back to indeterminate
   // progress (total=0) instead of failing the download. UI callers already
   // guard `total === 0` to skip percentage updates.
-  const totalSize = parseInt(contentLength || '0', 10);
-  let receivedSize = 0;
+  const totalSize = expectedSize ?? parseInt(contentLength || '0', 10);
+  let receivedSize = offset;
   const reader = response.body!.getReader();
-  const chunks: Uint8Array[] = [];
-
   const startTime = Date.now();
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-
-    chunks.push(value);
-    receivedSize += value.length;
-
-    if (onProgress) {
-      onProgress({
+  try {
+    while (true) {
+      let chunk: ReadableStreamReadResult<Uint8Array<ArrayBuffer>>;
+      try {
+        chunk = await reader.read();
+      } catch (error) {
+        return { receivedSize, interrupted: { error } };
+      }
+      if (chunk.done) break;
+      const nextSize = receivedSize + chunk.value.byteLength;
+      if (expectedSize !== undefined && nextSize > expectedSize) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error(UploadFileError.DownloadFailed);
+      }
+      try {
+        await write(chunk.value);
+      } catch (error) {
+        await reader.cancel().catch(() => undefined);
+        throw error;
+      }
+      receivedSize = nextSize;
+      onProgress?.({
         progress: receivedSize,
         total: totalSize,
-        transferSpeed: receivedSize / ((Date.now() - startTime) / 1000),
+        transferSpeed: (receivedSize - offset) / ((Date.now() - startTime) / 1000),
       });
     }
+  } finally {
+    reader.releaseLock();
   }
+  return {
+    receivedSize,
+    interrupted:
+      expectedSize !== undefined && receivedSize !== expectedSize
+        ? { error: new Error(UploadFileError.DownloadFailed) }
+        : undefined,
+  };
+};
 
-  return { headers: responseHeaders, blob: new Blob(chunks as BlobPart[]) };
+export const webDownload = async (
+  downloadUrl: string,
+  onProgress?: ProgressHandler,
+  headers?: Record<string, string>,
+  options?: Pick<RequestInit, 'mode' | 'credentials'>,
+) => {
+  const response = await fetchWebDownload(downloadUrl, headers, options);
+  const chunks: BlobPart[] = [];
+  const { interrupted } = await readWebDownload(
+    response,
+    (chunk) => {
+      chunks.push(chunk);
+    },
+    onProgress,
+  );
+  if (interrupted) throw interrupted.error;
+  return { headers: Object.fromEntries(response.headers), blob: new Blob(chunks) };
 };
 
 export const tauriUpload = async (

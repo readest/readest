@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   onDownload: null as null | ((href: string, type?: string) => Promise<unknown>),
   onAddCatalog: null as null | (() => void),
   runFileLibrarySyncPass: vi.fn(async () => null),
+  downloadOpdsWebFile: vi.fn<typeof import('@/services/opds/download').downloadOpdsWebFile>(),
 }));
 
 const ENTRY = `<?xml version="1.0" encoding="UTF-8"?>
@@ -38,7 +39,7 @@ const appService = {
   copyFile: vi.fn(async () => {}),
   deleteFile: vi.fn(async () => {}),
   saveLibraryBooks: vi.fn(async () => {}),
-  importBook: vi.fn(async (_file: string, books: Book[]) => {
+  importBook: vi.fn(async (_file: string | File, books: Book[]) => {
     // Like the real importBook: append to the array it was given.
     books.push(newBook);
     return newBook;
@@ -85,6 +86,7 @@ vi.mock('@/libs/storage', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/storage')>()),
   downloadFile: vi.fn(async () => ({})),
 }));
+vi.mock('@/services/opds/download', () => ({ downloadOpdsWebFile: h.downloadOpdsWebFile }));
 vi.mock('@/services/opds/cloudUpload', () => ({ queueOPDSBookUploads: () => {} }));
 vi.mock('@/services/opds/sourceMap', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/opds/sourceMap')>()),
@@ -106,12 +108,14 @@ beforeEach(() => {
   vi.useFakeTimers();
   h.onDownload = null;
   h.runFileLibrarySyncPass.mockClear();
+  h.downloadOpdsWebFile.mockReset();
   useLibraryStore.getState().setLibrary([{ hash: 'old', title: 'Old Book' } as Book]);
 });
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 describe('OPDS download → library.json sync (#7464)', () => {
@@ -137,6 +141,29 @@ describe('OPDS download → library.json sync (#7464)', () => {
       await vi.advanceTimersByTimeAsync(5_000);
     });
     expect(h.runFileLibrarySyncPass).toHaveBeenCalledTimes(2);
+  });
+
+  it('releases the staged web file when importing it fails', async () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'web');
+    const release = vi.fn(async () => {});
+    h.downloadOpdsWebFile.mockResolvedValue({
+      file: new File(['bytes'], 'temporary'),
+      headers: { 'content-disposition': 'attachment; filename="download.epub"' },
+      release,
+    });
+    appService.importBook.mockImplementationOnce(async () => {
+      throw new Error('Could not import book');
+    });
+    render(<BrowserPage />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(h.onDownload).toBeTypeOf('function');
+    await act(async () => {
+      await expect(h.onDownload!('https://catalog.example/new.epub')).rejects.toThrow();
+    });
+    expect(appService.importBook.mock.calls.at(-1)?.[0]).toMatchObject({ name: 'download.epub' });
+    expect(release).toHaveBeenCalledOnce();
   });
 });
 
