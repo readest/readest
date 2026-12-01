@@ -11,6 +11,7 @@ import type { Renderer } from '@/types/view';
 const fixture = (columns?: number, flip?: () => boolean) => {
   let page = 1;
   let allowed = true;
+  let previewAllowed = true;
   const events: string[] = [];
   const renderer = {
     setAttribute: vi.fn(),
@@ -44,6 +45,7 @@ const fixture = (columns?: number, flip?: () => boolean) => {
     events.push(args.op);
     return {
       touchTracked: true,
+      ...(args.op === 'start' ? { canPipelineCapture: true } : {}),
       ...(args.op === 'finish' && args.keepCover ? { coverHeld: true } : {}),
     };
   });
@@ -54,6 +56,7 @@ const fixture = (columns?: number, flip?: () => boolean) => {
       ...(columns ? { getColumnCount: () => columns } : {}),
       ...(flip ? { isPageFlip: flip } : {}),
       isCaptureAllowed: () => allowed,
+      isPreviewAllowed: () => previewAllowed,
       capture,
       navigate,
     },
@@ -62,7 +65,10 @@ const fixture = (columns?: number, flip?: () => boolean) => {
   const block = () => {
     allowed = false;
   };
-  return { controller, call, capture, navigate, events, renderer, block };
+  const blockPreview = () => {
+    previewAllowed = false;
+  };
+  return { controller, call, capture, navigate, events, renderer, block, blockPreview };
 };
 
 describe('Android native page-turn pipeline', () => {
@@ -1004,6 +1010,173 @@ describe('Android native page-turn pipeline', () => {
       const capture = ops.findIndex((args) => args.op === 'capture' && args.key === '3');
       expect(cover).toBeGreaterThan(-1);
       expect(cover).toBeLessThan(capture);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  // Holds each `animate` until the test settles it, as a playing native sheet does.
+  const holdSettles = (f: ReturnType<typeof fixture>) => {
+    const settles: Array<(result: NativePaperResult) => void> = [];
+    const base = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => {
+      if (args.op !== 'animate') return base(args);
+      f.events.push('animate');
+      return new Promise<NativePaperResult>((resolve) => settles.push(resolve));
+    });
+    return settles;
+  };
+  // Tap twice, the second time while the first sheet still settles, and wait
+  // until the second sheet settles in turn.
+  const burst = async (f: ReturnType<typeof fixture>) => {
+    const settles = holdSettles(f);
+    const first = f.controller.turn(true, false);
+    await vi.waitFor(() => expect(settles).toHaveLength(1));
+    const second = f.controller.turn(true, false);
+    settles[0]!({});
+    expect(await first).toBe(true);
+    await vi.waitFor(() => expect(settles).toHaveLength(2));
+    return { second, settles };
+  };
+  const settleCapture = (f: ReturnType<typeof fixture>) =>
+    f.call.mock.calls.find(([args]) => args.op === 'capture' && args.allowActive)?.[0];
+
+  it('captures the page after next from the thawed cell while a burst turn settles', async () => {
+    const f = fixture();
+    let frozenAtCapture: string | undefined = 'not captured';
+    const base = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => {
+      if (args.op === 'capture' && args.allowActive)
+        frozenAtCapture = document.body.dataset['nativeTurnFrozen'];
+      return base(args);
+    });
+    try {
+      const { second, settles } = await burst(f);
+      await vi.waitFor(() => expect(settleCapture(f)?.key).toBe('4'));
+      expect(frozenAtCapture).toBeUndefined();
+      // The second turn's navigation was committed under its settling sheet.
+      expect(f.navigate).toHaveBeenCalledTimes(2);
+      settles[1]!({});
+      expect(await second).toBe(true);
+      expect(f.navigate).toHaveBeenCalledTimes(2);
+
+      // The third turn starts from resident sheets.
+      f.call.mockClear();
+      expect(await f.controller.beginDrag(true, false)).toBe(true);
+      expect(f.call.mock.calls.map(([args]) => args.op)).toEqual(['start']);
+      const third = f.controller.endDrag(true);
+      await vi.waitFor(() => expect(settles).toHaveLength(3));
+      settles[2]!({});
+      await third;
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('captures the page after next while the next queued turn waits for the settle', async () => {
+    const f = fixture();
+    const settles = holdSettles(f);
+    try {
+      // Both turns are queued before either has a scene, as with rapid taps
+      // or `Promise.all` of `view.next()`.
+      const first = f.controller.turn(true, false);
+      const second = f.controller.turn(true, false);
+      await vi.waitFor(() => expect(settleCapture(f)?.key).toBe('3'));
+      f.call.mockClear();
+      settles[0]!({});
+      expect(await first).toBe(true);
+      await vi.waitFor(() => expect(settles).toHaveLength(2));
+      // The queued turn starts from resident sheets, under the held cover.
+      expect(f.call.mock.calls.map(([args]) => args.op)).toEqual(['finish', 'start', 'animate']);
+      settles[1]!({});
+      expect(await second).toBe(true);
+      expect(f.navigate).toHaveBeenCalledTimes(2);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('leaves the page after next to the warm-up when a turn is not part of a burst', async () => {
+    const f = fixture();
+    const settles = holdSettles(f);
+    try {
+      const turn = f.controller.turn(true, false);
+      await vi.waitFor(() => expect(settles).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      // The sheet plays over a frozen cell that moves no page under it.
+      expect(document.body.dataset['nativeTurnFrozen']).toBe('true');
+      expect(f.navigate).not.toHaveBeenCalled();
+      expect(settleCapture(f)).toBeUndefined();
+      settles[0]!({});
+      expect(await turn).toBe(true);
+      expect(f.navigate).toHaveBeenCalledTimes(1);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('captures nothing during a settle that native does not offer it for (iOS, the GL surface)', async () => {
+    const f = fixture();
+    const base = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => {
+      const result = await base(args);
+      return args.op === 'start' ? { ...result, canPipelineCapture: false } : result;
+    });
+    try {
+      const { second, settles } = await burst(f);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(f.navigate).toHaveBeenCalledTimes(1);
+      expect(settleCapture(f)).toBeUndefined();
+      settles[1]!({});
+      expect(await second).toBe(true);
+      expect(f.navigate).toHaveBeenCalledTimes(2);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('does not park the view on another page during a settle under Read Aloud or Auto Scroll', async () => {
+    const f = fixture();
+    f.blockPreview();
+    try {
+      const { second, settles } = await burst(f);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(f.navigate).toHaveBeenCalledTimes(1);
+      expect(settleCapture(f)).toBeUndefined();
+      settles[1]!({});
+      expect(await second).toBe(true);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('keeps the page a disposed reader navigated to under its settling sheet', async () => {
+    const f = fixture();
+    try {
+      const { second, settles } = await burst(f);
+      await vi.waitFor(() => expect(f.navigate).toHaveBeenCalledTimes(2));
+      f.controller.dispose();
+      settles[1]!({ cancelled: true });
+      await second;
+      expect(f.navigate).toHaveBeenCalledTimes(2);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('fails a burst turn whose navigation under the settling sheet fails, without navigating again', async () => {
+    const f = fixture();
+    const base = f.navigate.getMockImplementation()!;
+    f.navigate.mockImplementation(async (forward) => {
+      if (f.navigate.mock.calls.length === 2) throw new Error('navigation failed');
+      return base(forward);
+    });
+    try {
+      const { second, settles } = await burst(f);
+      await vi.waitFor(() => expect(f.navigate).toHaveBeenCalledTimes(2));
+      settles[1]!({});
+      await expect(second).rejects.toThrow('navigation failed');
+      expect(f.navigate).toHaveBeenCalledTimes(2);
     } finally {
       f.controller.dispose();
     }
