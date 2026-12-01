@@ -31,8 +31,9 @@ const sentenceOf = (text: string, at: number, word: string) =>
     word,
     text.slice(at + word.length, at + word.length + CONTEXT_CHARS),
   )
-    // A sentence end leaves the closing quote of the sentence before.
-    .replace(/^[”’"'»)\]\s]+/, '');
+    // A sentence end leaves the closing quote of the sentence before; a straight
+    // quote or a » is that only when no word follows it at once.
+    .replace(/^(?:[”’)\]\s]|["'»](?=[\s”’)\]]|$))+/, '');
 
 /** Where the book mentions any of `names`, up to the page at `location`. */
 export const findMentions = async (

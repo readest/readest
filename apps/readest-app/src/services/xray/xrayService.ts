@@ -144,6 +144,9 @@ export const updateXRay = async (
       getXRayEnd(appService, bookHash),
     ]);
     const shorten = (tooLong: number) => {
+      // The last batch before the page can be short: one of half a batch or
+      // less that breaks is no sign that a batch is too long.
+      if (tooLong <= batchChars / 2) return;
       batchChars = Math.min(
         batchChars,
         Math.max(MIN_CHARS, tooLong / 2),

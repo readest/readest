@@ -16,6 +16,12 @@ export interface XRayQuote {
   cfi: string;
 }
 
+// A quote that opens with a quotation mark of its own shows only that one.
+const QUOTED = /^[“"‘'«»„‚「『]/;
+
+/** A quote or a mention as shown, in quotation marks. */
+export const inQuotes = (text: string) => (QUOTED.test(text) ? text : `“${text}”`);
+
 export interface XRayFact {
   key: string;
   value: string;

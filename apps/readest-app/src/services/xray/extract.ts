@@ -85,10 +85,8 @@ export const groundXRay = (reply: Item, passages: readonly XRayPassage[]): XRayD
       const result = read(item);
       if (!result) return null;
       const quotes = items<XRayQuote>(item['quotes'], (quote) => {
-        const text = plain(string(quote, 'text').replace(/\s+/g, ' ')).text.replace(
-          /^['\s]+|['\s…]+$/g,
-          '',
-        );
+        const quoted = plain(string(quote, 'text').replace(/\s+/g, ' ')).text;
+        const text = quoted.replace(/^['\s]+|['\s…]+$/g, '');
         if (!text) return null;
         // Models often number the passage of a verbatim quote wrong.
         const named = quote['passage'] as number;
@@ -97,12 +95,13 @@ export const groundXRay = (reply: Item, passages: readonly XRayPassage[]): XRayD
           : texts.findIndex((passage) => passage.text.includes(text));
         if (index < 0) return null;
         const { text: plainText, at } = texts[index]!;
-        const start = plainText.indexOf(text);
+        let start = plainText.indexOf(text);
+        let end = start + text.length;
+        // The book's own quotation marks, where the reply quoted them too.
+        if (quoted.startsWith("'") && plainText[start - 1] === "'") start--;
+        if (/'[\s…]*$/.test(quoted) && plainText[end] === "'") end++;
         const passage = passages[index]!;
-        return {
-          text: passage.text.slice(at[start], at[start + text.length]),
-          cfi: passage.cfiAt(at[start]!),
-        };
+        return { text: passage.text.slice(at[start], at[end]), cfi: passage.cfiAt(at[start]!) };
       });
       return quotes.length ? { ...result, quotes } : null;
     });
@@ -216,15 +215,35 @@ const ask = async (
   }
 };
 
-/** A reply's JSON, up to where it is broken or was cut off. */
+/** Whether `json` closes the objects and arrays it opens, which a reply cut off doesn't. */
+const closes = (json: string) => {
+  let depth = 0;
+  let inString = false;
+  for (let i = 0; i < json.length; i++) {
+    const char = json[i];
+    if (inString) {
+      if (char === '\\') i++;
+      else if (char === '"') inString = false;
+    } else if (char === '"') inString = true;
+    else if (char === '{' || char === '[') depth++;
+    else if (char === '}' || char === ']') depth--;
+  }
+  return !inString && depth <= 0;
+};
+
+/**
+ * A reply's JSON, up to where it is broken or was cut off. It is whole when it
+ * closes, even with a slip such as a trailing comma, which the parse repairs.
+ */
 const parseReply = async (text: string): Promise<{ reply: Item; whole: boolean } | null> => {
   const [{ parsePartialJson }] = await loadSDK();
   const start = text.indexOf('{');
   const last = text.lastIndexOf('}');
   for (let end = last; start >= 0 && end > start; end = text.lastIndexOf('}', end - 1)) {
-    const { value, state } = await parsePartialJson(text.slice(start, end + 1));
+    const json = text.slice(start, end + 1);
+    const { value } = await parsePartialJson(json);
     if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-      return { reply: value as Item, whole: end === last && state === 'successful-parse' };
+      return { reply: value as Item, whole: end === last && closes(json) };
     }
   }
   return null;
@@ -279,7 +298,10 @@ const extract = async (
   };
 };
 
-/** What the AI finds in `passages`. `onTooLong` is told the length its reply broke or ended at. */
+/**
+ * What the AI finds in `passages`. `onTooLong` is told how much text was asked
+ * about in a request whose reply broke or was cut off.
+ */
 export const extractXRay = async (
   translator: CustomTranslator,
   passages: readonly XRayPassage[],

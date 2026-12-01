@@ -10,12 +10,10 @@ import {
   updateXRay,
   useXRayStore,
 } from '@/services/xray/xrayService';
-import type { XRayQuote } from '@/services/xray/types';
+import { inQuotes, type XRayQuote } from '@/services/xray/types';
 import { useBookXRay } from '../../hooks/useBookXRay';
 
 const MENTIONS = 5;
-// A sentence that opens with its own quotation mark shows only that one.
-const QUOTED = /^[“"‘«„「『]/;
 
 const Quotes: React.FC<{ quotes: { text: string; open: () => void }[] }> = ({ quotes }) => {
   const _ = useTranslation();
@@ -29,7 +27,7 @@ const Quotes: React.FC<{ quotes: { text: string; open: () => void }[] }> = ({ qu
             onClick={open}
             className='not-eink:opacity-75 not-eink:hover:bg-base-300/60 min-h-8 w-full rounded-md px-1.5 py-1 text-start text-sm italic'
           >
-            {QUOTED.test(text) ? text : `“${text}”`}
+            {inQuotes(text)}
           </button>
         </li>
       ))}
