@@ -126,6 +126,7 @@ type TTSPlayerSheetProps = {
   // Lyric view (#5755). Present only when the engine aligns audio to the text;
   // supportsLyrics false keeps the cover player.
   supportsLyrics: boolean;
+  supportsNarrationTimeSkip: boolean;
   // Playing, but nothing audible yet — the transport button wears a ring.
   buffering: boolean;
   onGetLyrics: () => Promise<TTSLyrics | null>;
@@ -174,6 +175,7 @@ const TTSPlayerSheet = ({
   onSeekPreview,
   onGetPlaybackInfo,
   supportsLyrics,
+  supportsNarrationTimeSkip,
   buffering,
   onGetLyrics,
   onGetActiveIndex,
@@ -292,7 +294,7 @@ const TTSPlayerSheet = ({
     group.voices.some((voice) => voice.id === MEDIA_OVERLAY_VOICE_ID),
   );
   const isNarrating = selectedVoice === MEDIA_OVERLAY_VOICE_ID;
-  const canCustomizeNarrationSkip = isNarrating && hasTimeline && !audioTransport;
+  const canCustomizeNarrationSkip = supportsNarrationTimeSkip && hasTimeline && !audioTransport;
   const { settings } = useSettingsStore();
   const savedInterval = settings.ttsNarrationSkipSeconds;
   const skipInterval =
@@ -881,7 +883,7 @@ const TTSPlayerSheet = ({
                   step={1}
                   aria-label={_('Skip Interval (Seconds)')}
                   defaultValue={skipInterval ?? ''}
-                  className='input input-sm eink-bordered w-20 text-end'
+                  className='settings-content h-9 w-20 rounded-md border-0 bg-transparent pe-0 text-end shadow-none hover:bg-base-200/60 focus:bg-base-200/60 focus:outline-hidden'
                   onBlur={(event) => saveSkipInterval(event.currentTarget)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') event.currentTarget.blur();

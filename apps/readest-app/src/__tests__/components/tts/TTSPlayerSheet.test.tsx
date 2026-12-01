@@ -173,6 +173,7 @@ const makeProps = (overrides: Record<string, unknown> = {}) => ({
   // Lyric view off by default here: these tests cover the cover player, and
   // the lyric layout has its own suite.
   supportsLyrics: false,
+  supportsNarrationTimeSkip: false,
   buffering: false,
   onGetLyrics: vi.fn().mockResolvedValue(null),
   onGetActiveIndex: vi.fn().mockReturnValue(-1),
@@ -446,7 +447,7 @@ describe('TTSPlayerSheet', () => {
   });
 
   test('recorded narration can set a custom one-second interval or restore paragraph skips', () => {
-    const props = makeProps({ onGetVoiceId: vi.fn().mockReturnValue('media-overlay') });
+    const props = makeProps({ supportsNarrationTimeSkip: true });
     render(<TTSPlayerSheet {...props} />);
     fireEvent.click(screen.getByRole('button', { name: 'Speed' }));
     const input = screen.getByRole('spinbutton', { name: 'Skip Interval (Seconds)' });
@@ -468,7 +469,7 @@ describe('TTSPlayerSheet', () => {
 
   test('a custom recorded narration interval replaces only the paragraph steps', () => {
     settings.ttsNarrationSkipSeconds = 3;
-    const props = makeProps({ onGetVoiceId: vi.fn().mockReturnValue('media-overlay') });
+    const props = makeProps({ supportsNarrationTimeSkip: true });
     render(<TTSPlayerSheet {...props} />);
     fireEvent.click(screen.getByRole('button', { name: 'Back 3 Seconds' }));
     fireEvent.click(screen.getByRole('button', { name: 'Forward 3 Seconds' }));

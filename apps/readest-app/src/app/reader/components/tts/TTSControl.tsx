@@ -172,6 +172,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
           onSeekPreview={tts.handleSeekPreview}
           onGetPlaybackInfo={tts.handleGetPlaybackInfo}
           supportsLyrics={tts.supportsLyrics}
+          supportsNarrationTimeSkip={tts.supportsNarrationTimeSkip}
           buffering={tts.buffering}
           onGetLyrics={tts.handleGetLyrics}
           onGetActiveIndex={tts.handleGetLyricActiveIndex}

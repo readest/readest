@@ -751,7 +751,9 @@ export class MediaOverlayClient implements TTSClient {
 
   async stop(handover = false): Promise<void> {
     this.#currentPar = null;
-    this.#nextChunkPosition = null;
+    // The controller hands over once more just before speak consumes the
+    // queued offset. Only an explicit stop should discard that offset.
+    if (!handover) this.#nextChunkPosition = null;
     // The element and its blob URL are kept: every paragraph advance calls
     // stop(), and re-fetching the chapter's audio each time would be absurd.
     if (handover && this.#audio && !this.#audio.paused) {

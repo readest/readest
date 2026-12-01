@@ -591,14 +591,17 @@ describe('paired audiobook transport', () => {
     paired.pairedAudiobook = SUB_CHAPTER_AUDIOBOOK;
     await paired.init();
     expect(paired.usesAudioTransport()).toBe(true);
+    expect(paired.supportsNarrationTimeSkip()).toBe(false);
 
     const overlays = new TTSController(null, makeView([true]));
     await overlays.init();
     expect(overlays.usesAudioTransport()).toBe(false);
+    expect(overlays.supportsNarrationTimeSkip()).toBe(true);
 
     const synthesized = new TTSController(null, makeView([false]));
     await synthesized.init();
     expect(synthesized.usesAudioTransport()).toBe(false);
+    expect(synthesized.supportsNarrationTimeSkip()).toBe(false);
   });
 
   test('the small step skips 30s forward and 15s back through the recording, whatever the rate', async () => {
@@ -739,6 +742,56 @@ describe('narration mark source and timeline', () => {
     await controller.seekBy(1);
     expect(setStart).toHaveBeenLastCalledWith(1.5);
     expect(controller.getPlaybackInfo()?.position).toBe(4.5);
+  });
+
+  test.each([
+    false,
+    true,
+  ])('starts the audio clock at the exact skip offset (paused: %s)', async (paused) => {
+    const starts: number[] = [];
+    const audio = Object.assign(new EventTarget(), {
+      currentTime: 0,
+      paused: true,
+      play: async () => {
+        starts.push(audio.currentTime);
+        audio.paused = false;
+      },
+      pause: () => {
+        audio.paused = true;
+      },
+    });
+    vi.stubGlobal('Audio', function () {
+      return audio;
+    });
+    const previousCreateObjectURL = URL.createObjectURL;
+    const previousRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = () => 'blob:narration';
+    URL.revokeObjectURL = () => {};
+    const controller = new TTSController(null, makeView([true]));
+    try {
+      await controller.init();
+      await controller.initViewTTS(0);
+      await controller.start();
+      await vi.waitFor(() => expect(starts).toEqual([0]));
+      audio.currentTime = 1.5;
+      if (paused) await controller.pause();
+
+      await controller.seekBy(2);
+      if (paused) {
+        expect(starts).toEqual([0]);
+        await controller.start();
+      }
+      await vi.waitFor(() => expect(starts).toEqual([0, 3.5]));
+
+      await controller.seekBy(-2);
+      await vi.waitFor(() => expect(starts).toEqual([0, 3.5, 1.5]));
+    } finally {
+      await controller.stop();
+      await controller.ttsMediaOverlayClient.shutdown();
+      vi.unstubAllGlobals();
+      URL.createObjectURL = previousCreateObjectURL;
+      URL.revokeObjectURL = previousRevokeObjectURL;
+    }
   });
 
   test('offers the next section to the client on every preload, loading it once', async () => {
