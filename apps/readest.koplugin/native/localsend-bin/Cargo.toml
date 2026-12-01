@@ -19,12 +19,11 @@ anyhow = "1"
 bytes = "1"
 futures-util = "0.3"
 if-addrs = "0.15"
-localsend = { git = "https://github.com/readest/localsend", rev = "1609ca7cd5689e10cc4703e7ce178513e5d95b11", default-features = false, features = ["discovery"] }
+localsend = { git = "https://github.com/readest/localsend", rev = "4ed3532fddacad62dfa060ea037f0037d2c897ef", default-features = false, features = ["discovery"] }
 pem = "4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "net", "io-util"] }
-tokio-stream = "0.1"
 tokio-util = "0.7"
 
 [dev-dependencies]

@@ -20,6 +20,7 @@ import { FILE_REVEAL_LABELS, FILE_REVEAL_PLATFORMS } from '@/utils/os';
 import { Book, BooksGroup, ReadingStatus } from '@/types/book';
 import {
   getBookContextMenuItemIds,
+  LIBRARY_TOUCH_LONG_PRESS_MOVE_THRESHOLD,
   type BookContextMenuItemId,
 } from '@/app/library/utils/libraryUtils';
 import { isTauriAppPlatform } from '@/services/environment';
@@ -428,12 +429,16 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
 
   const { pressing, handlers } = useLongPress(
     {
+      touchLongPressMoveThreshold: dragEnabled
+        ? undefined
+        : LIBRARY_TOUCH_LONG_PRESS_MOVE_THRESHOLD,
       onLongPress: () => {
         if (!dragEnabled) handleSelectItem();
       },
       onTap: () => {
         if (!dragActive && !pressWasDragged.current) handleOpenItem();
       },
+      suppressTouchContextMenu: appService?.appPlatform === 'web',
       onContextMenu: (e) => {
         if (appService?.hasContextMenu) {
           handleContextMenu({ x: e.clientX, y: e.clientY });

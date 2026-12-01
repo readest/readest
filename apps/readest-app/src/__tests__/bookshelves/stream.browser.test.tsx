@@ -684,6 +684,90 @@ describe('mixed bookshelf stream in Chromium', () => {
     await waitFor(() => expect(visibleId(changed.container)).toBe('reading:0'));
     expect(scrollerOf(changed.container).scrollTop).toBe(0);
   });
+  it('restores the exact row after switching scrollKey into a sub-group and returning', async () => {
+    const renderTallItem: React.ComponentProps<typeof BookshelfStream>['renderItem'] = (
+      item,
+      _mode,
+      shelf,
+    ) => (
+      <button
+        tabIndex={0}
+        data-book={'hash' in item ? item.hash : item.id}
+        data-section={shelf.id}
+        className='eink-bordered w-full border p-2'
+        style={{ height: 340 }}
+      >
+        {'title' in item ? item.title : item.name}
+      </button>
+    );
+    const stream = (scrollKey: string, count: number, columns = 5) => (
+      <div style={{ width: 900, height: 600 }}>
+        <BookshelfStream
+          sections={[section('all', 'grid', count)]}
+          autoColumns={false}
+          fixedColumns={columns}
+          renderItem={renderTallItem}
+          scrollKey={scrollKey}
+        />
+      </div>
+    );
+    const scrollerOf = (root: HTMLElement) =>
+      root.querySelector<HTMLElement>('[data-virtuoso-scroller]')!;
+    const firstVisible = (root: HTMLElement) => {
+      const top = scrollerOf(root).getBoundingClientRect().top;
+      return Array.from(root.querySelectorAll<HTMLElement>('[data-book]')).find(
+        (el) => el.getBoundingClientRect().bottom > top,
+      );
+    };
+    const visibleId = (root: HTMLElement) => {
+      const el = firstVisible(root);
+      return el && `${el.dataset['section']}:${el.dataset['book']}`;
+    };
+    const view = render(stream('test-all', 300));
+    await waitFor(() => expect(scrollerOf(view.container).scrollHeight).toBeGreaterThan(10000));
+    const rootScroller = scrollerOf(view.container);
+    rootScroller.scrollTop = 4500;
+    fireEvent.scroll(rootScroller);
+    await waitFor(() => expect(visibleId(view.container)).toMatch(/^all:\d{2,}$/));
+    const scrollTop = rootScroller.scrollTop;
+    const expectedBook = visibleId(view.container);
+
+    // Drill into a folder tall enough to scroll while BookshelfStream stays
+    // mounted: it opens at its top, not at the parent's offset.
+    view.rerender(stream('test-group=clarke', 60));
+    await waitFor(() => expect(visibleId(view.container)).toBe('all:0'));
+    const groupScroller = scrollerOf(view.container);
+    expect(groupScroller.scrollHeight).toBeGreaterThan(groupScroller.clientHeight * 2);
+    expect(groupScroller.scrollTop).toBe(0);
+
+    // Return to "All": Virtuoso restores measured row heights + offset cleanly.
+    view.rerender(stream('test-all', 300));
+    await waitFor(() => expect(scrollerOf(view.container).scrollTop).toBe(scrollTop));
+    expect(visibleId(view.container)).toBe(expectedBook);
+
+    // Changing sort or view with the same navigationKey updates items in-place without remounting or resetting scroll.
+    const sortedSections = [{ ...section('all', 'grid', 300), items: books(300).reverse() }];
+    view.rerender(
+      <div style={{ width: 900, height: 600 }}>
+        <BookshelfStream
+          sections={sortedSections}
+          autoColumns={false}
+          fixedColumns={5}
+          renderItem={renderTallItem}
+          scrollKey='test-all&sort=author&order=desc'
+          navigationKey='test-all'
+        />
+      </div>,
+    );
+    await waitFor(() => expect(scrollerOf(view.container).scrollTop).toBe(scrollTop));
+
+    // The column count changed while inside the group (a resize, a rotated
+    // tablet): the snapshot no longer fits the rows, so the offset comes back.
+    view.rerender(stream('test-group=clarke', 60));
+    await waitFor(() => expect(visibleId(view.container)).toBe('all:0'));
+    view.rerender(stream('test-all', 300, 4));
+    await waitFor(() => expect(scrollerOf(view.container).scrollTop).toBe(scrollTop));
+  });
   it('keeps very large carousels horizontally virtualized and scrollable', async () => {
     document.documentElement.setAttribute('data-eink', 'true');
     const { container, getByRole } = render(

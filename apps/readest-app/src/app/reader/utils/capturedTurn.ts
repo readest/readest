@@ -59,6 +59,9 @@ export interface CapturedTurnHost {
     | Promise<void | (() => void | Promise<void>)>;
   /** Whether a freshly captured frame is still safe to reveal and navigate. */
   isCaptureAllowed?: () => boolean;
+  /** Whether the live view may be parked on a neighbouring page to capture it,
+   * which the idle warm-up also skips under Read Aloud and Auto Scroll. */
+  isPreviewAllowed?: () => boolean;
   /**
    * Legacy host hook. The neutral paper renderer does not request a separate
    * theme image: decoding one would unnecessarily delay capture readiness.

@@ -1860,3 +1860,8 @@
   animation: none;
   transition: none;
 }
+
+/* The native turn sheet covers the turning cell, so its webview does not repaint while it plays. */
+[data-native-turn-frozen] foliate-view {
+  visibility: hidden;
+}
