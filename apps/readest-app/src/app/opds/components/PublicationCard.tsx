@@ -71,9 +71,9 @@ export function PublicationCard({
     suppressTouchContextMenu: true,
   });
   const pressHandlers = onLongPress ? handlers : { onClick };
+  const title = publication.metadata?.title || _('Untitled');
 
   if (list) {
-    const title = publication.metadata?.title || _('Untitled');
     const filename = getAcquisitionFilename(publication, baseURL);
     return (
       <button
@@ -111,7 +111,7 @@ export function PublicationCard({
   return (
     <button
       type='button'
-      aria-label={publication.metadata?.title || 'Untitled'}
+      aria-label={title}
       aria-pressed={selected}
       disabled={disabled}
       className='card cursor-pointer text-start transition-shadow disabled:cursor-default disabled:opacity-50'
@@ -141,9 +141,7 @@ export function PublicationCard({
         )}
       </span>
       <span className='block w-full py-3'>
-        <span className='card-title line-clamp-1 text-sm'>
-          {publication.metadata?.title || 'Untitled'}
-        </span>
+        <span className='card-title line-clamp-1 text-sm'>{title}</span>
         {authors && authors.length > 0 && (
           <span className='text-base-content/70 line-clamp-1 text-xs'>{authors.join(' & ')}</span>
         )}
