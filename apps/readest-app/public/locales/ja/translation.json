@@ -3015,5 +3015,9 @@
   "The AI provider returned an invalid reply.": "AI プロバイダーが無効な応答を返しました。",
   "Confirm Removal": "削除の確認",
   "Removal scope": "削除の範囲",
-  "Delete the selected books from your library, including any cloud copies.": "選択した本をクラウド上のコピーも含めてライブラリから削除します。"
+  "Delete the selected books from your library, including any cloud copies.": "選択した本をクラウド上のコピーも含めてライブラリから削除します。",
+  "Download Selected Books": "選択した書籍をダウンロード",
+  "Downloads Processed": "処理済みのダウンロード",
+  "Failed to download:": "ダウンロード失敗:",
+  "Download Selected": "選択した項目をダウンロード"
 }

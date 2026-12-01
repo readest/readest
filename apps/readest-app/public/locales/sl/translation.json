@@ -3252,5 +3252,9 @@
   "The AI provider returned an invalid reply.": "Ponudnik UI je vrnil neveljaven odgovor.",
   "Confirm Removal": "Potrdi odstranitev",
   "Removal scope": "Obseg odstranitve",
-  "Delete the selected books from your library, including any cloud copies.": "Izbrane knjige izbriši iz knjižnice, vključno z morebitnimi kopijami v oblaku."
+  "Delete the selected books from your library, including any cloud copies.": "Izbrane knjige izbriši iz knjižnice, vključno z morebitnimi kopijami v oblaku.",
+  "Download Selected Books": "Prenesi izbrane knjige",
+  "Downloads Processed": "Obdelani prenosi",
+  "Failed to download:": "Prenos ni uspel:",
+  "Download Selected": "Prenesi izbrano"
 }

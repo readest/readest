@@ -3094,5 +3094,9 @@
   "The AI provider returned an invalid reply.": "Yapay zekâ sağlayıcısı geçersiz bir yanıt döndürdü.",
   "Confirm Removal": "Kaldırmayı Onayla",
   "Removal scope": "Kaldırma kapsamı",
-  "Delete the selected books from your library, including any cloud copies.": "Seçili kitapları buluttaki kopyaları dahil kütüphanenizden silin."
+  "Delete the selected books from your library, including any cloud copies.": "Seçili kitapları buluttaki kopyaları dahil kütüphanenizden silin.",
+  "Download Selected Books": "Seçilen kitapları indir",
+  "Downloads Processed": "İşlenen indirmeler",
+  "Failed to download:": "İndirme başarısız:",
+  "Download Selected": "Seçilenleri indir"
 }

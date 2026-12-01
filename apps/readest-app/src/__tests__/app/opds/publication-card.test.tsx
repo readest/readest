@@ -44,6 +44,19 @@ describe('PublicationCard cover cache version (issue #5492)', () => {
       '2025-06-01T00:00:00Z',
     );
   });
+
+  it("names an untitled card in the reader's language", () => {
+    render(
+      <PublicationCard
+        publication={{ ...publication, metadata: { title: '' } }}
+        baseURL='https://catalog.example.com/opds'
+        onClick={vi.fn()}
+        resolveURL={(href, base) => new URL(href, base).toString()}
+        onGenerateCachedImageUrl={vi.fn(async (url: string) => url)}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'translated Untitled' })).toBeTruthy();
+  });
 });
 
 describe('PublicationCard list row (#8127)', () => {

@@ -3173,5 +3173,9 @@
   "The AI provider returned an invalid reply.": "El proveedor de IA devolvió una respuesta no válida.",
   "Confirm Removal": "Confirmar eliminación",
   "Removal scope": "Alcance de la eliminación",
-  "Delete the selected books from your library, including any cloud copies.": "Elimina los libros seleccionados de tu biblioteca, incluidas sus copias en la nube."
+  "Delete the selected books from your library, including any cloud copies.": "Elimina los libros seleccionados de tu biblioteca, incluidas sus copias en la nube.",
+  "Download Selected Books": "Descargar libros seleccionados",
+  "Downloads Processed": "Descargas procesadas",
+  "Failed to download:": "Error en la descarga:",
+  "Download Selected": "Descargar selección"
 }

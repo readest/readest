@@ -3094,5 +3094,9 @@
   "The AI provider returned an invalid reply.": "AI მომწოდებელმა არასწორი პასუხი დააბრუნა.",
   "Confirm Removal": "მოშორების დადასტურება",
   "Removal scope": "მოშორების არეალი",
-  "Delete the selected books from your library, including any cloud copies.": "არჩეული წიგნების წაშლა თქვენი ბიბლიოთეკიდან, ღრუბელში არსებული ასლების ჩათვლით."
+  "Delete the selected books from your library, including any cloud copies.": "არჩეული წიგნების წაშლა თქვენი ბიბლიოთეკიდან, ღრუბელში არსებული ასლების ჩათვლით.",
+  "Download Selected Books": "მონიშნული წიგნების ჩამოტვირთვა",
+  "Downloads Processed": "დამუშავებული ჩამოტვირთვები",
+  "Failed to download:": "ჩამოტვირთვა ვერ მოხერხდა:",
+  "Download Selected": "მონიშნულის ჩამოტვირთვა"
 }

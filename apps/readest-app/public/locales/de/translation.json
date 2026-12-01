@@ -3094,5 +3094,9 @@
   "The AI provider returned an invalid reply.": "Der KI-Anbieter hat eine ungültige Antwort gesendet.",
   "Confirm Removal": "Entfernen bestätigen",
   "Removal scope": "Umfang der Entfernung",
-  "Delete the selected books from your library, including any cloud copies.": "Die ausgewählten Bücher aus deiner Bibliothek löschen, einschließlich aller Cloud-Kopien."
+  "Delete the selected books from your library, including any cloud copies.": "Die ausgewählten Bücher aus deiner Bibliothek löschen, einschließlich aller Cloud-Kopien.",
+  "Download Selected Books": "Ausgewählte Bücher herunterladen",
+  "Downloads Processed": "Verarbeitete Downloads",
+  "Failed to download:": "Download fehlgeschlagen:",
+  "Download Selected": "Auswahl herunterladen"
 }

@@ -3015,5 +3015,9 @@
   "The AI provider returned an invalid reply.": "Penyedia AI mengembalikan balasan yang tidak valid.",
   "Confirm Removal": "Konfirmasi Penghapusan",
   "Removal scope": "Cakupan penghapusan",
-  "Delete the selected books from your library, including any cloud copies.": "Hapus buku yang dipilih dari perpustakaan Anda, termasuk salinannya di cloud."
+  "Delete the selected books from your library, including any cloud copies.": "Hapus buku yang dipilih dari perpustakaan Anda, termasuk salinannya di cloud.",
+  "Download Selected Books": "Unduh buku yang dipilih",
+  "Downloads Processed": "Unduhan diproses",
+  "Failed to download:": "Gagal mengunduh:",
+  "Download Selected": "Unduh yang dipilih"
 }

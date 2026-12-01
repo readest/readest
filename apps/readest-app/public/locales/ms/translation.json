@@ -3015,5 +3015,9 @@
   "The AI provider returned an invalid reply.": "Penyedia AI memberikan balasan yang tidak sah.",
   "Confirm Removal": "Sahkan Pengalihan Keluar",
   "Removal scope": "Skop pengalihan keluar",
-  "Delete the selected books from your library, including any cloud copies.": "Padam buku yang dipilih daripada perpustakaan anda, termasuk sebarang salinan di awan."
+  "Delete the selected books from your library, including any cloud copies.": "Padam buku yang dipilih daripada perpustakaan anda, termasuk sebarang salinan di awan.",
+  "Download Selected Books": "Muat turun buku yang dipilih",
+  "Downloads Processed": "Muat turun diproses",
+  "Failed to download:": "Gagal memuat turun:",
+  "Download Selected": "Muat turun yang dipilih"
 }

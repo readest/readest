@@ -3015,5 +3015,9 @@
   "The AI provider returned an invalid reply.": "AI 服务商返回了无效的回复。",
   "Confirm Removal": "确认移除",
   "Removal scope": "移除范围",
-  "Delete the selected books from your library, including any cloud copies.": "从书库中删除所选书籍，包括云端的副本。"
+  "Delete the selected books from your library, including any cloud copies.": "从书库中删除所选书籍，包括云端的副本。",
+  "Download Selected Books": "下载所选书籍",
+  "Downloads Processed": "已处理的下载",
+  "Failed to download:": "下载失败：",
+  "Download Selected": "下载所选"
 }

@@ -3015,5 +3015,9 @@
   "The AI provider returned an invalid reply.": "Nhà cung cấp AI đã trả về phản hồi không hợp lệ.",
   "Confirm Removal": "Xác nhận gỡ bỏ",
   "Removal scope": "Phạm vi gỡ bỏ",
-  "Delete the selected books from your library, including any cloud copies.": "Xóa các sách đã chọn khỏi thư viện của bạn, bao gồm mọi bản sao trên đám mây."
+  "Delete the selected books from your library, including any cloud copies.": "Xóa các sách đã chọn khỏi thư viện của bạn, bao gồm mọi bản sao trên đám mây.",
+  "Download Selected Books": "Tải xuống sách đã chọn",
+  "Downloads Processed": "Lượt tải xuống đã xử lý",
+  "Failed to download:": "Tải xuống thất bại:",
+  "Download Selected": "Tải xuống mục đã chọn"
 }
