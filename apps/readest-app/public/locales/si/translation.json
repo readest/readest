@@ -3098,5 +3098,11 @@
   "Download Selected Books": "තෝරාගත් පොත් බාගන්න",
   "Downloads Processed": "සැකසූ බාගැනීම්",
   "Failed to download:": "බාගත කිරීම අසාර්ථකයි:",
-  "Download Selected": "තෝරාගත් ඒවා බාගන්න"
+  "Download Selected": "තෝරාගත් ඒවා බාගන්න",
+  "Back {{count}} Seconds_one": "තත්පර {{count}} ක් පසුපසට",
+  "Back {{count}} Seconds_other": "තත්පර {{count}} ක් පසුපසට",
+  "Forward {{count}} Seconds_one": "තත්පර {{count}} ක් ඉදිරියට",
+  "Forward {{count}} Seconds_other": "තත්පර {{count}} ක් ඉදිරියට",
+  "Skip Interval (Seconds)": "මඟහැරීමේ පරතරය (තත්පර)",
+  "Leave blank to skip by paragraph.": "ඡේද අනුව මඟහැරීමට හිස්ව තබන්න."
 }

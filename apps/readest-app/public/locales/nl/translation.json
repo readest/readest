@@ -3098,5 +3098,11 @@
   "Download Selected Books": "Geselecteerde boeken downloaden",
   "Downloads Processed": "Verwerkte downloads",
   "Failed to download:": "Download mislukt:",
-  "Download Selected": "Selectie downloaden"
+  "Download Selected": "Selectie downloaden",
+  "Back {{count}} Seconds_one": "{{count}} seconde terug",
+  "Back {{count}} Seconds_other": "{{count}} seconden terug",
+  "Forward {{count}} Seconds_one": "{{count}} seconde vooruit",
+  "Forward {{count}} Seconds_other": "{{count}} seconden vooruit",
+  "Skip Interval (Seconds)": "Spronginterval (seconden)",
+  "Leave blank to skip by paragraph.": "Laat leeg om per alinea te springen."
 }

@@ -66,6 +66,7 @@ const makeProps = (overrides: Record<string, unknown> = {}) => ({
   onTogglePlay: vi.fn(),
   onBackward: vi.fn(),
   onForward: vi.fn(),
+  onSeekRelative: vi.fn(),
   onStop: vi.fn(),
   onExpand: vi.fn(),
   onGetPlaybackInfo: vi
@@ -170,6 +171,20 @@ describe('TTSMiniPlayer', () => {
     expect(props.onTogglePlay).toHaveBeenCalled();
     expect(screen.getByLabelText('Next Sentence').closest('[dir="ltr"]')).toBeTruthy();
     expect(screen.getByLabelText('Next Paragraph').closest('[dir="ltr"]')).toBeTruthy();
+  });
+
+  test('a recorded narration skip interval replaces only the paragraph steps', () => {
+    viewSettingsOverride = { ttsPlayerStyle: 'minimal' };
+    const props = makeProps({ skipInterval: 3 });
+    render(<TTSMiniPlayer {...props} />);
+    expect(screen.queryByLabelText('Previous Paragraph')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Back 3 Seconds'));
+    fireEvent.click(screen.getByLabelText('Forward 3 Seconds'));
+    expect(props.onSeekRelative.mock.calls).toEqual([[-3], [3]]);
+    fireEvent.click(screen.getByLabelText('Previous Sentence'));
+    fireEvent.click(screen.getByLabelText('Next Sentence'));
+    expect(props.onBackward).toHaveBeenCalledExactlyOnceWith(true);
+    expect(props.onForward).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   test('a paired audiobook seeks and skips chapters from the same four transport slots', () => {

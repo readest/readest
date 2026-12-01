@@ -3098,5 +3098,11 @@
   "Download Selected Books": "Kijelölt könyvek letöltése",
   "Downloads Processed": "Feldolgozott letöltések",
   "Failed to download:": "Letöltés sikertelen:",
-  "Download Selected": "Kijelöltek letöltése"
+  "Download Selected": "Kijelöltek letöltése",
+  "Back {{count}} Seconds_one": "{{count}} másodperc vissza",
+  "Back {{count}} Seconds_other": "{{count}} másodperc vissza",
+  "Forward {{count}} Seconds_one": "{{count}} másodperc előre",
+  "Forward {{count}} Seconds_other": "{{count}} másodperc előre",
+  "Skip Interval (Seconds)": "Ugrási időköz (másodperc)",
+  "Leave blank to skip by paragraph.": "Hagyja üresen a bekezdésenkénti ugráshoz."
 }

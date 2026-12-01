@@ -3098,5 +3098,11 @@
   "Download Selected Books": "Ausgewählte Bücher herunterladen",
   "Downloads Processed": "Verarbeitete Downloads",
   "Failed to download:": "Download fehlgeschlagen:",
-  "Download Selected": "Auswahl herunterladen"
+  "Download Selected": "Auswahl herunterladen",
+  "Back {{count}} Seconds_one": "{{count}} Sekunde zurück",
+  "Back {{count}} Seconds_other": "{{count}} Sekunden zurück",
+  "Forward {{count}} Seconds_one": "{{count}} Sekunde vor",
+  "Forward {{count}} Seconds_other": "{{count}} Sekunden vor",
+  "Skip Interval (Seconds)": "Sprungintervall (Sekunden)",
+  "Leave blank to skip by paragraph.": "Leer lassen, um absatzweise zu springen."
 }

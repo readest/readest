@@ -3019,5 +3019,9 @@
   "Download Selected Books": "Unduh buku yang dipilih",
   "Downloads Processed": "Unduhan diproses",
   "Failed to download:": "Gagal mengunduh:",
-  "Download Selected": "Unduh yang dipilih"
+  "Download Selected": "Unduh yang dipilih",
+  "Back {{count}} Seconds_other": "Mundur {{count}} Detik",
+  "Forward {{count}} Seconds_other": "Maju {{count}} Detik",
+  "Skip Interval (Seconds)": "Interval Lompatan (Detik)",
+  "Leave blank to skip by paragraph.": "Kosongkan untuk melompat per paragraf."
 }

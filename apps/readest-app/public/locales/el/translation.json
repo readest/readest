@@ -3098,5 +3098,11 @@
   "Download Selected Books": "Λήψη επιλεγμένων βιβλίων",
   "Downloads Processed": "Λήψεις που επεξεργάστηκαν",
   "Failed to download:": "Η λήψη απέτυχε:",
-  "Download Selected": "Λήψη επιλεγμένων"
+  "Download Selected": "Λήψη επιλεγμένων",
+  "Back {{count}} Seconds_one": "Πίσω {{count}} δευτερόλεπτο",
+  "Back {{count}} Seconds_other": "Πίσω {{count}} δευτερόλεπτα",
+  "Forward {{count}} Seconds_one": "Μπροστά {{count}} δευτερόλεπτο",
+  "Forward {{count}} Seconds_other": "Μπροστά {{count}} δευτερόλεπτα",
+  "Skip Interval (Seconds)": "Διάστημα παράλειψης (δευτερόλεπτα)",
+  "Leave blank to skip by paragraph.": "Αφήστε κενό για μετάβαση ανά παράγραφο."
 }

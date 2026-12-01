@@ -3177,5 +3177,13 @@
   "Download Selected Books": "הורדת הספרים שנבחרו",
   "Downloads Processed": "הורדות שעובדו",
   "Failed to download:": "ההורדה נכשלה:",
-  "Download Selected": "הורדת הנבחרים"
+  "Download Selected": "הורדת הנבחרים",
+  "Back {{count}} Seconds_one": "אחורה שנייה אחת",
+  "Back {{count}} Seconds_two": "אחורה שתי שניות",
+  "Back {{count}} Seconds_other": "אחורה {{count}} שניות",
+  "Forward {{count}} Seconds_one": "קדימה שנייה אחת",
+  "Forward {{count}} Seconds_two": "קדימה שתי שניות",
+  "Forward {{count}} Seconds_other": "קדימה {{count}} שניות",
+  "Skip Interval (Seconds)": "מרווח דילוג (שניות)",
+  "Leave blank to skip by paragraph.": "השאירו ריק כדי לדלג לפי פסקה."
 }

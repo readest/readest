@@ -3256,5 +3256,15 @@
   "Download Selected Books": "Скачать выбранные книги",
   "Downloads Processed": "Обработанные загрузки",
   "Failed to download:": "Не удалось скачать:",
-  "Download Selected": "Скачать выбранные"
+  "Download Selected": "Скачать выбранные",
+  "Back {{count}} Seconds_one": "Назад на {{count}} секунду",
+  "Back {{count}} Seconds_few": "Назад на {{count}} секунды",
+  "Back {{count}} Seconds_many": "Назад на {{count}} секунд",
+  "Back {{count}} Seconds_other": "Назад на {{count}} секунды",
+  "Forward {{count}} Seconds_one": "Вперёд на {{count}} секунду",
+  "Forward {{count}} Seconds_few": "Вперёд на {{count}} секунды",
+  "Forward {{count}} Seconds_many": "Вперёд на {{count}} секунд",
+  "Forward {{count}} Seconds_other": "Вперёд на {{count}} секунды",
+  "Skip Interval (Seconds)": "Интервал перемотки (секунды)",
+  "Leave blank to skip by paragraph.": "Оставьте пустым, чтобы переходить по абзацам."
 }

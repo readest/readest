@@ -3098,5 +3098,11 @@
   "Download Selected Books": "Tanlangan kitoblarni yuklab olish",
   "Downloads Processed": "Qayta ishlangan yuklamalar",
   "Failed to download:": "Yuklab olib boʻlmadi:",
-  "Download Selected": "Tanlanganlarni yuklab olish"
+  "Download Selected": "Tanlanganlarni yuklab olish",
+  "Back {{count}} Seconds_one": "{{count}} soniya orqaga",
+  "Back {{count}} Seconds_other": "{{count}} soniya orqaga",
+  "Forward {{count}} Seconds_one": "{{count}} soniya oldinga",
+  "Forward {{count}} Seconds_other": "{{count}} soniya oldinga",
+  "Skip Interval (Seconds)": "O‘tkazish oralig‘i (soniya)",
+  "Leave blank to skip by paragraph.": "Xatboshi bo‘yicha o‘tish uchun bo‘sh qoldiring."
 }

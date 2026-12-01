@@ -3177,5 +3177,13 @@
   "Download Selected Books": "Télécharger les livres sélectionnés",
   "Downloads Processed": "Téléchargements traités",
   "Failed to download:": "Échec du téléchargement :",
-  "Download Selected": "Télécharger la sélection"
+  "Download Selected": "Télécharger la sélection",
+  "Back {{count}} Seconds_one": "Reculer de {{count}} seconde",
+  "Back {{count}} Seconds_many": "Reculer de {{count}} secondes",
+  "Back {{count}} Seconds_other": "Reculer de {{count}} secondes",
+  "Forward {{count}} Seconds_one": "Avancer de {{count}} seconde",
+  "Forward {{count}} Seconds_many": "Avancer de {{count}} secondes",
+  "Forward {{count}} Seconds_other": "Avancer de {{count}} secondes",
+  "Skip Interval (Seconds)": "Intervalle de saut (secondes)",
+  "Leave blank to skip by paragraph.": "Laissez vide pour sauter par paragraphe."
 }

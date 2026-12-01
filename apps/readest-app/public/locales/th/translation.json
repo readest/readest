@@ -3019,5 +3019,9 @@
   "Download Selected Books": "ดาวน์โหลดหนังสือที่เลือก",
   "Downloads Processed": "การดาวน์โหลดที่ดำเนินการแล้ว",
   "Failed to download:": "ดาวน์โหลดล้มเหลว:",
-  "Download Selected": "ดาวน์โหลดที่เลือก"
+  "Download Selected": "ดาวน์โหลดที่เลือก",
+  "Back {{count}} Seconds_other": "ถอยหลัง {{count}} วินาที",
+  "Forward {{count}} Seconds_other": "เดินหน้า {{count}} วินาที",
+  "Skip Interval (Seconds)": "ระยะการข้าม (วินาที)",
+  "Leave blank to skip by paragraph.": "เว้นว่างไว้เพื่อข้ามทีละย่อหน้า"
 }
