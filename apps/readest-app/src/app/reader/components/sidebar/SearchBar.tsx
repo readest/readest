@@ -20,7 +20,6 @@ import {
   type LibrarySearchSession,
 } from '@/services/librarySearchService';
 import { BookSearchConfig, BookSearchMatch, BookSearchResult } from '@/types/book';
-import type { BookDoc } from '@/libs/document';
 import type { FoliateView } from '@/types/view';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { debounce } from '@/utils/debounce';
@@ -43,10 +42,11 @@ const MAX_SEARCH_HISTORY = 10;
 const PUBLISH_INTERVAL_MS = 250;
 
 // Closing the sidebar unmounts SearchBar, but only closing the reader releases
-// the view. Key the saved results to that view's lifetime.
+// the view. A view shows the book it opened for its whole life, so key the
+// saved results to the view.
 const completedSearches = new WeakMap<
   FoliateView,
-  { queryKey: string; toc: BookDoc['toc']; file: File; results: BookSearchResult[] }
+  { queryKey: string; results: BookSearchResult[] }
 >();
 
 interface SearchBarProps {
@@ -241,7 +241,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
 
   const handleSearch = useCallback(
     async (term: string) => {
-      const { book, file, bookDoc } = bookData;
+      const book = bookData.book;
       if (!book || !appService) return;
 
       // Read the latest config from the store, not the render closure: an option
@@ -264,16 +264,14 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
         searchConfig.matchDiacritics,
         searchConfig.nearbyWords,
       ]);
-      // Files opened in place or fetched from a URL can change outside the reader.
-      const localFile = book.filePath || book.url ? null : file;
+      // In parallel read one SearchBar serves both books: stop the other
+      // book's search even when this one's results are reused.
+      searchControllerRef.current?.abort();
       const view = getView(bookKey);
-      const cached = localFile && view && completedSearches.get(view);
-      const toc = bookDoc?.toc;
+      const cached = view && completedSearches.get(view);
       if (
         cached &&
         cached.queryKey === queryKey &&
-        cached.toc === toc &&
-        cached.file === localFile &&
         getSearchStatus(bookKey) === 'completed' &&
         getSearchNavState(bookKey).searchResults === cached.results
       ) {
@@ -281,7 +279,6 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
       }
 
       console.log('searching for:', term);
-      searchControllerRef.current?.abort();
       const controller = new AbortController();
       searchControllerRef.current = controller;
       const session = (searchSessionRef.current ??= createLibrarySearchSession(appService));
@@ -407,13 +404,8 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
             if (item === 'done') break;
           }
         }
-        if (!stopped() && !hasUnresolvedMatches && localFile && currentView && completedResults) {
-          completedSearches.set(currentView, {
-            queryKey,
-            toc,
-            file: localFile,
-            results: completedResults,
-          });
+        if (!stopped() && !hasUnresolvedMatches && currentView && completedResults) {
+          completedSearches.set(currentView, { queryKey, results: completedResults });
         }
       } catch (err) {
         if (controller.signal.aborted) return;

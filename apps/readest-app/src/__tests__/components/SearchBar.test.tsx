@@ -10,18 +10,24 @@ const mocks = vi.hoisted(() => ({
   // getProgress returns null until the book emits its first relocate event.
   progress: null as { section: { current: number } } | null,
   searchTerm: 'alice',
-  file: null as File | null,
+  bookLink: {} as { filePath?: string; url?: string },
   matchCase: false,
   searchStatus: vi.fn(),
   searchLibraryBooks: vi.fn(),
   viewSearch: vi.fn(),
   viewAvailable: true,
+  // One view per book, made fresh for each test: completed searches are kept
+  // per view, so a shared view would carry them from one test to the next.
+  views: {} as Record<string, { search: unknown; clearSearch: () => void }>,
   setSearchResults: vi.fn(),
   setSearchError: vi.fn(),
   resolveSearchResultCfis: vi.fn(),
   // Stable like the real context value; a fresh object per render would
   // re-fire the [appService, isVisible] effect and double the search.
   appService: { deleteDir: vi.fn().mockResolvedValue(undefined) },
+  // The sidebar store keeps state per book: the last value set for this book.
+  lastSetFor: (setter: { mock: { calls: unknown[][] } }, bookKey: string) =>
+    setter.mock.calls.filter(([key]) => key === bookKey).at(-1)?.[1] ?? null,
 }));
 
 // Reader search runs on the shared per-book search.db service; the view only
@@ -43,8 +49,7 @@ vi.mock('@/store/settingsStore', () => ({
 vi.mock('@/store/bookDataStore', () => ({
   ...bookDataStoreHooks(() => ({
     getBookData: () => ({
-      book: { hash: 'book-hash', primaryLanguage: 'en' },
-      file: mocks.file,
+      book: { hash: 'book-hash', primaryLanguage: 'en', ...mocks.bookLink },
     }),
     getConfig: () => ({
       searchConfig: { scope: 'section', mode: 'contains', matchCase: mocks.matchCase },
@@ -58,15 +63,15 @@ vi.mock('@/store/readerProgressStore', () => ({
   getBookProgress: () => mocks.progress,
 }));
 
-vi.mock('@/store/readerStore', () => {
-  const view = { search: mocks.viewSearch, clearSearch: vi.fn() };
-  return {
-    useReaderStore: () => ({
-      getView: () => (mocks.viewAvailable ? view : null),
-      getViewSettings: () => ({}),
-    }),
-  };
-});
+vi.mock('@/store/readerStore', () => ({
+  useReaderStore: () => ({
+    getView: (bookKey: string) =>
+      mocks.viewAvailable
+        ? (mocks.views[bookKey] ??= { search: mocks.viewSearch, clearSearch: vi.fn() })
+        : null,
+    getViewSettings: () => ({}),
+  }),
+}));
 
 vi.mock('@/store/sidebarStore', () => ({
   useSidebarStore: () => ({
@@ -75,11 +80,11 @@ vi.mock('@/store/sidebarStore', () => ({
     setSearchProgress: vi.fn(),
     setSearchError: mocks.setSearchError,
     setSearchStatus: mocks.searchStatus,
-    getSearchStatus: () => mocks.searchStatus.mock.lastCall?.[1] ?? null,
-    getSearchNavState: () => ({
+    getSearchStatus: (bookKey: string) => mocks.lastSetFor(mocks.searchStatus, bookKey),
+    getSearchNavState: (bookKey: string) => ({
       searchTerm: mocks.searchTerm,
-      searchError: mocks.setSearchError.mock.lastCall?.[1] ?? null,
-      searchResults: mocks.setSearchResults.mock.lastCall?.[1] ?? null,
+      searchError: mocks.lastSetFor(mocks.setSearchError, bookKey),
+      searchResults: mocks.lastSetFor(mocks.setSearchResults, bookKey),
     }),
   }),
 }));
@@ -97,7 +102,8 @@ describe('SearchBar', () => {
     vi.useFakeTimers();
     mocks.viewAvailable = true;
     mocks.searchTerm = 'alice';
-    mocks.file = new File(['book'], 'book.epub');
+    mocks.bookLink = {};
+    mocks.views = {};
     mocks.matchCase = false;
     mocks.progress = null;
     mocks.searchStatus.mockClear();
@@ -119,13 +125,27 @@ describe('SearchBar', () => {
     vi.useRealTimers();
   });
 
-  const renderBar = async () => {
-    const bar = render(<SearchBar isVisible bookKey='book-1' onHideSearchBar={vi.fn()} />);
-    // The search term change is debounced by 500ms before handleSearch runs.
-    await act(async () => {
+  // The search term change is debounced by 500ms before handleSearch runs.
+  const settle = () =>
+    act(async () => {
       await vi.advanceTimersByTimeAsync(600);
     });
+
+  const renderBar = async () => {
+    const bar = render(<SearchBar isVisible bookKey='book-1' onHideSearchBar={vi.fn()} />);
+    await settle();
     return bar;
+  };
+
+  // A search that runs until it is aborted.
+  const runUntilAborted = async function* (
+    _appService: unknown,
+    _books: unknown,
+    _term: string,
+    { signal }: { signal: AbortSignal },
+  ) {
+    await new Promise((resolve) => signal.addEventListener('abort', resolve));
+    yield { type: 'progress', bookProgress: 0 };
   };
 
   it('reuses completed results and highlights after the sidebar remounts', async () => {
@@ -163,12 +183,6 @@ describe('SearchBar', () => {
       'the options change',
       () => {
         mocks.matchCase = true;
-      },
-    ],
-    [
-      'the open file changes',
-      () => {
-        mocks.file = new File(['new book'], 'book.epub');
       },
     ],
     [
@@ -223,6 +237,59 @@ describe('SearchBar', () => {
 
     expect(mocks.searchLibraryBooks).toHaveBeenCalledTimes(2);
     expect(mocks.setSearchResults.mock.lastCall?.[1]?.[0].subitems).toHaveLength(2);
+  });
+
+  // The saved results belong to the open view, which keeps showing the file it
+  // opened, so a book read from its own path or a URL reuses them too.
+  it.each([
+    [{ filePath: '/library/alice.epub' }],
+    [{ url: 'https://example.com/alice.epub' }],
+  ])('reuses completed results for a book opened from %o', async (bookLink) => {
+    mocks.bookLink = bookLink;
+    const bar = await renderBar();
+    bar.unmount();
+    await renderBar();
+
+    expect(mocks.searchLibraryBooks).toHaveBeenCalledTimes(1);
+  });
+
+  // Parallel read: one SearchBar serves both books. Switching the sidebar back
+  // to a book whose results are reused must still stop the other book's search.
+  it("stops the other book's running search when it reuses a book's results", async () => {
+    const bar = await renderBar();
+    let otherSearch: AbortSignal | undefined;
+    mocks.searchLibraryBooks.mockImplementationOnce(
+      (...args: Parameters<typeof runUntilAborted>) => {
+        otherSearch = args[3].signal;
+        return runUntilAborted(...args);
+      },
+    );
+    bar.rerender(<SearchBar isVisible bookKey='book-2' onHideSearchBar={vi.fn()} />);
+    await settle();
+    expect(otherSearch?.aborted).toBe(false);
+
+    bar.rerender(<SearchBar isVisible bookKey='book-1' onHideSearchBar={vi.fn()} />);
+    await settle();
+
+    expect(mocks.searchLibraryBooks).toHaveBeenCalledTimes(2);
+    expect(otherSearch?.aborted).toBe(true);
+  });
+
+  // A new search clears the highlights at once but leaves the old results in
+  // the store until it publishes. Going back to the old term in that window
+  // must search again, not show the old list with no highlights.
+  it('searches again when the term returns before a newer search publishes', async () => {
+    const bar = await renderBar();
+    mocks.searchLibraryBooks.mockImplementationOnce(runUntilAborted);
+    mocks.searchTerm = 'rabbit';
+    bar.rerender(<SearchBar isVisible bookKey='book-1' onHideSearchBar={vi.fn()} />);
+    await settle();
+
+    mocks.searchTerm = 'alice';
+    bar.rerender(<SearchBar isVisible bookKey='book-1' onHideSearchBar={vi.fn()} />);
+    await settle();
+
+    expect(mocks.searchLibraryBooks).toHaveBeenCalledTimes(3);
   });
 
   it('does not reuse a completed search that had no reader view', async () => {
