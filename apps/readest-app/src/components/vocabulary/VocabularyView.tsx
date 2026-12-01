@@ -114,7 +114,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
   const { appService } = useEnv();
   const entries = useVocabularyStore((s) => s.entries);
   const [state, setState] = useState<VocabularyState | undefined>();
-  const [bookGroupId, setBookGroupId] = useState('');
+  const [bookGroup, setBookGroup] = useState<ReturnType<typeof listBookGroups>[number]>();
   const [lang, setLang] = useState('');
   const [profileId, setProfileId] = useState('');
   const [query, setQuery] = useState('');
@@ -128,7 +128,13 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
   const all = useMemo(() => Object.values(entries), [entries]);
   const books = useMemo(() => listBooks(all), [all]);
   const bookGroups = useMemo(() => listBookGroups(books), [books]);
-  const selectedBookGroup = bookGroups.find((group) => group.id === bookGroupId);
+  // A lookup can fill in an edition's author and move it into a named group.
+  // Carry the selected edition into that group instead of clearing the filter.
+  const selectedBookGroup = bookGroup
+    ? (bookGroups.find((group) => group.id === bookGroup.id) ??
+      bookGroups.find((group) => [...bookGroup.hashes].some((hash) => group.hashes.has(hash))))
+    : undefined;
+  if (bookGroup !== selectedBookGroup) setBookGroup(selectedBookGroup);
   const languages = useMemo(
     () =>
       listLanguages(all)
@@ -450,7 +456,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
           icon={PiBooks}
           label={_('Book')}
           value={selectedBookGroup?.id ?? ''}
-          onChange={setBookGroupId}
+          onChange={(id) => setBookGroup(bookGroups.find((group) => group.id === id))}
           options={[
             { value: '', label: _('All Books') },
             ...bookGroups.map((group) => ({ value: group.id, label: group.label })),
