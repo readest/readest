@@ -10,12 +10,6 @@ import { useAuth } from '@/context/AuthContext';
 import { isWebAppPlatform } from '@/services/environment';
 import { recordFlow } from '@/services/sync/dataFlow/log';
 import { downloadFile } from '@/libs/storage';
-import {
-  prepareOPDSArchivePreview,
-  registerOPDSArchivePreview,
-  type OPDSArchivePreview,
-} from '@/services/opds/archivePreview';
-import { canReadOPDSArchive, createOPDSArchiveTransport } from '@/services/opds/archiveTransport';
 import { Toast } from '@/components/Toast';
 import { useThemeStore } from '@/store/themeStore';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -61,6 +55,7 @@ import { findBookByOPDSSources, upsertOPDSSourceMapping } from '@/services/opds/
 import { applyOPDSCover, getOPDSCoverHref, getOPDSImageCacheFilename } from '@/services/opds/cover';
 import { applyOPDSMetadata, getOPDSBookMetadata } from '@/services/opds/metadata';
 import { buildPseStreamFileName } from '@/services/opds/pseStream';
+import { buildOpdsArchiveUrl, createOpdsArchiveFetcher } from '@/services/opds/archiveStream';
 import { md5 } from '@/utils/md5';
 import { makeOpdsAudioFilePath, opdsAudioIdentity } from '@/services/opds/audiobook';
 import {
@@ -81,7 +76,6 @@ import { closeOPDSBrowser, stashOPDSReturnTarget } from './utils/opdsClose';
 import { findExistingBookForPublication } from './utils/findExistingBook';
 import Dialog from '@/components/Dialog';
 import { uniqueId } from '@/utils/misc';
-import { formatTitle } from '@/utils/book';
 import { getHorizontalInsetStyle } from '@/utils/insets';
 import {
   allowsSelfSignedCert,
@@ -815,6 +809,48 @@ export default function BrowserPage() {
     [state.baseURL, catalogId, appService, libraryLoaded, router, _],
   );
 
+  // A ZIP or CBZ read in place (#8130) is a hidden row like a PSE stream's:
+  // the reader opens it by byte ranges, and its hash keeps the reading position
+  // for the next time.
+  const handleStreamArchive = useCallback(
+    async (url: string, title: string, author: string) => {
+      if (!libraryLoaded) return;
+      try {
+        // A server that cannot send a byte range fails here, in the catalog,
+        // where Download still works, rather than in the reader.
+        const res = await createOpdsArchiveFetcher({ url, catalogId })(url, {
+          headers: { Range: 'bytes=0-0' },
+        });
+        await res.body?.cancel().catch(() => undefined);
+      } catch (e) {
+        eventDispatcher.dispatch('toast', {
+          type: 'error',
+          message: _('Failed to start stream') + `:\n${e instanceof Error ? e.message : e}`,
+        });
+        return;
+      }
+      const archiveUrl = buildOpdsArchiveUrl({ url, catalogId });
+      const hash = md5(archiveUrl);
+      const { library, setLibrary } = useLibraryStore.getState();
+      if (!library.some((book) => book.hash === hash)) {
+        const now = Date.now();
+        const book: Book = {
+          hash,
+          format: 'CBZ',
+          url: archiveUrl,
+          title,
+          author,
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: now,
+        };
+        setLibrary([...library, book]);
+      }
+      navigateToReader(router, [hash]);
+    },
+    [catalogId, libraryLoaded, router, _],
+  );
+
   // Audio entries are played from the catalog, never imported (#6224): the
   // stub carries the acquisition links as its identity, the way an ABS stub
   // carries `abs://<serverId>/<itemId>`.
@@ -955,62 +991,6 @@ export default function BrowserPage() {
       }
     },
     [appService],
-  );
-
-  const prepareArchive = useCallback(
-    async (url: string, controller: AbortController) => {
-      if (!libraryLoaded || !publication) return null;
-      const ownerUrl = certOwnerRef.current.url ?? catalogUrl ?? state.baseURL;
-      const sameCatalogOrigin = new URL(url).origin === new URL(ownerUrl).origin;
-      const transport = createOPDSArchiveTransport(url, {
-        ...(sameCatalogOrigin
-          ? {
-              username: usernameRef.current ?? undefined,
-              password: passwordRef.current ?? undefined,
-              customHeaders: customHeadersRef.current,
-            }
-          : {}),
-        allowSelfSignedCert: allowsSelfSignedCertAt(certOwnerRef.current, url),
-      });
-      const metadata = getOPDSBookMetadata(publication);
-      const coverUrl = publicationCoverHref
-        ? resolveURL(publicationCoverHref, state.baseURL)
-        : undefined;
-      const preview = await prepareOPDSArchivePreview(
-        url,
-        transport,
-        {
-          title: metadata.title && formatTitle(metadata.title),
-          author: Array.isArray(metadata.author) ? metadata.author.join(' & ') : metadata.author,
-          coverUrl,
-        },
-        controller,
-      );
-      if (coverUrl) {
-        void handleGenerateCachedImageUrl(coverUrl, publication.metadata.updated)
-          .then((image) => {
-            if (!controller.signal.aborted) preview.book.coverImageUrl = image;
-          })
-          .catch(() => undefined);
-      }
-      return preview;
-    },
-    [
-      libraryLoaded,
-      publication,
-      state.baseURL,
-      catalogUrl,
-      publicationCoverHref,
-      handleGenerateCachedImageUrl,
-    ],
-  );
-
-  const handleReadArchive = useCallback(
-    (preview: OPDSArchivePreview) => {
-      registerOPDSArchivePreview(preview);
-      navigateToReader(router, [preview.book.hash]);
-    },
-    [router],
   );
 
   const handleBack = useCallback(() => {
@@ -1348,10 +1328,8 @@ export default function BrowserPage() {
             baseURL={state.baseURL}
             existingBook={existingBookForPublication}
             onDownload={handleDownload}
-            canReadArchive={canReadOPDSArchive}
-            onPrepareArchive={libraryLoaded ? prepareArchive : undefined}
-            onReadArchive={handleReadArchive}
             onStream={handleStream}
+            onStreamArchive={handleStreamArchive}
             onPlayAudio={handlePlayAudio}
             resolveURL={resolveURL}
             onNavigate={handleNavigate}

@@ -71,7 +71,7 @@ const originOf = (url: string): string => {
  * authenticates by signed URL, not by these headers, so dropping them costs
  * nothing.
  */
-const trackHeaders = (href: string, auth: OpdsAudioAuth): Record<string, string> => {
+export const trackHeaders = (href: string, auth: OpdsAudioAuth): Record<string, string> => {
   const base = { 'User-Agent': READEST_OPDS_USER_AGENT };
   if (auth.origin && originOf(href) !== auth.origin) {
     if (needsAudioAuth(auth)) {
@@ -87,7 +87,7 @@ const trackHeaders = (href: string, auth: OpdsAudioAuth): Record<string, string>
 };
 
 /** The catalog's certificate choice covers its own origin only, like its credentials. */
-const trackAllowsSelfSignedCert = (href: string, auth: OpdsAudioAuth) =>
+export const trackAllowsSelfSignedCert = (href: string, auth: OpdsAudioAuth) =>
   auth.allowSelfSignedCert && (!auth.origin || originOf(href) === auth.origin);
 
 /** Resolve the catalog's credentials once, for every track in a session. */

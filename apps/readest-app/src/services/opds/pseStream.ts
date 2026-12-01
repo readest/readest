@@ -33,7 +33,6 @@ export const parsePseStreamFileName = (name: string): PseStreamData =>
   JSON.parse(decodeURIComponent(name.replace(PSE_SCHEME, '')));
 
 const PAGE_NUMBER_PATTERN = /%7BpageNumber%7D|\{pageNumber\}/gi;
-export const hasPsePageNumber = (url: string): boolean => url.search(PAGE_NUMBER_PATTERN) >= 0;
 const MAX_WIDTH_PATTERN = /%7BmaxWidth%7D|\{maxWidth\}/gi;
 const DEFAULT_MAX_WIDTH = '2000';
 

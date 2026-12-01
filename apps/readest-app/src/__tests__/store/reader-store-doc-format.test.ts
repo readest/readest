@@ -8,11 +8,7 @@ import type { BookData } from '@/store/bookDataStore';
 
 vi.mock('@/store/bookDataStore', async () => {
   const { create } = await import('zustand');
-  const useBookDataStore = create(() => ({
-    booksData: {},
-    clearBookData: () => useBookDataStore.setState({ booksData: {} }),
-  }));
-  return { useBookDataStore };
+  return { useBookDataStore: create(() => ({ booksData: {} })) };
 });
 vi.mock('@/store/settingsStore', () => {
   const { create } = require('zustand');
@@ -43,9 +39,7 @@ vi.mock('@/services/rss/feedReader', () => ({ openFeedBookDoc: vi.fn() }));
 import { useReaderStore } from '@/store/readerStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
-import { DocumentLoader, type BookDoc } from '@/libs/document';
-import { getOPDSArchivePreview, registerOPDSArchivePreview } from '@/services/opds/archivePreview';
-import { RemoteFile } from '@/utils/file';
+import { DocumentLoader } from '@/libs/document';
 
 const book = { hash: 'stub', format: 'ABS', title: 'Streamed' };
 
@@ -120,170 +114,4 @@ describe('readerStore records the parsed document format', () => {
       vi.useRealTimers();
     }
   });
-});
-
-test('opens and closes a ranged OPDS comic without loading a local or library copy', async () => {
-  const hash = 'archive';
-  const doc: BookDoc = {
-    metadata: { title: 'Archive', author: '', language: 'en' },
-    rendition: { layout: 'pre-paginated' },
-    dir: 'ltr',
-    sections: [],
-    splitTOCHref: () => [],
-    getCover: async () => null,
-  };
-  const file = new RemoteFile('https://catalog.example/issue.cbz', 'issue.cbz');
-  const close = vi.fn(async () => {});
-  registerOPDSArchivePreview({
-    book: { hash, title: 'Archive', author: '', format: 'CBZ', createdAt: 0, updatedAt: 0 },
-    file,
-    doc,
-    close,
-  });
-  const loadBookContent = vi.fn();
-  const appService = {
-    loadBookContent,
-    loadBookConfig: async () => ({ viewSettings: {}, updatedAt: 0 }),
-  };
-  const reader = useReaderStore.getState();
-  await reader.initViewState({ getAppService: async () => appService } as never, hash, 'archive-1');
-  expect(useBookDataStore.getState().booksData[hash]).toMatchObject({
-    bookDoc: doc,
-    file,
-    docFormat: 'CBZ',
-  });
-  expect(loadBookContent).not.toHaveBeenCalled();
-  reader.clearViewState('archive-1');
-  expect(getOPDSArchivePreview(hash)).toBeUndefined();
-  expect(close).toHaveBeenCalledOnce();
-  expect(useBookDataStore.getState().booksData[hash]).toBeUndefined();
-});
-
-test('releases a ranged OPDS comic when another book replaces it in the reader', async () => {
-  const hash = 'archive';
-  const file = new RemoteFile('https://catalog.example/issue.cbz', 'issue.cbz');
-  const close = vi.fn(async () => file.close());
-  registerOPDSArchivePreview({
-    book: { hash, title: 'Archive', author: '', format: 'CBZ', createdAt: 0, updatedAt: 0 },
-    file,
-    doc: {} as BookDoc,
-    close,
-  });
-  const reader = useReaderStore.getState();
-  reader.setBookKeys(['archive-1', 'archive-2']);
-  reader.setBookKeys(['archive-2']);
-  expect(close).not.toHaveBeenCalled();
-  reader.setBookKeys(['another-1']);
-  expect(close).toHaveBeenCalledOnce();
-  expect(getOPDSArchivePreview(hash)).toBeUndefined();
-});
-
-test.each([
-  false,
-  true,
-])('disregards a closed archive pane when loading finishes (rejected=%s)', async (rejected) => {
-  const hash = 'parallelArchive';
-  const initial = 'parallelArchive-1';
-  const later = 'parallelArchive-2';
-  const close = vi.fn(async () => {});
-  registerOPDSArchivePreview({
-    book: { hash, title: 'Archive', author: '', format: 'CBZ', createdAt: 0, updatedAt: 0 },
-    file: new RemoteFile('https://catalog.example/issue.cbz', 'issue.cbz'),
-    doc: {
-      metadata: { title: 'Archive', author: '', language: 'en' },
-      rendition: { layout: 'pre-paginated' },
-      dir: 'ltr',
-      sections: [],
-      splitTOCHref: () => [],
-      getCover: async () => null,
-    },
-    close,
-  });
-  const { promise, resolve, reject } = Promise.withResolvers<{
-    viewSettings: object;
-    updatedAt: number;
-  }>();
-  const config = { viewSettings: {}, updatedAt: 0 };
-  const loadingConfig = vi.fn().mockResolvedValueOnce(config).mockReturnValueOnce(promise);
-  const app = { getAppService: async () => ({ loadBookConfig: loadingConfig }) } as never;
-  const reader = useReaderStore.getState();
-  const openingInitial = reader.initViewState(app, hash, initial);
-  reader.setBookKeys([initial]);
-  await openingInitial;
-  expect(reader.getViewState(initial)?.loading).toBe(false);
-
-  const pending = reader.initViewState(app, hash, later, false);
-  reader.setBookKeys([initial, later]);
-  await vi.waitFor(() => expect(loadingConfig).toHaveBeenCalledTimes(2));
-  expect(reader.getViewState(later)?.loading).toBe(true);
-  reader.setBookKeys([initial]);
-  expect(reader.getViewState(later)).toBeNull();
-  try {
-    if (rejected) reject(new Error('Cancelled pane could not load its config'));
-    else resolve(config);
-    await pending;
-    expect(reader.getViewState(later)).toBeNull();
-    expect(reader.getViewState(initial)?.loading).toBe(false);
-    expect(close).not.toHaveBeenCalled();
-  } finally {
-    reader.setBookKeys([]);
-  }
-});
-
-test('keeps a shared archive open when the second pane fails until the last reading pane closes', async () => {
-  const hash = 'sharedArchive';
-  const primary = 'sharedArchive-1';
-  const secondary = 'sharedArchive-2';
-  const close = vi.fn(async () => {});
-  const doc: BookDoc = {
-    metadata: { title: 'Archive', author: '', language: 'en' },
-    rendition: { layout: 'pre-paginated' },
-    dir: 'ltr',
-    sections: [],
-    splitTOCHref: () => [],
-    getCover: async () => null,
-  };
-  const archive = {
-    book: {
-      hash,
-      title: 'Archive',
-      author: '',
-      format: 'CBZ' as const,
-      createdAt: 0,
-      updatedAt: 0,
-    },
-    file: new RemoteFile('https://catalog.example/issue.cbz', 'issue.cbz'),
-    doc,
-    close,
-  };
-  registerOPDSArchivePreview(archive);
-  const failed = new Error('The second pane could not load its config');
-  const loadBookConfig = vi
-    .fn()
-    .mockResolvedValueOnce({ viewSettings: {}, updatedAt: 0 })
-    .mockRejectedValueOnce(failed);
-  const env = { getAppService: async () => ({ loadBookConfig }) } as never;
-  const reader = useReaderStore.getState();
-
-  try {
-    reader.setBookKeys([primary]);
-    await reader.initViewState(env, hash, primary);
-    const openingSecondary = reader.initViewState(env, hash, secondary, false);
-    reader.setBookKeys([primary, secondary]);
-    await expect(openingSecondary).rejects.toBe(failed);
-    expect(reader.getViewState(secondary)?.error).toBe('Failed to load book.');
-    expect(reader.getViewState(primary)?.error).toBeNull();
-    expect(useBookDataStore.getState().booksData[hash]?.bookDoc).toBe(doc);
-    expect(getOPDSArchivePreview(hash)).toBe(archive);
-    expect(close).not.toHaveBeenCalled();
-
-    reader.setBookKeys([secondary]);
-    expect(close).toHaveBeenCalledOnce();
-    expect(getOPDSArchivePreview(hash)).toBeUndefined();
-    expect(useBookDataStore.getState().booksData[hash]).toBeUndefined();
-  } finally {
-    reader.clearViewState(secondary);
-    reader.setBookKeys([]);
-  }
-  expect(close).toHaveBeenCalledOnce();
 });

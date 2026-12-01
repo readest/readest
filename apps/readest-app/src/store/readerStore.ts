@@ -20,7 +20,6 @@ import {
   openPseStreamBook,
   parsePseStreamFileName,
 } from '@/services/opds/pseStream';
-import { closeOPDSArchivePreview, getOPDSArchivePreview } from '@/services/opds/archivePreview';
 import type { FileSystem } from '@/types/system';
 import { isFeedBookUrl, parseFeedBookUrl } from '@/services/rss/feedBookUrl';
 import { openFeedBookDoc } from '@/services/rss/feedReader';
@@ -148,32 +147,12 @@ function withViewState(
   return { viewStates: { ...state.viewStates, [key]: { ...current!, ...patch } } };
 }
 
-const releaseArchiveIfUnused = (
-  { bookKeys, viewStates }: Pick<ReaderStore, 'bookKeys' | 'viewStates'>,
-  id: string,
-  departingKey: string,
-) => {
-  // A pending pane can be registered in either collection first. An error
-  // pane stays visible to report the failure, but no longer owns the archive.
-  const ownsArchive = (key: string) =>
-    key !== departingKey && key.split('-')[0] === id && !viewStates[key]?.error;
-  if (Object.keys(viewStates).some(ownsArchive) || bookKeys.some(ownsArchive)) return;
-  void closeOPDSArchivePreview(id)?.catch(console.warn);
-  useBookDataStore.getState().clearBookData(id);
-};
-
 export const useReaderStore = create<ReaderStore>((set, get) => ({
   viewStates: {},
   bookKeys: [],
   hoveredBookKey: null,
   bottomBarTab: '',
-  setBookKeys: (keys: string[]) => {
-    const previous = get().bookKeys;
-    set({ bookKeys: keys });
-    for (const key of previous) {
-      if (!keys.includes(key) && getOPDSArchivePreview(key)) get().clearViewState(key);
-    }
-  },
+  setBookKeys: (keys: string[]) => set({ bookKeys: keys }),
   setHoveredBookKey: (key: string | null) => set({ hoveredBookKey: key }),
   setBottomBarTab: (tab: string) => set({ bottomBarTab: tab }),
   getView: (key: string | null) => (key && get().viewStates[key]?.view) || null,
@@ -206,13 +185,9 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     // last open view: the next open resolves the stream afresh against the
     // store's current token. Local books keep their cache for instant reopens.
     const id = key.split('-')[0]!;
-    if (getOPDSArchivePreview(id)) {
-      releaseArchiveIfUnused(get(), id, key);
-    } else {
-      if (Object.keys(get().viewStates).some((k) => k.split('-')[0] === id)) return;
-      const book = useLibraryStore.getState().getBookByHash(id);
-      if (book && isAbsEbook(book)) useBookDataStore.getState().clearBookData(id);
-    }
+    if (Object.keys(get().viewStates).some((k) => k.split('-')[0] === id)) return;
+    const book = useLibraryStore.getState().getBookByHash(id);
+    if (book && isAbsEbook(book)) useBookDataStore.getState().clearBookData(id);
   },
   getViewState: (key: string) => get().viewStates[key] || null,
   // Closed books keep their keys but drop their view states; failed ones load again.
@@ -233,18 +208,13 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
   ) => {
     const booksData = useBookDataStore.getState().booksData;
     const bookData = booksData[id];
-    const archive = getOPDSArchivePreview(id);
-    const archiveViewerKey = archive ? `${key}-${uniqueId()}` : undefined;
-    const isCurrentArchiveView = () =>
-      get().viewStates[key]?.viewerKey === archiveViewerKey &&
-      getOPDSArchivePreview(id) === archive;
     set((state) => ({
       viewStates: {
         ...state.viewStates,
         [key]: {
           key: '',
           view: null,
-          viewerKey: archiveViewerKey ?? '',
+          viewerKey: '',
           isPrimary: false,
           loading: true,
           inited: false,
@@ -264,7 +234,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       const appService = await envConfig.getAppService();
       const { settings } = useSettingsStore.getState();
       const { getBookByHash, library } = useLibraryStore.getState();
-      const book = archive?.book ?? getBookByHash(id);
+      const book = getBookByHash(id);
       if (!book) {
         console.error(
           `Book ${id} not found in library (size=${library.length}); likely the in-memory entry was dropped by a library reload.`,
@@ -298,11 +268,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       });
       if (!bookDoc || (!isPseStream && !isFeed && !file) || reload) {
         console.log('Loading book', key);
-        if (archive) {
-          bookDoc = archive.doc;
-          docFormat = 'CBZ';
-          file = archive.file;
-        } else if (isPseStream) {
+        if (isPseStream) {
           const data = parsePseStreamFileName(book.url!);
           const doc = await openPseStreamBook(data, makeWidePages(await configPromise));
           bookDoc = doc.book;
@@ -353,7 +319,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       // Import annotations from third-party readers on first open. The
       // module import was already kicked off above; providers still run
       // here so the merged config lands before the first render.
-      if (!archive && bookDoc.metadata.identifier) {
+      if (bookDoc.metadata.identifier) {
         const { getAnnotationProviders } = await annotationImportPromise;
         for (const provider of getAnnotationProviders()) {
           if (provider.isAvailable(appService)) {
@@ -394,7 +360,6 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
         config.viewSettings?.sortedTOC ?? false,
         config.viewSettings?.convertChineseVariant ?? 'none',
       );
-      if (archive && !isCurrentArchiveView()) return;
       if (!bookDoc.metadata.title && file) {
         bookDoc.metadata.title = getBaseFilename(file.name);
       }
@@ -448,7 +413,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
             ...state.viewStates[key],
             key,
             view: null,
-            viewerKey: archiveViewerKey ?? `${key}-${uniqueId()}`,
+            viewerKey: `${key}-${uniqueId()}`,
             isPrimary,
             loading: false,
             inited: false,
@@ -465,10 +430,6 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
         },
       }));
     } catch (error) {
-      if (archive) {
-        if (!isCurrentArchiveView()) return;
-        releaseArchiveIfUnused(get(), id, key);
-      }
       console.error(error);
       set((state) => ({
         viewStates: {

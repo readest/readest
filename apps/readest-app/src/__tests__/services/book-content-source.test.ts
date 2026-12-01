@@ -7,6 +7,7 @@ import {
   loadBookContent,
 } from '@/services/bookService';
 import { resolveBookContentSource } from '@/services/bookContent';
+import { buildOpdsArchiveUrl } from '@/services/opds/archiveStream';
 import { useABSServerStore } from '@/store/absServerStore';
 import { getLocalBookFilename } from '@/utils/book';
 import type { Book } from '@/types/book';
@@ -162,5 +163,23 @@ describe('ABS ebook content source', () => {
     await loadBookContent(fs, absEbook());
 
     expect(fs.openFile).toHaveBeenCalledWith(path, 'None', undefined, expect.any(Function));
+  });
+});
+
+describe('OPDS archive stream content source', () => {
+  const archive = 'https://comics.example.com/opds/book/7/file.cbz';
+  const stream = () =>
+    makeBook({
+      format: 'CBZ',
+      url: buildOpdsArchiveUrl({ url: archive, catalogId: 'cat-1' }),
+      deletedAt: 1,
+    });
+
+  test('reads the archive by its URL, through a fetcher that carries the catalog', async () => {
+    const fs = makeFs({ files: { [`None:${archive}`]: new File([], 'file.cbz') } });
+
+    await loadBookContent(fs, stream());
+
+    expect(fs.openFile).toHaveBeenCalledWith(archive, 'None', undefined, expect.any(Function));
   });
 });

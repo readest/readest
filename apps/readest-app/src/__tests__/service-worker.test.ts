@@ -12,7 +12,7 @@ type CachedResponseWillBeUsed = (options: {
 }) => Promise<Response | null | undefined>;
 type CacheKeyWillBeUsed = (options: { request: Request; mode: string }) => Promise<string>;
 type Route = {
-  matcher: (options: { url: URL; request: Pick<Request, 'mode' | 'headers' | 'cache'> }) => boolean;
+  matcher: (options: { url: URL; request: Pick<Request, 'mode'> }) => boolean;
   handler: {
     options: {
       cacheName?: string;
@@ -39,7 +39,6 @@ vi.mock('serwist', async (importOriginal) => {
       addEventListeners() {}
     },
     NetworkFirst: Recorded,
-    NetworkOnly: Recorded,
     CacheFirst: Recorded,
     ExpirationPlugin: Recorded,
   };
@@ -103,16 +102,9 @@ const fire = async (type: string) => {
   await Promise.all(pending);
 };
 
-const routeFor = (
-  path: string,
-  mode: RequestMode = 'navigate',
-  init: Pick<RequestInit, 'headers' | 'cache'> = {},
-) =>
+const routeFor = (path: string, mode: RequestMode = 'navigate') =>
   serwist.runtimeCaching.find(({ matcher }) =>
-    matcher({
-      url: new URL(path, ORIGIN),
-      request: { mode, headers: new Headers(init.headers), cache: init.cache ?? 'default' },
-    }),
+    matcher({ url: new URL(path, ORIGIN), request: { mode } }),
   );
 const savedBody = async (path: string) =>
   (await (await caches.open(PAGES_CACHE_NAME.html)).match(`${ORIGIN}${path}`))?.text();
@@ -140,22 +132,6 @@ beforeEach(() => {
 });
 
 describe('service worker page cache', () => {
-  test('routes same-origin no-store archive ranges around the runtime cache', () => {
-    const range = { Range: 'bytes=0-1023' };
-    const archive = routeFor('/catalog/comic.zip', 'same-origin', {
-      cache: 'no-store',
-      headers: range,
-    });
-    expect(archive).toBeDefined();
-    expect(archive?.handler.options).toBeUndefined();
-    expect(
-      routeFor('https://audio.example.test/track.m4b', 'cors', { headers: range })?.handler.options
-        ?.cacheName,
-    ).toBe('offline-cache');
-    expect(
-      routeFor('/catalog/track.m4b', 'same-origin', { headers: range })?.handler.options?.cacheName,
-    ).toBe('offline-cache');
-  });
   // cacheOnNavigation (next.config.mjs) saves the pages opened through the
   // router to `pages`, so offline navigations have to read from there.
   test('reads the app pages from the cache cacheOnNavigation fills', () => {
