@@ -33,19 +33,26 @@ private struct ProgressBar: View {
 }
 
 // MARK: - Cover Cell (shared by all widget families)
-// Center-cropped cover image fills its cell; a % badge sits top-right and a
-// thin progress bar is overlaid along the bottom edge. Missing-cover fallback
-// shows a tinted tile with the title centered.
+// A single cover fits the cell. A row of covers fills its cells. Progress
+// overlays are positioned within the cell even when the artwork overflows it.
 private struct CoverCell: View {
   let book: WidgetSnapshotBook
+  let fitCover: Bool
+
   var body: some View {
-    ZStack(alignment: .topTrailing) {
-      // Cover + progress bar (clipped together to the rounded rect)
+    GeometryReader { cell in
       ZStack(alignment: .bottom) {
         if let image = WidgetSnapshotStore.coverImage(for: book.hash) {
+          let scale = min(cell.size.width / image.size.width, cell.size.height / image.size.height)
           Image(uiImage: image)
             .resizable()
             .aspectRatio(contentMode: .fill)
+            .frame(
+              width: fitCover ? image.size.width * scale : cell.size.width,
+              height: fitCover ? image.size.height * scale : cell.size.height
+            )
+            .clipped()
+            .frame(width: cell.size.width, height: cell.size.height)
         } else {
           Color(.secondarySystemBackground)
           Text(book.title)
@@ -58,27 +65,28 @@ private struct CoverCell: View {
           .padding(.horizontal, 6)
           .padding(.bottom, 5)
       }
+      .frame(width: cell.size.width, height: cell.size.height)
       .clipShape(RoundedRectangle(cornerRadius: 8))
-
-      // % badge – outside the clipShape so it is never trimmed
-      Text("\(book.percent)%")
-        .font(.system(size: 10, weight: .semibold))
-        .foregroundColor(.white)
-        .padding(.horizontal, 5)
-        .padding(.vertical, 3)
-        .background(Color.black.opacity(0.6))
-        .clipShape(Capsule())
-        .padding(5)
+      .overlay(alignment: .topTrailing) {
+        Text("\(book.percent)%")
+          .font(.system(size: 10, weight: .semibold))
+          .foregroundColor(.white)
+          .padding(.horizontal, 5)
+          .padding(.vertical, 3)
+          .background(Color.black.opacity(0.6))
+          .clipShape(Capsule())
+          .padding(5)
+      }
     }
   }
 }
 
-// MARK: - Small Widget (single cover fills the entire widget)
+// MARK: - Small Widget
 struct SmallReadingView: View {
   let snapshot: WidgetSnapshot
   var body: some View {
     if let book = snapshot.books.first {
-      CoverCell(book: book)
+      CoverCell(book: book, fitCover: true)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .widgetURL(bookURL(book.hash))
     } else {
@@ -97,7 +105,7 @@ struct RowReadingView: View {
       HStack(alignment: .top, spacing: 10) {
         ForEach(snapshot.books.prefix(3)) { book in
           Link(destination: bookURL(book.hash)) {
-            CoverCell(book: book)
+            CoverCell(book: book, fitCover: snapshot.books.count == 1)
               .frame(maxWidth: .infinity, maxHeight: .infinity)
           }
           .frame(maxWidth: .infinity)
