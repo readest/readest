@@ -5,6 +5,7 @@ import { makeMangaTextCrops } from '@/plugins/ocr/mangaTextCrop';
 import {
   TesseractOcrEngine,
   type MangaRecognizerFactory,
+  type MangaTextDetector,
   type MangaTextDetectorFactory,
   type TesseractWorker,
 } from '@/plugins/ocr/tesseractEngine';
@@ -336,6 +337,51 @@ describe('Tesseract manga OCR', () => {
       expect(crops.every((crop) => crop.width === 64 && crop.height < 1_000)).toBe(true);
       const [whole] = makeMangaTextCrops(image, longLine, { split: false });
       expect(crops.flatMap((crop) => [...crop.data])).toEqual([...whole!.data]);
+    }
+  });
+
+  it('reads scanned document lines with Tesseract, or with a PP-OCR reader for Thai', async () => {
+    installCanvas();
+    const source = document.createElement('canvas');
+    source.width = page.width;
+    source.height = page.height;
+    for (const [textLanguage, reader] of [
+      ['ar', false],
+      ['th', true],
+    ] as const) {
+      const detector = {
+        detect: vi.fn<MangaTextDetector['detect']>(async () => [
+          { box: blockBox, score: 0.9, vertical: false, lines: [{ ...line, vertical: false }] },
+        ]),
+        terminate: vi.fn(async () => undefined),
+      };
+      const worker = makeWorker();
+      const recognizer = {
+        prepare: vi.fn(),
+        recognize: vi.fn(async () => [{ text: 'ไทย', confidence: 90 }]),
+        terminate: vi.fn(async () => undefined),
+      };
+      const createRecognizer = vi.fn<MangaRecognizerFactory>(() => recognizer);
+      const engine = new TesseractOcrEngine(
+        { textLanguage, languages: getTesseractLanguages(textLanguage) },
+        vi.fn(async () => worker),
+        () => detector,
+        undefined,
+        undefined,
+        createRecognizer,
+      );
+
+      const result = await engine.recognize(source, page);
+
+      expect(detector.detect.mock.calls[0]?.[2]).toEqual({
+        japanese: false,
+        rightToLeft: !reader,
+        document: true,
+      });
+      expect(result.blocks[0]?.text).toBe(reader ? 'ไทย' : '縦書き');
+      expect(createRecognizer).toHaveBeenCalledTimes(reader ? 1 : 0);
+      expect(worker.setParameters).toHaveBeenCalledTimes(reader ? 0 : 1);
+      await engine.terminate();
     }
   });
 

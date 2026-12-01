@@ -6,11 +6,11 @@ import { createOnnxSession, hasGpu, loadOnnxRuntime, type OnnxRuntime } from './
 import { createOcrCanvas } from './canvas';
 import { drawMangaTextCrop, type MangaTextCrop } from './mangaTextCrop';
 import {
-  PaddleJapaneseRecognizer,
+  PaddleRecognizer,
   type MangaRecognition,
   type MangaRecognitionOptions,
   type MangaRecognizer,
-} from './paddleJapaneseRecognizer';
+} from './paddleRecognizer';
 import { yieldToCancellation } from './yieldToCancellation';
 
 const BASE_URL =
@@ -120,12 +120,12 @@ const loadModel = async (
 };
 
 export class MangaOcrRecognizer implements MangaRecognizer {
-  readonly #fast: PaddleJapaneseRecognizer;
+  readonly #fast: PaddleRecognizer;
   readonly #model: LazyModel<Model>;
   #mangaUnavailable = false;
 
   constructor(options: { onDownloadProgress?: (progress: number) => void } = {}) {
-    this.#fast = new PaddleJapaneseRecognizer(options);
+    this.#fast = new PaddleRecognizer(options);
     this.#model = new LazyModel(
       (signal) => loadModel(signal, options.onDownloadProgress),
       ({ encoder, decoder }) => Promise.all([encoder.release(), decoder.release()]),
