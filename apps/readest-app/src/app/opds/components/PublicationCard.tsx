@@ -14,6 +14,8 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { formatContributorName } from '../utils/opdsUtils';
 import { ArchiveThumbnail } from './ArchiveThumbnail';
 
+const ISO_CALENDAR_DATE = /^([+-]\d{6}|\d{4})-(\d{2})-(\d{2})(?!\d)/;
+
 interface PublicationCardProps {
   publication: OPDSPublication;
   details?: boolean;
@@ -108,7 +110,9 @@ export function PublicationCard({
     const updated = [publication.metadata?.modified, publication.metadata?.updated].find(
       isValidPublicationDate,
     );
-    const modified = formatDate(updated);
+    const date = updated?.trim();
+    const dateOnly = date !== undefined && ISO_CALENDAR_DATE.exec(date)?.[0] === date;
+    const modified = formatDate(dateOnly ? date : updated, dateOnly);
     return (
       <button
         type='button'
@@ -159,7 +163,7 @@ export function PublicationCard({
 
 function isValidPublicationDate(value: string | undefined): value is string {
   if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return false;
-  const calendarDate = /^([+-]\d{6}|\d{4})-(\d{2})-(\d{2})(?!\d)/.exec(value.trim());
+  const calendarDate = ISO_CALENDAR_DATE.exec(value.trim());
   if (!calendarDate) return true;
 
   // Check the stated calendar day independently of the timestamp's offset.
