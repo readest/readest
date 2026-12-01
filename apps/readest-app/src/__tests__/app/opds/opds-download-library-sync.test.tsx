@@ -165,7 +165,10 @@ describe('OPDS batch download', () => {
       .mockResolvedValueOnce({})
       .mockRejectedValueOnce(new Error('missing'))
       .mockResolvedValueOnce({});
-    appService.saveLibraryBooks.mockClear();
+    let saved!: () => void;
+    appService.saveLibraryBooks
+      .mockClear()
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (saved = resolve)));
     const importBook = (hash: string) => async (_file: string, books: Book[]) => {
       const book = { hash, title: 'Embedded title', format: 'EPUB' } as Book;
       books.push(book);
@@ -190,15 +193,20 @@ describe('OPDS batch download', () => {
       },
     }));
     const progress = vi.fn();
+    let failed: string[] = [];
     await act(async () => {
-      expect(await h.onDownloadBatch!(items, progress)).toEqual(['Catalog b']);
+      const queue = h.onDownloadBatch!(items, progress).then((result) => (failed = result));
+      // The first book's library save is still pending: the next transfer waits.
+      await vi.advanceTimersByTimeAsync(0);
+      expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(1);
+      expect(download).toHaveBeenCalledTimes(1);
+      saved();
+      await queue;
     });
+    expect(failed).toEqual(['Catalog b']);
     expect(progress.mock.calls).toEqual([[1], [2], [3]]);
     expect(download).toHaveBeenCalledTimes(3);
     expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(2);
-    expect(appService.saveLibraryBooks.mock.invocationCallOrder[0]!).toBeLessThan(
-      download.mock.invocationCallOrder[1]!,
-    );
     expect(useLibraryStore.getState().library.map((book) => book.title)).toEqual([
       'Old Book',
       'Catalog a',
