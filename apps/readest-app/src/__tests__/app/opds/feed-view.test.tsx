@@ -199,6 +199,69 @@ describe('FeedView batch downloads', () => {
       'second.mobi',
     ]);
   });
+
+  const acquire = (href: string, type: string) => ({
+    rel: ['http://opds-spec.org/acquisition'],
+    href,
+    type,
+  });
+  const renderBatchFeed = (publications: OPDSPublication[], listView = false) =>
+    render(
+      <FeedView
+        feed={{ metadata: { title: 'Catalog' }, links: [], publications }}
+        baseURL='https://opds.example.com/opds'
+        resolveURL={(href, base) => new URL(href, base).toString()}
+        onNavigate={vi.fn()}
+        onPublicationSelect={vi.fn()}
+        onGenerateCachedImageUrl={vi.fn(async (url: string) => url)}
+        isOPDSCatalog={() => true}
+        onDownloadBatch={vi.fn(async () => [])}
+        listView={listView}
+      />,
+    );
+
+  it('leaves audio out, as the single download does', () => {
+    renderBatchFeed([
+      {
+        ...pub('Narrated book'),
+        links: [
+          acquire('narrated.epub', 'application/epub+zip'),
+          acquire('narrated.mp3', 'audio/mpeg'),
+        ],
+      },
+      { ...pub('Audiobook'), links: [acquire('audiobook.m4b', 'audio/mp4')] },
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Select Books' }));
+    expect((screen.getByRole('button', { name: 'Audiobook' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Narrated book' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download Selected' }));
+    expect(screen.queryByRole('combobox', { name: 'Narrated book' })).toBeNull();
+    expect(screen.getByRole('dialog').textContent).toContain('epub');
+  });
+
+  it('selects rows in the list view by long press', () => {
+    renderBatchFeed(
+      [
+        { ...pub('First book'), links: [acquire('first.epub', 'application/epub+zip')] },
+        pub('Unavailable book'),
+      ],
+      true,
+    );
+    vi.useFakeTimers();
+    const row = screen.getByRole('button', { name: /First book/ });
+    fireEvent.pointerDown(row, { pointerType: 'touch', pointerId: 1, clientX: 10, clientY: 10 });
+    act(() => vi.advanceTimersByTime(510));
+    fireEvent.pointerUp(row, { pointerType: 'touch', pointerId: 1, clientX: 10, clientY: 10 });
+
+    expect(row.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('status').textContent).toBe('{{count}} selected');
+    expect(
+      (screen.getByRole('button', { name: /Unavailable book/ }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
 });
 
 describe('FeedView list view (#8127)', () => {

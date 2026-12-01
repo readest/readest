@@ -4,13 +4,13 @@ import { useRef, useState } from 'react';
 import Dialog from '@/components/Dialog';
 import { useTranslation } from '@/hooks/useTranslation';
 import { getAcquisitionLinks } from '@/services/opds/feedChecker';
-import { getFormatName, pickPreferredLink } from '@/services/opds/formats';
+import { getFormatName, isAudioLink, pickPreferredLink } from '@/services/opds/formats';
 import type { OPDSPublication } from '@/types/opds';
 import { MIME, parseMediaType } from '../utils/opdsUtils';
 
 export const getBatchDownloadLinks = (publication: OPDSPublication) =>
   getAcquisitionLinks(publication).filter(
-    (link) => parseMediaType(link.type)?.mediaType !== MIME.HTML,
+    (link) => parseMediaType(link.type)?.mediaType !== MIME.HTML && !isAudioLink(link),
   );
 
 export interface BatchDownloadItem {
