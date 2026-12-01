@@ -148,6 +148,20 @@ function withViewState(
   return { viewStates: { ...state.viewStates, [key]: { ...current!, ...patch } } };
 }
 
+const releaseArchiveIfUnused = (
+  { bookKeys, viewStates }: Pick<ReaderStore, 'bookKeys' | 'viewStates'>,
+  id: string,
+  departingKey: string,
+) => {
+  // A pending pane can be registered in either collection first. An error
+  // pane stays visible to report the failure, but no longer owns the archive.
+  const ownsArchive = (key: string) =>
+    key !== departingKey && key.split('-')[0] === id && !viewStates[key]?.error;
+  if (Object.keys(viewStates).some(ownsArchive) || bookKeys.some(ownsArchive)) return;
+  void closeOPDSArchivePreview(id)?.catch(console.warn);
+  useBookDataStore.getState().clearBookData(id);
+};
+
 export const useReaderStore = create<ReaderStore>((set, get) => ({
   viewStates: {},
   bookKeys: [],
@@ -192,13 +206,10 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     // last open view: the next open resolves the stream afresh against the
     // store's current token. Local books keep their cache for instant reopens.
     const id = key.split('-')[0]!;
-    if (Object.keys(get().viewStates).some((k) => k.split('-')[0] === id)) return;
-    const archive = getOPDSArchivePreview(id);
-    if (archive) {
-      if (get().bookKeys.some((k) => k !== key && getOPDSArchivePreview(k) === archive)) return;
-      void closeOPDSArchivePreview(id)?.catch(console.warn);
-      useBookDataStore.getState().clearBookData(id);
+    if (getOPDSArchivePreview(id)) {
+      releaseArchiveIfUnused(get(), id, key);
     } else {
+      if (Object.keys(get().viewStates).some((k) => k.split('-')[0] === id)) return;
       const book = useLibraryStore.getState().getBookByHash(id);
       if (book && isAbsEbook(book)) useBookDataStore.getState().clearBookData(id);
     }
@@ -456,7 +467,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     } catch (error) {
       if (archive) {
         if (!isCurrentArchiveView()) return;
-        void closeOPDSArchivePreview(id)?.catch(console.warn);
+        releaseArchiveIfUnused(get(), id, key);
       }
       console.error(error);
       set((state) => ({
