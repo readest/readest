@@ -31,9 +31,10 @@ const {
 
 const ARCHIVE = 'https://comics.example.com/opds/book/7/file.cbz';
 
-const response = (status: number) => {
+const response = (status: number, contentRange?: string) => {
   const cancel = vi.fn(async () => undefined);
-  const res = new Response('x', { status });
+  const headers = contentRange ? { 'Content-Range': contentRange } : undefined;
+  const res = new Response('x', { status, headers });
   Object.defineProperty(res, 'body', { value: { cancel } });
   return { res, cancel };
 };
@@ -41,6 +42,7 @@ const response = (status: number) => {
 const sentHeaders = () => new Headers(h.fetch.mock.calls.at(-1)![1].headers);
 
 afterEach(() => {
+  vi.restoreAllMocks();
   h.fetch.mockReset();
   h.catalog = undefined;
   h.isTauri = true;
@@ -69,6 +71,32 @@ describe('canStreamOpdsArchive', () => {
 });
 
 describe('createOpdsArchiveFetcher', () => {
+  it('uses browser-only request safeguards while keeping the catalog headers', async () => {
+    h.isTauri = false;
+    const url = new URL('/opds/book.cbz', location.origin).href;
+    h.catalog = { id: 'cat-1', url, customHeaders: { 'X-Catalog': 'configured' } };
+    const { res, cancel } = response(200);
+    const webFetch = vi.spyOn(window, 'fetch').mockResolvedValue(res);
+    const fetcher = createOpdsArchiveFetcher({ url, catalogId: 'cat-1' });
+
+    await expect(fetcher(url, { headers: { Range: 'bytes=0-1023' } })).rejects.toThrow(/range/i);
+
+    expect(webFetch).toHaveBeenCalledExactlyOnceWith(
+      url,
+      expect.objectContaining({
+        mode: 'same-origin',
+        credentials: 'omit',
+        cache: 'no-store',
+      }),
+    );
+    const options = webFetch.mock.calls[0]![1];
+    expect(options).not.toHaveProperty('danger');
+    const headers = new Headers(options?.headers);
+    expect(headers.get('Range')).toBe('bytes=0-1023');
+    expect(headers.get('X-Catalog')).toBe('configured');
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it("sends the range with the catalog's credentials to the catalog's origin", async () => {
     h.catalog = {
       id: 'cat-1',
@@ -76,7 +104,7 @@ describe('createOpdsArchiveFetcher', () => {
       username: 'u',
       password: 'p',
     };
-    h.fetch.mockResolvedValue(response(206).res);
+    h.fetch.mockResolvedValue(response(206, 'bytes 0-1023/2048').res);
     const fetcher = createOpdsArchiveFetcher({ url: ARCHIVE, catalogId: 'cat-1' });
 
     const res = await fetcher(ARCHIVE, { headers: { Range: 'bytes=0-1023' } });
@@ -94,7 +122,7 @@ describe('createOpdsArchiveFetcher', () => {
       username: 'u',
       password: 'p',
     };
-    h.fetch.mockResolvedValue(response(206).res);
+    h.fetch.mockResolvedValue(response(206, 'bytes 0-1023/2048').res);
     const fetcher = createOpdsArchiveFetcher({ url: ARCHIVE, catalogId: 'cat-1' });
 
     await fetcher(ARCHIVE, { headers: { Range: 'bytes=0-1023' } });
@@ -111,6 +139,39 @@ describe('createOpdsArchiveFetcher', () => {
       /range/i,
     );
     expect(cancel).toHaveBeenCalled();
+  });
+
+  it.each([
+    undefined,
+    'bytes 1-1/2048',
+    'bytes 0-1/2048',
+    'bytes 0-0/0',
+    'bytes 0-0/*',
+    'bytes 0-0/9007199254740992',
+  ])('rejects an invalid Content-Range on the one-byte probe (%s)', async (contentRange) => {
+    const { res, cancel } = response(206, contentRange);
+    h.fetch.mockResolvedValue(res);
+    const fetcher = createOpdsArchiveFetcher({ url: ARCHIVE, catalogId: '' });
+
+    await expect(fetcher(ARCHIVE, { headers: { Range: 'bytes=0-0' } })).rejects.toThrow(
+      /content-range/i,
+    );
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['bytes=0-0', 'bytes 0-0/128'],
+    ['bytes=0-1023', 'bytes 0-127/128'],
+    ['bytes=120-', 'bytes 120-127/128'],
+    ['bytes=-8', 'bytes 120-127/128'],
+    ['bytes=-256', 'bytes 0-127/128'],
+  ])('accepts %s with Content-Range %s', async (range, contentRange) => {
+    const { res, cancel } = response(206, contentRange);
+    h.fetch.mockResolvedValue(res);
+    const fetcher = createOpdsArchiveFetcher({ url: ARCHIVE, catalogId: '' });
+
+    await expect(fetcher(ARCHIVE, { headers: { Range: range } })).resolves.toBe(res);
+    expect(cancel).not.toHaveBeenCalled();
   });
 
   it('passes a HEAD through for the archive size', async () => {

@@ -38,7 +38,7 @@ vi.mock('@/services/opds/archiveStream', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/opds/archiveStream')>()),
   createOpdsArchiveFetcher: () => async () => {
     if (h.status !== 206) throw new Error(`The server did not return a byte range (${h.status})`);
-    return new Response('P', { status: 206 });
+    return new Response('P', { status: 206, headers: { 'Content-Range': 'bytes 0-0/1' } });
   },
 }));
 

@@ -38,6 +38,26 @@ export const canStreamOpdsArchive = (url: string): boolean => {
   }
 };
 
+const matchesContentRange = (range: string, contentRange: string | null): boolean => {
+  const requested = /^bytes=(\d*)-(\d*)$/i.exec(range);
+  const received = /^bytes (\d+)-(\d+)\/(\d+)$/i.exec(contentRange ?? '');
+  if (!requested || !received) return false;
+
+  const [, first, last] = requested;
+  const start = Number(received[1]);
+  const end = Number(received[2]);
+  const size = Number(received[3]);
+  if (!Number.isSafeInteger(size) || start > end || end >= size) return false;
+
+  if (first === '') {
+    const length = Number(last);
+    return length > 0 && start === Math.max(0, size - length) && end === size - 1;
+  }
+  return (
+    start === Number(first) && end === Math.min(last === '' ? size - 1 : Number(last), size - 1)
+  );
+};
+
 /**
  * Fetches the archive the way an audiobook track is fetched: the catalog's
  * credentials go to the catalog's own origin only. A server that answers a
@@ -54,16 +74,30 @@ export const createOpdsArchiveFetcher = ({ url, catalogId }: OpdsArchiveData): t
       ...trackHeaders(url, resolved),
       ...(range ? { Range: range } : {}),
     });
-    const doFetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
-    const res = await tlsFetch(
-      doFetch,
-      url,
-      { ...init, headers },
-      trackAllowsSelfSignedCert(url, resolved),
-    );
-    if (range && res.status !== 206) {
+    const res = isTauriAppPlatform()
+      ? await tlsFetch(
+          tauriFetch,
+          url,
+          { ...init, headers },
+          trackAllowsSelfSignedCert(url, resolved),
+        )
+      : await window.fetch(url, {
+          ...init,
+          headers,
+          mode: 'same-origin',
+          credentials: 'omit',
+          cache: 'no-store',
+        });
+    if (
+      range &&
+      (res.status !== 206 || !matchesContentRange(range, res.headers.get('Content-Range')))
+    ) {
       await res.body?.cancel().catch(() => undefined);
-      throw new Error(`The server did not return a byte range (${res.status})`);
+      throw new Error(
+        res.status === 206
+          ? 'The server returned an invalid Content-Range'
+          : `The server did not return a byte range (${res.status})`,
+      );
     }
     return res;
   };
