@@ -3012,5 +3012,8 @@
   "Reading Speed by Book": "དཔེ་དེབ་ལྟར་ཀློག་པའི་མྱུར་ཚད།",
   "How fast you read in each language, and how it changes over time": "སྐད་ཡིག་རེ་རེར་ཁྱེད་ཀྱིས་ཀློག་པའི་མྱུར་ཚད་དང་དུས་ཚོད་ལ་བསྟུན་ནས་འགྱུར་ལྡོག",
   "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "འཚོལ་བ་རེ་རེར་སྟོན་པར་གོང་དུ་ཁ་ཕྱེ་བའམ། མཐེབ་གནོན་སྐབས་ཁོ་ནར་སྟོན་པར་ X-Ray ལག་ཆ་འདེམས་པའི་ལག་ཆའི་ཕྲེང་དུ་སྣོན་རོགས།",
-  "The AI provider returned an invalid reply.": "AI མཁོ་སྤྲོད་པས་ནོར་འཁྲུལ་ཅན་གྱི་ལན་ཞིག་སླར་ལོག་བྱས་སོང་།"
+  "The AI provider returned an invalid reply.": "AI མཁོ་སྤྲོད་པས་ནོར་འཁྲུལ་ཅན་གྱི་ལན་ཞིག་སླར་ལོག་བྱས་སོང་།",
+  "Confirm Removal": "ཕྱིར་འཐེན་གཏན་འཁེལ།",
+  "Removal scope": "ཕྱིར་འཐེན་གྱི་ཁྱབ་ཁོངས།",
+  "Delete the selected books from your library, including any cloud copies.": "གདམ་ཟིན་པའི་དེབ་རྣམས་ཁྱེད་ཀྱི་དེབ་མཛོད་ནས་བསུབ་རྒྱུ། སྤྲི་དོན་ཐོག་གི་འདྲ་བཤུས་ཡོད་ཚད་ཚུད།"
 }

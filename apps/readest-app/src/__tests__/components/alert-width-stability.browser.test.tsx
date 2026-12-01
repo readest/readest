@@ -88,7 +88,9 @@ describe('Alert width stability', () => {
     );
 
     const before = alertWidth();
-    const library = screen.getByRole<HTMLInputElement>('radio', { name: 'Delete from Library' });
+    const library = screen.getByRole<HTMLInputElement>('radio', {
+      name: 'Remove from Cloud & Device',
+    });
     const device = screen.getByRole<HTMLInputElement>('radio', { name: 'Remove from Device Only' });
     library.focus();
     await userEvent.keyboard('{ArrowDown}{Enter}');
@@ -148,5 +150,39 @@ describe('Alert width stability', () => {
       </AlertBar>,
     );
     expect(alertWidth()).toBe(short);
+  });
+});
+
+// #8150: daisyUI draws an unselected radio's ring at 20% ink, which nearly
+// vanishes on a grayscale e-ink panel. The scope choice must stay readable there.
+describe('Delete scope radios on e-ink', () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute('data-eink');
+    document.documentElement.removeAttribute('data-theme');
+  });
+
+  it('draws the unselected radio ring in full ink', () => {
+    document.documentElement.setAttribute('data-theme', 'default-light');
+    document.documentElement.setAttribute('data-eink', 'true');
+    render(
+      <AlertBar>
+        <DeleteConfirmAlert
+          title='Confirm Deletion'
+          message='Are you sure to delete 4 selected books?'
+          deviceOnlyCount={3}
+          onCancel={vi.fn()}
+          onConfirm={vi.fn()}
+          onConfirmDeviceOnly={vi.fn()}
+        />
+      </AlertBar>,
+    );
+    const ink = document.createElement('div');
+    ink.className = 'text-base-content';
+    document.body.appendChild(ink);
+    const inkColor = getComputedStyle(ink).color;
+    ink.remove();
+
+    const unselected = screen.getByRole('radio', { name: 'Remove from Device Only' });
+    expect(getComputedStyle(unselected).borderTopColor).toBe(inkColor);
   });
 });

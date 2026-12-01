@@ -3170,5 +3170,8 @@
   "Reading Speed by Book": "Viteza de citire pe carte",
   "How fast you read in each language, and how it changes over time": "Cât de repede citești în fiecare limbă și cum se schimbă în timp",
   "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Activează-l mai sus pentru a-l afișa la fiecare căutare sau adaugă instrumentul X-Ray în bara de selecție pentru a-l afișa doar când îl atingi.",
-  "The AI provider returned an invalid reply.": "Furnizorul de IA a trimis un răspuns nevalid."
+  "The AI provider returned an invalid reply.": "Furnizorul de IA a trimis un răspuns nevalid.",
+  "Confirm Removal": "Confirmați eliminarea",
+  "Removal scope": "Domeniul eliminării",
+  "Delete the selected books from your library, including any cloud copies.": "Șterge cărțile selectate din biblioteca ta, inclusiv eventualele copii din cloud."
 }

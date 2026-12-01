@@ -35,7 +35,7 @@ const OptionRow: React.FC<{
         name={radioGroup}
         className={clsx(
           'shrink-0',
-          radioGroup ? 'radio radio-sm' : 'toggle toggle-sm',
+          radioGroup ? 'radio radio-sm eink:border-base-content' : 'toggle toggle-sm',
           danger && 'not-eink:toggle-error',
         )}
         checked={checked}
@@ -106,7 +106,7 @@ const DeleteConfirmAlert: React.FC<{
       {showScopeOptions && (
         <div role='radiogroup' aria-label={_('Removal scope')} className='flex flex-col gap-2'>
           <OptionRow
-            label={_('Delete from Library')}
+            label={_('Remove from Cloud & Device')}
             description={_(
               'Delete the selected books from your library, including any cloud copies.',
             )}
@@ -117,10 +117,8 @@ const DeleteConfirmAlert: React.FC<{
           <OptionRow
             label={_('Remove from Device Only')}
             description={_(
-              'Remove downloaded files for {{count}} book(s) and keep the books in your library.',
-              {
-                count: deviceOnlyCount,
-              },
+              'Remove the downloaded files of {{count}} book(s) and keep them in the cloud.',
+              { count: deviceOnlyCount },
             )}
             radioGroup={scopeGroup}
             checked={deviceOnly}

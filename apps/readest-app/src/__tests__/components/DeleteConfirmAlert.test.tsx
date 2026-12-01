@@ -3,10 +3,16 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup, fireEvent, screen } from '@testing-library/react';
 
 import DeleteConfirmAlert from '@/components/DeleteConfirmAlert';
+import en from '../../../public/locales/en/translation.json';
 
+// Keys translated with a count, so a test can check their English plural forms.
+const countedKeys = vi.hoisted(() => new Set<string>());
 vi.mock('@/hooks/useTranslation', () => ({
-  useTranslation: () => (s: string, options?: { count: number }) =>
-    options ? s.replace('{{count}}', String(options.count)) : s,
+  useTranslation: () => (s: string, options?: { count: number }) => {
+    if (!options) return s;
+    countedKeys.add(s);
+    return s.replace('{{count}}', String(options.count));
+  },
 }));
 
 // The wrapped <Alert> calls useKeyDownActions, which reads these.
@@ -115,7 +121,9 @@ describe('DeleteConfirmAlert removal scope', () => {
     const { onConfirm } = setup({ deviceOnlyCount: 3, onConfirmDeviceOnly });
 
     const device = screen.getByRole<HTMLInputElement>('radio', { name: 'Remove from Device Only' });
-    const library = screen.getByRole<HTMLInputElement>('radio', { name: 'Delete from Library' });
+    const library = screen.getByRole<HTMLInputElement>('radio', {
+      name: 'Remove from Cloud & Device',
+    });
     fireEvent.keyDown(device, { key: 'Enter' });
     expect(device.checked).toBe(true);
     fireEvent.keyDown(library, { key: 'Enter' });
@@ -132,7 +140,7 @@ describe('DeleteConfirmAlert removal scope', () => {
     expect(screen.getByRole('radiogroup', { name: 'Removal scope' })).toBeTruthy();
     expect(
       screen.getByRole('radio', {
-        name: 'Delete from Library',
+        name: 'Remove from Cloud & Device',
         description: 'Delete the selected books from your library, including any cloud copies.',
         checked: true,
       }),
@@ -140,7 +148,7 @@ describe('DeleteConfirmAlert removal scope', () => {
     expect(
       screen.getByRole('radio', {
         name: 'Remove from Device Only',
-        description: 'Remove downloaded files for 3 book(s) and keep the books in your library.',
+        description: 'Remove the downloaded files of 3 book(s) and keep them in the cloud.',
         checked: false,
       }),
     ).toBeTruthy();
@@ -148,5 +156,18 @@ describe('DeleteConfirmAlert removal scope', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(onConfirm).toHaveBeenCalledWith(false);
     expect(onConfirmDeviceOnly).not.toHaveBeenCalled();
+  });
+
+  // #8150: the mock above leaves "book(s)" in place; real English drops it
+  // only when the key has plural forms in en/translation.json.
+  it('counts the device-only books with English plural forms', () => {
+    countedKeys.clear();
+    setup({ deviceOnlyCount: 3, onConfirmDeviceOnly: vi.fn() });
+    const plurals = en as Record<string, string>;
+    expect(countedKeys.size).toBeGreaterThan(0);
+    for (const key of countedKeys) {
+      expect(plurals[`${key}_one`], key).toBeTruthy();
+      expect(plurals[`${key}_other`], key).toBeTruthy();
+    }
   });
 });
