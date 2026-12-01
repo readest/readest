@@ -497,7 +497,9 @@ export const formatBytes = (bytes?: number | null, locale = 'en-US') => {
     unitDisplay: 'short',
     maximumFractionDigits: 2,
   });
-  return formatter.format(value);
+  // A left-to-right isolate (LRI ... PDI): in RTL text the bidi algorithm
+  // otherwise draws "520.41 kB" as "kB 520.41".
+  return `\u2066${formatter.format(value)}\u2069`;
 };
 
 export const getCurrentPage = (book: Book, progress: BookProgress) => {
