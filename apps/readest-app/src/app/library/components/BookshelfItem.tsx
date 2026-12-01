@@ -438,6 +438,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
       onTap: () => {
         if (!dragActive && !pressWasDragged.current) handleOpenItem();
       },
+      suppressTouchContextMenu: appService?.appPlatform === 'web',
       onContextMenu: (e) => {
         if (appService?.hasContextMenu) {
           handleContextMenu({ x: e.clientX, y: e.clientY });

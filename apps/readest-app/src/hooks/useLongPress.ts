@@ -5,6 +5,7 @@ interface UseLongPressOptions {
   onLongPress?: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
   onCancel?: () => void;
+  suppressTouchContextMenu?: boolean;
   threshold?: number;
   moveThreshold?: number;
   touchLongPressMoveThreshold?: number;
@@ -29,6 +30,7 @@ export const useLongPress = (
     onLongPress,
     onContextMenu,
     onCancel,
+    suppressTouchContextMenu = false,
     threshold = 500,
     moveThreshold = 10,
     touchLongPressMoveThreshold = moveThreshold,
@@ -154,6 +156,12 @@ export const useLongPress = (
 
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
+      if (suppressTouchContextMenu && (e.nativeEvent as PointerEvent).pointerType === 'touch') {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+
       // A touch long press produces two independent signals: our own timer and
       // the WebView's native `contextmenu`. Callers wire both to the same
       // action, so only the first one to arrive may run it. `contextmenu`
@@ -172,7 +180,7 @@ export const useLongPress = (
       }
       reset();
     },
-    [onContextMenu, reset],
+    [onContextMenu, reset, suppressTouchContextMenu],
   );
 
   useEffect(() => {

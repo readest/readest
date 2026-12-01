@@ -28,6 +28,7 @@ vi.mock('@tauri-apps/plugin-opener', () => ({
 
 const appService = vi.hoisted(() => ({
   hasContextMenu: false,
+  appPlatform: 'tauri',
   isLinuxApp: false,
   isAndroidApp: true,
   isMobileApp: true,
@@ -45,10 +46,11 @@ vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (text: string) => text,
 }));
 
-vi.mock('@/app/library/hooks/useOpenBook', () => {
-  const openBook = vi.fn();
-  return { useOpenBook: () => ({ openBook }) };
-});
+const openBook = vi.hoisted(() => vi.fn());
+
+vi.mock('@/app/library/hooks/useOpenBook', () => ({
+  useOpenBook: () => ({ openBook }),
+}));
 
 vi.mock('@/app/library/components/BookItem', () => ({
   default: () => null,
@@ -74,12 +76,19 @@ const book: Book = {
  * Mirrors the library page: select mode and the selected set live above the
  * item, so every toggle re-renders it with new props.
  */
-const Harness = ({ onToggle }: { onToggle: (id: string) => void }) => {
+const Harness = ({
+  onToggle,
+  dragEnabled = false,
+}: {
+  onToggle: (id: string) => void;
+  dragEnabled?: boolean;
+}) => {
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [selected, setSelected] = useState(false);
   return (
     <BookshelfItem
       mode='grid'
+      dragEnabled={dragEnabled}
       item={book}
       coverFit='crop'
       isSelectMode={isSelectMode}
@@ -252,5 +261,76 @@ describe('long-press selection on Android (issue #5596)', () => {
     fireEvent.click(card);
 
     expect(onSelection).toHaveBeenCalledExactlyOnceWith(current.map((member) => member.hash));
+  });
+});
+
+describe('web bookshelf touch context menu', () => {
+  const touch = { pointerId: 1, pointerType: 'touch', clientX: 50, clientY: 50 };
+  const touchContextMenu = (item: HTMLElement) =>
+    fireEvent(item, new PointerEvent('contextmenu', { ...touch, bubbles: true, cancelable: true }));
+
+  beforeEach(() => {
+    appService.appPlatform = 'web';
+    appService.isAndroidApp = false;
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    appService.appPlatform = 'tauri';
+    appService.isAndroidApp = true;
+  });
+
+  it.each([
+    'before the timer',
+    'after the timer',
+    'after release',
+  ])('selects once when the touch context menu arrives %s', (when) => {
+    const onToggle = vi.fn();
+    render(<Harness onToggle={onToggle} />);
+    const item = getItem();
+
+    fireEvent.pointerDown(item, touch);
+    act(() => void vi.advanceTimersByTime(300));
+    if (when === 'before the timer') expect(touchContextMenu(item)).toBe(false);
+    expect(onToggle).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(200));
+    expect(onToggle).toHaveBeenCalledExactlyOnceWith('hash-1');
+    if (when === 'after the timer') expect(touchContextMenu(item)).toBe(false);
+    fireEvent.pointerUp(item, touch);
+    if (when === 'after release') expect(touchContextMenu(item)).toBe(false);
+    fireEvent.click(item, { detail: 1 });
+    act(() => void vi.advanceTimersByTime(500));
+
+    expect(onToggle).toHaveBeenCalledExactlyOnceWith('hash-1');
+  });
+
+  it('keeps the existing context-menu behavior for a MouseEvent without pointerType', () => {
+    const onToggle = vi.fn();
+    render(<Harness onToggle={onToggle} />);
+    const item = getItem();
+
+    fireEvent.pointerDown(item, touch);
+    act(() => void vi.advanceTimersByTime(300));
+    expect(
+      fireEvent(item, new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+    ).toBe(false);
+    act(() => void vi.advanceTimersByTime(300));
+
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it('does not select when dragging is enabled', () => {
+    const onToggle = vi.fn();
+    render(<Harness onToggle={onToggle} dragEnabled />);
+    const item = getItem();
+
+    fireEvent.pointerDown(item, touch);
+    act(() => void vi.advanceTimersByTime(300));
+    expect(touchContextMenu(item)).toBe(false);
+    act(() => void vi.advanceTimersByTime(300));
+
+    expect(onToggle).not.toHaveBeenCalled();
   });
 });

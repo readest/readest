@@ -80,7 +80,6 @@ dependencies = [
  "tauri-runtime-cef",
  "thiserror 2.0.20",
  "tokio",
- "tokio-stream",
  "tokio-util",
  "uuid 1.26.0",
  "walkdir",
@@ -4576,7 +4575,7 @@ dependencies = [
 [[package]]
 name = "localsend"
 version = "0.1.0"
-source = "git+https://github.com/readest/localsend?rev=1609ca7cd5689e10cc4703e7ce178513e5d95b11#1609ca7cd5689e10cc4703e7ce178513e5d95b11"
+source = "git+https://github.com/readest/localsend?rev=4ed3532fddacad62dfa060ea037f0037d2c897ef#4ed3532fddacad62dfa060ea037f0037d2c897ef"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -4610,6 +4609,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tungstenite 0.30.0",
+ "unicode-normalization",
  "uuid 1.26.0",
  "x509-parser",
 ]
