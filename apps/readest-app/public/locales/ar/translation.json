@@ -3405,5 +3405,12 @@
   "This Month": "هذا الشهر",
   "Highest Monthly Average": "أعلى متوسط شهري",
   "Reading Speed by Book": "سرعة القراءة حسب الكتاب",
-  "How fast you read in each language, and how it changes over time": "مدى سرعة قراءتك بكل لغة وكيف تتغير مع الوقت"
+  "How fast you read in each language, and how it changes over time": "مدى سرعة قراءتك بكل لغة وكيف تتغير مع الوقت",
+  "Text recognition failed on page {{page}}": "فشل التعرف على النص في الصفحة {{page}}",
+  "Text recognition failed": "فشل التعرف على النص",
+  "Recognize Text": "التعرف على النص",
+  "Text Language": "لغة النص",
+  "Recognizing text: {{progress}}%": "جارٍ التعرف على النص: {{progress}}%",
+  "Preparing text recognition...": "جاري تحضير التعرف على النص...",
+  "Text recognition continues in the background.": "يستمر التعرف على النص في الخلفية."
 }

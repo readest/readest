@@ -3010,5 +3010,12 @@
   "This Month": "今月",
   "Highest Monthly Average": "月平均の最高値",
   "Reading Speed by Book": "本ごとの読書速度",
-  "How fast you read in each language, and how it changes over time": "言語ごとの読書速度と、その時間の経過による変化"
+  "How fast you read in each language, and how it changes over time": "言語ごとの読書速度と、その時間の経過による変化",
+  "Text recognition failed on page {{page}}": "{{page}} ページの文字認識に失敗しました",
+  "Text recognition failed": "文字認識に失敗しました",
+  "Recognize Text": "文字認識",
+  "Text Language": "テキストの言語",
+  "Recognizing text: {{progress}}%": "文字を認識中: {{progress}}%",
+  "Preparing text recognition...": "文字認識を準備中...",
+  "Text recognition continues in the background.": "文字認識はバックグラウンドで続行されます。"
 }

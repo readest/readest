@@ -3089,5 +3089,12 @@
   "This Month": "ამ თვეში",
   "Highest Monthly Average": "უმაღლესი თვიური საშუალო",
   "Reading Speed by Book": "კითხვის სიჩქარე წიგნების მიხედვით",
-  "How fast you read in each language, and how it changes over time": "რამდენად სწრაფად კითხულობთ თითოეულ ენაზე და როგორ იცვლება ეს დროთა განმავლობაში"
+  "How fast you read in each language, and how it changes over time": "რამდენად სწრაფად კითხულობთ თითოეულ ენაზე და როგორ იცვლება ეს დროთა განმავლობაში",
+  "Text recognition failed on page {{page}}": "ტექსტის ამოცნობა ვერ მოხერხდა გვერდზე {{page}}",
+  "Text recognition failed": "ტექსტის ამოცნობა ვერ მოხერხდა",
+  "Recognize Text": "ტექსტის ამოცნობა",
+  "Text Language": "ტექსტის ენა",
+  "Recognizing text: {{progress}}%": "მიმდინარეობს ტექსტის ამოცნობა: {{progress}}%",
+  "Preparing text recognition...": "მიმდინარეობს ტექსტის ამოცნობის მომზადება...",
+  "Text recognition continues in the background.": "ტექსტის ამოცნობა ფონურ რეჟიმში გრძელდება."
 }

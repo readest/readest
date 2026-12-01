@@ -3247,5 +3247,12 @@
   "This Month": "Цього місяця",
   "Highest Monthly Average": "Найвищий середньомісячний показник",
   "Reading Speed by Book": "Швидкість читання за книгами",
-  "How fast you read in each language, and how it changes over time": "Як швидко ви читаєте кожною мовою і як це змінюється з часом"
+  "How fast you read in each language, and how it changes over time": "Як швидко ви читаєте кожною мовою і як це змінюється з часом",
+  "Text recognition failed on page {{page}}": "Не вдалося розпізнати текст на сторінці {{page}}",
+  "Text recognition failed": "Не вдалося розпізнати текст",
+  "Recognize Text": "Розпізнавання тексту",
+  "Text Language": "Мова тексту",
+  "Recognizing text: {{progress}}%": "Розпізнавання тексту: {{progress}}%",
+  "Preparing text recognition...": "Підготовка розпізнавання тексту...",
+  "Text recognition continues in the background.": "Розпізнавання тексту триває у фоновому режимі."
 }

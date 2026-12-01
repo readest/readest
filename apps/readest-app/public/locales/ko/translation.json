@@ -3010,5 +3010,12 @@
   "This Month": "이번 달",
   "Highest Monthly Average": "최고 월평균",
   "Reading Speed by Book": "책별 독서 속도",
-  "How fast you read in each language, and how it changes over time": "언어별 독서 속도와 시간에 따른 변화"
+  "How fast you read in each language, and how it changes over time": "언어별 독서 속도와 시간에 따른 변화",
+  "Text recognition failed on page {{page}}": "{{page}} 페이지의 텍스트 인식에 실패했습니다",
+  "Text recognition failed": "텍스트 인식에 실패했습니다",
+  "Recognize Text": "텍스트 인식",
+  "Text Language": "텍스트 언어",
+  "Recognizing text: {{progress}}%": "텍스트 인식 중: {{progress}}%",
+  "Preparing text recognition...": "텍스트 인식 준비 중...",
+  "Text recognition continues in the background.": "텍스트 인식이 백그라운드에서 계속됩니다."
 }

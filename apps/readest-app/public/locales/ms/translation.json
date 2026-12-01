@@ -3010,5 +3010,12 @@
   "This Month": "Bulan Ini",
   "Highest Monthly Average": "Purata Bulanan Tertinggi",
   "Reading Speed by Book": "Kelajuan Membaca mengikut Buku",
-  "How fast you read in each language, and how it changes over time": "Sepantas mana anda membaca dalam setiap bahasa dan bagaimana ia berubah dari semasa ke semasa"
+  "How fast you read in each language, and how it changes over time": "Sepantas mana anda membaca dalam setiap bahasa dan bagaimana ia berubah dari semasa ke semasa",
+  "Text recognition failed on page {{page}}": "Pengecaman teks gagal pada halaman {{page}}",
+  "Text recognition failed": "Pengecaman teks gagal",
+  "Recognize Text": "Pengecaman Teks",
+  "Text Language": "Bahasa Teks",
+  "Recognizing text: {{progress}}%": "Mengecam teks: {{progress}}%",
+  "Preparing text recognition...": "Menyediakan pengecaman teks...",
+  "Text recognition continues in the background.": "Pengecaman teks diteruskan di latar belakang."
 }

@@ -3089,5 +3089,12 @@
   "This Month": "Bu oy",
   "Highest Monthly Average": "Eng yuqori oylik oʻrtacha",
   "Reading Speed by Book": "Kitoblar boʻyicha oʻqish tezligi",
-  "How fast you read in each language, and how it changes over time": "Har bir tilda qanchalik tez oʻqishingiz va bu vaqt oʻtishi bilan qanday oʻzgarishi"
+  "How fast you read in each language, and how it changes over time": "Har bir tilda qanchalik tez oʻqishingiz va bu vaqt oʻtishi bilan qanday oʻzgarishi",
+  "Text recognition failed on page {{page}}": "{{page}}-sahifada matnni aniqlab bo‘lmadi",
+  "Text recognition failed": "Matnni aniqlab bo‘lmadi",
+  "Recognize Text": "Matnni aniqlash",
+  "Text Language": "Matn tili",
+  "Recognizing text: {{progress}}%": "Matn aniqlanmoqda: {{progress}}%",
+  "Preparing text recognition...": "Matnni aniqlash tayyorlanmoqda...",
+  "Text recognition continues in the background.": "Matnni aniqlash fonda davom etadi."
 }
