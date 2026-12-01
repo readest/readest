@@ -31,7 +31,7 @@ export function NavigationCard({
       onClick={() => onClick(href)}
       className={
         details
-          ? 'border-base-content/15 hover:bg-base-200 focus-visible:outline-primary w-full cursor-pointer border-b text-start focus-visible:outline-2 focus-visible:-outline-offset-2'
+          ? 'eink-bordered border-base-content/15 hover:bg-base-200 focus-visible:outline-primary w-full cursor-pointer border-b text-start focus-visible:outline-2 focus-visible:-outline-offset-2'
           : 'card bg-base-100 border-base-300 hover:bg-base-200/30 cursor-pointer rounded-lg border shadow-xs transition-shadow'
       }
     >
