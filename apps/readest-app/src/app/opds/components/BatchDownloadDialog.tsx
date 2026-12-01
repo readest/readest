@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Dialog from '@/components/Dialog';
 import { useTranslation } from '@/hooks/useTranslation';
 import { getAcquisitionLinks } from '@/services/opds/feedChecker';
@@ -44,6 +44,12 @@ export function BatchDownloadDialog({
   const [processed, setProcessed] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const [failed, setFailed] = useState<string[] | null>(null);
+  // Dialog binds Escape and Android Back once per open, and its backdrop
+  // ignores `dismissible`: every way out reads the queue's state from here.
+  const closeRef = useRef(() => {});
+  closeRef.current = () => {
+    if (!downloading) onClose(failed !== null);
+  };
 
   const handleDownload = async () => {
     setDownloading(true);
@@ -61,7 +67,7 @@ export function BatchDownloadDialog({
       isOpen
       title={_('Download Selected Books')}
       dismissible={!downloading}
-      onClose={() => onClose(failed !== null)}
+      onClose={() => closeRef.current()}
       boxClassName='sm:max-w-lg sm:h-auto'
       contentClassName='px-4! py-3!'
     >
