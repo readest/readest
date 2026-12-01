@@ -1,3 +1,4 @@
+import { isOpdsArchiveHash } from '@/services/opds/archiveSource';
 import { Book, BookConfig, BookNote } from '@/types/book';
 import type { ProgressHandler } from '@/utils/transfer';
 import { isAudiobook } from '@/utils/audiobook';
@@ -717,7 +718,8 @@ export class FileSyncEngine {
       noSourceVerdicts.set(this.provider, noSourceMemo);
     }
     const knownNoSource = noSourceMemo;
-    const hasLocalFile = (b: Book): boolean => !!(b.downloadedAt || b.filePath);
+    const hasLocalFile = (b: Book): boolean =>
+      !isOpdsArchiveHash(b.hash) && !!(b.downloadedAt || b.filePath);
     // ABS books stream from the server and never have a file to push, in a
     // full sync or otherwise — their config/cover still sync normally below.
     const needsFilePush = (book: Book): boolean =>

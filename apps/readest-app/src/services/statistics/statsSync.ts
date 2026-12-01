@@ -1,3 +1,9 @@
+import {
+  canAccessOpdsArchiveHash,
+  isOpdsArchiveHash,
+  opdsArchiveOwnerScope,
+  readOpdsArchiveOwner,
+} from '@/services/opds/archiveSource';
 import { readPageSpeed, type StatisticsDb } from './statisticsDb';
 import type { SyncClient, StatPageRecord, StatBookRecord } from '@/libs/sync';
 import type { PageStatEvent, StatBook } from '@/types/statistics';
@@ -32,8 +38,22 @@ const PULL_PAGE = 1000;
  * backlog over flaky network) resumes from the last chunk rather than restarting.
  */
 export async function pushStats(stats: StatisticsDb, client: PushClient): Promise<void> {
-  const cursor = await stats.getCursor('push');
-  const { events, books } = await stats.getEventsForPush(cursor);
+  const owner = readOpdsArchiveOwner();
+  await pushStatsScope(stats, client, 'push', 'ordinary');
+  if (!owner || owner !== readOpdsArchiveOwner()) return;
+  const scope = opdsArchiveOwnerScope(owner);
+  await pushStatsScope(stats, client, `opds-archive-push:${scope}`, 'archive', owner);
+}
+
+async function pushStatsScope(
+  stats: StatisticsDb,
+  client: PushClient,
+  key: 'push' | `opds-archive-push:${string}`,
+  kind: 'archive' | 'ordinary',
+  owner?: string,
+) {
+  const cursor = await stats.getCursor(key);
+  const { events, books } = await stats.getEventsForPush(cursor, kind);
   if (events.length === 0) return;
   const bookByHash = new Map(books.map((b) => [b.bookMd5, b]));
   let i = 0;
@@ -52,8 +72,9 @@ export async function pushStats(stats: StatisticsDb, client: PushClient): Promis
       const b = bookByHash.get(e.bookMd5);
       if (b) chunkBooks.push(toWireBook(b));
     }
+    if (owner && owner !== readOpdsArchiveOwner()) return;
     await client.pushChanges({ statBooks: chunkBooks, statPages: chunk.map(toWirePage) });
-    await stats.setCursor('push', chunk[chunk.length - 1]!.startTime);
+    await stats.setCursor(key, chunk[chunk.length - 1]!.startTime);
     i = end;
   }
 }
@@ -66,12 +87,26 @@ export async function pushStats(stats: StatisticsDb, client: PushClient): Promis
  * skips rows that share an `updated_at`.
  */
 export async function pullStats(stats: StatisticsDb, client: PullClient): Promise<void> {
+  const owner = readOpdsArchiveOwner();
+  const scope = opdsArchiveOwnerScope(owner ?? '');
+  const archiveKey = `opds-archive-pull:${scope}` as const;
+  let ordinaryCursor = await stats.getCursor('pull');
+  let archiveCursor = owner ? await stats.getCursor(archiveKey) : ordinaryCursor;
   for (;;) {
-    const since = await stats.getCursor('pull');
+    const since = Math.min(ordinaryCursor, archiveCursor);
     const res = await client.pullChanges(since, 'stats', undefined, undefined, PULL_PAGE);
-    const wireBooks = (res.statBooks ?? []) as StatBookRecord[];
-    const wirePages = (res.statPages ?? []) as StatPageRecord[];
-    if (wireBooks.length === 0 && wirePages.length === 0) break;
+    if (owner !== readOpdsArchiveOwner()) return;
+    const allPages = (res.statPages ?? []) as StatPageRecord[];
+    const wireBooks = ((res.statBooks ?? []) as StatBookRecord[]).filter(
+      ({ book_hash }) =>
+        !isOpdsArchiveHash(book_hash) || (!!owner && canAccessOpdsArchiveHash(book_hash, owner)),
+    );
+    const wirePages = allPages.filter(({ book_hash, updated_at_ms: updatedAt = 0 }) =>
+      isOpdsArchiveHash(book_hash)
+        ? !!owner && canAccessOpdsArchiveHash(book_hash, owner) && updatedAt > archiveCursor
+        : updatedAt > ordinaryCursor,
+    );
+    if (!wireBooks.length && !allPages.length) break;
     const books: StatBook[] = wireBooks.map((b) => ({
       bookMd5: b.book_hash,
       title: b.title,
@@ -96,9 +131,16 @@ export async function pullStats(stats: StatisticsDb, client: PullClient): Promis
     // Advance the cursor to the newest page-event updated_at_ms. Stop when a
     // page yields no further page-event progress (covers the empty-pages and
     // the all-books-no-pages cases, and guards against a stalled cursor).
-    const newest = wirePages.reduce((m, p) => Math.max(m, p.updated_at_ms ?? 0), since);
+    const newest = allPages.reduce((m, p) => Math.max(m, p.updated_at_ms ?? 0), since);
     if (newest <= since) break;
-    await stats.setCursor('pull', newest);
+    if (newest > ordinaryCursor) {
+      ordinaryCursor = newest;
+      await stats.setCursor('pull', newest);
+    }
+    if (newest > archiveCursor) {
+      archiveCursor = newest;
+      if (owner) await stats.setCursor(archiveKey, newest);
+    }
   }
 }
 

@@ -15,6 +15,12 @@ import {
   getActiveFileSyncBackends,
 } from '@/services/sync/cloudSyncProvider';
 import { isDemoBook } from '@/services/demoBooks';
+import {
+  canAccessOpdsArchiveHash,
+  getOpdsArchiveSource,
+  OPDS_LIBRARY_CURSOR_OWNER,
+} from '@/services/opds/archiveSource';
+import { isOpdsArchiveUrl } from '@/services/opds/archiveSource';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { ensureFeedBookCover } from '@/services/rss/feedBook';
 import { fetchAbsBookCover } from '@/services/audiobookshelf/librarySync';
@@ -54,7 +60,12 @@ export const useBooksSync = () => {
     const newBooks = library
       // Demo books are the sample shelf we hand anonymous web visitors, not the
       // user's content — they never go to the cloud (issue #5049).
-      .filter((book) => !isDemoBook(book))
+      .filter(
+        (book) =>
+          !isDemoBook(book) &&
+          !isOpdsArchiveUrl(book.url ?? '') &&
+          canAccessOpdsArchiveHash(book.hash, user.id),
+      )
       .filter(
         (book) =>
           !book.syncedAt ||
@@ -127,7 +138,12 @@ export const useBooksSync = () => {
         let nativeSynced = 0;
         if (runNativePull) {
           const library = useLibraryStore.getState().library;
-          const since = (libraryLoaded && library.length === 0) || fullRefresh ? 0 : undefined;
+          const lastOwner = localStorage.getItem(OPDS_LIBRARY_CURSOR_OWNER);
+          const accountChanged = lastOwner && lastOwner !== user.id;
+          const since =
+            accountChanged || (libraryLoaded && library.length === 0) || fullRefresh
+              ? 0
+              : undefined;
           // The shelf shows nothing (deleted books stay in the library as tombstones). Not
           // isSyncing: books arriving while it is set wait 10 s to be added.
           const emptyShelf = libraryLoaded && library.every((book) => book.deletedAt);
@@ -233,7 +249,9 @@ export const useBooksSync = () => {
       // resolve the server or item it came from. Drop it rather than shelving
       // an unopenable entry.
       (book) =>
-        !demoHashes.has(book.hash) && !(isAudiobook(book) && !parseAbsFilePath(book.filePath)),
+        canAccessOpdsArchiveHash(book.hash, user?.id ?? null) &&
+        !demoHashes.has(book.hash) &&
+        !(isAudiobook(book) && !parseAbsFilePath(book.filePath)),
     );
     if (!cloudBooks.length) return;
 
@@ -339,7 +357,10 @@ export const useBooksSync = () => {
     const newBooks = cloudBooks.filter(
       (newBook) =>
         !bookHashesInLibrary.has(newBook.hash) &&
-        (newBook.uploadedAt || isFeedBook(newBook) || isAudiobook(newBook)) &&
+        (newBook.uploadedAt ||
+          isFeedBook(newBook) ||
+          isAudiobook(newBook) ||
+          getOpdsArchiveSource(newBook)) &&
         !newBook.deletedAt,
     );
 

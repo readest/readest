@@ -9,14 +9,14 @@ import { isTauriAppPlatform } from '@/services/environment';
 import { tlsFetch } from '@/utils/tls';
 import { resolveOpdsAudioAuth, trackAllowsSelfSignedCert, trackHeaders } from './audioStream';
 
-export const OPDS_ARCHIVE_SCHEME = 'opdsarchive://';
+import { OPDS_ARCHIVE_SCHEME } from './archiveSource';
+
+export { isOpdsArchiveUrl, OPDS_ARCHIVE_SCHEME } from './archiveSource';
 
 export interface OpdsArchiveData {
   url: string;
   catalogId: string;
 }
-
-export const isOpdsArchiveUrl = (url: string): boolean => url.startsWith(OPDS_ARCHIVE_SCHEME);
 
 export const buildOpdsArchiveUrl = (data: OpdsArchiveData): string =>
   OPDS_ARCHIVE_SCHEME + encodeURIComponent(JSON.stringify(data));
