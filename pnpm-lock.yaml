@@ -73,6 +73,7 @@ packageExtensionsChecksum: sha256-KW6oyz4ULWfVWl38hBK30iAj42IWIDG0bl1fvGhvNrw=
 
 patchedDependencies:
   '@ai-sdk/provider-utils@4.0.57': d133f4100de3ea1efe5738900131161d41615fb3e9747933a01106420c5997e5
+  '@assistant-ui/react@0.11.58': ebf0d45258276e4fea3fb9728bc087d5c74382e910b180b7492ffd33a8609d73
   '@vercel/og@1.0.3': 0e67e00049808bfeccc71fed5880e3ba4217b58633428be0d6d1e39b10543a25
   deepmerge@4.3.1: 3a78b283db9691f1d71631db26faf16bad45184cf2146bd7760f87d7754fe9d1
   mdast-util-gfm-autolink-literal@2.0.1: a119b196bac546b8f07e1a9600ced6f526b0676e2b959914868e393ecffbaff8
@@ -107,13 +108,13 @@ importers:
         version: 3.0.302(react@19.2.9)(zod@4.6.7)
       '@assistant-ui/react':
         specifier: 0.11.58
-        version: 0.11.58(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(use-sync-external-store@1.6.0(react@19.2.9))
+        version: 0.11.58(patch_hash=ebf0d45258276e4fea3fb9728bc087d5c74382e910b180b7492ffd33a8609d73)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(use-sync-external-store@1.6.0(react@19.2.9))
       '@assistant-ui/react-ai-sdk':
         specifier: 1.2.0
-        version: 1.2.0(@assistant-ui/react@0.11.58(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(use-sync-external-store@1.6.0(react@19.2.9)))(@types/react@19.2.14)(assistant-cloud@0.1.27)(react@19.2.9)
+        version: 1.2.0(@assistant-ui/react@0.11.58(patch_hash=ebf0d45258276e4fea3fb9728bc087d5c74382e910b180b7492ffd33a8609d73)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(use-sync-external-store@1.6.0(react@19.2.9)))(@types/react@19.2.14)(assistant-cloud@0.1.27)(react@19.2.9)
       '@assistant-ui/react-markdown':
         specifier: 0.11.9
-        version: 0.11.9(@assistant-ui/react@0.11.58(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(use-sync-external-store@1.6.0(react@19.2.9)))(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 0.11.9(@assistant-ui/react@0.11.58(patch_hash=ebf0d45258276e4fea3fb9728bc087d5c74382e910b180b7492ffd33a8609d73)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(use-sync-external-store@1.6.0(react@19.2.9)))(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       '@aws-sdk/client-s3':
         specifier: ^3.1000.0
         version: 3.1045.0
@@ -8919,10 +8920,10 @@ snapshots:
 
   '@asamuzakjp/nwsapi@2.3.9': {}
 
-  '@assistant-ui/react-ai-sdk@1.2.0(@assistant-ui/react@0.11.58(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(use-sync-external-store@1.6.0(react@19.2.9)))(@types/react@19.2.14)(assistant-cloud@0.1.27)(react@19.2.9)':
+  '@assistant-ui/react-ai-sdk@1.2.0(@assistant-ui/react@0.11.58(patch_hash=ebf0d45258276e4fea3fb9728bc087d5c74382e910b180b7492ffd33a8609d73)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(use-sync-external-store@1.6.0(react@19.2.9)))(@types/react@19.2.14)(assistant-cloud@0.1.27)(react@19.2.9)':
     dependencies:
       '@ai-sdk/react': 3.0.302(react@19.2.9)(zod@4.6.7)
-      '@assistant-ui/react': 0.11.58(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(use-sync-external-store@1.6.0(react@19.2.9))
+      '@assistant-ui/react': 0.11.58(patch_hash=ebf0d45258276e4fea3fb9728bc087d5c74382e910b180b7492ffd33a8609d73)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(use-sync-external-store@1.6.0(react@19.2.9))
       ai: 6.0.299(zod@4.6.7)
       react: 19.2.9
       zod: 4.6.7
@@ -8930,9 +8931,9 @@ snapshots:
       '@types/react': 19.2.14
       assistant-cloud: 0.1.27
 
-  '@assistant-ui/react-markdown@0.11.9(@assistant-ui/react@0.11.58(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(use-sync-external-store@1.6.0(react@19.2.9)))(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
+  '@assistant-ui/react-markdown@0.11.9(@assistant-ui/react@0.11.58(patch_hash=ebf0d45258276e4fea3fb9728bc087d5c74382e910b180b7492ffd33a8609d73)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(use-sync-external-store@1.6.0(react@19.2.9)))(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
     dependencies:
-      '@assistant-ui/react': 0.11.58(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(use-sync-external-store@1.6.0(react@19.2.9))
+      '@assistant-ui/react': 0.11.58(patch_hash=ebf0d45258276e4fea3fb9728bc087d5c74382e910b180b7492ffd33a8609d73)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(use-sync-external-store@1.6.0(react@19.2.9))
       '@radix-ui/react-primitive': 2.1.4(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       '@radix-ui/react-use-callback-ref': 1.1.1(@types/react@19.2.14)(react@19.2.9)
       classnames: 2.5.1
@@ -8945,7 +8946,7 @@ snapshots:
       - react-dom
       - supports-color
 
-  '@assistant-ui/react@0.11.58(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(use-sync-external-store@1.6.0(react@19.2.9))':
+  '@assistant-ui/react@0.11.58(patch_hash=ebf0d45258276e4fea3fb9728bc087d5c74382e910b180b7492ffd33a8609d73)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(use-sync-external-store@1.6.0(react@19.2.9))':
     dependencies:
       '@assistant-ui/tap': 0.3.6(@types/react@19.2.14)(react@19.2.9)
       '@radix-ui/primitive': 1.1.3
