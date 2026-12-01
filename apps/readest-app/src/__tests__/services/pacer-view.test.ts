@@ -171,6 +171,18 @@ describe('followPacerHighlight', () => {
     expect(followPacerHighlight(viewFor(true), word, null, layout)).toBe(false);
     expect(scrollToAnchor).not.toHaveBeenCalled();
   });
+
+  it('keeps the word in view on a scrolled PDF page', () => {
+    const { doc, text } = textDoc();
+    doc.body.scrollIntoView = vi.fn();
+    const view = {
+      book: { rendition: { layout: 'pre-paginated' } },
+      renderer: { scrolled: true },
+    } as unknown as FoliateView;
+
+    expect(followPacerHighlight(view, slice(text, 0, 5), null, layout)).toBe(true);
+    expect(doc.body.scrollIntoView).toHaveBeenCalledWith({ block: 'center', inline: 'nearest' });
+  });
 });
 
 describe('advancePacerSection', () => {
@@ -224,6 +236,40 @@ describe('advancePacerSection', () => {
     } as unknown as FoliateView;
 
     await expect(advancePacerSection(view)).resolves.toBe(true);
+  });
+
+  // A PDF page is a section, and a two-page spread shows two of them.
+  const pdfView = (primaryIndex: number, pageCount: number) => {
+    const bus = new EventTarget();
+    const view = {
+      book: { rendition: { layout: 'pre-paginated' }, sections: Array(pageCount).fill({}) },
+      renderer: {
+        primaryIndex,
+        goTo: vi.fn(({ index }: { index: number }) => {
+          bus.dispatchEvent(
+            new CustomEvent('relocate', { detail: { section: { current: index } } }),
+          );
+          return Promise.resolve();
+        }),
+      },
+      addEventListener: bus.addEventListener.bind(bus),
+      removeEventListener: bus.removeEventListener.bind(bus),
+    } as unknown as FoliateView;
+    return view;
+  };
+
+  it('goes to the next PDF page, the second page of a spread included', async () => {
+    const view = pdfView(4, 10);
+
+    await expect(advancePacerSection(view)).resolves.toBe(true);
+    expect(view.renderer.goTo).toHaveBeenCalledWith({ index: 5 });
+  });
+
+  it('stops after the last PDF page', async () => {
+    const view = pdfView(9, 10);
+
+    await expect(advancePacerSection(view)).resolves.toBe(false);
+    expect(view.renderer.goTo).not.toHaveBeenCalled();
   });
 
   it('gives up when the next section never loads', async () => {

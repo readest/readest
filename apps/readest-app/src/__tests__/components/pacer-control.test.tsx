@@ -184,7 +184,7 @@ describe('PacerControl', () => {
     const controller = h.instances[0]!;
 
     fireEvent.click(screen.getByRole('button', { name: 'Slower' }));
-    expect(controller.setWpm).toHaveBeenCalledWith(225);
+    expect(controller.setWpm).toHaveBeenCalledWith(245);
 
     fireEvent.click(screen.getByRole('button', { name: 'Back One Sentence' }));
     expect(controller.backSentence).toHaveBeenCalledOnce();

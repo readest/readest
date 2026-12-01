@@ -34,6 +34,9 @@ const isRendered = (range: Range) =>
 
 const contentsOf = (view: FoliateView) => view.renderer.getContents() as PacerContent[];
 
+// A PDF (or other fixed-layout book) shows each page as its own section.
+const isFixedLayout = (view: FoliateView) => view.book?.rendition?.layout === 'pre-paginated';
+
 /**
  * Paint `range` in the section it belongs to and drop the previous pacer
  * highlight. The range is re-anchored through a CFI first, the same way
@@ -80,6 +83,13 @@ export const followPacerHighlight = (
 ): boolean => {
   if (!isRendered(range)) return false;
 
+  if (view.renderer.scrolled && isFixedLayout(view)) {
+    // A scrolled PDF page measures its text from the page, not the book, and
+    // its renderer has no scrollToAnchor. Keep the word's own line centred.
+    range.startContainer.parentElement?.scrollIntoView({ block: 'center', inline: 'nearest' });
+    return true;
+  }
+
   if (view.renderer.scrolled) {
     const rect = range.getBoundingClientRect();
     const { start, end, sideProp } = view.renderer;
@@ -119,8 +129,14 @@ export const followPacerHighlight = (
  * end of the book, or when the section does not load.
  */
 export const advancePacerSection = (view: FoliateView): Promise<boolean> => {
-  if (view.renderer.atEnd || !view.renderer.nextSection) return Promise.resolve(false);
   const indexBefore = view.renderer.primaryIndex;
+  // A PDF goes to its next page itself: nextSection() does nothing on a paged
+  // PDF, and turning the spread would skip the second page of a two-page spread.
+  const fixedLayout = isFixedLayout(view);
+  const atEnd = fixedLayout
+    ? indexBefore + 1 >= view.book.sections.length
+    : view.renderer.atEnd || !view.renderer.nextSection;
+  if (atEnd) return Promise.resolve(false);
   return new Promise((resolve) => {
     let settled = false;
     const finish = (ok: boolean) => {
@@ -138,6 +154,9 @@ export const advancePacerSection = (view: FoliateView): Promise<boolean> => {
       finish(true);
     };
     view.addEventListener('relocate', onRelocate);
-    Promise.resolve(view.renderer.nextSection!()).catch(() => finish(false));
+    const next = fixedLayout
+      ? view.renderer.goTo({ index: indexBefore + 1 })
+      : view.renderer.nextSection!();
+    Promise.resolve(next).catch(() => finish(false));
   });
 };
