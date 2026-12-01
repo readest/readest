@@ -8,8 +8,8 @@ const mocks = vi.hoisted(() => ({
   release: vi.fn(),
   onDecoderRun: vi.fn(),
 }));
-vi.mock('@/plugins/ocr/paddleJapaneseRecognizer', () => ({
-  PaddleJapaneseRecognizer: class {
+vi.mock('@/plugins/ocr/paddleRecognizer', () => ({
+  PaddleRecognizer: class {
     recognize = mocks.fast;
     terminate = mocks.terminate;
   },

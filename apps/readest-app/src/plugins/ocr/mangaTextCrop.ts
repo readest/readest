@@ -15,6 +15,8 @@ export interface MangaTextCrop extends RgbaImage {
 interface MangaTextCropOptions {
   split?: boolean;
   vertical?: boolean;
+  /** How much of its thickness the line grows on each side, across its text. */
+  grow?: number;
 }
 
 const TEXT_THICKNESS = 64;
@@ -41,6 +43,17 @@ const getPolygon = ({ polygon, box }: ComicTextLine): Polygon =>
         { x: box.xMax, y: box.yMax },
         { x: box.xMin, y: box.yMax },
       ];
+
+/** The polygon grown across its text by `fraction` of its thickness on each side. */
+const growAcross = ([a, b, c, d]: Polygon, vertical: boolean, fraction: number): Polygon => {
+  const move = (point: ComicPoint, from: ComicPoint, to: ComicPoint, sign: number) => ({
+    x: point.x + sign * fraction * (to.x - from.x),
+    y: point.y + sign * fraction * (to.y - from.y),
+  });
+  return vertical
+    ? [move(a, a, b, -1), move(b, a, b, 1), move(c, d, c, 1), move(d, d, c, -1)]
+    : [move(a, a, d, -1), move(b, b, c, -1), move(c, b, c, 1), move(d, a, d, 1)];
+};
 
 const pointDistance = (left: ComicPoint, right: ComicPoint): number =>
   Math.hypot(right.x - left.x, right.y - left.y);
@@ -96,8 +109,9 @@ const perspectiveWarp = (
     for (let x = 0; x < width; x += 1) {
       const u = width === 1 ? 0 : x / (width - 1);
       const scale = g * u + h * v + 1;
-      const sourceX = (a * u + b * v + c) / scale;
-      const sourceY = (d * u + e * v + f) / scale;
+      // A point outside the image takes the colour of its nearest edge.
+      const sourceX = Math.max(0, Math.min(sourceWidth - 1, (a * u + b * v + c) / scale));
+      const sourceY = Math.max(0, Math.min(sourceHeight - 1, (d * u + e * v + f) / scale));
       const column = Math.floor(sourceX);
       const row = Math.floor(sourceY);
       const xWeight = sourceX - column;
@@ -185,9 +199,9 @@ export const readCanvasRgba = (canvas: OcrCanvas): RgbaImage => {
 export const makeMangaTextCrops = (
   image: RgbaImage,
   line: ComicTextLine,
-  { split = true, vertical = line.vertical }: MangaTextCropOptions = {},
+  { split = true, vertical = line.vertical, grow = 0 }: MangaTextCropOptions = {},
 ): MangaTextCrop[] => {
-  const polygon = getPolygon(line);
+  const polygon = grow ? growAcross(getPolygon(line), vertical, grow) : getPolygon(line);
   const dimensions = getWarpDimensions(polygon, vertical);
   if (!dimensions) return [];
   const { width, height } = dimensions;

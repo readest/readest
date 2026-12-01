@@ -261,6 +261,7 @@ describe('Comic text detection', () => {
         line(300, 800, 700, 830),
       ],
       page,
+      { japanese: true },
     );
 
     expect(
@@ -280,7 +281,7 @@ describe('Comic text detection', () => {
     });
     const page = { width: 1000, height: 1000 };
     const read = (lines: ComicTextLine[]) =>
-      groupComicLines(lines, page).map(({ vertical, lines }) => [
+      groupComicLines(lines, page, { japanese: true }).map(({ vertical, lines }) => [
         vertical,
         lines.map(({ box }) => [box.xMin, box.yMin]),
       ]);
@@ -303,7 +304,61 @@ describe('Comic text detection', () => {
     ).toBe(2);
     // Small text to the left of a column isn't furigana.
     expect(
-      read([line(500, 100, 530, 300), line(488, 120, 500, 200)]).flatMap(([, lines]) => lines),
+      read([line(500, 100, 530, 300), line(488, 120, 500, 200)]).flatMap(
+        ([, lines]) => lines as number[][],
+      ),
     ).toHaveLength(2);
+  });
+
+  it('reads a document by its title, then its columns, then its page number', () => {
+    const line = (xMin: number, yMin: number, xMax: number, yMax: number): ComicTextLine => ({
+      polygon: [],
+      box: { xMin, yMin, xMax, yMax },
+      score: 0.9,
+      vertical: false,
+    });
+    const page = { width: 1000, height: 1400 };
+    const lines = [
+      line(520, 200, 900, 220), // right column
+      line(100, 200, 480, 220), // left column
+      line(100, 230, 480, 250),
+      line(200, 80, 800, 120), // title
+      line(490, 1300, 510, 1320), // page number
+      line(520, 230, 900, 250),
+    ];
+    const starts = (rightToLeft: boolean) =>
+      groupComicLines(lines, page, { document: true, rightToLeft }).map(({ box }) => [
+        box.xMin,
+        box.yMin,
+      ]);
+    expect(starts(false)).toEqual([
+      [200, 80],
+      [100, 200],
+      [520, 200],
+      [490, 1300],
+    ]);
+    expect(starts(true)).toEqual([
+      [200, 80],
+      [520, 200],
+      [100, 200],
+      [490, 1300],
+    ]);
+    // A byline above a block it doesn't share a row with comes first.
+    const byline = groupComicLines(
+      [line(600, 300, 900, 320), line(600, 330, 900, 350), line(100, 100, 300, 120)],
+      page,
+      { document: true, rightToLeft: true },
+    );
+    expect(byline.map(({ box }) => box.xMin)).toEqual([100, 600]);
+    // Vertical columns of any language are read from the right.
+    const vertical = groupComicLines(
+      [
+        { ...line(100, 100, 130, 600), vertical: true },
+        { ...line(700, 100, 730, 600), vertical: true },
+      ],
+      page,
+      { document: true },
+    );
+    expect(vertical.map(({ box }) => box.xMin)).toEqual([700, 100]);
   });
 });

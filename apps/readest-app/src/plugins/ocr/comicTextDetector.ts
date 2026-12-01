@@ -14,7 +14,8 @@ const MODEL: ModelAsset = {
 
 // The long side the model reads, and the pixels of a 3:4 page of it for long strips.
 const INPUT_SIZE = 960;
-const INPUT_PIXELS = 0.75 * INPUT_SIZE * INPUT_SIZE;
+// Document text is smaller than manga text, so the page is read larger.
+const DOCUMENT_INPUT_SIZE = 1280;
 // What the sides of the model's input are multiples of.
 const INPUT_STEP = 32;
 const LINE_THRESHOLD = 0.15;
@@ -79,11 +80,11 @@ interface LineComponent {
 }
 
 /** The size the model reads the page at. */
-const getInputSize = ({ width, height }: ComicPageSize): ComicPageSize => {
+const getInputSize = ({ width, height }: ComicPageSize, size = INPUT_SIZE): ComicPageSize => {
   const scale =
     Math.max(width, height) > 2 * Math.min(width, height)
-      ? Math.min(1, Math.sqrt(INPUT_PIXELS / (width * height)))
-      : INPUT_SIZE / Math.max(width, height);
+      ? Math.min(1, Math.sqrt((0.75 * size * size) / (width * height)))
+      : size / Math.max(width, height);
   const side = (value: number) =>
     Math.max(INPUT_STEP, Math.round((value * scale) / INPUT_STEP) * INPUT_STEP);
   return { width: side(width), height: side(height) };
@@ -223,7 +224,10 @@ const componentPolygon = (
     if (edges[index + 1] !== edges[index]) endpoints.push({ x: edges[index + 1]!, y });
   }
   const { polygon, vertical } = enclose(endpoints, UNCLIP);
-  return { polygon: polygon.map(({ x, y }) => mapInputPoint(x, y, page, input)), vertical };
+  return {
+    polygon: polygon.map(({ x, y }) => mapInputPoint(x, y, page, input)),
+    vertical,
+  };
 };
 
 const getLineBox = (polygon: readonly ComicPoint[]): OcrBoundingBox => ({
@@ -380,16 +384,30 @@ const cluster = <T>(items: readonly T[], joins: (item: T, other: T) => boolean):
   return [...groups.values()];
 };
 
+export interface DetectOptions {
+  /** Leaves furigana out, and reads manga pages from the right. */
+  japanese?: boolean;
+  /** Reads rows from the right, as in Arabic. */
+  rightToLeft?: boolean;
+  /** Reads a page of columns and paragraphs instead of manga panels. */
+  document?: boolean;
+}
+
 /**
  * The lines in reading order: lines on one middle line make a column, columns go
  * from the right, or rows from the top, and the lines of each from its start.
  */
-const sortLines = (lines: readonly ComicTextLine[], vertical: boolean): ComicTextLine[] => {
+const sortLines = (
+  lines: readonly ComicTextLine[],
+  vertical: boolean,
+  rightToLeft = false,
+): ComicTextLine[] => {
   const middle = ({ box }: ComicTextLine) =>
     (vertical ? -(box.xMin + box.xMax) : box.yMin + box.yMax) / 2;
   const thickness = ({ box }: ComicTextLine) =>
     vertical ? box.xMax - box.xMin : box.yMax - box.yMin;
-  const start = ({ box }: ComicTextLine) => (vertical ? box.yMin : box.xMin);
+  const start = ({ box }: ComicTextLine) =>
+    vertical ? box.yMin : rightToLeft ? -box.xMax : box.xMin;
   // Each column holds the lines within half a line of its first line's middle.
   const columns: ComicTextLine[][] = [];
   for (const line of [...lines].sort((left, right) => middle(left) - middle(right))) {
@@ -406,6 +424,43 @@ const sortLines = (lines: readonly ComicTextLine[], vertical: boolean): ComicTex
 };
 
 /**
+ * Blocks of a document in reading order. Blocks side by side make columns and the
+ * rest make rows: where a clear gap runs from top to bottom the page splits into
+ * columns, unless no two of them share a row; otherwise into rows.
+ */
+const cutBlocks = (blocks: ComicTextBlock[], fromRight: boolean): ComicTextBlock[] => {
+  if (blocks.length < 2) return blocks;
+  const split = (low: 'xMin' | 'yMin', high: 'xMax' | 'yMax') => {
+    const sorted = [...blocks].sort((left, right) => left.box[low] - right.box[low]);
+    const parts: ComicTextBlock[][] = [[sorted[0]!]];
+    let end = sorted[0]!.box[high];
+    for (const block of sorted.slice(1)) {
+      if (block.box[low] > end) parts.push([block]);
+      else parts.at(-1)!.push(block);
+      end = Math.max(end, block.box[high]);
+    }
+    return parts;
+  };
+  const span = (part: ComicTextBlock[]) => unionBoxes(part.map(({ box }) => box));
+  const columns = split('xMin', 'xMax');
+  const rows = split('yMin', 'yMax');
+  const sideBySide = columns.some((column, index) =>
+    columns.slice(index + 1).some((other) => {
+      const [top, bottom] = [span(column), span(other)];
+      return top.yMin < bottom.yMax && bottom.yMin < top.yMax;
+    }),
+  );
+  if (columns.length > 1 && (sideBySide || rows.length < 2)) {
+    if (fromRight) columns.reverse();
+    return columns.flatMap((column) => cutBlocks(column, fromRight));
+  }
+  if (rows.length > 1) return rows.flatMap((row) => cutBlocks(row, fromRight));
+  // Blocks that overlap both ways: top to bottom, then in reading direction.
+  const start = ({ box }: ComicTextBlock) => (fromRight ? -box.xMax : box.xMin);
+  return blocks.sort((left, right) => left.box.yMin - right.box.yMin || start(left) - start(right));
+};
+
+/**
  * The lines of each block, by their reading order. Lines written the same way, of
  * a similar size and side by side belong to one block. Furigana, a line beside a
  * line twice as large, is left out.
@@ -413,7 +468,7 @@ const sortLines = (lines: readonly ComicTextLine[], vertical: boolean): ComicTex
 export const groupComicLines = (
   lines: readonly ComicTextLine[],
   page: ComicPageSize,
-  japanese = true,
+  { japanese = false, rightToLeft = false, document = false }: DetectOptions = {},
 ): ComicTextBlock[] => {
   const text = lines.filter(
     (line) =>
@@ -453,7 +508,12 @@ export const groupComicLines = (
     // The pieces' own rectangle, so a slanted line stays slanted.
     const { polygon } = enclose(group.flatMap((line) => line.polygon));
     const score = group.reduce((sum, line) => sum + line.score, 0) / group.length;
-    return { polygon, box: getLineBox(polygon), score, vertical: isVertical(group) };
+    return {
+      polygon,
+      box: getLineBox(polygon),
+      score,
+      vertical: isVertical(group),
+    };
   });
   // Lines with a clear direction make the blocks, and then each square line joins
   // the first block it sits beside, read that block's way.
@@ -476,10 +536,15 @@ export const groupComicLines = (
   const blocks = groups.map((group) => ({
     box: unionBoxes(group.map((line) => line.box)),
     vertical: isVertical(group),
-    lines: sortLines(group, isVertical(group)),
+    lines: sortLines(group, isVertical(group), rightToLeft),
   }));
-  // Japanese pages read from the right, whichever way their lines are written.
-  const fromRight = japanese;
+  if (document) {
+    // Columns of vertical text are read from the right, as are rows in Arabic.
+    const vertical = blocks.filter((block) => block.vertical).length * 2 > blocks.length;
+    return cutBlocks(blocks, rightToLeft || vertical);
+  }
+  // Japanese and Arabic pages read from the right, whichever way their lines are written.
+  const fromRight = japanese || rightToLeft;
   const gridWidth = page.width > page.height ? page.width / 2 : page.width;
   const weight = ({ box }: ComicTextBlock) => {
     const centerX = (box.xMin + box.xMax) / 2;
@@ -539,13 +604,13 @@ export class ComicTextDetector {
     );
   }
 
-  /** The text blocks of the page, with furigana left out and read from the right in Japanese. */
+  /** The text blocks of the page, in reading order. */
   detect(
     source: CanvasImageSource,
     page: ComicPageSize,
-    japanese = false,
+    options: DetectOptions = {},
   ): Promise<ComicTextBlock[]> {
-    return this.#model.use((model) => this.#detect(model, source, page, japanese));
+    return this.#model.use((model) => this.#detect(model, source, page, options));
   }
 
   terminate(): Promise<void> {
@@ -556,9 +621,9 @@ export class ComicTextDetector {
     { runtime, session }: Model,
     source: CanvasImageSource,
     page: ComicPageSize,
-    japanese: boolean,
+    options: DetectOptions,
   ): Promise<ComicTextBlock[]> {
-    const input = getInputSize(page);
+    const input = getInputSize(page, options.document ? DOCUMENT_INPUT_SIZE : INPUT_SIZE);
     const canvas = createOcrCanvas(
       input.width,
       input.height,
@@ -577,6 +642,6 @@ export class ComicTextDetector {
     const outputs = await session.run({ x });
     this.#model.throwIfTerminated();
     const map = outputs[session.outputNames[0]!]!.data as Float32Array;
-    return groupComicLines(extractComicLines(map, page, input), page, japanese);
+    return groupComicLines(extractComicLines(map, page, input), page, options);
   }
 }
