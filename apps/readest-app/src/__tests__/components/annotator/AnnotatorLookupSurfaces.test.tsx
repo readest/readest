@@ -715,6 +715,35 @@ describe('a tap on a name the X-Ray underlines (#8015)', () => {
     expect(screen.queryByTestId('dictionary-surface')).toBeNull();
     expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
   });
+
+  // #8227: the footnote popup reports a tap on a name it underlines as a
+  // popup selection over the name, flagged `xray`.
+  test('opens the X-Ray of a name tapped in the footnote popup', async () => {
+    h.isTextSelected.current = false;
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    const gridCell = document.createElement('div');
+    gridCell.id = 'gridcell-book-1';
+    document.body.append(gridCell);
+    const paragraph = document.createElement('p');
+    paragraph.textContent = 'Alice';
+    document.body.append(paragraph);
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+
+    await act(async () => {
+      await eventDispatcher.dispatch('footnote-selection', {
+        key: 'book-1',
+        range,
+        index: 3,
+        xray: true,
+      });
+    });
+
+    const surface = screen.getByTestId('dictionary-surface');
+    expect(surface.dataset['xrayOnly']).toBe('true');
+    expect(surface.dataset['word']).toBe('Alice');
+    expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
+  });
 });
 
 describe('the System Dictionary tool (#6728)', () => {

@@ -12,6 +12,7 @@ import { useThemeStore } from '@/store/themeStore';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 import { vocabularyLang } from '@/services/vocabulary/entry';
 import { useFoliateEvents } from '../hooks/useFoliateEvents';
+import { useXRayNames } from '../hooks/useXRayNames';
 import { useCustomFontStore } from '@/store/customFontStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -41,6 +42,7 @@ import { showTransientHighlight } from '../utils/transientHighlight';
 import { drawAnnotationOverlay } from '../utils/annotatorUtil';
 import { refreshSectionGlosses } from '../utils/wordlensSection';
 import { glossWordRange } from '../utils/wordlensRuby';
+import { xrayNameAt } from '../utils/xrayNames';
 import {
   FootnoteExtractMapping,
   getFootnoteLocalCfi,
@@ -52,6 +54,9 @@ import { getLocale } from '@/utils/misc';
 import { Overlay } from '@/components/Overlay';
 import Popup from '@/components/Popup';
 import { suppressSystemSelectionMenu } from '@/hooks/useSystemSelectionMenu';
+
+// What foliate's overlayer hit-tests a tap with: the drawn value hit, if any.
+type HitTestOverlayer = { hitTest: (point: { x: number; y: number }) => unknown[] };
 
 interface FootnotePopupProps {
   bookKey: string;
@@ -116,6 +121,8 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
 }) => {
   const footnoteRef = useRef<HTMLDivElement>(null);
   const footnoteViewRef = useRef<FoliateView | null>(null);
+  // The same view, for the names the X-Ray underlines in the note (#8227).
+  const [popupView, setPopupView] = useState<FoliateView | null>(null);
   const trianglePositionRef = useRef<Position | null>(null);
   // The link and footnote-popup handlers are bound once per view, so they read
   // the cell's insets through a ref: iPhone Duo's side strip can change edge
@@ -172,6 +179,7 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
   // booknote id, so the sync effect below can restyle/remove them.
   const drawnNotesRef = useRef(new Map<string, { value: string; updatedAt: number }>());
   const [popupContentEpoch, setPopupContentEpoch] = useState(0);
+  useXRayNames(bookKey, popupView, undefined, popupContentEpoch);
   // Redraw the open popup's Word Lens hints when this language's Learning /
   // Mastered marks change, as the main view does: a word looked up from the
   // popup can be marked while the popup stays open.
@@ -561,11 +569,18 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
         });
         // Word Lens: a tap on a hinted word looks it up, as it does in the
         // book (#7691). A hint inside a link stays a link, and the reported
-        // range isn't selected here, so no later caret clears it.
+        // range isn't selected here, so no later caret clears it. A tap on a
+        // name the X-Ray underlines opens its X-Ray, as in the book (#8227),
+        // unless it lands on a highlight, which opens the highlight's toolbar.
         doc.addEventListener('click', (ev: MouseEvent) => {
+          if (doc.getSelection()?.isCollapsed === false) return;
           const ruby = (ev.target as Element | null)?.closest?.('ruby.wl-gloss');
-          if (!ruby || ruby.closest('a') || doc.getSelection()?.isCollapsed === false) return;
-          const range = glossWordRange(ruby);
+          const overlayer = (popupView as FoliateView).renderer
+            .getContents()
+            .find((content) => content.doc === doc)?.overlayer as HitTestOverlayer | undefined;
+          const range = ruby
+            ? !ruby.closest('a') && glossWordRange(ruby)
+            : !overlayer?.hitTest(ev).length && xrayNameAt(doc, ev.clientX, ev.clientY);
           if (!range) return;
           selectionReported = false;
           const getPopupCfi = getPopupCfiMapper(index);
@@ -576,7 +591,7 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
             cfi: getPopupCfi?.(range),
             href: footnoteHrefRef.current?.split('#')[0],
             getPopupCfi,
-            wordLens: true,
+            ...(ruby ? { wordLens: true } : { xray: true }),
           });
         });
         if (appService?.isMobile) {
@@ -644,6 +659,7 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
         });
       });
       footnoteViewRef.current = popupView;
+      setPopupView(popupView);
       footnoteRef.current?.replaceChildren(popupView);
       const { renderer } = popupView;
       const viewSettings = getViewSettings(bookKey)!;
@@ -860,6 +876,7 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
 
   const handleDismissPopup = () => {
     closePopup();
+    setPopupView(null);
     stopTrackingPopupContentSize();
     resetPopupAnnotationState(null, true);
     historyRef.current = { items: [], index: -1 };
@@ -906,6 +923,7 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
     // This popup shows text synthesized from a data/alt attribute in the host
     // document: there is no book document behind it, so no CFI mapping.
     footnoteViewRef.current = null;
+    setPopupView(null);
     // This popup now owns the box: a pending link request must not close it.
     linkRequestRef.current += 1;
     setSourceHref(null);
