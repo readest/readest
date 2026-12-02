@@ -123,7 +123,7 @@ describe('useTouchEvent pinch vs two-finger scroll', () => {
     h.current.onTouchEnd(touchEvent([], 48));
 
     expect(pinchZoom).toHaveBeenCalled();
-    expect(pinchEnd).toHaveBeenCalled();
+    expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(true);
     const dispatched = mocks.dispatch.mock.calls.find((c) => c[0] === 'pinch-zoom');
     expect(dispatched).toBeTruthy();
     // Zoomed in beyond the starting 100%.
@@ -164,6 +164,32 @@ describe('useTouchEvent pinch vs two-finger scroll', () => {
     expect(pinchEnd).toHaveBeenCalled();
     const dispatched = mocks.dispatch.mock.calls.find((c) => c[0] === 'pinch-zoom');
     expect(dispatched![1].zoomLevel).toBe(125);
+  });
+
+  // No re-render follows a pinch that comes back to the zoom it started from,
+  // so the renderer must not keep the preview's position for one.
+  test('a pinch back to the starting zoom ends without a commit', () => {
+    const h = renderTouchHook();
+    h.current.onTouchStart(touchEvent([touch(150, 300), touch(250, 300)], 0));
+    // Confirms the pinch and re-baselines the separation to 160px.
+    h.current.onTouchMove(touchEvent([touch(120, 300), touch(280, 300)], 16));
+    h.current.onTouchMove(touchEvent([touch(110, 300), touch(290, 300)], 32));
+    h.current.onTouchMove(touchEvent([touch(120, 300), touch(280, 300)], 48));
+    h.current.onTouchEnd(touchEvent([], 64));
+
+    expect(pinchZoom).toHaveBeenCalledWith(1.13);
+    expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  test('a cancelled pinch ends without a commit', () => {
+    const h = renderTouchHook();
+    h.current.onTouchStart(touchEvent([touch(150, 300), touch(250, 300)], 0));
+    h.current.onTouchMove(touchEvent([touch(120, 300), touch(280, 300)], 16));
+    h.current.onTouchMove(touchEvent([touch(100, 300), touch(300, 300)], 32));
+    h.current.onTouchCancel(touchEvent([], 48));
+
+    expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(false);
+    expect(mocks.dispatch).not.toHaveBeenCalledWith('pinch-zoom', expect.anything());
   });
 
   test('tiny finger jitter below the deadzone does not zoom', () => {

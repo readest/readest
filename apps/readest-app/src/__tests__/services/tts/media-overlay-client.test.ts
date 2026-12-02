@@ -827,6 +827,76 @@ describe('MediaOverlayClient playback', () => {
     expect(el.currentTime).toBeCloseTo(7.5, 5);
   });
 
+  test('locates the current native clip after the recording passes several paragraphs', async () => {
+    const html = [1, 2, 3, 4, 5].map((n) => `<p id="p${n}">Paragraph ${n}.</p>`).join('');
+    const smil = [1, 2, 3, 4, 5].map((n) => par(`p${n}`, n === 3 ? 2.5 : n - 1, n)).join('');
+    [section, book] = await makeSection(smil, html);
+    let positionMs = 0;
+    let index = 0;
+    let playing = false;
+    const controlActions: string[] = [];
+    nativeInvoke.mockImplementation(async (command, args) => {
+      const action = (args as { payload?: { action?: string } } | undefined)?.payload?.action;
+      if (action) controlActions.push(action);
+      if (action === 'resume') playing = true;
+      return command === 'plugin:native-tts|playout_position'
+        ? { session: 7, positionMs, index, playing }
+        : { session: 7 };
+    });
+    client = new MediaOverlayClient(
+      { dispatchSpeakMark: vi.fn() } as unknown as TTSController,
+      { isAndroidApp: true } as AppService,
+    );
+    const signal = new AbortController();
+    try {
+      await client.init();
+      client.attachSource({
+        loadBlob: book.loadBlob!,
+        resolvePath: async () => '/books/narration.mp3',
+      });
+      client.setSection(section);
+      const start = client.speak(section.ssmlForBlock(0)!, signal.signal);
+      expect((await start.next()).value).toMatchObject({ code: 'boundary', mark: '0' });
+      await start.return(undefined);
+      controlActions.length = 0;
+      const nextBlock = section.ssmlForBlock(1)!;
+      positionMs = 1100;
+      expect(await client.getPlaybackCatchUp(nextBlock, signal.signal)).toBeNull();
+      positionMs = 2200;
+      const afterGap = await client.getPlaybackCatchUp(nextBlock, signal.signal);
+      expect(afterGap?.toString()).toBe('Paragraph 3.');
+
+      const oldPosition = { session: 7, positionMs: 1100, index: 0, playing: true };
+      let respond!: (sample: typeof oldPosition) => void;
+      nativeInvoke.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            respond = resolve;
+          }),
+      );
+      const delayedCatchUp = client.getPlaybackCatchUp(nextBlock, signal.signal);
+      positionMs = 3200;
+      const range = await client.getPlaybackCatchUp(nextBlock, signal.signal);
+      expect(range?.toString()).toBe('Paragraph 4.');
+      respond(oldPosition);
+      expect((await delayedCatchUp)?.toString()).toBe('Paragraph 4.');
+
+      positionMs = 5100;
+      expect(await client.getPlaybackCatchUp(nextBlock, signal.signal)).toBe('past-section');
+
+      const [nextSection] = await makeSection(par('p1', 0, 10, 'ch2.mp3'), html);
+      await client.preloadSection(nextSection);
+      positionMs = 2000;
+      index = 1;
+      expect(await client.getPlaybackCatchUp(nextBlock, signal.signal)).toBe('past-section');
+      expect(controlActions).not.toContain('seek');
+    } finally {
+      signal.abort();
+      await client.shutdown();
+      nativeInvoke.mockImplementation(async () => ({ session: 7 }));
+    }
+  });
+
   test('preloading warms the audio file without starting playback', async () => {
     await setup();
     const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal, true);
