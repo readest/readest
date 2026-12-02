@@ -8,8 +8,8 @@ import { createOcrCanvas, isHtmlCanvas } from './canvas';
 // PP-OCRv6 tiny, fine-tuned on manga by Kellenok, Apache-2.0. It marks text lines.
 const MODEL: ModelAsset = {
   url: `${MODELS_URL}/det/manga_det.onnx`,
-  sha256: '97c434ae8deaad83513fb132b605d5085a3af8ffac2cb15e2aa096815c206172',
-  bytes: 1_816_958,
+  sha256: '110614e58c90a236b893fa4cfbaed22ae63805e48d1ab6f10d39af7f5c2a4a82',
+  bytes: 968_914,
 };
 
 // The long side the model reads, and the pixels of a 3:4 page of it for long strips.

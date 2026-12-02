@@ -307,15 +307,13 @@ describe('Tesseract manga OCR', () => {
     const steps = [...'第1話DRAGON BAL_L'].map((character) =>
       character === '_' ? 0 : characters.indexOf(character) + 1,
     );
-    const scores = new Float32Array(steps.length * (characters.length + 1));
-    for (const [step, index] of steps.entries()) scores[step * (characters.length + 1) + index] = 1;
+    const read = (ids: number[], dictionary: string[]) =>
+      decodeLine(Int32Array.from(ids), new Float32Array(ids.length).fill(1), dictionary)?.text;
 
-    expect(decodeLine(scores, characters)?.text).toBe('第1話DRAGON BALL');
+    expect(read(steps, characters)).toBe('第1話DRAGON BALL');
     const latin = [...'U.SAmry', ' '];
     const army = [...'U.S. Army'].map((character) => latin.indexOf(character) + 1);
-    const armyScores = new Float32Array(army.length * (latin.length + 1));
-    for (const [step, index] of army.entries()) armyScores[step * (latin.length + 1) + index] = 1;
-    expect(decodeLine(armyScores, latin)?.text).toBe('U.S. Army');
+    expect(read(army, latin)).toBe('U.S. Army');
   });
 
   it('keeps vertical crops upright and splits long text before recognition', () => {

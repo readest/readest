@@ -1,6 +1,6 @@
 // Every OCR model, at one pinned revision. Its NOTICE names the source of each.
 export const MODELS_URL =
-  'https://huggingface.co/WhiteHades/manga-ocr-browser/resolve/409d69b73523c5555edd8ab885dac7ab2cb7a467';
+  'https://huggingface.co/WhiteHades/manga-ocr-browser/resolve/bc261c022e06abc9ebeb9fb9b1503cb82b6e6c2b';
 
 export interface ModelAsset {
   url: string;
