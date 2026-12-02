@@ -1,9 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AIMessage } from '@/services/ai/types';
 import AIAssistant from '@/app/reader/components/notebook/AIAssistant';
 
-const chat = vi.hoisted(() => ({ messages: [] as AIMessage[] }));
+const chat = vi.hoisted(() => ({ messages: [] as AIMessage[], isLoadingHistory: false }));
 
 vi.stubGlobal(
   'ResizeObserver',
@@ -39,7 +39,7 @@ vi.mock('@/store/aiChatStore', () => ({
   useAIChatStore: () => ({
     activeConversationId: 'saved-chat',
     messages: chat.messages,
-    isLoadingHistory: false,
+    isLoadingHistory: chat.isLoadingHistory,
     addMessage: async () => {},
     setActiveConversation: async () => {},
   }),
@@ -75,7 +75,9 @@ vi.mock('@/services/reedy/ui/ReedyAssistant', () => ({ ReedyAssistant: () => nul
 const EMPTY_STATE = 'Get answers based on the book content';
 
 afterEach(() => {
+  cleanup();
   chat.messages = [];
+  chat.isLoadingHistory = false;
 });
 
 it('shows the message box for a saved conversation with no messages yet', async () => {
@@ -110,4 +112,15 @@ it('restores a saved conversation without flashing the empty state', async () =>
   expect(await screen.findByText('Saved question')).toHaveProperty('tagName', 'P');
   observer.disconnect();
   expect(emptyStateRendered).toBe(false);
+});
+
+it('keeps the empty state hidden while another saved chat loads', async () => {
+  chat.isLoadingHistory = true;
+
+  render(<AIAssistant bookKey='book-1' />);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  });
+
+  expect(screen.queryByText(EMPTY_STATE)).toBeNull();
 });

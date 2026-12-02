@@ -182,7 +182,9 @@ const AIAssistantChat = ({
       onResetIndex={onResetIndex}
       isLoadingHistory={isLoadingHistory}
       // A saved chat with no messages yet shows the empty state and its message box.
-      hasActiveConversation={!!activeConversationId && storedMessages.length > 0}
+      hasActiveConversation={
+        !!activeConversationId && (storedMessages.length > 0 || isLoadingHistory)
+      }
       sourceStore={sourceStore}
       currentTurnId={currentTurnId}
       onSourceClick={onSourceClick}
