@@ -126,7 +126,7 @@ const RSVPInPage: React.FC<RSVPInPageProps> = ({
 }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
-  const { hoveredBookKey, getView, getProgress, getViewSettings } = useReaderStore();
+  const { hoveredBookKey, getView, getViewState, getProgress, getViewSettings } = useReaderStore();
   const { isDarkMode } = useThemeStore();
   const iconSize = useResponsiveSize(18);
   const [wpm, setWpm] = useState(controller.currentState.wpm);
@@ -207,6 +207,19 @@ const RSVPInPage: React.FC<RSVPInPageProps> = ({
       window.removeEventListener('message', handleMessage);
     };
   }, [bookKey, onTogglePlay, onClose]);
+
+  // Auto Scroll moves the same page: starting either one ends the other.
+  const autoScrolling = useReaderStore((s) => !!s.viewStates[bookKey]?.autoScrollEnabled);
+  const wasAutoScrollingRef = useRef(autoScrolling);
+  useEffect(() => {
+    if (getViewState(bookKey)?.autoScrollEnabled) {
+      eventDispatcher.dispatch('autoscroll-toggle', { bookKey });
+    }
+  }, [bookKey, getViewState]);
+  useEffect(() => {
+    if (autoScrolling && !wasAutoScrollingRef.current) onClose();
+    wasAutoScrollingRef.current = autoScrolling;
+  }, [autoScrolling, onClose]);
 
   const [isBarVisible, setIsBarVisible] = useState(true);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

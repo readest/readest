@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   view: null as unknown,
   visibleRange: null as Range | null,
   isEink: false,
+  autoScroll: false,
 }));
 
 vi.mock('foliate-js/overlayer.js', () => ({ Overlayer: { highlight: vi.fn() } }));
@@ -19,7 +20,11 @@ vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: {} }) }));
 vi.mock('@/store/readerStore', () => {
   const state = {
     hoveredBookKey: '',
+    get viewStates() {
+      return { 'book-1': { autoScrollEnabled: h.autoScroll } };
+    },
     getView: () => h.view,
+    getViewState: () => ({ autoScrollEnabled: h.autoScroll }),
     getProgress: () => ({ range: h.visibleRange }),
     getViewSettings: () => ({
       showHeader: false,
@@ -31,7 +36,9 @@ vi.mock('@/store/readerStore', () => {
       isColorEink: false,
     }),
   };
-  return { useReaderStore: () => state };
+  return {
+    useReaderStore: (select?: (s: typeof state) => unknown) => (select ? select(state) : state),
+  };
 });
 
 const insets = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -131,6 +138,7 @@ beforeEach(() => {
   };
   h.view = paginatedView();
   h.isEink = false;
+  h.autoScroll = false;
   // happy-dom lays nothing out: give every range a box on the page.
   vi.spyOn(Range.prototype, 'getClientRects').mockReturnValue([
     { width: 8, height: 12, x: 4, y: 4 },
@@ -301,5 +309,35 @@ describe('RSVPInPage', () => {
     delete props.onShowOverlay;
     mount();
     expect(screen.queryByRole('button', { name: 'Exit In-Page' })).toBeNull();
+  });
+
+  // Auto Scroll moves the same page: one of them at a time.
+  test('stops Auto Scroll when the words move into the page', () => {
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    h.autoScroll = true;
+    controller.words = makeWords(['One']);
+    mount();
+
+    expect(dispatch).toHaveBeenCalledWith('autoscroll-toggle', { bookKey: 'book-1' });
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  test('closes when Auto Scroll starts', () => {
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    controller.words = makeWords(['One']);
+    const { rerender } = mount();
+    expect(dispatch).not.toHaveBeenCalledWith('autoscroll-toggle', expect.anything());
+
+    h.autoScroll = true;
+    rerender(
+      <RSVPInPage
+        bookKey='book-1'
+        controller={controller as unknown as RSVPController}
+        gridInsets={insets}
+        playing={true}
+        {...props}
+      />,
+    );
+    expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 });
