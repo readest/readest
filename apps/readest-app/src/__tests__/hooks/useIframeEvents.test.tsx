@@ -103,11 +103,35 @@ describe('useMouseEvent wheel handling', () => {
     expect(eventDispatcher.dispatch).not.toHaveBeenCalled();
 
     vi.runAllTimers();
-    expect(pinchEnd).toHaveBeenCalledTimes(1);
+    expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(true);
     expect(eventDispatcher.dispatch).toHaveBeenCalledExactlyOnceWith('pinch-zoom', {
       bookKey: 'pdf',
       zoomLevel: 162,
     });
+  });
+
+  // No re-render follows a pinch that comes back to the zoom it started from,
+  // so the renderer must not keep the preview's position for one.
+  test('a PDF pinch back to the starting zoom ends without a commit', () => {
+    vi.useFakeTimers();
+    const pinchZoom = vi.fn();
+    const pinchEnd = vi.fn();
+    zoom.getBookData.mockReturnValue({ book: { format: 'PDF' } });
+    zoom.getViewSettings.mockReturnValue({ zoomLevel: 150 });
+    zoom.getView.mockReturnValue({ renderer: { pinchZoom, pinchEnd } });
+
+    function Wrapper() {
+      useMouseEvent('pdf', vi.fn());
+      return null;
+    }
+
+    render(<Wrapper />);
+    dispatchWheelMessage('pdf', -100, false, true);
+    dispatchWheelMessage('pdf', 100, false, true);
+    vi.runAllTimers();
+    expect(pinchZoom).toHaveBeenNthCalledWith(2, 1);
+    expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(false);
+    expect(eventDispatcher.dispatch).not.toHaveBeenCalled();
   });
 
   test('a single deliberate wheel notch flips exactly one page', () => {
