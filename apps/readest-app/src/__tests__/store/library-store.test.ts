@@ -166,57 +166,39 @@ describe('libraryStore', () => {
     });
   });
 
-  describe('setBookCoverThumbnails', () => {
-    test('hydrates matching thumbnails in a single batched update and filters stale entries', () => {
-      const books = [
-        makeBook({ hash: 'book-1', coverHash: 'cover-v1' }),
-        makeBook({ hash: 'book-2' }),
-        makeBook({ hash: 'book-deleted', coverHash: 'cover-v1', deletedAt: 123 }),
-      ];
-      let updates = 0;
-      const unsub = useLibraryStore.subscribe(() => {
-        updates += 1;
-      });
+  describe('addCoverThumbnails', () => {
+    test('keeps cached thumbnails through setLibrary without replacing a reported one', () => {
+      useLibraryStore.getState().setLibrary([makeBook({ hash: 'a', coverHash: 'cover-v2' })]);
+      useLibraryStore.getState().setBookCoverThumbnail('a', 'cover-v2', 'asset://reported.jpg');
 
-      useLibraryStore.getState().setBookCoverThumbnails(
-        [
-          { bookHash: 'book-1', coverHash: 'cover-v1', url: 'asset://book-1.jpg' },
-          { bookHash: 'book-1', coverHash: 'stale-v0', url: 'asset://book-1-stale.jpg' },
-          { bookHash: 'book-2', coverHash: null, url: 'asset://book-2-legacy.jpg' },
-          { bookHash: 'book-deleted', coverHash: 'cover-v1', url: 'asset://deleted.jpg' },
-          { bookHash: 'unknown-book', coverHash: null, url: 'asset://unknown.jpg' },
-        ],
-        books,
+      useLibraryStore.getState().addCoverThumbnails(
+        new Map([
+          ['a', { coverHash: 'cover-v1', url: 'asset://stale.jpg' }],
+          ['b', { coverHash: null, url: 'asset://b.jpg' }],
+        ]),
       );
-      unsub();
+      useLibraryStore
+        .getState()
+        .setLibrary([makeBook({ hash: 'a', coverHash: 'cover-v2' }), makeBook({ hash: 'b' })]);
 
-      expect(updates).toBe(1);
       expect(Array.from(useLibraryStore.getState().coverThumbnails.entries())).toEqual([
-        ['book-1', { coverHash: 'cover-v1', url: 'asset://book-1.jpg' }],
-        ['book-2', { coverHash: null, url: 'asset://book-2-legacy.jpg' }],
-      ]);
-
-      // Subsequent setLibrary preserves hydrated thumbnails without re-clobbering matching entries.
-      useLibraryStore.getState().setLibrary(books);
-      expect(Array.from(useLibraryStore.getState().coverThumbnails.entries())).toEqual([
-        ['book-1', { coverHash: 'cover-v1', url: 'asset://book-1.jpg' }],
-        ['book-2', { coverHash: null, url: 'asset://book-2-legacy.jpg' }],
+        ['a', { coverHash: 'cover-v2', url: 'asset://reported.jpg' }],
+        ['b', { coverHash: null, url: 'asset://b.jpg' }],
       ]);
     });
 
-    test('does not publish a new map when hydrated thumbnails match existing state', () => {
-      const books = [makeBook({ hash: 'a', coverHash: 'cover-v1' })];
-      useLibraryStore.getState().setLibrary(books);
-      useLibraryStore
-        .getState()
-        .setBookCoverThumbnails([{ bookHash: 'a', coverHash: 'cover-v1', url: 'asset://a.jpg' }]);
-      const mapBefore = useLibraryStore.getState().coverThumbnails;
+    test('does not publish a new map when every thumbnail is already known', () => {
+      useLibraryStore.getState().setLibrary([makeBook({ hash: 'a', coverHash: 'cover-v1' })]);
+      useLibraryStore.getState().setBookCoverThumbnail('a', 'cover-v1', 'asset://thumbnail.jpg');
+      const before = useLibraryStore.getState().coverThumbnails;
 
       useLibraryStore
         .getState()
-        .setBookCoverThumbnails([{ bookHash: 'a', coverHash: 'cover-v1', url: 'asset://a.jpg' }]);
+        .addCoverThumbnails(
+          new Map([['a', { coverHash: 'cover-v1', url: 'asset://thumbnail.jpg' }]]),
+        );
 
-      expect(useLibraryStore.getState().coverThumbnails).toBe(mapBefore);
+      expect(useLibraryStore.getState().coverThumbnails).toBe(before);
     });
   });
 

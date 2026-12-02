@@ -56,7 +56,9 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { BaseAppService } from './appService';
 import {
   buildCoverThumbnailRequests,
+  COVER_THUMBNAIL_CACHE_DIR,
   COVER_THUMBNAIL_READY_EVENT,
+  getCoverThumbnailFilename,
   type CoverThumbnailRequest,
   type CoverThumbnailReadyPayload,
 } from './coverThumbnailService';
@@ -752,52 +754,6 @@ export class NativeAppService extends BaseAppService {
     return listenerReady;
   }
 
-  override async loadLibraryBooks(): Promise<Book[]> {
-    const books = await super.loadLibraryBooks();
-    await this.hydrateCoverThumbnails(books);
-    return books;
-  }
-
-  private async hydrateCoverThumbnails(books: Book[]): Promise<void> {
-    const liveCoverHashes = new Map<string, string | null>();
-    for (const book of books) {
-      if (!book.deletedAt) {
-        liveCoverHashes.set(book.hash, book.coverHash ?? null);
-      }
-    }
-    if (liveCoverHashes.size === 0) return;
-
-    try {
-      const cacheDir = await this.fs.getPrefix('Cache');
-      const cached = await invoke<CoverThumbnailReadyPayload[]>('list_cached_cover_thumbnails', {
-        cacheDir,
-      });
-      if (!Array.isArray(cached) || cached.length === 0) return;
-
-      const entries = [];
-      for (const item of cached) {
-        if (!item?.bookHash || !item.thumbnailPath) continue;
-        const coverHash = item.coverHash ?? null;
-        if (
-          !liveCoverHashes.has(item.bookHash) ||
-          liveCoverHashes.get(item.bookHash) !== coverHash
-        ) {
-          continue;
-        }
-        entries.push({
-          bookHash: item.bookHash,
-          coverHash,
-          url: convertFileSrc(item.thumbnailPath),
-        });
-      }
-      if (entries.length > 0) {
-        useLibraryStore.getState().setBookCoverThumbnails(entries, books);
-      }
-    } catch (error) {
-      console.warn('[covers] failed to hydrate cached thumbnails:', error);
-    }
-  }
-
   override requestCoverThumbnail(book: Book): void {
     const request = buildCoverThumbnailRequests([book])[0];
     if (!request) return;
@@ -812,6 +768,35 @@ export class NativeAppService extends BaseAppService {
       this.pendingCoverThumbnailRequests.clear();
       void this.submitCoverThumbnailRequests(covers);
     });
+  }
+
+  // Covers that already have a thumbnail on disk use it from the first render
+  // instead of loading the full-size cover.png and swapping later (#8223).
+  override async loadLibraryBooks(): Promise<Book[]> {
+    const [books, thumbnailUrls] = await Promise.all([
+      super.loadLibraryBooks(),
+      // Thumbnails only save bandwidth; never fail the library load over them.
+      this.loadCoverThumbnailUrls().catch(() => new Map<string, string>()),
+    ]);
+    const thumbnails = new Map<string, { coverHash: string | null; url: string }>();
+    for (const book of books) {
+      const url = thumbnailUrls.get(getCoverThumbnailFilename(book));
+      if (url) thumbnails.set(book.hash, { coverHash: book.coverHash ?? null, url });
+    }
+    useLibraryStore.getState().addCoverThumbnails(thumbnails);
+    return books;
+  }
+
+  /** Cached thumbnail file name -> asset URL, from one listing of the cache. */
+  private async loadCoverThumbnailUrls(): Promise<Map<string, string>> {
+    const dir = `${await this.fs.getPrefix('Cache')}/${COVER_THUMBNAIL_CACHE_DIR}`;
+    const files = await this.fs.readDir(dir, 'None', ['jpg']);
+    // An empty file is an interrupted write, which the worker regenerates.
+    return new Map(
+      files
+        .filter((file) => file.size > 0)
+        .map((file) => [file.path, convertFileSrc(`${dir}/${file.path}`)]),
+    );
   }
 
   private async submitCoverThumbnailRequests(covers: CoverThumbnailRequest[]) {

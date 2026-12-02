@@ -222,7 +222,6 @@
     "allow-get-webview-version",
     "allow-is-updater-disabled",
     "allow-allow-paths-in-scopes",
-    "allow-list-cached-cover-thumbnails",
     "allow-optimize-cover-thumbnails",
     "allow-get-explorer-thumbnails-enabled",
     "allow-set-explorer-thumbnails-enabled",

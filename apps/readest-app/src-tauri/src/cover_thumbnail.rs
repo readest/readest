@@ -78,9 +78,9 @@ impl QueueState {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct CoverThumbnailReadyPayload {
+struct CoverThumbnailReadyPayload {
     book_hash: String,
     cover_hash: Option<String>,
     thumbnail_path: String,
@@ -120,73 +120,6 @@ fn catch_worker_panic<T>(work: impl FnOnce() -> T) -> std::thread::Result<T> {
 
 fn is_md5(value: &str) -> bool {
     value.len() == 32 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
-}
-
-fn parse_cached_thumbnail_filename(file_name: &str) -> Option<(String, Option<String>)> {
-    let stem = file_name.strip_suffix(".jpg")?;
-    let (book_hash, cache_key) = stem.split_once('-')?;
-    if !is_md5(book_hash) {
-        return None;
-    }
-    let cover_hash = if cache_key == "legacy" {
-        None
-    } else if is_md5(cache_key) {
-        Some(cache_key.to_string())
-    } else {
-        return None;
-    };
-    Some((book_hash.to_string(), cover_hash))
-}
-
-fn scan_cached_thumbnails(cache_dir: &Path) -> Vec<CoverThumbnailReadyPayload> {
-    let dir = cache_dir
-        .join(COVER_THUMBNAIL_CACHE_DIR)
-        .join(COVER_THUMBNAIL_VERSION);
-    let entries = match fs::read_dir(&dir) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
-        Err(error) => {
-            log::warn!(
-                "Failed to read cover thumbnail cache directory {}: {error}",
-                dir.display()
-            );
-            return Vec::new();
-        }
-    };
-
-    entries
-        .flatten()
-        .filter_map(|entry| {
-            let is_file = entry
-                .file_type()
-                .map(|kind| kind.is_file())
-                .unwrap_or(false);
-            if !is_file {
-                return None;
-            }
-            let file_name = entry.file_name();
-            let file_name = file_name.to_str()?;
-            let (book_hash, cover_hash) = parse_cached_thumbnail_filename(file_name)?;
-            Some(CoverThumbnailReadyPayload {
-                book_hash,
-                cover_hash,
-                thumbnail_path: entry.path().to_string_lossy().into_owned(),
-            })
-        })
-        .collect()
-}
-
-/// Return cached v1 thumbnail metadata with a single directory scan so the
-/// library view can resolve existing thumbnails on first render.
-#[tauri::command]
-pub async fn list_cached_cover_thumbnails<R: tauri::Runtime>(
-    app: AppHandle<R>,
-    cache_dir: String,
-) -> Result<Vec<CoverThumbnailReadyPayload>, String> {
-    ensure_path_allowed(&app, &cache_dir).map_err(|error| error.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || scan_cached_thumbnails(Path::new(&cache_dir)))
-        .await
-        .map_err(|error| error.to_string())
 }
 
 fn build_jobs(
@@ -596,65 +529,6 @@ mod tests {
         // no longer needed to serve the next library load.
         fs::remove_file(source).unwrap();
         assert_eq!(create_or_reuse_thumbnail(&cover).unwrap(), destination);
-
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn scans_cached_thumbnails_from_cache_dir_and_filters_invalid_entries() {
-        let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!(
-            "readest-cover-scan-{}-{unique}",
-            std::process::id()
-        ));
-
-        // Missing cache dir yields empty list rather than an error.
-        assert!(scan_cached_thumbnails(&root).is_empty());
-
-        let thumb_dir = root
-            .join(COVER_THUMBNAIL_CACHE_DIR)
-            .join(COVER_THUMBNAIL_VERSION);
-        fs::create_dir_all(&thumb_dir).unwrap();
-
-        let book_a = "a".repeat(32);
-        let cover_a = "1".repeat(32);
-        let book_b = "b".repeat(32);
-        fs::write(thumb_dir.join(format!("{book_a}-{cover_a}.jpg")), b"jpg").unwrap();
-        fs::write(thumb_dir.join(format!("{book_b}-legacy.jpg")), b"jpg").unwrap();
-        // Legacy/stale formats from external tools or interrupted writes must be ignored.
-        fs::write(thumb_dir.join(format!("{book_a}.jpg")), b"bare").unwrap();
-        fs::write(
-            thumb_dir.join(format!("{book_a}-0123456789abcdef.jpg")),
-            b"short",
-        )
-        .unwrap();
-        fs::write(
-            thumb_dir.join(format!("{book_a}-{cover_a}.jpg.tmp")),
-            b"tmp",
-        )
-        .unwrap();
-        fs::write(thumb_dir.join("not-an-md5-legacy.jpg"), b"bad").unwrap();
-        fs::create_dir_all(thumb_dir.join(format!("{book_a}-legacy.jpg.dir"))).unwrap();
-
-        let mut results = scan_cached_thumbnails(&root);
-        results.sort_by(|a, b| a.book_hash.cmp(&b.book_hash));
-
-        assert_eq!(results.len(), 2);
-        assert_eq!(results[0].book_hash, book_a);
-        assert_eq!(results[0].cover_hash.as_deref(), Some(cover_a.as_str()));
-        assert_eq!(
-            PathBuf::from(&results[0].thumbnail_path),
-            thumb_dir.join(format!("{book_a}-{cover_a}.jpg"))
-        );
-        assert_eq!(results[1].book_hash, book_b);
-        assert_eq!(results[1].cover_hash, None);
-        assert_eq!(
-            PathBuf::from(&results[1].thumbnail_path),
-            thumb_dir.join(format!("{book_b}-legacy.jpg"))
-        );
 
         fs::remove_dir_all(root).unwrap();
     }

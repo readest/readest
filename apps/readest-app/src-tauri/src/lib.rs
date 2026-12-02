@@ -685,7 +685,6 @@ pub fn run() {
             #[cfg(desktop)]
             is_updater_disabled,
             allow_paths_in_scopes,
-            cover_thumbnail::list_cached_cover_thumbnails,
             cover_thumbnail::optimize_cover_thumbnails,
             #[cfg(target_os = "windows")]
             windows::get_explorer_thumbnails_enabled,

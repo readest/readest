@@ -43,7 +43,6 @@ fn main() {
             "get_webview_version",
             "is_updater_disabled",
             "allow_paths_in_scopes",
-            "list_cached_cover_thumbnails",
             "optimize_cover_thumbnails",
             "get_explorer_thumbnails_enabled",
             "set_explorer_thumbnails_enabled",
