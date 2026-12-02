@@ -223,7 +223,10 @@ const Notebook: React.FC = () => {
           uiRtl ? 'left-0' : 'right-0',
           'full-height font-sans text-base font-normal transition-[padding-top] duration-300 sm:text-sm',
           viewSettings?.isEink ? 'bg-base-100' : 'bg-base-200',
-          appService?.hasRoundedWindow && 'rounded-window-top-right rounded-window-bottom-right',
+          appService?.hasRoundedWindow &&
+            (uiRtl
+              ? 'rounded-window-top-left rounded-window-bottom-left'
+              : 'rounded-window-top-right rounded-window-bottom-right'),
           isNotebookPinned ? 'z-20' : 'z-[45] shadow-2xl',
           // Physical edge: the rule faces the page whatever the book's `dir`.
           viewSettings?.isEink && clsx('border-base-content', uiRtl ? 'border-r' : 'border-l'),
