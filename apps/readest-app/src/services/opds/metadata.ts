@@ -3,6 +3,7 @@ import type { BookMetadata } from '@/libs/document';
 import type { OPDSPublication, OPDSSubject } from '@/types/opds';
 import { SYMBOL } from '@/types/opds';
 import { getOPDSDescriptionHtml } from '@/app/opds/utils/opdsContent';
+import { formatContributorName } from '@/app/opds/utils/opdsUtils';
 import { formatAuthors, formatTitle, getPrimaryLanguage, type LanguageMap } from '@/utils/book';
 import { getLocale } from '@/utils/misc';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
@@ -72,7 +73,8 @@ export const getOPDSBookMetadata = (publication: {
   const subtitle = getOPDSLocalizedText(meta.subtitle)?.trim();
   if (subtitle) result.subtitle = subtitle;
 
-  const authors = personNames(meta.author);
+  // Same commas the feed view restores for Calibre's pipe-escaped names (#5183).
+  const authors = personNames(meta.author).map(formatContributorName);
   if (authors.length) result.author = authors.length === 1 ? authors[0] : authors;
 
   const publishers = personNames(meta.publisher);
