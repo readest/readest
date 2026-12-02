@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
   format: 'EPUB',
   isFixedLayout: false,
   sectionCount: 10,
+  // The text layer of each PDF page; past the end, every page has some.
+  pageText: [] as string[],
   primaryIndex: 0,
   atEnd: false,
   pause: vi.fn(),
@@ -52,7 +54,13 @@ vi.mock('@/store/themeStore', () => ({
 const view = {
   book: {
     get sections() {
-      return Array(h.sectionCount).fill({});
+      return Array.from({ length: h.sectionCount }, (_, i) => ({
+        createDocument: async () => {
+          const doc = document.implementation.createHTMLDocument();
+          doc.body.innerHTML = `<div class="textLayer">${h.pageText[i] ?? 'Text'}</div>`;
+          return doc;
+        },
+      }));
     },
   },
   renderer: {
@@ -153,6 +161,7 @@ beforeEach(() => {
   h.format = 'EPUB';
   h.isFixedLayout = false;
   h.sectionCount = 10;
+  h.pageText = [];
   h.primaryIndex = 0;
   h.atEnd = false;
   h.contents = [];
@@ -196,21 +205,42 @@ describe('RSVPControl in the page (#8182)', () => {
     expect(localStorage.getItem('readest_rsvp_in_page')).toBe('0');
   });
 
-  test('a PDF reads in the page, with no overlay to switch to', async () => {
+  test('a text PDF opens the full-screen view, and can read in the page', async () => {
     h.format = 'PDF';
     h.isFixedLayout = true;
+    // A cover without text, then text on page 2.
+    h.pageText = ['', 'Abstract'];
     const toast = vi.fn();
     eventDispatcher.on('toast', toast);
     await start();
     eventDispatcher.off('toast', toast);
 
     expect(toast).not.toHaveBeenCalled();
-    expect(h.inPage).not.toBeNull();
-    expect(h.inPage!.onShowOverlay).toBeUndefined();
+    expect(h.overlay).not.toBeNull();
+    act(() => h.overlay!.onShowInPage!());
+    expect(h.inPage!.onShowOverlay).toBeTypeOf('function');
+  });
+
+  test('a PDF without text says so instead of starting', async () => {
+    h.format = 'PDF';
+    h.isFixedLayout = true;
+    h.pageText = Array(10).fill(' ');
+    const toast = vi.fn();
+    eventDispatcher.on('toast', toast);
+    await start();
+    eventDispatcher.off('toast', toast);
+
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        detail: expect.objectContaining({ message: 'This PDF has no text to read' }),
+      }),
+    );
     expect(h.overlay).toBeNull();
+    expect(h.inPage).toBeNull();
   });
 
   test('reads the second page of the last PDF spread, then stops', async () => {
+    localStorage.setItem('readest_rsvp_in_page', '1');
     h.format = 'PDF';
     h.isFixedLayout = true;
     h.primaryIndex = 8;
@@ -237,6 +267,7 @@ describe('RSVPControl in the page (#8182)', () => {
   });
 
   test('reads on from an earlier PDF page after a restart there', async () => {
+    localStorage.setItem('readest_rsvp_in_page', '1');
     h.format = 'PDF';
     h.isFixedLayout = true;
     h.primaryIndex = 9;

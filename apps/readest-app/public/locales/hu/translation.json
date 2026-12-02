@@ -3104,5 +3104,6 @@
   "Skip Interval (Seconds)": "Ugrási időköz (másodperc)",
   "Leave blank to skip by paragraph.": "Hagyja üresen a bekezdésenkénti ugráshoz.",
   "Exit In-Page": "Kilépés az oldalon módból",
-  "In-Page": "Az oldalon"
+  "In-Page": "Az oldalon",
+  "This PDF has no text to read": "Ebben a PDF-ben nincs olvasható szöveg"
 }

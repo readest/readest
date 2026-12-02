@@ -3104,5 +3104,6 @@
   "Skip Interval (Seconds)": "გადახტომის ინტერვალი (წამი)",
   "Leave blank to skip by paragraph.": "დატოვეთ ცარიელი აბზაცებით გადასახტომად.",
   "Exit In-Page": "გვერდზე რეჟიმიდან გასვლა",
-  "In-Page": "გვერდზე"
+  "In-Page": "გვერდზე",
+  "This PDF has no text to read": "ამ PDF-ში წასაკითხი ტექსტი არ არის"
 }

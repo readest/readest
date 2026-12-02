@@ -3023,5 +3023,6 @@
   "Skip Interval (Seconds)": "བཤུད་པའི་བར་ཐག (སྐར་ཆ།)",
   "Leave blank to skip by paragraph.": "དོན་ཚན་རེ་རེ་བཞིན་བཤུད་ན་སྟོང་པར་ཞོག",
   "Exit In-Page": "ཤོག་ངོས་ནང་ནས་ཕྱིར་ཐོན།",
-  "In-Page": "ཤོག་ངོས་ནང་།"
+  "In-Page": "ཤོག་ངོས་ནང་།",
+  "This PDF has no text to read": "PDF འདིའི་ནང་ཀློག་རྒྱུའི་ཡི་གེ་མེད།"
 }

@@ -3023,5 +3023,6 @@
   "Skip Interval (Seconds)": "건너뛰기 간격(초)",
   "Leave blank to skip by paragraph.": "비워 두면 단락 단위로 건너뜁니다.",
   "Exit In-Page": "페이지 내 모드 종료",
-  "In-Page": "페이지 내"
+  "In-Page": "페이지 내",
+  "This PDF has no text to read": "이 PDF에는 읽을 텍스트가 없습니다"
 }

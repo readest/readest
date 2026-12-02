@@ -3104,5 +3104,6 @@
   "Skip Interval (Seconds)": "Hoppintervall (sekunder)",
   "Leave blank to skip by paragraph.": "Lämna tomt för att hoppa per stycke.",
   "Exit In-Page": "Avsluta läget på sidan",
-  "In-Page": "På sidan"
+  "In-Page": "På sidan",
+  "This PDF has no text to read": "Den här PDF-filen har ingen text att läsa"
 }

@@ -3023,5 +3023,6 @@
   "Skip Interval (Seconds)": "スキップ間隔（秒）",
   "Leave blank to skip by paragraph.": "空欄にすると段落単位でスキップします。",
   "Exit In-Page": "ページ内表示を終了",
-  "In-Page": "ページ内"
+  "In-Page": "ページ内",
+  "This PDF has no text to read": "このPDFには読めるテキストがありません"
 }

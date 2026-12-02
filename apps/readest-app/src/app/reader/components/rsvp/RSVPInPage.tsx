@@ -105,8 +105,8 @@ interface RSVPInPageProps {
   gridInsets: Insets;
   playing: boolean;
   onTogglePlay: () => void;
-  /** Back to the full-screen display; absent where only the page can show it (PDF). */
-  onShowOverlay?: () => void;
+  /** Back to the full-screen display. */
+  onShowOverlay: () => void;
   onClose: () => void;
   onRequestNextPage: () => void;
 }
@@ -357,16 +357,14 @@ const RSVPInPage: React.FC<RSVPInPageProps> = ({
 
         <div className='bg-base-content/10 mx-1 h-4 w-px' />
 
-        {onShowOverlay && (
-          <button
-            onClick={onShowOverlay}
-            className={buttonClass}
-            title={_('Exit In-Page')}
-            aria-label={_('Exit In-Page')}
-          >
-            <MdOpenInFull size={iconSize} />
-          </button>
-        )}
+        <button
+          onClick={onShowOverlay}
+          className={buttonClass}
+          title={_('Exit In-Page')}
+          aria-label={_('Exit In-Page')}
+        >
+          <MdOpenInFull size={iconSize} />
+        </button>
         <button
           onClick={onClose}
           className={buttonClass}

@@ -3266,5 +3266,6 @@
   "Skip Interval (Seconds)": "Интервал перемотки (секунды)",
   "Leave blank to skip by paragraph.": "Оставьте пустым, чтобы переходить по абзацам.",
   "Exit In-Page": "Выйти из режима на странице",
-  "In-Page": "На странице"
+  "In-Page": "На странице",
+  "This PDF has no text to read": "В этом PDF нет текста для чтения"
 }

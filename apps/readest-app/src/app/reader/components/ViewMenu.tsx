@@ -546,7 +546,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
       {bookData.isFixedLayout ? (
         <>
           <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
-          {/* A PDF's text layer reads in the page (#8182). */}
+          {/* A PDF's text layer reads like any book's text (#8182). */}
           {bookData.book?.format === 'PDF' && (
             <MenuItem
               label={_('Speed Reading Mode')}

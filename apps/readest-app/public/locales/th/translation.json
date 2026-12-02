@@ -3023,5 +3023,6 @@
   "Skip Interval (Seconds)": "ระยะการข้าม (วินาที)",
   "Leave blank to skip by paragraph.": "เว้นว่างไว้เพื่อข้ามทีละย่อหน้า",
   "Exit In-Page": "ออกจากโหมดในหน้า",
-  "In-Page": "ในหน้า"
+  "In-Page": "ในหน้า",
+  "This PDF has no text to read": "PDF นี้ไม่มีข้อความให้อ่าน"
 }

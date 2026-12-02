@@ -3266,5 +3266,6 @@
   "Skip Interval (Seconds)": "Interwał przeskoku (sekundy)",
   "Leave blank to skip by paragraph.": "Pozostaw puste, aby przeskakiwać o akapit.",
   "Exit In-Page": "Wyjdź z trybu na stronie",
-  "In-Page": "Na stronie"
+  "In-Page": "Na stronie",
+  "This PDF has no text to read": "Ten plik PDF nie zawiera tekstu do czytania"
 }

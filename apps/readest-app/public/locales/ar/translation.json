@@ -3428,5 +3428,6 @@
   "Skip Interval (Seconds)": "مدة التخطي (بالثواني)",
   "Leave blank to skip by paragraph.": "اتركه فارغًا للتخطي بالفقرة.",
   "Exit In-Page": "الخروج من وضع الصفحة",
-  "In-Page": "في الصفحة"
+  "In-Page": "في الصفحة",
+  "This PDF has no text to read": "لا يحتوي ملف PDF هذا على نص للقراءة"
 }

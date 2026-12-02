@@ -94,7 +94,7 @@ let props: {
   onTogglePlay: Handler;
   onClose: Handler;
   onRequestNextPage: Handler;
-  onShowOverlay?: Handler;
+  onShowOverlay: Handler;
 };
 
 const paginatedView = () => ({
@@ -302,13 +302,6 @@ describe('RSVPInPage', () => {
     expect(props.onTogglePlay).toHaveBeenCalledTimes(1);
     expect(props.onShowOverlay).toHaveBeenCalledTimes(1);
     expect(props.onClose).toHaveBeenCalledTimes(1);
-  });
-
-  test('a PDF has no overlay to go back to', () => {
-    controller.words = makeWords(['One']);
-    delete props.onShowOverlay;
-    mount();
-    expect(screen.queryByRole('button', { name: 'Exit In-Page' })).toBeNull();
   });
 
   // Auto Scroll moves the same page: one of them at a time.

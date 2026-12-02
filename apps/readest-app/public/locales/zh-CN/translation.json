@@ -3023,5 +3023,6 @@
   "Skip Interval (Seconds)": "跳转间隔（秒）",
   "Leave blank to skip by paragraph.": "留空则按段落跳转。",
   "Exit In-Page": "退出页内模式",
-  "In-Page": "页内"
+  "In-Page": "页内",
+  "This PDF has no text to read": "此 PDF 没有可阅读的文字"
 }

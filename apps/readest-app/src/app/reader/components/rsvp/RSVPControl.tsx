@@ -32,12 +32,25 @@ import { useScreenWakeLock } from '@/hooks/useScreenWakeLock';
 import { BookNote, PageInfo } from '@/types/book';
 import { TOCItem } from '@/libs/document';
 import { Insets } from '@/types/misc';
+import { FoliateView } from '@/types/view';
 import { initJieba } from '@/utils/jieba';
 import RSVPOverlay from './RSVPOverlay';
 import RSVPInPage from './RSVPInPage';
 import RSVPStartDialog from './RSVPStartDialog';
 
 const IN_PAGE_KEY = 'readest_rsvp_in_page';
+const PDF_TEXT_PROBE_PAGES = 10;
+
+// A scanned PDF has no text layer. Look at the next few pages before starting,
+// instead of turning through every page of it looking for words.
+const pdfHasText = async (view: FoliateView) => {
+  const start = view.renderer.primaryIndex;
+  for (const section of view.book.sections.slice(start, start + PDF_TEXT_PROBE_PAGES)) {
+    const doc = await section.createDocument();
+    if (doc.querySelector('.textLayer')?.textContent?.trim()) return true;
+  }
+  return false;
+};
 
 interface RSVPControlProps {
   bookKey: string;
@@ -398,7 +411,7 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
     const handleRSVPStart = (event: CustomEvent) => {
       const { bookKey: rsvpBookKey, selectionText } = event.detail;
       if (bookKey !== rsvpBookKey) return;
-      handleStart(selectionText);
+      return handleStart(selectionText);
     };
 
     const handleRSVPStop = (event: CustomEvent) => {
@@ -714,7 +727,7 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
   }, [ttsSyncStatus, _]);
 
   const handleStart = useCallback(
-    (selectionText?: string) => {
+    async (selectionText?: string) => {
       // RSVP can be started from the menu or the keyboard shortcut (#4473);
       // ignore a repeat trigger while a session is already active so it does
       // not re-open the start dialog over the running overlay.
@@ -728,6 +741,14 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
         eventDispatcher.dispatch('toast', {
           message: _('Unable to start RSVP'),
           type: 'error',
+        });
+        return;
+      }
+
+      if (bookData.book.format === 'PDF' && !(await pdfHasText(view))) {
+        eventDispatcher.dispatch('toast', {
+          message: _('This PDF has no text to read'),
+          type: 'info',
         });
         return;
       }
@@ -1167,10 +1188,6 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
     }
     controller.togglePlayPause();
   }, [bookKey, getProgress, getView]);
-  // The overlay doesn't show PDFs, so a PDF always reads in the page.
-  const isPDF = book?.format === 'PDF';
-  const showInPage = inPage || isPDF;
-
   // Use portal to render overlay at body level to avoid stacking context issues
   const portalContainer = typeof document !== 'undefined' ? document.body : null;
 
@@ -1189,14 +1206,14 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
           portalContainer,
         )}
 
-      {isActive && controllerRef.current && showInPage && (
+      {isActive && controllerRef.current && inPage && (
         <RSVPInPage
           bookKey={bookKey}
           controller={controllerRef.current}
           gridInsets={gridInsets}
           playing={speedReadingPlaying}
           onTogglePlay={ttsActive ? handleToggleTtsPlay : handleTogglePlay}
-          onShowOverlay={isPDF ? undefined : () => updateInPage(false)}
+          onShowOverlay={() => updateInPage(false)}
           onClose={handleClose}
           onRequestNextPage={handleRequestNextPage}
         />
@@ -1205,7 +1222,7 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
       {/* RSVP Overlay - render via portal */}
       {isActive &&
         controllerRef.current &&
-        !showInPage &&
+        !inPage &&
         portalContainer &&
         createPortal(
           <RSVPOverlay

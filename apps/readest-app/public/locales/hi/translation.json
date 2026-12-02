@@ -3104,5 +3104,6 @@
   "Skip Interval (Seconds)": "स्किप अंतराल (सेकंड)",
   "Leave blank to skip by paragraph.": "पैराग्राफ के अनुसार स्किप करने के लिए खाली छोड़ें।",
   "Exit In-Page": "पेज मोड से बाहर निकलें",
-  "In-Page": "पेज में"
+  "In-Page": "पेज में",
+  "This PDF has no text to read": "इस PDF में पढ़ने के लिए कोई टेक्स्ट नहीं है"
 }
