@@ -47,7 +47,7 @@ vi.mock('@/store/bookDataStore', () => ({
   useBookData: () => ({ book: { title: 'Alice' } }),
   useBookConfig: () => null,
 }));
-vi.mock('@/helpers/settings', () => ({ saveViewSettings: vi.fn() }));
+vi.mock('@/helpers/settings', () => ({ saveViewSettings: vi.fn(), saveSysSettings: vi.fn() }));
 vi.mock('@/store/readerProgressStore', () => ({
   useBookProgress: () => ({ sectionLabel: 'Chapter 1' }),
   getBookProgress: () => null,
@@ -92,9 +92,11 @@ const renderSheet = (width: number, iconScale: number, audioTransport = false) =
       voiceId=''
       onSelectTimeout={vi.fn()}
       onSeek={vi.fn().mockResolvedValue(undefined)}
+      onSeekRelative={vi.fn().mockResolvedValue(undefined)}
       onSeekPreview={vi.fn()}
       onGetPlaybackInfo={vi.fn().mockReturnValue(null)}
       supportsLyrics={false}
+      supportsNarrationTimeSkip={false}
       buffering={false}
       onGetLyrics={vi.fn().mockResolvedValue(null)}
       onGetActiveIndex={vi.fn().mockReturnValue(-1)}

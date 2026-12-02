@@ -999,7 +999,12 @@ export class FileSyncEngine {
       }
 
       // 2) Also scan the books/ directory so legacy uploads (no library.json
-      //    entry) and index/disk drift are still picked up.
+      //    entry) and index/disk drift are still picked up. A folder the index
+      //    tombstones is neither: re-adding it as a new "Unknown" book would
+      //    stamp a fresh updatedAt and undo the deletion on every device.
+      const remoteTombstones = new Set(
+        (remoteIndex?.books ?? []).filter((rb) => rb.deletedAt).map((rb) => rb.hash),
+      );
       try {
         const booksDirPath = `${buildBasePath(this.provider.rootPath)}/${SYNC_BOOKS_DIR}`;
         const dirEntries = await this.provider.list(booksDirPath);
@@ -1007,7 +1012,7 @@ export class FileSyncEngine {
         for (const entry of dirEntries) {
           if (!entry.isDirectory) continue;
           remoteHashDirs.add(entry.name);
-          if (!allBooksMap.has(entry.name)) {
+          if (!allBooksMap.has(entry.name) && !remoteTombstones.has(entry.name)) {
             candidateHashes.add(entry.name);
           }
         }
@@ -1296,6 +1301,12 @@ export class FileSyncEngine {
       // the authorization to this deletion and rejects a stale marker left by a
       // prior delete/re-import cycle. Discovery scoping still avoids repeated
       // DELETEs, and send mode (which never lists) remains a safe no-op.
+      //
+      // A run that skipped discovery has no listing, so it leaves the folder
+      // alone. A successful index push drops the cached index below, so the
+      // next two-way run lists again and cleans up. Deleting straight away
+      // would act on an index read at the start of this run, from a path that
+      // never looked at the server's folders.
       const dirsToGc = Array.from(remoteHashDirs).filter((hash) => {
         const book = indexByHash.get(hash);
         return !!book?.deletedAt && book.fileSyncDeletionRequestedAt === book.deletedAt;
@@ -1355,7 +1366,10 @@ export class FileSyncEngine {
           const r = remoteAllByHash.get(b.hash);
           if (!r) return true;
           if (!!r.deletedAt !== !!b.deletedAt) return true;
-          if ((r.fileSyncDeletionRequestedAt ?? 0) !== (b.fileSyncDeletionRequestedAt ?? 0))
+          // Compare what would be published: an older local tombstone yields to
+          // the remote one, and that alone is not a change worth pushing.
+          const published = resolvePublishedBook(b, r);
+          if ((r.fileSyncDeletionRequestedAt ?? 0) !== (published.fileSyncDeletionRequestedAt ?? 0))
             return true;
           // Local row newer on any clock — a group-only edit leaves updatedAt
           // alone (#6414) but still has to reach library.json.

@@ -113,8 +113,61 @@ class SectionText {
 }
 
 /** Whether a section is read: in reading order, and with text, which a comic's pages lack. */
-export const hasText = ({ linear, createDocument }: SectionItem) =>
-  linear !== 'no' && !!createDocument;
+const hasText = ({ linear, createDocument }: SectionItem) => linear !== 'no' && !!createDocument;
+
+interface Landmarks {
+  landmarks?: readonly { href?: string; type?: readonly string[] }[] | null;
+  resolveHref?(href: string): { index: number } | null | Promise<{ index: number } | null>;
+}
+// Landmarks of what isn't the story, and of where it starts (EPUB 3 and EPUB 2).
+const ASIDES = new Set(['cover', 'titlepage', 'title-page', 'toc', 'copyright-page', 'colophon']);
+const BODY = new Set(['bodymatter', 'text']);
+
+const storyOf = new WeakMap<BookDoc, Promise<(index: number) => boolean>>();
+
+/**
+ * Whether a section is part of the story: a title page would be a name's first
+ * mention, and a table of contents tells what is to come.
+ */
+export const readsStory = (bookDoc: BookDoc): Promise<(index: number) => boolean> => {
+  let story = storyOf.get(bookDoc);
+  if (!story) {
+    story = (async () => {
+      const { landmarks, resolveHref } = bookDoc as BookDoc & Landmarks;
+      const asides = new Set<number>();
+      // Where the story starts, which a title page may share.
+      const bodies = new Set<number>();
+      let body: number | undefined;
+      for (const { href, type = [] } of landmarks ?? []) {
+        const isBody = type.some((t) => BODY.has(t));
+        if (!href || !(isBody || type.some((t) => ASIDES.has(t)))) continue;
+        // A malformed href throws at once (decodeURI).
+        const index = await Promise.resolve()
+          .then(() => resolveHref?.call(bookDoc, href))
+          .then((found) => found?.index)
+          .catch(() => undefined);
+        if (index === undefined || index < 0) continue;
+        if (!isBody) asides.add(index);
+        else {
+          bodies.add(index);
+          if (body === undefined || index < body) body = index;
+        }
+      }
+      const start = body ?? 0;
+      const isStory = (index: number) =>
+        index >= start &&
+        (bodies.has(index) || !asides.has(index)) &&
+        hasText(bookDoc.sections[index]!);
+      // A book in one file may have no landmark of where its story starts.
+      if (!bookDoc.sections.some((_, index) => isStory(index))) {
+        return (index) => hasText(bookDoc.sections[index]!);
+      }
+      return isStory;
+    })();
+    storyOf.set(bookDoc, story);
+  }
+  return story;
+};
 
 // The section being read is asked for again on every page turn.
 let last: { bookDoc: BookDoc; index: number; section: SectionText } | null = null;
@@ -137,8 +190,9 @@ async function* readSections(
   from = 0,
 ): AsyncGenerator<{ index: number; end: number; section: SectionText }> {
   const current = Math.min(XCFI.extractSpineIndex(location), bookDoc.sections.length - 1);
+  const isStory = await readsStory(bookDoc);
   for (let index = from; index <= current; index++) {
-    if (!hasText(bookDoc.sections[index]!)) continue;
+    if (!isStory(index)) continue;
     const section = await loadSection(bookDoc, index);
     const end = index === current ? section.offsetOf(location) : section.text.length;
     yield { index, end, section };

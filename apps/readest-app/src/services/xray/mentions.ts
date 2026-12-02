@@ -1,8 +1,9 @@
 import type { BookDoc } from '@/libs/document';
 import { extractSentence } from '@/services/vocabulary/entry';
 import { XCFI } from '@/utils/xcfi';
-import { hasText, loadSection } from './bookText';
+import { loadSection, readsStory } from './bookText';
 import { namePattern, startsWord } from './names';
+import { QUOTED } from './types';
 
 /** Around a mention, enough to hold its sentence. */
 const CONTEXT_CHARS = 400;
@@ -25,14 +26,18 @@ export interface XRayMentions {
   mentions: XRayMention[];
 }
 
-const sentenceOf = (text: string, at: number, word: string) =>
-  extractSentence(
-    text.slice(Math.max(0, at - CONTEXT_CHARS), at),
-    word,
-    text.slice(at + word.length, at + word.length + CONTEXT_CHARS),
-  )
-    // A sentence end leaves the closing quote of the sentence before.
-    .replace(/^[”’"'»)\]\s]+/, '');
+// A sentence in quotation marks ends at its terminator, inside the closing one.
+const QUOTE_END = /^[^.!?。！？…]*([.!?。！？]+)([”’"'»«“」』]+)/;
+
+const sentenceOf = (text: string, at: number, word: string) => {
+  const after = text.slice(at + word.length, at + word.length + CONTEXT_CHARS);
+  const sentence = extractSentence(text.slice(Math.max(0, at - CONTEXT_CHARS), at), word, after)
+    // A sentence end leaves the closing quote of the sentence before; a straight
+    // quote or a » is that only when no word follows it at once.
+    .replace(/^(?:[”’)\]\s]|["'»](?=[\s”’)\]]|$))+/, '');
+  const [, end, closing] = QUOTE_END.exec(after) ?? [];
+  return QUOTED.test(sentence) && end && sentence.endsWith(end) ? sentence + closing : sentence;
+};
 
 /** Where the book mentions any of `names`, up to the page at `location`. */
 export const findMentions = async (
@@ -49,8 +54,9 @@ export const findMentions = async (
   // The first mention, then a window that slides to the latest ones.
   const found: { section: number; offset: number; word: string }[] = [];
   let count = 0;
+  const isStory = await readsStory(bookDoc);
   for (let section = 0; section <= current; section++) {
-    if (!hasText(bookDoc.sections[section]!)) continue;
+    if (!isStory(section)) continue;
     let text = texts.get(section);
     if (text === undefined || section === current) {
       const loaded = await loadSection(bookDoc, section);

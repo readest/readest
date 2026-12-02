@@ -7,6 +7,7 @@ import {
 import type { CustomTranslator } from '@/types/translation';
 import { stubTranslation as _ } from '@/utils/misc';
 import type { XRayPassage } from './bookText';
+import { xrayKey } from './snapshot';
 import { XRAY_ENTITY_TYPES, type XRayData, type XRayEntityType, type XRayQuote } from './types';
 
 // A server that answers one request at a time keeps the others sent with it
@@ -15,6 +16,9 @@ const FIRST_REPLY_TIMEOUT_MS = 300_000;
 const IDLE_TIMEOUT_MS = 60_000;
 // A timer this late found the app frozen in the background (#8013).
 const FROZEN_MS = 10_000;
+
+/** The least book text to ask about at once when longer requests fail. */
+export const MIN_CHARS = 3_000;
 
 const QUOTES = '"quotes": [{"passage": 0, "text": ""}]';
 const XRAY_PROMPT = `You build a spoiler-free X-Ray of the book "{{bookTitle}}" by {{bookAuthor}} for its reader.
@@ -49,21 +53,55 @@ const string = (item: Item, key: string): string => {
   return typeof value === 'string' ? value.trim() : '';
 };
 
+const QUOTE_MARK = /[“”„«»‘’‚"`]/;
+const DASH = /[–—]/;
+
+/**
+ * Text as models restyle it: quotation marks, dashes and ellipses in one form
+ * each. `at` holds where each character of it is in `text`, and its length.
+ */
+const plain = (text: string): { text: string; at: number[] } => {
+  let out = '';
+  const at: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    at.push(i);
+    if (text.startsWith('...', i)) {
+      out += '…';
+      i += 2;
+      continue;
+    }
+    const char = text[i]!;
+    out += QUOTE_MARK.test(char) ? "'" : DASH.test(char) ? '-' : char;
+  }
+  at.push(text.length);
+  return { text: out, at };
+};
+
 /** Keeps the items backed by a quote that is in the passages sent. */
 export const groundXRay = (reply: Item, passages: readonly XRayPassage[]): XRayData => {
+  const texts = passages.map(({ text }) => plain(text));
   const grounded = <T extends object>(value: unknown, read: (item: Item) => T | null) =>
     items(value, (item) => {
       const result = read(item);
       if (!result) return null;
       const quotes = items<XRayQuote>(item['quotes'], (quote) => {
-        const text = string(quote, 'text').replace(/\s+/g, ' ');
-        const named = passages[quote['passage'] as number];
+        const quoted = plain(string(quote, 'text').replace(/\s+/g, ' ')).text;
+        const text = quoted.replace(/^['\s]+|['\s…]+$/g, '');
+        if (!text) return null;
         // Models often number the passage of a verbatim quote wrong.
-        const passage = named?.text.includes(text)
+        const named = quote['passage'] as number;
+        const index = texts[named]?.text.includes(text)
           ? named
-          : passages.find((p) => p.text.includes(text));
-        const at = text && passage ? passage.text.indexOf(text) : -1;
-        return at < 0 ? null : { text, cfi: passage!.cfiAt(at) };
+          : texts.findIndex((passage) => passage.text.includes(text));
+        if (index < 0) return null;
+        const { text: plainText, at } = texts[index]!;
+        let start = plainText.indexOf(text);
+        let end = start + text.length;
+        // The book's own quotation marks, where the reply quoted them too.
+        if (quoted.startsWith("'") && plainText[start - 1] === "'") start--;
+        if (/'[\s…]*$/.test(quoted) && plainText[end] === "'") end++;
+        const passage = passages[index]!;
+        return { text: passage.text.slice(at[start], at[end]), cfi: passage.cfiAt(at[start]!) };
       });
       return quotes.length ? { ...result, quotes } : null;
     });
@@ -99,9 +137,13 @@ export const groundXRay = (reply: Item, passages: readonly XRayPassage[]): XRayD
   };
 };
 
+// What restarts the wait of each request whose reply hasn't started.
+const waiting = new Set<() => void>();
+
 /**
- * One streamed request that stops with `signal`, when its reply hasn't started
- * in five minutes, or when the reply then goes silent for a minute.
+ * One streamed request that stops with `signal`, when nothing has been streamed
+ * to it or to the others for five minutes, or when its reply then goes silent
+ * for a minute.
  */
 const ask = async (
   translator: CustomTranslator,
@@ -116,6 +158,7 @@ const ask = async (
   const controller = new AbortController();
   const abort = () => controller.abort();
   let silent = false;
+  let received = '';
   let timer: ReturnType<typeof setTimeout> | undefined;
   // Android freezes an app in the background, and the reading of its reply
   // with it: the reply may be waiting when the timer fires late, so it waits
@@ -129,7 +172,9 @@ const ask = async (
       abort();
     }, ms);
   };
-  wait(FIRST_REPLY_TIMEOUT_MS);
+  const waitForReply = () => wait(FIRST_REPLY_TIMEOUT_MS);
+  waiting.add(waitForReply);
+  waitForReply();
   signal.addEventListener('abort', abort, { once: true });
   try {
     const text = await generateChatText(translator, {
@@ -140,10 +185,15 @@ const ask = async (
       abortSignal: controller.signal,
       // Local models often break the JSON without it, closing a string with a curly quote.
       json: true,
-      onText: () => {},
+      onText: (text) => {
+        received = text;
+      },
       onProgress: (type) => {
         // The SDK starts its stream before the server takes the request.
-        if (type !== 'start') wait(IDLE_TIMEOUT_MS);
+        if (type === 'start') return;
+        waiting.delete(waitForReply);
+        wait(IDLE_TIMEOUT_MS);
+        for (const restart of waiting) restart();
       },
     });
     signal.throwIfAborted();
@@ -151,11 +201,52 @@ const ask = async (
   } catch (err) {
     // The SDK words this abort as a failed response or an aborted signal.
     if (silent) throw new Error(_('The AI provider stopped responding.'));
+    // Ollama ended the stream of a reply early, with requests waiting behind
+    // it: what came counts as a reply cut off.
+    if (received && (err as Error | undefined)?.name === 'AI_InvalidResponseDataError') {
+      signal.throwIfAborted();
+      return received;
+    }
     throw err;
   } finally {
+    waiting.delete(waitForReply);
     clearTimeout(timer);
     signal.removeEventListener('abort', abort);
   }
+};
+
+/** Whether `json` closes the objects and arrays it opens, which a reply cut off doesn't. */
+const closes = (json: string) => {
+  let depth = 0;
+  let inString = false;
+  for (let i = 0; i < json.length; i++) {
+    const char = json[i];
+    if (inString) {
+      if (char === '\\') i++;
+      else if (char === '"') inString = false;
+    } else if (char === '"') inString = true;
+    else if (char === '{' || char === '[') depth++;
+    else if (char === '}' || char === ']') depth--;
+  }
+  return !inString && depth <= 0;
+};
+
+/**
+ * A reply's JSON, up to where it is broken or was cut off. It is whole when it
+ * closes, even with a slip such as a trailing comma, which the parse repairs.
+ */
+const parseReply = async (text: string): Promise<{ reply: Item; whole: boolean } | null> => {
+  const [{ parsePartialJson }] = await loadSDK();
+  const start = text.indexOf('{');
+  const last = text.lastIndexOf('}');
+  for (let end = last; start >= 0 && end > start; end = text.lastIndexOf('}', end - 1)) {
+    const json = text.slice(start, end + 1);
+    const { value } = await parsePartialJson(json);
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      return { reply: value as Item, whole: end === last && closes(json) };
+    }
+  }
+  return null;
 };
 
 interface XRayExtractInput {
@@ -165,6 +256,52 @@ interface XRayExtractInput {
   targetLang: string;
 }
 
+/** What the AI finds in `passages`; null when it makes no sense of them. */
+const extract = async (
+  passages: readonly XRayPassage[],
+  request: (passages: readonly XRayPassage[]) => Promise<string>,
+  onTooLong: (chars: number) => void,
+): Promise<XRayData | null> => {
+  const parsed = await parseReply(stripReasoning(await request(passages)));
+  const chars = passages.reduce((sum, { text }) => sum + text.length, 0);
+  if (!parsed?.whole) onTooLong(chars);
+  const data = parsed && groundXRay(parsed.reply, passages);
+  if (data && parsed.whole) return data;
+  // The batch is saved as read, so a reply that broke or was cut off is asked
+  // about again in halves, for the passages after where it stopped.
+  if (chars <= MIN_CHARS || passages.length < 2) {
+    const kept = data && (data.entities.length || data.relationships.length || data.events.length);
+    return kept ? data : null;
+  }
+  // A small model loses track of a long request.
+  const middle = Math.ceil(passages.length / 2);
+  const found: XRayData[] = [];
+  for (const half of [passages.slice(0, middle), passages.slice(middle)]) {
+    const data = await extract(half, request, onTooLong);
+    // The batch is saved as read, so a half without items fails it.
+    if (!data) return null;
+    found.push(data);
+  }
+  // From before the cut, the names the halves missed: none twice, none lost.
+  const named = new Set(
+    found
+      .flatMap(({ entities }) => entities.flatMap(({ name, aliases }) => [name, ...aliases]))
+      .map(xrayKey),
+  );
+  const missed = (data?.entities ?? []).filter(
+    ({ name, aliases }) => ![name, ...aliases].some((other) => named.has(xrayKey(other))),
+  );
+  return {
+    entities: [...missed, ...found.flatMap(({ entities }) => entities)],
+    relationships: found.flatMap(({ relationships }) => relationships),
+    events: found.flatMap(({ events }) => events),
+  };
+};
+
+/**
+ * What the AI finds in `passages`. `onTooLong` is told how much text was asked
+ * about in a request whose reply broke or was cut off.
+ */
 export const extractXRay = async (
   translator: CustomTranslator,
   passages: readonly XRayPassage[],
@@ -172,18 +309,18 @@ export const extractXRay = async (
   input: XRayExtractInput,
   signal: AbortSignal,
   maxOutputTokens?: number,
+  onTooLong: (chars: number) => void = () => {},
 ): Promise<XRayData> => {
-  const prompt = JSON.stringify({ known, passages: passages.map(({ text }) => text) });
-  const reply = stripReasoning(
-    await ask(translator, renderPrompt(XRAY_PROMPT, input), prompt, signal, maxOutputTokens),
-  );
-  const [{ parsePartialJson }] = await loadSDK();
-  // A reply cut off at the output limit still keeps its complete items.
-  const { value } = await parsePartialJson(
-    reply.slice(reply.indexOf('{')).replace(/\s*```\s*$/, ''),
-  );
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error('The AI provider returned an invalid reply.');
-  }
-  return groundXRay(value as Item, passages);
+  const system = renderPrompt(XRAY_PROMPT, input);
+  const request = (part: readonly XRayPassage[]) =>
+    ask(
+      translator,
+      system,
+      JSON.stringify({ known, passages: part.map(({ text }) => text) }),
+      signal,
+      maxOutputTokens,
+    );
+  const data = await extract(passages, request, onTooLong);
+  if (!data) throw new Error(_('The AI provider returned an invalid reply.'));
+  return data;
 };

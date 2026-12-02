@@ -28,9 +28,9 @@ const feedOf = (count: number): OPDSFeed => ({
   ),
 });
 
-const renderFeed = (feed: OPDSFeed, scrollKey?: string) =>
+const renderFeed = (feed: OPDSFeed, scrollKey?: string, listView = false, width = 900) =>
   render(
-    <div style={{ width: 900, height: 600 }}>
+    <div style={{ width, height: 600 }}>
       <FeedView
         feed={feed}
         baseURL='https://opds.example.com/opds'
@@ -40,6 +40,7 @@ const renderFeed = (feed: OPDSFeed, scrollKey?: string) =>
         onGenerateCachedImageUrl={vi.fn(async (url: string) => url)}
         isOPDSCatalog={() => true}
         scrollKey={scrollKey}
+        listView={listView}
       />
     </div>,
   );
@@ -89,5 +90,131 @@ describe('OPDS feed scroll position in Chromium', () => {
       WAIT,
     );
     expect(scrollerOf(changed.container).scrollTop).toBe(0);
+  });
+});
+
+describe('OPDS publication cards in Chromium', () => {
+  const titled = (titles: string[]): OPDSPublication[] =>
+    titles.map((title) => ({
+      metadata: { title, author: [{ name: 'Jane Austen', links: [] }] },
+      links: [],
+      images: [],
+    }));
+  const longTitles = Array.from({ length: 11 }, (_, i) => `A much longer title, part ${i}`);
+  const centerY = (el: Element) => {
+    const rect = el.getBoundingClientRect();
+    return rect.top + rect.height / 2;
+  };
+
+  it("fills its column with a short-titled book's cover", async () => {
+    const { getByRole } = renderFeed({
+      metadata: { title: 'Catalog' },
+      links: [],
+      publications: titled(['Emma', ...longTitles]),
+    });
+    const card = await waitFor(() => getByRole('button', { name: 'Emma' }), WAIT);
+    const cell = card.parentElement!.getBoundingClientRect();
+
+    expect(cell.width).toBeGreaterThan(100);
+    expect(card.getBoundingClientRect().width).toBeCloseTo(cell.width, 1);
+  });
+
+  it('centers the carousel arrows on the covers', async () => {
+    const { getAllByRole, getAllByText } = renderFeed({
+      metadata: { title: 'Catalog' },
+      links: [],
+      groups: ['Popular', 'Recent'].map((group) => ({
+        metadata: { title: group },
+        links: [],
+        publications: titled(['Emma', ...longTitles]),
+      })),
+    });
+    const arrow = await waitFor(() => getAllByRole('button', { name: 'Scroll right' })[0]!, WAIT);
+    const cover = getAllByText('Emma')[0]!.closest('button')!.firstElementChild!;
+
+    await waitFor(() => expect(Math.abs(centerY(arrow) - centerY(cover))).toBeLessThan(1), WAIT);
+  });
+
+  it('keeps the selection bar on a narrow phone', async () => {
+    const { getByRole } = render(
+      <div style={{ width: 320, height: 600 }}>
+        <FeedView
+          feed={{
+            metadata: { title: 'Catalog' },
+            links: [],
+            publications: titled(['Emma']).map((publication) => ({
+              ...publication,
+              links: [
+                {
+                  rel: 'http://opds-spec.org/acquisition',
+                  href: 'emma.epub',
+                  type: 'application/epub+zip',
+                },
+              ],
+            })),
+          }}
+          baseURL='https://opds.example.com/opds'
+          resolveURL={(href, base) => new URL(href, base).toString()}
+          onNavigate={vi.fn()}
+          onPublicationSelect={vi.fn()}
+          onGenerateCachedImageUrl={vi.fn(async (url: string) => url)}
+          isOPDSCatalog={() => true}
+          onDownloadBatch={vi.fn(async () => [])}
+        />
+      </div>,
+    );
+    fireEvent.click(await waitFor(() => getByRole('button', { name: 'Select Books' }), WAIT));
+    fireEvent.click(await waitFor(() => getByRole('button', { name: 'Emma' }), WAIT));
+    const bar = getByRole('button', { name: 'Download Selected' }).parentElement!;
+
+    expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+  });
+});
+
+describe('OPDS feed list view in Chromium (#8127)', () => {
+  it('returns to where the list was left, each time the feed comes back', async () => {
+    const key = 'https://opds.example.com/opds/all';
+    const first = renderFeed(feedOf(400), key, true);
+    const scroller = scrollerOf(first.container);
+    await waitFor(() => expect(scroller.scrollHeight).toBeGreaterThan(5000), WAIT);
+    scroller.scrollTop = 4000;
+    fireEvent.scroll(scroller);
+    await waitFor(() => expect(firstVisible(first.container)).not.toMatch(/^Book [0-9]$/), WAIT);
+    const book = firstVisible(first.container);
+    first.unmount();
+
+    // No row was clicked: leaving by paging or a facet keeps the place too.
+    const second = renderFeed(feedOf(400), key, true);
+    await waitFor(() => expect(firstVisible(second.container)).toBe(book), WAIT);
+
+    // Scrolling on and leaving again keeps the newer place, not the first one.
+    const secondScroller = scrollerOf(second.container);
+    secondScroller.scrollTop = 1000;
+    fireEvent.scroll(secondScroller);
+    await waitFor(() => expect(firstVisible(second.container)).not.toBe(book), WAIT);
+    const newer = firstVisible(second.container);
+    second.unmount();
+
+    const third = renderFeed(feedOf(400), key, true);
+    await waitFor(() => expect(firstVisible(third.container)).toBe(newer), WAIT);
+  });
+
+  it('shows the whole of a long title', async () => {
+    const title =
+      'The Very Long History of a Very Small Town on the Edge of Nowhere, Volume 12, Revised Edition';
+    const feed: OPDSFeed = {
+      metadata: { title: 'Catalog' },
+      links: [],
+      publications: [{ metadata: { title }, links: [], images: [] }],
+    };
+    const { getByText } = renderFeed(feed, undefined, true, 360);
+    const heading = await waitFor(() => getByText(title), WAIT);
+    const range = document.createRange();
+    range.selectNodeContents(heading);
+    const lines = new Set(Array.from(range.getClientRects(), (rect) => Math.round(rect.top)));
+
+    expect(lines.size).toBeGreaterThan(1);
+    expect(heading.scrollHeight).toBeLessThanOrEqual(heading.clientHeight + 1);
+    expect(heading.scrollWidth).toBeLessThanOrEqual(heading.clientWidth + 1);
   });
 });

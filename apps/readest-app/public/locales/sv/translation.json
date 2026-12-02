@@ -3089,5 +3089,20 @@
   "This Month": "Denna månad",
   "Highest Monthly Average": "Högsta månadsgenomsnitt",
   "Reading Speed by Book": "Läshastighet per bok",
-  "How fast you read in each language, and how it changes over time": "Hur snabbt du läser på varje språk och hur det förändras över tid"
+  "How fast you read in each language, and how it changes over time": "Hur snabbt du läser på varje språk och hur det förändras över tid",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Slå på det ovan för att visa det vid varje uppslagning, eller lägg till X-Ray-verktyget i markeringsverktygsfältet för att visa det bara när du trycker på det.",
+  "The AI provider returned an invalid reply.": "AI-leverantören skickade ett ogiltigt svar.",
+  "Confirm Removal": "Bekräfta borttagning",
+  "Removal scope": "Omfattning för borttagning",
+  "Delete the selected books from your library, including any cloud copies.": "Ta bort de valda böckerna från ditt bibliotek, inklusive eventuella kopior i molnet.",
+  "Download Selected Books": "Ladda ner markerade böcker",
+  "Downloads Processed": "Behandlade nedladdningar",
+  "Failed to download:": "Nedladdning misslyckades:",
+  "Download Selected": "Ladda ner markerade",
+  "Back {{count}} Seconds_one": "{{count}} sekund bakåt",
+  "Back {{count}} Seconds_other": "{{count}} sekunder bakåt",
+  "Forward {{count}} Seconds_one": "{{count}} sekund framåt",
+  "Forward {{count}} Seconds_other": "{{count}} sekunder framåt",
+  "Skip Interval (Seconds)": "Hoppintervall (sekunder)",
+  "Leave blank to skip by paragraph.": "Lämna tomt för att hoppa per stycke."
 }
