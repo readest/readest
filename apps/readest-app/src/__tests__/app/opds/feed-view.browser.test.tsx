@@ -282,6 +282,9 @@ describe('OPDS selection controls in Chromium', () => {
     expect(Number(getComputedStyle(idle).opacity)).toBeLessThan(0.5);
     fireEvent.click(await waitFor(() => getByRole('button', { name: 'Emma' }), WAIT));
     const count = getByRole('status');
+    // The count is a check and a number; the words are there for screen readers.
+    expect(count.textContent).toBe('1{{count}} selected');
+    expect(count.getBoundingClientRect().width).toBeLessThan(40);
     const cancel = getByRole('button', { name: 'Cancel' });
     const download = getByRole('button', { name: 'Download' });
     // Count, Cancel and Download always share one line, Download at its end.

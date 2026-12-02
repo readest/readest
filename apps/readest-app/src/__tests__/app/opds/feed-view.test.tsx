@@ -257,7 +257,7 @@ describe('FeedView batch downloads', () => {
     fireEvent.pointerUp(row, { pointerType: 'touch', pointerId: 1, clientX: 10, clientY: 10 });
 
     expect(row.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('status').textContent).toBe('{{count}} selected');
+    expect(screen.getByRole('status').textContent).toContain('{{count}} selected');
     expect(
       (screen.getByRole('button', { name: /Unavailable book/ }) as HTMLButtonElement).disabled,
     ).toBe(true);

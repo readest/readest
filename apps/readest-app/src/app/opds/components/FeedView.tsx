@@ -10,6 +10,7 @@ import {
   type VirtuosoHandle,
 } from 'react-virtuoso';
 import { IoAdd, IoChevronBack, IoChevronForward, IoFilter } from 'react-icons/io5';
+import { MdCheckCircle } from 'react-icons/md';
 import { PiSelectionAll } from 'react-icons/pi';
 import { useTranslation } from '@/hooks/useTranslation';
 import {
@@ -331,11 +332,15 @@ export function FeedView({
         {downloadable.size > 0 &&
           (selected ? (
             <div className='flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto'>
+              {/* A check and a number; the words are the tooltip and what a screen reader says. */}
               <span
                 role='status'
-                className='text-base-content/70 eink:text-base-content me-auto text-sm tabular-nums sm:me-2'
+                title={_('{{count}} selected', { count: selected.size })}
+                className='text-base-content/70 eink:text-base-content me-auto flex items-center gap-1 text-sm tabular-nums sm:me-2'
               >
-                {_('{{count}} selected', { count: selected.size })}
+                <MdCheckCircle aria-hidden='true' className='h-4 w-4' />
+                <span aria-hidden='true'>{selected.size}</span>
+                <span className='sr-only'>{_('{{count}} selected', { count: selected.size })}</span>
               </span>
               {/* Cancel and Download wrap as a pair, so a long count yields first. */}
               <div className='flex flex-wrap justify-end gap-2'>
