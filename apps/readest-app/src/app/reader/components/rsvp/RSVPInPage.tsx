@@ -134,15 +134,19 @@ const RSVPInPage: React.FC<RSVPInPageProps> = ({
 
   useEffect(() => {
     // Follow only when the highlight moves, so changing the speed while paused
-    // leaves a page the reader turned to alone.
+    // leaves a page the reader turned to alone. A new word list (a reloaded
+    // section) draws again even on the same word.
     let shownKey = '';
+    let shownWords: RsvpState['words'] | null = null;
     const show = () => {
       const view = getView(bookKey);
       if (!view) return;
       const chunk = getChunkRange(controller);
       const key = chunk ? `${chunk.docIndex}:${controller.currentChunkIndices.join(',')}` : '';
-      if (key === shownKey) return;
+      const { words } = controller.currentState;
+      if (key === shownKey && words === shownWords) return;
       shownKey = key;
+      shownWords = words;
       clearHighlight(view);
       if (!chunk) return;
       const content = view.renderer.getContents().find((c) => c.index === chunk.docIndex);

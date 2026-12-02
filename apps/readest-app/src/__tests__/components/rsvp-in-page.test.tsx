@@ -223,6 +223,20 @@ describe('RSVPInPage', () => {
     expect(screen.getByText('350')).toBeTruthy();
   });
 
+  test('draws the same word again once its section reloads', () => {
+    controller.words = makeWords(['One', 'two']);
+    showFirstWords(controller.words, 2);
+    mount();
+    expect(overlayer.add).toHaveBeenCalledTimes(1);
+
+    // A restart after the section reloaded: new ranges, same word index.
+    controller.words = makeWords(['One', 'two']);
+    showFirstWords(controller.words, 2);
+    act(() => controller.moveTo([0]));
+    expect(overlayer.add).toHaveBeenCalledTimes(2);
+    expect(overlayer.add.mock.calls[1]![1]).not.toBe(overlayer.add.mock.calls[0]![1]);
+  });
+
   test('scrolls a scrolled PDF page to centre the word once it leaves the view', () => {
     controller.words = makeWords(['One', 'two']);
     const scroller = {
