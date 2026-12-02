@@ -154,7 +154,7 @@ afterEach(() => {
 });
 
 describe('Chinese word selection on Android (#8018)', () => {
-  test('a long-press publishes the word and leaves the press its selection', async () => {
+  test('a long-press leaves the press its selection until the release', async () => {
     const { result, setSelection } = setup();
     const { doc, node } = makePage();
 
@@ -165,7 +165,8 @@ describe('Chinese word selection on Android (#8018)', () => {
     result.current.handleSelectionchange(doc, 0);
     await flush();
 
-    expect(lastSelection(setSelection)).toMatchObject({ text: '思考', handlesSuppressed: false });
+    // The toolbar waits for the release (#8220).
+    expect(setSelection).not.toHaveBeenCalled();
     // Set from script while the finger is down, the selection would stop the
     // press from dragging it on.
     expect(document.getSelection()!.toString()).toBe('思');
@@ -195,6 +196,9 @@ describe('Chinese word selection on Android (#8018)', () => {
     touchDown(result, doc);
     selectChar(node, '思');
     result.current.handleSelectionchange(doc, 0);
+    takeOver(result, doc);
+    await flush();
+    await release(result, doc);
     await flush();
 
     expect(document.getSelection()!.toString()).toBe('思');

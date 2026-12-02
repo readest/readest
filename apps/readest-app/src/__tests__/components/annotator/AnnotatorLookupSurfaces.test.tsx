@@ -73,8 +73,11 @@ const h = vi.hoisted(() => ({
   // An unsigned JWT on the pro plan; null is a signed-out, free reader.
   token: 'eyJhbGciOiJub25lIn0.eyJwbGFuIjoicHJvIn0.sig' as string | null,
   isTextSelected: { current: true },
-  appService: {} as { isIOSApp?: boolean },
+  appService: {} as { isIOSApp?: boolean; isAndroidApp?: boolean },
   onNativeTouch: null as null | ((ev: { type: string; x: number; y: number }) => void),
+  // Whether a selectionchange waits for the finger to lift (#8220).
+  handleSelectionchange: vi.fn(() => false),
+  handleSelectionHandleDrag: vi.fn(),
   // Swapped per test: the fixed-layout branch of `onLoad` used to wire PDF-only
   // listeners, so a regression there is only visible with this on.
   book: { format: 'EPUB', isFixedLayout: false },
@@ -274,7 +277,8 @@ vi.mock('@/app/reader/hooks/useTextSelector', () => ({
       handlePointerCancel: vi.fn(),
       handlePointerUp: vi.fn(),
       handleDoubleClick: vi.fn(),
-      handleSelectionchange: vi.fn(),
+      handleSelectionchange: h.handleSelectionchange,
+      handleSelectionHandleDrag: h.handleSelectionHandleDrag,
       handleShowPopup: vi.fn(),
       handleUpToPopup: vi.fn(),
       handleContextmenu: vi.fn(),
@@ -471,6 +475,7 @@ beforeEach(() => {
   h.viewSettings.enableAnnotationQuickActions = false;
   h.viewSettings.annotationQuickAction = '';
   h.restoreSelectionRange.mockReturnValue(true);
+  h.handleSelectionchange.mockReturnValue(false);
   h.renderer = undefined;
   h.updateBooknotes.mockImplementation(() => h.config);
   h.sidebar.isSideBarPinned = false;
@@ -1627,5 +1632,58 @@ describe('the dictionary docked in the Notebook', () => {
     expect(docked()).toMatchObject({ word: 'spice' });
     expect(screen.queryByTestId('dictionary-surface')).toBeNull();
     expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
+  });
+});
+
+// The toolbar covered the text a finger was still selecting (#8220).
+describe('the toolbar while a finger moves the selection', () => {
+  const loadSection = async () => {
+    await act(async () => {
+      h.foliateHandlers?.['onLoad']?.(
+        new CustomEvent('load', { detail: { doc: document, index: 0 } }) as Event,
+      );
+    });
+  };
+
+  test('goes away while a selection change waits for the release', async () => {
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await loadSection();
+    await selectText('serendipity');
+    expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
+
+    h.handleSelectionchange.mockReturnValue(true);
+    act(() => {
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+
+    expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
+  });
+
+  test('stays for a selection change published at once', async () => {
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await loadSection();
+    await selectText('serendipity');
+
+    act(() => {
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+
+    expect(h.handleSelectionchange).toHaveBeenCalledWith(document, 0);
+    expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
+  });
+
+  test.each([
+    [true, [[true], [false]]],
+    [false, []],
+  ])('Android app (%s) hands a selection-handle drag to the selector', async (isAndroidApp, calls) => {
+    h.appService = { isAndroidApp };
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+
+    await act(async () => {
+      await eventDispatcher.dispatch('native-selection-handle-drag', { dragging: true });
+      await eventDispatcher.dispatch('native-selection-handle-drag', { dragging: false });
+    });
+
+    expect(h.handleSelectionHandleDrag.mock.calls).toEqual(calls);
   });
 });

@@ -690,6 +690,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     handlePointerUp,
     handleDoubleClick,
     handleSelectionchange,
+    handleSelectionHandleDrag,
     handleRendererRelocate,
     handleShowPopup,
     handleUpToPopup,
@@ -904,9 +905,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const opts = { passive: false };
     detail.doc?.addEventListener('touchstart', () => handleTouchStart(), opts);
     detail.doc?.addEventListener('touchmove', handleTouchmove, opts);
-    // Bound to the section so a selectionchange deferred during the drag can
-    // be processed (and the popup shown once) when the gesture ends.
-    detail.doc?.addEventListener('touchend', handleTouchEnd.bind(null, doc, index));
+    // A selectionchange deferred during the drag is processed (and the popup
+    // shown once) when the gesture ends.
+    detail.doc?.addEventListener('touchend', () => handleTouchEnd());
     if (!appService?.isIOSApp && !appService?.isAndroidApp) {
       detail.doc?.addEventListener('touchcancel', () => handleTouchCancel());
     }
@@ -934,7 +935,11 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     detail.doc?.addEventListener('pointermove', handlePointerMove.bind(null, doc, index), opts);
     detail.doc?.addEventListener('pointercancel', handlePointerCancel.bind(null, doc, index));
     detail.doc?.addEventListener('pointerup', handlePointerUp.bind(null, doc, index));
-    detail.doc?.addEventListener('selectionchange', handleSelectionchange.bind(null, doc, index));
+    // A selection moving under a finger puts the toolbar away until the release
+    // publishes it (#8220).
+    detail.doc?.addEventListener('selectionchange', () => {
+      if (handleSelectionchange(doc, index)) setShowAnnotPopup(false);
+    });
 
     // Fixed-layout books used to wire their own `contextmenu` listener here that
     // forced the translator popup open, from back when PDFs had no annotation
@@ -1110,7 +1115,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         if (handleNativeTouchMove(ev.x, ev.y, doc)) setShowAnnotPopup(false);
       } else if (ev.type === 'touchend') {
         iosTouchActiveRef.current = false;
-        handleTouchEnd(doc, index);
+        handleTouchEnd();
         flushDeferredAction(deferredQuickActionRef.current);
       }
       return;
@@ -1139,6 +1144,18 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     enableNativeTouch: !!(appService?.isAndroidApp || appService?.isIOSApp),
     listenToNativeTouchEvents,
   });
+
+  // Android: a drag of the WebView's own selection handles, which no touch
+  // event reports (#8220).
+  const handleSelectionHandleDragRef = useRef(handleSelectionHandleDrag);
+  handleSelectionHandleDragRef.current = handleSelectionHandleDrag;
+  useEffect(() => {
+    if (!appService?.isAndroidApp) return;
+    const onHandleDrag = (event: CustomEvent) =>
+      handleSelectionHandleDragRef.current(!!event.detail?.dragging);
+    eventDispatcher.on('native-selection-handle-drag', onHandleDrag);
+    return () => eventDispatcher.off('native-selection-handle-drag', onHandleDrag);
+  }, [appService?.isAndroidApp]);
 
   // A double-click / touch double-tap on a word selects that word and raises the
   // quick action (if one is configured) or the annotation toolbar — like a
