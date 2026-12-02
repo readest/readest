@@ -506,7 +506,8 @@ export const revealPageWipe = async (
       height: bounds.height,
     },
   ]);
-  layer.style.visibility = '';
+  // `visible`, not the default: the host stays hidden (FoliateViewer).
+  layer.style.visibility = 'visible';
   const hide = () => {
     if (copy.shown === shown) layer.style.visibility = 'hidden';
   };

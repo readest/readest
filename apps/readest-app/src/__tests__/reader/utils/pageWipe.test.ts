@@ -546,9 +546,29 @@ describe('revealPageWipe', () => {
     // A frame or two on, so a turn back made just before is on screen first.
     reveal!.end();
     const layer = host.querySelector<HTMLElement>('[data-page-wipe-copy]')!;
-    expect(layer.style.visibility).toBe('');
+    expect(layer.style.visibility).toBe('visible');
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(layer.style.visibility).toBe('hidden');
+  });
+
+  // #7796: the reader keeps the host hidden, so an idle host paints nothing
+  // over the scrolled-mode scrollbar. The copy shows itself while it is up.
+  test('shows the copy inside the hidden host while it is up, and hides it after', async () => {
+    const { renderer } = createRenderer();
+    const host = attach(document.createElement('div'));
+    host.style.visibility = 'hidden';
+    let visibilityAtTurn: string | undefined;
+
+    const reveal = await revealPageWipe(host, renderer, async () => {
+      const layer = host.querySelector<HTMLElement>('[data-page-wipe-copy]')!;
+      visibilityAtTurn = getComputedStyle(layer).visibility;
+    });
+
+    expect(visibilityAtTurn).toBe('visible');
+    reveal!.end();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const layer = host.querySelector<HTMLElement>('[data-page-wipe-copy]')!;
+    expect(getComputedStyle(layer).visibility).toBe('hidden');
   });
 
   // Copying a section loads its fonts anew, which can take seconds: each
