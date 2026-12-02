@@ -578,7 +578,6 @@
   "Access Token": "Token de acesso",
   "Paste your Readwise access token": "Cole seu token de acesso do Readwise",
   "Unable to start RSVP": "Não foi possível iniciar o RSVP",
-  "RSVP not supported for PDF": "RSVP não suportado para PDF",
   "Select Chapter": "Selecionar capítulo",
   "Speed Reading": "Leitura rápida",
   "Close Speed Reading": "Fechar leitura rápida",
@@ -3184,5 +3183,8 @@
   "Forward {{count}} Seconds_many": "Avançar {{count}} segundos",
   "Forward {{count}} Seconds_other": "Avançar {{count}} segundos",
   "Skip Interval (Seconds)": "Intervalo de salto (segundos)",
-  "Leave blank to skip by paragraph.": "Deixe em branco para pular por parágrafo."
+  "Leave blank to skip by paragraph.": "Deixe em branco para pular por parágrafo.",
+  "Exit In-Page": "Sair do modo na página",
+  "In-Page": "Na página",
+  "This PDF has no text to read": "Este PDF não tem texto para ler"
 }

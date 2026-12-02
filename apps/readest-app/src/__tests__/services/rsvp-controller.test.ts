@@ -510,6 +510,34 @@ describe('RSVPController', () => {
       controller.setExternallyDriven(true);
       expect(controller.currentCountdown).toBeNull();
     });
+
+    // A PDF page is a section: reading on to the next one is a page turn.
+    const readOnToNextSection = (layout?: string) => {
+      const view = createMockView(0, [makeDoc('one two'), makeDoc('three four')]);
+      if (layout) Object.assign(view.book, { rendition: { layout } });
+      const controller = new RSVPController(view, 'test-book-abc123');
+      controller.setStartDelay(3);
+      controller.start();
+      vi.advanceTimersByTime(3000);
+      view.renderer.primaryIndex = 1;
+      controller.loadNextPageContent();
+      return controller;
+    };
+
+    test('reads on to the next PDF page without counting down again (#8182)', () => {
+      const controller = readOnToNextSection('pre-paginated');
+
+      expect(controller.currentCountdown).toBeNull();
+      expect(controller.currentWord?.text).toBe('three');
+      vi.advanceTimersByTime(1000);
+      expect(controller.currentWord?.text).toBe('four');
+    });
+
+    test('counts down again at the start of a new chapter', () => {
+      const controller = readOnToNextSection();
+
+      expect(controller.currentCountdown).toBe(3);
+    });
   });
 
   describe('nextWord / prevWord (#4476)', () => {

@@ -932,7 +932,6 @@
   "{{count}} book(s) synced_one": "{{count}} کتاب همگام شد",
   "{{count}} book(s) synced_other": "{{count}} کتاب همگام شدند",
   "Unable to start RSVP": "قادر به شروع RSVP نیست",
-  "RSVP not supported for PDF": "RSVP برای PDF پشتیبانی نمی‌شود",
   "Select Chapter": "انتخاب فصل",
   "Context": "زمینه",
   "Ready": "آماده",
@@ -3103,5 +3102,8 @@
   "Forward {{count}} Seconds_one": "{{count}} ثانیه به جلو",
   "Forward {{count}} Seconds_other": "{{count}} ثانیه به جلو",
   "Skip Interval (Seconds)": "فاصلهٔ پرش (ثانیه)",
-  "Leave blank to skip by paragraph.": "برای پرش پاراگراف‌به‌پاراگراف خالی بگذارید."
+  "Leave blank to skip by paragraph.": "برای پرش پاراگراف‌به‌پاراگراف خالی بگذارید.",
+  "Exit In-Page": "خروج از حالت در صفحه",
+  "In-Page": "در صفحه",
+  "This PDF has no text to read": "این PDF متنی برای خواندن ندارد"
 }

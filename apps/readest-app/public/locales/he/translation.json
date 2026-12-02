@@ -469,7 +469,6 @@
   "No book-level replacement rules": "אין כללי החלפה ברמת הספר",
   "Unable to open book": "לא ניתן לפתוח את הספר",
   "Unable to start RSVP": "לא ניתן להתחיל RSVP",
-  "RSVP not supported for PDF": "RSVP אינו נתמך עבור PDF",
   "Select Chapter": "בחר פרק",
   "Speed Reading": "קריאה מהירה",
   "Close Speed Reading": "סגור קריאה מהירה",
@@ -3184,5 +3183,8 @@
   "Forward {{count}} Seconds_two": "קדימה שתי שניות",
   "Forward {{count}} Seconds_other": "קדימה {{count}} שניות",
   "Skip Interval (Seconds)": "מרווח דילוג (שניות)",
-  "Leave blank to skip by paragraph.": "השאירו ריק כדי לדלג לפי פסקה."
+  "Leave blank to skip by paragraph.": "השאירו ריק כדי לדלג לפי פסקה.",
+  "Exit In-Page": "יציאה ממצב בתוך העמוד",
+  "In-Page": "בתוך העמוד",
+  "This PDF has no text to read": "אין בקובץ PDF זה טקסט לקריאה"
 }

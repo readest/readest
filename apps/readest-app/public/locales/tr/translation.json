@@ -936,7 +936,6 @@
   "{{count}} book(s) synced_one": "{{count}} kitap senkronize edildi",
   "{{count}} book(s) synced_other": "{{count}} kitap senkronize edildi",
   "Unable to start RSVP": "RSVP başlatılamadı",
-  "RSVP not supported for PDF": "PDF için RSVP desteklenmiyor",
   "Select Chapter": "Bölüm Seç",
   "Context": "Bağlam",
   "Ready": "Hazır",
@@ -3103,5 +3102,8 @@
   "Forward {{count}} Seconds_one": "{{count}} Saniye İleri",
   "Forward {{count}} Seconds_other": "{{count}} Saniye İleri",
   "Skip Interval (Seconds)": "Atlama Aralığı (Saniye)",
-  "Leave blank to skip by paragraph.": "Paragraf paragraf atlamak için boş bırakın."
+  "Leave blank to skip by paragraph.": "Paragraf paragraf atlamak için boş bırakın.",
+  "Exit In-Page": "Sayfa İçi Moddan Çık",
+  "In-Page": "Sayfa İçinde",
+  "This PDF has no text to read": "Bu PDF’de okunacak metin yok"
 }

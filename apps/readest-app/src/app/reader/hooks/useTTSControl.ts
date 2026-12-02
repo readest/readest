@@ -8,8 +8,6 @@ import { getEnabledCustomTTSServices } from '@/store/customTTSStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBookProgress } from '@/store/readerProgressStore';
 import { useProofreadStore } from '@/store/proofreadStore';
-import { FoliateView } from '@/types/view';
-import { ViewSettings } from '@/types/book';
 import { TransformContext } from '@/services/transformers/types';
 import { proofreadTransformer } from '@/services/transformers/proofread';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -41,6 +39,7 @@ import {
   TTS_STOP_AT_CHAPTER_END,
 } from '@/services/tts/TTSSessionManager';
 import { getAnnotationOverlayColor } from '../utils/annotatorUtil';
+import { followInScrolledView, isRendered, placesScrolledFollow } from '../utils/followRange';
 
 interface UseTTSControlProps {
   bookKey: string;
@@ -61,69 +60,6 @@ const TTS_BUFFERING_POLL_MS = 400;
 // mark catches up once it loses focus. The Notebook is left unmarked: it stays
 // open beside the page, so the page keeps up with the voice (#7663).
 const isTypingNote = () => !!document.activeElement?.hasAttribute('data-note-editor');
-
-// Text the book hides is still read aloud: a display:none long description
-// next to a figure, or screen-reader text off the left edge. It has no box on
-// the page, and foliate settles a box-less anchor on the section start (#7153),
-// so the view holds still until the voice reaches text that is shown. Same
-// test as the rect foliate's scrollToAnchor picks.
-const isRendered = (range: Range) =>
-  Array.from(range.getClientRects()).some(
-    (r) => r.width > 0 && r.height > 0 && r.x >= 0 && r.y >= 0,
-  );
-
-// In scrolled mode, the text the view follows lands this many lines below the
-// top, so the lines just read stay on screen above it (#7895).
-const SCROLLED_FOLLOW_CONTEXT_LINES = 3;
-
-const lineHeightAt = (range: Range) => {
-  const node = range.startContainer;
-  const el = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
-  const style = el && el.ownerDocument.defaultView?.getComputedStyle(el);
-  if (!style) return 0;
-  // A 'normal' line height has no px value; browsers draw it at about 1.2em.
-  return parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
-};
-
-// Whether the scrolled view places followed text itself. Vertical text scrolls
-// sideways, and a fixed-layout page measures its text from the page while the
-// renderer counts from the book's start: foliate places both, as before.
-const placesScrolledFollow = (view: FoliateView) =>
-  view.renderer.scrolled &&
-  view.renderer.sideProp === 'height' &&
-  view.book.rendition?.layout !== 'pre-paginated';
-
-// Scroll once the text reaches an edge of the view. Measured, not compared
-// with the last relocate's visible range: a scroll relocates only after a
-// debounce, and a word spoken meanwhile must not scroll again.
-const followInScrolledView = (view: FoliateView, range: Range, viewSettings: ViewSettings) => {
-  const rect = range.getBoundingClientRect();
-  const { start, end, sideProp } = view.renderer;
-  const rangeTop = rect[sideProp === 'height' ? 'y' : 'x'];
-  const rangeBottom = rangeTop + rect[sideProp === 'height' ? 'height' : 'width'];
-
-  const headerScrollOverlap = viewSettings.showHeader ? viewSettings.marginTopPx : 0;
-  const footerScrollOverlap = viewSettings.showFooter ? viewSettings.marginBottomPx : 0;
-  // Overlap only applies to fixed-layout scrolling (see viewPagination).
-  const scrollingOverlap =
-    view.book.rendition?.layout === 'pre-paginated' ? viewSettings.scrollingOverlap : 0;
-  const outOfView =
-    rangeBottom > end - footerScrollOverlap - scrollingOverlap ||
-    rangeTop < start + headerScrollOverlap + scrollingOverlap;
-  if (!outOfView) return;
-  if (!placesScrolledFollow(view)) {
-    view.renderer.scrollToAnchor?.(range);
-    return;
-  }
-  // At most halfway down, or in a short view the text would stay below it.
-  // Never inside the header band the check above counts as hidden: text
-  // landing there would be followed again on every line.
-  const context = Math.max(
-    Math.min(SCROLLED_FOLLOW_CONTEXT_LINES * lineHeightAt(range), (end - start) / 2),
-    headerScrollOverlap,
-  );
-  view.renderer.containerPosition += rangeTop - start - context;
-};
 
 export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProps) => {
   const _ = useTranslation();

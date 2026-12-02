@@ -566,7 +566,6 @@
   "Access Token": "Kirish tokeni",
   "Paste your Readwise access token": "Readwise kirish tokeningizni joylashtiring",
   "Unable to start RSVP": "RSVP-ni boshlab boʻlmadi",
-  "RSVP not supported for PDF": "PDF uchun RSVP qoʻllab-quvvatlanmaydi",
   "Select Chapter": "Bobni tanlash",
   "Speed Reading": "Tezkor oʻqish",
   "Close Speed Reading": "Tezkor oʻqishni yopish",
@@ -3103,5 +3102,8 @@
   "Forward {{count}} Seconds_one": "{{count}} soniya oldinga",
   "Forward {{count}} Seconds_other": "{{count}} soniya oldinga",
   "Skip Interval (Seconds)": "O‘tkazish oralig‘i (soniya)",
-  "Leave blank to skip by paragraph.": "Xatboshi bo‘yicha o‘tish uchun bo‘sh qoldiring."
+  "Leave blank to skip by paragraph.": "Xatboshi bo‘yicha o‘tish uchun bo‘sh qoldiring.",
+  "Exit In-Page": "Sahifada rejimidan chiqish",
+  "In-Page": "Sahifada",
+  "This PDF has no text to read": "Bu PDF’da o‘qish uchun matn yo‘q"
 }

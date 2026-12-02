@@ -956,7 +956,6 @@
   "{{count}} book(s) synced_many": "{{count}} книг синхронизировано",
   "{{count}} book(s) synced_other": "{{count}} книг синхронизировано",
   "Unable to start RSVP": "Не удалось запустить RSVP",
-  "RSVP not supported for PDF": "RSVP не поддерживается для PDF",
   "Select Chapter": "Выбрать главу",
   "Context": "Контекст",
   "Ready": "Готово",
@@ -3265,5 +3264,8 @@
   "Forward {{count}} Seconds_many": "Вперёд на {{count}} секунд",
   "Forward {{count}} Seconds_other": "Вперёд на {{count}} секунды",
   "Skip Interval (Seconds)": "Интервал перемотки (секунды)",
-  "Leave blank to skip by paragraph.": "Оставьте пустым, чтобы переходить по абзацам."
+  "Leave blank to skip by paragraph.": "Оставьте пустым, чтобы переходить по абзацам.",
+  "Exit In-Page": "Выйти из режима на странице",
+  "In-Page": "На странице",
+  "This PDF has no text to read": "В этом PDF нет текста для чтения"
 }
