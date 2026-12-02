@@ -447,15 +447,17 @@ describe('FootnotePopup X-Ray names (#8227)', () => {
     vi.restoreAllMocks();
   });
 
-  const loadNote = async () => {
+  // `highlighted`: a highlight drawn over the whole note.
+  const loadNote = async (highlighted = false) => {
     await renderPopup();
     const view = await openFootnotePopup();
     const iframe = document.createElement('iframe');
     document.body.appendChild(iframe);
     const doc = iframe.contentDocument!;
     doc.body.innerHTML = '<p>Alice wrote this note.</p>';
+    const overlayer = { hitTest: () => (highlighted ? ['note-1'] : []) };
     Object.assign((view as unknown as { renderer: object }).renderer, {
-      getContents: () => [{ doc, index: 3 }],
+      getContents: () => [{ doc, index: 3, overlayer }],
     });
     await act(async () => {
       view.dispatchEvent(new CustomEvent('load', { detail: { doc, index: 3 } }));
@@ -473,8 +475,7 @@ describe('FootnotePopup X-Ray names (#8227)', () => {
     );
   });
 
-  it('reports a tap on an underlined name as an X-Ray lookup of it', async () => {
-    const doc = await loadNote();
+  const tapName = (doc: Document) => {
     const name = doc.createRange();
     name.setStart(doc.querySelector('p')!.firstChild!, 0);
     name.setEnd(doc.querySelector('p')!.firstChild!, 5);
@@ -483,12 +484,19 @@ describe('FootnotePopup X-Ray names (#8227)', () => {
 
     doc.querySelector('p')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
-    const lookups = dispatch.mock.calls
+    return dispatch.mock.calls
       .filter(
         ([event, detail]) => event === 'footnote-selection' && (detail as { xray?: boolean }).xray,
       )
       .map(([, detail]) => (detail as { range: Range }).range.toString());
-    expect(lookups).toEqual(['Alice']);
+  };
+
+  it('reports a tap on an underlined name as an X-Ray lookup of it', async () => {
+    expect(tapName(await loadNote())).toEqual(['Alice']);
+  });
+
+  it('leaves a tap on a highlighted name to the highlight', async () => {
+    expect(tapName(await loadNote(true))).toEqual([]);
   });
 });
 

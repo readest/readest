@@ -55,6 +55,9 @@ import { Overlay } from '@/components/Overlay';
 import Popup from '@/components/Popup';
 import { suppressSystemSelectionMenu } from '@/hooks/useSystemSelectionMenu';
 
+// What foliate's overlayer hit-tests a tap with: the drawn value hit, if any.
+type HitTestOverlayer = { hitTest: (point: { x: number; y: number }) => unknown[] };
+
 interface FootnotePopupProps {
   bookKey: string;
   bookDoc: BookDoc;
@@ -567,13 +570,17 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
         // Word Lens: a tap on a hinted word looks it up, as it does in the
         // book (#7691). A hint inside a link stays a link, and the reported
         // range isn't selected here, so no later caret clears it. A tap on a
-        // name the X-Ray underlines opens its X-Ray, as in the book (#8227).
+        // name the X-Ray underlines opens its X-Ray, as in the book (#8227),
+        // unless it lands on a highlight, which opens the highlight's toolbar.
         doc.addEventListener('click', (ev: MouseEvent) => {
           if (doc.getSelection()?.isCollapsed === false) return;
           const ruby = (ev.target as Element | null)?.closest?.('ruby.wl-gloss');
+          const overlayer = (popupView as FoliateView).renderer
+            .getContents()
+            .find((content) => content.doc === doc)?.overlayer as HitTestOverlayer | undefined;
           const range = ruby
             ? !ruby.closest('a') && glossWordRange(ruby)
-            : xrayNameAt(doc, ev.clientX, ev.clientY);
+            : !overlayer?.hitTest(ev).length && xrayNameAt(doc, ev.clientX, ev.clientY);
           if (!range) return;
           selectionReported = false;
           const getPopupCfi = getPopupCfiMapper(index);
