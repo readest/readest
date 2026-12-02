@@ -752,6 +752,52 @@ export class NativeAppService extends BaseAppService {
     return listenerReady;
   }
 
+  override async loadLibraryBooks(): Promise<Book[]> {
+    const books = await super.loadLibraryBooks();
+    await this.hydrateCoverThumbnails(books);
+    return books;
+  }
+
+  private async hydrateCoverThumbnails(books: Book[]): Promise<void> {
+    const liveCoverHashes = new Map<string, string | null>();
+    for (const book of books) {
+      if (!book.deletedAt) {
+        liveCoverHashes.set(book.hash, book.coverHash ?? null);
+      }
+    }
+    if (liveCoverHashes.size === 0) return;
+
+    try {
+      const cacheDir = await this.fs.getPrefix('Cache');
+      const cached = await invoke<CoverThumbnailReadyPayload[]>('list_cached_cover_thumbnails', {
+        cacheDir,
+      });
+      if (!Array.isArray(cached) || cached.length === 0) return;
+
+      const entries = [];
+      for (const item of cached) {
+        if (!item?.bookHash || !item.thumbnailPath) continue;
+        const coverHash = item.coverHash ?? null;
+        if (
+          !liveCoverHashes.has(item.bookHash) ||
+          liveCoverHashes.get(item.bookHash) !== coverHash
+        ) {
+          continue;
+        }
+        entries.push({
+          bookHash: item.bookHash,
+          coverHash,
+          url: convertFileSrc(item.thumbnailPath),
+        });
+      }
+      if (entries.length > 0) {
+        useLibraryStore.getState().setBookCoverThumbnails(entries, books);
+      }
+    } catch (error) {
+      console.warn('[covers] failed to hydrate cached thumbnails:', error);
+    }
+  }
+
   override requestCoverThumbnail(book: Book): void {
     const request = buildCoverThumbnailRequests([book])[0];
     if (!request) return;

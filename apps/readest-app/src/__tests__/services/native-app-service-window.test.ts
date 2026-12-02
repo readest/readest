@@ -12,11 +12,9 @@ type CoverEventCallback = (event: {
 const listenMock = vi.fn<(event: string, callback: CoverEventCallback) => Promise<() => void>>();
 listenMock.mockResolvedValue(() => undefined);
 const setBookCoverThumbnailMock = vi.fn();
+const setBookCoverThumbnailsMock = vi.fn();
 const loadLibraryBooksMock = vi.fn(
-  async (
-    _fs: unknown,
-    generateCoverImageUrl: (book: Record<string, unknown>) => Promise<string>,
-  ) => {
+  async (_fs: unknown, generateCoverImageUrl: (book: Book) => Promise<string>): Promise<Book[]> => {
     const book = {
       hash: '0123456789abcdef0123456789abcdef',
       format: 'EPUB',
@@ -26,7 +24,7 @@ const loadLibraryBooksMock = vi.fn(
       updatedAt: 2,
       coverHash: null,
       coverImageUrl: 'asset://full-size-cover.png',
-    };
+    } as Book;
     book.coverImageUrl = await generateCoverImageUrl(book);
     return [book];
   },
@@ -60,15 +58,16 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 
 vi.mock('@/services/libraryService', () => ({
-  loadLibraryBooks: (
-    fs: unknown,
-    generateCoverImageUrl: (book: Record<string, unknown>) => Promise<string>,
-  ) => loadLibraryBooksMock(fs, generateCoverImageUrl),
+  loadLibraryBooks: (fs: unknown, generateCoverImageUrl: (book: Book) => Promise<string>) =>
+    loadLibraryBooksMock(fs, generateCoverImageUrl),
 }));
 
 vi.mock('@/store/libraryStore', () => ({
   useLibraryStore: {
-    getState: () => ({ setBookCoverThumbnail: setBookCoverThumbnailMock }),
+    getState: () => ({
+      setBookCoverThumbnail: setBookCoverThumbnailMock,
+      setBookCoverThumbnails: setBookCoverThumbnailsMock,
+    }),
   },
 }));
 
@@ -216,6 +215,123 @@ describe('NativeAppService cover optimization', () => {
       invokeMock.mockResolvedValue(undefined);
     }
   }, 15_000);
+
+  test('hydrates cached cover thumbnails once during loadLibraryBooks', async () => {
+    invokeMock.mockClear();
+    setBookCoverThumbnailsMock.mockClear();
+    const booksFromDisk = [
+      {
+        hash: '0123456789abcdef0123456789abcdef',
+        format: 'EPUB',
+        title: 'Matching coverHash',
+        author: 'Author',
+        createdAt: 1,
+        updatedAt: 2,
+        coverHash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        coverImageUrl: 'asset://full-a.png',
+      },
+      {
+        hash: 'fedcba9876543210fedcba9876543210',
+        format: 'EPUB',
+        title: 'Legacy null coverHash',
+        author: 'Author',
+        createdAt: 1,
+        updatedAt: 2,
+        coverHash: null,
+        coverImageUrl: 'asset://full-b.png',
+      },
+      {
+        hash: '11111111111111111111111111111111',
+        format: 'EPUB',
+        title: 'Deleted',
+        author: 'Author',
+        createdAt: 1,
+        updatedAt: 2,
+        deletedAt: 99,
+        coverHash: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+        coverImageUrl: 'asset://full-deleted.png',
+      },
+    ] as Book[];
+    loadLibraryBooksMock.mockResolvedValueOnce(booksFromDisk);
+    invokeMock.mockImplementation((command: string) => {
+      if (command === 'list_cached_cover_thumbnails') {
+        return Promise.resolve([
+          {
+            bookHash: '0123456789abcdef0123456789abcdef',
+            coverHash: 'stale000000000000000000000000000',
+            thumbnailPath: '/tmp/app-cache/cover-thumbnails/v1/stale.jpg',
+          },
+          {
+            bookHash: '0123456789abcdef0123456789abcdef',
+            coverHash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+            thumbnailPath: '/tmp/app-cache/cover-thumbnails/v1/good-a.jpg',
+          },
+          {
+            bookHash: 'fedcba9876543210fedcba9876543210',
+            coverHash: null,
+            thumbnailPath: '/tmp/app-cache/cover-thumbnails/v1/good-b-legacy.jpg',
+          },
+          {
+            bookHash: '11111111111111111111111111111111',
+            coverHash: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+            thumbnailPath: '/tmp/app-cache/cover-thumbnails/v1/deleted.jpg',
+          },
+        ]);
+      }
+      return Promise.resolve(undefined);
+    });
+
+    try {
+      const service = await loadServiceWithOS('windows');
+      const books = await service.loadLibraryBooks();
+
+      expect(books).toEqual(booksFromDisk);
+      expect(invokeMock).toHaveBeenCalledWith('list_cached_cover_thumbnails', {
+        cacheDir: '/tmp/app-cache',
+      });
+      expect(setBookCoverThumbnailsMock).toHaveBeenCalledTimes(1);
+      expect(setBookCoverThumbnailsMock).toHaveBeenCalledWith(
+        [
+          {
+            bookHash: '0123456789abcdef0123456789abcdef',
+            coverHash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+            url: 'asset:///tmp/app-cache/cover-thumbnails/v1/good-a.jpg',
+          },
+          {
+            bookHash: 'fedcba9876543210fedcba9876543210',
+            coverHash: null,
+            url: 'asset:///tmp/app-cache/cover-thumbnails/v1/good-b-legacy.jpg',
+          },
+        ],
+        booksFromDisk,
+      );
+    } finally {
+      invokeMock.mockResolvedValue(undefined);
+    }
+  });
+
+  test('loadLibraryBooks succeeds if thumbnail cache hydration fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    invokeMock.mockClear();
+    setBookCoverThumbnailsMock.mockClear();
+    invokeMock.mockImplementation((command: string) => {
+      if (command === 'list_cached_cover_thumbnails') {
+        return Promise.reject(new Error('permission denied'));
+      }
+      return Promise.resolve(undefined);
+    });
+
+    try {
+      const service = await loadServiceWithOS('windows');
+      const books = await service.loadLibraryBooks();
+
+      expect(books).toHaveLength(1);
+      expect(setBookCoverThumbnailsMock).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+      invokeMock.mockResolvedValue(undefined);
+    }
+  });
 
   test('microbatches distinct covers and retries after an interrupted IPC submission', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

@@ -35,6 +35,10 @@ interface LibraryState {
   setCheckPendingLaunchLink: (check: boolean) => void;
   setLibrary: (books: Book[]) => void;
   setBookCoverThumbnail: (hash: string, coverHash: string | null, url: string) => void;
+  setBookCoverThumbnails: (
+    entries: Array<{ bookHash: string; coverHash: string | null; url: string }>,
+    books?: Book[],
+  ) => void;
   // The third parameter is required (no `?`) so a future caller cannot
   // accidentally clear `readingStatus` by omitting it. Pass the desired final
   // value explicitly: the existing `readingStatus`, `undefined` to clear, or
@@ -67,6 +71,16 @@ function buildHashIndex(books: Book[]): Map<string, number> {
     index.set(books[i]!.hash, i);
   }
   return index;
+}
+
+function buildLiveCoverHashMap(books: Book[]): Map<string, string | null> {
+  const liveCoverHashes = new Map<string, string | null>();
+  for (const book of books) {
+    if (!book.deletedAt) {
+      liveCoverHashes.set(book.hash, book.coverHash ?? null);
+    }
+  }
+  return liveCoverHashes;
 }
 
 export const useLibraryStore = create<LibraryState>((set, get) => ({
@@ -107,11 +121,11 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   setCheckPendingLaunchLink: (check) => set({ checkPendingLaunchLink: check }),
   setLibrary: (books) => {
     const coverThumbnails = new Map(get().coverThumbnails);
-    const liveCoverHashes = new Map(
-      books.filter((book) => !book.deletedAt).map((book) => [book.hash, book.coverHash ?? null]),
-    );
+    const liveCoverHashes = buildLiveCoverHashMap(books);
     for (const [hash, thumbnail] of coverThumbnails) {
-      if (liveCoverHashes.get(hash) !== thumbnail.coverHash) coverThumbnails.delete(hash);
+      if (!liveCoverHashes.has(hash) || liveCoverHashes.get(hash) !== thumbnail.coverHash) {
+        coverThumbnails.delete(hash);
+      }
     }
     set({
       library: books,
@@ -126,13 +140,53 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   setBookCoverThumbnail: (hash, coverHash, url) => {
     const { library, hashIndex, coverThumbnails } = get();
     const idx = hashIndex.get(hash);
-    if (idx === undefined || (library[idx]?.coverHash ?? null) !== coverHash) return;
+    if (
+      idx === undefined ||
+      library[idx]?.deletedAt ||
+      (library[idx]?.coverHash ?? null) !== coverHash
+    ) {
+      return;
+    }
 
     const current = coverThumbnails.get(hash);
     if (current?.coverHash === coverHash && current.url === url) return;
     const next = new Map(coverThumbnails);
     next.set(hash, { coverHash, url });
     set({ coverThumbnails: next });
+  },
+
+  setBookCoverThumbnails: (entries, books) => {
+    const { library, coverThumbnails } = get();
+    const liveCoverHashes = buildLiveCoverHashMap(books ?? library);
+    const next = new Map(coverThumbnails);
+    let changed = false;
+
+    if (books) {
+      for (const [hash, thumbnail] of next) {
+        if (!liveCoverHashes.has(hash) || liveCoverHashes.get(hash) !== thumbnail.coverHash) {
+          next.delete(hash);
+          changed = true;
+        }
+      }
+    }
+
+    for (const entry of entries) {
+      if (!entry.url) continue;
+      if (
+        !liveCoverHashes.has(entry.bookHash) ||
+        liveCoverHashes.get(entry.bookHash) !== entry.coverHash
+      ) {
+        continue;
+      }
+      const current = next.get(entry.bookHash);
+      if (current?.coverHash === entry.coverHash && current.url === entry.url) continue;
+      next.set(entry.bookHash, { coverHash: entry.coverHash, url: entry.url });
+      changed = true;
+    }
+
+    if (changed) {
+      set({ coverThumbnails: next });
+    }
   },
 
   // Immutable lightweight progress update — skips refreshGroups (which is the
