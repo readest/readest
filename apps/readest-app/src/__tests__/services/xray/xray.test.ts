@@ -913,6 +913,19 @@ describe('updateXRay', () => {
       expect((await getBookMentions(BOOK, ['Boris'], 2)).count).toBe(0);
     });
 
+    it('keeps an Update to the page when Spoiler-Free is switched off while it runs', async () => {
+      h.spoilerFree = true;
+      h.bookData['bookDoc'] = createBook(2500).bookDoc;
+      h.generateChatText.mockImplementation(async () => {
+        h.spoilerFree = false;
+        return reply(entity('Anna', 'Anna met Boris in Kazan.'));
+      });
+      h.location = pageAt(1);
+      await updateXRay(BOOK);
+      expect(h.spoilerFree).toBe(false);
+      expect(sentText()).not.toContain('Boris betrayed');
+    });
+
     it('reads only up to the page while reading', async () => {
       h.bookData['bookDoc'] = createBook(2500).bookDoc;
       h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));

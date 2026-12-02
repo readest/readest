@@ -128,6 +128,8 @@ export const updateXRay = async (
   if (!isXRayAvailable() || !translator || !location || !book || !bookDoc) return;
   if (controllers.has(bookHash)) return;
 
+  // Taken once: the switch may change while this runs.
+  const wholeBook = !wholeBatches && !isXRaySpoilerFree(bookKey);
   const controller = new AbortController();
   const { signal } = controller;
   controllers.set(bookHash, controller);
@@ -219,7 +221,7 @@ export const updateXRay = async (
     const atPage = await read(position, location);
     // Off Spoiler-Free, Update reads on to the end of the book, past a batch
     // that ends at the page: switched on again, the X-Ray keeps what was read.
-    if (!wholeBatches && !isXRaySpoilerFree(bookKey)) {
+    if (wholeBook) {
       if (batch.length) await flush();
       await read(atPage);
     }
