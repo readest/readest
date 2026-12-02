@@ -182,13 +182,15 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
     );
 
   const sections: Section[] = [...XRAY_ENTITY_TYPES.filter((type) => byType.has(type)), 'timeline'];
+  // The X-Ray can lose a section, as when Spoiler-Free is switched on.
+  const shown = sections.includes(section) ? section : sections[0]!;
   const matches = filter
     ? xray.entities.filter((entity) =>
         [entity.name, ...entity.aliases].some((name) => name.toLocaleLowerCase().includes(filter)),
       )
-    : section === 'timeline'
+    : shown === 'timeline'
       ? []
-      : (byType.get(section) ?? []);
+      : (byType.get(shown) ?? []);
 
   return (
     <div className='flex min-h-0 flex-1 select-text flex-col'>
@@ -211,11 +213,11 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
               <button
                 key={id}
                 type='button'
-                aria-pressed={section === id}
+                aria-pressed={shown === id}
                 onClick={() => setSection(id)}
                 className={clsx(
                   'min-h-8 shrink-0 rounded-md px-2 text-xs',
-                  section === id ? 'bg-base-300/85 eink-bordered' : 'not-eink:hover:bg-base-300/50',
+                  shown === id ? 'bg-base-300/85 eink-bordered' : 'not-eink:hover:bg-base-300/50',
                 )}
               >
                 {labels[id]}{' '}
@@ -235,9 +237,9 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
       ) : (
         <Virtuoso
           // A list of its own: each starts at its top.
-          key={filter || section}
+          key={filter || shown}
           className='min-h-0 flex-1 overscroll-contain'
-          totalCount={filter || section !== 'timeline' ? matches.length : xray.events.length}
+          totalCount={filter || shown !== 'timeline' ? matches.length : xray.events.length}
           increaseViewportBy={200}
           itemContent={(index) => {
             const entity = matches[index];

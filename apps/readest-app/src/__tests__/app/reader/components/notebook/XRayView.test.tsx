@@ -180,6 +180,26 @@ describe('XRayView', () => {
     );
   });
 
+  it('moves off a section that Spoiler-Free leaves empty', async () => {
+    const whole = new XRay();
+    whole.add({ ...data, entities: [...data.entities, entity('Logos', { type: 'term' })] });
+    h.xray = whole;
+    await renderView();
+    fireEvent.click(screen.getByRole('button', { name: /^Terms/ }));
+    expect(screen.getByText('Logos')).toBeTruthy();
+
+    // Switched on, the X-Ray up to the page has no terms.
+    const read = new XRay();
+    read.add(data);
+    h.xray = read;
+    await act(async () => useXRayStore.setState({ revision: 1 }));
+    expect(screen.queryByRole('button', { name: /^Terms/ })).toBeNull();
+    expect(
+      screen.queryAllByRole('button', { pressed: true }).map((chip) => chip.textContent),
+    ).toEqual([expect.stringMatching(/^Characters/)]);
+    expect(screen.getByText('Anna')).toBeTruthy();
+  });
+
   it('offers Spoiler-Free before anything is read, and says what Update reads', async () => {
     h.xray = null;
     h.spoilerFree = false;
