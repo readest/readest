@@ -11,13 +11,14 @@ it('creates sessions one at a time, also after one that fails', async () => {
         fail.push(reject);
       }),
   );
-  const runtime = { env: { wasm: {} }, InferenceSession: { create } } as unknown as OnnxRuntime;
+  const runtime = {
+    env: { wasm: {} },
+    InferenceSession: { create },
+  } as unknown as OnnxRuntime;
   const model = new ArrayBuffer(1);
-  const weights = { path: 'model.data', data: new ArrayBuffer(1) };
-  const first = createOnnxSession(runtime, model, weights);
+  const first = createOnnxSession(runtime, model);
   const second = createOnnxSession(runtime, model);
   await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
-  expect(create).toHaveBeenCalledWith(model, expect.objectContaining({ externalData: [weights] }));
   fail[0]!(new Error('out of memory'));
   await expect(first).rejects.toThrow('out of memory');
   await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(2));
@@ -29,14 +30,19 @@ it('creates sessions one at a time, also after one that fails', async () => {
 it('runs on a graphics card when there is one, and on the CPU when it fails', async () => {
   vi.resetModules();
   const info = { vendor: 'nvidia', architecture: 'turing', description: '' };
-  vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => ({ info }) } });
+  vi.stubGlobal('navigator', {
+    gpu: { requestAdapter: async () => ({ info }) },
+  });
   try {
     const { createOnnxSession } = await import('@/plugins/ocr/onnxRuntime');
     const create = vi
       .fn()
       .mockRejectedValueOnce(new Error('device lost'))
       .mockResolvedValue({ run: vi.fn(), release: vi.fn() });
-    const runtime = { env: { wasm: {} }, InferenceSession: { create } } as unknown as OnnxRuntime;
+    const runtime = {
+      env: { wasm: {} },
+      InferenceSession: { create },
+    } as unknown as OnnxRuntime;
     await createOnnxSession(runtime, new ArrayBuffer(1));
     const providers = create.mock.calls.map(([, options]) => options.executionProviders);
     expect(providers).toEqual([['webgpu', 'wasm'], ['wasm']]);
@@ -49,7 +55,10 @@ it('waits for a run to finish before creating another session', async () => {
   let finishRun!: () => void;
   const run = vi.fn(() => new Promise<void>((resolve) => (finishRun = resolve)));
   const create = vi.fn(async () => ({ run, release: vi.fn() }));
-  const runtime = { env: { wasm: {} }, InferenceSession: { create } } as unknown as OnnxRuntime;
+  const runtime = {
+    env: { wasm: {} },
+    InferenceSession: { create },
+  } as unknown as OnnxRuntime;
   const first = await createOnnxSession(runtime, new ArrayBuffer(1));
   const running = first.run({});
   const second = createOnnxSession(runtime, new ArrayBuffer(1));

@@ -93,6 +93,9 @@ export const useOcrSession = ({
     let session: OcrSession | null = null;
     let closed = false;
     const isActive = () => !closed && enabledRef.current;
+    // Only the page being read reports its progress and its text.
+    const isCurrent = (pageIndex: number) =>
+      isActive() && (!getDocumentsRef.current || getDocumentsRef.current()[0]?.index === pageIndex);
     void Promise.all([
       import('@/app/reader/services/ocr/ocrSession'),
       import('@/app/reader/services/ocr/ocrPluginEngine'),
@@ -106,19 +109,14 @@ export const useOcrSession = ({
               mangaMode,
               textLanguage,
               onProgress: (progress) => {
-                if (isActive()) onProgressRef.current?.(progress);
+                if (isCurrent(progress.pageIndex)) onProgressRef.current?.(progress);
               },
             }),
           onError: (error, pageIndex) => {
             if (isActive()) onErrorRef.current?.(error, pageIndex);
           },
           onPageRecognized: (page) => {
-            if (
-              isActive() &&
-              (!getDocumentsRef.current || getDocumentsRef.current()[0]?.index === page.pageIndex)
-            ) {
-              onPageRecognizedRef.current?.(page);
-            }
+            if (isCurrent(page.pageIndex)) onPageRecognizedRef.current?.(page);
           },
         });
         sessionRef.current = session;

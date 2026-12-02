@@ -45,6 +45,9 @@ const LANGUAGES: Readonly<Record<string, readonly [sha256: string, bytes: number
   kat: ['e431463c52ed976b33ef10fc60b0a03443866e896f9b547c1e156bf1acdbd0a1', 2_524_777],
 };
 
+export const hasTesseractLanguage = (code: string): boolean =>
+  Object.prototype.hasOwnProperty.call(LANGUAGES, code);
+
 export const getTesseractLanguageAsset = (code: string): ModelAsset => {
   const language = LANGUAGES[code];
   if (!language) throw new Error(`No verified Tesseract language asset is configured for ${code}`);

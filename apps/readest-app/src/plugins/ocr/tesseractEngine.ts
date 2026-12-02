@@ -8,12 +8,7 @@ import type {
   WorkerParams,
 } from 'tesseract.js';
 
-import {
-  ComicTextDetector,
-  type ComicTextBlock,
-  type ComicTextLine,
-  type DetectOptions,
-} from './comicTextDetector';
+import { ComicTextDetector, type ComicTextBlock } from './comicTextDetector';
 import { LazyModel } from './lazyModel';
 import { pageCacheKey, readCachedPage, storePage } from './pageCache';
 import { loadModelAsset } from './modelAssets';
@@ -24,14 +19,11 @@ import {
   readCanvasRgba,
   type MangaTextCrop,
 } from './mangaTextCrop';
-import { MangaOcrRecognizer } from './mangaOcrRecognizer';
 import {
   PaddleRecognizer,
-  READERS,
   readerFor,
   type LineReader,
   type MangaRecognition,
-  type MangaRecognizer,
 } from './paddleRecognizer';
 import { getOcrLineSeparator, type OcrPage, type OcrTextBlock } from '@/services/plugins/ocr';
 import { adaptTesseractPage, type TesseractPageData } from './tesseractAdapter';
@@ -46,10 +38,8 @@ const MINIMUM_OCR_LONG_EDGE = 1800;
 const MAXIMUM_OCR_SCALE = 3;
 const MAXIMUM_OCR_PIXELS = 3_000_000;
 const MINIMUM_LINE_CONFIDENCE = 35;
-// Marks stacked above letters, as in Vietnamese, reach past the line the detector finds.
-const DOCUMENT_LINE_GROWTH = 0.1;
 // Changes when pages are read another way, so none keeps older text.
-const REVISION = 3;
+const REVISION = 4;
 // Languages written from the right, by their ISO 639-1 or Tesseract code.
 const RIGHT_TO_LEFT = new Set(
   'ar ara fa fas per he heb iw ur urd yi yid ps pus sd snd dv div ug uig syr'.split(' '),
@@ -97,14 +87,9 @@ interface LoadedMangaImage {
   height: number;
 }
 
-export interface MangaTextDetector {
-  detect: (
-    source: CanvasImageSource,
-    page: Pick<OcrImagePage, 'width' | 'height'>,
-    options?: DetectOptions,
-  ) => Promise<ComicTextBlock[]>;
-  terminate: () => Promise<void>;
-}
+export type MangaTextDetector = Pick<ComicTextDetector, 'detect' | 'terminate'>;
+
+export type MangaRecognizer = Pick<PaddleRecognizer, 'prepare' | 'recognize' | 'terminate'>;
 
 export type MangaTextDetectorFactory = (
   onDownloadProgress?: (progress: number) => void,
@@ -113,7 +98,6 @@ export type MangaTextDetectorFactory = (
 export type MangaRecognizerFactory = (
   onDownloadProgress?: (progress: number) => void,
   reader?: LineReader,
-  japanese?: boolean,
 ) => MangaRecognizer;
 
 export type MangaImageLoader = (source: string) => Promise<LoadedMangaImage>;
@@ -171,11 +155,8 @@ const createLocalWorker: TesseractWorkerFactory = (languages, oem, options) =>
 const createMangaDetector: MangaTextDetectorFactory = (onDownloadProgress) =>
   new ComicTextDetector({ onDownloadProgress });
 
-// Japanese lines read with little confidence are read again by MangaOCR.
-const createLineRecognizer: MangaRecognizerFactory = (onDownloadProgress, reader, japanese) =>
-  japanese && reader === READERS.cjk
-    ? new MangaOcrRecognizer({ onDownloadProgress })
-    : new PaddleRecognizer({ reader, onDownloadProgress });
+const createLineRecognizer: MangaRecognizerFactory = (onDownloadProgress, reader) =>
+  new PaddleRecognizer({ reader, onDownloadProgress });
 
 const loadMangaImage: MangaImageLoader = async (source) => {
   const response = await fetch(source);
@@ -310,9 +291,17 @@ export class TesseractOcrEngine {
     const cached = key && (await readCachedPage(key));
     signal?.throwIfAborted();
     if (cached) return { ...cached, pageIndex: page.pageIndex };
-    const result = await this.#recognizeLines(image, page, signal);
-    // A page read without the detector is read again once the detector loads.
-    if (key && !this.#terminated && !this.#mangaDetectorUnavailable) void storePage(key, result);
+    // Tesseract reads the lines of a whole page well; PP-OCR's readers read better where they exist.
+    const result = await (this.#mangaMode || this.#lineReader
+      ? this.#recognizeLines(image, page, signal)
+      : this.#recognizeWholePage(
+          await prepareMangaImage(image, page, this.#loadMangaImage),
+          signal,
+        ));
+    // A page read without the detector or reader, or only in part, is read again once they load.
+    if (result.incomplete || this.#mangaDetectorUnavailable || this.#lineRecognizerUnavailable)
+      return { ...result, incomplete: true };
+    if (key && !this.#terminated) void storePage(key, result);
     return result;
   }
 
@@ -371,74 +360,59 @@ export class TesseractOcrEngine {
         ? { ...result, blocks: [] }
         : this.#recognizeWholePage(prepared, signal);
     }
-    const totalLines = detectedBlocks.reduce((total, block) => total + block.lines.length, 0);
 
     const imageData = readCanvasRgba(prepared.image);
-    const japanese = isJapaneseLanguage(this.#textLanguage);
-    const makeCrops = (block: ComicTextBlock, line: ComicTextLine): MangaTextCrop[] =>
-      makeMangaTextCrops(imageData, line, {
-        // A long Japanese line is read in parts; elsewhere a cut could split a word.
-        split: japanese,
-        vertical: block.vertical,
-        grow: this.#mangaMode ? 0 : DOCUMENT_LINE_GROWTH,
-      });
-    const lineCrops = new Map<ComicTextLine, MangaTextCrop[]>();
-    if (this.#lineReader && !this.#lineRecognizerUnavailable) {
-      for (const block of detectedBlocks) {
-        for (const line of block.lines) lineCrops.set(line, makeCrops(block, line));
-      }
-    }
-    const recognitions = await this.#readLines([...lineCrops.values()].flat(), signal);
+    // A long Japanese line is read in parts; elsewhere a cut could split a word.
+    const split = isJapaneseLanguage(this.#textLanguage);
+    const lineCrops = detectedBlocks.map((block) =>
+      block.lines.map((line) =>
+        makeMangaTextCrops(imageData, line, {
+          split,
+          vertical: block.vertical,
+        }),
+      ),
+    );
+    const crops = lineCrops.flat(2);
+    const read = await this.#readLines(crops, signal);
     // The reader's pass takes the first half of the progress, and Tesseract the rest.
-    const from = lineCrops.size ? 0.5 : 0;
+    const rest = crops.filter((crop) => !read.has(crop));
+    const from = this.#lineReader ? 0.5 : 0;
+    let incomplete = false;
+    try {
+      await this.#readWithTesseract(rest, prepared.image, from, read, signal);
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (this.#terminated || !read.size) throw error;
+      // The lines read so far stay; the page is read again later.
+      incomplete = true;
+      console.warn('Tesseract failed; keeping the lines read so far', error);
+    }
 
     const blocks: OcrTextBlock[] = [];
     const wordSeparator = getOcrLineSeparator(this.#textLanguage);
-    let recognitionIndex = 0;
-    for (const [blockIndex, detectedBlock] of detectedBlocks.entries()) {
-      const textLines: string[] = [];
-      const confidences: number[] = [];
-      const fontSize = getMangaFontSize(detectedBlock);
-      for (const line of detectedBlock.lines) {
-        this.#mangaLineProgress = { index: recognitionIndex, total: totalLines, from };
-        this.#reportWorkerProgress('recognizing text', 0);
-        recognitionIndex += 1;
-        try {
-          const recognizedChunks: MangaRecognition[] = [];
-          for (const crop of lineCrops.get(line) ?? makeCrops(detectedBlock, line)) {
-            const result =
-              recognitions.get(crop) ??
-              (await this.#recognizeMangaCrop(crop, prepared.image, signal));
-            if (!result) {
-              recognizedChunks.length = 0;
-              break;
-            }
-            recognizedChunks.push(result);
-          }
-          if (!recognizedChunks.length) continue;
-          const text = recognizedChunks.map((chunk) => chunk.text).join(wordSeparator);
-          textLines.push(text);
-          confidences.push(
-            recognizedChunks.reduce((sum, chunk) => sum + chunk.confidence, 0) /
-              recognizedChunks.length,
-          );
-        } finally {
-          this.#mangaLineProgress = null;
-        }
-      }
-      if (!textLines.length) continue;
+    for (const [blockIndex, block] of detectedBlocks.entries()) {
+      const lines = lineCrops[blockIndex]!.map((chunks) =>
+        chunks.flatMap((crop) => read.get(crop) ?? []),
+      );
+      const readLines = lines.filter((chunks) => chunks.length);
+      if (!readLines.length) continue;
+      const confidences = readLines.flat().map(({ confidence }) => confidence);
+      const textLines = readLines.map((chunks) =>
+        chunks.map(({ text }) => text).join(wordSeparator),
+      );
+      const fontSize = getMangaFontSize(block);
       blocks.push({
         id: `manga-block-${blockIndex}`,
         text: textLines.join(wordSeparator),
         lines: textLines,
         ...(fontSize === undefined ? {} : { fontSize }),
         confidence: confidences.reduce((sum, value) => sum + value, 0) / confidences.length,
-        box: detectedBlock.box,
-        writingMode: detectedBlock.vertical ? 'vertical-rl' : 'horizontal-tb',
+        box: block.box,
+        writingMode: block.vertical ? 'vertical-rl' : 'horizontal-tb',
       });
     }
     if (!blocks.length && !this.#mangaMode) return this.#recognizeWholePage(prepared, signal);
-    return { ...result, blocks };
+    return { ...result, blocks, ...(incomplete ? { incomplete } : {}) };
   }
 
   /** Reads the crops whose text is clear enough to keep. */
@@ -447,7 +421,7 @@ export class TesseractOcrEngine {
     signal?: AbortSignal,
   ): Promise<Map<MangaTextCrop, MangaRecognition>> {
     const recognitions = new Map<MangaTextCrop, MangaRecognition>();
-    if (!crops.length || this.#lineRecognizerUnavailable) return recognitions;
+    if (!crops.length || !this.#lineReader || this.#lineRecognizerUnavailable) return recognitions;
     try {
       const results = await this.#getLineRecognizer().recognize(crops, {
         signal,
@@ -475,24 +449,34 @@ export class TesseractOcrEngine {
     return recognitions;
   }
 
-  async #recognizeMangaCrop(
-    crop: MangaTextCrop,
+  /** Reads each crop with Tesseract into `read`. */
+  async #readWithTesseract(
+    crops: readonly MangaTextCrop[],
     source: OcrCanvas,
+    from: number,
+    read: Map<MangaTextCrop, MangaRecognition>,
     signal?: AbortSignal,
-  ): Promise<MangaRecognition | null> {
-    await yieldToCancellation(signal);
-    const data = await this.#runTesseract(
-      drawMangaTextCrop(crop, MANGA_CROP_BORDER, source),
-      crop.vertical ? PSM.SINGLE_BLOCK_VERT_TEXT : PSM.SINGLE_LINE,
-      { text: true, blocks: false },
-      signal,
-    );
-    const text = data.text?.replace(/\s+/gu, ' ').trim();
-    const confidence = Number.isFinite(data.confidence) ? data.confidence : undefined;
-    // Document lines keep what Tesseract reads, as its whole-page reading does.
+  ): Promise<void> {
+    // Documents keep faint lines, as when Tesseract reads the whole page.
     const minimum = this.#mangaMode ? MINIMUM_LINE_CONFIDENCE : 0;
-    if (!text || confidence === undefined || confidence < minimum) return null;
-    return { text, confidence };
+    for (const [index, crop] of crops.entries()) {
+      await yieldToCancellation(signal);
+      this.#mangaLineProgress = { index, total: crops.length, from };
+      try {
+        const data = await this.#runTesseract(
+          drawMangaTextCrop(crop, MANGA_CROP_BORDER, source),
+          crop.vertical ? PSM.SINGLE_BLOCK_VERT_TEXT : PSM.SINGLE_LINE,
+          { text: true, blocks: false },
+          signal,
+        );
+        const text = data.text?.replace(/\s+/gu, ' ').trim();
+        const { confidence } = data;
+        if (text && confidence !== undefined && confidence >= minimum)
+          read.set(crop, { text, confidence });
+      } finally {
+        this.#mangaLineProgress = null;
+      }
+    }
   }
 
   async #recognizeWholePage(prepared: PreparedMangaImage, signal?: AbortSignal): Promise<OcrPage> {
@@ -548,7 +532,6 @@ export class TesseractOcrEngine {
     this.#lineRecognizer ??= this.#createLineRecognizer(
       (progress) => this.#onProgress?.({ status: 'loading OCR model', progress }),
       this.#lineReader,
-      isJapaneseLanguage(this.#textLanguage),
     );
     return this.#lineRecognizer;
   }

@@ -87,26 +87,6 @@ const hasOcrTextLayer = (doc: Document, pageIndex: number): boolean =>
   doc.querySelector(OCR_TEXT_LAYER_SELECTOR)?.getAttribute('data-readest-ocr-page-index') ===
   String(pageIndex);
 
-const resizeOcrPage = (page: OcrPage, image: PageImage): OcrPage => {
-  const scaleX = image.width / page.width;
-  const scaleY = image.height / page.height;
-  const resizeBox = (box: OcrPage['blocks'][number]['box']) => ({
-    xMin: box.xMin * scaleX,
-    yMin: box.yMin * scaleY,
-    xMax: box.xMax * scaleX,
-    yMax: box.yMax * scaleY,
-  });
-  return {
-    ...page,
-    width: image.width,
-    height: image.height,
-    blocks: page.blocks.map((block) => ({
-      ...block,
-      box: resizeBox(block.box),
-    })),
-  };
-};
-
 const getPageImage = (doc: Document): PageImage | null => {
   const canvas = doc.querySelector<HTMLCanvasElement>('#canvas canvas');
   if (canvas) {
@@ -188,11 +168,15 @@ export class OcrSession {
         return cachedPage.page;
       }
       if (isSamePdfPage(cachedPage, doc, image)) {
-        const resizedPage = resizeOcrPage(cachedPage.page, image);
-        this.#cachePage(pageIndex, { document: doc, image, page: resizedPage });
-        mountOcrTextLayer(doc, resizedPage);
-        if (priority) this.#onPageRecognized?.(resizedPage);
-        return resizedPage;
+        // A zoomed page keeps its text, placed relative to the page's size.
+        this.#cachePage(pageIndex, {
+          document: doc,
+          image,
+          page: cachedPage.page,
+        });
+        mountOcrTextLayer(doc, cachedPage.page);
+        if (priority) this.#onPageRecognized?.(cachedPage.page);
+        return cachedPage.page;
       }
       this.#pages.delete(pageIndex);
     }
@@ -343,7 +327,11 @@ export class OcrSession {
         ) {
           return page;
         }
-        this.#cachePage(pageIndex, { document: currentDocument, image: currentImage, page });
+        this.#cachePage(pageIndex, {
+          document: currentDocument,
+          image: currentImage,
+          page,
+        });
         this.#onPageRecognized?.(page);
         return page;
       },
@@ -447,6 +435,9 @@ export class OcrSession {
   #terminateEngine(): Promise<void> {
     const engine = this.#engine;
     this.#engine = null;
+    // The next engine reads again what this one could only read in part.
+    for (const [pageIndex, { page }] of this.#pages)
+      if (page.incomplete) this.#pages.delete(pageIndex);
     if (!engine) return this.#engineTermination;
     const termination = this.#engineTermination.then(async () => {
       try {

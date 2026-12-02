@@ -1,3 +1,7 @@
+import { iso6392, iso6392BTo2T } from 'iso-639-2';
+
+import { hasTesseractLanguage } from './tesseractLanguageAssets';
+
 interface TesseractLanguageOptions {
   mangaFallback?: boolean;
 }
@@ -44,75 +48,14 @@ export const OCR_LANGUAGE_CODES = [
   'ka',
 ] as const;
 
-const TESSERACT_LANGUAGE_BY_BASE: Readonly<Record<string, string>> = {
-  ar: 'ara',
-  ara: 'ara',
-  ben: 'ben',
-  bn: 'ben',
-  bo: 'bod',
-  bod: 'bod',
-  de: 'deu',
-  deu: 'deu',
-  dut: 'nld',
-  el: 'ell',
-  ell: 'ell',
-  en: 'eng',
-  eng: 'eng',
-  es: 'spa',
-  fa: 'fas',
-  fas: 'fas',
-  fra: 'fra',
-  fre: 'fra',
-  fr: 'fra',
-  geo: 'kat',
-  ger: 'deu',
-  gre: 'ell',
-  he: 'heb',
-  heb: 'heb',
-  hi: 'hin',
-  hin: 'hin',
-  hu: 'hun',
-  hun: 'hun',
-  id: 'ind',
-  ind: 'ind',
-  it: 'ita',
-  ita: 'ita',
-  ka: 'kat',
-  kat: 'kat',
-  may: 'msa',
-  ms: 'msa',
-  msa: 'msa',
-  nl: 'nld',
-  nld: 'nld',
-  per: 'fas',
-  pl: 'pol',
-  pol: 'pol',
-  por: 'por',
-  pt: 'por',
-  ro: 'ron',
-  ron: 'ron',
-  ru: 'rus',
-  rum: 'ron',
-  rus: 'rus',
-  si: 'sin',
-  sin: 'sin',
-  sl: 'slv',
-  slv: 'slv',
-  spa: 'spa',
-  ta: 'tam',
-  tam: 'tam',
-  tha: 'tha',
-  th: 'tha',
-  tib: 'bod',
-  tr: 'tur',
-  tur: 'tur',
-  uk: 'ukr',
-  ukr: 'ukr',
-  uz: 'uzb',
-  uzb: 'uzb',
-  vi: 'vie',
-  vie: 'vie',
-};
+// The ISO 639-2 code Tesseract names its data by, for each ISO 639-1 code.
+const ISO_639_2_BY_1: Readonly<Record<string, string>> = Object.fromEntries(
+  iso6392.flatMap(({ iso6391, iso6392B, iso6392T }) =>
+    iso6391 ? [[iso6391, iso6392T ?? iso6392B]] : [],
+  ),
+);
+// Traditional Chinese, by its script, region or Tesseract name.
+const TRADITIONAL_CHINESE = /(?:hant|hk|mo|tra|tw)/iu;
 
 export const getTesseractLanguages = (
   language: string | readonly string[] | undefined,
@@ -126,12 +69,12 @@ export const getTesseractLanguages = (
   if (base === 'ja' || base === 'jpn') return JAPANESE_LANGUAGES;
   if (base === 'ko' || base === 'kor') return KOREAN_LANGUAGES;
   if (['zh', 'zho', 'chi'].includes(base)) {
-    return /(?:hant|hk|mo|tw)/.test(normalized)
+    return TRADITIONAL_CHINESE.test(normalized)
       ? TRADITIONAL_CHINESE_LANGUAGES
       : SIMPLIFIED_CHINESE_LANGUAGES;
   }
-  const model = TESSERACT_LANGUAGE_BY_BASE[base];
-  return model ? [model] : ['eng'];
+  const model = ISO_639_2_BY_1[base] ?? iso6392BTo2T[base] ?? base;
+  return hasTesseractLanguage(model) ? [model] : ['eng'];
 };
 
 export const getOcrTextLanguage = (
@@ -145,6 +88,6 @@ export const getOcrTextLanguage = (
   if (base === 'jpn') return 'ja';
   if (base === 'kor') return 'ko';
   if (['chi', 'zho'].includes(base))
-    return /(?:hant|hk|mo|tra|tw)/iu.test(normalized) ? 'zh-TW' : 'zh-CN';
+    return TRADITIONAL_CHINESE.test(normalized) ? 'zh-TW' : 'zh-CN';
   return normalized;
 };

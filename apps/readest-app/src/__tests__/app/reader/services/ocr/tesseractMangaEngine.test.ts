@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PSM } from 'tesseract.js';
 
 import { makeMangaTextCrops } from '@/plugins/ocr/mangaTextCrop';
+import { decodeLine } from '@/plugins/ocr/paddleRecognizer';
 import {
   TesseractOcrEngine,
   type MangaRecognizerFactory,
@@ -9,7 +10,7 @@ import {
   type MangaTextDetectorFactory,
   type TesseractWorker,
 } from '@/plugins/ocr/tesseractEngine';
-import { getTesseractLanguages } from '@/plugins/ocr/tesseractLanguages';
+import { getOcrTextLanguage, getTesseractLanguages } from '@/plugins/ocr/tesseractLanguages';
 
 vi.mock('@/plugins/ocr/modelAssets', () => ({
   MODELS_URL: 'https://models',
@@ -95,6 +96,11 @@ describe('Tesseract manga OCR', () => {
     expect(getTesseractLanguages('ja')).toEqual(['jpn', 'jpn_vert']);
   });
 
+  it('reads Traditional Chinese with its own data', () => {
+    expect(getTesseractLanguages('chi_tra')).toEqual(['chi_tra', 'chi_tra_vert', 'eng']);
+    expect(getOcrTextLanguage('chi_tra')).toBe('zh-TW');
+  });
+
   it('recognizes Japanese text blocks without loading Tesseract', async () => {
     installCanvas();
     const source = document.createElement('canvas');
@@ -122,9 +128,8 @@ describe('Tesseract manga OCR', () => {
       ]),
       terminate: vi.fn(async () => undefined),
     };
-    const onProgress = vi.fn();
     const engine = new TesseractOcrEngine(
-      { mangaMode: true, textLanguage: 'ja', onProgress },
+      { mangaMode: true, textLanguage: 'ja' },
       createWorker,
       () => detector,
       undefined,
@@ -143,7 +148,6 @@ describe('Tesseract manga OCR', () => {
       { width: 64, height: 427, vertical: true },
       { width: 64, height: 427, vertical: true },
     ]);
-    expect(onProgress).toHaveBeenCalledWith({ status: 'recognizing text', progress: 0.5 });
     expect(result).toMatchObject({
       language: 'ja',
       blocks: [
@@ -187,11 +191,18 @@ describe('Tesseract manga OCR', () => {
       keys: async () => [...stored.keys()],
       delete: async (key: string) => stored.delete(key),
     };
-    vi.stubGlobal('caches', { keys: async () => [], open: async () => cache, delete: vi.fn() });
+    vi.stubGlobal('caches', {
+      keys: async () => [],
+      open: async () => cache,
+      delete: vi.fn(),
+    });
     const source = document.createElement('canvas');
     source.width = page.width;
     source.height = page.height;
-    const detector = { detect: vi.fn(async () => []), terminate: vi.fn(async () => undefined) };
+    const detector = {
+      detect: vi.fn(async () => []),
+      terminate: vi.fn(async () => undefined),
+    };
     const open = () =>
       new TesseractOcrEngine({ mangaMode: true, textLanguage: 'ja' }, vi.fn(), () => detector);
     const first = await open().recognize(source, page);
@@ -223,7 +234,7 @@ describe('Tesseract manga OCR', () => {
       ],
     };
 
-    for (const failure of ['low confidence', 'throws'] as const) {
+    for (const failure of ['low confidence', 'throws', 'unreadable', 'tesseract throws'] as const) {
       const source = document.createElement('canvas');
       source.width = page.width;
       source.height = page.height;
@@ -240,13 +251,19 @@ describe('Tesseract manga OCR', () => {
         terminate: vi.fn(async () => undefined),
       };
       const worker = makeWorker();
+      // A chunk neither reads still keeps the chunk after it.
       vi.mocked(worker.recognize).mockResolvedValue({
-        data: { text: '二', confidence: 90 },
+        data:
+          failure === 'unreadable' ? { text: '', confidence: 0 } : { text: '二', confidence: 90 },
       });
+      // A Tesseract failure keeps what the reader read, to read the page again later.
+      if (failure === 'tesseract throws')
+        vi.mocked(worker.recognize).mockRejectedValue(new Error('no language data'));
       const recognizer = {
         prepare: vi.fn(),
         recognize: vi.fn(async () => {
           if (failure === 'throws') throw new Error('recognizer failed');
+          if (failure === 'unreadable') return [null, { text: '三', confidence: 90 }];
           return [
             { text: '一', confidence: 90 },
             { text: '弱い', confidence: 10 },
@@ -266,8 +283,14 @@ describe('Tesseract manga OCR', () => {
       const result = await engine.recognize(source, page);
       const fallbackCrop = vi.mocked(worker.recognize).mock.calls[0]?.[0] as HTMLCanvasElement;
 
-      const text = failure === 'throws' ? '二二' : '一二';
+      const text = {
+        'low confidence': '一二',
+        throws: '二二',
+        unreadable: '三',
+        'tesseract throws': '一',
+      }[failure];
       expect(result).toMatchObject({ language: 'ja-JP', blocks: [{ text }] });
+      expect(result.incomplete).toBe(failure.includes('throws') || undefined);
       expect(recognizer.recognize).toHaveBeenCalledOnce();
       expect(fallbackCrop.width).toBeLessThan(fallbackCrop.height);
       expect(worker.setParameters).toHaveBeenCalledWith({
@@ -278,42 +301,21 @@ describe('Tesseract manga OCR', () => {
     }
   });
 
-  it('preserves confident mixed-script text in Japanese manga', async () => {
-    installCanvas();
-    const source = document.createElement('canvas');
-    source.width = page.width;
-    source.height = page.height;
-    const detector = {
-      detect: vi.fn(async () => [
-        {
-          box: blockBox,
-          score: 0.9,
-          language: 'ja' as const,
-          vertical: true,
-          lines: [line],
-        },
-      ]),
-      terminate: vi.fn(async () => undefined),
-    };
-    const recognizer = {
-      prepare: vi.fn(),
-      recognize: vi.fn(async () => [{ text: '第1話DRAGON BALL', confidence: 89 }]),
-      terminate: vi.fn(async () => undefined),
-    };
-    const createRecognizer = vi.fn<MangaRecognizerFactory>(() => recognizer);
-    const engine = new TesseractOcrEngine(
-      { mangaMode: true, textLanguage: 'ja' },
-      vi.fn(async () => makeWorker()),
-      () => detector,
-      undefined,
-      undefined,
-      createRecognizer,
+  it('keeps the spaces between Latin words in Japanese text', () => {
+    const characters = [...'第1話DRAGONBL', ' '];
+    // One step per character, with a blank between the repeated L.
+    const steps = [...'第1話DRAGON BAL_L'].map((character) =>
+      character === '_' ? 0 : characters.indexOf(character) + 1,
     );
+    const scores = new Float32Array(steps.length * (characters.length + 1));
+    for (const [step, index] of steps.entries()) scores[step * (characters.length + 1) + index] = 1;
 
-    const result = await engine.recognize(source, page);
-
-    expect(createRecognizer).toHaveBeenCalledOnce();
-    expect(result.blocks).toMatchObject([{ text: '第1話DRAGON BALL' }]);
+    expect(decodeLine(scores, characters)?.text).toBe('第1話DRAGON BALL');
+    const latin = [...'U.SAmry', ' '];
+    const army = [...'U.S. Army'].map((character) => latin.indexOf(character) + 1);
+    const armyScores = new Float32Array(army.length * (latin.length + 1));
+    for (const [step, index] of army.entries()) armyScores[step * (latin.length + 1) + index] = 1;
+    expect(decodeLine(armyScores, latin)?.text).toBe('U.S. Army');
   });
 
   it('keeps vertical crops upright and splits long text before recognition', () => {
@@ -341,7 +343,7 @@ describe('Tesseract manga OCR', () => {
     }
   });
 
-  it('reads scanned document lines with Tesseract, or with a PP-OCR reader for Thai', async () => {
+  it('reads a scanned page whole with Tesseract, or its lines with a PP-OCR reader for Thai', async () => {
     installCanvas();
     const source = document.createElement('canvas');
     source.width = page.width;
@@ -352,11 +354,35 @@ describe('Tesseract manga OCR', () => {
     ] as const) {
       const detector = {
         detect: vi.fn<MangaTextDetector['detect']>(async () => [
-          { box: blockBox, score: 0.9, vertical: false, lines: [{ ...line, vertical: false }] },
+          {
+            box: blockBox,
+            score: 0.9,
+            vertical: false,
+            lines: [{ ...line, vertical: false }],
+          },
         ]),
         terminate: vi.fn(async () => undefined),
       };
       const worker = makeWorker();
+      vi.mocked(worker.recognize).mockResolvedValue({
+        data: {
+          blocks: [
+            {
+              paragraphs: [
+                {
+                  lines: [
+                    {
+                      text: 'نص',
+                      confidence: 90,
+                      bbox: { x0: 0, y0: 4, x1: 9, y1: 9 },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      });
       const recognizer = {
         prepare: vi.fn(),
         recognize: vi.fn(async () => [{ text: 'ไทย', confidence: 90 }]),
@@ -374,12 +400,10 @@ describe('Tesseract manga OCR', () => {
 
       const result = await engine.recognize(source, page);
 
-      expect(detector.detect.mock.calls[0]?.[2]).toEqual({
-        japanese: false,
-        rightToLeft: !reader,
-        document: true,
-      });
-      expect(result.blocks[0]?.text).toBe(reader ? 'ไทย' : '縦書き');
+      expect(detector.detect.mock.calls.map((call) => call[2])).toEqual(
+        reader ? [{ japanese: false, rightToLeft: false, document: true }] : [],
+      );
+      expect(result.blocks[0]?.text).toBe(reader ? 'ไทย' : 'نص');
       expect(createRecognizer).toHaveBeenCalledTimes(reader ? 1 : 0);
       expect(worker.setParameters).toHaveBeenCalledTimes(reader ? 0 : 1);
       await engine.terminate();
