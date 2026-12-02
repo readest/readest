@@ -21,6 +21,7 @@ const SidebarHeader: React.FC<{
 }> = ({ bookKey, isPinned, isSearchBarVisible, onClose, onTogglePin, onToggleSearchBar }) => {
   const _ = useTranslation();
   const headerRef = useRef<HTMLDivElement>(null);
+  const uiRtl = getDirFromUILanguage() === 'rtl';
   const { isTrafficLightVisible } = useTrafficLight(headerRef);
   const iconSize15 = useResponsiveSize(15);
   const iconSize18 = useResponsiveSize(18);
@@ -28,14 +29,12 @@ const SidebarHeader: React.FC<{
 
   return (
     <div
+      dir={uiRtl ? 'rtl' : 'ltr'}
       ref={headerRef}
       className={clsx(
-        'sidebar-header flex h-11 items-center justify-between pe-2',
-        // Room for the macOS traffic lights at the window's top left, which an
-        // RTL UI gives to the notebook.
-        isTrafficLightVisible && getDirFromUILanguage() !== 'rtl' ? 'ps-1.5 sm:ps-20' : 'ps-1.5',
+        'sidebar-header flex h-11 items-center justify-between pr-2',
+        isTrafficLightVisible && !uiRtl ? 'pl-1.5 sm:pl-20' : 'pl-1.5',
       )}
-      dir='ltr'
     >
       <div className='flex items-center gap-x-8'>
         <button
@@ -56,7 +55,7 @@ const SidebarHeader: React.FC<{
           title={isSearchBarVisible ? _('Hide Search Bar') : _('Show Search Bar')}
           onClick={onToggleSearchBar}
           className={clsx(
-            'btn btn-ghost left-0 h-8 min-h-8 w-8 p-0',
+            'btn btn-ghost start-0 h-8 min-h-8 w-8 p-0',
             isSearchBarVisible ? 'bg-base-300' : '',
           )}
         >
@@ -76,7 +75,7 @@ const SidebarHeader: React.FC<{
         >
           <BookMenu />
         </Dropdown>
-        <div className='right-0 hidden h-8 w-8 items-center justify-center sm:flex'>
+        <div className='end-0 hidden h-8 w-8 items-center justify-center sm:flex'>
           <button
             title={isPinned ? _('Unpin Sidebar') : _('Pin Sidebar')}
             onClick={onTogglePin}
