@@ -583,13 +583,14 @@ export class MediaOverlayClient implements TTSClient {
     const first = this.#parsFor(ssml)[0];
     if (!first) return null;
     const position = await player.sync().catch(() => null);
+    // A playlist that played out still reports the item it ended on, and the
+    // clock is held at that item's end.
     if (
       signal.aborted ||
       this.#section !== section ||
       this.#audio !== player ||
       !position ||
-      position.index < 0 ||
-      player.ended
+      (position.index < 0 && position.endedIndex === undefined)
     ) {
       return null;
     }
