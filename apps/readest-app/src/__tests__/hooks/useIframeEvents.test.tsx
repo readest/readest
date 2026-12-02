@@ -2,15 +2,21 @@
 import { describe, test, expect, vi, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 
+const zoom = vi.hoisted(() => ({
+  getView: vi.fn(),
+  getViewSettings: vi.fn(),
+  getBookData: vi.fn(),
+}));
+
 vi.mock('@/store/readerStore', () => {
   return {
-    useReaderStore: () => ({ hoveredBookKey: null }),
+    useReaderStore: () => ({ hoveredBookKey: null, ...zoom }),
   };
 });
 
 vi.mock('@/store/bookDataStore', () => {
   return {
-    useBookDataStore: () => ({ getBookData: () => null }),
+    useBookDataStore: (select: (state: typeof zoom) => unknown) => select(zoom),
   };
 });
 
@@ -19,8 +25,14 @@ vi.mock('@/utils/event', () => ({
 }));
 
 import { useMouseEvent } from '@/app/reader/hooks/useIframeEvents';
+import { eventDispatcher } from '@/utils/event';
 
-function dispatchWheelMessage(bookKey: string, deltaY = 100, nativeScrollY = false) {
+function dispatchWheelMessage(
+  bookKey: string,
+  deltaY = 100,
+  nativeScrollY = false,
+  ctrlKey = false,
+) {
   // useMouseEvent listens on `message`, not `window.postMessage` directly,
   // so we dispatch a MessageEvent manually for synchronous delivery.
   const event = new MessageEvent('message', {
@@ -30,7 +42,7 @@ function dispatchWheelMessage(bookKey: string, deltaY = 100, nativeScrollY = fal
       deltaY,
       deltaX: 0,
       deltaMode: 0,
-      ctrlKey: false,
+      ctrlKey,
       nativeScrollY,
     },
   });
@@ -40,6 +52,8 @@ function dispatchWheelMessage(bookKey: string, deltaY = 100, nativeScrollY = fal
 describe('useMouseEvent wheel handling', () => {
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
+    vi.resetAllMocks();
   });
 
   test('wheel flip dispatches to the latest handlePageFlip after re-render', () => {
@@ -63,6 +77,61 @@ describe('useMouseEvent wheel handling', () => {
 
     expect(fn1).not.toHaveBeenCalled();
     expect(fn2).toHaveBeenCalledTimes(1);
+  });
+
+  test('a PDF pinch previews each wheel update and commits only once after the gesture', () => {
+    vi.useFakeTimers();
+    const pinchZoom = vi.fn();
+    const pinchEnd = vi.fn();
+    zoom.getBookData.mockReturnValue({ book: { format: 'PDF' } });
+    zoom.getViewSettings.mockReturnValue({ zoomLevel: 150 });
+    zoom.getView.mockReturnValue({ renderer: { pinchZoom, pinchEnd } });
+
+    function Wrapper() {
+      useMouseEvent('pdf', vi.fn());
+      return null;
+    }
+
+    render(<Wrapper />);
+    dispatchWheelMessage('pdf', -80, false, true);
+    vi.advanceTimersByTime(60);
+    dispatchWheelMessage('pdf', -40, false, true);
+    vi.advanceTimersByTime(60);
+    expect(pinchZoom).toHaveBeenNthCalledWith(1, 158 / 150);
+    expect(pinchZoom).toHaveBeenNthCalledWith(2, 162 / 150);
+    expect(pinchEnd).not.toHaveBeenCalled();
+    expect(eventDispatcher.dispatch).not.toHaveBeenCalled();
+
+    vi.runAllTimers();
+    expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(true);
+    expect(eventDispatcher.dispatch).toHaveBeenCalledExactlyOnceWith('pinch-zoom', {
+      bookKey: 'pdf',
+      zoomLevel: 162,
+    });
+  });
+
+  // No re-render follows a pinch that comes back to the zoom it started from,
+  // so the renderer must not keep the preview's position for one.
+  test('a PDF pinch back to the starting zoom ends without a commit', () => {
+    vi.useFakeTimers();
+    const pinchZoom = vi.fn();
+    const pinchEnd = vi.fn();
+    zoom.getBookData.mockReturnValue({ book: { format: 'PDF' } });
+    zoom.getViewSettings.mockReturnValue({ zoomLevel: 150 });
+    zoom.getView.mockReturnValue({ renderer: { pinchZoom, pinchEnd } });
+
+    function Wrapper() {
+      useMouseEvent('pdf', vi.fn());
+      return null;
+    }
+
+    render(<Wrapper />);
+    dispatchWheelMessage('pdf', -100, false, true);
+    dispatchWheelMessage('pdf', 100, false, true);
+    vi.runAllTimers();
+    expect(pinchZoom).toHaveBeenNthCalledWith(2, 1);
+    expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(false);
+    expect(eventDispatcher.dispatch).not.toHaveBeenCalled();
   });
 
   test('a single deliberate wheel notch flips exactly one page', () => {

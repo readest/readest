@@ -5,6 +5,7 @@ import Dialog from '@/components/Dialog';
 import { useTranslation } from '@/hooks/useTranslation';
 import { getAcquisitionLinks } from '@/services/opds/feedChecker';
 import { getFormatName, isAudioLink, pickPreferredLink } from '@/services/opds/formats';
+import { getOPDSLocalizedText } from '@/services/opds/metadata';
 import type { OPDSPublication } from '@/types/opds';
 import { MIME, parseMediaType } from '../utils/opdsUtils';
 
@@ -56,7 +57,11 @@ export function BatchDownloadDialog({
     try {
       setFailed(await onDownload(rows, setProcessed));
     } catch {
-      setFailed(rows.map(({ publication }) => publication.metadata.title || _('Untitled')));
+      setFailed(
+        rows.map(
+          ({ publication }) => getOPDSLocalizedText(publication.metadata.title) || _('Untitled'),
+        ),
+      );
     } finally {
       setDownloading(false);
     }
@@ -73,7 +78,7 @@ export function BatchDownloadDialog({
     >
       <ul className='divide-base-content/10 divide-y'>
         {rows.map(({ publication, link, links }, index) => {
-          const title = publication.metadata.title || _('Untitled');
+          const title = getOPDSLocalizedText(publication.metadata.title) || _('Untitled');
           return (
             <li key={index} className='flex min-w-0 items-center justify-between gap-3 py-2'>
               <span className='min-w-0 wrap-break-word'>{title}</span>
