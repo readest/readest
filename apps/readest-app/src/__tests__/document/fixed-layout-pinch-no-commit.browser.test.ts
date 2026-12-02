@@ -86,6 +86,60 @@ describe('fixed-layout pinch that commits no zoom', () => {
     expect(topPage(host)).toBe(2);
   });
 
+  // A pinch pauses page loading and leaves pages inert; the commit's re-render
+  // resumes both. With no commit, pinchEnd has to.
+  it('scroll mode: loads the pages that waited during the pinch', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    renderer = document.createElement('foliate-fxl') as Renderer;
+    Object.assign(renderer.style, { width: '300px', height: '600px' });
+    renderer.setAttribute('flow', 'scrolled');
+    document.body.append(renderer);
+    const book = makeBook(20, 'none');
+    for (const section of book.sections) {
+      const load = section.load;
+      section.load = async () => {
+        await gate;
+        return load();
+      };
+    }
+    renderer.open(book);
+    const host = renderer;
+    const loaded = () => host.shadowRoot!.querySelectorAll('.scroll-page iframe').length;
+    await settle();
+
+    // The first loads finish while the pinch holds the next ones back.
+    host.pinchZoom(1.2);
+    release();
+    await waitFor(() => loaded() >= 3);
+    await settle();
+    host.pinchZoom(1);
+    host.pinchEnd(false);
+
+    await settle();
+    expect(loaded(), 'pages loaded after the pinch').toBeGreaterThan(3);
+  });
+
+  it('scroll mode: pages take pointer input again', async () => {
+    const host = mount(300, 600, 20, 'none', 'scrolled');
+    const frames = () => [
+      ...host.shadowRoot!.querySelectorAll<HTMLIFrameElement>('.scroll-page iframe'),
+    ];
+    await waitFor(
+      () => frames().length > 1 && frames().every((f) => f.style.pointerEvents === 'auto'),
+    );
+
+    // A Ctrl+wheel tick over a page drops page input while the gesture lasts.
+    frames()[0]!.contentDocument!.dispatchEvent(
+      new WheelEvent('wheel', { ctrlKey: true, deltaY: -10, bubbles: true }),
+    );
+    host.pinchZoom(1.2);
+    host.pinchZoom(1);
+    host.pinchEnd(false);
+
+    expect(frames().map((f) => f.style.pointerEvents)).toEqual(frames().map(() => 'auto'));
+  });
+
   it('paginated: a later resize keeps the scroll within the zoomed page', async () => {
     const host = mount(1000, 600, 3, 'auto');
     await host.goToSpread(1, 'left');
