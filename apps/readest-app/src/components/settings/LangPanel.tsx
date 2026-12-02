@@ -263,7 +263,7 @@ const LangPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
     if (uiLanguage === viewSettings.uiLanguage) return;
     const sameDir = getDirFromLanguage(uiLanguage) === getDirFromLanguage(viewSettings.uiLanguage);
     applyUILanguage(uiLanguage);
-    saveViewSettings(envConfig, bookKey, 'uiLanguage', uiLanguage, false, false).then(() => {
+    saveViewSettings(envConfig, bookKey, 'uiLanguage', uiLanguage, false, false, true).then(() => {
       if (!sameDir) window.location.reload();
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps

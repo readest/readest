@@ -227,12 +227,12 @@ describe('saveViewSettings', () => {
     expect(useSettingsStore.getState().settings).toBe(initial);
   });
 
-  test('the UI language is saved globally even from a per-book scope', async () => {
+  test('a caller can save globally from a per-book scope', async () => {
     // The app has one UI language; a per-book value was lost on the reload
     // that a direction change triggers, so Arabic picked in a book never stuck.
     getViewSettingsMock.mockImplementation(() => ({ isGlobal: false }));
 
-    await saveViewSettings(envConfig, 'book-1', 'uiLanguage', 'ar', false, false);
+    await saveViewSettings(envConfig, 'book-1', 'uiLanguage', 'ar', false, false, true);
 
     expect(useSettingsStore.getState().settings.globalViewSettings.uiLanguage).toBe('ar');
   });
