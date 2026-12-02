@@ -50,6 +50,27 @@ describe('getOPDSBookMetadata', () => {
     }
   });
 
+  it('imports the active language variant of multilingual names (issue #8216)', () => {
+    localStorage.setItem('i18nextLng', 'ja-JP');
+    try {
+      const metadata = {
+        author: [
+          { name: { en: 'Author', ja: '著者' }, links: [] },
+          { name: 'Second Author', links: [] },
+        ],
+        publisher: { name: { en: 'Publisher', ja: '出版社' }, links: [] },
+        subject: [{ name: { en: 'Fantasy', ja: 'ファンタジー' } }, { name: 'Adventure' }],
+      } satisfies PublicationMetadata;
+      expect(getOPDSBookMetadata({ metadata })).toMatchObject({
+        author: ['著者', 'Second Author'],
+        publisher: '出版社',
+        subject: ['ファンタジー', 'Adventure'],
+      });
+    } finally {
+      localStorage.removeItem('i18nextLng');
+    }
+  });
+
   it('omits fields the feed does not provide', () => {
     expect(getOPDSBookMetadata({})).toEqual({});
     expect(getOPDSBookMetadata({ metadata: {} })).toEqual({});
