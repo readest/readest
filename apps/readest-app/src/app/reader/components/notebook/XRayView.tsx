@@ -3,10 +3,13 @@ import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { LuChevronDown, LuSearch, LuTrash2 } from 'react-icons/lu';
 import { Virtuoso } from 'react-virtuoso';
 
+import { Toggle } from '@/components/primitives/toggle';
+import { useEnv } from '@/context/EnvContext';
+import { saveViewSettings } from '@/helpers/settings';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { XRay } from '@/services/xray/snapshot';
 import { XRAY_ENTITY_TYPES, type XRayEntity, type XRayEntityType } from '@/services/xray/types';
-import { clearBookXRay, useXRayStore } from '@/services/xray/xrayService';
+import { clearBookXRay, useXRaySpoilerFree, useXRayStore } from '@/services/xray/xrayService';
 import { useBookXRay } from '../../hooks/useBookXRay';
 import XRayStatus, { XRayMentionList, XRayQuotes, XRayUpdateButton } from '../annotator/XRayStatus';
 
@@ -87,7 +90,32 @@ const EntityCard: React.FC<{
   );
 };
 
-/** The Notebook's X-Ray tab: who and what the book is about, up to the current page. */
+/** Per book: the X-Ray of what was read, or of the whole book (#8229). */
+const SpoilerFreeSwitch: React.FC<{ bookKey: string }> = ({ bookKey }) => {
+  const _ = useTranslation();
+  const { envConfig } = useEnv();
+  const spoilerFree = useXRaySpoilerFree(bookKey);
+  return (
+    <label
+      title={_('X-Ray uses only what you have read.')}
+      className='flex cursor-pointer items-center justify-between gap-2 text-sm'
+    >
+      {_('Spoiler-Free')}
+      <Toggle
+        className='toggle-sm'
+        checked={spoilerFree}
+        onChange={() =>
+          void saveViewSettings(envConfig, bookKey, 'xraySpoilerFree', !spoilerFree, true, false)
+        }
+      />
+    </label>
+  );
+};
+
+/**
+ * The Notebook's X-Ray tab: who and what the book is about, up to the current
+ * page, or in the whole book with Spoiler-Free off.
+ */
 const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const _ = useTranslation();
   const labels = useSectionLabels();
@@ -143,23 +171,31 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
 
   if (!xray)
     return (
-      <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain'>
-        <XRayStatus bookKey={bookKey} word={docked?.word} />
+      <div className='flex min-h-0 flex-1 flex-col'>
+        <div className='shrink-0 px-3 py-2'>
+          <SpoilerFreeSwitch bookKey={bookKey} />
+        </div>
+        <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain'>
+          <XRayStatus bookKey={bookKey} word={docked?.word} />
+        </div>
       </div>
     );
 
   const sections: Section[] = [...XRAY_ENTITY_TYPES.filter((type) => byType.has(type)), 'timeline'];
+  // The X-Ray can lose a section, as when Spoiler-Free is switched on.
+  const shown = sections.includes(section) ? section : sections[0]!;
   const matches = filter
     ? xray.entities.filter((entity) =>
         [entity.name, ...entity.aliases].some((name) => name.toLocaleLowerCase().includes(filter)),
       )
-    : section === 'timeline'
+    : shown === 'timeline'
       ? []
-      : (byType.get(section) ?? []);
+      : (byType.get(shown) ?? []);
 
   return (
     <div className='flex min-h-0 flex-1 select-text flex-col'>
       <div className='shrink-0 space-y-2 px-3 py-2'>
+        <SpoilerFreeSwitch bookKey={bookKey} />
         <label className='input input-sm eink-bordered border-base-content/20 flex w-full items-center gap-2'>
           <LuSearch aria-hidden='true' className='size-4 shrink-0' />
           <input
@@ -177,11 +213,11 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
               <button
                 key={id}
                 type='button'
-                aria-pressed={section === id}
+                aria-pressed={shown === id}
                 onClick={() => setSection(id)}
                 className={clsx(
                   'min-h-8 shrink-0 rounded-md px-2 text-xs',
-                  section === id ? 'bg-base-300/85 eink-bordered' : 'not-eink:hover:bg-base-300/50',
+                  shown === id ? 'bg-base-300/85 eink-bordered' : 'not-eink:hover:bg-base-300/50',
                 )}
               >
                 {labels[id]}{' '}
@@ -201,9 +237,9 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
       ) : (
         <Virtuoso
           // A list of its own: each starts at its top.
-          key={filter || section}
+          key={filter || shown}
           className='min-h-0 flex-1 overscroll-contain'
-          totalCount={filter || section !== 'timeline' ? matches.length : xray.events.length}
+          totalCount={filter || shown !== 'timeline' ? matches.length : xray.events.length}
           increaseViewportBy={200}
           itemContent={(index) => {
             const entity = matches[index];

@@ -3105,5 +3105,8 @@
   "Leave blank to skip by paragraph.": "Leer lassen, um absatzweise zu springen.",
   "Exit In-Page": "Modus auf der Seite beenden",
   "In-Page": "Auf der Seite",
-  "This PDF has no text to read": "Diese PDF enthält keinen Text zum Lesen"
+  "This PDF has no text to read": "Diese PDF enthält keinen Text zum Lesen",
+  "No X-Ray match found.": "Kein X-Ray-Treffer gefunden.",
+  "X-Ray reads the whole book, spoilers included.": "X-Ray liest das ganze Buch, einschließlich Spoilern.",
+  "Spoiler-Free": "Spoilerfrei"
 }

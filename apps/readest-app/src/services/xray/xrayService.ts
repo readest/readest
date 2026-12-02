@@ -49,16 +49,27 @@ export const isXRayAvailable = () =>
 
 const bookHashOf = (bookKey: string) => bookKey.split('-')[0]!;
 
+/** Whether a book's X-Ray keeps to what was read; switched off, it covers the whole book (#8229). */
+export const isXRaySpoilerFree = (bookKey: string) =>
+  useReaderStore.getState().getViewSettings(bookKey)?.xraySpoilerFree !== false;
+
+export const useXRaySpoilerFree = (bookKey: string) =>
+  useReaderStore((s) => s.getViewSettings(bookKey)?.xraySpoilerFree !== false);
+
 const bump = () => useXRayStore.setState(({ revision }) => ({ revision: revision + 1 }));
 
-/** The X-Ray of an open book, up to its current page. */
+/** The X-Ray of an open book, up to its current page unless it isn't spoiler-free. */
 export const getBookXRay = async (bookKey: string): Promise<XRay | null> => {
   const location = getBookProgress(bookKey)?.location;
   if (!location) return null;
-  return getXRay(await environmentConfig.getAppService(), bookHashOf(bookKey), location);
+  const end = isXRaySpoilerFree(bookKey) ? location : undefined;
+  return getXRay(await environmentConfig.getAppService(), bookHashOf(bookKey), end);
 };
 
-/** Where an open book mentions any of `names`, up to its current page. Asks no AI. */
+/**
+ * Where an open book mentions any of `names`, up to its current page, or in
+ * the whole book with Spoiler-Free off. Asks no AI.
+ */
 export const getBookMentions = async (
   bookKey: string,
   names: readonly string[],
@@ -68,7 +79,7 @@ export const getBookMentions = async (
   const bookDoc = useBookDataStore.getState().getBookData(bookKey)?.bookDoc;
   if (!location || !bookDoc) return { count: 0, mentions: [] };
   const { findMentions } = await import('./mentions');
-  return findMentions(bookDoc, location, names, limit);
+  return findMentions(bookDoc, isXRaySpoilerFree(bookKey) ? location : undefined, names, limit);
 };
 
 export const openQuote = (bookKey: string, cfi: string) =>
@@ -98,9 +109,10 @@ export const clearBookXRay = async (bookKey: string, question: string): Promise<
 };
 
 /**
- * Reads the book into its X-Ray, from where that ends to the current page.
- * `wholeBatches` leaves a remainder for later rather than ask the AI about a
- * page or two.
+ * Reads the book into its X-Ray, from where that ends to the current page, or
+ * to the end of a book that isn't spoiler-free. `wholeBatches`, for reading on
+ * while reading, keeps to the current page and leaves a remainder for later
+ * rather than ask the AI about a page or two.
  */
 export const updateXRay = async (
   bookKey: string,
@@ -116,6 +128,8 @@ export const updateXRay = async (
   if (!isXRayAvailable() || !translator || !location || !book || !bookDoc) return;
   if (controllers.has(bookHash)) return;
 
+  // Taken once: the switch may change while this runs.
+  const wholeBook = !wholeBatches && !isXRaySpoilerFree(bookKey);
   const controller = new AbortController();
   const { signal } = controller;
   controllers.set(bookHash, controller);
@@ -193,11 +207,23 @@ export const updateXRay = async (
       saved.catch((err) => controller.abort(err));
       inFlight.push(saved);
     };
-    for await (const passage of readPassages(bookDoc, position, location)) {
-      signal.throwIfAborted();
-      if (batch.length && chars + passage.text.length > batchChars) await flush();
-      batch.push(passage);
-      chars += passage.text.length;
+    const read = async (from: number, end?: string) => {
+      let last = from;
+      for await (const passage of readPassages(bookDoc, from, end)) {
+        signal.throwIfAborted();
+        if (batch.length && chars + passage.text.length > batchChars) await flush();
+        batch.push(passage);
+        chars += passage.text.length;
+        last = passage.position;
+      }
+      return last;
+    };
+    const atPage = await read(position, location);
+    // Off Spoiler-Free, Update reads on to the end of the book, past a batch
+    // that ends at the page: switched on again, the X-Ray keeps what was read.
+    if (wholeBook) {
+      if (batch.length) await flush();
+      await read(atPage);
     }
     if (batch.length && !wholeBatches) await flush();
     await saved;

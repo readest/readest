@@ -3267,5 +3267,8 @@
   "Leave blank to skip by paragraph.": "Оставьте пустым, чтобы переходить по абзацам.",
   "Exit In-Page": "Выйти из режима на странице",
   "In-Page": "На странице",
-  "This PDF has no text to read": "В этом PDF нет текста для чтения"
+  "This PDF has no text to read": "В этом PDF нет текста для чтения",
+  "No X-Ray match found.": "Совпадений в X-Ray не найдено.",
+  "X-Ray reads the whole book, spoilers included.": "X-Ray читает всю книгу, включая спойлеры.",
+  "Spoiler-Free": "Без спойлеров"
 }

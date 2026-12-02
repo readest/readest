@@ -3105,5 +3105,8 @@
   "Leave blank to skip by paragraph.": "Laat leeg om per alinea te springen.",
   "Exit In-Page": "Modus in de pagina verlaten",
   "In-Page": "In de pagina",
-  "This PDF has no text to read": "Deze pdf bevat geen tekst om te lezen"
+  "This PDF has no text to read": "Deze pdf bevat geen tekst om te lezen",
+  "No X-Ray match found.": "Geen overeenkomst in X-Ray gevonden.",
+  "X-Ray reads the whole book, spoilers included.": "X-Ray leest het hele boek, spoilers inbegrepen.",
+  "Spoiler-Free": "Spoilervrij"
 }

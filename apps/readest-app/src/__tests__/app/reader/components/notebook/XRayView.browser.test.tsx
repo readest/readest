@@ -9,6 +9,8 @@ import '@/styles/globals.css';
 const h = vi.hoisted(() => ({ xray: null as unknown }));
 
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
+vi.mock('@/helpers/settings', () => ({ saveViewSettings: vi.fn() }));
 vi.mock('@/services/xray/xrayService', async () => {
   const { create } = await import('zustand');
   return {
@@ -16,6 +18,7 @@ vi.mock('@/services/xray/xrayService', async () => {
     getBookXRay: async () => h.xray,
     getBookMentions: async () => ({ count: 0, mentions: [] }),
     isXRayAvailable: () => true,
+    useXRaySpoilerFree: () => true,
     openQuote: vi.fn(),
     openMention: vi.fn(),
     updateXRay: vi.fn(),

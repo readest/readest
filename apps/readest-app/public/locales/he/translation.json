@@ -3186,5 +3186,8 @@
   "Leave blank to skip by paragraph.": "השאירו ריק כדי לדלג לפי פסקה.",
   "Exit In-Page": "יציאה ממצב בתוך העמוד",
   "In-Page": "בתוך העמוד",
-  "This PDF has no text to read": "אין בקובץ PDF זה טקסט לקריאה"
+  "This PDF has no text to read": "אין בקובץ PDF זה טקסט לקריאה",
+  "No X-Ray match found.": "לא נמצאה התאמה ב-X-Ray.",
+  "X-Ray reads the whole book, spoilers included.": "X-Ray קורא את כל הספר, כולל ספוילרים.",
+  "Spoiler-Free": "ללא ספוילרים"
 }

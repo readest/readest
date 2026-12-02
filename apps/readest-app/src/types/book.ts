@@ -457,6 +457,9 @@ export interface ViewConfig {
   readingRulerStyle: 'band' | 'line';
   readingRulerLineColor: string;
   readingRulerLineThickness: number;
+
+  /** The X-Ray keeps to what was read; off for a book, it covers the whole book (#8229). */
+  xraySpoilerFree: boolean;
 }
 
 export interface TTSConfig {

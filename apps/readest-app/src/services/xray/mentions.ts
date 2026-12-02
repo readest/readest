@@ -39,10 +39,10 @@ const sentenceOf = (text: string, at: number, word: string) => {
   return QUOTED.test(sentence) && end && sentence.endsWith(end) ? sentence + closing : sentence;
 };
 
-/** Where the book mentions any of `names`, up to the page at `location`. */
+/** Where the book mentions any of `names`, up to the page at `location`, or in all of it. */
 export const findMentions = async (
   bookDoc: BookDoc,
-  location: string,
+  location: string | undefined,
   names: readonly string[],
   limit: number,
 ): Promise<XRayMentions> => {
@@ -50,7 +50,8 @@ export const findMentions = async (
   if (pattern.source === '(?:)') return { count: 0, mentions: [] };
   if (cached?.bookDoc !== bookDoc) cached = { bookDoc, texts: new Map() };
   const { texts } = cached;
-  const current = Math.min(XCFI.extractSpineIndex(location), bookDoc.sections.length - 1);
+  const last = bookDoc.sections.length - 1;
+  const current = location ? Math.min(XCFI.extractSpineIndex(location), last) : last;
   // The first mention, then a window that slides to the latest ones.
   const found: { section: number; offset: number; word: string }[] = [];
   let count = 0;
@@ -58,10 +59,11 @@ export const findMentions = async (
   for (let section = 0; section <= current; section++) {
     if (!isStory(section)) continue;
     let text = texts.get(section);
-    if (text === undefined || section === current) {
+    const page = location && section === current ? location : undefined;
+    if (text === undefined || page) {
       const loaded = await loadSection(bookDoc, section);
       texts.set(section, loaded.text);
-      text = section === current ? loaded.text.slice(0, loaded.offsetOf(location)) : loaded.text;
+      text = page ? loaded.text.slice(0, loaded.offsetOf(page)) : loaded.text;
     }
     for (const match of text.matchAll(pattern)) {
       if (!startsWord(text, match)) continue;

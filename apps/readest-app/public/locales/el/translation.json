@@ -3105,5 +3105,8 @@
   "Leave blank to skip by paragraph.": "Αφήστε κενό για μετάβαση ανά παράγραφο.",
   "Exit In-Page": "Έξοδος από τη λειτουργία στη σελίδα",
   "In-Page": "Στη σελίδα",
-  "This PDF has no text to read": "Αυτό το PDF δεν έχει κείμενο για ανάγνωση"
+  "This PDF has no text to read": "Αυτό το PDF δεν έχει κείμενο για ανάγνωση",
+  "No X-Ray match found.": "Δεν βρέθηκε αντιστοίχιση στο X-Ray.",
+  "X-Ray reads the whole book, spoilers included.": "Το X-Ray διαβάζει ολόκληρο το βιβλίο, μαζί με τα spoiler.",
+  "Spoiler-Free": "Χωρίς spoiler"
 }
