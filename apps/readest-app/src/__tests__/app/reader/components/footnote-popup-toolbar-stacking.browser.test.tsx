@@ -144,7 +144,6 @@ const openToolbarOver = (rect: DOMRect) => {
   render(
     <AnnotationPopup
       bookKey='book-1'
-      dir='ltr'
       isVertical={false}
       buttons={[
         {
