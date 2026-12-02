@@ -513,7 +513,6 @@
   "Access Token": "Hozzáférési token",
   "Paste your Readwise access token": "Illessze be a Readwise hozzáférési tokent",
   "Unable to start RSVP": "Az RSVP nem indítható el",
-  "RSVP not supported for PDF": "RSVP nem támogatott PDF fájlokhoz",
   "Select Chapter": "Fejezet kiválasztása",
   "Speed Reading": "Gyorsolvasás",
   "Close Speed Reading": "Gyorsolvasás bezárása",
@@ -3103,5 +3102,8 @@
   "Forward {{count}} Seconds_one": "{{count}} másodperc előre",
   "Forward {{count}} Seconds_other": "{{count}} másodperc előre",
   "Skip Interval (Seconds)": "Ugrási időköz (másodperc)",
-  "Leave blank to skip by paragraph.": "Hagyja üresen a bekezdésenkénti ugráshoz."
+  "Leave blank to skip by paragraph.": "Hagyja üresen a bekezdésenkénti ugráshoz.",
+  "Exit In-Page": "Kilépés az oldalon módból",
+  "In-Page": "Az oldalon",
+  "This PDF has no text to read": "Ebben a PDF-ben nincs olvasható szöveg"
 }

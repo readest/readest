@@ -616,7 +616,7 @@ export class RSVPController extends EventTarget {
     });
   }
 
-  private startCountdown(onComplete: () => void): void {
+  private startCountdown(onComplete: () => void, skip = false): void {
     this.clearCountdown();
 
     // A delay of 0 means instant start — skip the countdown entirely. When TTS
@@ -628,7 +628,7 @@ export class RSVPController extends EventTarget {
       onComplete();
     };
     let count = this.state.startDelaySeconds;
-    if (count <= 0 || this.#externallyDriven) {
+    if (count <= 0 || this.#externallyDriven || skip) {
       begin();
       return;
     }
@@ -1166,9 +1166,11 @@ export class RSVPController extends EventTarget {
     if (wasPlaying) {
       this.state.playing = true;
       this.emitStateChange();
+      // A fixed-layout page is a section of its own: reading on to the next
+      // one is a page turn, not a fresh start, so it doesn't count down again.
       this.startCountdown(() => {
         this.scheduleNextWord();
-      });
+      }, this.view.book?.rendition?.layout === 'pre-paginated');
     }
   }
 

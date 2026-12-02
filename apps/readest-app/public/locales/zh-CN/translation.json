@@ -921,7 +921,6 @@
   "Embedding Model": "嵌入模型",
   "{{count}} book(s) synced_other": "{{count}} 本书已同步",
   "Unable to start RSVP": "无法启动 RSVP",
-  "RSVP not supported for PDF": "PDF 不支持 RSVP",
   "Select Chapter": "选择章节",
   "Context": "上下文",
   "Ready": "准备就绪",
@@ -3022,5 +3021,8 @@
   "Back {{count}} Seconds_other": "后退 {{count}} 秒",
   "Forward {{count}} Seconds_other": "快进 {{count}} 秒",
   "Skip Interval (Seconds)": "跳转间隔（秒）",
-  "Leave blank to skip by paragraph.": "留空则按段落跳转。"
+  "Leave blank to skip by paragraph.": "留空则按段落跳转。",
+  "Exit In-Page": "退出页内模式",
+  "In-Page": "页内",
+  "This PDF has no text to read": "此 PDF 没有可阅读的文字"
 }

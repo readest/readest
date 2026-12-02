@@ -920,7 +920,6 @@
   "Embedding Model": "Model Penyematan",
   "{{count}} book(s) synced_other": "{{count}} buku telah disinkronkan",
   "Unable to start RSVP": "Tidak dapat memulai RSVP",
-  "RSVP not supported for PDF": "RSVP tidak didukung untuk PDF",
   "Select Chapter": "Pilih Bab",
   "Context": "Konteks",
   "Ready": "Siap",
@@ -3022,5 +3021,8 @@
   "Back {{count}} Seconds_other": "Mundur {{count}} Detik",
   "Forward {{count}} Seconds_other": "Maju {{count}} Detik",
   "Skip Interval (Seconds)": "Interval Lompatan (Detik)",
-  "Leave blank to skip by paragraph.": "Kosongkan untuk melompat per paragraf."
+  "Leave blank to skip by paragraph.": "Kosongkan untuk melompat per paragraf.",
+  "Exit In-Page": "Keluar dari Mode Di Halaman",
+  "In-Page": "Di Halaman",
+  "This PDF has no text to read": "PDF ini tidak memiliki teks untuk dibaca"
 }

@@ -932,7 +932,6 @@
   "{{count}} book(s) synced_one": "{{count}}টি বই সিঙ্ক করা হয়েছে",
   "{{count}} book(s) synced_other": "{{count}}টি বই সিঙ্ক করা হয়েছে",
   "Unable to start RSVP": "RSVP शुरू করতে অসমর্থ",
-  "RSVP not supported for PDF": "PDF-এর জন্য RSVP সমর্থিত নয়",
   "Select Chapter": "অধ্যায় নির্বাচন করুন",
   "Context": "প্রসঙ্গ",
   "Ready": "প্রস্তুত",
@@ -3103,5 +3102,8 @@
   "Forward {{count}} Seconds_one": "{{count}} সেকেন্ড সামনে",
   "Forward {{count}} Seconds_other": "{{count}} সেকেন্ড সামনে",
   "Skip Interval (Seconds)": "স্কিপের ব্যবধান (সেকেন্ড)",
-  "Leave blank to skip by paragraph.": "অনুচ্ছেদ ধরে স্কিপ করতে ফাঁকা রাখুন।"
+  "Leave blank to skip by paragraph.": "অনুচ্ছেদ ধরে স্কিপ করতে ফাঁকা রাখুন।",
+  "Exit In-Page": "পৃষ্ঠার ভেতরের মোড থেকে বেরোন",
+  "In-Page": "পৃষ্ঠার ভেতরে",
+  "This PDF has no text to read": "এই PDF-এ পড়ার মতো কোনো লেখা নেই"
 }

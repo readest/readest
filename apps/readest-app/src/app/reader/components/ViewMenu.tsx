@@ -544,7 +544,17 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
       <hr aria-hidden='true' className='border-base-300 my-1' />
 
       {bookData.isFixedLayout ? (
-        <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
+        <>
+          <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
+          {/* A PDF's text layer reads like any book's text (#8182). */}
+          {bookData.book?.format === 'PDF' && (
+            <MenuItem
+              label={_('Speed Reading Mode')}
+              shortcut='Shift+V'
+              onClick={handleStartRSVP}
+            />
+          )}
+        </>
       ) : (
         <>
           <MenuItem

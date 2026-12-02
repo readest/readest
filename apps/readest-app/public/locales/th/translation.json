@@ -920,7 +920,6 @@
   "Embedding Model": "โมเดลการฝังตัว",
   "{{count}} book(s) synced_other": "ซิงค์หนังสือ {{count}} เล่มแล้ว",
   "Unable to start RSVP": "ไม่สามารถเริ่ม RSVP ได้",
-  "RSVP not supported for PDF": "ไม่รองรับ RSVP สำหรับ PDF",
   "Select Chapter": "เลือกบท",
   "Context": "บริบท",
   "Ready": "พร้อม",
@@ -3022,5 +3021,8 @@
   "Back {{count}} Seconds_other": "ถอยหลัง {{count}} วินาที",
   "Forward {{count}} Seconds_other": "เดินหน้า {{count}} วินาที",
   "Skip Interval (Seconds)": "ระยะการข้าม (วินาที)",
-  "Leave blank to skip by paragraph.": "เว้นว่างไว้เพื่อข้ามทีละย่อหน้า"
+  "Leave blank to skip by paragraph.": "เว้นว่างไว้เพื่อข้ามทีละย่อหน้า",
+  "Exit In-Page": "ออกจากโหมดในหน้า",
+  "In-Page": "ในหน้า",
+  "This PDF has no text to read": "PDF นี้ไม่มีข้อความให้อ่าน"
 }

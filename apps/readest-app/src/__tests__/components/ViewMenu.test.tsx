@@ -305,6 +305,7 @@ describe('ViewMenu layout', () => {
     currentViewSettings.spreadMode = 'auto';
     currentViewSettings.keepCoverSpread = true;
     mockBookData.isFixedLayout = true;
+    mockBookData.book.format = 'PDF';
     mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
   });
 
@@ -313,9 +314,16 @@ describe('ViewMenu layout', () => {
   });
 
   it('drops Paragraph and Speed Reading modes for fixed-layout books', () => {
+    mockBookData.book.format = 'CBZ';
     render(<ViewMenu bookKey='book-1' />);
     expect(screen.queryByText('Paragraph Mode')).toBeNull();
     expect(screen.queryByText('Speed Reading Mode')).toBeNull();
+  });
+
+  it('keeps Speed Reading for a PDF, read in its pages (#8182)', () => {
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.queryByText('Paragraph Mode')).toBeNull();
+    expect(screen.getByText('Speed Reading Mode')).toBeTruthy();
   });
 
   it('keeps Paragraph and Speed Reading modes for reflowable books', () => {
@@ -342,14 +350,15 @@ describe('ViewMenu layout', () => {
     render(<ViewMenu bookKey='book-1' />);
     const seq = menuSequence();
     const autoScroll = seq.indexOf('Auto Scroll');
-    expect(seq.slice(autoScroll, autoScroll + 5)).toEqual([
+    expect(seq.slice(autoScroll, autoScroll + 6)).toEqual([
       'Auto Scroll',
       'Apply Theme Colors',
       'hr',
       'Webtoon Mode',
+      'Speed Reading Mode',
       'hr',
     ]);
-    expect(seq[autoScroll + 5]).toBe('Sign in to Sync');
+    expect(seq[autoScroll + 6]).toBe('Sign in to Sync');
   });
 });
 

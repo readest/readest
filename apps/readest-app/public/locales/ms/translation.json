@@ -920,7 +920,6 @@
   "Embedding Model": "Model Benaman",
   "{{count}} book(s) synced_other": "{{count}} buku telah disegerakkan",
   "Unable to start RSVP": "Tidak dapat memulakan RSVP",
-  "RSVP not supported for PDF": "RSVP tidak disokong untuk PDF",
   "Select Chapter": "Pilih Bab",
   "Context": "Konteks",
   "Ready": "Sedia",
@@ -3022,5 +3021,8 @@
   "Back {{count}} Seconds_other": "Undur {{count}} Saat",
   "Forward {{count}} Seconds_other": "Maju {{count}} Saat",
   "Skip Interval (Seconds)": "Selang Langkau (Saat)",
-  "Leave blank to skip by paragraph.": "Biarkan kosong untuk melangkau mengikut perenggan."
+  "Leave blank to skip by paragraph.": "Biarkan kosong untuk melangkau mengikut perenggan.",
+  "Exit In-Page": "Keluar Mod Dalam Halaman",
+  "In-Page": "Dalam Halaman",
+  "This PDF has no text to read": "PDF ini tiada teks untuk dibaca"
 }

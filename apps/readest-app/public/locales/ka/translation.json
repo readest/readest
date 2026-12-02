@@ -781,7 +781,6 @@
   "No book-level replacement rules": "წიგნის დონის ჩანაცვლების წესები არ არის",
   "Unable to open book": "წიგნის გახსნა ვერ მოხერხდა",
   "Unable to start RSVP": "RSVP-ის დაწყება ვერ მოხერხდა",
-  "RSVP not supported for PDF": "RSVP არ არის მხარდაჭერილი PDF-ისთვის",
   "Select Chapter": "აირჩიეთ თავი",
   "Speed Reading": "სწრაფი კითხვა",
   "Close Speed Reading": "სწრაფი კითხვის დახურვა",
@@ -3103,5 +3102,8 @@
   "Forward {{count}} Seconds_one": "{{count}} წამით წინ",
   "Forward {{count}} Seconds_other": "{{count}} წამით წინ",
   "Skip Interval (Seconds)": "გადახტომის ინტერვალი (წამი)",
-  "Leave blank to skip by paragraph.": "დატოვეთ ცარიელი აბზაცებით გადასახტომად."
+  "Leave blank to skip by paragraph.": "დატოვეთ ცარიელი აბზაცებით გადასახტომად.",
+  "Exit In-Page": "გვერდზე რეჟიმიდან გასვლა",
+  "In-Page": "გვერდზე",
+  "This PDF has no text to read": "ამ PDF-ში წასაკითხი ტექსტი არ არის"
 }

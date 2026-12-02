@@ -932,7 +932,6 @@
   "{{count}} book(s) synced_one": "{{count}} bok synkroniserad",
   "{{count}} book(s) synced_other": "{{count}} böcker synkroniserade",
   "Unable to start RSVP": "Kunde inte starta RSVP",
-  "RSVP not supported for PDF": "RSVP stöds inte för PDF",
   "Select Chapter": "Välj kapitel",
   "Context": "Sammanhang",
   "Ready": "Klar",
@@ -3103,5 +3102,8 @@
   "Forward {{count}} Seconds_one": "{{count}} sekund framåt",
   "Forward {{count}} Seconds_other": "{{count}} sekunder framåt",
   "Skip Interval (Seconds)": "Hoppintervall (sekunder)",
-  "Leave blank to skip by paragraph.": "Lämna tomt för att hoppa per stycke."
+  "Leave blank to skip by paragraph.": "Lämna tomt för att hoppa per stycke.",
+  "Exit In-Page": "Avsluta läget på sidan",
+  "In-Page": "På sidan",
+  "This PDF has no text to read": "Den här PDF-filen har ingen text att läsa"
 }
