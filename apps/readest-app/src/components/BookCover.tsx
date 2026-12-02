@@ -76,7 +76,7 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
     };
 
     const handleImageError = () => {
-      if (usableThumbnail && book.coverImageUrl) {
+      if (!metadataCoverImageUrl && usableThumbnail && book.coverImageUrl) {
         setFailedThumbnailUrl(usableThumbnail);
         setImageLoaded(false);
         setImageError(false);

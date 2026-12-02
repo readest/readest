@@ -351,6 +351,26 @@ describe('BookCover', () => {
     expect(container.querySelector('img')?.getAttribute('src')).toBe(cached);
   });
 
+  it('reports an edited metadata cover that fails to load while a thumbnail is cached', () => {
+    getCoverThumbnailUrlMock.mockReturnValue('asset://cache/book-1-cover-v1.jpg');
+    const onImageError = vi.fn();
+    const { container } = render(
+      <BookCover
+        book={makeBook({
+          coverImageUrl: 'asset://original.png',
+          metadata: { coverImageUrl: 'blob:edited-cover' } as Book['metadata'],
+        })}
+        coverFit='crop'
+        onImageError={onImageError}
+      />,
+    );
+
+    fireEvent.error(container.querySelector('img')!);
+
+    expect(onImageError).toHaveBeenCalledOnce();
+    expect(container.querySelector('.fallback-cover')?.classList.contains('invisible')).toBe(false);
+  });
+
   it('keeps the spine when a cached cover loads before the mount effects run', () => {
     loadOnMount = true;
     const { container } = render(<BookCover book={makeBook()} coverFit='crop' showSpine />);
