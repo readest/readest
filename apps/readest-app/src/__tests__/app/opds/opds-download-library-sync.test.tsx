@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 
 import type { Book } from '@/types/book';
+import type { DownloadBatch } from '@/app/opds/components/BatchDownloadDialog';
 
 /**
  * #7464: a book downloaded from an OPDS catalog must reach library.json on a
@@ -16,6 +17,8 @@ import type { Book } from '@/types/book';
 const h = vi.hoisted(() => ({
   onDownload: null as null | ((href: string, type?: string) => Promise<unknown>),
   onAddCatalog: null as null | (() => void),
+  onDownloadBatch: null as DownloadBatch | null,
+  feed: false,
   runFileLibrarySyncPass: vi.fn(async () => null),
 }));
 
@@ -64,7 +67,12 @@ vi.mock('@/app/opds/components/PublicationView', () => ({
     return null;
   },
 }));
-vi.mock('@/app/opds/components/FeedView', () => ({ FeedView: () => null }));
+vi.mock('@/app/opds/components/FeedView', () => ({
+  FeedView: (props: { onDownloadBatch: DownloadBatch }) => {
+    h.onDownloadBatch = props.onDownloadBatch;
+    return null;
+  },
+}));
 vi.mock('@/app/opds/components/SearchView', () => ({ SearchView: () => null }));
 vi.mock('@/app/opds/components/Navigation', () => ({
   Navigation: (props: { onAddCatalog: typeof h.onAddCatalog }) => {
@@ -76,7 +84,12 @@ vi.mock('@/app/opds/components/Navigation', () => ({
 vi.mock('@/app/opds/utils/opdsReq', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/app/opds/utils/opdsReq')>()),
   fetchWithAuth: vi.fn(async () => {
-    const res = new Response(ENTRY, { status: 200 });
+    const xml = h.feed
+      ? '<feed xmlns="http://www.w3.org/2005/Atom"><title>Catalog</title><id>urn:test:catalog</id>' +
+        ENTRY.slice(ENTRY.indexOf('<entry')) +
+        '</feed>'
+      : ENTRY;
+    const res = new Response(xml, { status: 200 });
     Object.defineProperty(res, 'url', { value: 'https://catalog.example/entry.xml' });
     return res;
   }),
@@ -101,10 +114,13 @@ vi.mock('@/services/sync/file/runLibrarySync', async (importOriginal) => ({
 
 const { default: BrowserPage } = await import('@/app/opds/page');
 const { useLibraryStore } = await import('@/store/libraryStore');
+const { downloadFile } = await import('@/libs/storage');
 
 beforeEach(() => {
   vi.useFakeTimers();
   h.onDownload = null;
+  h.onDownloadBatch = null;
+  h.feed = false;
   h.runFileLibrarySyncPass.mockClear();
   useLibraryStore.getState().setLibrary([{ hash: 'old', title: 'Old Book' } as Book]);
 });
@@ -137,6 +153,65 @@ describe('OPDS download → library.json sync (#7464)', () => {
       await vi.advanceTimersByTimeAsync(5_000);
     });
     expect(h.runFileLibrarySyncPass).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('OPDS batch download', () => {
+  it('saves each imported book before the next transfer and reports individual failures', async () => {
+    h.feed = true;
+    const download = vi.mocked(downloadFile);
+    download
+      .mockClear()
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('missing'))
+      .mockResolvedValueOnce({});
+    let saved!: () => void;
+    appService.saveLibraryBooks
+      .mockClear()
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (saved = resolve)));
+    const importBook = (hash: string) => async (_file: string, books: Book[]) => {
+      const book = { hash, title: 'Embedded title', format: 'EPUB' } as Book;
+      books.push(book);
+      return book;
+    };
+    appService.importBook
+      .mockImplementationOnce(importBook('a'))
+      .mockImplementationOnce(importBook('c'));
+
+    render(<BrowserPage />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(h.onDownloadBatch).toBeTypeOf('function');
+
+    const items = ['a', 'b', 'c'].map((id) => ({
+      publication: { metadata: { title: `Catalog ${id}` }, links: [], images: [] },
+      link: {
+        href: `${id}.epub`,
+        type: 'application/epub+zip',
+        rel: ['http://opds-spec.org/acquisition'],
+      },
+    }));
+    const progress = vi.fn();
+    let failed: string[] = [];
+    await act(async () => {
+      const queue = h.onDownloadBatch!(items, progress).then((result) => (failed = result));
+      // The first book's library save is still pending: the next transfer waits.
+      await vi.advanceTimersByTimeAsync(0);
+      expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(1);
+      expect(download).toHaveBeenCalledTimes(1);
+      saved();
+      await queue;
+    });
+    expect(failed).toEqual(['Catalog b']);
+    expect(progress.mock.calls).toEqual([[1], [2], [3]]);
+    expect(download).toHaveBeenCalledTimes(3);
+    expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(2);
+    expect(useLibraryStore.getState().library.map((book) => book.title)).toEqual([
+      'Old Book',
+      'Catalog a',
+      'Catalog c',
+    ]);
   });
 });
 

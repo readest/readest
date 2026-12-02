@@ -84,7 +84,7 @@ export interface TTSClient {
   // Continuous recordings use this so chapter-scale clips do not snap back to
   // their start when the scrubber moves inside them.
   seekToChunkPosition?(seconds: number): Promise<boolean>;
-  // Apply an initial offset to the next chunk that starts playing. Used when a
-  // chapter-only recording estimates the current page's position in its track.
+  // Start the next recording chunk at an offset within its audio, including
+  // a seek into another clip or an estimated page position in an audiobook.
   setNextChunkPosition?(seconds: number): void;
 }

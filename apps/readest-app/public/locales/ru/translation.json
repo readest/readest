@@ -3249,5 +3249,22 @@
   "Reading Speed by Book": "Скорость чтения по книгам",
   "How fast you read in each language, and how it changes over time": "Как быстро вы читаете на каждом языке и как это меняется со временем",
   "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Включите его выше, чтобы показывать при каждом поиске, или добавьте инструмент X-Ray на панель выделения, чтобы показывать его только по нажатию.",
-  "The AI provider returned an invalid reply.": "Поставщик ИИ вернул недопустимый ответ."
+  "The AI provider returned an invalid reply.": "Поставщик ИИ вернул недопустимый ответ.",
+  "Confirm Removal": "Подтвердить удаление",
+  "Removal scope": "Объём удаления",
+  "Delete the selected books from your library, including any cloud copies.": "Удалить выбранные книги из библиотеки вместе со всеми копиями в облаке.",
+  "Download Selected Books": "Скачать выбранные книги",
+  "Downloads Processed": "Обработанные загрузки",
+  "Failed to download:": "Не удалось скачать:",
+  "Download Selected": "Скачать выбранные",
+  "Back {{count}} Seconds_one": "Назад на {{count}} секунду",
+  "Back {{count}} Seconds_few": "Назад на {{count}} секунды",
+  "Back {{count}} Seconds_many": "Назад на {{count}} секунд",
+  "Back {{count}} Seconds_other": "Назад на {{count}} секунды",
+  "Forward {{count}} Seconds_one": "Вперёд на {{count}} секунду",
+  "Forward {{count}} Seconds_few": "Вперёд на {{count}} секунды",
+  "Forward {{count}} Seconds_many": "Вперёд на {{count}} секунд",
+  "Forward {{count}} Seconds_other": "Вперёд на {{count}} секунды",
+  "Skip Interval (Seconds)": "Интервал перемотки (секунды)",
+  "Leave blank to skip by paragraph.": "Оставьте пустым, чтобы переходить по абзацам."
 }

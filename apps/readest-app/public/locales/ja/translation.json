@@ -3012,5 +3012,16 @@
   "Reading Speed by Book": "本ごとの読書速度",
   "How fast you read in each language, and how it changes over time": "言語ごとの読書速度と、その時間の経過による変化",
   "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "上でオンにするとすべての検索で表示します。選択ツールバーに X-Ray ツールを追加すると、タップしたときだけ表示します。",
-  "The AI provider returned an invalid reply.": "AI プロバイダーが無効な応答を返しました。"
+  "The AI provider returned an invalid reply.": "AI プロバイダーが無効な応答を返しました。",
+  "Confirm Removal": "削除の確認",
+  "Removal scope": "削除の範囲",
+  "Delete the selected books from your library, including any cloud copies.": "選択した本をクラウド上のコピーも含めてライブラリから削除します。",
+  "Download Selected Books": "選択した書籍をダウンロード",
+  "Downloads Processed": "処理済みのダウンロード",
+  "Failed to download:": "ダウンロード失敗:",
+  "Download Selected": "選択した項目をダウンロード",
+  "Back {{count}} Seconds_other": "{{count}}秒戻る",
+  "Forward {{count}} Seconds_other": "{{count}}秒進む",
+  "Skip Interval (Seconds)": "スキップ間隔（秒）",
+  "Leave blank to skip by paragraph.": "空欄にすると段落単位でスキップします。"
 }

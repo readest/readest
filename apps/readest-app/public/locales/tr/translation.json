@@ -3091,5 +3091,18 @@
   "Reading Speed by Book": "Kitaplara Göre Okuma Hızı",
   "How fast you read in each language, and how it changes over time": "Her dilde ne kadar hızlı okuduğunuz ve bunun zamanla nasıl değiştiği",
   "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Her aramada göstermek için yukarıdan açın ya da yalnızca dokunduğunuzda göstermek için X-Ray aracını seçim araç çubuğuna ekleyin.",
-  "The AI provider returned an invalid reply.": "Yapay zekâ sağlayıcısı geçersiz bir yanıt döndürdü."
+  "The AI provider returned an invalid reply.": "Yapay zekâ sağlayıcısı geçersiz bir yanıt döndürdü.",
+  "Confirm Removal": "Kaldırmayı Onayla",
+  "Removal scope": "Kaldırma kapsamı",
+  "Delete the selected books from your library, including any cloud copies.": "Seçili kitapları buluttaki kopyaları dahil kütüphanenizden silin.",
+  "Download Selected Books": "Seçilen kitapları indir",
+  "Downloads Processed": "İşlenen indirmeler",
+  "Failed to download:": "İndirme başarısız:",
+  "Download Selected": "Seçilenleri indir",
+  "Back {{count}} Seconds_one": "{{count}} Saniye Geri",
+  "Back {{count}} Seconds_other": "{{count}} Saniye Geri",
+  "Forward {{count}} Seconds_one": "{{count}} Saniye İleri",
+  "Forward {{count}} Seconds_other": "{{count}} Saniye İleri",
+  "Skip Interval (Seconds)": "Atlama Aralığı (Saniye)",
+  "Leave blank to skip by paragraph.": "Paragraf paragraf atlamak için boş bırakın."
 }

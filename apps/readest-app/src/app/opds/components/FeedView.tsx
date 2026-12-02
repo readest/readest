@@ -20,6 +20,11 @@ import {
   OPDSPublication,
 } from '@/types/opds';
 import { PublicationCard } from './PublicationCard';
+import {
+  BatchDownloadDialog,
+  getBatchDownloadLinks,
+  type DownloadBatch,
+} from './BatchDownloadDialog';
 import { NavigationCard } from './NavigationCard';
 import { GroupCarousel } from './GroupCarousel';
 import { groupByArray } from '../utils/opdsUtils';
@@ -33,6 +38,7 @@ interface FeedViewProps {
   onGenerateCachedImageUrl: (url: string, cacheVersion?: string) => Promise<string>;
   isOPDSCatalog: (type?: string) => boolean;
   onAddCatalog?: () => void;
+  onDownloadBatch?: DownloadBatch;
   /** Identifies the feed; its scroll position survives remounts (open a book, come back). */
   scrollKey?: string;
   /** Shows the entries as full-width rows with whole titles instead of covers (#8127). */
@@ -194,6 +200,7 @@ export function FeedView({
   onPublicationSelect,
   onGenerateCachedImageUrl,
   onAddCatalog,
+  onDownloadBatch,
   scrollKey,
   listView = false,
 }: FeedViewProps) {
@@ -203,6 +210,20 @@ export function FeedView({
   const pagination = useMemo(() => {
     return ['first', 'previous', 'next', 'last'].map((rel) => linksByRel.get(rel));
   }, [linksByRel]);
+
+  const [selection, setSelection] = useState<{ feed: OPDSFeed; books: Set<OPDSPublication> }>();
+  const [showBatchFor, setShowBatchFor] = useState<OPDSFeed>();
+  const selected = selection?.feed === feed ? selection.books : undefined;
+  const downloadable = useMemo(() => {
+    if (!onDownloadBatch) return new Set<OPDSPublication>();
+    const publications = [
+      ...(feed.publications ?? []),
+      ...(feed.groups ?? []).flatMap((group) => group.publications ?? []),
+    ];
+    return new Set(
+      publications.filter((publication) => getBatchDownloadLinks(publication).length > 0),
+    );
+  }, [feed, !!onDownloadBatch]);
 
   const hasFacets = feed.facets && feed.facets.length > 0;
 
@@ -222,6 +243,45 @@ export function FeedView({
     const url = resolveURL(href, baseURL);
     onNavigate(url);
   };
+
+  const renderPublication = useCallback(
+    (publication: OPDSPublication, groupIndex: number, itemIndex: number, list = false) => {
+      const canDownload = downloadable.has(publication);
+      const updateSelection = (toggle: boolean) => {
+        setSelection((previous) => {
+          const books = new Set(previous?.feed === feed ? previous.books : []);
+          if (toggle && books.has(publication)) books.delete(publication);
+          else books.add(publication);
+          return { feed, books };
+        });
+      };
+      return (
+        <PublicationCard
+          key={itemIndex}
+          publication={publication}
+          list={list}
+          baseURL={baseURL}
+          onClick={() =>
+            selected ? updateSelection(true) : onPublicationSelect(groupIndex, itemIndex)
+          }
+          onLongPress={canDownload ? () => updateSelection(false) : undefined}
+          selected={selected?.has(publication)}
+          disabled={!!selected && !canDownload}
+          resolveURL={resolveURL}
+          onGenerateCachedImageUrl={onGenerateCachedImageUrl}
+        />
+      );
+    },
+    [
+      baseURL,
+      downloadable,
+      feed,
+      onGenerateCachedImageUrl,
+      onPublicationSelect,
+      resolveURL,
+      selected,
+    ],
+  );
 
   const renderGroupHeading = (group: OPDSGroup, compact: boolean) =>
     group.metadata && (
@@ -255,30 +315,13 @@ export function FeedView({
           />
         );
       case 'publication':
-        return (
-          <PublicationCard
-            publication={entry.publication}
-            list
-            baseURL={baseURL}
-            onClick={() => onPublicationSelect(entry.groupIndex, entry.itemIndex)}
-            resolveURL={resolveURL}
-            onGenerateCachedImageUrl={onGenerateCachedImageUrl}
-          />
-        );
+        return renderPublication(entry.publication, entry.groupIndex, entry.itemIndex, true);
     }
   };
 
   const itemContent = useCallback(
-    (index: number) => (
-      <PublicationCard
-        publication={feed.publications![index]!}
-        baseURL={baseURL}
-        onClick={() => onPublicationSelect(-1, index)}
-        resolveURL={resolveURL}
-        onGenerateCachedImageUrl={onGenerateCachedImageUrl}
-      />
-    ),
-    [feed.publications, baseURL, onPublicationSelect, resolveURL, onGenerateCachedImageUrl],
+    (index: number) => renderPublication(feed.publications![index]!, -1, index),
+    [feed.publications, renderPublication],
   );
 
   return (
@@ -290,6 +333,51 @@ export function FeedView({
           <p className='text-base-content/70 text-sm'>{feed.metadata.subtitle}</p>
         )}
       </div>
+
+      {downloadable.size > 0 && (
+        <div className='flex shrink-0 flex-wrap items-center gap-2 px-4 pb-2'>
+          {selected ? (
+            <>
+              <button
+                type='button'
+                className='btn btn-sm btn-ghost'
+                onClick={() => setSelection(undefined)}
+              >
+                {_('Cancel')}
+              </button>
+              <button
+                type='button'
+                className='btn btn-sm btn-contrast'
+                onClick={() => setShowBatchFor(feed)}
+                disabled={selected.size === 0}
+              >
+                {_('Download Selected')}
+              </button>
+              <span role='status' className='tabular-nums'>
+                {_('{{count}} selected', { count: selected.size })}
+              </span>
+            </>
+          ) : (
+            <button
+              type='button'
+              className='btn btn-sm btn-ghost'
+              onClick={() => setSelection({ feed, books: new Set() })}
+            >
+              {_('Select Books')}
+            </button>
+          )}
+        </div>
+      )}
+      {!!selected?.size && showBatchFor === feed && onDownloadBatch && (
+        <BatchDownloadDialog
+          publications={[...selected]}
+          onDownload={onDownloadBatch}
+          onClose={(completed) => {
+            setShowBatchFor(undefined);
+            if (completed) setSelection(undefined);
+          }}
+        />
+      )}
 
       <div className='flex min-h-0 flex-1 gap-6'>
         {/* Facets Sidebar */}
@@ -437,28 +525,19 @@ export function FeedView({
                       coverCentered
                       itemContent={(itemIndex) => (
                         <div data-carousel-item className='w-32 pr-4'>
-                          <PublicationCard
-                            publication={group.publications![itemIndex]!}
-                            baseURL={baseURL}
-                            onClick={() => onPublicationSelect(groupIndex, itemIndex)}
-                            resolveURL={resolveURL}
-                            onGenerateCachedImageUrl={onGenerateCachedImageUrl}
-                          />
+                          {renderPublication(
+                            group.publications![itemIndex]!,
+                            groupIndex,
+                            itemIndex,
+                          )}
                         </div>
                       )}
                     />
                   ) : (
                     <div className={`opds-publications ${gridClassName}`}>
-                      {group.publications.map((pub, itemIndex: number) => (
-                        <PublicationCard
-                          key={itemIndex}
-                          publication={pub}
-                          baseURL={baseURL}
-                          onClick={() => onPublicationSelect(groupIndex, itemIndex)}
-                          resolveURL={resolveURL}
-                          onGenerateCachedImageUrl={onGenerateCachedImageUrl}
-                        />
-                      ))}
+                      {group.publications.map((pub, itemIndex) =>
+                        renderPublication(pub, groupIndex, itemIndex),
+                      )}
                     </div>
                   ))}
               </section>

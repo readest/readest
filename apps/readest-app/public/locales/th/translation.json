@@ -3012,5 +3012,16 @@
   "Reading Speed by Book": "ความเร็วในการอ่านตามหนังสือ",
   "How fast you read in each language, and how it changes over time": "คุณอ่านเร็วแค่ไหนในแต่ละภาษา และเปลี่ยนแปลงอย่างไรเมื่อเวลาผ่านไป",
   "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "เปิดด้านบนเพื่อแสดงทุกครั้งที่ค้นหา หรือเพิ่มเครื่องมือ X-Ray ในแถบเครื่องมือการเลือกเพื่อแสดงเฉพาะเมื่อคุณแตะ",
-  "The AI provider returned an invalid reply.": "ผู้ให้บริการ AI ส่งคำตอบที่ไม่ถูกต้อง"
+  "The AI provider returned an invalid reply.": "ผู้ให้บริการ AI ส่งคำตอบที่ไม่ถูกต้อง",
+  "Confirm Removal": "ยืนยันการนำออก",
+  "Removal scope": "ขอบเขตการนำออก",
+  "Delete the selected books from your library, including any cloud copies.": "ลบหนังสือที่เลือกออกจากคลังหนังสือของคุณ รวมถึงสำเนาบนคลาวด์ทั้งหมด",
+  "Download Selected Books": "ดาวน์โหลดหนังสือที่เลือก",
+  "Downloads Processed": "การดาวน์โหลดที่ดำเนินการแล้ว",
+  "Failed to download:": "ดาวน์โหลดล้มเหลว:",
+  "Download Selected": "ดาวน์โหลดที่เลือก",
+  "Back {{count}} Seconds_other": "ถอยหลัง {{count}} วินาที",
+  "Forward {{count}} Seconds_other": "เดินหน้า {{count}} วินาที",
+  "Skip Interval (Seconds)": "ระยะการข้าม (วินาที)",
+  "Leave blank to skip by paragraph.": "เว้นว่างไว้เพื่อข้ามทีละย่อหน้า"
 }
