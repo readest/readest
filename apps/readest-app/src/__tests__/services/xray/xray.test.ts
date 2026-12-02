@@ -894,6 +894,18 @@ describe('updateXRay', () => {
       expect(await getBookXRay(BOOK)).toBeNull();
     });
 
+    it('keeps what was read before the page when Spoiler-Free is switched on again', async () => {
+      h.generateChatText
+        .mockResolvedValueOnce(reply(entity('Anna', 'Anna met Boris in Kazan.')))
+        .mockResolvedValueOnce(reply(entity('Boris', 'Anna forgave Boris.')));
+      h.location = pageAt(1);
+      await updateXRay(BOOK);
+      expect(sentText()).toBe(CHAPTERS.map((text) => text.repeat(60)).join(''));
+
+      h.spoilerFree = true;
+      expect((await getBookXRay(BOOK))?.entities.map(({ name }) => name)).toEqual(['Anna']);
+    });
+
     it('finds mentions past the page', async () => {
       h.location = pageAt(0);
       expect((await getBookMentions(BOOK, ['Boris'], 2)).count).toBe(180);

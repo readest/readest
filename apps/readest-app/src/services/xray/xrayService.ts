@@ -66,7 +66,10 @@ export const getBookXRay = async (bookKey: string): Promise<XRay | null> => {
   return getXRay(await environmentConfig.getAppService(), bookHashOf(bookKey), end);
 };
 
-/** Where an open book mentions any of `names`, as far as its X-Ray goes. Asks no AI. */
+/**
+ * Where an open book mentions any of `names`, up to its current page, or in
+ * the whole book with Spoiler-Free off. Asks no AI.
+ */
 export const getBookMentions = async (
   bookKey: string,
   names: readonly string[],
@@ -202,12 +205,23 @@ export const updateXRay = async (
       saved.catch((err) => controller.abort(err));
       inFlight.push(saved);
     };
-    const end = wholeBatches || isXRaySpoilerFree(bookKey) ? location : undefined;
-    for await (const passage of readPassages(bookDoc, position, end)) {
-      signal.throwIfAborted();
-      if (batch.length && chars + passage.text.length > batchChars) await flush();
-      batch.push(passage);
-      chars += passage.text.length;
+    const read = async (from: number, end?: string) => {
+      let last = from;
+      for await (const passage of readPassages(bookDoc, from, end)) {
+        signal.throwIfAborted();
+        if (batch.length && chars + passage.text.length > batchChars) await flush();
+        batch.push(passage);
+        chars += passage.text.length;
+        last = passage.position;
+      }
+      return last;
+    };
+    const atPage = await read(position, location);
+    // Off Spoiler-Free, Update reads on to the end of the book, past a batch
+    // that ends at the page: switched on again, the X-Ray keeps what was read.
+    if (!wholeBatches && !isXRaySpoilerFree(bookKey)) {
+      if (batch.length) await flush();
+      await read(atPage);
     }
     if (batch.length && !wholeBatches) await flush();
     await saved;
