@@ -83,7 +83,8 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
     }
   };
 
-  const isSettingsGlobal = getViewSettings(bookKey)?.isGlobal ?? true;
+  // The UI language belongs to the whole app, never to one book.
+  const isSettingsGlobal = key === 'uiLanguage' || (getViewSettings(bookKey)?.isGlobal ?? true);
   if (isSettingsGlobal && !skipGlobal) {
     // Build a NEW settings object (and a NEW globalViewSettings) so the
     // settingsStore subscriber that gates replica push fires — it compares
