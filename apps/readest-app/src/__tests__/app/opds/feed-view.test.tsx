@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OPDSFeed, OPDSPublication } from '@/types/opds';
 import { FeedView } from '@/app/opds/components/FeedView';
@@ -188,11 +188,11 @@ describe('FeedView batch downloads', () => {
     ).toBe(true);
     expect(onPublicationSelect).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Download Selected' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
     const format = screen.getByRole('combobox', { name: 'First book' }) as HTMLSelectElement;
     expect(format.value).toBe('first.epub');
     fireEvent.change(format, { target: { value: 'first.pdf' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Download' }));
     await waitFor(() => expect(onDownloadBatch).toHaveBeenCalledTimes(1));
     expect(onDownloadBatch.mock.calls[0]![0].map((item) => item.link.href)).toEqual([
       'first.pdf',
@@ -231,13 +231,13 @@ describe('FeedView batch downloads', () => {
       },
       { ...pub('Audiobook'), links: [acquire('audiobook.m4b', 'audio/mp4')] },
     ]);
-    fireEvent.click(screen.getByRole('button', { name: 'Select Books' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
     expect((screen.getByRole('button', { name: 'Audiobook' }) as HTMLButtonElement).disabled).toBe(
       true,
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Narrated book' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Download Selected' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
     expect(screen.queryByRole('combobox', { name: 'Narrated book' })).toBeNull();
     expect(screen.getByRole('dialog').textContent).toContain('epub');
   });
@@ -257,7 +257,7 @@ describe('FeedView batch downloads', () => {
     fireEvent.pointerUp(row, { pointerType: 'touch', pointerId: 1, clientX: 10, clientY: 10 });
 
     expect(row.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('status').textContent).toBe('{{count}} selected');
+    expect(screen.getByRole('status').textContent).toContain('{{count}} selected');
     expect(
       (screen.getByRole('button', { name: /Unavailable book/ }) as HTMLButtonElement).disabled,
     ).toBe(true);

@@ -571,6 +571,53 @@ export class MediaOverlayClient implements TTSClient {
     return audio === this.#player && this.#player.playedPast(href);
   }
 
+  async getPlaybackCatchUp(
+    ssml: string,
+    signal: AbortSignal,
+  ): Promise<Range | 'past-section' | null> {
+    const player = this.#player;
+    const section = this.#section;
+    if (!player?.queuesNext || this.#audio !== player || !section || this.#loopedBack) {
+      return null;
+    }
+    const first = this.#parsFor(ssml)[0];
+    if (!first) return null;
+    const position = await player.sync().catch(() => null);
+    // A playlist that played out still reports the item it ended on, and the
+    // clock is held at that item's end.
+    if (
+      signal.aborted ||
+      this.#section !== section ||
+      this.#audio !== player ||
+      !position ||
+      (position.index < 0 && position.endedIndex === undefined)
+    ) {
+      return null;
+    }
+    // Read the file and its clock together: another poll may have applied
+    // a newer position by the time this continuation runs.
+    const href = player.href;
+    const time = player.currentTime;
+    if (href === first.audioHref ? time < first.clipEnd : !player.playedPast(first.audioHref)) {
+      return null;
+    }
+    const last = section.pars.at(-1);
+    if (
+      last &&
+      (player.playedPast(last.audioHref) || (href === last.audioHref && time >= last.clipEnd))
+    ) {
+      return 'past-section';
+    }
+    const firstIndex = section.pars.indexOf(first);
+    // Between clips, advance to the upcoming text rather than replaying a
+    // mark whose clip has ended.
+    return (
+      section.pars.find(
+        (par, index) => index > firstIndex && par.audioHref === href && time < par.clipEnd,
+      )?.range ?? null
+    );
+  }
+
   async *speak(
     ssml: string,
     signal: AbortSignal,

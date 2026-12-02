@@ -34,6 +34,22 @@ describe('getOPDSBookMetadata', () => {
     expect(result.description).toContain('<b>fine</b>');
   });
 
+  it('imports the active language variant of a multilingual title and subtitle', () => {
+    localStorage.setItem('i18nextLng', 'ja-JP');
+    try {
+      const metadata = {
+        title: { en: 'Book title', ja: '巻の題名' },
+        subtitle: { en: 'Illustrated', ja: '挿絵版' },
+      } satisfies PublicationMetadata;
+      expect(getOPDSBookMetadata({ metadata })).toMatchObject({
+        title: '巻の題名',
+        subtitle: '挿絵版',
+      });
+    } finally {
+      localStorage.removeItem('i18nextLng');
+    }
+  });
+
   it('omits fields the feed does not provide', () => {
     expect(getOPDSBookMetadata({})).toEqual({});
     expect(getOPDSBookMetadata({ metadata: {} })).toEqual({});

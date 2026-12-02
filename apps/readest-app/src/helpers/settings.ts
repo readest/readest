@@ -60,6 +60,7 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
   value: ViewSettings[K],
   skipGlobal = false,
   applyStyles = true,
+  isGlobal?: boolean,
 ) => {
   const { settings, setSettings, saveSettings } = useSettingsStore.getState();
   const { bookKeys, getView, getViewState, getViewSettings, setViewSettings } =
@@ -83,7 +84,7 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
     }
   };
 
-  const isSettingsGlobal = getViewSettings(bookKey)?.isGlobal ?? true;
+  const isSettingsGlobal = isGlobal ?? getViewSettings(bookKey)?.isGlobal ?? true;
   if (isSettingsGlobal && !skipGlobal) {
     // Build a NEW settings object (and a NEW globalViewSettings) so the
     // settingsStore subscriber that gates replica push fires — it compares

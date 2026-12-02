@@ -349,15 +349,15 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
     }, 100);
   };
 
-  const applyZoomLevel = (zoomLevel: number) => {
-    if (!sideBarBookKey) return;
-    const view = getView(sideBarBookKey);
-    const bookData = getBookData(sideBarBookKey);
-    const viewSettings = getViewSettings(sideBarBookKey)!;
+  const applyZoomLevel = (zoomLevel: number, bookKey = sideBarBookKey) => {
+    if (!bookKey) return;
+    const view = getView(bookKey);
+    const bookData = getBookData(bookKey);
+    const viewSettings = getViewSettings(bookKey)!;
     if (bookData?.isFixedLayout) {
       view?.renderer.setAttribute('scale-factor', zoomLevel);
       viewSettings!.zoomLevel = zoomLevel;
-      setViewSettings(sideBarBookKey, viewSettings!);
+      setViewSettings(bookKey, viewSettings!);
     }
   };
 
@@ -513,7 +513,7 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
   const handlePinchZoom = (event: CustomEvent) => {
     const zoomLevel = event.detail?.zoomLevel;
     if (zoomLevel != null) {
-      applyZoomLevel(zoomLevel);
+      applyZoomLevel(zoomLevel, event.detail?.bookKey);
     }
   };
 
