@@ -497,7 +497,6 @@
   "Access Token": "Žeton za dostop",
   "Paste your Readwise access token": "Prilepite svoj Readwise žeton za dostop",
   "Unable to start RSVP": "RSVP ni mogoče zagnati",
-  "RSVP not supported for PDF": "RSVP ni podprt za PDF",
   "Select Chapter": "Izberi poglavje",
   "Speed Reading": "Hitro branje",
   "Close Speed Reading": "Zapri hitro branje",
@@ -3265,5 +3264,7 @@
   "Forward {{count}} Seconds_few": "Naprej {{count}} sekunde",
   "Forward {{count}} Seconds_other": "Naprej {{count}} sekund",
   "Skip Interval (Seconds)": "Interval preskoka (sekunde)",
-  "Leave blank to skip by paragraph.": "Pustite prazno za preskok po odstavkih."
+  "Leave blank to skip by paragraph.": "Pustite prazno za preskok po odstavkih.",
+  "Exit In-Page": "Izhod iz načina na strani",
+  "In-Page": "Na strani"
 }

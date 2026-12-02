@@ -515,7 +515,6 @@
   "Access Token": "Token de acces",
   "Paste your Readwise access token": "Inserați token-ul de acces Readwise",
   "Unable to start RSVP": "Nu se poate porni RSVP",
-  "RSVP not supported for PDF": "RSVP nu este acceptat pentru PDF",
   "Select Chapter": "Selectează capitolul",
   "Speed Reading": "Citire rapidă",
   "Close Speed Reading": "Închide citirea rapidă",
@@ -3184,5 +3183,7 @@
   "Forward {{count}} Seconds_few": "Înainte {{count}} secunde",
   "Forward {{count}} Seconds_other": "Înainte {{count}} de secunde",
   "Skip Interval (Seconds)": "Interval de salt (secunde)",
-  "Leave blank to skip by paragraph.": "Lăsați gol pentru a sări pe paragrafe."
+  "Leave blank to skip by paragraph.": "Lăsați gol pentru a sări pe paragrafe.",
+  "Exit In-Page": "Ieși din modul în pagină",
+  "In-Page": "În pagină"
 }

@@ -189,11 +189,6 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     eventDispatcher.dispatch('rsvp-start', { bookKey });
   };
 
-  const handleStartPacer = () => {
-    setIsDropdownOpen?.(false);
-    eventDispatcher.dispatch('pacer-start', { bookKey });
-  };
-
   const toggleAutoScroll = () => {
     setIsDropdownOpen?.(false);
     eventDispatcher.dispatch('autoscroll-toggle', { bookKey });
@@ -549,7 +544,17 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
       <hr aria-hidden='true' className='border-base-300 my-1' />
 
       {bookData.isFixedLayout ? (
-        <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
+        <>
+          <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
+          {/* A PDF's text layer reads in the page (#8182). */}
+          {bookData.book?.format === 'PDF' && (
+            <MenuItem
+              label={_('Speed Reading Mode')}
+              shortcut='Shift+V'
+              onClick={handleStartRSVP}
+            />
+          )}
+        </>
       ) : (
         <>
           <MenuItem
@@ -561,7 +566,6 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
           <MenuItem label={_('Speed Reading Mode')} shortcut='Shift+V' onClick={handleStartRSVP} />
         </>
       )}
-      <MenuItem label={_('Pacer Mode')} onClick={handleStartPacer} />
 
       <hr aria-hidden='true' className='border-base-300 my-1' />
 

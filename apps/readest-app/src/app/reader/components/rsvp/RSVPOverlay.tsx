@@ -210,6 +210,8 @@ interface RSVPOverlayProps {
   onRequestNextPage: () => void;
   /** Opens the dictionary management settings from the lookup header gear. */
   onManageDictionary?: () => void;
+  /** Switches the session to the in-page display (#8182). */
+  onShowInPage?: () => void;
   /** The book lookups are saved under in the vocabulary builder (#789). */
   vocabularyBook?: { lang: string; hash?: string; title?: string; author?: string };
 }
@@ -235,6 +237,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
   onChapterSelect,
   onRequestNextPage,
   onManageDictionary,
+  onShowInPage,
 }) => {
   const _ = useTranslation();
   const { themeCode, isDarkMode: _isDarkMode } = useThemeStore();
@@ -1474,6 +1477,14 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
                 onChange={(e) => controller.setLongWordDelay(e.target.checked)}
               />
             </div>
+
+            {/* In-page — highlight the words in the book's own text instead */}
+            {onShowInPage && (
+              <div className='config-item gap-2'>
+                <span className='opacity-50'>{_('In-Page')}</span>
+                <Toggle data-testid='rsvp-in-page-toggle' checked={false} onChange={onShowInPage} />
+              </div>
+            )}
 
             {/* CJK character mode — split CJK text per-character */}
             {state.hasCJK && (

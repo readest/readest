@@ -920,7 +920,6 @@
   "Embedding Model": "埋め込みモデル",
   "{{count}} book(s) synced_other": "{{count}} 冊の本が同期されました",
   "Unable to start RSVP": "RSVPを起動できません",
-  "RSVP not supported for PDF": "PDFはRSVPに対応していません",
   "Select Chapter": "章を選択",
   "Context": "コンテキスト",
   "Ready": "準備完了",
@@ -3022,5 +3021,7 @@
   "Back {{count}} Seconds_other": "{{count}}秒戻る",
   "Forward {{count}} Seconds_other": "{{count}}秒進む",
   "Skip Interval (Seconds)": "スキップ間隔（秒）",
-  "Leave blank to skip by paragraph.": "空欄にすると段落単位でスキップします。"
+  "Leave blank to skip by paragraph.": "空欄にすると段落単位でスキップします。",
+  "Exit In-Page": "ページ内表示を終了",
+  "In-Page": "ページ内"
 }

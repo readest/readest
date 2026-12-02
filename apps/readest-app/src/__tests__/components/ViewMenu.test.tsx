@@ -4,7 +4,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ViewMenu from '@/app/reader/components/ViewMenu';
-import { eventDispatcher } from '@/utils/event';
 
 const mockView = {
   book: { dir: undefined as string | undefined },
@@ -306,6 +305,7 @@ describe('ViewMenu layout', () => {
     currentViewSettings.spreadMode = 'auto';
     currentViewSettings.keepCoverSpread = true;
     mockBookData.isFixedLayout = true;
+    mockBookData.book.format = 'PDF';
     mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
   });
 
@@ -314,10 +314,16 @@ describe('ViewMenu layout', () => {
   });
 
   it('drops Paragraph and Speed Reading modes for fixed-layout books', () => {
+    mockBookData.book.format = 'CBZ';
     render(<ViewMenu bookKey='book-1' />);
     expect(screen.queryByText('Paragraph Mode')).toBeNull();
     expect(screen.queryByText('Speed Reading Mode')).toBeNull();
-    expect(screen.getByText('Pacer Mode')).toBeTruthy();
+  });
+
+  it('keeps Speed Reading for a PDF, read in its pages (#8182)', () => {
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.queryByText('Paragraph Mode')).toBeNull();
+    expect(screen.getByText('Speed Reading Mode')).toBeTruthy();
   });
 
   it('keeps Paragraph and Speed Reading modes for reflowable books', () => {
@@ -326,17 +332,6 @@ describe('ViewMenu layout', () => {
     render(<ViewMenu bookKey='book-1' />);
     expect(screen.getByText('Paragraph Mode')).toBeTruthy();
     expect(screen.getByText('Speed Reading Mode')).toBeTruthy();
-    expect(screen.getByText('Pacer Mode')).toBeTruthy();
-  });
-
-  it('starts the pacer from the menu', () => {
-    const closeMenu = vi.fn();
-    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
-    render(<ViewMenu bookKey='book-1' setIsDropdownOpen={closeMenu} />);
-    fireEvent.click(screen.getByText('Pacer Mode'));
-    expect(closeMenu).toHaveBeenCalledWith(false);
-    expect(dispatch).toHaveBeenCalledWith('pacer-start', { bookKey: 'book-1' });
-    dispatch.mockRestore();
   });
 
   it.each([
@@ -360,7 +355,7 @@ describe('ViewMenu layout', () => {
       'Apply Theme Colors',
       'hr',
       'Webtoon Mode',
-      'Pacer Mode',
+      'Speed Reading Mode',
       'hr',
     ]);
     expect(seq[autoScroll + 6]).toBe('Sign in to Sync');

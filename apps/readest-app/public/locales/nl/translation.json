@@ -932,7 +932,6 @@
   "{{count}} book(s) synced_one": "{{count}} boek gesynchroniseerd",
   "{{count}} book(s) synced_other": "{{count}} boeken gesynchroniseerd",
   "Unable to start RSVP": "Kan RSVP niet starten",
-  "RSVP not supported for PDF": "RSVP niet ondersteund voor PDF",
   "Select Chapter": "Hoofdstuk selecteren",
   "Context": "Context",
   "Ready": "Klaar",
@@ -3103,5 +3102,7 @@
   "Forward {{count}} Seconds_one": "{{count}} seconde vooruit",
   "Forward {{count}} Seconds_other": "{{count}} seconden vooruit",
   "Skip Interval (Seconds)": "Spronginterval (seconden)",
-  "Leave blank to skip by paragraph.": "Laat leeg om per alinea te springen."
+  "Leave blank to skip by paragraph.": "Laat leeg om per alinea te springen.",
+  "Exit In-Page": "Modus in de pagina verlaten",
+  "In-Page": "In de pagina"
 }

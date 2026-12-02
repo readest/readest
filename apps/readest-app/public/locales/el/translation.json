@@ -932,7 +932,6 @@
   "{{count}} book(s) synced_one": "{{count}} βιβλίο συγχρονίστηκε",
   "{{count}} book(s) synced_other": "{{count}} βιβλία συγχρονίστηκαν",
   "Unable to start RSVP": "Αδυναμία έναρξης RSVP",
-  "RSVP not supported for PDF": "Το RSVP δεν υποστηρίζεται για PDF",
   "Select Chapter": "Επιλογή Κεφαλαίου",
   "Context": "Πλαίσιο",
   "Ready": "Έτοιμο",
@@ -3103,5 +3102,7 @@
   "Forward {{count}} Seconds_one": "Μπροστά {{count}} δευτερόλεπτο",
   "Forward {{count}} Seconds_other": "Μπροστά {{count}} δευτερόλεπτα",
   "Skip Interval (Seconds)": "Διάστημα παράλειψης (δευτερόλεπτα)",
-  "Leave blank to skip by paragraph.": "Αφήστε κενό για μετάβαση ανά παράγραφο."
+  "Leave blank to skip by paragraph.": "Αφήστε κενό για μετάβαση ανά παράγραφο.",
+  "Exit In-Page": "Έξοδος από τη λειτουργία στη σελίδα",
+  "In-Page": "Στη σελίδα"
 }

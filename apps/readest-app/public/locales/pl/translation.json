@@ -956,7 +956,6 @@
   "{{count}} book(s) synced_many": "{{count}} książek zsynchronizowanych",
   "{{count}} book(s) synced_other": "{{count}} książek zsynchronizowanych",
   "Unable to start RSVP": "Nie można uruchomić RSVP",
-  "RSVP not supported for PDF": "RSVP nie jest obsługiwane dla PDF",
   "Select Chapter": "Wybierz rozdział",
   "Context": "Kontekst",
   "Ready": "Gotowy",
@@ -3265,5 +3264,7 @@
   "Forward {{count}} Seconds_many": "Przewiń o {{count}} sekund",
   "Forward {{count}} Seconds_other": "Przewiń o {{count}} sekundy",
   "Skip Interval (Seconds)": "Interwał przeskoku (sekundy)",
-  "Leave blank to skip by paragraph.": "Pozostaw puste, aby przeskakiwać o akapit."
+  "Leave blank to skip by paragraph.": "Pozostaw puste, aby przeskakiwać o akapit.",
+  "Exit In-Page": "Wyjdź z trybu na stronie",
+  "In-Page": "Na stronie"
 }

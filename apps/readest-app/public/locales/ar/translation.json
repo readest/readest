@@ -980,7 +980,6 @@
   "{{count}} book(s) synced_many": "تمت مزامنة {{count}} كتاباً",
   "{{count}} book(s) synced_other": "تمت مزامنة {{count}} كتاب",
   "Unable to start RSVP": "تعذر بدء RSVP",
-  "RSVP not supported for PDF": "RSVP غير مدعوم لملفات PDF",
   "Select Chapter": "اختر الفصل",
   "Context": "السياق",
   "Ready": "جاهز",
@@ -3427,5 +3426,7 @@
   "Forward {{count}} Seconds_many": "تقديم {{count}} ثانية",
   "Forward {{count}} Seconds_other": "تقديم {{count}} ثانية",
   "Skip Interval (Seconds)": "مدة التخطي (بالثواني)",
-  "Leave blank to skip by paragraph.": "اتركه فارغًا للتخطي بالفقرة."
+  "Leave blank to skip by paragraph.": "اتركه فارغًا للتخطي بالفقرة.",
+  "Exit In-Page": "الخروج من وضع الصفحة",
+  "In-Page": "في الصفحة"
 }

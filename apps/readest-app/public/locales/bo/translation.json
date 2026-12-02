@@ -920,7 +920,6 @@
   "Embedding Model": "གནས་སྒྲིག་དཔེ་གཞི།",
   "{{count}} book(s) synced_other": "དེབ་ {{count}} མཉམ་འགྲིག་བྱས་ཟིན།",
   "Unable to start RSVP": "RSVP འགོ་འཛུགས་མ་ཐུབ།",
-  "RSVP not supported for PDF": "PDF ལ་ RSVP རྒྱབ་སྐྱོར་མེད།",
   "Select Chapter": "ལེའུ་འདེམས་པ།",
   "Context": "བརྗོད་དོན།",
   "Ready": "གྲ་སྒྲིག་ཡོད།",
@@ -3022,5 +3021,7 @@
   "Back {{count}} Seconds_other": "སྐར་ཆ་ {{count}} རྒྱབ་ལ་བཤུད་པ།",
   "Forward {{count}} Seconds_other": "སྐར་ཆ་ {{count}} མདུན་ལ་བཤུད་པ།",
   "Skip Interval (Seconds)": "བཤུད་པའི་བར་ཐག (སྐར་ཆ།)",
-  "Leave blank to skip by paragraph.": "དོན་ཚན་རེ་རེ་བཞིན་བཤུད་ན་སྟོང་པར་ཞོག"
+  "Leave blank to skip by paragraph.": "དོན་ཚན་རེ་རེ་བཞིན་བཤུད་ན་སྟོང་པར་ཞོག",
+  "Exit In-Page": "ཤོག་ངོས་ནང་ནས་ཕྱིར་ཐོན།",
+  "In-Page": "ཤོག་ངོས་ནང་།"
 }

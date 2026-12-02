@@ -920,7 +920,6 @@
   "Embedding Model": "Mô hình nhúng",
   "{{count}} book(s) synced_other": "Đã đồng bộ {{count}} cuốn sách",
   "Unable to start RSVP": "Không thể bắt đầu RSVP",
-  "RSVP not supported for PDF": "RSVP không được hỗ trợ cho PDF",
   "Select Chapter": "Chọn chương",
   "Context": "Ngữ cảnh",
   "Ready": "Sẵn sàng",
@@ -3022,5 +3021,7 @@
   "Back {{count}} Seconds_other": "Lùi {{count}} Giây",
   "Forward {{count}} Seconds_other": "Tiến {{count}} Giây",
   "Skip Interval (Seconds)": "Khoảng bỏ qua (giây)",
-  "Leave blank to skip by paragraph.": "Để trống để bỏ qua theo đoạn."
+  "Leave blank to skip by paragraph.": "Để trống để bỏ qua theo đoạn.",
+  "Exit In-Page": "Thoát chế độ trong trang",
+  "In-Page": "Trong trang"
 }

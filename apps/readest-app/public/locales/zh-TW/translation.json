@@ -920,7 +920,6 @@
   "Embedding Model": "嵌入模型",
   "{{count}} book(s) synced_other": "{{count}} 本書已同步",
   "Unable to start RSVP": "無法啟動 RSVP",
-  "RSVP not supported for PDF": "PDF 不支援 RSVP",
   "Select Chapter": "選擇章節",
   "Context": "上下文",
   "Ready": "準備就緒",
@@ -3022,5 +3021,7 @@
   "Back {{count}} Seconds_other": "倒退 {{count}} 秒",
   "Forward {{count}} Seconds_other": "快轉 {{count}} 秒",
   "Skip Interval (Seconds)": "跳轉間隔（秒）",
-  "Leave blank to skip by paragraph.": "留空則按段落跳轉。"
+  "Leave blank to skip by paragraph.": "留空則按段落跳轉。",
+  "Exit In-Page": "退出頁內模式",
+  "In-Page": "頁內"
 }

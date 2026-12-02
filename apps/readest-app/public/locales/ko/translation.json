@@ -920,7 +920,6 @@
   "Embedding Model": "임베딩 모델",
   "{{count}} book(s) synced_other": "{{count}}권의 책이 동기화되었습니다",
   "Unable to start RSVP": "RSVP를 시작할 수 없습니다",
-  "RSVP not supported for PDF": "PDF는 RSVP를 지원하지 않습니다",
   "Select Chapter": "챕터 선택",
   "Context": "문맥",
   "Ready": "준비됨",
@@ -3022,5 +3021,7 @@
   "Back {{count}} Seconds_other": "{{count}}초 뒤로",
   "Forward {{count}} Seconds_other": "{{count}}초 앞으로",
   "Skip Interval (Seconds)": "건너뛰기 간격(초)",
-  "Leave blank to skip by paragraph.": "비워 두면 단락 단위로 건너뜁니다."
+  "Leave blank to skip by paragraph.": "비워 두면 단락 단위로 건너뜁니다.",
+  "Exit In-Page": "페이지 내 모드 종료",
+  "In-Page": "페이지 내"
 }

@@ -932,7 +932,6 @@
   "{{count}} book(s) synced_one": "{{count}} புத்தகம் ஒத்திசைக்கப்பட்டது",
   "{{count}} book(s) synced_other": "{{count}} புத்தகங்கள் ஒத்திசைக்கப்பட்டன",
   "Unable to start RSVP": "RSVP-ஐத் தொடங்க முடியவில்லை",
-  "RSVP not supported for PDF": "PDF-க்கு RSVP ஆதரவு இல்லை",
   "Select Chapter": "அத்தியாயத்தைத் தேர்ந்தெடு",
   "Context": "சூழல்",
   "Ready": "தயார்",
@@ -3103,5 +3102,7 @@
   "Forward {{count}} Seconds_one": "{{count}} வினாடி முன்னோக்கி",
   "Forward {{count}} Seconds_other": "{{count}} வினாடிகள் முன்னோக்கி",
   "Skip Interval (Seconds)": "தவிர்க்கும் இடைவெளி (வினாடிகள்)",
-  "Leave blank to skip by paragraph.": "பத்தி வாரியாகத் தவிர்க்க காலியாக விடவும்."
+  "Leave blank to skip by paragraph.": "பத்தி வாரியாகத் தவிர்க்க காலியாக விடவும்.",
+  "Exit In-Page": "பக்கப் பயன்முறையிலிருந்து வெளியேறு",
+  "In-Page": "பக்கத்தில்"
 }
