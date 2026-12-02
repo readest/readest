@@ -59,7 +59,7 @@ import { useTextSelector } from '@/app/reader/hooks/useTextSelector';
 
 const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
-const setup = () => {
+const setup = (getAnnotationText: (range: Range) => Promise<string> = async () => 'text') => {
   const setSelection = vi.fn();
   const noop = vi.fn();
   const dismiss = vi.fn();
@@ -70,7 +70,7 @@ const setup = () => {
       setSelection as never,
       noop,
       noop,
-      vi.fn(async () => 'text'),
+      getAnnotationText,
       dismiss,
     ),
   );
@@ -206,6 +206,31 @@ describe.each([
     await flush();
     expect(setSelection).toHaveBeenCalledTimes(1);
     expect(setSelection.mock.lastCall?.[0]).toMatchObject({ text: 'text', index: 0 });
+  });
+
+  // The text of the last release can still be read when the next drag starts;
+  // published then, it opened the toolbar over the moving selection.
+  test('a new drag drops the text still being read from the last release', async () => {
+    const reads: Array<(text: string) => void> = [];
+    const { result, setSelection } = setup(
+      () => new Promise<string>((resolve) => reads.push(resolve)),
+    );
+
+    result.current.handleTouchStart();
+    setDocSelection(true);
+    result.current.handleSelectionchange(doc, 0);
+    result.current.handleTouchEnd();
+    result.current.handleTouchStart();
+    result.current.handleSelectionchange(doc, 0);
+    reads[0]?.('first');
+    await flush();
+    expect(setSelection).not.toHaveBeenCalled();
+
+    result.current.handleTouchEnd();
+    reads[1]?.('second');
+    await flush();
+    expect(setSelection).toHaveBeenCalledTimes(1);
+    expect(setSelection.mock.lastCall?.[0]).toMatchObject({ text: 'second' });
   });
 });
 

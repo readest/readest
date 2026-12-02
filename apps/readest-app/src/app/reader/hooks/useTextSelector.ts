@@ -1439,6 +1439,8 @@ export const useTextSelector = (
     // gesture can end in pointercancel with no release, so it stays immediate.
     const releaseReported = appService?.isAndroidApp || appService?.isIOSApp;
     if (isTouchInput && isTouchStarted.current && (releaseReported || !viewSettings?.scrolled)) {
+      // Text extraction from the last release may still be pending; drop it.
+      selectionPublicationId.current++;
       // A later change on another page (one page's selection cleared as
       // another's begins) must not take the place of the one being made.
       if (!pendingTouchSelection.current || isValidSelection(sel)) {
