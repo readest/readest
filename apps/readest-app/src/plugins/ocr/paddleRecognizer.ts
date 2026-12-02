@@ -18,7 +18,11 @@ const paddle = (
   [modelSha, modelBytes]: [string, number],
   [dictionarySha, dictionaryBytes]: [string, number],
 ): LineReader => ({
-  model: { url: `${MODELS_URL}/rec/${script}/inference.onnx`, sha256: modelSha, bytes: modelBytes },
+  model: {
+    url: `${MODELS_URL}/rec/${script}/inference.onnx`,
+    sha256: modelSha,
+    bytes: modelBytes,
+  },
   dictionary: {
     url: `${MODELS_URL}/rec/${script}/ppocrv5_${script}_dict.txt`,
     sha256: dictionarySha,
@@ -76,6 +80,9 @@ export const readerFor = (...languages: Array<string | undefined>): LineReader |
 };
 
 const LINE_HEIGHT = 48;
+// Latin text around a space that unspaced scripts keep, as in `U.S. Army`.
+const LATIN_BEFORE = /[\p{Script=Latin}\d!-/:-@[-`{-~]/u;
+const LATIN_AFTER = /[\p{Script=Latin}\d([{"'`]/u;
 // The model reads the end of a line better with space after it. Lines of the same
 // width are read together, which is faster on several threads only and takes more memory.
 const LINE_PADDING = 64;
@@ -96,17 +103,6 @@ const PIXEL_VALUES = Float32Array.from(
 export interface MangaRecognition {
   text: string;
   confidence: number;
-}
-
-export interface MangaRecognizer {
-  /** Loads what the first lines need, so that they don't wait for it. */
-  prepare: () => void;
-  /** Reads each crop, `null` where it finds no text. */
-  recognize: (
-    crops: readonly MangaTextCrop[],
-    options?: MangaRecognitionOptions,
-  ) => Promise<Array<MangaRecognition | null>>;
-  terminate: () => Promise<void>;
 }
 
 export interface MangaRecognitionOptions {
@@ -194,7 +190,7 @@ const writeLine = (
 };
 
 /** Reads the likeliest character of each step, without blanks and repeats. */
-const decodeLine = (
+export const decodeLine = (
   scores: Float32Array,
   characters: string[],
   spaced?: boolean,
@@ -223,7 +219,14 @@ const decodeLine = (
     sum += bestScore;
     count += 1;
   }
-  text = (spaced ? text.replace(/\s+/gu, ' ') : text.replaceAll(' ', '')).trim();
+  // Unspaced scripts keep only the spaces between Latin words, as in `DRAGON BALL`.
+  if (!spaced)
+    text = text.replace(/\s+/gu, (space, at: number, all: string) =>
+      LATIN_BEFORE.test(all[at - 1] ?? '') && LATIN_AFTER.test(all[at + space.length] ?? '')
+        ? ' '
+        : '',
+    );
+  text = text.replace(/\s+/gu, ' ').trim();
   return text ? { text, confidence: (sum / count) * 100 } : null;
 };
 
@@ -251,7 +254,7 @@ const loadModel = async (
 };
 
 /** Reads lines of one script with a PP-OCR reader. */
-export class PaddleRecognizer implements MangaRecognizer {
+export class PaddleRecognizer {
   readonly #model: LazyModel<Model>;
   readonly #reader: LineReader;
 
@@ -269,10 +272,12 @@ export class PaddleRecognizer implements MangaRecognizer {
     );
   }
 
+  /** Loads what the first lines need, so that they don't wait for it. */
   prepare(): void {
     this.#model.load().catch(() => undefined);
   }
 
+  /** Reads each crop, `null` where it finds no text. */
   recognize(
     crops: readonly MangaTextCrop[],
     options: MangaRecognitionOptions = {},

@@ -8,7 +8,9 @@ let gpu: Promise<boolean> | undefined;
 export const hasGpu = (): Promise<boolean> =>
   (gpu ??= (async () => {
     try {
-      const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+      const adapter = await navigator.gpu?.requestAdapter({
+        powerPreference: 'high-performance',
+      });
       // Older browsers have no `info`, and put the fallback flag on the adapter.
       const info: Partial<GPUAdapterInfo> = adapter?.info ?? {};
       const { vendor, architecture, description } = info;
@@ -38,35 +40,25 @@ export const loadOnnxRuntime = async (): Promise<OnnxRuntime> => {
 
 let queue: Promise<unknown> = Promise.resolve();
 
-/**
- * Runs one call into the runtime at a time. Its graphics card build can't be entered
- * again while a call waits for the card, and the runtime drops every file of weights
- * once a session is created.
- */
+/** Runs one call into the runtime at a time: its graphics card build can't be entered again while a call waits for the card. */
 const inTurn = <T>(task: () => Promise<T>): Promise<T> => {
   const result = queue.then(task);
   queue = result.catch(() => undefined);
   return result;
 };
 
-/**
- * Creates a session on the graphics card when there is one, and on the CPU when
- * there isn't or it fails. Weights in a file of their own are read where they are.
- */
+/** Creates a session on the graphics card when there is one, and on the CPU when there isn't or it fails. */
 export const createOnnxSession = async (
   runtime: OnnxRuntime,
   model: ArrayBuffer,
-  weights?: { path: string; data: ArrayBuffer },
-  useGpu = true,
 ): Promise<InferenceSession> => {
   const create = (executionProviders: string[]) =>
     runtime.InferenceSession.create(model, {
       executionProviders,
       executionMode: 'sequential',
       graphOptimizationLevel: 'all',
-      ...(weights && { externalData: [weights] }),
     });
-  const onGpu = useGpu && !runtime.env.wasm.proxy && (await hasGpu());
+  const onGpu = !runtime.env.wasm.proxy && (await hasGpu());
   const session = await inTurn(() =>
     onGpu
       ? create(['webgpu', 'wasm']).catch(() => {

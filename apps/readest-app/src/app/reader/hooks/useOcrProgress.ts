@@ -8,6 +8,7 @@ export const useOcrProgress = (enabled: boolean, language: string) => {
   const _ = useTranslation();
   const toastId = useId();
   const progressRef = useRef(-1);
+  const pageRef = useRef<number | undefined>(undefined);
   const doneRef = useRef(false);
 
   useEffect(() => {
@@ -28,8 +29,15 @@ export const useOcrProgress = (enabled: boolean, language: string) => {
       doneRef.current = true;
       void eventDispatcher.dispatch('toast-dismiss', { id: toastId });
     },
-    onProgress: ({ status, progress }: OcrEngineProgress) => {
+    onProgress: ({
+      status,
+      progress,
+      pageIndex,
+    }: Omit<OcrEngineProgress, 'pageIndex'> & { pageIndex?: number }) => {
       if (!enabled || doneRef.current) return;
+      // Another page counts from its own start.
+      if (pageIndex !== pageRef.current) progressRef.current = -1;
+      pageRef.current = pageIndex;
       const recognizing = status === 'recognizing text';
       const percentage = recognizing ? Math.min(99, Math.floor(Math.max(0, progress) * 20) * 5) : 0;
       if (!Number.isFinite(percentage) || percentage <= progressRef.current) return;

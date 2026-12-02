@@ -7,6 +7,8 @@ import type { OcrEngine, OcrImageSource } from './ocrSession';
 export interface OcrEngineProgress {
   status: string;
   progress: number;
+  /** The page being read. */
+  pageIndex: number;
 }
 
 type OcrPluginEngineOptions = PluginPayload<'recognize'>['options'] & {
@@ -28,6 +30,8 @@ export class OcrPluginEngine implements OcrEngine {
   });
   #terminated = false;
   #fallback: Promise<OcrEngine> | null = null;
+  /** The page the fallback engine reads, one at a time. */
+  #fallbackPage = -1;
 
   constructor(options: OcrPluginEngineOptions) {
     this.#options = options;
@@ -43,11 +47,20 @@ export class OcrPluginEngine implements OcrEngine {
     // Older WebKit can run OCR but cannot prepare 2D canvases in a worker.
     if (!this.#workerCanvas) {
       this.#fallback ??= import('@/plugins/ocr/tesseractEngine').then(
-        ({ TesseractOcrEngine }) => new TesseractOcrEngine(this.#options),
+        ({ TesseractOcrEngine }) =>
+          new TesseractOcrEngine({
+            ...this.#options,
+            onProgress: (progress) =>
+              this.#options.onProgress?.({
+                ...progress,
+                pageIndex: this.#fallbackPage,
+              }),
+          }),
       );
       const engine = await this.#fallback;
       signal?.throwIfAborted();
       if (this.#terminated) throw new DOMException('OCR engine closed', 'AbortError');
+      this.#fallbackPage = page.pageIndex;
       return engine.recognize(source, page, signal);
     }
     const image = typeof source === 'string' ? source : await createImageBitmap(source);
@@ -62,7 +75,11 @@ export class OcrPluginEngine implements OcrEngine {
           signal,
           transfer: typeof image === 'string' ? [] : [image],
           onProgress: ({ stage, completed, total }) =>
-            onProgress?.({ status: stage, progress: total ? completed / total : 0 }),
+            onProgress?.({
+              status: stage,
+              progress: total ? completed / total : 0,
+              pageIndex: page.pageIndex,
+            }),
         },
       );
     } finally {

@@ -150,7 +150,9 @@ function withViewState(
       Object.entries(a).every(([k, v]) => (b as Record<string, unknown>)[k] === v));
   if (current && Object.entries(patch).every(([k, v]) => same(current[k as keyof ViewState], v)))
     return state;
-  return { viewStates: { ...state.viewStates, [key]: { ...current!, ...patch } } };
+  return {
+    viewStates: { ...state.viewStates, [key]: { ...current!, ...patch } },
+  };
 }
 
 export const useReaderStore = create<ReaderStore>((set, get) => ({
@@ -405,7 +407,15 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
 
       const isFixedLayout =
         bookDoc.rendition?.layout === 'pre-paginated' || FIXED_LAYOUT_FORMATS.has(book.format);
-      const newBookData: BookData = { id, book, file, config, bookDoc, docFormat, isFixedLayout };
+      const newBookData: BookData = {
+        id,
+        book,
+        file,
+        config,
+        bookDoc,
+        docFormat,
+        isFixedLayout,
+      };
       useBookDataStore.setState((state) => ({
         booksData: {
           ...state.booksData,
@@ -602,26 +612,10 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     set((state) => withViewState(state, key, { autoScrollEnabled: enabled })),
 
   setOcrEnabled: (key: string, enabled: boolean) =>
-    set((state) => ({
-      viewStates: {
-        ...state.viewStates,
-        [key]: {
-          ...state.viewStates[key]!,
-          ocrEnabled: enabled,
-        },
-      },
-    })),
+    set((state) => withViewState(state, key, { ocrEnabled: enabled })),
 
   setOcrLanguage: (key: string, language: string) =>
-    set((state) => ({
-      viewStates: {
-        ...state.viewStates,
-        [key]: {
-          ...state.viewStates[key]!,
-          ocrLanguage: language,
-        },
-      },
-    })),
+    set((state) => withViewState(state, key, { ocrLanguage: language })),
 
   setIsLoading: (key: string, loading: boolean) =>
     set((state) => withViewState(state, key, { loading: loading })),
@@ -630,7 +624,12 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     set((state) => withViewState(state, key, { syncing: syncing })),
 
   getGridInsets: (key: string) =>
-    get().viewStates[key]?.gridInsets || { top: 0, right: 0, bottom: 0, left: 0 },
+    get().viewStates[key]?.gridInsets || {
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+    },
   setGridInsets: (key: string, insets: Insets | null) =>
     set((state) => withViewState(state, key, { gridInsets: insets })),
 
