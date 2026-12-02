@@ -36,8 +36,8 @@ export const READERS = {
   cjk: {
     model: {
       url: `${MODELS_URL}/rec/cjk/manga_rec.onnx`,
-      sha256: '5288bd221a9a047c6b7d1ff56bb98de8c875fb613df98ebe8754946448bda540',
-      bytes: 21_334_702,
+      sha256: 'f9f94160e1342d034861fb294d7d60eba7fb796e4e7c52a2164a3ea54208bade',
+      bytes: 10_725_031,
     },
     dictionary: {
       url: `${MODELS_URL}/rec/cjk/ppocrv6_dict.txt`,
@@ -47,12 +47,12 @@ export const READERS = {
   },
   th: paddle(
     'th',
-    ['27618be66018f8598ac0a526a593f9f1cebf794e7eded93428e8fb016e537f5f', 7_891_015],
+    ['267a51615af98ca697df3e24a77050429ce19c8b08ba0ecb25654d246be2d9cf', 3_994_704],
     ['57f5406f94bb6688fb7077f7be65f08bbd71cecf48c01ea26c522cb5c4836b7a', 1_767],
   ),
   ta: paddle(
     'ta',
-    ['c6d2b682d2a0ea4cb1fccdba295976f93fd439964d16cdc666cadef531accbee', 7_885_691],
+    ['359ca8e542a468cbe44a94fd17a276756caf89d8213b147b17f98682d9047f7c', 3_992_042],
     ['85b541352ae18dc6ba6d47152d8bf8adff6b0266e605d2eef2990c1bf466117b', 1_723],
   ),
 } satisfies Record<string, LineReader>;
@@ -88,8 +88,8 @@ const LATIN_AFTER = /[\p{Script=Latin}\d([{"'`]/u;
 const LINE_PADDING = 64;
 const LINE_WIDTH_STEP = 32;
 const BATCH_SIZE = 8;
-// A graphics card reads more lines at once for the same time, as long as their
-// scores fit in half of the smallest buffer every card can bind, 128 MiB.
+// A graphics card reads more lines at once for the same time, as long as the scores
+// the model weighs fit in half of the smallest buffer every card can bind, 128 MiB.
 const GPU_BATCH_SIZE = 32;
 const GPU_BATCH_BYTES = 64 * 1024 * 1024;
 // The model reads a step of a line for every 8 pixels of its width.
@@ -189,34 +189,26 @@ const writeLine = (
   }
 };
 
-/** Reads the likeliest character of each step, without blanks and repeats. */
+/**
+ * Reads a line from the likeliest character of each step and its probability, which
+ * the model returns, without blanks and repeats.
+ */
 export const decodeLine = (
-  scores: Float32Array,
+  ids: Int32Array,
+  probabilities: Float32Array,
   characters: string[],
   spaced?: boolean,
 ): MangaRecognition | null => {
-  const classes = characters.length + 1;
   let text = '';
   let sum = 0;
   let count = 0;
   let last = -1;
-  for (let offset = 0; offset < scores.length; offset += classes) {
-    let best = 0;
-    let bestScore = -Infinity;
-    for (let index = 0; index < classes; index += 1) {
-      const score = scores[offset + index]!;
-      if (score > bestScore) {
-        best = index;
-        bestScore = score;
-        // The scores of a step sum to 1.
-        if (score > 0.5) break;
-      }
-    }
+  for (const [step, best] of ids.entries()) {
     if (best === last) continue;
     last = best;
     if (best === 0) continue;
     text += characters[best - 1]!;
-    sum += bestScore;
+    sum += probabilities[step]!;
     count += 1;
   }
   // Unspaced scripts keep only the spaces between Latin words, as in `DRAGON BALL`.
@@ -324,11 +316,17 @@ export class PaddleRecognizer {
         const shape = [batch.length, 3, LINE_HEIGHT, width];
         const input = new runtime.Tensor('float32', pixels, shape);
         const outputs = await session.run({ [session.inputNames[0]!]: input });
-        const scores = outputs[session.outputNames[0]!]!.data as Float32Array;
-        const length = scores.length / batch.length;
+        const ids = outputs['ids']!.data as Int32Array;
+        const probabilities = outputs['probs']!.data as Float32Array;
+        const steps = ids.length / batch.length;
         for (const [position, index] of batch.entries()) {
-          const line = scores.subarray(position * length, (position + 1) * length);
-          results[index] = decodeLine(line, characters, this.#reader.spaced);
+          const [start, end] = [position * steps, (position + 1) * steps];
+          results[index] = decodeLine(
+            ids.subarray(start, end),
+            probabilities.subarray(start, end),
+            characters,
+            this.#reader.spaced,
+          );
         }
         recognized += batch.length;
         onProgress?.(recognized);
