@@ -71,6 +71,16 @@ describe('getOPDSBookMetadata', () => {
     }
   });
 
+  it('restores the commas Calibre escapes as pipes in author names (issue #5183)', () => {
+    const metadata: PublicationMetadata = {
+      author: [
+        { name: 'Doe| John Walter', links: [] },
+        { name: 'Smith| James', links: [] },
+      ],
+    };
+    expect(getOPDSBookMetadata({ metadata }).author).toEqual(['Doe, John Walter', 'Smith, James']);
+  });
+
   it('omits fields the feed does not provide', () => {
     expect(getOPDSBookMetadata({})).toEqual({});
     expect(getOPDSBookMetadata({ metadata: {} })).toEqual({});
