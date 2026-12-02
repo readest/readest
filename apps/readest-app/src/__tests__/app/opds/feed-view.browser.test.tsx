@@ -169,6 +169,66 @@ describe('OPDS publication cards in Chromium', () => {
 
     expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
   });
+
+  it.each([
+    'ltr',
+    'rtl',
+  ] as const)("marks selection at the cover's bottom end corner, as the library does (%s)", async (dir) => {
+    const downloadable = titled(['Emma', 'Foxtrot']).map((publication) => ({
+      ...publication,
+      links: [
+        {
+          rel: 'http://opds-spec.org/acquisition',
+          href: `${publication.metadata.title}.epub`,
+          type: 'application/epub+zip',
+        },
+      ],
+    }));
+    const { getByRole } = render(
+      <div dir={dir} style={{ width: 900, height: 600 }}>
+        <FeedView
+          feed={{
+            metadata: { title: 'Catalog' },
+            links: [],
+            publications: [...downloadable, ...titled(['Delta'])],
+          }}
+          baseURL='https://opds.example.com/opds'
+          resolveURL={(href, base) => new URL(href, base).toString()}
+          onNavigate={vi.fn()}
+          onPublicationSelect={vi.fn()}
+          onGenerateCachedImageUrl={vi.fn(async (url: string) => url)}
+          isOPDSCatalog={() => true}
+          onDownloadBatch={vi.fn(async () => [])}
+        />
+      </div>,
+    );
+    const coverOf = (title: string) => getByRole('button', { name: title }).firstElementChild!;
+    const markOf = (title: string) => coverOf(title).querySelector('svg');
+    await waitFor(() => getByRole('button', { name: 'Emma' }), WAIT);
+    expect(markOf('Emma')).toBeNull();
+
+    fireEvent.click(getByRole('button', { name: 'Select Books' }));
+    fireEvent.click(getByRole('button', { name: 'Emma' }));
+
+    // Every book that can be picked shows an empty mark; one that can't shows none.
+    expect(markOf('Foxtrot')).not.toBeNull();
+    expect(markOf('Delta')).toBeNull();
+    const cover = coverOf('Emma').getBoundingClientRect();
+    const mark = markOf('Emma')!.getBoundingClientRect();
+    expect(cover.bottom - mark.bottom).toBeGreaterThanOrEqual(0);
+    expect(cover.bottom - mark.bottom).toBeLessThan(8);
+    const inset = dir === 'ltr' ? cover.right - mark.right : mark.left - cover.left;
+    expect(inset).toBeGreaterThanOrEqual(0);
+    expect(inset).toBeLessThan(8);
+    // A picked cover is dimmed and its mark is filled.
+    const wash = Array.from(coverOf('Emma').children).find(
+      (el) => getComputedStyle(el).backgroundColor === 'rgb(0, 0, 0)',
+    );
+    expect(wash?.getBoundingClientRect().height).toBeCloseTo(cover.height, 0);
+    expect(getComputedStyle(markOf('Emma')!).fill).not.toBe(
+      getComputedStyle(markOf('Foxtrot')!).fill,
+    );
+  });
 });
 
 describe('OPDS feed list view in Chromium (#8127)', () => {
