@@ -12,6 +12,7 @@ import { useLibraryStore } from '@/store/libraryStore';
 
 export const HideBookCoversContext = createContext<boolean | undefined>(undefined);
 export const PlainPlaceholderCoversContext = createContext<boolean | undefined>(undefined);
+export const EagerBookCoversContext = createContext<boolean>(false);
 
 interface BookCoverProps {
   book: Book;
@@ -54,6 +55,7 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
     const hideCovers = shelfHideCovers ?? defaultShelfCovers.hideCovers;
     const displayCoverUrl = hideCovers ? null : coverImageUrl;
     const shelfPlainCovers = useContext(PlainPlaceholderCoversContext);
+    const eagerCovers = useContext(EagerBookCoversContext);
     // Hidden covers and the plain option share the neutral title panel.
     const plainFallback =
       hideCovers || (shelfPlainCovers ?? defaultShelfCovers.plainPlaceholderCovers);
@@ -134,7 +136,8 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
                 src={displayCoverUrl}
                 alt={book.title}
                 fill={true}
-                loading='lazy'
+                loading={eagerCovers ? 'eager' : 'lazy'}
+                decoding='async'
                 draggable={false}
                 className={clsx(
                   'cover-image crop-cover-img object-cover',
@@ -164,7 +167,8 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
                   width={0}
                   height={0}
                   sizes='100vw'
-                  loading='lazy'
+                  loading={eagerCovers ? 'eager' : 'lazy'}
+                  decoding='async'
                   draggable={false}
                   className={clsx(
                     'cover-image fit-cover-img h-auto max-h-full w-auto max-w-full shadow-md',

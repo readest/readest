@@ -12,7 +12,10 @@ vi.mock('@/services/environment', () => ({
   isTauriAppPlatform: () => true,
 }));
 
-import BookCover, { PlainPlaceholderCoversContext } from '@/components/BookCover';
+import BookCover, {
+  EagerBookCoversContext,
+  PlainPlaceholderCoversContext,
+} from '@/components/BookCover';
 import { Book } from '@/types/book';
 import { SystemSettings } from '@/types/settings';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -447,6 +450,34 @@ describe('BookCover', () => {
       act(() => enableHideCovers());
 
       expect(container.querySelector('.book-spine')?.classList.contains('visible')).toBe(false);
+    });
+  });
+
+  describe('loading and decoding attributes', () => {
+    it.each([
+      'crop',
+      'fit',
+    ] as const)('defaults to loading="lazy" and decoding="async" for %s covers', (coverFit) => {
+      const book = makeBook();
+      const { container } = render(<BookCover book={book} coverFit={coverFit} />);
+      const img = container.querySelector('img.cover-image')!;
+      expect(img.getAttribute('loading')).toBe('lazy');
+      expect(img.getAttribute('decoding')).toBe('async');
+    });
+
+    it.each([
+      'crop',
+      'fit',
+    ] as const)('uses loading="eager" and decoding="async" when EagerBookCoversContext is true for %s covers', (coverFit) => {
+      const book = makeBook();
+      const { container } = render(
+        <EagerBookCoversContext.Provider value={true}>
+          <BookCover book={book} coverFit={coverFit} />
+        </EagerBookCoversContext.Provider>,
+      );
+      const img = container.querySelector('img.cover-image')!;
+      expect(img.getAttribute('loading')).toBe('eager');
+      expect(img.getAttribute('decoding')).toBe('async');
     });
   });
 });

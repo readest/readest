@@ -1,6 +1,10 @@
 import clsx from 'clsx';
 import { LibraryPageDurationsContext } from '@/hooks/useMedianPageDurationSecs';
-import { HideBookCoversContext, PlainPlaceholderCoversContext } from '@/components/BookCover';
+import {
+  EagerBookCoversContext,
+  HideBookCoversContext,
+  PlainPlaceholderCoversContext,
+} from '@/components/BookCover';
 import {
   useCallback,
   useEffect,
@@ -120,7 +124,7 @@ const ShelfCovers = ({
 }) => (
   <HideBookCoversContext.Provider value={definition.hideCovers}>
     <PlainPlaceholderCoversContext.Provider value={!!definition.plainPlaceholderCovers}>
-      {children}
+      <EagerBookCoversContext.Provider value={true}>{children}</EagerBookCoversContext.Provider>
     </PlainPlaceholderCoversContext.Provider>
   </HideBookCoversContext.Provider>
 );
@@ -363,7 +367,7 @@ const VirtuosoShelf = ({
         initialScrollTop={restore.scrollTop}
         style={scale !== 1 ? { overflowX: 'hidden' } : undefined}
         data={rows}
-        overscan={pageNavigation ? Math.max(400, height) : 400}
+        overscan={pageNavigation ? Math.max(800, height) : 800}
         defaultItemHeight={200}
         context={context}
         components={COMPONENTS}
