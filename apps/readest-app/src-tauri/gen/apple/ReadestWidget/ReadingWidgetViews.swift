@@ -51,6 +51,7 @@ private struct ProgressBar: View {
 // thin progress bar is overlaid along the bottom edge. Missing-cover fallback
 // shows a tinted tile with the title centered.
 private struct CoverCell: View {
+  @Environment(\.widgetRenderingMode) private var renderingMode
   let book: WidgetSnapshotBook
   var body: some View {
     ZStack(alignment: .topTrailing) {
@@ -62,7 +63,10 @@ private struct CoverCell: View {
             .fullColorInAccentedMode()
             .aspectRatio(contentMode: .fill)
         } else {
+          // Accented mode paints the fill and the title one color, so keep the
+          // fill translucent there or the tile shows as a blank rectangle.
           Color(.secondarySystemBackground)
+            .opacity(renderingMode == .accented ? 0.3 : 1)
           Text(book.title)
             .font(.caption2)
             .lineLimit(3)
