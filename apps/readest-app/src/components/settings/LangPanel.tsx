@@ -50,8 +50,10 @@ const LangPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
   const { getBookData } = useBookDataStore();
   const view = getView(bookKey);
   const viewSettings = getViewSettings(bookKey) || settings.globalViewSettings;
+  // The app has one UI language; a book may still hold one picked in it before.
+  const appUILanguage = settings.globalViewSettings.uiLanguage;
 
-  const [uiLanguage, setUILanguage] = useState(viewSettings.uiLanguage);
+  const [uiLanguage, setUILanguage] = useState(appUILanguage);
   const [translationEnabled, setTranslationEnabled] = useState(viewSettings.translationEnabled);
   const [translationProvider, setTranslationProvider] = useState(viewSettings.translationProvider);
   const [translateTargetLang, setTranslateTargetLang] = useState(viewSettings.translateTargetLang);
@@ -131,7 +133,7 @@ const LangPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
   }, []);
 
   const getCurrentUILangOption = () => {
-    const uiLanguage = viewSettings.uiLanguage;
+    const uiLanguage = appUILanguage;
     return {
       value: uiLanguage,
       label:
@@ -260,10 +262,10 @@ const LangPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
   };
 
   useEffect(() => {
-    if (uiLanguage === viewSettings.uiLanguage) return;
-    const sameDir = getDirFromLanguage(uiLanguage) === getDirFromLanguage(viewSettings.uiLanguage);
+    if (uiLanguage === appUILanguage) return;
+    const sameDir = getDirFromLanguage(uiLanguage) === getDirFromLanguage(appUILanguage);
     applyUILanguage(uiLanguage);
-    saveViewSettings(envConfig, bookKey, 'uiLanguage', uiLanguage, false, false).then(() => {
+    saveViewSettings(envConfig, bookKey, 'uiLanguage', uiLanguage, false, false, true).then(() => {
       if (!sameDir) window.location.reload();
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
