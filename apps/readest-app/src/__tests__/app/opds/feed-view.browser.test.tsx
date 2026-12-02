@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import type { OPDSFeed, OPDSPublication } from '@/types/opds';
 import { FeedView } from '@/app/opds/components/FeedView';
@@ -163,9 +164,9 @@ describe('OPDS publication cards in Chromium', () => {
         />
       </div>,
     );
-    fireEvent.click(await waitFor(() => getByRole('button', { name: 'Select Books' }), WAIT));
+    fireEvent.click(await waitFor(() => getByRole('button', { name: 'Select' }), WAIT));
     fireEvent.click(await waitFor(() => getByRole('button', { name: 'Emma' }), WAIT));
-    const bar = getByRole('button', { name: 'Download Selected' }).parentElement!;
+    const bar = getByRole('status').parentElement!;
 
     expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
   });
@@ -207,7 +208,7 @@ describe('OPDS publication cards in Chromium', () => {
     await waitFor(() => getByRole('button', { name: 'Emma' }), WAIT);
     expect(markOf('Emma')).toBeNull();
 
-    fireEvent.click(getByRole('button', { name: 'Select Books' }));
+    fireEvent.click(getByRole('button', { name: 'Select' }));
     fireEvent.click(getByRole('button', { name: 'Emma' }));
 
     // Every book that can be picked shows an empty mark; one that can't shows none.
@@ -228,6 +229,74 @@ describe('OPDS publication cards in Chromium', () => {
     expect(getComputedStyle(markOf('Emma')!).fill).not.toBe(
       getComputedStyle(markOf('Foxtrot')!).fill,
     );
+  });
+});
+
+describe('OPDS selection controls in Chromium', () => {
+  const centerY = (el: Element) => {
+    const rect = el.getBoundingClientRect();
+    return rect.top + rect.height / 2;
+  };
+
+  it.each([1024, 360])('places them by the screen width (%ipx)', async (width) => {
+    await page.viewport(width, 800);
+    onTestFinished(() => page.viewport(1920, 1080));
+    const { getByRole } = render(
+      <div style={{ width, height: 600 }}>
+        <FeedView
+          feed={{
+            metadata: { title: 'Catalog' },
+            links: [],
+            publications: ['Emma', 'Foxtrot'].map((title) => ({
+              metadata: { title },
+              links: [
+                {
+                  rel: 'http://opds-spec.org/acquisition',
+                  href: `${title}.epub`,
+                  type: 'application/epub+zip',
+                },
+              ],
+              images: [],
+            })),
+          }}
+          baseURL='https://opds.example.com/opds'
+          resolveURL={(href, base) => new URL(href, base).toString()}
+          onNavigate={vi.fn()}
+          onPublicationSelect={vi.fn()}
+          onGenerateCachedImageUrl={vi.fn(async (url: string) => url)}
+          isOPDSCatalog={() => true}
+          onDownloadBatch={vi.fn(async () => [])}
+        />
+      </div>,
+    );
+    const title = getByRole('heading', { name: 'Catalog' });
+    const select = await waitFor(() => getByRole('button', { name: 'Select' }), WAIT);
+    // The way into select mode sits at the end of the title's line at any width.
+    expect(Math.abs(centerY(select) - centerY(title))).toBeLessThan(2);
+    const lineEnd = select.getBoundingClientRect().right;
+
+    fireEvent.click(select);
+    // With nothing picked yet, Download is disabled and looks it.
+    const idle = getByRole('button', { name: 'Download' }) as HTMLButtonElement;
+    expect(idle.disabled).toBe(true);
+    expect(Number(getComputedStyle(idle).opacity)).toBeLessThan(0.5);
+    fireEvent.click(await waitFor(() => getByRole('button', { name: 'Emma' }), WAIT));
+    const count = getByRole('status');
+    const cancel = getByRole('button', { name: 'Cancel' });
+    const download = getByRole('button', { name: 'Download' });
+    // Count, Cancel and Download always share one line, Download at its end.
+    for (const control of [count, cancel]) {
+      expect(Math.abs(centerY(control) - centerY(download))).toBeLessThan(2);
+    }
+    expect(download.getBoundingClientRect().right).toBeCloseTo(lineEnd, 0);
+    if (width >= 640) {
+      expect(Math.abs(centerY(download) - centerY(title))).toBeLessThan(2);
+    } else {
+      expect(count.getBoundingClientRect().top).toBeGreaterThan(
+        title.getBoundingClientRect().bottom,
+      );
+      expect(count.getBoundingClientRect().left).toBeCloseTo(title.getBoundingClientRect().left, 0);
+    }
   });
 });
 

@@ -10,6 +10,7 @@ import {
   type VirtuosoHandle,
 } from 'react-virtuoso';
 import { IoAdd, IoChevronBack, IoChevronForward, IoFilter } from 'react-icons/io5';
+import { PiSelectionAll } from 'react-icons/pi';
 import { useTranslation } from '@/hooks/useTranslation';
 import {
   OPDSFeed,
@@ -318,48 +319,54 @@ export function FeedView({
 
   return (
     <div className='flex h-full flex-col'>
-      {/* Header */}
-      <div className='opds-header shrink-0 px-4 py-6'>
-        {feed.metadata?.title && <h1 className='mb-2 text-xl font-bold'>{feed.metadata.title}</h1>}
-        {feed.metadata?.subtitle && (
-          <p className='text-base-content/70 text-sm'>{feed.metadata.subtitle}</p>
-        )}
-      </div>
-
-      {downloadable.size > 0 && (
-        <div className='flex shrink-0 flex-wrap items-center gap-2 px-4 pb-2'>
-          {selected ? (
-            <>
-              <button
-                type='button'
-                className='btn btn-sm btn-ghost'
-                onClick={() => setSelection(undefined)}
+      {/* Header: the selection controls end the title's line, and on a phone
+          the count, Cancel and Download move to a line of their own. */}
+      <div className='opds-header flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-6 pb-4'>
+        <div className='min-w-0 flex-1'>
+          {feed.metadata?.title && <h1 className='text-xl font-bold'>{feed.metadata.title}</h1>}
+          {feed.metadata?.subtitle && (
+            <p className='text-base-content/70 mt-1 text-sm'>{feed.metadata.subtitle}</p>
+          )}
+        </div>
+        {downloadable.size > 0 &&
+          (selected ? (
+            <div className='flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto'>
+              <span
+                role='status'
+                className='text-base-content/70 eink:text-base-content me-auto text-sm tabular-nums sm:me-2'
               >
-                {_('Cancel')}
-              </button>
-              <button
-                type='button'
-                className='btn btn-sm btn-contrast'
-                onClick={() => setShowBatchFor(feed)}
-                disabled={selected.size === 0}
-              >
-                {_('Download Selected')}
-              </button>
-              <span role='status' className='tabular-nums'>
                 {_('{{count}} selected', { count: selected.size })}
               </span>
-            </>
+              {/* Cancel and Download wrap as a pair, so a long count yields first. */}
+              <div className='flex flex-wrap justify-end gap-2'>
+                <button
+                  type='button'
+                  className='btn btn-sm btn-ghost'
+                  onClick={() => setSelection(undefined)}
+                >
+                  {_('Cancel')}
+                </button>
+                <button
+                  type='button'
+                  className='btn btn-sm btn-contrast disabled:opacity-40'
+                  onClick={() => setShowBatchFor(feed)}
+                  disabled={selected.size === 0}
+                >
+                  {_('Download')}
+                </button>
+              </div>
+            </div>
           ) : (
             <button
               type='button'
-              className='btn btn-sm btn-ghost'
+              className='btn btn-sm btn-ghost gap-1.5'
               onClick={() => setSelection({ feed, books: new Set() })}
             >
-              {_('Select Books')}
+              <PiSelectionAll aria-hidden='true' className='h-4 w-4' />
+              {_('Select')}
             </button>
-          )}
-        </div>
-      )}
+          ))}
+      </div>
       {!!selected?.size && showBatchFor === feed && onDownloadBatch && (
         <BatchDownloadDialog
           publications={[...selected]}
