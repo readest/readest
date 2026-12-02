@@ -3105,5 +3105,8 @@
   "Leave blank to skip by paragraph.": "Xatboshi bo‘yicha o‘tish uchun bo‘sh qoldiring.",
   "Exit In-Page": "Sahifada rejimidan chiqish",
   "In-Page": "Sahifada",
-  "This PDF has no text to read": "Bu PDF’da o‘qish uchun matn yo‘q"
+  "This PDF has no text to read": "Bu PDF’da o‘qish uchun matn yo‘q",
+  "No X-Ray match found.": "X-Ray’da mos natija topilmadi.",
+  "X-Ray reads the whole book, spoilers included.": "X-Ray butun kitobni, spoylerlar bilan birga o‘qiydi.",
+  "Spoiler-Free": "Spoylersiz"
 }

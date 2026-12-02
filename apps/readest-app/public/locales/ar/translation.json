@@ -3429,5 +3429,8 @@
   "Leave blank to skip by paragraph.": "اتركه فارغًا للتخطي بالفقرة.",
   "Exit In-Page": "الخروج من وضع الصفحة",
   "In-Page": "في الصفحة",
-  "This PDF has no text to read": "لا يحتوي ملف PDF هذا على نص للقراءة"
+  "This PDF has no text to read": "لا يحتوي ملف PDF هذا على نص للقراءة",
+  "No X-Ray match found.": "لم يتم العثور على تطابق في X-Ray.",
+  "X-Ray reads the whole book, spoilers included.": "يقرأ X-Ray الكتاب كله، بما في ذلك ما يحرق الأحداث.",
+  "Spoiler-Free": "بلا حرق للأحداث"
 }

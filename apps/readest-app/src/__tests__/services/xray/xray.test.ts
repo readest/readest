@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   premium: true,
+  spoilerFree: true,
   location: '',
   generateChatText: vi.fn(),
   bookData: {} as Record<string, unknown>,
@@ -28,7 +29,11 @@ vi.mock('@/store/bookDataStore', () => ({
   useBookDataStore: { getState: () => ({ getBookData: () => h.bookData }) },
 }));
 vi.mock('@/store/readerStore', () => ({
-  useReaderStore: { getState: () => ({ getViewSettings: () => ({ translateTargetLang: 'de' }) }) },
+  useReaderStore: {
+    getState: () => ({
+      getViewSettings: () => ({ translateTargetLang: 'de', xraySpoilerFree: h.spoilerFree }),
+    }),
+  },
 }));
 
 import { migrate } from '@/services/database/migrate';
@@ -42,6 +47,7 @@ import { cfiOfMention, findMentions } from '@/services/xray/mentions';
 import { __resetXRayStoreForTests } from '@/services/xray/store';
 import {
   clearBookXRay,
+  getBookMentions,
   getBookXRay,
   stopXRayUpdate,
   updateXRay,
@@ -99,6 +105,7 @@ beforeEach(async () => {
   await migrate(db, getMigrations('xray'));
   h.appService = { openDatabase: async () => db };
   h.premium = true;
+  h.spoilerFree = true;
   h.generateChatText.mockReset();
   useCustomTranslatorStore.setState({
     loaded: true,
@@ -857,6 +864,50 @@ describe('updateXRay', () => {
       stopXRayUpdate(BOOK);
       await update;
       expect(useXRayStore.getState().updates['hash']).toEqual({ running: false });
+    });
+  });
+
+  // #8229: a book with Spoiler-Free off has an X-Ray of the whole book.
+  describe('with Spoiler-Free off', () => {
+    const sentText = () =>
+      h.generateChatText.mock.calls
+        .flatMap(([, { prompt }]) => JSON.parse(prompt).passages as string[])
+        .join('');
+    beforeEach(() => {
+      h.spoilerFree = false;
+    });
+
+    it('reads to the end of the book on Update, and shows all of it from any page', async () => {
+      h.generateChatText.mockResolvedValueOnce(
+        reply(entity('Anna', 'Anna met Boris in Kazan.'), entity('Boris', 'Anna forgave Boris.')),
+      );
+      h.location = pageAt(0);
+      await updateXRay(BOOK);
+      expect(sentText()).toBe(CHAPTERS.map((text) => text.repeat(60)).join(''));
+      expect((await getBookXRay(BOOK))!.entities.map(({ name }) => name)).toEqual([
+        'Anna',
+        'Boris',
+      ]);
+
+      // Back on, it keeps to what was read.
+      h.spoilerFree = true;
+      expect(await getBookXRay(BOOK)).toBeNull();
+    });
+
+    it('finds mentions past the page', async () => {
+      h.location = pageAt(0);
+      expect((await getBookMentions(BOOK, ['Boris'], 2)).count).toBe(180);
+      h.spoilerFree = true;
+      expect((await getBookMentions(BOOK, ['Boris'], 2)).count).toBe(0);
+    });
+
+    it('reads only up to the page while reading', async () => {
+      h.bookData['bookDoc'] = createBook(2500).bookDoc;
+      h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+      h.location = pageAt(1);
+      await updateXRay(BOOK, { wholeBatches: true });
+      expect(sentText()).not.toBe('');
+      expect(sentText()).not.toContain('Boris betrayed');
     });
   });
 

@@ -3105,5 +3105,8 @@
   "Leave blank to skip by paragraph.": "ඡේද අනුව මඟහැරීමට හිස්ව තබන්න.",
   "Exit In-Page": "පිටුව තුළ ප්‍රකාරයෙන් ඉවත් වන්න",
   "In-Page": "පිටුව තුළ",
-  "This PDF has no text to read": "මෙම PDF හි කියවීමට පෙළක් නැත"
+  "This PDF has no text to read": "මෙම PDF හි කියවීමට පෙළක් නැත",
+  "No X-Ray match found.": "X-Ray ගැලපීමක් හමු නොවීය.",
+  "X-Ray reads the whole book, spoilers included.": "X-Ray මුළු පොතම කියවයි, ස්පොයිලර් ද ඇතුළුව.",
+  "Spoiler-Free": "ස්පොයිලර් රහිත"
 }

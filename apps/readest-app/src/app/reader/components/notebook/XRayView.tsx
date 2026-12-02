@@ -3,10 +3,13 @@ import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { LuChevronDown, LuSearch, LuTrash2 } from 'react-icons/lu';
 import { Virtuoso } from 'react-virtuoso';
 
+import { Toggle } from '@/components/primitives/toggle';
+import { useEnv } from '@/context/EnvContext';
+import { saveViewSettings } from '@/helpers/settings';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { XRay } from '@/services/xray/snapshot';
 import { XRAY_ENTITY_TYPES, type XRayEntity, type XRayEntityType } from '@/services/xray/types';
-import { clearBookXRay, useXRayStore } from '@/services/xray/xrayService';
+import { clearBookXRay, useXRaySpoilerFree, useXRayStore } from '@/services/xray/xrayService';
 import { useBookXRay } from '../../hooks/useBookXRay';
 import XRayStatus, { XRayMentionList, XRayQuotes, XRayUpdateButton } from '../annotator/XRayStatus';
 
@@ -87,7 +90,32 @@ const EntityCard: React.FC<{
   );
 };
 
-/** The Notebook's X-Ray tab: who and what the book is about, up to the current page. */
+/** Per book: the X-Ray of what was read, or of the whole book (#8229). */
+const SpoilerFreeSwitch: React.FC<{ bookKey: string }> = ({ bookKey }) => {
+  const _ = useTranslation();
+  const { envConfig } = useEnv();
+  const spoilerFree = useXRaySpoilerFree(bookKey);
+  return (
+    <label
+      title={_('X-Ray uses only what you have read.')}
+      className='flex cursor-pointer items-center justify-between gap-2 text-sm'
+    >
+      {_('Spoiler-Free')}
+      <Toggle
+        className='toggle-sm'
+        checked={spoilerFree}
+        onChange={() =>
+          void saveViewSettings(envConfig, bookKey, 'xraySpoilerFree', !spoilerFree, true, false)
+        }
+      />
+    </label>
+  );
+};
+
+/**
+ * The Notebook's X-Ray tab: who and what the book is about, up to the current
+ * page, or in the whole book with Spoiler-Free off.
+ */
 const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const _ = useTranslation();
   const labels = useSectionLabels();
@@ -135,8 +163,13 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
 
   if (!xray)
     return (
-      <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain'>
-        <XRayStatus bookKey={bookKey} word={lookup?.word} />
+      <div className='flex min-h-0 flex-1 flex-col'>
+        <div className='shrink-0 px-3 py-2'>
+          <SpoilerFreeSwitch bookKey={bookKey} />
+        </div>
+        <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain'>
+          <XRayStatus bookKey={bookKey} word={lookup?.word} />
+        </div>
       </div>
     );
 
@@ -152,6 +185,7 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   return (
     <div className='flex min-h-0 flex-1 select-text flex-col'>
       <div className='shrink-0 space-y-2 px-3 py-2'>
+        <SpoilerFreeSwitch bookKey={bookKey} />
         <label className='input input-sm eink-bordered border-base-content/20 flex w-full items-center gap-2'>
           <LuSearch aria-hidden='true' className='size-4 shrink-0' />
           <input

@@ -3186,5 +3186,8 @@
   "Leave blank to skip by paragraph.": "Lăsați gol pentru a sări pe paragrafe.",
   "Exit In-Page": "Ieși din modul în pagină",
   "In-Page": "În pagină",
-  "This PDF has no text to read": "Acest PDF nu conține text de citit"
+  "This PDF has no text to read": "Acest PDF nu conține text de citit",
+  "No X-Ray match found.": "Nu s-a găsit nicio potrivire în X-Ray.",
+  "X-Ray reads the whole book, spoilers included.": "X-Ray citește întreaga carte, inclusiv spoilerele.",
+  "Spoiler-Free": "Fără spoilere"
 }

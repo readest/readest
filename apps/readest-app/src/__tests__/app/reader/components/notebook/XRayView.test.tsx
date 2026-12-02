@@ -10,9 +10,14 @@ const h = vi.hoisted(() => ({
   updateXRay: vi.fn(),
   stopXRayUpdate: vi.fn(),
   getBookMentions: vi.fn(),
+  spoilerFree: true,
+  envConfig: {},
+  saveViewSettings: vi.fn(),
 }));
 
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: h.envConfig }) }));
+vi.mock('@/helpers/settings', () => ({ saveViewSettings: h.saveViewSettings }));
 // No layout here: every item is in view.
 vi.mock('react-virtuoso', () => ({
   Virtuoso: ({
@@ -31,6 +36,7 @@ vi.mock('@/services/xray/xrayService', async () => {
     getBookXRay: async () => h.xray,
     getBookMentions: h.getBookMentions,
     isXRayAvailable: () => h.available,
+    useXRaySpoilerFree: () => h.spoilerFree,
     openQuote: h.openQuote,
     openMention: h.openMention,
     updateXRay: h.updateXRay,
@@ -74,6 +80,7 @@ beforeEach(() => {
   xray.add(data);
   h.xray = xray;
   h.available = true;
+  h.spoilerFree = true;
   vi.clearAllMocks();
   h.getBookMentions.mockResolvedValue({ count: 0, mentions: [] });
   useXRayStore.setState({ updates: {}, revision: 0, lookup: null, isDocked: false });
@@ -129,6 +136,32 @@ describe('XRayView', () => {
     act(() => useXRayStore.setState({ updates: { hash: { running: true } } }));
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(h.stopXRayUpdate).toHaveBeenCalledWith('hash-1');
+  });
+
+  // #8229: per book, the X-Ray can show the whole book instead of what was read.
+  it('keeps to what was read until Spoiler-Free is switched off for the book', async () => {
+    await renderView();
+    const spoilerFree = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Spoiler-Free' });
+    expect(spoilerFree.checked).toBe(true);
+    fireEvent.click(spoilerFree);
+    expect(h.saveViewSettings).toHaveBeenCalledWith(
+      h.envConfig,
+      'hash-1',
+      'xraySpoilerFree',
+      false,
+      true,
+      false,
+    );
+  });
+
+  it('offers Spoiler-Free before anything is read, and says what Update reads', async () => {
+    h.xray = null;
+    h.spoilerFree = false;
+    await renderView();
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Spoiler-Free' }).checked).toBe(
+      false,
+    );
+    expect(screen.getByText('X-Ray reads the whole book, spoilers included.')).toBeTruthy();
   });
 
   it('asks for a translator when there is none', async () => {

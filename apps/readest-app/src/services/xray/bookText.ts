@@ -183,18 +183,22 @@ export const loadSection = async (bookDoc: BookDoc, index: number): Promise<Sect
   return section;
 };
 
-/** The sections up to the page at `location`, and where in the last one it starts. */
+/**
+ * The sections up to the page at `location`, and where in the last one it
+ * starts; without one, to the end of the book.
+ */
 async function* readSections(
   bookDoc: BookDoc,
-  location: string,
+  location: string | undefined,
   from = 0,
 ): AsyncGenerator<{ index: number; end: number; section: SectionText }> {
-  const current = Math.min(XCFI.extractSpineIndex(location), bookDoc.sections.length - 1);
+  const last = bookDoc.sections.length - 1;
+  const current = location ? Math.min(XCFI.extractSpineIndex(location), last) : last;
   const isStory = await readsStory(bookDoc);
   for (let index = from; index <= current; index++) {
     if (!isStory(index)) continue;
     const section = await loadSection(bookDoc, index);
-    const end = index === current ? section.offsetOf(location) : section.text.length;
+    const end = location && index === current ? section.offsetOf(location) : section.text.length;
     yield { index, end, section };
   }
 }
@@ -220,11 +224,11 @@ const passageEnd = (text: string, start: number, end: number): number => {
   return back > 0 ? full - tail.length + back + 1 : full;
 };
 
-/** The passages after `position`, up to the page at `location`. */
+/** The passages after `position`, up to the page at `location`, or to the end without one. */
 export async function* readPassages(
   bookDoc: BookDoc,
   position: number,
-  location: string,
+  location?: string,
 ): AsyncGenerator<XRayPassage> {
   const from = Math.max(0, Math.floor(position / SECTION_CHARS));
   for await (const { index, end, section } of readSections(bookDoc, location, from)) {

@@ -56,17 +56,20 @@ export const getXRayEnd = async (appService: AppService, bookHash: string) => {
   };
 };
 
-/** What the stored X-Ray says up to the page at `location`; null before anything is read. */
+/**
+ * What the stored X-Ray says up to the page at `location`, or all it says
+ * without one; null before anything is read.
+ */
 export const getXRay = async (
   appService: AppService,
   bookHash: string,
-  location: string,
+  location?: string,
 ): Promise<XRay | null> => {
   const book = await load(appService, bookHash);
   // Batches are in reading order, so the ones read are a prefix.
-  let count = 0;
+  let count = location ? 0 : book.batches.length;
   let end = book.batches.length;
-  while (count < end) {
+  while (location && count < end) {
     const middle = (count + end) >> 1;
     if (CFI.compare(book.batches[middle]!.endCfi, location) <= 0) count = middle + 1;
     else end = middle;
