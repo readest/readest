@@ -359,7 +359,7 @@ vi.mock('@/app/reader/components/annotator/DictionaryPopup', () => ({
     popupHeight: number;
     contextOnly?: boolean;
     xrayOnly?: boolean;
-    onPin?: (lookup: { word: string; lang?: string }) => void;
+    onPin?: (lookup: { word: string; lang?: string; xrayOnly?: boolean }) => void;
   }) => (
     <div
       data-testid='dictionary-surface'
@@ -377,7 +377,7 @@ vi.mock('@/app/reader/components/annotator/DictionaryPopup', () => ({
       <button
         type='button'
         data-testid='dictionary-pin'
-        onClick={() => onPin?.({ word: 'luck', lang: 'en' })}
+        onClick={() => onPin?.({ word: 'luck', lang: 'en', xrayOnly })}
       />
     </div>
   ),
@@ -612,7 +612,8 @@ describe('the X-Ray tool', () => {
       fireEvent.click(screen.getByRole('button', { name: 'X-Ray' }));
     });
     expect(screen.getByTestId('dictionary-surface').dataset['xrayOnly']).toBe('true');
-    expect(useXRayStore.getState().lookup?.word).toBe('Anna');
+    // The X-Ray tab, opened later, starts on its full list (#8228).
+    expect(useXRayStore.getState().lookup).toBeNull();
     expect(useDictionaryDockStore.getState().lookup).toBeNull();
 
     act(() => {
@@ -635,6 +636,24 @@ describe('the X-Ray tool', () => {
     });
     expect(screen.queryByTestId('dictionary-surface')).toBeNull();
     expect(useXRayStore.getState().lookup?.word).toBe('Boris');
+  });
+
+  test('Pin to Notebook opens its X-Ray tab on the word the popup shows (#8228)', async () => {
+    h.viewSettings.annotationToolbarItems = ['xray'];
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await selectText('Anna');
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'X-Ray' }));
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('dictionary-pin'));
+    });
+
+    // The popup followed a link from Anna to "luck".
+    expect(useXRayStore.getState().lookup?.word).toBe('luck');
+    expect(useDictionaryDockStore.getState().lookup).toBeNull();
+    expect(h.notebook.setNotebookActiveTab).toHaveBeenCalledWith('xray');
   });
 
   test.each([
@@ -683,7 +702,7 @@ describe('a tap on a name the X-Ray underlines (#8015)', () => {
     const surface = screen.getByTestId('dictionary-surface');
     expect(surface.dataset['xrayOnly']).toBe('true');
     expect(surface.dataset['word']).toBe('Alice');
-    expect(useXRayStore.getState().lookup?.word).toBe('Alice');
+    expect(useXRayStore.getState().lookup).toBeNull();
     expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
   });
 

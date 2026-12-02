@@ -110,6 +110,32 @@ describe('XRayView', () => {
     expect(screen.queryByText('Anna lives here')).toBeNull();
   });
 
+  it('shows a lookup once: opened again, it starts on the full list (#8228)', async () => {
+    useXRayStore.setState({ lookup: { word: 'Boris', id: 1 } });
+    const first = await renderView();
+    const search = () => screen.getByRole<HTMLInputElement>('searchbox');
+    expect(search().value).toBe('Boris');
+    fireEvent.change(search(), { target: { value: '' } });
+    first.unmount();
+
+    await renderView();
+    expect(search().value).toBe('');
+    expect(screen.getByText('Anna')).toBeTruthy();
+    expect(screen.getByText('Boris')).toBeTruthy();
+  });
+
+  it('before the X-Ray is read, shows the mentions of a lookup until the tab closes (#8228)', async () => {
+    h.xray = null;
+    useXRayStore.setState({ lookup: { word: 'Boris', id: 1 } });
+    const first = await renderView();
+    expect(h.getBookMentions.mock.calls.map((call) => call[1])).toEqual([['Boris']]);
+    first.unmount();
+
+    h.getBookMentions.mockClear();
+    await renderView();
+    expect(h.getBookMentions).not.toHaveBeenCalled();
+  });
+
   it('browses by kind, and the timeline', async () => {
     await renderView();
     expect(screen.queryByText('Kazan')).toBeNull();
