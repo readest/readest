@@ -8,6 +8,7 @@ import { MdArrowDropDown } from 'react-icons/md';
 import { Book } from '@/types/book';
 import { OPDSPublication, REL, SYMBOL, OPDSAcquisitionLink, OPDSStreamLink } from '@/types/opds';
 import { audioMimeType, pickAudioLinks } from '@/services/opds/audiobook';
+import { getOPDSLocalizedText } from '@/services/opds/metadata';
 import { isAudioLink } from '@/services/opds/formats';
 import type { OpdsAudioTrackLink } from '@/services/opds/audiobook';
 import { getOPDSCoverHref } from '@/services/opds/cover';
@@ -65,6 +66,8 @@ export function PublicationView({
 }: PublicationViewProps) {
   const _ = useTranslation();
   const router = useRouter();
+  const title = getOPDSLocalizedText(publication.metadata?.title);
+  const subtitle = getOPDSLocalizedText(publication.metadata?.subtitle);
   const [downloading, setDownloading] = useState(false);
   // Seeded from existingBook so users who reopen a publication they've already
   // downloaded see "Open & Read" immediately, without having to re-download.
@@ -309,7 +312,7 @@ export function PublicationView({
           <div className='bg-base-200 relative aspect-[28/41] h-full overflow-hidden rounded-none shadow-lg'>
             <CachedImage
               src={imageUrl}
-              alt={publication.metadata?.title || 'Book cover'}
+              alt={title || 'Book cover'}
               fill
               className='object-cover'
               sizes='(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw'
@@ -325,12 +328,8 @@ export function PublicationView({
             the buttons over the description. */}
         <div className='flex min-h-44 min-w-0 flex-1 flex-col justify-between max-[320px]:min-h-32 sm:min-h-56 md:min-h-64'>
           <div className='flex flex-col'>
-            {publication.metadata?.subtitle && (
-              <p className='text-base-content/60 mb-1 text-sm'>{publication.metadata.subtitle}</p>
-            )}
-            <h1 className='mb-2 text-base font-bold'>
-              {publication.metadata?.title || 'Untitled'}
-            </h1>
+            {subtitle && <p className='text-base-content/60 mb-1 text-sm'>{subtitle}</p>}
+            <h1 className='mb-2 text-base font-bold'>{title || 'Untitled'}</h1>
             {authors.length > 0 && (
               <p className='text-base-content/70 text-sm'>
                 {authors.map((author, index) => (
@@ -472,12 +471,7 @@ export function PublicationView({
                       key={`stream-${idx}`}
                       type='button'
                       onClick={() =>
-                        onStream?.(
-                          link.href!,
-                          count,
-                          publication.metadata?.title || '',
-                          authorNames.join(' & '),
-                        )
+                        onStream?.(link.href!, count, title || '', authorNames.join(' & '))
                       }
                       disabled={downloading || !!downloadedBook}
                       className={clsx('btn btn-secondary min-w-20 rounded-3xl')}
@@ -492,13 +486,7 @@ export function PublicationView({
               {audioTracks.length > 0 && (
                 <button
                   type='button'
-                  onClick={() =>
-                    onPlayAudio?.(
-                      audioTracks,
-                      publication.metadata?.title || '',
-                      authorNames.join(' & '),
-                    )
-                  }
+                  onClick={() => onPlayAudio?.(audioTracks, title || '', authorNames.join(' & '))}
                   className={clsx('btn btn-secondary min-w-20 rounded-3xl')}
                 >
                   {_('Play')}

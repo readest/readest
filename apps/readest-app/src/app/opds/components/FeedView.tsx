@@ -13,6 +13,7 @@ import { IoAdd, IoChevronBack, IoChevronForward, IoFilter } from 'react-icons/io
 import { MdCheckCircle } from 'react-icons/md';
 import { PiSelectionAll } from 'react-icons/pi';
 import { useTranslation } from '@/hooks/useTranslation';
+import { getOPDSLocalizedText } from '@/services/opds/metadata';
 import {
   OPDSFeed,
   OPDSGenericLink,
@@ -63,7 +64,10 @@ interface PublicationsGridProps {
 function PublicationsGrid({ publications, scrollKey, itemContent }: PublicationsGridProps) {
   const grid = useRef<VirtuosoGridHandle>(null);
   const entryKeys = useMemo(
-    () => publications.map((pub) => pub.metadata.id ?? pub.metadata.title ?? '').join('\n'),
+    () =>
+      publications
+        .map((pub) => pub.metadata.id ?? getOPDSLocalizedText(pub.metadata.title) ?? '')
+        .join('\n'),
     [publications],
   );
   const [restoreTop] = useState(() => {
@@ -128,7 +132,11 @@ const listEntryKey = (entry: ListEntry) => {
     case 'navigation':
       return `navigation:${entry.item.href}`;
     case 'publication':
-      return entry.publication.metadata.id ?? entry.publication.metadata.title ?? '';
+      return (
+        entry.publication.metadata.id ??
+        getOPDSLocalizedText(entry.publication.metadata.title) ??
+        ''
+      );
   }
 };
 

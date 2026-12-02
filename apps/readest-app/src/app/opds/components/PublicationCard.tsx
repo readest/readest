@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { MdCheckCircle, MdCheckCircleOutline } from 'react-icons/md';
 import { useLongPress } from '@/hooks/useLongPress';
+import { getOPDSLocalizedText } from '@/services/opds/metadata';
 import { CachedImage } from '@/components/CachedImage';
 import { OPDSPublication, REL } from '@/types/opds';
 import { getFormatExt } from '@/services/opds/formats';
@@ -36,6 +37,7 @@ export function PublicationCard({
   onGenerateCachedImageUrl,
 }: PublicationCardProps) {
   const _ = useTranslation();
+  const publicationTitle = getOPDSLocalizedText(publication.metadata?.title);
   const thumbnailImage = useMemo(() => {
     const thumbnails = publication.images?.filter((img) =>
       REL.THUMBNAIL.some((rel: string) => img.rel?.includes(rel)),
@@ -71,7 +73,7 @@ export function PublicationCard({
     suppressTouchContextMenu: true,
   });
   const pressHandlers = onLongPress ? handlers : { onClick };
-  const title = publication.metadata?.title || _('Untitled');
+  const title = publicationTitle || _('Untitled');
   const selectionMark = selected !== undefined && !disabled && (
     <SelectionMark selected={selected} />
   );
@@ -126,7 +128,7 @@ export function PublicationCard({
       >
         <CachedImage
           src={imageUrl}
-          alt={publication.metadata?.title || 'Book cover'}
+          alt={publicationTitle || 'Book cover'}
           fill
           className='object-cover'
           sizes='(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw'
