@@ -2267,11 +2267,14 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   };
 
   // Looks the name up in the X-Ray alone: in its Notebook tab while that is on
-  // screen, and then returns true, else in the dictionary popup.
+  // screen, and then returns true, else in the dictionary popup. The tab gets
+  // a popup's lookup only on Pin, so it opens later on its full list (#8228).
   const handleXRay = () => {
     if (!selection?.text) return false;
-    setXRayLookup(selection.text);
-    if (useXRayStore.getState().isDocked) return true;
+    if (useXRayStore.getState().isDocked) {
+      setXRayLookup(selection.text);
+      return true;
+    }
     setShowAnnotPopup(false);
     void suppressNativeSelectionHandles();
     setDictionaryInSheet(isSheetViewport());
@@ -2287,7 +2290,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   // keepSelectionAfterLookup, as for its later lookups into the tab (#6454).
   const handlePinDictionary = (lookup: UseDictionaryResultsArgs) => {
     const tab = lookup.xrayOnly ? 'xray' : 'dictionary';
-    if (!lookup.xrayOnly) useDictionaryDockStore.getState().setLookup(lookup);
+    if (lookup.xrayOnly) setXRayLookup(lookup.word);
+    else useDictionaryDockStore.getState().setLookup(lookup);
     // The Notebook shows the book the sidebar is on.
     useSidebarStore.getState().setSideBarBookKey(bookKey);
     const { setNotebookActiveTab, setNotebookPin, setNotebookVisible } =
