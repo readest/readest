@@ -3168,5 +3168,21 @@
   "This Month": "Luna aceasta",
   "Highest Monthly Average": "Cea mai mare medie lunară",
   "Reading Speed by Book": "Viteza de citire pe carte",
-  "How fast you read in each language, and how it changes over time": "Cât de repede citești în fiecare limbă și cum se schimbă în timp"
+  "How fast you read in each language, and how it changes over time": "Cât de repede citești în fiecare limbă și cum se schimbă în timp",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Activează-l mai sus pentru a-l afișa la fiecare căutare sau adaugă instrumentul X-Ray în bara de selecție pentru a-l afișa doar când îl atingi.",
+  "The AI provider returned an invalid reply.": "Furnizorul de IA a trimis un răspuns nevalid.",
+  "Confirm Removal": "Confirmați eliminarea",
+  "Removal scope": "Domeniul eliminării",
+  "Delete the selected books from your library, including any cloud copies.": "Șterge cărțile selectate din biblioteca ta, inclusiv eventualele copii din cloud.",
+  "Download Selected Books": "Descărcați cărțile selectate",
+  "Downloads Processed": "Descărcări procesate",
+  "Failed to download:": "Descărcarea a eșuat:",
+  "Back {{count}} Seconds_one": "Înapoi {{count}} secundă",
+  "Back {{count}} Seconds_few": "Înapoi {{count}} secunde",
+  "Back {{count}} Seconds_other": "Înapoi {{count}} de secunde",
+  "Forward {{count}} Seconds_one": "Înainte {{count}} secundă",
+  "Forward {{count}} Seconds_few": "Înainte {{count}} secunde",
+  "Forward {{count}} Seconds_other": "Înainte {{count}} de secunde",
+  "Skip Interval (Seconds)": "Interval de salt (secunde)",
+  "Leave blank to skip by paragraph.": "Lăsați gol pentru a sări pe paragrafe."
 }

@@ -12,6 +12,7 @@ import { useBookDataStore } from '@/store/bookDataStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useDrag } from '@/hooks/useDrag';
 import { getGridTemplate, getInsetEdges } from '@/utils/grid';
+import { getDirFromUILanguage } from '@/utils/rtl';
 import { getRendererLayout, isRendererSpread } from '@/utils/duo';
 import { useDuoPose } from '@/hooks/useDuoPose';
 import {
@@ -86,7 +87,6 @@ interface BooksGridProps {
  */
 interface BookCellProps {
   bookKey: string;
-  index: number;
   gridInsets: Insets;
   // The cell's insets for the toolbar chrome that shows with the status bar:
   // on iPhone Duo those recorded with the status bar shown, elsewhere the live
@@ -98,6 +98,7 @@ interface BookCellProps {
   screenInsets: Insets;
   // Rounded screen corners this cell's bottom edge meets.
   cornerRadii: BottomCornerRadii;
+  isTopLeft: boolean;
   appServiceHasRoundedWindow: boolean;
   isHoveredAnim: boolean;
   hoveredBookKey: string | null;
@@ -109,12 +110,12 @@ interface BookCellProps {
 
 const BookCellInner: React.FC<BookCellProps> = ({
   bookKey,
-  index,
   gridInsets: cellInsets,
   chromeInsets: chromeCellInsets,
   spansWidth,
   screenInsets,
   cornerRadii,
+  isTopLeft,
   appServiceHasRoundedWindow,
   isHoveredAnim,
   hoveredBookKey,
@@ -235,7 +236,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
         gridInsets={chromeGridInsets}
         screenInsets={screenInsets}
         bookTitle={book.title}
-        isTopLeft={index === 0}
+        isTopLeft={isTopLeft}
         isHoveredAnim={isHoveredAnim}
         onCloseBook={onCloseBook}
         onGoToLibrary={onGoToLibrary}
@@ -371,10 +372,15 @@ const BookCellInner: React.FC<BookCellProps> = ({
 
 const BookCell = React.memo(BookCellInner);
 
-const getPerBookInsets = (bookKeys: string[], insets: Insets | null, aspectRatio: number) => {
+const getPerBookInsets = (
+  bookKeys: string[],
+  insets: Insets | null,
+  aspectRatio: number,
+  rtl: boolean,
+) => {
   if (!insets) return [];
   return bookKeys.map((_bookKey, index) => {
-    const { top, right, bottom, left } = getInsetEdges(index, bookKeys.length, aspectRatio);
+    const { top, right, bottom, left } = getInsetEdges(index, bookKeys.length, aspectRatio, rtl);
     return {
       top: top ? insets.top : 0,
       right: right ? insets.right : 0,
@@ -387,6 +393,12 @@ const getPerBookInsets = (bookKeys: string[], insets: Insets | null, aspectRatio
 const cellSpansWidth = (index: number, count: number, aspectRatio: number) => {
   const { left, right } = getInsetEdges(index, count, aspectRatio);
   return left && right;
+};
+
+// The cell at the screen's top left, where macOS draws the traffic lights.
+const cellIsTopLeft = (index: number, count: number, aspectRatio: number, rtl: boolean) => {
+  const { top, left } = getInsetEdges(index, count, aspectRatio, rtl);
+  return top && left;
 };
 
 // Each of two books keeps at least this share of the screen, in percent.
@@ -415,6 +427,8 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
   } = useThemeStore();
   const alwaysShowStatusBar = useSettingsStore((s) => s.settings.alwaysShowStatusBar);
   const aspectRatio = window.innerWidth / window.innerHeight;
+  // An RTL UI lays the books out from the right.
+  const uiRtl = getDirFromUILanguage() === 'rtl';
   // Two books share the screen at the split the reader drags the divider to
   // (#4991); side by side, or stacked on a portrait screen.
   const [split, setSplit] = useState<number | null>(null);
@@ -485,11 +499,11 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
     [screenInsets, statusBarShownInsets, isIPhoneDuo, alwaysShowStatusBar, aspectRatio],
   );
   const perBookChromeInsets = useMemo<Insets[]>(
-    () => getPerBookInsets(bookKeys, chromeScreenInsets, aspectRatio),
+    () => getPerBookInsets(bookKeys, chromeScreenInsets, aspectRatio, uiRtl),
     // aspectRatio is recomputed every render but its value is window-derived
     // and won't change between resizes; including it explicitly so an
     // orientation change still busts the cache.
-    [bookKeys, chromeScreenInsets, aspectRatio],
+    [bookKeys, chromeScreenInsets, aspectRatio, uiRtl],
   );
   // On iPhone Duo the reading page keeps the top and side insets seen with the
   // status bar hidden, so showing the toolbar (and with it the status strip) does not
@@ -506,7 +520,7 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
         window.innerWidth,
         window.innerHeight,
       );
-    return getPerBookInsets(bookKeys, readingInsets, aspectRatio);
+    return getPerBookInsets(bookKeys, readingInsets, aspectRatio, uiRtl);
   }, [
     bookKeys,
     screenInsets,
@@ -514,15 +528,16 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
     isIPhoneDuo,
     alwaysShowStatusBar,
     aspectRatio,
+    uiRtl,
   ]);
 
   // Memoized like perBookGridInsets so the React.memo'd cells keep stable props.
   const perBookCornerRadii = useMemo<BottomCornerRadii[]>(
     () =>
       bookKeys.map((_bookKey, index) =>
-        getCellCornerRadii(index, bookKeys.length, aspectRatio, screenCornerRadius),
+        getCellCornerRadii(index, bookKeys.length, aspectRatio, screenCornerRadius, uiRtl),
       ),
-    [bookKeys, screenCornerRadius, aspectRatio],
+    [bookKeys, screenCornerRadius, aspectRatio, uiRtl],
   );
 
   useEffect(() => {
@@ -564,12 +579,12 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
         <BookCell
           key={bookKey}
           bookKey={bookKey}
-          index={index}
           gridInsets={perBookGridInsets[index]!}
           chromeInsets={perBookChromeInsets[index]!}
           spansWidth={cellSpansWidth(index, bookKeys.length, aspectRatio)}
           screenInsets={chromeScreenInsets ?? screenInsets}
           cornerRadii={perBookCornerRadii[index] ?? NO_CORNERS}
+          isTopLeft={cellIsTopLeft(index, bookKeys.length, aspectRatio, uiRtl)}
           appServiceHasRoundedWindow={appServiceHasRoundedWindow}
           isHoveredAnim={isHoveredAnim}
           hoveredBookKey={hoveredBookKey}

@@ -684,8 +684,10 @@ const FoliateViewer: React.FC<{
         writingDir?.vertical || viewSettings.writingMode.includes('vertical') || false;
       // Fixed-layout books carry no writing mode; their direction may come
       // from the document itself (PDF ViewerPreferences /Direction /R2L). The
-      // UI language is the last resort, for a book that says nothing at all.
-      const documentRtl = writingDir?.rtl || getDirFromUILanguage() === 'rtl' || false;
+      // UI language is the last resort, for a book that says nothing at all:
+      // a book that names its language (an English book) is not paged RTL.
+      const uiRtl = !bookDoc.metadata?.language?.length && getDirFromUILanguage() === 'rtl';
+      const documentRtl = writingDir?.rtl || uiRtl;
       const newRtl = getPageProgressionRTL(viewSettings.writingMode, bookDoc.dir, documentRtl);
       // Continuous scrolling keeps the neighbouring sections mounted, and they
       // finish loading *after* the one being read. A horizontal front matter
@@ -720,7 +722,9 @@ const FoliateViewer: React.FC<{
         const pageSettings = getPageViewSettings(viewSettings);
         applyFixedlayoutStyles(detail.doc, pageSettings, undefined, bookData.book?.format);
         if (bookData.book?.format === 'PDF' && renderer) {
-          renderer.pageColors = getPDFPageColors(pageSettings, getThemeCode());
+          // foliate-js fixed-layout reads `this.#pageColors.background` directly
+          // when re-rendering; pass `{}` rather than `undefined` to clear (#8137).
+          renderer.pageColors = getPDFPageColors(pageSettings, getThemeCode()) ?? {};
         }
       }
 
@@ -1470,7 +1474,7 @@ const FoliateViewer: React.FC<{
       });
 
       if (bookData?.book?.format === 'PDF' && themeCode && renderer) {
-        renderer.pageColors = getPDFPageColors(pageSettings, themeCode);
+        renderer.pageColors = getPDFPageColors(pageSettings, themeCode) ?? {};
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1740,8 +1744,15 @@ const FoliateViewer: React.FC<{
       {autoscrollAnchor && <AutoscrollIndicator anchor={autoscrollAnchor} />}
       {/* The copy of the page being read during a page wipe (revealPageWipe):
           over the page, under its header, footer and the controls. Kept
-          after a session ends, until the turn back under the copy lands. */}
-      <div ref={autoScroll.wipeCopyRef} className='pointer-events-none absolute inset-0' />
+          after a session ends, until the turn back under the copy lands.
+          Hidden itself: the copy shows itself while it is up. Painted while
+          empty, the host covered the scrolled-mode overlay scrollbar, so
+          Chromium never saw the pointer over it and a paused thumb drag was
+          lost (#7796). */}
+      <div
+        ref={autoScroll.wipeCopyRef}
+        className='pointer-events-none invisible absolute inset-0'
+      />
       {autoScroll.active && autoScroll.wipe && (
         <>
           {/* The edge of a page wipe, moved by useAutoScroll every frame: the

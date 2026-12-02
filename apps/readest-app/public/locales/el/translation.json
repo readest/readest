@@ -3089,5 +3089,19 @@
   "This Month": "Αυτόν τον μήνα",
   "Highest Monthly Average": "Υψηλότερος μηνιαίος μέσος όρος",
   "Reading Speed by Book": "Ταχύτητα ανάγνωσης ανά βιβλίο",
-  "How fast you read in each language, and how it changes over time": "Πόσο γρήγορα διαβάζετε σε κάθε γλώσσα και πώς αλλάζει με τον χρόνο"
+  "How fast you read in each language, and how it changes over time": "Πόσο γρήγορα διαβάζετε σε κάθε γλώσσα και πώς αλλάζει με τον χρόνο",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Ενεργοποιήστε το παραπάνω για να εμφανίζεται σε κάθε αναζήτηση ή προσθέστε το εργαλείο X-Ray στη γραμμή επιλογής για να εμφανίζεται μόνο όταν το πατάτε.",
+  "The AI provider returned an invalid reply.": "Ο πάροχος ΤΝ επέστρεψε μη έγκυρη απάντηση.",
+  "Confirm Removal": "Επιβεβαίωση αφαίρεσης",
+  "Removal scope": "Εύρος αφαίρεσης",
+  "Delete the selected books from your library, including any cloud copies.": "Διαγραφή των επιλεγμένων βιβλίων από τη βιβλιοθήκη σας, μαζί με τυχόν αντίγραφα στο cloud.",
+  "Download Selected Books": "Λήψη επιλεγμένων βιβλίων",
+  "Downloads Processed": "Λήψεις που επεξεργάστηκαν",
+  "Failed to download:": "Η λήψη απέτυχε:",
+  "Back {{count}} Seconds_one": "Πίσω {{count}} δευτερόλεπτο",
+  "Back {{count}} Seconds_other": "Πίσω {{count}} δευτερόλεπτα",
+  "Forward {{count}} Seconds_one": "Μπροστά {{count}} δευτερόλεπτο",
+  "Forward {{count}} Seconds_other": "Μπροστά {{count}} δευτερόλεπτα",
+  "Skip Interval (Seconds)": "Διάστημα παράλειψης (δευτερόλεπτα)",
+  "Leave blank to skip by paragraph.": "Αφήστε κενό για μετάβαση ανά παράγραφο."
 }

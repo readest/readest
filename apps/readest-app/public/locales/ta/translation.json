@@ -3089,5 +3089,19 @@
   "This Month": "இந்த மாதம்",
   "Highest Monthly Average": "அதிகபட்ச மாத சராசரி",
   "Reading Speed by Book": "புத்தக வாரியாக வாசிப்பு வேகம்",
-  "How fast you read in each language, and how it changes over time": "ஒவ்வொரு மொழியிலும் நீங்கள் எவ்வளவு வேகமாக வாசிக்கிறீர்கள், அது காலப்போக்கில் எப்படி மாறுகிறது"
+  "How fast you read in each language, and how it changes over time": "ஒவ்வொரு மொழியிலும் நீங்கள் எவ்வளவு வேகமாக வாசிக்கிறீர்கள், அது காலப்போக்கில் எப்படி மாறுகிறது",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "ஒவ்வொரு தேடலிலும் காட்ட மேலே இதை இயக்கவும், அல்லது தட்டும்போது மட்டும் காட்ட X-Ray கருவியைத் தேர்வுக் கருவிப்பட்டியில் சேர்க்கவும்.",
+  "The AI provider returned an invalid reply.": "AI வழங்குநர் தவறான பதிலை அனுப்பியது.",
+  "Confirm Removal": "நீக்குதலை உறுதிசெய்யவும்",
+  "Removal scope": "நீக்கும் வரம்பு",
+  "Delete the selected books from your library, including any cloud copies.": "தேர்ந்தெடுத்த புத்தகங்களை Cloud நகல்கள் உட்பட உங்கள் நூலகத்திலிருந்து நீக்கவும்.",
+  "Download Selected Books": "தேர்ந்தெடுத்த புத்தகங்களைப் பதிவிறக்கவும்",
+  "Downloads Processed": "செயலாக்கப்பட்ட பதிவிறக்கங்கள்",
+  "Failed to download:": "பதிவிறக்கம் தோல்வியடைந்தது:",
+  "Back {{count}} Seconds_one": "{{count}} வினாடி பின்னோக்கி",
+  "Back {{count}} Seconds_other": "{{count}} வினாடிகள் பின்னோக்கி",
+  "Forward {{count}} Seconds_one": "{{count}} வினாடி முன்னோக்கி",
+  "Forward {{count}} Seconds_other": "{{count}} வினாடிகள் முன்னோக்கி",
+  "Skip Interval (Seconds)": "தவிர்க்கும் இடைவெளி (வினாடிகள்)",
+  "Leave blank to skip by paragraph.": "பத்தி வாரியாகத் தவிர்க்க காலியாக விடவும்."
 }

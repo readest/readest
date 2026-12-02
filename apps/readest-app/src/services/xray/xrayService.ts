@@ -15,6 +15,8 @@ import type { XRay } from './snapshot';
 
 /** Book text in one request: enough for names and events to repeat within it. */
 const BATCH_CHARS = 12_000;
+/** By translator, as much as a small model has taken before its replies broke or were cut off. */
+const batchLimits = new Map<string, number>();
 /** Requests at once; as many as translating a page sends. */
 const IN_FLIGHT = 4;
 /** Names already in the X-Ray to send with it, the latest ones. */
@@ -125,20 +127,33 @@ export const updateXRay = async (
     const targetLang =
       useReaderStore.getState().getViewSettings(bookKey)?.translateTargetLang || getTargetLang();
     const onDevice = translator.type === 'apple-intelligence';
-    const batchChars = onDevice
-      ? onDeviceInputChars((await prepareOnDevice(targetLang)).contextSize)
-      : BATCH_CHARS;
+    const limitKey = `${translator.baseUrl}\n${translator.model}`;
+    let batchChars = Math.min(
+      onDevice ? onDeviceInputChars((await prepareOnDevice(targetLang)).contextSize) : BATCH_CHARS,
+      batchLimits.get(limitKey) ?? Infinity,
+    );
     const input = {
       bookTitle: book.title,
       bookAuthor: book.author,
       sourceLang: book.primaryLanguage || 'AUTO',
       targetLang,
     };
-    const [{ readPassages }, { extractXRay }, { position, names }] = await Promise.all([
+    const [{ readPassages }, { extractXRay, MIN_CHARS }, { position, names }] = await Promise.all([
       import('./bookText'),
       import('./extract'),
       getXRayEnd(appService, bookHash),
     ]);
+    const shorten = (tooLong: number) => {
+      // The last batch before the page can be short: one of half a batch or
+      // less that breaks is no sign that a batch is too long.
+      if (tooLong <= batchChars / 2) return;
+      batchChars = Math.min(
+        batchChars,
+        Math.max(MIN_CHARS, tooLong / 2),
+        batchLimits.get(limitKey) ?? Infinity,
+      );
+      batchLimits.set(limitKey, batchChars);
+    };
     const known = new Set(names);
     const inFlight: Promise<void>[] = [];
     let saved: Promise<void> = Promise.resolve();
@@ -151,7 +166,15 @@ export const updateXRay = async (
       chars = 0;
       if (inFlight.length === (onDevice ? 1 : IN_FLIGHT)) await inFlight.shift();
       const recent = [...known].slice(-KNOWN_NAMES);
-      const extracted = extractXRay(translator, passages, recent, input, signal, maxOutputTokens);
+      const extracted = extractXRay(
+        translator,
+        passages,
+        recent,
+        input,
+        signal,
+        maxOutputTokens,
+        shorten,
+      );
       extracted.catch(() => {});
       // Saved in reading order, so that what is stored has no gaps; a failure
       // keeps the ones before it and stops the ones after.

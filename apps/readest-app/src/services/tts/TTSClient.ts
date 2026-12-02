@@ -80,11 +80,14 @@ export interface TTSClient {
   // rather than position/duration so it cannot skew between two calls, and so a
   // playback rate change cannot be applied to one but not the other.
   getChunkProgress?(): number | null;
+  // On automatic continuation, locate the text that a native recording has
+  // already advanced to while the reader was stalled. Does not move the audio.
+  getPlaybackCatchUp?(ssml: string, signal: AbortSignal): Promise<Range | 'past-section' | null>;
   // Move within the currently audible chunk while keeping its play/pause state.
   // Continuous recordings use this so chapter-scale clips do not snap back to
   // their start when the scrubber moves inside them.
   seekToChunkPosition?(seconds: number): Promise<boolean>;
-  // Apply an initial offset to the next chunk that starts playing. Used when a
-  // chapter-only recording estimates the current page's position in its track.
+  // Start the next recording chunk at an offset within its audio, including
+  // a seek into another clip or an estimated page position in an audiobook.
   setNextChunkPosition?(seconds: number): void;
 }

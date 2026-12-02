@@ -544,6 +544,7 @@ export interface SystemSettings {
   keepLogin: boolean;
   alwaysOnTop: boolean;
   openBookInNewWindow: boolean;
+  ttsNarrationSkipSeconds?: number;
   autoCheckUpdates: boolean;
   updateChannel: 'stable' | 'nightly';
   screenWakeLock: boolean;
@@ -629,6 +630,8 @@ export interface SystemSettings {
   /** The card profiles Sync with Anki uses (#7849); Readest's own cards without one. */
   ankiProfiles?: AnkiProfileSettings;
   opdsCatalogs: OPDSCatalog[];
+  /** How OPDS feeds lay out their entries: covers, or rows with whole titles (#8127). */
+  opdsViewMode: LibraryViewModeType;
   absServers: ABSServer[];
   /** User-configured translation backends; synced as `custom_translator`. */
   customTranslators?: CustomTranslator[];

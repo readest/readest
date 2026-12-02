@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { useThemeStore } from '@/store/themeStore';
 import { useReaderStore } from '@/store/readerStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useTTSControl } from '@/app/reader/hooks/useTTSControl';
 import { useTTSDownloads } from '@/app/reader/hooks/useTTSDownloads';
@@ -20,6 +21,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
   const _ = useTranslation();
   const { safeAreaInsets } = useThemeStore();
   const { getViewSettings } = useReaderStore();
+  const { settings } = useSettingsStore();
 
   const [showPlayerSheet, setShowPlayerSheet] = useState(false);
   const [miniPlayerHovered, setMiniPlayerHovered] = useState(false);
@@ -45,6 +47,17 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
   const playerStyle = viewSettings?.ttsPlayerStyle ?? 'full';
   const hasTimeline = tts.ttsClientsInited && tts.handleSupportsPlaybackInfo();
   const audioTransport = tts.ttsClientsInited && tts.audioTransport;
+  // Recorded narration can trade the paragraph steps for a time skip, in both
+  // players, once the reader has set an interval (#8083).
+  const savedSkip = settings.ttsNarrationSkipSeconds;
+  const skipInterval =
+    tts.ttsClientsInited &&
+    tts.supportsNarrationTimeSkip &&
+    savedSkip &&
+    Number.isSafeInteger(savedSkip) &&
+    savedSkip >= 1
+      ? savedSkip
+      : undefined;
   const miniPlayerMounted = tts.showIndicator && !showPlayerSheet;
   const buffering = !tts.ttsClientsInited || tts.buffering;
   const miniPlayerVisible = useMiniPlayerAutoHide(
@@ -133,6 +146,8 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
           onTogglePlay={tts.handleTogglePlay}
           onBackward={tts.handleBackward}
           onForward={tts.handleForward}
+          skipInterval={skipInterval}
+          onSeekRelative={tts.handleSeekRelative}
           onStop={handleStop}
           onExpand={handleExpand}
           onGetPlaybackInfo={tts.handleGetPlaybackInfo}
@@ -168,9 +183,12 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
           voiceId={tts.voiceId}
           onSelectTimeout={tts.handleSelectTimeout}
           onSeek={tts.handleSeekTo}
+          onSeekRelative={tts.handleSeekRelative}
           onSeekPreview={tts.handleSeekPreview}
           onGetPlaybackInfo={tts.handleGetPlaybackInfo}
           supportsLyrics={tts.supportsLyrics}
+          supportsNarrationTimeSkip={tts.supportsNarrationTimeSkip}
+          skipInterval={skipInterval}
           buffering={tts.buffering}
           onGetLyrics={tts.handleGetLyrics}
           onGetActiveIndex={tts.handleGetLyricActiveIndex}

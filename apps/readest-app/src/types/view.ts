@@ -44,9 +44,9 @@ export interface Renderer extends HTMLElement {
   scrollProp: 'scrollLeft' | 'scrollTop';
   sideProp: 'width' | 'height';
   pageColors?: {
-    background: string;
-    foreground: string;
-    keepImages: boolean;
+    background?: string;
+    foreground?: string;
+    keepImages?: boolean;
   };
   columnCount?: number;
   open: (book: BookDoc) => Promise<void>;
@@ -97,7 +97,8 @@ export interface Renderer extends HTMLElement {
   pinchZoom?: (ratio: number) => void;
   // Fixed layout: horizontal pan as a fraction of the page's horizontal overflow.
   panX?: number | null;
-  pinchEnd?: () => void;
+  // `commit` false: no zoom change follows, so keep no position for one.
+  pinchEnd?: (commit?: boolean) => void;
   destroy: () => void;
 }
 

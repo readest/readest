@@ -3010,5 +3010,17 @@
   "This Month": "Bulan Ini",
   "Highest Monthly Average": "Purata Bulanan Tertinggi",
   "Reading Speed by Book": "Kelajuan Membaca mengikut Buku",
-  "How fast you read in each language, and how it changes over time": "Sepantas mana anda membaca dalam setiap bahasa dan bagaimana ia berubah dari semasa ke semasa"
+  "How fast you read in each language, and how it changes over time": "Sepantas mana anda membaca dalam setiap bahasa dan bagaimana ia berubah dari semasa ke semasa",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Hidupkannya di atas untuk memaparkannya pada setiap carian, atau tambah alat X-Ray pada bar alat pilihan untuk memaparkannya hanya apabila anda mengetiknya.",
+  "The AI provider returned an invalid reply.": "Penyedia AI memberikan balasan yang tidak sah.",
+  "Confirm Removal": "Sahkan Pengalihan Keluar",
+  "Removal scope": "Skop pengalihan keluar",
+  "Delete the selected books from your library, including any cloud copies.": "Padam buku yang dipilih daripada perpustakaan anda, termasuk sebarang salinan di awan.",
+  "Download Selected Books": "Muat turun buku yang dipilih",
+  "Downloads Processed": "Muat turun diproses",
+  "Failed to download:": "Gagal memuat turun:",
+  "Back {{count}} Seconds_other": "Undur {{count}} Saat",
+  "Forward {{count}} Seconds_other": "Maju {{count}} Saat",
+  "Skip Interval (Seconds)": "Selang Langkau (Saat)",
+  "Leave blank to skip by paragraph.": "Biarkan kosong untuk melangkau mengikut perenggan."
 }

@@ -16,6 +16,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { saveSysSettings } from '@/helpers/settings';
 import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import { queueOPDSBookUploads } from '@/services/opds/cloudUpload';
 import { useTransferQueue } from '@/hooks/useTransferQueue';
@@ -52,7 +53,11 @@ import { ImportError } from '@/services/errors';
 import { READEST_OPDS_USER_AGENT } from '@/services/constants';
 import { findBookByOPDSSources, upsertOPDSSourceMapping } from '@/services/opds/sourceMap';
 import { applyOPDSCover, getOPDSCoverHref, getOPDSImageCacheFilename } from '@/services/opds/cover';
-import { applyOPDSMetadata, getOPDSBookMetadata } from '@/services/opds/metadata';
+import {
+  applyOPDSMetadata,
+  getOPDSBookMetadata,
+  getOPDSLocalizedText,
+} from '@/services/opds/metadata';
 import { buildPseStreamFileName } from '@/services/opds/pseStream';
 import { md5 } from '@/utils/md5';
 import { makeOpdsAudioFilePath, opdsAudioIdentity } from '@/services/opds/audiobook';
@@ -66,6 +71,7 @@ import { pickAudioLinks } from '@/services/opds/audiobook';
 import type { OpdsAudioTrackLink } from '@/services/opds/audiobook';
 import type { Book } from '@/types/book';
 import { FeedView } from './components/FeedView';
+import type { DownloadBatch } from './components/BatchDownloadDialog';
 import { PublicationView } from './components/PublicationView';
 import { SearchView } from './components/SearchView';
 import { Navigation } from './components/Navigation';
@@ -598,11 +604,25 @@ export default function BrowserPage() {
 
   const publicationCoverHref = publication ? getOPDSCoverHref(publication) : undefined;
 
+  // A queue keeps the credentials of the catalog that supplied its links
+  // even if the browser moves to another catalog while it is running.
+  const getDownloadCredentials = useCallback(
+    () => ({
+      username: usernameRef.current || '',
+      password: passwordRef.current || '',
+      customHeaders: customHeadersRef.current,
+      certOwner: certOwnerRef.current,
+    }),
+    [],
+  );
+
   const handleDownload = useCallback(
     async (
       href: string,
       type?: string,
       onProgress?: (progress: { progress: number; total: number }) => void,
+      downloadPublication = publication,
+      credentials = getDownloadCredentials(),
     ) => {
       if (!appService || !libraryLoaded) return;
       try {
@@ -616,9 +636,7 @@ export default function BrowserPage() {
           }
           return;
         } else {
-          const username = usernameRef.current || '';
-          const password = passwordRef.current || '';
-          const customHeaders = customHeadersRef.current;
+          const { username, password, customHeaders, certOwner } = credentials;
           const useProxy = needsProxy(url);
           const downloadUrl = useProxy ? getProxiedURL(url, true, customHeaders) : url;
           const headers: Record<string, string> = {
@@ -633,7 +651,7 @@ export default function BrowserPage() {
               password,
               useProxy,
               customHeaders,
-              allowsSelfSignedCertAt(certOwnerRef.current, url),
+              allowsSelfSignedCertAt(certOwner, url),
             );
             if (authHeader) {
               headers['Authorization'] = authHeader;
@@ -654,7 +672,7 @@ export default function BrowserPage() {
             url: downloadUrl,
             headers,
             singleThreaded: true,
-            skipSslVerification: allowsSelfSignedCertAt(certOwnerRef.current, url),
+            skipSslVerification: allowsSelfSignedCertAt(certOwner, url),
             onProgress,
           });
           const probedFilename = await probeFilename(responseHeaders);
@@ -669,6 +687,8 @@ export default function BrowserPage() {
           const { library, setLibrary } = useLibraryStore.getState();
           try {
             const book = await appService.importBook(dstFilePath, library);
+            const publicationCoverHref =
+              downloadPublication && getOPDSCoverHref(downloadPublication);
             recordFlow({
               connector: 'opds',
               direction: 'pull',
@@ -680,8 +700,8 @@ export default function BrowserPage() {
             // record (#5270) — applied before the cloud upload is queued so
             // peers get the same fields. `publication` already carries the
             // detail-document merge (#4749), so this is the fullest record.
-            if (book && publication) {
-              applyOPDSMetadata(book, getOPDSBookMetadata(publication));
+            if (book && downloadPublication) {
+              applyOPDSMetadata(book, getOPDSBookMetadata(downloadPublication));
             }
             // The catalog's own artwork wins over the one embedded in the file
             // (#5270) — applied before the cloud upload is queued so peers get
@@ -696,7 +716,7 @@ export default function BrowserPage() {
                   password,
                   customHeaders,
                   allowSelfSignedCert: allowsSelfSignedCertAt(
-                    certOwnerRef.current,
+                    certOwner,
                     resolveURL(publicationCoverHref, state.baseURL),
                   ),
                 });
@@ -707,8 +727,8 @@ export default function BrowserPage() {
             // A BookOrbit entry that offers both formats is one book: importing
             // the ebook is enough to know what the narration is, so pair them
             // outright rather than sending the user to the wizard (#6224).
-            if (book && publication) {
-              const audioHrefs = pickAudioLinks(publication.links ?? [])
+            if (book && downloadPublication) {
+              const audioHrefs = pickAudioLinks(downloadPublication.links ?? [])
                 .map((link) => resolveURL(link.href ?? '', state.baseURL))
                 .filter(Boolean);
               const native = matchBookOrbitAudiobook(
@@ -754,7 +774,7 @@ export default function BrowserPage() {
             // importBook appended to the store's own array: hand back a new
             // one so useLibraryFileSync sees the import (#7464).
             setLibrary([...library]);
-            appService.saveLibraryBooks(library);
+            await appService.saveLibraryBooks(library);
             return book;
           } catch (importError) {
             console.error('Import error:', importError);
@@ -779,10 +799,32 @@ export default function BrowserPage() {
       libraryLoaded,
       catalogSourceId,
       publication,
-      publicationCoverHref,
+      getDownloadCredentials,
       settings.bookorbit,
     ],
   );
+
+  const handleDownloadBatch: DownloadBatch = async (items, onProgress) => {
+    const credentials = getDownloadCredentials();
+    const failed: string[] = [];
+    for (const [index, { publication, link }] of items.entries()) {
+      const title = getOPDSLocalizedText(publication.metadata.title) || _('Untitled');
+      try {
+        const book = await handleDownload(
+          link.href,
+          link.type,
+          undefined,
+          publication,
+          credentials,
+        );
+        if (!book) failed.push(title);
+      } catch {
+        failed.push(title);
+      }
+      onProgress(index + 1);
+    }
+    return failed;
+  };
 
   const handleStream = useCallback(
     async (href: string, count: number, title: string, author: string) => {
@@ -1202,6 +1244,9 @@ export default function BrowserPage() {
   }, [newCatalogName, state.currentURL, catalog, envConfig, _]);
 
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
+  const listView = settings.opdsViewMode === 'list';
+  const handleToggleListView = () =>
+    saveSysSettings(envConfig, 'opdsViewMode', listView ? 'grid' : 'list');
 
   return (
     <div
@@ -1232,6 +1277,8 @@ export default function BrowserPage() {
           resolveURL={resolveURL}
           onNavigate={handleNavigate}
           onAddCatalog={handleOpenAddCatalog}
+          listView={viewMode === 'feed' ? listView : undefined}
+          onToggleListView={handleToggleListView}
         />
       </div>
       <main className='flex-1 overflow-auto'>
@@ -1269,6 +1316,8 @@ export default function BrowserPage() {
             isOPDSCatalog={isOPDSCatalog}
             onAddCatalog={handleOpenAddCatalog}
             scrollKey={state.currentURL}
+            onDownloadBatch={appService && libraryLoaded ? handleDownloadBatch : undefined}
+            listView={listView}
           />
         )}
 

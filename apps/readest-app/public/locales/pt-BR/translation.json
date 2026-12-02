@@ -3168,5 +3168,21 @@
   "This Month": "Este mês",
   "Highest Monthly Average": "Maior média mensal",
   "Reading Speed by Book": "Velocidade de leitura por livro",
-  "How fast you read in each language, and how it changes over time": "Quão rápido você lê em cada idioma e como isso muda ao longo do tempo"
+  "How fast you read in each language, and how it changes over time": "Quão rápido você lê em cada idioma e como isso muda ao longo do tempo",
+  "Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.": "Ative-o acima para mostrá-lo em cada consulta, ou adicione a ferramenta X-Ray à barra de seleção para mostrá-lo só quando tocar nela.",
+  "The AI provider returned an invalid reply.": "O provedor de IA retornou uma resposta inválida.",
+  "Confirm Removal": "Confirmar remoção",
+  "Removal scope": "Escopo da remoção",
+  "Delete the selected books from your library, including any cloud copies.": "Excluir os livros selecionados da sua biblioteca, incluindo as cópias na nuvem.",
+  "Download Selected Books": "Baixar livros selecionados",
+  "Downloads Processed": "Downloads processados",
+  "Failed to download:": "Falha no download:",
+  "Back {{count}} Seconds_one": "Voltar {{count}} segundo",
+  "Back {{count}} Seconds_many": "Voltar {{count}} segundos",
+  "Back {{count}} Seconds_other": "Voltar {{count}} segundos",
+  "Forward {{count}} Seconds_one": "Avançar {{count}} segundo",
+  "Forward {{count}} Seconds_many": "Avançar {{count}} segundos",
+  "Forward {{count}} Seconds_other": "Avançar {{count}} segundos",
+  "Skip Interval (Seconds)": "Intervalo de salto (segundos)",
+  "Leave blank to skip by paragraph.": "Deixe em branco para pular por parágrafo."
 }
