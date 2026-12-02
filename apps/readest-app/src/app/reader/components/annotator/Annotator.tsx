@@ -756,6 +756,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         quickAction?: boolean;
         /** A tap on a Word Lens hint in the popup: look the word up (#7691). */
         wordLens?: boolean;
+        /** A tap on a name the X-Ray underlines in the popup: open its X-Ray (#8227). */
+        xray?: boolean;
         /** The footnote popup itself closed, not just its selection (#7727). */
         closed?: boolean;
       };
@@ -838,6 +840,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         isTextSelected.current = true;
       }
       if (detail.wordLens) pendingWordLensDictRef.current = true;
+      if (detail.xray) pendingXRayNameRef.current = true;
       setSelection({
         key: bookKey,
         text,
