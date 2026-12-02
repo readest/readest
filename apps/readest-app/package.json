@@ -190,7 +190,7 @@
     "marked": "^15.0.12",
     "marked-footnote": "^1.4.0",
     "marked-katex-extension": "^5.1.13",
-    "music-metadata": "12.1.0",
+    "music-metadata": "13.0.3",
     "nanoid": "^5.1.6",
     "next": "16.4.6",
     "nunjucks": "^3.2.4",

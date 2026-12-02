@@ -88,7 +88,7 @@ export const parseAudiobookFile = async (
 
   const title = metadata.common.album?.trim() || metadata.common.work?.trim() || undefined;
   const narrator =
-    metadata.common.albumartist?.trim() || metadata.common.artist?.trim() || undefined;
+    metadata.common.albumArtist?.trim() || metadata.common.artist?.trim() || undefined;
   return {
     id: fileId,
     name: file.name,
