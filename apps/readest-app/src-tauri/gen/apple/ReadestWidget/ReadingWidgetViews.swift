@@ -33,40 +33,22 @@ private struct ProgressBar: View {
 }
 
 // MARK: - Cover Cell (shared by all widget families)
-// A single cover fits the cell. A row of covers fills its cells. Progress
-// overlays are positioned within the cell even when the artwork overflows it.
+// A single cover is fitted whole into its cell; a row of covers is
+// center-cropped to fill theirs. The % badge and the progress bar sit on the
+// cover itself. Missing-cover fallback shows a tinted tile with the title.
 private struct CoverCell: View {
   let book: WidgetSnapshotBook
   let fitCover: Bool
 
   var body: some View {
-    GeometryReader { cell in
-      ZStack(alignment: .bottom) {
-        if let image = WidgetSnapshotStore.coverImage(for: book.hash) {
-          let scale = min(cell.size.width / image.size.width, cell.size.height / image.size.height)
-          Image(uiImage: image)
-            .resizable()
-            .aspectRatio(contentMode: .fill)
-            .frame(
-              width: fitCover ? image.size.width * scale : cell.size.width,
-              height: fitCover ? image.size.height * scale : cell.size.height
-            )
-            .clipped()
-            .frame(width: cell.size.width, height: cell.size.height)
-        } else {
-          Color(.secondarySystemBackground)
-          Text(book.title)
-            .font(.caption2)
-            .lineLimit(3)
-            .multilineTextAlignment(.center)
-            .padding(6)
-        }
+    artwork
+      .overlay(alignment: .bottom) {
         ProgressBar(percent: book.percent)
           .padding(.horizontal, 6)
           .padding(.bottom, 5)
       }
-      .frame(width: cell.size.width, height: cell.size.height)
       .clipShape(RoundedRectangle(cornerRadius: 8))
+      // % badge – outside the clipShape so it is never trimmed
       .overlay(alignment: .topTrailing) {
         Text("\(book.percent)%")
           .font(.system(size: 10, weight: .semibold))
@@ -76,6 +58,26 @@ private struct CoverCell: View {
           .background(Color.black.opacity(0.6))
           .clipShape(Capsule())
           .padding(5)
+      }
+  }
+
+  @ViewBuilder private var artwork: some View {
+    if let image = WidgetSnapshotStore.coverImage(for: book.hash) {
+      if fitCover {
+        Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
+      } else {
+        // Color.clear takes the cell's size; the filled cover is cropped to it.
+        Color.clear.overlay {
+          Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+        }
+      }
+    } else {
+      Color(.secondarySystemBackground).overlay(alignment: .bottom) {
+        Text(book.title)
+          .font(.caption2)
+          .lineLimit(3)
+          .multilineTextAlignment(.center)
+          .padding(6)
       }
     }
   }
