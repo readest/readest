@@ -120,6 +120,7 @@ struct SmallReadingView: View {
 
 // MARK: - Medium/Large Widget (row of up to 3 covers, no header for a clean UI)
 struct RowReadingView: View {
+  @Environment(\.widgetFamily) private var family
   let snapshot: WidgetSnapshot
   var body: some View {
     if snapshot.books.isEmpty {
@@ -134,8 +135,16 @@ struct RowReadingView: View {
           .frame(maxWidth: .infinity)
         }
       }
-      .padding(12)
+      .padding(.horizontal, 12)
+      .padding(.vertical, verticalPadding)
     }
+  }
+
+  // iOS 17+ insets widget content with its own margins. Another 12 pt above
+  // and below leaves a medium widget's cells too short for a book cover.
+  private var verticalPadding: CGFloat {
+    if #available(iOS 17.0, *), family == .systemMedium { return 0 }
+    return 12
   }
 }
 
