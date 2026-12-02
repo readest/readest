@@ -740,11 +740,12 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
       // Create controller if not exists
       if (!controllerRef.current) {
         controllerRef.current = new RSVPController(view, bookKey, primaryLanguage);
-        rsvpSectionRef.current = view.renderer.primaryIndex;
-        rsvpChapterHrefRef.current = progress?.sectionHref ?? null;
       } else {
         controllerRef.current.setPrimaryLanguage(primaryLanguage);
       }
+      // A restart can be in another section than the last session ended in.
+      rsvpSectionRef.current = view.renderer.primaryIndex;
+      rsvpChapterHrefRef.current = progress?.sectionHref ?? null;
 
       const controller = controllerRef.current;
 
@@ -839,6 +840,8 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
             if (progress?.location) {
               controller.setCurrentCfi(progress.location);
             }
+            rsvpSectionRef.current = view.renderer.primaryIndex;
+            rsvpChapterHrefRef.current = progress?.sectionHref ?? null;
             controller.start();
             setIsActive(true);
           }, 500);
@@ -1145,7 +1148,25 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
 
   const ttsRate = viewSettings?.ttsRate ?? 1;
 
-  const handleTogglePlay = useCallback(() => controllerRef.current?.togglePlayPause(), []);
+  const handleTogglePlay = useCallback(() => {
+    const controller = controllerRef.current;
+    const view = getView(bookKey);
+    if (!controller || !view) return;
+    const { words, currentIndex, playing } = controller.currentState;
+    const word = words[currentIndex];
+    const doc = view.renderer.getContents().find((c) => c.index === word?.docIndex)?.doc;
+    // In the page the reader can go elsewhere while paused. Once the word's
+    // document is gone, read on from where they are instead.
+    if (!playing && word?.range && word.range.startContainer.getRootNode() !== doc) {
+      const progress = getProgress(bookKey);
+      rsvpSectionRef.current = view.renderer.primaryIndex;
+      rsvpChapterHrefRef.current = progress?.sectionHref ?? null;
+      if (progress?.location) controller.setCurrentCfi(progress.location);
+      controller.startFromCurrentPosition();
+      return;
+    }
+    controller.togglePlayPause();
+  }, [bookKey, getProgress, getView]);
   // The overlay doesn't show PDFs, so a PDF always reads in the page.
   const isPDF = book?.format === 'PDF';
   const showInPage = inPage || isPDF;

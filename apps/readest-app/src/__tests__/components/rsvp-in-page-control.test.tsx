@@ -6,6 +6,8 @@ import RSVPControl from '@/app/reader/components/rsvp/RSVPControl';
 import { eventDispatcher } from '@/utils/event';
 
 type Props = Record<string, unknown> & {
+  onClose?: () => void;
+  onTogglePlay?: () => void;
   onShowInPage?: () => void;
   onShowOverlay?: () => void;
   onRequestNextPage: () => Promise<void>;
@@ -21,6 +23,10 @@ const h = vi.hoisted(() => ({
   atEnd: false,
   pause: vi.fn(),
   goTo: vi.fn(),
+  togglePlayPause: vi.fn(),
+  startFromCurrentPosition: vi.fn(),
+  contents: [] as { index: number; doc: Document }[],
+  state: { active: false, playing: false, words: [] as unknown[], currentIndex: 0 },
 }));
 
 vi.mock('@/app/reader/components/rsvp/RSVPOverlay', () => ({
@@ -57,7 +63,7 @@ const view = {
       return h.atEnd;
     },
     goTo: h.goTo,
-    getContents: () => [],
+    getContents: () => h.contents,
   },
   addEventListener: vi.fn(),
   removeEventListener: vi.fn(),
@@ -100,6 +106,7 @@ vi.mock('@/services/rsvp', () => ({
     const listeners = new Map<string, EventListener[]>();
     return {
       seedPosition: vi.fn(),
+      setPrimaryLanguage: vi.fn(),
       setCurrentCfi: vi.fn(),
       requestStart: vi.fn(() => {
         const event = new CustomEvent('rsvp-start-choice', {
@@ -107,13 +114,16 @@ vi.mock('@/services/rsvp', () => ({
         });
         (listeners.get('rsvp-start-choice') ?? []).forEach((l) => l(event));
       }),
-      startFromCurrentPosition: vi.fn(),
+      startFromCurrentPosition: h.startFromCurrentPosition,
+      togglePlayPause: h.togglePlayPause,
       stop: vi.fn(),
       pause: h.pause,
       setExternallyDriven: vi.fn(),
       stopEstimator: vi.fn(),
       getStoredPosition: vi.fn(() => null),
-      currentState: { active: false, playing: false },
+      get currentState() {
+        return h.state;
+      },
       addEventListener: vi.fn((type: string, l: EventListener) => {
         listeners.set(type, [...(listeners.get(type) ?? []), l]);
       }),
@@ -145,7 +155,16 @@ beforeEach(() => {
   h.sectionCount = 10;
   h.primaryIndex = 0;
   h.atEnd = false;
+  h.contents = [];
+  h.state = { active: false, playing: false, words: [], currentIndex: 0 };
 });
+
+const restart = async () => {
+  act(() => h.inPage!.onClose!());
+  await act(async () => {
+    await eventDispatcher.dispatch('rsvp-start', { bookKey: 'book-1' });
+  });
+};
 
 afterEach(() => {
   cleanup();
@@ -215,5 +234,47 @@ describe('RSVPControl in the page (#8182)', () => {
     });
     expect(h.goTo).not.toHaveBeenCalled();
     expect(h.pause).toHaveBeenCalledTimes(1);
+  });
+
+  test('reads on from an earlier PDF page after a restart there', async () => {
+    h.format = 'PDF';
+    h.isFixedLayout = true;
+    h.primaryIndex = 9;
+    await start();
+
+    h.primaryIndex = 3;
+    await restart();
+    await act(async () => {
+      await h.inPage!.onRequestNextPage();
+    });
+    expect(h.pause).not.toHaveBeenCalled();
+    expect(h.goTo).toHaveBeenCalledWith({ index: 4 });
+  });
+
+  test('resumes on its word, or where the reader went while it was paused', async () => {
+    localStorage.setItem('readest_rsvp_in_page', '1');
+    await start();
+    h.startFromCurrentPosition.mockClear();
+    const doc = document.implementation.createHTMLDocument();
+    const range = doc.createRange();
+    range.selectNodeContents(doc.body.appendChild(doc.createTextNode('One')));
+    h.state.words = [{ text: 'One', docIndex: 2, range }];
+    h.contents = [{ index: 2, doc }];
+
+    act(() => h.inPage!.onTogglePlay!());
+    expect(h.togglePlayPause).toHaveBeenCalledTimes(1);
+    expect(h.startFromCurrentPosition).not.toHaveBeenCalled();
+
+    // The reader went to section 5: the word's document is gone.
+    h.primaryIndex = 5;
+    h.contents = [{ index: 5, doc: document.implementation.createHTMLDocument() }];
+    act(() => h.inPage!.onTogglePlay!());
+    expect(h.togglePlayPause).toHaveBeenCalledTimes(1);
+    expect(h.startFromCurrentPosition).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await h.inPage!.onRequestNextPage();
+    });
+    expect(h.goTo).toHaveBeenCalledWith({ index: 6 });
   });
 });
