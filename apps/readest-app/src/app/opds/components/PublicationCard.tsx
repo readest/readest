@@ -1,9 +1,9 @@
 'use client';
 
 import { useMemo } from 'react';
-import clsx from 'clsx';
-import { IoCheckmarkCircle } from 'react-icons/io5';
+import { MdCheckCircle, MdCheckCircleOutline } from 'react-icons/md';
 import { useLongPress } from '@/hooks/useLongPress';
+import { getOPDSLocalizedText } from '@/services/opds/metadata';
 import { CachedImage } from '@/components/CachedImage';
 import { OPDSPublication, REL } from '@/types/opds';
 import { getFormatExt } from '@/services/opds/formats';
@@ -18,6 +18,7 @@ interface PublicationCardProps {
   baseURL: string;
   onClick: () => void;
   onLongPress?: () => void;
+  /** Whether the book is picked; left undefined outside select mode. */
   selected?: boolean;
   disabled?: boolean;
   resolveURL: (url: string, base: string) => string;
@@ -36,6 +37,7 @@ export function PublicationCard({
   onGenerateCachedImageUrl,
 }: PublicationCardProps) {
   const _ = useTranslation();
+  const publicationTitle = getOPDSLocalizedText(publication.metadata?.title);
   const thumbnailImage = useMemo(() => {
     const thumbnails = publication.images?.filter((img) =>
       REL.THUMBNAIL.some((rel: string) => img.rel?.includes(rel)),
@@ -71,7 +73,10 @@ export function PublicationCard({
     suppressTouchContextMenu: true,
   });
   const pressHandlers = onLongPress ? handlers : { onClick };
-  const title = publication.metadata?.title || _('Untitled');
+  const title = publicationTitle || _('Untitled');
+  const selectionMark = selected !== undefined && !disabled && (
+    <SelectionMark selected={selected} />
+  );
 
   if (list) {
     const filename = getAcquisitionFilename(publication, baseURL);
@@ -93,6 +98,7 @@ export function PublicationCard({
             cacheVersion={publication.metadata?.updated}
             onGenerateCachedImageUrl={onGenerateCachedImageUrl}
           />
+          {selectionMark}
         </span>
         <span className='min-w-0 flex-1 text-sm wrap-anywhere'>
           <span className='block font-semibold'>{title}</span>
@@ -103,7 +109,6 @@ export function PublicationCard({
             <span className='text-base-content/70 block text-xs'>{authors.join(' & ')}</span>
           )}
         </span>
-        {selected && <IoCheckmarkCircle aria-hidden='true' className='shrink-0' size={20} />}
       </button>
     );
   }
@@ -119,27 +124,18 @@ export function PublicationCard({
     >
       <span
         data-cover
-        className={clsx(
-          'bg-base-200 relative block w-full aspect-[28/41] overflow-hidden rounded-sm shadow-md',
-          selected && 'ring-base-content ring-2',
-        )}
+        className='bg-base-200 relative block w-full aspect-[28/41] overflow-hidden rounded-sm shadow-md'
       >
         <CachedImage
           src={imageUrl}
-          alt={publication.metadata?.title || 'Book cover'}
+          alt={publicationTitle || 'Book cover'}
           fill
           className='object-cover'
           sizes='(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw'
           cacheVersion={publication.metadata?.updated}
           onGenerateCachedImageUrl={onGenerateCachedImageUrl}
         />
-        {selected && (
-          <IoCheckmarkCircle
-            aria-hidden='true'
-            className='bg-base-100 text-base-content absolute end-1 top-1 rounded-full'
-            size={24}
-          />
-        )}
+        {selectionMark}
       </span>
       <span className='block w-full py-3'>
         <span className='card-title line-clamp-1 text-sm'>{title}</span>
@@ -150,6 +146,23 @@ export function PublicationCard({
     </button>
   );
 }
+
+// The library's selection mark (BookItem): a picked cover is dimmed, and every
+// cover that can be picked has a check circle at its bottom end corner.
+const SelectionMark = ({ selected }: { selected: boolean }) => (
+  <>
+    {selected && (
+      <span className='absolute inset-0 bg-black opacity-30 transition-opacity duration-300' />
+    )}
+    <span aria-hidden='true' className='absolute bottom-1 end-1'>
+      {selected ? (
+        <MdCheckCircle className='fill-blue-500' />
+      ) : (
+        <MdCheckCircleOutline className='fill-gray-300 drop-shadow-xs' />
+      )}
+    </span>
+  </>
+);
 
 // The book's file name in its download link, which some catalogs (Komga, Kavita,
 // COPS) give and which can tell volumes apart where titles are cut short.

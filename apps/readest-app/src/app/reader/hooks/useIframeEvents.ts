@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import { useReaderStore } from '@/store/readerStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { eventDispatcher } from '@/utils/event';
-import { MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL } from '@/services/constants';
+import { MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL, ZOOM_STEP } from '@/services/constants';
+import type { FoliateView } from '@/types/view';
 import { createWheelGestureDetector } from '@/app/reader/utils/wheelGesture';
 import {
   beginLayeredTurnTouch,
@@ -20,11 +21,20 @@ import {
 } from './useTouchInterceptor';
 import { hasVerticalPanning } from './usePagination';
 
+const WHEEL_PINCH_SETTLE_MS = 120;
+
 export const useMouseEvent = (
   bookKey: string,
   handlePageFlip: (msg: MessageEvent | React.MouseEvent<HTMLDivElement, MouseEvent>) => void,
 ) => {
-  const { hoveredBookKey } = useReaderStore();
+  const { hoveredBookKey, getView, getViewSettings } = useReaderStore();
+  const getBookData = useBookDataStore((state) => state.getBookData);
+  const wheelPinch = useRef<{
+    renderer: FoliateView['renderer'];
+    startZoom: number;
+    zoomLevel: number;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
   // Keep the latest handlePageFlip in a ref so the wheel-driven flip path
   // always invokes the most recent closure, independent of when listeners
   // were registered.
@@ -40,6 +50,44 @@ export const useMouseEvent = (
   if (!wheelDetectorRef.current) {
     wheelDetectorRef.current = createWheelGestureDetector();
   }
+  const finishWheelPinch = (commit: boolean) => {
+    const gesture = wheelPinch.current;
+    if (!gesture) return;
+    wheelPinch.current = null;
+    clearTimeout(gesture.timer);
+    const changed =
+      commit &&
+      gesture.zoomLevel !== gesture.startZoom &&
+      getView(bookKey)?.renderer === gesture.renderer &&
+      getViewSettings(bookKey)?.zoomLevel === gesture.startZoom;
+    gesture.renderer.pinchEnd?.(changed);
+    if (changed) {
+      eventDispatcher.dispatch('pinch-zoom', { bookKey, zoomLevel: gesture.zoomLevel });
+    }
+  };
+  const previewWheelPinch = (deltaY: number) => {
+    if (getBookData(bookKey)?.book?.format !== 'PDF') return false;
+    const renderer = getView(bookKey)?.renderer;
+    const startZoom = getViewSettings(bookKey)?.zoomLevel;
+    if (!renderer?.pinchZoom || !renderer.pinchEnd || !startZoom) return false;
+
+    const current = wheelPinch.current;
+    if (current && (current.renderer !== renderer || current.startZoom !== startZoom)) {
+      finishWheelPinch(false);
+    }
+    const previous = wheelPinch.current;
+    const zoomLevel = Math.max(
+      MIN_ZOOM_LEVEL,
+      Math.min(MAX_ZOOM_LEVEL, (previous?.zoomLevel ?? startZoom) - (deltaY * ZOOM_STEP) / 100),
+    );
+    if (!previous && zoomLevel === startZoom) return true;
+    if (previous) clearTimeout(previous.timer);
+    renderer.pinchZoom(zoomLevel / startZoom);
+    const timer = setTimeout(() => finishWheelPinch(true), WHEEL_PINCH_SETTLE_MS);
+    wheelPinch.current = { renderer, startZoom, zoomLevel, timer };
+    return true;
+  };
+
   const handleMouseEvent = (msg: MessageEvent | React.MouseEvent<HTMLDivElement, MouseEvent>) => {
     if (msg instanceof MessageEvent) {
       if (msg.data && msg.data.bookKey === bookKey) {
@@ -48,10 +96,12 @@ export const useMouseEvent = (
             // Pinch/ctrl-wheel zoom is not a page-turn gesture — drop any
             // travel accumulated so far so it can't bleed into a later flip.
             wheelDetectorRef.current!.reset();
-            if (msg.data.deltaY > 0) {
-              eventDispatcher.dispatch('zoom-out', { factor: Math.abs(msg.data.deltaY) / 100 });
-            } else if (msg.data.deltaY < 0) {
-              eventDispatcher.dispatch('zoom-in', { factor: Math.abs(msg.data.deltaY) / 100 });
+            const deltaY = msg.data.deltaY;
+            if (!deltaY || previewWheelPinch(deltaY)) return;
+            if (deltaY > 0) {
+              eventDispatcher.dispatch('zoom-out', { factor: Math.abs(deltaY) / 100 });
+            } else {
+              eventDispatcher.dispatch('zoom-in', { factor: Math.abs(deltaY) / 100 });
             }
           } else if (msg.data.nativeScrollY) {
             // The page scrolls within itself (fit-width or zoomed PDF): this
@@ -89,6 +139,11 @@ export const useMouseEvent = (
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookKey, hoveredBookKey]);
+
+  useEffect(() => {
+    return () => finishWheelPinch(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookKey]);
 
   return {
     onClick: handlePageFlip,
@@ -456,9 +511,9 @@ export const useTouchEvent = (bookKey: string) => {
       // stayed pending (jitter) or resolved to a scroll leaves zoom untouched.
       const renderer = getView(bookKey)?.renderer;
       if (wasPinching && renderer && initialPinchDistRef.current > 0) {
-        renderer.pinchEnd?.();
         const newZoom = Math.round(initialZoomRef.current * lastPinchRatioRef.current);
         const clampedZoom = Math.max(MIN_ZOOM_LEVEL, Math.min(MAX_ZOOM_LEVEL, newZoom));
+        renderer.pinchEnd?.(clampedZoom !== initialZoomRef.current);
         eventDispatcher.dispatch('pinch-zoom', { zoomLevel: clampedZoom });
       }
       touchStartRef.current = null;
@@ -586,7 +641,7 @@ export const useTouchEvent = (bookKey: string) => {
       return;
     }
     if (isPinchingRef.current || pinchPendingRef.current) {
-      getView(bookKey)?.renderer.pinchEnd?.();
+      getView(bookKey)?.renderer.pinchEnd?.(false);
       isPinchingRef.current = false;
       pinchPendingRef.current = false;
       initialTouch0Ref.current = null;

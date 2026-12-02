@@ -53,7 +53,11 @@ import { ImportError } from '@/services/errors';
 import { READEST_OPDS_USER_AGENT } from '@/services/constants';
 import { findBookByOPDSSources, upsertOPDSSourceMapping } from '@/services/opds/sourceMap';
 import { applyOPDSCover, getOPDSCoverHref, getOPDSImageCacheFilename } from '@/services/opds/cover';
-import { applyOPDSMetadata, getOPDSBookMetadata } from '@/services/opds/metadata';
+import {
+  applyOPDSMetadata,
+  getOPDSBookMetadata,
+  getOPDSLocalizedText,
+} from '@/services/opds/metadata';
 import { buildPseStreamFileName } from '@/services/opds/pseStream';
 import { md5 } from '@/utils/md5';
 import { makeOpdsAudioFilePath, opdsAudioIdentity } from '@/services/opds/audiobook';
@@ -804,7 +808,7 @@ export default function BrowserPage() {
     const credentials = getDownloadCredentials();
     const failed: string[] = [];
     for (const [index, { publication, link }] of items.entries()) {
-      const title = publication.metadata.title || _('Untitled');
+      const title = getOPDSLocalizedText(publication.metadata.title) || _('Untitled');
       try {
         const book = await handleDownload(
           link.href,

@@ -433,6 +433,20 @@ describe('Android narration handover to the next file', () => {
     expect(calls).toEqual([]);
   });
 
+  test('after a lock longer than the queued file: catch-up passes over the section it played', async () => {
+    const { a, b } = await start();
+    const { rest } = await playLastStanzaOfA(a, b);
+    rollOver(18000, { deliverEvent: false });
+    native.endedIndex = native.current;
+    native.current = -1;
+    native.playing = false;
+    await rest;
+
+    client.setSection(b);
+    const signal = new AbortController().signal;
+    expect(await client.getPlaybackCatchUp(b.ssmlForBlock(0)!, signal)).toBe('past-section');
+  });
+
   test('an explicit backward seek returns to the previous native recording', async () => {
     const { a, b } = await start();
     const { rest } = await playLastStanzaOfA(a, b);

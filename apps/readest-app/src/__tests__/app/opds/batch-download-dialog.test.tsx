@@ -50,4 +50,28 @@ describe('BatchDownloadDialog', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledWith(true);
   });
+
+  it('lists a language-map title in the interface language, and names it when it fails', async () => {
+    localStorage.setItem('i18nextLng', 'ja-JP');
+    try {
+      const localized: OPDSPublication = {
+        ...book,
+        metadata: { title: { en: 'Book title', ja: '巻の題名' } },
+      };
+      const onDownload = vi.fn(async () => Promise.reject(new Error('offline')));
+      render(
+        <BatchDownloadDialog
+          publications={[localized]}
+          onDownload={onDownload}
+          onClose={vi.fn()}
+        />,
+      );
+      expect(screen.getByText('巻の題名')).toBeTruthy();
+
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Download' })));
+      expect(screen.getByRole('alert').textContent).toBe('Failed to download: 巻の題名');
+    } finally {
+      localStorage.removeItem('i18nextLng');
+    }
+  });
 });
