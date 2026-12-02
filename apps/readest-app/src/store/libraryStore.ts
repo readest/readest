@@ -35,6 +35,7 @@ interface LibraryState {
   setCheckPendingLaunchLink: (check: boolean) => void;
   setLibrary: (books: Book[]) => void;
   setBookCoverThumbnail: (hash: string, coverHash: string | null, url: string) => void;
+  addCoverThumbnails: (thumbnails: LibraryState['coverThumbnails']) => void;
   // The third parameter is required (no `?`) so a future caller cannot
   // accidentally clear `readingStatus` by omitting it. Pass the desired final
   // value explicitly: the existing `readingStatus`, `undefined` to clear, or
@@ -133,6 +134,15 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     const next = new Map(coverThumbnails);
     next.set(hash, { coverHash, url });
     set({ coverThumbnails: next });
+  },
+
+  // Thumbnails found on disk when the library loads. An entry already in the
+  // store came from the worker this session and wins; setLibrary drops any
+  // whose cover has changed since.
+  addCoverThumbnails: (thumbnails) => {
+    const current = get().coverThumbnails;
+    const next = new Map([...thumbnails, ...current]);
+    if (next.size !== current.size) set({ coverThumbnails: next });
   },
 
   // Immutable lightweight progress update — skips refreshGroups (which is the

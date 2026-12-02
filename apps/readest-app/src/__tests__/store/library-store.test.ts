@@ -166,6 +166,42 @@ describe('libraryStore', () => {
     });
   });
 
+  describe('addCoverThumbnails', () => {
+    test('keeps cached thumbnails through setLibrary without replacing a reported one', () => {
+      useLibraryStore.getState().setLibrary([makeBook({ hash: 'a', coverHash: 'cover-v2' })]);
+      useLibraryStore.getState().setBookCoverThumbnail('a', 'cover-v2', 'asset://reported.jpg');
+
+      useLibraryStore.getState().addCoverThumbnails(
+        new Map([
+          ['a', { coverHash: 'cover-v1', url: 'asset://stale.jpg' }],
+          ['b', { coverHash: null, url: 'asset://b.jpg' }],
+        ]),
+      );
+      useLibraryStore
+        .getState()
+        .setLibrary([makeBook({ hash: 'a', coverHash: 'cover-v2' }), makeBook({ hash: 'b' })]);
+
+      expect(Array.from(useLibraryStore.getState().coverThumbnails.entries())).toEqual([
+        ['a', { coverHash: 'cover-v2', url: 'asset://reported.jpg' }],
+        ['b', { coverHash: null, url: 'asset://b.jpg' }],
+      ]);
+    });
+
+    test('does not publish a new map when every thumbnail is already known', () => {
+      useLibraryStore.getState().setLibrary([makeBook({ hash: 'a', coverHash: 'cover-v1' })]);
+      useLibraryStore.getState().setBookCoverThumbnail('a', 'cover-v1', 'asset://thumbnail.jpg');
+      const before = useLibraryStore.getState().coverThumbnails;
+
+      useLibraryStore
+        .getState()
+        .addCoverThumbnails(
+          new Map([['a', { coverHash: 'cover-v1', url: 'asset://thumbnail.jpg' }]]),
+        );
+
+      expect(useLibraryStore.getState().coverThumbnails).toBe(before);
+    });
+  });
+
   describe('updateBookProgress', () => {
     test('updates progress and explicitly clears readingStatus when undefined is passed', () => {
       const books = [makeBook({ hash: 'a', progress: [1, 100], readingStatus: 'unread' })];
