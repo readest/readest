@@ -33,52 +33,62 @@ private struct ProgressBar: View {
 }
 
 // MARK: - Cover Cell (shared by all widget families)
-// Center-cropped cover image fills its cell; a % badge sits top-right and a
-// thin progress bar is overlaid along the bottom edge. Missing-cover fallback
-// shows a tinted tile with the title centered.
+// A single cover is fitted whole into its cell; a row of covers is
+// center-cropped to fill theirs. The % badge and the progress bar sit on the
+// cover itself. Missing-cover fallback shows a tinted tile with the title.
 private struct CoverCell: View {
   let book: WidgetSnapshotBook
+  let fitCover: Bool
+
   var body: some View {
-    ZStack(alignment: .topTrailing) {
-      // Cover + progress bar (clipped together to the rounded rect)
-      ZStack(alignment: .bottom) {
-        if let image = WidgetSnapshotStore.coverImage(for: book.hash) {
-          Image(uiImage: image)
-            .resizable()
-            .aspectRatio(contentMode: .fill)
-        } else {
-          Color(.secondarySystemBackground)
-          Text(book.title)
-            .font(.caption2)
-            .lineLimit(3)
-            .multilineTextAlignment(.center)
-            .padding(6)
-        }
+    artwork
+      .overlay(alignment: .bottom) {
         ProgressBar(percent: book.percent)
           .padding(.horizontal, 6)
           .padding(.bottom, 5)
       }
       .clipShape(RoundedRectangle(cornerRadius: 8))
-
       // % badge – outside the clipShape so it is never trimmed
-      Text("\(book.percent)%")
-        .font(.system(size: 10, weight: .semibold))
-        .foregroundColor(.white)
-        .padding(.horizontal, 5)
-        .padding(.vertical, 3)
-        .background(Color.black.opacity(0.6))
-        .clipShape(Capsule())
-        .padding(5)
+      .overlay(alignment: .topTrailing) {
+        Text("\(book.percent)%")
+          .font(.system(size: 10, weight: .semibold))
+          .foregroundColor(.white)
+          .padding(.horizontal, 5)
+          .padding(.vertical, 3)
+          .background(Color.black.opacity(0.6))
+          .clipShape(Capsule())
+          .padding(5)
+      }
+  }
+
+  @ViewBuilder private var artwork: some View {
+    if let image = WidgetSnapshotStore.coverImage(for: book.hash) {
+      if fitCover {
+        Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
+      } else {
+        // Color.clear takes the cell's size; the filled cover is cropped to it.
+        Color.clear.overlay {
+          Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+        }
+      }
+    } else {
+      Color(.secondarySystemBackground).overlay(alignment: .bottom) {
+        Text(book.title)
+          .font(.caption2)
+          .lineLimit(3)
+          .multilineTextAlignment(.center)
+          .padding(6)
+      }
     }
   }
 }
 
-// MARK: - Small Widget (single cover fills the entire widget)
+// MARK: - Small Widget
 struct SmallReadingView: View {
   let snapshot: WidgetSnapshot
   var body: some View {
     if let book = snapshot.books.first {
-      CoverCell(book: book)
+      CoverCell(book: book, fitCover: true)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .widgetURL(bookURL(book.hash))
     } else {
@@ -97,7 +107,7 @@ struct RowReadingView: View {
       HStack(alignment: .top, spacing: 10) {
         ForEach(snapshot.books.prefix(3)) { book in
           Link(destination: bookURL(book.hash)) {
-            CoverCell(book: book)
+            CoverCell(book: book, fitCover: snapshot.books.count == 1)
               .frame(maxWidth: .infinity, maxHeight: .infinity)
           }
           .frame(maxWidth: .infinity)
