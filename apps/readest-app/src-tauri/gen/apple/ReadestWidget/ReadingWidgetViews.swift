@@ -15,6 +15,20 @@ extension View {
   }
 }
 
+extension Image {
+  /// Keeps a book cover in full color on a tinted or clear Home Screen. Those
+  /// render the widget in accented mode, which paints every opaque pixel of an
+  /// image white unless the image opts out (iOS 18+).
+  @ViewBuilder
+  func fullColorInAccentedMode() -> some View {
+    if #available(iOS 18.0, *) {
+      widgetAccentedRenderingMode(.fullColor)
+    } else {
+      self
+    }
+  }
+}
+
 private func bookURL(_ hash: String) -> URL { URL(string: "readest://book/\(hash)")! }
 
 // MARK: - Progress Bar (overlaid along the bottom of the cover)
@@ -37,6 +51,7 @@ private struct ProgressBar: View {
 // center-cropped to fill theirs. The % badge and the progress bar sit on the
 // cover itself. Missing-cover fallback shows a tinted tile with the title.
 private struct CoverCell: View {
+  @Environment(\.widgetRenderingMode) private var renderingMode
   let book: WidgetSnapshotBook
   let fitCover: Bool
 
@@ -64,21 +79,27 @@ private struct CoverCell: View {
   @ViewBuilder private var artwork: some View {
     if let image = WidgetSnapshotStore.coverImage(for: book.hash) {
       if fitCover {
-        Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
+        Image(uiImage: image).resizable().fullColorInAccentedMode()
+          .aspectRatio(contentMode: .fit)
       } else {
         // Color.clear takes the cell's size; the filled cover is cropped to it.
         Color.clear.overlay {
-          Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+          Image(uiImage: image).resizable().fullColorInAccentedMode()
+            .aspectRatio(contentMode: .fill)
         }
       }
     } else {
-      Color(.secondarySystemBackground).overlay(alignment: .bottom) {
-        Text(book.title)
-          .font(.caption2)
-          .lineLimit(3)
-          .multilineTextAlignment(.center)
-          .padding(6)
-      }
+      // Accented mode paints the fill and the title one color, so keep the
+      // fill translucent there or the tile shows as a blank rectangle.
+      Color(.secondarySystemBackground)
+        .opacity(renderingMode == .accented ? 0.3 : 1)
+        .overlay(alignment: .bottom) {
+          Text(book.title)
+            .font(.caption2)
+            .lineLimit(3)
+            .multilineTextAlignment(.center)
+            .padding(6)
+        }
     }
   }
 }
