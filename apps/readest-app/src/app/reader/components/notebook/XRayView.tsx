@@ -116,15 +116,20 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
     setSection(entity.type);
     setQuery(entity.name);
   };
-  // A lookup docked here shows its entry, once: opened again, the tab starts
-  // on its full list (#8228).
+  // A lookup docked here is the tab's while it is on screen: opened again, the
+  // tab starts on its full list (#8228).
+  const [docked, setDocked] = useState<typeof lookup>(null);
   useEffect(() => {
-    if (!lookup || !xray) return;
-    const entity = xray.find(lookup.word);
-    if (entity) select(entity);
+    if (!lookup) return;
+    setDocked(lookup);
     useXRayStore.setState({ lookup: null });
+  }, [lookup]);
+  // A lookup docked here shows its entry.
+  useEffect(() => {
+    const entity = docked && xray?.find(docked.word);
+    if (entity) select(entity);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lookup?.id, !xray]);
+  }, [docked, !xray]);
 
   const byType = useMemo(() => {
     const groups = new Map<XRayEntityType, XRayEntity[]>();
@@ -139,7 +144,7 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   if (!xray)
     return (
       <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain'>
-        <XRayStatus bookKey={bookKey} word={lookup?.word} />
+        <XRayStatus bookKey={bookKey} word={docked?.word} />
       </div>
     );
 

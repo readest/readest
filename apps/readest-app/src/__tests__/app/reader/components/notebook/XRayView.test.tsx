@@ -124,6 +124,18 @@ describe('XRayView', () => {
     expect(screen.getByText('Boris')).toBeTruthy();
   });
 
+  it('before the X-Ray is read, shows the mentions of a lookup until the tab closes (#8228)', async () => {
+    h.xray = null;
+    useXRayStore.setState({ lookup: { word: 'Boris', id: 1 } });
+    const first = await renderView();
+    expect(h.getBookMentions.mock.calls.map((call) => call[1])).toEqual([['Boris']]);
+    first.unmount();
+
+    h.getBookMentions.mockClear();
+    await renderView();
+    expect(h.getBookMentions).not.toHaveBeenCalled();
+  });
+
   it('browses by kind, and the timeline', async () => {
     await renderView();
     expect(screen.queryByText('Kazan')).toBeNull();
