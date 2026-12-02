@@ -130,12 +130,12 @@ export interface OPDSBaseLink {
 }
 
 export interface OPDSPerson {
-  name?: string;
+  name?: string | LanguageMap;
   links: Array<{ href: string; type?: string }>;
 }
 
 export interface OPDSSubject {
-  name?: string;
+  name?: string | LanguageMap;
   code?: string;
   scheme?: string;
   links?: Array<{ href: string; type?: string }>;

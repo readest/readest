@@ -3,7 +3,7 @@ import type { BookMetadata } from '@/libs/document';
 import type { OPDSPublication, OPDSSubject } from '@/types/opds';
 import { SYMBOL } from '@/types/opds';
 import { getOPDSDescriptionHtml } from '@/app/opds/utils/opdsContent';
-import { formatAuthors, formatTitle, getPrimaryLanguage } from '@/utils/book';
+import { formatAuthors, formatTitle, getPrimaryLanguage, type LanguageMap } from '@/utils/book';
 import { getLocale } from '@/utils/misc';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
 
@@ -33,19 +33,22 @@ export function getOPDSLocalizedText(value: unknown): string | undefined {
 }
 
 // Atom parses persons to {name, links}; OPDS 2.0 JSON is cast unparsed, so
-// authors/publishers there may be plain strings or a single object.
-type PersonLike = string | { name?: string } | undefined;
+// authors/publishers there may be plain strings, a single object, or a name
+// given as a language map.
+type PersonLike = string | { name?: string | LanguageMap } | undefined;
 
 const personNames = (value: PersonLike | PersonLike[] | undefined): string[] => {
   const values = Array.isArray(value) ? value : [value];
-  return values.map((v) => (typeof v === 'string' ? v : (v?.name ?? '')).trim()).filter(Boolean);
+  return values
+    .map((v) => (getOPDSLocalizedText(typeof v === 'string' ? v : v?.name) ?? '').trim())
+    .filter(Boolean);
 };
 
 const subjectNames = (value: string | OPDSSubject | Array<string | OPDSSubject> | undefined) => {
   if (!value) return [];
   const values = Array.isArray(value) ? value : [value];
   return values
-    .map((s) => (typeof s === 'string' ? s : s?.name || s?.code || '').trim())
+    .map((s) => (typeof s === 'string' ? s : getOPDSLocalizedText(s?.name) || s?.code || '').trim())
     .filter(Boolean);
 };
 

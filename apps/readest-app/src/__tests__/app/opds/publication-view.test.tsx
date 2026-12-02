@@ -149,6 +149,54 @@ describe('PublicationView', () => {
     }
   });
 
+  it.each<[string, OPDSPublication['metadata']['publisher'], string]>([
+    ['one publisher', { name: { en: 'Publisher', ja: '出版社' }, links: [] }, '出版社'],
+    [
+      'a publisher list',
+      [
+        { name: { en: 'Publisher', ja: '出版社' }, links: [] },
+        { name: 'Second Press', links: [] },
+      ],
+      '出版社, Second Press',
+    ],
+  ])('shows localized author, publisher and tag names (%s, issue #8216)', (_shape, publisher, publisherText) => {
+    localStorage.setItem('i18nextLng', 'ja-JP');
+    try {
+      const localized: OPDSPublication = {
+        ...publication,
+        metadata: {
+          title: 'Calibre Entry',
+          author: [{ name: { en: 'Author', ja: '著者' }, links: [] }],
+          publisher,
+          subject: [{ name: { en: 'Fantasy', ja: 'ファンタジー' } }],
+        },
+      };
+      const props = {
+        publication: localized,
+        baseURL: 'https://calibre.example.com/opds',
+        resolveURL: (href: string, base: string) => new URL(href, base).href,
+        onGenerateCachedImageUrl: vi.fn(async (url: string) => url),
+      };
+
+      for (const list of [false, true]) {
+        const { unmount } = render(<PublicationCard {...props} list={list} onClick={vi.fn()} />);
+        expect(screen.getByText('著者')).toBeTruthy();
+        unmount();
+      }
+
+      render(
+        <DropdownProvider>
+          <PublicationView {...props} onDownload={vi.fn(async () => null)} onNavigate={vi.fn()} />
+        </DropdownProvider>,
+      );
+      expect(screen.getByText('著者')).toBeTruthy();
+      expect(screen.getByText(publisherText)).toBeTruthy();
+      expect(screen.getByText('ファンタジー')).toBeTruthy();
+    } finally {
+      localStorage.removeItem('i18nextLng');
+    }
+  });
+
   it('keeps a Download Again override when a source match opens an existing book', async () => {
     const onDownload = vi.fn(async () => existingBook);
 
