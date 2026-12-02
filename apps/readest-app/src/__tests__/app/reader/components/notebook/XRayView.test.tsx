@@ -110,6 +110,20 @@ describe('XRayView', () => {
     expect(screen.queryByText('Anna lives here')).toBeNull();
   });
 
+  it('shows a lookup once: opened again, it starts on the full list (#8228)', async () => {
+    useXRayStore.setState({ lookup: { word: 'Boris', id: 1 } });
+    const first = await renderView();
+    const search = () => screen.getByRole<HTMLInputElement>('searchbox');
+    expect(search().value).toBe('Boris');
+    fireEvent.change(search(), { target: { value: '' } });
+    first.unmount();
+
+    await renderView();
+    expect(search().value).toBe('');
+    expect(screen.getByText('Anna')).toBeTruthy();
+    expect(screen.getByText('Boris')).toBeTruthy();
+  });
+
   it('browses by kind, and the timeline', async () => {
     await renderView();
     expect(screen.queryByText('Kazan')).toBeNull();

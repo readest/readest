@@ -116,10 +116,13 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
     setSection(entity.type);
     setQuery(entity.name);
   };
-  // A lookup docked here shows its entry.
+  // A lookup docked here shows its entry, once: opened again, the tab starts
+  // on its full list (#8228).
   useEffect(() => {
-    const entity = lookup && xray?.find(lookup.word);
+    if (!lookup || !xray) return;
+    const entity = xray.find(lookup.word);
     if (entity) select(entity);
+    useXRayStore.setState({ lookup: null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lookup?.id, !xray]);
 
