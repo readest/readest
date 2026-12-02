@@ -12,7 +12,6 @@ type CoverEventCallback = (event: {
 const listenMock = vi.fn<(event: string, callback: CoverEventCallback) => Promise<() => void>>();
 listenMock.mockResolvedValue(() => undefined);
 const setBookCoverThumbnailMock = vi.fn();
-const addCoverThumbnailsMock = vi.fn();
 const loadLibraryBooksMock = vi.fn(
   async (
     _fs: unknown,
@@ -71,7 +70,6 @@ vi.mock('@/store/libraryStore', () => ({
   useLibraryStore: {
     getState: () => ({
       setBookCoverThumbnail: setBookCoverThumbnailMock,
-      addCoverThumbnails: addCoverThumbnailsMock,
     }),
   },
 }));
@@ -221,72 +219,22 @@ describe('NativeAppService cover optimization', () => {
     }
   }, 15_000);
 
-  test('hands the library the thumbnails already cached for its current covers (#8223)', async () => {
-    const cached = '0123456789abcdef0123456789abcdef';
-    const recovered = 'fedcba9876543210fedcba9876543210';
-    const empty = '00000000000000000000000000000000';
+  test("names each cover's cached thumbnail without listing the cache (#8223)", async () => {
+    const hash = '0123456789abcdef0123456789abcdef';
     const thumbnailDir = '/tmp/app-cache/cover-thumbnails/v1';
     invokeMock.mockClear();
-    addCoverThumbnailsMock.mockClear();
-    invokeMock.mockImplementation((command: string) => {
-      if (command !== 'read_dir') return Promise.resolve(undefined);
-      return Promise.resolve([
-        { path: `${thumbnailDir}/${cached}-legacy.jpg`, size: 1024 },
-        // Written for the cover this book had before it was replaced.
-        { path: `${thumbnailDir}/${recovered}-${'a'.repeat(32)}.jpg`, size: 1024 },
-        // An interrupted write that the worker would regenerate.
-        { path: `${thumbnailDir}/${empty}-legacy.jpg`, size: 0 },
-      ]);
-    });
-    loadLibraryBooksMock.mockImplementationOnce(async () => [
-      { hash: cached, coverHash: null, coverImageUrl: 'asset://cached/cover.png' },
-      { hash: recovered, coverHash: 'b'.repeat(32), coverImageUrl: 'asset://recovered/cover.png' },
-      { hash: empty, coverHash: null, coverImageUrl: 'asset://empty/cover.png' },
-    ]);
+    const service = await loadServiceWithOS('windows');
+    service.localBooksDir = '/tmp/books';
 
-    try {
-      const service = await loadServiceWithOS('windows');
-      service.localBooksDir = '/tmp/books';
+    const [book] = await service.loadLibraryBooks();
 
-      await service.loadLibraryBooks();
-
-      expect(addCoverThumbnailsMock).toHaveBeenCalledWith(
-        new Map([
-          [cached, { coverHash: null, url: `asset://${thumbnailDir}/${cached}-legacy.jpg` }],
-        ]),
-      );
-      // One listing for the whole library, not a stat per book.
-      expect(invokeMock.mock.calls.filter(([command]) => command === 'read_dir')).toEqual([
-        ['read_dir', { path: thumbnailDir, recursive: true, extensions: ['jpg'] }],
-      ]);
-    } finally {
-      invokeMock.mockResolvedValue(undefined);
-    }
-  });
-
-  test('loads the library when the thumbnail cache cannot be listed', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    addCoverThumbnailsMock.mockClear();
-    invokeMock.mockImplementation((command: string) =>
-      command === 'read_dir'
-        ? Promise.reject(new Error('permission denied'))
-        : Promise.resolve(undefined),
+    expect(service.getCoverThumbnailUrl(book!)).toBe(`asset://${thumbnailDir}/${hash}-legacy.jpg`);
+    expect(service.getCoverThumbnailUrl({ ...book!, coverHash: 'b'.repeat(32) })).toBe(
+      `asset://${thumbnailDir}/${hash}-${'b'.repeat(32)}.jpg`,
     );
-
-    try {
-      const service = await loadServiceWithOS('windows');
-      // The JS fallback walk fails too.
-      const { readDir } = await import('@tauri-apps/plugin-fs');
-      vi.mocked(readDir).mockRejectedValueOnce(new Error('permission denied'));
-
-      const books = await service.loadLibraryBooks();
-
-      expect(books).toHaveLength(1);
-      expect(addCoverThumbnailsMock).toHaveBeenCalledWith(new Map());
-    } finally {
-      error.mockRestore();
-      invokeMock.mockResolvedValue(undefined);
-    }
+    expect(service.getCoverThumbnailUrl({ ...book!, coverImageUrl: null })).toBeNull();
+    // Startup cost doesn't grow with the library: nothing lists the cache.
+    expect(invokeMock).not.toHaveBeenCalledWith('read_dir', expect.anything());
   });
 
   test('microbatches distinct covers and retries after an interrupted IPC submission', async () => {
