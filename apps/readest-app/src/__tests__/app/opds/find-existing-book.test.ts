@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Book } from '@/types/book';
 import type { BookMetadata } from '@/libs/document';
 import type { OPDSPublication } from '@/types/opds';
@@ -51,28 +51,20 @@ describe('findExistingBookForPublication', () => {
     ).toBeNull();
   });
 
-  it('matches a book imported before the interface locale changed', () => {
-    vi.stubGlobal('localStorage', { getItem: () => 'ja-JP' });
-    try {
-      const localized = publication({ en: 'Original title', ja: '巻の題名' });
-      const imported = book('ORIGINAL   TITLE', { hash: 'downloaded' });
+  // A book imported under another interface language holds that translation,
+  // which need not be the one the current locale (or the first key) picks.
+  it('matches a book imported under any of the title translations', () => {
+    const localized = publication({ en: 'Original title', ja: '巻の題名' });
+    const imported = book(' 巻の題名 ', { hash: 'downloaded' });
 
-      expect(findExistingBookForPublication(localized, [imported])).toBe(imported);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    expect(findExistingBookForPublication(localized, [imported])).toBe(imported);
   });
 
   it('does not choose between books that match different translations', () => {
-    vi.stubGlobal('localStorage', { getItem: () => 'ja-JP' });
-    try {
-      const localized = publication({ en: 'Original title', ja: '巻の題名' });
-      expect(
-        findExistingBookForPublication(localized, [book('Original title'), book('巻の題名')]),
-      ).toBeNull();
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const localized = publication({ en: 'Original title', ja: '巻の題名' });
+    expect(
+      findExistingBookForPublication(localized, [book('Original title'), book('巻の題名')]),
+    ).toBeNull();
   });
 
   it('preserves the first match for an ordinary title', () => {
