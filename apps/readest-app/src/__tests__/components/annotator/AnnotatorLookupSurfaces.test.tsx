@@ -1281,6 +1281,8 @@ describe('the instant dictionary dismisses clean unless told to keep the selecti
     });
     expect(screen.getByTestId('dictionary-surface')).toBeTruthy();
 
+    // The WebView can report the old selection again while the lookup owns it.
+    h.isTextSelected.current = true;
     await act(async () => {
       screen.getByTestId('dictionary-dismiss').click();
     });
