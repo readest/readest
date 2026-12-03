@@ -20,11 +20,15 @@ afterEach(() => {
   dir = undefined;
 });
 
-test('a reedy.db written by Turso 0.6 can still index and search chunks', async () => {
+async function openFixture(): Promise<NodeDatabaseService> {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reedy-fts-'));
   const file = path.join(dir, 'reedy.db');
   fs.copyFileSync(FIXTURE, file);
-  const svc = await NodeDatabaseService.open(file, { experimental: ['index_method'] });
+  return NodeDatabaseService.open(file, { experimental: ['index_method'] });
+}
+
+test('a reedy.db written by Turso 0.6 can still index and search chunks', async () => {
+  const svc = await openFixture();
   try {
     await migrate(svc, getMigrations('reedy'));
     const indexing = new ReedyDb(svc).insertChunks([
@@ -51,6 +55,22 @@ test('a reedy.db written by Turso 0.6 can still index and search chunks', async 
 
     expect(await match('cheshire')).toEqual(['c1']);
     expect(await match('raven')).toEqual(['c3']);
+  } finally {
+    await svc.close();
+  }
+});
+
+test('batch rejects with the failing statement when the engine has already ended the transaction', async () => {
+  const svc = await openFixture();
+  try {
+    // Without the rebuild migration, Turso 0.8 refuses the write to the old
+    // index and ends the transaction itself, so batch's ROLLBACK finds none.
+    await expect(
+      svc.batch([
+        `INSERT INTO reedy_book_chunks (id, book_hash, section_index, chapter_title, start_cfi, end_cfi, position_index, text, token_count)
+         VALUES ('c3', 'book-a', 3, NULL, 'a', 'b', 3, 'raven', 1)`,
+      ]),
+    ).rejects.toThrow(/created by an older version of Turso/);
   } finally {
     await svc.close();
   }
