@@ -1,6 +1,7 @@
 import { mergeTTSPacks } from '@/utils/ttsPacks';
 import { Book, BookConfig, BookNote } from '@/types/book';
 import { resolveReferencePageCount } from '@/utils/progress';
+import { pickNewerUserStylesheets } from '@/utils/userStylesheets';
 import { bookGroupDiffers, pickFresherGroup } from '@/utils/book';
 import { incomingNoteWins } from '@/utils/booknoteStamp';
 import { RemoteBookConfig } from './wire';
@@ -78,11 +79,10 @@ export const mergeBookConfig = (
   // updatedAt, so the winner may lack the other side's packs.
   const ttsPacks = mergeTTSPacks(local.ttsPacks, remote.ttsPacks);
   if (ttsPacks) merged.ttsPacks = ttsPacks;
-  // The reference page count is the one viewSettings key that crosses devices
-  // (issue #5716) — it describes the book's print edition, not the screen. It
-  // arrives as its own envelope key, so apply it to viewSettings by hand
-  // rather than through the scalar spread above, which would replace the whole
-  // local view settings object.
+  // The reference page count crosses devices (issue #5716): it describes the
+  // book's print edition, not the screen. It arrives as its own envelope key,
+  // so apply it to viewSettings by hand rather than through the scalar spread
+  // above, which would replace the whole local view settings object.
   // Strict `>`, unlike the scalar spread above: an equal timestamp keeps the
   // local count. The cloud path resolves the tie the same way, and both have to
   // agree or the two backends would pick different winners for the same pair of
@@ -101,6 +101,14 @@ export const mergeBookConfig = (
   if (mergedPageCount > 0 && mergedPageCount !== (local.viewSettings?.referencePageCount ?? 0)) {
     merged.viewSettings = { ...merged.viewSettings, referencePageCount: mergedPageCount };
   }
+  // The book's own custom CSS (#8245), on its own clock. The envelope carries
+  // the literal stylesheets, so the fallback is only for a malformed one.
+  const stylesheets = pickNewerUserStylesheets(
+    local.viewSettings,
+    remote.userStylesheets,
+    local.viewSettings ?? {},
+  );
+  if (stylesheets) merged.viewSettings = { ...merged.viewSettings, ...stylesheets };
   return { config: merged, notes };
 };
 

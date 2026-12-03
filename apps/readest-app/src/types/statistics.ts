@@ -37,13 +37,15 @@ export type BookStats = {
 export type ReadingSpeedUnit = 'characters' | 'words';
 
 export type ReadingSpeed = {
+  /** The base language of the text, if known. */
+  lang?: string;
   unit: ReadingSpeedUnit;
   count: number;
   durationMs: number;
 };
 
 /** `lang` is the base language the text was counted in ('en', 'zh'), or '' when unknown. */
-export type ReadingSpeedSample = ReadingSpeed & { startTimeMs: number; lang?: string };
+export type ReadingSpeedSample = ReadingSpeed & { startTimeMs: number };
 
 /** A speed sample a page event carries. */
 export type PageSpeed = ReadingSpeedSample & { lang: string };

@@ -37,6 +37,7 @@ vi.mock('@/store/readerStore', () => {
     getViewsById: () => [],
     getView: () => null,
     getViewState: () => ({ previewMode: false }),
+    getViewSettings: () => null,
   };
   return {
     useReaderStore: Object.assign((selector: (s: typeof state) => unknown) => selector(state), {

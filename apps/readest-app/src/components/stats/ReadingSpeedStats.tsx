@@ -2,7 +2,6 @@ import React from 'react';
 import { MdChevronRight } from 'react-icons/md';
 import { BoxedList, SettingsRow, SettingsSelect } from '@/components/settings/primitives';
 import SectionTitle from '@/components/settings/primitives/SectionTitle';
-import type { TranslationFunc } from '@/hooks/useTranslation';
 import { useTranslation } from '@/hooks/useTranslation';
 import {
   getDailySpeeds,
@@ -18,19 +17,10 @@ import {
 import { shiftPeriod, toDateKey } from '@/services/statistics/readingStats';
 import { getLocale } from '@/utils/misc';
 import ReadingSpeedChart from './ReadingSpeedChart';
-import { formatPace, formatUnit } from './formatReadingSpeed';
+import { formatPace, formatUnit, getLanguageName } from './formatReadingSpeed';
 
 /** Weeks the trend beside each language covers. */
 const TREND_WEEKS = 12;
-
-export const getLanguageName = (lang: string, _: TranslationFunc) => {
-  if (!lang) return _('Unknown');
-  try {
-    return new Intl.DisplayNames([getLocale()], { type: 'language' }).of(lang) ?? lang;
-  } catch {
-    return lang;
-  }
-};
 
 const formatChange = (change: number, locale: string) =>
   change.toLocaleString(locale, {
@@ -44,29 +34,35 @@ const Sparkline: React.FC<{ paces: (number | null)[] }> = ({ paces }) => {
   const measured = paces.filter((pace) => pace !== null);
   const low = Math.min(...measured);
   const spread = Math.max(...measured) - low || 1;
-  const points = paces
-    .flatMap((pace, i) =>
-      pace === null
-        ? []
-        : [`${(i / (paces.length - 1)) * 100},${90 - ((pace - low) / spread) * 80}`],
-    )
-    .join(' ');
+  const points = paces.flatMap((pace, i) =>
+    pace === null
+      ? []
+      : [{ i, x: (i / (paces.length - 1)) * 100, y: 90 - ((pace - low) / spread) * 80 }],
+  );
   return (
-    <svg
-      aria-hidden='true'
-      viewBox='0 0 100 100'
-      preserveAspectRatio='none'
-      className='h-7 w-14 shrink-0 overflow-visible rtl:-scale-x-100'
-    >
-      <polyline
-        points={points}
-        fill='none'
-        strokeWidth={1.5}
-        strokeLinejoin='round'
-        vectorEffect='non-scaling-stroke'
-        className='stroke-base-content/80'
-      />
-    </svg>
+    <span aria-hidden='true' className='relative h-7 w-14 shrink-0 rtl:-scale-x-100'>
+      <svg
+        viewBox='0 0 100 100'
+        preserveAspectRatio='none'
+        className='absolute inset-0 h-full w-full overflow-visible'
+      >
+        <polyline
+          points={points.map(({ x, y }) => `${x},${y}`).join(' ')}
+          fill='none'
+          strokeWidth={1.5}
+          strokeLinejoin='round'
+          vectorEffect='non-scaling-stroke'
+          className='stroke-base-content/80'
+        />
+      </svg>
+      {points.map(({ i, x, y }) => (
+        <span
+          key={i}
+          className='bg-base-content absolute size-1 -translate-x-1/2 -translate-y-1/2 rounded-full'
+          style={{ left: `${x}%`, top: `${y}%` }}
+        />
+      ))}
+    </span>
   );
 };
 
@@ -137,7 +133,11 @@ export const ReadingSpeedSection: React.FC<ReadingSpeedSectionProps> = ({
                   </span>{' '}
                   <span className='text-base-content/70 text-[0.8em]'>{formatUnit(unit, _)}</span>
                 </span>
-                {trend.filter((pace) => pace !== null).length > 1 && <Sparkline paces={trend} />}
+                {trend.some((pace) => pace !== null) ? (
+                  <Sparkline paces={trend} />
+                ) : (
+                  <span aria-hidden='true' className='w-14 shrink-0' />
+                )}
               </span>
             </button>
           );

@@ -37,7 +37,11 @@ import { tryNativeParseEpub } from '@/utils/tauriEpubBridge';
 import { tryNativeParseMobi } from '@/utils/tauriMobiBridge';
 import { tryNativeParsePdf } from '@/utils/tauriPdfBridge';
 import { isPseStreamFileName, openPseStreamBook, parsePseStreamFileName } from './opds/pseStream';
-import { DEFAULT_BOOK_SEARCH_CONFIG, DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS } from './constants';
+import {
+  DEFAULT_BOOK_SEARCH_CONFIG,
+  DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS,
+  SUPPORTED_BOOK_EXTS,
+} from './constants';
 import { isContentURI, isValidURL, makeSafeFilename } from '@/utils/misc';
 import { deserializeConfig, serializeConfig, serializeRawConfig } from '@/utils/serializer';
 import { ClosableFile } from '@/utils/file';
@@ -190,6 +194,20 @@ export function selectNewImportableFiles(
     const key = normalizeFilePathForIndex(entry.fullPath, opts.osPlatform);
     return !!key && !opts.existingPaths.has(key);
   });
+}
+
+/**
+ * The extensions a watched folder's auto-import scans pick up: the formats
+ * ticked in the Import-from-Folder dialog when the folder was watched, or every
+ * supported book format for a folder watched before those were recorded.
+ * `folder` is the path exactly as stored in `settings.autoImportFolders`.
+ */
+export function getWatchedFolderExtensions(
+  folder: string,
+  formatsByFolder: Record<string, string[]> | undefined,
+): string[] {
+  const recorded = formatsByFolder?.[folder];
+  return recorded?.length ? recorded : SUPPORTED_BOOK_EXTS.filter((ext) => ext !== 'rbooks');
 }
 
 /**
