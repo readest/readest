@@ -9932,8 +9932,7 @@ dependencies = [
 [[package]]
 name = "turso"
 version = "0.8.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b2132e5db79a10266c0f9d76ca89433c4b417848c7a0935ae50c613f68118c85"
+source = "git+https://github.com/readest/turso?rev=e2647e2d9a3197dbc07e0962bdaf323437e626d8#e2647e2d9a3197dbc07e0962bdaf323437e626d8"
 dependencies = [
  "thiserror 2.0.20",
  "tracing",
@@ -9946,8 +9945,7 @@ dependencies = [
 [[package]]
 name = "turso_core"
 version = "0.8.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3786ce9ed03037eb79100e9927779b6dd004c26193ea4a6e075845f95a68191f"
+source = "git+https://github.com/readest/turso?rev=e2647e2d9a3197dbc07e0962bdaf323437e626d8#e2647e2d9a3197dbc07e0962bdaf323437e626d8"
 dependencies = [
  "aegis",
  "aes",
@@ -10021,8 +10019,7 @@ dependencies = [
 [[package]]
 name = "turso_ext"
 version = "0.8.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f2365cdf9792e6587fb2a555374a5690dd2f0cd0b3dca63352002722917978e"
+source = "git+https://github.com/readest/turso?rev=e2647e2d9a3197dbc07e0962bdaf323437e626d8#e2647e2d9a3197dbc07e0962bdaf323437e626d8"
 dependencies = [
  "chrono",
  "getrandom 0.4.3",
@@ -10032,8 +10029,7 @@ dependencies = [
 [[package]]
 name = "turso_macros"
 version = "0.8.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1f68286413cd9988629ec370a9bcc5bd4ba2acdd4f6862b1f6d4184a9ab7cb3e"
+source = "git+https://github.com/readest/turso?rev=e2647e2d9a3197dbc07e0962bdaf323437e626d8#e2647e2d9a3197dbc07e0962bdaf323437e626d8"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -10043,8 +10039,7 @@ dependencies = [
 [[package]]
 name = "turso_parser"
 version = "0.8.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a4aa81f07bff1d2b0dda0358118577a1dc7bc0a3ba40fcdc7cb4cb6acd1751dc"
+source = "git+https://github.com/readest/turso?rev=e2647e2d9a3197dbc07e0962bdaf323437e626d8#e2647e2d9a3197dbc07e0962bdaf323437e626d8"
 dependencies = [
  "bitflags 2.13.1",
  "memchr",
@@ -10058,8 +10053,7 @@ dependencies = [
 [[package]]
 name = "turso_sdk_kit"
 version = "0.8.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e700f313160eca7ef55dc4e5170c1cf6103c1ec8f2644e2e6c8fe2a0157f68b6"
+source = "git+https://github.com/readest/turso?rev=e2647e2d9a3197dbc07e0962bdaf323437e626d8#e2647e2d9a3197dbc07e0962bdaf323437e626d8"
 dependencies = [
  "bindgen 0.69.5",
  "env_logger",
@@ -10075,8 +10069,7 @@ dependencies = [
 [[package]]
 name = "turso_sdk_kit_macros"
 version = "0.8.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "573463dc41251ac587bf1f54eb927df1460a96f13deede059dc3741766223873"
+source = "git+https://github.com/readest/turso?rev=e2647e2d9a3197dbc07e0962bdaf323437e626d8#e2647e2d9a3197dbc07e0962bdaf323437e626d8"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -10086,8 +10079,7 @@ dependencies = [
 [[package]]
 name = "turso_sync_engine"
 version = "0.8.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6ed815a3d4033669144913ec71761ec1999301f1c137c30a7673ba813914b12c"
+source = "git+https://github.com/readest/turso?rev=e2647e2d9a3197dbc07e0962bdaf323437e626d8#e2647e2d9a3197dbc07e0962bdaf323437e626d8"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -10109,8 +10101,7 @@ dependencies = [
 [[package]]
 name = "turso_sync_sdk_kit"
 version = "0.8.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "14dd072a4d3dd5355413a225aa2a55f9d6588aecf63b0193a628ed004f92228a"
+source = "git+https://github.com/readest/turso?rev=e2647e2d9a3197dbc07e0962bdaf323437e626d8#e2647e2d9a3197dbc07e0962bdaf323437e626d8"
 dependencies = [
  "bindgen 0.69.5",
  "env_logger",

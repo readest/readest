@@ -57,6 +57,22 @@ swift-rs = { path = "packages/swift-rs" }
 # The Linux CEF runtime crate exists only on feat/cef; .cargo/cef.toml takes it
 # from there. Other builds only need it to resolve. See the stub's manifest.
 tauri-runtime-cef = { path = "packages/tauri-runtime-cef-stub" }
+# turso_core 0.8.4 does not compile on Rust 1.100: `DynVec::new_in` there now
+# resolves to std's unstable `Vec::new_in` instead of turso's TursoVecInExt
+# ("expected `Global`, found `DynAllocator`"). The fork commit is v0.8.4 plus
+# upstream's fix (28972ff38, turso#9463). Every turso crate comes from that
+# commit, since turso_core from git takes its sibling crates from git too and
+# a crates.io copy beside them would split the graph. Drop these once a
+# published 0.8.x release carries the fix.
+turso = { git = "https://github.com/readest/turso", rev = "e2647e2d9a3197dbc07e0962bdaf323437e626d8" }
+turso_core = { git = "https://github.com/readest/turso", rev = "e2647e2d9a3197dbc07e0962bdaf323437e626d8" }
+turso_ext = { git = "https://github.com/readest/turso", rev = "e2647e2d9a3197dbc07e0962bdaf323437e626d8" }
+turso_macros = { git = "https://github.com/readest/turso", rev = "e2647e2d9a3197dbc07e0962bdaf323437e626d8" }
+turso_parser = { git = "https://github.com/readest/turso", rev = "e2647e2d9a3197dbc07e0962bdaf323437e626d8" }
+turso_sdk_kit = { git = "https://github.com/readest/turso", rev = "e2647e2d9a3197dbc07e0962bdaf323437e626d8" }
+turso_sdk_kit_macros = { git = "https://github.com/readest/turso", rev = "e2647e2d9a3197dbc07e0962bdaf323437e626d8" }
+turso_sync_engine = { git = "https://github.com/readest/turso", rev = "e2647e2d9a3197dbc07e0962bdaf323437e626d8" }
+turso_sync_sdk_kit = { git = "https://github.com/readest/turso", rev = "e2647e2d9a3197dbc07e0962bdaf323437e626d8" }
 
 [profile.release]
 # The Android library is 95% of the APK, and one codegen unit is the one knob
