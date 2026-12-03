@@ -100,6 +100,8 @@ describe('a freshly built embedding model', () => {
 
     expect(await backend.isIndexed('bk')).toBe(true);
     expect((await reedy.getBookMeta('bk'))?.embeddingDim).toBe(DIM);
+    // Write the queued metrics before afterEach closes the database.
+    await backend.getMetrics().flush();
   });
 
   it('falls back to full-text search when its first query embedding fails', async () => {

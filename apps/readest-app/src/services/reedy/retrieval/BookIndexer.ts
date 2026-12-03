@@ -21,8 +21,8 @@ export interface IndexBookOptions {
  * Orchestrates one book's indexing pipeline:
  *   1. mutex per book so concurrent calls serialize
  *   2. chunk every section via CfiChunker
- *   3. lazy-create the embeddings table at the active model's dim
- *   4. embed in model-sized batches and insert
+ *   3. embed in model-sized batches and insert, lazy-creating the
+ *      embeddings table at the model's dim once the first batch is back
  *   5. land a terminal status (indexed | empty_index | failed) on reedy_book_meta
  *
  * The caller decides when to call this (settings panel "Index this book"
@@ -103,11 +103,8 @@ export class BookIndexer {
 
       await this.embedAndStore(chunks, model, options);
 
-      await this.reedy.upsertBookMeta({
-        bookHash,
-        indexingStatus: 'indexed',
+      await this.reedy.setIndexingStatus(bookHash, 'indexed', {
         chunkCount: chunks.length,
-        embeddingModel: model.id,
         embeddingDim: model.dim,
         indexedAt: Date.now(),
         error: null,
