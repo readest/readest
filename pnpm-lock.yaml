@@ -490,8 +490,8 @@ importers:
         specifier: ^16.3.0
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       '@tursodatabase/database':
-        specifier: 0.6.0-pre.28
-        version: 0.6.0-pre.28
+        specifier: 0.8.4
+        version: 0.8.4
       '@types/cors':
         specifier: ^2.8.17
         version: 2.8.19
@@ -3591,33 +3591,33 @@ packages:
   '@tsconfig/node18@18.2.7':
     resolution: {integrity: sha512-UyenTORreCUh8MKh2qbLGGHTRrxjBbSwvX0ZoWs6Jx1jrNS62PXEA3+VaLvmb0YDQrgGU3v3h7zB9Xs/BN1ozg==}
 
-  '@tursodatabase/database-common@0.6.0-pre.30':
-    resolution: {integrity: sha512-gmwVqdWrECgx+ahWOcCgsYNU1xyVsgLomE8PqwUZJDw+op/naVrdEC9XuhcJl0adm0LpgIodGt2LeufwzxxQ8A==}
+  '@tursodatabase/database-common@0.8.4':
+    resolution: {integrity: sha512-7GguqHmnZjnEzflnstsyT9boWOEi3huyeFusBS/xHnQ6OV1kYyA6ONamL9Xqsz9qQlNO9WaMmtxMiYvMiLoqeA==}
 
-  '@tursodatabase/database-darwin-arm64@0.6.0-pre.28':
-    resolution: {integrity: sha512-UQ1Obj+BSZqE8zSfCvnNn3VLGu4ECGGIfkbF9v13+h/HeZr8JroTXdk0Y8WAGvb7m/hyvjEk+gU+1L0ydkKxWQ==}
+  '@tursodatabase/database-darwin-arm64@0.8.4':
+    resolution: {integrity: sha512-9gD8DH/pH/ZXcwoDC95K9aPPAWIdGJk+RLTIiXLNLsi8MLJey0xQemqUKqEYuhm8VNy4+g67z9vmVb5YZCHHwA==}
     cpu: [arm64]
     os: [darwin]
 
-  '@tursodatabase/database-linux-arm64-gnu@0.6.0-pre.28':
-    resolution: {integrity: sha512-a5OkedE0AissAbjocvDCsmcQc4gtnVWpwbcbeJ6EoC3oJApK4AzX6vzCl8W4oA7k4cn/V9U4L1QGjWZlLcjePg==}
+  '@tursodatabase/database-linux-arm64-gnu@0.8.4':
+    resolution: {integrity: sha512-iUMQUzwbRDCfG3A9XJWC/MuGOQwhn6bZ+2koQ5LjQJltHqLeXsDn09/3pDaFczDmfSfjQW6Ab2QpQ5q4aG0MCQ==}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@tursodatabase/database-linux-x64-gnu@0.6.0-pre.28':
-    resolution: {integrity: sha512-raEgDNNUxZn2jKX0jV6XEozyWt+3wnazstPLx+YhCU3vSGEui4xnD/ehulCRPCKbybOAFLpmeLvkolc29KFLww==}
+  '@tursodatabase/database-linux-x64-gnu@0.8.4':
+    resolution: {integrity: sha512-gGaS21vusrbJ3Aw6ZcgPrmE7LgHPjJibh2n3JHgmLTmNVq0enfbtNqmlm5X20Dw3OvTHR5WPd6blGvk9gpvorw==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@tursodatabase/database-win32-x64-msvc@0.6.0-pre.28':
-    resolution: {integrity: sha512-BrGP+LtkvDR5hxb8a98ltQ9KZgLSn/njLEvDIL/D7OJY811EVcKVtw6dgVDXoQccv3w/NfEGP8MB4kHC4A3dIA==}
+  '@tursodatabase/database-win32-x64-msvc@0.8.4':
+    resolution: {integrity: sha512-85lyfmrtrberCfILhTTIME4VzjCNkLWZFMm9bYZKp1w7S2bwJ/Vl4UwXuhl7+vRVIJix1i7bn4wjBJ8k6sl82A==}
     cpu: [x64]
     os: [win32]
 
-  '@tursodatabase/database@0.6.0-pre.28':
-    resolution: {integrity: sha512-3uwqFwvEeUboSx7Q1/2ST2wGjXxhTmJh8K0jkCb2Amgvp9BJGTmqnLDWC1u3e6QOOHMijMQdetZRTLL+xf2+9Q==}
+  '@tursodatabase/database@0.8.4':
+    resolution: {integrity: sha512-jPkAsBhJg0pT4t/t/GARCQ2J+8/+I0znOpyM3BmwLIBR+u1dPYSBNetJdoQW+6sVULQsuYpEkjEU9SGQBwyz5g==}
 
   '@tybys/wasm-util@0.10.2':
     resolution: {integrity: sha512-RoBvJ2X0wuKlWFIjrwffGw1IqZHKQqzIchKaadZZfnNpsAYp2mM0h36JtPCjNDAHGgYez/15uMBpfGwchhiMgg==}
@@ -12005,28 +12005,28 @@ snapshots:
 
   '@tsconfig/node18@18.2.7': {}
 
-  '@tursodatabase/database-common@0.6.0-pre.30': {}
+  '@tursodatabase/database-common@0.8.4': {}
 
-  '@tursodatabase/database-darwin-arm64@0.6.0-pre.28':
+  '@tursodatabase/database-darwin-arm64@0.8.4':
     optional: true
 
-  '@tursodatabase/database-linux-arm64-gnu@0.6.0-pre.28':
+  '@tursodatabase/database-linux-arm64-gnu@0.8.4':
     optional: true
 
-  '@tursodatabase/database-linux-x64-gnu@0.6.0-pre.28':
+  '@tursodatabase/database-linux-x64-gnu@0.8.4':
     optional: true
 
-  '@tursodatabase/database-win32-x64-msvc@0.6.0-pre.28':
+  '@tursodatabase/database-win32-x64-msvc@0.8.4':
     optional: true
 
-  '@tursodatabase/database@0.6.0-pre.28':
+  '@tursodatabase/database@0.8.4':
     dependencies:
-      '@tursodatabase/database-common': 0.6.0-pre.30
+      '@tursodatabase/database-common': 0.8.4
     optionalDependencies:
-      '@tursodatabase/database-darwin-arm64': 0.6.0-pre.28
-      '@tursodatabase/database-linux-arm64-gnu': 0.6.0-pre.28
-      '@tursodatabase/database-linux-x64-gnu': 0.6.0-pre.28
-      '@tursodatabase/database-win32-x64-msvc': 0.6.0-pre.28
+      '@tursodatabase/database-darwin-arm64': 0.8.4
+      '@tursodatabase/database-linux-arm64-gnu': 0.8.4
+      '@tursodatabase/database-linux-x64-gnu': 0.8.4
+      '@tursodatabase/database-win32-x64-msvc': 0.8.4
 
   '@tybys/wasm-util@0.10.2':
     dependencies:
