@@ -69,12 +69,15 @@ export class BookIndexer {
     model: EmbeddingModel,
     options: IndexBookOptions,
   ): Promise<void> {
+    // The provider adapters learn the vector width from their first response
+    // and throw if `dim` is read sooner, so nothing below reads it before the
+    // first batch is embedded. Until then the row records 0.
     await this.reedy.upsertBookMeta({
       bookHash,
       indexingStatus: 'indexing',
       chunkCount: 0,
       embeddingModel: model.id,
-      embeddingDim: model.dim,
+      embeddingDim: 0,
       indexedAt: null,
       error: null,
     });
@@ -96,13 +99,16 @@ export class BookIndexer {
         return;
       }
 
-      await this.reedy.ensureEmbeddingsTable(model.dim);
       await this.reedy.insertChunks(chunks);
 
       await this.embedAndStore(chunks, model, options);
 
-      await this.reedy.setIndexingStatus(bookHash, 'indexed', {
+      await this.reedy.upsertBookMeta({
+        bookHash,
+        indexingStatus: 'indexed',
         chunkCount: chunks.length,
+        embeddingModel: model.id,
+        embeddingDim: model.dim,
         indexedAt: Date.now(),
         error: null,
       });
@@ -164,6 +170,7 @@ export class BookIndexer {
           `embedding model returned ${vectors.length} vectors for ${batch.length} inputs`,
         );
       }
+      if (i === 0) await this.reedy.ensureEmbeddingsTable(model.dim);
       const rows: EmbeddingRow[] = batch.map((c, j) => {
         const v = vectors[j]!;
         if (v.length !== model.dim) {
