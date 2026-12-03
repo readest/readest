@@ -6,7 +6,7 @@ import { TTSHighlightGranularity } from '@/services/tts/types';
 import { TTSMediaMetadataMode } from '@/services/tts/types';
 import { TTSPlayerStyle } from '@/services/tts/types';
 import type { AnnotationLinkType } from '@/utils/deeplink';
-import { AnnotationToolType } from './annotator';
+import { AnnotationToolbarItem, AnnotationToolType } from './annotator';
 
 export type BookFormat =
   | 'EPUB'
@@ -546,7 +546,7 @@ export interface AnnotatorConfig {
   // Hand the word back selected, with the toolbar, when an instant dictionary
   // lookup closes (#6213). Off: closing it returns straight to reading (#6454).
   keepSelectionAfterLookup: boolean;
-  annotationToolbarItems: AnnotationToolType[];
+  annotationToolbarItems: AnnotationToolbarItem[];
   copyToNotebook: boolean;
   // Copy puts the book, chapter and page after the passage (#7926).
   copyWithCitation: boolean;

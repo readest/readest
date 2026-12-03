@@ -3108,5 +3108,6 @@
   "This PDF has no text to read": "ამ PDF-ში წასაკითხი ტექსტი არ არის",
   "No X-Ray match found.": "X-Ray-ის შესაბამისი შედეგი ვერ მოიძებნა.",
   "X-Ray reads the whole book, spoilers included.": "X-Ray კითხულობს მთელ წიგნს, სპოილერების ჩათვლით.",
-  "Spoiler-Free": "სპოილერების გარეშე"
+  "Spoiler-Free": "სპოილერების გარეშე",
+  "Separator": "გამყოფი"
 }

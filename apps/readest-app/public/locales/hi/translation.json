@@ -3108,5 +3108,6 @@
   "This PDF has no text to read": "इस PDF में पढ़ने के लिए कोई टेक्स्ट नहीं है",
   "No X-Ray match found.": "X-Ray में कोई मिलान नहीं मिला।",
   "X-Ray reads the whole book, spoilers included.": "X-Ray पूरी किताब पढ़ता है, स्पॉइलर सहित।",
-  "Spoiler-Free": "स्पॉइलर-मुक्त"
+  "Spoiler-Free": "स्पॉइलर-मुक्त",
+  "Separator": "विभाजक"
 }
