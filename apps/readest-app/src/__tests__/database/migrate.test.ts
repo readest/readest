@@ -199,9 +199,10 @@ describe('getMigrations()', () => {
 });
 
 describe('migrate() on one connection shared by two opens', () => {
-  // On desktop, two openDatabase() calls for one file get one plugin
-  // connection, so both migrate() calls read the same pending migration and
-  // the second insert into __migrations broke its unique name (#8275).
+  // Two opens of one file both read the same pending migration and both
+  // applied it (#8275). Here the second batch fails on its nested
+  // transaction; in the desktop app it failed on __migrations' unique name
+  // (Turso 0.6) or "database is locked" (0.8).
   it('applies each pending migration once when both opens migrate at the same time', async () => {
     const db = await NodeDatabaseService.open(':memory:');
     try {

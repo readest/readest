@@ -17,8 +17,9 @@ export interface MigrateOptions {
   /** Name of the tracking table. @default '__migrations' */
   table?: string;
   /**
-   * Identifies the database file. Calls that share a key run one at a time,
-   * so two opens of one file can't both apply the same pending migration.
+   * Identifies the database file. Calls in this JS context (one window) that
+   * share a key run one at a time, so two opens of one file there can't both
+   * apply the same pending migration.
    */
   key?: string;
 }
