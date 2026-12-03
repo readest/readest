@@ -343,6 +343,8 @@ export interface BookStyle {
   dialogueHighlightWeight: 'normal' | 'slightly-heavier' | 'bold';
   userStylesheet: string;
   userUIStylesheet: string;
+  // When a book's own stylesheets were last applied: the clock they sync on (#8245).
+  userStylesheetsUpdatedAt?: number;
 
   overrideFont: boolean;
   overrideLayout: boolean;
