@@ -45,6 +45,18 @@ export const mergeNotes = (local: BookNote[], remote: BookNote[]): BookNote[] =>
   return Array.from(byId.values());
 };
 
+const noteStamp = ({ id, updatedAt, deletedAt }: BookNote) =>
+  `${id}:${updatedAt}:${deletedAt ?? 0}`;
+
+/** Whether a merge changed what this device has, not just read the remote. */
+export const configChanged = (local: BookConfig, merged: BookConfig) => {
+  const notes = merged.booknotes ?? [];
+  if (merged.location !== local.location) return true;
+  if (merged.progress?.[0] !== local.progress?.[0]) return true;
+  const known = new Set((local.booknotes ?? []).map(noteStamp));
+  return notes.length !== known.size || notes.some((note) => !known.has(noteStamp(note)));
+};
+
 /**
  * Merge a remote config envelope into the local BookConfig.
  *
