@@ -29,7 +29,8 @@ interface ImageViewerProps {
   // How the book page drew this image (its `filter` and the plate it filled the
   // transparent area with). The raw bitmap on the viewer's dimmed backdrop is
   // not what the page shows: an ornament whose white background is transparency
-  // renders as dark ink on a dark backdrop and vanishes. Absent for images the
+  // renders as dark ink on a dark backdrop and vanishes. The viewer copies it
+  // without Transparent Image Background's filter (#8109). Absent for images the
   // reader does not lay out itself (a book cover, a dictionary illustration).
   renderStyle?: ImageRenderStyle | null;
   onClose: () => void;
@@ -747,10 +748,11 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
             onDoubleClick={onDoubleClick}
             onContextMenu={handleContextMenu}
             style={{
-              // Reproduce what the page painted: the same filter, and the plate
-              // it filled the image's transparent area with. Without them a
-              // line drawing whose white background is alpha renders as dark ink
-              // on the dimmed backdrop (see `ImageRenderStyle`).
+              // Reproduce what the page painted: its filter (less the white
+              // transparency), and the plate it filled the image's transparent
+              // area with. Without them a line drawing whose white background is
+              // alpha renders as dark ink on the dimmed backdrop (see
+              // `ImageRenderStyle`).
               ...(imageFilter && imageFilter !== 'none' ? { filter: imageFilter } : {}),
               ...(plate ? { backgroundColor: plate } : {}),
               // Once measured, the layout size is explicit so committed zoom can
