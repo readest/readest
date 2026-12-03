@@ -1313,13 +1313,14 @@ export const useTextSelector = (
     lookupPreview.current = null;
   };
 
-  // Keep the native long-press range so dragging still works. Paint only the
-  // extra characters that the same word segmentation will select on release.
+  // The release selects the whole Chinese word (#8018): paint the characters
+  // it adds while the finger is down, keeping the native range so the press
+  // can still drag (#8138).
   const previewLookupWord = (doc: Document, selected: Range, isEink: boolean) => {
     const word = widenToChineseWord(selected, bookLang);
     const win = doc.defaultView as (Window & typeof globalThis) | null;
     const registry = win?.CSS?.highlights;
-    if (!word || !win?.Highlight || !registry) return;
+    if (!word || !win?.Highlight || !registry || !doc.head) return;
     const ranges: Range[] = [];
     if (word.startOffset < selected.startOffset) {
       const before = word.cloneRange();
@@ -1340,7 +1341,8 @@ export const useTextSelector = (
     style.textContent = isEink
       ? `::highlight(${LOOKUP_PREVIEW}) { color: var(--theme-bg-color); background: var(--theme-fg-color); }`
       : `::highlight(${LOOKUP_PREVIEW}) { background: Highlight; color: HighlightText; }
-          .theme-dark ::highlight(${LOOKUP_PREVIEW}) {
+          body.theme-dark::highlight(${LOOKUP_PREVIEW}),
+          body.theme-dark ::highlight(${LOOKUP_PREVIEW}) {
             background: color-mix(in srgb, var(--theme-primary-color) 40%, transparent);
             color: currentColor;
           }`;
@@ -1486,13 +1488,8 @@ export const useTextSelector = (
     // gesture can end in pointercancel with no release, so it stays immediate.
     const releaseReported = appService?.isAndroidApp || appService?.isIOSApp;
     if (isTouchInput && isTouchStarted.current && (releaseReported || !viewSettings?.scrolled)) {
-      if (
-        isAndroid &&
-        touchWordGesture &&
-        viewSettings?.enableAnnotationQuickActions &&
-        viewSettings.annotationQuickAction === 'dictionary'
-      ) {
-        previewLookupWord(doc, sel.getRangeAt(0), !!viewSettings.isEink);
+      if (isAndroid && touchWordGesture) {
+        previewLookupWord(doc, sel.getRangeAt(0), !!viewSettings?.isEink);
       }
       // Text extraction from the last release may still be pending; drop it.
       selectionPublicationId.current++;

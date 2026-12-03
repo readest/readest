@@ -18,7 +18,6 @@ const h = vi.hoisted(() => ({
   },
   appService: { isAndroidApp: true, isMobile: true },
   osPlatform: 'android',
-  dictionaryQuickAction: false,
   lang: 'zh',
 }));
 
@@ -28,11 +27,7 @@ vi.mock('@/context/EnvContext', () => ({
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({
     getView: () => h.view,
-    getViewSettings: () => ({
-      scrolled: false,
-      enableAnnotationQuickActions: h.dictionaryQuickAction,
-      annotationQuickAction: 'dictionary',
-    }),
+    getViewSettings: () => ({ scrolled: false }),
     getProgress: () => null,
   }),
 }));
@@ -146,7 +141,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.appService = { isAndroidApp: true, isMobile: true };
   h.osPlatform = 'android';
-  h.dictionaryQuickAction = false;
   h.lang = 'zh';
   vi.stubGlobal('Intl', { ...Intl, Segmenter: AndroidSegmenter });
   document.getSelection()?.removeAllRanges();
@@ -178,8 +172,7 @@ describe('Chinese word selection on Android (#8018)', () => {
     expect(document.getSelection()!.toString()).toBe('思');
   });
 
-  test('previews the rest of the dictionary word while keeping the native selection', async () => {
-    h.dictionaryQuickAction = true;
+  test('previews the rest of the word while keeping the native selection', async () => {
     const highlights = new Map<string, Set<Range>>();
     vi.stubGlobal('CSS', { highlights });
     vi.stubGlobal(
