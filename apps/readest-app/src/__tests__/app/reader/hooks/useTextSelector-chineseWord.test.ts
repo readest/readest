@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   },
   appService: { isAndroidApp: true, isMobile: true },
   osPlatform: 'android',
+  dictionaryQuickAction: false,
   lang: 'zh',
 }));
 
@@ -27,7 +28,11 @@ vi.mock('@/context/EnvContext', () => ({
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({
     getView: () => h.view,
-    getViewSettings: () => ({ scrolled: false }),
+    getViewSettings: () => ({
+      scrolled: false,
+      enableAnnotationQuickActions: h.dictionaryQuickAction,
+      annotationQuickAction: 'dictionary',
+    }),
     getProgress: () => null,
   }),
 }));
@@ -141,6 +146,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.appService = { isAndroidApp: true, isMobile: true };
   h.osPlatform = 'android';
+  h.dictionaryQuickAction = false;
   h.lang = 'zh';
   vi.stubGlobal('Intl', { ...Intl, Segmenter: AndroidSegmenter });
   document.getSelection()?.removeAllRanges();
@@ -170,6 +176,35 @@ describe('Chinese word selection on Android (#8018)', () => {
     // Set from script while the finger is down, the selection would stop the
     // press from dragging it on.
     expect(document.getSelection()!.toString()).toBe('思');
+  });
+
+  test('previews the rest of the dictionary word while keeping the native selection', async () => {
+    h.dictionaryQuickAction = true;
+    const highlights = new Map<string, Set<Range>>();
+    vi.stubGlobal('CSS', { highlights });
+    vi.stubGlobal(
+      'Highlight',
+      class extends Set<Range> {
+        constructor(...ranges: Range[]) {
+          super(ranges);
+        }
+      },
+    );
+    const { result, setSelection } = setup();
+    const { doc, node } = makePage();
+
+    touchDown(result, doc);
+    selectChar(node, '思');
+    result.current.handleSelectionchange(doc, 0);
+    takeOver(result, doc);
+    expect([...highlights.values()].flatMap((ranges) => [...ranges].map(String))).toEqual(['考']);
+    expect(document.getSelection()!.toString()).toBe('思');
+    expect(setSelection).not.toHaveBeenCalled();
+
+    await release(result, doc);
+    await flush();
+    expect(highlights.size).toBe(0);
+    expect(lastSelection(setSelection).text).toBe('思考');
   });
 
   test('the release selects the word, on the app handles', async () => {

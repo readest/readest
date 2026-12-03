@@ -72,6 +72,8 @@ const SELECTION_DRAG_SLOP_PX = 10;
 // when it only extends the selection into adjacent whitespace.
 const DOUBLE_CLICK_DRAG_MOVE_PX = 3;
 
+const LOOKUP_PREVIEW = 'readest-lookup-preview';
+
 // Window coordinates of a pointer event in a section document. A fixed-layout
 // page can be shown at a CSS scale, so undo it as well as the frame's offset
 // (the inverse of toDocPoint).
@@ -1305,7 +1307,49 @@ export const useTextSelector = (
       selectionPosition.current = null;
     }
   };
+  const lookupPreview = useRef<HighlightRegistry | null>(null);
+  const clearLookupPreview = () => {
+    lookupPreview.current?.delete(LOOKUP_PREVIEW);
+    lookupPreview.current = null;
+  };
+
+  // Keep the native long-press range so dragging still works. Paint only the
+  // extra characters that the same word segmentation will select on release.
+  const previewLookupWord = (doc: Document, selected: Range, isEink: boolean) => {
+    const word = widenToChineseWord(selected, bookLang);
+    const win = doc.defaultView as (Window & typeof globalThis) | null;
+    const registry = win?.CSS?.highlights;
+    if (!word || !win?.Highlight || !registry) return;
+    const ranges: Range[] = [];
+    if (word.startOffset < selected.startOffset) {
+      const before = word.cloneRange();
+      before.setEnd(selected.startContainer, selected.startOffset);
+      ranges.push(before);
+    }
+    if (word.endOffset > selected.endOffset) {
+      const after = word.cloneRange();
+      after.setStart(selected.endContainer, selected.endOffset);
+      ranges.push(after);
+    }
+    let style = doc.getElementById(LOOKUP_PREVIEW);
+    if (!style) {
+      style = doc.createElement('style');
+      style.id = LOOKUP_PREVIEW;
+      doc.head.append(style);
+    }
+    style.textContent = isEink
+      ? `::highlight(${LOOKUP_PREVIEW}) { color: var(--theme-bg-color); background: var(--theme-fg-color); }`
+      : `::highlight(${LOOKUP_PREVIEW}) { background: Highlight; color: HighlightText; }
+          .theme-dark ::highlight(${LOOKUP_PREVIEW}) {
+            background: color-mix(in srgb, var(--theme-primary-color) 40%, transparent);
+            color: currentColor;
+          }`;
+    registry.set(LOOKUP_PREVIEW, new win.Highlight(...ranges));
+    lookupPreview.current = registry;
+  };
+
   const handleTouchStart = () => {
+    clearLookupPreview();
     lastPointerType.current = 'touch';
     isTouchStarted.current = true;
     beginSelectionDrag();
@@ -1325,6 +1369,7 @@ export const useTextSelector = (
   // while the finger was down (see handleSelectionchange): the selection state
   // updates once, so the annotation popup appears once, at the release.
   const handleTouchEnd = () => {
+    clearLookupPreview();
     isTouchStarted.current = false;
     isPointerDown.current = false;
     cancelInstantHold();
@@ -1351,6 +1396,7 @@ export const useTextSelector = (
   };
 
   const handleTouchCancel = () => {
+    clearLookupPreview();
     isTouchStarted.current = false;
     isTapDismissingPopup.current = false;
     isPointerDown.current = false;
@@ -1383,6 +1429,7 @@ export const useTextSelector = (
     // Echo of our own programmatic selection writes (handle suppression or a
     // custom-handle drag) — not user input.
     if (programmaticSelectionRef.current) return false;
+    clearLookupPreview();
     // Every step counts, including ones deferred or skipped below.
     const touchWordGesture = isTouchWordSelection(sel);
 
@@ -1439,6 +1486,14 @@ export const useTextSelector = (
     // gesture can end in pointercancel with no release, so it stays immediate.
     const releaseReported = appService?.isAndroidApp || appService?.isIOSApp;
     if (isTouchInput && isTouchStarted.current && (releaseReported || !viewSettings?.scrolled)) {
+      if (
+        isAndroid &&
+        touchWordGesture &&
+        viewSettings?.enableAnnotationQuickActions &&
+        viewSettings.annotationQuickAction === 'dictionary'
+      ) {
+        previewLookupWord(doc, sel.getRangeAt(0), !!viewSettings.isEink);
+      }
       // Text extraction from the last release may still be pending; drop it.
       selectionPublicationId.current++;
       // A later change on another page (one page's selection cleared as
@@ -1544,6 +1599,7 @@ export const useTextSelector = (
         getView(bookKey)?.renderer?.containerPosition ?? selectionPosition.current;
     });
     return () => {
+      clearLookupPreview();
       eventDispatcher.offSync('iframe-single-click', handleSingleClick);
       window.removeEventListener('pointerdown', clearTapDismiss, true);
       unsubAfterTurn();

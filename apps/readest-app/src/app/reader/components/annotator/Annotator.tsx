@@ -3086,6 +3086,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         // later republish of it (handleHighlight stamps `annotated`) can't be
         // read as a fresh selection and re-open the lookup we just closed.
         setSelection({ ...selection, quickActionHandled: true });
+      } else {
+        handleDismissPopupAndSelection();
+        return;
       }
     }
     if (isTextSelected.current && toolButtons.length > 0) {
