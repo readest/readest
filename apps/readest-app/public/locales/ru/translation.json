@@ -3270,5 +3270,6 @@
   "This PDF has no text to read": "В этом PDF нет текста для чтения",
   "No X-Ray match found.": "Совпадений в X-Ray не найдено.",
   "X-Ray reads the whole book, spoilers included.": "X-Ray читает всю книгу, включая спойлеры.",
-  "Spoiler-Free": "Без спойлеров"
+  "Spoiler-Free": "Без спойлеров",
+  "Separator": "Разделитель"
 }

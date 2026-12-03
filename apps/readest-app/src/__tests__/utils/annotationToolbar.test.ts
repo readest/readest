@@ -12,6 +12,8 @@ import {
   shouldShowHighlightOptions,
   supportsProofread,
   getToolbarGrid,
+  getToolbarItems,
+  getToolbarGroupStarts,
 } from '@/utils/annotationToolbar';
 
 describe('annotationToolbar helpers', () => {
@@ -143,6 +145,40 @@ describe('annotationToolbar helpers', () => {
       'highlight',
     ]);
     expect(reorderToolbar(['copy', 'search'], 'copy', 'copy')).toEqual(['copy', 'search']);
+  });
+});
+
+describe('toolbar separators', () => {
+  test('the default toolbar has none', () => {
+    expect(DEFAULT_ANNOTATION_TOOLBAR_ITEMS).not.toContain('separator');
+  });
+
+  test('getToolbarItems keeps every separator in place and drops tools not offered here', () => {
+    expect(
+      getToolbarItems(['copy', 'separator', 'share', 'separator', 'highlight'], false),
+    ).toEqual(['copy', 'separator', 'separator', 'highlight']);
+  });
+
+  test('separators are not tools: the tool list and the tray leave them out', () => {
+    const items = ['copy', 'separator', 'highlight'] as const;
+    expect(getToolbarToolTypes([...items], true)).toEqual(['copy', 'highlight']);
+    expect(getAvailableToolTypes([...items], true)).not.toContain('separator');
+  });
+
+  test('getToolbarGroupStarts names each tool that follows a separator', () => {
+    expect(
+      getToolbarGroupStarts(
+        ['separator', 'copy', 'highlight', 'separator', 'separator', 'search', 'separator'],
+        true,
+      ),
+    ).toEqual(new Set(['search']));
+  });
+
+  test('a separator beside a tool not offered here still splits the tools around it', () => {
+    expect(getToolbarGroupStarts(['copy', 'separator', 'share', 'highlight'], false)).toEqual(
+      new Set(['highlight']),
+    );
+    expect(getToolbarGroupStarts(['share', 'separator', 'copy'], false)).toEqual(new Set());
   });
 });
 
