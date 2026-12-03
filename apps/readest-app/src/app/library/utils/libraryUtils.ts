@@ -813,23 +813,22 @@ export const parseAuthors = (
  * conjunction from a name ("José Ortega y Gasset"), so read the creators
  * while the stored author is still their join, not a user's edit.
  *
- * Each of those creators is one person, so its comma is part of the name
- * ("Le Guin, Ursula Kroeber", #8237). So is a lone creator's comma when it is
- * filed under the name itself, as calibre writes "Lindgren, Astrid".
+ * Each of several creators, an EPUB's dc:creator (or the OPDS author that
+ * replaced it) and a MOBI creator record names one person, so its comma is
+ * part of the name ("Le Guin, Ursula Kroeber", #8237). A PDF's Author, a
+ * comic's Writer or an Audiobookshelf author is free text that may list several.
  */
 const getBookAuthors = (book: Book): string[] => {
   const creators = book.metadata?.author;
-  if (
-    Array.isArray(creators) &&
-    creators.length > 1 &&
-    formatAuthors(creators, book.primaryLanguage) === book.author
-  ) {
-    return getContributorNames(creators).flatMap((name) =>
-      parseAuthors(name, book.primaryLanguage, true),
-    );
+  if (!creators || formatAuthors(creators, book.primaryLanguage) !== book.author) {
+    return parseAuthors(book.author, book.primaryLanguage);
   }
-  const filedAsItself = typeof creators === 'object' && creators.sortAs === book.author;
-  return parseAuthors(book.author, book.primaryLanguage, filedAsItself);
+  const onePerson =
+    (Array.isArray(creators) && creators.length > 1) ||
+    ['EPUB', 'MOBI', 'AZW', 'AZW3'].includes(book.format);
+  return getContributorNames(creators).flatMap((name) =>
+    parseAuthors(name, book.primaryLanguage, onePerson),
+  );
 };
 
 /**

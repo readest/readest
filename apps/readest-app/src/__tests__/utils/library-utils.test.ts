@@ -356,36 +356,61 @@ describe('createBookGroups', () => {
       expect(groups.map((g) => g.name)).toEqual(creators);
     });
 
-    // calibre files a "Last, First" author under the name itself (opf:file-as).
+    // An EPUB's lone dc:creator, or the name an OPDS feed gives, is one person.
     it.each([
       ['sv', 'Lindgren, Astrid'],
       ['en', 'Le Guin, Ursula Kroeber'],
       ['ja', 'Murakami, Haruki'],
-    ])('should keep a %s book\'s one creator filed as "%s" as one author', (lang, name) => {
+    ])('should keep a %s EPUB\'s one creator "%s" as one author', (lang, name) => {
+      const asObject = { name } as unknown as BookMetadata['author'];
+      for (const creator of [name, asObject]) {
+        const books = [
+          createMockBook({
+            hash: '1',
+            author: name,
+            primaryLanguage: lang,
+            metadata: { author: creator },
+          }),
+        ];
+
+        const result = createBookGroups(books, LibraryGroupByType.Author);
+
+        const groups = result.filter((item): item is BooksGroup => 'books' in item);
+        expect(groups.map((g) => g.name)).toEqual([name]);
+      }
+    });
+
+    it('should keep a MOBI creator record "Lindgren, Astrid" as one author', () => {
       const books = [
         createMockBook({
           hash: '1',
-          author: name,
-          primaryLanguage: lang,
-          metadata: { author: { name, sortAs: name } as unknown as BookMetadata['author'] },
+          format: 'MOBI',
+          author: 'Lindgren, Astrid',
+          primaryLanguage: 'sv',
+          metadata: { author: asCreators(['Lindgren, Astrid']) },
         }),
       ];
 
       const result = createBookGroups(books, LibraryGroupByType.Author);
 
       const groups = result.filter((item): item is BooksGroup => 'books' in item);
-      expect(groups.map((g) => g.name)).toEqual([name]);
+      expect(groups.map((g) => g.name)).toEqual(['Lindgren, Astrid']);
     });
 
+    // A PDF's Author (or its one XMP entry), a comic's Writer and an Audiobookshelf
+    // author are free text that often lists several people.
     it.each([
-      ['no file-as', { name: 'John Smith, Jane Doe' }],
-      ['a different file-as', { name: 'John Smith, Jane Doe', sortAs: 'Smith, John' }],
-    ])('should still split one creator "John Smith, Jane Doe" with %s', (_, creator) => {
+      ['PDF', 'John Smith, Jane Doe'],
+      ['PDF', asCreators(['John Smith, Jane Doe'])],
+      ['CBZ', 'John Smith, Jane Doe'],
+      ['ABS', 'John Smith, Jane Doe'],
+    ] as const)('should still split a %s author "John Smith, Jane Doe"', (format, creator) => {
       const books = [
         createMockBook({
           hash: '1',
+          format,
           author: 'John Smith, Jane Doe',
-          metadata: { author: creator as unknown as BookMetadata['author'] },
+          metadata: { author: creator as BookMetadata['author'] },
         }),
       ];
 
@@ -393,6 +418,22 @@ describe('createBookGroups', () => {
 
       const groups = result.filter((item): item is BooksGroup => 'books' in item);
       expect(groups.map((g) => g.name)).toEqual(['John Smith', 'Jane Doe']);
+    });
+
+    it('should still split an EPUB creator holding CJK names at the comma', () => {
+      const books = [
+        createMockBook({
+          hash: '1',
+          author: '村上春树, 林少华',
+          primaryLanguage: 'zh',
+          metadata: { author: '村上春树, 林少华' },
+        }),
+      ];
+
+      const result = createBookGroups(books, LibraryGroupByType.Author);
+
+      const groups = result.filter((item): item is BooksGroup => 'books' in item);
+      expect(groups.map((g) => g.name)).toEqual(['村上春树', '林少华']);
     });
 
     it('should leave books without author as ungrouped', () => {

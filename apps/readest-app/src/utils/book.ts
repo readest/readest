@@ -90,7 +90,6 @@ export interface Identifier {
 
 export interface Contributor {
   name: LanguageMap;
-  sortAs?: string | LanguageMap;
 }
 
 export interface Collection {
