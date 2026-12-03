@@ -24,7 +24,7 @@ import { RiForward30Line, RiReplay15Line, RiVoiceAiFill } from 'react-icons/ri';
 import { TbArrowBarToRight } from 'react-icons/tb';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { TTSVoice, TTSVoicesGroup } from '@/services/tts';
-import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
+import { MEDIA_OVERLAY_CLIENT_NAME, MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
 import type { TTSLoopState } from '@/services/tts/TTSController';
 import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
 import { useEnv } from '@/context/EnvContext';
@@ -50,7 +50,10 @@ import {
   SettingsRow,
   SettingsSelect,
 } from '@/components/settings/primitives';
-import VoiceList from '@/components/tts/VoiceList';
+import VoiceList, { getVoiceLanguageName } from '@/components/tts/VoiceList';
+import { TTSUtils } from '@/services/tts/TTSUtils';
+import { getBilingualBookLanguages } from '@/utils/book';
+import { isSameLang } from '@/utils/lang';
 import { PageInfo } from '@/types/book';
 import { TTSPlaybackInfo } from './usePlaybackInfo';
 import { useCountdownLabel } from './useCountdownLabel';
@@ -96,6 +99,7 @@ export const getTTSTimeoutOptions = (_: TranslationFunc) => {
 type TTSPlayerSheetProps = {
   bookKey: string;
   isOpen: boolean;
+  voiceEngine?: string;
   ttsLang: string;
   isPlaying: boolean;
   hasTimeline: boolean;
@@ -117,7 +121,7 @@ type TTSPlayerSheetProps = {
   onSetRate: (rate: number) => void;
   // The TTS clients finished initializing: until then there are no voices.
   clientsReady: boolean;
-  onGetVoices: (lang: string) => Promise<TTSVoicesGroup[]>;
+  onGetVoices: (lang: string, activeEngineOnly?: boolean) => Promise<TTSVoicesGroup[]>;
   // `resume`: start reading again with the voice (a preview stopped reading).
   onSetVoice: (voice: string, lang: string, resume?: boolean) => void;
   onGetVoiceId: () => string;
@@ -156,6 +160,7 @@ const LYRIC_FONT_SIZE_KEY = 'ttsLyricsFontSize';
 const TTSPlayerSheet = ({
   bookKey,
   isOpen,
+  voiceEngine,
   ttsLang,
   isPlaying,
   hasTimeline,
@@ -222,15 +227,22 @@ const TTSPlayerSheet = ({
   const [voiceGroups, setVoiceGroups] = useState<TTSVoicesGroup[]>([]);
   // The voice view's engine ('' for all of them) and filter text.
   const [voiceSection, setVoiceSection] = useState('');
+  const [voiceLanguage, setVoiceLanguage] = useState('');
+  const [secondaryGroups, setSecondaryGroups] = useState(new Map<string, TTSVoicesGroup[]>());
+  const secondaryVoices = secondaryGroups.get(voiceLanguage);
+  const pickerLanguage = secondaryVoices ? voiceLanguage : ttsLang;
+  const pickerGroups = secondaryVoices ?? voiceGroups;
   const [voiceQuery, setVoiceQuery] = useState('');
   const [rate, setRate] = useState(viewSettings?.ttsRate ?? 1.0);
   const [selectedVoice, setSelectedVoice] = useState('');
   // Previews read the page being read aloud, else a sample in the voice's
   // language; one stops reading first, and picking a voice then resumes it.
   const voicePreview = useVoicePreview((voice) => {
-    const pageText = getPagePreviewText(getBookProgress(bookKey)?.range, ttsLang);
+    const pageText = secondaryVoices
+      ? null
+      : getPagePreviewText(getBookProgress(bookKey)?.range, ttsLang);
     if (pageText) return { text: pageText, lang: ttsLang };
-    const lang = voice.lang === MULTILINGUAL_LANG ? ttsLang : voice.lang;
+    const lang = voice.lang === MULTILINGUAL_LANG ? pickerLanguage : voice.lang;
     return { text: getSampleText(lang), lang };
   });
   const timerLabel = useCountdownLabel(timeoutTimestamp);
@@ -240,6 +252,7 @@ const TTSPlayerSheet = ({
   const iconSize32 = useResponsiveSize(32);
 
   const book = useBookData(bookKey)?.book;
+  const bookLanguages = useMemo(() => getBilingualBookLanguages(book), [book]);
   const sectionLabel = useMemo(() => {
     if (activeSectionIndex === null || activeSectionIndex < 0) {
       return progress?.sectionLabel;
@@ -349,22 +362,61 @@ const TTSPlayerSheet = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, ttsLang, clientsReady]);
 
+  useEffect(() => {
+    setSecondaryGroups(new Map());
+    setVoiceLanguage('');
+    if (
+      !isOpen ||
+      view !== 'voice' ||
+      !clientsReady ||
+      !voiceEngine ||
+      voiceEngine === MEDIA_OVERLAY_CLIENT_NAME
+    )
+      return;
+    let current = true;
+    const otherLanguages = bookLanguages.filter((lang) => !isSameLang(lang, ttsLang));
+    Promise.all(
+      otherLanguages.map(async (lang) => {
+        const groups = await onGetVoices(lang, true).catch(() => []);
+        const available = groups.filter(
+          (group) =>
+            group.engine === voiceEngine &&
+            !group.disabled &&
+            group.voices.some((voice) => !voice.disabled),
+        );
+        return [lang, available] as const;
+      }),
+    ).then((available) => {
+      if (current) setSecondaryGroups(new Map(available.filter(([, groups]) => groups.length)));
+    });
+    return () => {
+      current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, view, clientsReady, voiceEngine, bookLanguages, ttsLang]);
   // The engine picker narrows the list to one section; the text filter (and
   // VoiceList's gender tabs) narrow it further. Same model as the Settings
   // voice library, so the two pages behave identically.
-  const activeSection = voiceGroups.some((group) => sectionKey(group) === voiceSection)
+  const activeSection = pickerGroups.some((group) => sectionKey(group) === voiceSection)
     ? voiceSection
     : '';
   const shownGroups = activeSection
-    ? voiceGroups.filter((group) => sectionKey(group) === activeSection)
-    : voiceGroups;
+    ? pickerGroups.filter((group) => sectionKey(group) === activeSection)
+    : pickerGroups;
   const sections = [
     { value: '', label: _('All') },
-    ...voiceGroups.map((group) => ({
+    ...pickerGroups.map((group) => ({
       value: sectionKey(group),
       label: group.literalName ? group.name : _(group.name),
     })),
   ];
+
+  const handleLanguageChange = (event: ChangeEvent<HTMLSelectElement>) => {
+    voicePreview.stop();
+    setVoiceLanguage(event.target.value === ttsLang ? '' : event.target.value);
+    setVoiceSection('');
+    setVoiceQuery('');
+  };
 
   const handleSectionChange = (event: ChangeEvent<HTMLSelectElement>) => {
     voicePreview.stop();
@@ -398,7 +450,14 @@ const TTSPlayerSheet = ({
     if (isPlaying) clearPausedReading();
   }, [isPlaying, clearPausedReading]);
 
-  const handleSelectVoice = (voice: string, lang: string) => {
+  const handleSelectVoice = (group: TTSVoicesGroup, voice: string, lang: string) => {
+    if (secondaryVoices && group.engine) {
+      TTSUtils.setDefaultVoice(group.engine, pickerLanguage, voice);
+      voicePreview.stop();
+      if (!isPlaying && voicePreview.pausedReading) onTogglePlay();
+      setView('main');
+      return;
+    }
     onSetVoice(voice, lang, voicePreview.pausedReading);
     setSelectedVoice(voice);
     const vs = getViewSettings(bookKey)!;
@@ -898,6 +957,19 @@ const TTSPlayerSheet = ({
       {view === 'voice' && (
         <div className='settings-content flex w-full flex-col gap-4 pb-4 pt-1'>
           <BoxedList>
+            {secondaryGroups.size > 0 && (
+              <SettingsRow label={_('Language')}>
+                <SettingsSelect
+                  value={pickerLanguage}
+                  onChange={handleLanguageChange}
+                  ariaLabel={_('Language')}
+                  options={[ttsLang, ...secondaryGroups.keys()].map((lang) => ({
+                    value: lang,
+                    label: getVoiceLanguageName(lang),
+                  }))}
+                />
+              </SettingsRow>
+            )}
             <SettingsRow label={_('Voice Engine')}>
               <SettingsSelect
                 value={activeSection}
@@ -941,8 +1013,13 @@ const TTSPlayerSheet = ({
           <VoiceList
             groups={shownGroups}
             query={voiceQuery}
-            selected={{ voiceId: selectedVoice }}
-            onSelect={(_group, voice) => handleSelectVoice(voice.id, voice.lang)}
+            selected={{
+              voiceId:
+                secondaryVoices && voiceEngine
+                  ? (TTSUtils.getPreferredVoice(voiceEngine, pickerLanguage) ?? '')
+                  : selectedVoice,
+            }}
+            onSelect={(group, voice) => handleSelectVoice(group, voice.id, voice.lang)}
             onUpgrade={handleUpgrade}
             preview={voicePreview}
           />

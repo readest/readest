@@ -292,6 +292,17 @@ export const getPrimaryLanguage = (lang: string | string[] | undefined) => {
   return 'en';
 };
 
+export const getBilingualBookLanguages = (book?: Book | null): string[] => {
+  const languages = book?.metadata?.language;
+  if (book?.format !== 'EPUB' || !Array.isArray(languages)) return [];
+  const codes = [
+    ...new Set(
+      languages.filter(isValidLang).map((lang) => getBookLangCode(getPrimaryLanguage(lang))),
+    ),
+  ];
+  return codes.length > 1 ? codes : [];
+};
+
 /** The group-membership fields resolved together by {@link pickFresherGroup}. */
 export interface BookGroupFields {
   groupId?: string;
