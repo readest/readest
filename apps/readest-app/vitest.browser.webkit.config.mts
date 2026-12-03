@@ -17,6 +17,8 @@ export default defineConfig({
       'src/__tests__/utils/dark-monochrome-filter.browser.test.ts',
       // WebKit gives the space ending a vertical line no box (#8027)
       'src/__tests__/app/reader/utils/inkAnchoring.browser.test.ts',
+      // WebKit lays a vertical spread out with its own column axis (#8265)
+      'src/__tests__/document/paginator-vertical-spread.browser.test.ts',
     ],
     browser: { ...base.test?.browser, instances: [{ browser: 'webkit' }] },
   },
