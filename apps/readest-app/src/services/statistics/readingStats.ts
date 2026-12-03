@@ -1,4 +1,4 @@
-import type { ReadingSpeed, ReadingSpeedSample, ReadingSpeedUnit } from '@/types/statistics';
+import type { ReadingSpeed, ReadingSpeedSample } from '@/types/statistics';
 
 /** Minimum reading in a day for it to count toward a streak. */
 const MIN_STREAK_SECONDS = 60;
@@ -21,13 +21,13 @@ const addDays = (date: Date, days: number) => {
   return d;
 };
 
-/** Split intervals at local midnight and sum counts and time independently for each unit. */
+/** Split intervals at local midnight and sum counts and time by language and unit. */
 export const getDailyReadingSpeeds = (
   samples: ReadingSpeedSample[],
   startMs: number,
   endMs: number,
 ): Map<string, ReadingSpeed[]> => {
-  const days = new Map<string, Map<ReadingSpeedUnit, ReadingSpeed>>();
+  const days = new Map<string, Map<string, ReadingSpeed>>();
   for (const sample of samples) {
     const end = Math.min(endMs, sample.startTimeMs + sample.durationMs);
     let start = Math.max(startMs, sample.startTimeMs);
@@ -37,12 +37,18 @@ export const getDailyReadingSpeeds = (
       const midnight = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
       const until = Math.min(end, midnight);
       const durationMs = until - start;
-      const units = days.get(key) ?? new Map<ReadingSpeedUnit, ReadingSpeed>();
-      const entry = units.get(sample.unit) ?? { unit: sample.unit, count: 0, durationMs: 0 };
+      const speeds = days.get(key) ?? new Map<string, ReadingSpeed>();
+      const speedKey = `${sample.lang ?? ''}:${sample.unit}`;
+      const entry = speeds.get(speedKey) ?? {
+        unit: sample.unit,
+        ...(sample.lang ? { lang: sample.lang } : {}),
+        count: 0,
+        durationMs: 0,
+      };
       entry.count += (sample.count * durationMs) / sample.durationMs;
       entry.durationMs += durationMs;
-      units.set(sample.unit, entry);
-      days.set(key, units);
+      speeds.set(speedKey, entry);
+      days.set(key, speeds);
       start = until;
     }
   }
