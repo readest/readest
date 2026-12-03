@@ -96,6 +96,9 @@ const MiscPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
       setDraftUIStylesheetSaved(true);
       viewSettings.userUIStylesheet = formattedCSS;
     }
+    // The clock a book's stylesheets sync on (#8245). Outside a book these are
+    // the global settings, which would hand the clock to every book.
+    if (bookKey) viewSettings.userStylesheetsUpdatedAt = Date.now();
 
     setViewSettings(bookKey, { ...viewSettings });
     getView(bookKey)?.renderer.setStyles?.(getStyles(viewSettings));
