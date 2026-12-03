@@ -384,6 +384,8 @@ const TTSPlayerSheet = ({
 
   const handleLanguageChange = (event: ChangeEvent<HTMLSelectElement>) => {
     voicePreview.stop();
+    // No voice of the language left behind can be picked for the new one.
+    setVoiceGroups([]);
     setVoiceLanguage(event.target.value === ttsLang ? '' : event.target.value);
   };
 
@@ -985,11 +987,11 @@ const TTSPlayerSheet = ({
           <VoiceList
             groups={shownGroups}
             query={voiceQuery}
-            selected={{
-              voiceId: voiceLanguage
-                ? (TTSUtils.getDefaultVoice(voiceLanguage)?.voiceId ?? '')
-                : selectedVoice,
-            }}
+            selected={
+              voiceLanguage
+                ? (TTSUtils.getDefaultVoice(voiceLanguage) ?? { voiceId: '' })
+                : { voiceId: selectedVoice }
+            }
             onSelect={(group, voice) => handleSelectVoice(group, voice.id, voice.lang)}
             onUpgrade={handleUpgrade}
             preview={voicePreview}
