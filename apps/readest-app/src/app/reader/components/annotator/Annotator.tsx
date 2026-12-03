@@ -34,6 +34,7 @@ import {
 import { buildSelectionContext } from '@/services/dictionaries/contextDictionary';
 import { getContextTranslator } from '@/services/dictionaries/providers/contextProvider';
 import type { DictionarySelectionContext } from '@/services/dictionaries/types';
+import { resolveTargetLang } from '@/services/translators/utils';
 import { setXRayLookup, useXRayStore } from '@/services/xray/xrayService';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
@@ -622,7 +623,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           bookKey,
           bookTitle: bookData.book?.title,
           bookAuthor: bookData.book?.author,
-          targetLang: viewSettings.translateTargetLang,
+          targetLang: resolveTargetLang(viewSettings.translateTargetLang, bookData.book),
         }
       : undefined;
   const dictionarySelection = useMemo(

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { getContextTranslator } from '@/services/dictionaries/providers/contextProvider';
 import environmentConfig from '@/services/environment';
 import { onDeviceInputChars, prepareOnDevice } from '@/services/translators/custom/onDevice';
+import { resolveTargetLang } from '@/services/translators/utils';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { getBookProgress } from '@/store/readerProgressStore';
@@ -138,8 +139,8 @@ export const updateXRay = async (
   let error: string | undefined;
   try {
     const appService = await environmentConfig.getAppService();
-    const targetLang =
-      useReaderStore.getState().getViewSettings(bookKey)?.translateTargetLang || getTargetLang();
+    const { translateTargetLang } = useReaderStore.getState().getViewSettings(bookKey) ?? {};
+    const targetLang = resolveTargetLang(translateTargetLang, book) || getTargetLang();
     const onDevice = translator.type === 'apple-intelligence';
     const limitKey = `${translator.baseUrl}\n${translator.model}`;
     let batchChars = Math.min(

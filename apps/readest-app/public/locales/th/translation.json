@@ -3028,5 +3028,6 @@
   "No X-Ray match found.": "ไม่พบข้อมูล X-Ray ที่ตรงกัน",
   "X-Ray reads the whole book, spoilers included.": "X-Ray อ่านทั้งเล่ม รวมถึงเนื้อหาที่เป็นสปอยล์",
   "Spoiler-Free": "ไม่สปอยล์",
-  "Separator": "เส้นคั่น"
+  "Separator": "เส้นคั่น",
+  "Book Language": "ภาษาของหนังสือ"
 }

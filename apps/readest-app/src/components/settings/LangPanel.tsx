@@ -13,7 +13,11 @@ import {
   getTranslators,
   isTranslatorAvailable,
 } from '@/services/translators';
-import { isTranslationAvailable } from '@/services/translators/utils';
+import {
+  BOOK_LANGUAGE,
+  isTranslationAvailable,
+  resolveTargetLang,
+} from '@/services/translators/utils';
 import { DEFAULT_PROMPT_ID, isCustomTranslatorName } from '@/services/translators/custom';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import { getLocale } from '@/utils/misc';
@@ -233,9 +237,14 @@ const LangPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
     { value: '1.3', label: _('Extra Large') },
   ];
 
+  const getTargetLangOptions = () => {
+    const [systemLanguage, ...langs] = getLangOptions(TRANSLATOR_LANGS);
+    return [systemLanguage!, { value: BOOK_LANGUAGE, label: _('Book Language') }, ...langs];
+  };
+
   const getCurrentTargetLangOption = () => {
     const value = translateTargetLang;
-    const availableOptions = getLangOptions(TRANSLATOR_LANGS);
+    const availableOptions = getTargetLangOptions();
     return availableOptions.find((o) => o.value === value) || availableOptions[0]!;
   };
 
@@ -408,7 +417,9 @@ const LangPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
     return (
       <div className='w-full'>
         <CustomTranslators
-          targetLang={translateTargetLang || getLocale()}
+          targetLang={
+            resolveTargetLang(translateTargetLang, getBookData(bookKey)?.book) || getLocale()
+          }
           onBack={() => setShowCustomTranslators(false)}
         />
       </div>
@@ -506,7 +517,7 @@ const LangPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
             value={getCurrentTargetLangOption().value}
             onChange={handleSelectTargetLang}
             ariaLabel={_('Translate To')}
-            options={getLangOptions(TRANSLATOR_LANGS)}
+            options={getTargetLangOptions()}
           />
         </SettingsRow>
         <NavigationRow

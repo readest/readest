@@ -3433,5 +3433,6 @@
   "No X-Ray match found.": "لم يتم العثور على تطابق في X-Ray.",
   "X-Ray reads the whole book, spoilers included.": "يقرأ X-Ray الكتاب كله، بما في ذلك ما يحرق الأحداث.",
   "Spoiler-Free": "بلا حرق للأحداث",
-  "Separator": "فاصل"
+  "Separator": "فاصل",
+  "Book Language": "لغة الكتاب"
 }
