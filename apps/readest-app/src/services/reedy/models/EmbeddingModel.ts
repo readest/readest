@@ -10,7 +10,11 @@
 export interface EmbeddingModel {
   /** Stable identifier — matches the `embedding_model` column in reedy_book_meta. */
   readonly id: string;
-  /** Vector width. Must match the `vector32(<dim>)` column once the lazy embeddings table exists. */
+  /**
+   * Vector width. Must match the `vector32(<dim>)` column once the lazy
+   * embeddings table exists. The provider adapters learn it from their first
+   * response and throw if it is read before any embed() call.
+   */
   readonly dim: number;
   /**
    * Batch size hint for indexing. Ollama and local engines typically prefer
