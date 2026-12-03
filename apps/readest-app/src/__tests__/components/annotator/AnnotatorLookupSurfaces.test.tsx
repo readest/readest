@@ -54,7 +54,7 @@ const h = vi.hoisted(() => ({
   renderer: undefined as
     | undefined
     | {
-        getContents: () => { doc: Document; index: number }[];
+        getContents: () => { doc: Document; index: number; overlayer?: unknown }[];
         addEventListener: () => void;
         removeEventListener: () => void;
       },
@@ -673,7 +673,9 @@ describe('the X-Ray tool', () => {
 // #8015: names the X-Ray knows are underlined in the page; a tap on one opens
 // what the X-Ray knows, with no toolbar in between.
 describe('a tap on a name the X-Ray underlines (#8015)', () => {
-  const tapName = async (name: string) => {
+  // `overlay`: what foliate's overlayer draws under the tap. Foliate reports
+  // it at the tap, and the X-Ray name comes after the double-click delay.
+  const tapName = async (name: string, overlay?: string) => {
     if (!document.querySelector('#gridcell-book-1')) {
       const gridCell = document.createElement('div');
       gridCell.id = 'gridcell-book-1';
@@ -684,14 +686,25 @@ describe('a tap on a name the X-Ray underlines (#8015)', () => {
     document.body.append(paragraph);
     const range = document.createRange();
     range.selectNodeContents(paragraph);
+    const overlayer = {
+      hitTest: ({ x, y }: { x: number; y: number }) =>
+        overlay && x === 40 && y === 60 ? [overlay, range] : [],
+    };
     h.renderer = {
-      getContents: () => [{ doc: document, index: 0 }],
+      getContents: () => [{ doc: document, index: 0, overlayer }],
       addEventListener: () => {},
       removeEventListener: () => {},
     };
     h.isTextSelected.current = false;
+    if (overlay && !overlay.startsWith('foliate-search:')) {
+      await act(async () => {
+        h.foliateHandlers?.['onShowAnnotation']?.(
+          new CustomEvent('show-annotation', { detail: { value: overlay, index: 0, range } }),
+        );
+      });
+    }
     await act(async () => {
-      await eventDispatcher.dispatch('xray-name', { bookKey: 'book-1', range });
+      await eventDispatcher.dispatch('xray-name', { bookKey: 'book-1', range, x: 40, y: 60 });
     });
   };
 
@@ -713,6 +726,33 @@ describe('a tap on a name the X-Ray underlines (#8015)', () => {
 
     expect(useXRayStore.getState().lookup?.word).toBe('Alice');
     expect(screen.queryByTestId('dictionary-surface')).toBeNull();
+    expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
+  });
+
+  // #8241: a name inside a highlight opens the highlight's toolbar, as a tap
+  // on any other word of the highlight does.
+  test('leaves a tap on a highlighted name to the highlight', async () => {
+    const cfi = 'epubcfi(/6/2!/4/2,/1:0,/1:5)';
+    h.config.booknotes = [
+      { id: 'h1', type: 'annotation', cfi, style: 'highlight', color: 'yellow', text: 'Alice' },
+    ];
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await tapName('Alice', cfi);
+
+    expect(screen.queryByTestId('dictionary-surface')?.dataset['word']).toBeUndefined();
+    expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
+  });
+
+  // Search hits and Read Aloud's sentence are drawn on the same overlayer, but
+  // a tap on them opens nothing, so the X-Ray still does.
+  test.each([
+    ['a search hit', 'foliate-search:epubcfi(/6/2!/4/2,/1:0,/1:5)'],
+    ["Read Aloud's sentence", 'tts-sentence'],
+  ])('opens the X-Ray of a name under %s', async (_, overlay) => {
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await tapName('Alice', overlay);
+
+    expect(screen.getByTestId('dictionary-surface').dataset['word']).toBe('Alice');
     expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
   });
 

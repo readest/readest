@@ -779,7 +779,8 @@ export const handleClick = (
     // X-Ray: a tap on a name it underlines opens what it knows (#8015).
     const xrayName = element && xrayNameAt(element.ownerDocument, event.clientX, event.clientY);
     if (xrayName) {
-      eventDispatcher.dispatch('xray-name', { bookKey, range: xrayName });
+      const { clientX: x, clientY: y } = event;
+      eventDispatcher.dispatch('xray-name', { bookKey, range: xrayName, x, y });
       return;
     }
 
