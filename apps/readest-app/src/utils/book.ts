@@ -162,15 +162,19 @@ const isInitial = (word: string) => /^(\p{L}\.)+$/u.test(word);
  * join two authors with a bare comma (Malayalam "A, B"), and these never do;
  * their three-author join with one comma carries the language's conjunction
  * ("A, B und C"). CJK names never take this form, even with no language set.
+ *
+ * A caller that knows the name is one person, not a join (`onePerson`, #8237),
+ * needs only the form: "Le Guin, Ursula Kroeber", "Lindgren, Astrid" in Swedish.
  */
-export const isLastNameFirst = (name: string, bookLang?: string | string[]) => {
+export const isLastNameFirst = (name: string, bookLang?: string | string[], onePerson = false) => {
   const langCode = getBookLangCode(bookLang) || 'en';
-  if (!LASTNAME_AUTHOR_SORT_LANGS.includes(langCode)) return false;
+  if (!onePerson && !LASTNAME_AUTHOR_SORT_LANGS.includes(langCode)) return false;
   if (/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]|&/u.test(name)) return false;
   const parts = name.split(',').map((part) => part.trim().split(/\s+/).filter(Boolean));
   if (parts.length !== 2 || parts.some((words) => !words.length || words.length > 3)) {
     return false;
   }
+  if (onePerson) return true;
   // The conjunction can depend on the next word: Spanish "y" is "e" before "Isabel".
   const list = listFormater(false, langCode);
   const words = parts.flat();
