@@ -412,11 +412,11 @@ describe('Vertical-rl pagination (browser)', () => {
 
   it('settles a Push drag that becomes a vertical toolbar swipe with a sideways lift', async () => {
     await setup(verticalBook);
+    // The opening fills in the next sections and then re-anchors, which
+    // settles a drag already under way: start once that fill has stabilized
+    await waitForStabilized(paginator);
     paginator.setAttribute('animated', '');
     const page = paginator.page;
-    // The opening layout re-anchors once more right after it stabilizes, and
-    // that scroll settles a drag already under way
-    await wait(100);
     fireTouch('touchstart', 400, 450);
     fireTouch('touchmove', 430, 450);
     await wait(16);

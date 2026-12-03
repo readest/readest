@@ -27,6 +27,11 @@ const TEXT = Array.from(
   (_, i) => `<p id="p${i}">${LINE.repeat(1 + (i % 4))}</p>`,
 ).join('');
 
+// A 200x200 image
+const IMG = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"/>',
+)}`;
+
 const waitForStabilized = (el: HTMLElement, timeout = 10000) =>
   new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('stabilized timeout')), timeout);
@@ -66,7 +71,17 @@ describe('paginator lays a vertical book out as a two-page spread (browser)', ()
     }
   });
 
-  const open = async (body: string, { width = 1000, height = 600, columns = 2 } = {}) => {
+  const open = async (
+    body: string,
+    {
+      width = 1000,
+      height = 600,
+      columns = 2,
+      dir = 'rtl',
+      more = [] as string[],
+      attrs = {} as Record<string, string>,
+    } = {},
+  ) => {
     const el = document.createElement('foliate-paginator') as Renderer;
     Object.assign(el.style, {
       width: `${width}px`,
@@ -80,7 +95,9 @@ describe('paginator lays a vertical book out as a two-page spread (browser)', ()
     el.setAttribute('margin-left', '24px');
     el.setAttribute('margin-right', '24px');
     el.setAttribute('max-column-count', String(columns));
-    el.open({ dir: 'rtl', sections: [makeSection(body)] } as unknown as BookDoc);
+    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+    const sections = [body, ...more].map(makeSection);
+    el.open({ dir, sections } as unknown as BookDoc);
     const stabilized = waitForStabilized(el);
     await el.goTo({ index: 0 });
     await stabilized;
@@ -94,10 +111,15 @@ describe('paginator lays a vertical book out as a two-page spread (browser)', ()
 
   /** Where an element sits on screen: its box in the host's coordinates. */
   const screenRect = (el: Renderer, id: string) => {
-    const d = doc(el);
+    const d = el.getContents().find(({ doc }) => doc.getElementById(id))!.doc;
     const frame = (d.defaultView!.frameElement as HTMLElement).getBoundingClientRect();
     const r = d.getElementById(id)!.getBoundingClientRect();
-    return { left: frame.left + r.left, right: frame.left + r.right, top: frame.top + r.top };
+    return {
+      left: frame.left + r.left,
+      right: frame.left + r.right,
+      top: frame.top + r.top,
+      bottom: frame.top + r.bottom,
+    };
   };
 
   /** Which half of the spread on screen an element starts on. */
@@ -167,12 +189,9 @@ describe('paginator lays a vertical book out as a two-page spread (browser)', ()
   it('counts the page a float was pushed onto', async () => {
     // Kusamakura's cover: the portrait doesn't fit what is left of the first
     // page, so it starts the second one, and the text after it stays behind
-    const img = `data:image/svg+xml,${encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"/>',
-    )}`;
     const el = await open(
       `<div style="width: calc(var(--available-width) * 1px - 100px)">a</div>` +
-        `<div><img id="float" style="float: left; width: 200px; height: 200px" src="${img}"/>` +
+        `<div><img id="float" style="float: left; width: 200px; height: 200px" src="${IMG}"/>` +
         `<p>${LINE}</p></div>`,
     );
     const d = doc(el);
@@ -191,6 +210,109 @@ describe('paginator lays a vertical book out as a two-page spread (browser)', ()
     );
     const frame = doc(el).defaultView!.frameElement!.getBoundingClientRect();
     expect(frame.width).toBe(container(el).getBoundingClientRect().width);
+  });
+
+  it('magnifies the left page of the spread', async () => {
+    const el = await open(TEXT);
+    const d = doc(el);
+    const p = [...d.body.children].find((x) => sideOf(el, x.id) === 'left')!;
+    const frame = d.defaultView!.frameElement!.getBoundingClientRect();
+    const r = p.getBoundingClientRect();
+    (el as unknown as { showLoupe: (x: number, y: number, o: object) => void }).showLoupe(
+      frame.left + r.right - 10,
+      frame.top + r.top + 40,
+      { isVertical: true, color: 'red', gap: 10, margin: 10, radius: 50, magnification: 1.5 },
+    );
+    // the loupe draws a clone of the document; the paragraph under the
+    // finger must sit inside the clone's box, not be clipped off its edge
+    const wrapper = d.documentElement.lastElementChild!.firstElementChild!.firstElementChild!;
+    const clone = wrapper.querySelector(`#${p.id}`)!.getBoundingClientRect();
+    const box = wrapper.getBoundingClientRect();
+    expect(clone.left).toBeGreaterThanOrEqual(box.left);
+    expect(clone.right).toBeLessThanOrEqual(box.right);
+  });
+
+  it('keeps every page of a long chapter on the page grid', async () => {
+    // half of 1001px is no whole number of pixels
+    const el = await open(TEXT + TEXT, { width: 1001 });
+    const d = doc(el);
+    const root = d.documentElement.getBoundingClientRect();
+    const page = container(el).getBoundingClientRect().width / 2;
+    const range = d.createRange();
+    range.selectNodeContents(d.body);
+    // how far each page's first line sits from the page's right edge
+    const starts = new Map<number, number>();
+    for (const r of range.getClientRects()) {
+      if (!r.width) continue;
+      const k = Math.floor((root.right - r.right) / page + 0.001);
+      const offset = root.right - k * page - r.right;
+      starts.set(k, Math.min(starts.get(k) ?? Infinity, offset));
+    }
+    // the first page also holds the first paragraph's margin
+    starts.delete(0);
+    expect(starts.size).toBeGreaterThan(10);
+    const offsets = [...starts.values()];
+    expect(Math.max(...offsets) - Math.min(...offsets)).toBeLessThan(1);
+  });
+
+  it("doesn't add pages for an image moved off the page", async () => {
+    const el = await open(
+      `${page('a')}<div style="position: relative; overflow: hidden">` +
+        `<img style="position: absolute; left: -5000px; width: 10px; height: 10px" src="${IMG}"/></div>`,
+    );
+    const frame = doc(el).defaultView!.frameElement!.getBoundingClientRect();
+    expect(frame.width).toBeLessThanOrEqual(container(el).getBoundingClientRect().width);
+  });
+
+  it('stacks the pages of a vertical-rl book whose spine pages left to right', async () => {
+    // its pages can't run left to right side by side, so they stack as before
+    const el = await open(TEXT, { dir: 'ltr' });
+    expect(container(el).classList.contains('vertical'), 'pages stack down').toBe(true);
+    await el.next();
+    await frames(4);
+    const c = container(el).getBoundingClientRect();
+    const shown = [...doc(el).body.children].filter((p) => {
+      const r = screenRect(el, p.id);
+      return r.right > c.left && r.left < c.right && r.bottom > c.top && r.top < c.bottom;
+    });
+    expect(shown.length).toBeGreaterThan(0);
+  });
+
+  it('keeps Maximum Column Width on the width of each page', async () => {
+    // a vertical book's column width is its block size
+    const el = await open(TEXT, { attrs: { 'max-block-size': '300px' } });
+    const c = container(el).getBoundingClientRect();
+    expect(c.width).toBeLessThanOrEqual(600);
+    expect(c.height).toBeGreaterThan(400);
+  });
+
+  it('drops the spread layout when the flow turns to scrolled', async () => {
+    const el = await open(TEXT);
+    (el as unknown as HTMLElement).setAttribute('flow', 'scrolled');
+    await frames(8);
+    const style = doc(el).documentElement.style;
+    const left = ['column-height', 'column-wrap', 'row-gap', '-webkit-column-axis'].filter((n) =>
+      style.getPropertyValue(n),
+    );
+    expect(left, 'spread styles left on the root').toEqual([]);
+  });
+
+  it('shows the next section beside a short one after a turn to portrait and back', async () => {
+    const el = await open(page('a'), { more: [TEXT] });
+    expect(sideOf(el, 'p0')).toBe('left');
+    const host = el as unknown as HTMLElement;
+    for (const [width, height] of [
+      [600, 1000],
+      [1000, 600],
+    ]) {
+      Object.assign(host.style, { width: `${width}px`, height: `${height}px` });
+      await frames(8);
+    }
+    await new Promise((r) => setTimeout(r, 500));
+    const loaded = el.getContents().some(({ doc }) => doc.getElementById('p0'));
+    expect(loaded, 'the next section is still loaded').toBe(true);
+    expect(sideOf(el, 'a')).toBe('right');
+    expect(sideOf(el, 'p0')).toBe('left');
   });
 
   it('stacks the pages of a portrait host as before', async () => {
@@ -221,7 +343,9 @@ describe('paginator lays a vertical book out as a two-page spread (browser)', ()
       await frames(8);
       const c = container(el).getBoundingClientRect();
       const r = screenRect(el, shown);
-      expect(r.right > c.left && r.left < c.right && r.top < c.bottom).toBe(true);
+      expect(r.right > c.left && r.left < c.right && r.top < c.bottom && r.bottom > c.top).toBe(
+        true,
+      );
     }
   });
 });
