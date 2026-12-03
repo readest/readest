@@ -28,13 +28,17 @@ export const formatPace = (
     : _('{{speed}} words/min', { speed });
 };
 
-/** Each language's speed on a line of its own, named when it is known. */
+/**
+ * Each language's speed on a line of its own, each named once any language is
+ * known (speed saved before languages were has none).
+ */
 export const formatReadingSpeed = (speeds: ReadingSpeed[], locale: string, _: TranslationFunc) => {
   const measured = speeds.filter(({ count, durationMs }) => count > 0 && durationMs > 0);
   if (!measured.length) return null;
+  const named = measured.some(({ lang }) => lang);
   return measured.map(({ lang = '', unit, count, durationMs }) => (
     <span key={`${lang}:${unit}`} className='flex flex-wrap justify-end gap-x-2'>
-      {lang && <span className='text-base-content/70'>{getLanguageName(lang, _)}</span>}
+      {named && <span className='text-base-content/70'>{getLanguageName(lang, _)}</span>}
       <span dir='auto' className='whitespace-nowrap'>
         {formatPace((count * 60_000) / durationMs, unit, locale, _)}
       </span>

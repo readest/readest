@@ -204,8 +204,14 @@ describe('ReadingStatsDialog', () => {
     getReadingSpeedQuarters: async () => [],
     getBookReadingSpeeds: async () => [],
   };
-  const speedQuarter = (lang: string, unit: string, count: number, durationMs: number) => ({
-    quarter: Math.floor(Date.now() / 900_000),
+  const speedQuarter = (
+    lang: string,
+    unit: string,
+    count: number,
+    durationMs: number,
+    daysAgo = 0,
+  ) => ({
+    quarter: Math.floor((Date.now() - daysAgo * 86_400_000) / 900_000),
     md5: 'm1',
     lang,
     unit,
@@ -279,10 +285,12 @@ describe('ReadingStatsDialog', () => {
     expect(screen.getByRole('button', { name: /Unknown/ }).textContent).toContain(
       '420 characters/min',
     );
-    // the all-time speed names them the same way (#8185)
-    expect(row('Reading Speed')).toContain('Französisch200 words/min');
-    expect(row('Reading Speed')).toContain('Deutsch150 words/min');
-    expect(row('Reading Speed')).not.toContain('Unknown');
+    // today's and the all-time speed name them the same way (#8185)
+    for (const label of ['Reading Speed Today', 'Reading Speed']) {
+      expect(row(label)).toContain('Französisch200 words/min');
+      expect(row(label)).toContain('Deutsch150 words/min');
+      expect(row(label)).toContain('Unknown420 characters/min');
+    }
     expect(loadLibraryBooks).not.toHaveBeenCalled();
   });
 
@@ -314,10 +322,10 @@ describe('ReadingStatsDialog', () => {
     db.open.mockResolvedValue({
       getQuarterHourDurations: async () => [],
       getReadingTotals: async () => ({ seconds: 0, books: 0, pages: 0 }),
-      getReadingSpeedSamples: async () => [
-        { unit: 'characters', count: 300, durationMs: 60_000, startTimeMs: Date.now() - 60_000 },
+      getReadingSpeedQuarters: async () => [
+        speedQuarter('', 'characters', 300, 60_000),
+        speedQuarter('', 'characters', 180, 60_000, 2),
       ],
-      getReadingSpeedQuarters: async () => [speedQuarter('', 'characters', 480, 120_000)],
       getBookReadingSpeeds: async () => [],
     });
     await openDialog();
@@ -327,14 +335,10 @@ describe('ReadingStatsDialog', () => {
 
   it('labels separate reading speeds for languages that use the same unit', async () => {
     vi.useFakeTimers({ now: new Date('2026-11-07T12:00:00'), toFake: ['Date'] });
-    const english = { lang: 'en', unit: 'words', count: 220, durationMs: 60_000 };
-    const french = { lang: 'fr', unit: 'words', count: 180, durationMs: 60_000 };
     db.open.mockResolvedValue({
       ...emptySpeeds,
       getQuarterHourDurations: async () => [],
       getReadingTotals: async () => ({ seconds: 0, books: 0, pages: 0 }),
-      getReadingSpeedSamples: async () =>
-        [english, french].map((speed) => ({ ...speed, startTimeMs: Date.now() - 60_000 })),
       getReadingSpeedQuarters: async () => [
         speedQuarter('en', 'words', 220, 60_000),
         speedQuarter('fr', 'words', 180, 60_000),
@@ -354,9 +358,7 @@ describe('ReadingStatsDialog', () => {
       getQuarterHourDurations: async () => [],
       getBookQuarterHourDurations: async () => [],
       getReadingTotals: async () => ({ seconds: 0, books: 0, pages: 0 }),
-      getReadingSpeedSamples: async () => [
-        { unit: 'characters', count: 300, durationMs: 30_000, startTimeMs: Date.now() - 30_000 },
-      ],
+      getReadingSpeedSamples: async () => [],
       getReadingSpeedQuarters: async () => [speedQuarter('', 'characters', 300, 30_000)],
       getBookReadingSpeeds: async () => [],
     });

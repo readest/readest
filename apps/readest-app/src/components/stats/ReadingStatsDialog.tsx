@@ -8,13 +8,9 @@ import { StatisticsDb } from '@/services/statistics/statisticsDb';
 import { useLibraryStore } from '@/store/libraryStore';
 import type { AppService } from '@/types/system';
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
+import { getDailySeconds, getStreaks, toDateKey } from '@/services/statistics/readingStats';
 import {
-  getDailyReadingSpeeds,
-  getDailySeconds,
-  getStreaks,
-  toDateKey,
-} from '@/services/statistics/readingStats';
-import {
+  getDailySpeeds,
   getSpeedLanguages,
   nameSpeedLanguages,
   type BookReadingSpeed,
@@ -46,8 +42,6 @@ interface ReadingStats {
   db: StatisticsDb;
   daily: Map<string, number>;
   totals: { seconds: number; books: number; pages: number };
-  /** Speeds by date key, for the day the statistics were read. */
-  dailySpeed: Map<string, ReadingSpeed[]>;
   speedQuarters: ReadingSpeedQuarter[];
   bookSpeeds: BookReadingSpeed[];
 }
@@ -67,23 +61,17 @@ const getLanguageOf = async (appService: AppService) => {
 };
 
 const readStats = async (db: StatisticsDb, appService: AppService): Promise<ReadingStats> => {
-  const today = new Date();
-  const dayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-  const dayEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
-  const [quarters, totals, samples, speedQuarters, bookSpeeds] = await Promise.all([
+  const [quarters, totals, speedQuarters, bookSpeeds] = await Promise.all([
     db.getQuarterHourDurations(),
     db.getReadingTotals(),
-    db.getReadingSpeedSamples(dayStart, dayEnd),
     db.getReadingSpeedQuarters(),
     db.getBookReadingSpeeds(),
   ]);
-  const dailySpeed = getDailyReadingSpeeds(samples, dayStart, dayEnd);
   const unnamed = speedQuarters.some((s) => !s.lang) || bookSpeeds.some((s) => !s.lang);
   return {
     db,
     daily: getDailySeconds(quarters),
     totals,
-    dailySpeed,
     ...(unnamed
       ? nameSpeedLanguages(
           speedQuarters,
@@ -316,7 +304,12 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
         </SettingsRow>
         <SettingsRow label={_('Reading Speed Today')} className={speedRow}>
           <span className='ms-auto flex flex-col gap-1 text-end tabular-nums'>
-            {speed(stats.dailySpeed.get(toDateKey(new Date())) ?? [])}
+            {speed(
+              speedLanguages.flatMap(({ key, lang }) => {
+                const today = getDailySpeeds(stats.speedQuarters, key).get(toDateKey(new Date()));
+                return today ? [{ ...today, lang }] : [];
+              }),
+            )}
           </span>
         </SettingsRow>
         <SettingsRow label={_('Current Streak')}>
