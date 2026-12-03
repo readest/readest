@@ -86,7 +86,6 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   const [buffering, setBuffering] = useState(false);
   // The voice the engine reads with. It resolves on the first utterance and
   // nothing announces it, so the buffering probe reads it too (#7787).
-  const [voiceEngine, setVoiceEngine] = useState<string>();
   const [voiceId, setVoiceId] = useState('');
   const [showBackToCurrentTTSLocation, setShowBackToCurrentTTSLocation] = useState(false);
 
@@ -122,7 +121,6 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   const [loopState, setLoopState] = useState<TTSLoopState>('off');
   const syncClientCapabilities = useCallback(() => {
     const controller = ttsControllerRef.current;
-    setVoiceEngine(controller?.ttsClient?.name);
     setAudioTransport(controller?.usesAudioTransport() ?? false);
     setSupportsLyrics(controller?.supportsLyrics() ?? false);
     setSupportsNarrationTimeSkip(controller?.supportsNarrationTimeSkip() ?? false);
@@ -998,7 +996,6 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         setTtsClientsInitialized(false);
         setAudioTransport(false);
         setSupportsLyrics(false);
-        setVoiceEngine(undefined);
         setVoiceId('');
 
         // Show the mini player immediately, in the "playing" state: client
@@ -1390,11 +1387,11 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
 
   const handleGetVoices = async (
     lang: string,
-    activeEngineOnly = false,
+    readingEngine = false,
   ): Promise<TTSVoicesGroup[]> => {
     const ttsController = ttsControllerRef.current;
     if (ttsController) {
-      return activeEngineOnly
+      return readingEngine
         ? ttsController.ttsClient.getVoices(lang)
         : ttsController.getVoices(lang);
     }
@@ -1438,7 +1435,6 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     isPlaying,
     isPaused,
     ttsLang,
-    voiceEngine,
     ttsSectionIndex,
     ttsClientsInited,
     isTTSActive: ttsController !== null,

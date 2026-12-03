@@ -296,9 +296,10 @@ export const getPrimaryLanguage = (lang: string | string[] | undefined) => {
   return 'en';
 };
 
-export const getBilingualBookLanguages = (book?: Book | null): string[] => {
+/** The languages a book declares, when it declares more than one. */
+export const getBookLanguages = (book?: Book | null): string[] => {
   const languages = book?.metadata?.language;
-  if (book?.format !== 'EPUB' || !Array.isArray(languages)) return [];
+  if (!Array.isArray(languages)) return [];
   const codes = [
     ...new Set(
       languages.filter(isValidLang).map((lang) => getBookLangCode(getPrimaryLanguage(lang))),

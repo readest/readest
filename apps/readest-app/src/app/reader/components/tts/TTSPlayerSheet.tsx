@@ -24,7 +24,7 @@ import { RiForward30Line, RiReplay15Line, RiVoiceAiFill } from 'react-icons/ri';
 import { TbArrowBarToRight } from 'react-icons/tb';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { TTSVoice, TTSVoicesGroup } from '@/services/tts';
-import { MEDIA_OVERLAY_CLIENT_NAME, MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
+import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
 import type { TTSLoopState } from '@/services/tts/TTSController';
 import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
 import { useEnv } from '@/context/EnvContext';
@@ -52,7 +52,7 @@ import {
 } from '@/components/settings/primitives';
 import VoiceList, { getVoiceLanguageName } from '@/components/tts/VoiceList';
 import { TTSUtils } from '@/services/tts/TTSUtils';
-import { getBilingualBookLanguages } from '@/utils/book';
+import { getBookLanguages } from '@/utils/book';
 import { isSameLang } from '@/utils/lang';
 import { PageInfo } from '@/types/book';
 import { TTSPlaybackInfo } from './usePlaybackInfo';
@@ -99,7 +99,6 @@ export const getTTSTimeoutOptions = (_: TranslationFunc) => {
 type TTSPlayerSheetProps = {
   bookKey: string;
   isOpen: boolean;
-  voiceEngine?: string;
   ttsLang: string;
   isPlaying: boolean;
   hasTimeline: boolean;
@@ -121,7 +120,8 @@ type TTSPlayerSheetProps = {
   onSetRate: (rate: number) => void;
   // The TTS clients finished initializing: until then there are no voices.
   clientsReady: boolean;
-  onGetVoices: (lang: string, activeEngineOnly?: boolean) => Promise<TTSVoicesGroup[]>;
+  // `readingEngine`: only the voices of the engine reading now.
+  onGetVoices: (lang: string, readingEngine?: boolean) => Promise<TTSVoicesGroup[]>;
   // `resume`: start reading again with the voice (a preview stopped reading).
   onSetVoice: (voice: string, lang: string, resume?: boolean) => void;
   onGetVoiceId: () => string;
@@ -160,7 +160,6 @@ const LYRIC_FONT_SIZE_KEY = 'ttsLyricsFontSize';
 const TTSPlayerSheet = ({
   bookKey,
   isOpen,
-  voiceEngine,
   ttsLang,
   isPlaying,
   hasTimeline,
@@ -227,22 +226,21 @@ const TTSPlayerSheet = ({
   const [voiceGroups, setVoiceGroups] = useState<TTSVoicesGroup[]>([]);
   // The voice view's engine ('' for all of them) and filter text.
   const [voiceSection, setVoiceSection] = useState('');
+  // Another language of a bilingual book, whose default voice is being chosen
+  // ('' for the language being read).
   const [voiceLanguage, setVoiceLanguage] = useState('');
-  const [secondaryGroups, setSecondaryGroups] = useState(new Map<string, TTSVoicesGroup[]>());
-  const secondaryVoices = secondaryGroups.get(voiceLanguage);
-  const pickerLanguage = secondaryVoices ? voiceLanguage : ttsLang;
-  const pickerGroups = secondaryVoices ?? voiceGroups;
   const [voiceQuery, setVoiceQuery] = useState('');
   const [rate, setRate] = useState(viewSettings?.ttsRate ?? 1.0);
   const [selectedVoice, setSelectedVoice] = useState('');
   // Previews read the page being read aloud, else a sample in the voice's
   // language; one stops reading first, and picking a voice then resumes it.
   const voicePreview = useVoicePreview((voice) => {
-    const pageText = secondaryVoices
+    // The page is in the language being read.
+    const pageText = voiceLanguage
       ? null
       : getPagePreviewText(getBookProgress(bookKey)?.range, ttsLang);
     if (pageText) return { text: pageText, lang: ttsLang };
-    const lang = voice.lang === MULTILINGUAL_LANG ? pickerLanguage : voice.lang;
+    const lang = voice.lang === MULTILINGUAL_LANG ? voiceLanguage || ttsLang : voice.lang;
     return { text: getSampleText(lang), lang };
   });
   const timerLabel = useCountdownLabel(timeoutTimestamp);
@@ -252,7 +250,10 @@ const TTSPlayerSheet = ({
   const iconSize32 = useResponsiveSize(32);
 
   const book = useBookData(bookKey)?.book;
-  const bookLanguages = useMemo(() => getBilingualBookLanguages(book), [book]);
+  const voiceLanguages = useMemo(() => {
+    const languages = getBookLanguages(book).filter((lang) => !isSameLang(lang, ttsLang));
+    return languages.length ? [ttsLang, ...languages] : [];
+  }, [book, ttsLang]);
   const sectionLabel = useMemo(() => {
     if (activeSectionIndex === null || activeSectionIndex < 0) {
       return progress?.sectionLabel;
@@ -335,6 +336,7 @@ const TTSPlayerSheet = ({
     setView('main');
     setRate(getViewSettings(bookKey)?.ttsRate ?? 1.0);
     setSelectedVoice(onGetVoiceId());
+    setVoiceLanguage('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
@@ -352,7 +354,8 @@ const TTSPlayerSheet = ({
     // language changed) must not overwrite its result.
     let current = true;
     const fetchVoices = async () => {
-      const groups = await onGetVoices(ttsLang);
+      // Another language is read by the engine reading now: offer its voices only.
+      const groups = await onGetVoices(voiceLanguage || ttsLang, !!voiceLanguage);
       if (current) setVoiceGroups(groups);
     };
     fetchVoices();
@@ -360,52 +363,20 @@ const TTSPlayerSheet = ({
       current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, ttsLang, clientsReady]);
+  }, [isOpen, ttsLang, voiceLanguage, clientsReady]);
 
-  useEffect(() => {
-    setSecondaryGroups(new Map());
-    setVoiceLanguage('');
-    if (
-      !isOpen ||
-      view !== 'voice' ||
-      !clientsReady ||
-      !voiceEngine ||
-      voiceEngine === MEDIA_OVERLAY_CLIENT_NAME
-    )
-      return;
-    let current = true;
-    const otherLanguages = bookLanguages.filter((lang) => !isSameLang(lang, ttsLang));
-    Promise.all(
-      otherLanguages.map(async (lang) => {
-        const groups = await onGetVoices(lang, true).catch(() => []);
-        const available = groups.filter(
-          (group) =>
-            group.engine === voiceEngine &&
-            !group.disabled &&
-            group.voices.some((voice) => !voice.disabled),
-        );
-        return [lang, available] as const;
-      }),
-    ).then((available) => {
-      if (current) setSecondaryGroups(new Map(available.filter(([, groups]) => groups.length)));
-    });
-    return () => {
-      current = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, view, clientsReady, voiceEngine, bookLanguages, ttsLang]);
   // The engine picker narrows the list to one section; the text filter (and
   // VoiceList's gender tabs) narrow it further. Same model as the Settings
   // voice library, so the two pages behave identically.
-  const activeSection = pickerGroups.some((group) => sectionKey(group) === voiceSection)
+  const activeSection = voiceGroups.some((group) => sectionKey(group) === voiceSection)
     ? voiceSection
     : '';
   const shownGroups = activeSection
-    ? pickerGroups.filter((group) => sectionKey(group) === activeSection)
-    : pickerGroups;
+    ? voiceGroups.filter((group) => sectionKey(group) === activeSection)
+    : voiceGroups;
   const sections = [
     { value: '', label: _('All') },
-    ...pickerGroups.map((group) => ({
+    ...voiceGroups.map((group) => ({
       value: sectionKey(group),
       label: group.literalName ? group.name : _(group.name),
     })),
@@ -414,8 +385,6 @@ const TTSPlayerSheet = ({
   const handleLanguageChange = (event: ChangeEvent<HTMLSelectElement>) => {
     voicePreview.stop();
     setVoiceLanguage(event.target.value === ttsLang ? '' : event.target.value);
-    setVoiceSection('');
-    setVoiceQuery('');
   };
 
   const handleSectionChange = (event: ChangeEvent<HTMLSelectElement>) => {
@@ -451,8 +420,10 @@ const TTSPlayerSheet = ({
   }, [isPlaying, clearPausedReading]);
 
   const handleSelectVoice = (group: TTSVoicesGroup, voice: string, lang: string) => {
-    if (secondaryVoices && group.engine) {
-      TTSUtils.setDefaultVoice(group.engine, pickerLanguage, voice);
+    // The default for that language: the engine reads its next sentence with
+    // it, and the sentence being read keeps its voice.
+    if (voiceLanguage) {
+      TTSUtils.setDefaultVoice(group.engine ?? '', voiceLanguage, voice);
       voicePreview.stop();
       if (!isPlaying && voicePreview.pausedReading) onTogglePlay();
       setView('main');
@@ -957,13 +928,13 @@ const TTSPlayerSheet = ({
       {view === 'voice' && (
         <div className='settings-content flex w-full flex-col gap-4 pb-4 pt-1'>
           <BoxedList>
-            {secondaryGroups.size > 0 && (
+            {voiceLanguages.length > 0 && (
               <SettingsRow label={_('Language')}>
                 <SettingsSelect
-                  value={pickerLanguage}
+                  value={voiceLanguage || ttsLang}
                   onChange={handleLanguageChange}
                   ariaLabel={_('Language')}
-                  options={[ttsLang, ...secondaryGroups.keys()].map((lang) => ({
+                  options={voiceLanguages.map((lang) => ({
                     value: lang,
                     label: getVoiceLanguageName(lang),
                   }))}
@@ -1014,10 +985,9 @@ const TTSPlayerSheet = ({
             groups={shownGroups}
             query={voiceQuery}
             selected={{
-              voiceId:
-                secondaryVoices && voiceEngine
-                  ? (TTSUtils.getPreferredVoice(voiceEngine, pickerLanguage) ?? '')
-                  : selectedVoice,
+              voiceId: voiceLanguage
+                ? (TTSUtils.getDefaultVoice(voiceLanguage)?.voiceId ?? '')
+                : selectedVoice,
             }}
             onSelect={(group, voice) => handleSelectVoice(group, voice.id, voice.lang)}
             onUpgrade={handleUpgrade}

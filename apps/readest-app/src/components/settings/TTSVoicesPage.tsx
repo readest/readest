@@ -19,8 +19,9 @@ import SubPageHeader from './SubPageHeader';
 
 interface TTSVoicesPageProps {
   library: VoiceLibrary | null;
-  // Start on the book's language, or the reader's UI language.
+  // The language to start on: the open book's, or the reader's UI language.
   lang: string;
+  // Every language the open book declares, when it declares more than one.
   bookLanguages?: string[];
   // The open book, whose current page the previews read; null from the library.
   bookKey: string | null;
@@ -43,8 +44,8 @@ const sectionKey = (group: TTSVoicesGroup) => `${group.engine}/${group.id}`;
 // section; the filter, to the voices whose name or language matches.
 const TTSVoicesPage: React.FC<TTSVoicesPageProps> = ({
   library,
-  bookLanguages,
   lang: initialLang,
+  bookLanguages = [],
   bookKey,
   onBack,
   onDefaultChange,
@@ -58,7 +59,6 @@ const TTSVoicesPage: React.FC<TTSVoicesPageProps> = ({
   const [groups, setGroups] = useState<TTSVoicesGroup[] | null>(null);
   const [section, setSection] = useState(initialSection);
   const [query, setQuery] = useState('');
-  const [availableBookLanguages, setAvailableBookLanguages] = useState<string[]>([]);
   const [defaultVoice, setDefaultVoice] = useState(() => TTSUtils.getDefaultVoice(initialLang));
 
   useEffect(() => {
@@ -90,6 +90,7 @@ const TTSVoicesPage: React.FC<TTSVoicesPageProps> = ({
   const preview = useVoicePreview(
     (voice: TTSVoice) => {
       const voiceLang = voice.lang === MULTILINGUAL_LANG ? lang : voice.lang;
+      // The page is in the book's language.
       const pageText =
         bookKey && isSameLang(lang, initialLang)
           ? getPagePreviewText(getBookProgress(bookKey)?.range, lang)
@@ -101,33 +102,17 @@ const TTSVoicesPage: React.FC<TTSVoicesPageProps> = ({
     () => onLeave(activeSection),
   );
 
-  useEffect(() => {
-    if (!bookKey || !library || !bookLanguages?.length) return;
-    let current = true;
-    const otherLanguages = bookLanguages.filter((code) => !isSameLang(code, initialLang));
-    Promise.all(
-      otherLanguages.map(async (code) => {
-        const groups = await library.getVoices(code).catch(() => []);
-        return groups.some(
-          (group) => !group.disabled && group.voices.some((voice) => !voice.disabled),
-        )
-          ? code
-          : null;
-      }),
-    ).then((codes) => {
-      if (current) setAvailableBookLanguages(codes.filter((code) => code !== null));
-    });
-    return () => {
-      current = false;
-    };
-  }, [bookKey, bookLanguages, initialLang, library]);
-
-  const codes = bookKey
-    ? [initialLang, ...availableBookLanguages]
-    : library?.languages.length
-      ? library.languages
-      : [initialLang];
-  const languages = codes
+  // With a book open, the languages it declares that have voices.
+  const languages = (
+    bookKey
+      ? [
+          initialLang,
+          ...bookLanguages.filter(
+            (code) => !isSameLang(code, initialLang) && library?.languages.includes(code),
+          ),
+        ]
+      : (library?.languages ?? [lang])
+  )
     .map((code) => ({ value: code, label: getVoiceLanguageName(code) }))
     .sort((a, b) => a.label.localeCompare(b.label));
 

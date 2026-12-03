@@ -264,22 +264,16 @@ describe('TTSPlayerSheet', () => {
     expect((screen.getByLabelText('Previous Paragraph') as HTMLButtonElement).disabled).toBe(false);
   });
 
-  // #7787: the engine resolves its voice on the first utterance, after the
-  // clients report ready.
-  test('chooses a secondary book language voice without changing playback', async () => {
+  // #8206: a bilingual book reads each paragraph in its own language's voice.
+  test('chooses the voice another language of the book is read with', async () => {
     localStorage.removeItem('ttsPreferredVoices');
     getBookData.mockReturnValue({
-      book: { title: 'Alice', format: 'EPUB', metadata: { language: ['en', 'fr', 'de'] } },
+      book: { title: 'Alice', format: 'EPUB', metadata: { language: ['en', 'fr'] } },
     });
     const frenchVoice = { id: 'fr-voice', name: 'French Voice', lang: 'fr-FR', disabled: false };
     const props = makeProps({
-      voiceEngine: 'edge-tts',
       onGetVoices: vi.fn(async (lang: string) =>
-        lang === 'en'
-          ? voiceGroups
-          : lang === 'fr'
-            ? [{ ...voiceGroups[0], voices: [frenchVoice] }]
-            : [],
+        lang === 'fr' ? [{ ...voiceGroups[0], voices: [frenchVoice] }] : voiceGroups,
       ),
     });
     render(<TTSPlayerSheet {...props} />);
@@ -288,11 +282,16 @@ describe('TTSPlayerSheet', () => {
     expect(Array.from(language.options, (option) => option.value)).toEqual(['en', 'fr']);
     fireEvent.change(language, { target: { value: 'fr' } });
     fireEvent.click(await screen.findByText('French Voice'));
+    // the reading engine's voices, kept as French's default; the sentence
+    // being read keeps its voice
+    expect(props.onGetVoices).toHaveBeenLastCalledWith('fr', true);
     expect(TTSUtils.getPreferredVoice('edge-tts', 'fr')).toBe('fr-voice');
     expect(props.onSetVoice).not.toHaveBeenCalled();
     expect(viewSettings['ttsVoice']).toBeUndefined();
   });
 
+  // #7787: the engine resolves its voice on the first utterance, after the
+  // clients report ready.
   test('shows the voice the engine resolves while the sheet is open', async () => {
     const props = makeProps({ onGetVoiceId: vi.fn().mockReturnValue(''), voiceId: '' });
     const { rerender } = render(<TTSPlayerSheet {...props} />);

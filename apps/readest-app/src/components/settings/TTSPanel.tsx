@@ -9,7 +9,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useResetViewSettings } from '@/hooks/useResetSettings';
 import { useTranslation } from '@/hooks/useTranslation';
 import { saveViewSettings } from '@/helpers/settings';
-import { getBilingualBookLanguages } from '@/utils/book';
+import { getBookLanguages } from '@/utils/book';
 import { getLocale } from '@/utils/misc';
 import { SettingsPanelPanelProp } from './SettingsDialog';
 import {
@@ -231,7 +231,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
         <TTSVoicesPage
           library={voiceLibrary}
           lang={voiceLang}
-          bookLanguages={getBilingualBookLanguages(book)}
+          bookLanguages={getBookLanguages(book)}
           bookKey={bookKey || null}
           onBack={() => {
             // The restored visit is over: the next one starts on every engine.
