@@ -1431,7 +1431,8 @@ export const useTextSelector = (
     // Echo of our own programmatic selection writes (handle suppression or a
     // custom-handle drag) — not user input.
     if (programmaticSelectionRef.current) return false;
-    clearLookupPreview();
+    // Each page has its own registry: another page's change keeps this preview.
+    if (lookupPreview.current === doc.defaultView?.CSS?.highlights) clearLookupPreview();
     // Every step counts, including ones deferred or skipped below.
     const touchWordGesture = isTouchWordSelection(sel);
 
