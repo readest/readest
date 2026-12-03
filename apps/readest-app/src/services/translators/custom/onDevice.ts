@@ -47,10 +47,10 @@ const getOnDeviceModelInfo = async (): Promise<OnDeviceModelInfo> => {
 export const onDeviceInputChars = (contextSize: number) => Math.floor(contextSize / 4);
 
 /** Rejects a target language the model can't write; resolves to the model's limits. */
-export const prepareOnDevice = async (targetLang: string): Promise<OnDeviceModelInfo> => {
+export const prepareOnDevice = async (targetLang?: string): Promise<OnDeviceModelInfo> => {
   const info = await getOnDeviceModelInfo();
-  const base = targetLang.split(/[-_]/)[0]!.toLowerCase();
-  if (info.languages.length > 0 && !info.languages.includes(base)) {
+  const base = targetLang?.split(/[-_]/)[0]?.toLowerCase();
+  if (base && info.languages.length > 0 && !info.languages.includes(base)) {
     throw new Error(ON_DEVICE_ERRORS[0]);
   }
   return info;

@@ -736,6 +736,14 @@ describe('updateXRay', () => {
     expect((await getBookXRay(BOOK))!.entities.map(({ name }) => name)).toEqual(['Anna']);
   });
 
+  it('asks for the book language independently of translation settings', async () => {
+    h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+    h.location = pageAt(1);
+    await updateXRay(BOOK);
+    const [, request] = h.generateChatText.mock.calls[0]!;
+    expect(request.system).toContain('summaries in English.');
+  });
+
   it('leaves a partial batch for later while reading', async () => {
     h.location = pageAt(1);
     await updateXRay(BOOK, { wholeBatches: true });

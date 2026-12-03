@@ -7,7 +7,6 @@ import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { getBookProgress } from '@/store/readerProgressStore';
 import { useReaderStore } from '@/store/readerStore';
 import { getSignedInToken, isCustomTranslatorAllowed } from '@/utils/access';
-import { getTargetLang } from '@/utils/misc';
 import type { XRayPassage } from './bookText';
 import type { XRayMention, XRayMentions } from './mentions';
 import { checkpointXRay, clearXRay, getXRay, getXRayEnd, saveXRayBatch } from './store';
@@ -138,19 +137,20 @@ export const updateXRay = async (
   let error: string | undefined;
   try {
     const appService = await environmentConfig.getAppService();
-    const targetLang =
-      useReaderStore.getState().getViewSettings(bookKey)?.translateTargetLang || getTargetLang();
+    const bookLanguage = book.primaryLanguage;
     const onDevice = translator.type === 'apple-intelligence';
     const limitKey = `${translator.baseUrl}\n${translator.model}`;
     let batchChars = Math.min(
-      onDevice ? onDeviceInputChars((await prepareOnDevice(targetLang)).contextSize) : BATCH_CHARS,
+      onDevice
+        ? onDeviceInputChars((await prepareOnDevice(bookLanguage)).contextSize)
+        : BATCH_CHARS,
       batchLimits.get(limitKey) ?? Infinity,
     );
     const input = {
       bookTitle: book.title,
       bookAuthor: book.author,
-      sourceLang: book.primaryLanguage || 'AUTO',
-      targetLang,
+      sourceLang: bookLanguage || 'AUTO',
+      targetLang: bookLanguage || 'AUTO',
     };
     const [{ readPassages }, { extractXRay, MIN_CHARS }, { position, names }] = await Promise.all([
       import('./bookText'),
