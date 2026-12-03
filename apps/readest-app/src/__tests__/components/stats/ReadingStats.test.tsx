@@ -201,10 +201,23 @@ describe('arrow keys inside a Dialog', () => {
 describe('ReadingStatsDialog', () => {
   const emptySpeeds = {
     getReadingSpeedSamples: async () => [],
-    getReadingSpeedTotals: async () => [],
     getReadingSpeedQuarters: async () => [],
     getBookReadingSpeeds: async () => [],
   };
+  const speedQuarter = (lang: string, unit: string, count: number, durationMs: number) => ({
+    quarter: Math.floor(Date.now() / 900_000),
+    md5: 'm1',
+    lang,
+    unit,
+    count,
+    durationMs,
+  });
+  // An overview row: its label, then each speed.
+  const row = (label: string) =>
+    screen
+      .getAllByText(label)
+      .map((el) => el.closest('[class*="min-h-14"]'))
+      .find(Boolean)!.textContent;
   const openDialog = async () => {
     const { default: ReadingStatsDialog, setReadingStatsDialogVisible } = await import(
       '@/components/stats/ReadingStatsDialog'
@@ -266,6 +279,10 @@ describe('ReadingStatsDialog', () => {
     expect(screen.getByRole('button', { name: /Unknown/ }).textContent).toContain(
       '420 characters/min',
     );
+    // the all-time speed names them the same way (#8185)
+    expect(row('Reading Speed')).toContain('Französisch200 words/min');
+    expect(row('Reading Speed')).toContain('Deutsch150 words/min');
+    expect(row('Reading Speed')).not.toContain('Unknown');
     expect(loadLibraryBooks).not.toHaveBeenCalled();
   });
 
@@ -300,8 +317,7 @@ describe('ReadingStatsDialog', () => {
       getReadingSpeedSamples: async () => [
         { unit: 'characters', count: 300, durationMs: 60_000, startTimeMs: Date.now() - 60_000 },
       ],
-      getReadingSpeedTotals: async () => [{ unit: 'characters', count: 480, durationMs: 120_000 }],
-      getReadingSpeedQuarters: async () => [],
+      getReadingSpeedQuarters: async () => [speedQuarter('', 'characters', 480, 120_000)],
       getBookReadingSpeeds: async () => [],
     });
     await openDialog();
@@ -319,13 +335,17 @@ describe('ReadingStatsDialog', () => {
       getReadingTotals: async () => ({ seconds: 0, books: 0, pages: 0 }),
       getReadingSpeedSamples: async () =>
         [english, french].map((speed) => ({ ...speed, startTimeMs: Date.now() - 60_000 })),
-      getReadingSpeedTotals: async () => [english, french],
+      getReadingSpeedQuarters: async () => [
+        speedQuarter('en', 'words', 220, 60_000),
+        speedQuarter('fr', 'words', 180, 60_000),
+      ],
     });
     await openDialog();
-    expect(await screen.findAllByText('Englisch')).toHaveLength(2);
-    expect(screen.getAllByText('Franz\u00f6sisch')).toHaveLength(2);
-    expect(screen.getAllByText('220 words/min')).toHaveLength(2);
-    expect(screen.getAllByText('180 words/min')).toHaveLength(2);
+    await screen.findByText('Reading Speed Today');
+    for (const label of ['Reading Speed Today', 'Reading Speed']) {
+      expect(row(label)).toContain('Englisch220 words/min');
+      expect(row(label)).toContain('Französisch180 words/min');
+    }
   });
 
   it('shows no speed for today once the dialog stays open past midnight', async () => {
@@ -337,8 +357,7 @@ describe('ReadingStatsDialog', () => {
       getReadingSpeedSamples: async () => [
         { unit: 'characters', count: 300, durationMs: 30_000, startTimeMs: Date.now() - 30_000 },
       ],
-      getReadingSpeedTotals: async () => [{ unit: 'characters', count: 300, durationMs: 30_000 }],
-      getReadingSpeedQuarters: async () => [],
+      getReadingSpeedQuarters: async () => [speedQuarter('', 'characters', 300, 30_000)],
       getBookReadingSpeeds: async () => [],
     });
     await openDialog();

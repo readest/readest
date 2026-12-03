@@ -146,26 +146,9 @@ describe('StatisticsDb', () => {
       },
     ]);
     expect(await stats.getReadingSpeedSamples(midnight - 900_000, midnight)).toEqual([
-      { startTimeMs: midnight - 120_000, unit: 'words', count: 500, durationMs: 150_000 },
+      { ...speed, startTimeMs: midnight - 120_000 },
     ]);
     expect((await stats.getBookReadingSpeeds())[0]!.lastRead).toBe(midnight + 30_000);
-  });
-
-  it('returns separate totals and samples for same-unit languages when requested', async () => {
-    const english = { lang: 'en', unit: 'words' as const, count: 30, durationMs: 20_000 };
-    const french = { lang: 'fr', unit: 'words' as const, count: 40, durationMs: 20_000 };
-    const samples = [
-      { ...english, startTimeMs: 50_000 },
-      { ...french, startTimeMs: 70_000 },
-    ];
-    await stats.recordEvents({ bookMd5: 'm1', title: 'm1', authors: '' }, [
-      { page: 1, startTime: 50, duration: 40, totalPages: 9, speed: samples },
-    ]);
-    expect(await stats.getReadingSpeedSamples(50_000, 90_000, true)).toEqual(samples);
-    expect(await stats.getReadingSpeedTotals(true)).toEqual([english, french]);
-    expect(await stats.getReadingSpeedTotals()).toEqual([
-      { unit: 'words', count: 70, durationMs: 40_000 },
-    ]);
   });
 
   it('keeps only the speed it can read from another device or a backup', async () => {
@@ -362,7 +345,7 @@ describe('StatisticsDb', () => {
     failPull(new Error('sync failed'));
     await Promise.all([pull, write]);
     expect(await shared.getReadingSpeedSamples(0, 100_000)).toEqual([
-      { startTimeMs: 50_000, unit: 'words', count: 30, durationMs: 20_000 },
+      { ...speed, startTimeMs: 50_000 },
     ]);
   });
 

@@ -119,7 +119,7 @@ export const ReadingSpeedSection: React.FC<ReadingSpeedSectionProps> = ({
               onClick={() => onOpen(key)}
             >
               <span className='flex min-w-0 flex-1 flex-col'>
-                <span className='truncate font-medium'>{getLanguageName(lang, locale, _)}</span>
+                <span className='truncate font-medium'>{getLanguageName(lang, _)}</span>
                 {change !== null && (
                   <span className='text-base-content/70 text-[0.8em]'>
                     {_('{{change}} this month', { change: formatChange(change, locale) })}
@@ -192,7 +192,7 @@ export const ReadingSpeedPage: React.FC<ReadingSpeedPageProps> = ({
               value: l.key,
               // Speeds recorded before languages were can be in either unit.
               label: l.lang
-                ? getLanguageName(l.lang, locale, _)
+                ? getLanguageName(l.lang, _)
                 : `${_('Unknown')} · ${formatUnit(l.unit, _)}`,
             }))}
           />

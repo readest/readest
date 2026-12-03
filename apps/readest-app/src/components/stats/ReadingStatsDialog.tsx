@@ -29,7 +29,7 @@ import ReadingTimeChart from './ReadingTimeChart';
 import ReadingHeatmap from './ReadingHeatmap';
 import ReadingCalendar from './ReadingCalendar';
 import BookStatsList from './BookStatsList';
-import { formatReadingSpeedByLanguage } from './formatReadingSpeed';
+import { formatReadingSpeed } from './formatReadingSpeed';
 import { ReadingSpeedPage, ReadingSpeedSection } from './ReadingSpeedStats';
 
 export const setReadingStatsDialogVisible = (visible: boolean) => {
@@ -48,7 +48,6 @@ interface ReadingStats {
   totals: { seconds: number; books: number; pages: number };
   /** Speeds by date key, for the day the statistics were read. */
   dailySpeed: Map<string, ReadingSpeed[]>;
-  totalSpeed: ReadingSpeed[];
   speedQuarters: ReadingSpeedQuarter[];
   bookSpeeds: BookReadingSpeed[];
 }
@@ -71,11 +70,10 @@ const readStats = async (db: StatisticsDb, appService: AppService): Promise<Read
   const today = new Date();
   const dayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   const dayEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
-  const [quarters, totals, samples, totalSpeed, speedQuarters, bookSpeeds] = await Promise.all([
+  const [quarters, totals, samples, speedQuarters, bookSpeeds] = await Promise.all([
     db.getQuarterHourDurations(),
     db.getReadingTotals(),
-    db.getReadingSpeedSamples(dayStart, dayEnd, true),
-    db.getReadingSpeedTotals(true),
+    db.getReadingSpeedSamples(dayStart, dayEnd),
     db.getReadingSpeedQuarters(),
     db.getBookReadingSpeeds(),
   ]);
@@ -86,7 +84,6 @@ const readStats = async (db: StatisticsDb, appService: AppService): Promise<Read
     daily: getDailySeconds(quarters),
     totals,
     dailySpeed,
-    totalSpeed,
     ...(unnamed
       ? nameSpeedLanguages(
           speedQuarters,
@@ -189,8 +186,7 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
   const streaks = getStreaks(daily);
   const time = (seconds: number) => formatDuration(Math.floor(seconds / 60), _);
   const days = (count: number) => _('{{count}} days', { count });
-  const speed = (speeds: ReadingSpeed[]) =>
-    formatReadingSpeedByLanguage(speeds, getLocale(), _) ?? '—';
+  const speed = (speeds: ReadingSpeed[]) => formatReadingSpeed(speeds, getLocale(), _) ?? '—';
   // A speed rarely fits beside its label on a phone: it then moves below the
   // label instead of squeezing it, since long words can't break (#7892).
   const speedRow = 'flex-wrap py-3';
@@ -336,7 +332,7 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
         </SettingsRow>
         <SettingsRow label={_('Reading Speed')} className={speedRow}>
           <span className='ms-auto flex flex-col gap-1 text-end tabular-nums'>
-            {speed(stats.totalSpeed)}
+            {speed(speedLanguages.map(({ lang, total }) => ({ ...total, lang })))}
           </span>
         </SettingsRow>
         <SettingsRow label={_('Books')}>
