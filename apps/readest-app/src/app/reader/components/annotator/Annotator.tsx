@@ -1216,14 +1216,24 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     };
     eventDispatcher.on('wordlens-dictionary', handleWordLensDictionary);
     // X-Ray: a tap on a name it underlines opens what it knows (#8015), over
-    // a selection of the name as a gloss tap makes one.
+    // a selection of the name as a gloss tap makes one. A tap on a highlight
+    // or note opens that instead (#8241): foliate showed it for the same tap,
+    // from the overlay drawn there.
     const handleXRayName = (event: CustomEvent) => {
-      const { bookKey: key, range } = event.detail as { bookKey: string; range: Range };
-      if (key !== bookKey) return;
+      const tap = event.detail as { bookKey: string; range: Range; x: number; y: number };
+      const { range } = tap;
+      if (tap.bookKey !== bookKey) return;
       const view = getView(bookKey);
       const doc = range.startContainer.ownerDocument;
-      const index = view?.renderer?.getContents().find((c) => c.doc === doc)?.index;
+      const content = view?.renderer?.getContents().find((c) => c.doc === doc);
+      const index = content?.index;
       if (index == null) return;
+      const overlayer = content?.overlayer as
+        | { hitTest: (point: { x: number; y: number }) => [value?: string] }
+        | undefined;
+      const [overlay] = overlayer?.hitTest(tap) ?? [];
+      const { booknotes = [] } = getConfig(bookKey) ?? {};
+      if (overlay && resolveAnnotationClick(overlay, booknotes)) return;
       pendingXRayNameRef.current = true;
       setSelection({
         key: bookKey,
