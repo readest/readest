@@ -488,9 +488,7 @@ const ReadingCalendar: React.FC<ReadingCalendarProps> = ({ db, daily }) => {
               {!!speed && (
                 <p className='flex flex-wrap gap-x-2'>
                   <span>{_('Reading Speed')}</span>
-                  <span dir='auto' className='tabular-nums'>
-                    {speed}
-                  </span>
+                  <span className='flex flex-col items-start tabular-nums'>{speed}</span>
                 </p>
               )}
             </div>

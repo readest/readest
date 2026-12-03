@@ -45,7 +45,7 @@ const h = vi.hoisted(() => {
     cfiCompareMock: vi.fn((_a: string, _b: string) => 0),
     getCFIFromXPointerMock: vi.fn(async (..._args: unknown[]) => ''),
     view: {
-      renderer: { getContents: () => [], primaryIndex: 0 },
+      renderer: { getContents: () => [], primaryIndex: 0, setStyles: vi.fn() },
       goTo: vi.fn(),
       goToFraction: vi.fn(),
     },
@@ -55,9 +55,13 @@ const h = vi.hoisted(() => {
       viewSettings: { proofreadRules: [] } as {
         proofreadRules: unknown[];
         referencePageCount?: number;
+        userStylesheet?: string;
+        userUIStylesheet?: string;
+        userStylesheetsUpdatedAt?: number;
       } | null,
       bookDoc: {} as unknown,
     },
+    globalViewSettings: { userStylesheet: '', userUIStylesheet: '' },
     eventListeners: new Map<string, Set<(e: CustomEvent) => void | Promise<void>>>(),
   };
 });
@@ -111,7 +115,7 @@ vi.mock('@/store/readerProgressStore', () => ({
 }));
 
 vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: h.makeStore({ settings: { globalViewSettings: {} } }),
+  useSettingsStore: h.makeStore({ settings: { globalViewSettings: h.globalViewSettings } }),
 }));
 
 vi.mock('@/store/libraryStore', () => ({
@@ -136,6 +140,10 @@ vi.mock('@/utils/serializer', () => ({
         createdAt: 1,
       },
     }),
+}));
+
+vi.mock('@/utils/style', () => ({
+  getStyles: (viewSettings: { userStylesheet?: string }) => `styles:${viewSettings.userStylesheet}`,
 }));
 
 vi.mock('@/utils/xcfi', () => ({
@@ -188,6 +196,7 @@ beforeEach(() => {
   h.recreateViewerMock.mockClear();
   h.view.goTo.mockClear();
   h.view.goToFraction.mockClear();
+  h.view.renderer.setStyles.mockClear();
   h.cfiCompareMock.mockReset();
   h.cfiCompareMock.mockReturnValue(0);
   h.getCFIFromXPointerMock.mockReset();
@@ -199,6 +208,8 @@ beforeEach(() => {
   h.state.progress = { location: 'cfi-loc' };
   h.state.viewSettings = { proofreadRules: [] };
   h.state.bookDoc = {};
+  h.globalViewSettings.userStylesheet = '';
+  h.globalViewSettings.userUIStylesheet = '';
   h.eventListeners.clear();
 });
 
@@ -582,6 +593,123 @@ describe('useProgressSync', () => {
 
     expect(h.setViewSettingsMock).not.toHaveBeenCalled();
     expect(h.saveConfigMock).not.toHaveBeenCalled();
+  });
+
+  // Issue #8245: custom CSS set with "Apply to This Book" stayed on one device,
+  // although CSS applied to all books syncs. The book's CSS moves on its own
+  // clock, stamped when the user applies it, because the config's updatedAt
+  // moves with every page turn.
+  test('adopts a book’s custom CSS a peer applied later, and restyles the open book', async () => {
+    h.state.viewSettings = {
+      proofreadRules: [],
+      userStylesheet: '',
+      userUIStylesheet: '',
+      userStylesheetsUpdatedAt: 100,
+    };
+    h.state.syncedConfigs = [
+      {
+        bookHash: 'h1',
+        metaHash: 'm1',
+        // Older than the local config: this device read on after the peer
+        // changed the CSS, and must still receive it.
+        updatedAt: 500,
+        viewSettings: {
+          userStylesheet: 'img { display: none; }',
+          userUIStylesheet: '.footer { opacity: 0; }',
+          userStylesheetsUpdatedAt: 200,
+        },
+      },
+    ];
+    renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+
+    expect(h.setViewSettingsMock).toHaveBeenCalledTimes(1);
+    expect(h.setViewSettingsMock.mock.calls[0]![1]).toMatchObject({
+      userStylesheet: 'img { display: none; }',
+      userUIStylesheet: '.footer { opacity: 0; }',
+      userStylesheetsUpdatedAt: 200,
+    });
+    expect(h.saveConfigMock).toHaveBeenCalledTimes(1);
+    expect(h.view.renderer.setStyles).toHaveBeenCalledWith('styles:img { display: none; }');
+    expect(h.recreateViewerMock).not.toHaveBeenCalled();
+  });
+
+  test('a book CSS a peer removed falls back to the global CSS here', async () => {
+    // serializeConfig drops a value equal to the global one, so a removed
+    // per-book override arrives as a clock with no stylesheet.
+    h.globalViewSettings.userStylesheet = 'p { margin: 0; }';
+    h.state.viewSettings = {
+      proofreadRules: [],
+      userStylesheet: 'img { display: none; }',
+      userUIStylesheet: '',
+      userStylesheetsUpdatedAt: 100,
+    };
+    h.state.syncedConfigs = [
+      {
+        bookHash: 'h1',
+        metaHash: 'm1',
+        updatedAt: 5000,
+        viewSettings: { userStylesheetsUpdatedAt: 200 },
+      },
+    ];
+    renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+
+    expect(h.setViewSettingsMock).toHaveBeenCalledTimes(1);
+    expect(h.setViewSettingsMock.mock.calls[0]![1]).toMatchObject({
+      userStylesheet: 'p { margin: 0; }',
+      userUIStylesheet: '',
+      userStylesheetsUpdatedAt: 200,
+    });
+  });
+
+  test('keeps the local book CSS when the peer’s is older', async () => {
+    h.state.viewSettings = {
+      proofreadRules: [],
+      userStylesheet: 'img { display: none; }',
+      userStylesheetsUpdatedAt: 300,
+    };
+    h.state.syncedConfigs = [
+      {
+        bookHash: 'h1',
+        metaHash: 'm1',
+        updatedAt: 5000,
+        viewSettings: { userStylesheet: 'p {}', userStylesheetsUpdatedAt: 200 },
+      },
+    ];
+    renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+
+    expect(h.setViewSettingsMock).not.toHaveBeenCalled();
+    expect(h.saveConfigMock).not.toHaveBeenCalled();
+  });
+
+  test('a peer that never stamped its book CSS has no say over the local one', async () => {
+    // A client from before #8245 uploads its per-book CSS with no clock.
+    h.state.viewSettings = { proofreadRules: [], userStylesheet: 'img { display: none; }' };
+    h.state.syncedConfigs = [
+      { bookHash: 'h1', metaHash: 'm1', updatedAt: 5000, viewSettings: { userStylesheet: 'p {}' } },
+    ];
+    renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+
+    expect(h.setViewSettingsMock).not.toHaveBeenCalled();
+  });
+
+  test('pushes the config when the book’s CSS is applied, without a page turn', async () => {
+    const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+    await flushAutoSync();
+    const pushesBefore = pushCallCount();
+
+    h.state.viewSettings = {
+      proofreadRules: [],
+      userStylesheet: 'img { display: none; }',
+      userStylesheetsUpdatedAt: 300,
+    };
+    rerender();
+    await flushAutoSync();
+
+    expect(pushCallCount()).toBe(pushesBefore + 1);
   });
 
   test('adds the read-aloud packs a peer recorded, without bumping updatedAt', async () => {

@@ -139,11 +139,21 @@ vi.mock('@/store/bookDataStore', () => {
   return { useBookDataStore };
 });
 
+const readerState = vi.hoisted(() => ({
+  viewSettings: null as Record<string, unknown> | null,
+  view: null as { renderer: { setStyles: (styles: unknown) => void } } | null,
+}));
+const setViewSettingsMock = vi.fn();
+vi.mock('@/utils/style', () => ({
+  getStyles: (viewSettings: { userStylesheet?: string }) => `styles:${viewSettings.userStylesheet}`,
+}));
 vi.mock('@/store/readerStore', () => {
   const state = {
-    getView: () => null,
+    getView: () => readerState.view,
     getViewsById: () => [],
     getViewState: () => ({ previewMode: false }),
+    getViewSettings: () => readerState.viewSettings,
+    setViewSettings: setViewSettingsMock,
   };
   const useReaderStore = <R>(selector?: (s: typeof state) => R) =>
     selector ? selector(state) : (state as unknown as R);
@@ -187,6 +197,8 @@ beforeEach(() => {
   } as unknown as SystemSettings;
   bookDataState.config = { updatedAt: 1, location: 'local-loc', booknotes: [] };
   progressState.location = 'local-loc';
+  readerState.viewSettings = null;
+  readerState.view = null;
   pushBookConfig.mockResolvedValue(undefined);
   readBookConfig.mockResolvedValue(null);
   pushBookFile.mockResolvedValue({ uploaded: true });
@@ -526,5 +538,107 @@ describe('useFileSync review fixes', () => {
 
     expect(pushBookConfig).toHaveBeenCalledTimes(4);
     expect(saveSettingsMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Issue #8245: a book's own custom CSS syncs on its own clock. The open book
+// reads its view settings from the reader store, not from the stored config,
+// so a pull that only rewrote the config left the old CSS on screen and let the
+// next settings change write it back.
+describe('useFileSync book stylesheets (#8245)', () => {
+  test('a pulled book CSS restyles the open book', async () => {
+    routing.backends = ['webdav'];
+    const setStyles = vi.fn();
+    readerState.view = { renderer: { setStyles } };
+    readerState.viewSettings = { defaultFontSize: 14, userStylesheet: '', userUIStylesheet: '' };
+    pullBookConfig.mockResolvedValueOnce({
+      applied: true,
+      mergedConfig: {
+        updatedAt: 1,
+        location: 'local-loc',
+        booknotes: [],
+        viewSettings: {
+          userStylesheet: 'img { display: none; }',
+          userUIStylesheet: '',
+          userStylesheetsUpdatedAt: 200,
+        },
+      },
+    } as never);
+
+    renderHook(() => useFileSync('h1-view1'));
+
+    await waitFor(() => expect(setViewSettingsMock).toHaveBeenCalledTimes(1));
+    expect(setViewSettingsMock.mock.calls[0]![1]).toMatchObject({
+      defaultFontSize: 14,
+      userStylesheet: 'img { display: none; }',
+      userStylesheetsUpdatedAt: 200,
+    });
+    expect(setStyles).toHaveBeenCalledWith('styles:img { display: none; }');
+  });
+
+  test('a pull that brings a page count with the CSS keeps both in the stored config', async () => {
+    routing.backends = ['webdav'];
+    readerState.view = { renderer: { setStyles: vi.fn() } };
+    readerState.viewSettings = { userStylesheet: '', userUIStylesheet: '' };
+    bookDataState.config = {
+      ...bookDataState.config,
+      viewSettings: { userStylesheet: '', userUIStylesheet: '' },
+    } as BookConfig;
+    // Like the reader store, setViewSettings also writes the book's config.
+    setViewSettingsMock.mockImplementationOnce((_key: string, viewSettings: unknown) => {
+      bookDataState.config = { ...bookDataState.config, viewSettings } as BookConfig;
+    });
+    pullBookConfig.mockResolvedValueOnce({
+      applied: true,
+      mergedConfig: {
+        updatedAt: 1,
+        location: 'local-loc',
+        booknotes: [],
+        viewSettings: {
+          referencePageCount: 300,
+          userStylesheet: 'img { display: none; }',
+          userUIStylesheet: '',
+          userStylesheetsUpdatedAt: 200,
+        },
+      },
+    } as never);
+
+    renderHook(() => useFileSync('h1-view1'));
+
+    await waitFor(() => expect(saveConfigMock).toHaveBeenCalled());
+    expect(bookDataState.config.viewSettings).toMatchObject({
+      referencePageCount: 300,
+      userStylesheet: 'img { display: none; }',
+      userStylesheetsUpdatedAt: 200,
+    });
+  });
+
+  test('applying a book’s CSS pushes it without a page turn', async () => {
+    vi.useFakeTimers();
+    try {
+      routing.backends = ['webdav'];
+      readerState.viewSettings = { userStylesheet: '', userUIStylesheet: '' };
+      const { rerender } = renderHook(() => useFileSync('h1-view1'));
+      // Let the open pull, its push and the progress push run out.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6_000);
+      });
+      const pushes = pushBookConfig.mock.calls.length;
+      expect(pushes).toBeGreaterThan(0);
+
+      readerState.viewSettings = {
+        userStylesheet: 'img { display: none; }',
+        userUIStylesheet: '',
+        userStylesheetsUpdatedAt: 200,
+      };
+      rerender();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6_000);
+      });
+
+      expect(pushBookConfig).toHaveBeenCalledTimes(pushes + 1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
