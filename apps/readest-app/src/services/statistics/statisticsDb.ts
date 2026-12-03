@@ -303,19 +303,24 @@ export class StatisticsDb {
     }
   }
 
-  async getReadingSpeedSamples(startMs: number, endMs: number): Promise<ReadingSpeedSample[]> {
+  async getReadingSpeedSamples(
+    startMs: number,
+    endMs: number,
+    byLanguage = false,
+  ): Promise<ReadingSpeedSample[]> {
     return this.db.select<ReadingSpeedSample>(
-      `SELECT start_time_ms AS startTimeMs, unit, count, duration_ms AS durationMs
+      `SELECT start_time_ms AS startTimeMs, unit, count, duration_ms AS durationMs${byLanguage ? ', lang' : ''}
        FROM readest_reading_speed
        WHERE start_time_ms >= ? AND start_time_ms < ? AND start_time_ms + duration_ms > ?`,
       [startMs - MAX_READING_SPEED_SAMPLE_MS, endMs, startMs],
     );
   }
 
-  async getReadingSpeedTotals(): Promise<ReadingSpeed[]> {
+  async getReadingSpeedTotals(byLanguage = false): Promise<ReadingSpeed[]> {
+    const columns = byLanguage ? 'unit, lang' : 'unit';
     return this.db.select<ReadingSpeed>(
-      `SELECT unit, SUM(count) AS count, SUM(duration_ms) AS durationMs
-       FROM readest_reading_speed GROUP BY unit ORDER BY unit`,
+      `SELECT ${columns}, SUM(count) AS count, SUM(duration_ms) AS durationMs
+       FROM readest_reading_speed GROUP BY ${columns} ORDER BY ${columns}`,
     );
   }
 

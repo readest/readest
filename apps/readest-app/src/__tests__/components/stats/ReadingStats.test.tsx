@@ -309,6 +309,25 @@ describe('ReadingStatsDialog', () => {
     expect(screen.getByText('240 characters/min')).toBeTruthy();
   });
 
+  it('labels separate reading speeds for languages that use the same unit', async () => {
+    vi.useFakeTimers({ now: new Date('2026-11-07T12:00:00'), toFake: ['Date'] });
+    const english = { lang: 'en', unit: 'words', count: 220, durationMs: 60_000 };
+    const french = { lang: 'fr', unit: 'words', count: 180, durationMs: 60_000 };
+    db.open.mockResolvedValue({
+      ...emptySpeeds,
+      getQuarterHourDurations: async () => [],
+      getReadingTotals: async () => ({ seconds: 0, books: 0, pages: 0 }),
+      getReadingSpeedSamples: async () =>
+        [english, french].map((speed) => ({ ...speed, startTimeMs: Date.now() - 60_000 })),
+      getReadingSpeedTotals: async () => [english, french],
+    });
+    await openDialog();
+    expect(await screen.findAllByText('Englisch')).toHaveLength(2);
+    expect(screen.getAllByText('Franz\u00f6sisch')).toHaveLength(2);
+    expect(screen.getAllByText('220 words/min')).toHaveLength(2);
+    expect(screen.getAllByText('180 words/min')).toHaveLength(2);
+  });
+
   it('shows no speed for today once the dialog stays open past midnight', async () => {
     vi.useFakeTimers({ now: new Date('2026-11-07T23:59:00'), toFake: ['Date'] });
     db.open.mockResolvedValue({
@@ -469,6 +488,21 @@ describe('Reading speed by language', () => {
     const chinese = screen.getByRole('button', { name: /Chinesisch/ });
     expect(chinese.textContent).toContain('400 characters/min');
     expect(chinese.textContent).not.toContain('this month');
+  });
+
+  it('keeps a trend slot for older data and marks each measured week', async () => {
+    await openStats([
+      ...speedQuarters.filter(({ lang }) => lang === 'en'),
+      quarter(new Date(2026, 6, 3, 9), 'zh', 'characters', 16_000, 40),
+      quarter(new Date(2026, 10, 3, 9), 'fr', 'words', 2_000, 10),
+    ]);
+    const english = await screen.findByRole('button', { name: /Englisch/ });
+    const chinese = screen.getByRole('button', { name: /Chinesisch/ });
+    const french = screen.getByRole('button', { name: /Franz/ });
+    expect(english.querySelectorAll('span[style*="left:"]')).toHaveLength(2);
+    expect(french.querySelectorAll('span[style*="left:"]')).toHaveLength(1);
+    expect(chinese.querySelector('[aria-hidden="true"].w-14')).toBeTruthy();
+    expect(chinese.querySelector('polyline')).toBeNull();
   });
 
   it('opens a language’s speed over time, its overview and its books', async () => {

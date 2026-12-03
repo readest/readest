@@ -29,7 +29,7 @@ import ReadingTimeChart from './ReadingTimeChart';
 import ReadingHeatmap from './ReadingHeatmap';
 import ReadingCalendar from './ReadingCalendar';
 import BookStatsList from './BookStatsList';
-import { formatReadingSpeed } from './formatReadingSpeed';
+import { formatReadingSpeedByLanguage } from './formatReadingSpeed';
 import { ReadingSpeedPage, ReadingSpeedSection } from './ReadingSpeedStats';
 
 export const setReadingStatsDialogVisible = (visible: boolean) => {
@@ -74,8 +74,8 @@ const readStats = async (db: StatisticsDb, appService: AppService): Promise<Read
   const [quarters, totals, samples, totalSpeed, speedQuarters, bookSpeeds] = await Promise.all([
     db.getQuarterHourDurations(),
     db.getReadingTotals(),
-    db.getReadingSpeedSamples(dayStart, dayEnd),
-    db.getReadingSpeedTotals(),
+    db.getReadingSpeedSamples(dayStart, dayEnd, true),
+    db.getReadingSpeedTotals(true),
     db.getReadingSpeedQuarters(),
     db.getBookReadingSpeeds(),
   ]);
@@ -189,7 +189,8 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
   const streaks = getStreaks(daily);
   const time = (seconds: number) => formatDuration(Math.floor(seconds / 60), _);
   const days = (count: number) => _('{{count}} days', { count });
-  const speed = (speeds: ReadingSpeed[]) => formatReadingSpeed(speeds, getLocale(), _) ?? '—';
+  const speed = (speeds: ReadingSpeed[]) =>
+    formatReadingSpeedByLanguage(speeds, getLocale(), _) ?? '—';
   // A speed rarely fits beside its label on a phone: it then moves below the
   // label instead of squeezing it, since long words can't break (#7892).
   const speedRow = 'flex-wrap py-3';
@@ -318,7 +319,7 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
           <span className='tabular-nums'>{time(daily.get(toDateKey(new Date())) ?? 0)}</span>
         </SettingsRow>
         <SettingsRow label={_('Reading Speed Today')} className={speedRow}>
-          <span dir='auto' className='ms-auto text-end tabular-nums'>
+          <span className='ms-auto flex flex-col gap-1 text-end tabular-nums'>
             {speed(stats.dailySpeed.get(toDateKey(new Date())) ?? [])}
           </span>
         </SettingsRow>
@@ -334,7 +335,7 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
           <span className='tabular-nums'>{time(totals.seconds)}</span>
         </SettingsRow>
         <SettingsRow label={_('Reading Speed')} className={speedRow}>
-          <span dir='auto' className='ms-auto text-end tabular-nums'>
+          <span className='ms-auto flex flex-col gap-1 text-end tabular-nums'>
             {speed(stats.totalSpeed)}
           </span>
         </SettingsRow>
