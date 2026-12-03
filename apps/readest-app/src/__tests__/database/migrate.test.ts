@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach } from 'vitest';
 import { migrate, MigrationEntry } from '@/services/database/migrate';
+import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
 import { DatabaseService, DatabaseExecResult, DatabaseRow } from '@/types/database';
 
 /**
@@ -194,5 +195,33 @@ describe('getMigrations()', () => {
     const result = getMigrations('nonexistent_schema');
     expect(Array.isArray(result)).toBe(true);
     expect(result).toHaveLength(0);
+  });
+});
+
+describe('migrate() on one connection shared by two opens', () => {
+  // On desktop, two openDatabase() calls for one file get one plugin
+  // connection, so both migrate() calls read the same pending migration and
+  // the second insert into __migrations broke its unique name (#8275).
+  it('applies each pending migration once when both opens migrate at the same time', async () => {
+    const db = await NodeDatabaseService.open(':memory:');
+    try {
+      const migrations: MigrationEntry[] = [
+        { name: '001_a', sql: 'CREATE TABLE a (id INTEGER)' },
+        { name: '002_b', sql: 'CREATE TABLE b (id INTEGER)' },
+      ];
+      const results = await Promise.allSettled([
+        migrate(db, migrations, { key: 'shared.db' }),
+        migrate(db, migrations, { key: 'shared.db' }),
+      ]);
+
+      expect(results.map((r) => (r.status === 'rejected' ? String(r.reason) : 'ok'))).toEqual([
+        'ok',
+        'ok',
+      ]);
+      const applied = await db.select<{ name: string }>('SELECT name FROM __migrations');
+      expect(applied.map((r) => r.name)).toEqual(['001_a', '002_b']);
+    } finally {
+      await db.close();
+    }
   });
 });
