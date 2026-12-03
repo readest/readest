@@ -331,6 +331,70 @@ describe('createBookGroups', () => {
       expect(groups.map((g) => g.name)).toEqual(['Tessa Hale']);
     });
 
+    // #8237: calibre writes each author as "Last, First" in its own dc:creator.
+    it.each([
+      [
+        'en',
+        'Lindgren, Astrid and Le Guin, Ursula Kroeber',
+        ['Lindgren, Astrid', 'Le Guin, Ursula Kroeber'],
+      ],
+      ['sv', 'Lindgren, Astrid och Wikland, Ilon', ['Lindgren, Astrid', 'Wikland, Ilon']],
+      ['ja', 'Murakami, Haruki、Rubin, Jay', ['Murakami, Haruki', 'Rubin, Jay']],
+    ])('should keep each "Last, First" creator of a %s book as one author', (lang, author, creators) => {
+      const books = [
+        createMockBook({
+          hash: '1',
+          author,
+          primaryLanguage: lang,
+          metadata: { author: asCreators(creators) },
+        }),
+      ];
+
+      const result = createBookGroups(books, LibraryGroupByType.Author);
+
+      const groups = result.filter((item): item is BooksGroup => 'books' in item);
+      expect(groups.map((g) => g.name)).toEqual(creators);
+    });
+
+    // calibre files a "Last, First" author under the name itself (opf:file-as).
+    it.each([
+      ['sv', 'Lindgren, Astrid'],
+      ['en', 'Le Guin, Ursula Kroeber'],
+      ['ja', 'Murakami, Haruki'],
+    ])('should keep a %s book\'s one creator filed as "%s" as one author', (lang, name) => {
+      const books = [
+        createMockBook({
+          hash: '1',
+          author: name,
+          primaryLanguage: lang,
+          metadata: { author: { name, sortAs: name } as unknown as BookMetadata['author'] },
+        }),
+      ];
+
+      const result = createBookGroups(books, LibraryGroupByType.Author);
+
+      const groups = result.filter((item): item is BooksGroup => 'books' in item);
+      expect(groups.map((g) => g.name)).toEqual([name]);
+    });
+
+    it.each([
+      ['no file-as', { name: 'John Smith, Jane Doe' }],
+      ['a different file-as', { name: 'John Smith, Jane Doe', sortAs: 'Smith, John' }],
+    ])('should still split one creator "John Smith, Jane Doe" with %s', (_, creator) => {
+      const books = [
+        createMockBook({
+          hash: '1',
+          author: 'John Smith, Jane Doe',
+          metadata: { author: creator as unknown as BookMetadata['author'] },
+        }),
+      ];
+
+      const result = createBookGroups(books, LibraryGroupByType.Author);
+
+      const groups = result.filter((item): item is BooksGroup => 'books' in item);
+      expect(groups.map((g) => g.name)).toEqual(['John Smith', 'Jane Doe']);
+    });
+
     it('should leave books without author as ungrouped', () => {
       const books = [
         createMockBook({ hash: '1', title: 'Book 1', author: 'Author A' }),
@@ -791,6 +855,17 @@ describe('getGroupSortValue', () => {
     });
     expect(getGroupSortValue(group, LibrarySortByType.Author, LibraryGroupByType.Author)).toBe(
       'Pratchett, Terry',
+    );
+  });
+
+  // #8237: an author group names one person, so its comma is already last name first.
+  it('should keep an author group written last name first as it is', () => {
+    const group = createMockGroup({
+      name: 'Le Guin, Ursula Kroeber',
+      books: [createMockBook({ author: 'Le Guin, Ursula Kroeber' })],
+    });
+    expect(getGroupSortValue(group, LibrarySortByType.Author, LibraryGroupByType.Author)).toBe(
+      'Le Guin, Ursula Kroeber',
     );
   });
 

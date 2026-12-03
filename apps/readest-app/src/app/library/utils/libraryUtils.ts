@@ -787,15 +787,20 @@ export const getBreadcrumbs = (currentPath: string) => {
  * Parse a combined author string into individual author names.
  * Handles common separators like ", ", " & ", " and ", but keeps a name
  * written last name first ("Hale, Tessa") whole in a book of that language.
+ * `onePerson` says each part names one person (see isLastNameFirst).
  */
-export const parseAuthors = (authorString: string, bookLang?: string | string[]): string[] => {
+export const parseAuthors = (
+  authorString: string,
+  bookLang?: string | string[],
+  onePerson = false,
+): string[] => {
   if (!authorString || !authorString.trim()) {
     return [];
   }
 
   const authors = authorString
     .split(/\s*(?:&|\band\b)\s*/i)
-    .flatMap((part) => (isLastNameFirst(part, bookLang) ? [part] : part.split(',')))
+    .flatMap((part) => (isLastNameFirst(part, bookLang, onePerson) ? [part] : part.split(',')))
     .map((author) => author.trim())
     .filter((author) => author.length > 0);
 
@@ -807,6 +812,10 @@ export const parseAuthors = (authorString: string, bookLang?: string | string[])
  * language ("A und B", "A y B"), and parsing that join can't tell a
  * conjunction from a name ("José Ortega y Gasset"), so read the creators
  * while the stored author is still their join, not a user's edit.
+ *
+ * Each of those creators is one person, so its comma is part of the name
+ * ("Le Guin, Ursula Kroeber", #8237). So is a lone creator's comma when it is
+ * filed under the name itself, as calibre writes "Lindgren, Astrid".
  */
 const getBookAuthors = (book: Book): string[] => {
   const creators = book.metadata?.author;
@@ -816,10 +825,11 @@ const getBookAuthors = (book: Book): string[] => {
     formatAuthors(creators, book.primaryLanguage) === book.author
   ) {
     return getContributorNames(creators).flatMap((name) =>
-      parseAuthors(name, book.primaryLanguage),
+      parseAuthors(name, book.primaryLanguage, true),
     );
   }
-  return parseAuthors(book.author, book.primaryLanguage);
+  const filedAsItself = typeof creators === 'object' && creators.sortAs === book.author;
+  return parseAuthors(book.author, book.primaryLanguage, filedAsItself);
 };
 
 /**
@@ -1163,7 +1173,9 @@ export const getGroupSortValue = (
     case LibrarySortByType.Author: {
       if (groupBy === LibraryGroupByType.Author) {
         // Author group: format the group name (single author) with last-name-first
-        return formatAuthors(group.name, 'en', true);
+        return isLastNameFirst(group.name, 'en', true)
+          ? group.name
+          : formatAuthors(group.name, 'en', true);
       }
       if (groupBy === LibraryGroupByType.Series) {
         // Series group: use the first book's author for sorting
