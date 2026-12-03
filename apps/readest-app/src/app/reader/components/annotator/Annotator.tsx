@@ -3152,8 +3152,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
                 word={selection?.text as string}
                 lang={bookData.bookDoc?.metadata.language as string}
                 selection={dictionarySelection}
-                // A name looked up in the X-Ray is not vocabulary.
-                capture={dictionaryXRayOnly ? undefined : dictionaryCapture}
+                capture={dictionaryCapture}
                 contextOnly={dictionaryContextOnly}
                 xrayOnly={dictionaryXRayOnly}
                 onDismiss={handleDismissPopupShowToolbar}
@@ -3170,7 +3169,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
               word={selection?.text as string}
               lang={bookData.bookDoc?.metadata.language as string}
               selection={dictionarySelection}
-              capture={dictionaryXRayOnly ? undefined : dictionaryCapture}
+              capture={dictionaryCapture}
               position={dictPopupPosition}
               trianglePosition={trianglePosition}
               popupWidth={dictPopupWidth}
