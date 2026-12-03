@@ -78,6 +78,9 @@ describe('Page turn styles (browser)', () => {
 
   const setup = async (book: BookDoc, style: string, index = 3, rootWidth?: number) => {
     paginator = createPaginator(rootWidth);
+    // Vertical pages stack along the scroll axis in one column; a landscape
+    // spread lays them side by side instead (paginator-vertical-spread)
+    if (book === verticalBook) paginator.setAttribute('max-column-count', '1');
     paginator.setAttribute('animated', '');
     paginator.setAttribute('turn-style', style);
     paginator.open(book);

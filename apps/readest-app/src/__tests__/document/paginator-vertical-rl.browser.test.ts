@@ -79,6 +79,9 @@ describe('Vertical-rl pagination (browser)', () => {
       left: '0',
       top: '0',
     });
+    // One column: a landscape spread lays vertical pages side by side
+    // instead (paginator-vertical-spread)
+    el.setAttribute('max-column-count', '1');
     document.body.appendChild(el);
     return el;
   };
@@ -411,6 +414,9 @@ describe('Vertical-rl pagination (browser)', () => {
     await setup(verticalBook);
     paginator.setAttribute('animated', '');
     const page = paginator.page;
+    // The opening layout re-anchors once more right after it stabilizes, and
+    // that scroll settles a drag already under way
+    await wait(100);
     fireTouch('touchstart', 400, 450);
     fireTouch('touchmove', 430, 450);
     await wait(16);
