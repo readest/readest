@@ -95,12 +95,10 @@ const ToolChip: React.FC<ToolChipProps> = ({ id, label, variant, onActivate }) =
       className={clsx(
         'flex cursor-grab touch-none select-none items-center active:cursor-grabbing',
         isToolbar
-          ? // Mirror the live toolbar's AnnotationToolButton: icon-only 32×32,
-            // and half that for a separator.
-            [
-              'h-8 min-h-8 justify-center rounded-md p-0 not-eink:hover:bg-base-200 eink:hover:border',
-              item === 'separator' ? 'w-4' : 'w-8',
-            ]
+          ? // Mirror the live toolbar's AnnotationToolButton: icon-only 32×32.
+            // A separator keeps the same box, the 32px hit target DESIGN.md
+            // asks for, though it draws only a line.
+            'h-8 min-h-8 w-8 justify-center rounded-md p-0 not-eink:hover:bg-base-200 eink:hover:border'
           : // Available tools are labeled so they're identifiable off the bar.
             'eink-bordered border-base-300 bg-base-100 gap-1.5 rounded-md border px-2.5 py-1.5 text-sm',
         isDragging && 'shadow-lg',
