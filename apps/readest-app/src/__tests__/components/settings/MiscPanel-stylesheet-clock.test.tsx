@@ -50,7 +50,8 @@ afterEach(() => {
 // user applies it. The config's updatedAt moves on every page turn, so it can't
 // tell which device changed the CSS last.
 describe('MiscPanel stylesheet clock (#8245)', () => {
-  test('applying CSS in a book stamps that book’s stylesheet clock', () => {
+  test('applying CSS to this book only stamps that book’s stylesheet clock', () => {
+    h.bookViewSettings = { ...h.bookViewSettings, isGlobal: false };
     render(<MiscPanel bookKey='h1-view1' onRegisterReset={() => {}} />);
     applyContentCSS('img { display: none; }');
 
@@ -58,6 +59,17 @@ describe('MiscPanel stylesheet clock (#8245)', () => {
       'h1-view1',
       expect.objectContaining({ userStylesheetsUpdatedAt: 5000 }),
     );
+  });
+
+  test('applying CSS to all books from a book leaves the book without a clock', () => {
+    // Global CSS syncs with the settings. A clock here would send it to file
+    // sync peers as this book's own CSS, which they would then keep for it.
+    h.bookViewSettings = { ...h.bookViewSettings, isGlobal: true };
+    render(<MiscPanel bookKey='h1-view1' onRegisterReset={() => {}} />);
+    applyContentCSS('img { display: none; }');
+
+    expect(h.setViewSettings).toHaveBeenCalledTimes(1);
+    expect(h.setViewSettings.mock.calls[0]![1]).not.toHaveProperty('userStylesheetsUpdatedAt');
   });
 
   test('applying CSS outside a book leaves the global settings without a clock', () => {

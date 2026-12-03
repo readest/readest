@@ -533,6 +533,43 @@ describe('useFileSync book stylesheets (#8245)', () => {
     expect(setStyles).toHaveBeenCalledWith('styles:img { display: none; }');
   });
 
+  test('a pull that brings a page count with the CSS keeps both in the stored config', async () => {
+    routing.backends = ['webdav'];
+    readerState.view = { renderer: { setStyles: vi.fn() } };
+    readerState.viewSettings = { userStylesheet: '', userUIStylesheet: '' };
+    bookDataState.config = {
+      ...bookDataState.config,
+      viewSettings: { userStylesheet: '', userUIStylesheet: '' },
+    } as BookConfig;
+    // Like the reader store, setViewSettings also writes the book's config.
+    setViewSettingsMock.mockImplementationOnce((_key: string, viewSettings: unknown) => {
+      bookDataState.config = { ...bookDataState.config, viewSettings } as BookConfig;
+    });
+    pullBookConfig.mockResolvedValueOnce({
+      applied: true,
+      mergedConfig: {
+        updatedAt: 1,
+        location: 'local-loc',
+        booknotes: [],
+        viewSettings: {
+          referencePageCount: 300,
+          userStylesheet: 'img { display: none; }',
+          userUIStylesheet: '',
+          userStylesheetsUpdatedAt: 200,
+        },
+      },
+    } as never);
+
+    renderHook(() => useFileSync('h1-view1'));
+
+    await waitFor(() => expect(saveConfigMock).toHaveBeenCalled());
+    expect(bookDataState.config.viewSettings).toMatchObject({
+      referencePageCount: 300,
+      userStylesheet: 'img { display: none; }',
+      userStylesheetsUpdatedAt: 200,
+    });
+  });
+
   test('applying a book’s CSS pushes it without a page turn', async () => {
     vi.useFakeTimers();
     try {

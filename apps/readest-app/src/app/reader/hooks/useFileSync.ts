@@ -544,10 +544,11 @@ export const useFileSync = (bookKey: string) => {
       }
     }
 
-    setConfig(bookKey, working);
     // The open book reads its view settings from the reader store, not from
     // the stored config: a pulled book CSS (#8245) goes there too, or it stays
-    // off screen and the next settings change writes the old one back.
+    // off screen and the next settings change writes the old one back. This
+    // runs before setConfig: setViewSettings also writes the stored config,
+    // and only `working` holds everything the pull merged (the page count too).
     const liveViewSettings = getViewSettings(bookKey);
     const stylesheets =
       liveViewSettings &&
@@ -557,6 +558,7 @@ export const useFileSync = (bookKey: string) => {
       setViewSettings(bookKey, viewSettings);
       getView(bookKey)?.renderer.setStyles?.(getStyles(viewSettings));
     }
+    setConfig(bookKey, working);
     // Parity with the native cloud sync (and KOSync): a merged remote position
     // has to move the LIVE view, not just the stored config. Writing the config
     // alone left the reader on the old page until the book was closed and
