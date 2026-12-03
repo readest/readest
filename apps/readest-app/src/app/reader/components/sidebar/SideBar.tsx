@@ -188,7 +188,7 @@ const SideBar = ({}) => {
 
   const handleSearchResultClick = (cfi: string) => {
     onNavigateEvent();
-    getView(sideBarBookKey)?.goTo(cfi, { focus: true, step: true });
+    getView(sideBarBookKey)?.goTo(cfi, { focus: true, step: 'search' });
   };
 
   const bookData = useBookData(sideBarBookKey);
