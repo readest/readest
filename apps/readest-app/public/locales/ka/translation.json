@@ -3109,5 +3109,6 @@
   "No X-Ray match found.": "X-Ray-ის შესაბამისი შედეგი ვერ მოიძებნა.",
   "X-Ray reads the whole book, spoilers included.": "X-Ray კითხულობს მთელ წიგნს, სპოილერების ჩათვლით.",
   "Spoiler-Free": "სპოილერების გარეშე",
-  "Separator": "გამყოფი"
+  "Separator": "გამყოფი",
+  "Book Language": "წიგნის ენა"
 }

@@ -3028,5 +3028,6 @@
   "No X-Ray match found.": "找不到相符的 X-Ray 資訊。",
   "X-Ray reads the whole book, spoilers included.": "X-Ray 會讀取整本書，包括劇透內容。",
   "Spoiler-Free": "防劇透",
-  "Separator": "分隔線"
+  "Separator": "分隔線",
+  "Book Language": "書籍語言"
 }

@@ -3109,5 +3109,6 @@
   "No X-Ray match found.": "X-Ray’da mos natija topilmadi.",
   "X-Ray reads the whole book, spoilers included.": "X-Ray butun kitobni, spoylerlar bilan birga o‘qiydi.",
   "Spoiler-Free": "Spoylersiz",
-  "Separator": "Ajratgich"
+  "Separator": "Ajratgich",
+  "Book Language": "Kitob tili"
 }

@@ -33,6 +33,7 @@ const h = vi.hoisted(() => ({
     enableAnnotationQuickActions: false,
     annotationQuickAction: '' as string,
     keepSelectionAfterLookup: false,
+    translateTargetLang: '' as string,
   },
   saveConfig: vi.fn(),
   setConfig: vi.fn(),
@@ -80,7 +81,7 @@ const h = vi.hoisted(() => ({
   handleSelectionHandleDrag: vi.fn(),
   // Swapped per test: the fixed-layout branch of `onLoad` used to wire PDF-only
   // listeners, so a regression there is only visible with this on.
-  book: { format: 'EPUB', isFixedLayout: false },
+  book: { format: 'EPUB', isFixedLayout: false, language: 'en' },
   // `onLoad` and friends, captured from the `useFoliateEvents` call so a test can
   // fire a section load and drive the listeners it registers on the section doc.
   foliateHandlers: null as null | Record<string, (event: Event) => void>,
@@ -140,7 +141,11 @@ vi.mock('@/store/bookDataStore', () => {
     setConfig: h.setConfig,
     saveConfig: h.saveConfig,
     getBookData: () => ({
-      book: { format: h.book.format, primaryLanguage: 'en' },
+      book: {
+        format: h.book.format,
+        primaryLanguage: h.book.language,
+        metadata: { language: h.book.language },
+      },
       bookDoc: { metadata: { language: 'en' } },
       isFixedLayout: h.book.isFixedLayout,
     }),
@@ -351,9 +356,11 @@ vi.mock('@/app/reader/components/annotator/DictionaryPopup', () => ({
     contextOnly,
     xrayOnly,
     onPin,
+    selection,
   }: {
     word: string;
     onDismiss: () => void;
+    selection?: { targetLang?: string };
     position: { point: { y: number } };
     trianglePosition: { point: { x: number; y: number } };
     popupHeight: number;
@@ -366,6 +373,7 @@ vi.mock('@/app/reader/components/annotator/DictionaryPopup', () => ({
       data-kind='popup'
       data-context-only={String(!!contextOnly)}
       data-xray-only={String(!!xrayOnly)}
+      data-target-lang={selection?.targetLang ?? ''}
       data-word={word.trim()}
       data-top={position.point.y}
       data-height={popupHeight}
@@ -460,7 +468,7 @@ beforeEach(() => {
   h.actions = null;
   h.appService = {};
   h.onNativeTouch = null;
-  h.book = { format: 'EPUB', isFixedLayout: false };
+  h.book = { format: 'EPUB', isFixedLayout: false, language: 'en' };
   h.foliateHandlers = null;
   h.config.booknotes = [];
   h.isTextSelected.current = true;
@@ -469,6 +477,7 @@ beforeEach(() => {
   h.systemDictionarySupported = true;
   h.wordMarked = false;
   h.viewSettings.annotationToolbarItems = ['copy'];
+  h.viewSettings.translateTargetLang = '';
   h.contextTranslator = { id: 'llm' };
   h.token = 'eyJhbGciOiJub25lIn0.eyJwbGFuIjoicHJvIn0.sig';
   h.setSelection = null;
@@ -600,6 +609,26 @@ describe('the Context Dictionary tool (#7497)', () => {
     const button = screen.getByRole('button', { name: 'Context Dictionary' }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
   });
+});
+
+// The context dictionary writes in Translate To; the provider fills in the
+// system language for an empty one.
+test.each([
+  ['de', 'en', 'de'],
+  ['', 'en', ''],
+  ['book', 'de', 'de'],
+  ['book', 'und', ''],
+])('Translate To %j asks the context dictionary about a book in %j in %j (#8262)', async (target, language, asked) => {
+  h.viewSettings.translateTargetLang = target;
+  h.book = { ...h.book, language };
+  h.viewSettings.annotationToolbarItems = ['contextdictionary'];
+  render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+  await selectText('Welten');
+
+  act(() => {
+    fireEvent.click(screen.getByRole('button', { name: 'Context Dictionary' }));
+  });
+  expect(screen.getByTestId('dictionary-surface').dataset['targetLang']).toBe(asked);
 });
 
 describe('the X-Ray tool', () => {
@@ -985,7 +1014,7 @@ describe('a context menu never opens a lookup surface by itself', () => {
     ['a fixed-layout book', true, 'PDF'],
     ['a reflowable book', false, 'EPUB'],
   ])('%s answers a contextmenu with no translator', async (_label, isFixedLayout, format) => {
-    h.book = { format, isFixedLayout };
+    h.book = { ...h.book, format, isFixedLayout };
     render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
     const { doc, paragraph } = await loadSection();
 

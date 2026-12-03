@@ -3028,5 +3028,6 @@
   "No X-Ray match found.": "Không tìm thấy thông tin X-Ray phù hợp.",
   "X-Ray reads the whole book, spoilers included.": "X-Ray đọc toàn bộ cuốn sách, kể cả phần tiết lộ nội dung.",
   "Spoiler-Free": "Không tiết lộ nội dung",
-  "Separator": "Dấu phân cách"
+  "Separator": "Dấu phân cách",
+  "Book Language": "Ngôn ngữ của sách"
 }

@@ -3109,5 +3109,6 @@
   "No X-Ray match found.": "X-Ray பொருத்தம் எதுவும் கிடைக்கவில்லை.",
   "X-Ray reads the whole book, spoilers included.": "X-Ray முழு புத்தகத்தையும் படிக்கிறது, ஸ்பாய்லர்கள் உட்பட.",
   "Spoiler-Free": "ஸ்பாய்லர் இல்லாமல்",
-  "Separator": "பிரிப்பான்"
+  "Separator": "பிரிப்பான்",
+  "Book Language": "புத்தக மொழி"
 }

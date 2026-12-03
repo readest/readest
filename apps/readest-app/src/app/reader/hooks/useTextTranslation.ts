@@ -17,7 +17,7 @@ import {
   sanitizeTranslatedMarkup,
   splitMarkupIntoChunks,
 } from '@/app/reader/utils/translationMarkup';
-import { splitTextIntoChunks } from '@/services/translators/utils';
+import { resolveTargetLang, splitTextIntoChunks } from '@/services/translators/utils';
 
 /**
  * Markup inflates the payload and the provider's length cap counts the tags,
@@ -213,9 +213,9 @@ export function useTextTranslation(
 
   const enabled = useRef(viewSettings?.translationEnabled);
   const provider = viewSettings?.translationProvider;
-  const targetLang = viewSettings?.translateTargetLang;
-  const promptId = viewSettings?.translationPromptId;
   const book = useBookDataStore((s) => s.getBookData(bookKey)?.book);
+  const targetLang = resolveTargetLang(viewSettings?.translateTargetLang, book);
+  const promptId = viewSettings?.translationPromptId;
   const showTranslateSourceRef = useRef(viewSettings?.showTranslateSource);
 
   const { translate, translator } = useTranslator({
