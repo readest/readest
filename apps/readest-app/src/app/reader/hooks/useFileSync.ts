@@ -14,6 +14,8 @@ import { pickNewerUserStylesheets } from '@/utils/userStylesheets';
 import type { BookNote } from '@/types/book';
 import { recordFlow } from '@/services/sync/dataFlow/log';
 import { FileSyncEngine } from '@/services/sync/file/engine';
+import { configChanged, mergeBookConfig } from '@/services/sync/file/merge';
+import type { RemoteBookConfig } from '@/services/sync/file/wire';
 import { FileSyncError } from '@/services/sync/file/provider';
 import { createAppLocalStore } from '@/services/sync/file/appLocalStore';
 import {
@@ -50,12 +52,8 @@ import { useWindowActiveChanged } from './useWindowActiveChanged';
  * live one down with it. Every per-backend operation is wrapped in its own
  * try/catch.
  *
- * Merge chaining (the subtle part): `engine.pullBookConfig(book, config)`
- * merges `config` with that backend's remote and returns the merged result.
- * Pulling from several backends CHAINS — backend 2 must merge on top of the
- * config backend 1 already merged, so the final config reflects every
- * mirror. Pulling all of them against the ORIGINAL local config and keeping
- * one result would silently drop whichever mirror lost the race.
+ * Remote configs are merged in backend order against the current reader
+ * config after the last asynchronous read.
  *
  * Energy budget — these constants are deliberately tuned for mobile:
  *   - Push debounce: 5 s. Long enough to collapse a swipe burst into one PUT,
@@ -444,83 +442,83 @@ export const useFileSync = (bookKey: string) => {
   }, [isReady, engines, bookKey, getBookData, allowsPush, handleSyncError]);
 
   /**
-   * Pull, merge, and persist from every backend that allows it, CHAINING the
-   * merges: each backend merges on top of the config the previous backend
-   * already merged, so the final config reflects every mirror. Pulling all of
-   * them against the ORIGINAL local config and keeping one result would
-   * silently drop whichever mirror lost the race. Returns `true` when at
-   * least one backend had a payload to merge.
-   *
-   * Sub-toggle masking happens INSIDE the loop, per backend: `pullBookConfig`
-   * merges a backend's WHOLE remote into `working` regardless of that
-   * backend's own `syncProgress` / `syncNotes` toggles, so a backend that
-   * opted out of a field must have that field reverted to its pre-merge value
-   * right after its own merge — otherwise its remote data for an opted-out
-   * field rides in on a sibling backend's opt-in (a union computed once at
-   * the end would let exactly that happen).
+   * Download every enabled backend's config, then merge against the current
+   * store. Reading progress, annotations and settings can change while any
+   * of the providers or the sync timestamp save is in flight.
    */
   const pullNow = useCallback(async (): Promise<boolean> => {
     if (!isReady) return false;
-    const config = getConfig(bookKey);
     const book = getBookData(bookKey)?.book;
-    if (!config || !book) return false;
+    if (!book || !getConfig(bookKey)) return false;
 
-    let working = config;
-    let applied = false;
-    let mergedNotes: BookNote[] | undefined;
-    const pulledKinds: FileSyncBackendKind[] = [];
-
+    const reportPullError = (kind: FileSyncBackendKind, wantProgress: boolean, error: unknown) => {
+      recordFlow({
+        ...flowOf(kind, wantProgress),
+        direction: 'pull',
+        bookTitle: book.title,
+        error: describeError(error),
+      });
+      handleSyncError(kind, 'file sync pull failed', error);
+    };
+    const pulled: {
+      kind: FileSyncBackendKind;
+      wantProgress: boolean;
+      wantNotes: boolean;
+      remote: RemoteBookConfig | null;
+    }[] = [];
     for (const { kind, engine } of engines) {
       if (!allowsPull(kind)) continue;
       const ps = sliceFor(kind);
       const wantProgress = ps?.syncProgress ?? true;
       const wantNotes = ps?.syncNotes ?? true;
       if (!wantProgress && !wantNotes) continue;
-      const before = working;
       try {
-        const result = await engine.pullBookConfig(book, working);
-        recordFlow({
-          ...flowOf(kind, wantProgress),
-          direction: 'pull',
-          bookTitle: book.title,
-          count: result.changed ? 1 : 0,
-        });
+        const remote = await engine.readBookConfig(book);
         lastPulledAtRef.current = Date.now();
-        // This backend's getAccessToken succeeded — clear its own
-        // expired-session notice without touching a sibling's.
         authNotifiedRef.current.delete(kind);
-        pulledKinds.push(kind);
-        if (!result.applied || !result.mergedConfig) continue;
-        applied = true;
-        let merged = result.mergedConfig;
-        // Revert the fields this backend opted out of back to their
-        // pre-merge value, so its remote data for them never enters `working`.
-        if (!wantProgress) {
-          merged = {
-            ...merged,
-            progress: before.progress,
-            location: before.location,
-            xpointer: before.xpointer,
-          };
-        }
-        if (!wantNotes) {
-          merged = { ...merged, booknotes: before.booknotes };
-        } else if (result.mergedNotes) {
-          mergedNotes = result.mergedNotes;
-        }
-        working = merged;
-      } catch (e) {
-        recordFlow({
-          ...flowOf(kind, wantProgress),
-          direction: 'pull',
-          bookTitle: book.title,
-          error: describeError(e),
-        });
-        handleSyncError(kind, 'file sync pull failed', e);
+        pulled.push({ kind, wantProgress, wantNotes, remote });
+      } catch (error) {
+        reportPullError(kind, wantProgress, error);
       }
     }
 
-    if (pulledKinds.length > 0) await updateLastSyncedAt(pulledKinds, Date.now());
+    if (pulled.length)
+      await updateLastSyncedAt(
+        pulled.map(({ kind }) => kind),
+        Date.now(),
+      );
+    const config = getConfig(bookKey);
+    if (!config) return false;
+
+    let working = config;
+    let applied = false;
+    let mergedNotes: BookNote[] | undefined;
+    for (const { kind, wantProgress, wantNotes, remote } of pulled) {
+      const before = working;
+      try {
+        if (remote) {
+          const { config: merged, notes } = mergeBookConfig(before, remote);
+          // Mask opt-outs before the next backend can inherit their data.
+          if (!wantProgress) {
+            merged.progress = before.progress;
+            merged.location = before.location;
+            merged.xpointer = before.xpointer;
+          }
+          if (wantNotes) mergedNotes = notes;
+          else merged.booknotes = before.booknotes;
+          working = merged;
+          applied = true;
+        }
+        recordFlow({
+          ...flowOf(kind, wantProgress),
+          direction: 'pull',
+          bookTitle: book.title,
+          count: remote && configChanged(before, working) ? 1 : 0,
+        });
+      } catch (error) {
+        reportPullError(kind, wantProgress, error);
+      }
+    }
     if (!applied) return false;
 
     // Surface merged notes through the live view so highlights re-appear /
