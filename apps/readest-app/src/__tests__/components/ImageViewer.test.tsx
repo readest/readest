@@ -451,6 +451,18 @@ describe('ImageViewer', () => {
       expect(img.style.filter).toBe('invert(100%)');
     });
 
+    it('displays the original colors when page styling removes an image background', () => {
+      const { container } = render(
+        <ImageViewer
+          src='blob:test-image'
+          renderStyle={{ filter: 'url("#readest-white-transparent") invert(100%)', plate: null }}
+          onClose={vi.fn()}
+          gridInsets={gridInsets}
+        />,
+      );
+      expect(container.querySelector('img')!.style.filter).toBe('');
+    });
+
     it('adds no plate of its own when the page named one and the image is opaque', () => {
       // With a page plate there is nothing to decide; without one and without
       // any ink reading, the image is left alone.

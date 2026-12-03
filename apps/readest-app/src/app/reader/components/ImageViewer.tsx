@@ -9,7 +9,7 @@ import { Insets } from '@/types/misc';
 import { eventDispatcher } from '@/utils/event';
 import { canShareText } from '@/utils/share';
 import { dataUrlToBytes, imageExtensionFromMime } from '@/utils/image';
-import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
+import { mountDarkMonochromeFilter } from '@/utils/imageBackground';
 import {
   isLightColor,
   probeImageInk,
@@ -134,7 +134,6 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
   }, []);
 
   // The page's filter, copied below, names its definition by id.
-  useEffect(() => mountWhiteTransparencyFilter(document), []);
   useEffect(() => mountDarkMonochromeFilter(document, themeCode.fg), [themeCode.fg]);
 
   // A cached image can already be decoded before the load event would fire, and
@@ -615,6 +614,9 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
   // switches theme, and the section reloads without it. The image's own pixels
   // do not have that problem (see `resolveImagePlate`).
   const [ink, setInk] = useState<ImageInk | null>(null);
+  // Background removal is a reading effect. The gallery shows the source image.
+  const pageFilter = renderStyle?.filter;
+  const imageFilter = pageFilter?.includes('readest-white-transparent') ? 'none' : pageFilter;
   const pagePlate = renderStyle?.plate ?? null;
   // A page fill is only trustworthy when it is actually paper: the reader
   // rewrites a book's light backgrounds to the theme color in dark mode, so the
@@ -636,7 +638,7 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
     };
   }, [src, fromPage, pagePlateIsPaper]);
 
-  const plate = resolveImagePlate({ pagePlate, filter: renderStyle?.filter, ink });
+  const plate = resolveImagePlate({ pagePlate, filter: imageFilter, ink });
 
   if (!src) return null;
 
@@ -746,9 +748,7 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
               // it filled the image's transparent area with. Without them a
               // line drawing whose white background is alpha renders as dark ink
               // on the dimmed backdrop (see `ImageRenderStyle`).
-              ...(renderStyle?.filter && renderStyle.filter !== 'none'
-                ? { filter: renderStyle.filter }
-                : {}),
+              ...(imageFilter && imageFilter !== 'none' ? { filter: imageFilter } : {}),
               ...(plate ? { backgroundColor: plate } : {}),
               // Once measured, the layout size is explicit so committed zoom can
               // grow it past the container (`flexShrink` keeps the centering
