@@ -1385,10 +1385,15 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     [],
   );
 
-  const handleGetVoices = async (lang: string): Promise<TTSVoicesGroup[]> => {
+  const handleGetVoices = async (
+    lang: string,
+    readingEngine = false,
+  ): Promise<TTSVoicesGroup[]> => {
     const ttsController = ttsControllerRef.current;
     if (ttsController) {
-      return ttsController.getVoices(lang);
+      return readingEngine
+        ? ttsController.ttsClient.getVoices(lang)
+        : ttsController.getVoices(lang);
     }
     return [];
   };

@@ -296,6 +296,18 @@ export const getPrimaryLanguage = (lang: string | string[] | undefined) => {
   return 'en';
 };
 
+/** The languages a book declares, when it declares more than one. */
+export const getBookLanguages = (book?: Book | null): string[] => {
+  const languages = book?.metadata?.language;
+  if (!Array.isArray(languages)) return [];
+  const codes = [
+    ...new Set(
+      languages.filter(isValidLang).map((lang) => getBookLangCode(getPrimaryLanguage(lang))),
+    ),
+  ];
+  return codes.length > 1 ? codes : [];
+};
+
 /** The group-membership fields resolved together by {@link pickFresherGroup}. */
 export interface BookGroupFields {
   groupId?: string;

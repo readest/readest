@@ -264,6 +264,40 @@ describe('TTSPlayerSheet', () => {
     expect((screen.getByLabelText('Previous Paragraph') as HTMLButtonElement).disabled).toBe(false);
   });
 
+  // #8206: a bilingual book reads each paragraph in its own language's voice.
+  test('chooses the voice another language of the book is read with', async () => {
+    localStorage.removeItem('ttsPreferredVoices');
+    getBookData.mockReturnValue({
+      book: { title: 'Alice', format: 'EPUB', metadata: { language: ['en', 'fr'] } },
+    });
+    const frenchVoice = { id: 'fr-voice', name: 'French Voice', lang: 'fr-FR', disabled: false };
+    let showFrench = () => {};
+    const french = new Promise<void>((resolve) => (showFrench = resolve));
+    const props = makeProps({
+      onGetVoices: vi.fn(async (lang: string) =>
+        lang === 'fr'
+          ? french.then(() => [{ ...voiceGroups[0], voices: [frenchVoice] }])
+          : voiceGroups,
+      ),
+    });
+    render(<TTSPlayerSheet {...props} />);
+    fireEvent.click(screen.getByLabelText('Voice'));
+    const language = (await screen.findByLabelText('Language')) as HTMLSelectElement;
+    expect(Array.from(language.options, (option) => option.value)).toEqual(['en', 'fr']);
+    await screen.findByText('Ava');
+    fireEvent.change(language, { target: { value: 'fr' } });
+    // English voices can't be picked as French ones while French loads.
+    expect(screen.queryByText('Ava')).toBeNull();
+    showFrench();
+    fireEvent.click(await screen.findByText('French Voice'));
+    // the reading engine's voices, kept as French's default; the sentence
+    // being read keeps its voice
+    expect(props.onGetVoices).toHaveBeenLastCalledWith('fr', true);
+    expect(TTSUtils.getPreferredVoice('edge-tts', 'fr')).toBe('fr-voice');
+    expect(props.onSetVoice).not.toHaveBeenCalled();
+    expect(viewSettings['ttsVoice']).toBeUndefined();
+  });
+
   // #7787: the engine resolves its voice on the first utterance, after the
   // clients report ready.
   test('shows the voice the engine resolves while the sheet is open', async () => {
