@@ -121,6 +121,34 @@ it('scrolls the filters away with the entries in a short Notebook', async () => 
   expect(isTappable(update), 'Update X-Ray').toBe(true);
 });
 
+it('scrolls the filters from their first frame in a short Notebook', async () => {
+  await page.viewport(800, 330);
+  h.xray = xrayOfEverySection(12);
+  const { container } = render(
+    <div className='flex flex-col' style={{ width: 240, height: 330 }}>
+      <header className='h-11 shrink-0'>X-Ray</header>
+      <XRayView bookKey='hash-1' />
+      <nav className='h-[52px] shrink-0'>Tabs</nav>
+    </div>,
+  );
+  // Checked as the filters appear, before the browser paints that frame,
+  // which would otherwise draw them over the Update row.
+  const scrollable = await new Promise<boolean>((resolve) => {
+    const observer = new MutationObserver(() => {
+      const filters = screen.queryByRole('group', { name: 'X-Ray' });
+      if (!filters) return;
+      observer.disconnect();
+      let parent = filters.parentElement;
+      while (parent && parent !== container && getComputedStyle(parent).overflowY !== 'auto') {
+        parent = parent.parentElement;
+      }
+      resolve(!!parent && parent !== container && parent.scrollHeight > parent.clientHeight);
+    });
+    observer.observe(container, { childList: true, subtree: true });
+  });
+  expect(scrollable, 'the filters in a scrolling area').toBe(true);
+});
+
 it('keeps the filters in place while the entries scroll in a tall Notebook', async () => {
   await page.viewport(1024, 768);
   h.xray = xrayOfEverySection(30);

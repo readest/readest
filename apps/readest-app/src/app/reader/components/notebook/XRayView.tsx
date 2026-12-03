@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { LuChevronDown, LuSearch, LuTrash2 } from 'react-icons/lu';
 import { Virtuoso } from 'react-virtuoso';
 
@@ -136,11 +136,13 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [filters, setFilters] = useState<HTMLDivElement | null>(null);
   const [cramped, setCramped] = useState(false);
-  useEffect(() => {
+  // Measured before the first paint too, which would draw the filters over
+  // the Update row.
+  useLayoutEffect(() => {
     if (!scroller || !filters) return;
-    const observer = new ResizeObserver(() =>
-      setCramped(filters.offsetHeight * 2 > scroller.clientHeight),
-    );
+    const measure = () => setCramped(filters.offsetHeight * 2 > scroller.clientHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(scroller);
     observer.observe(filters);
     return () => {
