@@ -614,9 +614,12 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
   // switches theme, and the section reloads without it. The image's own pixels
   // do not have that problem (see `resolveImagePlate`).
   const [ink, setInk] = useState<ImageInk | null>(null);
-  // Background removal is a reading effect. The gallery shows the source image.
-  const pageFilter = renderStyle?.filter;
-  const imageFilter = pageFilter?.includes('readest-white-transparent') ? 'none' : pageFilter;
+  // A cleared white background lets the page show through; on the dimmed
+  // backdrop it breaks a drawing into specks (#8109). Keep the rest of the
+  // page's filter (dark-mode invert).
+  const imageFilter = renderStyle?.filter
+    ?.replace(/url\([^)]*readest-white-transparent[^)]*\)/, '')
+    .trim();
   const pagePlate = renderStyle?.plate ?? null;
   // A page fill is only trustworthy when it is actually paper: the reader
   // rewrites a book's light backgrounds to the theme color in dark mode, so the
