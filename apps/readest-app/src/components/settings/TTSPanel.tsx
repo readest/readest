@@ -9,7 +9,6 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useResetViewSettings } from '@/hooks/useResetSettings';
 import { useTranslation } from '@/hooks/useTranslation';
 import { saveViewSettings } from '@/helpers/settings';
-import { getBookLanguages } from '@/utils/book';
 import { getLocale } from '@/utils/misc';
 import { SettingsPanelPanelProp } from './SettingsDialog';
 import {
@@ -57,8 +56,8 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
   const [defaultVoiceName, setDefaultVoiceName] = useState<string | null>(null);
   const { getBookData } = useBookDataStore();
   // With a book open, its language; else the UI language.
-  const book = bookKey ? getBookData(bookKey)?.book : undefined;
-  const voiceLang = book?.primaryLanguage || getLocale().split('-')[0]!;
+  const voiceLang =
+    (bookKey && getBookData(bookKey)?.book?.primaryLanguage) || getLocale().split('-')[0]!;
   const { getViewSettings } = useReaderStore();
   const { settings, setSettings, saveSettings } = useSettingsStore();
   const viewSettings = getViewSettings(bookKey) || settings.globalViewSettings;
@@ -231,7 +230,6 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
         <TTSVoicesPage
           library={voiceLibrary}
           lang={voiceLang}
-          bookLanguages={getBookLanguages(book)}
           bookKey={bookKey || null}
           onBack={() => {
             // The restored visit is over: the next one starts on every engine.

@@ -131,15 +131,6 @@ describe('TTSVoicesPage', () => {
 
   afterEach(cleanup);
 
-  it('offers only declared book languages with voices', async () => {
-    renderPage({ bookKey: 'book-1', bookLanguages: ['en', 'fr', 'de'] });
-    const language = (await screen.findByLabelText('Language')) as HTMLSelectElement;
-    expect(Array.from(language.options, (option) => option.value)).toEqual(['en', 'fr']);
-    fireEvent.change(language, { target: { value: 'fr' } });
-    fireEvent.click(await screen.findByText('Denise'));
-    expect(TTSUtils.getPreferredVoice('edge-tts', 'fr')).toBe('fr-FR-DeniseNeural');
-  });
-
   it("picks a language's default voice without touching the other languages", async () => {
     const { onDefaultChange } = renderPage();
     fireEvent.click(await screen.findByText('Ryan'));

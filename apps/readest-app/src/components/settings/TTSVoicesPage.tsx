@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { MdClose, MdSearch } from 'react-icons/md';
 import { PiSpinner } from 'react-icons/pi';
 import { useAuth } from '@/context/AuthContext';
@@ -11,7 +11,6 @@ import { MULTILINGUAL_LANG } from '@/services/tts/types';
 import { TTSUtils } from '@/services/tts/TTSUtils';
 import type { VoiceLibrary } from '@/services/tts/voiceLibrary';
 import { getPagePreviewText, getSampleText } from '@/services/tts/voicePreviewText';
-import { isSameLang } from '@/utils/lang';
 import { navigateToLogin, navigateToProfile } from '@/utils/nav';
 import VoiceList, { getVoiceLanguageName } from '@/components/tts/VoiceList';
 import { BoxedList, SettingsRow, SettingsSelect } from './primitives';
@@ -19,10 +18,9 @@ import SubPageHeader from './SubPageHeader';
 
 interface TTSVoicesPageProps {
   library: VoiceLibrary | null;
-  // The language to start on: the open book's, or the reader's UI language.
+  // The language to start on: the open book's (then the only one offered), or
+  // the reader's UI language.
   lang: string;
-  // Every language the open book declares, when it declares more than one.
-  bookLanguages?: string[];
   // The open book, whose current page the previews read; null from the library.
   bookKey: string | null;
   onBack: () => void;
@@ -45,7 +43,6 @@ const sectionKey = (group: TTSVoicesGroup) => `${group.engine}/${group.id}`;
 const TTSVoicesPage: React.FC<TTSVoicesPageProps> = ({
   library,
   lang: initialLang,
-  bookLanguages = [],
   bookKey,
   onBack,
   onDefaultChange,
@@ -90,11 +87,7 @@ const TTSVoicesPage: React.FC<TTSVoicesPageProps> = ({
   const preview = useVoicePreview(
     (voice: TTSVoice) => {
       const voiceLang = voice.lang === MULTILINGUAL_LANG ? lang : voice.lang;
-      // The page is in the book's language.
-      const pageText =
-        bookKey && isSameLang(lang, initialLang)
-          ? getPagePreviewText(getBookProgress(bookKey)?.range, lang)
-          : null;
+      const pageText = bookKey ? getPagePreviewText(getBookProgress(bookKey)?.range, lang) : null;
       return pageText
         ? { text: pageText, lang }
         : { text: getSampleText(voiceLang), lang: voiceLang };
@@ -102,19 +95,13 @@ const TTSVoicesPage: React.FC<TTSVoicesPageProps> = ({
     () => onLeave(activeSection),
   );
 
-  // With a book open, the languages it declares that have voices.
-  const languages = (
-    bookKey
-      ? [
-          initialLang,
-          ...bookLanguages.filter(
-            (code) => !isSameLang(code, initialLang) && library?.languages.includes(code),
-          ),
-        ]
-      : (library?.languages ?? [lang])
-  )
-    .map((code) => ({ value: code, label: getVoiceLanguageName(code) }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+  const languages = useMemo(
+    () =>
+      (library?.languages ?? [lang])
+        .map((code) => ({ value: code, label: getVoiceLanguageName(code) }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [library, lang],
+  );
 
   const handleSelect = (group: TTSVoicesGroup, voice: TTSVoice) => {
     if (!group.engine) return;
@@ -162,7 +149,7 @@ const TTSVoicesPage: React.FC<TTSVoicesPageProps> = ({
           />
         </SettingsRow>
         <SettingsRow label={_('Language')}>
-          {bookKey && languages.length === 1 ? (
+          {bookKey ? (
             <span className='text-base-content/70 truncate'>{getVoiceLanguageName(lang)}</span>
           ) : (
             <SettingsSelect

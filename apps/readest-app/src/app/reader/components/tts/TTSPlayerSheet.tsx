@@ -420,8 +420,9 @@ const TTSPlayerSheet = ({
   }, [isPlaying, clearPausedReading]);
 
   const handleSelectVoice = (group: TTSVoicesGroup, voice: string, lang: string) => {
-    // The default for that language: the engine reads its next sentence with
-    // it, and the sentence being read keeps its voice.
+    // That language's default voice: the engine reading now speaks its coming
+    // paragraphs with it, after any it has already prepared, and the sentence
+    // being read keeps its voice.
     if (voiceLanguage) {
       TTSUtils.setDefaultVoice(group.engine ?? '', voiceLanguage, voice);
       voicePreview.stop();
