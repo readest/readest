@@ -12,11 +12,11 @@ const waitFor = <T>(callback: () => T | Promise<T>) =>
   waitForWithOptions(callback, { interval: 1 });
 
 /**
- * Issue #5062 â€” cloud sync providers are independently selectable, so a book
+ * Issue #5062 — cloud sync providers are independently selectable, so a book
  * being read can mirror to several file-sync backends (WebDAV, Google Drive,
  * S3, OneDrive) at once. `useFileSync` used to be built around exactly one
  * active backend; these tests cover the multi-backend loop, in particular the
- * pull merge CHAIN â€” backend 2 must merge on top of what backend 1 already
+ * pull merge CHAIN — backend 2 must merge on top of what backend 1 already
  * merged, not the original local config, or backend 1's contribution is
  * silently dropped.
  */
@@ -315,7 +315,7 @@ describe('useFileSync across multiple backends (#5062)', () => {
 describe('useFileSync review fixes', () => {
   test('one backend pull failing does not stop the other from applying (no break in the catch)', async () => {
     // webdav's pull throws; gdrive's must still run and its merge must still
-    // land in the applied config â€” a `break` in the catch would abort the
+    // land in the applied config — a `break` in the catch would abort the
     // loop after webdav and gdrive would never be called.
     readBookConfig
       .mockRejectedValueOnce(new Error('webdav down'))
@@ -348,7 +348,7 @@ describe('useFileSync review fixes', () => {
   // resets `lastPulledAtRef` / `hasPulledOnce` but does NOT touch the upload
   // locks, so the open-book effect re-firing on the next `progress.location`
   // change (a page turn) re-runs `pushBookFileNow` / `pushBookCoverNow` with
-  // the locks intact â€” a genuine "tap Sync now, then turn a page" flow.
+  // the locks intact — a genuine "tap Sync now, then turn a page" flow.
   // Every `readBookConfig` call is made to reject so `lastPulledAtRef` stays
   // 0 and the `OPEN_PULL_SKIP_MS` gate never blocks the re-run; no fake
   // timers needed.
@@ -393,7 +393,7 @@ describe('useFileSync review fixes', () => {
       },
     } as unknown as SystemSettings;
     readBookConfig.mockRejectedValue(new Error('remote unreachable'));
-    // Default mock resolves { uploaded: true } â€” the natural attempt succeeds.
+    // Default mock resolves { uploaded: true } — the natural attempt succeeds.
 
     const { rerender } = renderHook(() => useFileSync('h1-view1'));
 
@@ -410,7 +410,7 @@ describe('useFileSync review fixes', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    // Still 1 â€” the lock from the successful attempt stays set.
+    // Still 1 — the lock from the successful attempt stays set.
     expect(pushBookFile).toHaveBeenCalledTimes(1);
   });
 
@@ -434,7 +434,7 @@ describe('useFileSync review fixes', () => {
   test('a backend that uploaded its cover successfully is not re-uploaded on a later attempt', async () => {
     routing.backends = ['webdav'];
     readBookConfig.mockRejectedValue(new Error('remote unreachable'));
-    // Default mock resolves { uploaded: true } â€” the natural attempt succeeds.
+    // Default mock resolves { uploaded: true } — the natural attempt succeeds.
 
     const { rerender } = renderHook(() => useFileSync('h1-view1'));
 
@@ -449,7 +449,7 @@ describe('useFileSync review fixes', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    // Still 1 â€” the lock from the successful attempt stays set.
+    // Still 1 — the lock from the successful attempt stays set.
     expect(pushBookCover).toHaveBeenCalledTimes(1);
   });
 
@@ -457,7 +457,7 @@ describe('useFileSync review fixes', () => {
     routing.backends = ['webdav', 'gdrive'];
     // Engines are built in `activeKinds` order (webdav, then gdrive), and
     // every push cycle calls pushBookConfig once per engine in that fixed
-    // order â€” so odd calls are webdav (kept healthy) and even calls are
+    // order — so odd calls are webdav (kept healthy) and even calls are
     // gdrive (kept expired).
     let callIndex = 0;
     pushBookConfig.mockImplementation(async () => {
@@ -551,19 +551,16 @@ describe('useFileSync book stylesheets (#8245)', () => {
     const setStyles = vi.fn();
     readerState.view = { renderer: { setStyles } };
     readerState.viewSettings = { defaultFontSize: 14, userStylesheet: '', userUIStylesheet: '' };
-    pullBookConfig.mockResolvedValueOnce({
-      applied: true,
-      mergedConfig: {
-        updatedAt: 1,
-        location: 'local-loc',
-        booknotes: [],
+    readBookConfig.mockResolvedValueOnce(
+      remoteConfig({
+        updatedAt: 2,
         viewSettings: {
           userStylesheet: 'img { display: none; }',
           userUIStylesheet: '',
           userStylesheetsUpdatedAt: 200,
         },
-      },
-    } as never);
+      } as BookConfig),
+    );
 
     renderHook(() => useFileSync('h1-view1'));
 
@@ -588,20 +585,17 @@ describe('useFileSync book stylesheets (#8245)', () => {
     setViewSettingsMock.mockImplementationOnce((_key: string, viewSettings: unknown) => {
       bookDataState.config = { ...bookDataState.config, viewSettings } as BookConfig;
     });
-    pullBookConfig.mockResolvedValueOnce({
-      applied: true,
-      mergedConfig: {
-        updatedAt: 1,
-        location: 'local-loc',
-        booknotes: [],
+    readBookConfig.mockResolvedValueOnce(
+      remoteConfig({
+        updatedAt: 2,
         viewSettings: {
           referencePageCount: 300,
           userStylesheet: 'img { display: none; }',
           userUIStylesheet: '',
           userStylesheetsUpdatedAt: 200,
         },
-      },
-    } as never);
+      } as BookConfig),
+    );
 
     renderHook(() => useFileSync('h1-view1'));
 
