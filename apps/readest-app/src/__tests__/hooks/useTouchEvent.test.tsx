@@ -130,6 +130,20 @@ describe('useTouchEvent pinch vs two-finger scroll', () => {
     expect(dispatched![1].zoomLevel).toBeGreaterThan(100);
   });
 
+  // In Parallel Read the sidebar can show the other book (#8213).
+  test('a pinch commits its zoom to the book it was made on', () => {
+    const h = renderTouchHook();
+    h.current.onTouchStart(touchEvent([touch(150, 300), touch(250, 300)], 0));
+    h.current.onTouchMove(touchEvent([touch(120, 300), touch(280, 300)], 16));
+    h.current.onTouchMove(touchEvent([touch(100, 300), touch(300, 300)], 32));
+    h.current.onTouchEnd(touchEvent([], 48));
+
+    expect(mocks.dispatch).toHaveBeenCalledWith('pinch-zoom', {
+      bookKey: 'book-1',
+      zoomLevel: 125,
+    });
+  });
+
   test('clamps the live pinch preview to the maximum zoom level', () => {
     const h = renderTouchHook();
     // 100px apart at 100% zoom.

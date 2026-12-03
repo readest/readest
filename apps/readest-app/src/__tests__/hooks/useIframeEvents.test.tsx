@@ -134,6 +134,26 @@ describe('useMouseEvent wheel handling', () => {
     expect(eventDispatcher.dispatch).not.toHaveBeenCalled();
   });
 
+  // In Parallel Read the sidebar can show the other book (#8213).
+  test.each([
+    ['EPUB', -100, 'zoom-in'],
+    ['CBZ', 100, 'zoom-out'],
+  ])('ctrl+wheel on a %s zooms the book it was made on', (format, deltaY, event) => {
+    zoom.getBookData.mockReturnValue({ book: { format } });
+
+    function Wrapper() {
+      useMouseEvent('book-2', vi.fn());
+      return null;
+    }
+
+    render(<Wrapper />);
+    dispatchWheelMessage('book-2', deltaY, false, true);
+    expect(eventDispatcher.dispatch).toHaveBeenCalledExactlyOnceWith(event, {
+      bookKey: 'book-2',
+      factor: 1,
+    });
+  });
+
   test('a single deliberate wheel notch flips exactly one page', () => {
     const handler = vi.fn();
 
