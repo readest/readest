@@ -507,8 +507,9 @@ export function useTextTranslation(
   };
 
   const scheduleTranslationInRange = (range: Range) => {
-    const doc = range.startContainer.ownerDocument;
-    const nodes = allTextNodes.current.filter((node) => node.ownerDocument === doc);
+    // Indexed across every loaded section, so near a section's end the window
+    // reaches the start of the next one before it is read or shown.
+    const nodes = allTextNodes.current;
     const { startIndex, endIndex } = findNodeIndicesInRange(range, nodes);
     if (startIndex === -1) return;
     const beforeContext = 2;
@@ -528,7 +529,7 @@ export function useTextTranslation(
     if (
       detail.bookKey === bookKey &&
       enabled.current &&
-      getViewSettings(bookKey)?.ttsReadAloudText === 'translated' &&
+      getViewSettings(bookKey)?.ttsReadAloudText !== 'source' &&
       detail.playbackRange
     ) {
       // Audio can run ahead of layout when page following is unavailable.
