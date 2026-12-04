@@ -29,11 +29,32 @@ const lineHeightAt = (range: Range) => {
 export const placesScrolledFollow = (view: FoliateView) =>
   view.renderer.scrolled && view.renderer.sideProp === 'height';
 
+// A vertically scrolled fixed-layout view shows the pages around the one under
+// its middle, which foliate names as shown: the page being read can be another
+// one on screen.
+export const showsPagesAround = (view: FoliateView) =>
+  placesScrolledFollow(view) && view.book.rendition?.layout === 'pre-paginated';
+
+// The loaded section the view follows the voice on: the one foliate names as
+// shown, or a page the reader has scrolled past, which can still be on screen:
+// the voice is followed there, not turned back to its top. A page ahead is
+// turned to.
+export const followedContent = <T extends { index?: number }>(
+  view: FoliateView,
+  contents: T[],
+  ttsIndex: number,
+) =>
+  (showsPagesAround(view) &&
+    ttsIndex < view.renderer.primaryIndex &&
+    contents.find((x) => x.index === ttsIndex)) ||
+  contents.find((x) => x.index === view.renderer.primaryIndex) ||
+  contents[0];
+
 // A fixed-layout page is a frame of its own, placed along the scrolled strip
 // and drawn at the zoom's scale, so its text is measured from the page while
 // the renderer counts from the book's start. Where the frame sits, and its
 // scale, map the one onto the other.
-const pagePlacement = (view: FoliateView, range: Range) => {
+export const pagePlacement = (view: FoliateView, range: Range) => {
   const frame = range.startContainer.ownerDocument?.defaultView?.frameElement as
     | HTMLElement
     | null

@@ -193,4 +193,26 @@ describe('wrappedFoliateView goTo events', () => {
     await expect(wrapped.goTo('5')).rejects.toThrow('nav failed');
     expect(order).toEqual(['start', 'end']);
   });
+
+  it('dispatches navigate-end only once the last navigation started has ended', async () => {
+    // A jump made while another loads cuts it short, and the earlier one
+    // can end first: the loading indicator must stay up for the later one.
+    const releases: (() => void)[] = [];
+    const gate = () => new Promise<void>((resolve) => releases.push(resolve));
+    const view = makeFakeView(gate);
+    view.goToHistoryState = gate;
+    const order: string[] = [];
+    view.addEventListener('navigate-start', () => order.push('start'));
+    view.addEventListener('navigate-end', () => order.push('end'));
+    const wrapped = wrappedFoliateView(view);
+
+    const back = wrapped.goToHistoryState('1');
+    const jump = wrapped.goTo('2');
+    releases[0]!();
+    await back;
+    expect(order).toEqual(['start', 'start']);
+    releases[1]!();
+    await jump;
+    expect(order).toEqual(['start', 'start', 'end']);
+  });
 });

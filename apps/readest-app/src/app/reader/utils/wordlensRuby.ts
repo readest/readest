@@ -109,6 +109,9 @@ export const applyGlosses = (
   }
 };
 
+/** Whether the section shows any hints. */
+export const hasGlosses = (doc: Document) => !!doc.querySelector(`ruby.${GLOSS_CLASS}`);
+
 /**
  * Unwrap every injected gloss and join the text nodes, restoring the original
  * text. A section without glosses is left as it is unless `joinText` asks for
