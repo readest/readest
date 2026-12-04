@@ -40,7 +40,12 @@ import {
   TTS_STOP_AT_CHAPTER_END,
 } from '@/services/tts/TTSSessionManager';
 import { getAnnotationOverlayColor } from '../utils/annotatorUtil';
-import { followInScrolledView, isRendered, placesScrolledFollow } from '../utils/followRange';
+import {
+  followedContent,
+  followInScrolledView,
+  isRendered,
+  placesScrolledFollow,
+} from '../utils/followRange';
 
 interface UseTTSControlProps {
   bookKey: string;
@@ -522,18 +527,13 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       }
 
       const hlContents = view.renderer.getContents();
-      const hlPrimaryIdx = view.renderer.primaryIndex;
       // getContents() is empty when the mark fires mid-relocate (the section is
       // still loading, or the view was torn down). Bail instead of destructuring
       // `doc` off undefined (READEST-19).
-      const hlContent = hlContents.find((x) => x.index === hlPrimaryIdx) ?? hlContents[0];
-      if (!hlContent) return;
-      const { doc, index: viewSectionIndex } = hlContent as {
-        doc: Document;
-        index?: number;
-      };
-
+      if (!hlContents.length) return;
       const { anchor, index: ttsSectionIndex } = view.resolveCFI(cfi);
+      const { doc, index: viewSectionIndex } = followedContent(view, hlContents, ttsSectionIndex)!;
+
       if (viewSectionIndex !== ttsSectionIndex) {
         if (!preview && !followingTTSLocationRef.current) return;
         // TTS crossed into a new section before the view caught up. The
@@ -592,15 +592,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       if (!cfi || !view || !followingTTSLocationRef.current || isTypingNote()) return;
 
       const hlContents = view.renderer.getContents();
-      const hlPrimaryIdx = view.renderer.primaryIndex;
-      const hlContent = hlContents.find((x) => x.index === hlPrimaryIdx) ?? hlContents[0];
-      if (!hlContent) return;
-      const { doc, index: viewSectionIndex } = hlContent as {
-        doc: Document;
-        index?: number;
-      };
-
+      if (!hlContents.length) return;
       const { anchor, index: ttsSectionIndex } = view.resolveCFI(cfi);
+      const { doc, index: viewSectionIndex } = followedContent(view, hlContents, ttsSectionIndex)!;
+
       // Cross-section navigation is driven by the sentence-level mark handler.
       if (viewSectionIndex !== ttsSectionIndex) return;
       if (hlContents.some(({ doc }) => (doc.getSelection()?.toString().length ?? 0) > 0)) return;
