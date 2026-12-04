@@ -24,6 +24,9 @@ const bookText = (doc: Document) => {
 
 const hasBox = (rect: DOMRect) => rect.width > 0 && rect.height > 0;
 
+const elementOf = (node: Node) =>
+  node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+
 const charRect = (node: Text, offset: number) => {
   const range = node.ownerDocument.createRange();
   range.setStart(node, offset);
@@ -50,10 +53,10 @@ const intoView = (strip: Element, frameElement: Element, vertical: boolean) => {
 
 // The first character past `edge` into the view, its node and its offset into
 // the text: the renderer starts its reading position there, and Back returns
-// to it. A line the edge cuts through doesn't count. Hidden text, such as an
-// original a translation stands in for, ends the search with no character: an
-// element around it holds the place, as the text shown after it can lie
-// screens further.
+// to it. A line the edge cuts through doesn't count. An original a translation
+// hides ends the search with no character, as does a caret in the section's
+// last translation: an element there holds the place, as the text shown after
+// can lie screens further, or not be there.
 const firstPast = (
   strip: Element,
   frameElement: Element,
@@ -69,15 +72,16 @@ const firstPast = (
   const at = doc.createRange();
   at.setStart(caret.node, caret.offset);
   const first = nodes.findIndex((n) => n === caret.node || at.comparePoint(n, 0) >= 0);
-  if (first < 0) return null;
+  if (first < 0) {
+    const translation = elementOf(caret.node)?.closest('.translation-target');
+    return translation ? { node: translation, offset: undefined } : null;
+  }
   const into = intoView(strip, frameElement, vertical);
   let offset = nodes.slice(0, first).reduce((sum, n) => sum + n.length, 0);
   // At most a few lines past the caret.
   for (let i = first, budget = 1000; i < nodes.length && budget > 0; i++) {
     const node = nodes[i]!;
-    const whole = doc.createRange();
-    whole.selectNodeContents(node);
-    if (node.data.trim() && !hasBox(whole.getBoundingClientRect()))
+    if (node.parentElement?.closest('.translation-source-hidden'))
       return { node, offset: undefined };
     const start = node === caret.node ? caret.offset : 0;
     for (let o = start; o < node.length && budget > 0; o++, budget--) {
@@ -138,7 +142,7 @@ export const keepScrolledPosition = (renderer: Renderer, doc: Document, change: 
   const boxes: Array<() => DOMRect | undefined> = [];
   const { offset } = first;
   if (offset !== undefined) boxes.push(() => charAt(reading, offset));
-  for (let el = first.node.parentElement; el && el !== reading.body; el = el.parentElement) {
+  for (let el = elementOf(first.node); el && el !== reading.body; el = el.parentElement) {
     const element = el;
     boxes.push(() => element.getBoundingClientRect());
   }

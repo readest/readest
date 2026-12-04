@@ -63,7 +63,7 @@ const open = async () => {
     (_, n) => `<p>${n + 1}. An unexpected serendipity in the long chapter text.</p>`,
   ).join('');
   const sections = [0, 1, 2, 3, 4, 5].map((i) => {
-    const html = `<!doctype html><html><head><style>${layout.css}html,body{margin:0}p{margin:0;font-size:16px}${TRANSLATION_CSS}</style></head><body><h1>Chapter ${i}</h1>${lines}<p id="mid">The line the reader jumped to.</p>${lines}</body></html>`;
+    const html = `<!doctype html><html><head><style>${layout.css}html,body{margin:0}p{margin:0;font-size:16px}${TRANSLATION_CSS}</style></head><body><h1>Chapter ${i}</h1>${lines}<p id="mid">The line the reader jumped to.</p>${lines}<p id="end">The last line of the chapter.</p></body></html>`;
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     urls.push(url);
     return { id: `chapter-${i}`, linear: 'yes', size: html.length, load: async () => url };
@@ -89,15 +89,16 @@ const settle = async () => {
   }
 };
 
-const jumpToMid = async (index: number) => {
-  const anchor = (doc: Document) => doc.getElementById('mid')!;
+const jumpTo = async (index: number, id: string) => {
+  const anchor = (doc: Document) => doc.getElementById(id)!;
   await paginator.goTo({ index, anchor } as unknown as Parameters<Renderer['goTo']>[0]);
   await settle();
   return paginator
     .getContents()
     .find((c) => c.index === index)!
-    .doc.getElementById('mid')!;
+    .doc.getElementById(id)!;
 };
+const jumpToMid = (index: number) => jumpTo(index, 'mid');
 
 // How far into the view, along the reading direction, `el` starts.
 const distanceIntoView = (el: Element) => {
@@ -183,13 +184,22 @@ describe.each(layouts)('Inline translation in a scrolled $name strip', (l) => {
   });
 
   // Translations arrive in batches. Once the target shows its translation, no
-  // original text is shown at the start of the view to hold.
-  it('drawn with the translation only, the one before the target last, keeps the target in view', async () => {
+  // original text is shown at the start of the view to hold, and after the
+  // chapter's last one no text at all.
+  it.each([
+    { target: 'a paragraph', id: 'mid' },
+    { target: "the chapter's last paragraph", id: 'end' },
+  ])('drawn with the translation only, the one before $target last, keeps it in view', async ({
+    id,
+  }) => {
     layout = l;
     await open();
-    const mid = await jumpToMid(3);
+    // Again once the next chapter is mounted: the strip ends with the chapter.
+    await jumpTo(3, id);
+    const mid = await jumpTo(3, id);
     const previous = mid.previousElementSibling!;
     const before = distanceIntoView(mid);
+    expect(before, 'target distance into the view after the jump').toBeLessThan(32);
     let releaseLast = () => {};
     const last = new Promise<void>((resolve) => (releaseLast = resolve));
     gate = (text) => (text.startsWith('60.') ? last : Promise.resolve());
