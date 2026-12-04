@@ -3105,5 +3105,10 @@
   "Leave blank to skip by paragraph.": "Lämna tomt för att hoppa per stycke.",
   "Exit In-Page": "Avsluta läget på sidan",
   "In-Page": "På sidan",
-  "This PDF has no text to read": "Den här PDF-filen har ingen text att läsa"
+  "This PDF has no text to read": "Den här PDF-filen har ingen text att läsa",
+  "No X-Ray match found.": "Ingen X-Ray-träff hittades.",
+  "X-Ray reads the whole book, spoilers included.": "X-Ray läser hela boken, spoilers inräknade.",
+  "Spoiler-Free": "Spoilerfri",
+  "Separator": "Avgränsare",
+  "Book Language": "Bokens språk"
 }

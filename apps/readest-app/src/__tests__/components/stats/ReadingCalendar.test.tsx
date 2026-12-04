@@ -73,16 +73,18 @@ afterEach(() => {
 });
 
 describe('ReadingCalendar', () => {
-  it('shows both speed units on the day read and does not invent data on other days', async () => {
+  it('shows each language’s speed on the day read and does not invent data on other days', async () => {
     const startTimeMs = new Date('2026-11-07T10:00:00').getTime();
     speedQuery.mockResolvedValue([
-      { startTimeMs, count: 300, durationMs: 60_000, unit: 'characters' },
-      { startTimeMs, count: 70, durationMs: 30_000, unit: 'words' },
+      { startTimeMs, lang: 'zh', count: 300, durationMs: 60_000, unit: 'characters' },
+      { startTimeMs, lang: 'en', count: 70, durationMs: 30_000, unit: 'words' },
+      { startTimeMs, lang: 'fr', count: 90, durationMs: 30_000, unit: 'words' },
     ]);
     const { container } = render(<ReadingCalendar db={db} daily={daily} />);
     await screen.findByText('300 characters/min');
+    // #8185: two languages counted in words must not read as one list.
     expect(screen.getByRole('status').textContent).toContain(
-      'Reading Speed300 characters/min, 140 words/min',
+      'Reading SpeedChinese300 characters/minEnglish140 words/minFrench180 words/min',
     );
     expect(screen.queryByText('No reading activity on this day')).toBeNull();
     fireEvent.click(container.querySelector('[data-calendar-date="2026-11-06"]')!);

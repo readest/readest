@@ -305,7 +305,7 @@ export class StatisticsDb {
 
   async getReadingSpeedSamples(startMs: number, endMs: number): Promise<ReadingSpeedSample[]> {
     return this.db.select<ReadingSpeedSample>(
-      `SELECT start_time_ms AS startTimeMs, unit, count, duration_ms AS durationMs
+      `SELECT start_time_ms AS startTimeMs, lang, unit, count, duration_ms AS durationMs
        FROM readest_reading_speed
        WHERE start_time_ms >= ? AND start_time_ms < ? AND start_time_ms + duration_ms > ?`,
       [startMs - MAX_READING_SPEED_SAMPLE_MS, endMs, startMs],

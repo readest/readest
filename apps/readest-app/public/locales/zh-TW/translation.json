@@ -3024,5 +3024,10 @@
   "Leave blank to skip by paragraph.": "留空則按段落跳轉。",
   "Exit In-Page": "退出頁內模式",
   "In-Page": "頁內",
-  "This PDF has no text to read": "此 PDF 沒有可閱讀的文字"
+  "This PDF has no text to read": "此 PDF 沒有可閱讀的文字",
+  "No X-Ray match found.": "找不到相符的 X-Ray 資訊。",
+  "X-Ray reads the whole book, spoilers included.": "X-Ray 會讀取整本書，包括劇透內容。",
+  "Spoiler-Free": "防劇透",
+  "Separator": "分隔線",
+  "Book Language": "書籍語言"
 }

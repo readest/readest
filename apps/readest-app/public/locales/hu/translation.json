@@ -3105,5 +3105,10 @@
   "Leave blank to skip by paragraph.": "Hagyja üresen a bekezdésenkénti ugráshoz.",
   "Exit In-Page": "Kilépés az oldalon módból",
   "In-Page": "Az oldalon",
-  "This PDF has no text to read": "Ebben a PDF-ben nincs olvasható szöveg"
+  "This PDF has no text to read": "Ebben a PDF-ben nincs olvasható szöveg",
+  "No X-Ray match found.": "Nincs X-Ray-találat.",
+  "X-Ray reads the whole book, spoilers included.": "Az X-Ray az egész könyvet beolvassa, a spoilereket is.",
+  "Spoiler-Free": "Spoilermentes",
+  "Separator": "Elválasztó",
+  "Book Language": "A könyv nyelve"
 }

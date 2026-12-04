@@ -105,6 +105,9 @@ export interface Renderer extends HTMLElement {
 // A CFI, an href, a section index, or a fraction of the book.
 type GoToTarget = string | number | { fraction: number };
 
+// The list a step walks through. Steps through one list in a row make a run.
+export type StepKind = 'search' | 'booknotes' | 'slider';
+
 export interface FoliateView extends HTMLElement {
   open: (book: BookDoc) => Promise<void>;
   close: () => void;
@@ -112,11 +115,13 @@ export interface FoliateView extends HTMLElement {
   // `focus` moves focus to the destination: only for a navigation the user
   // asked for (a TOC entry, a bookmark, a search result), never for one that
   // runs on its own (restoring the position, sync, read aloud).
-  // `step`: one jump in a run the reader makes in a row (search results,
-  // annotations, the progress slider). A run keeps one history entry, so Back
-  // returns to where it started (see wrappedFoliateView).
-  goTo: (target: GoToTarget, options?: { focus?: boolean; step?: boolean }) => void;
+  // `step`: one jump in a run the reader makes in a row through one list
+  // (search results, annotations, the progress slider). A run keeps one
+  // history entry, so Back returns to where it started (see wrappedFoliateView).
+  goTo: (target: GoToTarget, options?: { focus?: boolean; step?: StepKind }) => void;
   goToFraction: (fraction: number) => void;
+  // Back and Forward go here (foliate's popstate), without a history push.
+  goToHistoryState: (state: GoToTarget) => Promise<void>;
   getSectionFractions: () => number[];
   prev: (distance?: number) => Promise<void>;
   next: (distance?: number) => Promise<void>;
@@ -190,11 +195,13 @@ export const wrappedFoliateView = (originalView: FoliateView): FoliateView => {
   // A run of steps (search hits, annotations, slider moves) moves the entry its
   // first step pushed instead of pushing one per step, so Back returns to where
   // reading was, not to the previous step. The run goes on only while the
-  // reader stays where its last step landed: a page turn or any other
-  // navigation starts a new one. A step made while the last one still loads
-  // (a slider drag that pauses twice) goes on with that run too.
+  // reader stays where its last step landed and walks the same list: a page
+  // turn, any other navigation or a step through another list starts a new
+  // one. A step made while the last one still loads (a slider drag that pauses
+  // twice) goes on with that run too.
   let runCfi: string | undefined;
   let runFrom: string | undefined;
+  let runKind: StepKind | undefined;
   let loadingStep: Promise<unknown> | undefined;
   const stepTo = async (target: GoToTarget, focus?: boolean, previous?: Promise<unknown>) => {
     try {
@@ -209,21 +216,36 @@ export const wrappedFoliateView = (originalView: FoliateView): FoliateView => {
       return undefined;
     }
   };
+  // navigate-start and navigate-end drive the viewer's loading indicator. A
+  // jump made while another loads cuts it short, and the earlier one can end
+  // first, so only the last one started ends the indicator.
+  let lastNavigation = 0;
+  const startNavigation = () => {
+    originalView.dispatchEvent(new CustomEvent('navigate-start'));
+    return ++lastNavigation;
+  };
+  const endNavigation = (id: number) => {
+    if (id === lastNavigation) originalView.dispatchEvent(new CustomEvent('navigate-end'));
+  };
   // The FoliateView interface declares goTo as (href: string) => void, but
   // Foliate's runtime implementation returns a Promise. Returning a Promise
   // here is compatible with the void return type in TypeScript and lets callers
   // that know about the promise (e.g. tests, async handlers) await completion.
   originalView.goTo = (
     target: GoToTarget,
-    options?: { focus?: boolean; step?: boolean },
+    options?: { focus?: boolean; step?: StepKind },
   ): Promise<unknown> => {
     // Cross-section jumps can take seconds (the target section's images block
     // its iframe load); surface start/end so the viewer can show a spinner.
-    originalView.dispatchEvent(new CustomEvent('navigate-start'));
+    const navigationId = startNavigation();
     const from = originalView.lastLocation;
-    const previous = options?.step ? loadingStep : undefined;
-    const continues = options?.step && (!!previous || (!!from?.cfi && from.cfi === runCfi));
-    if (options?.step && !continues) runFrom = from?.tocItem?.label;
+    const sameRun = !!options?.step && options.step === runKind;
+    const previous = sameRun ? loadingStep : undefined;
+    const continues = sameRun && (!!previous || (!!from?.cfi && from.cfi === runCfi));
+    if (options?.step && !continues) {
+      runFrom = from?.tocItem?.label;
+      runKind = options.step;
+    }
     const navigation = Promise.resolve(
       continues ? stepTo(target, options.focus, previous) : originalGoTo(target, options),
     )
@@ -245,10 +267,19 @@ export const wrappedFoliateView = (originalView: FoliateView): FoliateView => {
       })
       .finally(() => {
         if (loadingStep === navigation) loadingStep = undefined;
-        originalView.dispatchEvent(new CustomEvent('navigate-end'));
+        endNavigation(navigationId);
       });
     loadingStep = options?.step ? navigation : undefined;
     return navigation;
+  };
+
+  // Back and Forward can load another section as slowly as any other jump.
+  const originalGoToHistoryState = originalView.goToHistoryState;
+  originalView.goToHistoryState = (state: GoToTarget) => {
+    const navigationId = startNavigation();
+    return originalGoToHistoryState
+      .call(originalView, state)
+      .finally(() => endNavigation(navigationId));
   };
 
   return originalView;

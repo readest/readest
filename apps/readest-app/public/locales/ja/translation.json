@@ -3024,5 +3024,10 @@
   "Leave blank to skip by paragraph.": "空欄にすると段落単位でスキップします。",
   "Exit In-Page": "ページ内表示を終了",
   "In-Page": "ページ内",
-  "This PDF has no text to read": "このPDFには読めるテキストがありません"
+  "This PDF has no text to read": "このPDFには読めるテキストがありません",
+  "No X-Ray match found.": "該当するX-Ray情報がありません。",
+  "X-Ray reads the whole book, spoilers included.": "X-Rayは本全体を読み込みます（ネタバレを含みます）。",
+  "Spoiler-Free": "ネタバレなし",
+  "Separator": "区切り線",
+  "Book Language": "本の言語"
 }

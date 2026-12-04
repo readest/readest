@@ -104,7 +104,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
     # Regenerate whenever pnpm-lock.yaml changes: the nix-deps-check workflow
     # fails on pull requests that change the lockfile and prints the expected
     # hash in its log.
-    hash = "sha256-n0yreTUZp7Kgqh+S52YavEbtfjBH1NdmMLdetDE+Bj0=";
+    hash = "sha256-+eVkMUK6ev7bxKNvE/TrIosLjs8m1+2O+cWBqsuVIyM=";
     pnpmInstallFlags = [
       # Increase number of fetch attempts to work around timeout issues on slow
       # networks: "TimeoutError: The operation was aborted due to timeout".
@@ -117,7 +117,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
   };
 
   cargoRoot = "../..";
-  cargoHash = "sha256-6d0ykJQzeViEpIa9Q7cWYNZrAweHd8S6tf5Jpvf8fdU=";
+  cargoHash = "sha256-PAY4WF5zXYfaljXxz6+1sNkwlYIuGX3iwigmDusi+Lk=";
 
   buildAndTestSubdir = "src-tauri";
 

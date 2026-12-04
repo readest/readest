@@ -62,7 +62,7 @@ export function PublicationCard({
     const authorList = Array.isArray(author) ? author : [author];
 
     return authorList
-      .map((a) => (typeof a === 'string' ? a : a?.name))
+      .map((a) => getOPDSLocalizedText(typeof a === 'string' ? a : a?.name))
       .filter((name): name is string => Boolean(name))
       .map(formatContributorName);
   }, [publication.metadata?.author]);

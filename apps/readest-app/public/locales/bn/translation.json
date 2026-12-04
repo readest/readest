@@ -3105,5 +3105,10 @@
   "Leave blank to skip by paragraph.": "অনুচ্ছেদ ধরে স্কিপ করতে ফাঁকা রাখুন।",
   "Exit In-Page": "পৃষ্ঠার ভেতরের মোড থেকে বেরোন",
   "In-Page": "পৃষ্ঠার ভেতরে",
-  "This PDF has no text to read": "এই PDF-এ পড়ার মতো কোনো লেখা নেই"
+  "This PDF has no text to read": "এই PDF-এ পড়ার মতো কোনো লেখা নেই",
+  "No X-Ray match found.": "X-Ray-এ কোনো মিল পাওয়া যায়নি।",
+  "X-Ray reads the whole book, spoilers included.": "X-Ray পুরো বইটি পড়ে, স্পয়লারসহ।",
+  "Spoiler-Free": "স্পয়লার-মুক্ত",
+  "Separator": "বিভাজক",
+  "Book Language": "বইয়ের ভাষা"
 }

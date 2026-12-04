@@ -557,6 +557,8 @@ export const DEFAULT_VIEW_CONFIG: ViewConfig = {
   readingRulerStyle: 'band',
   readingRulerLineColor: '#808080',
   readingRulerLineThickness: 2,
+
+  xraySpoilerFree: true,
 };
 
 export const DEFAULT_TTS_CONFIG: TTSConfig = {

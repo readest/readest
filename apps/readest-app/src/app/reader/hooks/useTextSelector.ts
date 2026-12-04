@@ -72,6 +72,8 @@ const SELECTION_DRAG_SLOP_PX = 10;
 // when it only extends the selection into adjacent whitespace.
 const DOUBLE_CLICK_DRAG_MOVE_PX = 3;
 
+const LOOKUP_PREVIEW = 'readest-lookup-preview';
+
 // Window coordinates of a pointer event in a section document. A fixed-layout
 // page can be shown at a CSS scale, so undo it as well as the frame's offset
 // (the inverse of toDocPoint).
@@ -122,11 +124,12 @@ export const useTextSelector = (
   // A mouse release marks its click instead (markSelectionDismissClick).
   const isTapDismissingPopup = useRef(false);
   const isTouchStarted = useRef(false);
-  // A touch selectionchange deferred until the gesture ends: iOS streams
-  // selectionchange while a finger drags the system selection handles, and
-  // the Annotator hides the popup on every touchmove — re-showing it per
-  // change made the annotation toolbar flash. Processed in handleTouchEnd.
-  const pendingTouchSelection = useRef(false);
+  // A drag of the WebView's own selection handles (Android), which sends no touch.
+  const isHandleDragging = useRef(false);
+  // A touch selectionchange deferred until the gesture ends, with the page it
+  // came from: the toolbar opens once the finger lifts instead of following
+  // (and covering) the text being selected (#8220). Processed in handleTouchEnd.
+  const pendingTouchSelection = useRef<{ doc: Document; index: number } | null>(null);
   const selectionPosition = useRef<number | null>(null);
   const lastPointerType = useRef<string>('mouse');
   // Whether a pointer drag (mouse/touch selection) is currently in progress.
@@ -1280,11 +1283,79 @@ export const useTextSelector = (
       }
     }
   };
+  // Publishes a page's selection after a selectionchange, or dismisses the
+  // toolbar once the selection is gone.
+  const publishSelectionChange = (sel: Selection, index: number, wordGesture: boolean) => {
+    if (isValidSelection(sel)) {
+      if (selectionPosition.current === null) {
+        // Save the absolute container scroll, not `renderer.start` — the
+        // latter is section-relative, so restoring it as `containerPosition`
+        // snaps multi-section paginated views back to the first rendered
+        // section (#873-related Android regression).
+        selectionPosition.current = view?.renderer?.containerPosition ?? null;
+      }
+      makeSelection(sel, index, false, false, null, wordGesture);
+    } else {
+      // Selection cleared (e.g. clicking outside the selection).
+      // Dismiss immediately on all platforms; invalidate pending text extraction.
+      selectionPublicationId.current++;
+      navigatedSelectionRef.current = false;
+      if (isTextSelected.current) {
+        handleDismissPopup();
+        isTextSelected.current = false;
+      }
+      selectionPosition.current = null;
+    }
+  };
+  const lookupPreview = useRef<HighlightRegistry | null>(null);
+  const clearLookupPreview = () => {
+    lookupPreview.current?.delete(LOOKUP_PREVIEW);
+    lookupPreview.current = null;
+  };
+
+  // The release selects the whole Chinese word (#8018): paint the characters
+  // it adds while the finger is down, keeping the native range so the press
+  // can still drag (#8138).
+  const previewLookupWord = (doc: Document, selected: Range, isEink: boolean) => {
+    const word = widenToChineseWord(selected, bookLang);
+    const win = doc.defaultView as (Window & typeof globalThis) | null;
+    const registry = win?.CSS?.highlights;
+    if (!word || !win?.Highlight || !registry || !doc.head) return;
+    const ranges: Range[] = [];
+    if (word.startOffset < selected.startOffset) {
+      const before = word.cloneRange();
+      before.setEnd(selected.startContainer, selected.startOffset);
+      ranges.push(before);
+    }
+    if (word.endOffset > selected.endOffset) {
+      const after = word.cloneRange();
+      after.setStart(selected.endContainer, selected.endOffset);
+      ranges.push(after);
+    }
+    let style = doc.getElementById(LOOKUP_PREVIEW);
+    if (!style) {
+      style = doc.createElement('style');
+      style.id = LOOKUP_PREVIEW;
+      doc.head.append(style);
+    }
+    style.textContent = isEink
+      ? `::highlight(${LOOKUP_PREVIEW}) { color: var(--theme-bg-color); background: var(--theme-fg-color); }`
+      : `::highlight(${LOOKUP_PREVIEW}) { background: Highlight; color: HighlightText; }
+          body.theme-dark::highlight(${LOOKUP_PREVIEW}),
+          body.theme-dark ::highlight(${LOOKUP_PREVIEW}) {
+            background: color-mix(in srgb, var(--theme-primary-color) 40%, transparent);
+            color: currentColor;
+          }`;
+    registry.set(LOOKUP_PREVIEW, new win.Highlight(...ranges));
+    lookupPreview.current = registry;
+  };
+
   const handleTouchStart = () => {
+    clearLookupPreview();
     lastPointerType.current = 'touch';
     isTouchStarted.current = true;
     beginSelectionDrag();
-    pendingTouchSelection.current = false;
+    pendingTouchSelection.current = null;
     gestureInitialRef.current = null;
     sanitizedGestureRef.current = false;
     // Pointer positions are per-gesture: a stale point from a previous touch
@@ -1298,35 +1369,40 @@ export const useTextSelector = (
   };
   // Ends the touch gesture and processes a selectionchange that was deferred
   // while the finger was down (see handleSelectionchange): the selection state
-  // updates once, so the annotation popup appears once, at the release. The
-  // Android native-touch bridge calls this without a doc (it never defers).
-  const handleTouchEnd = (doc?: Document, index?: number) => {
+  // updates once, so the annotation popup appears once, at the release.
+  const handleTouchEnd = () => {
+    clearLookupPreview();
     isTouchStarted.current = false;
     isPointerDown.current = false;
     cancelInstantHold();
     endSelectionDrag();
-    if (!pendingTouchSelection.current) return;
-    pendingTouchSelection.current = false;
-    if (!doc || index === undefined) return;
-    const sel = doc.getSelection();
-    if (sel && isValidSelection(sel)) {
-      if (selectionPosition.current === null) {
-        selectionPosition.current = view?.renderer?.containerPosition ?? null;
-      }
-      makeSelection(sel, index, false, false, null, isTouchWordSelection(sel));
-    } else if (isTextSelected.current) {
-      // Text extraction from the last touch may still be pending; drop it.
-      selectionPublicationId.current++;
-      handleDismissPopup();
-      isTextSelected.current = false;
+    const pending = pendingTouchSelection.current;
+    pendingTouchSelection.current = null;
+    if (!pending) return;
+    const sel = pending.doc.getSelection() as Selection;
+    publishSelectionChange(sel, pending.index, isTouchWordSelection(sel));
+  };
+
+  // Android sends no touch for a drag of the WebView's own selection handles
+  // (windows of their own); the native bridge passes on the cue Chromium gives
+  // its own menu, hidden from the drag's start to its release. A touch on the
+  // page reports its own release, so a cue during one is left to it.
+  const handleSelectionHandleDrag = (dragging: boolean) => {
+    if (dragging && !isTouchStarted.current) {
+      isHandleDragging.current = true;
+      handleTouchStart();
+    } else if (!dragging && isHandleDragging.current) {
+      isHandleDragging.current = false;
+      handleTouchEnd();
     }
   };
 
   const handleTouchCancel = () => {
+    clearLookupPreview();
     isTouchStarted.current = false;
     isTapDismissingPopup.current = false;
     isPointerDown.current = false;
-    pendingTouchSelection.current = false;
+    pendingTouchSelection.current = null;
     endSelectionDrag();
     cancelInstantHold();
   };
@@ -1346,13 +1422,17 @@ export const useTextSelector = (
   const inCorner = (c: Corner, doc: Document): boolean =>
     (pointerDragActive.current && pointerCornerNow() === c) || caretCornerNow(doc) === c;
 
-  const handleSelectionchange = (doc: Document, index: number) => {
+  // Returns whether the change waits for the finger to lift: the selection is
+  // moving under it, so the toolbar is put away until the release.
+  const handleSelectionchange = (doc: Document, index: number): boolean => {
     const sel = doc.getSelection() as Selection;
     doc.documentElement.classList.toggle(TEXT_SELECTED_CLASS, sel?.isCollapsed === false);
 
     // Echo of our own programmatic selection writes (handle suppression or a
     // custom-handle drag) — not user input.
-    if (programmaticSelectionRef.current) return;
+    if (programmaticSelectionRef.current) return false;
+    // Each page has its own registry: another page's change keeps this preview.
+    if (lookupPreview.current === doc.defaultView?.CSS?.highlights) clearLookupPreview();
     // Every step counts, including ones deferred or skipped below.
     const touchWordGesture = isTouchWordSelection(sel);
 
@@ -1401,38 +1481,32 @@ export const useTextSelector = (
     // Desktop mouse selections defer to pointerup, but a keyboard selection
     // adjustment (#4728) has no pointerup — process it as long as a pointer drag
     // isn't in progress (mid-drag still defers to pointerup).
-    if (!isAndroid && !isTouchInput && isPointerDown.current) return;
-    // Touch drags in paginated mode (iOS/web): the system handle drag streams
-    // selectionchange while the Annotator's touchmove handler hides the popup;
-    // processing each change re-showed it and made the toolbar flash. Defer to
-    // the gesture end (handleTouchEnd). Scroll mode keeps the immediate path —
-    // there the gesture can end in pointercancel with no processing after it.
-    // Android keeps it too: selectionchange is its primary selection signal
-    // and its popup-hiding touchmove never fires.
-    if (!isAndroid && isTouchInput && isTouchStarted.current && !viewSettings?.scrolled) {
-      pendingTouchSelection.current = true;
-      return;
-    }
-    if (isValidSelection(sel)) {
-      if (selectionPosition.current === null) {
-        // Save the absolute container scroll, not `renderer.start` — the
-        // latter is section-relative, so restoring it as `containerPosition`
-        // snaps multi-section paginated views back to the first rendered
-        // section (#873-related Android regression).
+    if (!isAndroid && !isTouchInput && isPointerDown.current) return false;
+    // A touch selection waits for the finger to lift (handleTouchEnd), as a
+    // mouse selection waits for pointerup: published per change, the toolbar
+    // followed the drag and covered the text being selected (#8220). The apps'
+    // native-touch bridge reports every release; on the web a scroll-mode
+    // gesture can end in pointercancel with no release, so it stays immediate.
+    const releaseReported = appService?.isAndroidApp || appService?.isIOSApp;
+    if (isTouchInput && isTouchStarted.current && (releaseReported || !viewSettings?.scrolled)) {
+      if (isAndroid && touchWordGesture) {
+        previewLookupWord(doc, sel.getRangeAt(0), !!viewSettings?.isEink);
+      }
+      // Text extraction from the last release may still be pending; drop it.
+      selectionPublicationId.current++;
+      // A later change on another page (one page's selection cleared as
+      // another's begins) must not take the place of the one being made.
+      if (!pendingTouchSelection.current || isValidSelection(sel)) {
+        pendingTouchSelection.current = { doc, index };
+      }
+      // Android's page pin (handleScroll) holds the page from the first change.
+      if (isValidSelection(sel) && selectionPosition.current === null) {
         selectionPosition.current = view?.renderer?.containerPosition ?? null;
       }
-      makeSelection(sel, index, false, false, null, touchWordGesture);
-    } else {
-      // Selection cleared (e.g. clicking outside the selection).
-      // Dismiss immediately on all platforms; invalidate pending text extraction.
-      selectionPublicationId.current++;
-      navigatedSelectionRef.current = false;
-      if (isTextSelected.current) {
-        handleDismissPopup();
-        isTextSelected.current = false;
-      }
-      selectionPosition.current = null;
+      return true;
     }
+    publishSelectionChange(sel, index, touchWordGesture);
+    return false;
   };
   const handleScroll = () => {
     // Prevent the container from scrolling when text is selected in paginated mode
@@ -1447,7 +1521,8 @@ export const useTextSelector = (
     // the turn never sticks (the Android-only failure mode).
     if (isAutoTurning.current) return;
 
-    if (isTextSelected.current && view?.renderer && selectionPosition.current !== null) {
+    const selecting = isTextSelected.current || !!pendingTouchSelection.current;
+    if (selecting && view?.renderer && selectionPosition.current !== null) {
       view.renderer.containerPosition = selectionPosition.current;
     }
   };
@@ -1522,6 +1597,7 @@ export const useTextSelector = (
         getView(bookKey)?.renderer?.containerPosition ?? selectionPosition.current;
     });
     return () => {
+      clearLookupPreview();
       eventDispatcher.offSync('iframe-single-click', handleSingleClick);
       window.removeEventListener('pointerdown', clearTapDismiss, true);
       unsubAfterTurn();
@@ -1549,6 +1625,7 @@ export const useTextSelector = (
     handlePointerUp,
     handleDoubleClick,
     handleSelectionchange,
+    handleSelectionHandleDrag,
     handleRendererRelocate,
     handleShowPopup,
     handleUpToPopup,

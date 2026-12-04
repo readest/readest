@@ -3024,5 +3024,10 @@
   "Leave blank to skip by paragraph.": "Để trống để bỏ qua theo đoạn.",
   "Exit In-Page": "Thoát chế độ trong trang",
   "In-Page": "Trong trang",
-  "This PDF has no text to read": "PDF này không có văn bản để đọc"
+  "This PDF has no text to read": "PDF này không có văn bản để đọc",
+  "No X-Ray match found.": "Không tìm thấy thông tin X-Ray phù hợp.",
+  "X-Ray reads the whole book, spoilers included.": "X-Ray đọc toàn bộ cuốn sách, kể cả phần tiết lộ nội dung.",
+  "Spoiler-Free": "Không tiết lộ nội dung",
+  "Separator": "Dấu phân cách",
+  "Book Language": "Ngôn ngữ của sách"
 }

@@ -146,7 +146,7 @@ describe('StatisticsDb', () => {
       },
     ]);
     expect(await stats.getReadingSpeedSamples(midnight - 900_000, midnight)).toEqual([
-      { startTimeMs: midnight - 120_000, unit: 'words', count: 500, durationMs: 150_000 },
+      { ...speed, startTimeMs: midnight - 120_000 },
     ]);
     expect((await stats.getBookReadingSpeeds())[0]!.lastRead).toBe(midnight + 30_000);
   });
@@ -345,7 +345,7 @@ describe('StatisticsDb', () => {
     failPull(new Error('sync failed'));
     await Promise.all([pull, write]);
     expect(await shared.getReadingSpeedSamples(0, 100_000)).toEqual([
-      { startTimeMs: 50_000, unit: 'words', count: 30, durationMs: 20_000 },
+      { ...speed, startTimeMs: 50_000 },
     ]);
   });
 

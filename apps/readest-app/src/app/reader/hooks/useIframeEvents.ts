@@ -99,9 +99,9 @@ export const useMouseEvent = (
             const deltaY = msg.data.deltaY;
             if (!deltaY || previewWheelPinch(deltaY)) return;
             if (deltaY > 0) {
-              eventDispatcher.dispatch('zoom-out', { factor: Math.abs(deltaY) / 100 });
+              eventDispatcher.dispatch('zoom-out', { bookKey, factor: Math.abs(deltaY) / 100 });
             } else {
-              eventDispatcher.dispatch('zoom-in', { factor: Math.abs(deltaY) / 100 });
+              eventDispatcher.dispatch('zoom-in', { bookKey, factor: Math.abs(deltaY) / 100 });
             }
           } else if (msg.data.nativeScrollY) {
             // The page scrolls within itself (fit-width or zoomed PDF): this
@@ -514,7 +514,7 @@ export const useTouchEvent = (bookKey: string) => {
         const newZoom = Math.round(initialZoomRef.current * lastPinchRatioRef.current);
         const clampedZoom = Math.max(MIN_ZOOM_LEVEL, Math.min(MAX_ZOOM_LEVEL, newZoom));
         renderer.pinchEnd?.(clampedZoom !== initialZoomRef.current);
-        eventDispatcher.dispatch('pinch-zoom', { zoomLevel: clampedZoom });
+        eventDispatcher.dispatch('pinch-zoom', { bookKey, zoomLevel: clampedZoom });
       }
       touchStartRef.current = null;
       touchEndRef.current = null;

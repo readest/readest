@@ -92,7 +92,7 @@ export function useBooknotesNav(bookKey: string, toc: TOCItem[]) {
       const note = sortedBooknotes[index];
       if (note) {
         setBooknoteIndex(bookKey, index);
-        getView(bookKey)?.goTo(note.cfi, { focus: true, step: true });
+        getView(bookKey)?.goTo(note.cfi, { focus: true, step: 'booknotes' });
       }
     },
     [bookKey, sortedBooknotes, setBooknoteIndex, getView],
@@ -111,7 +111,7 @@ export function useBooknotesNav(bookKey: string, toc: TOCItem[]) {
 
       // Navigate to first booknote
       if (sorted.length > 0) {
-        getView(bookKey)?.goTo(sorted[0]!.cfi, { focus: true, step: true });
+        getView(bookKey)?.goTo(sorted[0]!.cfi, { focus: true, step: 'booknotes' });
       }
     },
     [allBooknotes, bookKey, setActiveBooknoteType, setBooknoteResults, setBooknoteIndex, getView],

@@ -59,7 +59,7 @@ import { useTextSelector } from '@/app/reader/hooks/useTextSelector';
 
 const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
-const setup = () => {
+const setup = (getAnnotationText: (range: Range) => Promise<string> = async () => 'text') => {
   const setSelection = vi.fn();
   const noop = vi.fn();
   const dismiss = vi.fn();
@@ -70,7 +70,7 @@ const setup = () => {
       setSelection as never,
       noop,
       noop,
-      vi.fn(async () => 'text'),
+      getAnnotationText,
       dismiss,
     ),
   );
@@ -149,7 +149,7 @@ describe('touch selectionchange defers to the gesture end (toolbar flash)', () =
     await flush();
     expect(setSelection).not.toHaveBeenCalled();
 
-    result.current.handleTouchEnd(doc, 0);
+    result.current.handleTouchEnd();
     await flush();
 
     expect(setSelection).toHaveBeenCalledTimes(1);
@@ -160,27 +160,14 @@ describe('touch selectionchange defers to the gesture end (toolbar flash)', () =
     const { result, setSelection } = setup();
 
     touchDown(result);
-    result.current.handleTouchEnd(doc, 0);
+    result.current.handleTouchEnd();
     await flush();
 
     expect(setSelection).not.toHaveBeenCalled();
   });
 
-  test('scroll mode keeps the immediate path (its gesture may end in pointercancel)', async () => {
+  test('scroll mode on the web keeps the immediate path (its gesture may end in pointercancel)', async () => {
     h.viewSettings = { scrolled: true };
-    const { result, setSelection } = setup();
-
-    touchDown(result);
-    setDocSelection(true);
-    result.current.handleSelectionchange(doc, 0);
-    await flush();
-
-    expect(setSelection).toHaveBeenCalled();
-  });
-
-  test('Android keeps the immediate path (selectionchange is its primary signal)', async () => {
-    h.appService = { isAndroidApp: true, isMobile: true };
-    h.osPlatform = 'android';
     const { result, setSelection } = setup();
 
     touchDown(result);
@@ -192,6 +179,86 @@ describe('touch selectionchange defers to the gesture end (toolbar flash)', () =
   });
 });
 
+// The toolbar opened while the finger was still selecting and covered the
+// text below it; it opens once the finger lifts, as after a mouse drag (#8220).
+describe.each([
+  ['Android', false, { isAndroidApp: true, isMobile: true }, 'android'],
+  ['Android', true, { isAndroidApp: true, isMobile: true }, 'android'],
+  ['iOS', true, { isAndroidApp: false, isIOSApp: true, isMobile: true }, 'ios'],
+])('%s app selection (scrolled: %s)', (_name, scrolled, appService, osPlatform) => {
+  beforeEach(() => {
+    h.appService = appService;
+    h.osPlatform = osPlatform as string;
+    h.viewSettings = { scrolled: scrolled as boolean };
+  });
+
+  test('waits for the finger to lift before it opens the toolbar', async () => {
+    const { result, setSelection } = setup();
+
+    result.current.handleTouchStart();
+    setDocSelection(true);
+    result.current.handleSelectionchange(doc, 0);
+    result.current.handleSelectionchange(doc, 0);
+    await flush();
+    expect(setSelection).not.toHaveBeenCalled();
+
+    result.current.handleTouchEnd();
+    await flush();
+    expect(setSelection).toHaveBeenCalledTimes(1);
+    expect(setSelection.mock.lastCall?.[0]).toMatchObject({ text: 'text', index: 0 });
+  });
+
+  // The text of the last release can still be read when the next drag starts;
+  // published then, it opened the toolbar over the moving selection.
+  test('a new drag drops the text still being read from the last release', async () => {
+    const reads: Array<(text: string) => void> = [];
+    const { result, setSelection } = setup(
+      () => new Promise<string>((resolve) => reads.push(resolve)),
+    );
+
+    result.current.handleTouchStart();
+    setDocSelection(true);
+    result.current.handleSelectionchange(doc, 0);
+    result.current.handleTouchEnd();
+    result.current.handleTouchStart();
+    result.current.handleSelectionchange(doc, 0);
+    reads[0]?.('first');
+    await flush();
+    expect(setSelection).not.toHaveBeenCalled();
+
+    result.current.handleTouchEnd();
+    reads[1]?.('second');
+    await flush();
+    expect(setSelection).toHaveBeenCalledTimes(1);
+    expect(setSelection.mock.lastCall?.[0]).toMatchObject({ text: 'second' });
+  });
+});
+
+// The native release names no page; the selection is published from the page
+// it was made on, which in scroll mode need not be the primary section.
+test('the release publishes the page the selection was made on', async () => {
+  h.appService = { isAndroidApp: true, isMobile: true };
+  h.osPlatform = 'android';
+  h.viewSettings = { scrolled: true };
+  const { result, setSelection } = setup();
+  const other = {
+    ...doc,
+    documentElement: document.createElement('html'),
+    getSelection: () => null,
+  } as unknown as Document;
+
+  result.current.handleTouchStart();
+  setDocSelection(true);
+  result.current.handleSelectionchange(doc, 2);
+  // The page the old selection was on reports it cleared.
+  result.current.handleSelectionchange(other, 1);
+  result.current.handleTouchEnd();
+  await flush();
+
+  expect(setSelection).toHaveBeenCalledTimes(1);
+  expect(setSelection.mock.lastCall?.[0]).toMatchObject({ index: 2 });
+});
+
 test('native touch lifecycle defers the popup without DOM pointer events (#6226)', async () => {
   const { result, setSelection } = setup();
   result.current.handleTouchStart();
@@ -200,7 +267,57 @@ test('native touch lifecycle defers the popup without DOM pointer events (#6226)
   await flush();
   expect(setSelection).not.toHaveBeenCalled();
 
-  result.current.handleTouchEnd(doc, 0);
+  result.current.handleTouchEnd();
   await flush();
   expect(setSelection).toHaveBeenCalledTimes(1);
+});
+
+// A drag of the WebView's own selection handles sends Android no touch; the
+// native bridge reports the start and the release instead.
+describe('Android selection-handle drag', () => {
+  beforeEach(() => {
+    h.appService = { isAndroidApp: true, isMobile: true };
+    h.osPlatform = 'android';
+  });
+
+  test('the selection it moves waits for the release', async () => {
+    const { result, setSelection } = setup();
+
+    result.current.handleSelectionHandleDrag(true);
+    setDocSelection(true);
+    expect(result.current.handleSelectionchange(doc, 0)).toBe(true);
+    await flush();
+    expect(setSelection).not.toHaveBeenCalled();
+
+    result.current.handleSelectionHandleDrag(false);
+    await flush();
+    expect(setSelection).toHaveBeenCalledTimes(1);
+  });
+
+  test('a selection change with no drag or touch is published at once', async () => {
+    const { result, setSelection } = setup();
+
+    setDocSelection(true);
+    expect(result.current.handleSelectionchange(doc, 0)).toBe(false);
+    await flush();
+    expect(setSelection).toHaveBeenCalledTimes(1);
+  });
+
+  // Chromium hides its menu for a scroll too; the page's own touch reports
+  // that gesture's release.
+  test('a cue during a touch on the page is left to the touch', async () => {
+    const { result, setSelection } = setup();
+
+    result.current.handleTouchStart();
+    result.current.handleSelectionHandleDrag(true);
+    setDocSelection(true);
+    result.current.handleSelectionchange(doc, 0);
+    result.current.handleSelectionHandleDrag(false);
+    await flush();
+    expect(setSelection).not.toHaveBeenCalled();
+
+    result.current.handleTouchEnd();
+    await flush();
+    expect(setSelection).toHaveBeenCalledTimes(1);
+  });
 });

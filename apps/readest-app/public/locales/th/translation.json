@@ -3024,5 +3024,10 @@
   "Leave blank to skip by paragraph.": "เว้นว่างไว้เพื่อข้ามทีละย่อหน้า",
   "Exit In-Page": "ออกจากโหมดในหน้า",
   "In-Page": "ในหน้า",
-  "This PDF has no text to read": "PDF นี้ไม่มีข้อความให้อ่าน"
+  "This PDF has no text to read": "PDF นี้ไม่มีข้อความให้อ่าน",
+  "No X-Ray match found.": "ไม่พบข้อมูล X-Ray ที่ตรงกัน",
+  "X-Ray reads the whole book, spoilers included.": "X-Ray อ่านทั้งเล่ม รวมถึงเนื้อหาที่เป็นสปอยล์",
+  "Spoiler-Free": "ไม่สปอยล์",
+  "Separator": "เส้นคั่น",
+  "Book Language": "ภาษาของหนังสือ"
 }

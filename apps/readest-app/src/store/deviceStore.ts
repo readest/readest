@@ -7,6 +7,7 @@ declare global {
   interface Window {
     onNativeKeyDown?: (keyName: string, keyCode?: number) => void;
     onNativeTouch?: (event: NativeTouchEventType) => void;
+    onNativeSelectionHandleDrag?: (dragging: boolean) => void;
   }
 }
 
@@ -130,6 +131,10 @@ export const useDeviceControlStore = create<DeviceControlState>((set, get) => ({
   listenToNativeTouchEvents: () => {
     window.onNativeTouch = (event: NativeTouchEventType) => {
       return eventDispatcher.dispatch('native-touch', event);
+    };
+    // Android: a drag of the WebView's selection handles sends no touch (#8220).
+    window.onNativeSelectionHandleDrag = (dragging: boolean) => {
+      return eventDispatcher.dispatch('native-selection-handle-drag', { dragging });
     };
   },
 

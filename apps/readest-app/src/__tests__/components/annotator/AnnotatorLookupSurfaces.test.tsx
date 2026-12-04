@@ -33,6 +33,7 @@ const h = vi.hoisted(() => ({
     enableAnnotationQuickActions: false,
     annotationQuickAction: '' as string,
     keepSelectionAfterLookup: false,
+    translateTargetLang: '' as string,
   },
   saveConfig: vi.fn(),
   setConfig: vi.fn(),
@@ -54,7 +55,7 @@ const h = vi.hoisted(() => ({
   renderer: undefined as
     | undefined
     | {
-        getContents: () => { doc: Document; index: number }[];
+        getContents: () => { doc: Document; index: number; overlayer?: unknown }[];
         addEventListener: () => void;
         removeEventListener: () => void;
       },
@@ -73,11 +74,14 @@ const h = vi.hoisted(() => ({
   // An unsigned JWT on the pro plan; null is a signed-out, free reader.
   token: 'eyJhbGciOiJub25lIn0.eyJwbGFuIjoicHJvIn0.sig' as string | null,
   isTextSelected: { current: true },
-  appService: {} as { isIOSApp?: boolean },
+  appService: {} as { isIOSApp?: boolean; isAndroidApp?: boolean },
   onNativeTouch: null as null | ((ev: { type: string; x: number; y: number }) => void),
+  // Whether a selectionchange waits for the finger to lift (#8220).
+  handleSelectionchange: vi.fn(() => false),
+  handleSelectionHandleDrag: vi.fn(),
   // Swapped per test: the fixed-layout branch of `onLoad` used to wire PDF-only
   // listeners, so a regression there is only visible with this on.
-  book: { format: 'EPUB', isFixedLayout: false },
+  book: { format: 'EPUB', isFixedLayout: false, language: 'en' },
   // `onLoad` and friends, captured from the `useFoliateEvents` call so a test can
   // fire a section load and drive the listeners it registers on the section doc.
   foliateHandlers: null as null | Record<string, (event: Event) => void>,
@@ -137,7 +141,11 @@ vi.mock('@/store/bookDataStore', () => {
     setConfig: h.setConfig,
     saveConfig: h.saveConfig,
     getBookData: () => ({
-      book: { format: h.book.format, primaryLanguage: 'en' },
+      book: {
+        format: h.book.format,
+        primaryLanguage: h.book.language,
+        metadata: { language: h.book.language },
+      },
       bookDoc: { metadata: { language: 'en' } },
       isFixedLayout: h.book.isFixedLayout,
     }),
@@ -274,7 +282,8 @@ vi.mock('@/app/reader/hooks/useTextSelector', () => ({
       handlePointerCancel: vi.fn(),
       handlePointerUp: vi.fn(),
       handleDoubleClick: vi.fn(),
-      handleSelectionchange: vi.fn(),
+      handleSelectionchange: h.handleSelectionchange,
+      handleSelectionHandleDrag: h.handleSelectionHandleDrag,
       handleShowPopup: vi.fn(),
       handleUpToPopup: vi.fn(),
       handleContextmenu: vi.fn(),
@@ -347,21 +356,27 @@ vi.mock('@/app/reader/components/annotator/DictionaryPopup', () => ({
     contextOnly,
     xrayOnly,
     onPin,
+    selection,
+    capture,
   }: {
     word: string;
     onDismiss: () => void;
+    selection?: { targetLang?: string };
+    capture?: { lang: string; occurrence?: { sentence: string } };
     position: { point: { y: number } };
     trianglePosition: { point: { x: number; y: number } };
     popupHeight: number;
     contextOnly?: boolean;
     xrayOnly?: boolean;
-    onPin?: (lookup: { word: string; lang?: string }) => void;
+    onPin?: (lookup: { word: string; lang?: string; xrayOnly?: boolean }) => void;
   }) => (
     <div
       data-testid='dictionary-surface'
       data-kind='popup'
       data-context-only={String(!!contextOnly)}
       data-xray-only={String(!!xrayOnly)}
+      data-capture-sentence={capture?.occurrence?.sentence ?? ''}
+      data-target-lang={selection?.targetLang ?? ''}
       data-word={word.trim()}
       data-top={position.point.y}
       data-height={popupHeight}
@@ -373,7 +388,7 @@ vi.mock('@/app/reader/components/annotator/DictionaryPopup', () => ({
       <button
         type='button'
         data-testid='dictionary-pin'
-        onClick={() => onPin?.({ word: 'luck', lang: 'en' })}
+        onClick={() => onPin?.({ word: 'luck', lang: 'en', xrayOnly })}
       />
     </div>
   ),
@@ -456,7 +471,7 @@ beforeEach(() => {
   h.actions = null;
   h.appService = {};
   h.onNativeTouch = null;
-  h.book = { format: 'EPUB', isFixedLayout: false };
+  h.book = { format: 'EPUB', isFixedLayout: false, language: 'en' };
   h.foliateHandlers = null;
   h.config.booknotes = [];
   h.isTextSelected.current = true;
@@ -465,12 +480,14 @@ beforeEach(() => {
   h.systemDictionarySupported = true;
   h.wordMarked = false;
   h.viewSettings.annotationToolbarItems = ['copy'];
+  h.viewSettings.translateTargetLang = '';
   h.contextTranslator = { id: 'llm' };
   h.token = 'eyJhbGciOiJub25lIn0.eyJwbGFuIjoicHJvIn0.sig';
   h.setSelection = null;
   h.viewSettings.enableAnnotationQuickActions = false;
   h.viewSettings.annotationQuickAction = '';
   h.restoreSelectionRange.mockReturnValue(true);
+  h.handleSelectionchange.mockReturnValue(false);
   h.renderer = undefined;
   h.updateBooknotes.mockImplementation(() => h.config);
   h.sidebar.isSideBarPinned = false;
@@ -597,8 +614,28 @@ describe('the Context Dictionary tool (#7497)', () => {
   });
 });
 
+// The context dictionary writes in Translate To; the provider fills in the
+// system language for an empty one.
+test.each([
+  ['de', 'en', 'de'],
+  ['', 'en', ''],
+  ['book', 'de', 'de'],
+  ['book', 'und', ''],
+])('Translate To %j asks the context dictionary about a book in %j in %j (#8262)', async (target, language, asked) => {
+  h.viewSettings.translateTargetLang = target;
+  h.book = { ...h.book, language };
+  h.viewSettings.annotationToolbarItems = ['contextdictionary'];
+  render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+  await selectText('Welten');
+
+  act(() => {
+    fireEvent.click(screen.getByRole('button', { name: 'Context Dictionary' }));
+  });
+  expect(screen.getByTestId('dictionary-surface').dataset['targetLang']).toBe(asked);
+});
+
 describe('the X-Ray tool', () => {
-  test('asks the X-Ray alone and saves no vocabulary; Dictionary asks every one', async () => {
+  test('asks the X-Ray alone; Dictionary asks every one', async () => {
     h.viewSettings.annotationToolbarItems = ['dictionary', 'xray'];
     render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
     await selectText('Anna');
@@ -607,7 +644,10 @@ describe('the X-Ray tool', () => {
       fireEvent.click(screen.getByRole('button', { name: 'X-Ray' }));
     });
     expect(screen.getByTestId('dictionary-surface').dataset['xrayOnly']).toBe('true');
-    expect(useXRayStore.getState().lookup?.word).toBe('Anna');
+    // The sentence a Learning mark saves with the name (#8257).
+    expect(screen.getByTestId('dictionary-surface').dataset['captureSentence']).toBe('Anna');
+    // The X-Ray tab, opened later, starts on its full list (#8228).
+    expect(useXRayStore.getState().lookup).toBeNull();
     expect(useDictionaryDockStore.getState().lookup).toBeNull();
 
     act(() => {
@@ -632,6 +672,24 @@ describe('the X-Ray tool', () => {
     expect(useXRayStore.getState().lookup?.word).toBe('Boris');
   });
 
+  test('Pin to Notebook opens its X-Ray tab on the word the popup shows (#8228)', async () => {
+    h.viewSettings.annotationToolbarItems = ['xray'];
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await selectText('Anna');
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'X-Ray' }));
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('dictionary-pin'));
+    });
+
+    // The popup followed a link from Anna to "luck".
+    expect(useXRayStore.getState().lookup?.word).toBe('luck');
+    expect(useDictionaryDockStore.getState().lookup).toBeNull();
+    expect(h.notebook.setNotebookActiveTab).toHaveBeenCalledWith('xray');
+  });
+
   test.each([
     ['an OpenAI-compatible translator', () => (h.contextTranslator = undefined)],
     ['premium', () => (h.token = null)],
@@ -649,7 +707,9 @@ describe('the X-Ray tool', () => {
 // #8015: names the X-Ray knows are underlined in the page; a tap on one opens
 // what the X-Ray knows, with no toolbar in between.
 describe('a tap on a name the X-Ray underlines (#8015)', () => {
-  const tapName = async (name: string) => {
+  // `overlay`: what foliate's overlayer draws under the tap. Foliate reports
+  // it at the tap, and the X-Ray name comes after the double-click delay.
+  const tapName = async (name: string, overlay?: string) => {
     if (!document.querySelector('#gridcell-book-1')) {
       const gridCell = document.createElement('div');
       gridCell.id = 'gridcell-book-1';
@@ -660,14 +720,25 @@ describe('a tap on a name the X-Ray underlines (#8015)', () => {
     document.body.append(paragraph);
     const range = document.createRange();
     range.selectNodeContents(paragraph);
+    const overlayer = {
+      hitTest: ({ x, y }: { x: number; y: number }) =>
+        overlay && x === 40 && y === 60 ? [overlay, range] : [],
+    };
     h.renderer = {
-      getContents: () => [{ doc: document, index: 0 }],
+      getContents: () => [{ doc: document, index: 0, overlayer }],
       addEventListener: () => {},
       removeEventListener: () => {},
     };
     h.isTextSelected.current = false;
+    if (overlay && !overlay.startsWith('foliate-search:')) {
+      await act(async () => {
+        h.foliateHandlers?.['onShowAnnotation']?.(
+          new CustomEvent('show-annotation', { detail: { value: overlay, index: 0, range } }),
+        );
+      });
+    }
     await act(async () => {
-      await eventDispatcher.dispatch('xray-name', { bookKey: 'book-1', range });
+      await eventDispatcher.dispatch('xray-name', { bookKey: 'book-1', range, x: 40, y: 60 });
     });
   };
 
@@ -678,7 +749,8 @@ describe('a tap on a name the X-Ray underlines (#8015)', () => {
     const surface = screen.getByTestId('dictionary-surface');
     expect(surface.dataset['xrayOnly']).toBe('true');
     expect(surface.dataset['word']).toBe('Alice');
-    expect(useXRayStore.getState().lookup?.word).toBe('Alice');
+    expect(surface.dataset['captureSentence']).toBe('Alice');
+    expect(useXRayStore.getState().lookup).toBeNull();
     expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
   });
 
@@ -689,6 +761,63 @@ describe('a tap on a name the X-Ray underlines (#8015)', () => {
 
     expect(useXRayStore.getState().lookup?.word).toBe('Alice');
     expect(screen.queryByTestId('dictionary-surface')).toBeNull();
+    expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
+  });
+
+  // #8241: a name inside a highlight opens the highlight's toolbar, as a tap
+  // on any other word of the highlight does.
+  test('leaves a tap on a highlighted name to the highlight', async () => {
+    const cfi = 'epubcfi(/6/2!/4/2,/1:0,/1:5)';
+    h.config.booknotes = [
+      { id: 'h1', type: 'annotation', cfi, style: 'highlight', color: 'yellow', text: 'Alice' },
+    ];
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await tapName('Alice', cfi);
+
+    expect(screen.queryByTestId('dictionary-surface')?.dataset['word']).toBeUndefined();
+    expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
+  });
+
+  // Search hits and Read Aloud's sentence are drawn on the same overlayer, but
+  // a tap on them opens nothing, so the X-Ray still does.
+  test.each([
+    ['a search hit', 'foliate-search:epubcfi(/6/2!/4/2,/1:0,/1:5)'],
+    ["Read Aloud's sentence", 'tts-sentence'],
+  ])('opens the X-Ray of a name under %s', async (_, overlay) => {
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await tapName('Alice', overlay);
+
+    expect(screen.getByTestId('dictionary-surface').dataset['word']).toBe('Alice');
+    expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
+  });
+
+  // #8227: the footnote popup reports a tap on a name it underlines as a
+  // popup selection over the name, flagged `xray`.
+  test('opens the X-Ray of a name tapped in the footnote popup', async () => {
+    h.isTextSelected.current = false;
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    const gridCell = document.createElement('div');
+    gridCell.id = 'gridcell-book-1';
+    document.body.append(gridCell);
+    const paragraph = document.createElement('p');
+    paragraph.textContent = 'Alice';
+    document.body.append(paragraph);
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+
+    await act(async () => {
+      await eventDispatcher.dispatch('footnote-selection', {
+        key: 'book-1',
+        range,
+        index: 3,
+        xray: true,
+      });
+    });
+
+    const surface = screen.getByTestId('dictionary-surface');
+    expect(surface.dataset['xrayOnly']).toBe('true');
+    expect(surface.dataset['word']).toBe('Alice');
+    expect(surface.dataset['captureSentence']).toBe('Alice');
     expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
   });
 });
@@ -892,7 +1021,7 @@ describe('a context menu never opens a lookup surface by itself', () => {
     ['a fixed-layout book', true, 'PDF'],
     ['a reflowable book', false, 'EPUB'],
   ])('%s answers a contextmenu with no translator', async (_label, isFixedLayout, format) => {
-    h.book = { format, isFixedLayout };
+    h.book = { ...h.book, format, isFixedLayout };
     render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
     const { doc, paragraph } = await loadSection();
 
@@ -1188,6 +1317,8 @@ describe('the instant dictionary dismisses clean unless told to keep the selecti
     });
     expect(screen.getByTestId('dictionary-surface')).toBeTruthy();
 
+    // The WebView can report the old selection again while the lookup owns it.
+    h.isTextSelected.current = true;
     await act(async () => {
       screen.getByTestId('dictionary-dismiss').click();
     });
@@ -1627,5 +1758,58 @@ describe('the dictionary docked in the Notebook', () => {
     expect(docked()).toMatchObject({ word: 'spice' });
     expect(screen.queryByTestId('dictionary-surface')).toBeNull();
     expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
+  });
+});
+
+// The toolbar covered the text a finger was still selecting (#8220).
+describe('the toolbar while a finger moves the selection', () => {
+  const loadSection = async () => {
+    await act(async () => {
+      h.foliateHandlers?.['onLoad']?.(
+        new CustomEvent('load', { detail: { doc: document, index: 0 } }) as Event,
+      );
+    });
+  };
+
+  test('goes away while a selection change waits for the release', async () => {
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await loadSection();
+    await selectText('serendipity');
+    expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
+
+    h.handleSelectionchange.mockReturnValue(true);
+    act(() => {
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+
+    expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
+  });
+
+  test('stays for a selection change published at once', async () => {
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await loadSection();
+    await selectText('serendipity');
+
+    act(() => {
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+
+    expect(h.handleSelectionchange).toHaveBeenCalledWith(document, 0);
+    expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
+  });
+
+  test.each([
+    [true, [[true], [false]]],
+    [false, []],
+  ])('Android app (%s) hands a selection-handle drag to the selector', async (isAndroidApp, calls) => {
+    h.appService = { isAndroidApp };
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+
+    await act(async () => {
+      await eventDispatcher.dispatch('native-selection-handle-drag', { dragging: true });
+      await eventDispatcher.dispatch('native-selection-handle-drag', { dragging: false });
+    });
+
+    expect(h.handleSelectionHandleDrag.mock.calls).toEqual(calls);
   });
 });

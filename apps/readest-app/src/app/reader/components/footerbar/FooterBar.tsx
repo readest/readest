@@ -114,9 +114,9 @@ const FooterBar: React.FC<FooterBarProps> = ({
           const { total } = getScreenPageInfo(bookKey, view, sections!, getBookProgress(bookKey));
           const page = Math.max(0, Math.ceil((value / 100) * total) - 1);
           const fraction = getScreenPageFraction(bookKey, view, sections!, page);
-          if (fraction !== null) view.goTo({ fraction }, { step: true });
+          if (fraction !== null) view.goTo({ fraction }, { step: 'slider' });
         } else {
-          view.goTo({ fraction: value / 100.0 }, { step: true });
+          view.goTo({ fraction: value / 100.0 }, { step: 'slider' });
         }
       }, 100),
     [view, screenPages, bookKey, sections],

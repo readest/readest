@@ -3024,5 +3024,10 @@
   "Leave blank to skip by paragraph.": "དོན་ཚན་རེ་རེ་བཞིན་བཤུད་ན་སྟོང་པར་ཞོག",
   "Exit In-Page": "ཤོག་ངོས་ནང་ནས་ཕྱིར་ཐོན།",
   "In-Page": "ཤོག་ངོས་ནང་།",
-  "This PDF has no text to read": "PDF འདིའི་ནང་ཀློག་རྒྱུའི་ཡི་གེ་མེད།"
+  "This PDF has no text to read": "PDF འདིའི་ནང་ཀློག་རྒྱུའི་ཡི་གེ་མེད།",
+  "No X-Ray match found.": "X-Ray མཐུན་འབྲས་མ་རྙེད།",
+  "X-Ray reads the whole book, spoilers included.": "X-Ray ཡིས་དཔེ་དེབ་ཧྲིལ་པོ་ཀློག་གི་ཡོད། སྔོན་བརྡ་ཡང་ཚུད་ཡོད།",
+  "Spoiler-Free": "སྔོན་བརྡ་མེད་པ།",
+  "Separator": "དབྱེ་ཐིག",
+  "Book Language": "དཔེ་ཆའི་སྐད་ཡིག"
 }

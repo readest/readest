@@ -3186,5 +3186,10 @@
   "Leave blank to skip by paragraph.": "Lascia vuoto per saltare di paragrafo in paragrafo.",
   "Exit In-Page": "Esci dalla modalità nella pagina",
   "In-Page": "Nella pagina",
-  "This PDF has no text to read": "Questo PDF non contiene testo da leggere"
+  "This PDF has no text to read": "Questo PDF non contiene testo da leggere",
+  "No X-Ray match found.": "Nessuna corrispondenza X-Ray.",
+  "X-Ray reads the whole book, spoilers included.": "X-Ray legge tutto il libro, spoiler inclusi.",
+  "Spoiler-Free": "Senza spoiler",
+  "Separator": "Separatore",
+  "Book Language": "Lingua del libro"
 }

@@ -133,6 +133,16 @@ describe('dictionary vocabulary chips', () => {
     expect(entries()[0]).toMatchObject({ state: 'none', occurrences: [] });
   });
 
+  // #8257: a name looked up in the X-Ray can be marked Learning for a hint,
+  // but the lookup alone isn't vocabulary, as with auto-save off.
+  it('shows the chips for an X-Ray name and saves it only once marked', () => {
+    sheet({ capture, xrayOnly: true });
+    expect(entries()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Learning' }));
+    expect(entries()[0]).toMatchObject({ state: 'learning', occurrences: [capture.occurrence] });
+    expect(screen.getByRole('textbox', { name: 'Hint' })).toBeTruthy();
+  });
+
   it('shows chips without recording when the capture has no sentence', () => {
     sheet({ capture: { lang: 'en' } });
     expect(screen.getByRole('button', { name: 'Learning' })).toBeTruthy();

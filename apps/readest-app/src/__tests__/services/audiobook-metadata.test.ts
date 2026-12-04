@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { readFile } from 'node:fs/promises';
+import type { IAudioMetadata, ICommonTagsResult, IFormat } from 'music-metadata';
 import { parseBlob } from 'music-metadata';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,17 +12,19 @@ beforeEach(() => {
   vi.mocked(parseBlob).mockReset();
 });
 
-const audioWithoutChapters = (duration: number) => ({
-  format: { duration, chapters: [], trackInfo: [], tagTypes: [] },
-  common: {
-    title: 'The Book',
-    track: { no: null, of: null },
-    disk: { no: null, of: null },
-    movementIndex: { no: null, of: null },
-  },
+const audioMetadata = (
+  format: Partial<IFormat>,
+  common: ICommonTagsResult = {},
+): IAudioMetadata => ({
+  format: { chapters: [], trackInfo: [], tagTypes: [], ...format },
+  common: { ...common, getArtist: () => undefined, getArtists: () => undefined },
   native: {},
+  nativeTyped: {},
   quality: { warnings: [] },
 });
+
+const audioWithoutChapters = (duration: number) =>
+  audioMetadata({ duration }, { title: 'The Book' });
 
 describe('buildAudiobookChapters', () => {
   it('converts MP4 chapter timescales and derives missing end times', () => {
@@ -99,19 +102,12 @@ describe('buildAudiobookChapters', () => {
 
 describe('parseAudiobookFile', () => {
   it('reads title, narrator, duration, and fallback chapter metadata', async () => {
-    vi.mocked(parseBlob).mockResolvedValue({
-      format: { duration: 90, chapters: [], trackInfo: [], tagTypes: [] },
-      common: {
-        title: 'Opening',
-        album: 'The Book',
-        albumartist: 'A Narrator',
-        track: { no: null, of: null },
-        disk: { no: null, of: null },
-        movementIndex: { no: null, of: null },
-      },
-      native: {},
-      quality: { warnings: [] },
-    });
+    vi.mocked(parseBlob).mockResolvedValue(
+      audioMetadata(
+        { duration: 90 },
+        { title: 'Opening', album: 'The Book', albumArtist: 'A Narrator' },
+      ),
+    );
 
     await expect(
       parseAudiobookFile(new File(['audio'], 'book.m4b'), 'audio-0'),
@@ -180,16 +176,7 @@ describe('parseAudiobookFile', () => {
   });
 
   it('rejects audio whose duration cannot be determined', async () => {
-    vi.mocked(parseBlob).mockResolvedValue({
-      format: { chapters: [], trackInfo: [], tagTypes: [] },
-      common: {
-        track: { no: null, of: null },
-        disk: { no: null, of: null },
-        movementIndex: { no: null, of: null },
-      },
-      native: {},
-      quality: { warnings: [] },
-    });
+    vi.mocked(parseBlob).mockResolvedValue(audioMetadata({}));
 
     await expect(parseAudiobookFile(new File(['audio'], 'broken.m4b'), 'audio-0')).rejects.toThrow(
       'Could not determine the duration of broken.m4b',
@@ -199,7 +186,14 @@ describe('parseAudiobookFile', () => {
 
 // Real AAC excerpts exercise the actual parser without mocking its chapter output.
 describe('parseAudiobookFile chapter integration', () => {
-  for (const fixture of ['chapters-leading.m4b', 'chapters-trailing.m4b', 'chapters-nero.m4b']) {
+  for (const fixture of [
+    'chapters-leading.m4b',
+    'chapters-trailing.m4b',
+    'chapters-nero.m4b',
+    // Libation stores the chapter titles again in the chapter track's own
+    // udta/meta box, whose 'mdir' hdlr must not hide the track's 'text' hdlr.
+    'chapters-track-meta.m4b',
+  ]) {
     it(`imports ${fixture} through music-metadata`, async () => {
       // Delegate to the actual parser so the fixture determines the chapter output.
       const actual = await vi.importActual<typeof import('music-metadata')>('music-metadata');

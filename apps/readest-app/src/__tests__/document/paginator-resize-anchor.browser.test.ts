@@ -148,9 +148,15 @@ describe('Paginator resize keeps the reading position (browser)', () => {
 
     const scroller = paginator.shadowRoot!.getElementById('container')!;
     expect(scroller.scrollTop).toBe(0);
+    // Settle from the scroll event, not from setting scrollTop: on a loaded
+    // machine the event can arrive after a sleep started here has run out,
+    // with the paginator's debounced relocate still pending (#8268).
+    const scrolled = new Promise((r) => scroller.addEventListener('scroll', r, { once: true }));
     scroller.scrollTop = 1100;
-    await sleep(SCROLL_DEBOUNCE_SETTLE_MS);
+    // A scroller that can't move fires no scroll event: fail here, not on timeout.
     expect(scroller.scrollTop).toBe(1100);
+    await scrolled;
+    await sleep(SCROLL_DEBOUNCE_SETTLE_MS);
 
     await resizeTo(590, 510);
     expect(scroller.scrollTop).toBeGreaterThan(1000);

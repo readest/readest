@@ -3267,5 +3267,10 @@
   "Leave blank to skip by paragraph.": "Pozostaw puste, aby przeskakiwać o akapit.",
   "Exit In-Page": "Wyjdź z trybu na stronie",
   "In-Page": "Na stronie",
-  "This PDF has no text to read": "Ten plik PDF nie zawiera tekstu do czytania"
+  "This PDF has no text to read": "Ten plik PDF nie zawiera tekstu do czytania",
+  "No X-Ray match found.": "Nie znaleziono dopasowania w X-Ray.",
+  "X-Ray reads the whole book, spoilers included.": "X-Ray czyta całą książkę, łącznie ze spoilerami.",
+  "Spoiler-Free": "Bez spoilerów",
+  "Separator": "Separator",
+  "Book Language": "Język książki"
 }
