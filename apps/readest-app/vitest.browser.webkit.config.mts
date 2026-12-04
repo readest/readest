@@ -19,6 +19,8 @@ export default defineConfig({
       'src/__tests__/app/reader/utils/inkAnchoring.browser.test.ts',
       // WebKit lays a vertical spread out with its own column axis (#8265)
       'src/__tests__/document/paginator-vertical-spread.browser.test.ts',
+      // WebKit doesn't anchor the strip to sections that grew before (#8284)
+      'src/__tests__/app/reader/wordlens-scrolled-position.browser.test.ts',
     ],
     browser: { ...base.test?.browser, instances: [{ browser: 'webkit' }] },
   },

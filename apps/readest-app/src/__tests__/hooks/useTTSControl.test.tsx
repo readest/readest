@@ -1446,6 +1446,57 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
         expect(mockView.renderer.containerPosition).toBe(1000);
         expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
       });
+
+      // Scrolled a little further by the reader, the next page is under the
+      // middle of the view while the page being read is still on screen.
+      describe('while the next page is under the middle of the view', () => {
+        beforeEach(() => {
+          const nextPage = document.implementation.createHTMLDocument('');
+          mockView.renderer.getContents = () => [
+            { index: 0, doc: document as unknown as Document },
+            { index: 1, doc: nextPage },
+          ];
+          mockView.renderer.primaryIndex = 1;
+        });
+
+        it('leaves the view where it is for a sentence on screen', async () => {
+          const handler = await setupAndCaptureHighlightHandler();
+          mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(300, 20) });
+
+          await act(async () => {
+            handler(
+              new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }),
+            );
+          });
+
+          expect(mockView.goTo).not.toHaveBeenCalled();
+          expect(mockView.renderer.containerPosition).toBe(1000);
+        });
+
+        it('follows a spoken word that reaches the bottom', async () => {
+          const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+          mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(440, 20) });
+
+          handler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+
+          expect(mockView.renderer.containerPosition).toBe(1000 + 1010 - 500 - 90);
+        });
+
+        // The voice moving on to the next page turns the view to its top.
+        it('turns to the page the voice moves on to', async () => {
+          mockView.renderer.primaryIndex = 0;
+          const handler = await setupAndCaptureHighlightHandler();
+          mockView.resolveCFI.mockReturnValue({ index: 1, anchor: () => textAt(300, 20) });
+
+          await act(async () => {
+            handler(
+              new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/6!/4/2)' } }),
+            );
+          });
+
+          expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/6!/4/2)');
+        });
+      });
     });
   });
 
