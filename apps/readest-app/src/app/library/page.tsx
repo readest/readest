@@ -125,6 +125,7 @@ import { createBookGroups, findGroupById, getBreadcrumbs } from './utils/library
 import Spinner from '@/components/Spinner';
 import LibraryHeader from './components/LibraryHeader';
 import Bookshelf from './components/Bookshelf';
+import PdfEbookShelf from './components/PdfEbookShelf';
 import ImportMenuPopup from './components/ImportMenuPopup';
 import GroupHeader from './components/GroupHeader';
 import FailedImportsDialog, { FailedImport } from './components/FailedImportsDialog';
@@ -2117,6 +2118,11 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       <BookshelvesDialog />
       {showBookshelf && (
         <div aria-label={_('Your Bookshelf')} className='flex min-h-0 grow flex-col'>
+          <PdfEbookShelf
+            library={libraryBooks}
+            setLoading={setLoading}
+            handleBookDownload={handleBookDownload}
+          />
           <div
             ref={containerRef}
             className={clsx(

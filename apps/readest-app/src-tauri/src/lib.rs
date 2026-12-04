@@ -690,6 +690,8 @@ pub fn run() {
             windows::get_explorer_thumbnails_enabled,
             #[cfg(target_os = "windows")]
             windows::set_explorer_thumbnails_enabled,
+            #[cfg(target_os = "windows")]
+            windows::pdf_reflow::read_pdf_reflow_page,
             dir_scanner::read_dir,
             backup_zip::write_backup_zip,
             backup_zip::extract_backup_zip,

@@ -46,6 +46,7 @@ fn main() {
             "optimize_cover_thumbnails",
             "get_explorer_thumbnails_enabled",
             "set_explorer_thumbnails_enabled",
+            "read_pdf_reflow_page",
             "read_dir",
             "write_backup_zip",
             "extract_backup_zip",

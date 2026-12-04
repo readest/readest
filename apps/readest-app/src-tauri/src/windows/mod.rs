@@ -1,4 +1,5 @@
 mod explorer_thumbnails;
+pub mod pdf_reflow;
 
 #[tauri::command]
 pub fn get_explorer_thumbnails_enabled() -> Result<bool, String> {

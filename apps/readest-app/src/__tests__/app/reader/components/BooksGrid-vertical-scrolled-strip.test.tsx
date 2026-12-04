@@ -52,6 +52,7 @@ vi.mock('@/store/bookDataStore', () => {
   return { useBookDataStore: (select: (s: typeof state) => unknown) => select(state) };
 });
 vi.mock('@/utils/window', () => ({ tauriSetWindowTitle: vi.fn() }));
+vi.mock('@/app/reader/hooks/usePdfEbook', () => ({ usePdfEbook: () => undefined }));
 vi.mock('@/app/reader/hooks/useContentInsets', () => ({
   useContentInsets: () => ({
     viewInsets: { top: 16, right: 0, bottom: 16, left: 0 },
@@ -87,7 +88,12 @@ afterEach(cleanup);
 
 const strips = () => {
   const { container } = render(
-    <BooksGrid bookKeys={['book-1']} onCloseBook={vi.fn()} onGoToLibrary={vi.fn()} />,
+    <BooksGrid
+      bookKeys={['book-1']}
+      onCloseBook={vi.fn()}
+      onSwitchBook={vi.fn()}
+      onGoToLibrary={vi.fn()}
+    />,
   );
   return {
     left: container.querySelector<HTMLElement>('.bg-base-100.absolute.left-0.top-0.h-full'),

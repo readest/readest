@@ -51,6 +51,7 @@ interface HeaderBarProps {
   onCloseBook: (bookKey: string) => void;
   onGoToLibrary: () => void;
   onDropdownOpenChange?: (isOpen: boolean) => void;
+  pdfEbook?: { label: string; disabled: boolean; toggle: () => void; draft?: unknown };
 }
 
 const HeaderBar: React.FC<HeaderBarProps> = ({
@@ -63,6 +64,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   onCloseBook,
   onGoToLibrary,
   onDropdownOpenChange,
+  pdfEbook,
 }) => {
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
@@ -177,7 +179,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
 
   const isHeaderCompact = headerWidth > 0 && headerWidth < 350;
   const insets = window.innerWidth < 640 ? screenInsets : gridInsets;
-  const isHeaderVisible = hoveredBookKey === bookKey || isDropdownOpen;
+  const isHeaderVisible = hoveredBookKey === bookKey || isDropdownOpen || !!pdfEbook?.draft;
   const isMobile = appService?.isMobile || window.innerWidth < 640;
   const forceMobileLayout = isForcedMobileLayout(appService?.isMobile, isIPhoneDuo);
   const triggerHeight = viewSettings ? getHeaderTriggerHeight(gridInsets.top, viewSettings) : 0;
@@ -377,6 +379,16 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
 
         <div className='header-tools-end bg-base-100 z-20 ms-auto flex h-full min-w-max items-center gap-x-4 ps-2 max-[350px]:gap-x-2'>
+          {pdfEbook && (
+            <button
+              type='button'
+              className='btn btn-ghost h-8 min-h-8 px-2 text-xs'
+              onClick={pdfEbook.toggle}
+              disabled={pdfEbook.disabled}
+            >
+              {pdfEbook.label}
+            </button>
+          )}
           <TranslationToggler bookKey={bookKey} />
           <NotebookToggler bookKey={bookKey} />
           <Dropdown

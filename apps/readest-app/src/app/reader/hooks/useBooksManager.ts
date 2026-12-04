@@ -171,6 +171,24 @@ const useBooksManager = () => {
     setSearchParamsUpdate('push');
   };
 
+  const replaceBook = async (bookKey: string, hash: string, closeCurrent: () => Promise<void>) => {
+    const { bookKeys } = useReaderStore.getState();
+    if (!bookKeys.includes(bookKey)) return;
+    const existing = bookKeys.find((key) => key.startsWith(`${hash}-`));
+    const newKey = existing ?? `${hash}-${uniqueId()}`;
+    if (!existing) await initViewState(envConfig, hash, newKey, true);
+    await closeCurrent();
+    useParallelViewStore.getState().unsetParallel([bookKey]);
+    const latestKeys = useReaderStore.getState().bookKeys;
+    setBookKeys(
+      existing
+        ? latestKeys.filter((key) => key !== bookKey)
+        : latestKeys.map((key) => (key === bookKey ? newKey : key)),
+    );
+    setSideBarBookKey(newKey);
+    setSearchParamsUpdate('replace');
+  };
+
   const getNextBookKey = (bookKey: string) => {
     const index = bookKeys.indexOf(bookKey);
     const nextIndex = (index + 1) % bookKeys.length;
@@ -186,6 +204,7 @@ const useBooksManager = () => {
     bookKeys,
     appendBook,
     dismissBook,
+    replaceBook,
     getNextBookKey,
     openParallelView,
   };

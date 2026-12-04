@@ -24,6 +24,12 @@
 
 </div>
 
+## Windows PDF to EPUB fork
+
+This fork of [Readest](https://github.com/readest/readest) adds PDF-to-EPUB conversion on Windows, with a dedicated library shelf, conversion progress, and access to the generated EPUB from the reader. This modification is dated 2026-12-04 and is distributed under the [GNU AGPL v3 or later](LICENSE).
+
+Conversion requires a compatible local MinerU runtime with ONNX models. The app looks for a `mineru` directory next to the executable or in its local app data directory. This repository contains the integration source. The runtime, model files, and Windows installer are separate.
+
 <p align="center">
   <a href="#features">Features</a> •
   <a href="#planned-features">Planned Features</a> •

@@ -54,6 +54,7 @@ vi.mock('@/store/bookDataStore', () => {
   return { useBookDataStore: (select: (s: typeof state) => unknown) => select(state) };
 });
 vi.mock('@/utils/window', () => ({ tauriSetWindowTitle: vi.fn() }));
+vi.mock('@/app/reader/hooks/usePdfEbook', () => ({ usePdfEbook: () => undefined }));
 vi.mock('@/app/reader/hooks/useContentInsets', () => ({ useContentInsets: () => ({}) }));
 vi.mock('@/app/reader/hooks/usePageOverflow', () => ({ usePageOverflow: () => false }));
 
@@ -105,7 +106,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const renderGrid = () =>
-  render(<BooksGrid bookKeys={['book-1']} onCloseBook={vi.fn()} onGoToLibrary={vi.fn()} />);
+  render(
+    <BooksGrid
+      bookKeys={['book-1']}
+      onCloseBook={vi.fn()}
+      onSwitchBook={vi.fn()}
+      onGoToLibrary={vi.fn()}
+    />,
+  );
 
 describe('BooksGrid on a page turn', () => {
   it('does not re-render the page chrome for a turn within a section', () => {

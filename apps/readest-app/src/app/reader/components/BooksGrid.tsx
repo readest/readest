@@ -24,6 +24,7 @@ import {
 import { tauriSetWindowTitle } from '@/utils/window';
 import { useContentInsets } from '../hooks/useContentInsets';
 import { usePageOverflow } from '../hooks/usePageOverflow';
+import { usePdfEbook } from '../hooks/usePdfEbook';
 import {
   type BottomCornerRadii,
   footerReservesBand,
@@ -34,6 +35,7 @@ import SearchResultsNav from './sidebar/SearchResultsNav';
 import VimCommandLine from './VimCommandLine';
 import BooknotesNav from './sidebar/BooknotesNav';
 import FoliateViewer from './FoliateViewer';
+import PdfEbookPreview from './PdfEbookPreview';
 import HandwritingOverlay from './handwriting/HandwritingOverlay';
 import JumpReturn from './JumpReturn';
 import SectionInfo from './SectionInfo';
@@ -52,6 +54,7 @@ import ReadingStatsTracker from './ReadingStatsTracker';
 interface BooksGridProps {
   bookKeys: string[];
   onCloseBook: (bookKey: string) => void;
+  onSwitchBook: (bookKey: string, hash: string) => Promise<void>;
   onGoToLibrary: () => void;
 }
 
@@ -105,6 +108,7 @@ interface BookCellProps {
   isDropdownOpen: boolean;
   setDropdownOpenForBook: (bookKey: string, isOpen: boolean) => void;
   onCloseBook: (bookKey: string) => void;
+  onSwitchBook: (bookKey: string, hash: string) => Promise<void>;
   onGoToLibrary: () => void;
 }
 
@@ -122,6 +126,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
   isDropdownOpen,
   setDropdownOpenForBook,
   onCloseBook,
+  onSwitchBook,
   onGoToLibrary,
 }) => {
   // Per-field selectors — see store/readerProgressStore.ts header for the
@@ -177,6 +182,8 @@ const BookCellInner: React.FC<BookCellProps> = ({
   const bookData = getBookData(bookKey);
   const config = getConfig(bookKey);
   const { book, bookDoc } = bookData || {};
+  const pdfEbook = usePdfEbook(bookKey, book, bookDoc, !!viewState?.isPrimary, onSwitchBook);
+  const draft = pdfEbook?.draft;
 
   // viewInsets/contentInsets stay stable while the user is just turning pages
   // (margins are unchanged) but update when a margin setting changes — even
@@ -241,6 +248,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
         onCloseBook={onCloseBook}
         onGoToLibrary={onGoToLibrary}
         onDropdownOpenChange={onDropdownOpenChange}
+        pdfEbook={pdfEbook}
       />
       {/*
         bg-base-100: while the pull-down bookmark gesture translates this
@@ -250,7 +258,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
         An opaque background inside the wrapper keeps the blend backdrop with
         the transformed group, so the drag is luminance-invariant.
       */}
-      <div ref={slideRef} className='bg-base-100 absolute inset-0'>
+      <div ref={slideRef} className='bg-base-100 absolute inset-0' inert={!!draft}>
         <FoliateViewer
           key={viewerKey}
           bookKey={bookKey}
@@ -345,10 +353,20 @@ const BookCellInner: React.FC<BookCellProps> = ({
           />
         )}
       </div>
+      {draft && (
+        <PdfEbookPreview
+          {...draft}
+          title={book.title}
+          language={book.primaryLanguage || 'zh'}
+          total={bookDoc.sections.length}
+          top={chromeGridInsets.top + 44}
+          bottom={chromeGridInsets.bottom}
+        />
+      )}
       {/* After the page chrome so it can't paint over ink near the edges. */}
       <HandwritingOverlay bookKey={bookKey} gridInsets={gridInsets} />
       <BookmarkPullDown bookKey={bookKey} ribbonHidden={!!hoveredBookKey} slideRef={slideRef} />
-      <PageNavigationButtons bookKey={bookKey} isDropdownOpen={isDropdownOpen} />
+      {!draft && <PageNavigationButtons bookKey={bookKey} isDropdownOpen={isDropdownOpen} />}
       <JumpReturn bookKey={bookKey} gridInsets={gridInsets} />
       <SearchResultsNav bookKey={bookKey} gridInsets={gridInsets} />
       <VimCommandLine bookKey={bookKey} gridInsets={gridInsets} />
@@ -359,12 +377,14 @@ const BookCellInner: React.FC<BookCellProps> = ({
           The selection toolbar no longer rides on this order — it has its own
           z-[43] band, above the footnote popup's z-[42] (#6145). */}
       <Annotator bookKey={bookKey} contentInsets={contentInsets} gridInsets={gridInsets} />
-      <FooterBar
-        bookKey={bookKey}
-        bookFormat={book.format}
-        isHoveredAnim={false}
-        gridInsets={chromeGridInsets}
-      />
+      {!draft && (
+        <FooterBar
+          bookKey={bookKey}
+          bookFormat={book.format}
+          isHoveredAnim={false}
+          gridInsets={chromeGridInsets}
+        />
+      )}
       <ReadingStatsTracker bookKey={bookKey} />
     </div>
   );
@@ -406,7 +426,12 @@ const MIN_SPLIT = 20;
 const clampSplit = (percent: number) =>
   Math.round(Math.min(100 - MIN_SPLIT, Math.max(MIN_SPLIT, percent)));
 
-const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibrary }) => {
+const BooksGrid: React.FC<BooksGridProps> = ({
+  bookKeys,
+  onCloseBook,
+  onSwitchBook,
+  onGoToLibrary,
+}) => {
   const _ = useTranslation();
   const { appService } = useEnv();
   // Per-field selectors — see store/readerProgressStore.ts header. The grid
@@ -591,6 +616,7 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
           isDropdownOpen={dropdownOpenBook === bookKey}
           setDropdownOpenForBook={setDropdownOpenForBook}
           onCloseBook={onCloseBook}
+          onSwitchBook={onSwitchBook}
           onGoToLibrary={onGoToLibrary}
         />
       ))}

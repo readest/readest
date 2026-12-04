@@ -39,6 +39,7 @@ vi.mock('@/store/bookDataStore', () => ({
     select({ getConfig: () => null, getBookData: () => null }),
 }));
 vi.mock('@/utils/window', () => ({ tauriSetWindowTitle: vi.fn() }));
+vi.mock('@/app/reader/hooks/usePdfEbook', () => ({ usePdfEbook: () => undefined }));
 vi.mock('@/app/reader/hooks/useContentInsets', () => ({ useContentInsets: () => ({}) }));
 vi.mock('@/app/reader/components/sidebar/SearchResultsNav', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/sidebar/BooknotesNav', () => ({ default: () => null }));
@@ -84,7 +85,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const renderGrid = () =>
-  render(<BooksGrid bookKeys={['book-1']} onCloseBook={vi.fn()} onGoToLibrary={vi.fn()} />);
+  render(
+    <BooksGrid
+      bookKeys={['book-1']}
+      onCloseBook={vi.fn()}
+      onSwitchBook={vi.fn()}
+      onGoToLibrary={vi.fn()}
+    />,
+  );
 
 describe('BooksGrid reading-page insets', () => {
   it('lays the page out against the live insets off iPhone Duo, whatever was recorded', () => {

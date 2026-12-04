@@ -225,6 +225,7 @@
     "allow-optimize-cover-thumbnails",
     "allow-get-explorer-thumbnails-enabled",
     "allow-set-explorer-thumbnails-enabled",
+    "allow-read-pdf-reflow-page",
     "allow-read-dir",
     "allow-write-backup-zip",
     "allow-extract-backup-zip",

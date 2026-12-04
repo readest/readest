@@ -1276,6 +1276,7 @@ export type BookContextMenuItemId =
   | 'sendNearby'
   | 'offlineDownload'
   | 'offlineRemove'
+  | 'convertPdfEbook'
   | 'delete';
 
 /**
@@ -1389,7 +1390,7 @@ export const pickFresherMetadata = (
  */
 export const getBookContextMenuItemIds = (
   book: Book,
-  opts?: { localSend?: boolean; absOffline?: boolean },
+  opts?: { localSend?: boolean; absOffline?: boolean; pdfEbook?: boolean },
 ): BookContextMenuItemId[] => {
   const ids: BookContextMenuItemId[] = ['select', 'group'];
   ids.push(book.readingStatus === 'finished' ? 'markUnread' : 'markFinished');
@@ -1403,6 +1404,7 @@ export const getBookContextMenuItemIds = (
     ids.push('clearStatus');
   }
   ids.push('showDetails', 'showInFinder', 'searchGoodreads');
+  if (opts?.pdfEbook && book.format === 'PDF') ids.push('convertPdfEbook');
   // A feed book has no file to move: every transfer action would fail, and the
   // share dialog uploads before it can hand out a link (issue #5307).
   if (!isFeedBook(book)) {

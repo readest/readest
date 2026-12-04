@@ -76,7 +76,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   const router = useRouter();
   const searchParams = useSearchParams();
   const { envConfig, appService } = useEnv();
-  const { bookKeys, dismissBook, getNextBookKey } = useBooksManager();
+  const { bookKeys, dismissBook, replaceBook, getNextBookKey } = useBooksManager();
   const { sideBarBookKey, setSideBarBookKey } = useSidebarStore();
   const { saveSettings } = useSettingsStore();
   const getConfig = useBookDataStore((s) => s.getConfig);
@@ -276,6 +276,9 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
       // the reading position costs the user more than deferring a Notion push
       // (the push is idempotent and resumes on the next sync).
       await saveConfig(envConfig, bookKey, config, settings);
+      await eventDispatcher.dispatch('save-pdf-ebook-position', { bookKey }).catch((error) => {
+        console.warn('Could not save PDF ebook position', error);
+      });
       // saveConfig defers the library.json write by up to 30s, and closing the
       // last window quits the app on Windows/Linux before it lands: the shelf
       // then shows the old progress on the next launch (#6623).
@@ -464,6 +467,12 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     });
   };
 
+  const handleSwitchBook = async (bookKey: string, hash: string) => {
+    await runNotebookTransition([bookKey], () =>
+      replaceBook(bookKey, hash, () => saveConfigAndCloseBook(bookKey, true)),
+    );
+  };
+
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
   if (!bookKeys || bookKeys.length === 0) return null;
   const bookData = getBookData(bookKeys[0]!);
@@ -488,6 +497,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
       <BooksGrid
         bookKeys={bookKeys}
         onCloseBook={handleCloseBook}
+        onSwitchBook={handleSwitchBook}
         onGoToLibrary={handleCloseBooksToLibrary}
       />
       {isSettingsDialogOpen && <SettingsDialog bookKey={settingsDialogBookKey} />}

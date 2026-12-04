@@ -16,6 +16,14 @@ async function readChapter(blob: Blob): Promise<string> {
 const meta = { title: 'T', author: 'A', language: 'en', identifier: 'xhtml-test:1' };
 
 describe('buildEpub — chapters are well-formed XHTML', () => {
+  test('starts with a stored mimetype entry', async () => {
+    const blob = await buildEpub([{ title: 'C', html: '<p>正文</p>' }], meta);
+    const bytes = await blob.arrayBuffer();
+    const header = new DataView(bytes);
+    expect(header.getUint16(8, true)).toBe(0);
+    expect(new TextDecoder().decode(bytes.slice(30, 38))).toBe('mimetype');
+  });
+
   test.each([
     ['br', '<p>First line<br>Second line</p>'],
     ['img', '<figure><img src="images/example.jpg" alt="x"></figure>'],

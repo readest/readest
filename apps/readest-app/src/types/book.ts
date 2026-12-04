@@ -727,6 +727,8 @@ export interface BookConfig {
   metaHash?: string;
   progress?: [number, number]; // [current pagenum, total pagenum], 1-based page number
   location?: string; // CFI of the current location
+  // Local text position in the reflowed PDF while its EPUB is being generated.
+  pdfEbookDraftLocation?: string;
   xpointer?: string; // XPointer of the current location (for Koreader interoperability)
   booknotes?: BookNote[];
   rsvpPosition?: { cfi: string; wordText: string };

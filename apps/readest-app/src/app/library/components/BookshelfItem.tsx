@@ -283,6 +283,12 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
           eventDispatcher.dispatch('abs-offline-remove', { book });
         },
       },
+      convertPdfEbook: {
+        text: _('Convert to EPUB'),
+        action: async () => {
+          await eventDispatcher.dispatch('pdf-ebook-convert', { book });
+        },
+      },
       sendNearby: {
         text: _('Send to Nearby Device'),
         action: async () => {
@@ -300,6 +306,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
     return getBookContextMenuItemIds(book, {
       localSend: isTauriAppPlatform() && isLocalSendEnabled(),
       absOffline: isTauriAppPlatform(),
+      pdfEbook: isTauriAppPlatform() && appService?.osPlatform === 'windows',
     }).map((id) => itemOptions[id]);
   };
 

@@ -46,6 +46,21 @@ pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 
 pre { white-space: pre-wrap; background: #f5f5f5; padding: 0.6em 0.8em; border-radius: 4px; }
 `;
 
+export function renderEpubChapter(chapter: EpubChapter, language: string, preview = false) {
+  const styles = preview
+    ? `<style>${CSS}</style>`
+    : '<link rel="stylesheet" type="text/css" href="../style.css"/>';
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="${escapeXml(language)}" xml:lang="${escapeXml(language)}">
+  <head>
+    <title>${escapeXml(chapter.title)}</title>
+    ${styles}
+  </head>
+  ${toXhtmlBody(chapter.html)}
+</html>`;
+}
+
 /**
  * Build a minimal, valid EPUB 2.0 from sanitized HTML chapters. Shares the
  * `@zip.js/zip.js` assembly pattern with `TxtToEpubConverter` — mimetype first
@@ -73,7 +88,10 @@ export async function buildEpub(
   const zipWriter = new ZipWriter(new BlobWriter('application/epub+zip'), {
     extendedTimestamp: false,
   });
-  await zipWriter.add('mimetype', new TextReader('application/epub+zip'), zipWriteOptions);
+  await zipWriter.add('mimetype', new TextReader('application/epub+zip'), {
+    ...zipWriteOptions,
+    level: 0,
+  });
 
   const containerXml = `<?xml version="1.0" encoding="UTF-8"?>
 <container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0">
@@ -138,15 +156,7 @@ export async function buildEpub(
 
   for (let i = 0; i < chapters.length; i++) {
     const chapter = chapters[i]!;
-    const xhtml = `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" lang="${escapeXml(language)}" xml:lang="${escapeXml(language)}">
-  <head>
-    <title>${escapeXml(chapter.title)}</title>
-    <link rel="stylesheet" type="text/css" href="../style.css"/>
-  </head>
-  ${toXhtmlBody(chapter.html)}
-</html>`;
+    const xhtml = renderEpubChapter(chapter, language);
     await zipWriter.add(`OEBPS/chapter${i + 1}.xhtml`, new TextReader(xhtml), zipWriteOptions);
   }
 

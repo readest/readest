@@ -37,6 +37,7 @@ vi.mock('@/store/bookDataStore', () => ({
     select({ getConfig: () => null, getBookData: () => null }),
 }));
 vi.mock('@/utils/window', () => ({ tauriSetWindowTitle: vi.fn() }));
+vi.mock('@/app/reader/hooks/usePdfEbook', () => ({ usePdfEbook: () => undefined }));
 vi.mock('@/app/reader/hooks/useContentInsets', () => ({ useContentInsets: () => ({}) }));
 vi.mock('@/app/reader/components/sidebar/SearchResultsNav', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/sidebar/BooknotesNav', () => ({ default: () => null }));
@@ -85,7 +86,14 @@ afterEach(() => {
 });
 
 const renderGrid = (bookKeys = ['book-1', 'book-2']) =>
-  render(<BooksGrid bookKeys={bookKeys} onCloseBook={vi.fn()} onGoToLibrary={vi.fn()} />);
+  render(
+    <BooksGrid
+      bookKeys={bookKeys}
+      onCloseBook={vi.fn()}
+      onSwitchBook={vi.fn()}
+      onGoToLibrary={vi.fn()}
+    />,
+  );
 
 const grid = () => document.querySelector<HTMLElement>('.books-grid')!;
 const divider = () => screen.getByRole('slider', { name: 'Resize Books' });
