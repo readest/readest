@@ -19,6 +19,8 @@ import { parseSSMLMarks } from '@/utils/ssml';
 import { DIALOGUE_SPAN_CLASS, manageDialogueHighlight } from '@/utils/dialogueHighlight';
 import { useTTSControl } from '@/app/reader/hooks/useTTSControl';
 import { useParagraphMode } from '@/app/reader/hooks/useParagraphMode';
+import { useTextTranslation } from '@/app/reader/hooks/useTextTranslation';
+import { googleProvider } from '@/services/translators/providers/google';
 import { createTTSNodeFilter } from '@/services/tts/nodeFilter';
 import type { Overlayer } from 'foliate-js/overlayer.js';
 
@@ -43,6 +45,7 @@ import type { Overlayer } from 'foliate-js/overlayer.js';
 // (the cross-section re-init needs the view to sit on the new section briefly).
 // Always restored in that test's finally so other tests keep the fast default.
 let speakDelayMs = 25;
+let capturePlayback: ((ssml: string) => void) | undefined;
 
 function makeMockTTSClient(name: string): TTSClient {
   return {
@@ -57,6 +60,7 @@ function makeMockTTSClient(name: string): TTSClient {
     ): AsyncGenerator<TTSMessageEvent> {
       // The preload path only warms a cache in real clients — emit nothing.
       if (preload) return;
+      capturePlayback?.(_ssml);
       await new Promise((r) => setTimeout(r, speakDelayMs));
       if (signal.aborted) return;
       yield { code: 'end' };
@@ -290,6 +294,99 @@ const opensInDialogueSpan = (range: Range) => {
     !!span.previousSibling?.textContent?.trim()
   );
 };
+
+it('reads translated paragraphs in order beyond the initial window without page follow', async () => {
+  const viewSettings: ViewSettings = {
+    ...getDefaultViewSettings({
+      fs: {} as FileSystem,
+      isMobile: false,
+      isEink: false,
+      isAppDataSandbox: false,
+    }),
+    maxColumnCount: 1,
+    scrolled: false,
+    translationEnabled: true,
+    translationProvider: 'google',
+    translateTargetLang: 'ru',
+    showTranslateSource: true,
+    ttsReadAloudText: 'translated',
+  };
+  const { container, view } = createView(viewSettings);
+  container.style.height = '240px';
+  await view.open(bookDoc);
+  view.renderer.setAttribute('max-column-count', '1');
+  const translated = Array.from({ length: 20 }, (_, i) => `Русский абзац ${i + 1}.`);
+  const originals = translated.map((_, i) => `English paragraph ${i + 1}.`);
+  const prepareDocument = (event: Event) => {
+    const { doc, index } = (event as CustomEvent<{ doc: Document; index: number }>).detail;
+    if (index !== CH4_SECTION_INDEX) return;
+    doc.body.replaceChildren(
+      ...originals.map((text) => {
+        const p = doc.createElement('p');
+        p.style.margin = '0 0 90px';
+        p.textContent = text;
+        return p;
+      }),
+    );
+  };
+  view.addEventListener('load', prepareDocument);
+  seedStores(view, viewSettings);
+  wireRelocate(view);
+
+  const provider = vi
+    .spyOn(googleProvider, 'translate')
+    .mockImplementation(async (texts) =>
+      texts.map((text) => translated[originals.indexOf(text)] ?? text),
+    );
+  const { unmount } = renderHook(() => {
+    useTextTranslation(BOOK_KEY, view);
+    useTTSControl({ bookKey: BOOK_KEY });
+  });
+  const played: string[] = [];
+  speakDelayMs = 90;
+  capturePlayback = (ssml) => played.push(parseSSMLMarks(ssml).plainText.trim());
+  try {
+    await act(async () => {
+      await view.renderer.goTo({ index: CH4_SECTION_INDEX });
+    });
+    const { doc } = view.renderer.getContents().find(({ index }) => index === CH4_SECTION_INDEX)!;
+    const paragraphs = [...doc.querySelectorAll('p')];
+    await vi.waitFor(() =>
+      expect(paragraphs[0]?.querySelector('.translation-target')).toBeTruthy(),
+    );
+    // Let the initial viewport queue settle; the test must cross its end.
+    await act(async () => sleep(700));
+    expect(paragraphs[12]?.querySelector('.translation-target')).toBeNull();
+    const initialPage = useReaderStore.getState().getProgress(BOOK_KEY)?.location;
+    expect(initialPage).toBeTruthy();
+    const pageFollow = vi.spyOn(view.renderer, 'scrollToAnchor').mockResolvedValue(undefined);
+    try {
+      await act(async () => {
+        await eventDispatcher.dispatch('tts-speak', {
+          bookKey: BOOK_KEY,
+          index: CH4_SECTION_INDEX,
+        });
+      });
+      await act(async () => {
+        await vi.waitFor(() => expect(played.length).toBeGreaterThanOrEqual(15), {
+          timeout: 10000,
+        });
+      });
+      expect(useReaderStore.getState().getProgress(BOOK_KEY)?.location).toBe(initialPage);
+      expect(played.slice(0, 15)).toEqual(translated.slice(0, 15));
+    } finally {
+      pageFollow.mockRestore();
+    }
+  } finally {
+    await act(async () => {
+      await eventDispatcher.dispatch('tts-stop', { bookKey: BOOK_KEY });
+    });
+    unmount();
+    provider.mockRestore();
+    capturePlayback = undefined;
+    speakDelayMs = 25;
+  }
+}, 30000);
 
 describe('TTS position after the reader reopens', () => {
   it.each([
