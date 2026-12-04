@@ -280,7 +280,11 @@ function CatalogCard({
         )}
 
         {/* URL — quieter, mono-ish */}
-        <p className='text-base-content/55 truncate text-[11px]' title={catalog.url}>
+        <p
+          className='text-base-content/55 truncate text-[11px] rtl:text-right'
+          title={catalog.url}
+          dir='ltr'
+        >
           {catalog.url}
         </p>
 
@@ -847,7 +851,8 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
                       setUrlError('');
                     }}
                     placeholder='https://example.com/opds'
-                    className='input eink-bordered placeholder:text-sm'
+                    dir='ltr'
+                    className='input eink-bordered placeholder:text-sm rtl:text-right'
                     disabled={isValidating}
                     required
                   />
@@ -913,14 +918,14 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
                         setProxyConsentError('');
                       }}
                       placeholder={_('Password')}
-                      className='input eink-bordered w-full pr-10 placeholder:text-sm'
+                      className='input eink-bordered w-full pe-10 placeholder:text-sm'
                       disabled={isValidating}
                       autoComplete='current-password'
                     />
                     <button
                       type='button'
                       onClick={() => setShowPassword(!showPassword)}
-                      className='btn btn-ghost btn-sm btn-square absolute right-1 top-1/2 -translate-y-1/2'
+                      className='btn btn-ghost btn-sm btn-square absolute end-1 top-1/2 -translate-y-1/2'
                       tabIndex={-1}
                     >
                       {showPassword ? (
@@ -947,6 +952,7 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
                       'CF-Access-Client-Id': 'your-client-id',
                       'CF-Access-Client-Secret': 'your-client-secret',
                     })}
+                    dir='ltr'
                     className='textarea eink-bordered font-mono text-sm placeholder:text-xs'
                     rows={4}
                     disabled={isValidating}

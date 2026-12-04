@@ -436,7 +436,7 @@ export function FeedView({
                               <div className='flex items-center justify-between'>
                                 <span className='truncate'>{link.title || 'Untitled'}</span>
                                 {link.properties?.numberOfItems && (
-                                  <span className='ml-2 text-xs opacity-70'>
+                                  <span className='ms-2 text-xs opacity-70'>
                                     {link.properties.numberOfItems}
                                   </span>
                                 )}
@@ -505,7 +505,7 @@ export function FeedView({
                       count={group.navigation.length}
                       defaultRowHeight={80}
                       itemContent={(itemIndex) => (
-                        <div data-carousel-item className='w-64 pr-4'>
+                        <div data-carousel-item className='w-64 pe-4'>
                           <NavigationCard
                             item={group.navigation![itemIndex]!}
                             baseURL={baseURL}
@@ -536,7 +536,7 @@ export function FeedView({
                       defaultRowHeight={250}
                       coverCentered
                       itemContent={(itemIndex) => (
-                        <div data-carousel-item className='w-32 pr-4'>
+                        <div data-carousel-item className='w-32 pe-4'>
                           {renderPublication(
                             group.publications![itemIndex]!,
                             groupIndex,
@@ -565,7 +565,7 @@ export function FeedView({
                 title={_('First')}
               >
                 <IoChevronBack className='h-4 w-4' />
-                <IoChevronBack className='-ml-3 h-4 w-4' />
+                <IoChevronBack className='-ms-3 h-4 w-4' />
               </button>
               <button
                 onClick={() => handlePaginationClick(pagination[1])}
@@ -592,7 +592,7 @@ export function FeedView({
                 title={_('Last')}
               >
                 <IoChevronForward className='h-4 w-4' />
-                <IoChevronForward className='-ml-3 h-4 w-4' />
+                <IoChevronForward className='-ms-3 h-4 w-4' />
               </button>
             </nav>
           )}
