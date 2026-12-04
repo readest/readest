@@ -210,7 +210,8 @@ const GroupItem: React.FC<GroupItemProps> = ({
         {mode === 'list' && (
           <div
             title={groupLabel}
-            className='text-base-content/75 w-28 min-w-24 max-w-40 overflow-hidden text-ellipsis text-base font-semibold'
+            dir='auto'
+            className='text-base-content/75 w-28 min-w-24 max-w-40 overflow-hidden text-ellipsis text-base font-semibold [text-align:match-parent]'
           >
             {groupLabel}
           </div>
@@ -231,9 +232,11 @@ const GroupItem: React.FC<GroupItemProps> = ({
       {mode === 'grid' && !coverOnly && (
         <div className={clsx('flex w-full flex-col pt-2')}>
           <div className='min-w-0 flex-1'>
+            {/* Its own direction, as for book titles in BookItem. */}
             <h4
               title={groupLabel}
-              className='block overflow-hidden text-ellipsis whitespace-nowrap text-xs font-semibold'
+              dir='auto'
+              className='block overflow-hidden text-ellipsis whitespace-nowrap text-xs font-semibold [text-align:match-parent]'
             >
               {groupLabel}
             </h4>
