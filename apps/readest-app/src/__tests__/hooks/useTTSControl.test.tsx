@@ -38,6 +38,7 @@ const mockView = {
     sideProp: 'height' as 'height' | 'width',
     next: vi.fn(),
     goTo: vi.fn(),
+    hasAttribute: vi.fn().mockReturnValue(false),
   },
   resolveCFI: vi.fn().mockReturnValue({ index: 0, anchor: () => new Range() }),
   getCFI: vi.fn().mockReturnValue('cfi'),
@@ -1497,6 +1498,269 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
           expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/6!/4/2)');
         });
+      });
+    });
+
+    // With Paging Animation on, the follow glides to the text instead of
+    // jumping.
+    describe('with Paging Animation on', () => {
+      beforeEach(() => {
+        vi.useFakeTimers({
+          toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'],
+        });
+        mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+      });
+
+      afterEach(() => {
+        // Let a glide still under way finish: the renderer is shared.
+        vi.advanceTimersByTime(1000);
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+        mockView.renderer.hasAttribute = vi.fn().mockReturnValue(false);
+      });
+
+      // Three lines below the top, for a word that reaches the bottom at 966.
+      const landing = 1000 + 966 - 500 - 60;
+      const speakWordAt = (handler: (e: Event) => void, y: number, cfi = 'epubcfi(/6/4!/4/2)') => {
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(y, 20) });
+        handler(new CustomEvent('tts-highlight-word', { detail: { cfi } }));
+      };
+
+      it('glides a spoken word that reaches the bottom to three lines below the top', async () => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        speakWordAt(handler, 966);
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+        vi.advanceTimersByTime(100);
+        expect(mockView.renderer.containerPosition).toBeGreaterThan(1000);
+        expect(mockView.renderer.containerPosition).toBeLessThan(landing);
+        vi.advanceTimersByTime(300);
+        expect(mockView.renderer.containerPosition).toBe(landing);
+      });
+
+      // Read Aloud prepares the next sentence's audio as a sentence starts, on
+      // the main thread, so the glide's next frames run about 100 ms late.
+      it('picks up where it paused when its frames run late', async () => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        vi.useFakeTimers({
+          toFake: [
+            'requestAnimationFrame',
+            'cancelAnimationFrame',
+            'performance',
+            'setTimeout',
+            'clearTimeout',
+          ],
+        });
+        const raf = window.requestAnimationFrame;
+        let frames = 0;
+        vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+          const late = (skip: number): number =>
+            raf((now) => (skip ? late(skip - 1) : callback(now)));
+          return late(++frames === 2 || frames === 3 ? 6 : 0);
+        });
+        speakWordAt(handler, 966);
+        vi.advanceTimersByTime(130);
+
+        expect(mockView.renderer.containerPosition - 1000).toBeLessThan((landing - 1000) / 3);
+        vi.advanceTimersByTime(220);
+        expect(mockView.renderer.containerPosition).toBeLessThan(landing);
+        vi.advanceTimersByTime(200);
+        expect(mockView.renderer.containerPosition).toBe(landing);
+      });
+
+      it('leaves the view to the reader after a one-pixel scroll', async () => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        speakWordAt(handler, 966);
+        vi.advanceTimersByTime(100);
+        const scrolledTo = mockView.renderer.containerPosition + 1;
+        mockView.renderer.containerPosition = scrolledTo;
+        vi.advanceTimersByTime(300);
+
+        expect(mockView.renderer.containerPosition).toBe(scrolledTo);
+      });
+
+      it('holds the view still once the reader selects text during the glide', async () => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        speakWordAt(handler, 966);
+        vi.advanceTimersByTime(100);
+        const selectedAt = mockView.renderer.containerPosition;
+        const text = document.body.appendChild(document.createElement('p'));
+        text.textContent = 'chosen words';
+        try {
+          document.getSelection()!.selectAllChildren(text);
+          vi.advanceTimersByTime(300);
+
+          expect(mockView.renderer.containerPosition).toBe(selectedAt);
+        } finally {
+          document.getSelection()!.removeAllRanges();
+          text.remove();
+        }
+      });
+
+      // A hidden WebView pauses animation frames while Read Aloud plays on: the
+      // view, and the reading position saved from it, must keep up.
+      it('jumps while the page is hidden', async () => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+        speakWordAt(handler, 966);
+
+        expect(mockView.renderer.containerPosition).toBe(landing);
+      });
+
+      // A CarPlay-only WebView can report visible without running frames.
+      it('lands when the glide would have, without animation frames', async () => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        vi.useFakeTimers({
+          toFake: [
+            'requestAnimationFrame',
+            'cancelAnimationFrame',
+            'performance',
+            'setTimeout',
+            'clearTimeout',
+          ],
+        });
+        vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0);
+        speakWordAt(handler, 966);
+        vi.advanceTimersByTime(1000);
+
+        expect(mockView.renderer.containerPosition).toBe(landing);
+      });
+
+      // The screen locks mid-glide: frames stop, and the reading position is
+      // saved from where the view is.
+      it('lands when the page is hidden mid-glide', async () => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        vi.useFakeTimers({
+          toFake: [
+            'requestAnimationFrame',
+            'cancelAnimationFrame',
+            'performance',
+            'setTimeout',
+            'clearTimeout',
+          ],
+        });
+        speakWordAt(handler, 966);
+        vi.advanceTimersByTime(100);
+        vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+        vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0);
+        vi.advanceTimersByTime(1000);
+
+        expect(mockView.renderer.containerPosition).toBe(landing);
+      });
+
+      // Text the view shows mid-glide is judged where the glide leaves the view,
+      // as the jump did: scrubbed back to text the glide would scroll past, the
+      // view follows it there.
+      it('follows text the glide would scroll out of view', async () => {
+        const { renderer } = mockView;
+        // The visible part moves with the scroll, as in the renderers.
+        Object.defineProperties(renderer, {
+          start: { get: () => renderer.containerPosition - 500, configurable: true },
+          end: { get: () => renderer.containerPosition - 24, configurable: true },
+        });
+        try {
+          const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+          speakWordAt(handler, 966);
+          vi.advanceTimersByTime(100);
+          // On screen now, above the top where the glide ends (906).
+          expect(renderer.start).toBeLessThan(800);
+          speakWordAt(handler, 800, 'epubcfi(/6/4!/4/4)');
+          vi.advanceTimersByTime(400);
+
+          expect(renderer.start).toBeLessThanOrEqual(800);
+          expect(renderer.end).toBeGreaterThanOrEqual(820);
+        } finally {
+          Reflect.deleteProperty(renderer, 'start');
+          Reflect.deleteProperty(renderer, 'end');
+        }
+      });
+
+      // Scroll positions stop at 0. A follow aimed above the top glides to 0,
+      // and a word on screen there is left where it is.
+      it('leaves text alone that is on screen where a glide stops at the top', async () => {
+        const { renderer } = mockView;
+        let position = 100;
+        Object.defineProperties(renderer, {
+          containerPosition: {
+            get: () => position,
+            set: (value: number) => {
+              position = Math.max(0, value);
+            },
+            configurable: true,
+          },
+          start: { get: () => position, configurable: true },
+          end: { get: () => position + 476, configurable: true },
+        });
+        try {
+          const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+          // Above the top (100): aimed 3 lines above it, at -40.
+          speakWordAt(handler, 20);
+          vi.advanceTimersByTime(100);
+          // On screen now and at 0, where the glide stops.
+          speakWordAt(handler, 430, 'epubcfi(/6/4!/4/4)');
+          vi.advanceTimersByTime(400);
+
+          expect(renderer.containerPosition).toBe(0);
+        } finally {
+          Reflect.deleteProperty(renderer, 'containerPosition');
+          Reflect.deleteProperty(renderer, 'start');
+          Reflect.deleteProperty(renderer, 'end');
+        }
+      });
+
+      // The renderers report where the view is once scrolling settles. One that
+      // lands while the view glides to the voice sees the voice still off screen.
+      it('keeps "Back to Read Aloud" hidden while the view glides to the voice', async () => {
+        mockViewSettings.ttsLocation = 'epubcfi(/6/4!/4/2)';
+        const BannerHarness = () => {
+          const tts = useTTSControl({ bookKey: 'book-1' });
+          return <div data-testid='banner'>{String(tts.showBackToCurrentTTSLocation)}</div>;
+        };
+        const view = render(<BannerHarness />);
+        try {
+          await act(async () => {
+            const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+            for (let i = 0; i < 10; i++) await Promise.resolve();
+            while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+            await p;
+          });
+          await act(async () => {
+            for (let i = 0; i < 5; i++) await Promise.resolve();
+          });
+          const controller = ttsControllerInstances[0] as {
+            addEventListener: { mock: { calls: [string, (e: Event) => void][] } };
+          };
+          const handler = controller.addEventListener.mock.calls.find(
+            ([name]) => name === 'tts-highlight-word',
+          )![1];
+          speakWordAt(handler, 966);
+          vi.advanceTimersByTime(16);
+          // Past the grace period after a section change.
+          vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5000);
+
+          await act(async () => {
+            mockProgress = {
+              ...mockProgress,
+              location: { start: { cfi: 'a' }, end: { cfi: 'b' } },
+            };
+            view.rerender(<BannerHarness />);
+            for (let i = 0; i < 5; i++) await Promise.resolve();
+          });
+
+          expect(screen.getByTestId('banner').textContent).toBe('false');
+        } finally {
+          mockViewSettings.ttsLocation = null;
+        }
+      });
+
+      it('jumps when the system asks for reduced motion', async () => {
+        vi.spyOn(window, 'matchMedia').mockImplementation(
+          (query: string) => ({ matches: query.includes('reduce') }) as MediaQueryList,
+        );
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        speakWordAt(handler, 966);
+
+        expect(mockView.renderer.containerPosition).toBe(landing);
       });
     });
   });

@@ -43,6 +43,7 @@ import { getAnnotationOverlayColor } from '../utils/annotatorUtil';
 import {
   followedContent,
   followInScrolledView,
+  isFollowGliding,
   isRendered,
   placesScrolledFollow,
 } from '../utils/followRange';
@@ -720,6 +721,9 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     } else {
       const msSinceSectionChange = Date.now() - sectionChangingTimestampRef.current;
       if (msSinceSectionChange < 2000) return;
+      // The view is still gliding to the voice: it hasn't been left behind.
+      const view = getView(bookKey);
+      if (view && isFollowGliding(view)) return;
       setShowBackToCurrentTTSLocation(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
