@@ -754,7 +754,7 @@ export const DictionaryResultsHeader: React.FC<DictionaryResultsHeaderProps> = (
                 onClick={goBack}
                 className='btn btn-ghost btn-circle h-8 min-h-8 w-8'
               >
-                <MdArrowBack size={20} />
+                <MdArrowBack size={20} className='rtl:-scale-x-100' />
               </button>
             ) : null}
           </div>
@@ -965,7 +965,7 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                 className='hover:bg-base-200/40 flex w-full items-center justify-between rounded-md px-2 py-3 text-start text-sm no-underline'
               >
                 <span>{_(p.label)}</span>
-                <MdChevronRight className='not-eink:opacity-60' size={18} />
+                <MdChevronRight className='not-eink:opacity-60 rtl:-scale-x-100' size={18} />
               </a>
             </li>
           );
