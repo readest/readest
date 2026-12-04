@@ -317,6 +317,18 @@ describe('readerStore', () => {
       useReaderStore.getState().setIsLoading('book-1', false);
       expect(useReaderStore.getState().viewStates['book-1']!.loading).toBe(false);
     });
+
+    // The translation hook resets loading from its cleanup and timers, which
+    // run after the book was closed: a view state brought back then made the
+    // next open of the same book skip loading and show a blank reader.
+    test('does not bring back the view state of a closed book', () => {
+      seedViewState('book-1');
+      useReaderStore.getState().setBookKeys(['book-1']);
+      useReaderStore.getState().clearViewState('book-1');
+      useReaderStore.getState().setIsLoading('book-1', false);
+      expect(useReaderStore.getState().getViewState('book-1')).toBeNull();
+      expect(useReaderStore.getState().areBooksOpen(['book'])).toBe(false);
+    });
   });
 
   describe('setIsSyncing', () => {
