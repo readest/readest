@@ -190,7 +190,7 @@ const BookItem: React.FC<BookItemProps> = ({
           <div className='absolute inset-0 bg-black opacity-30 transition-opacity duration-300'></div>
         )}
         {isSelectMode && (
-          <div className='absolute bottom-1 right-1'>
+          <div className='absolute bottom-1 end-1'>
             {bookSelected ? (
               <MdCheckCircle className='fill-blue-500' />
             ) : (

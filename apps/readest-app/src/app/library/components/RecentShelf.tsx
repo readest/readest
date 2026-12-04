@@ -184,8 +184,11 @@ const RecentShelf: React.FC<RecentShelfProps> = ({
   const updateArrows = useCallback(() => {
     const el = scrollerRef.current;
     if (!el) return;
-    setShowLeft(el.scrollLeft > 1);
-    setShowRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+    // scrollLeft is 0 at the start in both directions and goes negative
+    // toward the end in RTL, so compare its magnitude.
+    const offset = Math.abs(el.scrollLeft);
+    setShowLeft(offset > 1);
+    setShowRight(offset + el.clientWidth < el.scrollWidth - 1);
   }, []);
 
   // Heavier: also re-measures the cover center. Runs on mount/resize, not scroll.
@@ -212,7 +215,8 @@ const RecentShelf: React.FC<RecentShelfProps> = ({
   const scrollByPage = (direction: -1 | 1) => {
     const el = scrollerRef.current;
     if (!el) return;
-    el.scrollBy({ left: direction * el.clientWidth * 0.8, behavior: 'smooth' });
+    const rtl = getComputedStyle(el).direction === 'rtl';
+    el.scrollBy({ left: direction * (rtl ? -1 : 1) * el.clientWidth * 0.8, behavior: 'smooth' });
   };
 
   return (
