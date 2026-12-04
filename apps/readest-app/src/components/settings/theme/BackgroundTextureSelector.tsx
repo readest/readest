@@ -91,7 +91,7 @@ const BackgroundTextureSelector: React.FC<BackgroundTextureSelectorProps> = ({
             {texture.animated && (
               <MdPlayCircleOutline
                 size={iconSize24}
-                className='absolute bottom-2 left-2 text-white drop-shadow-md'
+                className='absolute bottom-2 start-2 text-white drop-shadow-md'
               />
             )}
             {!predefinedTextures.find((t) => t.id === texture.id) && (
@@ -100,7 +100,7 @@ const BackgroundTextureSelector: React.FC<BackgroundTextureSelectorProps> = ({
                   e.stopPropagation();
                   onDeleteTexture(texture.id);
                 }}
-                className='absolute left-2 top-2 rounded-full bg-red-500 p-1 text-white transition-colors hover:bg-red-600'
+                className='absolute start-2 top-2 rounded-full bg-red-500 p-1 text-white transition-colors hover:bg-red-600'
                 title={_('Delete')}
               >
                 <MdClose size={16} />
