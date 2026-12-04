@@ -356,6 +356,7 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
             'flex cursor-default items-center justify-between py-2',
             isEditable && 'flex-col',
           )}
+          dir={getDirFromUILanguage() === 'rtl' ? 'rtl' : 'ltr'}
         >
           <div className='flex w-full items-center gap-1 truncate'>
             <span className='truncate text-sm text-gray-500 sm:text-xs'>
@@ -363,10 +364,7 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
             </span>
             <BooknoteTimeLabel createdAt={item.createdAt} />
           </div>
-          <div
-            className={clsx('flex items-center justify-end gap-4', isEditable && 'w-full')}
-            dir={getDirFromUILanguage() === 'rtl' ? 'rtl' : 'ltr'}
-          >
+          <div className={clsx('flex items-center justify-end gap-4', isEditable && 'w-full')}>
             <button
               onClick={handleCopyLink}
               className={clsx(

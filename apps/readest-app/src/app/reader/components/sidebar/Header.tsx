@@ -32,8 +32,10 @@ const SidebarHeader: React.FC<{
       dir={uiRtl ? 'rtl' : 'ltr'}
       ref={headerRef}
       className={clsx(
-        'sidebar-header flex h-11 items-center justify-between pr-2',
-        isTrafficLightVisible && !uiRtl ? 'pl-1.5 sm:pl-20' : 'pl-1.5',
+        'sidebar-header flex h-11 items-center justify-between pe-2',
+        // Room for the macOS traffic lights at the window's top left, which an
+        // RTL UI gives to the notebook.
+        isTrafficLightVisible && !uiRtl ? 'ps-1.5 sm:ps-20' : 'ps-1.5',
       )}
     >
       <div className='flex items-center gap-x-8'>

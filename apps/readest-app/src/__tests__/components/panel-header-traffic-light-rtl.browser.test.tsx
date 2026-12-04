@@ -81,7 +81,8 @@ describe('traffic-light room in the panel headers', () => {
     document.documentElement.dir = 'rtl';
     document.documentElement.classList.add('ui-rtl');
     renderHeaders();
-    expect(paddingLeft('.sidebar-header')).toBe('6px');
+    // The sidebar header mirrors too, so its left is the 8px end padding.
+    expect(paddingLeft('.sidebar-header')).toBe('8px');
     expect(paddingLeft('.notebook-header')).toBe('80px');
   });
 });

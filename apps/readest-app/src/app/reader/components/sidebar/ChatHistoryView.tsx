@@ -190,7 +190,10 @@ const ChatHistoryView: React.FC<ChatHistoryViewProps> = ({ bookKey }) => {
                       </div>
                     ) : (
                       <>
-                        <p className='text-base-content line-clamp-1 text-sm font-medium'>
+                        <p
+                          dir='auto'
+                          className='text-base-content line-clamp-1 text-sm font-medium'
+                        >
                           {conversation.title}
                         </p>
                         <p className='text-base-content/50 text-xs'>

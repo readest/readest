@@ -556,7 +556,9 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
                 onClick={() => handleHistoryClick(term)}
                 className='hover:bg-base-200/20 text-base-content/70 bg-base-100 max-w-[60%] shrink-0 whitespace-nowrap rounded-full px-3 py-0.5 text-xs'
               >
-                <p className='truncate'>{term}</p>
+                <p dir='auto' className='truncate'>
+                  {term}
+                </p>
               </button>
             ))}
           </div>

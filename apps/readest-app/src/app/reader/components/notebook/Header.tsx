@@ -59,7 +59,11 @@ const NotebookHeader: React.FC<{
         !isFullScreenMobile && 'sm:hidden',
       )}
     >
-      {isFullScreenMobile ? <MdClose size={iconSize18} /> : <MdArrowBackIosNew />}
+      {isFullScreenMobile ? (
+        <MdClose size={iconSize18} />
+      ) : (
+        <MdArrowBackIosNew className={uiRtl ? 'rotate-180' : undefined} />
+      )}
     </button>
   );
 
