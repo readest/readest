@@ -120,6 +120,8 @@ export interface FoliateView extends HTMLElement {
   // history entry, so Back returns to where it started (see wrappedFoliateView).
   goTo: (target: GoToTarget, options?: { focus?: boolean; step?: StepKind }) => void;
   goToFraction: (fraction: number) => void;
+  // Back and Forward go here (foliate's popstate), without a history push.
+  goToHistoryState: (state: GoToTarget) => Promise<void>;
   getSectionFractions: () => number[];
   prev: (distance?: number) => Promise<void>;
   next: (distance?: number) => Promise<void>;
@@ -258,6 +260,15 @@ export const wrappedFoliateView = (originalView: FoliateView): FoliateView => {
       });
     loadingStep = options?.step ? navigation : undefined;
     return navigation;
+  };
+
+  // Back and Forward can load another section as slowly as any other jump.
+  const originalGoToHistoryState = originalView.goToHistoryState;
+  originalView.goToHistoryState = (state: GoToTarget) => {
+    originalView.dispatchEvent(new CustomEvent('navigate-start'));
+    return originalGoToHistoryState
+      .call(originalView, state)
+      .finally(() => originalView.dispatchEvent(new CustomEvent('navigate-end')));
   };
 
   return originalView;
