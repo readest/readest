@@ -42,7 +42,7 @@ const SidebarHeader: React.FC<{
           onClick={onClose}
           className={'btn btn-ghost btn-circle flex h-6 min-h-6 w-6 hover:bg-transparent sm:hidden'}
         >
-          <MdArrowBackIosNew size={iconSize22} />
+          <MdArrowBackIosNew size={iconSize22} className={uiRtl ? 'rotate-180' : undefined} />
         </button>
         {/* ms-1.5 matches the px-1.5 of the header bar's tool scroller, so the
             toggler does not shift when the sidebar opens over it. */}

@@ -683,6 +683,7 @@ const TTSPlayerSheet = ({
               of overhanging. The audiobook transport has room as it is. */}
           <div
             data-testid='tts-transport-row'
+            dir='ltr'
             className={clsx(
               'flex w-full items-center justify-between',
               !audioTransport && '@container',
@@ -711,10 +712,7 @@ const TTSPlayerSheet = ({
                 <TbArrowBarToRight size={iconSize18} />
               </button>
             )}
-            <div
-              dir='ltr'
-              className='@max-[360px]:gap-0.5 flex flex-1 items-center justify-center gap-1'
-            >
+            <div className='@max-[360px]:gap-0.5 flex flex-1 items-center justify-center gap-1'>
               <button
                 type='button'
                 className={arrowButtonClass}

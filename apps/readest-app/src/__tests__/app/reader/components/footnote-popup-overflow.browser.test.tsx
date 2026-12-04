@@ -143,6 +143,7 @@ const openLinkedFootnote = (noteWritingMode?: string) => {
     );
     view.dispatchEvent(new CustomEvent('relocate', { detail: {} }));
   });
+  return view;
 };
 
 beforeEach(() => {
@@ -392,9 +393,9 @@ describe('footnote popup box (#5999)', () => {
 describe('jump-to-location button placement (#5998)', () => {
   const jumpButton = () => document.querySelector<HTMLElement>('[aria-label="Jump to Location"]')!;
 
-  const cornerOfPopup = () => {
+  const cornerOfPopup = (control = jumpButton()) => {
     const popup = popupContainer().getBoundingClientRect();
-    const button = jumpButton().getBoundingClientRect();
+    const button = control.getBoundingClientRect();
     const center = { x: (button.left + button.right) / 2, y: (button.top + button.bottom) / 2 };
     return {
       vertical: center.y > (popup.top + popup.bottom) / 2 ? 'bottom' : 'top',
@@ -406,6 +407,23 @@ describe('jump-to-location button placement (#5998)', () => {
     render(<FootnotePopup bookKey='book-1' bookDoc={{} as BookDoc} />);
     openLinkedFootnote();
 
+    expect(cornerOfPopup()).toEqual({ vertical: 'bottom', horizontal: 'right' });
+  });
+
+  test('mirrors Back in an RTL interface while an LTR book keeps its jump corner', () => {
+    render(
+      <div lang='ar' dir='rtl'>
+        <FootnotePopup bookKey='book-1' bookDoc={{} as BookDoc} />
+      </div>,
+    );
+    const view = openLinkedFootnote();
+    act(() => {
+      view.dispatchEvent(new CustomEvent('link', { detail: { a: anchor, href: '#second-note' } }));
+    });
+
+    const back = popupContainer().querySelector<HTMLButtonElement>('[aria-label="Back"]')!;
+    expect(cornerOfPopup(back)).toEqual({ vertical: 'top', horizontal: 'right' });
+    expect(getComputedStyle(back.querySelector('svg')!).rotate).toBe('180deg');
     expect(cornerOfPopup()).toEqual({ vertical: 'bottom', horizontal: 'right' });
   });
 

@@ -112,7 +112,10 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
           </ul>
         </section>
       )}
-      <div className='eink-bordered bg-base-100 min-h-0 flex-1 rounded-lg border p-3'>
+      <div
+        className='eink-bordered bg-base-100 min-h-0 flex-1 rounded-lg border p-3'
+        dir={getDirFromUILanguage() === 'rtl' ? 'rtl' : 'ltr'}
+      >
         <TextEditor
           ref={editorRef}
           value={session.content}

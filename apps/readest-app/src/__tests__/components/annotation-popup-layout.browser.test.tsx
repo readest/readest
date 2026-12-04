@@ -654,10 +654,12 @@ describe('toolbar separators', () => {
     const dir = vertical ? 'left' : 'up';
     const point = { x: 200, y: 200 };
     const { container } = render(
-      <div style={{ position: 'fixed', left: 0, top: 0, width: 700, height: 600 }}>
+      <div
+        dir={rtl ? 'rtl' : 'ltr'}
+        style={{ position: 'fixed', left: 0, top: 0, width: 700, height: 600 }}
+      >
         <AnnotationPopup
           bookKey='test'
-          dir={rtl ? 'rtl' : 'ltr'}
           isVertical={vertical}
           buttons={buttons}
           notes={[]}
