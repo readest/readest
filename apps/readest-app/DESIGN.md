@@ -145,11 +145,19 @@ be flipped to the logical equivalent.
   language. The foliate-js renderers set their own direction, and the corner
   progress readout keeps `dir='ltr'`.
 - **Side panels.** The sidebar and notebook are `dir='rtl'` only for a book
-  paged right to left in an RTL language, and `ltr` otherwise; their headers
-  are always `ltr`. A logical class on them never follows the UI. They sit on
-  the UI's edges (sidebar at the start, notebook at the end), so their e-ink
-  rule, drag bar, floating position, safe-area inset and macOS traffic-light
-  room pick a physical side from `getDirFromUILanguage()`.
+  paged right to left in an RTL language, and `ltr` otherwise, so the TOC and
+  notes read in the book's direction. A logical class on them never follows
+  the UI. Their chrome does: the headers, tab bars, search bar, chat history,
+  a note's date-and-actions row and the notebook editor set `dir` from
+  `getDirFromUILanguage()`, and book text inside that chrome (excerpts,
+  search terms, chat titles) takes `dir='auto'`. They sit on the UI's edges
+  (sidebar at the start, notebook at the end), so their e-ink rule, drag bar,
+  floating position, safe-area inset and macOS traffic-light room pick a
+  physical side from `getDirFromUILanguage()`.
+- **Page navigation.** The desktop footer and the navigation panel (page
+  arrows, progress slider) take the book's direction from `viewSettings.rtl`,
+  so they turn pages the way the book reads. The selection toolbar and the
+  phone footer's tabs and panels follow the UI like any other chrome.
 - **Left-to-right strings.** A number with an en-US unit or an identifier
   reads backwards in RTL text. `formatBytes` wraps its result in an LTR
   isolate; a block of such text takes `dir='ltr'`.

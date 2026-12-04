@@ -123,7 +123,7 @@ const renderSheet = (width: number, iconScale: number, audioTransport = false) =
   );
   const sheetEl = document.querySelector<HTMLElement>('[data-testid="sheet"]')!;
   const play = sheetEl.querySelector<HTMLElement>('button[aria-label="Play"]')!;
-  const row = play.closest<HTMLElement>('div[dir="ltr"]')!;
+  const row = sheetEl.querySelector<HTMLElement>('[data-testid="tts-transport-row"]')!;
   const ab = row.querySelector<HTMLElement>('button[aria-label="Set Repeat Start (A)"]');
   return { sheetEl, play, row, ab };
 };

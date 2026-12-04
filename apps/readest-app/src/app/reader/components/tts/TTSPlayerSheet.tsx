@@ -682,6 +682,7 @@ const TTSPlayerSheet = ({
               leaves it 328 px, so below 360 px the transport closes up instead
               of overhanging. The audiobook transport has room as it is. */}
           <div
+            data-testid='tts-transport-row'
             dir='ltr'
             className={clsx(
               'flex w-full items-center justify-between',

@@ -235,7 +235,8 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
       <div
         className={clsx(
           'bg-base-100 absolute left-0 right-0 top-0 z-10',
-          appService?.hasRoundedWindow && 'rounded-window-top-right',
+          appService?.hasRoundedWindow &&
+            (uiRtl ? 'rounded-window-top-left' : 'rounded-window-top-right'),
           isHeaderVisible ? 'visible' : 'hidden',
         )}
         style={{
@@ -257,8 +258,11 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           // in an RTL UI.
           trafficLightInHeader && !uiRtl ? 'pl-20' : isSideBarVisible ? 'ps-4' : 'ps-4 sm:ps-1.5',
           trafficLightInHeader && uiRtl ? 'pl-20' : 'pe-4',
-          appService?.hasRoundedWindow && 'rounded-window-top-right',
-          !isSideBarVisible && appService?.hasRoundedWindow && 'rounded-window-top-left',
+          appService?.hasRoundedWindow &&
+            (uiRtl ? 'rounded-window-top-left' : 'rounded-window-top-right'),
+          !isSideBarVisible &&
+            appService?.hasRoundedWindow &&
+            (uiRtl ? 'rounded-window-top-right' : 'rounded-window-top-left'),
           isHoveredAnim && 'hover-bar-anim',
           isHeaderVisible ? 'pointer-events-auto visible' : 'pointer-events-none opacity-0',
           isDropdownOpen && 'header-bar-pinned',

@@ -86,6 +86,7 @@ export const NavigationPanel: React.FC<NavigationPanelProps> = ({
 
   return (
     <div
+      dir={viewSettings?.rtl ? 'rtl' : 'ltr'}
       className={classes}
       style={{
         bottom: appService?.isAndroidApp

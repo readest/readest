@@ -73,6 +73,7 @@ const DesktopFooterBar: React.FC<FooterBarChildProps> = ({
     // and the buttons' 44px touch halos reach 6px past this 32px row, so the
     // wheel scrolled the whole row up 6px (#7985).
     <div
+      dir={viewSettings?.rtl ? 'rtl' : 'ltr'}
       className={clsx(
         'hidden h-8 w-full items-center gap-x-4 overflow-x-auto overflow-y-hidden px-4',
         !forceMobileLayout && 'sm:flex',

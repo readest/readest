@@ -422,7 +422,7 @@ const LegacyAIAssistant = ({ bookKey }: AIAssistantProps) => {
           </p>
         </div>
         <Button onClick={handleIndex} size='sm' className='h-8 text-xs'>
-          <BookOpenIcon className='mr-1.5 size-3.5' />
+          <BookOpenIcon className='me-1.5 size-3.5' />
           {_('Start Indexing')}
         </Button>
       </div>

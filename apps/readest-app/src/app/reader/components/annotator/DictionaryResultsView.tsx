@@ -962,7 +962,7 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                 target={isTauri ? undefined : '_blank'}
                 rel='noopener noreferrer'
                 onClick={(e) => onWebSearchClickTauri(e, p.id)}
-                className='hover:bg-base-200/40 flex w-full items-center justify-between rounded-md px-2 py-3 text-left text-sm no-underline'
+                className='hover:bg-base-200/40 flex w-full items-center justify-between rounded-md px-2 py-3 text-start text-sm no-underline'
               >
                 <span>{_(p.label)}</span>
                 <MdChevronRight className='not-eink:opacity-60' size={18} />

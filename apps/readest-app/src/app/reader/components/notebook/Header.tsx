@@ -40,7 +40,8 @@ const NotebookHeader: React.FC<{
   // An RTL UI puts the notebook at the window's top left, under the macOS
   // traffic lights.
   const { isTrafficLightVisible } = useTrafficLightStore();
-  const trafficLightRoom = isTrafficLightVisible && getDirFromUILanguage() === 'rtl';
+  const uiRtl = getDirFromUILanguage() === 'rtl';
+  const trafficLightRoom = isTrafficLightVisible && uiRtl;
 
   const openSettings = (id: string) => {
     setSettingsDialogBookKey(bookKey);
@@ -58,7 +59,11 @@ const NotebookHeader: React.FC<{
         !isFullScreenMobile && 'sm:hidden',
       )}
     >
-      {isFullScreenMobile ? <MdClose size={iconSize18} /> : <MdArrowBackIosNew />}
+      {isFullScreenMobile ? (
+        <MdClose size={iconSize18} />
+      ) : (
+        <MdArrowBackIosNew className={uiRtl ? 'rotate-180' : undefined} />
+      )}
     </button>
   );
 
@@ -66,11 +71,11 @@ const NotebookHeader: React.FC<{
     <div
       className={clsx(
         'notebook-header relative flex h-11 items-center px-3',
-        trafficLightRoom && 'sm:ps-20',
+        trafficLightRoom && 'sm:pl-20',
       )}
-      dir='ltr'
+      dir={uiRtl ? 'rtl' : 'ltr'}
     >
-      <div className='absolute inset-0 z-[-1] flex items-center justify-center space-x-2'>
+      <div className='absolute inset-0 z-[-1] flex items-center justify-center gap-2'>
         <TitleIcon size={iconSize18} />
         <div className='notebook-title text-sm font-medium'>{title}</div>
       </div>
@@ -87,7 +92,7 @@ const NotebookHeader: React.FC<{
           {isPinned ? <MdPushPin size={iconSize15} /> : <MdOutlinePushPin size={iconSize15} />}
         </button>
         {!isFullScreenMobile && closeButton}
-        <div className='ml-auto flex items-center'>
+        <div className='ms-auto flex items-center'>
           {settings && (
             <button
               title={settings.label}

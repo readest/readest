@@ -3,6 +3,7 @@ import React from 'react';
 
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
+import { getDirFromUILanguage } from '@/utils/rtl';
 import { useSettingsStore } from '@/store/settingsStore';
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
@@ -21,6 +22,7 @@ const NotebookTabNavigation: React.FC<NotebookTabNavigationProps> = ({
   onTabChange,
 }) => {
   const _ = useTranslation();
+  const isUiRtl = getDirFromUILanguage() === 'rtl';
   const { appService } = useEnv();
   const { settings } = useSettingsStore();
   const aiEnabled = settings?.aiSettings?.enabled ?? false;
@@ -50,12 +52,13 @@ const NotebookTabNavigation: React.FC<NotebookTabNavigationProps> = ({
   // Lines up with the footer bar's top rule on e-ink, as the sidebar's does.
   return (
     <div
+      dir={isUiRtl ? 'rtl' : 'ltr'}
       className={clsx(
         'bottom-tab border-base-300/50 bg-base-200/20 flex min-h-[52px] w-full border-t',
         'eink:border-base-content eink:bg-base-100 eink:h-[52px]',
-        appService?.hasRoundedWindow && 'rounded-window-bottom-right',
+        appService?.hasRoundedWindow &&
+          (isUiRtl ? 'rounded-window-bottom-left' : 'rounded-window-bottom-right'),
       )}
-      dir='ltr'
     >
       {tabs.map((tab) => (
         <div

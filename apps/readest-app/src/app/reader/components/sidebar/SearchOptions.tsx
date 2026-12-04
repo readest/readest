@@ -35,9 +35,9 @@ const Option: React.FC<OptionProps> = ({ label, isActive, onClick, disabled, cap
       <span style={{ minWidth: `${useDefaultIconSize()}px` }}>
         {isActive && <MdCheck className='text-base-content' />}
       </span>
-      <span className='ml-2 whitespace-nowrap'>{label}</span>
+      <span className='ms-2 whitespace-nowrap'>{label}</span>
     </div>
-    {caption && <span className='text-base-content/50 ml-2 text-xs'>{caption}</span>}
+    {caption && <span className='text-base-content/50 ms-2 text-xs'>{caption}</span>}
   </button>
 );
 
@@ -53,8 +53,8 @@ const SearchOptions: React.FC<SearchOptionsProps> = ({
   const _ = useTranslation();
   const iconSize = useDefaultIconSize();
   // Align nested nearby controls with the option label column, not the checkmark
-  // icon. An option label sits at button p-2 (8px) + icon width + ml-2 gap (8px);
-  // this inline padding-inline-start replaces the row's own px-2 left padding.
+  // icon. An option label sits at button p-2 (8px) + icon width + ms-2 gap (8px);
+  // this inline padding-inline-start replaces the row's own px-2 start padding.
   const labelIndent = `${iconSize + 16}px`;
   const updateConfig = (key: keyof BookSearchConfig, value: boolean | string | number) => {
     onSearchConfigChanged({ ...searchConfig, [key]: value });
