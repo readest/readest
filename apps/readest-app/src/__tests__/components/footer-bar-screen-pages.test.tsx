@@ -134,7 +134,7 @@ describe('FooterBar progress slider with Stable Page Numbers off', () => {
     expect(goToFraction).not.toHaveBeenCalled();
     expect(goTo).toHaveBeenCalledOnce();
     expect(goTo.mock.calls[0]![0].fraction).toBeCloseTo(0.5 + (1 / 3) * 0.5);
-    expect(goTo.mock.calls[0]![1]).toEqual({ step: true });
+    expect(goTo.mock.calls[0]![1]).toEqual({ step: 'slider' });
   });
 
   it('keeps the byte-grid slider with Stable Page Numbers on', () => {
@@ -144,6 +144,6 @@ describe('FooterBar progress slider with Stable Page Numbers off', () => {
     expect(footer.fraction).toBe(5 / 9);
     footer.handlers!.onProgressChange(75);
     act(() => vi.advanceTimersByTime(200));
-    expect(goTo).toHaveBeenCalledWith({ fraction: 0.75 }, { step: true });
+    expect(goTo).toHaveBeenCalledWith({ fraction: 0.75 }, { step: 'slider' });
   });
 });
