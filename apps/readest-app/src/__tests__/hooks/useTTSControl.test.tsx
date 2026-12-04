@@ -287,6 +287,7 @@ vi.mock('@/utils/cfi', () => ({
 
 vi.mock('@/utils/misc', () => ({
   getLocale: () => 'en',
+  getUserLang: () => 'en',
   getOSPlatform: () => 'macos',
   stubTranslation: (key: string) => key,
 }));
