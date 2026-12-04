@@ -5,7 +5,12 @@ import { canTokenizeSource, getRankCutoff } from '@/services/wordlens/difficulty
 import { loadGlossIndex } from '@/services/wordlens/glossPacks';
 import { planGlosses } from '@/services/wordlens/planner';
 import type { GlossSource, VocabularyMarks } from '@/services/wordlens/types';
-import { buildSectionTextModel, applyGlosses, clearGlosses } from '@/app/reader/utils/wordlensRuby';
+import {
+  buildSectionTextModel,
+  applyGlosses,
+  clearGlosses,
+  hasGlosses,
+} from '@/app/reader/utils/wordlensRuby';
 import { cutZh, isJiebaReady, initJieba } from '@/utils/jieba';
 import { initSimpleCC, runSimpleCC } from '@/utils/simplecc';
 
@@ -92,9 +97,12 @@ export const refreshSectionGlosses = async (
     // them) can't be hinted.
     const keep = ctx.keepPosition ?? ((_: Document, change: () => void) => change());
     let cleared = false;
-    keep(doc, () => {
+    const clear = () => {
       cleared = clearGlosses(doc, viewSettings.wordLensEnabled);
-    });
+    };
+    // Only removing hints moves the text; joining it doesn't.
+    if (hasGlosses(doc)) keep(doc, clear);
+    else clear();
     if (cleared) ctx.onGlossesChanged?.();
     if (!viewSettings.wordLensEnabled) return;
     const source = toWordLensSource(ctx.bookLang);

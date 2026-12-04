@@ -38,18 +38,18 @@ const charAt = (doc: Document, offset: number) => {
 
 // How far into the view a rect of the section lies, along the reading
 // direction: lines run down horizontal text and right to left vertical text.
-const intoView = (renderer: Renderer, frameElement: Element, vertical: boolean) => {
+const intoView = (strip: Element, frameElement: Element, vertical: boolean) => {
+  const view = strip.getBoundingClientRect();
   const frame = frameElement.getBoundingClientRect();
-  const host = renderer.getBoundingClientRect();
   return (rect: DOMRect) =>
-    vertical ? host.right - (frame.left + rect.right) : frame.top + rect.top - host.top;
+    vertical ? view.right - (frame.left + rect.right) : frame.top + rect.top - view.top;
 };
 
 // The first character past `edge` into the view, as an offset into the text:
 // the renderer starts its reading position there, and Back returns to it. A
 // line the edge cuts through doesn't count.
 const firstPast = (
-  renderer: Renderer,
+  strip: Element,
   frameElement: Element,
   doc: Document,
   vertical: boolean,
@@ -58,14 +58,13 @@ const firstPast = (
 ) => {
   if (!caret) return null;
   const nodes = bookText(doc);
-  // A caret in a hint starts at the text after it.
-  const first = nodes.findIndex(
-    (n) =>
-      n === caret.node ||
-      !!(caret.node.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING),
-  );
+  // A caret in a hint, or in an element (at an image, between blocks), starts
+  // at the text after it.
+  const at = doc.createRange();
+  at.setStart(caret.node, caret.offset);
+  const first = nodes.findIndex((n) => n === caret.node || at.comparePoint(n, 0) >= 0);
   if (first < 0) return null;
-  const into = intoView(renderer, frameElement, vertical);
+  const into = intoView(strip, frameElement, vertical);
   let offset = nodes.slice(0, first).reduce((sum, n) => sum + n.length, 0);
   // At most a few lines past the caret.
   for (let i = first, budget = 1000; i < nodes.length && budget > 0; i++) {
@@ -80,7 +79,7 @@ const firstPast = (
   return null;
 };
 
-// Sections changed since the last frame, their reading position held already.
+// Sections whose text in view is held already, until the next frame.
 const held = new WeakSet<Document>();
 
 /**
@@ -88,56 +87,70 @@ const held = new WeakSet<Document>();
  * scrolled reader. Text added or removed before it (Word Lens hints make their
  * lines taller) pushes it along the strip: the paginator re-anchors after such
  * a reflow only when paginated, and browsers don't anchor a scroll to text
- * inside a frame. Keeping the very text the renderer reads its position from
- * in place also keeps its next relocate there, so Back returns to the same
- * text.
+ * inside a frame, nor WebKit to a section before the view. Keeping the very
+ * text the renderer reads its position from in place also keeps its next
+ * relocate there, so Back returns to the same text.
  */
 export const keepScrolledPosition = (renderer: Renderer, doc: Document, change: () => void) => {
-  // An earlier change since the last frame holds the text already.
-  if (held.has(doc)) return change();
-  const win = doc.defaultView;
-  const frameElement = win?.frameElement;
-  if (!renderer.scrolled || !doc.body || !win || !frameElement) return change();
-  const frame = frameElement.getBoundingClientRect();
+  const strip = renderer.shadowRoot?.getElementById('container');
+  const changed = doc.defaultView?.frameElement;
+  if (!renderer.scrolled || !strip || !changed) return change();
   const vertical = renderer.sideProp === 'width';
-  if (vertical && win.getComputedStyle(doc.documentElement).writingMode !== 'vertical-rl')
-    return change();
   // The reading position starts past the margin at the start of the view: the
-  // top, or the right of vertical text. A section starting past there, or
-  // ending before it, moves nothing in view.
-  const host = renderer.getBoundingClientRect();
+  // top, or the right of vertical text.
   const margin =
     parseFloat(renderer.getAttribute(vertical ? 'margin-right' : 'margin-top') ?? '') || 0;
-  const x = host.right - margin - frame.left;
-  const y = host.top + margin - frame.top;
-  if (vertical ? x <= 0 || x > frame.width : y < 0 || y >= frame.height) return change();
+  const view = strip.getBoundingClientRect();
+  const x = view.right - margin;
+  const y = view.top + margin;
+  // A section starting past there moves nothing in view.
+  const section = changed.getBoundingClientRect();
+  if (vertical ? section.right < x : section.top > y) return change();
+  // The section the reading position is in: this one, or one after it.
+  const reading = renderer.getContents().find(({ doc }) => {
+    const frame = doc?.defaultView?.frameElement?.getBoundingClientRect();
+    if (!frame) return false;
+    return vertical ? frame.left < x && x <= frame.right : frame.top <= y && y < frame.bottom;
+  })?.doc;
+  const win = reading?.defaultView;
+  const frameElement = win?.frameElement;
+  if (!reading?.body || !win || !frameElement || held.has(reading)) return change();
+  // The renderer reads the mode from the body, which a book may set alone.
+  if (vertical && win.getComputedStyle(reading.body).writingMode !== 'vertical-rl') return change();
+  const frame = frameElement.getBoundingClientRect();
   const caret = vertical
-    ? caretAt(doc, x - 1, doc.documentElement.clientHeight / 2)
-    : caretAt(doc, doc.documentElement.clientWidth / 2, y + 1);
-  const offset = firstPast(renderer, frameElement, doc, vertical, margin, caret);
-  const rect = offset === null ? undefined : charAt(doc, offset);
+    ? caretAt(reading, x - frame.left - 1, reading.documentElement.clientHeight / 2)
+    : caretAt(reading, reading.documentElement.clientWidth / 2, y - frame.top + 1);
+  const offset = firstPast(strip, frameElement, reading, vertical, margin, caret);
+  const rect = offset === null ? undefined : charAt(reading, offset);
   if (offset === null || !rect) return change();
-  const before = intoView(renderer, frameElement, vertical)(rect);
-  held.add(doc);
-  // Scroll once the paginator has given the section its new size, which it
-  // does when it sees the body resize, still before the next paint: a relocate
-  // the scroll causes sizes its fraction against the section, and the strip
-  // can't scroll past the section's old end. An observer reports once when it
-  // starts observing, after the observers made before it, such as the
+  const before = intoView(strip, frameElement, vertical)(rect);
+  const scrolledBefore = renderer.containerPosition;
+  held.add(reading);
+  // Scroll once the paginator has given the changed section its new size,
+  // which it does when it sees the body resize, still before the next paint: a
+  // relocate the scroll causes sizes its fraction against the section, and the
+  // strip can't scroll past the section's old end. An observer reports once
+  // when it starts observing, after the observers made before it, such as the
   // paginator's.
   const observer = new ResizeObserver(() => {
     observer.disconnect();
-    held.delete(doc);
-    // Unloaded meanwhile.
-    if (!frameElement.isConnected) return;
-    const rect = charAt(doc, offset);
+    held.delete(reading);
+    // Unloaded or remounted meanwhile.
+    if ((frameElement as HTMLIFrameElement).contentDocument !== reading || !reading.body) return;
+    const rect = charAt(reading, offset);
     if (!rect) return;
     // Measured in the view, this also takes back the growth of the sections
     // before this one, which Chromium anchors the strip to and WebKit doesn't.
-    const moved = intoView(renderer, frameElement, vertical)(rect) - before;
+    const moved = intoView(strip, frameElement, vertical)(rect) - before;
     // A vertical strip runs right to left: scroll the other way.
-    if (Math.abs(moved) >= 0.5) renderer.containerPosition += (vertical ? -1 : 1) * moved;
+    const sign = vertical ? -1 : 1;
+    // Text that didn't move along the strip moved by a scroll since, such as
+    // the reader's: leave that.
+    const alongStrip = moved + sign * (renderer.containerPosition - scrolledBefore);
+    if (Math.abs(alongStrip) < 0.5) return;
+    if (Math.abs(moved) >= 0.5) renderer.containerPosition += sign * moved;
   });
-  observer.observe(doc.body);
+  observer.observe(reading.body);
   change();
 };
