@@ -219,8 +219,9 @@ export function useDictionaryResults({
   // Automatic capture: the word selected in the book, with its sentence.
   // Words reached through in-entry links have no sentence and aren't saved.
   // With saving off, a word marked Learning or Mastered still keeps the
-  // sentences it is looked up in (#7691).
-  const saveLookups = settings.saveLookupsToVocabulary !== false;
+  // sentences it is looked up in (#7691). A name looked up in the X-Ray is
+  // saved only once marked, as with saving off (#8257).
+  const saveLookups = settings.saveLookupsToVocabulary !== false && !xrayOnly;
   useEffect(() => {
     // No sentence means a re-lookup (from the vocabulary window): chips only.
     if (!capture?.occurrence) return;
