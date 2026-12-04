@@ -43,6 +43,8 @@ export default defineConfig({
       '@radix-ui/react-tooltip',
       'react-virtuoso',
       'react-icons/lia',
+      'react-icons/cg',
+      'react-colorful',
       'next/image',
       '@zip.js/zip.js',
       'franc-min',
