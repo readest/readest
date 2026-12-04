@@ -1357,35 +1357,95 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
       expect(mockView.renderer.containerPosition).toBe(1000 + 700 - 500 - 120);
     });
 
-    // A fixed-layout page measures its text from the page, while the renderer
-    // counts from the book's start.
-    it('leaves fixed-layout pages to foliate', async () => {
-      mockView.book.rendition = { layout: 'pre-paginated' };
-      const markHandler = await setupAndCaptureHighlightHandler();
-      const sentence = textAt(950, 40);
-      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => sentence });
-      await act(async () => {
-        markHandler(
-          new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }),
-        );
+    // A fixed-layout page (a PDF page) is a frame of its own, placed along the
+    // scrolled strip and scaled to the zoom, so its text is measured from the
+    // page. The fixed-layout renderer has no scrollToAnchor to fall back on.
+    describe('on a fixed-layout page', () => {
+      beforeEach(() => {
+        mockView.book.rendition = { layout: 'pre-paginated' };
+        // The view's top is 50px down the window; the page's top is 150px
+        // above that, drawn at 1.5x its 1000px layout height.
+        Object.assign(mockView.renderer, {
+          getBoundingClientRect: () => ({ x: 0, y: 50, width: 600, height: 476 }) as DOMRect,
+        });
+        const frame = document.createElement('iframe');
+        frame.getBoundingClientRect = () =>
+          ({ x: 0, y: -100, width: 900, height: 1500 }) as DOMRect;
+        Object.defineProperty(frame, 'offsetHeight', { value: 1000 });
+        // The page's text lives in this document, shown through the frame.
+        Object.defineProperty(window, 'frameElement', { value: frame, configurable: true });
       });
-      expect(mockView.renderer.scrollToAnchor).toHaveBeenCalledWith(sentence);
 
-      const controller = ttsControllerInstances[0] as {
-        addEventListener: { mock: { calls: [string, (e: Event) => void][] } };
-      };
-      const wordHandler = controller.addEventListener.mock.calls.find(
-        ([name]) => name === 'tts-highlight-word',
-      )![1];
-      const stale = document.createRange();
-      stale.selectNodeContents(before);
-      mockProgress.range = stale;
-      const word = textAt(966, 20);
-      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => word });
-      wordHandler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+      afterEach(() => {
+        mockViewSettings.scrollingOverlap = 0;
+        Reflect.deleteProperty(window, 'frameElement');
+        delete (mockView.renderer as Partial<{ getBoundingClientRect: unknown }>)
+          .getBoundingClientRect;
+      });
 
-      expect(mockView.renderer.scrollToAnchor).toHaveBeenCalledWith(word);
-      expect(mockView.renderer.containerPosition).toBe(1000);
+      it('scrolls a sentence that runs past the bottom to three lines below the top', async () => {
+        const handler = await setupAndCaptureHighlightHandler();
+        // On the page at 440: 500 + (-100 - 50) + 440 x 1.5 = 1010 along the view.
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(440, 20) });
+
+        await act(async () => {
+          handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+        });
+
+        // It lands 3 lines (3 x 20px at 1.5x) below the top (500).
+        expect(mockView.renderer.containerPosition).toBe(1000 + 1010 - 500 - 90);
+        expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
+      });
+
+      it('scrolls a spoken word that reaches the bottom to three lines below the top', async () => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(440, 20) });
+
+        handler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+
+        expect(mockView.renderer.containerPosition).toBe(1000 + 1010 - 500 - 90);
+        expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
+      });
+
+      // The page overlap is a band the out-of-view check counts as hidden, as
+      // it does the header band.
+      it('lands below the page overlap when that is taller than three lines', async () => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        mockViewSettings.scrollingOverlap = 120;
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(440, 20) });
+
+        handler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+
+        expect(mockView.renderer.containerPosition).toBe(1000 + 1010 - 500 - 120);
+      });
+
+      // foliate names the page under the middle of the view as the one shown.
+      // Scrolled past it, the voice's page reads as left behind: Read Aloud
+      // offers "Back to Read Aloud" and stops following.
+      it('keeps the page being read under the middle of the view', async () => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        // On the page at 950: 350 + 950 x 1.5 = 1775. The page ends at 350 + 1500.
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(950, 20) });
+
+        handler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+
+        const top = 500 + mockView.renderer.containerPosition - 1000;
+        expect(top + 476 / 2).toBeLessThan(1850);
+        // The word is on screen, with three lines (90px) or more above it.
+        expect(1775 - top).toBeGreaterThanOrEqual(90);
+        expect(1775 + 30 - top).toBeLessThanOrEqual(476);
+      });
+
+      it('holds still while the spoken word is on screen', async () => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        // On the page at 300: 500 - 150 + 450 = 800, inside 500 to 976.
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(300, 20) });
+
+        handler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+        expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
+      });
     });
   });
 
