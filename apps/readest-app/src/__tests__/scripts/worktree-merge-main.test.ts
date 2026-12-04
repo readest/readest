@@ -35,8 +35,11 @@ const divergedRepo = (prLine: string, mainLine: string) => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'worktree-merge-'));
   dirs.push(cwd);
   git(cwd, 'init -q -b main');
-  // Every command below must act on this repository and nothing else.
-  expect(git(cwd, 'rev-parse --absolute-git-dir')).toBe(path.join(fs.realpathSync(cwd), '.git'));
+  // Every command below must act on this repository and nothing else. Git
+  // prints the path with forward slashes on Windows: resolve it to compare.
+  expect(path.resolve(git(cwd, 'rev-parse --absolute-git-dir'))).toBe(
+    path.join(fs.realpathSync(cwd), '.git'),
+  );
   git(cwd, 'config user.email test@example.com');
   git(cwd, 'config user.name Test');
   git(cwd, 'config commit.gpgsign false');
