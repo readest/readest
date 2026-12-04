@@ -1419,6 +1419,23 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
         expect(mockView.renderer.containerPosition).toBe(1000 + 1010 - 500 - 120);
       });
 
+      // foliate names the page under the middle of the view as the one shown.
+      // Scrolled past it, the voice's page reads as left behind: Read Aloud
+      // offers "Back to Read Aloud" and stops following.
+      it('keeps the page being read under the middle of the view', async () => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        // On the page at 950: 350 + 950 x 1.5 = 1775. The page ends at 350 + 1500.
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(950, 20) });
+
+        handler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+
+        const top = 500 + mockView.renderer.containerPosition - 1000;
+        expect(top + 476 / 2).toBeLessThan(1850);
+        // The word is on screen, with three lines (90px) or more above it.
+        expect(1775 - top).toBeGreaterThanOrEqual(90);
+        expect(1775 + 30 - top).toBeLessThanOrEqual(476);
+      });
+
       it('holds still while the spoken word is on screen', async () => {
         const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
         // On the page at 300: 500 - 150 + 450 = 800, inside 500 to 976.

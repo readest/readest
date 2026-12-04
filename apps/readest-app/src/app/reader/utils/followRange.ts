@@ -43,13 +43,15 @@ const pagePlacement = (view: FoliateView, range: Range) => {
     view.renderer.sideProp !== 'height' ||
     !frame?.offsetHeight
   ) {
-    return { offset: 0, scale: 1 };
+    return { offset: 0, scale: 1, pageEnd: Infinity };
   }
   const rect = frame.getBoundingClientRect();
+  const offset = view.renderer.start + rect.y - view.renderer.getBoundingClientRect().y;
   return {
-    offset: view.renderer.start + rect.y - view.renderer.getBoundingClientRect().y,
+    offset,
     // offsetHeight is the frame's layout height, before a transform scales it.
     scale: rect.height / frame.offsetHeight,
+    pageEnd: offset + rect.height,
   };
 };
 
@@ -63,7 +65,7 @@ export const followInScrolledView = (
 ) => {
   const rect = range.getBoundingClientRect();
   const { start, end, sideProp } = view.renderer;
-  const { offset, scale } = pagePlacement(view, range);
+  const { offset, scale, pageEnd } = pagePlacement(view, range);
   const rangeTop = offset + rect[sideProp === 'height' ? 'y' : 'x'] * scale;
   const rangeBottom = rangeTop + rect[sideProp === 'height' ? 'height' : 'width'] * scale;
 
@@ -87,5 +89,11 @@ export const followInScrolledView = (
     Math.min(SCROLLED_FOLLOW_CONTEXT_LINES * lineHeightAt(range) * scale, (end - start) / 2),
     headerScrollOverlap + scrollingOverlap,
   );
-  view.renderer.containerPosition += rangeTop - start - context;
+  // foliate names the page under the middle of the view as the one shown.
+  // Past it, the voice's page reads as left behind: Read Aloud offers "Back to
+  // Read Aloud" and stops following. A pixel short, as scroll positions round.
+  view.renderer.containerPosition += Math.min(
+    rangeTop - start - context,
+    pageEnd - start - (end - start) / 2 - 1,
+  );
 };
