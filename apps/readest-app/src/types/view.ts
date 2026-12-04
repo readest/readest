@@ -216,6 +216,17 @@ export const wrappedFoliateView = (originalView: FoliateView): FoliateView => {
       return undefined;
     }
   };
+  // navigate-start and navigate-end drive the viewer's loading indicator. A
+  // jump made while another loads cuts it short, and the earlier one can end
+  // first, so only the last one started ends the indicator.
+  let lastNavigation = 0;
+  const startNavigation = () => {
+    originalView.dispatchEvent(new CustomEvent('navigate-start'));
+    return ++lastNavigation;
+  };
+  const endNavigation = (id: number) => {
+    if (id === lastNavigation) originalView.dispatchEvent(new CustomEvent('navigate-end'));
+  };
   // The FoliateView interface declares goTo as (href: string) => void, but
   // Foliate's runtime implementation returns a Promise. Returning a Promise
   // here is compatible with the void return type in TypeScript and lets callers
@@ -226,7 +237,7 @@ export const wrappedFoliateView = (originalView: FoliateView): FoliateView => {
   ): Promise<unknown> => {
     // Cross-section jumps can take seconds (the target section's images block
     // its iframe load); surface start/end so the viewer can show a spinner.
-    originalView.dispatchEvent(new CustomEvent('navigate-start'));
+    const navigationId = startNavigation();
     const from = originalView.lastLocation;
     const sameRun = !!options?.step && options.step === runKind;
     const previous = sameRun ? loadingStep : undefined;
@@ -256,7 +267,7 @@ export const wrappedFoliateView = (originalView: FoliateView): FoliateView => {
       })
       .finally(() => {
         if (loadingStep === navigation) loadingStep = undefined;
-        originalView.dispatchEvent(new CustomEvent('navigate-end'));
+        endNavigation(navigationId);
       });
     loadingStep = options?.step ? navigation : undefined;
     return navigation;
@@ -265,10 +276,10 @@ export const wrappedFoliateView = (originalView: FoliateView): FoliateView => {
   // Back and Forward can load another section as slowly as any other jump.
   const originalGoToHistoryState = originalView.goToHistoryState;
   originalView.goToHistoryState = (state: GoToTarget) => {
-    originalView.dispatchEvent(new CustomEvent('navigate-start'));
+    const navigationId = startNavigation();
     return originalGoToHistoryState
       .call(originalView, state)
-      .finally(() => originalView.dispatchEvent(new CustomEvent('navigate-end')));
+      .finally(() => endNavigation(navigationId));
   };
 
   return originalView;
