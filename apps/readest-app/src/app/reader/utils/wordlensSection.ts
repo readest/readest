@@ -2,13 +2,14 @@ import type { ConvertChineseVariant, ViewSettings } from '@/types/book';
 import type { AppService } from '@/types/system';
 import type { ProgressHandler } from '@/utils/transfer';
 import { canTokenizeSource, getRankCutoff } from '@/services/wordlens/difficulty';
-import { loadGlossIndex } from '@/services/wordlens/glossPacks';
+import { getPacksVersion, loadGlossIndex } from '@/services/wordlens/glossPacks';
 import { planGlosses } from '@/services/wordlens/planner';
 import type { GlossSource, VocabularyMarks } from '@/services/wordlens/types';
 import {
   buildSectionTextModel,
   applyGlosses,
   clearGlosses,
+  countGlosses,
   hasGlosses,
 } from '@/app/reader/utils/wordlensRuby';
 import { cutZh, isJiebaReady, initJieba } from '@/utils/jieba';
@@ -73,6 +74,24 @@ const NO_PACK: GlossSource = { lookup: () => null };
 // refresh always builds and applies against a clean, un-glossed document.
 const refreshGen = new WeakMap<Document, number>();
 
+// The inputs each section's hints were last drawn from, and how many were
+// drawn. The reader refreshes every loaded section each time one loads; a
+// section whose inputs haven't changed keeps its hints instead of unwrapping
+// and redrawing them all. Laying warichu out again after a resize rebuilds
+// its text without hints, so a section with fewer hints is drawn again.
+const drawnWith = new WeakMap<Document, { inputs: string; hints: number }>();
+
+const drawInputs = (viewSettings: ViewSettings, ctx: RefreshContext) =>
+  JSON.stringify([
+    ctx.bookLang,
+    viewSettings.wordLensHintLang || ctx.appLang,
+    viewSettings.wordLensLevel,
+    ctx.allowDownload,
+    getPacksVersion(),
+    [...(ctx.vocabulary?.learning ?? [])],
+    [...(ctx.vocabulary?.mastered ?? [])],
+  ]);
+
 /** Re-render glosses for one section doc. Clears first, then injects if enabled. */
 export const refreshSectionGlosses = async (
   doc: Document,
@@ -89,7 +108,18 @@ export const refreshSectionGlosses = async (
     // Clearing unwraps the <ruby> under a live selection; redo the whole
     // refresh once it clears. The bump above drops any older pending draw.
     if (hasLiveSelection(doc)) {
-      whenSelectionClears(doc, () => void refreshSectionGlosses(doc, viewSettings, ctx));
+      whenSelectionClears(doc, () => {
+        if (refreshGen.get(doc) === myGen) void refreshSectionGlosses(doc, viewSettings, ctx);
+      });
+      return;
+    }
+    const inputs = drawInputs(viewSettings, ctx);
+    const drawn = drawnWith.get(doc);
+    if (
+      viewSettings.wordLensEnabled &&
+      drawn?.inputs === inputs &&
+      drawn.hints === countGlosses(doc)
+    ) {
       return;
     }
     // With Word Lens on, join the text even without hints to clear: a word
@@ -98,6 +128,7 @@ export const refreshSectionGlosses = async (
     const keep = ctx.keepPosition ?? ((_: Document, change: () => void) => change());
     let cleared = false;
     const clear = () => {
+      drawnWith.delete(doc);
       cleared = clearGlosses(doc, viewSettings.wordLensEnabled);
     };
     // Only removing hints moves the text; joining it doesn't.
@@ -144,6 +175,7 @@ export const refreshSectionGlosses = async (
         keep(doc, () => applyGlosses(doc, model, occ));
         ctx.onGlossesChanged?.();
       }
+      drawnWith.set(doc, { inputs, hints: countGlosses(doc) });
     };
     // The reader may have selected text while the pack loaded.
     whenSelectionClears(doc, () => {
