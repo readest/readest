@@ -37,7 +37,7 @@ afterEach(() => {
 
 // A Settings-sized window that clips its content, with the ⋮ toggle at the
 // header's inline end, as in SettingsDialog.
-const openSettingsMenu = () => {
+const openSettingsMenu = (menuClass = 'dialog-menu') => {
   render(
     <DropdownProvider>
       <div
@@ -59,7 +59,7 @@ const openSettingsMenu = () => {
             toggleButton={<span>⋮</span>}
             showTooltip={false}
           >
-            <Menu className='dialog-menu dropdown-content no-triangle z-20 mt-2 shadow-2xl'>
+            <Menu className={`${menuClass} dropdown-content no-triangle z-20 mt-2 shadow-2xl`}>
               <MenuItem label='Apply to All Books' />
               <MenuItem label='Apply to This Book' />
               <MenuItem label='Reset Settings' />
@@ -71,8 +71,9 @@ const openSettingsMenu = () => {
   );
   fireEvent.click(screen.getByRole('button', { name: 'Settings Menu' }));
   const window = screen.getByTestId('window').getBoundingClientRect();
-  const menu = document.querySelector('.dialog-menu')!.getBoundingClientRect();
-  return { window, menu };
+  const menu = document.querySelector('.dropdown-content')!.getBoundingClientRect();
+  const toggle = screen.getByRole('button', { name: 'Settings Menu' }).getBoundingClientRect();
+  return { window, menu, toggle };
 };
 
 it('opens the ⋮ menu inside the Settings window in RTL', async () => {
@@ -89,4 +90,14 @@ it('opens the ⋮ menu inside the Settings window in LTR', async () => {
   const { window, menu } = openSettingsMenu();
   expect(menu.left).toBeGreaterThanOrEqual(window.left);
   expect(menu.right).toBeLessThanOrEqual(window.right);
+});
+
+// The library's ☰ and View menus and the reader's View menu carry these
+// classes; an older `.ui-rtl` rule flipped them a second time too, so they
+// opened away from their toggle and only the viewport clamp kept them on screen.
+it.each(['settings-menu', 'view-menu'])('opens a %s under its toggle in RTL', async (menuClass) => {
+  await page.viewport(1280, 800);
+  setDir('rtl');
+  const { menu, toggle } = openSettingsMenu(menuClass);
+  expect(Math.abs(menu.left - toggle.left)).toBeLessThan(2);
 });
