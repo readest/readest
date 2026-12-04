@@ -81,7 +81,13 @@ const WatchedFoldersPane: React.FC<WatchedFoldersPaneProps> = ({
                 <div className='truncate font-medium' title={folder.path}>
                   {getFilename(folder.path) || folder.path}
                 </div>
-                <div className='text-base-content/65 truncate text-[0.85em]'>{folder.path}</div>
+                {/* A path reads left to right in an RTL UI too. */}
+                <div
+                  className='text-base-content/65 truncate text-[0.85em] rtl:text-right'
+                  dir='ltr'
+                >
+                  {folder.path}
+                </div>
               </div>
               <SettingsSelect
                 value={folder.flatten ? 'flatten' : 'keep'}
