@@ -30,12 +30,7 @@ export class NodeDatabaseService implements DatabaseService {
 
   static async open(path: string, opts?: DatabaseOpts): Promise<NodeDatabaseService> {
     const mod = await import('@tursodatabase/database');
-    // DatabaseOpts comes from the web build's newer Turso, whose experimental
-    // feature list is a superset of this driver's; the app only passes ones both know.
-    const db = (await mod.connect(
-      path,
-      opts as Parameters<typeof mod.connect>[1],
-    )) as unknown as TursoDatabase;
+    const db = (await mod.connect(path, opts)) as unknown as TursoDatabase;
     return new NodeDatabaseService(db);
   }
 
