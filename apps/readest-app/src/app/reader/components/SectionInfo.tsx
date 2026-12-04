@@ -125,12 +125,14 @@ const SectionInfo: React.FC<SectionInfoProps> = ({
       <div
         className={clsx(
           'sectioninfo absolute flex items-center overflow-hidden font-sans',
-          // A lifted band overlaps the notch mask (z-10) and must win as the
-          // later sibling — z-auto would lose to any positive z. Only when
-          // lifted: an unconditional z-10 also covers the desktop HeaderBar
-          // (z-auto wrapper, so even its z-20 button groups stay below) and
-          // makes the toolbar unclickable.
-          !isVertical && band.top < topInset && 'z-10',
+          // Clear the reading ruler's dim panels and band (z-[5]) so the
+          // running header is not veiled or tinted by them, like the footer
+          // (ProgressBar z-10). Stay below the notch mask and the hover
+          // HeaderBar (z-10), which are stacking contexts of their own — a
+          // later z-10 sibling here would paint over the toolbar's buttons and
+          // swallow their clicks. A lifted band still needs z-10 to beat the
+          // notch mask as the later sibling.
+          !isVertical && band.top < topInset ? 'z-10' : 'z-[6]',
           isEink
             ? 'font-normal'
             : blended
