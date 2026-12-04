@@ -45,14 +45,16 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
   })();
 
   return (
-    <div className='flex min-h-0 flex-1 flex-col gap-2 px-3 pb-2'>
+    // The editor's chrome follows the UI language; the excerpts and the
+    // notebook text keep their own direction (dir='auto').
+    <div
+      className='flex min-h-0 flex-1 flex-col gap-2 px-3 pb-2'
+      dir={getDirFromUILanguage() === 'rtl' ? 'rtl' : 'ltr'}
+    >
       {session.status === 'recovery-choice' && (
         <div className='eink-bordered bg-base-100 rounded-lg border p-3 text-sm'>
           <p>{_('Unsaved Notebook changes conflict with the latest saved version.')}</p>
-          <div
-            className='mt-2 flex justify-end gap-2'
-            dir={getDirFromUILanguage() === 'rtl' ? 'rtl' : 'ltr'}
-          >
+          <div className='mt-2 flex justify-end gap-2'>
             <button
               type='button'
               className='eink-bordered btn btn-ghost h-8 min-h-8 px-3'
@@ -92,10 +94,7 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
                     <p dir='auto' className='hyphens-auto text-justify'>
                       {excerpt.text}
                     </p>
-                    <div
-                      className='flex justify-end'
-                      dir={getDirFromUILanguage() === 'rtl' ? 'rtl' : 'ltr'}
-                    >
+                    <div className='flex justify-end'>
                       <button
                         type='button'
                         aria-label={_('Delete')}
@@ -112,10 +111,7 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
           </ul>
         </section>
       )}
-      <div
-        className='eink-bordered bg-base-100 min-h-0 flex-1 rounded-lg border p-3'
-        dir={getDirFromUILanguage() === 'rtl' ? 'rtl' : 'ltr'}
-      >
+      <div className='eink-bordered bg-base-100 min-h-0 flex-1 rounded-lg border p-3'>
         <TextEditor
           ref={editorRef}
           value={session.content}

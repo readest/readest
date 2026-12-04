@@ -19,6 +19,8 @@ import BooknoteItem from '@/app/reader/components/sidebar/BooknoteItem';
 import { BooknoteTimeProvider } from '@/app/reader/components/sidebar/BooknoteTime';
 import ChatHistoryView from '@/app/reader/components/sidebar/ChatHistoryView';
 import SearchBar from '@/app/reader/components/sidebar/SearchBar';
+import NotebookEditor from '@/app/reader/components/notebook/NotebookEditor';
+import { useNotebookDocumentStore } from '@/store/notebookDocumentStore';
 import { BookNote } from '@/types/book';
 import '@/styles/globals.css';
 
@@ -119,6 +121,9 @@ vi.mock('@/store/aiChatStore', () => ({
     renameConversation: vi.fn(),
     createConversation: vi.fn(),
   }),
+}));
+vi.mock('@/app/reader/hooks/useNotebookDocumentCoordinator', () => ({
+  flushNotebookDocument: async () => 'saved',
 }));
 vi.mock('@/components/Dropdown', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/sidebar/BookMenu', () => ({ default: () => null }));
@@ -294,5 +299,25 @@ describe('reader panels in an RTL UI', () => {
       </div>,
     );
     expect(getComputedStyle(getByText('C++')).direction).toBe('ltr');
+  });
+
+  it.each(uiLanguages)('starts the notebook editor rows at the UI start in %s UI', (_, lang) => {
+    setUiLanguage(lang);
+    useNotebookDocumentStore.getState().reset();
+    useNotebookDocumentStore.getState().hydrate('book', '', null);
+    // The notebook's content keeps an LTR book's direction.
+    const { getByText } = render(
+      <div dir='ltr' style={{ width: 300, height: 400, display: 'flex' }}>
+        <NotebookEditor
+          bookKey='book-view'
+          handleOpenAnnotations={vi.fn()}
+          excerpts={[]}
+          onDeleteExcerpt={vi.fn()}
+        />
+      </div>,
+    );
+    const button = getByText('All notes').closest('button')!;
+    const [b, row] = [rectOf(button), rectOf(button.parentElement!)];
+    expect(lang === 'ar' ? row.right - b.right : b.left - row.left).toBe(0);
   });
 });
