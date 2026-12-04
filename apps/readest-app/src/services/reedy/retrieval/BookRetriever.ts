@@ -99,7 +99,9 @@ export class BookRetriever {
       // When the embedding times out we fall back to FTS-only by passing a
       // zero vector — vector_distance_cos will produce uniform distances and
       // contribute nothing useful to the RRF; FTS still ranks meaningfully.
-      queryEmbedding: embedding ?? new Array(args.activeEmbeddingModel.dim).fill(0),
+      // Its width comes from the index: a model that has not embedded yet
+      // can't report one.
+      queryEmbedding: embedding ?? new Array(meta.embeddingDim).fill(0),
       k: args.k,
       spoilerBoundPosition: args.spoilerBoundPosition,
     });

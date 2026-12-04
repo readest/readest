@@ -3270,5 +3270,7 @@
   "This PDF has no text to read": "Ta PDF nima besedila za branje",
   "No X-Ray match found.": "V funkciji X-Ray ni zadetkov.",
   "X-Ray reads the whole book, spoilers included.": "X-Ray prebere celotno knjigo, vključno z razkritji.",
-  "Spoiler-Free": "Brez razkritij"
+  "Spoiler-Free": "Brez razkritij",
+  "Separator": "Ločilo",
+  "Book Language": "Jezik knjige"
 }

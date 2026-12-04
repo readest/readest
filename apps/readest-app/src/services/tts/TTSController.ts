@@ -64,6 +64,7 @@ import {
   type NarratedAudioChapter,
 } from './pairedAudiobook';
 import { SKIP_BACKWARD_SEC, SKIP_FORWARD_SEC } from '@/services/playback/playbackSource';
+import { pagePlacement, showsPagesAround } from '@/app/reader/utils/followRange';
 import { DEFAULT_PARAGRAPH_GAP_SEC } from './gap';
 import {
   stripInlineReadingAnnotations,
@@ -792,6 +793,17 @@ export class TTSController extends EventTarget {
       | undefined;
   }
 
+  // The rendered content the voice's highlights are drawn on: the primary one,
+  // or the page being read while it is loaded, in a view that shows the pages
+  // around the primary one.
+  #getSpeakingContent() {
+    if (this.#attached && showsPagesAround(this.view)) {
+      const own = this.view.renderer.getContents().find((x) => x.index === this.#ttsSectionIndex);
+      if (own) return own as { doc: Document; index?: number; overlayer?: Overlayer };
+    }
+    return this.#getPrimaryContent();
+  }
+
   // The rendered document for a section from ANY live view (the multiview
   // paginator keeps preloaded adjacent sections alive), not just the primary.
   #getLiveSectionDoc(sectionIndex: number): Document | undefined {
@@ -829,7 +841,7 @@ export class TTSController extends EventTarget {
       // synchronous setMark call, so word draws (dispatchSpeakWord) and paused
       // navigation still highlight normally.
       if (this.#suppressMarkHighlight) return;
-      const content = this.#getPrimaryContent();
+      const content = this.#getSpeakingContent();
       if (!content) return;
       const { doc, index, overlayer } = content;
       if (!doc || index === undefined || index !== this.#ttsSectionIndex) {
@@ -1466,7 +1478,7 @@ export class TTSController extends EventTarget {
 
   #drawSeekPreview(range: Range) {
     if (this.ttsClient.getCapabilities().textHighlight === false) return;
-    const content = this.#getPrimaryContent();
+    const content = this.#getSpeakingContent();
     if (!content) return;
     const { doc, index, overlayer } = content;
     if (!doc || index === undefined || index !== this.#ttsSectionIndex) return;
@@ -2045,7 +2057,7 @@ export class TTSController extends EventTarget {
             resolve();
             return await this.forward(false, true);
           } else {
-            this.dispatchSpeakMark(marks[0]);
+            this.dispatchSpeakMark(marks[0], true);
           }
           await this.preloadSSML(ssml, signal);
         }
@@ -2724,7 +2736,7 @@ export class TTSController extends EventTarget {
   // Canonical position signal emitted from the same paths as
   // tts-highlight-mark / tts-highlight-word. The controller is the source of
   // truth (it owns the section index and current word/sentence CFI).
-  #dispatchPosition(cfi: string, kind: 'word' | 'sentence') {
+  #dispatchPosition(cfi: string, kind: 'word' | 'sentence', playbackRange?: Range) {
     this.dispatchEvent(
       new CustomEvent('tts-position', {
         detail: {
@@ -2733,6 +2745,7 @@ export class TTSController extends EventTarget {
           sectionIndex: this.#ttsSectionIndex,
           sheet: this.#ttsDocSheet,
           sequence: ++ttsPositionSequence,
+          ...(playbackRange && { playbackRange }),
         },
       }),
     );
@@ -2757,7 +2770,10 @@ export class TTSController extends EventTarget {
     return tts.getLastRange();
   }
 
-  dispatchSpeakMark(mark?: TTSMark): { sectionIndex: number; sentenceIndex: number } | null {
+  dispatchSpeakMark(
+    mark?: TTSMark,
+    startingPlayback = false,
+  ): { sectionIndex: number; sentenceIndex: number } | null {
     let located: { sectionIndex: number; sentenceIndex: number } | null = null;
     this.#resetSpeakWords();
     this.dispatchEvent(new CustomEvent('tts-speak-mark', { detail: mark || { text: '' } }));
@@ -2778,7 +2794,7 @@ export class TTSController extends EventTarget {
         this.#speakWordsArmed = !!range;
         if (wordMode && range) {
           // The previous sentence's last word is no longer sounding.
-          this.#getPrimaryContent()?.overlayer?.remove(HIGHLIGHT_KEY);
+          this.#getSpeakingContent()?.overlayer?.remove(HIGHLIGHT_KEY);
           this.#drawSentenceTint(range);
         }
         if (this.#sectionTimeline && range) {
@@ -2806,7 +2822,7 @@ export class TTSController extends EventTarget {
         const sentenceCfi =
           playbackRange === range ? cfi : this.view.getCFI(this.#ttsSectionIndex, range);
         this.dispatchEvent(new CustomEvent('tts-highlight-mark', { detail: { cfi, sentenceCfi } }));
-        this.#dispatchPosition(cfi, 'sentence');
+        this.#dispatchPosition(cfi, 'sentence', startingPlayback ? playbackRange : undefined);
       } catch {
         this.#suppressMarkHighlight = false;
       }
@@ -2827,7 +2843,7 @@ export class TTSController extends EventTarget {
   // audio may be ready, and keeps it until the next sentence: the tint is where
   // the reader is, the word highlight is what is sounding now.
   #drawSentenceTint(range: Range) {
-    const content = this.#getPrimaryContent();
+    const content = this.#getSpeakingContent();
     const overlayer = content?.overlayer;
     overlayer?.remove(SENTENCE_KEY);
     if (!this.sentenceTint || !content?.doc || content.index !== this.#ttsSectionIndex) return;
@@ -2896,9 +2912,12 @@ export class TTSController extends EventTarget {
       const axis = renderer.sideProp === 'height' ? 'y' : 'x';
       const sizeProp = renderer.sideProp === 'height' ? 'height' : 'width';
       const { start, end } = renderer;
-      return [...range.getClientRects()].some(
-        (rect) => rect[axis] < end && rect[axis] + rect[sizeProp] > start,
-      );
+      // A fixed-layout page measures its text from the page, not the book's start.
+      const { offset, scale } = pagePlacement(this.view, range);
+      return [...range.getClientRects()].some((rect) => {
+        const from = offset + rect[axis] * scale;
+        return from < end && from + rect[sizeProp] * scale > start;
+      });
     } catch {
       return false;
     }

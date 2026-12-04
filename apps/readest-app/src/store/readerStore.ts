@@ -589,8 +589,10 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
   setAutoScrollEnabled: (key: string, enabled: boolean) =>
     set((state) => withViewState(state, key, { autoScrollEnabled: enabled })),
 
+  // Translation resets loading from timers and cleanups that can run after the
+  // book closed; recreating its view state then blocks the next open.
   setIsLoading: (key: string, loading: boolean) =>
-    set((state) => withViewState(state, key, { loading: loading })),
+    set((state) => (state.viewStates[key] ? withViewState(state, key, { loading }) : state)),
 
   setIsSyncing: (key: string, syncing: boolean) =>
     set((state) => withViewState(state, key, { syncing: syncing })),

@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { LuChevronDown, LuSearch, LuTrash2 } from 'react-icons/lu';
 import { Virtuoso } from 'react-virtuoso';
 
@@ -131,6 +131,26 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
     return () => useXRayStore.setState({ isDocked: false });
   }, []);
 
+  // Filters taking over half the tab, as on a phone in landscape, scroll away
+  // with the entries instead of leaving them no room (#8270).
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const [filters, setFilters] = useState<HTMLDivElement | null>(null);
+  const [cramped, setCramped] = useState(false);
+  // Measured before the first paint too, which would draw the filters over
+  // the Update row.
+  useLayoutEffect(() => {
+    if (!scroller || !filters) return;
+    const measure = () => setCramped(filters.offsetHeight * 2 > scroller.clientHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(scroller);
+    observer.observe(filters);
+    return () => {
+      observer.disconnect();
+      setCramped(false);
+    };
+  }, [scroller, filters]);
+
   // Kept here, as a card scrolled out of view is unmounted.
   const toggle = (entity: XRayEntity, open: boolean) =>
     setOpenEntities((entities) => {
@@ -194,78 +214,88 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
 
   return (
     <div className='flex min-h-0 flex-1 select-text flex-col'>
-      <div className='shrink-0 space-y-2 px-3 py-2'>
-        <SpoilerFreeSwitch bookKey={bookKey} />
-        <label className='input input-sm eink-bordered border-base-content/20 flex w-full items-center gap-2'>
-          <LuSearch aria-hidden='true' className='size-4 shrink-0' />
-          <input
-            type='search'
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={_('Search')}
-            aria-label={_('Search')}
-            className='grow'
-          />
-        </label>
-        {!filter && (
-          <div className='flex flex-wrap gap-1' role='group' aria-label={_('X-Ray')}>
-            {sections.map((id) => (
-              <button
-                key={id}
-                type='button'
-                aria-pressed={shown === id}
-                onClick={() => setSection(id)}
-                className={clsx(
-                  'min-h-8 shrink-0 rounded-md px-2 text-xs',
-                  shown === id ? 'bg-base-300/85 eink-bordered' : 'not-eink:hover:bg-base-300/50',
-                )}
-              >
-                {labels[id]}{' '}
-                <span className='tabular-nums not-eink:opacity-60'>
-                  {id === 'timeline' ? xray.events.length : byType.get(id)!.length}
-                </span>
-              </button>
-            ))}
+      <div
+        ref={setScroller}
+        className={clsx(
+          'min-h-0 flex-1',
+          cramped ? 'overflow-y-auto overscroll-contain' : 'flex flex-col',
+        )}
+      >
+        <div ref={setFilters} className='shrink-0 space-y-2 px-3 py-2'>
+          <SpoilerFreeSwitch bookKey={bookKey} />
+          <label className='input input-sm eink-bordered border-base-content/20 flex w-full items-center gap-2'>
+            <LuSearch aria-hidden='true' className='size-4 shrink-0' />
+            <input
+              type='search'
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={_('Search')}
+              aria-label={_('Search')}
+              className='grow'
+            />
+          </label>
+          {!filter && (
+            <div className='flex flex-wrap gap-1' role='group' aria-label={_('X-Ray')}>
+              {sections.map((id) => (
+                <button
+                  key={id}
+                  type='button'
+                  aria-pressed={shown === id}
+                  onClick={() => setSection(id)}
+                  className={clsx(
+                    'min-h-8 shrink-0 rounded-md px-2 text-xs',
+                    shown === id ? 'bg-base-300/85 eink-bordered' : 'not-eink:hover:bg-base-300/50',
+                  )}
+                >
+                  {labels[id]}{' '}
+                  <span className='tabular-nums not-eink:opacity-60'>
+                    {id === 'timeline' ? xray.events.length : byType.get(id)!.length}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {filter && matches.length === 0 ? (
+          <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3'>
+            <XRayMentionList bookKey={bookKey} names={[query.trim()]} />
           </div>
+        ) : (
+          <Virtuoso
+            // A list of its own: each starts at its top, also when it moves
+            // into or out of the tab's scroller.
+            key={`${cramped}:${filter || shown}`}
+            customScrollParent={(cramped && scroller) || undefined}
+            className='min-h-0 flex-1 overscroll-contain'
+            totalCount={filter || shown !== 'timeline' ? matches.length : xray.events.length}
+            increaseViewportBy={200}
+            itemContent={(index) => {
+              const entity = matches[index];
+              const event = xray.events[index];
+              return (
+                <div className='px-3 pb-2'>
+                  {entity ? (
+                    <EntityCard
+                      bookKey={bookKey}
+                      xray={xray}
+                      entity={entity}
+                      isOpen={openEntities.has(entity) || (!!filter && matches.length === 1)}
+                      onToggle={toggle}
+                      onSelect={select}
+                    />
+                  ) : event ? (
+                    <div className='border-base-content/20 border-s ps-3'>
+                      <p className='text-sm'>{event.summary}</p>
+                      <XRayQuotes bookKey={bookKey} quotes={event.quotes} />
+                    </div>
+                  ) : null}
+                </div>
+              );
+            }}
+          />
         )}
       </div>
-
-      {filter && matches.length === 0 ? (
-        <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3'>
-          <XRayMentionList bookKey={bookKey} names={[query.trim()]} />
-        </div>
-      ) : (
-        <Virtuoso
-          // A list of its own: each starts at its top.
-          key={filter || shown}
-          className='min-h-0 flex-1 overscroll-contain'
-          totalCount={filter || shown !== 'timeline' ? matches.length : xray.events.length}
-          increaseViewportBy={200}
-          itemContent={(index) => {
-            const entity = matches[index];
-            const event = xray.events[index];
-            return (
-              <div className='px-3 pb-2'>
-                {entity ? (
-                  <EntityCard
-                    bookKey={bookKey}
-                    xray={xray}
-                    entity={entity}
-                    isOpen={openEntities.has(entity) || (!!filter && matches.length === 1)}
-                    onToggle={toggle}
-                    onSelect={select}
-                  />
-                ) : event ? (
-                  <div className='border-base-content/20 border-s ps-3'>
-                    <p className='text-sm'>{event.summary}</p>
-                    <XRayQuotes bookKey={bookKey} quotes={event.quotes} />
-                  </div>
-                ) : null}
-              </div>
-            );
-          }}
-        />
-      )}
 
       <div className='relative flex shrink-0 justify-center px-3 pb-2'>
         <XRayUpdateButton bookKey={bookKey} />

@@ -3108,5 +3108,7 @@
   "This PDF has no text to read": "Αυτό το PDF δεν έχει κείμενο για ανάγνωση",
   "No X-Ray match found.": "Δεν βρέθηκε αντιστοίχιση στο X-Ray.",
   "X-Ray reads the whole book, spoilers included.": "Το X-Ray διαβάζει ολόκληρο το βιβλίο, μαζί με τα spoiler.",
-  "Spoiler-Free": "Χωρίς spoiler"
+  "Spoiler-Free": "Χωρίς spoiler",
+  "Separator": "Διαχωριστικό",
+  "Book Language": "Γλώσσα βιβλίου"
 }

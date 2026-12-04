@@ -230,7 +230,7 @@
     "@tauri-apps/cli": "2.11.4",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/react": "^16.3.0",
-    "@tursodatabase/database": "0.6.0-pre.28",
+    "@tursodatabase/database": "0.8.4",
     "@types/cors": "^2.8.17",
     "@types/cssbeautify": "^0.3.5",
     "@types/lunr": "^2.3.7",

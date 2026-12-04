@@ -34,6 +34,7 @@ import {
 import { buildSelectionContext } from '@/services/dictionaries/contextDictionary';
 import { getContextTranslator } from '@/services/dictionaries/providers/contextProvider';
 import type { DictionarySelectionContext } from '@/services/dictionaries/types';
+import { resolveTargetLang } from '@/services/translators/utils';
 import { setXRayLookup, useXRayStore } from '@/services/xray/xrayService';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
@@ -83,6 +84,7 @@ import { DEFAULT_NOTE_EXPORT_CONFIG } from '@/services/constants';
 import { canShareText, shareSelectedText } from '@/utils/share';
 import {
   getToolbarToolTypes,
+  getToolbarGroupStarts,
   getToolbarGrid,
   shouldShowHighlightOptions,
   supportsProofread,
@@ -410,7 +412,13 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const globalToggleActive = !!currentAnnotation?.global;
   const annotPopupMaxWidth = Math.min(useResponsiveSize(300), maxWidth);
   const annotPopupToolSize = useResponsiveSize(44);
+  const annotPopupSeparatorSize = useResponsiveSize(12);
   const toolbarToolTypes = getToolbarToolTypes(
+    viewSettings.annotationToolbarItems,
+    canShare,
+    isSystemDictionarySupported(),
+  );
+  const toolbarGroupStarts = getToolbarGroupStarts(
     viewSettings.annotationToolbarItems,
     canShare,
     isSystemDictionarySupported(),
@@ -431,11 +439,15 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const toolbarGrid = showsNotes
     ? { rows: 1, columns: 0 }
     : getToolbarGrid(toolbarToolTypes.length, annotPopupMaxWidth);
+  // One row gives each separator a slot of its own; wrapped rows draw it on
+  // the grid line between two tools.
+  const toolbarSeparatorsWidth =
+    toolbarGrid.rows > 1 ? 0 : toolbarGroupStarts.size * annotPopupSeparatorSize;
   const annotPopupWidth = showsNotes
     ? annotPopupMaxWidth
     : Math.min(
         Math.max(
-          Math.max(toolbarGrid.columns, 1) * annotPopupToolSize,
+          Math.max(toolbarGrid.columns, 1) * annotPopupToolSize + toolbarSeparatorsWidth,
           highlightOptionsAvailable ? highlightOptionsMinWidth : 0,
         ),
         annotPopupMaxWidth,
@@ -611,7 +623,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           bookKey,
           bookTitle: bookData.book?.title,
           bookAuthor: bookData.book?.author,
-          targetLang: viewSettings.translateTargetLang,
+          targetLang: resolveTargetLang(viewSettings.translateTargetLang, bookData.book),
         }
       : undefined;
   const dictionarySelection = useMemo(
@@ -3055,7 +3067,10 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   };
 
   const toolButtons = toolbarToolTypes
-    .map(buildToolButton)
+    .map((type) => {
+      const button = buildToolButton(type);
+      return button && { ...button, separatorBefore: toolbarGroupStarts.has(type) };
+    })
     .filter((button): button is NonNullable<typeof button> => button !== null);
 
   // The lookup popups never deselect (handleDictionary / handleTranslation /
@@ -3137,8 +3152,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
                 word={selection?.text as string}
                 lang={bookData.bookDoc?.metadata.language as string}
                 selection={dictionarySelection}
-                // A name looked up in the X-Ray is not vocabulary.
-                capture={dictionaryXRayOnly ? undefined : dictionaryCapture}
+                capture={dictionaryCapture}
                 contextOnly={dictionaryContextOnly}
                 xrayOnly={dictionaryXRayOnly}
                 onDismiss={handleDismissPopupShowToolbar}
@@ -3155,7 +3169,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
               word={selection?.text as string}
               lang={bookData.bookDoc?.metadata.language as string}
               selection={dictionarySelection}
-              capture={dictionaryXRayOnly ? undefined : dictionaryCapture}
+              capture={dictionaryCapture}
               position={dictPopupPosition}
               trianglePosition={trianglePosition}
               popupWidth={dictPopupWidth}

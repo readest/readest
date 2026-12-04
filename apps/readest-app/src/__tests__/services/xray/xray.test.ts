@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   premium: true,
   spoilerFree: true,
+  targetLang: 'de',
   location: '',
   generateChatText: vi.fn(),
   bookData: {} as Record<string, unknown>,
@@ -31,7 +32,10 @@ vi.mock('@/store/bookDataStore', () => ({
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: {
     getState: () => ({
-      getViewSettings: () => ({ translateTargetLang: 'de', xraySpoilerFree: h.spoilerFree }),
+      getViewSettings: () => ({
+        translateTargetLang: h.targetLang,
+        xraySpoilerFree: h.spoilerFree,
+      }),
     }),
   },
 }));
@@ -106,6 +110,7 @@ beforeEach(async () => {
   h.appService = { openDatabase: async () => db };
   h.premium = true;
   h.spoilerFree = true;
+  h.targetLang = 'de';
   h.generateChatText.mockReset();
   useCustomTranslatorStore.setState({
     loaded: true,
@@ -750,6 +755,22 @@ describe('updateXRay', () => {
     await updateXRay(BOOK);
     const prompts = h.generateChatText.mock.calls.map(([, { prompt }]) => JSON.parse(prompt));
     expect(prompts.map(({ known }) => known)).toEqual([[], ['Anna']]);
+  });
+
+  it.each([
+    ['in Translate To', 'de', 'German'],
+    ['in the language of the book for Book Language (#8262)', 'book', 'French'],
+  ])('writes %s', async (_case, targetLang, language) => {
+    h.targetLang = targetLang;
+    h.bookData = {
+      ...h.bookData,
+      book: { title: 'Sea', author: 'A', primaryLanguage: 'fr', metadata: { language: 'fr' } },
+    };
+    h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+    h.location = pageAt(1);
+    await updateXRay(BOOK);
+    const [, { system }] = h.generateChatText.mock.calls[0]!;
+    expect(system).toContain(`summaries in ${language}.`);
   });
 
   it('asks for the output limit set for X-Ray, and the provider default without one', async () => {

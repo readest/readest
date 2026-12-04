@@ -3108,5 +3108,7 @@
   "This PDF has no text to read": "Ebben a PDF-ben nincs olvasható szöveg",
   "No X-Ray match found.": "Nincs X-Ray-találat.",
   "X-Ray reads the whole book, spoilers included.": "Az X-Ray az egész könyvet beolvassa, a spoilereket is.",
-  "Spoiler-Free": "Spoilermentes"
+  "Spoiler-Free": "Spoilermentes",
+  "Separator": "Elválasztó",
+  "Book Language": "A könyv nyelve"
 }

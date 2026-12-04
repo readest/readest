@@ -3027,5 +3027,7 @@
   "This PDF has no text to read": "PDF ini tidak memiliki teks untuk dibaca",
   "No X-Ray match found.": "Tidak ada kecocokan X-Ray.",
   "X-Ray reads the whole book, spoilers included.": "X-Ray membaca seluruh buku, termasuk spoiler.",
-  "Spoiler-Free": "Bebas spoiler"
+  "Spoiler-Free": "Bebas spoiler",
+  "Separator": "Pemisah",
+  "Book Language": "Bahasa buku"
 }

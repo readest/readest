@@ -3108,5 +3108,7 @@
   "This PDF has no text to read": "Bu PDF’de okunacak metin yok",
   "No X-Ray match found.": "X-Ray eşleşmesi bulunamadı.",
   "X-Ray reads the whole book, spoilers included.": "X-Ray, spoilerlar dahil kitabın tamamını okur.",
-  "Spoiler-Free": "Spoiler yok"
+  "Spoiler-Free": "Spoiler yok",
+  "Separator": "Ayırıcı",
+  "Book Language": "Kitap dili"
 }

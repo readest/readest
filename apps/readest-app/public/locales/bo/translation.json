@@ -3027,5 +3027,7 @@
   "This PDF has no text to read": "PDF འདིའི་ནང་ཀློག་རྒྱུའི་ཡི་གེ་མེད།",
   "No X-Ray match found.": "X-Ray མཐུན་འབྲས་མ་རྙེད།",
   "X-Ray reads the whole book, spoilers included.": "X-Ray ཡིས་དཔེ་དེབ་ཧྲིལ་པོ་ཀློག་གི་ཡོད། སྔོན་བརྡ་ཡང་ཚུད་ཡོད།",
-  "Spoiler-Free": "སྔོན་བརྡ་མེད་པ།"
+  "Spoiler-Free": "སྔོན་བརྡ་མེད་པ།",
+  "Separator": "དབྱེ་ཐིག",
+  "Book Language": "དཔེ་ཆའི་སྐད་ཡིག"
 }
