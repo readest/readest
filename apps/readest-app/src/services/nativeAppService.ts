@@ -1058,7 +1058,7 @@ export class NativeAppService extends BaseAppService {
     const db = await NativeDatabaseService.open(`sqlite:${fullPath}`, opts);
     const { migrate } = await import('./database/migrate');
     const { getMigrations } = await import('./database/migrations');
-    await migrate(db, getMigrations(schema));
+    await migrate(db, getMigrations(schema), { key: fullPath });
     return db;
   }
 

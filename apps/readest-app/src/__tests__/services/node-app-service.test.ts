@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import { NodeAppService } from '@/services/nodeAppService';
+import { getMigrations } from '@/services/database/migrations';
 import { fsTests } from './suites/fs-tests';
 import { libraryTests } from './suites/library-tests';
 import { bookTests } from './suites/book-tests';
@@ -77,6 +78,24 @@ describe('NodeAppService', () => {
       expect(content).toBe('settings data');
     } finally {
       await fsp.rm(newRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('opens one database twice at once while its migrations are pending', async () => {
+    const results = await Promise.allSettled([
+      service.openDatabase('statistics', 'statistics.db', 'Data'),
+      service.openDatabase('statistics', 'statistics.db', 'Data'),
+    ]);
+    const opened = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    try {
+      expect(results.map((r) => (r.status === 'rejected' ? String(r.reason) : 'ok'))).toEqual([
+        'ok',
+        'ok',
+      ]);
+      const applied = await opened[0]!.select<{ name: string }>('SELECT name FROM __migrations');
+      expect(applied.map((r) => r.name)).toEqual(getMigrations('statistics').map((m) => m.name));
+    } finally {
+      for (const db of opened) await db.close();
     }
   });
 

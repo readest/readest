@@ -112,13 +112,17 @@ export class ReedyDb {
   async setIndexingStatus(
     bookHash: string,
     status: IndexingStatus,
-    partial?: Partial<Pick<BookMeta, 'chunkCount' | 'indexedAt' | 'error'>>,
+    partial?: Partial<Pick<BookMeta, 'chunkCount' | 'embeddingDim' | 'indexedAt' | 'error'>>,
   ): Promise<void> {
     const sets: string[] = ['indexing_status = ?'];
     const params: unknown[] = [status];
     if (partial?.chunkCount !== undefined) {
       sets.push('chunk_count = ?');
       params.push(partial.chunkCount);
+    }
+    if (partial?.embeddingDim !== undefined) {
+      sets.push('embedding_dim = ?');
+      params.push(partial.embeddingDim);
     }
     if (partial?.indexedAt !== undefined) {
       sets.push('indexed_at = ?');

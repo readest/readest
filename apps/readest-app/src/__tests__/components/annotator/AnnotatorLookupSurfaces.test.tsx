@@ -357,10 +357,12 @@ vi.mock('@/app/reader/components/annotator/DictionaryPopup', () => ({
     xrayOnly,
     onPin,
     selection,
+    capture,
   }: {
     word: string;
     onDismiss: () => void;
     selection?: { targetLang?: string };
+    capture?: { lang: string; occurrence?: { sentence: string } };
     position: { point: { y: number } };
     trianglePosition: { point: { x: number; y: number } };
     popupHeight: number;
@@ -373,6 +375,7 @@ vi.mock('@/app/reader/components/annotator/DictionaryPopup', () => ({
       data-kind='popup'
       data-context-only={String(!!contextOnly)}
       data-xray-only={String(!!xrayOnly)}
+      data-capture-sentence={capture?.occurrence?.sentence ?? ''}
       data-target-lang={selection?.targetLang ?? ''}
       data-word={word.trim()}
       data-top={position.point.y}
@@ -632,7 +635,7 @@ test.each([
 });
 
 describe('the X-Ray tool', () => {
-  test('asks the X-Ray alone and saves no vocabulary; Dictionary asks every one', async () => {
+  test('asks the X-Ray alone; Dictionary asks every one', async () => {
     h.viewSettings.annotationToolbarItems = ['dictionary', 'xray'];
     render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
     await selectText('Anna');
@@ -641,6 +644,8 @@ describe('the X-Ray tool', () => {
       fireEvent.click(screen.getByRole('button', { name: 'X-Ray' }));
     });
     expect(screen.getByTestId('dictionary-surface').dataset['xrayOnly']).toBe('true');
+    // The sentence a Learning mark saves with the name (#8257).
+    expect(screen.getByTestId('dictionary-surface').dataset['captureSentence']).toBe('Anna');
     // The X-Ray tab, opened later, starts on its full list (#8228).
     expect(useXRayStore.getState().lookup).toBeNull();
     expect(useDictionaryDockStore.getState().lookup).toBeNull();
@@ -744,6 +749,7 @@ describe('a tap on a name the X-Ray underlines (#8015)', () => {
     const surface = screen.getByTestId('dictionary-surface');
     expect(surface.dataset['xrayOnly']).toBe('true');
     expect(surface.dataset['word']).toBe('Alice');
+    expect(surface.dataset['captureSentence']).toBe('Alice');
     expect(useXRayStore.getState().lookup).toBeNull();
     expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
   });
@@ -811,6 +817,7 @@ describe('a tap on a name the X-Ray underlines (#8015)', () => {
     const surface = screen.getByTestId('dictionary-surface');
     expect(surface.dataset['xrayOnly']).toBe('true');
     expect(surface.dataset['word']).toBe('Alice');
+    expect(surface.dataset['captureSentence']).toBe('Alice');
     expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
   });
 });
