@@ -298,28 +298,40 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
       let progress = 0;
       let progressChanged = false;
       let resultsChanged = false;
-      let publishedAt = -Infinity;
+      let rendering = false;
+      let nextPublishAt = -Infinity;
       let flushTimer: ReturnType<typeof setTimeout> | undefined;
-      const flush = () => {
+      const flush = async () => {
         clearTimeout(flushTimer);
         flushTimer = undefined;
         if (stopped()) return;
+        const publishedAt = performance.now();
         if (progressChanged) setSearchProgress(bookKey, progress);
         if (resultsChanged) setSearchResults(bookKey, [...results]);
         progressChanged = resultsChanged = false;
-        publishedAt = performance.now();
+        // The store re-renders the reader before the next task, and that render
+        // grows with the results. Start the interval once it is done, and make
+        // it at least as long: timed from the publish, a render longer than the
+        // interval used it all up, and every chapter published (#8114).
+        rendering = true;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        rendering = false;
+        const renderedAt = performance.now();
+        nextPublishAt = renderedAt + Math.max(PUBLISH_INTERVAL_MS, renderedAt - publishedAt);
+        if (progressChanged || resultsChanged) {
+          flushTimer ??= setTimeout(flush, nextPublishAt - renderedAt);
+        }
       };
       // Inside the interval, flush when it ends rather than at the next event:
       // the next chapter can take seconds to search.
       const publish = async () => {
-        if (!progressChanged && !resultsChanged) return;
-        const wait = PUBLISH_INTERVAL_MS - (performance.now() - publishedAt);
+        if (rendering || (!progressChanged && !resultsChanged)) return;
+        const wait = nextPublishAt - performance.now();
         if (wait > 0) {
           flushTimer ??= setTimeout(flush, wait);
           return;
         }
-        flush();
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await flush();
       };
 
       try {
@@ -417,6 +429,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
       } finally {
         // A flush left over from an ended search must not write over its
         // final or error state.
+        progressChanged = resultsChanged = false;
         clearTimeout(flushTimer);
       }
     },

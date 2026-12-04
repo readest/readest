@@ -123,6 +123,7 @@ describe('SearchBar', () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   // The search term change is debounced by 500ms before handleSearch runs.
@@ -356,6 +357,41 @@ describe('SearchBar', () => {
 
     expect(mocks.setSearchResults.mock.calls.length).toBeLessThanOrEqual(3);
     expect(mocks.setSearchResults.mock.lastCall![1]).toHaveLength(50);
+  });
+
+  // The store re-renders the reader after the publish returns, and that render
+  // grows with the results. Timed from the publish, the interval was used up
+  // by the render once it took longer, so every chapter published and a
+  // common word in a 6,020-chapter book took minutes (#8114).
+  it('waits out a slow render before publishing again', async () => {
+    let renderTime = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => Date.now() + renderTime);
+    mocks.setSearchResults.mockImplementation(() => {
+      queueMicrotask(() => {
+        renderTime += 400;
+      });
+    });
+    mocks.resolveSearchResultCfis.mockImplementation(async (_s, _b, locators: unknown[]) =>
+      locators.map((_, i) => ({ cfi: `cfi-${i}` })),
+    );
+    mocks.searchLibraryBooks.mockImplementation(async function* () {
+      for (let index = 0; index < 100; index++) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        yield {
+          type: 'result',
+          result: { index, label: `Chapter ${index}`, subitems: [{ locator: {}, excerpt: 'm' }] },
+        };
+      }
+      yield { type: 'book-completed', book: { hash: 'book-hash' }, matchCount: 100 };
+    });
+
+    await renderBar();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+
+    expect(mocks.setSearchResults.mock.lastCall![1]).toHaveLength(100);
+    expect(mocks.setSearchResults.mock.calls.length).toBeLessThanOrEqual(5);
   });
 
   // A hit held back by the interval must not wait for the next chapter, which
