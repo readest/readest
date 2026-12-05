@@ -33,7 +33,8 @@ interface BookCoverProps {
   showSpine?: boolean;
   isPreview?: boolean;
   onImageError?: () => void;
-  onAspectRatioChange?: (ratio: number) => void;
+  /** The shown cover's width/height, or null when no cover image is shown. */
+  onAspectRatioChange?: (ratio: number | null) => void;
 }
 
 const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
@@ -111,8 +112,9 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
     }
 
     useLayoutEffect(() => {
-      const ratio = displayCoverUrl && coverAspectRatios.get(displayCoverUrl);
-      if (ratio) onAspectRatioChange?.(ratio);
+      // A hidden cover drops the shape of the one shown before it.
+      const ratio = displayCoverUrl ? coverAspectRatios.get(displayCoverUrl) : null;
+      if (ratio !== undefined) onAspectRatioChange?.(ratio);
     }, [displayCoverUrl]);
 
     // A thumbnail reported after a failed load may sit at the same path, now written.

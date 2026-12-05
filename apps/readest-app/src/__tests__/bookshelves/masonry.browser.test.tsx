@@ -38,22 +38,48 @@ const masonry = (id: string, count: number): ShelfSection => ({
 });
 // Covers of mixed proportions: square audiobooks next to tall paperbacks.
 const heightOf = (book: number) => 120 + (book % 5) * 45;
-const renderItem: React.ComponentProps<typeof BookshelfStream>['renderItem'] = (
-  item,
-  mode,
-  shelf,
-) => (
-  <button
-    tabIndex={0}
-    data-book={'hash' in item ? item.hash : item.id}
-    data-section={shelf.id}
-    data-mode={mode}
-    className='eink-bordered w-full border p-2'
-    style={{ height: heightOf(Number('hash' in item ? item.hash : 0)) }}
-  >
-    {'title' in item ? item.title : item.name}
-  </button>
+type RenderItem = React.ComponentProps<typeof BookshelfStream>['renderItem'];
+const renderWith =
+  (height: (book: number) => number): RenderItem =>
+  (item, mode, shelf) => (
+    <button
+      tabIndex={0}
+      data-book={'hash' in item ? item.hash : item.id}
+      data-section={shelf.id}
+      data-mode={mode}
+      className='eink-bordered w-full border p-2'
+      style={{ height: height(Number('hash' in item ? item.hash : 0)) }}
+    >
+      {'title' in item ? item.title : item.name}
+    </button>
+  );
+const renderItem = renderWith(heightOf);
+const noop = () => {};
+const transfer = async () => true;
+const renderBook: RenderItem = (item, mode, shelf) => (
+  <BookshelfItem
+    item={item}
+    mode={mode}
+    masonry={shelf.layout === 'masonry'}
+    coverFit='crop'
+    isSelectMode={false}
+    itemSelected={false}
+    transferProgress={null}
+    setLoading={noop}
+    toggleSelection={noop}
+    handleGroupBooks={noop}
+    handleBookDownload={transfer}
+    handleBookUpload={transfer}
+    handleBookDelete={transfer}
+    handleSetSelectMode={noop}
+    handleShowDetailsBook={noop}
+    handleLibraryNavigation={noop}
+    handleUpdateReadingStatus={noop}
+    showTimeRemaining={false}
+  />
 );
+const cover = (width: number, height: number) =>
+  `data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/%3E`;
 const scrollerOf = (root: HTMLElement) =>
   root.querySelector<HTMLElement>('[data-virtuoso-scroller]')!;
 /** Each rendered tile's slot (the positioned cell around the item). */
@@ -102,6 +128,7 @@ describe('masonry bookshelf stream in Chromium (#8264)', () => {
 
   for (const width of [375, 900, 1600]) {
     it(`virtualizes a large masonry shelf at ${width}px`, async () => {
+      await page.viewport(width, 600);
       const { container } = render(
         <div style={{ width, height: 600 }}>
           <BookshelfStream
@@ -174,6 +201,23 @@ describe('masonry bookshelf stream in Chromium (#8264)', () => {
     );
     const shown = visible(first.container);
     first.unmount();
+    // Other shelves are laid out before the reader comes back.
+    for (const id of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']) {
+      const other = render(
+        <div style={{ width: 900, height: 600 }}>
+          <BookshelfStream
+            sections={[masonry(id, 3)]}
+            autoColumns={false}
+            fixedColumns={4}
+            renderItem={renderItem}
+          />
+        </div>,
+      );
+      await waitFor(() =>
+        expect(other.container.querySelector(`[data-section="${id}"]`)).toBeTruthy(),
+      );
+      other.unmount();
+    }
 
     const second = render(stream());
     await waitFor(() => expect(scrollerOf(second.container).scrollTop).toBe(8000), {
@@ -182,7 +226,7 @@ describe('masonry bookshelf stream in Chromium (#8264)', () => {
     await waitFor(() => expect(visible(second.container)).toEqual(shown), { timeout: 5000 });
   }, 30000);
 
-  it('pages through a masonry shelf in e-ink without skipping a cover', async () => {
+  it('pages through a masonry shelf in e-ink without splitting a cover', async () => {
     document.documentElement.setAttribute('data-eink', 'true');
     const { container, getByRole } = render(
       <div style={{ width: 900, height: 600 }}>
@@ -191,7 +235,7 @@ describe('masonry bookshelf stream in Chromium (#8264)', () => {
           sections={[masonry('books', 60)]}
           autoColumns={false}
           fixedColumns={3}
-          renderItem={renderItem}
+          renderItem={renderWith((book) => (book === 0 ? 900 : heightOf(book)))}
         />
       </div>,
     );
@@ -219,46 +263,26 @@ describe('masonry bookshelf stream in Chromium (#8264)', () => {
       collect();
     }
     expect(next.hasAttribute('disabled')).toBe(true);
-    expect([...seen].sort((a, b) => a - b)).toEqual(books(60).map((_, index) => index));
+    // Book 0 is taller than the page; every cover beside it shows in full on some page.
+    expect([...seen].sort((a, b) => a - b)).toEqual(
+      books(60)
+        .map((_, index) => index)
+        .slice(1),
+    );
   });
 
   it('sizes each cover to its own proportions at the column width', async () => {
-    const cover = (width: number, height: number) =>
-      `data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/%3E`;
     const items = books(3).map((book, index) => ({
       ...book,
       coverImageUrl: [cover(10, 10), cover(10, 20), cover(20, 10)][index],
     }));
-    const noop = () => {};
-    const transfer = async () => true;
     const { container } = render(
       <div style={{ width: 900, height: 900 }}>
         <BookshelfStream
           sections={[{ definition: masonry('covers', 0).definition, items }]}
           autoColumns={false}
           fixedColumns={3}
-          renderItem={(item, mode, shelf) => (
-            <BookshelfItem
-              item={item}
-              mode={mode}
-              masonry={shelf.layout === 'masonry'}
-              coverFit='crop'
-              isSelectMode={false}
-              itemSelected={false}
-              transferProgress={null}
-              setLoading={noop}
-              toggleSelection={noop}
-              handleGroupBooks={noop}
-              handleBookDownload={transfer}
-              handleBookUpload={transfer}
-              handleBookDelete={transfer}
-              handleSetSelectMode={noop}
-              handleShowDetailsBook={noop}
-              handleLibraryNavigation={noop}
-              handleUpdateReadingStatus={noop}
-              showTimeRemaining={false}
-            />
-          )}
+          renderItem={renderBook}
         />
       </div>,
     );
@@ -274,5 +298,77 @@ describe('masonry bookshelf stream in Chromium (#8264)', () => {
         expect(box.width / box.height).toBeCloseTo([1, 0.5, 2][index]!, 1);
       });
     });
+  });
+
+  it('keeps the shelf below filled when the shelf above shrinks without a scroll', async () => {
+    const { container } = render(
+      <div style={{ width: 900, height: 600 }}>
+        <BookshelfStream
+          sections={[masonry('above', 30), masonry('below', 300)]}
+          autoColumns={false}
+          fixedColumns={3}
+          renderItem={renderItem}
+        />
+      </div>,
+    );
+    const scroller = scrollerOf(container);
+    // Stream rows: heading, shelf above, divider, heading, shelf below.
+    const above = () => container.querySelector<HTMLElement>('[data-index="1"]');
+    const below = () => container.querySelector<HTMLElement>('[data-index="4"]')!;
+    await waitFor(() => expect(container.querySelector('[data-section="above"]')).toBeTruthy());
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    // The end of the shelf above stays in view; the shelf below fills the rest.
+    await waitFor(() => {
+      const bottom = above()!.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top;
+      scroller.scrollTop += bottom - 150;
+      expect(Math.abs(bottom - 150)).toBeLessThan(2);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(above()!.querySelectorAll('[data-section="above"]').length).toBeGreaterThan(0);
+    // Its covers come out shorter than estimated, so the shelf below moves up
+    // with no scroll event.
+    const top = below().getBoundingClientRect().top;
+    for (const tile of container.querySelectorAll<HTMLElement>('[data-section="above"]'))
+      tile.style.height = `${Math.max(20, parseFloat(tile.style.height) - 250)}px`;
+    await waitFor(() => expect(below().getBoundingClientRect().top).toBeLessThan(top - 400));
+    await waitFor(() => {
+      const { bottom } = scroller.getBoundingClientRect();
+      const tiles = Array.from(
+        container.querySelectorAll<HTMLElement>('[data-section="below"]'),
+        (el) => el.parentElement!.getBoundingClientRect(),
+      );
+      const columns = [...new Set(tiles.map(({ left }) => Math.round(left)))];
+      expect(columns).toHaveLength(3);
+      for (const left of columns)
+        expect(
+          Math.max(...tiles.filter((r) => Math.round(r.left) === left).map((r) => r.bottom)),
+        ).toBeGreaterThanOrEqual(bottom);
+    });
+  });
+
+  it('gives hidden covers the placeholder shape after a cover has loaded', async () => {
+    const shelf = (hideCovers: boolean) => (
+      <div style={{ width: 900, height: 900 }}>
+        <BookshelfStream
+          sections={[
+            {
+              definition: { ...masonry('covers', 0).definition, hideCovers },
+              items: [{ ...books(1)[0]!, coverImageUrl: cover(10, 10) }],
+            },
+          ]}
+          autoColumns={false}
+          fixedColumns={3}
+          renderItem={renderBook}
+        />
+      </div>
+    );
+    const { container, rerender } = render(shelf(false));
+    const aspect = () => {
+      const box = container.querySelector<HTMLElement>('.bookitem-main')!.getBoundingClientRect();
+      return box.width / box.height;
+    };
+    await waitFor(() => expect(aspect()).toBeCloseTo(1, 1));
+    rerender(shelf(true));
+    await waitFor(() => expect(aspect()).toBeCloseTo(28 / 41, 1));
   });
 });

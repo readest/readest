@@ -7,9 +7,10 @@ const IMPORT_KEY = '\0import';
 const WINDOW_STEP = 200;
 // Tile heights and column assignments by shelf layout. Module-scoped so the
 // shelf comes back from the reader exactly as it was, and the restored scroll
-// position lands on the same tiles.
+// position lands on the same tiles. They are only cleared together: heights
+// without the columns they were placed in lay the shelf out differently.
 const measuredHeights = new Map<string, number>();
-const assignments = new Map<string, { keys: string; columns: Map<string, number> }>();
+const assignments = new Map<string, { keys: string[]; columns: Map<string, number> }>();
 const itemKey = (item: Book | BooksGroup) => ('hash' in item ? item.hash : item.id);
 
 export interface MasonryTile {
@@ -83,16 +84,14 @@ export default function BookshelfMasonry({
   );
   const prefix = `${Math.round(width)}:${columns}:${cacheKey}:`;
   // Columns stay assigned until the items or the tile sizes change.
-  const order = useMemo(() => keys.join('\n'), [keys]);
   const assigned = useMemo(() => {
     const saved = assignments.get(prefix);
-    if (saved?.keys === order) return saved.columns;
+    if (saved?.keys.length === keys.length && saved.keys.every((key, i) => key === keys[i]))
+      return saved.columns;
     const columns = new Map<string, number>();
-    assignments.delete(prefix);
-    assignments.set(prefix, { keys: order, columns });
-    if (assignments.size > 8) assignments.delete(assignments.keys().next().value!);
+    assignments.set(prefix, { keys, columns });
     return columns;
-  }, [prefix, order]);
+  }, [prefix, keys]);
   const [measuredVersion, setMeasuredVersion] = useState(0);
   const layout = useMemo(
     () =>
@@ -116,7 +115,10 @@ export default function BookshelfMasonry({
             const key = element.dataset['masonryKey']!;
             const height = element.offsetHeight;
             if (height > 0 && measuredHeights.get(key) !== height) {
-              if (measuredHeights.size > 20000) measuredHeights.clear();
+              if (measuredHeights.size > 20000) {
+                measuredHeights.clear();
+                assignments.clear();
+              }
               measuredHeights.set(key, height);
               changed = true;
             }
@@ -152,6 +154,9 @@ export default function BookshelfMasonry({
     const resize = new ResizeObserver(update);
     resize.observe(scroller);
     resize.observe(element);
+    // A row above that changes height moves this shelf without a scroll event.
+    const rows = element.closest('[data-testid="virtuoso-item-list"]');
+    if (rows) resize.observe(rows);
     return () => {
       scroller.removeEventListener('scroll', update);
       resize.disconnect();

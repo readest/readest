@@ -30,16 +30,21 @@ export function useLibraryPagination(scroller: HTMLElement | null, enabled: bool
       }
       // Repeat a partly visible row on the next page. Group headings/dividers
       // with their first row rather than leaving a heading alone at the bottom.
+      const cut = anchors.filter((row) => row.bottom > top + height + 1);
       const target =
         direction > 0
-          ? anchors.find((row) => row.bottom > top + height + 1)
+          ? cut[0]
           : anchors.find((row) => row.top >= top - height - 1 && row.top < top - 1);
       // A single oversized row (for example a large-cover carousel) still needs
       // to be traversable. Never skip its middle or get stuck on its heading.
+      // Beside a masonry tile taller than the page, start at the next tile it
+      // cut off, so that one shows in full.
       const next =
         target && (direction > 0 ? target.top > top + 1 : target.top < top - 1)
           ? target.top
-          : top + direction * height;
+          : direction > 0
+            ? Math.min(cut.find((row) => row.top > top + 1)?.top ?? Infinity, top + height)
+            : top - height;
       scroller.scrollTo({ top: Math.max(0, next), behavior: 'instant' });
     },
     [scroller],
