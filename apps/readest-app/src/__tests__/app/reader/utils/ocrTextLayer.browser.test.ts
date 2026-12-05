@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { mountOcrTextLayer } from '@/app/reader/utils/ocrTextLayer';
 import { TesseractOcrEngine, type TesseractWorker } from '@/plugins/ocr/tesseractEngine';
 import { getTesseractLanguages } from '@/plugins/ocr/tesseractLanguages';
+import { getTextFromRange } from '@/utils/sel';
 
 it('fits recognised lines inside their box when the detected font is too large', () => {
   const frame = document.createElement('iframe');
@@ -154,6 +155,40 @@ it('keeps a selected OCR block visible while its popup is open', async () => {
     selection.removeAllRanges();
     doc.dispatchEvent(new Event('selectionchange'));
     expect(block).not.toHaveAttribute('data-readest-ocr-selected');
+  } finally {
+    frame.remove();
+  }
+});
+
+it('lays the lines of a scanned page over the printed ones and joins them with a space', () => {
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'width:1000px;height:1000px;border:0';
+  document.body.append(frame);
+  try {
+    const doc = frame.contentDocument!;
+    doc.body.style.cssText = 'margin:0;position:relative;width:1000px;height:1000px';
+    const lines = ['Every evening the', 'keeper climbed the stairs'];
+    const layer = mountOcrTextLayer(doc, {
+      pageIndex: 0,
+      width: 1000,
+      height: 1000,
+      language: 'en',
+      blocks: lines.map((text, index) => ({
+        id: `line-${index}`,
+        text,
+        box: { xMin: 0, yMin: index * 40, xMax: text.length * 14, yMax: index * 40 + 33 },
+        writingMode: 'horizontal-tb' as const,
+      })),
+    })!;
+    for (const block of layer.children) {
+      const text = doc.createRange();
+      text.selectNodeContents(block);
+      expect(text.getBoundingClientRect().width / block.clientWidth).toBeCloseTo(1, 1);
+      expect(text.getBoundingClientRect().height).toBeGreaterThan(20);
+    }
+    const range = doc.createRange();
+    range.selectNodeContents(layer);
+    expect(getTextFromRange(range)).toBe(lines.join(' '));
   } finally {
     frame.remove();
   }
