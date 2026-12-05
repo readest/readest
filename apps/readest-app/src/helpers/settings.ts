@@ -63,25 +63,33 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
   isGlobal?: boolean,
 ) => {
   const { settings, setSettings, saveSettings } = useSettingsStore.getState();
-  const { bookKeys, getView, getViewState, getViewSettings, setViewSettings } =
-    useReaderStore.getState();
-  const { getConfig, saveConfig } = useBookDataStore.getState();
+  const { bookKeys, getView, getViewSettings, setViewSettings } = useReaderStore.getState();
+  const { getConfig, setConfig, saveConfig } = useBookDataStore.getState();
 
-  const applyViewSettings = async (bookKey: string) => {
+  const applyViewSettings = (bookKey: string) => {
     const viewSettings = getViewSettings(bookKey);
-    const viewState = getViewState(bookKey);
-    if (bookKey && viewSettings && viewSettings[key] !== value) {
-      viewSettings[key] = value;
-      setViewSettings(bookKey, viewSettings);
-      if (applyStyles) {
-        const view = getView(bookKey);
-        view?.renderer.setStyles?.(getStyles(viewSettings));
-      }
-      const config = getConfig(bookKey);
-      if (viewState?.isPrimary && config) {
-        await saveConfig(envConfig, bookKey, config, settings);
-      }
+    if (!bookKey || !viewSettings || viewSettings[key] === value) return false;
+    viewSettings[key] = value;
+    setViewSettings(bookKey, viewSettings);
+    if (applyStyles) {
+      const view = getView(bookKey);
+      view?.renderer.setStyles?.(getStyles(viewSettings));
     }
+    return true;
+  };
+
+  // Merge the changed key into the shared book config before saving it.
+  // setViewSettings writes the config only for the primary view, so a
+  // change made in a second view of the same book never reached the
+  // config and a reload rebuilt the view without it (#8329). The rest
+  // of the config, including primary-owned progress, stays as stored.
+  const saveBookConfig = async (bookKey: string) => {
+    const config = getConfig(bookKey);
+    if (!config) return;
+    const viewSettings: Partial<ViewSettings> = { ...config.viewSettings };
+    viewSettings[key] = value;
+    setConfig(bookKey, { viewSettings });
+    await saveConfig(envConfig, bookKey, getConfig(bookKey) ?? config, settings);
   };
 
   const isSettingsGlobal = isGlobal ?? getViewSettings(bookKey)?.isGlobal ?? true;
@@ -98,12 +106,27 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
     };
     setSettings(nextSettings);
 
-    for (const bookKey of bookKeys) {
-      await applyViewSettings(bookKey);
+    const changedBooks = new Map<string, string>();
+    for (const viewKey of bookKeys) {
+      if (applyViewSettings(viewKey)) changedBooks.set(viewKey.split('-')[0]!, viewKey);
+    }
+    for (const viewKey of changedBooks.values()) {
+      await saveBookConfig(viewKey);
     }
     await saveSettings(envConfig, nextSettings);
   } else if (bookKey) {
-    await applyViewSettings(bookKey);
+    // A per-book setting belongs to the book, so apply it to every open
+    // view of the book. A view left stale would overwrite the saved
+    // value on its next save.
+    const bookId = bookKey.split('-')[0]!;
+    const sameBookKeys = [
+      ...new Set([bookKey, ...bookKeys.filter((viewKey) => viewKey.split('-')[0] === bookId)]),
+    ];
+    let changed = false;
+    for (const viewKey of sameBookKeys) {
+      changed = applyViewSettings(viewKey) || changed;
+    }
+    if (changed) await saveBookConfig(bookKey);
   }
 };
 
