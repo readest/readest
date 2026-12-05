@@ -342,6 +342,18 @@ describe('refreshSectionGlosses redraws only what changed (#8295)', () => {
     expect(hintsIn(doc)).toEqual(['尼莫', '尼莫']);
   });
 
+  it('draws hints in text edited in place', async () => {
+    const doc = document.implementation.createHTMLDocument('t');
+    doc.body.innerHTML = '<p>Captain Memo smiled.</p>';
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual([]);
+    // Proofreading replaces a word with one of the same length.
+    const text = doc.querySelector('p')!.firstChild as Text;
+    text.data = text.data.replace('Memo', 'Nemo');
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual(['尼莫']);
+  });
+
   it('draws hints in text added while the pack loads', async () => {
     const doc = section();
     await refresh(doc);

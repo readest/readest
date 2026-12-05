@@ -77,16 +77,16 @@ const refreshGen = new WeakMap<Document, number>();
 // What each section's hints were last drawn from. The reader refreshes every
 // loaded section each time one loads; a section whose settings, words, pack
 // and text haven't changed keeps its hints instead of unwrapping and redrawing
-// them all. Its text changes length when a translation is added or hints are
-// dropped (laying warichu out again rebuilds its text without them), and its
-// first warichu is a new element when warichu is laid out again for a new
-// column width, which moves where its lines split words.
+// them all. Its text changes when a translation is added, proofreading edits
+// it, or hints are dropped (laying warichu out again rebuilds its text without
+// them), and its first warichu is a new element when warichu is laid out again
+// for a new column width, which moves where its lines split words.
 const drawnWith = new WeakMap<
   Document,
-  { inputs: string; index: GlossIndex | null; warichu: Element | null; text: number }
+  { inputs: string; index: GlossIndex | null; warichu: Element | null; text: string }
 >();
 
-const textLength = (doc: Document) => doc.body?.textContent?.length ?? 0;
+const sectionText = (doc: Document) => doc.body?.textContent ?? '';
 
 const drawInputs = (viewSettings: ViewSettings, ctx: RefreshContext) =>
   JSON.stringify([
@@ -137,7 +137,7 @@ export const refreshSectionGlosses = async (
       if (
         index === drawn.index &&
         drawn.warichu === doc.querySelector('.warichu-head') &&
-        drawn.text === textLength(doc)
+        drawn.text === sectionText(doc)
       ) {
         return;
       }
@@ -195,7 +195,7 @@ export const refreshSectionGlosses = async (
         inputs: drawInputs(viewSettings, ctx),
         index,
         warichu: doc.querySelector('.warichu-head'),
-        text: textLength(doc),
+        text: sectionText(doc),
       });
     };
     // The reader may have selected text while the pack loaded.
