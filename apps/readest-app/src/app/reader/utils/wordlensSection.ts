@@ -10,7 +10,6 @@ import {
   buildSectionTextModel,
   applyGlosses,
   clearGlosses,
-  countGlosses,
   hasGlosses,
 } from '@/app/reader/utils/wordlensRuby';
 import { cutZh, isJiebaReady, initJieba } from '@/utils/jieba';
@@ -75,17 +74,19 @@ const NO_PACK: GlossSource = { lookup: () => null };
 // refresh always builds and applies against a clean, un-glossed document.
 const refreshGen = new WeakMap<Document, number>();
 
-// What each section's hints were last drawn from, and how many were drawn.
-// The reader refreshes every loaded section each time one loads; a section
-// whose settings, words and pack haven't changed keeps its hints instead of
-// unwrapping and redrawing them all. Laying warichu out again after a resize
-// rebuilds its text, dropping the hints in it and moving where its lines split
-// words, so a section is drawn again when its first warichu is a new element
-// or it shows fewer hints than were drawn.
+// What each section's hints were last drawn from. The reader refreshes every
+// loaded section each time one loads; a section whose settings, words, pack
+// and text haven't changed keeps its hints instead of unwrapping and redrawing
+// them all. Its text changes length when a translation is added or hints are
+// dropped (laying warichu out again rebuilds its text without them), and its
+// first warichu is a new element when warichu is laid out again for a new
+// column width, which moves where its lines split words.
 const drawnWith = new WeakMap<
   Document,
-  { inputs: string; index: GlossIndex | null; warichu: Element | null; hints: number }
+  { inputs: string; index: GlossIndex | null; warichu: Element | null; text: number }
 >();
+
+const textLength = (doc: Document) => doc.body?.textContent?.length ?? 0;
 
 const drawInputs = (viewSettings: ViewSettings, ctx: RefreshContext) =>
   JSON.stringify([
@@ -132,7 +133,7 @@ export const refreshSectionGlosses = async (
       source &&
       drawn?.inputs === drawInputs(viewSettings, ctx) &&
       drawn.warichu === doc.querySelector('.warichu-head') &&
-      drawn.hints === countGlosses(doc)
+      drawn.text === textLength(doc)
     ) {
       // The pack can change while the settings don't: a download that failed
       // succeeds, or another window downloads or deletes the pack.
@@ -192,7 +193,7 @@ export const refreshSectionGlosses = async (
         inputs: drawInputs(viewSettings, ctx),
         index,
         warichu: doc.querySelector('.warichu-head'),
-        hints: countGlosses(doc),
+        text: textLength(doc),
       });
     };
     // The reader may have selected text while the pack loaded.

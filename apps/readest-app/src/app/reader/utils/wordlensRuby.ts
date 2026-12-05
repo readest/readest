@@ -109,7 +109,6 @@ export const applyGlosses = (
 
 /** Whether the section shows any hints. */
 export const hasGlosses = (doc: Document) => !!doc.querySelector(`ruby.${GLOSS_CLASS}`);
-export const countGlosses = (doc: Document) => doc.querySelectorAll(`ruby.${GLOSS_CLASS}`).length;
 
 /**
  * Unwrap every injected gloss and join the text nodes, restoring the original
