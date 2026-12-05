@@ -22,26 +22,34 @@ const BLANK_BLOCK =
 const BLOCK = 'p|div|body|section|article|blockquote|h[1-6]|ul|ol|li|table|figure|hr';
 const BREAK = `(?:<br\\b${REST}|</?(?:${BLOCK})\\b${REST})(?=[ \\t\\r\\n]*${BR})`;
 
-// A script's text is code, and reaches the page when Allow JavaScript is on.
-const SCRIPT = `<script\\b(?:[^>"']|"[^"]*"|'[^']*')*?(?:/>|>[\\s\\S]*?</script\\s*>)`;
+// Text that only looks like markup is left alone: CDATA, and in a text/html
+// section the text of a style or textarea. A script's text is code, and
+// reaches the page when Allow JavaScript is on.
+const RAW =
+  '<!\\[CDATA\\[[\\s\\S]*?\\]\\]>|' +
+  ['script', 'style', 'textarea']
+    .map((tag) => `<${tag}\\b(?:[^>"']|"[^"]*"|'[^']*')*?(?:/>|>[\\s\\S]*?</${tag}\\s*>)`)
+    .join('|');
 
-const BLANK_LINE = new RegExp(`${SCRIPT}|(?:${BLANK_BLOCK}|${BREAK})(?:[ \\t\\r\\n]*${BR})*`, 'gi');
+const BLANK_LINE = new RegExp(`${RAW}|(?:${BLANK_BLOCK}|${BREAK})(?:[ \\t\\r\\n]*${BR})*`, 'gi');
+const RAW_START = /^<(?:!\[CDATA\[|script\b|style\b|textarea\b)/i;
 const BLANK_BLOCK_START = new RegExp(`^${BLANK_BLOCK}`, 'i');
 const TAG_START = new RegExp(`^<${REST}`);
 const BR_TAG = new RegExp(BR, 'gi');
+// The style attribute itself, reached by stepping over whole attributes, so a
+// `style=` inside another value isn't taken for it.
+const STYLE_ATTR =
+  /^(<[^\s/>]+(?:\s+[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))?)*?\s+style\s*=\s*)(["'])([\s\S]*?)\2/i;
 
-const hideTag = (tag: string) => {
-  const styled = tag.replace(
-    /(\sstyle\s*=\s*)(["'])([\s\S]*?)\2/i,
-    (_, attr, quote, css) => `${attr}${quote}${css};${HIDE}${quote}`,
-  );
-  return styled !== tag ? styled : tag.replace(/\s*(\/?)>$/, ` style="${HIDE}"$1>`);
-};
+const hideTag = (tag: string) =>
+  STYLE_ATTR.test(tag)
+    ? tag.replace(STYLE_ATTR, (_, attr, quote, css) => `${attr}${quote}${css};${HIDE}${quote}`)
+    : tag.replace(/\s*(\/?)>$/, ` style="${HIDE}"$1>`);
 
 // Hides a blank block, but not a tag that only marks where the run starts, and
 // every <br> after either.
 const hideLines = (match: string) => {
-  if (/^<script\b/i.test(match)) return match;
+  if (RAW_START.test(match)) return match;
   const block = BLANK_BLOCK_START.exec(match)?.[0];
   const head = block ?? TAG_START.exec(match)![0];
   const rest = match.slice(head.length).replace(BR_TAG, hideTag);

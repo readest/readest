@@ -73,12 +73,25 @@ describe('blankLinesTransformer', () => {
     expect(br.getAttribute('style')).toBe('display:none!important');
   });
 
-  // Scripts reach the page when Allow JavaScript is on.
-  test("leaves a script's text alone", async () => {
-    const script = `<script>var s = '<br/><br/><p></p>';</script>`;
-    expect(await transform(script)).toContain(script);
+  // Scripts reach the page when Allow JavaScript is on. In a text/html section
+  // a style or textarea holds text, as CDATA does in XHTML.
+  test.each([
+    ['a script', `<script>var s = '<br/><br/><p></p>';</script>`],
+    ['a style', '<style>/* <br/><br/> */</style>'],
+    ['a textarea', '<textarea>a<br/><br/>b</textarea>'],
+    ['CDATA', '<p><![CDATA[a<br/><br/>b]]></p>'],
+  ])('leaves the text of %s alone', async (_name, raw) => {
+    expect(await transform(raw)).toContain(raw);
+  });
+
+  test('hides <br/>s after a self-closing script', async () => {
     const html = await transform('<script src="x.js"/>a<br/><br class="2"/>b');
     expect(html).toContain('<br class="2" style="display:none!important"/>');
+  });
+
+  test('adds to the style attribute, not to a value that mentions one', async () => {
+    const html = await transform(`<p class="p" title=" style='x'">　</p>`);
+    expect(html).toContain(`<p class="p" title=" style='x'" style="display:none!important">`);
   });
 
   test('adds to a style attribute that spans lines', async () => {
