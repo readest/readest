@@ -22,6 +22,7 @@ import type { Book, BooksGroup } from '@/types/book';
 import type { BookshelfDefinition } from '@/types/bookshelf';
 import { bookshelfName } from '@/services/bookshelves/definitions';
 import { useTranslation } from '@/hooks/useTranslation';
+import { getDirFromUILanguage } from '@/utils/rtl';
 import { useLibraryPagination } from '../hooks/useLibraryPagination';
 import BookshelfMasonry from './BookshelfMasonry';
 
@@ -147,6 +148,8 @@ export const BookshelfCarousel = ({
   hidePageButtons?: boolean;
 }) => {
   const _ = useTranslation();
+  // The start arrow sits on the right in an RTL UI; name each by its side.
+  const isRtl = getDirFromUILanguage() === 'rtl';
   const scroller = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState(0);
   const [viewportWidth, setViewportWidth] = useState(0);
@@ -238,7 +241,7 @@ export const BookshelfCarousel = ({
             <button
               key={direction}
               type='button'
-              aria-label={direction < 0 ? _('Scroll left') : _('Scroll right')}
+              aria-label={direction < 0 !== isRtl ? _('Scroll left') : _('Scroll right')}
               onClick={() => scrollPage(direction, true)}
               style={{ top: coverCenter ?? '50%' }}
               className={`eink:hidden bg-base-100 border-base-content/10 hover:border-base-content/30 pointer-events-none absolute -translate-y-1/2 rounded-full border p-1 opacity-0 shadow-xs transition-[opacity,border-color] duration-200 group-hover/carousel:pointer-events-auto group-hover/carousel:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 ${direction < 0 ? 'start-2' : 'end-2'}`}

@@ -365,13 +365,15 @@ const ShareBookDialog: React.FC<ShareBookDialogProps> = ({ isOpen, book, cfi, on
 
             {/* URL pill: softer than a bordered input, with the copy button
                 as an inline action chip. */}
-            <div className='bg-base-200/60 flex items-center gap-2 rounded-2xl p-2 pl-4'>
+            <div className='bg-base-200/60 flex items-center gap-2 rounded-2xl p-2 ps-4'>
               <input
                 type='text'
                 readOnly
                 value={created.url}
                 aria-label={_('Share URL')}
-                className='text-base-content min-w-0 flex-1 bg-transparent font-mono text-xs outline-hidden'
+                // A URL reads left to right in an RTL UI too.
+                dir='ltr'
+                className='text-base-content min-w-0 flex-1 bg-transparent font-mono text-xs outline-hidden rtl:text-right'
                 onFocus={(e) => e.currentTarget.select()}
               />
               <button

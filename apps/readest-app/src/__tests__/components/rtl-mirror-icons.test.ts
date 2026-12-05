@@ -72,8 +72,6 @@ const EXEMPT: Record<string, string> = {
   'app/reader/components/PageNavigationButtons.tsx': 'book page direction',
   'app/reader/components/ImageViewer.tsx': 'book page direction',
   'app/reader/components/sidebar/ContentNavBar.tsx': 'book page direction',
-  // Arrows sit at the physical left/right edge and scroll by physical offset.
-  'app/library/components/GroupItem.tsx': 'physical scroll edge',
   // The system-font sub-list opens to the physical left.
   'components/settings/FontDropDown.tsx': 'physical submenu side',
   // Inside the reader panels, whose `dir` follows the book. `rtl:` also matches
@@ -82,12 +80,6 @@ const EXEMPT: Record<string, string> = {
   'app/reader/components/notebook/Header.tsx': 'reads the UI direction in a book-dir panel',
   'app/reader/components/annotator/DictionaryResultsView.tsx': 'follows the panel it docks into',
 };
-
-/**
- * Not mirrored yet: the online catalog's paging chevrons also need logical
- * margins and its carousel an RTL scroll offset, so it moves in its own change.
- */
-const OWNED_ELSEWHERE = ['app/opds/'];
 
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
@@ -99,8 +91,7 @@ const walk = (dir: string): string[] =>
 
 const files = walk(SRC)
   .map((path) => ({ rel: relative(SRC, path).split('\\').join('/'), path }))
-  .filter(({ rel }) => !(rel in EXEMPT))
-  .filter(({ rel }) => !OWNED_ELSEWHERE.some((prefix) => rel.startsWith(prefix)));
+  .filter(({ rel }) => !(rel in EXEMPT));
 
 const lineOf = (text: string, index: number) => text.slice(0, index).split('\n').length;
 
