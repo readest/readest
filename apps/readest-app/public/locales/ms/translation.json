@@ -3027,5 +3027,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray membaca seluruh buku, termasuk spoiler.",
   "Spoiler-Free": "Bebas spoiler",
   "Separator": "Pemisah",
-  "Book Language": "Bahasa buku"
+  "Book Language": "Bahasa buku",
+  "Failed to refresh cover": "Gagal memuat semula kulit",
+  "Refresh Cover": "Muat Semula Kulit"
 }

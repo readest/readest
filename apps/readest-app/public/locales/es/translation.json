@@ -3189,5 +3189,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray lee el libro completo, spoilers incluidos.",
   "Spoiler-Free": "Sin spoilers",
   "Separator": "Separador",
-  "Book Language": "Idioma del libro"
+  "Book Language": "Idioma del libro",
+  "Failed to refresh cover": "Error al actualizar la portada",
+  "Refresh Cover": "Actualizar portada"
 }

@@ -11,15 +11,21 @@ const caretAt = (doc: Document, x: number, y: number) => {
   return range ? { node: range.startContainer, offset: range.startOffset } : null;
 };
 
-// The section's text nodes without its hints. Hints wrap and unwrap words and
-// add or drop their own text, but leave offsets into this text the same.
+// The section's text nodes without its hints or translations. Hints wrap and
+// unwrap words, translations are added to paragraphs, and both add or drop
+// text of their own, but leave offsets into this text the same.
 const bookText = (doc: Document) => {
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
   for (let n = walker.nextNode(); n; n = walker.nextNode())
-    if (!n.parentElement?.closest('rt')) nodes.push(n as Text);
+    if (!n.parentElement?.closest('rt, .translation-target')) nodes.push(n as Text);
   return nodes;
 };
+
+const hasBox = (rect: DOMRect) => rect.width > 0 && rect.height > 0;
+
+const elementOf = (node: Node) =>
+  node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
 
 const charRect = (node: Text, offset: number) => {
   const range = node.ownerDocument.createRange();
@@ -45,9 +51,12 @@ const intoView = (strip: Element, frameElement: Element, vertical: boolean) => {
     vertical ? view.right - (frame.left + rect.right) : frame.top + rect.top - view.top;
 };
 
-// The first character past `edge` into the view, as an offset into the text:
-// the renderer starts its reading position there, and Back returns to it. A
-// line the edge cuts through doesn't count.
+// The first character past `edge` into the view, its node and its offset into
+// the text: the renderer starts its reading position there, and Back returns
+// to it. A line the edge cuts through doesn't count. An original a translation
+// hides ends the search with no character, as does a caret in a translation
+// with no text shown after it in the section: an element there holds the
+// place, as the text shown after can lie screens further, or not be there.
 const firstPast = (
   strip: Element,
   frameElement: Element,
@@ -62,21 +71,25 @@ const firstPast = (
   // at the text after it.
   const at = doc.createRange();
   at.setStart(caret.node, caret.offset);
-  const first = nodes.findIndex((n) => n === caret.node || at.comparePoint(n, 0) >= 0);
-  if (first < 0) return null;
+  let first = nodes.findIndex((n) => n === caret.node || at.comparePoint(n, 0) >= 0);
+  if (first < 0) first = nodes.length;
   const into = intoView(strip, frameElement, vertical);
   let offset = nodes.slice(0, first).reduce((sum, n) => sum + n.length, 0);
   // At most a few lines past the caret.
   for (let i = first, budget = 1000; i < nodes.length && budget > 0; i++) {
     const node = nodes[i]!;
+    if (node.parentElement?.closest('.translation-source-hidden'))
+      return { node, offset: undefined };
     const start = node === caret.node ? caret.offset : 0;
     for (let o = start; o < node.length && budget > 0; o++, budget--) {
       const rect = charRect(node, o);
-      if (rect.width && rect.height && into(rect) > edge) return offset + o;
+      if (hasBox(rect) && into(rect) > edge) return { node, offset: offset + o };
     }
     offset += node.length;
   }
-  return null;
+  // Only spaces between the blocks, or nothing, after it.
+  const translation = elementOf(caret.node)?.closest('.translation-target');
+  return translation ? { node: translation, offset: undefined } : null;
 };
 
 // Sections whose text in view is held already, until the next frame.
@@ -85,11 +98,11 @@ const held = new WeakSet<Document>();
 /**
  * Run `change` on a section's text without moving the reading position of a
  * scrolled reader. Text added or removed before it (Word Lens hints make their
- * lines taller) pushes it along the strip: the paginator re-anchors after such
- * a reflow only when paginated, and browsers don't anchor a scroll to text
- * inside a frame, nor WebKit to a section before the view. Keeping the very
- * text the renderer reads its position from in place also keeps its next
- * relocate there, so Back returns to the same text.
+ * lines taller, a translation its paragraph) pushes it along the strip: the
+ * paginator re-anchors after such a reflow only when paginated, and browsers
+ * don't anchor a scroll to text inside a frame, nor WebKit to a section before
+ * the view. Keeping the very text the renderer reads its position from in place
+ * also keeps its next relocate there, so Back returns to the same text.
  */
 export const keepScrolledPosition = (renderer: Renderer, doc: Document, change: () => void) => {
   const strip = renderer.shadowRoot?.getElementById('container');
@@ -121,10 +134,23 @@ export const keepScrolledPosition = (renderer: Renderer, doc: Document, change: 
   const caret = vertical
     ? caretAt(reading, x - frame.left - 1, reading.documentElement.clientHeight / 2)
     : caretAt(reading, reading.documentElement.clientWidth / 2, y - frame.top + 1);
-  const offset = firstPast(strip, frameElement, reading, vertical, margin, caret);
-  const rect = offset === null ? undefined : charAt(reading, offset);
-  if (offset === null || !rect) return change();
-  const before = intoView(strip, frameElement, vertical)(rect);
+  const first = firstPast(strip, frameElement, reading, vertical, margin, caret);
+  if (!first) return change();
+  // What holds the place, nearest first: that character, then the elements
+  // around it, such as a paragraph whose original a translation hides.
+  const boxes: Array<() => DOMRect | undefined> = [];
+  const { offset } = first;
+  if (offset !== undefined) boxes.push(() => charAt(reading, offset));
+  for (let el = elementOf(first.node); el && el !== reading.body; el = el.parentElement) {
+    const element = el;
+    boxes.push(() => element.getBoundingClientRect());
+  }
+  const into = intoView(strip, frameElement, vertical);
+  const places = boxes.flatMap((box) => {
+    const rect = box();
+    return rect && hasBox(rect) ? [{ box, before: into(rect) }] : [];
+  });
+  if (!places.length) return change();
   const scrolledBefore = renderer.containerPosition;
   held.add(reading);
   // Scroll once the paginator has given the changed section its new size,
@@ -138,11 +164,18 @@ export const keepScrolledPosition = (renderer: Renderer, doc: Document, change: 
     held.delete(reading);
     // Unloaded or remounted meanwhile.
     if ((frameElement as HTMLIFrameElement).contentDocument !== reading || !reading.body) return;
-    const rect = charAt(reading, offset);
-    if (!rect) return;
     // Measured in the view, this also takes back the growth of the sections
     // before this one, which Chromium anchors the strip to and WebKit doesn't.
-    const moved = intoView(strip, frameElement, vertical)(rect) - before;
+    const into = intoView(strip, frameElement, vertical);
+    let moved: number | undefined;
+    for (const { box, before } of places) {
+      const rect = box();
+      if (rect && hasBox(rect)) {
+        moved = into(rect) - before;
+        break;
+      }
+    }
+    if (moved === undefined) return;
     // A vertical strip runs right to left: scroll the other way.
     const sign = vertical ? -1 : 1;
     // Text that didn't move along the strip moved by a scroll since, such as

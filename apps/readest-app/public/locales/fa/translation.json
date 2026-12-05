@@ -3108,5 +3108,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray کل کتاب را می‌خواند، از جمله اسپویل‌ها.",
   "Spoiler-Free": "بدون اسپویل",
   "Separator": "جداکننده",
-  "Book Language": "زبان کتاب"
+  "Book Language": "زبان کتاب",
+  "Failed to refresh cover": "به‌روزرسانی جلد ناموفق",
+  "Refresh Cover": "به‌روزرسانی جلد"
 }
