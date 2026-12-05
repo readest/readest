@@ -43,6 +43,7 @@ import { getAnnotationOverlayColor } from '../utils/annotatorUtil';
 import {
   followedContent,
   followInScrolledView,
+  isAtFollowPosition,
   isFollowGliding,
   isRendered,
   placesScrolledFollow,
@@ -57,6 +58,9 @@ interface UseTTSControlProps {
 // one sentence is sounding. Fine enough that the turn is not noticeably late,
 // coarse enough to cost nothing next to the audio clock it reads.
 const PAGE_FOLLOW_INTERVAL_MS = 200;
+
+// A wheel tick's scroll starts within a frame or two, even under load.
+const WHEEL_SCROLL_MS = 300;
 
 // Cadence of the buffering probe. Fast enough that a spinner appears with the
 // stall rather than after it, slow enough to cost nothing over a long session.
@@ -705,6 +709,18 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     const { location } = progress || {};
     if (!location || !ttsLocation) return;
 
+    // The reader scrolled into another chapter than the one being read. The
+    // voice can still show below it, or read as shown when measured against
+    // that chapter, but following from there turns back to the voice's
+    // chapter at once, undoing the scroll: it has been left behind (#8310).
+    const view = getView(bookKey);
+    const ttsSectionIndex = ttsController.getSectionIndex();
+    const inOtherSection =
+      !!view?.renderer.scrolled &&
+      view.book.rendition?.layout !== 'pre-paginated' &&
+      ttsSectionIndex !== null &&
+      ttsSectionIndex !== view.renderer.primaryIndex;
+
     // Check the actual highlighted position against the view. During
     // word-by-word playback the word can sit on a different page than the
     // sentence's ttsLocation (a sentence spanning a page break), so the word
@@ -721,7 +737,13 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     // ...and a sentence that straddles a page break keeps its start cfi on the
     // page behind once the view follows the voice, so a recording — which has no
     // word cfi to fall back on — needs the layout asked directly.
-    if (isCfiInLocation(highlightCfi, location) || ttsController.isSoundingSentenceOnScreen()) {
+    // The ref is set with the state: the reader's scroll below sets it at once,
+    // and a state update merged with that one must not leave the two apart.
+    if (
+      !inOtherSection &&
+      (isCfiInLocation(highlightCfi, location) || ttsController.isSoundingSentenceOnScreen())
+    ) {
+      followingTTSLocationRef.current = true;
       setShowBackToCurrentTTSLocation(false);
       // Word-aware re-apply: re-draws the current word during word-by-word
       // playback instead of redrawing the whole sentence over it.
@@ -730,8 +752,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       const msSinceSectionChange = Date.now() - sectionChangingTimestampRef.current;
       if (msSinceSectionChange < 2000) return;
       // The view is still gliding to the voice: it hasn't been left behind.
-      const view = getView(bookKey);
       if (view && isFollowGliding(view)) return;
+      followingTTSLocationRef.current = false;
       setShowBackToCurrentTTSLocation(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -745,6 +767,43 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       followingTTSLocationRef.current = true;
     }
   }, [showBackToCurrentTTSLocation]);
+
+  // The reader scrolling the view leaves follow mode as they scroll (#8310).
+  // Foliate reports a scrolled position only once the scroll has paused for
+  // 250 ms. Until then each highlight could pull the view back mid-swipe, or
+  // chase the voice out of the chapter the reader scrolled into. A scroll is
+  // the reader's while a finger is on the page or just after a wheel tick,
+  // unless it lands where Read Aloud's follow put the view. The progress effect
+  // decides once the view settles: following resumes with the sounding sentence
+  // on screen.
+  useEffect(() => {
+    const view = getView(bookKey);
+    if (!ttsController || !view) return;
+    const { renderer } = view;
+    let touching = false;
+    let wheelAt = 0;
+    const handleInput = (msg: MessageEvent) => {
+      if (msg.data?.bookKey !== bookKey) return;
+      const { type } = msg.data;
+      if (type === 'iframe-touchstart') touching = true;
+      else if (type === 'iframe-touchend' || type === 'iframe-touchcancel') touching = false;
+      else if (type === 'iframe-wheel' && !msg.data.ctrlKey) wheelAt = Date.now();
+    };
+    const handleScroll = () => {
+      if (!renderer.scrolled || !followingTTSLocationRef.current || isAtFollowPosition(view))
+        return;
+      if (!touching && Date.now() - wheelAt > WHEEL_SCROLL_MS) return;
+      followingTTSLocationRef.current = false;
+      setShowBackToCurrentTTSLocation(true);
+    };
+    window.addEventListener('message', handleInput);
+    renderer.addEventListener('scroll', handleScroll);
+    return () => {
+      window.removeEventListener('message', handleInput);
+      renderer.removeEventListener('scroll', handleScroll);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ttsController, bookKey]);
 
   // Location tracking — handleBackToCurrentTTSLocation
   const handleBackToCurrentTTSLocation = () => {
