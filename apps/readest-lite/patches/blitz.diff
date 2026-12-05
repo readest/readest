@@ -1716,6 +1716,19 @@ diff -ruN blitz/packages/blitz-dom/src/events/driver.rs blitz/packages/blitz-dom
              }
          }
  
+diff -ruN blitz/packages/blitz-dom/src/events/keyboard.rs blitz/packages/blitz-dom/src/events/keyboard.rs
+--- blitz/packages/blitz-dom/src/events/keyboard.rs
++++ blitz/packages/blitz-dom/src/events/keyboard.rs
+@@ -113,7 +113,8 @@
+ 
+         match event {
+             GeneratedTextInputEvent::Input => {
+-                let value = input_data.editor.raw_text().to_string();
++                input_data.unmask_edit(&mut self.font_ctx.lock().unwrap(), &mut self.layout_ctx);
++                let value = input_data.value().to_string();
+                 dispatch_event(DomEvent::new(
+                     node_id,
+                     DomEventData::Input(BlitzInputEvent { value }),
 diff -ruN blitz/packages/blitz-dom/src/events/mod.rs blitz/packages/blitz-dom/src/events/mod.rs
 --- blitz/packages/blitz-dom/src/events/mod.rs
 +++ blitz/packages/blitz-dom/src/events/mod.rs
@@ -1874,6 +1887,18 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
 +
              // No match. Recurse up to parent.
              maybe_node_id = doc.nodes[node_id].parent;
+         }
+diff -ruN blitz/packages/blitz-dom/src/form.rs blitz/packages/blitz-dom/src/form.rs
+--- blitz/packages/blitz-dom/src/form.rs
++++ blitz/packages/blitz-dom/src/form.rs
+@@ -316,7 +316,7 @@
+         }
+         // Otherwise, create an entry with name and the value of the field element, and append it to entry list.
+         else if let Some(text) = element.text_input_data() {
+-            create_entry(name, text.editor.text().to_string().as_str().into());
++            create_entry(name, text.value().into());
+         } else if let Some(value) = element.attr(local_name!("value")) {
+             create_entry(name, value.into());
          }
 diff -ruN blitz/packages/blitz-dom/src/layout/columns.rs blitz/packages/blitz-dom/src/layout/columns.rs
 --- blitz/packages/blitz-dom/src/layout/columns.rs
@@ -2661,7 +2686,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/construct.rs blitz/packages/blitz-
      let node = &mut doc.nodes[input_element_id];
      let parley_style = node
          .primary_styles()
-@@ -875,6 +1129,10 @@
+@@ -875,6 +1129,13 @@
      } else {
          node.attr(local_name!("value")).unwrap_or("").to_string()
      };
@@ -2669,10 +2694,13 @@ diff -ruN blitz/packages/blitz-dom/src/layout/construct.rs blitz/packages/blitz-
 +        .attr(local_name!("placeholder"))
 +        .filter(|p| !p.is_empty())
 +        .map(str::to_owned);
++    let is_password = node
++        .attr(local_name!("type"))
++        .is_some_and(|t| t.eq_ignore_ascii_case("password"));
      let is_focussed = node.is_focussed();
      let element = &mut node.data.downcast_element_mut().unwrap();
      if !matches!(element.special_data, SpecialElementData::TextInput(_)) {
-@@ -894,33 +1152,64 @@
+@@ -894,33 +1155,65 @@
          unreachable!();
      };
  
@@ -2743,6 +2771,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/construct.rs blitz/packages/blitz-
 +    };
  
 -    editor.refresh_layout(&mut doc.font_ctx.lock().unwrap(), &mut doc.layout_ctx);
++    text_input_data.set_masked(&mut font_ctx, &mut doc.layout_ctx, is_password && !is_multiline);
 +    configure(&mut text_input_data.editor, &props);
 +    text_input_data
 +        .editor
@@ -5478,24 +5507,124 @@ diff -ruN blitz/packages/blitz-dom/src/node/text.rs blitz/packages/blitz-dom/src
  }
  
  impl TextLayout {
-@@ -80,6 +84,9 @@
+@@ -80,6 +84,18 @@
      /// `final_layout`. Paint draws text from the unrounded origin so that it keeps its sub-pixel
      /// position while box edges stay snapped. Set by the `writing-mode` layout pass; zero otherwise.
      pub content_box_subpixel_offset: taffy::Point<f32>,
 +    /// The `placeholder` attribute laid out with the input's styles; painted while the input is
 +    /// empty.
 +    pub placeholder: Option<Box<parley::PlainEditor<TextBrush>>>,
++    /// A password field's value. Its editor holds a bullet for each of its characters, which is
++    /// what is laid out and painted, as browsers draw it (`-webkit-text-security: disc`).
++    pub secret: Option<String>,
++}
++
++const BULLET: char = '\u{2022}';
++
++fn bullets(text: &str) -> String {
++    std::iter::repeat_n(BULLET, text.chars().count()).collect()
  }
  
  // FIXME: Implement Clone for PlainEditor
-@@ -97,6 +104,7 @@
+@@ -97,21 +113,97 @@
              is_multiline,
              scroll_offset: 0.0,
              content_box_subpixel_offset: taffy::Point::ZERO,
 +            placeholder: None,
++            secret: None,
          }
      }
  
++    /// The field's value: the editor's text, or a password field's own.
++    pub fn value(&self) -> &str {
++        self.secret.as_deref().unwrap_or(self.editor.raw_text())
++    }
++
+     pub fn set_text(
+         &mut self,
+         font_ctx: &mut FontContext,
+         layout_ctx: &mut LayoutContext<TextBrush>,
+         text: &str,
+     ) {
+-        if self.editor.text() != text {
++        if let Some(secret) = &mut self.secret {
++            if secret != text {
++                *secret = text.to_owned();
++                self.editor.set_text(&bullets(text));
++                self.editor.driver(font_ctx, layout_ctx).refresh_layout();
++            }
++        } else if self.editor.text() != text {
+             self.editor.set_text(text);
+             self.editor.driver(font_ctx, layout_ctx).refresh_layout();
+         }
+     }
+ 
++    /// Show bullets in place of the text (a password field), or the text again, the caret
++    /// staying after the same character.
++    pub fn set_masked(
++        &mut self,
++        font_ctx: &mut FontContext,
++        layout_ctx: &mut LayoutContext<TextBrush>,
++        masked: bool,
++    ) {
++        if masked == self.secret.is_some() {
++            return;
++        }
++        let shown = self.editor.raw_text();
++        let caret = shown[..self.editor.raw_selection().focus().index()].chars().count();
++        let text = if masked {
++            self.secret = Some(shown.to_owned());
++            bullets(shown)
++        } else {
++            self.secret.take().unwrap()
++        };
++        self.set_shown(font_ctx, layout_ctx, &text, caret);
++    }
++
++    /// After an edit to a password field, take what it typed or pasted (the characters that are
++    /// not bullets, which end at the caret) and what it deleted into the value, and show
++    /// bullets again.
++    pub(crate) fn unmask_edit(
++        &mut self,
++        font_ctx: &mut FontContext,
++        layout_ctx: &mut LayoutContext<TextBrush>,
++    ) {
++        let Some(secret) = &self.secret else {
++            return;
++        };
++        let shown: Vec<char> = self.editor.raw_text().chars().collect();
++        let old: Vec<char> = secret.chars().collect();
++        let raw = self.editor.raw_text();
++        let caret = raw[..self.editor.raw_selection().focus().index()].chars().count();
++        let typed = shown.iter().position(|&c| c != BULLET).map_or(0, |p| caret.saturating_sub(p));
++        let inserted = typed.max(shown.len().saturating_sub(old.len()));
++        let at = caret - inserted;
++        let removed = old.len() + inserted - shown.len();
++        let value: String = old[..at]
++            .iter()
++            .chain(&shown[at..caret])
++            .chain(&old[at + removed..])
++            .collect();
++        let text = bullets(&value);
++        self.secret = Some(value);
++        self.set_shown(font_ctx, layout_ctx, &text, caret);
++    }
++
++    fn set_shown(
++        &mut self,
++        font_ctx: &mut FontContext,
++        layout_ctx: &mut LayoutContext<TextBrush>,
++        text: &str,
++        caret: usize,
++    ) {
++        self.editor.set_text(text);
++        let at = text.char_indices().nth(caret).map_or(text.len(), |(i, _)| i);
++        self.editor.driver(font_ctx, layout_ctx).move_to_byte(at);
++    }
++
+     /// Recompute [`Self::scroll_offset`] so that the caret stays visible within the input's
+     /// content box.
+     ///
 diff -ruN blitz/packages/blitz-dom/src/resolve.rs blitz/packages/blitz-dom/src/resolve.rs
 --- blitz/packages/blitz-dom/src/resolve.rs
 +++ blitz/packages/blitz-dom/src/resolve.rs
