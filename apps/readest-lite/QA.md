@@ -158,7 +158,7 @@ device (no CEF reference), **–** out of scope (section 4).
 | First sync: books, covers, progress | P1 | ✓ | sync-first (behavior.py) |
 | Restart on the same home | P1 | ✓ | sync-restart (behavior.py) |
 | A highlight or note made in one app reaches the other | P1 | ○ | W2, behavior.py |
-| Sign in with email in the UI | P2 | ◐ | No scenario: it needs a real account online. Checked by hand with a test account (Kindle size, `online: ["readest.com"]`): the form's `FormData` sends the email and password and the server signs in. Before the form's FormData was read, it sent no email ("missing email or phone"). W2 (the harness signs in by token today) |
+| Sign in with email in the UI | P2 | ◐ | No scenario: it needs a real account online. Checked by hand with a test account, on the host (Kindle size, `online: ["readest.com"]`) and on the Kindle in a scratch home (2026-12-05, 03b4e58fc): the form's `FormData` sends the email and password, the password shows as bullets, and the server signs in. Before, the form sent no email ("missing email or phone"). The account was at its device limit: the host stopped at "Device limit reached"; on the Kindle the device check timed out and Readest skips it on an error, so it signed in. W2 (the harness signs in by token today) |
 
 ### Online (`plugin:http`)
 
