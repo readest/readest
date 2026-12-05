@@ -121,6 +121,24 @@ const createTextBlock = (
   return element;
 };
 
+// A font other than the one asked for can draw a line taller or longer than planned,
+// so a block that still overflows its box is scaled down to fit, in one layout pass.
+const fitTextBlocks = (layer: HTMLElement) => {
+  const blocks = [...layer.querySelectorAll<HTMLElement>(OCR_TEXT_BLOCK_SELECTOR)];
+  const ratios = blocks.map((block) =>
+    Math.max(block.scrollWidth / block.clientWidth, block.scrollHeight / block.clientHeight),
+  );
+  blocks.forEach((block, index) => {
+    const ratio = ratios[index]!;
+    if (!Number.isFinite(ratio) || ratio <= 1) return;
+    block.style.fontSize = `calc(${block.style.fontSize} / ${ratio})`;
+    // One line keeps filling its box across.
+    if (block.childElementCount === 1) {
+      block.style.lineHeight = String(Number(block.style.lineHeight) * ratio);
+    }
+  });
+};
+
 export const removeOcrTextLayer = (doc: Document): void => {
   for (const element of doc.querySelectorAll(
     `${OCR_TEXT_LAYER_SELECTOR}, ${OCR_TEXT_LAYER_STYLE_SELECTOR}`,
@@ -213,5 +231,6 @@ export const mountOcrTextLayer = (doc: Document, page: OcrPage): HTMLDivElement 
     selection.addRange(range);
   });
   doc.body.append(layer);
+  fitTextBlocks(layer);
   return layer;
 };
