@@ -169,7 +169,9 @@ be flipped to the logical equivalent.
   never turns a glyph upside down the way `rtl:rotate-180` can. Don't swap
   icons on an `isRtl` flag. Controls that follow the book's page direction
   (page turn, image viewer) or a physical edge don't mirror, and neither do
-  other icons (search, play, settings).
+  other icons (search, play, settings). Inside the reader's sidebar and
+  notebook, whose `dir` follows the book, `rtl:` also matches under the
+  panel's `dir="rtl"`, so their headers mirror on the UI language in code.
   `src/__tests__/components/rtl-mirror-icons.test.ts` enforces this.
 
 **Set `dir` only on `<html>`.** `Providers.tsx` sets it from the UI language,

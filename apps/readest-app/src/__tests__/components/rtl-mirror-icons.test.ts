@@ -76,6 +76,11 @@ const EXEMPT: Record<string, string> = {
   'app/library/components/GroupItem.tsx': 'physical scroll edge',
   // The system-font sub-list opens to the physical left.
   'components/settings/FontDropDown.tsx': 'physical submenu side',
+  // Inside the reader panels, whose `dir` follows the book. `rtl:` also matches
+  // under any `dir="rtl"` ancestor, so it would mirror against the layout.
+  'app/reader/components/sidebar/Header.tsx': 'reads the UI direction in a book-dir panel',
+  'app/reader/components/notebook/Header.tsx': 'reads the UI direction in a book-dir panel',
+  'app/reader/components/annotator/DictionaryResultsView.tsx': 'docked in a book-dir panel',
 };
 
 /**

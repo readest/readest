@@ -20,6 +20,7 @@ import { BooknoteTimeProvider } from '@/app/reader/components/sidebar/BooknoteTi
 import ChatHistoryView from '@/app/reader/components/sidebar/ChatHistoryView';
 import SearchBar from '@/app/reader/components/sidebar/SearchBar';
 import NotebookEditor from '@/app/reader/components/notebook/NotebookEditor';
+import { DictionaryResultsHeader } from '@/app/reader/components/annotator/DictionaryResultsView';
 import { useNotebookDocumentStore } from '@/store/notebookDocumentStore';
 import { BookNote } from '@/types/book';
 import '@/styles/globals.css';
@@ -188,8 +189,9 @@ describe('reader panels in an RTL UI', () => {
   )('points the panels’ Back chevrons at their edge in %s UI', async (_, lang) => {
     await page.viewport(400, 700);
     setUiLanguage(lang);
+    // The panels take an RTL book's `dir`; their headers still follow the UI.
     const { container } = render(
-      <>
+      <div dir='rtl'>
         <SidebarHeader
           bookKey='book-1'
           isPinned={false}
@@ -205,14 +207,26 @@ describe('reader panels in an RTL UI', () => {
           handleClose={vi.fn()}
           handleTogglePin={vi.fn()}
         />
-      </>,
+      </div>,
     );
-    const scales = ['.sidebar-header', '.notebook-header'].map(
+    const rotations = ['.sidebar-header', '.notebook-header'].map(
       (panel) =>
-        getComputedStyle(container.querySelector(`${panel} button[title="Close"] svg`)!).scale,
+        getComputedStyle(container.querySelector(`${panel} button[title="Close"] svg`)!).rotate,
     );
-    const expected = lang === 'ar' ? '-1 1' : 'none';
-    expect(scales).toEqual([expected, expected]);
+    const expected = lang === 'ar' ? '180deg' : 'none';
+    expect(rotations).toEqual([expected, expected]);
+  });
+
+  it('keeps the docked dictionary’s Back arrow on its layout for an LTR book in an RTL UI', () => {
+    setUiLanguage('ar');
+    // The Notebook's Dictionary tab inherits the panel's `dir`, which follows the book.
+    const { container } = render(
+      <div dir='ltr'>
+        <DictionaryResultsHeader currentWord='word' canGoBack goBack={vi.fn()} />
+      </div>,
+    );
+    const back = container.querySelector('button[aria-label="Back"] svg')!;
+    expect(getComputedStyle(back).scale).toBe('none');
   });
 
   it.each(
