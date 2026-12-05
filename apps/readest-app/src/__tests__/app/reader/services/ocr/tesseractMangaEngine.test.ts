@@ -152,7 +152,7 @@ describe('Tesseract manga OCR', () => {
       language: 'ja',
       blocks: [
         {
-          id: 'manga-block-0',
+          id: 'block-0-0',
           text: '一行目二行目',
           lines: ['一行目', '二行目'],
           confidence: 90,

@@ -390,22 +390,28 @@ export class TesseractOcrEngine {
       const lines = lineCrops[blockIndex]!.map((chunks) =>
         chunks.flatMap((crop) => read.get(crop) ?? []),
       );
-      const readLines = lines.filter((chunks) => chunks.length);
-      if (!readLines.length) continue;
-      const confidences = readLines.flat().map(({ confidence }) => confidence);
-      const textLines = readLines.map((chunks) =>
-        chunks.map(({ text }) => text).join(wordSeparator),
-      );
-      const fontSize = getMangaFontSize(block);
-      blocks.push({
-        id: `manga-block-${blockIndex}`,
-        text: textLines.join(wordSeparator),
-        lines: textLines,
-        ...(fontSize === undefined ? {} : { fontSize }),
-        confidence: confidences.reduce((sum, value) => sum + value, 0) / confidences.length,
-        box: block.box,
-        writingMode: block.vertical ? 'vertical-rl' : 'horizontal-tb',
-      });
+      // A document's lines are apart, so that each lies over the printed one.
+      const groups = this.#mangaMode
+        ? [{ lines, box: block.box }]
+        : lines.map((line, index) => ({ lines: [line], box: block.lines[index]!.box }));
+      const fontSize = this.#mangaMode ? getMangaFontSize(block) : undefined;
+      for (const [groupIndex, { lines, box }] of groups.entries()) {
+        const readLines = lines.filter((chunks) => chunks.length);
+        if (!readLines.length) continue;
+        const confidences = readLines.flat().map(({ confidence }) => confidence);
+        const textLines = readLines.map((chunks) =>
+          chunks.map(({ text }) => text).join(wordSeparator),
+        );
+        blocks.push({
+          id: `block-${blockIndex}-${groupIndex}`,
+          text: textLines.join(wordSeparator),
+          lines: textLines,
+          ...(fontSize === undefined ? {} : { fontSize }),
+          confidence: confidences.reduce((sum, value) => sum + value, 0) / confidences.length,
+          box,
+          writingMode: block.vertical ? 'vertical-rl' : 'horizontal-tb',
+        });
+      }
     }
     if (!blocks.length && !this.#mangaMode) return this.#recognizeWholePage(prepared, signal);
     return { ...result, blocks, ...(incomplete ? { incomplete } : {}) };
