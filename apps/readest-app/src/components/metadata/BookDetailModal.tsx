@@ -170,7 +170,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
       setBookTags(savedTags);
       // Capture the updated book before handleBookMetadataUpdate clears the
       // temporary cover fields on editedMeta, so the view refreshes its cover.
-      setDisplayBook(getBookWithUpdatedMetadata(book, editedMeta, savedTags));
+      setDisplayBook(getBookWithUpdatedMetadata(displayBook, editedMeta, savedTags));
       handleBookMetadataUpdate(book, editedMeta, savedTags);
       setEditMode(false);
     }

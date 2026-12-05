@@ -269,9 +269,11 @@ export function bookTests(
     it('reads the cover embedded in the book file, not the stored cover.png', async () => {
       const service = getService();
       const book = await service.importBook(await getBookFile('sample-alice.epub'), []);
-      const coverPath = `${book!.hash}/cover.png`;
-      const embedded = await (await service.openFile(coverPath, 'Books')).arrayBuffer();
-      await service.writeFile(coverPath, 'Books', new Uint8Array([1, 2, 3]).buffer);
+      // Native import stores a downscaled cover.png, so compare with the file's own cover.
+      const { file } = await service.loadBookContent(book!);
+      const { book: bookDoc } = await new DocumentLoader(file).open();
+      const embedded = await (await bookDoc.getCover())!.arrayBuffer();
+      await service.writeFile(`${book!.hash}/cover.png`, 'Books', new Uint8Array([1, 2, 3]).buffer);
 
       const cover = await service.extractBookCover(book!);
 

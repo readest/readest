@@ -285,6 +285,8 @@ describe('Refresh Cover (#8299)', () => {
     fireEvent.click(screen.getByText('Save'));
     expect(onUpdate).toHaveBeenCalledTimes(3);
     expect(onUpdate.mock.calls[2]![1].coverImageUrl).toBeUndefined();
+    // Nor show the cover from before the refresh.
+    expect(screen.getByTestId('cover').getAttribute('src')).toBe('blob:file-cover');
   });
 
   it('offers Refresh Cover only once the book has metadata to save it with', async () => {
