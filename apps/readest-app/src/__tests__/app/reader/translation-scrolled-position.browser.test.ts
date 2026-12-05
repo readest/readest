@@ -58,12 +58,14 @@ const open = async () => {
   view = Object.assign(document.createElement('div'), { renderer: paginator });
   view.append(paginator);
   document.body.append(view);
+  // Laid out as books are, a line each: the space between the paragraphs
+  // is text too, with no box.
   const lines = Array.from(
     { length: 60 },
     (_, n) => `<p>${n + 1}. An unexpected serendipity in the long chapter text.</p>`,
-  ).join('');
+  ).join('\n');
   const sections = [0, 1, 2, 3, 4, 5].map((i) => {
-    const html = `<!doctype html><html><head><style>${layout.css}html,body{margin:0}p{margin:0;font-size:16px}${TRANSLATION_CSS}</style></head><body><h1>Chapter ${i}</h1>${lines}<p id="mid">The line the reader jumped to.</p>${lines}<p id="end">The last line of the chapter.</p></body></html>`;
+    const html = `<!doctype html><html><head><style>${layout.css}html,body{margin:0}p{margin:0;font-size:16px}${TRANSLATION_CSS}</style></head><body>\n<h1>Chapter ${i}</h1>\n${lines}\n<p id="mid">The line the reader jumped to.</p>\n${lines}\n<p id="end">The last line of the chapter.</p>\n</body></html>`;
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     urls.push(url);
     return { id: `chapter-${i}`, linear: 'yes', size: html.length, load: async () => url };

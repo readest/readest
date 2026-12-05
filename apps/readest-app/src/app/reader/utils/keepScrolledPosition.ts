@@ -54,9 +54,9 @@ const intoView = (strip: Element, frameElement: Element, vertical: boolean) => {
 // The first character past `edge` into the view, its node and its offset into
 // the text: the renderer starts its reading position there, and Back returns
 // to it. A line the edge cuts through doesn't count. An original a translation
-// hides ends the search with no character, as does a caret in the section's
-// last translation: an element there holds the place, as the text shown after
-// can lie screens further, or not be there.
+// hides ends the search with no character, as does a caret in a translation
+// with no text shown after it in the section: an element there holds the
+// place, as the text shown after can lie screens further, or not be there.
 const firstPast = (
   strip: Element,
   frameElement: Element,
@@ -71,11 +71,8 @@ const firstPast = (
   // at the text after it.
   const at = doc.createRange();
   at.setStart(caret.node, caret.offset);
-  const first = nodes.findIndex((n) => n === caret.node || at.comparePoint(n, 0) >= 0);
-  if (first < 0) {
-    const translation = elementOf(caret.node)?.closest('.translation-target');
-    return translation ? { node: translation, offset: undefined } : null;
-  }
+  let first = nodes.findIndex((n) => n === caret.node || at.comparePoint(n, 0) >= 0);
+  if (first < 0) first = nodes.length;
   const into = intoView(strip, frameElement, vertical);
   let offset = nodes.slice(0, first).reduce((sum, n) => sum + n.length, 0);
   // At most a few lines past the caret.
@@ -90,7 +87,9 @@ const firstPast = (
     }
     offset += node.length;
   }
-  return null;
+  // Only spaces between the blocks, or nothing, after it.
+  const translation = elementOf(caret.node)?.closest('.translation-target');
+  return translation ? { node: translation, offset: undefined } : null;
 };
 
 // Sections whose text in view is held already, until the next frame.
