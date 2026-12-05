@@ -138,6 +138,14 @@ const Notebook: React.FC = () => {
     viewedXRayBookKeyRef.current = isXRayVisible && sideBarBookKey ? sideBarBookKey : null;
   }, [hasBookDoc, isNotebookVisible, notebookActiveTab, sideBarBookKey]);
 
+  // Leaving the reader leaves the X-Ray tab too.
+  useEffect(
+    () => () => {
+      if (viewedXRayBookKeyRef.current) dismissXRayError(viewedXRayBookKeyRef.current);
+    },
+    [],
+  );
+
   useEffect(() => {
     const onNavigate = () => {
       if (!useNotebookStore.getState().isNotebookPinned) hideNotebook();

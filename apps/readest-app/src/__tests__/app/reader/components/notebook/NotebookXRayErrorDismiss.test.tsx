@@ -152,6 +152,20 @@ describe('Notebook X-Ray error auto-dismiss', () => {
     expect(useXRayStore.getState().updates['book1']?.error).toBeUndefined();
   });
 
+  test('leaving the reader while on the X-Ray tab dismisses the X-Ray error', () => {
+    useXRayStore.setState({ updates: { book1: { running: false, error: 'Request failed' } } });
+    const { unmount } = render(<Notebook />);
+
+    act(() => {
+      useNotebookStore.getState().setNotebookActiveTab('xray');
+      useNotebookStore.getState().setNotebookVisible(true);
+    });
+    expect(useXRayStore.getState().updates['book1']?.error).toBe('Request failed');
+
+    unmount();
+    expect(useXRayStore.getState().updates['book1']?.error).toBeUndefined();
+  });
+
   test('switching from the X-Ray tab to another tab dismisses the X-Ray error', () => {
     useXRayStore.setState({ updates: { book1: { running: false, error: 'Request failed' } } });
     render(<Notebook />);
