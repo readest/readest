@@ -3271,6 +3271,8 @@
   "Spoiler-Free": "Без спойлеров",
   "Separator": "Разделитель",
   "Book Language": "Язык книги",
+  "Failed to refresh cover": "Не удалось обновить обложку",
+  "Refresh Cover": "Обновить обложку",
   "Text recognition failed on page {{page}}": "Не удалось распознать текст на странице {{page}}",
   "Text recognition failed": "Не удалось распознать текст",
   "Recognize Text": "Распознавание текста",

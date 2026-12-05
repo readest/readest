@@ -3109,6 +3109,8 @@
   "Spoiler-Free": "სპოილერების გარეშე",
   "Separator": "გამყოფი",
   "Book Language": "წიგნის ენა",
+  "Failed to refresh cover": "ყდის განახლება ვერ მოხერხდა",
+  "Refresh Cover": "ყდის განახლება",
   "Text recognition failed on page {{page}}": "ტექსტის ამოცნობა ვერ მოხერხდა გვერდზე {{page}}",
   "Text recognition failed": "ტექსტის ამოცნობა ვერ მოხერხდა",
   "Recognize Text": "ტექსტის ამოცნობა",

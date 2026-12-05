@@ -3271,6 +3271,8 @@
   "Spoiler-Free": "Brez razkritij",
   "Separator": "Ločilo",
   "Book Language": "Jezik knjige",
+  "Failed to refresh cover": "Osveževanje naslovnice ni uspelo",
+  "Refresh Cover": "Osveži naslovnico",
   "Text recognition failed on page {{page}}": "Prepoznavanje besedila na strani {{page}} ni uspelo",
   "Text recognition failed": "Prepoznavanje besedila ni uspelo",
   "Recognize Text": "Prepoznavanje besedila",

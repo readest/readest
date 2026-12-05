@@ -3109,6 +3109,8 @@
   "Spoiler-Free": "Spoilermentes",
   "Separator": "Elválasztó",
   "Book Language": "A könyv nyelve",
+  "Failed to refresh cover": "A borító frissítése nem sikerült",
+  "Refresh Cover": "Borító frissítése",
   "Text recognition failed on page {{page}}": "A szövegfelismerés nem sikerült ezen az oldalon: {{page}}",
   "Text recognition failed": "A szövegfelismerés nem sikerült",
   "Recognize Text": "Szövegfelismerés",

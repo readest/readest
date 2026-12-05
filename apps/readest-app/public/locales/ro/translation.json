@@ -3190,6 +3190,8 @@
   "Spoiler-Free": "Fără spoilere",
   "Separator": "Separator",
   "Book Language": "Limba cărții",
+  "Failed to refresh cover": "Nu s-a reîmprospătat coperta",
+  "Refresh Cover": "Actualizează coperta",
   "Text recognition failed on page {{page}}": "Recunoașterea textului a eșuat la pagina {{page}}",
   "Text recognition failed": "Recunoașterea textului a eșuat",
   "Recognize Text": "Recunoașterea textului",

@@ -3433,6 +3433,8 @@
   "Spoiler-Free": "بلا حرق للأحداث",
   "Separator": "فاصل",
   "Book Language": "لغة الكتاب",
+  "Failed to refresh cover": "فشل تحديث الغلاف",
+  "Refresh Cover": "تحديث الغلاف",
   "Text recognition failed on page {{page}}": "فشل التعرف على النص في الصفحة {{page}}",
   "Text recognition failed": "فشل التعرف على النص",
   "Recognize Text": "التعرف على النص",

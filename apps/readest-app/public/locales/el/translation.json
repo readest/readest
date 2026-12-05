@@ -3109,6 +3109,8 @@
   "Spoiler-Free": "Χωρίς spoiler",
   "Separator": "Διαχωριστικό",
   "Book Language": "Γλώσσα βιβλίου",
+  "Failed to refresh cover": "Αποτυχία ανανέωσης εξωφύλλου",
+  "Refresh Cover": "Ανανέωση εξωφύλλου",
   "Text recognition failed on page {{page}}": "Η αναγνώριση κειμένου απέτυχε στη σελίδα {{page}}",
   "Text recognition failed": "Η αναγνώριση κειμένου απέτυχε",
   "Recognize Text": "Αναγνώριση κειμένου",

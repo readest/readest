@@ -3190,6 +3190,8 @@
   "Spoiler-Free": "Senza spoiler",
   "Separator": "Separatore",
   "Book Language": "Lingua del libro",
+  "Failed to refresh cover": "Aggiornamento copertina fallito",
+  "Refresh Cover": "Aggiorna copertina",
   "Text recognition failed on page {{page}}": "Riconoscimento del testo non riuscito a pagina {{page}}",
   "Text recognition failed": "Riconoscimento del testo non riuscito",
   "Recognize Text": "Riconoscimento del testo",

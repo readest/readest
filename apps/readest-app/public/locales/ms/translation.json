@@ -3028,6 +3028,8 @@
   "Spoiler-Free": "Bebas spoiler",
   "Separator": "Pemisah",
   "Book Language": "Bahasa buku",
+  "Failed to refresh cover": "Gagal memuat semula kulit",
+  "Refresh Cover": "Muat Semula Kulit",
   "Text recognition failed on page {{page}}": "Pengecaman teks gagal pada halaman {{page}}",
   "Text recognition failed": "Pengecaman teks gagal",
   "Recognize Text": "Pengecaman Teks",

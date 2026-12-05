@@ -3028,6 +3028,8 @@
   "Spoiler-Free": "防剧透",
   "Separator": "分隔线",
   "Book Language": "书籍语言",
+  "Failed to refresh cover": "刷新封面失败",
+  "Refresh Cover": "刷新封面",
   "Text recognition failed on page {{page}}": "第 {{page}} 页文字识别失败",
   "Text recognition failed": "文字识别失败",
   "Recognize Text": "文字识别",

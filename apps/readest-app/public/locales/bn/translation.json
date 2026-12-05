@@ -3109,6 +3109,8 @@
   "Spoiler-Free": "স্পয়লার-মুক্ত",
   "Separator": "বিভাজক",
   "Book Language": "বইয়ের ভাষা",
+  "Failed to refresh cover": "মলাট রিফ্রেশ ব্যর্থ",
+  "Refresh Cover": "মলাট রিফ্রেশ",
   "Text recognition failed on page {{page}}": "পৃষ্ঠা {{page}}-এ টেক্সট শনাক্তকরণ ব্যর্থ হয়েছে",
   "Text recognition failed": "টেক্সট শনাক্তকরণ ব্যর্থ হয়েছে",
   "Recognize Text": "টেক্সট শনাক্তকরণ",
