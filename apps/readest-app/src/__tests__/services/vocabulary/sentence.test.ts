@@ -58,12 +58,20 @@ describe('sentenceAt', () => {
     expect(sentenceAt(range)).toBe('');
   });
 
-  it('stays inside the recognized text block on a scanned page', () => {
+  it('stays inside the speech bubble on a recognized manga page', () => {
     const doc = docOf(
-      '<div data-readest-ocr-layer><span data-readest-ocr-block-id="a"><span>Wait here</span></span>' +
-        '<span data-readest-ocr-block-id="b"><span>Captain </span><span>Nemo left</span></span></div>',
+      '<div data-readest-ocr-layer><span data-readest-ocr-block-id="bubble-0"><span>Wait here</span></span>' +
+        '<span data-readest-ocr-block-id="bubble-1"><span>Captain </span><span>Nemo left</span></span></div>',
     );
     expect(sentenceAt(rangeOver(doc, 'Nemo'))).toBe('Captain Nemo left');
+  });
+
+  it('reads a sentence across the recognized lines of a scanned page', () => {
+    const doc = docOf(
+      '<div data-readest-ocr-layer>Done. <span data-readest-ocr-block-id="line-0-0">She sat by the</span>' +
+        ' <span data-readest-ocr-block-id="line-0-1">bank and waited.</span></div>',
+    );
+    expect(sentenceAt(rangeOver(doc, 'bank'))).toBe('She sat by the bank and waited.');
   });
 
   it('works for text without spaces', () => {

@@ -1301,7 +1301,8 @@ export class RSVPController extends EventTarget {
     }
 
     const words = this.extractWordsFromElement(doc.body, doc, docIndex);
-    this.cachedWords = { docIndex, doc, words };
+    // A scanned page gets its text once it's recognized.
+    if (words.length) this.cachedWords = { docIndex, doc, words };
     return words;
   }
 

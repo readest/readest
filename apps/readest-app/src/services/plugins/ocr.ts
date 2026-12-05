@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const getOcrLineSeparator = (language?: string): string =>
-  /^(?:ja|jpn|zh|zho|chi)(?:[-_]|$)/iu.test(language?.trim() ?? '') ? '' : ' ';
+  /^(?:ja|jpn|zh|zho|chi|th|tha|bo|bod|tib)(?:[-_]|$)/iu.test(language?.trim() ?? '') ? '' : ' ';
 
 const pageDimensions = {
   pageIndex: z.number().int().nonnegative(),
