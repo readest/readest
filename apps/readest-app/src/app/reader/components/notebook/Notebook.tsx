@@ -1,12 +1,13 @@
 import clsx from 'clsx';
 import dynamic from 'next/dynamic';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBookDataStore, useBookData, useBookConfig } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { NotebookTab, useNotebookStore } from '@/store/notebookStore';
+import { dismissXRayError } from '@/services/xray/xrayService';
 import { useAIChatStore } from '@/store/aiChatStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useThemeStore } from '@/store/themeStore';
@@ -123,6 +124,21 @@ const Notebook: React.FC = () => {
     // The settings store only hydrates the Notebook store when this panel mounts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const viewedXRayBookKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const storeState =
+      typeof useNotebookStore.getState === 'function' ? useNotebookStore.getState() : null;
+    const visible = storeState ? storeState.isNotebookVisible : isNotebookVisible;
+    const tab = storeState ? storeState.notebookActiveTab : notebookActiveTab;
+    const isXRayVisible = visible && tab === 'xray';
+    const prevBookKey = viewedXRayBookKeyRef.current;
+    if (prevBookKey && (!isXRayVisible || prevBookKey !== sideBarBookKey)) {
+      dismissXRayError(prevBookKey);
+    }
+    viewedXRayBookKeyRef.current = isXRayVisible && sideBarBookKey ? sideBarBookKey : null;
+  }, [isNotebookVisible, notebookActiveTab, sideBarBookKey]);
 
   useEffect(() => {
     const onNavigate = () => {
