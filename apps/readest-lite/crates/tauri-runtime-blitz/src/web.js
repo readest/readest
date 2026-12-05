@@ -440,6 +440,8 @@
     const headers = [];
     req.headers.forEach((v, k) => headers.push(k, v));
     if (!req.headers.has('origin')) headers.push('origin', t.origin);
+    // A browser's agent, not ureq's: Readest's device list names a device by it.
+    if (!req.headers.has('user-agent')) headers.push('user-agent', navigator.userAgent);
     return new Promise((resolve, reject) => {
       const id = nextId++;
       pending.set(id, { resolve, reject, url });

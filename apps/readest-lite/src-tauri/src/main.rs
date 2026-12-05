@@ -101,6 +101,12 @@ fn main() {
             if std::env::var("READEST_LITE_EINK").as_deref() == Ok("1") {
                 script.push_str(" window.__READEST_IS_EINK = true;");
             }
+            // READEST_LITE_DEVICE=Kindle (the Kindle launcher): the agent `fetch` sends names the
+            // device, and Readest's device list shows "Readest on Kindle".
+            if let Ok(device) = std::env::var("READEST_LITE_DEVICE") {
+                let ua = format!("Mozilla/5.0 (Linux; Readest Lite; {device}) Blitz QuickJS");
+                script.push_str(&format!(" navigator.userAgent = {};", serde_json::to_string(&ua)?));
+            }
             tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
                 .title("Readest Lite")
                 .inner_size(494.0, 659.0)
