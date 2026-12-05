@@ -117,9 +117,41 @@ describe('ReedyDb', () => {
       expect(tables).toHaveLength(1);
     });
 
-    it('throws when called with a different dim than the existing table', async () => {
+    it('rebuilds the table at a new dim, dropping only the books indexed at the old one', async () => {
       await reedy.ensureEmbeddingsTable(DIM);
-      await expect(reedy.ensureEmbeddingsTable(DIM + 1)).rejects.toThrow(/dim/);
+      const meta = (bookHash: string, indexingStatus: 'indexed' | 'indexing' | 'empty_index') =>
+        reedy.upsertBookMeta({
+          bookHash,
+          indexingStatus,
+          chunkCount: 0,
+          embeddingModel: 'nomic-embed-text',
+          embeddingDim: DIM,
+          indexedAt: null,
+          error: null,
+        });
+      await meta('bookA', 'indexed');
+      await meta('bookB', 'indexing');
+      await meta('bookC', 'empty_index');
+      await reedy.insertChunks([
+        chunk('a1', 'bookA', 0, 'A one'),
+        chunk('b1', 'bookB', 0, 'B one'),
+      ]);
+      await reedy.insertEmbeddings([
+        { chunkId: 'a1', bookHash: 'bookA', embedding: unitVec([1, 0, 0, 0]) },
+      ]);
+
+      await reedy.ensureEmbeddingsTable(DIM + 4);
+
+      const table = await svc.select<{ sql: string }>(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='reedy_book_chunk_embeddings'",
+      );
+      expect(table[0]!.sql).toMatch(/vector32\s*\(\s*8\s*\)/i);
+      const books = await svc.select<{ book_hash: string }>(
+        'SELECT book_hash FROM reedy_book_meta ORDER BY book_hash',
+      );
+      expect(books.map((b) => b.book_hash)).toEqual(['bookB', 'bookC']);
+      const chunks = await svc.select<{ id: string }>('SELECT id FROM reedy_book_chunks');
+      expect(chunks.map((c) => c.id)).toEqual(['b1']);
     });
   });
 

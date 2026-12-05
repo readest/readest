@@ -143,10 +143,11 @@ export class ReedyDb {
   // ---------------------------------------------------------------------------
 
   /**
-   * Idempotently create the embeddings table with `vector32(<dim>)`. If the
-   * table exists with a different dim, throws — the MVP locks one embedding
-   * model per database, so a dim mismatch signals a misuse (e.g. the active
-   * model changed but `wipeAllData` wasn't called).
+   * Idempotently create the embeddings table with `vector32(<dim>)`. The
+   * table holds one width, so an embedding model of another width rebuilds
+   * it: the old vectors are dropped, and so is every book indexed with them,
+   * which then reads as not indexed and is indexed again under the new model.
+   * Books still being indexed keep their rows.
    */
   async ensureEmbeddingsTable(dim: number): Promise<void> {
     if (!Number.isInteger(dim) || dim <= 0) {
@@ -158,26 +159,25 @@ export class ReedyDb {
       const existing = await this.db.select<{ sql: string | null }>(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='reedy_book_chunk_embeddings'",
       );
-      if (existing.length === 0) {
-        // Inline `dim` is a validated positive integer above — safe to interpolate.
+      if (existing.length > 0) {
+        const m = existing[0]!.sql?.match(/vector32\s*\(\s*(\d+)\s*\)/i);
+        if (m && parseInt(m[1]!, 10) === dim) return;
         await this.db.batch([
-          `CREATE TABLE reedy_book_chunk_embeddings (
-             chunk_id TEXT PRIMARY KEY REFERENCES reedy_book_chunks(id) ON DELETE CASCADE,
-             book_hash TEXT NOT NULL,
-             embedding vector32(${dim})
-           )`,
-          'CREATE INDEX idx_embeddings_book ON reedy_book_chunk_embeddings(book_hash)',
+          'DROP TABLE reedy_book_chunk_embeddings',
+          `DELETE FROM reedy_book_chunks WHERE book_hash IN
+             (SELECT book_hash FROM reedy_book_meta WHERE indexing_status = 'indexed')`,
+          `DELETE FROM reedy_book_meta WHERE indexing_status = 'indexed'`,
         ]);
-        return;
       }
-      const m = existing[0]!.sql?.match(/vector32\s*\(\s*(\d+)\s*\)/i);
-      const existingDim = m ? parseInt(m[1]!, 10) : NaN;
-      if (existingDim !== dim) {
-        throw new Error(
-          `ensureEmbeddingsTable: dim mismatch — existing table is vector32(${existingDim}), requested vector32(${dim}). ` +
-            `Switching embedding models requires wipeAllData() first.`,
-        );
-      }
+      // Inline `dim` is a validated positive integer above — safe to interpolate.
+      await this.db.batch([
+        `CREATE TABLE reedy_book_chunk_embeddings (
+           chunk_id TEXT PRIMARY KEY REFERENCES reedy_book_chunks(id) ON DELETE CASCADE,
+           book_hash TEXT NOT NULL,
+           embedding vector32(${dim})
+         )`,
+        'CREATE INDEX idx_embeddings_book ON reedy_book_chunk_embeddings(book_hash)',
+      ]);
     });
   }
 

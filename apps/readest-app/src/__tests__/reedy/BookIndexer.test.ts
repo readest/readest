@@ -169,6 +169,33 @@ describe('BookIndexer', () => {
     expect(meta?.indexingStatus).toBe('failed');
   });
 
+  it('indexes under an embedding model of another width, dropping the old index', async () => {
+    const book = () => fakeBook([section('s0', '<p>Alpha bravo charlie delta echo.</p>')]);
+    await indexer.indexBook(book(), 'bk-old', fakeModel());
+
+    const wide = fakeModel({
+      id: 'wide-model',
+      dim: 8,
+      async embed(texts) {
+        return texts.map(() => [1, 0, 0, 0, 0, 0, 0, 0]);
+      },
+    });
+    await indexer.indexBook(book(), 'bk-new', wide);
+
+    const meta = await reedy.getBookMeta('bk-new');
+    expect(meta?.indexingStatus).toBe('indexed');
+    expect(meta?.embeddingDim).toBe(8);
+    // The book indexed at the old width has no vectors left: it is indexed again.
+    expect(await reedy.getBookMeta('bk-old')).toBeNull();
+    const oldChunks = await svc.select<{ c: number }>(
+      "SELECT COUNT(*) as c FROM reedy_book_chunks WHERE book_hash = 'bk-old'",
+    );
+    expect(oldChunks[0]!.c).toBe(0);
+
+    await indexer.indexBook(book(), 'bk-old', wide);
+    expect((await reedy.getBookMeta('bk-old'))?.indexingStatus).toBe('indexed');
+  });
+
   it('serializes concurrent indexBook calls for the same book (mutex)', async () => {
     let active = 0;
     let maxActive = 0;
