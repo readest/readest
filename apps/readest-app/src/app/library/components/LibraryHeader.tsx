@@ -144,10 +144,10 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
     <div
       ref={headerRef}
       className={clsx(
-        'titlebar z-10 flex h-[52px] w-full items-center py-2 pe-4 sm:h-[44px]',
+        'titlebar z-10 flex h-[52px] w-full items-center py-2 ps-0 pe-4 sm:h-[44px] sm:ps-2',
         windowButtonVisible ? 'sm:pe-4' : 'sm:pe-6',
         // The macOS traffic lights stay on the physical left in an RTL UI too.
-        isTrafficLightVisible ? 'pl-16!' : 'ps-0 sm:ps-2',
+        isTrafficLightVisible && 'pl-16!',
       )}
       style={{
         marginTop: appService?.hasSafeAreaInset
