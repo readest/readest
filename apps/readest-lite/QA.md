@@ -158,7 +158,7 @@ device (no CEF reference), **–** out of scope (section 4).
 | First sync: books, covers, progress | P1 | ✓ | sync-first (behavior.py) |
 | Restart on the same home | P1 | ✓ | sync-restart (behavior.py) |
 | A highlight or note made in one app reaches the other | P1 | ○ | W2, behavior.py |
-| Sign in with email in the UI | P2 | ○ | W2 (the harness signs in by token today) |
+| Sign in with email in the UI | P2 | ◐ | No scenario: it needs a real account online. Checked by hand with a test account (Kindle size, `online: ["readest.com"]`): the form's `FormData` sends the email and password and the server signs in. Before the form's FormData was read, it sent no email ("missing email or phone"). W2 (the harness signs in by token today) |
 
 ### Online (`plugin:http`)
 
@@ -231,6 +231,7 @@ while KOReader is open; close the owner's Lite only after 5 idle minutes and reo
 | A textarea | No resize grip at its corner | Blitz draws none | Open, small |
 | Tables, an empty `<tbody>` | No box; Chromium gives it a zero-height box at its place | Lite's row group rect comes from its rows' grid tracks | Open, nothing visible (opds-catalog steps 11-12) |
 | Forms | Enter in a field submits only a form with one text field, with no `submit` event; an empty `required` field doesn't stop a submit | Blitz's implicit submission; Lite has no constraint validation | Open |
+| Signed-in devices (the device limit, Sync devices) | Each Lite sign-in is its own "Unknown device", so signing in again adds a device | The server names a device from the User-Agent of the request that signed in (`describeUserAgent`: browsers, web views, KOReader); Lite's `fetch` sends ureq's, and `navigator.userAgent` would name nothing either | Open: the name a Lite device gets is the owner's to decide |
 
 ## 7. Plan
 
