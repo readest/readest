@@ -126,7 +126,12 @@ const WebSourcesDialog: React.FC<WebSourcesDialogProps> = ({ isOpen, onClose, on
                 >
                   <MdLanguage className='text-neutral-content h-5 w-5 shrink-0' />
                   <span className='flex min-w-0 flex-col'>
-                    <span className='truncate text-sm font-medium'>{source.name}</span>
+                    <span
+                      dir='auto'
+                      className='truncate text-sm font-medium [text-align:-webkit-match-parent] [text-align:match-parent]'
+                    >
+                      {source.name}
+                    </span>
                     {/* A URL reads left to right in an RTL UI too. */}
                     <span
                       className='text-neutral-content truncate text-xs rtl:text-right'

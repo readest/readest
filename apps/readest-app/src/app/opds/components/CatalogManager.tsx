@@ -238,7 +238,12 @@ function CatalogCard({
           )}
           <h4 className='flex min-w-0 flex-1 items-center gap-1.5 text-sm font-semibold'>
             {catalog.icon && <span className='shrink-0'>{catalog.icon}</span>}
-            <span className='truncate'>{catalog.name}</span>
+            <span
+              dir='auto'
+              className='truncate [text-align:-webkit-match-parent] [text-align:match-parent]'
+            >
+              {catalog.name}
+            </span>
           </h4>
           {/* stopPropagation on the trigger wrapper so opening
               the menu doesn't also browse the catalog.
@@ -777,7 +782,12 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
                     className='flex w-full min-w-0 items-center gap-1.5 rounded-xs text-start text-sm font-semibold transition-colors duration-150 hover:underline focus-visible:underline focus-visible:outline-hidden'
                   >
                     {catalog.icon && <span className='shrink-0'>{catalog.icon}</span>}
-                    <span className='truncate'>{catalog.name}</span>
+                    <span
+                      dir='auto'
+                      className='truncate [text-align:-webkit-match-parent] [text-align:match-parent]'
+                    >
+                      {catalog.name}
+                    </span>
                   </button>
                 </h4>
                 {catalog.description && (

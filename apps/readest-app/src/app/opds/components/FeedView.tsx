@@ -434,7 +434,12 @@ export function FeedView({
                               }`}
                             >
                               <div className='flex items-center justify-between'>
-                                <span className='truncate'>{link.title || 'Untitled'}</span>
+                                <span
+                                  dir='auto'
+                                  className='truncate [text-align:-webkit-match-parent] [text-align:match-parent]'
+                                >
+                                  {link.title || 'Untitled'}
+                                </span>
                                 {link.properties?.numberOfItems && (
                                   <span className='ms-2 text-xs opacity-70'>
                                     {link.properties.numberOfItems}
