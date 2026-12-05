@@ -345,6 +345,12 @@
   its last at its end (`Node::caret_offset_at_point`). It answered nothing on blank page, so ink
   drawn there in Readest was saved unbound to the text. `caret_position_on_text` keeps the old
   answer (an inline root's box only) for Lite's own long press.
+- `blitz-dom` node/text, layout/construct, events/keyboard, form: a password field shows a bullet
+  (U+2022) for each character, as Chromium draws `-webkit-text-security: disc`, while its value
+  is the text typed or set (`TextInputData::secret`). The editor holds the bullets; after each edit
+  the characters it typed or pasted (those that are not bullets, ending at the caret) and the ones
+  it deleted go into the value (`unmask_edit`). Switching `type` to `text` shows the text again.
+  Blitz painted the text: a password typed into Readest's sign-in form could be read off the screen.
 - `blitz-paint` render/mask: a CSS mask's layers are clipped to the border box plus a 2 px
   margin, not to the box itself. Applied within the box's clip, the mask erased a pixel that a
   rotated box's edge crosses only in part: Readest's e-ink spinner, turned 45° at a time,
