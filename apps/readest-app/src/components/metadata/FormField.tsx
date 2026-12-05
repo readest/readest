@@ -1,12 +1,16 @@
-import React from 'react';
+import React, { useId } from 'react';
 import clsx from 'clsx';
 import { MdOutlineInfo, MdLock, MdLockOpen, MdError } from 'react-icons/md';
-import { useTranslation } from '@/hooks/useTranslation';
 
-const inputStyles = 'bg-base-200 eink-bordered w-full rounded-md border px-3 py-2';
-// E-ink draws every field's border in ink; one with an error gets a thicker one.
-const errorStyles = 'border-error eink:ring-base-content eink:ring-1';
-const labelStyles = 'text-base-content block text-sm font-medium';
+// A field is an entry row of a boxed list (DESIGN.md §5): a small label over
+// the value. The card draws the boundary, so the field has no chrome and only
+// lifts on hover and focus.
+const inputStyles = clsx(
+  'settings-content -mx-2 w-[calc(100%+1rem)] rounded-md bg-transparent px-2 py-1',
+  'transition-colors duration-150 hover:bg-base-200/60 focus:bg-base-200/60 focus:outline-hidden',
+  'eink:focus:ring-1 eink:focus:ring-base-content',
+  'disabled:cursor-not-allowed disabled:bg-transparent',
+);
 
 interface SourceIndicatorProps {
   source?: string;
@@ -23,7 +27,7 @@ const SourceIndicator: React.FC<SourceIndicatorProps> = ({ source }) => {
   if (confidenceNum < 70) color = 'text-error';
 
   return (
-    <div className='flex items-center justify-end gap-1 text-xs'>
+    <div className='flex shrink-0 items-center gap-1 text-[0.8em]'>
       <MdOutlineInfo aria-hidden className={clsx('h-3 w-3', color)} />
       <span className='capitalize'>
         {sourceName} ({confidence}%)
@@ -44,11 +48,14 @@ const LockButton: React.FC<LockButtonProps> = ({ isLocked, onToggle, disabled = 
       type='button'
       onClick={onToggle}
       disabled={disabled}
+      aria-pressed={isLocked}
       className={clsx(
-        'absolute end-2 top-1/2 -translate-y-1/2 rounded-sm p-1 transition-colors',
-        'hover:bg-base-300',
+        '-me-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md',
+        // On: one step deeper, or inverted on e-ink, which forces button colors.
+        'hover:bg-base-200 aria-pressed:bg-base-300 transition-colors duration-150',
+        'eink:aria-pressed:bg-base-content! eink:aria-pressed:text-base-100!',
+        'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
         disabled && 'cursor-not-allowed opacity-50',
-        isLocked && 'text-success',
       )}
       title={isLocked ? 'Unlock field' : 'Lock field'}
     >
@@ -96,66 +103,51 @@ const FormField: React.FC<FormFieldProps> = ({
   rows,
   className,
 }) => {
-  const _ = useTranslation();
-  const isLocked = lockedFields[field]!;
-  const source = fieldSources[field]!;
-  const error = fieldErrors[field]!;
+  const id = useId();
+  const isLocked = !!lockedFields[field];
+  const source = fieldSources[field];
+  const error = fieldErrors[field];
+  const inputProps = {
+    id,
+    value,
+    placeholder: isLocked ? '' : placeholder,
+    disabled: disabled || isLocked,
+    'aria-invalid': error ? true : undefined,
+    className: clsx(inputStyles, className),
+  };
 
   return (
-    <div className='flex flex-col gap-1'>
-      <div className={clsx(labelStyles, 'flex items-center justify-between')}>
-        <span>
+    <div className='flex flex-col py-2 pe-4'>
+      <div className='flex min-h-7 items-center gap-2'>
+        <label
+          htmlFor={id}
+          className='text-base-content/85 line-clamp-1 min-w-0 flex-1 text-[0.85em]'
+        >
           {label} {required && '*'}
-        </span>
-        {isLocked && (
-          <span className='flex items-center gap-1 text-xs'>
-            <MdLock className='h-3 w-3' />
-            {_('Locked')}
-          </span>
-        )}
-      </div>
-      <div className='relative'>
-        {type === 'input' ? (
-          <input
-            type={isNumber ? 'number' : 'text'}
-            min={0}
-            value={value}
-            onChange={(e) => onFieldChange(field, e.target.value)}
-            placeholder={isLocked ? '' : placeholder}
-            disabled={disabled || isLocked}
-            className={clsx(
-              inputStyles,
-              lockable && 'pe-10',
-              isLocked && 'cursor-not-allowed',
-              error ? errorStyles : 'focus:border-base-content border-transparent',
-              className,
-            )}
-          />
-        ) : (
-          <textarea
-            value={value}
-            onChange={(e) => onFieldChange(field, e.target.value)}
-            placeholder={isLocked ? '' : placeholder}
-            rows={rows || 4}
-            disabled={disabled || isLocked}
-            className={clsx(
-              inputStyles,
-              lockable && 'pe-10',
-              isLocked && 'cursor-not-allowed',
-              error ? errorStyles : 'focus:border-base-content border-transparent',
-              className,
-            )}
-          />
-        )}
+        </label>
+        {!error && <SourceIndicator source={source} />}
         {lockable && <LockButton isLocked={isLocked} onToggle={() => onToggleFieldLock(field)} />}
       </div>
+      {type === 'input' ? (
+        <input
+          type={isNumber ? 'number' : 'text'}
+          min={0}
+          onChange={(e) => onFieldChange(field, e.target.value)}
+          {...inputProps}
+        />
+      ) : (
+        <textarea
+          rows={rows || 4}
+          onChange={(e) => onFieldChange(field, e.target.value)}
+          {...inputProps}
+        />
+      )}
       {error && (
-        <div className='flex items-center gap-1 text-xs'>
-          <MdError aria-hidden className='text-error h-3 w-3' />
+        <div className='flex items-center gap-1 pt-1 text-[0.8em]'>
+          <MdError aria-hidden className='text-error h-3.5 w-3.5 shrink-0' />
           <span>{error}</span>
         </div>
       )}
-      {!error && <SourceIndicator source={source} />}
     </div>
   );
 };

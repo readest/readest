@@ -53,14 +53,15 @@ const getBackground = (element: Element): string[] => {
 };
 
 /**
- * The text, fields and icons that are harder to read than `least`, less the icons
- * in the theme's own status colors.
+ * The text, fields and icons that are harder to read than WCAG AA asks: 4.5 for
+ * text, 3 for icons. Icons hidden from assistive technology are left out: the
+ * text beside them says the same.
  */
-const getFaint = (root: Element, least: number) =>
-  [...root.querySelectorAll('input, textarea, button, span, div, svg')]
+const getFaint = (root: Element) =>
+  [...root.querySelectorAll('input, textarea, button, label, span, div, svg')]
     .filter(
       (element) =>
-        !element.closest('.text-success, .text-warning, .text-error') &&
+        !element.closest('[aria-hidden="true"]') &&
         (element.matches('input, textarea, svg') ||
           [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent!.trim())),
     )
@@ -69,6 +70,7 @@ const getFaint = (root: Element, least: number) =>
       const { color, fill } = getComputedStyle(element);
       const ink = element.matches('svg') ? fill : color;
       const contrast = tinycolor.readability(paint(layers), paint([...layers, ink]));
+      const least = element.matches('svg') ? 3 : 4.5;
       const name = element.closest('button')?.title || element.textContent || element.outerHTML;
       return contrast < least ? [`${name}: ${contrast.toFixed(1)}`] : [];
     });
@@ -94,7 +96,7 @@ describe.each([
         metadata={metadata}
         tags={[]}
         fieldSources={{ publisher: 'google-80' }}
-        lockedFields={{ title: true }}
+        lockedFields={{ title: true, coverImageUrl: true }}
         fieldErrors={{ author: 'Author is required' }}
         searchLoading={false}
         onFieldChange={vi.fn()}
@@ -107,7 +109,7 @@ describe.each([
         onSave={vi.fn()}
       />,
     );
-    expect(getFaint(form, 4.5)).toEqual([]);
+    expect(getFaint(form)).toEqual([]);
   });
 
   it('has readable sources', () => {
@@ -120,6 +122,6 @@ describe.each([
     const list = show(
       <SourceSelector sources={sources} isOpen onSelect={vi.fn()} onClose={vi.fn()} />,
     );
-    expect(getFaint(list, 4.5)).toEqual([]);
+    expect(getFaint(list)).toEqual([]);
   });
 });
