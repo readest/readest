@@ -8,7 +8,8 @@ import { MdOutlineInfo, MdLock, MdLockOpen, MdError } from 'react-icons/md';
 const inputStyles = clsx(
   'settings-content -mx-2 w-[calc(100%+1rem)] rounded-md bg-transparent px-2 py-1',
   'transition-colors duration-150 hover:bg-base-200/60 focus:bg-base-200/60 focus:outline-hidden',
-  'eink:focus:ring-1 eink:focus:ring-base-content',
+  // A border, not a ring: the global input reset drops focus shadows.
+  'border border-transparent eink:focus:border-base-content',
   'disabled:cursor-not-allowed disabled:bg-transparent',
 );
 
@@ -49,7 +50,7 @@ const LockButton: React.FC<LockButtonProps> = ({ isLocked, onToggle, disabled = 
       onClick={onToggle}
       disabled={disabled}
       className={clsx(
-        '-me-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md',
+        '-me-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-md',
         'hover:bg-base-200 transition-colors duration-150',
         'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
         // On: one step deeper, or inverted on e-ink, which forces button colors.
@@ -119,7 +120,7 @@ const FormField: React.FC<FormFieldProps> = ({
 
   return (
     <div className='flex flex-col py-2 pe-4'>
-      <div className='flex min-h-7 items-center gap-2'>
+      <div className='flex min-h-8 items-center gap-2'>
         <label
           htmlFor={id}
           className='text-base-content/85 line-clamp-1 min-w-0 flex-1 text-[0.85em]'
