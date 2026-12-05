@@ -130,11 +130,7 @@ const Notebook: React.FC = () => {
   const viewedXRayBookKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const storeState =
-      typeof useNotebookStore.getState === 'function' ? useNotebookStore.getState() : null;
-    const visible = storeState ? storeState.isNotebookVisible : isNotebookVisible;
-    const tab = storeState ? storeState.notebookActiveTab : notebookActiveTab;
-    const isXRayVisible = visible && tab === 'xray' && hasBookDoc;
+    const isXRayVisible = isNotebookVisible && notebookActiveTab === 'xray' && hasBookDoc;
     const prevBookKey = viewedXRayBookKeyRef.current;
     if (prevBookKey && (!isXRayVisible || prevBookKey !== sideBarBookKey)) {
       dismissXRayError(prevBookKey);
