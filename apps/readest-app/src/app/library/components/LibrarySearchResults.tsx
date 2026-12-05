@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 
 import { BookCoverImage } from '@/components/BookCoverImage';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useLibraryStore } from '@/store/libraryStore';
 import {
   createLibrarySearchSession,
   resolveSearchResultCfi,
@@ -83,22 +84,38 @@ const Excerpt = ({ excerpt }: { excerpt: SearchExcerpt }) => (
 );
 
 // Small cover thumbnail with a lettered placeholder underneath; the image
-// hides itself on error so the placeholder shows through.
-const ResultCover = ({ book }: { book: Book }) => (
-  <span
-    aria-hidden='true'
-    className='bg-base-200 eink-bordered relative flex h-10 w-7 shrink-0 items-center justify-center overflow-hidden rounded-sm'
-  >
-    <span className='text-base-content/50 text-[10px] font-semibold'>
-      {(book.title ?? '').trim().charAt(0)}
+// hides itself on error so the placeholder shows through. It is the library's
+// thumbnail of the cover once one is made, and where covers show as thumbnails
+// only (Readest Lite), never the full-size cover.
+const ResultCover = ({ book, thumbnailsOnly }: { book: Book; thumbnailsOnly?: boolean }) => {
+  const thumbnail = useLibraryStore((state) => state.coverThumbnails.get(book.hash));
+  const thumbnailUrl = thumbnail?.coverHash === (book.coverHash ?? null) ? thumbnail.url : null;
+  const className = 'absolute inset-0 h-full w-full object-cover';
+  return (
+    <span
+      aria-hidden='true'
+      className='bg-base-200 eink-bordered relative flex h-10 w-7 shrink-0 items-center justify-center overflow-hidden rounded-sm'
+    >
+      <span className='text-base-content/50 text-[10px] font-semibold'>
+        {(book.title ?? '').trim().charAt(0)}
+      </span>
+      {thumbnailUrl ? (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={thumbnailUrl}
+          alt=''
+          loading='lazy'
+          className={className}
+          onError={(event) => {
+            event.currentTarget.style.display = 'none';
+          }}
+        />
+      ) : (
+        <BookCoverImage book={thumbnailsOnly ? null : book} loading='lazy' className={className} />
+      )}
     </span>
-    <BookCoverImage
-      book={book}
-      loading='lazy'
-      className='absolute inset-0 h-full w-full object-cover'
-    />
-  </span>
-);
+  );
+};
 
 const ResultGroupMatches = memo(
   ({
@@ -437,7 +454,10 @@ const LibrarySearchResults = ({
                       )}
                       onClick={() => toggleBook(group.book.hash)}
                     >
-                      <ResultCover book={group.book} />
+                      <ResultCover
+                        book={group.book}
+                        thumbnailsOnly={appService.coverThumbnailsOnly}
+                      />
                       <span className='min-w-0 flex-1 leading-tight'>
                         <span className='text-base-content block truncate text-sm font-medium leading-5'>
                           {group.book.title}

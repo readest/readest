@@ -1,12 +1,32 @@
 //! Readest Lite: readest-app's frontend on tauri-runtime-blitz, with the plugins and commands its
 //! startup reaches.
 
+// readest-app's cover thumbnails: the library shows each cover shrunk to 512 px, made once in the
+// cache folder. Blitz keeps every image it decodes at full size, and the renderer a copy of it, so
+// a library of synced 1400x2100 covers (about 24 MB each) ran a Kindle out of memory.
+// Formatted as readest-app formats it (style edition 2021), not as Lite does.
+#[path = "../../../readest-app/src-tauri/src/cover_thumbnail.rs"]
+#[rustfmt::skip]
+mod cover_thumbnail;
 mod picker;
 // readest-app's handler: on Linux it reads books through `http://rangefile.localhost/`, within
 // the asset scope.
 #[path = "../../../readest-app/src-tauri/src/range_file.rs"]
 mod range_file;
 mod transfer;
+
+/// The sizes cover_thumbnail.rs takes from readest-app's parser_common.rs.
+mod parser_common {
+    use image::imageops::FilterType;
+    pub const COVER_MAX_LONG_EDGE: u32 = 512;
+    pub const COVER_JPEG_QUALITY: u8 = 85;
+    pub const COVER_RESIZE_FILTER: FilterType = FilterType::Triangle;
+}
+
+/// The path check cover_thumbnail.rs takes from readest-app's transfer_file.rs.
+mod transfer_file {
+    pub(crate) use crate::transfer::ensure_path_allowed;
+}
 
 use tauri::Manager;
 use tauri_plugin_fs::FsExt;
@@ -80,7 +100,8 @@ fn main() {
             get_executable_dir,
             set_webview_info,
             is_updater_disabled,
-            transfer::download_file
+            transfer::download_file,
+            cover_thumbnail::optimize_cover_thumbnails
         ])
         .setup(|app| {
             // Books opened with the app: readable through the fs plugin, and handed to the
@@ -92,8 +113,10 @@ fn main() {
                 app.fs_scope().allow_file(file)?;
             }
             let files: Vec<_> = files.iter().map(|f| f.to_string_lossy()).collect();
+            // Covers show as their thumbnails only (`__READEST_COVER_THUMBNAILS_ONLY`), never at full
+            // size: see cover_thumbnail above.
             let mut script = format!(
-                "window.OPEN_WITH_FILES = {}; window.__READEST_SINGLE_WINDOW = true; window.__READEST_NO_BROWSER = true;",
+                "window.OPEN_WITH_FILES = {}; window.__READEST_SINGLE_WINDOW = true; window.__READEST_NO_BROWSER = true; window.__READEST_COVER_THUMBNAILS_ONLY = true;",
                 serde_json::to_string(&files)?
             );
             // READEST_LITE_EINK=1 (the Kindle launcher): Readest starts in its e-ink mode, as on

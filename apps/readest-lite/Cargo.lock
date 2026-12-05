@@ -4220,6 +4220,7 @@ dependencies = [
 name = "readest-lite"
 version = "0.1.0"
 dependencies = [
+ "image",
  "log",
  "mimalloc",
  "percent-encoding",

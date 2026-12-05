@@ -10,6 +10,7 @@ import {
   removeLibrarySearchHistory,
 } from '@/app/library/utils/searchHistory';
 import type { LibrarySearchEvent } from '@/services/librarySearchService';
+import { useLibraryStore } from '@/store/libraryStore';
 import type { Book, LibrarySearchConfig } from '@/types/book';
 
 const { searchMock, sessionClose, resolveCfi, translate } = vi.hoisted(() => ({
@@ -39,6 +40,7 @@ afterEach(() => {
   searchMock.mockReset();
   sessionClose.mockReset();
   resolveCfi.mockReset();
+  useLibraryStore.setState({ coverThumbnails: new Map() });
 });
 
 const book: Book = {
@@ -61,6 +63,54 @@ const events = async function* (values: LibrarySearchEvent[]) {
 };
 
 describe('LibrarySearchResults', () => {
+  describe("a result's cover", () => {
+    const covered: Book = { ...book, coverHash: 'cover-v1', coverImageUrl: 'asset://full.png' };
+    const renderResult = (appService: object) => {
+      searchMock.mockReturnValue(
+        events([
+          {
+            type: 'result',
+            book: covered,
+            result: {
+              index: 0,
+              label: 'Chapter One',
+              subitems: [
+                {
+                  locator: { section: 0, start: 7, end: 13 },
+                  excerpt: { pre: 'before ', match: 'needle', post: ' after' },
+                },
+              ],
+            },
+          },
+        ]),
+      );
+      return render(
+        <LibrarySearchResults
+          appService={appService as never}
+          books={[covered]}
+          query='needle'
+          config={config}
+          onSelectResult={vi.fn()}
+        />,
+      );
+    };
+
+    it("is the library's thumbnail once one is made, not the full-size cover", async () => {
+      useLibraryStore.setState({
+        coverThumbnails: new Map([['book', { coverHash: 'cover-v1', url: 'asset://thumb.jpg' }]]),
+      });
+      const { container } = renderResult({});
+      await screen.findByText('Search Book');
+      expect(container.querySelector('img')?.getAttribute('src')).toBe('asset://thumb.jpg');
+    });
+
+    it('is never the full-size cover where covers show as thumbnails only', async () => {
+      const { container } = renderResult({ coverThumbnailsOnly: true });
+      await screen.findByText('Search Book');
+      expect(container.querySelector('img')).toBeNull();
+    });
+  });
+
   it('forwards the clicked CFI, avoids equivalent-config rescans, and closes its session', async () => {
     searchMock.mockReturnValue(
       events([
