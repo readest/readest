@@ -271,6 +271,61 @@ describe('masonry bookshelf stream in Chromium (#8264)', () => {
     );
   });
 
+  it('pages back up a masonry shelf in e-ink without splitting a cover', async () => {
+    document.documentElement.setAttribute('data-eink', 'true');
+    // Every seventh cover is taller than the page.
+    const tall = (book: number) => book % 7 === 0;
+    const { container, getByRole } = render(
+      <div style={{ width: 900, height: 600 }}>
+        <BookshelfStream
+          pageNavigation
+          sections={[masonry('books', 60)]}
+          autoColumns={false}
+          fixedColumns={3}
+          renderItem={renderWith((book) => (tall(book) ? 900 : heightOf(book)))}
+        />
+      </div>,
+    );
+    const scroller = scrollerOf(container);
+    const previous = getByRole('button', { name: 'Previous page' });
+    const next = getByRole('button', { name: 'Next page' });
+    // Page down to the bottom first, so every cover is measured.
+    await waitFor(() => expect(next.hasAttribute('disabled')).toBe(false));
+    for (let i = 0; i < 40 && !next.hasAttribute('disabled'); i++) {
+      const before = scroller.scrollTop;
+      await userEvent.click(next);
+      await waitFor(() =>
+        expect(scroller.scrollTop > before || next.hasAttribute('disabled')).toBe(true),
+      );
+      await waitFor(() =>
+        expect(next.hasAttribute('disabled')).toBe(
+          scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1,
+        ),
+      );
+    }
+    expect(next.hasAttribute('disabled')).toBe(true);
+    const seen = new Set<number>();
+    const collect = () => {
+      const { top, bottom } = scroller.getBoundingClientRect();
+      for (const { book, rect } of cells(container))
+        if (rect.top >= top - 1 && rect.bottom <= bottom + 1) seen.add(book);
+    };
+    collect();
+    for (let i = 0; i < 40 && !previous.hasAttribute('disabled'); i++) {
+      const before = scroller.scrollTop;
+      await userEvent.click(previous);
+      await waitFor(() => expect(scroller.scrollTop).toBeLessThan(before));
+      await waitFor(() => expect(previous.hasAttribute('disabled')).toBe(scroller.scrollTop <= 1));
+      collect();
+    }
+    expect(previous.hasAttribute('disabled')).toBe(true);
+    expect([...seen].sort((a, b) => a - b)).toEqual(
+      books(60)
+        .map((_, index) => index)
+        .filter((book) => !tall(book)),
+    );
+  });
+
   it('sizes each cover to its own proportions at the column width', async () => {
     const items = books(3).map((book, index) => ({
       ...book,
