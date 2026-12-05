@@ -41,6 +41,20 @@ describe('Overlayer.highlight merges rects on the same line (#6578)', () => {
     expect(shapes(g)).toHaveLength(2);
   });
 
+  it('keeps two lines apart when the second ends just before the first starts (#8117)', () => {
+    // Line height (16) smaller than the font box (18), so the lines
+    // overlap by 2px; the second line's selection ends 5px before the
+    // first line's selection starts.
+    const g = Overlayer.highlight(
+      toRects([
+        { left: 200, top: 100, width: 120, height: 18 },
+        { left: 60, top: 116, width: 135, height: 18 },
+      ]),
+      { radiusPadding: 0, padding: 0 },
+    );
+    expect(shapes(g)).toHaveLength(2);
+  });
+
   it('spans the union of the merged boxes', () => {
     const g = Overlayer.highlight(toRects(OCR_LINE), { radius: 0, radiusPadding: 0 });
     const [rect] = shapes(g);
