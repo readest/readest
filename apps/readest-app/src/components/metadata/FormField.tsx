@@ -4,6 +4,8 @@ import { MdOutlineInfo, MdLock, MdLockOpen, MdError } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
 
 const inputStyles = 'bg-base-200 eink-bordered w-full rounded-md border px-3 py-2';
+// E-ink draws every field's border in ink; one with an error gets a thicker one.
+const errorStyles = 'border-error eink:ring-base-content eink:ring-1';
 const labelStyles = 'text-base-content block text-sm font-medium';
 
 interface SourceIndicatorProps {
@@ -125,7 +127,7 @@ const FormField: React.FC<FormFieldProps> = ({
               inputStyles,
               lockable && 'pe-10',
               isLocked && 'cursor-not-allowed',
-              error ? 'border-error' : 'focus:border-base-content border-transparent',
+              error ? errorStyles : 'focus:border-base-content border-transparent',
               className,
             )}
           />
@@ -140,7 +142,7 @@ const FormField: React.FC<FormFieldProps> = ({
               inputStyles,
               lockable && 'pe-10',
               isLocked && 'cursor-not-allowed',
-              error ? 'border-error' : 'focus:border-base-content border-transparent',
+              error ? errorStyles : 'focus:border-base-content border-transparent',
               className,
             )}
           />
