@@ -20,6 +20,9 @@ vi.mock('@/store/themeStore', () => ({
   useThemeStore: () => ({ isDarkMode: false }),
 }));
 
+// The renderer's own events: the view scrolling.
+const rendererEvents = new EventTarget();
+
 const mockView = {
   isConnected: true,
   book: {
@@ -40,6 +43,8 @@ const mockView = {
     next: vi.fn(),
     goTo: vi.fn(),
     hasAttribute: vi.fn().mockReturnValue(false),
+    addEventListener: rendererEvents.addEventListener.bind(rendererEvents),
+    removeEventListener: rendererEvents.removeEventListener.bind(rendererEvents),
   },
   resolveCFI: vi.fn().mockReturnValue({ index: 0, anchor: () => new Range() }),
   getCFI: vi.fn().mockReturnValue('cfi'),
@@ -670,7 +675,7 @@ describe('useTTSControl back-to-position prompt', () => {
     mockViewSettings.ttsLocation = null;
   });
 
-  const startSessionThenRelocate = async (sentenceOnScreen: boolean) => {
+  const startSessionThenRelocate = async (sentenceOnScreen: boolean, ttsSectionIndex = 0) => {
     const view = render(<BannerHarness />);
     await act(async () => {
       const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
@@ -680,8 +685,10 @@ describe('useTTSControl back-to-position prompt', () => {
     });
     const controller = ttsControllerInstances[0] as unknown as {
       isSoundingSentenceOnScreen: ReturnType<typeof vi.fn>;
+      getSectionIndex: ReturnType<typeof vi.fn>;
     };
     controller.isSoundingSentenceOnScreen.mockReturnValue(sentenceOnScreen);
+    controller.getSectionIndex.mockReturnValue(ttsSectionIndex);
 
     // Past the suppression window that hides the prompt right after a section
     // change, so this asserts the on-screen test rather than that grace period.
@@ -707,6 +714,28 @@ describe('useTTSControl back-to-position prompt', () => {
 
   it('appears when the reader has paged away from the sentence entirely', async () => {
     expect(await startSessionThenRelocate(false)).toBe('true');
+  });
+
+  // Scrolled back into the chapter before the one being read, the voice can
+  // still show below it, or read as shown when measured against the wrong
+  // chapter. Following from there turns back to the voice's chapter at once,
+  // undoing the scroll (#8310).
+  describe('in a scrolled book', () => {
+    beforeEach(() => {
+      mockView.renderer.scrolled = true;
+    });
+
+    afterEach(() => {
+      mockView.renderer.scrolled = false;
+    });
+
+    it('appears while the reader is in another chapter, though the voice shows', async () => {
+      expect(await startSessionThenRelocate(true, 1)).toBe('true');
+    });
+
+    it('stays hidden while the voice shows in the chapter the reader is in', async () => {
+      expect(await startSessionThenRelocate(true, 0)).toBe('false');
+    });
   });
 
   it('returns to the live narration position instead of a stale saved mark', async () => {
@@ -1361,6 +1390,87 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
       expect(mockView.renderer.containerPosition).toBe(1000 + 700 - 500 - 120);
     });
 
+    // Foliate reports a scrolled position only once the scroll has paused for
+    // 250 ms. Until then a word highlight pulled the view back mid-swipe, or
+    // chased the voice out of the chapter the reader scrolled into (#8310).
+    describe('when the reader scrolls (#8310)', () => {
+      const postInput = (type: string, data: Record<string, unknown> = {}) =>
+        window.dispatchEvent(
+          new MessageEvent('message', { data: { type, bookKey: 'book-1', ...data } }),
+        );
+      const scrollView = () => rendererEvents.dispatchEvent(new Event('scroll'));
+      const startPlaying = (eventName: 'tts-highlight-mark' | 'tts-highlight-word') =>
+        setupAndCaptureHighlightHandler(eventName, <ApiHarness />);
+      const speakWord = (handler: (e: Event) => void) => {
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(966, 20) });
+        handler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+      };
+
+      it('leaves the view to a finger scrolling it, before any relocate', async () => {
+        const handler = await startPlaying('tts-highlight-word');
+
+        await act(async () => {
+          postInput('iframe-touchstart');
+          scrollView();
+        });
+        speakWord(handler);
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+        expect(hookApi!.showBackToCurrentTTSLocation).toBe(true);
+      });
+
+      it('leaves the view to a wheel scrolling it, before any relocate', async () => {
+        const handler = await startPlaying('tts-highlight-word');
+
+        await act(async () => {
+          postInput('iframe-wheel', { deltaY: 100 });
+          scrollView();
+        });
+        speakWord(handler);
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+        expect(hookApi!.showBackToCurrentTTSLocation).toBe(true);
+      });
+
+      it('stays in the chapter the reader scrolled into', async () => {
+        const handler = await startPlaying('tts-highlight-mark');
+
+        await act(async () => {
+          postInput('iframe-touchstart');
+          scrollView();
+        });
+        mockView.resolveCFI.mockReturnValue({ index: 1, anchor: () => new Range() });
+        handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/8!/4/2)' } }));
+
+        expect(mockView.goTo).not.toHaveBeenCalled();
+      });
+
+      it('keeps following through its own scroll', async () => {
+        const handler = await startPlaying('tts-highlight-word');
+
+        await act(async () => {
+          scrollView();
+        });
+        speakWord(handler);
+
+        expect(mockView.renderer.containerPosition).toBe(1000 + 966 - 500 - 60);
+        expect(hookApi!.showBackToCurrentTTSLocation).toBe(false);
+      });
+
+      it('keeps following through a scroll after a tap', async () => {
+        const handler = await startPlaying('tts-highlight-word');
+
+        await act(async () => {
+          postInput('iframe-touchstart');
+          postInput('iframe-touchend');
+          scrollView();
+        });
+        speakWord(handler);
+
+        expect(mockView.renderer.containerPosition).toBe(1000 + 966 - 500 - 60);
+      });
+    });
+
     // A fixed-layout page (a PDF page) is a frame of its own, placed along the
     // scrolled strip and scaled to the zoom, so its text is measured from the
     // page. The fixed-layout renderer has no scrollToAnchor to fall back on.
@@ -1568,6 +1678,24 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
         expect(mockView.renderer.containerPosition).toBeLessThan(landing);
         vi.advanceTimersByTime(200);
         expect(mockView.renderer.containerPosition).toBe(landing);
+      });
+
+      // The glide's frames scroll the view for 250 ms, under a finger that
+      // rests on the page too: none of that is the reader scrolling (#8310).
+      it('keeps following through its own glide under a resting finger', async () => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word', <ApiHarness />);
+        window.dispatchEvent(
+          new MessageEvent('message', { data: { type: 'iframe-touchstart', bookKey: 'book-1' } }),
+        );
+        speakWordAt(handler, 966);
+        await act(async () => {
+          vi.advanceTimersByTime(150);
+          rendererEvents.dispatchEvent(new Event('scroll'));
+          vi.advanceTimersByTime(300);
+        });
+
+        expect(mockView.renderer.containerPosition).toBe(landing);
+        expect(hookApi!.showBackToCurrentTTSLocation).toBe(false);
       });
 
       it('leaves the view to the reader after a one-pixel scroll', async () => {
