@@ -3194,5 +3194,12 @@
   "Refresh Cover": "Actualizează coperta",
   "Remove Blank Lines": "Elimină rândurile goale",
   "Hide empty lines between paragraphs in this book.": "Ascunde rândurile goale dintre paragrafe în această carte.",
-  "Masonry": "Mozaic"
+  "Masonry": "Mozaic",
+  "Text recognition failed on page {{page}}": "Recunoașterea textului a eșuat la pagina {{page}}",
+  "Text recognition failed": "Recunoașterea textului a eșuat",
+  "Recognize Text": "Recunoașterea textului",
+  "Text Language": "Limba textului",
+  "Recognizing text: {{progress}}%": "Se recunoaște textul: {{progress}}%",
+  "Preparing text recognition...": "Se pregătește recunoașterea textului...",
+  "Text recognition continues in the background.": "Recunoașterea textului continuă în fundal."
 }

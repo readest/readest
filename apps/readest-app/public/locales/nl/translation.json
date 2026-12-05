@@ -3113,5 +3113,12 @@
   "Refresh Cover": "Omslag vernieuwen",
   "Remove Blank Lines": "Lege regels verwijderen",
   "Hide empty lines between paragraphs in this book.": "Verberg lege regels tussen alinea's in dit boek.",
-  "Masonry": "Mozaïek"
+  "Masonry": "Mozaïek",
+  "Text recognition failed on page {{page}}": "Tekstherkenning mislukt op pagina {{page}}",
+  "Text recognition failed": "Tekstherkenning mislukt",
+  "Recognize Text": "Tekstherkenning",
+  "Text Language": "Taal van de tekst",
+  "Recognizing text: {{progress}}%": "Tekst herkennen: {{progress}}%",
+  "Preparing text recognition...": "Tekstherkenning voorbereiden...",
+  "Text recognition continues in the background.": "Tekstherkenning gaat door op de achtergrond."
 }

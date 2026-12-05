@@ -3437,5 +3437,12 @@
   "Refresh Cover": "تحديث الغلاف",
   "Remove Blank Lines": "إزالة الأسطر الفارغة",
   "Hide empty lines between paragraphs in this book.": "إخفاء الأسطر الفارغة بين الفقرات في هذا الكتاب.",
-  "Masonry": "فسيفساء"
+  "Masonry": "فسيفساء",
+  "Text recognition failed on page {{page}}": "فشل التعرف على النص في الصفحة {{page}}",
+  "Text recognition failed": "فشل التعرف على النص",
+  "Recognize Text": "التعرف على النص",
+  "Text Language": "لغة النص",
+  "Recognizing text: {{progress}}%": "جارٍ التعرف على النص: {{progress}}%",
+  "Preparing text recognition...": "جاري تحضير التعرف على النص...",
+  "Text recognition continues in the background.": "يستمر التعرف على النص في الخلفية."
 }

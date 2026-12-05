@@ -3032,5 +3032,12 @@
   "Refresh Cover": "重新整理封面",
   "Remove Blank Lines": "移除空行",
   "Hide empty lines between paragraphs in this book.": "隱藏本書段落之間的空行。",
-  "Masonry": "瀑布流"
+  "Masonry": "瀑布流",
+  "Text recognition failed on page {{page}}": "第 {{page}} 頁文字辨識失敗",
+  "Text recognition failed": "文字辨識失敗",
+  "Recognize Text": "文字辨識",
+  "Text Language": "文字語言",
+  "Recognizing text: {{progress}}%": "正在辨識文字：{{progress}}%",
+  "Preparing text recognition...": "正在準備文字辨識...",
+  "Text recognition continues in the background.": "文字辨識將在背景繼續。"
 }

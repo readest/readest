@@ -3032,5 +3032,12 @@
   "Refresh Cover": "སྟོང་ངོས་གསར་བསྒྱུར",
   "Remove Blank Lines": "ཐིག་སྟོང་པ་སུབ་པ།",
   "Hide empty lines between paragraphs in this book.": "དེབ་འདིའི་དུམ་མཚམས་བར་གྱི་ཐིག་སྟོང་པ་སྦས་པ།",
-  "Masonry": "Masonry"
+  "Masonry": "Masonry",
+  "Text recognition failed on page {{page}}": "ཤོག་ངོས་ {{page}} ཐོག་གི་ཡི་གེ་ངོས་འཛིན་ཕམ་པ།",
+  "Text recognition failed": "ཡི་གེ་ངོས་འཛིན་ཕམ་པ།",
+  "Recognize Text": "ཡི་གེ་ངོས་འཛིན།",
+  "Text Language": "ཡི་གེའི་སྐད་ཡིག",
+  "Recognizing text: {{progress}}%": "ཡི་གེ་ངོས་འཛིན་བྱེད་བཞིན་པ། {{progress}}%",
+  "Preparing text recognition...": "ཡི་གེ་ངོས་འཛིན་གྲ་སྒྲིག་བྱེད་བཞིན་པ།...",
+  "Text recognition continues in the background.": "ཡི་གེ་ངོས་འཛིན་རྒྱབ་ལྗོངས་སུ་མུ་མཐུད་བྱེད་བཞིན་ཡོད།"
 }

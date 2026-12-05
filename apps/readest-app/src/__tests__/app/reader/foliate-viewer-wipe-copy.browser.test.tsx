@@ -11,6 +11,7 @@ const { readerState, bookDataState, themeState, wipeCopy } = vi.hoisted(() => {
     wipeCopy: { current: null as HTMLDivElement | null },
     readerState: {
       setProgress: vi.fn(),
+      viewStates: {},
       getViewState: () => ({}),
       getViewSettings: () => ({ writingMode: 'auto' }),
       setView: () => {},

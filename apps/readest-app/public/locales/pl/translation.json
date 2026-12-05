@@ -3275,5 +3275,12 @@
   "Refresh Cover": "Odśwież okładkę",
   "Remove Blank Lines": "Usuń puste wiersze",
   "Hide empty lines between paragraphs in this book.": "Ukryj puste wiersze między akapitami w tej książce.",
-  "Masonry": "Mozaika"
+  "Masonry": "Mozaika",
+  "Text recognition failed on page {{page}}": "Rozpoznawanie tekstu nie powiodło się na stronie {{page}}",
+  "Text recognition failed": "Rozpoznawanie tekstu nie powiodło się",
+  "Recognize Text": "Rozpoznawanie tekstu",
+  "Text Language": "Język tekstu",
+  "Recognizing text: {{progress}}%": "Rozpoznawanie tekstu: {{progress}}%",
+  "Preparing text recognition...": "Przygotowywanie rozpoznawania tekstu...",
+  "Text recognition continues in the background.": "Rozpoznawanie tekstu jest kontynuowane w tle."
 }

@@ -3032,5 +3032,12 @@
   "Refresh Cover": "表紙を更新",
   "Remove Blank Lines": "空行を削除",
   "Hide empty lines between paragraphs in this book.": "この本の段落間の空行を非表示にします。",
-  "Masonry": "メイソンリー"
+  "Masonry": "メイソンリー",
+  "Text recognition failed on page {{page}}": "{{page}} ページの文字認識に失敗しました",
+  "Text recognition failed": "文字認識に失敗しました",
+  "Recognize Text": "文字認識",
+  "Text Language": "テキストの言語",
+  "Recognizing text: {{progress}}%": "文字を認識中: {{progress}}%",
+  "Preparing text recognition...": "文字認識を準備中...",
+  "Text recognition continues in the background.": "文字認識はバックグラウンドで続行されます。"
 }

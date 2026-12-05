@@ -3275,5 +3275,12 @@
   "Refresh Cover": "Обновить обложку",
   "Remove Blank Lines": "Удалять пустые строки",
   "Hide empty lines between paragraphs in this book.": "Скрывать пустые строки между абзацами в этой книге.",
-  "Masonry": "Мозаика"
+  "Masonry": "Мозаика",
+  "Text recognition failed on page {{page}}": "Не удалось распознать текст на странице {{page}}",
+  "Text recognition failed": "Не удалось распознать текст",
+  "Recognize Text": "Распознавание текста",
+  "Text Language": "Язык текста",
+  "Recognizing text: {{progress}}%": "Распознавание текста: {{progress}}%",
+  "Preparing text recognition...": "Подготовка распознавания текста...",
+  "Text recognition continues in the background.": "Распознавание текста продолжится в фоновом режиме."
 }
