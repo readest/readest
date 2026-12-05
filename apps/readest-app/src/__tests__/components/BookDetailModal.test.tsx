@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, render, cleanup, fireEvent, waitFor, screen } from '@testing-library/react';
 
 import { Book } from '@/types/book';
+import { BookMetadata } from '@/libs/document';
 import BookDetailModal from '@/components/metadata/BookDetailModal';
 import { DropdownProvider } from '@/context/DropdownContext';
 import { eventDispatcher } from '@/utils/event';
@@ -184,7 +185,7 @@ it('keeps a refresh that finishes after switching books out of the new book', as
 });
 
 describe('Refresh Cover (#8299)', () => {
-  const renderWithMenu = (book: Book, onUpdate: () => void) =>
+  const renderWithMenu = (book: Book, onUpdate: (book: Book, meta: BookMetadata) => void) =>
     render(
       <DropdownProvider>
         <BookDetailModal book={book} isOpen onClose={vi.fn()} handleBookMetadataUpdate={onUpdate} />
@@ -259,6 +260,40 @@ describe('Refresh Cover (#8299)', () => {
     );
     expect(onUpdate).not.toHaveBeenCalled();
     expect(screen.getByTestId('cover').getAttribute('src')).toBe('old-cover');
+  });
+
+  it('keeps the refreshed cover through a later Edit → Save', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:file-cover');
+    // The save clears the cover fields it applied, as saveBookMetadataEdit does on web.
+    const onUpdate = vi.fn(async (_book: Book, meta: BookMetadata) => {
+      if (meta.coverImageBlobUrl) meta.coverImageUrl = undefined;
+      meta.coverImageBlobUrl = undefined;
+      meta.coverImageFile = undefined;
+    });
+    renderWithMenu(makeBook(), onUpdate);
+    await waitFor(() => expect(screen.getByTestId('cover').getAttribute('src')).toBe('old-cover'));
+
+    // Remove the cover, then bring the file's cover back.
+    fireEvent.click(screen.getByTitle('Edit Metadata'));
+    fireEvent.click(await screen.findByTitle('Remove cover image'));
+    fireEvent.click(screen.getByText('Save'));
+    await clickRefreshCover();
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(2));
+
+    // Editing anything afterwards must not remove the cover again.
+    fireEvent.click(screen.getByTitle('Edit Metadata'));
+    fireEvent.click(screen.getByText('Save'));
+    expect(onUpdate).toHaveBeenCalledTimes(3);
+    expect(onUpdate.mock.calls[2]![1].coverImageUrl).toBeUndefined();
+  });
+
+  it('offers Refresh Cover only once the book has metadata to save it with', async () => {
+    renderWithMenu({ ...makeBook(), metadata: undefined }, vi.fn());
+
+    fireEvent.click(screen.getByRole('button', { name: 'More Actions' }));
+
+    await screen.findByRole('menuitem', { name: 'Refresh Metadata' });
+    expect(screen.queryByRole('menuitem', { name: 'Refresh Cover' })).toBeNull();
   });
 });
 

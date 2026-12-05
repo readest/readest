@@ -225,6 +225,8 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
       const updatedBook = getBookWithUpdatedMetadata(displayBook, { ...metadata }, bookTags);
       await handleBookMetadataUpdate(book, metadata, bookTags);
       if (bookHashRef.current !== book.hash) return;
+      // Edit starts from the saved metadata, not a cover edit from before the refresh.
+      setBookMeta(metadata);
       setDisplayBook(updatedBook);
     } catch (error) {
       console.error('Failed to refresh cover:', error);
@@ -358,7 +360,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
                     : undefined
                 }
                 onRefreshCover={
-                  handleBookMetadataUpdate && appService && !isLoading
+                  handleBookMetadataUpdate && appService && bookMeta && !isLoading
                     ? handleRefreshCover
                     : undefined
                 }
