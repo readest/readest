@@ -3,9 +3,7 @@ import clsx from 'clsx';
 import { MdOutlineInfo, MdLock, MdLockOpen, MdError } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
 
-const inputBaseStyles =
-  'w-full rounded-md px-3 py-2 focus:outline-hidden focus:ring-1 focus:ring-blue-500';
-const inputBackgroundStyles = 'bg-base-200/50';
+const inputStyles = 'bg-base-200 eink-bordered w-full rounded-md border px-3 py-2';
 const labelStyles = 'text-base-content block text-sm font-medium';
 
 interface SourceIndicatorProps {
@@ -18,14 +16,14 @@ const SourceIndicator: React.FC<SourceIndicatorProps> = ({ source }) => {
   const [sourceName, confidence] = source.split('-');
   const confidenceNum = parseInt(confidence!);
 
-  let color = 'text-green-500';
-  if (confidenceNum < 90) color = 'text-yellow-500';
-  if (confidenceNum < 70) color = 'text-red-500';
+  let color = 'text-success';
+  if (confidenceNum < 90) color = 'text-warning';
+  if (confidenceNum < 70) color = 'text-error';
 
   return (
     <div className='flex items-center justify-end gap-1 text-xs'>
-      <MdOutlineInfo className={clsx('h-3 w-3', color)} />
-      <span className={clsx('capitalize', color)}>
+      <MdOutlineInfo aria-hidden className={clsx('h-3 w-3', color)} />
+      <span className='capitalize'>
         {sourceName} ({confidence}%)
       </span>
     </div>
@@ -45,9 +43,10 @@ const LockButton: React.FC<LockButtonProps> = ({ isLocked, onToggle, disabled = 
       onClick={onToggle}
       disabled={disabled}
       className={clsx(
-        'focus:outline-non absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-1 transition-colors',
+        'text-base-content absolute end-2 top-1/2 -translate-y-1/2 rounded-sm p-1 transition-colors',
+        'hover:bg-base-300',
         disabled && 'cursor-not-allowed opacity-50',
-        isLocked ? 'bg-green-100 text-green-500 hover:bg-green-200' : 'text-base-content',
+        isLocked && 'bg-base-300',
       )}
       title={isLocked ? 'Unlock field' : 'Lock field'}
     >
@@ -107,7 +106,7 @@ const FormField: React.FC<FormFieldProps> = ({
           {label} {required && '*'}
         </span>
         {isLocked && (
-          <span className='flex items-center gap-1 text-xs text-green-500'>
+          <span className='flex items-center gap-1 text-xs'>
             <MdLock className='h-3 w-3' />
             {_('Locked')}
           </span>
@@ -123,11 +122,10 @@ const FormField: React.FC<FormFieldProps> = ({
             placeholder={isLocked ? '' : placeholder}
             disabled={disabled || isLocked}
             className={clsx(
-              inputBaseStyles,
-              inputBackgroundStyles,
+              inputStyles,
               lockable && 'pe-10',
-              isLocked ? 'cursor-not-allowed' : 'bg-gray-100 text-gray-500',
-              error && 'border-red-500 focus:ring-red-500',
+              isLocked && 'cursor-not-allowed',
+              error ? 'border-error' : 'focus:border-base-content border-transparent',
               className,
             )}
           />
@@ -139,11 +137,10 @@ const FormField: React.FC<FormFieldProps> = ({
             rows={rows || 4}
             disabled={disabled || isLocked}
             className={clsx(
-              inputBaseStyles,
-              inputBackgroundStyles,
+              inputStyles,
               lockable && 'pe-10',
-              isLocked ? 'cursor-not-allowed' : 'bg-gray-100 text-gray-500',
-              error && 'border-red-500 focus:ring-red-500',
+              isLocked && 'cursor-not-allowed',
+              error ? 'border-error' : 'focus:border-base-content border-transparent',
               className,
             )}
           />
@@ -151,8 +148,8 @@ const FormField: React.FC<FormFieldProps> = ({
         {lockable && <LockButton isLocked={isLocked} onToggle={() => onToggleFieldLock(field)} />}
       </div>
       {error && (
-        <div className='flex items-center gap-1 text-xs text-red-600'>
-          <MdError className='h-3 w-3' />
+        <div className='flex items-center gap-1 text-xs'>
+          <MdError aria-hidden className='text-error h-3 w-3' />
           <span>{error}</span>
         </div>
       )}
