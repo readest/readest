@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   sideBarBookKey: 'book1-1' as string | null,
+  bookDoc: { metadata: { language: 'en' } } as { metadata: { language: string } } | null,
   settings: {
     globalReadSettings: {
       notebookWidth: '30%',
@@ -22,7 +23,7 @@ vi.mock('@/store/settingsStore', () => ({
 
 vi.mock('@/store/bookDataStore', () => ({
   ...bookDataStoreHooks(() => ({
-    getBookData: () => ({ bookDoc: { metadata: { language: 'en' } } }),
+    getBookData: () => ({ bookDoc: h.bookDoc }),
     getConfig: () => ({ booknotes: [] }),
     setConfig: vi.fn(),
     updateBooknotes: vi.fn(),
@@ -106,6 +107,7 @@ import { useNotebookStore } from '@/store/notebookStore';
 describe('Notebook X-Ray error auto-dismiss', () => {
   beforeEach(() => {
     h.sideBarBookKey = 'book1-1';
+    h.bookDoc = { metadata: { language: 'en' } };
     h.settings.globalReadSettings.isNotebookPinned = false;
     h.settings.globalReadSettings.notebookActiveTab = 'notes';
     useNotebookStore.setState({
@@ -268,5 +270,32 @@ describe('Notebook X-Ray error auto-dismiss', () => {
 
     expect(useXRayStore.getState().updates['book1']?.error).toBeUndefined();
     expect(useXRayStore.getState().updates['book2']?.error).toBe('Book 2 error');
+  });
+
+  test('does not dismiss an error if Notebook closes before bookDoc is loaded', () => {
+    h.bookDoc = null;
+    useXRayStore.setState({ updates: { book1: { running: false, error: 'Early error' } } });
+    const { rerender } = render(<Notebook />);
+
+    act(() => {
+      useNotebookStore.getState().setNotebookActiveTab('xray');
+      useNotebookStore.getState().setNotebookVisible(true);
+    });
+    act(() => {
+      useNotebookStore.getState().setNotebookVisible(false);
+    });
+    expect(useXRayStore.getState().updates['book1']?.error).toBe('Early error');
+
+    h.bookDoc = { metadata: { language: 'en' } };
+    rerender(<Notebook />);
+    act(() => {
+      useNotebookStore.getState().setNotebookVisible(true);
+    });
+    expect(useXRayStore.getState().updates['book1']?.error).toBe('Early error');
+
+    act(() => {
+      useNotebookStore.getState().setNotebookVisible(false);
+    });
+    expect(useXRayStore.getState().updates['book1']?.error).toBeUndefined();
   });
 });

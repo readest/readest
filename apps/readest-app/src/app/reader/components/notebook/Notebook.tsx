@@ -62,6 +62,8 @@ const Notebook: React.FC = () => {
   const setConfig = useBookDataStore((s) => s.setConfig);
   const updateBooknotes = useBookDataStore((s) => s.updateBooknotes);
   const saveConfig = useBookDataStore((s) => s.saveConfig);
+  const bookData = useBookData(sideBarBookKey);
+  const hasBookDoc = Boolean(bookData?.bookDoc);
   const { getViewSettings } = useReaderStore();
   const { activeConversationId } = useAIChatStore();
 
@@ -132,13 +134,13 @@ const Notebook: React.FC = () => {
       typeof useNotebookStore.getState === 'function' ? useNotebookStore.getState() : null;
     const visible = storeState ? storeState.isNotebookVisible : isNotebookVisible;
     const tab = storeState ? storeState.notebookActiveTab : notebookActiveTab;
-    const isXRayVisible = visible && tab === 'xray';
+    const isXRayVisible = visible && tab === 'xray' && hasBookDoc;
     const prevBookKey = viewedXRayBookKeyRef.current;
     if (prevBookKey && (!isXRayVisible || prevBookKey !== sideBarBookKey)) {
       dismissXRayError(prevBookKey);
     }
     viewedXRayBookKeyRef.current = isXRayVisible && sideBarBookKey ? sideBarBookKey : null;
-  }, [isNotebookVisible, notebookActiveTab, sideBarBookKey]);
+  }, [hasBookDoc, isNotebookVisible, notebookActiveTab, sideBarBookKey]);
 
   useEffect(() => {
     const onNavigate = () => {
@@ -211,7 +213,6 @@ const Notebook: React.FC = () => {
       onResize: handleNotebookResize,
     });
 
-  const bookData = useBookData(sideBarBookKey);
   const bookConfig = useBookConfig(sideBarBookKey);
   if (!sideBarBookKey) return null;
   const excerptNotes = (bookConfig?.booknotes ?? [])
