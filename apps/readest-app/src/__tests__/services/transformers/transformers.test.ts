@@ -795,6 +795,19 @@ describe('sanitizerTransformer', () => {
     expect(doc.body.textContent?.trim()).toBe('');
   });
 
+  test("keeps an image object's fallback text as the image's alt", async () => {
+    // The alt shows where the fallback did when the image can't load, e.g. a
+    // manifest item missing from the package (EPUB 2 conformance 13_5-BF-01).
+    const html =
+      '<html><head></head><body>' +
+      '<object data="blob:http://localhost/missing" type="image/png">\n  <b>PASS</b>\n</object>' +
+      '<object data="blob:http://localhost/fig" type="image/svg+xml"></object>' +
+      '</body></html>';
+    const result = await sanitizerTransformer.transform(makeCtx({ content: html }));
+    const imgs = [...new DOMParser().parseFromString(result, 'text/html').querySelectorAll('img')];
+    expect(imgs.map((img) => img.getAttribute('alt'))).toEqual(['PASS', null]);
+  });
+
   test('keeps only the fallback of an object that is not an image from the book', async () => {
     const html =
       '<html><head></head><body>' +

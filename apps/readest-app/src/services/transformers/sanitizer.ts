@@ -50,8 +50,9 @@ const removeNonLocalUses = (root: Element) => {
 // Books embed figures as <object data="fig.svg" type="image/svg+xml">SVG</object>.
 // An object loads an active document, so none is kept: one that shows an image
 // from the book (a blob: resource with an image type, or a data:image/ URL)
-// becomes an <img>, which renders SVG inertly; any other object leaves only its
-// fallback content. Runs on DOMPurify's inert output, before render.
+// becomes an <img>, which renders SVG inertly, with the fallback text as its alt
+// (shown if the image can't load); any other object leaves only its fallback
+// content. Runs on DOMPurify's inert output, before render.
 const replaceObjects = (root: Element) => {
   for (const object of root.querySelectorAll('object')) {
     const data = object.getAttribute('data') ?? '';
@@ -68,6 +69,8 @@ const replaceObjects = (root: Element) => {
       if (name !== 'data' && name !== 'type') img.setAttribute(name, value);
     }
     img.setAttribute('src', data);
+    const alt = object.textContent?.replace(/\s+/g, ' ').trim();
+    if (alt) img.setAttribute('alt', alt);
     object.replaceWith(img);
   }
 };
