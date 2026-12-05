@@ -3272,5 +3272,7 @@
   "Separator": "Separator",
   "Book Language": "Język książki",
   "Failed to refresh cover": "Nie udało się odświeżyć okładki",
-  "Refresh Cover": "Odśwież okładkę"
+  "Refresh Cover": "Odśwież okładkę",
+  "Remove Blank Lines": "Usuń puste wiersze",
+  "Hide empty lines between paragraphs in this book.": "Ukryj puste wiersze między akapitami w tej książce."
 }

@@ -3110,5 +3110,7 @@
   "Separator": "වෙන්කරණය",
   "Book Language": "පොතේ භාෂාව",
   "Failed to refresh cover": "ආවරණය යාවත්කාලීන කිරීම අසාර්ථකයි",
-  "Refresh Cover": "ආවරණය යාවත්කාලීන කරන්න"
+  "Refresh Cover": "ආවරණය යාවත්කාලීන කරන්න",
+  "Remove Blank Lines": "හිස් පේළි ඉවත් කරන්න",
+  "Hide empty lines between paragraphs in this book.": "මෙම පොතේ ඡේද අතර ඇති හිස් පේළි සඟවන්න."
 }

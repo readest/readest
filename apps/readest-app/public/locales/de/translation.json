@@ -3110,5 +3110,7 @@
   "Separator": "Trennlinie",
   "Book Language": "Buchsprache",
   "Failed to refresh cover": "Cover-Aktualisierung fehlgeschlagen",
-  "Refresh Cover": "Cover aktualisieren"
+  "Refresh Cover": "Cover aktualisieren",
+  "Remove Blank Lines": "Leerzeilen entfernen",
+  "Hide empty lines between paragraphs in this book.": "Leerzeilen zwischen Absätzen in diesem Buch ausblenden."
 }

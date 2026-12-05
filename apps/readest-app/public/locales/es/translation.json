@@ -3191,5 +3191,7 @@
   "Separator": "Separador",
   "Book Language": "Idioma del libro",
   "Failed to refresh cover": "Error al actualizar la portada",
-  "Refresh Cover": "Actualizar portada"
+  "Refresh Cover": "Actualizar portada",
+  "Remove Blank Lines": "Quitar líneas en blanco",
+  "Hide empty lines between paragraphs in this book.": "Oculta las líneas vacías entre párrafos en este libro."
 }

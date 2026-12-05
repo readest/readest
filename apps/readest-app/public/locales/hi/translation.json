@@ -3110,5 +3110,7 @@
   "Separator": "विभाजक",
   "Book Language": "पुस्तक की भाषा",
   "Failed to refresh cover": "कवर रिफ्रेश विफल",
-  "Refresh Cover": "कवर रिफ्रेश करें"
+  "Refresh Cover": "कवर रिफ्रेश करें",
+  "Remove Blank Lines": "खाली पंक्तियाँ हटाएँ",
+  "Hide empty lines between paragraphs in this book.": "इस पुस्तक में अनुच्छेदों के बीच की खाली पंक्तियाँ छिपाएँ।"
 }
