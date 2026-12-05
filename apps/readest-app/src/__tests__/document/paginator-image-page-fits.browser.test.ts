@@ -269,6 +269,33 @@ describe('a section holding only an image fits one page (readest#6676)', () => {
     expect(getComputedStyle(img).objectFit).toBe('contain');
   });
 
+  // An illustration shorter than the page can still be taller than its
+  // clipping figure: at the figure's width it stands 450 px tall, under the
+  // page height but past the figure's 260 px, and its bottom was cropped
+  // even though the page below the figure was empty (readest#7953). The
+  // book leaves the height to the aspect ratio, so it fits the figure.
+  it.each([
+    [
+      'directly in the figure',
+      `<figure style="margin: 0; width: 300px; height: 260px; overflow: hidden"><img alt="" style="display: block; width: 100%" src="${COVER}"/></figure>`,
+    ],
+    [
+      'nested in a paragraph in the figure',
+      `<figure style="margin: 0; width: 300px; height: 260px; overflow: hidden"><p style="margin: 0"><img alt="" style="display: block; width: 100%" src="${COVER}"/></p></figure>`,
+    ],
+  ])('fits a page-fitting illustration %s inside its clipping figure', async (_, illustration) => {
+    const { doc } = await open(`${illustration}${TEXT}`, '');
+    const figure = doc.querySelector('figure')!.getBoundingClientRect();
+    const img = doc.querySelector<HTMLImageElement>('figure img')!;
+    await img.decode();
+    const image = img.getBoundingClientRect();
+    expect(image.height).toBeLessThan(availableHeight(doc));
+    expect(image.top).toBeGreaterThanOrEqual(figure.top);
+    expect(image.bottom).toBeLessThanOrEqual(figure.bottom);
+    expect(image.height).toBe(260);
+    expect(getComputedStyle(img).objectFit).toBe('contain');
+  });
+
   it('fits a clipping figure again after a restyle changes its height', async () => {
     const fixture = `<figure style="margin: 0; width: 300px; height: 260px; overflow: hidden"><img alt="" style="display: block; width: 100%; height: auto" src="${COVER}"/></figure>`;
     const { el, doc } = await open(`${fixture}${TEXT}`, '');
