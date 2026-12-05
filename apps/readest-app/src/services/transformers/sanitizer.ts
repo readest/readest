@@ -61,7 +61,10 @@ const replaceObjects = (root: Element) => {
       ? type.startsWith('image/')
       : data.startsWith('data:image/');
     if (!isBookImage) {
-      object.replaceWith(...object.childNodes);
+      // a loop, not replaceWith(...childNodes): a huge fallback would overflow
+      // the call stack, and a throw here leaves the chapter unsanitized
+      while (object.firstChild) object.before(object.firstChild);
+      object.remove();
       continue;
     }
     const img = object.ownerDocument.createElement('img');
