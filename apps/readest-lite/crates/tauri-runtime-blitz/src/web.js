@@ -452,8 +452,30 @@
   }
 
   class FormData {
-    constructor() {
+    // With a form, HTML's entry list for it: its named, enabled controls' values in tree order
+    // (checked boxes, selected options; buttons only as the submitter). No files.
+    constructor(form, submitter) {
       this._list = [];
+      if (form == null) return;
+      for (const el of form.ownerDocument.querySelectorAll('input, select, textarea, button')) {
+        const name = el.getAttribute('name');
+        if (el.form !== form || !name) continue;
+        if (el.hasAttribute('disabled') || el.closest('fieldset[disabled]')) continue;
+        const tag = el.localName;
+        const type = (el.getAttribute('type') || '').toLowerCase();
+        if (tag === 'button' || (tag === 'input' && /^(submit|image|reset|button)$/.test(type))) {
+          if (el === submitter) this.append(name, el.getAttribute('value') ?? '');
+        } else if (type === 'checkbox' || type === 'radio') {
+          if (el.checked) this.append(name, el.getAttribute('value') ?? 'on');
+        } else if (tag === 'select') {
+          const i = el.selectedIndex;
+          [...el.options].forEach((o, k) => {
+            if (el.multiple ? o.selected : k === i) this.append(name, o.value);
+          });
+        } else if (type !== 'file') {
+          this.append(name, el.value);
+        }
+      }
     }
     append(k, v) {
       this._list.push([String(k), v]);
