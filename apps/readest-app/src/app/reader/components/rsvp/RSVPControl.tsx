@@ -692,15 +692,39 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
   useEffect(() => {
     const controller = controllerRef.current;
     if (!isActive || !controller) return;
-    const handleStateChange = (e: Event) =>
-      setRsvpPlaying((e as CustomEvent<RsvpState>).detail.playing);
+    // A manual jump (skip/seek) is not reading: flag it so the statistics
+    // tracker resets its word baseline instead of billing skipped words.
+    let manualNav = false;
+    const handleManualNav = () => {
+      manualNav = true;
+    };
+    const dispatchStatsState = (state: RsvpState) => {
+      eventDispatcher.dispatch('rsvp-playback-state', {
+        bookKey,
+        active: state.active,
+        playing: state.playing,
+        currentIndex: state.currentIndex,
+        totalWords: state.words.length,
+        hasCJK: state.hasCJK,
+        manualNav,
+      });
+      manualNav = false;
+    };
+    const handleStateChange = (e: Event) => {
+      const state = (e as CustomEvent<RsvpState>).detail;
+      setRsvpPlaying(state.playing);
+      dispatchStatsState(state);
+    };
     setRsvpPlaying(!!controller.currentState.playing);
+    dispatchStatsState(controller.currentState);
+    controller.addEventListener('rsvp-manual-nav', handleManualNav);
     controller.addEventListener('rsvp-state-change', handleStateChange);
     return () => {
+      controller.removeEventListener('rsvp-manual-nav', handleManualNav);
       controller.removeEventListener('rsvp-state-change', handleStateChange);
       setRsvpPlaying(false);
     };
-  }, [isActive]);
+  }, [isActive, bookKey]);
   const speedReadingPlaying = isActive && (ttsActive ? ttsPlaying : rsvpPlaying);
   useScreenWakeLock(
     speedReadingPlaying && !settings.screenWakeLock,

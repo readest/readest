@@ -266,6 +266,94 @@ describe('ReadingStatsTracker while TTS plays', () => {
     expect(mocks.db.recordEvents).not.toHaveBeenCalled();
   });
 
+  const emitRsvpState = async (detail: Record<string, unknown>) => {
+    await act(async () => {
+      await eventDispatcher.dispatch('rsvp-playback-state', { bookKey: BOOK_KEY, ...detail });
+    });
+  };
+
+  // 300 wpm: five words a second, one state change per chunk as RSVP emits.
+  const playRsvpWords = async (seconds: number, fromIndex: number) => {
+    for (let i = 1; i <= seconds; i++) {
+      await emitRsvpState({
+        active: true,
+        playing: true,
+        currentIndex: fromIndex + i * 5,
+        totalWords: 1000,
+        hasCJK: false,
+      });
+      await settle(1_000);
+    }
+  };
+
+  it('records RSVP time past the event cap with its word pace', async () => {
+    mount();
+    await settle();
+    await emitRsvpState({ active: true, playing: true, currentIndex: 0, totalWords: 1000 });
+    await playRsvpWords(130, 0);
+    await emitRsvpState({ active: false, playing: false, currentIndex: 650, totalWords: 1000 });
+    await settle();
+
+    const saved = mocks.db.recordEvents.mock.calls.flatMap(([, events]) => events);
+    expect(saved.reduce((sum, e) => sum + e.duration, 0)).toBe(130);
+    expect(saved.filter((e) => e.speed).flatMap((e) => e.speed)).toEqual([
+      { lang: 'en', unit: 'words', count: 300, durationMs: 60_000, startTimeMs: expect.any(Number) },
+      { lang: 'en', unit: 'words', count: 300, durationMs: 60_000, startTimeMs: expect.any(Number) },
+      { lang: 'en', unit: 'words', count: 50, durationMs: 10_000, startTimeMs: expect.any(Number) },
+    ]);
+  });
+
+  it('counts an RSVP pause in the dwell but not in the pace', async () => {
+    mount();
+    await settle();
+    await emitRsvpState({ active: true, playing: true, currentIndex: 0, totalWords: 1000 });
+    await playRsvpWords(10, 0);
+    await emitRsvpState({ active: true, playing: false, currentIndex: 50, totalWords: 1000 });
+    await settle(30_000);
+    await emitRsvpState({ active: false, playing: false, currentIndex: 50, totalWords: 1000 });
+    await settle();
+
+    const saved = mocks.db.recordEvents.mock.calls.flatMap(([, events]) => events);
+    expect(saved.reduce((sum, e) => sum + e.duration, 0)).toBe(40);
+    expect(saved.filter((e) => e.speed).flatMap((e) => e.speed)).toEqual([
+      { lang: 'en', unit: 'words', count: 50, durationMs: 10_000, startTimeMs: expect.any(Number) },
+    ]);
+  });
+
+  it('does not bill words skipped by RSVP manual navigation', async () => {
+    mount();
+    await settle();
+    await emitRsvpState({ active: true, playing: true, currentIndex: 0, totalWords: 1000 });
+    await playRsvpWords(10, 0);
+    await emitRsvpState({
+      active: true,
+      playing: true,
+      currentIndex: 500,
+      totalWords: 1000,
+      manualNav: true,
+    });
+    await playRsvpWords(10, 500);
+    await emitRsvpState({ active: false, playing: false, currentIndex: 550, totalWords: 1000 });
+    await settle();
+
+    const saved = mocks.db.recordEvents.mock.calls.flatMap(([, events]) => events);
+    expect(saved.filter((e) => e.speed).flatMap((e) => e.speed)).toEqual([
+      { lang: 'en', unit: 'words', count: 100, durationMs: 20_000, startTimeMs: expect.any(Number) },
+    ]);
+  });
+
+  it('leaves RSVP time to the TTS recorder while TTS plays', async () => {
+    mount();
+    await settle();
+    await emitPlaybackState('playing');
+    await emitRsvpState({ active: true, playing: true, currentIndex: 0, totalWords: 1000 });
+    await playRsvpWords(70, 0);
+    await emitRsvpState({ active: false, playing: false, currentIndex: 350, totalWords: 1000 });
+    await settle();
+
+    expect(mocks.db.recordEvents).not.toHaveBeenCalled();
+  });
+
   it('keeps recording when another book is the one being read aloud', async () => {
     const { rerender } = mount();
     await settle();
