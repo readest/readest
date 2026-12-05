@@ -557,8 +557,8 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
             toggled={!!viewState?.ocrEnabled}
             onClick={toggleOcr}
           />
-          <label className='hover:bg-base-300 text-base-content flex items-center justify-between rounded-md px-3 py-2'>
-            <span className='ms-6 text-base sm:text-sm'>{_('Text Language')}</span>
+          <label className='hover:bg-base-300 text-base-content flex items-center justify-between rounded-md py-2 pe-3 ps-8 lg:ps-7'>
+            <span className='text-base sm:text-sm'>{_('Text Language')}</span>
             <Select
               value={viewState?.ocrLanguage ?? ''}
               onChange={(event) => setOcrLanguage(bookKey, event.target.value)}

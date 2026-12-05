@@ -423,7 +423,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     viewSettings.annotationToolbarItems ?? DEFAULT_ANNOTATION_TOOLBAR_ITEMS
   ).filter(
     (item) =>
-      !selectionIsOcr || !['copylink', 'highlight', 'annotate', 'tts', 'proofread'].includes(item),
+      !selectionIsOcr ||
+      !['copylink', 'highlight', 'annotate', 'search', 'tts', 'proofread'].includes(item),
   );
   const toolbarToolTypes = getToolbarToolTypes(
     toolbarItems,
@@ -1535,6 +1536,10 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           handleDismissPopupAndSelection();
           break;
         case 'search':
+          if (selectionIsOcr) {
+            handleShowAnnotPopup();
+            break;
+          }
           handleSearch();
           break;
         case 'dictionary':
@@ -2482,7 +2487,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         return true;
       },
       onSearchSelection: () => {
-        if (!selection?.text) return false;
+        if (!selection?.text || selectionIsOcr) return false;
         handleSearch();
         return true;
       },

@@ -10,6 +10,7 @@ const OCR_TEXT_LAYER_STYLE_SELECTOR = '[data-readest-ocr-style]';
 const OCR_TEXT_BLOCK_SELECTOR = '[data-readest-ocr-block-id]';
 const OCR_TEXT_LINE_SELECTOR = '[data-readest-ocr-line]';
 const OCR_TEXT_SELECTED_ATTRIBUTE = 'data-readest-ocr-selected';
+const OCR_FONT_FAMILY = '"Noto Sans JP", sans-serif';
 const OCR_TEXT_LAYER_CLEANUPS = new WeakMap<HTMLDivElement, () => void>();
 
 const OCR_TEXT_LAYER_STYLES = `
@@ -57,22 +58,12 @@ const normalizeBox = (
 const toRelativeUnit = (value: number, total: number, unit: '%' | 'vh' | 'vw') =>
   `${(value / total) * 100}${unit}`;
 
-const getFontSize = (
-  detectedFontSize: number | undefined,
-  lines: readonly string[],
-  width: number,
-  height: number,
-  vertical: boolean,
-): number => {
-  const lineCount = Math.max(1, lines.length);
-  const crossAxisFit = (vertical ? width : height) / lineCount / 1.1;
-  const longestLine = Math.max(1, ...lines.map((line) => Array.from(line).length));
-  const inlineFit = (vertical ? height : width) / longestLine;
-  if (detectedFontSize !== undefined && Number.isFinite(detectedFontSize)) {
-    // Allow for font metrics, as in the size estimate below.
-    return Math.min(detectedFontSize, crossAxisFit, 0.9 * inlineFit);
-  }
-  return 0.9 * Math.min(vertical ? width / lineCount : height / lineCount, inlineFit);
+// Latin letters are about half as wide as the CJK ones, so a line is measured where it can be.
+const getLineLength = (doc: Document, lines: readonly string[], vertical: boolean): number => {
+  const context = vertical ? null : doc.createElement('canvas').getContext('2d');
+  if (!context) return Math.max(1, ...lines.map((line) => Array.from(line).length)) / 0.9;
+  context.font = `100px ${OCR_FONT_FAMILY}`;
+  return Math.max(...lines.map((line) => context.measureText(line).width)) / 98;
 };
 
 const createTextBlock = (
@@ -89,6 +80,12 @@ const createTextBlock = (
   const vertical = block.writingMode.startsWith('vertical');
   const detectedLines = block.lines?.filter((line) => line.trim());
   const lines = detectedLines?.length ? detectedLines : [block.text];
+  const [along, across] = vertical ? [height, width] : [width, height];
+  const fontSize = Math.min(
+    block.fontSize ?? Infinity,
+    across / lines.length / 1.1,
+    along / getLineLength(doc, lines, vertical),
+  );
   const element = doc.createElement('span');
   element.setAttribute('data-readest-ocr-block-id', block.id);
   Object.assign(element.style, {
@@ -98,16 +95,14 @@ const createTextBlock = (
     width: toRelativeUnit(width, page.width, '%'),
     height: toRelativeUnit(height, page.height, '%'),
     cursor: vertical ? 'vertical-text' : 'text',
-    fontFamily: '"Noto Sans JP", sans-serif',
-    fontSize: toRelativeUnit(
-      getFontSize(block.fontSize, lines, width, height, vertical),
-      page.width,
-      'vw',
-    ),
+    fontFamily: OCR_FONT_FAMILY,
+    fontSize: toRelativeUnit(fontSize, page.width, 'vw'),
     forcedColorAdjust: 'none',
     lineHeight: '1.1',
     overflow: 'hidden',
     pointerEvents: 'auto',
+    // A single line spreads its words over the printed ones.
+    textAlignLast: !vertical && lines.length === 1 ? 'justify' : 'auto',
     textOrientation: 'mixed',
     textSizeAdjust: 'none',
     userSelect: 'text',
@@ -163,7 +158,10 @@ export const mountOcrTextLayer = (doc: Document, page: OcrPage): HTMLDivElement 
 
   for (const block of page.blocks) {
     const element = createTextBlock(doc, page, block);
-    if (element) layer.append(element);
+    if (!element) continue;
+    // Blocks of a scanned page are its lines, so a selection across them needs the space.
+    if (layer.hasChildNodes()) layer.append(getOcrLineSeparator(page.language));
+    layer.append(element);
   }
   const syncSelectedBlocks = () => {
     const selection = doc.getSelection();
