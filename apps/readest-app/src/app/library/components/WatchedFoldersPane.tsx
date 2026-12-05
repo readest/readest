@@ -75,7 +75,11 @@ const WatchedFoldersPane: React.FC<WatchedFoldersPaneProps> = ({
           {folders.map((folder) => (
             <div key={folder.path} className='flex items-center gap-2 py-2 pe-2'>
               <div className='min-w-0 flex-1'>
-                <div className='truncate font-medium' title={folder.path}>
+                <div
+                  dir='auto'
+                  className='truncate font-medium [text-align:-webkit-match-parent] [text-align:match-parent]'
+                  title={folder.path}
+                >
                   {getFilename(folder.path) || folder.path}
                 </div>
                 {/* A path reads left to right in an RTL UI too. */}
