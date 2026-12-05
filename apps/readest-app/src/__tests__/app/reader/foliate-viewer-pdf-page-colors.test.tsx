@@ -25,6 +25,7 @@ const { readerState, bookDataState, themeState, rendererState } = vi.hoisted(() 
         invertImgColorInDark: false,
       } as Record<string, unknown>,
       setProgress: vi.fn(),
+      viewStates: {},
       getViewState: () => ({}),
       getViewSettings: () => readerState.viewSettings,
       setView: () => {},
