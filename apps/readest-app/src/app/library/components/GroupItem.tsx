@@ -214,7 +214,7 @@ const GroupItem: React.FC<GroupItemProps> = ({
           <div
             title={groupLabel}
             dir='auto'
-            className='text-base-content/75 w-28 min-w-24 max-w-40 overflow-hidden text-ellipsis text-base font-semibold [text-align:match-parent]'
+            className='text-base-content/75 w-28 min-w-24 max-w-40 overflow-hidden text-ellipsis text-base font-semibold [text-align:-webkit-match-parent] [text-align:match-parent]'
           >
             {groupLabel}
           </div>
@@ -239,7 +239,7 @@ const GroupItem: React.FC<GroupItemProps> = ({
             <h4
               title={groupLabel}
               dir='auto'
-              className='block overflow-hidden text-ellipsis whitespace-nowrap text-xs font-semibold [text-align:match-parent]'
+              className='block overflow-hidden text-ellipsis whitespace-nowrap text-xs font-semibold [text-align:-webkit-match-parent] [text-align:match-parent]'
             >
               {groupLabel}
             </h4>

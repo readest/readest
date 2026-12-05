@@ -91,6 +91,21 @@ describe('library book titles', () => {
     expect(first.getBoundingClientRect().right).toBeLessThanOrEqual(box.right + 0.5);
   });
 
+  // ...but still lines up with the UI, as every other title does.
+  it.each([
+    ['rtl', 'Night and Day', 'right'],
+    ['ltr', 'الأمواج', 'left'],
+  ] as const)('aligns a short title with a %s grid', async (dir, title, side) => {
+    await page.viewport(390, 844);
+    const heading = renderTitle(title, 160, 'grid', dir);
+    const text = document.createRange();
+    text.selectNodeContents(heading);
+    const box = heading.getBoundingClientRect();
+
+    expect(text.getBoundingClientRect().width).toBeLessThan(box.width - 40);
+    expect(text.getBoundingClientRect()[side]).toBeCloseTo(box[side], 0);
+  });
+
   it('keeps titles to one line in a phone-width grid', async () => {
     await page.viewport(390, 844);
     const heading = renderTitle(book.title, 160, 'grid');
