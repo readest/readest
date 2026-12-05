@@ -30,16 +30,38 @@ export function useLibraryPagination(scroller: HTMLElement | null, enabled: bool
       }
       // Repeat a partly visible row on the next page. Group headings/dividers
       // with their first row rather than leaving a heading alone at the bottom.
-      const target =
-        direction > 0
-          ? anchors.find((row) => row.bottom > top + height + 1)
-          : anchors.find((row) => row.top >= top - height - 1 && row.top < top - 1);
       // A single oversized row (for example a large-cover carousel) still needs
       // to be traversable. Never skip its middle or get stuck on its heading.
-      const next =
-        target && (direction > 0 ? target.top > top + 1 : target.top < top - 1)
-          ? target.top
-          : top + direction * height;
+      let next: number;
+      if (direction > 0) {
+        const cut = anchors.filter((row) => row.bottom > top + height + 1);
+        // Beside a masonry tile taller than the page, start at the next tile it
+        // cut off, so that one shows in full.
+        next =
+          cut[0] && cut[0].top > top + 1
+            ? cut[0].top
+            : Math.min(cut.find((row) => row.top > top + 1)?.top ?? Infinity, top + height);
+      } else {
+        const target = anchors.find((row) => row.top >= top - height - 1 && row.top < top - 1);
+        // Masonry tiles sit beside each other, so starting at the first one can
+        // cut off another at the bottom that the top of this page cut off too.
+        // End the page low enough to show that one in full. Grid rows never
+        // sit side by side, so grids page as before.
+        const beside = (row: (typeof anchors)[number]) =>
+          anchors.some(
+            (other) => other !== row && other.top < row.bottom - 1 && other.bottom > row.top + 1,
+          );
+        const cutAbove = anchors.filter(
+          (row) =>
+            row.top < top - 1 &&
+            row.bottom > top + 1 &&
+            row.bottom - row.top <= height &&
+            beside(row),
+        );
+        next = target
+          ? Math.max(target.top, ...cutAbove.map((row) => row.bottom - height))
+          : top - height;
+      }
       scroller.scrollTo({ top: Math.max(0, next), behavior: 'instant' });
     },
     [scroller],

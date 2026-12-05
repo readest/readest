@@ -3031,5 +3031,6 @@
   "Failed to refresh cover": "སྟོང་ངོས་གསར་བསྒྱུར་བྱེད་མ་ཐུབ",
   "Refresh Cover": "སྟོང་ངོས་གསར་བསྒྱུར",
   "Remove Blank Lines": "ཐིག་སྟོང་པ་སུབ་པ།",
-  "Hide empty lines between paragraphs in this book.": "དེབ་འདིའི་དུམ་མཚམས་བར་གྱི་ཐིག་སྟོང་པ་སྦས་པ།"
+  "Hide empty lines between paragraphs in this book.": "དེབ་འདིའི་དུམ་མཚམས་བར་གྱི་ཐིག་སྟོང་པ་སྦས་པ།",
+  "Masonry": "Masonry"
 }

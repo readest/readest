@@ -17,6 +17,8 @@ import type { AnkiProfileSettings } from '@/services/vocabulary/types';
 
 export type ThemeType = 'light' | 'dark' | 'auto';
 export type LibraryViewModeType = 'grid' | 'list';
+/** Masonry lays grid tiles out at each cover's own height (#8264). */
+export type LibraryLayoutType = LibraryViewModeType | 'masonry';
 export const LibrarySortByType = {
   Custom: 'custom',
   Title: 'title',
@@ -582,7 +584,7 @@ export interface SystemSettings {
   telemetryEnabled: boolean;
   discordRichPresenceEnabled: boolean;
   bookshelves?: BookshelfState;
-  libraryViewMode: LibraryViewModeType;
+  libraryViewMode: LibraryLayoutType;
   librarySortBy: LibrarySortByType;
   /**
    * Custom order picked in the View menu. Kept out of `librarySortBy`, which

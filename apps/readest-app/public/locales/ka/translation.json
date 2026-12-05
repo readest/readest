@@ -3112,5 +3112,6 @@
   "Failed to refresh cover": "ყდის განახლება ვერ მოხერხდა",
   "Refresh Cover": "ყდის განახლება",
   "Remove Blank Lines": "ცარიელი ხაზების წაშლა",
-  "Hide empty lines between paragraphs in this book.": "ამ წიგნში აბზაცებს შორის ცარიელი ხაზების დამალვა."
+  "Hide empty lines between paragraphs in this book.": "ამ წიგნში აბზაცებს შორის ცარიელი ხაზების დამალვა.",
+  "Masonry": "მოზაიკა"
 }

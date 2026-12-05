@@ -88,6 +88,8 @@ const releaseMenu = (built: Promise<NativeMenu>) => {
 interface BookshelfItemProps {
   dragEnabled?: boolean;
   mode: LibraryViewModeType;
+  /** Grid tiles in a masonry shelf, sized to each cover's own proportions. */
+  masonry?: boolean;
   item: Book | BooksGroup;
   coverFit: LibraryCoverFitType;
   skeuomorphicCovers?: boolean;
@@ -116,6 +118,7 @@ interface BookshelfItemProps {
 const BookshelfItem: React.FC<BookshelfItemProps> = ({
   dragEnabled = false,
   mode,
+  masonry,
   item,
   coverFit,
   skeuomorphicCovers,
@@ -531,6 +534,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
           {'format' in item ? (
             <BookItem
               mode={mode}
+              masonry={masonry}
               book={item}
               coverFit={coverFit}
               skeuomorphicCovers={skeuomorphicCovers}

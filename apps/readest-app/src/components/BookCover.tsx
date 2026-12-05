@@ -1,6 +1,14 @@
 import clsx from 'clsx';
 import Image from 'next/image';
-import { createContext, memo, useContext, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Book } from '@/types/book';
 import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
 import { formatAuthors, formatTitle } from '@/utils/book';
@@ -12,6 +20,9 @@ import { useLibraryStore } from '@/store/libraryStore';
 
 export const HideBookCoversContext = createContext<boolean | undefined>(undefined);
 export const PlainPlaceholderCoversContext = createContext<boolean | undefined>(undefined);
+// Cover proportions by image URL, so a tile mounted again on scroll (a masonry
+// shelf) takes its size before the image reports `load`, not a frame after.
+const coverAspectRatios = new Map<string, number>();
 
 interface BookCoverProps {
   book: Book;
@@ -22,7 +33,8 @@ interface BookCoverProps {
   showSpine?: boolean;
   isPreview?: boolean;
   onImageError?: () => void;
-  onAspectRatioChange?: (ratio: number) => void;
+  /** The shown cover's width/height, or null when no cover image is shown. */
+  onAspectRatioChange?: (ratio: number | null) => void;
 }
 
 const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
@@ -71,6 +83,8 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
       setImageError(false);
       const img = e.currentTarget;
       if (onAspectRatioChange && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        if (displayCoverUrl)
+          coverAspectRatios.set(displayCoverUrl, img.naturalWidth / img.naturalHeight);
         onAspectRatioChange(img.naturalWidth / img.naturalHeight);
       }
     };
@@ -84,6 +98,7 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
       }
       setImageLoaded(false);
       setImageError(true);
+      onAspectRatioChange?.(null);
       onImageError?.();
     };
 
@@ -96,6 +111,12 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
       setImageLoaded(false);
       setImageError(false);
     }
+
+    useLayoutEffect(() => {
+      // A hidden cover drops the shape of the one shown before it.
+      const ratio = displayCoverUrl ? coverAspectRatios.get(displayCoverUrl) : null;
+      if (ratio !== undefined) onAspectRatioChange?.(ratio);
+    }, [displayCoverUrl]);
 
     // A thumbnail reported after a failed load may sit at the same path, now written.
     useEffect(() => {

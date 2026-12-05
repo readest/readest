@@ -3193,5 +3193,6 @@
   "Failed to refresh cover": "Falha ao atualizar a capa",
   "Refresh Cover": "Atualizar capa",
   "Remove Blank Lines": "Remover linhas em branco",
-  "Hide empty lines between paragraphs in this book.": "Oculta as linhas vazias entre parágrafos neste livro."
+  "Hide empty lines between paragraphs in this book.": "Oculta as linhas vazias entre parágrafos neste livro.",
+  "Masonry": "Mosaico"
 }
