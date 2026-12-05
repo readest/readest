@@ -57,6 +57,11 @@ interface UseTTSControlProps {
 // coarse enough to cost nothing next to the audio clock it reads.
 const PAGE_FOLLOW_INTERVAL_MS = 200;
 
+// A scroll the voice itself caused echoes back as a renderer scroll event
+// within a frame or two. Scrolls inside this window after a TTS navigation
+// are that echo, not the user taking the view (#8310).
+const TTS_SCROLL_ECHO_MS = 100;
+
 // Cadence of the buffering probe. Fast enough that a spinner appears with the
 // stall rather than after it, slow enough to cost nothing over a long session.
 const TTS_BUFFERING_POLL_MS = 400;
@@ -100,6 +105,12 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
 
   const followingTTSLocationRef = useRef(true);
   const sectionChangingTimestampRef = useRef(0);
+  // When TTS last moved the view itself, so its scroll echo is not mistaken
+  // for the user scrolling away (#8310).
+  const ttsNavigationTimestampRef = useRef(0);
+  const stampTtsNavigation = () => {
+    ttsNavigationTimestampRef.current = Date.now();
+  };
   const pageFollowTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const previousSectionLabelRef = useRef<string | undefined>(undefined);
   const ttsControllerRef = useRef<TTSController | null>(null);
@@ -501,7 +512,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           stopPageFollow();
           return;
         }
-        if (progress >= breakFraction) currentView.renderer.next();
+        if (progress >= breakFraction) {
+          stampTtsNavigation();
+          currentView.renderer.next();
+        }
       }, PAGE_FOLLOW_INTERVAL_MS);
     };
 
@@ -550,6 +564,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         }
         sectionChangingTimestampRef.current = Date.now();
         followingTTSLocationRef.current = true;
+        stampTtsNavigation();
         view.goTo?.(cfi);
         return;
       }
@@ -568,6 +583,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       // range.startContainer) or getBoundingClientRect below (READEST-21).
       if (!range || !isRendered(range)) return;
       if (!view.renderer.scrolled) {
+        stampTtsNavigation();
         view.renderer.scrollToAnchor?.(range);
         // Page-follow measures where the page cuts the whole sounding sentence.
         // A chapter-only pairing highlights a one-character reading dot, so
@@ -578,6 +594,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
             : range;
         followSentenceAcrossPages(followRange);
       } else {
+        stampTtsNavigation();
         followInScrolledView(view, range, viewSettings);
       }
     };
@@ -604,7 +621,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       if (!wordRange || !isRendered(wordRange)) return;
       if (placesScrolledFollow(view)) {
         const viewSettings = getViewSettings(bookKey);
-        if (viewSettings) followInScrolledView(view, wordRange, viewSettings);
+        if (viewSettings) {
+          stampTtsNavigation();
+          followInScrolledView(view, wordRange, viewSettings);
+        }
         return;
       }
       const visibleRange = getProgress(bookKey)?.range as Range | undefined;
@@ -614,6 +634,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         const ahead = wordRange.compareBoundaryPoints(Range.END_TO_START, visibleRange) > 0;
         const behind = wordRange.compareBoundaryPoints(Range.START_TO_END, visibleRange) < 0;
         if (ahead || behind) {
+          stampTtsNavigation();
           view.renderer.scrollToAnchor?.(wordRange);
         }
       } catch {
@@ -734,6 +755,27 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     }
   }, [showBackToCurrentTTSLocation]);
 
+  // A user scroll leaves follow mode when the gesture starts, not when the
+  // debounced relocate reports it (#8310). Until the progress effect ran,
+  // every word highlight could pull the view back mid-swipe, and a scroll
+  // into another section read as TTS crossing sections. The progress effect
+  // still decides the button afterwards: it hides it again when the sounding
+  // sentence ends up on screen, which resumes following.
+  useEffect(() => {
+    const renderer = getView(bookKey)?.renderer;
+    if (!renderer?.addEventListener) return;
+    const handleScroll = () => {
+      if (!renderer.scrolled) return;
+      if (ttsControllerRef.current?.state !== 'playing') return;
+      if (Date.now() - ttsNavigationTimestampRef.current < TTS_SCROLL_ECHO_MS) return;
+      followingTTSLocationRef.current = false;
+      setShowBackToCurrentTTSLocation(true);
+    };
+    renderer.addEventListener('scroll', handleScroll);
+    return () => renderer.removeEventListener?.('scroll', handleScroll);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookKey, ttsController]);
+
   // Location tracking — handleBackToCurrentTTSLocation
   const handleBackToCurrentTTSLocation = () => {
     const view = getView(bookKey);
@@ -743,6 +785,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     if (!view || !ttsLocation) return;
 
     const resolved = view.resolveNavigation(ttsLocation);
+    stampTtsNavigation();
     view.renderer.goTo?.(resolved);
   };
 

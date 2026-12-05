@@ -38,6 +38,8 @@ const mockView = {
     sideProp: 'height' as 'height' | 'width',
     next: vi.fn(),
     goTo: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
   },
   resolveCFI: vi.fn().mockReturnValue({ index: 0, anchor: () => new Range() }),
   getCFI: vi.fn().mockReturnValue('cfi'),
@@ -912,6 +914,7 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
     mockView.renderer.scrollToAnchor.mockClear();
     mockView.renderer.goTo.mockClear();
     mockView.goTo.mockClear();
+    mockView.renderer.addEventListener.mockClear();
     mockView.resolveCFI.mockReset();
     // Reset renderer state a test may override (a throwing assertion can skip
     // an inline restore, leaking into later tests).
@@ -1275,6 +1278,73 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
       // The sentence's top (950) lands 3 lines (3 x 20px) below the top (500).
       expect(mockView.renderer.containerPosition).toBe(1000 + 950 - 500 - 60);
       expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
+    });
+
+    // A user scroll leaves follow mode when the gesture starts (#8310): the
+    // relocate that reports it lags by a debounce, and a word highlight
+    // landing in that window used to pull the view back mid-swipe.
+    const captureScrollHandler = () => {
+      const addEventListener = mockView.renderer.addEventListener as unknown as {
+        mock: { calls: [string, () => void][] };
+      };
+      const calls = addEventListener.mock.calls.filter(([name]) => name === 'scroll');
+      if (!calls.length) throw new Error('scroll listener was not registered');
+      return calls[calls.length - 1]![1];
+    };
+
+    const setPlaying = () => {
+      (ttsControllerInstances[0] as unknown as { state: string }).state = 'playing';
+    };
+
+    it('stops following when the user scrolls, before any relocate reports it (#8310)', async () => {
+      const handler = await setupAndCaptureHighlightHandler();
+      setPlaying();
+      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(950, 40) });
+
+      await act(async () => {
+        captureScrollHandler()();
+      });
+      await act(async () => {
+        handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+      });
+
+      expect(mockView.renderer.containerPosition).toBe(1000);
+    });
+
+    it('keeps following through the scroll echo of its own follow scroll (#8310)', async () => {
+      const handler = await setupAndCaptureHighlightHandler();
+      setPlaying();
+      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(950, 40) });
+
+      await act(async () => {
+        handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+      });
+      expect(mockView.renderer.containerPosition).toBe(1000 + 950 - 500 - 60);
+
+      // The follow scroll echoes back as a renderer scroll event at once.
+      await act(async () => {
+        captureScrollHandler()();
+      });
+      await act(async () => {
+        handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+      });
+
+      expect(mockView.renderer.containerPosition).toBe(1000 + 2 * (950 - 500 - 60));
+    });
+
+    it('does not chase the voice into another section after a user scroll (#8310)', async () => {
+      const handler = await setupAndCaptureHighlightHandler();
+      setPlaying();
+      mockView.resolveCFI.mockReturnValue({ index: 1, anchor: () => new Range() });
+
+      await act(async () => {
+        captureScrollHandler()();
+      });
+      await act(async () => {
+        handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/8!/4/2)' } }));
+      });
+
+      expect(mockView.goTo).not.toHaveBeenCalled();
     });
 
     it('scrolls a spoken word that reaches the bottom to three lines below the top', async () => {
