@@ -88,6 +88,7 @@ import { DEFAULT_NOTE_EXPORT_CONFIG } from '@/services/constants';
 import { canShareText, shareSelectedText } from '@/utils/share';
 import {
   getToolbarToolTypes,
+  DEFAULT_ANNOTATION_TOOLBAR_ITEMS,
   getToolbarGroupStarts,
   getToolbarGrid,
   shouldShowHighlightOptions,
@@ -418,16 +419,19 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const annotPopupMaxWidth = Math.min(useResponsiveSize(300), maxWidth);
   const annotPopupToolSize = useResponsiveSize(44);
   const annotPopupSeparatorSize = useResponsiveSize(12);
+  const toolbarItems = (
+    viewSettings.annotationToolbarItems ?? DEFAULT_ANNOTATION_TOOLBAR_ITEMS
+  ).filter(
+    (item) =>
+      !selectionIsOcr || !['copylink', 'highlight', 'annotate', 'tts', 'proofread'].includes(item),
+  );
   const toolbarToolTypes = getToolbarToolTypes(
-    viewSettings.annotationToolbarItems,
+    toolbarItems,
     canShare,
     isSystemDictionarySupported(),
-  ).filter(
-    (type) =>
-      !selectionIsOcr || !['copylink', 'highlight', 'annotate', 'tts', 'proofread'].includes(type),
   );
   const toolbarGroupStarts = getToolbarGroupStarts(
-    viewSettings.annotationToolbarItems,
+    toolbarItems,
     canShare,
     isSystemDictionarySupported(),
   );
