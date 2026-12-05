@@ -14,8 +14,55 @@ import { join, relative, resolve } from 'path';
 const SRC = resolve(process.cwd(), 'src');
 const MIRROR = 'rtl:-scale-x-100';
 
-const DIRECTIONAL_ICON =
-  /<((?:Md|Io|IoMd|Fi|Lu|Pi|Hi|Bi|Ri|Tb|Fa)\w*?(?:ArrowBack(?:IosNew|Ios)?|ArrowForward(?:Ios)?|Chevron(?:Left|Right|Back|Forward)))\b([^>]*?)\/>/g;
+const ICON_NAME =
+  '(?:Md|Io|IoMd|Fi|Lu|Pi|Hi|Bi|Ri|Tb|Fa)\\w*?(?:ArrowBack(?:IosNew|Ios)?|ArrowForward(?:Ios)?|Chevron(?:Left|Right|Back|Forward))';
+const ICON_TAG = new RegExp(`<(${ICON_NAME})(?![\\w.])`, 'g');
+const ICON_START = new RegExp(`^\\s*[(\\s]*<?\\s*${ICON_NAME}\\b`);
+
+const CLOSE: Record<string, string> = { '{': '}', '(': ')', '[': ']' };
+
+/**
+ * Reads from `from` to the first character in `stops` that sits outside any
+ * string or bracket, so an `=>` or a `>` inside `{...}` doesn't end a JSX tag.
+ * Returns the index of that character (or of the closing bracket of an
+ * enclosing group, or the end of the text).
+ */
+const scanTo = (src: string, from: number, stops: string): number => {
+  const open: string[] = [];
+  for (let i = from; i < src.length; i++) {
+    const ch = src[i]!;
+    if (ch === "'" || ch === '"' || ch === '`') {
+      for (i++; i < src.length && src[i] !== ch; i++) if (src[i] === '\\') i++;
+    } else if (ch in CLOSE) {
+      open.push(CLOSE[ch]!);
+    } else if (open.length && ch === open[open.length - 1]) {
+      open.pop();
+    } else if (!open.length && (stops.includes(ch) || ')]}'.includes(ch))) {
+      return i;
+    }
+  }
+  return src.length;
+};
+
+/** Every directional icon element, self-closing or paired, with its attributes. */
+const findIcons = (src: string) =>
+  [...src.matchAll(ICON_TAG)].map((m) => {
+    const start = m.index! + m[0].length;
+    return { name: m[1]!, index: m.index!, attrs: src.slice(start, scanTo(src, start, '>')) };
+  });
+
+/** `isRtl ? A : B` where A or B (parenthesized or not) is a directional icon. */
+const findSwaps = (src: string) =>
+  [...src.matchAll(/\bisRtl\s*\?/g)]
+    .filter((m) => {
+      const thenStart = m.index! + m[0].length;
+      const colon = scanTo(src, thenStart, ':');
+      const elseEnd = scanTo(src, colon + 1, ',;');
+      return [src.slice(thenStart, colon), src.slice(colon + 1, elseEnd)].some((branch) =>
+        ICON_START.test(branch),
+      );
+    })
+    .map((m) => m.index!);
 
 /**
  * Icons that must not follow the UI direction. Each entry says why.
@@ -62,9 +109,9 @@ describe('RTL mirroring of directional icons', () => {
     const missing: string[] = [];
     for (const { rel, path } of files) {
       const text = readFileSync(path, 'utf-8');
-      for (const match of text.matchAll(DIRECTIONAL_ICON)) {
-        if (!match[2]!.includes(MIRROR)) {
-          missing.push(`${rel}:${lineOf(text, match.index!)} <${match[1]}>`);
+      for (const icon of findIcons(text)) {
+        if (!icon.attrs.includes(MIRROR)) {
+          missing.push(`${rel}:${lineOf(text, icon.index)} <${icon.name}>`);
         }
       }
     }
@@ -75,19 +122,44 @@ describe('RTL mirroring of directional icons', () => {
     const swaps: string[] = [];
     for (const { rel, path } of files) {
       const text = readFileSync(path, 'utf-8');
-      const pattern = /isRtl\s*\?\s*<?\w*(?:Arrow|Chevron)\w*/g;
-      for (const match of text.matchAll(pattern)) {
-        swaps.push(`${rel}:${lineOf(text, match.index!)}`);
-      }
+      for (const index of findSwaps(text)) swaps.push(`${rel}:${lineOf(text, index)}`);
     }
     expect(swaps).toEqual([]);
   });
 
-  it('catches an unmirrored icon and accepts a mirrored one', () => {
-    const scan = (src: string) => [...src.matchAll(DIRECTIONAL_ICON)].map((m) => m[2]!);
-    expect(scan(`<MdChevronRight size={18} />`)).toEqual([' size={18} ']);
-    expect(scan(`<IoArrowBack className='rtl:-scale-x-100' />`)[0]).toContain(MIRROR);
-    expect(scan(`<MdArrowBackIosNew\n  size={iconSize22}\n/>`)).toHaveLength(1);
-    expect(scan(`<MdKeyboardArrowLeft />`)).toEqual([]);
+  it('reads whole opening tags, self-closing or paired', () => {
+    const attrs = (src: string) => findIcons(src).map((icon) => icon.attrs);
+    expect(attrs(`<MdChevronRight size={18} />`)).toEqual([' size={18} /']);
+    expect(attrs(`<IoArrowBack className='rtl:-scale-x-100' />`)[0]).toContain(MIRROR);
+    expect(attrs(`<MdArrowBackIosNew\n  size={iconSize22}\n/>`)).toHaveLength(1);
+    expect(attrs(`<MdKeyboardArrowLeft />`)).toEqual([]);
+    // A callback's `=>` doesn't end the tag before the class that follows it.
+    expect(attrs(`<MdArrowBack onClick={() => goBack()} />`)).toHaveLength(1);
+    expect(attrs(`<MdArrowBack onClick={() => goBack()} />`)[0]).not.toContain(MIRROR);
+    expect(
+      attrs(`<MdArrowBack onClick={() => a > b} className='rtl:-scale-x-100' />`)[0],
+    ).toContain(MIRROR);
+    // Paired tags count too, and their children are not read as attributes.
+    expect(attrs(`<MdChevronLeft size={20}>{label}</MdChevronLeft>`)).toEqual([' size={20}']);
+    expect(attrs(`<MdChevronLeft className='rtl:-scale-x-100'>x</MdChevronLeft>`)[0]).toContain(
+      MIRROR,
+    );
+  });
+
+  it('finds isRtl icon swaps however the branches are written', () => {
+    const swaps = (src: string) => findSwaps(src).length;
+    expect(swaps(`{isRtl ? <MdArrowForwardIos /> : <MdArrowBackIosNew />}`)).toBe(1);
+    expect(
+      swaps(
+        `{isRtl ? (\n  <MdArrowForwardIos size={22} />\n) : (\n  <MdArrowBackIosNew size={22} />\n)}`,
+      ),
+    ).toBe(1);
+    expect(swaps(`{isRtl ? (<MdChevronLeft />) : (<MdChevronRight />)}`)).toBe(1);
+    expect(swaps(`const BackIcon = isRtl ? MdArrowForwardIos : MdArrowBackIosNew;`)).toBe(1);
+    // Only the else branch is an icon.
+    expect(swaps(`{isRtl ? null : <MdChevronRight />}`)).toBe(1);
+    // Not icons: offsets and labels may still depend on isRtl.
+    expect(swaps(`el.scrollBy({ left: isRtl ? -width : width });`)).toBe(0);
+    expect(swaps(`const label = isRtl ? _('Next') : _('Previous');`)).toBe(0);
   });
 });
