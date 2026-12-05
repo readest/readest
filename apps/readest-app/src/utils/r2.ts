@@ -1,5 +1,11 @@
 import { AwsClient } from 'aws4fetch';
 
+// aws4fetch signs an S3 path with `+` read as a space, but R2 reads a raw `+`
+// in the URL as a plus, so a key holding one (a book titled "C++ Primer")
+// fails with SignatureDoesNotMatch (#8342). Sent as %2B, both read a plus.
+const objectUrl = (bucketName: string, fileKey: string) =>
+  `${r2Storage.getR2Url()}/${bucketName}/${fileKey.replace(/\+/g, '%2B')}`;
+
 export const r2Storage = {
   getR2Client: () => {
     return new AwsClient({
@@ -19,14 +25,9 @@ export const r2Storage = {
     return (
       await r2Storage
         .getR2Client()
-        .sign(
-          new Request(
-            `${r2Storage.getR2Url()}/${bucketName}/${fileKey}?X-Amz-Expires=${expiresIn}`,
-          ),
-          {
-            aws: { signQuery: true },
-          },
-        )
+        .sign(new Request(`${objectUrl(bucketName, fileKey)}?X-Amz-Expires=${expiresIn}`), {
+          aws: { signQuery: true },
+        })
     ).url.toString();
   },
 
@@ -39,7 +40,7 @@ export const r2Storage = {
     return (
       await r2Storage.getR2Client().sign(
         new Request(
-          `${r2Storage.getR2Url()}/${bucketName}/${fileKey}?X-Amz-Expires=${expiresIn}&X-Amz-SignedHeaders=content-length`,
+          `${objectUrl(bucketName, fileKey)}?X-Amz-Expires=${expiresIn}&X-Amz-SignedHeaders=content-length`,
           {
             method: 'PUT',
             headers: {
@@ -60,7 +61,7 @@ export const r2Storage = {
     body: ArrayBuffer | string,
     contentType: string,
   ) => {
-    return await r2Storage.getR2Client().fetch(`${r2Storage.getR2Url()}/${bucketName}/${fileKey}`, {
+    return await r2Storage.getR2Client().fetch(objectUrl(bucketName, fileKey), {
       method: 'PUT',
       headers: { 'Content-Type': contentType },
       body,
@@ -68,17 +69,15 @@ export const r2Storage = {
   },
 
   deleteObject: async (bucketName: string, fileKey: string) => {
-    return await r2Storage.getR2Client().fetch(`${r2Storage.getR2Url()}/${bucketName}/${fileKey}`, {
+    return await r2Storage.getR2Client().fetch(objectUrl(bucketName, fileKey), {
       method: 'DELETE',
     });
   },
 
   headObject: async (bucketName: string, fileKey: string) => {
-    const response = await r2Storage
-      .getR2Client()
-      .fetch(`${r2Storage.getR2Url()}/${bucketName}/${fileKey}`, {
-        method: 'HEAD',
-      });
+    const response = await r2Storage.getR2Client().fetch(objectUrl(bucketName, fileKey), {
+      method: 'HEAD',
+    });
     return response;
   },
 
@@ -96,14 +95,12 @@ export const r2Storage = {
     // separating slashes literal.
     const encodeKey = (key: string): string => key.split('/').map(encodeURIComponent).join('/');
     const copySource = `/${srcBucket}/${encodeKey(sourceFileKey)}`;
-    const response = await r2Storage
-      .getR2Client()
-      .fetch(`${r2Storage.getR2Url()}/${bucketName}/${destFileKey}`, {
-        method: 'PUT',
-        headers: {
-          'x-amz-copy-source': copySource,
-        },
-      });
+    const response = await r2Storage.getR2Client().fetch(objectUrl(bucketName, destFileKey), {
+      method: 'PUT',
+      headers: {
+        'x-amz-copy-source': copySource,
+      },
+    });
     return response;
   },
 };
