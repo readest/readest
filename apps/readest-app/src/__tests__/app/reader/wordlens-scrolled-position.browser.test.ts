@@ -11,7 +11,6 @@ import type { Renderer } from '@/types/view';
 // No pack on this path: only Learning words with a saved hint are drawn.
 vi.mock('@/services/wordlens/glossPacks', () => ({
   loadGlossIndex: vi.fn().mockResolvedValue(null),
-  getPacksVersion: () => 0,
 }));
 
 import { refreshSectionGlosses } from '@/app/reader/utils/wordlensSection';

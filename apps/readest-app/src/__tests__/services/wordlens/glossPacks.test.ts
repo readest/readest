@@ -418,28 +418,6 @@ describe('glossPacks', () => {
     });
   });
 
-  // Drawn hints are kept while their inputs are unchanged (#8295); a pack
-  // coming or going is one of those inputs.
-  describe('getPacksVersion', () => {
-    it('changes when a pack is downloaded or deleted, not when one is reused', async () => {
-      const { ensurePack, deletePack, getPacksVersion } = await importGlossPacks();
-      const { appService } = createFakeAppService();
-      const pack = makePack({}, await sha256Hex(packBytes()));
-      const download: BytesDownloader = vi.fn(async () => packBytes());
-
-      const before = getPacksVersion();
-      await ensurePack(appService, pack, { download, allowDownload: false });
-      expect(getPacksVersion()).toBe(before);
-      await ensurePack(appService, pack, { download });
-      const downloaded = getPacksVersion();
-      expect(downloaded).not.toBe(before);
-      await ensurePack(appService, pack, { download });
-      expect(getPacksVersion()).toBe(downloaded);
-      await deletePack(appService, pack);
-      expect(getPacksVersion()).not.toBe(downloaded);
-    });
-  });
-
   describe('listAvailableTargets', () => {
     it('returns the target codes the manifest offers for a source', async () => {
       const { listAvailableTargets } = await importGlossPacks();

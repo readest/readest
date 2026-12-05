@@ -6,7 +6,6 @@ import type { AppService } from '@/types/system';
 // null lets refreshSectionGlosses bail right after the await (no DOM work).
 vi.mock('@/services/wordlens/glossPacks', () => ({
   loadGlossIndex: vi.fn().mockResolvedValue(null),
-  getPacksVersion: vi.fn().mockReturnValue(0),
 }));
 
 // The en-zh pack is Simplified; a Traditional hint converts glosses through the
@@ -18,12 +17,11 @@ vi.mock('@/utils/simplecc', () => ({
 
 import { refreshSectionGlosses } from '@/app/reader/utils/wordlensSection';
 import { applyGlosses, buildSectionTextModel, clearGlosses } from '@/app/reader/utils/wordlensRuby';
-import { getPacksVersion, loadGlossIndex } from '@/services/wordlens/glossPacks';
+import { loadGlossIndex } from '@/services/wordlens/glossPacks';
 import type { GlossIndex } from '@/services/wordlens/glossIndex';
 import { runSimpleCC } from '@/utils/simplecc';
 
 const mockedLoad = vi.mocked(loadGlossIndex);
-const mockedPacksVersion = vi.mocked(getPacksVersion);
 const mockedConvert = vi.mocked(runSimpleCC);
 
 const viewSettings = (overrides: Partial<ViewSettings> = {}): ViewSettings =>
@@ -45,7 +43,6 @@ const ctx = (overrides: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   mockedLoad.mockClear();
   mockedLoad.mockResolvedValue(null);
-  mockedPacksVersion.mockReturnValue(0);
   mockedConvert.mockClear();
 });
 
@@ -304,14 +301,24 @@ describe('refreshSectionGlosses redraws only what changed (#8295)', () => {
     expect(hintsIn(doc)).toEqual(['尼莫']);
   });
 
-  it('redraws once a pack is downloaded', async () => {
+  it('draws with a pack that loads after the section was drawn without it', async () => {
+    // A download that failed and now succeeds, or a pack another window
+    // downloaded: nothing in the settings changes.
     const doc = section();
     await refresh(doc);
     expect(hintsIn(doc)).toEqual(['尼莫']);
     mockedLoad.mockResolvedValue(enZh);
-    mockedPacksVersion.mockReturnValue(1);
     await refresh(doc);
     expect(hintsIn(doc)).toEqual(['尼莫', '笑']);
+  });
+
+  it('draws without the pack once it is deleted', async () => {
+    mockedLoad.mockResolvedValue(enZh);
+    const doc = section();
+    await refresh(doc);
+    mockedLoad.mockResolvedValue(null);
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual(['尼莫']);
   });
 
   it('draws again a hint something else removed', async () => {
@@ -320,6 +327,25 @@ describe('refreshSectionGlosses redraws only what changed (#8295)', () => {
     // Laying warichu out again after a resize rebuilds its text without hints.
     const ruby = doc.querySelector('ruby.wl-gloss')!;
     ruby.replaceWith(doc.createTextNode('Nemo'));
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual(['尼莫']);
+  });
+
+  it('draws again after warichu is laid out again', async () => {
+    // Laid out for one column width, a warichu note splits "Nemo" between
+    // its two lines, so it can't be hinted; at another width it doesn't.
+    const doc = document.implementation.createHTMLDocument('t');
+    doc.body.innerHTML =
+      '<p>Captain <span class="warichu-head" data-warichu-id="w0">Ne</span>' +
+      '<span data-warichu-id="w0">mo</span> smiled.</p>';
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual([]);
+    const [head, rest] = doc.querySelectorAll('[data-warichu-id]');
+    const relaid = doc.createElement('span');
+    relaid.className = 'warichu-head';
+    relaid.textContent = 'Nemo';
+    head!.replaceWith(relaid);
+    rest!.remove();
     await refresh(doc);
     expect(hintsIn(doc)).toEqual(['尼莫']);
   });

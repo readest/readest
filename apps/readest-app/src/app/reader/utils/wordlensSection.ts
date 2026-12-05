@@ -2,7 +2,8 @@ import type { ConvertChineseVariant, ViewSettings } from '@/types/book';
 import type { AppService } from '@/types/system';
 import type { ProgressHandler } from '@/utils/transfer';
 import { canTokenizeSource, getRankCutoff } from '@/services/wordlens/difficulty';
-import { getPacksVersion, loadGlossIndex } from '@/services/wordlens/glossPacks';
+import type { GlossIndex } from '@/services/wordlens/glossIndex';
+import { loadGlossIndex } from '@/services/wordlens/glossPacks';
 import { planGlosses } from '@/services/wordlens/planner';
 import type { GlossSource, VocabularyMarks } from '@/services/wordlens/types';
 import {
@@ -74,12 +75,17 @@ const NO_PACK: GlossSource = { lookup: () => null };
 // refresh always builds and applies against a clean, un-glossed document.
 const refreshGen = new WeakMap<Document, number>();
 
-// The inputs each section's hints were last drawn from, and how many were
-// drawn. The reader refreshes every loaded section each time one loads; a
-// section whose inputs haven't changed keeps its hints instead of unwrapping
-// and redrawing them all. Laying warichu out again after a resize rebuilds
-// its text without hints, so a section with fewer hints is drawn again.
-const drawnWith = new WeakMap<Document, { inputs: string; hints: number }>();
+// What each section's hints were last drawn from, and how many were drawn.
+// The reader refreshes every loaded section each time one loads; a section
+// whose settings, words and pack haven't changed keeps its hints instead of
+// unwrapping and redrawing them all. Laying warichu out again after a resize
+// rebuilds its text, dropping the hints in it and moving where its lines split
+// words, so a section is drawn again when its first warichu is a new element
+// or it shows fewer hints than were drawn.
+const drawnWith = new WeakMap<
+  Document,
+  { inputs: string; index: GlossIndex | null; warichu: Element | null; hints: number }
+>();
 
 const drawInputs = (viewSettings: ViewSettings, ctx: RefreshContext) =>
   JSON.stringify([
@@ -87,7 +93,6 @@ const drawInputs = (viewSettings: ViewSettings, ctx: RefreshContext) =>
     viewSettings.wordLensHintLang || ctx.appLang,
     viewSettings.wordLensLevel,
     ctx.allowDownload,
-    getPacksVersion(),
     [...(ctx.vocabulary?.learning ?? [])],
     [...(ctx.vocabulary?.mastered ?? [])],
   ]);
@@ -113,14 +118,28 @@ export const refreshSectionGlosses = async (
       });
       return;
     }
-    const inputs = drawInputs(viewSettings, ctx);
+    const source = toWordLensSource(ctx.bookLang);
+    const hintTag = viewSettings.wordLensHintLang || ctx.appLang;
+    const hint = hintTag.toLowerCase().split('-')[0] || '';
+    const loadIndex = (from: string) =>
+      loadGlossIndex(ctx.appService, from, hint, {
+        onProgress: ctx.onProgress,
+        allowDownload: ctx.allowDownload,
+      });
     const drawn = drawnWith.get(doc);
     if (
       viewSettings.wordLensEnabled &&
-      drawn?.inputs === inputs &&
+      source &&
+      drawn?.inputs === drawInputs(viewSettings, ctx) &&
+      drawn.warichu === doc.querySelector('.warichu-head') &&
       drawn.hints === countGlosses(doc)
     ) {
-      return;
+      // The pack can change while the settings don't: a download that failed
+      // succeeds, or another window downloads or deletes the pack.
+      const index = await loadIndex(source);
+      if (refreshGen.get(doc) !== myGen || index === drawn.index) return;
+      drawnWith.delete(doc);
+      return refreshSectionGlosses(doc, viewSettings, ctx);
     }
     // With Word Lens on, join the text even without hints to clear: a word
     // split across adjacent text nodes (a translation's unwrapped tags leave
@@ -136,17 +155,11 @@ export const refreshSectionGlosses = async (
     else clear();
     if (cleared) ctx.onGlossesChanged?.();
     if (!viewSettings.wordLensEnabled) return;
-    const source = toWordLensSource(ctx.bookLang);
     if (!source || !canTokenizeSource(source)) return;
-    const hintTag = viewSettings.wordLensHintLang || ctx.appLang;
-    const hint = hintTag.toLowerCase().split('-')[0] || '';
     // Same-language packs (e.g. en-en monolingual) are allowed; availability is
     // decided by the manifest — loadGlossIndex returns null when no pack exists.
     if (!hint) return;
-    const index = await loadGlossIndex(ctx.appService, source, hint, {
-      onProgress: ctx.onProgress,
-      allowDownload: ctx.allowDownload,
-    });
+    const index = await loadIndex(source);
     if (refreshGen.get(doc) !== myGen) return; // a newer refresh superseded us
     // Without a pack, only Learning words with a saved hint can be drawn.
     if (!index && !ctx.vocabulary?.learning.size) return;
@@ -175,7 +188,12 @@ export const refreshSectionGlosses = async (
         keep(doc, () => applyGlosses(doc, model, occ));
         ctx.onGlossesChanged?.();
       }
-      drawnWith.set(doc, { inputs, hints: countGlosses(doc) });
+      drawnWith.set(doc, {
+        inputs: drawInputs(viewSettings, ctx),
+        index,
+        warichu: doc.querySelector('.warichu-head'),
+        hints: countGlosses(doc),
+      });
     };
     // The reader may have selected text while the pack loaded.
     whenSelectionClears(doc, () => {

@@ -165,11 +165,6 @@ export const fetchManifest = async (
 // Single-flight per pair: collapse concurrent ensurePack calls for the same file.
 const ensureFlights = new Map<string, Promise<string | null>>();
 
-// Changes each time a pack is downloaded or deleted, so hints drawn before
-// know the pack they were drawn with may be different now.
-let packsVersion = 0;
-export const getPacksVersion = () => packsVersion;
-
 const ensurePackUncached = async (
   appService: AppService,
   pack: WordLensPack,
@@ -214,7 +209,6 @@ const ensurePackUncached = async (
   // "[object ArrayBuffer]". Re-encoding valid UTF-8 JSON is byte-identical.
   await appService.writeFile(dst, 'Data', new TextDecoder().decode(bytes));
   await appService.writeFile(sidecar, 'Data', pack.sha256);
-  packsVersion++;
   return dst;
 };
 
@@ -274,7 +268,6 @@ export const deletePack = async (appService: AppService, pack: WordLensPack): Pr
     }
   }
   indexCache.delete(`${pack.source}-${pack.target}`);
-  packsVersion++;
 };
 
 export const loadGlossIndex = async (

@@ -90,7 +90,6 @@ vi.mock('@/services/xray/xrayService', async () => {
 
 vi.mock('@/services/wordlens/glossPacks', () => ({
   loadGlossIndex: hoisted.loadGlossIndex,
-  getPacksVersion: () => 0,
 }));
 
 vi.mock('@/store/vocabularyStore', async () => {
