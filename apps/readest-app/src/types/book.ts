@@ -327,6 +327,8 @@ export interface BookStyle {
   textIndent: number;
   fullJustification: boolean;
   hyphenation: boolean;
+  /* Hide runs of <br> and blank paragraphs. Set per book. */
+  removeBlankLines: boolean;
   theme: string;
   backgroundTextureId: string;
   backgroundOpacity: number;

@@ -2,7 +2,7 @@ import clsx from 'clsx';
 import React, { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { OverlayScrollbarsComponent } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
-import { MdArrowBackIosNew, MdArrowForwardIos } from 'react-icons/md';
+import { MdArrowBackIosNew } from 'react-icons/md';
 import { useEnv } from '@/context/EnvContext';
 import { useDrag } from '@/hooks/useDrag';
 import { useThemeStore } from '@/store/themeStore';
@@ -10,7 +10,6 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useDeviceControlStore } from '@/store/deviceStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { impactFeedback } from '@tauri-apps/plugin-haptics';
-import { getDirFromUILanguage } from '@/utils/rtl';
 import { eventDispatcher } from '@/utils/event';
 import { getHorizontalInsetStyle } from '@/utils/insets';
 import { Overlay } from './Overlay';
@@ -126,7 +125,6 @@ const Dialog: React.FC<DialogProps> = ({
   // A mobile sheet sized by its content (a confirmation) rests at the bottom,
   // short of the screen's top, like a snapped one.
   const [isContentHeightSheet, setIsContentHeightSheet] = useState(false);
-  const [isRtl] = useState(() => getDirFromUILanguage() === 'rtl');
   const dialogRef = useRef<HTMLDialogElement>(null);
   // Where the finger sits relative to the sheet's top edge, so the sheet slides
   // with it instead of snapping its top edge under it — the drag handle sits at
@@ -556,11 +554,7 @@ const Dialog: React.FC<DialogProps> = ({
                   isFullHeightSheet ? 'flex' : 'hidden',
                 )}
               >
-                {isRtl ? (
-                  <MdArrowForwardIos size={iconSize22} />
-                ) : (
-                  <MdArrowBackIosNew size={iconSize22} />
-                )}
+                <MdArrowBackIosNew size={iconSize22} className='rtl:-scale-x-100' />
               </button>
               <div className='z-15 pointer-events-none absolute inset-0 flex h-11 items-center justify-center'>
                 <span className='line-clamp-1 text-center font-bold'>{title ?? ''}</span>

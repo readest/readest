@@ -364,7 +364,8 @@ const LegacyAIAssistant = ({ bookKey }: AIAssistantProps) => {
     setIsIndexing(true);
     try {
       await backend.indexBook(bookData.bookDoc, bookHash, { onProgress: setIndexProgress });
-      setIndexed(true);
+      // A width change by another book can drop this one's index mid-run.
+      setIndexed(await backend.isIndexed(bookHash));
     } catch (e) {
       aiLogger.rag.indexError(bookHash, (e as Error).message);
     } finally {

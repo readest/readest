@@ -393,6 +393,55 @@ describe('TxtToEpubConverter', () => {
   });
 });
 
+describe('UTF-16 text with a byte order mark', () => {
+  // Windows Notepad's "Unicode" encodings: a BOM, then two bytes per character.
+  const encodeUtf16 = (text: string, bigEndian: boolean) => {
+    const bytes = new Uint8Array(2 + text.length * 2);
+    const view = new DataView(bytes.buffer);
+    view.setUint16(0, 0xfeff, !bigEndian);
+    for (let i = 0; i < text.length; i++) {
+      view.setUint16(2 + i * 2, text.charCodeAt(i), !bigEndian);
+    }
+    return bytes;
+  };
+  // Plain English text: once the BOM is skipped, every byte is valid UTF-8.
+  const text = Array.from(
+    { length: 20 },
+    (_, i) => `Chapter ${i + 1}\n\nIt was a bright cold day in April.\n\n`,
+  ).join('');
+
+  for (const [encoding, bigEndian] of [
+    ['utf-16le', false],
+    ['utf-16be', true],
+  ] as const) {
+    it(`detects ${encoding} from its BOM`, async () => {
+      const converter = new TxtToEpubConverter() as unknown as TxtConverterFlowPrivateAPI;
+      const bytes = encodeUtf16(text, bigEndian);
+
+      expect(converter.detectEncoding(bytes.buffer)).toBe(encoding);
+      expect(await converter.detectEncodingFromFile(new File([bytes], 'book.txt'))).toBe(encoding);
+    });
+
+    it(`converts ${encoding} text into the same chapters as UTF-8`, async () => {
+      const convert = async (bytes: BlobPart) => {
+        const converter = new TxtToEpubConverter() as unknown as TxtConverterFlowPrivateAPI;
+        const chapters: TestChapter[] = [];
+        converter.createEpub = async (extracted) => {
+          chapters.push(...extracted);
+          return new Blob();
+        };
+        await converter.convert({ file: new File([bytes], 'book.txt'), language: 'en' });
+        return chapters;
+      };
+
+      const chapters = await convert(encodeUtf16(text, bigEndian));
+
+      expect(chapters).toHaveLength(20);
+      expect(chapters).toEqual(await convert(new TextEncoder().encode(text)));
+    });
+  }
+});
+
 describe('scene-break dividers do not pollute the TOC (issue #4063)', () => {
   const zhMetadata: TestMetadata = {
     bookTitle: 'Test',

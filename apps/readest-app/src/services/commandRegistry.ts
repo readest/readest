@@ -285,6 +285,12 @@ const layoutPanelItems = [
     section: 'Paragraph',
   },
   {
+    id: 'settings.layout.removeBlankLines',
+    labelKey: _('Remove Blank Lines'),
+    keywords: ['blank', 'empty', 'line', 'paragraph', 'spacing', 'br'],
+    section: 'Paragraph',
+  },
+  {
     id: 'settings.layout.pageMargins',
     labelKey: _('Page Margins'),
     keywords: ['page', 'margin', 'edge', 'border'],

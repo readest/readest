@@ -28,7 +28,7 @@ const Option: React.FC<OptionProps> = ({ label, isActive, onClick, disabled }) =
         <span style={{ minWidth: `${iconSize}px` }}>
           {isActive && <MdCheck className='text-base-content' />}
         </span>
-        <span className='ml-2 whitespace-nowrap'>{label}</span>
+        <span className='ms-2 whitespace-nowrap'>{label}</span>
       </div>
     </button>
   );

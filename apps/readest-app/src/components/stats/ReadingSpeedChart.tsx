@@ -152,7 +152,7 @@ const ReadingSpeedChart: React.FC<ReadingSpeedChartProps> = ({ daily, unit }) =>
             onClick={() => changePeriod(-1)}
             className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0 disabled:bg-transparent'
           >
-            <MdChevronLeft className='h-5 w-5 rtl:rotate-180' />
+            <MdChevronLeft className='h-5 w-5 rtl:-scale-x-100' />
           </button>
           <button
             type='button'
@@ -161,7 +161,7 @@ const ReadingSpeedChart: React.FC<ReadingSpeedChartProps> = ({ daily, unit }) =>
             onClick={() => changePeriod(1)}
             className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0 disabled:bg-transparent'
           >
-            <MdChevronRight className='h-5 w-5 rtl:rotate-180' />
+            <MdChevronRight className='h-5 w-5 rtl:-scale-x-100' />
           </button>
         </div>
       </div>

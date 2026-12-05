@@ -1201,7 +1201,7 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
                 title={_('Back')}
                 className={clsx(chromeButtonClassName, 'pointer-events-auto')}
               >
-                <MdArrowBack size={size18} className='rtl:rotate-180' />
+                <MdArrowBack size={size18} className='rtl:-scale-x-100' />
               </button>
             </div>
           )}

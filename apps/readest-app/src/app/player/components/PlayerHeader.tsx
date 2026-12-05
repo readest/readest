@@ -37,7 +37,7 @@ const PlayerHeader = ({ title, subtitle, onGoBack }: PlayerHeaderProps) => {
         onClick={onGoBack}
         className='btn btn-ghost btn-circle z-10 flex h-9 min-h-9 w-9'
       >
-        <IoArrowBack size={iconSize24 * 0.85} className='rtl:rotate-180' />
+        <IoArrowBack size={iconSize24 * 0.85} className='rtl:-scale-x-100' />
       </button>
       <div className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-16 text-center'>
         <span className='line-clamp-1 text-sm font-semibold'>{title}</span>

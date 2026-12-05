@@ -301,6 +301,7 @@ export function useTextTranslation(
               target.classList.add('hidden');
             }
           });
+          setSourceVisibility(element, visible ? !!showTranslateSourceRef.current : true);
         },
       ]),
     );

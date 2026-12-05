@@ -1,9 +1,12 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AIMessage } from '@/services/ai/types';
 import AIAssistant from '@/app/reader/components/notebook/AIAssistant';
 
 const chat = vi.hoisted(() => ({ messages: [] as AIMessage[], isLoadingHistory: false }));
+const book = vi.hoisted(() => ({ data: null as { bookDoc: object } | null, indexed: true }));
+// One settings object for every render, as the store hands out.
+const settingsState = vi.hoisted(() => ({ settings: { aiSettings: { enabled: true } } }));
 
 vi.stubGlobal(
   'ResizeObserver',
@@ -24,11 +27,11 @@ vi.mock('@/services/environment', async (importOriginal) => ({
   isTauriAppPlatform: () => false,
 }));
 vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: () => ({ settings: { aiSettings: { enabled: true } } }),
+  useSettingsStore: () => settingsState,
 }));
 vi.mock('@/store/bookDataStore', () => ({
-  useBookDataStore: (select: (state: { getBookData: () => null }) => unknown) =>
-    select({ getBookData: () => null }),
+  useBookDataStore: (select: (state: { getBookData: () => typeof book.data }) => unknown) =>
+    select({ getBookData: () => book.data }),
 }));
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: (select: (state: { getView: () => null }) => unknown) =>
@@ -55,8 +58,9 @@ vi.mock('@/services/ai', () => ({
 vi.mock('@/services/ai/adapters', () => ({
   LegacyIdbBackend: class {
     async isIndexed() {
-      return true;
+      return book.indexed;
     }
+    async indexBook() {}
   },
   ReedyBackend: class {},
   ReedySourceStore: class {
@@ -78,6 +82,8 @@ afterEach(() => {
   cleanup();
   chat.messages = [];
   chat.isLoadingHistory = false;
+  book.data = null;
+  book.indexed = true;
 });
 
 it('shows the message box for a saved conversation with no messages yet', async () => {
@@ -123,4 +129,17 @@ it('keeps the empty state hidden while another saved chat loads', async () => {
   });
 
   expect(screen.queryByText(EMPTY_STATE)).toBeNull();
+});
+
+it('offers Start Indexing again when the index was dropped while indexing', async () => {
+  // Another book rebuilt the index at another width during this run.
+  book.data = { bookDoc: {} };
+  book.indexed = false;
+
+  render(<AIAssistant bookKey='book-1' />);
+  fireEvent.click(await screen.findByText('Start Indexing'));
+  await waitFor(() => expect(screen.queryByText('Indexing book...')).toBeNull());
+
+  expect(screen.queryByPlaceholderText('Ask about this book...')).toBeNull();
+  expect(screen.getByText('Start Indexing').tagName).toBe('BUTTON');
 });

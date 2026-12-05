@@ -2090,7 +2090,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
               const isLast = index === array.length - 1;
               return (
                 <React.Fragment key={index}>
-                  <MdChevronRight size={iconSize} className='text-neutral-content' />
+                  <MdChevronRight
+                    size={iconSize}
+                    className='text-neutral-content rtl:-scale-x-100'
+                  />
                   {isLast ? (
                     <span className='truncate rounded-sm px-2 py-1'>{crumb.name}</span>
                   ) : (

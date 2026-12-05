@@ -84,6 +84,10 @@ export const describeUserAgent = (
 
   const os = OS_NAMES.find(([pattern]) => pattern.test(ua))?.[1];
   if (!os) return null;
+  // Readest Lite runs on its own engine, and its Kindle launcher names the
+  // device: Mozilla/5.0 (Linux; Readest Lite; Kindle) Blitz QuickJS
+  const lite = ua.match(/; Readest Lite(?:; ([^;)]+))?\)/);
+  if (lite) return { client: 'Readest', os: lite[1] ?? os };
   // The apps run in the system web view: Android's says "wv", and Apple's
   // WKWebView leaves out Safari's token.
   const isApp =
