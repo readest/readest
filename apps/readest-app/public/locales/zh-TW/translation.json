@@ -3027,5 +3027,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray 會讀取整本書，包括劇透內容。",
   "Spoiler-Free": "防劇透",
   "Separator": "分隔線",
-  "Book Language": "書籍語言"
+  "Book Language": "書籍語言",
+  "Failed to refresh cover": "重新整理封面失敗",
+  "Refresh Cover": "重新整理封面"
 }

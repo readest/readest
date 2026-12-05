@@ -3027,5 +3027,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray가 책 전체를 읽습니다(스포일러 포함).",
   "Spoiler-Free": "스포일러 없음",
   "Separator": "구분선",
-  "Book Language": "책 언어"
+  "Book Language": "책 언어",
+  "Failed to refresh cover": "표지 새로고침 실패",
+  "Refresh Cover": "표지 새로고침"
 }

@@ -3027,5 +3027,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Rayは本全体を読み込みます（ネタバレを含みます）。",
   "Spoiler-Free": "ネタバレなし",
   "Separator": "区切り線",
-  "Book Language": "本の言語"
+  "Book Language": "本の言語",
+  "Failed to refresh cover": "表紙の更新に失敗しました",
+  "Refresh Cover": "表紙を更新"
 }

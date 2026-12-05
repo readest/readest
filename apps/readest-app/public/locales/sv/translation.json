@@ -3108,5 +3108,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray läser hela boken, spoilers inräknade.",
   "Spoiler-Free": "Spoilerfri",
   "Separator": "Avgränsare",
-  "Book Language": "Bokens språk"
+  "Book Language": "Bokens språk",
+  "Failed to refresh cover": "Kunde inte uppdatera omslaget",
+  "Refresh Cover": "Uppdatera omslag"
 }

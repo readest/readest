@@ -3108,5 +3108,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray კითხულობს მთელ წიგნს, სპოილერების ჩათვლით.",
   "Spoiler-Free": "სპოილერების გარეშე",
   "Separator": "გამყოფი",
-  "Book Language": "წიგნის ენა"
+  "Book Language": "წიგნის ენა",
+  "Failed to refresh cover": "ყდის განახლება ვერ მოხერხდა",
+  "Refresh Cover": "ყდის განახლება"
 }

@@ -3270,5 +3270,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray prebere celotno knjigo, vključno z razkritji.",
   "Spoiler-Free": "Brez razkritij",
   "Separator": "Ločilo",
-  "Book Language": "Jezik knjige"
+  "Book Language": "Jezik knjige",
+  "Failed to refresh cover": "Osveževanje naslovnice ni uspelo",
+  "Refresh Cover": "Osveži naslovnico"
 }

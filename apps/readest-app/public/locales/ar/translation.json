@@ -3432,5 +3432,7 @@
   "X-Ray reads the whole book, spoilers included.": "يقرأ X-Ray الكتاب كله، بما في ذلك ما يحرق الأحداث.",
   "Spoiler-Free": "بلا حرق للأحداث",
   "Separator": "فاصل",
-  "Book Language": "لغة الكتاب"
+  "Book Language": "لغة الكتاب",
+  "Failed to refresh cover": "فشل تحديث الغلاف",
+  "Refresh Cover": "تحديث الغلاف"
 }

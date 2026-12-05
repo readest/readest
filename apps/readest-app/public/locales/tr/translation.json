@@ -3108,5 +3108,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray, spoilerlar dahil kitabın tamamını okur.",
   "Spoiler-Free": "Spoiler yok",
   "Separator": "Ayırıcı",
-  "Book Language": "Kitap dili"
+  "Book Language": "Kitap dili",
+  "Failed to refresh cover": "Kapak yenileme başarısız",
+  "Refresh Cover": "Kapağı Yenile"
 }
