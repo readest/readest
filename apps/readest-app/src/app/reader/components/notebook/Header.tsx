@@ -62,7 +62,7 @@ const NotebookHeader: React.FC<{
       {isFullScreenMobile ? (
         <MdClose size={iconSize18} />
       ) : (
-        <MdArrowBackIosNew className={uiRtl ? 'rotate-180' : undefined} />
+        <MdArrowBackIosNew className='rtl:-scale-x-100' />
       )}
     </button>
   );

@@ -79,15 +79,10 @@ const EXEMPT: Record<string, string> = {
 };
 
 /**
- * Files whose icon lines another RTL branch rewrites; they adopt the class
- * when that branch lands, so this branch leaves them alone to avoid a clash.
+ * Not mirrored yet: the online catalog's paging chevrons also need logical
+ * margins and its carousel an RTL scroll offset, so it moves in its own change.
  */
-const OWNED_ELSEWHERE = [
-  'app/reader/components/FootnotePopup.tsx',
-  'app/reader/components/sidebar/Header.tsx',
-  'app/reader/components/notebook/Header.tsx',
-  'app/opds/',
-];
+const OWNED_ELSEWHERE = ['app/opds/'];
 
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
