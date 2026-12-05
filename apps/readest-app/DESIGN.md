@@ -172,9 +172,10 @@ be flipped to the logical equivalent.
   other icons (search, play, settings). The reader's sidebar and notebook
   take `dir` from the book, and `rtl:` matches under any `dir="rtl"`
   ancestor: a panel's for an RTL book, or `<html>`'s around an LTR panel.
-  So icons in them don't take the class. The panel headers mirror on the
-  UI language in code, and the notebook's docked dictionary doesn't
-  mirror yet. `src/__tests__/components/rtl-mirror-icons.test.ts`
+  So icons in them don't take the class: they mirror on a direction set in
+  code. The panel headers follow the UI language, and docked UI follows the
+  panel it docks into (the notebook passes its `dir` to the docked
+  dictionary). `src/__tests__/components/rtl-mirror-icons.test.ts`
   enforces this.
 
 **Set `dir` only on `<html>`.** `Providers.tsx` sets it from the UI language,

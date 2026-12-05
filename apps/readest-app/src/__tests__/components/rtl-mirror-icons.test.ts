@@ -80,7 +80,7 @@ const EXEMPT: Record<string, string> = {
   // under any `dir="rtl"` ancestor, so it would mirror against the layout.
   'app/reader/components/sidebar/Header.tsx': 'reads the UI direction in a book-dir panel',
   'app/reader/components/notebook/Header.tsx': 'reads the UI direction in a book-dir panel',
-  'app/reader/components/annotator/DictionaryResultsView.tsx': 'docked in a book-dir panel',
+  'app/reader/components/annotator/DictionaryResultsView.tsx': 'follows the panel it docks into',
 };
 
 /**
