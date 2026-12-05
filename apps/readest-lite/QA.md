@@ -178,9 +178,16 @@ Built on commands Lite doesn't have (`parity/commands-missing.json`): Read Aloud
 system clipboard (Copy), share sheet, save dialogs (export annotations, Save As), backup and
 restore, import from a folder, upload to Readest Cloud, LocalSend (BookDrop), the in-app browser
 and clipping, OAuth sign-in (so Google Drive and OneDrive sync), the updater, audiobooks,
-handwriting, widgets. For each, Lite must fail quietly: no `js error`, no stuck spinner. Which of
-them Lite gets is the owner's decision; the owner chose `plugin:http` (2026-11-30), so what goes
-through it is in section 3 (Online).
+widgets. For each, Lite must fail quietly: no `js error`, no stuck spinner. Which of them Lite
+gets is the owner's decision; the owner chose `plugin:http` (2026-11-30), so what goes through it
+is in section 3 (Online).
+
+Handwriting needs no command but a 2D canvas, which Lite doesn't have (`getContext` gives null):
+Lite binds each stroke to the text under it and saves it as Readest does, and draws nothing.
+reader-draw-eink checks that: Instant Draw, then three strokes over text at Kindle size in e-ink.
+Lite saves the three anchors Readest saves (the same CFIs) and logs no `js error`; steps 8-10
+differ by Readest's ink. Before ad76daca5 (document.elementFromPoint) each stroke threw, as on the
+Kindle on 2026-12-05, and none was saved.
 
 ## 5. Device QA (Kindle Voyage)
 
@@ -222,6 +229,7 @@ while KOReader is open; close the owner's Lite only after 5 idle minutes and reo
 | A textarea | No resize grip at its corner | Blitz draws none | Open, small |
 | Tables, an empty `<tbody>` | No box; Chromium gives it a zero-height box at its place | Lite's row group rect comes from its rows' grid tracks | Open, nothing visible (opds-catalog steps 11-12) |
 | Forms | Enter in a field submits only a form with one text field, with no `submit` event; an empty `required` field doesn't stop a submit | Blitz's implicit submission; Lite has no constraint validation | Open |
+| Ink drawn over blank page (a margin, a short page's empty half) | Lite saves the stroke with no anchor, at its place on the page; Readest binds it to the nearest text | Off text, Lite's `caretPositionFromPoint` gives null where Chromium's gives the nearest caret position | Open (seen with reader-draw-eink's strokes on a title page) |
 
 ## 7. Plan
 
