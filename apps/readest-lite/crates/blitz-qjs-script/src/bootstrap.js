@@ -2960,7 +2960,7 @@
     }
   }
   Document.prototype.caretPositionFromPoint = function (x, y) {
-    const [h, offset] = n.caret(this._id, x, y);
+    const [h, offset] = n.caret(this._id, x, y, false);
     return h == null ? null : new CaretPosition(wrapIn(h, ownerOf(this)), offset);
   };
   // The topmost element at a point of the viewport. (No elementsFromPoint: Blitz lists only the
@@ -3106,11 +3106,14 @@
     sel.addRange(r);
     p.doc.dispatchEvent(new Event('selectionchange'));
   }
+  // The word at a point on text; on blank page, where caretPositionFromPoint gives the nearest
+  // caret as Chromium's does, none: a long press there selects nothing.
   function wordAt(doc, x, y) {
     const Segmenter = globalThis.Intl?.Segmenter;
-    const at = Segmenter && doc.caretPositionFromPoint(x, y);
-    if (!at || at.offsetNode.nodeType !== 3) return null;
-    const { offsetNode: node, offset } = at;
+    const [h, offset] = Segmenter ? n.caret(doc._id, x, y, true) : [];
+    if (h == null) return null;
+    const node = wrapIn(h, ownerOf(doc));
+    if (node.nodeType !== 3) return null;
     for (const s of new Segmenter(undefined, { granularity: 'word' }).segment(node.data)) {
       const end = s.index + s.segment.length;
       if (!s.isWordLike || offset < s.index || offset > end) continue;

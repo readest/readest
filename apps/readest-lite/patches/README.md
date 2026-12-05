@@ -338,7 +338,13 @@
   inline root's text (`find_text_position`) and back to the node's own text, counting the white
   space the line collapsed (`dom_offset`, the inverse of `laid_out_offset`) and a floated
   `::first-letter`. Generated text (`::before`, `::after`) has no caret. Readest selects the word
-  under a double tap with it.
+  under a double tap with it. Off text it answers as Chromium on Linux does
+  (`caret_text_position`): from a block with block children, or past the root's box, the point
+  goes to the first in-flow child whose bottom is below it (else the last) down to an inline
+  root, and in an inline root a point above its first line box is a caret at its start, one below
+  its last at its end (`Node::caret_offset_at_point`). It answered nothing on blank page, so ink
+  drawn there in Readest was saved unbound to the text. `caret_position_on_text` keeps the old
+  answer (an inline root's box only) for Lite's own long press.
 - `blitz-paint` render/mask: a CSS mask's layers are clipped to the border box plus a 2 px
   margin, not to the box itself. Applied within the box's clip, the mask erased a pixel that a
   rotated box's edge crosses only in part: Readest's e-ink spinner, turned 45° at a time,

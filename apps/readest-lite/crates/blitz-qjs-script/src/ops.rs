@@ -991,11 +991,16 @@ pub(crate) fn install(ctx: &Ctx<'_>, shared: Rc<RefCell<Shared>>, base: Option<&
     });
     let d = docs.clone();
     // CSSOM View's caretPositionFromPoint in the document of `h`, at (x, y) in its viewport:
-    // [text node, UTF-16 offset], or nothing off text.
-    op!("caret", move |h: f64, x: f64, y: f64| -> Vec<f64> {
+    // [text node, UTF-16 offset], or nothing where that leads to no text. `on_text`: only for a
+    // point on text (in an inline root's box), nothing on blank page.
+    op!("caret", move |h: f64, x: f64, y: f64, on_text: bool| -> Vec<f64> {
         d.resolve(h, "caret");
         d.with(h, |doc, _, tag| {
-            let (node, at) = doc.caret_position_from_point(x as f32, y as f32)?;
+            let (node, at) = if on_text {
+                doc.caret_position_on_text(x as f32, y as f32)?
+            } else {
+                doc.caret_position_from_point(x as f32, y as f32)?
+            };
             let NodeData::Text(t) = &doc.get_node(node)?.data else {
                 return None;
             };

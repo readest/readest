@@ -54,6 +54,11 @@ fn press(hold_ms: u64, moved: f32) -> Vec<String> {
 
 /// `press`, with the finger then moved onto word `drag_to` (0, 1, 2) before it lifts.
 fn press_then_drag(hold_ms: u64, moved: f32, drag_to: Option<usize>) -> Vec<String> {
+    press_at(hold_ms, moved, drag_to, 0.0)
+}
+
+/// `press_then_drag`, the finger put down `below` px under the second word.
+fn press_at(hold_ms: u64, moved: f32, drag_to: Option<usize>, below: f32) -> Vec<String> {
     let html = "<!DOCTYPE html><html><body style='margin: 0; font: 16px/20px Bullet'>\
         <p id='p' style='margin: 0'>•• ◦◦◦ ▪▪</p></body></html>";
     let config = DocumentConfig {
@@ -90,6 +95,7 @@ fn press_then_drag(hold_ms: u64, moved: f32, drag_to: Option<usize>) -> Vec<Stri
         .collect();
     assert_eq!(words.len(), 3, "no points among {logs:?}");
     let (x, y) = words[1];
+    let y = y + below;
     doc.handle_ui_event(finger(x, y, Some(true)));
     if moved > 0.0 {
         doc.handle_ui_event(finger(x + moved, y, None));
@@ -119,6 +125,13 @@ fn press_then_drag(hold_ms: u64, moved: f32, drag_to: Option<usize>) -> Vec<Stri
 #[test]
 fn a_finger_held_still_selects_the_word_under_it() {
     assert_eq!(press(600, 0.0), ["selectionchange ◦◦◦", "contextmenu touch"]);
+}
+
+// Off text, where `caretPositionFromPoint` gives the nearest caret as in Chromium (a blank page
+// under the text gives the text's end), a long press selects nothing, as before that.
+#[test]
+fn a_finger_held_on_blank_page_selects_nothing() {
+    assert_eq!(press_at(600, 0.0, None, 50.0), ["contextmenu touch"]);
 }
 
 #[test]
