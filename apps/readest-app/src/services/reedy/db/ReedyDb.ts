@@ -144,9 +144,11 @@ export class ReedyDb {
 
   /**
    * Idempotently create the embeddings table with `vector32(<dim>)`. If the
-   * table exists with a different dim, throws — the MVP locks one embedding
-   * model per database, so a dim mismatch signals a misuse (e.g. the active
-   * model changed but `wipeAllData` wasn't called).
+   * table exists with a different dim, the embedding model changed width:
+   * the stored vectors are unusable under the new model, so the table is
+   * dropped and recreated at the new dim. Book chunks and meta rows are
+   * left alone — lookups already report `stale_index` for books indexed
+   * under another model, and re-indexing replaces their chunks.
    */
   async ensureEmbeddingsTable(dim: number): Promise<void> {
     if (!Number.isInteger(dim) || dim <= 0) {
@@ -173,10 +175,20 @@ export class ReedyDb {
       const m = existing[0]!.sql?.match(/vector32\s*\(\s*(\d+)\s*\)/i);
       const existingDim = m ? parseInt(m[1]!, 10) : NaN;
       if (existingDim !== dim) {
-        throw new Error(
-          `ensureEmbeddingsTable: dim mismatch — existing table is vector32(${existingDim}), requested vector32(${dim}). ` +
-            `Switching embedding models requires wipeAllData() first.`,
-        );
+        if (Number.isNaN(existingDim)) {
+          throw new Error(
+            `ensureEmbeddingsTable: existing table has no readable vector32 dim, requested vector32(${dim}).`,
+          );
+        }
+        await this.db.batch([
+          'DROP TABLE reedy_book_chunk_embeddings',
+          `CREATE TABLE reedy_book_chunk_embeddings (
+             chunk_id TEXT PRIMARY KEY REFERENCES reedy_book_chunks(id) ON DELETE CASCADE,
+             book_hash TEXT NOT NULL,
+             embedding vector32(${dim})
+           )`,
+          'CREATE INDEX idx_embeddings_book ON reedy_book_chunk_embeddings(book_hash)',
+        ]);
       }
     });
   }
@@ -312,10 +324,20 @@ export class ReedyDb {
       const m = existing[0]!.sql?.match(/vector32\s*\(\s*(\d+)\s*\)/i);
       const existingDim = m ? parseInt(m[1]!, 10) : NaN;
       if (existingDim !== dim) {
-        throw new Error(
-          `ensureMemoryEmbeddingsTable: dim mismatch — existing table is vector32(${existingDim}), requested vector32(${dim}). ` +
-            `Switching embedding models requires wipeAllData() first.`,
-        );
+        if (Number.isNaN(existingDim)) {
+          throw new Error(
+            `ensureMemoryEmbeddingsTable: existing table has no readable vector32 dim, requested vector32(${dim}).`,
+          );
+        }
+        // Same model-switch reset as the chunk embeddings table: drop only
+        // the stale-width vectors, keep the memory rows themselves.
+        await this.db.batch([
+          'DROP TABLE reedy_memory_embeddings',
+          `CREATE TABLE reedy_memory_embeddings (
+             memory_id TEXT PRIMARY KEY REFERENCES reedy_memory(id) ON DELETE CASCADE,
+             embedding vector32(${dim})
+           )`,
+        ]);
       }
     });
   }

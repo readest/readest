@@ -117,9 +117,30 @@ describe('ReedyDb', () => {
       expect(tables).toHaveLength(1);
     });
 
-    it('throws when called with a different dim than the existing table', async () => {
+    it('recreates the table at the new dim when the model width changes', async () => {
       await reedy.ensureEmbeddingsTable(DIM);
-      await expect(reedy.ensureEmbeddingsTable(DIM + 1)).rejects.toThrow(/dim/);
+      await reedy.insertChunks([chunk('c1', 'bk1', 0, 'alpha bravo')]);
+      await reedy.insertEmbeddings([
+        { chunkId: 'c1', bookHash: 'bk1', embedding: unitVec([1, 0, 0, 0]) },
+      ]);
+
+      // Switching to a model with a different width must not fail indexing:
+      // the stale-width embeddings are unusable under the new model, so the
+      // table is recreated and re-indexing can proceed.
+      await reedy.ensureEmbeddingsTable(DIM + 1);
+
+      const tables = await svc.select<{ sql: string }>(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='reedy_book_chunk_embeddings'",
+      );
+      expect(tables[0]?.sql).toMatch(new RegExp(`vector32\\s*\\(${DIM + 1}\\)`));
+      const stale = await svc.select('SELECT chunk_id FROM reedy_book_chunk_embeddings');
+      expect(stale).toHaveLength(0);
+
+      await reedy.insertEmbeddings([
+        { chunkId: 'c1', bookHash: 'bk1', embedding: unitVec([1, 0, 0, 0, 0]) },
+      ]);
+      const rows = await svc.select('SELECT chunk_id FROM reedy_book_chunk_embeddings');
+      expect(rows).toHaveLength(1);
     });
   });
 

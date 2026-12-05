@@ -66,9 +66,13 @@ describe('ReedyDb · memory', () => {
       expect(rows).toHaveLength(1);
     });
 
-    it('throws on dim mismatch', async () => {
+    it('recreates the table at the new dim when the model width changes', async () => {
       await reedy.ensureMemoryEmbeddingsTable(DIM);
-      await expect(reedy.ensureMemoryEmbeddingsTable(DIM + 1)).rejects.toThrow(/dim/);
+      await reedy.ensureMemoryEmbeddingsTable(DIM + 1);
+      const rows = await svc.select<{ sql: string }>(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='reedy_memory_embeddings'",
+      );
+      expect(rows[0]?.sql).toMatch(new RegExp(`vector32\\s*\\(${DIM + 1}\\)`));
     });
   });
 
