@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // --- Dependency mocks (must be set up before importing the hook) ---
@@ -942,8 +943,9 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
   const setupAndCaptureHighlightHandler = async (
     eventName: 'tts-highlight-mark' | 'tts-highlight-word' = 'tts-highlight-mark',
+    ui: ReactElement = <Harness />,
   ) => {
-    render(<Harness />);
+    render(ui);
 
     await act(async () => {
       const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
@@ -1761,6 +1763,102 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
         speakWordAt(handler, 966);
 
         expect(mockView.renderer.containerPosition).toBe(landing);
+      });
+
+      // Read Aloud moving the view lands before the screen shows it, together
+      // with the follow to the first words there. A glide would start from the
+      // new page's top: the view would drop to it and glide back up.
+      describe('right after Read Aloud moves the view', () => {
+        const followsAfter = async (
+          eventName: 'tts-highlight-mark' | 'tts-highlight-word',
+          move: (handler: (e: Event) => void) => Promise<void>,
+          ui?: ReactElement,
+        ) => {
+          const handler = await setupAndCaptureHighlightHandler(eventName, ui);
+          await move(handler);
+          const speak = async (cfi: string) => {
+            mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(966, 20) });
+            await act(async () => {
+              handler(new CustomEvent(eventName, { detail: { cfi } }));
+            });
+          };
+          await speak('epubcfi(/6/4!/4/2)');
+          const first = mockView.renderer.containerPosition;
+          // The view stays put in this mock: the next follow is due at once.
+          await speak('epubcfi(/6/4!/4/4)');
+          const next = mockView.renderer.containerPosition;
+          vi.advanceTimersByTime(100);
+          return { first, next, nextLater: mockView.renderer.containerPosition };
+        };
+
+        const toNextSection = async () => {
+          const onSectionChange = vi.mocked(TTSController).mock.calls.at(-1)![4] as (
+            index: number,
+          ) => Promise<void>;
+          await act(async () => {
+            await onSectionChange(0);
+          });
+        };
+
+        it.each([
+          'tts-highlight-mark',
+          'tts-highlight-word',
+        ] as const)('jumps to the first words of the section the voice moves on to (%s)', async (eventName) => {
+          const { first, next, nextLater } = await followsAfter(eventName, toNextSection);
+
+          expect(first).toBe(landing);
+          // The follow after that glides again.
+          expect(next).toBe(landing);
+          expect(nextLater).toBeGreaterThan(landing);
+        });
+
+        it('jumps after turning to a section the voice reached first', async () => {
+          const { first } = await followsAfter('tts-highlight-mark', async (handler) => {
+            mockView.resolveCFI.mockReturnValue({ index: 1, anchor: () => textAt(300, 20) });
+            await act(async () => {
+              handler(
+                new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/6!/4/2)' } }),
+              );
+            });
+            expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/6!/4/2)');
+          });
+
+          expect(first).toBe(landing);
+        });
+
+        it('jumps after "Back to Read Aloud"', async () => {
+          let back = () => {};
+          const BackHarness = () => {
+            back = useTTSControl({ bookKey: 'book-1' }).handleBackToCurrentTTSLocation;
+            return null;
+          };
+          mockViewSettings.ttsLocation = 'epubcfi(/6/4!/4/2)';
+          const { first } = await followsAfter(
+            'tts-highlight-word',
+            async () => {
+              act(() => back());
+              expect(mockView.renderer.goTo).toHaveBeenCalled();
+            },
+            <BackHarness />,
+          );
+
+          expect(first).toBe(landing);
+        });
+
+        it('judges text where the view is when Read Aloud moves it mid-glide', async () => {
+          const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+          speakWordAt(handler, 966);
+          vi.advanceTimersByTime(100);
+          // The move lands before the glide's next frame.
+          mockView.renderer.goTo.mockImplementationOnce(() => {
+            mockView.renderer.containerPosition = 3000;
+          });
+          await toNextSection();
+          // On screen where the view is now (500 to 976).
+          speakWordAt(handler, 600, 'epubcfi(/6/4!/4/4)');
+
+          expect(mockView.renderer.containerPosition).toBe(3000);
+        });
       });
     });
   });

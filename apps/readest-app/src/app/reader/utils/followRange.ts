@@ -86,7 +86,7 @@ const glides = new WeakMap<Renderer, { target: number; stop: () => void }>();
 // before it gets there.
 export const isFollowGliding = (view: FoliateView) => glides.has(view.renderer);
 
-const scrollFollowTo = (renderer: Renderer, aim: number) => {
+const scrollFollowTo = (renderer: Renderer, aim: number, jump: boolean) => {
   glides.get(renderer)?.stop();
   // Scroll positions stop at the top: aim there, so the glide eases into it
   // and text is judged where the view really ends up.
@@ -94,6 +94,7 @@ const scrollFollowTo = (renderer: Renderer, aim: number) => {
   // A hidden WebView pauses animation frames while Read Aloud plays on, and
   // the reading position is saved from where the view is (FoliateViewer).
   if (
+    jump ||
     !renderer.hasAttribute('animated') ||
     window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
     document.hidden
@@ -149,15 +150,22 @@ const scrollFollowTo = (renderer: Renderer, aim: number) => {
 // Scroll once the text reaches an edge of the view. Measured, not compared
 // with the last relocate's visible range: a scroll relocates only after a
 // debounce, and a word spoken meanwhile must not scroll again.
+//
+// `jump`: Read Aloud has just moved the view itself (to the page it moves on
+// to, or back to the voice), with no glide and often before the screen shows
+// the move. A glide from there would drop the view to the new page's top and
+// glide back up, so the follow after the move jumps, as before the glide.
 export const followInScrolledView = (
   view: FoliateView,
   range: Range,
   viewSettings: ViewSettings,
+  jump = false,
 ) => {
   const rect = range.getBoundingClientRect();
   const { start, end, sideProp } = view.renderer;
   // Mid-glide, text is judged where the glide leaves the view, as the jump did.
-  const glide = glides.get(view.renderer);
+  // Read Aloud's own move ends the glide: text is judged where the view is.
+  const glide = jump ? undefined : glides.get(view.renderer);
   const ahead = glide ? glide.target - view.renderer.containerPosition : 0;
   const { offset, scale, pageEnd } = pagePlacement(view, range);
   const rangeTop = offset + rect[sideProp === 'height' ? 'y' : 'x'] * scale;
@@ -190,5 +198,6 @@ export const followInScrolledView = (
     view.renderer,
     view.renderer.containerPosition +
       Math.min(rangeTop - start - context, pageEnd - start - (end - start) / 2 - 1),
+    jump,
   );
 };
