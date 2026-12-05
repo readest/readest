@@ -71,7 +71,8 @@ const createTextBlock = (
   page: Pick<OcrPage, 'width' | 'height' | 'language'>,
   block: OcrTextBlock,
 ): HTMLSpanElement | null => {
-  if (!block.text.trim()) return null;
+  // Marks without a letter or digit are often part of the drawing.
+  if (!/[\p{L}\p{N}]/u.test(block.text)) return null;
   const box = normalizeBox(block.box, page);
   if (!box) return null;
 
@@ -98,11 +99,12 @@ const createTextBlock = (
     fontFamily: OCR_FONT_FAMILY,
     fontSize: toRelativeUnit(fontSize, page.width, 'vw'),
     forcedColorAdjust: 'none',
-    lineHeight: '1.1',
+    // A single line fills its box, centred on the printed one.
+    lineHeight: String(lines.length === 1 ? across / fontSize : 1.1),
     overflow: 'hidden',
     pointerEvents: 'auto',
-    // A single line spreads its words over the printed ones.
-    textAlignLast: !vertical && lines.length === 1 ? 'justify' : 'auto',
+    // Its words spread over the printed ones too.
+    textAlignLast: lines.length === 1 ? 'justify' : 'auto',
     textOrientation: 'mixed',
     textSizeAdjust: 'none',
     userSelect: 'text',

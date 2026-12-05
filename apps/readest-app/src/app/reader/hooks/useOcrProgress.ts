@@ -63,6 +63,7 @@ export const useOcrProgress = (enabled: boolean, language: string) => {
         placement: 'top',
         progress: 100,
         message: _('Text recognition continues in the background.'),
+        className: 'whitespace-normal!',
         timeout: 3000,
       });
     },
