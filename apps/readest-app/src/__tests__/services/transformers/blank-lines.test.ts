@@ -38,6 +38,8 @@ describe('blankLinesTransformer', () => {
     ['a &#160; paragraph', '<p class="p">&#160;</p>', ['p']],
     ['a div of spaces and a <br/>', '<div class="d"> <br/> </div>', ['d']],
     ['a blank span in a paragraph', '<p class="p"><span>　</span></p>', ['p']],
+    ['a <br/> after a blank paragraph', '<p class="p">　</p><br class="1"/>a', ['p', '1']],
+    ['a <br/> after a blank div', '<div class="d"><br/></div>\n<br class="1"/>a', ['d', '1']],
   ])('hides %s', async (_name, body, expected) => {
     expect(await hidden(body)).toEqual(expected);
   });

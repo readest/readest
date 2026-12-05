@@ -12,10 +12,15 @@ const BLANK_BLOCK =
 // A <br> right after another <br>, or right after a block boundary, only opens
 // an empty line. Only ASCII whitespace may sit between: an ideographic space
 // there is text, and hiding the <br> would push it onto the next line.
+// A match starts at the tag before the run of <br>s, as Safari before 16.4
+// can't parse a lookbehind.
 const BLOCK = 'p|div|body|section|article|blockquote|h[1-6]|ul|ol|li|table|figure|hr';
-const EXTRA_BR = `(?<=(?:<br\\b[^>]*>|</?(?:${BLOCK})\\b[^>]*>)[ \\t\\r\\n]*)<br\\b[^>]*>`;
+const BR = '<br\\b[^>]*>';
+const BREAK = `(?:${BR}|</?(?:${BLOCK})\\b[^>]*>)(?=[ \\t\\r\\n]*<br\\b)`;
 
-const BLANK_LINE = new RegExp(`${BLANK_BLOCK}|${EXTRA_BR}`, 'gi');
+const BLANK_LINE = new RegExp(`(?:${BLANK_BLOCK}|${BREAK})(?:[ \\t\\r\\n]*${BR})*`, 'gi');
+const BLANK_BLOCK_START = new RegExp(`^${BLANK_BLOCK}`, 'i');
+const BR_TAG = new RegExp(BR, 'gi');
 
 const hideTag = (tag: string) => {
   const styled = tag.replace(
@@ -23,6 +28,15 @@ const hideTag = (tag: string) => {
     (_, attr, quote, css) => `${attr}${quote}${css};${HIDE}${quote}`,
   );
   return styled !== tag ? styled : tag.replace(/\s*(\/?)>$/, ` style="${HIDE}"$1>`);
+};
+
+// Hides a blank block, but not a tag that only marks where the run starts, and
+// every <br> after either.
+const hideLines = (match: string) => {
+  const block = BLANK_BLOCK_START.exec(match)?.[0];
+  const head = block ?? match.slice(0, match.indexOf('>') + 1);
+  const rest = match.slice(head.length).replace(BR_TAG, hideTag);
+  return (block ? block.replace(/^<[^>]*>/, hideTag) : head) + rest;
 };
 
 /**
@@ -36,6 +50,6 @@ export const blankLinesTransformer: Transformer = {
 
   transform: async (ctx) => {
     if (!ctx.viewSettings.removeBlankLines) return ctx.content;
-    return ctx.content.replace(BLANK_LINE, (match) => match.replace(/^<[^>]*>/, hideTag));
+    return ctx.content.replace(BLANK_LINE, hideLines);
   },
 };
