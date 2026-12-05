@@ -232,6 +232,7 @@ while KOReader is open; close the owner's Lite only after 5 idle minutes and reo
 | Tables, an empty `<tbody>` | No box; Chromium gives it a zero-height box at its place | Lite's row group rect comes from its rows' grid tracks | Open, nothing visible (opds-catalog steps 11-12) |
 | Forms | Enter in a field submits only a form with one text field, with no `submit` event; an empty `required` field doesn't stop a submit | Blitz's implicit submission; Lite has no constraint validation | Open |
 | Signed-in devices (the device limit, Sync devices) | Each Lite sign-in is its own "Unknown device", so signing in again adds a device | The server names a device from the User-Agent of the request that signed in (`describeUserAgent`). Lite's `fetch` sent ureq's; it now sends `navigator.userAgent`, which the Kindle launcher makes `Mozilla/5.0 (Linux; Readest Lite; Kindle) Blitz QuickJS` (`READEST_LITE_DEVICE`) | Fixed in Lite (2026-12-05); the server names it "Readest on Kindle", one device per Kindle, once readest#8331 is deployed |
+| Library covers | Until its 512 px thumbnail is made, a cover shows its title panel in Lite and the full-size cover in Readest; search results show the thumbnail in both | Blitz keeps every image it decodes as full-size RGBA, and the renderer a surface copy: 10 synced 1400x2100 covers (about 24 MB each) ran the Kindle out of memory | Lite's design (2026-12-06) |
 
 ## 7. Plan
 
