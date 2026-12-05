@@ -8,6 +8,7 @@ import { BooksGroup } from '@/types/book';
 import { LibraryViewModeType, LibraryCoverFitType } from '@/types/settings';
 import BookCover from '@/components/BookCover';
 import { useSettingsStore } from '@/store/settingsStore';
+import { getDirFromUILanguage } from '@/utils/rtl';
 
 interface GroupItemProps {
   mode: LibraryViewModeType;
@@ -35,6 +36,8 @@ const GroupItem: React.FC<GroupItemProps> = ({
   const groupLabel = group.localized ? _(group.displayName) : group.displayName;
   const { settings } = useSettingsStore();
   const iconSize15 = useResponsiveSize(15);
+  // The start arrow sits on the right in an RTL UI; name each by its side.
+  const isRtl = getDirFromUILanguage() === 'rtl';
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [showLeftArrow, setShowLeftArrow] = useState(false);
   const [showRightArrow, setShowRightArrow] = useState(false);
@@ -166,7 +169,7 @@ const GroupItem: React.FC<GroupItemProps> = ({
             <div className='absolute start-[-0.5px] top-0 h-full w-12'>
               <div className='from-base-200/85 via-base-200/20 absolute inset-0 bg-linear-to-r to-transparent rtl:bg-linear-to-l'></div>
               <button
-                aria-label={_('Scroll left')}
+                aria-label={isRtl ? _('Scroll right') : _('Scroll left')}
                 onClick={handleLeftArrowClick}
                 onPointerDown={(e) => stopEvent(e)}
                 onPointerUp={(e) => stopEvent(e)}
@@ -188,7 +191,7 @@ const GroupItem: React.FC<GroupItemProps> = ({
             <div className='absolute end-[-0.5px] top-0 h-full w-12'>
               <div className='from-base-200/85 via-base-200/20 absolute inset-0 bg-linear-to-l to-transparent rtl:bg-linear-to-r'></div>
               <button
-                aria-label={_('Scroll right')}
+                aria-label={isRtl ? _('Scroll left') : _('Scroll right')}
                 onClick={handleRightArrowClick}
                 onPointerDown={(e) => stopEvent(e)}
                 onPointerUp={(e) => stopEvent(e)}

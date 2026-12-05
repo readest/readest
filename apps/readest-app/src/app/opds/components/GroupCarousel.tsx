@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { Virtuoso, VirtuosoHandle } from 'react-virtuoso';
 import { MdChevronLeft, MdChevronRight } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
+import { getDirFromUILanguage } from '@/utils/rtl';
 
 interface GroupCarouselProps {
   count: number;
@@ -22,6 +23,8 @@ export function GroupCarousel({
   coverCentered = false,
 }: GroupCarouselProps) {
   const _ = useTranslation();
+  // The start arrow sits on the right in an RTL UI; name each by its side.
+  const isRtl = getDirFromUILanguage() === 'rtl';
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const scrollerRef = useRef<HTMLElement | null>(null);
   const rangeRef = useRef({ startIndex: 0, endIndex: 0 });
@@ -92,7 +95,7 @@ export function GroupCarousel({
       />
       {showLeftArrow && (
         <button
-          aria-label={_('Scroll left')}
+          aria-label={isRtl ? _('Scroll right') : _('Scroll left')}
           onClick={() => scrollByPage(-1)}
           style={{ top: coverCenter ?? '50%' }}
           className='eink-bordered bg-base-100 border-base-content/10 hover:border-base-content/30 absolute start-2 -translate-y-1/2 rounded-full border p-1 shadow-xs transition-colors duration-200'
@@ -105,7 +108,7 @@ export function GroupCarousel({
       )}
       {showRightArrow && (
         <button
-          aria-label={_('Scroll right')}
+          aria-label={isRtl ? _('Scroll left') : _('Scroll right')}
           onClick={() => scrollByPage(1)}
           style={{ top: coverCenter ?? '50%' }}
           className='eink-bordered bg-base-100 border-base-content/10 hover:border-base-content/30 absolute end-2 -translate-y-1/2 rounded-full border p-1 shadow-xs transition-colors duration-200'
