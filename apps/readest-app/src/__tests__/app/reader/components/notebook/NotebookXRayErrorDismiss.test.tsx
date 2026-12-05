@@ -286,6 +286,30 @@ describe('Notebook X-Ray error auto-dismiss', () => {
     expect(useXRayStore.getState().updates['book2']?.error).toBe('Book 2 error');
   });
 
+  test('reopening a book on a pinned X-Ray tab keeps an error it has not shown yet', () => {
+    // The sidebar still holds the key the book had before it was closed, and
+    // its data stays loaded under the book hash; the reopened book gets a new key.
+    h.sideBarBookKey = 'book1-old';
+    h.settings.globalReadSettings.isNotebookPinned = true;
+    h.settings.globalReadSettings.notebookActiveTab = 'xray';
+    useNotebookStore.setState({
+      isNotebookVisible: true,
+      isNotebookPinned: true,
+      notebookActiveTab: 'xray',
+    });
+    useXRayStore.setState({ updates: { book1: { running: false, error: 'Failed while away' } } });
+    const { rerender } = render(<Notebook />);
+
+    h.sideBarBookKey = 'book1-new';
+    rerender(<Notebook />);
+    expect(useXRayStore.getState().updates['book1']?.error).toBe('Failed while away');
+
+    act(() => {
+      useNotebookStore.getState().setNotebookVisible(false);
+    });
+    expect(useXRayStore.getState().updates['book1']?.error).toBeUndefined();
+  });
+
   test('does not dismiss an error if Notebook closes before bookDoc is loaded', () => {
     h.bookDoc = null;
     useXRayStore.setState({ updates: { book1: { running: false, error: 'Early error' } } });

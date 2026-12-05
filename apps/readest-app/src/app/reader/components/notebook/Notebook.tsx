@@ -127,21 +127,22 @@ const Notebook: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const viewedXRayBookKeyRef = useRef<string | null>(null);
+  // By book hash, as errors are kept: a reopened book, or the same book in
+  // another pane, has a new key but the same X-Ray.
+  const viewedXRayBookRef = useRef<string | null>(null);
 
   useEffect(() => {
     const isXRayVisible = isNotebookVisible && notebookActiveTab === 'xray' && hasBookDoc;
-    const prevBookKey = viewedXRayBookKeyRef.current;
-    if (prevBookKey && (!isXRayVisible || prevBookKey !== sideBarBookKey)) {
-      dismissXRayError(prevBookKey);
-    }
-    viewedXRayBookKeyRef.current = isXRayVisible && sideBarBookKey ? sideBarBookKey : null;
+    const book = isXRayVisible && sideBarBookKey ? sideBarBookKey.split('-')[0]! : null;
+    const prevBook = viewedXRayBookRef.current;
+    if (prevBook && prevBook !== book) dismissXRayError(prevBook);
+    viewedXRayBookRef.current = book;
   }, [hasBookDoc, isNotebookVisible, notebookActiveTab, sideBarBookKey]);
 
   // Leaving the reader leaves the X-Ray tab too.
   useEffect(
     () => () => {
-      if (viewedXRayBookKeyRef.current) dismissXRayError(viewedXRayBookKeyRef.current);
+      if (viewedXRayBookRef.current) dismissXRayError(viewedXRayBookRef.current);
     },
     [],
   );
