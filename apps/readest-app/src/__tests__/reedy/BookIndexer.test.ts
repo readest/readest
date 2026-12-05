@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
 import { DatabaseService } from '@/types/database';
 import { migrate } from '@/services/database/migrate';
@@ -194,6 +194,28 @@ describe('BookIndexer', () => {
 
     await indexer.indexBook(book(), 'bk-old', wide);
     expect((await reedy.getBookMeta('bk-old'))?.indexingStatus).toBe('indexed');
+  });
+
+  it('does not mark a book indexed when another width drops its vectors mid-index', async () => {
+    const book = () => fakeBook([section('s0', '<p>Alpha bravo charlie delta echo.</p>')]);
+    const wide = fakeModel({
+      id: 'wide-model',
+      dim: 8,
+      async embed(texts) {
+        return texts.map(() => [1, 0, 0, 0, 0, 0, 0, 0]);
+      },
+    });
+    // Another book indexes under the wider model after this book's vectors
+    // are stored and before its final status write.
+    const setStatus = reedy.setIndexingStatus.bind(reedy);
+    vi.spyOn(reedy, 'setIndexingStatus').mockImplementationOnce(async (...args) => {
+      await indexer.indexBook(book(), 'bk-new', wide);
+      return setStatus(...args);
+    });
+    await indexer.indexBook(book(), 'bk-old', fakeModel());
+
+    expect((await reedy.getBookMeta('bk-new'))?.indexingStatus).toBe('indexed');
+    expect(await reedy.getBookMeta('bk-old')).toBeNull();
   });
 
   it('serializes concurrent indexBook calls for the same book (mutex)', async () => {

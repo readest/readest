@@ -167,7 +167,7 @@ export class BookIndexer {
           `embedding model returned ${vectors.length} vectors for ${batch.length} inputs`,
         );
       }
-      if (i === 0) await this.reedy.ensureEmbeddingsTable(model.dim);
+      if (i === 0) await this.reedy.ensureEmbeddingsTable(model.dim, batch[0]!.bookHash);
       const rows: EmbeddingRow[] = batch.map((c, j) => {
         const v = vectors[j]!;
         if (v.length !== model.dim) {

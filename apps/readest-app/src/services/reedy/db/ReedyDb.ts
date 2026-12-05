@@ -145,11 +145,12 @@ export class ReedyDb {
   /**
    * Idempotently create the embeddings table with `vector32(<dim>)`. The
    * table holds one width, so an embedding model of another width rebuilds
-   * it: the old vectors are dropped, and so is every book indexed with them,
-   * which then reads as not indexed and is indexed again under the new model.
-   * Books still being indexed keep their rows.
+   * it: the old vectors are dropped, and so is every other book indexed or
+   * being indexed with them, which then reads as not indexed and is indexed
+   * again under the new model. `bookHash`, the book being indexed at `dim`,
+   * keeps its rows.
    */
-  async ensureEmbeddingsTable(dim: number): Promise<void> {
+  async ensureEmbeddingsTable(dim: number, bookHash?: string): Promise<void> {
     if (!Number.isInteger(dim) || dim <= 0) {
       throw new Error(`ensureEmbeddingsTable: dim must be a positive integer, got ${dim}`);
     }
@@ -159,25 +160,29 @@ export class ReedyDb {
       const existing = await this.db.select<{ sql: string | null }>(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='reedy_book_chunk_embeddings'",
       );
+      const stmts: string[] = [];
       if (existing.length > 0) {
         const m = existing[0]!.sql?.match(/vector32\s*\(\s*(\d+)\s*\)/i);
         if (m && parseInt(m[1]!, 10) === dim) return;
-        await this.db.batch([
+        const stale = `SELECT book_hash FROM reedy_book_meta
+          WHERE indexing_status IN ('indexed', 'indexing') AND book_hash != ${sqlQuote(bookHash ?? '')}`;
+        stmts.push(
           'DROP TABLE reedy_book_chunk_embeddings',
-          `DELETE FROM reedy_book_chunks WHERE book_hash IN
-             (SELECT book_hash FROM reedy_book_meta WHERE indexing_status = 'indexed')`,
-          `DELETE FROM reedy_book_meta WHERE indexing_status = 'indexed'`,
-        ]);
+          `DELETE FROM reedy_book_chunks WHERE book_hash IN (${stale})`,
+          `DELETE FROM reedy_book_meta WHERE book_hash IN (${stale})`,
+        );
       }
       // Inline `dim` is a validated positive integer above — safe to interpolate.
-      await this.db.batch([
+      stmts.push(
         `CREATE TABLE reedy_book_chunk_embeddings (
            chunk_id TEXT PRIMARY KEY REFERENCES reedy_book_chunks(id) ON DELETE CASCADE,
            book_hash TEXT NOT NULL,
            embedding vector32(${dim})
          )`,
         'CREATE INDEX idx_embeddings_book ON reedy_book_chunk_embeddings(book_hash)',
-      ]);
+      );
+      // One batch, so a failed rebuild rolls back and keeps the old index.
+      await this.db.batch(stmts);
     });
   }
 
