@@ -97,7 +97,7 @@ export const ReadingSpeedSection: React.FC<ReadingSpeedSectionProps> = ({
           onClick={() => onOpen(languages[0]!.key)}
         >
           {_('Details')}
-          <MdChevronRight aria-hidden='true' className='h-4 w-4 rtl:rotate-180' />
+          <MdChevronRight aria-hidden='true' className='h-4 w-4 rtl:-scale-x-100' />
         </button>
       </div>
       <BoxedList>

@@ -263,7 +263,7 @@ const RecentShelf: React.FC<RecentShelfProps> = ({
           >
             <MdChevronLeft
               size={20}
-              className='text-base-content/60 hover:text-base-content/80 rtl:rotate-180'
+              className='text-base-content/60 hover:text-base-content/80 rtl:-scale-x-100'
             />
           </button>
         )}
@@ -277,7 +277,7 @@ const RecentShelf: React.FC<RecentShelfProps> = ({
           >
             <MdChevronRight
               size={20}
-              className='text-base-content/60 hover:text-base-content/80 rtl:rotate-180'
+              className='text-base-content/60 hover:text-base-content/80 rtl:-scale-x-100'
             />
           </button>
         )}

@@ -3108,5 +3108,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray पूरी किताब पढ़ता है, स्पॉइलर सहित।",
   "Spoiler-Free": "स्पॉइलर-मुक्त",
   "Separator": "विभाजक",
-  "Book Language": "पुस्तक की भाषा"
+  "Book Language": "पुस्तक की भाषा",
+  "Failed to refresh cover": "कवर रिफ्रेश विफल",
+  "Refresh Cover": "कवर रिफ्रेश करें"
 }

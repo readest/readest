@@ -3108,5 +3108,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray මුළු පොතම කියවයි, ස්පොයිලර් ද ඇතුළුව.",
   "Spoiler-Free": "ස්පොයිලර් රහිත",
   "Separator": "වෙන්කරණය",
-  "Book Language": "පොතේ භාෂාව"
+  "Book Language": "පොතේ භාෂාව",
+  "Failed to refresh cover": "ආවරණය යාවත්කාලීන කිරීම අසාර්ථකයි",
+  "Refresh Cover": "ආවරණය යාවත්කාලීන කරන්න"
 }

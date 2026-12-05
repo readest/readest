@@ -70,7 +70,7 @@ const GroupHeader: React.FC<GroupHeaderProps> = ({ groupBy, groupName, localized
         className='btn btn-ghost btn-sm h-8 min-h-8 px-2'
         aria-label={_('Back to library')}
       >
-        <MdArrowBack size={iconSize} />
+        <MdArrowBack size={iconSize} className='rtl:-scale-x-100' />
       </button>
       <div className='flex items-center gap-2 overflow-hidden'>
         <span className='text-neutral-content text-sm'>{getGroupTypeLabel()}:</span>

@@ -494,7 +494,7 @@ const WebDAVBrowsePane: React.FC<WebDAVBrowsePaneProps> = ({ settings, onUpdateS
             title={_('Up')}
             aria-label={_('Up')}
           >
-            <MdArrowBack className='h-4 w-4' />
+            <MdArrowBack className='h-4 w-4 rtl:-scale-x-100' />
           </button>
           <span className='truncate text-sm' title={currentPath}>
             {cleanupMode

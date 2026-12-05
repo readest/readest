@@ -3108,5 +3108,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray leest het hele boek, spoilers inbegrepen.",
   "Spoiler-Free": "Spoilervrij",
   "Separator": "Scheidingslijn",
-  "Book Language": "Taal van het boek"
+  "Book Language": "Taal van het boek",
+  "Failed to refresh cover": "Omslag vernieuwen mislukt",
+  "Refresh Cover": "Omslag vernieuwen"
 }

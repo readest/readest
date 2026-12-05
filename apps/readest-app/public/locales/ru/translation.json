@@ -3270,5 +3270,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray читает всю книгу, включая спойлеры.",
   "Spoiler-Free": "Без спойлеров",
   "Separator": "Разделитель",
-  "Book Language": "Язык книги"
+  "Book Language": "Язык книги",
+  "Failed to refresh cover": "Не удалось обновить обложку",
+  "Refresh Cover": "Обновить обложку"
 }
