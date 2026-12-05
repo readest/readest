@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PSM } from 'tesseract.js';
 
 import { makeMangaTextCrops } from '@/plugins/ocr/mangaTextCrop';
-import { decodeLine } from '@/plugins/ocr/paddleRecognizer';
+import { decodeLine } from '@/plugins/ocr/paddleLines';
 import {
   TesseractOcrEngine,
   type MangaRecognizerFactory,

@@ -1,9 +1,14 @@
-import type { InferenceSession } from 'onnxruntime-web/webgpu';
 import { loadModelAsset, MODELS_URL, type ModelAsset } from './modelAssets';
 import { LazyModel } from './lazyModel';
 import { createOnnxSession, hasGpu, loadOnnxRuntime, type OnnxRuntime } from './onnxRuntime';
-import { MANGA_CROP_BORDER, type MangaTextCrop } from './mangaTextCrop';
-import { yieldToCancellation } from './yieldToCancellation';
+import type { MangaTextCrop } from './mangaTextCrop';
+import {
+  getLineWidth,
+  readLines,
+  type LineModel,
+  type MangaRecognition,
+  type MangaRecognitionOptions,
+} from './paddleLines';
 
 export interface LineReader {
   model: ModelAsset;
@@ -79,147 +84,169 @@ export const readerFor = (...languages: Array<string | undefined>): LineReader |
   return undefined;
 };
 
-const LINE_HEIGHT = 48;
-// Latin text around a space that unspaced scripts keep, as in `U.S. Army`.
-const LATIN_BEFORE = /[\p{Script=Latin}\d!-/:-@[-`{-~]/u;
-const LATIN_AFTER = /[\p{Script=Latin}\d([{"'`]/u;
-// The model reads the end of a line better with space after it. Lines of the same
-// width are read together, which is faster on several threads only and takes more memory.
-const LINE_PADDING = 64;
-const LINE_WIDTH_STEP = 32;
-const BATCH_SIZE = 8;
-// A graphics card reads more lines at once for the same time, as long as the scores
-// the model weighs fit in half of the smallest buffer every card can bind, 128 MiB.
-const GPU_BATCH_SIZE = 32;
-const GPU_BATCH_BYTES = 64 * 1024 * 1024;
-// The model reads a step of a line for every 8 pixels of its width.
-const STEP_WIDTH = 8;
-// Pixels are read in -1 to 1.
-const PIXEL_VALUES = Float32Array.from(
-  { length: 256 },
-  (_, value) => value * (1 / 127.5) - 127.5 * (1 / 127.5),
-);
-
-export interface MangaRecognition {
-  text: string;
-  confidence: number;
+interface Model extends LineModel {
+  helper?: LineHelper;
 }
 
-export interface MangaRecognitionOptions {
-  signal?: AbortSignal;
-  /** Called with the number of crops recognized so far. */
-  onProgress?: (recognized: number) => void;
-}
-
-interface Model {
-  runtime: OnnxRuntime;
-  session: InferenceSession;
-  characters: string[];
-}
-
-/** The size of a crop with its border, along and across its text. */
-const getLineSize = ({ width, height, vertical }: MangaTextCrop) => {
-  const length = (vertical ? height : width) + MANGA_CROP_BORDER * 2;
-  const thickness = (vertical ? width : height) + MANGA_CROP_BORDER * 2;
-  return {
-    length,
-    thickness,
-    width: Math.ceil(LINE_HEIGHT * (length / thickness)),
+// Without a graphics card or the threads of a cross-origin isolated page, a helper
+// worker reads half of each page's lines with its own model: 1.55 times faster for
+// about 100 MB. A second helper took 1.9 GB more, and phones keep the memory.
+const wantsHelper = ({ env }: OnnxRuntime): boolean => {
+  const {
+    hardwareConcurrency = 1,
+    deviceMemory,
+    userAgent,
+  } = navigator as Navigator & {
+    deviceMemory?: number;
   };
+  // WebKit and Firefox don't tell the memory: there, only larger machines get a helper.
+  const roomy = deviceMemory === undefined ? hardwareConcurrency >= 8 : deviceMemory >= 4;
+  return (
+    !env.wasm.proxy &&
+    env.wasm.numThreads === 1 &&
+    hardwareConcurrency >= 4 &&
+    roomy &&
+    !/Mobi|Android|iPhone|iPad/u.test(userAgent)
+  );
 };
 
-const getBatchWidth = (width: number): number =>
-  Math.ceil((width + LINE_PADDING) / LINE_WIDTH_STEP) * LINE_WIDTH_STEP;
+// A helper that starts or reads no line for this long is stopped, and its lines read here.
+const HELPER_TIMEOUT = 60_000;
 
-/** Where each pixel of a resized side falls between two pixels of the crop. */
-const getSamples = (from: number, to: number, stride: number, last: number, step: number) => {
-  const first = new Int32Array(to);
-  const second = new Int32Array(to);
-  const weights = new Float64Array(to);
-  const getOffset = (position: number) => {
-    const pixel = position - MANGA_CROP_BORDER;
-    // The border is outside of the crop.
-    return pixel < 0 || pixel > last ? -1 : step < 0 ? (last - pixel) * stride : pixel * stride;
-  };
-  for (let index = 0; index < to; index += 1) {
-    const position = (index + 0.5) * (from / to) - 0.5;
-    const before = Math.max(0, Math.min(from - 1, Math.floor(position)));
-    first[index] = getOffset(before);
-    second[index] = getOffset(Math.min(from - 1, before + 1));
-    weights[index] = position < 0 || position >= from - 1 ? 0 : position - before;
+interface HelperJob {
+  resolve: (lines: Array<MangaRecognition | null>) => void;
+  reject: (error: unknown) => void;
+  onProgress?: (count: number) => void;
+}
+
+/** A single-thread worker that reads lines with its own copy of a model. */
+class LineHelper {
+  readonly #worker: Worker;
+  readonly #ready: Promise<void>;
+  readonly #jobs = new Map<number, HelperJob>();
+  #lastJob = 0;
+  #stopped: Error | undefined;
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  #onStop!: (error: Error) => void;
+
+  constructor(model: ArrayBuffer, characters: string[]) {
+    this.#worker = new Worker(new URL('./paddleWorker.ts', import.meta.url), { type: 'module' });
+    this.#ready = new Promise<void>((resolve, reject) => {
+      this.#onStop = reject;
+      this.#worker.addEventListener('message', ({ data }: MessageEvent) => {
+        if (data.ready) {
+          this.#watch();
+          resolve();
+        } else if (data.failed) this.#stop(new Error(data.failed));
+        else this.#answer(data);
+      });
+    });
+    this.#ready.catch(() => undefined);
+    // A script that fails to load reports only this event, perhaps before any job.
+    this.#worker.addEventListener('error', (event) => {
+      event.preventDefault();
+      this.#stop(new Error(event.message || 'OCR helper failed'));
+    });
+    this.#watch(true);
+    this.#worker.postMessage({ model, characters }, [model]);
   }
-  return { first, second, weights };
-};
 
-/** Writes a crop as a line reading from left to right, in blue, green and red. */
-const writeLine = (
-  crop: MangaTextCrop,
-  target: Float32Array,
-  offset: number,
-  batchWidth: number,
-): void => {
-  const { data, width, height, vertical } = crop;
-  const { length, thickness, width: lineWidth } = getLineSize(crop);
-  const along = vertical
-    ? getSamples(length, lineWidth, width * 4, height - 1, 1)
-    : getSamples(length, lineWidth, 4, width - 1, 1);
-  // A vertical line turns left, so that its right side becomes its top.
-  const across = vertical
-    ? getSamples(thickness, LINE_HEIGHT, 4, width - 1, -1)
-    : getSamples(thickness, LINE_HEIGHT, width * 4, height - 1, 1);
-  const read = (x: number, y: number, channel: number) =>
-    x < 0 || y < 0 ? 255 : data[x + y + channel]!;
-  for (let y = 0; y < LINE_HEIGHT; y += 1) {
-    const top = across.first[y]!;
-    const bottom = across.second[y]!;
-    const yWeight = across.weights[y]!;
-    for (let x = 0; x < lineWidth; x += 1) {
-      const left = along.first[x]!;
-      const right = along.second[x]!;
-      const xWeight = along.weights[x]!;
-      for (let channel = 0; channel < 3; channel += 1) {
-        const above =
-          read(left, top, channel) * (1 - xWeight) + read(right, top, channel) * xWeight;
-        const below =
-          read(left, bottom, channel) * (1 - xWeight) + read(right, bottom, channel) * xWeight;
-        const value = Math.round(above * (1 - yWeight) + below * yWeight);
-        target[offset + ((2 - channel) * LINE_HEIGHT + y) * batchWidth + x] = PIXEL_VALUES[value]!;
-      }
+  async read(
+    crops: readonly MangaTextCrop[],
+    spaced: boolean | undefined,
+    { signal, onProgress }: MangaRecognitionOptions,
+  ): Promise<Array<MangaRecognition | null>> {
+    signal?.throwIfAborted();
+    // A page turned while the helper starts doesn't wait for it.
+    await new Promise<void>((resolve, reject) => {
+      const abort = () => reject(signal!.reason);
+      signal?.addEventListener('abort', abort, { once: true });
+      this.#ready.then(resolve, reject).finally(() => signal?.removeEventListener('abort', abort));
+    });
+    if (this.#stopped) throw this.#stopped;
+    signal?.throwIfAborted();
+    const id = (this.#lastJob += 1);
+    return new Promise((resolve, reject) => {
+      // A cancelled job stops between two lines and reports nothing more.
+      const cancel = () => {
+        this.#jobs.delete(id);
+        this.#watch();
+        this.#worker.postMessage({ cancel: id });
+        reject(signal!.reason);
+      };
+      const settle =
+        <T>(done: (value: T) => void) =>
+        (value: T) => {
+          signal?.removeEventListener('abort', cancel);
+          done(value);
+        };
+      signal?.addEventListener('abort', cancel, { once: true });
+      this.#jobs.set(id, { resolve: settle(resolve), reject: settle(reject), onProgress });
+      this.#watch();
+      this.#worker.postMessage({ id, crops, spaced });
+    });
+  }
+
+  terminate(): void {
+    this.#stop(new Error('OCR helper stopped'));
+  }
+
+  /** Stops the helper unless it starts, or reads a line while it has work, in time. */
+  #watch(starting = false): void {
+    clearTimeout(this.#timer);
+    if (starting || this.#jobs.size)
+      this.#timer = setTimeout(
+        () => this.#stop(new Error('OCR helper stopped responding')),
+        HELPER_TIMEOUT,
+      );
+  }
+
+  #answer({
+    id,
+    progress,
+    lines,
+    error,
+  }: {
+    id: number;
+    progress?: number;
+    lines?: Array<MangaRecognition | null>;
+    error?: string;
+  }): void {
+    const job = this.#jobs.get(id);
+    if (!job) return;
+    if (progress !== undefined) {
+      this.#watch();
+      job.onProgress?.(progress);
+      return;
     }
+    this.#jobs.delete(id);
+    this.#watch();
+    if (error) job.reject(new Error(error));
+    else job.resolve(lines!);
   }
-};
 
-/**
- * Reads a line from the likeliest character of each step and its probability, which
- * the model returns, without blanks and repeats.
- */
-export const decodeLine = (
-  ids: Int32Array,
-  probabilities: Float32Array,
-  characters: string[],
-  spaced?: boolean,
-): MangaRecognition | null => {
-  let text = '';
-  let sum = 0;
-  let count = 0;
-  let last = -1;
-  for (const [step, best] of ids.entries()) {
-    if (best === last) continue;
-    last = best;
-    if (best === 0) continue;
-    text += characters[best - 1]!;
-    sum += probabilities[step]!;
-    count += 1;
+  #stop(error: Error): void {
+    if (this.#stopped) return;
+    this.#stopped = error;
+    clearTimeout(this.#timer);
+    this.#worker.terminate();
+    this.#onStop(error);
+    for (const job of this.#jobs.values()) job.reject(error);
+    this.#jobs.clear();
   }
-  // Unspaced scripts keep only the spaces between Latin words, as in `DRAGON BALL`.
-  if (!spaced)
-    text = text.replace(/\s+/gu, (space, at: number, all: string) =>
-      LATIN_BEFORE.test(all[at - 1] ?? '') && LATIN_AFTER.test(all[at + space.length] ?? '')
-        ? ' '
-        : '',
-    );
-  text = text.replace(/\s+/gu, ' ').trim();
-  return text ? { text, confidence: (sum / count) * 100 } : null;
+}
+
+/** Splits crops in two shares of about the same work, by the width each is read at. */
+const halve = (crops: readonly MangaTextCrop[]): [number[], number[]] => {
+  const shares: [number[], number[]] = [[], []];
+  const work = [0, 0];
+  const widths = crops.map((crop) => getLineWidth(crop));
+  for (const index of Array.from(crops.keys()).sort((a, b) => widths[b]! - widths[a]!)) {
+    const share = work[0]! <= work[1]! ? 0 : 1;
+    shares[share].push(index);
+    work[share]! += widths[index]!;
+  }
+  return shares;
 };
 
 const loadModel = async (
@@ -238,11 +265,15 @@ const loadModel = async (
   signal.throwIfAborted();
   const characters = new TextDecoder().decode(dictionary).trimEnd().split(/\r?\n/u);
   characters.push(' ');
-  return {
-    runtime,
-    session: await createOnnxSession(runtime, model),
-    characters,
-  };
+  const session = await createOnnxSession(runtime, model);
+  const gpu = await hasGpu();
+  let helper: LineHelper | undefined;
+  try {
+    if (!gpu && wantsHelper(runtime)) helper = new LineHelper(model.slice(0), characters);
+  } catch {
+    // Workers can't start workers here: the reader reads alone.
+  }
+  return { runtime, session, characters, gpu, helper };
 };
 
 /** Reads lines of one script with a PP-OCR reader. */
@@ -260,7 +291,10 @@ export class PaddleRecognizer {
     this.#reader = reader;
     this.#model = new LazyModel(
       (signal) => loadModel(reader, signal, onDownloadProgress),
-      ({ session }) => session.release(),
+      ({ session, helper }) => {
+        helper?.terminate();
+        return session.release();
+      },
     );
   }
 
@@ -274,64 +308,52 @@ export class PaddleRecognizer {
     crops: readonly MangaTextCrop[],
     options: MangaRecognitionOptions = {},
   ): Promise<Array<MangaRecognition | null>> {
-    return this.#model.use((model) => this.#recognize(model, crops, options));
+    return this.#model.use(async (model) => {
+      const { helper } = model;
+      if (!helper || crops.length < 2) return this.#recognize(model, crops, options);
+      const results: Array<MangaRecognition | null> = crops.map(() => null);
+      const counts = [0, 0];
+      const read = async (indexes: number[], share: number, reader?: LineHelper) => {
+        const lines = indexes.map((index) => crops[index]!);
+        const onProgress = (count: number) => {
+          counts[share] = Math.max(counts[share]!, count);
+          options.onProgress?.(counts[0]! + counts[1]!);
+        };
+        const read = await (reader
+          ? reader.read(lines, this.#reader.spaced, { signal: options.signal, onProgress })
+          : this.#recognize(model, lines, { ...options, onProgress }));
+        for (const [position, index] of indexes.entries()) results[index] = read[position]!;
+      };
+      const [mine, theirs] = halve(crops);
+      // The model isn't released before both shares end.
+      const [own, helped] = await Promise.allSettled([
+        read(mine, 0).catch((error: unknown) => {
+          if (!options.signal?.aborted) helper.terminate();
+          throw error;
+        }),
+        read(theirs, 1, helper),
+      ]);
+      if (own.status === 'rejected') throw own.reason;
+      if (helped.status === 'rejected') {
+        options.signal?.throwIfAborted();
+        console.warn('OCR helper failed', helped.reason);
+        await read(theirs, 1);
+      }
+      return results;
+    });
   }
 
   terminate(): Promise<void> {
     return this.#model.terminate();
   }
 
-  async #recognize(
-    { runtime, session, characters }: Model,
+  #recognize(
+    model: LineModel,
     crops: readonly MangaTextCrop[],
-    { signal, onProgress }: MangaRecognitionOptions,
+    options: MangaRecognitionOptions,
   ): Promise<Array<MangaRecognition | null>> {
-    const batches = new Map<number, number[]>();
-    for (const [index, crop] of crops.entries()) {
-      const width = getBatchWidth(getLineSize(crop).width);
-      const batch = batches.get(width);
-      if (batch) batch.push(index);
-      else batches.set(width, [index]);
-    }
-    const results: Array<MangaRecognition | null> = crops.map(() => null);
-    const gpu = await hasGpu();
-    const threads = runtime.env.wasm.numThreads;
-    let recognized = 0;
-    for (const [width, indexes] of batches) {
-      const scoreBytes = (width / STEP_WIDTH) * (characters.length + 1) * 4;
-      const batchSize = gpu
-        ? Math.max(1, Math.min(GPU_BATCH_SIZE, Math.floor(GPU_BATCH_BYTES / scoreBytes)))
-        : threads === 1
-          ? 1
-          : BATCH_SIZE;
-      for (let start = 0; start < indexes.length; start += batchSize) {
-        await yieldToCancellation(signal);
-        this.#model.throwIfTerminated();
-        const batch = indexes.slice(start, start + batchSize);
-        const size = 3 * LINE_HEIGHT * width;
-        const pixels = new Float32Array(batch.length * size);
-        for (const [position, index] of batch.entries()) {
-          writeLine(crops[index]!, pixels, position * size, width);
-        }
-        const shape = [batch.length, 3, LINE_HEIGHT, width];
-        const input = new runtime.Tensor('float32', pixels, shape);
-        const outputs = await session.run({ [session.inputNames[0]!]: input });
-        const ids = outputs['ids']!.data as Int32Array;
-        const probabilities = outputs['probs']!.data as Float32Array;
-        const steps = ids.length / batch.length;
-        for (const [position, index] of batch.entries()) {
-          const [start, end] = [position * steps, (position + 1) * steps];
-          results[index] = decodeLine(
-            ids.subarray(start, end),
-            probabilities.subarray(start, end),
-            characters,
-            this.#reader.spaced,
-          );
-        }
-        recognized += batch.length;
-        onProgress?.(recognized);
-      }
-    }
-    return results;
+    return readLines(model, crops, this.#reader.spaced, options, () =>
+      this.#model.throwIfTerminated(),
+    );
   }
 }

@@ -19,12 +19,8 @@ import {
   readCanvasRgba,
   type MangaTextCrop,
 } from './mangaTextCrop';
-import {
-  PaddleRecognizer,
-  readerFor,
-  type LineReader,
-  type MangaRecognition,
-} from './paddleRecognizer';
+import type { MangaRecognition } from './paddleLines';
+import { PaddleRecognizer, readerFor, type LineReader } from './paddleRecognizer';
 import { getOcrLineSeparator, type OcrPage, type OcrTextBlock } from '@/services/plugins/ocr';
 import { adaptTesseractPage, type TesseractPageData } from './tesseractAdapter';
 import { getTesseractLanguageAsset } from './tesseractLanguageAssets';
