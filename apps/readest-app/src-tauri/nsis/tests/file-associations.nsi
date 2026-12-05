@@ -83,6 +83,14 @@ Section
     !insertmacro CHECK_OPEN_WITH HKLM "cbz"
     FileWrite $8 "PASS: upgrade restores the defaults 0.12.26 took$\r$\n"
 
+    ; "Uninstall before installing" runs 0.12.26's uninstaller first: it deletes
+    ; the class and writes the overwritten backup back as the default.
+    !insertmacro LEGACY_ASSOCIATION "txt" "Text File" "Text File"
+    DeleteRegKey HKLM "Software\Classes\Text File"
+    !insertmacro NSIS_HOOK_POSTINSTALL
+    !insertmacro ASSERT_VALUE HKLM "Software\Classes\.txt" "" "txtfile" ".txt: restored after the old uninstaller ran"
+    FileWrite $8 "PASS: upgrade after the old uninstaller$\r$\n"
+
     ; Fresh install and reinstall: other apps' defaults stay.
     WriteRegStr HKLM "Software\Classes\.pdf" "" "MSEdgePDF"
     !insertmacro NSIS_HOOK_POSTINSTALL
@@ -93,11 +101,15 @@ Section
     !insertmacro CHECK_OPEN_WITH HKLM "txt"
 
     ; Another app's class that happens to share a legacy name is not Readest's.
+    ; Installed after Readest, its own association backed up Readest's class.
     WriteRegStr HKLM "Software\Classes\.md" "" "Markdown Document"
+    WriteRegStr HKLM "Software\Classes\.md" "Markdown Document_backup" "Markdown Document"
     WriteRegStr HKLM "Software\Classes\Markdown Document\shell\open\command" "" '"C:\Other\md.exe" "%1"'
     !insertmacro NSIS_HOOK_POSTINSTALL
     !insertmacro ASSERT_VALUE HKLM "Software\Classes\.md" "" "Markdown Document" ".md: another app's default kept"
     !insertmacro ASSERT_VALUE HKLM "Software\Classes\Markdown Document\shell\open\command" "" '"C:\Other\md.exe" "%1"' "another app's class kept"
+    !insertmacro ASSERT_EXISTS HKLM "Software\Classes\.md" "Markdown Document_backup" ".md: another app's backup kept"
+    DeleteRegValue HKLM "Software\Classes\.md" "Markdown Document_backup"
     FileWrite $8 "PASS: fresh install and reinstall keep other defaults$\r$\n"
 
     ; Uninstall removes only Readest's entries, the old classes included.

@@ -78,26 +78,32 @@
 ; offered under Open with. tauri.windows.conf.json leaves them out of Tauri's
 ; file associations, which replace the extension's class (that renamed
 ; Explorer's New > Text Document, #8294). Earlier versions did replace it and
-; kept the old class in "<CLASS>_backup": put it back. When a reinstall has
-; overwritten that backup with Readest's own class, use FALLBACK instead.
-; CLASS itself stays until uninstall: choosing Readest under Open with > Always
-; saved it as the user's choice for the extension.
+; kept the old class in "<CLASS>_backup": put it back, unless another app has
+; since taken over the class name. When a reinstall has overwritten that backup
+; with Readest's own class, use FALLBACK instead. CLASS itself stays until
+; uninstall: choosing Readest under Open with > Always saved it as the user's
+; choice for the extension.
 !macro REGISTER_OPEN_WITH EXT DESCRIPTION CLASS FALLBACK
     Push $0
     ReadRegStr $0 SHCTX "Software\Classes\.${EXT}" ""
     ${If} $0 == "${CLASS}"
-        ClearErrors
-        ReadRegStr $0 SHCTX "Software\Classes\.${EXT}" "${CLASS}_backup"
-        ${IfNot} ${Errors}
-            ${If} $0 == "${CLASS}"
-                StrCpy $0 "${FALLBACK}"
+        ; Empty when the old uninstaller ("Uninstall before installing") removed it
+        ReadRegStr $0 SHCTX "Software\Classes\${CLASS}\shell\open\command" ""
+        ${If} $0 == ""
+        ${OrIf} $0 == '$INSTDIR\${MAINBINARYNAME}.exe "%1"'
+            ClearErrors
+            ReadRegStr $0 SHCTX "Software\Classes\.${EXT}" "${CLASS}_backup"
+            ${IfNot} ${Errors}
+                ${If} $0 == "${CLASS}"
+                    StrCpy $0 "${FALLBACK}"
+                ${EndIf}
+                ${If} $0 == ""
+                    DeleteRegValue SHCTX "Software\Classes\.${EXT}" ""
+                ${Else}
+                    WriteRegStr SHCTX "Software\Classes\.${EXT}" "" "$0"
+                ${EndIf}
+                DeleteRegValue SHCTX "Software\Classes\.${EXT}" "${CLASS}_backup"
             ${EndIf}
-            ${If} $0 == ""
-                DeleteRegValue SHCTX "Software\Classes\.${EXT}" ""
-            ${Else}
-                WriteRegStr SHCTX "Software\Classes\.${EXT}" "" "$0"
-            ${EndIf}
-            DeleteRegValue SHCTX "Software\Classes\.${EXT}" "${CLASS}_backup"
         ${EndIf}
     ${EndIf}
     Pop $0
