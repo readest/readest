@@ -3027,5 +3027,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray đọc toàn bộ cuốn sách, kể cả phần tiết lộ nội dung.",
   "Spoiler-Free": "Không tiết lộ nội dung",
   "Separator": "Dấu phân cách",
-  "Book Language": "Ngôn ngữ của sách"
+  "Book Language": "Ngôn ngữ của sách",
+  "Failed to refresh cover": "Không thể làm mới ảnh bìa",
+  "Refresh Cover": "Làm mới ảnh bìa"
 }

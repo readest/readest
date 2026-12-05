@@ -4,6 +4,7 @@ import { act, render, cleanup, fireEvent, waitFor, screen } from '@testing-libra
 import { Book } from '@/types/book';
 import BookDetailModal from '@/components/metadata/BookDetailModal';
 import { DropdownProvider } from '@/context/DropdownContext';
+import { eventDispatcher } from '@/utils/event';
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string) => s,
@@ -12,12 +13,19 @@ vi.mock('@/hooks/useTranslation', () => ({
 const fileMetadata = { title: 'Title from file', author: 'File Author', language: 'en' };
 
 const appSvc = {
+  appPlatform: 'web',
   getBookFileSize: vi.fn(async () => 1024),
   fetchBookDetails: vi.fn(async () => null),
   refreshBookMetadata: vi.fn(async (book: Book) => {
     book.metadata = { ...fileMetadata };
     return true;
   }),
+  extractBookCover: vi.fn<(book: Book) => Promise<Blob | null>>(
+    async () => new Blob(['png'], { type: 'image/png' }),
+  ),
+  writeFile: vi.fn(async (_path: string, _base: string, _content: ArrayBuffer) => {}),
+  resolveFilePath: vi.fn(async (path: string) => `/cache/${path}`),
+  getImageURL: vi.fn(async (path: string) => `asset://${path}`),
 };
 
 vi.mock('@/context/EnvContext', () => ({
@@ -173,6 +181,85 @@ it('keeps a refresh that finishes after switching books out of the new book', as
   expect(onUpdate).toHaveBeenCalledExactlyOnceWith(first, fileMetadata, []);
   expect(screen.getByText('Second Book')).toBeTruthy();
   expect(screen.queryByText('Title from file')).toBeNull();
+});
+
+describe('Refresh Cover (#8299)', () => {
+  const renderWithMenu = (book: Book, onUpdate: () => void) =>
+    render(
+      <DropdownProvider>
+        <BookDetailModal book={book} isOpen onClose={vi.fn()} handleBookMetadataUpdate={onUpdate} />
+      </DropdownProvider>,
+    );
+
+  const clickRefreshCover = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'More Actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Refresh Cover' }));
+  };
+
+  afterEach(() => {
+    appSvc.appPlatform = 'web';
+    vi.restoreAllMocks();
+  });
+
+  it("saves the book file's embedded cover through the cover edit path on web", async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:file-cover');
+    const book = { ...makeBook(), tags: ['keep'] };
+    const onUpdate = vi.fn();
+    renderWithMenu(book, onUpdate);
+
+    await clickRefreshCover();
+
+    await waitFor(() =>
+      expect(onUpdate).toHaveBeenCalledExactlyOnceWith(
+        book,
+        {
+          ...book.metadata,
+          coverImageUrl: 'blob:file-cover',
+          coverImageBlobUrl: 'blob:file-cover',
+          coverImageFile: undefined,
+        },
+        ['keep'],
+      ),
+    );
+    expect(appSvc.extractBookCover).toHaveBeenCalledWith(book);
+    expect(screen.getByTestId('cover').getAttribute('src')).toBe('blob:file-cover');
+  });
+
+  it('hands the embedded cover over as a cached file on Tauri', async () => {
+    appSvc.appPlatform = 'tauri';
+    const book = makeBook();
+    const onUpdate = vi.fn();
+    renderWithMenu(book, onUpdate);
+
+    await clickRefreshCover();
+
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1));
+    const [filename, base] = appSvc.writeFile.mock.calls[0]!;
+    expect(base).toBe('Cache');
+    const metadata = onUpdate.mock.calls[0]![1];
+    expect(metadata.coverImageFile).toBe(`/cache/${filename}`);
+    expect(metadata.coverImageUrl).toBe(`asset:///cache/${filename}`);
+    expect(metadata.coverImageBlobUrl).toBeUndefined();
+    expect(screen.getByTestId('cover').getAttribute('src')).toBe(`asset:///cache/${filename}`);
+  });
+
+  it('keeps the current cover and reports an error when the file has no cover', async () => {
+    appSvc.extractBookCover.mockResolvedValueOnce(null);
+    const toast = vi.spyOn(eventDispatcher, 'dispatch');
+    const onUpdate = vi.fn();
+    renderWithMenu(makeBook(), onUpdate);
+
+    await clickRefreshCover();
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith('toast', {
+        type: 'error',
+        message: 'Failed to refresh cover',
+      }),
+    );
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(screen.getByTestId('cover').getAttribute('src')).toBe('old-cover');
+  });
 });
 
 describe('BookDetailModal cover refresh after save', () => {

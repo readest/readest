@@ -201,6 +201,42 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
     }
   };
 
+  const handleRefreshCover = async () => {
+    if (!appService || !handleBookMetadataUpdate || !bookMeta || fileSize === null || isLoading)
+      return;
+    setIsLoading(true);
+    try {
+      const cover = await appService.extractBookCover(displayBook);
+      if (!cover) throw new Error('No cover found in the book file');
+      // Pass the cover to the save the way the edit view passes a picked one.
+      let coverFields: Partial<BookMetadata>;
+      if (appService.appPlatform === 'tauri') {
+        const filename = `cover-refresh-${crypto.randomUUID()}`;
+        await appService.writeFile(filename, 'Cache', await cover.arrayBuffer());
+        const filePath = await appService.resolveFilePath(filename, 'Cache');
+        const imageUrl = await appService.getImageURL(filePath);
+        coverFields = { coverImageUrl: imageUrl, coverImageFile: filePath };
+      } else {
+        const blobUrl = URL.createObjectURL(cover);
+        coverFields = { coverImageUrl: blobUrl, coverImageBlobUrl: blobUrl };
+      }
+      const metadata = { ...bookMeta, ...coverFields };
+      // The save clears the cover fields on `metadata`, so the view keeps a copy.
+      const updatedBook = getBookWithUpdatedMetadata(displayBook, { ...metadata }, bookTags);
+      await handleBookMetadataUpdate(book, metadata, bookTags);
+      if (bookHashRef.current !== book.hash) return;
+      setDisplayBook(updatedBook);
+    } catch (error) {
+      console.error('Failed to refresh cover:', error);
+      eventDispatcher.dispatch('toast', {
+        type: 'error',
+        message: _('Failed to refresh cover'),
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleDeleteAction = (action: DeleteMenuAction) => {
     setActiveDeleteAction(action);
   };
@@ -319,6 +355,11 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
                 onRefreshMetadata={
                   handleBookMetadataUpdate && appService && !isLoading
                     ? handleRefreshMetadata
+                    : undefined
+                }
+                onRefreshCover={
+                  handleBookMetadataUpdate && appService && !isLoading
+                    ? handleRefreshCover
                     : undefined
                 }
                 onDelete={handleBookDelete ? handleDelete : undefined}

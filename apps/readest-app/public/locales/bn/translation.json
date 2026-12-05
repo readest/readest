@@ -3108,5 +3108,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray পুরো বইটি পড়ে, স্পয়লারসহ।",
   "Spoiler-Free": "স্পয়লার-মুক্ত",
   "Separator": "বিভাজক",
-  "Book Language": "বইয়ের ভাষা"
+  "Book Language": "বইয়ের ভাষা",
+  "Failed to refresh cover": "মলাট রিফ্রেশ ব্যর্থ",
+  "Refresh Cover": "মলাট রিফ্রেশ"
 }

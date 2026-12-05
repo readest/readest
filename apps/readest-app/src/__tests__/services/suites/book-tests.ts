@@ -264,4 +264,19 @@ export function bookTests(
       expect(book!.updatedAt).toBe(oldUpdatedAt);
     });
   });
+
+  describe('Extract cover (#8299)', () => {
+    it('reads the cover embedded in the book file, not the stored cover.png', async () => {
+      const service = getService();
+      const book = await service.importBook(await getBookFile('sample-alice.epub'), []);
+      const coverPath = `${book!.hash}/cover.png`;
+      const embedded = await (await service.openFile(coverPath, 'Books')).arrayBuffer();
+      await service.writeFile(coverPath, 'Books', new Uint8Array([1, 2, 3]).buffer);
+
+      const cover = await service.extractBookCover(book!);
+
+      expect(cover?.size).toBe(embedded.byteLength);
+      expect(new Uint8Array(await cover!.arrayBuffer())).toEqual(new Uint8Array(embedded));
+    });
+  });
 }
