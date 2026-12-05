@@ -342,6 +342,20 @@ describe('refreshSectionGlosses redraws only what changed (#8295)', () => {
     expect(hintsIn(doc)).toEqual(['尼莫', '尼莫']);
   });
 
+  it('draws hints in text added while the pack loads', async () => {
+    const doc = section();
+    await refresh(doc);
+    // The pack isn't cached, so loading it waits; a translation lands meanwhile.
+    mockedLoad.mockImplementationOnce(async () => {
+      const translation = doc.createElement('p');
+      translation.textContent = 'Le capitaine Nemo sourit.';
+      doc.body.append(translation);
+      return null;
+    });
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual(['尼莫', '尼莫']);
+  });
+
   it('draws again after warichu is laid out again', async () => {
     // Laid out for one column width, a warichu note splits "Nemo" between
     // its two lines, so it can't be hinted; at another width it doesn't.

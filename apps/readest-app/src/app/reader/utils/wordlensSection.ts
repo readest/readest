@@ -128,17 +128,19 @@ export const refreshSectionGlosses = async (
         allowDownload: ctx.allowDownload,
       });
     const drawn = drawnWith.get(doc);
-    if (
-      viewSettings.wordLensEnabled &&
-      source &&
-      drawn?.inputs === drawInputs(viewSettings, ctx) &&
-      drawn.warichu === doc.querySelector('.warichu-head') &&
-      drawn.text === textLength(doc)
-    ) {
+    if (viewSettings.wordLensEnabled && source && drawn?.inputs === drawInputs(viewSettings, ctx)) {
       // The pack can change while the settings don't: a download that failed
-      // succeeds, or another window downloads or deletes the pack.
+      // succeeds, a pack is downloaded in another window or deleted here. The
+      // text is compared after the pack loads, which may take a while.
       const index = await loadIndex(source);
-      if (refreshGen.get(doc) !== myGen || index === drawn.index) return;
+      if (refreshGen.get(doc) !== myGen) return;
+      if (
+        index === drawn.index &&
+        drawn.warichu === doc.querySelector('.warichu-head') &&
+        drawn.text === textLength(doc)
+      ) {
+        return;
+      }
       drawnWith.delete(doc);
       return refreshSectionGlosses(doc, viewSettings, ctx);
     }
