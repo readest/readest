@@ -34,12 +34,9 @@ interface BookDetailEditProps {
 }
 
 const emptyCoverImageUrl = '_blank';
-// Filled secondary buttons. A lock that is on stays pressed: one step deeper,
-// or inverted on e-ink, which forces button and eink-bordered colors (hence !).
 const coverButtonStyles = clsx(
   'bg-base-200 eink-bordered flex h-9 items-center justify-center rounded-md',
-  'hover:bg-base-300 aria-pressed:bg-base-300 transition-colors duration-150',
-  'eink:aria-pressed:bg-base-content! eink:aria-pressed:text-base-100!',
+  'hover:bg-base-300 transition-colors duration-150',
   'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
   'disabled:cursor-not-allowed disabled:opacity-50',
 );
@@ -296,8 +293,12 @@ const BookDetailEdit: React.FC<BookDetailEditProps> = ({
             </button>
             <button
               onClick={() => onToggleFieldLock('coverImageUrl')}
-              aria-pressed={isCoverLocked}
-              className={coverButtonStyles}
+              className={clsx(
+                coverButtonStyles,
+                // On: one step deeper, or inverted on e-ink, which forces
+                // button and eink-bordered colors (hence the !).
+                isCoverLocked && 'bg-base-300 eink:bg-base-content! eink:text-base-100!',
+              )}
               title={isCoverLocked ? _('Unlock cover') : _('Lock cover')}
               aria-label={isCoverLocked ? _('Unlock cover') : _('Lock cover')}
             >

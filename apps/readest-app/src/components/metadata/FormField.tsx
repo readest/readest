@@ -27,7 +27,7 @@ const SourceIndicator: React.FC<SourceIndicatorProps> = ({ source }) => {
   if (confidenceNum < 70) color = 'text-error';
 
   return (
-    <div className='flex shrink-0 items-center gap-1 text-[0.8em]'>
+    <div className='flex items-center gap-1 pt-1 text-[0.8em]'>
       <MdOutlineInfo aria-hidden className={clsx('h-3 w-3', color)} />
       <span className='capitalize'>
         {sourceName} ({confidence}%)
@@ -48,13 +48,12 @@ const LockButton: React.FC<LockButtonProps> = ({ isLocked, onToggle, disabled = 
       type='button'
       onClick={onToggle}
       disabled={disabled}
-      aria-pressed={isLocked}
       className={clsx(
         '-me-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md',
-        // On: one step deeper, or inverted on e-ink, which forces button colors.
-        'hover:bg-base-200 aria-pressed:bg-base-300 transition-colors duration-150',
-        'eink:aria-pressed:bg-base-content! eink:aria-pressed:text-base-100!',
+        'hover:bg-base-200 transition-colors duration-150',
         'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
+        // On: one step deeper, or inverted on e-ink, which forces button colors.
+        isLocked && 'bg-base-300 eink:bg-base-content! eink:text-base-100!',
         disabled && 'cursor-not-allowed opacity-50',
       )}
       title={isLocked ? 'Unlock field' : 'Lock field'}
@@ -104,6 +103,7 @@ const FormField: React.FC<FormFieldProps> = ({
   className,
 }) => {
   const id = useId();
+  const errorId = `${id}-error`;
   const isLocked = !!lockedFields[field];
   const source = fieldSources[field];
   const error = fieldErrors[field];
@@ -113,6 +113,7 @@ const FormField: React.FC<FormFieldProps> = ({
     placeholder: isLocked ? '' : placeholder,
     disabled: disabled || isLocked,
     'aria-invalid': error ? true : undefined,
+    'aria-describedby': error ? errorId : undefined,
     className: clsx(inputStyles, className),
   };
 
@@ -125,7 +126,6 @@ const FormField: React.FC<FormFieldProps> = ({
         >
           {label} {required && '*'}
         </label>
-        {!error && <SourceIndicator source={source} />}
         {lockable && <LockButton isLocked={isLocked} onToggle={() => onToggleFieldLock(field)} />}
       </div>
       {type === 'input' ? (
@@ -142,11 +142,13 @@ const FormField: React.FC<FormFieldProps> = ({
           {...inputProps}
         />
       )}
-      {error && (
+      {error ? (
         <div className='flex items-center gap-1 pt-1 text-[0.8em]'>
           <MdError aria-hidden className='text-error h-3.5 w-3.5 shrink-0' />
-          <span>{error}</span>
+          <span id={errorId}>{error}</span>
         </div>
+      ) : (
+        <SourceIndicator source={source} />
       )}
     </div>
   );
