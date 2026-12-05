@@ -307,9 +307,9 @@ export const handleKeydown = (bookKey: string, event: KeyboardEvent) => {
   // must not turn the page behind it (#7732). A popup over the book (the
   // instant dictionary) is not modal: Escape typed in the book closes it.
   if (hasReaderModal()) {
-    // Paragraph Mode handles the key as if typed on it, so Up/Down still step
-    // its paragraphs, and takes focus back (#8263).
-    const surface = getReadingSurfaceModal();
+    // This book's Paragraph Mode handles the key as if typed on it, so Up/Down
+    // still step its paragraphs, and takes focus back (#8263).
+    const surface = getReadingSurfaceModal(bookKey);
     if (!surface) return;
     surface.focus({ preventScroll: true });
     const { key, code, ctrlKey, shiftKey, altKey, metaKey, repeat } = event;

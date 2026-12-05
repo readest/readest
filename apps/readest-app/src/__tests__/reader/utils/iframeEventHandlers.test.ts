@@ -377,8 +377,9 @@ describe('iframeEventHandlers click gestures', () => {
   });
 
   // #8263: Paragraph Mode is an aria-modal dialog, but it is a way of reading.
-  // A key typed in the book (focus slipped into it) goes to the overlay, never
-  // to the page behind it; a dialog opened over it still takes the keys.
+  // A key typed in the book (focus slipped into it) goes to that book's
+  // overlay, never to the page behind it; a menu or dialog opened over it
+  // still takes the keys.
   test('keys typed in the book go to the Paragraph Mode overlay', async () => {
     const { eventDispatcher } = await import('@/utils/event');
     const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatchSync');
@@ -388,12 +389,16 @@ describe('iframeEventHandlers click gestures', () => {
     paragraphMode.setAttribute('role', 'dialog');
     paragraphMode.setAttribute('aria-modal', 'true');
     paragraphMode.setAttribute('data-reading-surface', 'paragraph');
+    paragraphMode.setAttribute('data-book-key', 'book-1');
     const received: string[] = [];
     paragraphMode.addEventListener('keydown', (e) => {
       received.push(e.key);
       e.preventDefault();
     });
     document.body.appendChild(paragraphMode);
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('data-state', 'open');
     const settings = document.createElement('dialog');
     settings.setAttribute('open', '');
     const keyEvent = {
@@ -417,11 +422,23 @@ describe('iframeEventHandlers click gestures', () => {
       expect(dispatchSpy).not.toHaveBeenCalled();
       expect(postedTypes(postSpy)).not.toContain('iframe-keydown');
 
+      // Another book open beside it (parallel read) never steps this one.
+      paragraphMode.blur();
+      handleKeydown('book-2', keyEvent);
+      expect(received).toEqual(['ArrowDown']);
+      expect(document.activeElement).not.toBe(paragraphMode);
+
+      document.body.appendChild(menu);
+      handleKeydown('book-1', keyEvent);
+      expect(received).toEqual(['ArrowDown']);
+      menu.remove();
+
       document.body.appendChild(settings);
       handleKeydown('book-1', keyEvent);
       expect(received).toEqual(['ArrowDown']);
       expect(dispatchSpy).not.toHaveBeenCalled();
     } finally {
+      menu.remove();
       settings.remove();
       paragraphMode.remove();
     }
