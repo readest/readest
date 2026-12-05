@@ -52,8 +52,41 @@ describe('blankLinesTransformer', () => {
     ['a paragraph holding an image', '<p class="p"><img src="x.png"/></p>'],
     ['a blank paragraph that is a link target', '<p class="p" id="x">　</p>'],
     ['a paragraph holding an anchor', '<p class="p"><a id="x"></a></p>'],
+    ['a paragraph holding a span that is a link target', '<p class="p"><span id="x">　</span></p>'],
+    ['a div holding a <br/> that is a link target', '<div class="d"><br id="x"/></div>'],
   ])('keeps %s', async (_name, body) => {
     expect(await hidden(body)).toEqual([]);
+  });
+
+  // The output is parsed as XHTML, where a broken tag or a repeated attribute
+  // stops the whole section from loading.
+  const xhtml = async (body: string) => {
+    const doc = new DOMParser().parseFromString(await transform(body), 'application/xhtml+xml');
+    expect(doc.querySelector('parsererror')).toBeNull();
+    return doc;
+  };
+
+  test('reads a tag to its end past a quoted >', async () => {
+    const doc = await xhtml('a<br/><br class="2" title="a > b"/>b');
+    const br = doc.querySelector('br.\\32')!;
+    expect(br.getAttribute('title')).toBe('a > b');
+    expect(br.getAttribute('style')).toBe('display:none!important');
+  });
+
+  // Scripts reach the page when Allow JavaScript is on.
+  test("leaves a script's text alone", async () => {
+    const script = `<script>var s = '<br/><br/><p></p>';</script>`;
+    expect(await transform(script)).toContain(script);
+    const html = await transform('<script src="x.js"/>a<br/><br class="2"/>b');
+    expect(html).toContain('<br class="2" style="display:none!important"/>');
+  });
+
+  test('adds to a style attribute that spans lines', async () => {
+    const body = '<p class="p" style="margin: 0;\n  text-indent: 0"> </p>';
+    await xhtml(body);
+    expect(await transform(body)).toContain(
+      '<p class="p" style="margin: 0;\n  text-indent: 0;display:none!important"> </p>',
+    );
   });
 
   test('adds to an existing style attribute', async () => {
