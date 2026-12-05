@@ -117,7 +117,7 @@ describe('ReedyDb', () => {
       expect(tables).toHaveLength(1);
     });
 
-    it('rebuilds the table at a new dim, dropping every other book with vectors at the old one', async () => {
+    it('rebuilds the table at a new dim, dropping the books with vectors at the old one', async () => {
       await reedy.ensureEmbeddingsTable(DIM);
       const meta = (bookHash: string, indexingStatus: 'indexed' | 'indexing' | 'empty_index') =>
         reedy.upsertBookMeta({
@@ -143,9 +143,9 @@ describe('ReedyDb', () => {
         { chunkId: 'd1', bookHash: 'bookD', embedding: unitVec([0, 1, 0, 0]) },
       ]);
 
-      // bookB is the book being indexed at the new width; bookD is another
-      // book still being indexed at the old one.
-      await reedy.ensureEmbeddingsTable(DIM + 4, 'bookB');
+      // bookB is being indexed and has no vectors yet (at the new width, or
+      // waiting for its first batch); bookD is part-way through at the old one.
+      await reedy.ensureEmbeddingsTable(DIM + 4);
 
       const table = await svc.select<{ sql: string }>(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='reedy_book_chunk_embeddings'",
@@ -182,7 +182,7 @@ describe('ReedyDb', () => {
         .mockImplementation((stmts) =>
           batch(stmts.map((s) => (s.startsWith('CREATE INDEX') ? 'CREATE INDEX broken' : s))),
         );
-      await expect(reedy.ensureEmbeddingsTable(DIM + 4, 'bookB')).rejects.toThrow();
+      await expect(reedy.ensureEmbeddingsTable(DIM + 4)).rejects.toThrow();
       spy.mockRestore();
 
       expect((await reedy.getBookMeta('bookA'))?.indexingStatus).toBe('indexed');

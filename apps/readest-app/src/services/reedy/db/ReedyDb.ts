@@ -145,12 +145,12 @@ export class ReedyDb {
   /**
    * Idempotently create the embeddings table with `vector32(<dim>)`. The
    * table holds one width, so an embedding model of another width rebuilds
-   * it: the old vectors are dropped, and so is every other book indexed or
-   * being indexed with them, which then reads as not indexed and is indexed
-   * again under the new model. `bookHash`, the book being indexed at `dim`,
-   * keeps its rows.
+   * it: the old vectors are dropped, and so is every book with any of them,
+   * indexed or part-way through, which then reads as not indexed and is
+   * indexed again under the new model. Books with no vectors yet keep their
+   * rows.
    */
-  async ensureEmbeddingsTable(dim: number, bookHash?: string): Promise<void> {
+  async ensureEmbeddingsTable(dim: number): Promise<void> {
     if (!Number.isInteger(dim) || dim <= 0) {
       throw new Error(`ensureEmbeddingsTable: dim must be a positive integer, got ${dim}`);
     }
@@ -164,13 +164,17 @@ export class ReedyDb {
       if (existing.length > 0) {
         const m = existing[0]!.sql?.match(/vector32\s*\(\s*(\d+)\s*\)/i);
         if (m && parseInt(m[1]!, 10) === dim) return;
-        const stale = `SELECT book_hash FROM reedy_book_meta
-          WHERE indexing_status IN ('indexed', 'indexing') AND book_hash != ${sqlQuote(bookHash ?? '')}`;
-        stmts.push(
-          'DROP TABLE reedy_book_chunk_embeddings',
-          `DELETE FROM reedy_book_chunks WHERE book_hash IN (${stale})`,
-          `DELETE FROM reedy_book_meta WHERE book_hash IN (${stale})`,
+        const stale = await this.db.select<{ book_hash: string }>(
+          'SELECT DISTINCT book_hash FROM reedy_book_chunk_embeddings',
         );
+        stmts.push('DROP TABLE reedy_book_chunk_embeddings');
+        if (stale.length > 0) {
+          const hashes = stale.map((r) => sqlQuote(r.book_hash)).join(', ');
+          stmts.push(
+            `DELETE FROM reedy_book_chunks WHERE book_hash IN (${hashes})`,
+            `DELETE FROM reedy_book_meta WHERE book_hash IN (${hashes})`,
+          );
+        }
       }
       // Inline `dim` is a validated positive integer above — safe to interpolate.
       stmts.push(
