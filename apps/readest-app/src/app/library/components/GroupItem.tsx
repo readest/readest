@@ -178,7 +178,7 @@ const GroupItem: React.FC<GroupItemProps> = ({
                 <div className='bg-base-100 border-base-content/10 hover:border-base-content/30 rounded-full border p-1 shadow-xs transition-colors duration-200'>
                   <MdChevronLeft
                     size={16}
-                    className='text-base-content/50 hover:text-base-content/70 rtl:rotate-180'
+                    className='text-base-content/50 hover:text-base-content/70 rtl:-scale-x-100'
                   />
                 </div>
               </button>
@@ -200,7 +200,7 @@ const GroupItem: React.FC<GroupItemProps> = ({
                 <div className='bg-base-100 border-base-content/10 hover:border-base-content/30 rounded-full border p-1 shadow-xs transition-colors duration-200'>
                   <MdChevronRight
                     size={16}
-                    className='text-base-content/50 hover:text-base-content/70 rtl:rotate-180'
+                    className='text-base-content/50 hover:text-base-content/70 rtl:-scale-x-100'
                   />
                 </div>
               </button>

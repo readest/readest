@@ -564,8 +564,8 @@ export function FeedView({
                 className='btn btn-sm'
                 title={_('First')}
               >
-                <IoChevronBack className='h-4 w-4' />
-                <IoChevronBack className='-ms-3 h-4 w-4' />
+                <IoChevronBack className='h-4 w-4 rtl:-scale-x-100' />
+                <IoChevronBack className='-ms-3 h-4 w-4 rtl:-scale-x-100' />
               </button>
               <button
                 onClick={() => handlePaginationClick(pagination[1])}
@@ -573,7 +573,7 @@ export function FeedView({
                 className='btn btn-sm'
                 title={_('Previous')}
               >
-                <IoChevronBack className='h-4 w-4' />
+                <IoChevronBack className='h-4 w-4 rtl:-scale-x-100' />
                 {_('Previous')}
               </button>
               <button
@@ -583,7 +583,7 @@ export function FeedView({
                 title={_('Next')}
               >
                 {_('Next')}
-                <IoChevronForward className='h-4 w-4' />
+                <IoChevronForward className='h-4 w-4 rtl:-scale-x-100' />
               </button>
               <button
                 onClick={() => handlePaginationClick(pagination[3])}
@@ -591,8 +591,8 @@ export function FeedView({
                 className='btn btn-sm'
                 title={_('Last')}
               >
-                <IoChevronForward className='h-4 w-4' />
-                <IoChevronForward className='-ms-3 h-4 w-4' />
+                <IoChevronForward className='h-4 w-4 rtl:-scale-x-100' />
+                <IoChevronForward className='-ms-3 h-4 w-4 rtl:-scale-x-100' />
               </button>
             </nav>
           )}

@@ -798,7 +798,7 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
                     className='hover:bg-base-200 focus-visible:ring-base-content/15 inline-flex items-center gap-0.5 rounded-md px-2 py-1 text-xs font-medium transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2'
                   >
                     {_('Browse')}
-                    <MdChevronRight className='h-4 w-4' />
+                    <MdChevronRight className='h-4 w-4 rtl:-scale-x-100' />
                   </button>
                 </div>
               </div>
