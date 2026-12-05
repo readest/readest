@@ -3,10 +3,13 @@ import { render, cleanup, fireEvent, waitFor, act } from '@testing-library/react
 import tinycolor from 'tinycolor2';
 
 const requestCoverThumbnailMock = vi.fn();
+// Readest Lite's app service: a cover shows as its thumbnail only.
+let coverThumbnailsOnly = false;
 
 vi.mock('@/services/environment', () => ({
   getInitializedAppService: () => ({
     supportsCoverThumbnailOptimization: true,
+    coverThumbnailsOnly,
     requestCoverThumbnail: requestCoverThumbnailMock,
   }),
   isTauriAppPlatform: () => true,
@@ -39,6 +42,7 @@ vi.mock('next/image', () => ({
 
 beforeEach(() => {
   loadOnMount = false;
+  coverThumbnailsOnly = false;
   requestCoverThumbnailMock.mockClear();
   useLibraryStore.setState({
     coverThumbnails: new Map(),
@@ -348,6 +352,67 @@ describe('BookCover', () => {
     act(() => reveal?.());
     expect(requestCoverThumbnailMock).toHaveBeenCalledWith(progressedBook);
     expect(unobserve).toHaveBeenCalledOnce();
+  });
+
+  // Readest Lite's engine keeps every image it decodes at full size, so a library of synced
+  // 1400x2100 covers ran a Kindle out of memory: there a cover shows as its thumbnail only.
+  describe('thumbnails only', () => {
+    beforeEach(() => {
+      coverThumbnailsOnly = true;
+    });
+
+    const shelve = (book: Book) =>
+      useLibraryStore.setState({
+        library: [book],
+        hashIndex: new Map([[book.hash, 0]]),
+        visibleLibrary: [book],
+      });
+
+    it.each([
+      'crop',
+      'fit',
+    ] as const)('shows the title panel, never the original cover, until the thumbnail is made (%s)', async (coverFit) => {
+      const book = makeBook({
+        hash: 'book-1',
+        coverHash: 'cover-v1',
+        coverImageUrl: 'asset://full-size-cover.png',
+      });
+      shelve(book);
+      const { container } = render(<BookCover book={book} coverFit={coverFit} />);
+
+      expect(container.querySelector('img')).toBeNull();
+      expect(container.querySelector('.fallback-cover')?.classList.contains('invisible')).toBe(
+        false,
+      );
+      await waitFor(() => expect(requestCoverThumbnailMock).toHaveBeenCalledWith(book));
+
+      act(() => {
+        useLibraryStore
+          .getState()
+          .setBookCoverThumbnail('book-1', 'cover-v1', 'asset://thumbnail.jpg');
+      });
+      expect(container.querySelector('img')?.getAttribute('src')).toBe('asset://thumbnail.jpg');
+    });
+
+    it('keeps the title panel, not the original cover, when the thumbnail cannot load', () => {
+      const book = makeBook({
+        hash: 'book-1',
+        coverHash: 'cover-v1',
+        coverImageUrl: 'asset://full-size-cover.png',
+      });
+      shelve(book);
+      useLibraryStore
+        .getState()
+        .setBookCoverThumbnail('book-1', 'cover-v1', 'asset://thumbnail.jpg');
+      const { container } = render(<BookCover book={book} coverFit='crop' />);
+
+      fireEvent.error(container.querySelector('img')!);
+
+      expect(container.querySelector('img')).toBeNull();
+      expect(container.querySelector('.fallback-cover')?.classList.contains('invisible')).toBe(
+        false,
+      );
+    });
   });
 
   describe('plain placeholder covers (#7549)', () => {

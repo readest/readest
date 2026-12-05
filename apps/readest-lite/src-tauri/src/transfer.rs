@@ -33,18 +33,13 @@ fn may_write(path: &Path, roots: &[PathBuf], granted: impl Fn(&Path) -> bool) ->
         && (roots.iter().any(|root| path.starts_with(root)) || granted(path))
 }
 
-/// `download_file` as Readest calls it (`tauriDownload` in src/utils/transfer.ts). Its multi-part
-/// download and certificate options are not offered: one stream, verified.
-#[tauri::command]
-pub async fn download_file<R: Runtime>(
-    app: AppHandle<R>,
-    url: String,
-    file_path: String,
-    headers: HashMap<String, String>,
-    body: Option<String>,
-    on_progress: Channel<ProgressPayload>,
-) -> Result<HashMap<String, String>, String> {
-    let path = PathBuf::from(&file_path);
+/// readest-app's check (`ensure_path_allowed` in transfer_file.rs) that a command may use
+/// `file_path`: in one of the app's own folders or in one a user granted.
+pub(crate) fn ensure_path_allowed<R: Runtime>(
+    app: &AppHandle<R>,
+    file_path: &str,
+) -> Result<PathBuf, String> {
+    let path = PathBuf::from(file_path);
     let roots: Vec<PathBuf> = [
         app.path().app_data_dir(),
         app.path().app_local_data_dir(),
@@ -58,6 +53,21 @@ pub async fn download_file<R: Runtime>(
     if scope.is_forbidden(&path) || !may_write(&path, &roots, |p| scope.is_allowed(p)) {
         return Err(format!("{file_path}: not allowed"));
     }
+    Ok(path)
+}
+
+/// `download_file` as Readest calls it (`tauriDownload` in src/utils/transfer.ts). Its multi-part
+/// download and certificate options are not offered: one stream, verified.
+#[tauri::command]
+pub async fn download_file<R: Runtime>(
+    app: AppHandle<R>,
+    url: String,
+    file_path: String,
+    headers: HashMap<String, String>,
+    body: Option<String>,
+    on_progress: Channel<ProgressPayload>,
+) -> Result<HashMap<String, String>, String> {
+    let path = ensure_path_allowed(&app, &file_path)?;
     tauri::async_runtime::spawn_blocking(move || {
         download(&url, &path, &headers, body, |p| {
             let _ = on_progress.send(p);

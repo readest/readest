@@ -77,6 +77,7 @@ declare global {
     __READEST_IS_APPIMAGE?: boolean;
     __READEST_SINGLE_WINDOW?: boolean;
     __READEST_NO_BROWSER?: boolean;
+    __READEST_COVER_THUMBNAILS_ONLY?: boolean;
     __READEST_UPDATER_DISABLED?: boolean;
   }
 }
@@ -625,6 +626,9 @@ export class NativeAppService extends BaseAppService {
   // Keep the macOS App Store restriction separate from that iOS path.
   override canReadExternalDir = OS_TYPE === 'ios' || DIST_CHANNEL !== 'appstore';
   override supportsCoverThumbnailOptimization = true;
+  // Readest Lite's engine keeps every image it decodes at full size, and a library of synced
+  // covers ran a Kindle out of memory: there covers wait for their thumbnails.
+  override coverThumbnailsOnly = Boolean(window.__READEST_COVER_THUMBNAILS_ONLY);
   // WKWebView ignores `CanvasRenderingContext2D.filter`, so the Apple
   // platforms stay gated; Windows, Android and Linux are all Chromium.
   override supportsCanvasContext2DFilter = OS_TYPE !== 'ios' && OS_TYPE !== 'macos';

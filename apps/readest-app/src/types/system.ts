@@ -124,6 +124,8 @@ export interface AppService {
   canCustomizeRootDir: boolean;
   canReadExternalDir: boolean;
   supportsCoverThumbnailOptimization: boolean;
+  /** A cover shows as its thumbnail only, never at full size (Readest Lite). */
+  coverThumbnailsOnly: boolean;
   supportsCanvasContext2DFilter: boolean;
   supportsViewTransitionsAPI: boolean;
   supportsViewTransitionGroup: boolean;

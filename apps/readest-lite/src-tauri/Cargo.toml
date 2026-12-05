@@ -20,6 +20,8 @@ tauri-plugin-persisted-scope = "2"
 # Readest's HTTP client (tauriFetch): OPDS catalogs, KOSync, file sync, translators, AI, release
 # notes. Readest's features: its OAuth token exchange sets the Origin header itself.
 tauri-plugin-http = { version = "2", features = ["dangerous-settings", "unsafe-headers"] }
+# readest-app's cover thumbnails (cover_thumbnail.rs) decode a cover and write it shrunk as JPEG.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 # The database Readest's reading statistics, library search, dictionaries and TTS cache use.
 tauri-plugin-turso = { path = "../../readest-app/src-tauri/plugins/tauri-plugin-turso" }
 
