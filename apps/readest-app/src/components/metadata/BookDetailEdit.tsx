@@ -34,7 +34,7 @@ interface BookDetailEditProps {
 
 const emptyCoverImageUrl = '_blank';
 const coverButtonStyles = clsx(
-  'bg-base-200 hover:bg-base-300 text-base-content eink-bordered flex items-center justify-center',
+  'bg-base-200 hover:bg-base-300 eink-bordered flex items-center justify-center',
   'rounded-sm p-1 disabled:cursor-not-allowed disabled:opacity-50',
 );
 
@@ -268,7 +268,7 @@ const BookDetailEdit: React.FC<BookDetailEditProps> = ({
                 onFieldChange('coverImageBlobUrl', undefined);
               }}
               disabled={isCoverLocked}
-              className={clsx(coverButtonStyles, 'w-1/4 sm:w-1/5')}
+              className={clsx(coverButtonStyles, 'text-error w-1/4 sm:w-1/5')}
               title={_('Remove cover image')}
             >
               <MdDelete className='h-5 w-5 sm:h-4 sm:w-4' />
@@ -276,7 +276,7 @@ const BookDetailEdit: React.FC<BookDetailEditProps> = ({
 
             <button
               onClick={() => onToggleFieldLock('coverImageUrl')}
-              className={clsx(coverButtonStyles, 'w-1/4 sm:w-1/5')}
+              className={clsx(coverButtonStyles, 'w-1/4 sm:w-1/5', isCoverLocked && 'text-success')}
               title={isCoverLocked ? _('Unlock cover') : _('Lock cover')}
             >
               {isCoverLocked ? (

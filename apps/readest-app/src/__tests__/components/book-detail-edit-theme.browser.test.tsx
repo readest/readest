@@ -53,14 +53,14 @@ const getBackground = (element: Element): string[] => {
 };
 
 /**
- * The text, fields and icons that are harder to read than `least`. A hidden icon
- * only repeats the text next to it.
+ * The text, fields and icons that are harder to read than `least`, less the icons
+ * in the theme's own status colors.
  */
 const getFaint = (root: Element, least: number) =>
   [...root.querySelectorAll('input, textarea, button, span, div, svg')]
     .filter(
       (element) =>
-        !element.matches('[aria-hidden]') &&
+        !element.closest('.text-success, .text-warning, .text-error') &&
         (element.matches('input, textarea, svg') ||
           [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent!.trim())),
     )

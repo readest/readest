@@ -45,10 +45,10 @@ const LockButton: React.FC<LockButtonProps> = ({ isLocked, onToggle, disabled = 
       onClick={onToggle}
       disabled={disabled}
       className={clsx(
-        'text-base-content absolute end-2 top-1/2 -translate-y-1/2 rounded-sm p-1 transition-colors',
+        'absolute end-2 top-1/2 -translate-y-1/2 rounded-sm p-1 transition-colors',
         'hover:bg-base-300',
         disabled && 'cursor-not-allowed opacity-50',
-        isLocked && 'bg-base-300',
+        isLocked && 'text-success',
       )}
       title={isLocked ? 'Unlock field' : 'Lock field'}
     >
