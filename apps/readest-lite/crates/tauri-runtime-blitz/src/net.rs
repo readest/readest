@@ -131,4 +131,35 @@ mod tests {
         let got = fetch_within_5s(http::Request::get(url).body(Vec::new()).unwrap());
         assert_eq!(got, Some(Ok(200)));
     }
+
+    /// The agent `fetch` sends (the page's `navigator.userAgent`) goes out alone: ureq adds its
+    /// own only to a request without one.
+    #[test]
+    fn the_agent_a_request_carries_is_the_one_sent() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!(
+            "http://{}/api/auth/sessions",
+            listener.local_addr().unwrap()
+        );
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0; 4096];
+            let n = stream.read(&mut request).unwrap();
+            let head = String::from_utf8_lossy(&request[..n]).to_lowercase();
+            let agents: Vec<String> = head
+                .lines()
+                .filter_map(|l| l.strip_prefix("user-agent: ").map(str::to_owned))
+                .collect();
+            let _ = tx.send(agents);
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+        });
+        let ua = "Mozilla/5.0 (Linux; Readest Lite; Kindle) Blitz QuickJS";
+        let req = http::Request::get(url)
+            .header("user-agent", ua)
+            .body(Vec::new())
+            .unwrap();
+        assert_eq!(fetch_within_5s(req), Some(Ok(200)));
+        assert_eq!(rx.recv().unwrap(), [ua.to_lowercase()]);
+    }
 }
