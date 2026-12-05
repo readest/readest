@@ -11,6 +11,16 @@ const READER_MODAL_SELECTOR = READER_MODALS.join(',');
 export const hasReaderModal = () =>
   typeof document !== 'undefined' && document.querySelector(READER_MODAL_SELECTOR) !== null;
 
+// The Paragraph Mode overlay, unless a dialog is open over it.
+const OTHER_MODAL_SELECTOR = READER_MODALS.map(
+  (selector) => `${selector}:not([data-reading-surface])`,
+).join(',');
+
+export const getReadingSurfaceModal = () => {
+  if (typeof document === 'undefined' || document.querySelector(OTHER_MODAL_SELECTOR)) return null;
+  return document.querySelector<HTMLElement>('[data-reading-surface]');
+};
+
 // Shared HTML/ARIA state covers dialogs and menus that can stay open after
 // the reader toolbars hide, without subscribing to each popup's local state.
 const READER_OVERLAYS = [

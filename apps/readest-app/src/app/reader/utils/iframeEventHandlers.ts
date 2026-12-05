@@ -4,7 +4,7 @@ import type { ImageViewerGesture, ViewSettings } from '@/types/book';
 import { findGlossWord } from '@/app/reader/utils/wordlensRuby';
 import { xrayNameAt } from '@/app/reader/utils/xrayNames';
 import { TURN_GESTURE_LEFT_INSET_ATTRIBUTE } from './brightnessGesture';
-import { hasReaderModal } from './readerOverlay';
+import { getReadingSurfaceModal, hasReaderModal } from './readerOverlay';
 import { hasScrollRoomY } from './wheelGesture';
 import { toParentViewportPoint } from './annotatorUtil';
 import { isTextAtPoint } from './crossDocSelection';
@@ -306,7 +306,27 @@ export const handleKeydown = (bookKey: string, event: KeyboardEvent) => {
   // A modal dialog owns the keys, even when focus slipped into the book: they
   // must not turn the page behind it (#7732). A popup over the book (the
   // instant dictionary) is not modal: Escape typed in the book closes it.
-  if (hasReaderModal()) return;
+  if (hasReaderModal()) {
+    // Paragraph Mode handles the key as if typed on it, so Up/Down still step
+    // its paragraphs, and takes focus back (#8263).
+    const surface = getReadingSurfaceModal();
+    if (!surface) return;
+    surface.focus({ preventScroll: true });
+    const { key, code, ctrlKey, shiftKey, altKey, metaKey, repeat } = event;
+    const forwarded = new KeyboardEvent('keydown', {
+      key,
+      code,
+      ctrlKey,
+      shiftKey,
+      altKey,
+      metaKey,
+      repeat,
+      bubbles: true,
+      cancelable: true,
+    });
+    if (!surface.dispatchEvent(forwarded)) event.preventDefault();
+    return;
+  }
   const target = event.target as HTMLElement | null;
   const interactiveTarget =
     !!target?.isContentEditable ||
