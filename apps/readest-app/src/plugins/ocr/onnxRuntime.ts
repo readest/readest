@@ -70,7 +70,12 @@ export const createOnnxSession = async (
   );
   const run = session.run.bind(session);
   const release = session.release.bind(session);
-  session.run = ((...args: Parameters<typeof run>) => inTurn(() => run(...args))) as typeof run;
+  session.run = ((...args: Parameters<typeof run>) =>
+    inTurn(() => run(...args)).catch((error: unknown) => {
+      // A card can be lost, as when the device sleeps: the next session goes to the CPU.
+      gpu = Promise.resolve(false);
+      throw error;
+    })) as typeof run;
   session.release = () => inTurn(release);
   return session;
 };
