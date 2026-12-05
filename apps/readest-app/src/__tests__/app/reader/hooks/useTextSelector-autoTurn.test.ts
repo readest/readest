@@ -470,7 +470,7 @@ describe('iPadOS native handle drag (#6226)', () => {
     areaRect = { left: 20, top: 20, right: 980, bottom: 980, width: 960, height: 960 };
     const { result } = startDrag();
     dragToEdge(result);
-    result.current.handleTouchEnd(doc, 0);
+    result.current.handleTouchEnd();
     await advance();
     expect(h.view.next).not.toHaveBeenCalled();
     expect(result.current.turnHint).toBeNull();

@@ -117,7 +117,7 @@ const longPress = async (result: ReturnType<typeof setup>['result'], doc: Docume
   selectWord(doc);
   result.current.handleSelectionchange(doc, 0);
   await result.current.handlePointerUp(doc, 0, pointer('touch'));
-  result.current.handleTouchEnd(doc, 0);
+  result.current.handleTouchEnd();
   await flush();
 };
 

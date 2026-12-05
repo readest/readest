@@ -540,10 +540,20 @@ export interface SystemSettings {
    * {@link autoImportFolders}.
    */
   autoImportFlattenFolders?: string[];
+  /**
+   * The file formats (lower-case extensions) ticked when each of
+   * {@link autoImportFolders} was imported, keyed by the folder's path as
+   * stored there. Auto-import picks up only these formats; a folder watched
+   * before this map existed has no entry and picks up every supported book
+   * format. Device-local, and excluded from cloud settings backups alongside
+   * {@link autoImportFolders}.
+   */
+  autoImportFolderFormats?: Record<string, string[]>;
 
   keepLogin: boolean;
   alwaysOnTop: boolean;
   openBookInNewWindow: boolean;
+  ttsNarrationSkipSeconds?: number;
   autoCheckUpdates: boolean;
   updateChannel: 'stable' | 'nightly';
   screenWakeLock: boolean;
@@ -629,6 +639,8 @@ export interface SystemSettings {
   /** The card profiles Sync with Anki uses (#7849); Readest's own cards without one. */
   ankiProfiles?: AnkiProfileSettings;
   opdsCatalogs: OPDSCatalog[];
+  /** How OPDS feeds lay out their entries: covers, or rows with whole titles (#8127). */
+  opdsViewMode: LibraryViewModeType;
   absServers: ABSServer[];
   /** User-configured translation backends; synced as `custom_translator`. */
   customTranslators?: CustomTranslator[];

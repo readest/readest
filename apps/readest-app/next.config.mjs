@@ -88,9 +88,10 @@ const nextConfig = {
       // can't find fflate (only installed in this app's node_modules).
       fflate: path.resolve(__dirname, 'node_modules/fflate'),
       ...(appPlatform !== 'web' ? { '@readest/turso-database-wasm/webpack': false } : {}),
-      // music-metadata only parses user-picked files in the browser; its
-      // file-type dependency leaves a webpackIgnore'd `import('strtok3')` in
-      // the server bundle that the OpenNext esbuild pass cannot resolve.
+      // music-metadata only parses user-picked files in the browser, so keep
+      // it out of the server bundle. Its 12.x file-type dependency left an
+      // `import('strtok3')` there that the OpenNext esbuild pass couldn't
+      // resolve (#6699).
       ...(isServer && appPlatform === 'web'
         ? {
             '@readest/turso-database-wasm/webpack': false,

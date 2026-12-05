@@ -201,10 +201,29 @@ describe('arrow keys inside a Dialog', () => {
 describe('ReadingStatsDialog', () => {
   const emptySpeeds = {
     getReadingSpeedSamples: async () => [],
-    getReadingSpeedTotals: async () => [],
     getReadingSpeedQuarters: async () => [],
     getBookReadingSpeeds: async () => [],
   };
+  const speedQuarter = (
+    lang: string,
+    unit: string,
+    count: number,
+    durationMs: number,
+    daysAgo = 0,
+  ) => ({
+    quarter: Math.floor((Date.now() - daysAgo * 86_400_000) / 900_000),
+    md5: 'm1',
+    lang,
+    unit,
+    count,
+    durationMs,
+  });
+  // An overview row: its label, then each speed.
+  const row = (label: string) =>
+    screen
+      .getAllByText(label)
+      .map((el) => el.closest('[class*="min-h-14"]'))
+      .find(Boolean)!.textContent;
   const openDialog = async () => {
     const { default: ReadingStatsDialog, setReadingStatsDialogVisible } = await import(
       '@/components/stats/ReadingStatsDialog'
@@ -266,6 +285,12 @@ describe('ReadingStatsDialog', () => {
     expect(screen.getByRole('button', { name: /Unknown/ }).textContent).toContain(
       '420 characters/min',
     );
+    // today's and the all-time speed name them the same way (#8185)
+    for (const label of ['Reading Speed Today', 'Reading Speed']) {
+      expect(row(label)).toContain('Französisch200 words/min');
+      expect(row(label)).toContain('Deutsch150 words/min');
+      expect(row(label)).toContain('Unknown420 characters/min');
+    }
     expect(loadLibraryBooks).not.toHaveBeenCalled();
   });
 
@@ -297,16 +322,34 @@ describe('ReadingStatsDialog', () => {
     db.open.mockResolvedValue({
       getQuarterHourDurations: async () => [],
       getReadingTotals: async () => ({ seconds: 0, books: 0, pages: 0 }),
-      getReadingSpeedSamples: async () => [
-        { unit: 'characters', count: 300, durationMs: 60_000, startTimeMs: Date.now() - 60_000 },
+      getReadingSpeedQuarters: async () => [
+        speedQuarter('', 'characters', 300, 60_000),
+        speedQuarter('', 'characters', 180, 60_000, 2),
       ],
-      getReadingSpeedTotals: async () => [{ unit: 'characters', count: 480, durationMs: 120_000 }],
-      getReadingSpeedQuarters: async () => [],
       getBookReadingSpeeds: async () => [],
     });
     await openDialog();
     expect(await screen.findByText('300 characters/min')).toBeTruthy();
     expect(screen.getByText('240 characters/min')).toBeTruthy();
+  });
+
+  it('labels separate reading speeds for languages that use the same unit', async () => {
+    vi.useFakeTimers({ now: new Date('2026-11-07T12:00:00'), toFake: ['Date'] });
+    db.open.mockResolvedValue({
+      ...emptySpeeds,
+      getQuarterHourDurations: async () => [],
+      getReadingTotals: async () => ({ seconds: 0, books: 0, pages: 0 }),
+      getReadingSpeedQuarters: async () => [
+        speedQuarter('en', 'words', 220, 60_000),
+        speedQuarter('fr', 'words', 180, 60_000),
+      ],
+    });
+    await openDialog();
+    await screen.findByText('Reading Speed Today');
+    for (const label of ['Reading Speed Today', 'Reading Speed']) {
+      expect(row(label)).toContain('Englisch220 words/min');
+      expect(row(label)).toContain('Französisch180 words/min');
+    }
   });
 
   it('shows no speed for today once the dialog stays open past midnight', async () => {
@@ -315,11 +358,8 @@ describe('ReadingStatsDialog', () => {
       getQuarterHourDurations: async () => [],
       getBookQuarterHourDurations: async () => [],
       getReadingTotals: async () => ({ seconds: 0, books: 0, pages: 0 }),
-      getReadingSpeedSamples: async () => [
-        { unit: 'characters', count: 300, durationMs: 30_000, startTimeMs: Date.now() - 30_000 },
-      ],
-      getReadingSpeedTotals: async () => [{ unit: 'characters', count: 300, durationMs: 30_000 }],
-      getReadingSpeedQuarters: async () => [],
+      getReadingSpeedSamples: async () => [],
+      getReadingSpeedQuarters: async () => [speedQuarter('', 'characters', 300, 30_000)],
       getBookReadingSpeeds: async () => [],
     });
     await openDialog();
@@ -469,6 +509,21 @@ describe('Reading speed by language', () => {
     const chinese = screen.getByRole('button', { name: /Chinesisch/ });
     expect(chinese.textContent).toContain('400 characters/min');
     expect(chinese.textContent).not.toContain('this month');
+  });
+
+  it('keeps a trend slot for older data and marks each measured week', async () => {
+    await openStats([
+      ...speedQuarters.filter(({ lang }) => lang === 'en'),
+      quarter(new Date(2026, 6, 3, 9), 'zh', 'characters', 16_000, 40),
+      quarter(new Date(2026, 10, 3, 9), 'fr', 'words', 2_000, 10),
+    ]);
+    const english = await screen.findByRole('button', { name: /Englisch/ });
+    const chinese = screen.getByRole('button', { name: /Chinesisch/ });
+    const french = screen.getByRole('button', { name: /Franz/ });
+    expect(english.querySelectorAll('span[style*="left:"]')).toHaveLength(2);
+    expect(french.querySelectorAll('span[style*="left:"]')).toHaveLength(1);
+    expect(chinese.querySelector('[aria-hidden="true"].w-14')).toBeTruthy();
+    expect(chinese.querySelector('polyline')).toBeNull();
   });
 
   it('opens a language’s speed over time, its overview and its books', async () => {

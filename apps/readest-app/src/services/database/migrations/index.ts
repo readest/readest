@@ -371,6 +371,18 @@ const migrations: Record<SchemaType, MigrationEntry[]> = {
         );
       `,
     },
+    {
+      // Turso 0.8 stores full-text indexes in a new format and refuses ones
+      // written by 0.6 until they are rebuilt. Recreating the index
+      // re-indexes the existing chunks.
+      name: '2026120301_reedy_fts_rebuild',
+      sql: `
+        DROP INDEX IF EXISTS idx_chunks_fts;
+
+        CREATE INDEX IF NOT EXISTS idx_chunks_fts
+        ON reedy_book_chunks USING fts (text) WITH (tokenizer = 'ngram');
+      `,
+    },
   ],
 };
 

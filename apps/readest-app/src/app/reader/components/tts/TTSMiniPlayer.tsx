@@ -24,6 +24,7 @@ import { useThemeStore } from '@/store/themeStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useTranslation } from '@/hooks/useTranslation';
 import { formatCompactTime, formatPlaybackTime } from '@/utils/time';
+import { getTextZoom } from '@/utils/style';
 import { isForcedMobileLayout } from '../../utils/mobileLayout';
 import { TTSPlaybackInfo, usePlaybackInfo } from './usePlaybackInfo';
 import { useCountdownLabel } from './useCountdownLabel';
@@ -33,8 +34,19 @@ import { getTTSMiniPlayerBottomOffset } from '../../utils/ttsMiniPlayerPosition'
 
 // Playback-settings glyph: a hex nut whose top-right edge is left open so
 // the current speed sits in the gap (podcast-player convention). The number
-// juts past the icon box on purpose; the button reserves room for it.
-const SpeedSettingsIcon = ({ size, label }: { size: number; label: string }) => (
+// juts past the icon box on purpose; the button reserves room for it. It is
+// part of the glyph, so it keeps the glyph's px scale under Android's system
+// font size (#8118): scaled back down rather than given a smaller font-size,
+// which the WebView's 8px minimum font size would undo at large zooms.
+const SpeedSettingsIcon = ({
+  size,
+  label,
+  zoom,
+}: {
+  size: number;
+  label: string;
+  zoom: number;
+}) => (
   <span className='relative inline-flex shrink-0'>
     <svg
       width={size}
@@ -54,11 +66,21 @@ const SpeedSettingsIcon = ({ size, label }: { size: number; label: string }) => 
       <path d='M19.33 9.46 L20.8 12 L16.4 19.62 L7.6 19.62 L3.2 12 L7.6 4.38 L12 4.38' />
       <circle cx='12' cy='12' r='3.2' />
     </svg>
-    <span className='absolute start-[56%] top-[5%] text-[9px] font-semibold leading-none tabular-nums'>
+    <span
+      className='absolute start-[56%] top-[5%] origin-top-left text-[9px] font-semibold leading-none tabular-nums'
+      style={zoom !== 1 ? { transform: `scale(${1 / zoom})` } : undefined}
+    >
       {label}
     </span>
   </span>
 );
+
+// How far the minimal row's time follows Android's system font size (#8118).
+// Past 1.5x the row has no room left for it and the play glyph is pushed off
+// center, so the time stops growing there; the full player, one tap away,
+// shows it at any size. 1.5x also keeps the time over an armed sleep timer
+// inside the row's 3.5rem height.
+const TIME_TEXT_ZOOM_CAP = 1.5;
 
 type TTSMiniPlayerProps = {
   bookKey: string;
@@ -79,6 +101,10 @@ type TTSMiniPlayerProps = {
   onTogglePlay: () => void;
   onBackward: (byMark: boolean) => void;
   onForward: (byMark: boolean) => void;
+  // Recorded narration with a skip interval set: the paragraph steps seek by
+  // that many seconds instead (#8083).
+  skipInterval?: number;
+  onSeekRelative: (seconds: number) => void;
   onStop: () => void;
   onExpand: () => void;
   onGetPlaybackInfo: () => TTSPlaybackInfo | null;
@@ -109,6 +135,8 @@ const TTSMiniPlayer = ({
   onTogglePlay,
   onBackward,
   onForward,
+  skipInterval,
+  onSeekRelative,
   onStop,
   onExpand,
   onGetPlaybackInfo,
@@ -210,6 +238,19 @@ const TTSMiniPlayer = ({
       : chapterRemainingSec !== null
         ? `-${formatCompactTime(chapterRemainingSec)}`
         : '';
+  // A minimal-row transport button starts at its glyph (at least the 32px hit
+  // target) and grows back to 4px a side as the row has room, so on a 360dp
+  // phone or under a large Android system font (#8118) its side padding goes
+  // before the end boxes give up a pixel. They give way only once the row
+  // cannot fit even the bare glyphs.
+  const transportClass = 'flex shrink-0 grow justify-center rounded-full py-1';
+  const transportStyle = { width: Math.max(iconSize26, 32), maxWidth: iconSize26 + 8 };
+  // The WebView renders a declared font-size times its text zoom, so declare
+  // the time's text smaller by the zoom past the cap. 1 everywhere else.
+  const textZoom = getTextZoom();
+  const timeTextScale = Math.min(textZoom, TIME_TEXT_ZOOM_CAP) / textZoom;
+  const timeTextSize = (rem: number) =>
+    timeTextScale < 1 ? { fontSize: `${rem * timeTextScale}rem` } : undefined;
 
   return (
     <div
@@ -373,24 +414,37 @@ const TTSMiniPlayer = ({
             >
               <SpeedSettingsIcon
                 size={iconSize26}
+                zoom={textZoom}
                 label={formatRate(viewSettings?.ttsRate ?? 1.0)}
               />
             </button>
             <button
               type='button'
-              className='shrink-0 rounded-full p-1'
-              aria-label={audioTransport ? _('Previous Chapter') : _('Previous Paragraph')}
-              onClick={() => onBackward(false)}
+              className={transportClass}
+              style={transportStyle}
+              aria-label={
+                skipInterval
+                  ? _('Back {{count}} Seconds', { count: skipInterval })
+                  : audioTransport
+                    ? _('Previous Chapter')
+                    : _('Previous Paragraph')
+              }
+              onClick={() => (skipInterval ? onSeekRelative(-skipInterval) : onBackward(false))}
             >
               {audioTransport ? (
                 <MdSkipPrevious size={iconSize26} />
+              ) : skipInterval ? (
+                <span className='block max-w-10 truncate font-semibold tabular-nums'>
+                  −{skipInterval}
+                </span>
               ) : (
                 <MdKeyboardDoubleArrowLeft size={iconSize26} />
               )}
             </button>
             <button
               type='button'
-              className='shrink-0 rounded-full p-1'
+              className={transportClass}
+              style={transportStyle}
               aria-label={audioTransport ? _('Back 15 Seconds') : _('Previous Sentence')}
               onClick={() => onBackward(true)}
             >
@@ -402,7 +456,8 @@ const TTSMiniPlayer = ({
             </button>
             <button
               type='button'
-              className='relative shrink-0 rounded-full p-1'
+              className={clsx(transportClass, 'relative')}
+              style={transportStyle}
               aria-label={isPlaying ? _('Pause') : _('Play')}
               aria-busy={buffering}
               onClick={onTogglePlay}
@@ -413,7 +468,8 @@ const TTSMiniPlayer = ({
             </button>
             <button
               type='button'
-              className='shrink-0 rounded-full p-1'
+              className={transportClass}
+              style={transportStyle}
               aria-label={audioTransport ? _('Forward 30 Seconds') : _('Next Sentence')}
               onClick={() => onForward(true)}
             >
@@ -429,12 +485,23 @@ const TTSMiniPlayer = ({
                 started it. */}
             <button
               type='button'
-              className='shrink-0 rounded-full p-1'
-              aria-label={audioTransport ? _('Next Chapter') : _('Next Paragraph')}
-              onClick={() => onForward(false)}
+              className={transportClass}
+              style={transportStyle}
+              aria-label={
+                skipInterval
+                  ? _('Forward {{count}} Seconds', { count: skipInterval })
+                  : audioTransport
+                    ? _('Next Chapter')
+                    : _('Next Paragraph')
+              }
+              onClick={() => (skipInterval ? onSeekRelative(skipInterval) : onForward(false))}
             >
               {audioTransport ? (
                 <MdSkipNext size={iconSize26} />
+              ) : skipInterval ? (
+                <span className='block max-w-10 truncate font-semibold tabular-nums'>
+                  +{skipInterval}
+                </span>
               ) : (
                 <MdKeyboardDoubleArrowRight size={iconSize26} />
               )}
@@ -447,29 +514,40 @@ const TTSMiniPlayer = ({
                 if (e.key === 'Enter' || e.key === ' ') onExpand();
               }}
               aria-label={_('Open Read Aloud player')}
-              className='flex w-14 min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5'
+              className='flex min-w-14 shrink cursor-pointer flex-col items-center justify-center gap-0.5'
             >
-              {/* A fixed 4rem box matching the settings glyph's, not a flexible
-                  or content-sized one: the latter would re-position every glyph
-                  each time the label changes width ("-9:59" -> "-10:00"), and
-                  the mirrored pair is what keeps the play glyph centered.
-                  Scales with the UI font since both the box and the text are
-                  rem-based (#5310). Default shrink is deliberate: on a tiny
-                  card at a large font scale the box gives way and the label
-                  truncates, rather than pushing a transport glyph off the
-                  edge. An armed sleep timer stacks on its own line so it can
-                  never squeeze the time into truncation. */}
+              {/* The settings glyph's 3.5rem box as a floor, sized to the label
+                  above it. The floor holds every label at the default font, so
+                  the mirrored pair keeps the play glyph centered; an Android
+                  system font scale grows the text but not rem or px (#7972),
+                  and a fixed box then cut the time to "-3…" (#8118). A label
+                  that fits is worth the play glyph sitting off the midpoint.
+                  Default shrink is the last resort on a card too narrow for
+                  the row even with the transport down to its glyphs: the box
+                  gives way to its floor and the label truncates, rather than
+                  being cut off at the card's edge. */}
               {compactLabel && (
                 // max-w-full is load-bearing: a nowrap span is a flex item in a
                 // column, and without it the cross size resolves to the text's
                 // width and spills over the transport instead of truncating.
-                <span className='text-base-content max-w-full truncate text-sm font-medium tabular-nums'>
+                <span
+                  className='text-base-content max-w-full truncate text-sm font-medium tabular-nums'
+                  style={timeTextSize(0.875)}
+                >
                   {compactLabel}
                 </span>
               )}
               {timerLabel && (
-                <span className='text-base-content/60 flex shrink-0 items-center gap-0.5 text-xs tabular-nums'>
-                  <MdAlarm size={iconSize14} aria-hidden='true' />
+                // An armed sleep timer stacks on its own line, w-0 so it never
+                // sizes the box (a "149:59" timer is wider than the floor):
+                // only the time may move the glyphs. justify-center overflows
+                // it evenly both sides; the icon's shrink-0 keeps it from
+                // collapsing into the zero width.
+                <span
+                  className='text-base-content/60 flex w-0 shrink-0 items-center justify-center gap-0.5 text-xs tabular-nums'
+                  style={timeTextSize(0.75)}
+                >
+                  <MdAlarm className='shrink-0' size={iconSize14} aria-hidden='true' />
                   {timerLabel}
                 </span>
               )}

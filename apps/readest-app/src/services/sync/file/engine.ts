@@ -26,6 +26,7 @@ import {
   isRemoteBookClockNewer,
   isRemoteBookRowNewer,
   isRemoteBookMissingLocally,
+  configChanged,
   mergeBookConfig,
   mergeBookMetadata,
   resolvePublishedBook,
@@ -33,17 +34,6 @@ import {
 } from './merge';
 
 export type SyncStrategy = 'silent' | 'send' | 'receive';
-
-const noteStamp = ({ id, updatedAt, deletedAt }: BookNote) =>
-  `${id}:${updatedAt}:${deletedAt ?? 0}`;
-
-/** Whether a merge changed what this device has, not just read the remote. */
-const configChanged = (local: BookConfig, merged: BookConfig, notes: BookNote[]) => {
-  if (merged.location !== local.location) return true;
-  if (merged.progress?.[0] !== local.progress?.[0]) return true;
-  const known = new Set((local.booknotes ?? []).map(noteStamp));
-  return notes.length !== known.size || notes.some((note) => !known.has(noteStamp(note)));
-};
 
 export interface PullResult {
   /** True when the remote had a config and we merged something into local. */
@@ -305,6 +295,12 @@ export class FileSyncEngine {
     }
   }
 
+  /** Read the remote config without taking a snapshot of the local one. */
+  async readBookConfig(book: Book) {
+    const path = buildBookConfigPath(this.provider.rootPath, book.hash);
+    return parseRemotePayload(await this.provider.readText(path));
+  }
+
   /**
    * Pull `<rootPath>/Readest/books/<hash>/config.json`, merge into the
    * provided local config, and return the merged result. The caller writes
@@ -312,13 +308,12 @@ export class FileSyncEngine {
    * effects here). `applied: false` when the remote file is absent/malformed.
    */
   async pullBookConfig(book: Book, localConfig: BookConfig): Promise<PullResult> {
-    const path = buildBookConfigPath(this.provider.rootPath, book.hash);
-    const remote = parseRemotePayload(await this.provider.readText(path));
+    const remote = await this.readBookConfig(book);
     if (!remote) return { applied: false };
     const { config, notes } = mergeBookConfig(localConfig, remote);
     return {
       applied: true,
-      changed: configChanged(localConfig, config, notes),
+      changed: configChanged(localConfig, config),
       mergedConfig: config,
       mergedNotes: notes,
       remoteDeviceId: remote.writerDeviceId,
@@ -999,7 +994,12 @@ export class FileSyncEngine {
       }
 
       // 2) Also scan the books/ directory so legacy uploads (no library.json
-      //    entry) and index/disk drift are still picked up.
+      //    entry) and index/disk drift are still picked up. A folder the index
+      //    tombstones is neither: re-adding it as a new "Unknown" book would
+      //    stamp a fresh updatedAt and undo the deletion on every device.
+      const remoteTombstones = new Set(
+        (remoteIndex?.books ?? []).filter((rb) => rb.deletedAt).map((rb) => rb.hash),
+      );
       try {
         const booksDirPath = `${buildBasePath(this.provider.rootPath)}/${SYNC_BOOKS_DIR}`;
         const dirEntries = await this.provider.list(booksDirPath);
@@ -1007,7 +1007,7 @@ export class FileSyncEngine {
         for (const entry of dirEntries) {
           if (!entry.isDirectory) continue;
           remoteHashDirs.add(entry.name);
-          if (!allBooksMap.has(entry.name)) {
+          if (!allBooksMap.has(entry.name) && !remoteTombstones.has(entry.name)) {
             candidateHashes.add(entry.name);
           }
         }
@@ -1296,6 +1296,12 @@ export class FileSyncEngine {
       // the authorization to this deletion and rejects a stale marker left by a
       // prior delete/re-import cycle. Discovery scoping still avoids repeated
       // DELETEs, and send mode (which never lists) remains a safe no-op.
+      //
+      // A run that skipped discovery has no listing, so it leaves the folder
+      // alone. A successful index push drops the cached index below, so the
+      // next two-way run lists again and cleans up. Deleting straight away
+      // would act on an index read at the start of this run, from a path that
+      // never looked at the server's folders.
       const dirsToGc = Array.from(remoteHashDirs).filter((hash) => {
         const book = indexByHash.get(hash);
         return !!book?.deletedAt && book.fileSyncDeletionRequestedAt === book.deletedAt;
@@ -1355,7 +1361,10 @@ export class FileSyncEngine {
           const r = remoteAllByHash.get(b.hash);
           if (!r) return true;
           if (!!r.deletedAt !== !!b.deletedAt) return true;
-          if ((r.fileSyncDeletionRequestedAt ?? 0) !== (b.fileSyncDeletionRequestedAt ?? 0))
+          // Compare what would be published: an older local tombstone yields to
+          // the remote one, and that alone is not a change worth pushing.
+          const published = resolvePublishedBook(b, r);
+          if ((r.fileSyncDeletionRequestedAt ?? 0) !== (published.fileSyncDeletionRequestedAt ?? 0))
             return true;
           // Local row newer on any clock — a group-only edit leaves updatedAt
           // alone (#6414) but still has to reach library.json.

@@ -222,6 +222,7 @@ describe('Android PDF endpoint handles', () => {
     const { result, setSelection } = setup(text);
     result.current.handleTouchStart();
     result.current.handleSelectionchange(page.doc, page.index);
+    result.current.handleTouchEnd();
     expect(text).toHaveBeenCalledTimes(1);
     await result.current.handlePointerUp(page.doc, page.index);
     await flush();
@@ -248,6 +249,7 @@ describe('Android PDF endpoint handles', () => {
     result.current.handleTouchStart();
     result.current.handleSelectionchange(page.doc, page.index);
     await flush();
+    result.current.handleTouchEnd();
     await result.current.handlePointerUp(page.doc, page.index);
     await flush();
     expect(page.doc.getSelection()!.toString()).toBe('a selected phrase');
@@ -278,6 +280,7 @@ describe('Android PDF endpoint handles', () => {
     result.current.handleTouchStart();
     result.current.handleSelectionchange(page.doc, page.index);
     await flush();
+    result.current.handleTouchEnd();
     await result.current.handlePointerUp(page.doc, page.index);
     await flush();
     const published = setSelection.mock.calls
@@ -310,6 +313,7 @@ describe('Android PDF endpoint handles', () => {
     result.current.handleTouchStart();
     result.current.handleSelectionchange(page.doc, page.index);
     await flush();
+    result.current.handleTouchEnd();
     await result.current.handlePointerUp(page.doc, page.index);
     await flush();
     const published = setSelection.mock.calls
@@ -383,13 +387,13 @@ test('a touch that clears the selection drops a text extraction still pending', 
   const { result, setSelection } = setup(text);
   result.current.handleTouchStart();
   result.current.handleSelectionchange(page.doc, page.index);
-  result.current.handleTouchEnd(page.doc, page.index);
+  result.current.handleTouchEnd();
   expect(text).toHaveBeenCalledOnce();
 
   result.current.handleTouchStart();
   page.doc.getSelection()!.removeAllRanges();
   result.current.handleSelectionchange(page.doc, page.index);
-  result.current.handleTouchEnd(page.doc, page.index);
+  result.current.handleTouchEnd();
 
   finishText('a selected phrase');
   await flush();

@@ -8,13 +8,36 @@ export const findExistingBookForPublication = (
   publication: OPDSPublication | null | undefined,
   library: Book[] | null | undefined,
 ): Book | null => {
-  const title = normalizeTitle(publication?.metadata?.title);
+  const title = publication?.metadata?.title;
   if (!title || !library?.length) return null;
 
-  return (
-    library.find((book) => {
-      const bookTitle = typeof book.metadata?.title === 'string' ? book.metadata.title : book.title;
-      return !book.deletedAt && normalizeTitle(bookTitle) === title;
-    }) ?? null
+  const bookTitle = (book: Book): string =>
+    normalizeTitle(typeof book.metadata?.title === 'string' ? book.metadata.title : book.title);
+
+  if (typeof title === 'string') {
+    const normalized = normalizeTitle(title);
+    return normalized
+      ? (library.find((book) => !book.deletedAt && bookTitle(book) === normalized) ?? null)
+      : null;
+  }
+
+  const titles = new Set(
+    Object.values(title)
+      .filter((value) => typeof value === 'string')
+      .map(normalizeTitle)
+      .filter(Boolean),
   );
+  let match: Book | null = null;
+  let matchedTitle = '';
+  for (const book of library) {
+    const candidateTitle = bookTitle(book);
+    if (book.deletedAt || !titles.has(candidateTitle)) continue;
+    if (match) {
+      if (matchedTitle !== candidateTitle && match.hash !== book.hash) return null;
+      continue;
+    }
+    match = book;
+    matchedTitle = candidateTitle;
+  }
+  return match;
 };

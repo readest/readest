@@ -200,6 +200,29 @@ describe('BookIndexer', () => {
     expect(meta?.indexingStatus).toBe('indexed');
   });
 
+  it('does not bring back a book that was cleared while it was being indexed', async () => {
+    let batches = 0;
+    const model = fakeModel({
+      async embed(texts) {
+        // The user clears the book while its second batch is out, after the
+        // embeddings table exists.
+        if (++batches === 2) await reedy.dropBookData('bk-cleared');
+        return texts.map(() => [1, 0, 0, 0]);
+      },
+    });
+    const html = Array.from({ length: 5 }, (_, i) => `<p>Para ${i} text here.</p>`).join('');
+    const book = fakeBook([section('s0', html)]);
+
+    await indexer
+      .indexBook(book, 'bk-cleared', model, {
+        chunkOptions: { maxChunkSize: 30, minChunkSize: 5, overlapSize: 0, breakSearchRange: 5 },
+      })
+      .catch(() => {});
+
+    expect(batches).toBeGreaterThanOrEqual(2);
+    expect(await reedy.getBookMeta('bk-cleared')).toBeNull();
+  });
+
   it('does NOT serialize indexBook calls across different books', async () => {
     let active = 0;
     let maxActive = 0;

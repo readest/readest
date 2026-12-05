@@ -50,16 +50,16 @@ const AnnotationNoteEditor: React.FC<AnnotationNoteEditorProps> = ({
           onChange={setDraftText}
           onSave={save}
           onEscape={onCancel}
-          className={clsx('min-h-0 flex-1 overflow-y-auto', isVertical && 'writing-vertical-rl')}
+          className={clsx(
+            'min-h-0 flex-1 overflow-y-auto placeholder-shown:[direction:inherit]',
+            isVertical && 'writing-vertical-rl',
+          )}
           placeholder={_('Add Note')}
           autoResize={false}
           spellCheck={false}
           autoFocus
         />
-        <div
-          className={clsx('flex shrink-0 justify-end gap-3', isVertical && 'flex-col')}
-          dir='ltr'
-        >
+        <div className={clsx('flex shrink-0 justify-end gap-3', isVertical && 'flex-col')}>
           <TextButton onClick={onCancel}>{_('Cancel')}</TextButton>
           <TextButton onClick={save}>{_('Save')}</TextButton>
         </div>

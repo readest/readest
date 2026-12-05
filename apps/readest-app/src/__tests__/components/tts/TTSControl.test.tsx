@@ -51,16 +51,19 @@ vi.mock('@/app/reader/components/tts/TTSMiniPlayer', () => ({
     onExpand,
     buffering,
     visible,
+    skipInterval,
     onPointerHoverChange,
   }: {
     onExpand: () => void;
     buffering: boolean;
     visible: boolean;
+    skipInterval?: number;
     onPointerHoverChange: (inside: boolean) => void;
   }) => (
     <div
       data-testid='mini-player'
       data-visible={String(visible)}
+      data-skip={skipInterval ?? 'none'}
       aria-busy={buffering}
       onClick={onExpand}
       onPointerEnter={() => onPointerHoverChange(true)}
@@ -74,17 +77,20 @@ vi.mock('@/app/reader/components/tts/TTSPlayerSheet', () => ({
     isOpen,
     activeSectionIndex,
     clientsReady,
+    skipInterval,
     onClose,
   }: {
     isOpen: boolean;
     activeSectionIndex: number | null;
     clientsReady: boolean;
+    skipInterval?: number;
     onClose: () => void;
   }) =>
     isOpen ? (
       <div
         data-testid='player-sheet'
         data-active-section={activeSectionIndex}
+        data-skip={skipInterval ?? 'none'}
         data-ready={String(clientsReady)}
         onClick={onClose}
       />
@@ -92,6 +98,8 @@ vi.mock('@/app/reader/components/tts/TTSPlayerSheet', () => ({
 }));
 
 import TTSControl from '@/app/reader/components/tts/TTSControl';
+import { useSettingsStore } from '@/store/settingsStore';
+import type { SystemSettings } from '@/types/settings';
 
 const gridInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -123,6 +131,7 @@ describe('TTSControl', () => {
       handleSetSentenceGap: vi.fn(),
       handleSupportsPlaybackInfo: vi.fn().mockReturnValue(true),
       audioTransport: false,
+      supportsNarrationTimeSkip: false,
       handleSupportsGapControl: vi.fn().mockReturnValue(false),
       refreshTtsLang: vi.fn(),
     });
@@ -200,6 +209,25 @@ describe('TTSControl', () => {
     render(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
     fireEvent.click(screen.getByTestId('mini-player'));
     expect(screen.getByTestId('player-sheet').getAttribute('data-active-section')).toBe('2');
+  });
+
+  test('a saved skip interval reaches both players only while narration supports time skips', () => {
+    const { settings } = useSettingsStore.getState();
+    useSettingsStore.setState({
+      settings: { ...settings, ttsNarrationSkipSeconds: 5 } as SystemSettings,
+    });
+    try {
+      const { rerender } = render(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+      expect(screen.getByTestId('mini-player').getAttribute('data-skip')).toBe('none');
+
+      ttsState['supportsNarrationTimeSkip'] = true;
+      rerender(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+      expect(screen.getByTestId('mini-player').getAttribute('data-skip')).toBe('5');
+      fireEvent.click(screen.getByTestId('mini-player'));
+      expect(screen.getByTestId('player-sheet').getAttribute('data-skip')).toBe('5');
+    } finally {
+      useSettingsStore.setState({ settings });
+    }
   });
 
   test('shows the back-to-TTS-location pill when reading has drifted', () => {

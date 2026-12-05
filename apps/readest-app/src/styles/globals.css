@@ -565,17 +565,6 @@
     left: 20px;
   }
 
-  .ui-rtl .dropdown-end > :where(.dropdown-content) {
-    inset-inline-end: auto;
-    inset-inline-start: 0;
-  }
-
-  .ui-rtl .settings-menu,
-  .ui-rtl .view-menu {
-    inset-inline-end: auto;
-    inset-inline-start: 0;
-  }
-
   .ui-rtl .dropdown-content,
   .ui-rtl .settings-menu,
   .ui-rtl .view-menu {

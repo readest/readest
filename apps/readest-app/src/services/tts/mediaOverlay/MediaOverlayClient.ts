@@ -292,7 +292,11 @@ export class MediaOverlayClient implements TTSClient {
   // each built its own element, and each one's #releaseAudio() revoked the
   // previous URL while it was still loading.
   async #ensureAudio(href: string): Promise<NarrationClock> {
-    if (this.#audio && this.#audioHref === href) {
+    if (
+      this.#audio &&
+      this.#audioHref === href &&
+      (this.#audio !== this.#player || this.#player?.href === href)
+    ) {
       this.#leaveLoadBehind(href);
       return this.#audio;
     }
@@ -567,6 +571,53 @@ export class MediaOverlayClient implements TTSClient {
     return audio === this.#player && this.#player.playedPast(href);
   }
 
+  async getPlaybackCatchUp(
+    ssml: string,
+    signal: AbortSignal,
+  ): Promise<Range | 'past-section' | null> {
+    const player = this.#player;
+    const section = this.#section;
+    if (!player?.queuesNext || this.#audio !== player || !section || this.#loopedBack) {
+      return null;
+    }
+    const first = this.#parsFor(ssml)[0];
+    if (!first) return null;
+    const position = await player.sync().catch(() => null);
+    // A playlist that played out still reports the item it ended on, and the
+    // clock is held at that item's end.
+    if (
+      signal.aborted ||
+      this.#section !== section ||
+      this.#audio !== player ||
+      !position ||
+      (position.index < 0 && position.endedIndex === undefined)
+    ) {
+      return null;
+    }
+    // Read the file and its clock together: another poll may have applied
+    // a newer position by the time this continuation runs.
+    const href = player.href;
+    const time = player.currentTime;
+    if (href === first.audioHref ? time < first.clipEnd : !player.playedPast(first.audioHref)) {
+      return null;
+    }
+    const last = section.pars.at(-1);
+    if (
+      last &&
+      (player.playedPast(last.audioHref) || (href === last.audioHref && time >= last.clipEnd))
+    ) {
+      return 'past-section';
+    }
+    const firstIndex = section.pars.indexOf(first);
+    // Between clips, advance to the upcoming text rather than replaying a
+    // mark whose clip has ended.
+    return (
+      section.pars.find(
+        (par, index) => index > firstIndex && par.audioHref === href && time < par.clipEnd,
+      )?.range ?? null
+    );
+  }
+
   async *speak(
     ssml: string,
     signal: AbortSignal,
@@ -604,9 +655,10 @@ export class MediaOverlayClient implements TTSClient {
       // The native player may have played on through this file and into the
       // next one while the WebView was suspended: its clips were heard, so
       // skip them rather than seeking into the file now playing.
+      const hasRequestedStart = runIndex === 0 && requestedStart !== null;
       if (this.#player && this.#audio === this.#player) {
         await this.#player.sync().catch(() => undefined);
-        if (this.#player.playedPast(run.audioHref)) continue;
+        if (!hasRequestedStart && this.#player.playedPast(run.audioHref)) continue;
       }
 
       const playbackSignal = this.#playback.signal;
@@ -638,10 +690,9 @@ export class MediaOverlayClient implements TTSClient {
       // the paragraph's first word ("me me"). Move the playhead only for a real
       // discontinuity: session start, a sentence skip, a scrub, a new audio file.
       const first = run.pars[0]!;
-      const requestedPosition =
-        runIndex === 0 && requestedStart !== null
-          ? first.clipBegin + Math.min(Math.max(requestedStart, 0), first.clipEnd - first.clipBegin)
-          : null;
+      const requestedPosition = hasRequestedStart
+        ? first.clipBegin + Math.min(Math.max(requestedStart, 0), first.clipEnd - first.clipBegin)
+        : null;
       const playhead = audio.currentTime;
       const alreadyRolling =
         playhead >= first.clipBegin - CLIP_CONTINUITY_TOLERANCE_SEC && playhead < first.clipEnd;
@@ -751,6 +802,9 @@ export class MediaOverlayClient implements TTSClient {
 
   async stop(handover = false): Promise<void> {
     this.#currentPar = null;
+    // The controller hands over once more just before speak consumes the
+    // queued offset. Only an explicit stop should discard that offset.
+    if (!handover) this.#nextChunkPosition = null;
     // The element and its blob URL are kept: every paragraph advance calls
     // stop(), and re-fetching the chapter's audio each time would be absurd.
     if (handover && this.#audio && !this.#audio.paused) {
@@ -838,7 +892,13 @@ export class MediaOverlayClient implements TTSClient {
     this.#nextChunkPosition = Number.isFinite(seconds) ? Math.max(seconds, 0) : null;
   }
 
+  getPendingChunkPosition(): number | null {
+    return this.#nextChunkPosition;
+  }
+
   getChunkPosition(): number | null {
+    // A paused seek still positions the transport before it starts playing.
+    if (this.#nextChunkPosition !== null) return this.#nextChunkPosition;
     if (!this.#audio || !this.#currentPar) return null;
     const { clipBegin, clipEnd } = this.#currentPar;
     const position = this.#audio.currentTime - clipBegin;
@@ -883,5 +943,6 @@ export class MediaOverlayClient implements TTSClient {
     this.#currentPar = null;
     this.#section = null;
     this.#source = null;
+    this.#nextChunkPosition = null;
   }
 }

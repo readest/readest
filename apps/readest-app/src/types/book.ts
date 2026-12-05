@@ -6,7 +6,7 @@ import { TTSHighlightGranularity } from '@/services/tts/types';
 import { TTSMediaMetadataMode } from '@/services/tts/types';
 import { TTSPlayerStyle } from '@/services/tts/types';
 import type { AnnotationLinkType } from '@/utils/deeplink';
-import { AnnotationToolType } from './annotator';
+import { AnnotationToolbarItem, AnnotationToolType } from './annotator';
 
 export type BookFormat =
   | 'EPUB'
@@ -343,6 +343,8 @@ export interface BookStyle {
   dialogueHighlightWeight: 'normal' | 'slightly-heavier' | 'bold';
   userStylesheet: string;
   userUIStylesheet: string;
+  // When a book's own stylesheets were last applied: the clock they sync on (#8245).
+  userStylesheetsUpdatedAt?: number;
 
   overrideFont: boolean;
   overrideLayout: boolean;
@@ -457,6 +459,9 @@ export interface ViewConfig {
   readingRulerStyle: 'band' | 'line';
   readingRulerLineColor: string;
   readingRulerLineThickness: number;
+
+  /** The X-Ray keeps to what was read; off for a book, it covers the whole book (#8229). */
+  xraySpoilerFree: boolean;
 }
 
 export interface TTSConfig {
@@ -541,7 +546,7 @@ export interface AnnotatorConfig {
   // Hand the word back selected, with the toolbar, when an instant dictionary
   // lookup closes (#6213). Off: closing it returns straight to reading (#6454).
   keepSelectionAfterLookup: boolean;
-  annotationToolbarItems: AnnotationToolType[];
+  annotationToolbarItems: AnnotationToolbarItem[];
   copyToNotebook: boolean;
   // Copy puts the book, chapter and page after the passage (#7926).
   copyWithCitation: boolean;

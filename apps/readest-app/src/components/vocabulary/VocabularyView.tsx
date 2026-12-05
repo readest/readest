@@ -24,6 +24,7 @@ import { ankiProfileOf } from '@/services/vocabulary/anki';
 import {
   filterEntries,
   lastSeen,
+  listBookGroups,
   listBooks,
   listLanguages,
   type VocabularySort,
@@ -113,7 +114,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
   const { appService } = useEnv();
   const entries = useVocabularyStore((s) => s.entries);
   const [state, setState] = useState<VocabularyState | undefined>();
-  const [bookHash, setBookHash] = useState('');
+  const [bookGroup, setBookGroup] = useState<ReturnType<typeof listBookGroups>[number]>();
   const [lang, setLang] = useState('');
   const [profileId, setProfileId] = useState('');
   const [query, setQuery] = useState('');
@@ -126,6 +127,14 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
 
   const all = useMemo(() => Object.values(entries), [entries]);
   const books = useMemo(() => listBooks(all), [all]);
+  const bookGroups = useMemo(() => listBookGroups(books), [books]);
+  // A lookup can fill in an edition's author and move it into a named group.
+  // Carry the selected edition into that group instead of clearing the filter.
+  const selectedBookGroup = bookGroup
+    ? (bookGroups.find((group) => group.id === bookGroup.id) ??
+      bookGroups.find((group) => [...bookGroup.hashes].some((hash) => group.hashes.has(hash))))
+    : undefined;
+  if (bookGroup !== selectedBookGroup) setBookGroup(selectedBookGroup);
   const languages = useMemo(
     () =>
       listLanguages(all)
@@ -147,8 +156,12 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
   if (profileId && !profileShown) setProfileId('');
   const byBook = useMemo(
     () =>
-      filterEntries(all, { bookHash: bookHash || undefined, lang: lang || undefined, query }, sort),
-    [all, bookHash, lang, query, sort],
+      filterEntries(
+        all,
+        { bookHashes: selectedBookGroup?.hashes, lang: lang || undefined, query },
+        sort,
+      ),
+    [all, selectedBookGroup, lang, query, sort],
   );
   const byProfile = useMemo(
     () =>
@@ -442,11 +455,11 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
         <FilterChip
           icon={PiBooks}
           label={_('Book')}
-          value={bookHash}
-          onChange={setBookHash}
+          value={selectedBookGroup?.id ?? ''}
+          onChange={(id) => setBookGroup(bookGroups.find((group) => group.id === id))}
           options={[
             { value: '', label: _('All Books') },
-            ...books.map((b) => ({ value: b.hash, label: b.title })),
+            ...bookGroups.map((group) => ({ value: group.id, label: group.label })),
           ]}
         />
         {profiles.length > 0 && (

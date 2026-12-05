@@ -88,6 +88,10 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
         webView.settings.setNeedInitialFocus(false)
         ensureInitialPaint()
         focusWebView()
+        // #8220: a selection-handle drag never reaches dispatchTouchEvent.
+        SelectionMenuSuppressor.onHandleDrag = { dragging ->
+            webView.evaluateJavascript("window.onNativeSelectionHandleDrag?.($dragging)", null)
+        }
     }
 
     // After a cold launch (e.g. a widget tap) nothing holds focus, so the first

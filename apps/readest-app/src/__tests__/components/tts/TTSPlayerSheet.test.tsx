@@ -59,7 +59,10 @@ vi.mock('@/store/readerStore', () => ({
   }),
 }));
 
-const settings = { globalViewSettings: { ttsRate: 1.0, ttsSentenceGap: 0.15 } };
+const settings = {
+  globalViewSettings: { ttsRate: 1.0, ttsSentenceGap: 0.15 },
+  ttsNarrationSkipSeconds: undefined as number | undefined,
+};
 const saveSettings = vi.fn();
 const settingsState = { settings, setSettings: vi.fn(), saveSettings };
 vi.mock('@/store/settingsStore', () => ({
@@ -72,8 +75,10 @@ vi.mock('@/store/bookDataStore', () => ({
 }));
 
 const saveViewSettings = vi.fn();
+const saveSysSettings = vi.fn();
 vi.mock('@/helpers/settings', () => ({
   saveViewSettings: (...args: unknown[]) => saveViewSettings(...args),
+  saveSysSettings: (...args: unknown[]) => saveSysSettings(...args),
 }));
 
 vi.mock('@/store/readerProgressStore', () => ({
@@ -161,12 +166,14 @@ const makeProps = (overrides: Record<string, unknown> = {}) => ({
   onSelectTimeout: vi.fn(),
   onSeek: vi.fn().mockResolvedValue(undefined),
   onSeekPreview: vi.fn(),
+  onSeekRelative: vi.fn().mockResolvedValue(undefined),
   onGetPlaybackInfo: vi
     .fn()
     .mockReturnValue({ position: 10, duration: 100, measuredFraction: 0.4 }),
   // Lyric view off by default here: these tests cover the cover player, and
   // the lyric layout has its own suite.
   supportsLyrics: false,
+  supportsNarrationTimeSkip: false,
   buffering: false,
   onGetLyrics: vi.fn().mockResolvedValue(null),
   onGetActiveIndex: vi.fn().mockReturnValue(-1),
@@ -194,6 +201,10 @@ const makeProps = (overrides: Record<string, unknown> = {}) => ({
 
 describe('TTSPlayerSheet', () => {
   beforeEach(() => {
+    settings.ttsNarrationSkipSeconds = undefined;
+    saveSysSettings.mockImplementation((_env, _key, value) => {
+      settings.ttsNarrationSkipSeconds = value;
+    });
     viewSettings['ttsRate'] = 1.0;
     viewSettings['ttsSentenceGap'] = 0.15;
     viewSettings['isEink'] = false;
@@ -251,6 +262,40 @@ describe('TTSPlayerSheet', () => {
     expect(await waitFor(() => screen.getByText('Ava'))).toBeTruthy();
     expect(props.onGetVoices).toHaveBeenCalledTimes(2);
     expect((screen.getByLabelText('Previous Paragraph') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  // #8206: a bilingual book reads each paragraph in its own language's voice.
+  test('chooses the voice another language of the book is read with', async () => {
+    localStorage.removeItem('ttsPreferredVoices');
+    getBookData.mockReturnValue({
+      book: { title: 'Alice', format: 'EPUB', metadata: { language: ['en', 'fr'] } },
+    });
+    const frenchVoice = { id: 'fr-voice', name: 'French Voice', lang: 'fr-FR', disabled: false };
+    let showFrench = () => {};
+    const french = new Promise<void>((resolve) => (showFrench = resolve));
+    const props = makeProps({
+      onGetVoices: vi.fn(async (lang: string) =>
+        lang === 'fr'
+          ? french.then(() => [{ ...voiceGroups[0], voices: [frenchVoice] }])
+          : voiceGroups,
+      ),
+    });
+    render(<TTSPlayerSheet {...props} />);
+    fireEvent.click(screen.getByLabelText('Voice'));
+    const language = (await screen.findByLabelText('Language')) as HTMLSelectElement;
+    expect(Array.from(language.options, (option) => option.value)).toEqual(['en', 'fr']);
+    await screen.findByText('Ava');
+    fireEvent.change(language, { target: { value: 'fr' } });
+    // English voices can't be picked as French ones while French loads.
+    expect(screen.queryByText('Ava')).toBeNull();
+    showFrench();
+    fireEvent.click(await screen.findByText('French Voice'));
+    // the reading engine's voices, kept as French's default; the sentence
+    // being read keeps its voice
+    expect(props.onGetVoices).toHaveBeenLastCalledWith('fr', true);
+    expect(TTSUtils.getPreferredVoice('edge-tts', 'fr')).toBe('fr-voice');
+    expect(props.onSetVoice).not.toHaveBeenCalled();
+    expect(viewSettings['ttsVoice']).toBeUndefined();
   });
 
   // #7787: the engine resolves its voice on the first utterance, after the
@@ -433,6 +478,40 @@ describe('TTSPlayerSheet', () => {
     expect(props.onForward).toHaveBeenCalledWith(true);
     fireEvent.click(screen.getByLabelText('Next Paragraph'));
     expect(props.onForward).toHaveBeenCalledWith(false);
+  });
+
+  test('recorded narration can set a custom one-second interval or restore paragraph skips', () => {
+    const props = makeProps({ supportsNarrationTimeSkip: true });
+    render(<TTSPlayerSheet {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Speed' }));
+    const input = screen.getByRole('spinbutton', { name: 'Skip Interval (Seconds)' });
+
+    fireEvent.change(input, { target: { value: '1' } });
+    fireEvent.blur(input);
+    expect(saveSysSettings).toHaveBeenLastCalledWith(envConfig, 'ttsNarrationSkipSeconds', 1);
+    fireEvent.change(input, { target: { value: '0.5' } });
+    fireEvent.blur(input);
+    expect(saveSysSettings).toHaveBeenCalledTimes(1);
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.blur(input);
+    expect(saveSysSettings).toHaveBeenLastCalledWith(
+      envConfig,
+      'ttsNarrationSkipSeconds',
+      undefined,
+    );
+  });
+
+  test('a custom recorded narration interval replaces only the paragraph steps', () => {
+    const props = makeProps({ supportsNarrationTimeSkip: true, skipInterval: 3 });
+    render(<TTSPlayerSheet {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Back 3 Seconds' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Forward 3 Seconds' }));
+    expect(props.onSeekRelative.mock.calls).toEqual([[-3], [3]]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Previous Sentence' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next Sentence' }));
+    expect(props.onBackward).toHaveBeenCalledExactlyOnceWith(true);
+    expect(props.onForward).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   test('toggles sentence-by-sentence as a non-style view setting', () => {

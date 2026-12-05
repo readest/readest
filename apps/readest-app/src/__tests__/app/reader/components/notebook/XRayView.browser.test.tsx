@@ -9,6 +9,8 @@ import '@/styles/globals.css';
 const h = vi.hoisted(() => ({ xray: null as unknown }));
 
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
+vi.mock('@/helpers/settings', () => ({ saveViewSettings: vi.fn() }));
 vi.mock('@/services/xray/xrayService', async () => {
   const { create } = await import('zustand');
   return {
@@ -16,6 +18,7 @@ vi.mock('@/services/xray/xrayService', async () => {
     getBookXRay: async () => h.xray,
     getBookMentions: async () => ({ count: 0, mentions: [] }),
     isXRayAvailable: () => true,
+    useXRaySpoilerFree: () => true,
     openQuote: vi.fn(),
     openMention: vi.fn(),
     updateXRay: vi.fn(),
@@ -49,6 +52,119 @@ it('fits an X-Ray not built yet between the Notebook header and tab bar', async 
   // Centred in what the header and tab bar leave.
   const free = (header.bottom + tabs.top) / 2;
   expect(Math.abs((message.top + message.bottom) / 2 - free)).toBeLessThan(60);
+});
+
+const xrayOfEverySection = (count: number) => {
+  const xray = new XRay();
+  xray.add({
+    entities: XRAY_ENTITY_TYPES.flatMap((type) =>
+      Array.from({ length: count }, (_, i) => ({
+        name: `${type} ${i + 1}`,
+        type,
+        aliases: [],
+        description: 'Seen in chapter one.',
+        facts: [],
+        quotes: [],
+      })),
+    ),
+    relationships: [],
+    events: [{ summary: 'They met', quotes: [] }],
+  });
+  return xray;
+};
+
+const scrollParentOf = (element: Element) => {
+  let parent = element.parentElement!;
+  while (!['auto', 'scroll'].includes(getComputedStyle(parent).overflowY)) {
+    parent = parent.parentElement!;
+  }
+  return parent;
+};
+
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+/** Whether a tap at the middle of `element` lands on it. */
+const isTappable = (element: Element) => {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return element.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+};
+
+// A phone in landscape leaves the X-Ray tab less height than its filters take
+// (#8270): on Android they wrapped onto five lines in a 244px Notebook; here
+// four lines in a 330px one overflow by as much.
+it('scrolls the filters away with the entries in a short Notebook', async () => {
+  await page.viewport(800, 330);
+  h.xray = xrayOfEverySection(12);
+  const { container } = render(
+    <div className='flex flex-col' style={{ width: 240, height: 330 }}>
+      <header className='h-11 shrink-0'>X-Ray</header>
+      <XRayView bookKey='hash-1' />
+      <nav className='h-[52px] shrink-0'>Tabs</nav>
+    </div>,
+  );
+  const row = await screen.findByRole('group', { name: 'X-Ray' });
+  await act(async () => within(row).getByRole('button', { name: 'Objects 12' }).click());
+  await act(nextFrame);
+
+  expect(isTappable(container.querySelector('nav')!), 'the tab bar').toBe(true);
+  const first = await screen.findByText('artifact 1');
+  first.scrollIntoView({ block: 'nearest' });
+  await act(nextFrame);
+  expect(isTappable(first), 'the first entry').toBe(true);
+  // The list's virtualized end renders once scrolled to.
+  const scrollArea = scrollParentOf(first);
+  scrollArea.scrollTop = scrollArea.scrollHeight;
+  await act(nextFrame);
+  expect(isTappable(await screen.findByText('artifact 12')), 'the last entry').toBe(true);
+  // The update stays below the list, clear of the tab bar.
+  const update = screen.getByRole('button', { name: 'Update X-Ray' });
+  expect(isTappable(update), 'Update X-Ray').toBe(true);
+});
+
+it('scrolls the filters from their first frame in a short Notebook', async () => {
+  await page.viewport(800, 330);
+  h.xray = xrayOfEverySection(12);
+  const { container } = render(
+    <div className='flex flex-col' style={{ width: 240, height: 330 }}>
+      <header className='h-11 shrink-0'>X-Ray</header>
+      <XRayView bookKey='hash-1' />
+      <nav className='h-[52px] shrink-0'>Tabs</nav>
+    </div>,
+  );
+  // Checked as the filters appear, before the browser paints that frame,
+  // which would otherwise draw them over the Update row.
+  const scrollable = await new Promise<boolean>((resolve) => {
+    const observer = new MutationObserver(() => {
+      const filters = screen.queryByRole('group', { name: 'X-Ray' });
+      if (!filters) return;
+      observer.disconnect();
+      let parent = filters.parentElement;
+      while (parent && parent !== container && getComputedStyle(parent).overflowY !== 'auto') {
+        parent = parent.parentElement;
+      }
+      resolve(!!parent && parent !== container && parent.scrollHeight > parent.clientHeight);
+    });
+    observer.observe(container, { childList: true, subtree: true });
+  });
+  expect(scrollable, 'the filters in a scrolling area').toBe(true);
+});
+
+it('keeps the filters in place while the entries scroll in a tall Notebook', async () => {
+  await page.viewport(1024, 768);
+  h.xray = xrayOfEverySection(30);
+  render(
+    <div className='flex flex-col' style={{ width: 280, height: 600 }}>
+      <XRayView bookKey='hash-1' />
+    </div>,
+  );
+  const search = await screen.findByRole('searchbox', { name: 'Search' });
+  const top = search.getBoundingClientRect().top;
+  const entry = await screen.findByText('character 1');
+  const list = entry.closest('[data-virtuoso-scroller]')!;
+  list.scrollTop = 600;
+  await act(nextFrame);
+  expect(list.scrollTop).toBeGreaterThan(0);
+  expect(search.getBoundingClientRect().top).toBe(top);
 });
 
 it('shows every X-Ray section in a narrow Notebook', async () => {

@@ -247,6 +247,53 @@ describe('VocabularyView', () => {
     );
   });
 
+  it('shows reimported editions as one book and includes words from both editions', () => {
+    const fromEdition = (word: string, bookHash: string, bookAuthor: string) =>
+      entry(word, {
+        occurrences: [{ sentence: word, at: 10, bookHash, bookTitle: 'Dune', bookAuthor }],
+      });
+    seed([
+      fromEdition('spice', 'dune-v1', 'Frank Herbert'),
+      fromEdition('sandworm', 'dune-v2', 'Frank Herbert'),
+      fromEdition('dunes', 'other-dune', 'Another Author'),
+      fromEdition('desert', 'unknown-dune', ''),
+    ]);
+    render(<VocabularyView />);
+    const select = screen.getByRole('combobox', { name: 'Book' });
+    expect(within(select).getAllByRole('option')).toHaveLength(4);
+    const editions = within(select).getByRole('option', { name: /Frank Herbert/ });
+    Object.assign(select.parentElement!, { scrollIntoView: vi.fn() });
+    fireEvent.change(select, { target: { value: (editions as HTMLOptionElement).value } });
+    expect(listWords().sort()).toEqual(['sandworm', 'spice']);
+  });
+
+  it('keeps a selected edition filtered when a new lookup supplies its author', () => {
+    const older = entry('sandworm', {});
+    const unrelated = entry('story', {
+      occurrences: [{ bookHash: 'fairy', bookTitle: 'Fairy Tales', sentence: 'A story.', at: 11 }],
+    });
+    seed([older, unrelated]);
+    render(<VocabularyView />);
+    const picker = screen.getByRole('combobox', { name: 'Book' });
+    Object.assign(picker.parentElement!, { scrollIntoView: vi.fn() });
+    fireEvent.change(picker, { target: { value: 'd' } });
+    expect(listWords()).toEqual(['sandworm']);
+
+    const complete = entry('spice', {
+      occurrences: [
+        {
+          bookHash: 'd',
+          bookTitle: 'Dune',
+          bookAuthor: 'Frank Herbert',
+          sentence: 'The spice.',
+          at: 12,
+        },
+      ],
+    });
+    act(() => seed([older, unrelated, complete]));
+    expect(listWords()).toEqual(['spice', 'sandworm']);
+  });
+
   it('brings the book chip fully into view before its picker opens', () => {
     // The chip sits last in a sideways-scrolling row; its picker lines up with
     // the chip's edge, so a half-hidden chip opens a half-hidden picker.

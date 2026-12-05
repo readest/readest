@@ -46,6 +46,44 @@ describe('ReadingSpeedTracker', () => {
   const readingAt = boundaryText.indexOf('reading');
   const endAt = boundaryText.lastIndexOf('end');
 
+  it.each([
+    true,
+    false,
+  ])('counts only visible source text (source visible: %s)', (sourceVisible) => {
+    const doc = new Window().document as unknown as Document;
+    doc.documentElement.lang = 'en';
+    const paragraph = doc.createElement('p');
+    const source = doc.createElement('span');
+    source.textContent = words(20);
+    source.style.display = sourceVisible ? 'inline' : 'none';
+    const target = doc.createElement('font');
+    target.className = 'translation-target translation-target-block';
+    target.setAttribute('translation-element-mark', '1');
+    target.lang = 'zh';
+    target.style.display = 'block';
+    target.textContent = Array(10).fill('中文').join(' ');
+    paragraph.append(source, target);
+    const next = doc.createElement('p');
+    next.textContent = 'Next page';
+    doc.body.append(paragraph, next);
+
+    const previous = doc.createRange();
+    previous.setStart((sourceVisible ? source : target).firstChild!, 0);
+    previous.setEnd(target.firstChild!, target.textContent.length);
+    const following = doc.createRange();
+    following.setStart(next.firstChild!, 0);
+    following.setEnd(next.firstChild!, next.textContent.length);
+
+    const tracker = new ReadingSpeedTracker();
+    tracker.onPosition({ index: 0, range: previous }, 0, false);
+    const sample = tracker.onPosition({ index: 0, range: following }, readingMs(20), false);
+    if (sourceVisible) {
+      expect(sample).toMatchObject({ count: 20, lang: 'en', unit: 'words' });
+    } else {
+      expect(sample).toBeNull();
+    }
+  });
+
   it('does not count a word twice when the next page starts inside it', () => {
     const position = section(boundaryText);
     const tracker = new ReadingSpeedTracker();

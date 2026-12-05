@@ -17,7 +17,6 @@ export interface AnnotationNoteEditorTarget {
 
 interface AnnotationPopupProps {
   bookKey: string;
-  dir: 'ltr' | 'rtl';
   isVertical: boolean;
   buttons: Array<{
     tooltipText: string;
@@ -25,6 +24,8 @@ interface AnnotationPopupProps {
     onClick: () => void;
     disabled?: boolean;
     visible?: boolean;
+    /** Drawn with a separator before it, opening a group of tools. */
+    separatorBefore?: boolean;
   }>;
   notes: BookNote[];
   /**
@@ -53,7 +54,6 @@ interface AnnotationPopupProps {
 
 const AnnotationPopup: React.FC<AnnotationPopupProps> = ({
   bookKey,
-  dir,
   isVertical,
   buttons,
   notes,
@@ -100,7 +100,7 @@ const AnnotationPopup: React.FC<AnnotationPopupProps> = ({
     // still makes the stacking context without moving anything.
     // `pointer-events-none` keeps the cell-covering wrapper from swallowing
     // the taps outside the popup that dismiss it.
-    <div dir={dir} className='pointer-events-none absolute inset-0 z-[43]'>
+    <div className='pointer-events-none absolute inset-0 z-[43]'>
       <Popup
         width={boxWidth}
         height={boxHeight}
@@ -138,19 +138,57 @@ const AnnotationPopup: React.FC<AnnotationPopupProps> = ({
                 : { scrollbarWidth: 'none', msOverflowStyle: 'none' }
             }
           >
-            {buttons.map((button, index) => {
-              if (button.visible === false) return null;
-              return (
-                <AnnotationToolButton
-                  key={index}
-                  showTooltip={!highlightOptionsVisible}
-                  tooltipText={button.tooltipText}
-                  Icon={button.Icon}
-                  onClick={button.onClick}
-                  disabled={button.disabled}
-                />
-              );
-            })}
+            {buttons
+              .filter((button) => button.visible !== false)
+              .map((button, index) => {
+                const tool = (
+                  <AnnotationToolButton
+                    key={index}
+                    showTooltip={!highlightOptionsVisible}
+                    tooltipText={button.tooltipText}
+                    Icon={button.Icon}
+                    onClick={button.onClick}
+                    disabled={button.disabled}
+                  />
+                );
+                if (!button.separatorBefore) return tool;
+                // In one row the separator is a flex item of no size, which
+                // justify-between sets midway between its two tools.
+                if (!toolbarColumns) {
+                  return (
+                    <React.Fragment key={index}>
+                      <span
+                        aria-hidden='true'
+                        className={clsx(
+                          'toolbar-separator bg-base-content/25 shrink-0',
+                          isVertical ? '-mb-px h-px w-5' : '-me-px h-5 w-px',
+                        )}
+                      />
+                      {tool}
+                    </React.Fragment>
+                  );
+                }
+                // In wrapped rows it draws on the grid line before its tool,
+                // which sits centred in its cell; a row's first tool has none.
+                if (index % toolbarColumns === 0) return tool;
+                return (
+                  <div
+                    key={index}
+                    className='relative flex items-center justify-center place-self-stretch'
+                  >
+                    <span
+                      aria-hidden='true'
+                      className={clsx(
+                        'toolbar-separator bg-base-content/25 absolute',
+                        isVertical
+                          ? 'left-1/2 top-0 h-px w-5 -translate-x-1/2'
+                          : 'start-0 top-1/2 h-5 w-px -translate-y-1/2',
+                      )}
+                    />
+                    {tool}
+                  </div>
+                );
+              })}
           </div>
           {noteEditor ? (
             <AnnotationNoteEditor

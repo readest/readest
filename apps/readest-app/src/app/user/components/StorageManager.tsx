@@ -524,7 +524,7 @@ const StorageManager = () => {
                         bookFiles.map((file) => (
                           <tr key={file.file_key} className='hover:bg-base-200 bg-base-200/50'>
                             <td>
-                              <div className='pl-4'>
+                              <div className='ps-4'>
                                 <input
                                   type='checkbox'
                                   checked={selectedFiles.has(file.file_key)}

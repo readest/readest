@@ -151,5 +151,9 @@
   "Imported {{count}} new words_other": "Imported {{count}} new words",
   "{{count}} now Mastered_one": "{{count}} now Mastered",
   "{{count}} now Mastered_other": "{{count}} now Mastered",
-  "Move to parent group": "Move to parent group"
+  "Move to parent group": "Move to parent group",
+  "Back {{count}} Seconds_one": "Back {{count}} Second",
+  "Back {{count}} Seconds_other": "Back {{count}} Seconds",
+  "Forward {{count}} Seconds_one": "Forward {{count}} Second",
+  "Forward {{count}} Seconds_other": "Forward {{count}} Seconds"
 }

@@ -1,6 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { markXRayNames } from '@/app/reader/utils/xrayNames';
-import { getBookXRay, isXRayAvailable, useXRayStore } from '@/services/xray/xrayService';
+import {
+  getBookXRay,
+  isXRayAvailable,
+  useXRaySpoilerFree,
+  useXRayStore,
+} from '@/services/xray/xrayService';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import type { FoliateView } from '@/types/view';
 
@@ -18,6 +23,7 @@ export const useXRayNames = (
 ) => {
   const enabled = useCustomDictionaryStore((s) => s.settings.xrayInline) === true;
   const revision = useXRayStore((s) => s.revision);
+  const spoilerFree = useXRaySpoilerFree(bookKey);
   // The names underlined, null when none are, and what they were marked for.
   const names = useRef<string[] | null>(null);
   const marked = useRef<{ view?: FoliateView; key: string }>({ key: '' });
@@ -47,5 +53,5 @@ export const useXRayNames = (
       live = false;
       view.removeEventListener('load', onLoad);
     };
-  }, [bookKey, view, location, contentEpoch, enabled, revision]);
+  }, [bookKey, view, location, contentEpoch, enabled, revision, spoilerFree]);
 };

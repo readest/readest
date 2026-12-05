@@ -69,7 +69,7 @@ const ThemeColorSelector: React.FC<ThemeColorSelectorProps> = ({
             <span className='max-w-full truncate font-semibold'>{_(label)}</span>
             {isCustomizable && themeColor === name && (
               <button onClick={() => onEditTheme(name)}>
-                <BiPencil size={iconSize16} className='absolute right-2 top-2' />
+                <BiPencil size={iconSize16} className='absolute end-2 top-2' />
               </button>
             )}
           </button>

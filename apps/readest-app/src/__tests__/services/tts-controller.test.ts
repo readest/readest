@@ -1287,6 +1287,68 @@ describe('TTSController', () => {
     }
   });
 
+  // A fixed-layout page is a frame of its own: its text is measured from the
+  // page, while the scrolled renderer counts from the book's start.
+  describe('isSoundingSentenceOnScreen on a fixed-layout page', () => {
+    const sentenceAt = (top: number) => {
+      const frame = document.createElement('iframe');
+      // The page's top is 150px above the view's, drawn at 1.5x its 1000px
+      // layout height.
+      frame.getBoundingClientRect = () => ({ x: 0, y: -100, width: 900, height: 1500 }) as DOMRect;
+      Object.defineProperty(frame, 'offsetHeight', { value: 1000 });
+      return {
+        startContainer: { ownerDocument: { defaultView: { frameElement: frame } } },
+        getClientRects: () => [{ x: 40, y: top, width: 300, height: 20 }],
+      } as unknown as Range;
+    };
+
+    beforeEach(() => {
+      Object.assign(mockView.book, { rendition: { layout: 'pre-paginated' } });
+      // The view shows 5000px to 5476px down the book, 50px down the window.
+      Object.assign(mockView.renderer, {
+        scrolled: true,
+        sideProp: 'height',
+        start: 5000,
+        end: 5476,
+        getBoundingClientRect: () => ({ x: 0, y: 50, width: 600, height: 476 }) as DOMRect,
+      });
+    });
+
+    test('counts a sentence shown on the page as on screen', () => {
+      // At 300 on the page: 5000 + (-100 - 50) + 300 x 1.5 = 5300.
+      mockView.tts = { getLastRange: () => sentenceAt(300) } as unknown as FoliateView['tts'];
+      expect(controller.isSoundingSentenceOnScreen()).toBe(true);
+    });
+
+    test('counts a sentence below the view as off screen', () => {
+      // At 500 on the page: 4850 + 750 = 5600, past 5476.
+      mockView.tts = { getLastRange: () => sentenceAt(500) } as unknown as FoliateView['tts'];
+      expect(controller.isSoundingSentenceOnScreen()).toBe(false);
+    });
+
+    // Scrolled a little further by the reader, the next page is under the
+    // middle of the view while the page being read is still on screen.
+    test('highlights the sentence on its own page while the next page is shown', async () => {
+      const overlayerOf = () => ({ remove: vi.fn(), add: vi.fn() });
+      const page = { doc: document, index: 1, overlayer: overlayerOf() };
+      const nextPage = { doc: document, index: 2, overlayer: overlayerOf() };
+      Object.assign(mockView.renderer, { getContents: () => [page, nextPage], primaryIndex: 2 });
+      vi.mocked(mockView.resolveCFI).mockReturnValue({
+        index: 1,
+        anchor: () => document.createRange(),
+      });
+      await controller.initViewTTS(1);
+      mockView.tts = {
+        getLastRange: () => document.createRange(),
+      } as unknown as FoliateView['tts'];
+
+      controller.reapplyCurrentHighlight();
+
+      expect(page.overlayer.add).toHaveBeenCalled();
+      expect(nextPage.overlayer.add).not.toHaveBeenCalled();
+    });
+  });
+
   describe('getSpokenSentence', () => {
     test('returns the trimmed text and cfi of the current sentence', async () => {
       await controller.initViewTTS(0);

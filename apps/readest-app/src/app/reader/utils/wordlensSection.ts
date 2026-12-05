@@ -5,7 +5,12 @@ import { canTokenizeSource, getRankCutoff } from '@/services/wordlens/difficulty
 import { loadGlossIndex } from '@/services/wordlens/glossPacks';
 import { planGlosses } from '@/services/wordlens/planner';
 import type { GlossSource, VocabularyMarks } from '@/services/wordlens/types';
-import { buildSectionTextModel, applyGlosses, clearGlosses } from '@/app/reader/utils/wordlensRuby';
+import {
+  buildSectionTextModel,
+  applyGlosses,
+  clearGlosses,
+  hasGlosses,
+} from '@/app/reader/utils/wordlensRuby';
 import { cutZh, isJiebaReady, initJieba } from '@/utils/jieba';
 import { initSimpleCC, runSimpleCC } from '@/utils/simplecc';
 
@@ -52,6 +57,11 @@ interface RefreshContext {
    * tells the reader to redraw them.
    */
   onGlossesChanged?: () => void;
+  /**
+   * Runs each change to a section's hints. The reader passes one that keeps
+   * the text in view in place: hints change the height of their lines.
+   */
+  keepPosition?: (doc: Document, change: () => void) => void;
 }
 
 const NO_PACK: GlossSource = { lookup: () => null };
@@ -85,7 +95,15 @@ export const refreshSectionGlosses = async (
     // With Word Lens on, join the text even without hints to clear: a word
     // split across adjacent text nodes (a translation's unwrapped tags leave
     // them) can't be hinted.
-    if (clearGlosses(doc, viewSettings.wordLensEnabled)) ctx.onGlossesChanged?.();
+    const keep = ctx.keepPosition ?? ((_: Document, change: () => void) => change());
+    let cleared = false;
+    const clear = () => {
+      cleared = clearGlosses(doc, viewSettings.wordLensEnabled);
+    };
+    // Only removing hints moves the text; joining it doesn't.
+    if (hasGlosses(doc)) keep(doc, clear);
+    else clear();
+    if (cleared) ctx.onGlossesChanged?.();
     if (!viewSettings.wordLensEnabled) return;
     const source = toWordLensSource(ctx.bookLang);
     if (!source || !canTokenizeSource(source)) return;
@@ -123,7 +141,7 @@ export const refreshSectionGlosses = async (
       });
       if (zhVariant) for (const o of occ) o.gloss = runSimpleCC(o.gloss, zhVariant);
       if (occ.length) {
-        applyGlosses(doc, model, occ);
+        keep(doc, () => applyGlosses(doc, model, occ));
         ctx.onGlossesChanged?.();
       }
     };

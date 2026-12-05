@@ -349,50 +349,52 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
     }, 100);
   };
 
-  const applyZoomLevel = (zoomLevel: number) => {
-    if (!sideBarBookKey) return;
-    const view = getView(sideBarBookKey);
-    const bookData = getBookData(sideBarBookKey);
-    const viewSettings = getViewSettings(sideBarBookKey)!;
+  const applyZoomLevel = (zoomLevel: number, bookKey = sideBarBookKey) => {
+    if (!bookKey) return;
+    const view = getView(bookKey);
+    const bookData = getBookData(bookKey);
+    const viewSettings = getViewSettings(bookKey)!;
     if (bookData?.isFixedLayout) {
       view?.renderer.setAttribute('scale-factor', zoomLevel);
       viewSettings!.zoomLevel = zoomLevel;
-      setViewSettings(sideBarBookKey, viewSettings!);
+      setViewSettings(bookKey, viewSettings!);
     }
   };
 
   // Reflowable books scale by text, not by page (issue #5694). The new size is
   // saved with skipGlobal so zooming one book never resizes the whole library.
-  const applyFontSize = (fontSize: number) => {
-    const viewSettings = sideBarBookKey ? getViewSettings(sideBarBookKey) : null;
-    if (!sideBarBookKey || !viewSettings) return;
+  const applyFontSize = (fontSize: number, bookKey = sideBarBookKey) => {
+    const viewSettings = bookKey ? getViewSettings(bookKey) : null;
+    if (!bookKey || !viewSettings) return;
     const clamped = Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, Math.round(fontSize)));
     if (clamped === viewSettings.defaultFontSize) return;
-    saveViewSettings(envConfig, sideBarBookKey, 'defaultFontSize', clamped, true);
+    saveViewSettings(envConfig, bookKey, 'defaultFontSize', clamped, true);
   };
 
-  const isFixedLayout = () => !!getBookData(sideBarBookKey ?? '')?.isFixedLayout;
+  const isFixedLayout = (bookKey: string) => !!getBookData(bookKey)?.isFixedLayout;
 
-  const zoomInFactor = (factor = 1.0) => {
-    if (!sideBarBookKey) return;
-    const viewSettings = getViewSettings(sideBarBookKey)!;
-    if (!isFixedLayout()) {
-      applyFontSize(viewSettings.defaultFontSize + FONT_SIZE_STEP * factor);
+  // A Ctrl+wheel gesture names the book it was made on; a keyboard shortcut
+  // zooms the sidebar's book (#8213).
+  const zoomInFactor = (factor = 1.0, bookKey = sideBarBookKey) => {
+    if (!bookKey) return;
+    const viewSettings = getViewSettings(bookKey)!;
+    if (!isFixedLayout(bookKey)) {
+      applyFontSize(viewSettings.defaultFontSize + FONT_SIZE_STEP * factor, bookKey);
       return;
     }
     const zoomLevel = viewSettings!.zoomLevel + ZOOM_STEP * factor;
-    applyZoomLevel(Math.min(zoomLevel, MAX_ZOOM_LEVEL));
+    applyZoomLevel(Math.min(zoomLevel, MAX_ZOOM_LEVEL), bookKey);
   };
 
-  const zoomOutFactor = (factor = 1.0) => {
-    if (!sideBarBookKey) return;
-    const viewSettings = getViewSettings(sideBarBookKey)!;
-    if (!isFixedLayout()) {
-      applyFontSize(viewSettings.defaultFontSize - FONT_SIZE_STEP * factor);
+  const zoomOutFactor = (factor = 1.0, bookKey = sideBarBookKey) => {
+    if (!bookKey) return;
+    const viewSettings = getViewSettings(bookKey)!;
+    if (!isFixedLayout(bookKey)) {
+      applyFontSize(viewSettings.defaultFontSize - FONT_SIZE_STEP * factor, bookKey);
       return;
     }
     const zoomLevel = viewSettings!.zoomLevel - ZOOM_STEP * factor;
-    applyZoomLevel(Math.max(zoomLevel, MIN_ZOOM_LEVEL));
+    applyZoomLevel(Math.max(zoomLevel, MIN_ZOOM_LEVEL), bookKey);
   };
 
   const zoomIn = () => {
@@ -405,17 +407,17 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
 
   const handleZoomIn = (event: CustomEvent) => {
     const factor = event.detail?.factor || 1.0;
-    zoomInFactor(factor);
+    zoomInFactor(factor, event.detail?.bookKey);
   };
 
   const handleZoomOut = (event: CustomEvent) => {
     const factor = event.detail?.factor || 1.0;
-    zoomOutFactor(factor);
+    zoomOutFactor(factor, event.detail?.bookKey);
   };
 
   const resetZoom = () => {
     if (!sideBarBookKey) return;
-    if (!isFixedLayout()) {
+    if (!isFixedLayout(sideBarBookKey)) {
       applyFontSize(
         settings.globalViewSettings?.defaultFontSize ?? DEFAULT_BOOK_FONT.defaultFontSize,
       );
@@ -513,7 +515,7 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
   const handlePinchZoom = (event: CustomEvent) => {
     const zoomLevel = event.detail?.zoomLevel;
     if (zoomLevel != null) {
-      applyZoomLevel(zoomLevel);
+      applyZoomLevel(zoomLevel, event.detail?.bookKey);
     }
   };
 

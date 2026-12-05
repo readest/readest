@@ -64,7 +64,7 @@ const LabelPopover: React.FC<{
   return (
     <div
       ref={popoverRef}
-      className='bg-base-100 border-base-300 absolute -top-9 start-1/2 z-50 -translate-x-1/2 rounded-md border px-1 py-0.5 shadow-lg'
+      className='bg-base-100 border-base-300 absolute -top-9 start-1/2 z-50 -translate-x-1/2 rtl:translate-x-1/2 rounded-md border px-1 py-0.5 shadow-lg'
     >
       <input
         ref={inputRef}

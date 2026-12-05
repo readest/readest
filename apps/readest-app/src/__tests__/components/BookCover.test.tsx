@@ -3,11 +3,13 @@ import { render, cleanup, fireEvent, waitFor, act } from '@testing-library/react
 import tinycolor from 'tinycolor2';
 
 const requestCoverThumbnailMock = vi.fn();
+const getCoverThumbnailUrlMock = vi.fn<(book: { hash: string }) => string | null>();
 
 vi.mock('@/services/environment', () => ({
   getInitializedAppService: () => ({
     supportsCoverThumbnailOptimization: true,
     requestCoverThumbnail: requestCoverThumbnailMock,
+    getCoverThumbnailUrl: getCoverThumbnailUrlMock,
   }),
   isTauriAppPlatform: () => true,
 }));
@@ -40,6 +42,8 @@ vi.mock('next/image', () => ({
 beforeEach(() => {
   loadOnMount = false;
   requestCoverThumbnailMock.mockClear();
+  getCoverThumbnailUrlMock.mockReset();
+  getCoverThumbnailUrlMock.mockReturnValue(null);
   useLibraryStore.setState({
     coverThumbnails: new Map(),
     library: [],
@@ -299,6 +303,72 @@ describe('BookCover', () => {
       'https://example.com/full-size-cover.jpg',
     );
     expect(container.querySelector('.fallback-cover')?.classList.contains('invisible')).toBe(true);
+  });
+
+  it('shows a thumbnail cached in an earlier session from the first render (#8223)', async () => {
+    getCoverThumbnailUrlMock.mockReturnValue('asset://cache/book-1-cover-v1.jpg');
+    const book = makeBook({
+      hash: 'book-1',
+      coverHash: 'cover-v1',
+      coverImageUrl: 'asset://original.png',
+    });
+
+    const { container } = render(<BookCover book={book} coverFit='crop' />);
+
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(
+      'asset://cache/book-1-cover-v1.jpg',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(requestCoverThumbnailMock).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the original cover when no thumbnail is cached, then shows the new one', async () => {
+    const cached = 'asset://cache/book-1-cover-v1.jpg';
+    getCoverThumbnailUrlMock.mockReturnValue(cached);
+    const book = makeBook({
+      hash: 'book-1',
+      coverHash: 'cover-v1',
+      coverImageUrl: 'asset://original.png',
+    });
+    useLibraryStore.setState({
+      library: [book],
+      hashIndex: new Map([['book-1', 0]]),
+      visibleLibrary: [book],
+    });
+    const { container } = render(<BookCover book={book} coverFit='crop' />);
+
+    fireEvent.error(container.querySelector('img')!);
+
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('asset://original.png');
+    expect(container.querySelector('.fallback-cover')?.classList.contains('invisible')).toBe(true);
+    await waitFor(() => expect(requestCoverThumbnailMock).toHaveBeenCalledWith(book));
+
+    // The worker writes the thumbnail to the path that was missing.
+    act(() => {
+      useLibraryStore.getState().setBookCoverThumbnail('book-1', 'cover-v1', cached);
+    });
+
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(cached);
+  });
+
+  it('reports an edited metadata cover that fails to load while a thumbnail is cached', () => {
+    getCoverThumbnailUrlMock.mockReturnValue('asset://cache/book-1-cover-v1.jpg');
+    const onImageError = vi.fn();
+    const { container } = render(
+      <BookCover
+        book={makeBook({
+          coverImageUrl: 'asset://original.png',
+          metadata: { coverImageUrl: 'blob:edited-cover' } as Book['metadata'],
+        })}
+        coverFit='crop'
+        onImageError={onImageError}
+      />,
+    );
+
+    fireEvent.error(container.querySelector('img')!);
+
+    expect(onImageError).toHaveBeenCalledOnce();
+    expect(container.querySelector('.fallback-cover')?.classList.contains('invisible')).toBe(false);
   });
 
   it('keeps the spine when a cached cover loads before the mount effects run', () => {

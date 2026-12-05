@@ -31,6 +31,8 @@ export function useOPDSSubscriptions() {
       try {
         isSyncingRef.current = true;
         const librarySnapshot = [...useLibraryStore.getState().library];
+        // importBook appends rows to the snapshot past this point.
+        const snapshotSize = librarySnapshot.length;
 
         // Runs per catalog, BEFORE the service records the downloaded entries
         // in knownEntryIds — an entry in there is never downloaded again, so
@@ -48,7 +50,26 @@ export function useOPDSSubscriptions() {
           // row that importBook resurrected in place (cleared its `deletedAt`).
           // Skipping the save would leave the book tombstoned on disk after a
           // restart and never downloaded again (#5658).
-          const merged = [...uniqueNewBooks, ...currentLibrary];
+          // An update of a book already in the library (same metaHash, new
+          // file) re-keys its row in place, and importBook appends a deletedAt
+          // tombstone for the retired hash to the array it was given — the
+          // snapshot, not the store (#6703). Carry it over, or the tombstone is
+          // never saved or pushed: the cloud keeps the old hash live and the
+          // next pull shelves it again as a duplicate next to the updated book.
+          // If the store replaced that row meanwhile (a progress save while the
+          // book is open), the copy still holds the retired hash: the tombstone
+          // takes its place, so only the re-keyed row stays live.
+          const retired = new Map(
+            librarySnapshot
+              .slice(snapshotSize)
+              .filter((b) => b.deletedAt)
+              .map((b) => [b.hash, b]),
+          );
+          const merged = [
+            ...uniqueNewBooks,
+            ...currentLibrary.map((b) => (!b.deletedAt && retired.get(b.hash)) || b),
+            ...[...retired.values()].filter((b) => !existingHashes.has(b.hash)),
+          ];
           useLibraryStore.getState().setLibrary(merged);
           await appService.saveLibraryBooks(merged);
         };

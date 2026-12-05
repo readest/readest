@@ -353,7 +353,9 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                 </div>
                 <div className='col-span-2 overflow-hidden sm:col-span-1'>
                   <span className='font-bold'>{_('Identifier')}</span>
-                  <p className='text-neutral-content line-clamp-1 text-sm'>
+                  {/* Left to right, so a long identifier is cut at its end in an
+                      RTL UI too; aligned under its label there. */}
+                  <p className='text-neutral-content line-clamp-1 text-sm rtl:text-right' dir='ltr'>
                     {metadata?.identifier || _('Unknown')}
                   </p>
                 </div>

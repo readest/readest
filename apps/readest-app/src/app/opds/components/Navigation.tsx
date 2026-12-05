@@ -5,7 +5,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FaSearch } from 'react-icons/fa';
 import { IoMdCloseCircle } from 'react-icons/io';
-import { IoChevronBack, IoChevronForward, IoHome, IoFilter, IoAdd } from 'react-icons/io5';
+import {
+  IoChevronBack,
+  IoChevronForward,
+  IoHome,
+  IoFilter,
+  IoAdd,
+  IoGridOutline,
+  IoListOutline,
+} from 'react-icons/io5';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useTrafficLight } from '@/hooks/useTrafficLight';
@@ -33,6 +41,9 @@ interface NavigationProps {
   resolveURL?: (url: string, base: string) => string;
   onNavigate?: (url: string) => void;
   onAddCatalog?: () => void;
+  /** Whether the feed shows rows; undefined hides the layout switch (no feed shown). */
+  listView?: boolean;
+  onToggleListView?: () => void;
 }
 
 export function Navigation({
@@ -49,6 +60,8 @@ export function Navigation({
   resolveURL,
   onNavigate,
   onAddCatalog,
+  listView,
+  onToggleListView,
 }: NavigationProps) {
   const _ = useTranslation();
   const router = useRouter();
@@ -189,6 +202,20 @@ export function Navigation({
       </div>
 
       <div className='justify-end gap-2 px-1 flex items-center'>
+        {listView !== undefined && (
+          <button
+            className='btn btn-ghost btn-sm px-2 flex items-center justify-center'
+            title={listView ? _('Grid') : _('List')}
+            aria-label={listView ? _('Grid') : _('List')}
+            onClick={onToggleListView}
+          >
+            {listView ? (
+              <IoGridOutline className='h-5 w-5 text-base-content/85' />
+            ) : (
+              <IoListOutline className='h-5 w-5 text-base-content/85' />
+            )}
+          </button>
+        )}
         {hasFacets ? (
           <div className='lg:hidden flex items-center'>
             <Dropdown

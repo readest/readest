@@ -219,8 +219,9 @@ export function useDictionaryResults({
   // Automatic capture: the word selected in the book, with its sentence.
   // Words reached through in-entry links have no sentence and aren't saved.
   // With saving off, a word marked Learning or Mastered still keeps the
-  // sentences it is looked up in (#7691).
-  const saveLookups = settings.saveLookupsToVocabulary !== false;
+  // sentences it is looked up in (#7691). A name looked up in the X-Ray is
+  // saved only once marked, as with saving off (#8257).
+  const saveLookups = settings.saveLookupsToVocabulary !== false && !xrayOnly;
   useEffect(() => {
     // No sentence means a re-lookup (from the vocabulary window): chips only.
     if (!capture?.occurrence) return;
@@ -961,7 +962,7 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                 target={isTauri ? undefined : '_blank'}
                 rel='noopener noreferrer'
                 onClick={(e) => onWebSearchClickTauri(e, p.id)}
-                className='hover:bg-base-200/40 flex w-full items-center justify-between rounded-md px-2 py-3 text-left text-sm no-underline'
+                className='hover:bg-base-200/40 flex w-full items-center justify-between rounded-md px-2 py-3 text-start text-sm no-underline'
               >
                 <span>{_(p.label)}</span>
                 <MdChevronRight className='not-eink:opacity-60' size={18} />

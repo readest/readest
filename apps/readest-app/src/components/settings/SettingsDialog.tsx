@@ -517,7 +517,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
               aria-label={_('Back')}
               onClick={handleBack}
               className={
-                'btn btn-ghost btn-circle absolute left-3 flex h-8 min-h-8 w-8 hover:bg-transparent focus:outline-hidden'
+                'btn btn-ghost btn-circle absolute start-3 flex h-8 min-h-8 w-8 hover:bg-transparent focus:outline-hidden'
               }
             >
               {isRtl ? <MdArrowForwardIos /> : <MdArrowBackIosNew />}
@@ -525,7 +525,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
             <div className='tab-title flex text-base font-semibold'>
               {currentPanel?.label || ''}
             </div>
-            <div className='absolute right-3'>{windowControls}</div>
+            <div className='absolute end-3'>{windowControls}</div>
           </div>
           <div className='flex w-full flex-row items-center justify-between'>
             <div
@@ -551,7 +551,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
                     )}
                     onClick={() => handleSetActivePanel(tab)}
                   >
-                    <Icon className='mr-0' />
+                    <Icon className='me-0' />
                     <span
                       className={clsx(
                         window.innerWidth < 640 && 'hidden',

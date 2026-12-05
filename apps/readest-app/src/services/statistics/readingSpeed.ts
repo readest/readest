@@ -35,6 +35,7 @@ const fallbackWord = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:['’][\p{L}\p{N}\p{M}]+)
 const segmenters = new Map<string, Intl.Segmenter>();
 // Include nearby text from the same node to segment words cut by a viewport edge.
 const WORD_CONTEXT_LENGTH = 64;
+const TRANSLATION_TARGET = '.translation-target[translation-element-mark]';
 
 const COUNTED_IN_CHARACTERS = /^(zh|ja|yue)(-|$)/i;
 
@@ -88,7 +89,8 @@ export const countReadingUnits = (
 };
 
 const hasReadableText = (range: Range) =>
-  readable.test(range.toString()) && readable.test(getRenderedTextFromRange(range));
+  readable.test(range.toString()) &&
+  readable.test(getRenderedTextFromRange(range, TRANSLATION_TARGET));
 
 /** Extract only text that was on screen and has now passed the viewport start. */
 const getPassedRange = (previous: VisiblePosition, next: VisiblePosition): Range | null => {
@@ -139,17 +141,21 @@ const countPassedUnits = (passed: Range, language: string) => {
   const { startContainer, startOffset, endContainer, endOffset } = passed;
   const root = startContainer.ownerDocument?.documentElement;
   const startText =
-    startContainer.nodeType === Node.TEXT_NODE ? (startContainer.nodeValue ?? '') : '';
+    startContainer.nodeType === Node.TEXT_NODE &&
+    !startContainer.parentElement?.closest(TRANSLATION_TARGET)
+      ? (startContainer.nodeValue ?? '')
+      : '';
   const prefix = startText.slice(Math.max(0, startOffset - WORD_CONTEXT_LENGTH), startOffset);
   // Rendered extraction drops leading collapsible space. Keep its word boundary.
   const before = /[\t\n\r ]/.test(startText.charAt(startOffset)) ? `${prefix} ` : prefix;
   const after =
-    endContainer.nodeType === Node.TEXT_NODE
+    endContainer.nodeType === Node.TEXT_NODE &&
+    !endContainer.parentElement?.closest(TRANSLATION_TARGET)
       ? endContainer.nodeValue?.slice(endOffset, endOffset + WORD_CONTEXT_LENGTH)
       : '';
   const lang = root?.getAttribute('lang') || root?.getAttribute('xml:lang') || language;
   return {
-    ...countReadingUnits(getRenderedTextFromRange(passed), lang, before, after),
+    ...countReadingUnits(getRenderedTextFromRange(passed, TRANSLATION_TARGET), lang, before, after),
     lang: getBaseLanguage(lang),
   };
 };

@@ -8,6 +8,7 @@ import { useSidebarStore } from '@/store/sidebarStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
 import { getBookDirFromLanguage } from '@/utils/book';
+import { getDirFromUILanguage } from '@/utils/rtl';
 import { getPanelHorizontalInsetStyle, getPanelTopInset } from '@/utils/insets';
 import { useEnv } from '@/context/EnvContext';
 import { useSwipeToDismiss } from '@/hooks/useSwipeToDismiss';
@@ -187,7 +188,7 @@ const SideBar = ({}) => {
 
   const handleSearchResultClick = (cfi: string) => {
     onNavigateEvent();
-    getView(sideBarBookKey)?.goTo(cfi, { focus: true, step: true });
+    getView(sideBarBookKey)?.goTo(cfi, { focus: true, step: 'search' });
   };
 
   const bookData = useBookData(sideBarBookKey);
@@ -200,6 +201,9 @@ const SideBar = ({}) => {
   }
   const { book, bookDoc } = bookData;
   const languageDir = getBookDirFromLanguage(bookDoc.metadata.language);
+  // The panel takes the book's `dir`, but its screen edge follows the UI: the
+  // left, or the right in an RTL UI.
+  const uiRtl = getDirFromUILanguage() === 'rtl';
   // On the annotations tab the header search icon drives the annotation
   // search in the toolbar instead of the in-book text search.
   const isAnnotationsTab = bookConfig?.viewSettings?.sideBarTab === 'annotations';
@@ -218,10 +222,13 @@ const SideBar = ({}) => {
           'sidebar-container flex min-w-60 select-none flex-col',
           'full-height transition-[padding-top] duration-300',
           viewSettings?.isEink ? 'bg-base-100' : 'bg-base-200',
-          appService?.hasRoundedWindow && 'rounded-window-top-left rounded-window-bottom-left',
+          appService?.hasRoundedWindow &&
+            (uiRtl
+              ? 'rounded-window-top-right rounded-window-bottom-right'
+              : 'rounded-window-top-left rounded-window-bottom-left'),
           isSideBarPinned ? 'z-20' : 'z-[45] shadow-2xl',
-          // Physical edge: the sidebar sits on the left whatever the book's `dir`.
-          viewSettings?.isEink && 'border-base-content border-r',
+          // Physical edge: the rule faces the page whatever the book's `dir`.
+          viewSettings?.isEink && clsx('border-base-content', uiRtl ? 'border-l' : 'border-r'),
         )}
         role='navigation'
         aria-label={_('Sidebar')}
@@ -238,8 +245,13 @@ const SideBar = ({}) => {
             safeAreaInsets,
           })}px`,
           // iPhone Duo's status-bar strip reports as a large left/right inset
-          // (#6307). A side panel is only padded on its screen edge (left).
-          ...getPanelHorizontalInsetStyle(safeAreaInsets, isIPhoneDuo, isMobile, 'left'),
+          // (#6307). A side panel is only padded on its screen edge.
+          ...getPanelHorizontalInsetStyle(
+            safeAreaInsets,
+            isIPhoneDuo,
+            isMobile,
+            uiRtl ? 'right' : 'left',
+          ),
         }}
       >
         <style jsx>{`
@@ -255,7 +267,8 @@ const SideBar = ({}) => {
         `}</style>
         <div
           className={clsx(
-            'drag-bar absolute -right-2 top-0 h-full w-0.5 cursor-col-resize bg-transparent p-1',
+            'drag-bar absolute top-0 h-full w-0.5 cursor-col-resize bg-transparent p-1',
+            uiRtl ? '-left-2' : '-right-2',
             isMobile && 'hidden',
           )}
           role='slider'

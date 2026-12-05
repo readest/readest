@@ -1,6 +1,7 @@
 import { mergeTTSPacks } from '@/utils/ttsPacks';
 import { Book, BookConfig, BookNote } from '@/types/book';
 import { resolveReferencePageCount } from '@/utils/progress';
+import { pickNewerUserStylesheets } from '@/utils/userStylesheets';
 import { bookGroupDiffers, pickFresherGroup } from '@/utils/book';
 import { incomingNoteWins } from '@/utils/booknoteStamp';
 import { RemoteBookConfig } from './wire';
@@ -45,6 +46,18 @@ export const mergeNotes = (local: BookNote[], remote: BookNote[]): BookNote[] =>
   return Array.from(byId.values());
 };
 
+const noteStamp = ({ id, updatedAt, deletedAt }: BookNote) =>
+  `${id}:${updatedAt}:${deletedAt ?? 0}`;
+
+/** Whether a merge changed what this device has, not just read the remote. */
+export const configChanged = (local: BookConfig, merged: BookConfig) => {
+  const notes = merged.booknotes ?? [];
+  if (merged.location !== local.location) return true;
+  if (merged.progress?.[0] !== local.progress?.[0]) return true;
+  const known = new Set((local.booknotes ?? []).map(noteStamp));
+  return notes.length !== known.size || notes.some((note) => !known.has(noteStamp(note)));
+};
+
 /**
  * Merge a remote config envelope into the local BookConfig.
  *
@@ -78,11 +91,10 @@ export const mergeBookConfig = (
   // updatedAt, so the winner may lack the other side's packs.
   const ttsPacks = mergeTTSPacks(local.ttsPacks, remote.ttsPacks);
   if (ttsPacks) merged.ttsPacks = ttsPacks;
-  // The reference page count is the one viewSettings key that crosses devices
-  // (issue #5716) — it describes the book's print edition, not the screen. It
-  // arrives as its own envelope key, so apply it to viewSettings by hand
-  // rather than through the scalar spread above, which would replace the whole
-  // local view settings object.
+  // The reference page count crosses devices (issue #5716): it describes the
+  // book's print edition, not the screen. It arrives as its own envelope key,
+  // so apply it to viewSettings by hand rather than through the scalar spread
+  // above, which would replace the whole local view settings object.
   // Strict `>`, unlike the scalar spread above: an equal timestamp keeps the
   // local count. The cloud path resolves the tie the same way, and both have to
   // agree or the two backends would pick different winners for the same pair of
@@ -101,6 +113,14 @@ export const mergeBookConfig = (
   if (mergedPageCount > 0 && mergedPageCount !== (local.viewSettings?.referencePageCount ?? 0)) {
     merged.viewSettings = { ...merged.viewSettings, referencePageCount: mergedPageCount };
   }
+  // The book's own custom CSS (#8245), on its own clock. The envelope carries
+  // the literal stylesheets, so the fallback is only for a malformed one.
+  const stylesheets = pickNewerUserStylesheets(
+    local.viewSettings,
+    remote.userStylesheets,
+    local.viewSettings ?? {},
+  );
+  if (stylesheets) merged.viewSettings = { ...merged.viewSettings, ...stylesheets };
   return { config: merged, notes };
 };
 
@@ -292,6 +312,24 @@ export const isRemoteBookMissingLocally = (local: Book, remote: Book): boolean =
  * publishing must never DELETE what the remote already had.
  */
 export const resolvePublishedBook = (local: Book, remote: Book | undefined): Book => {
+  // Two tombstones: publish the newer deletion, with its own file-delete intent.
+  // Otherwise two devices that deleted at different times keep overwriting each
+  // other's published row on every sync.
+  // On a tie it is the same deletion, so an intent either side recorded stands.
+  if (local.deletedAt && remote?.deletedAt && remote.deletedAt >= local.deletedAt) {
+    const tied = remote.deletedAt === local.deletedAt;
+    return {
+      ...local,
+      deletedAt: remote.deletedAt,
+      fileSyncDeletionRequestedAt: tied
+        ? Math.max(
+            local.fileSyncDeletionRequestedAt ?? 0,
+            remote.fileSyncDeletionRequestedAt ?? 0,
+          ) || undefined
+        : remote.fileSyncDeletionRequestedAt,
+      updatedAt: Math.max(local.updatedAt ?? 0, remote.updatedAt ?? 0),
+    };
+  }
   if (!remote || remote.deletedAt || local.deletedAt) return local;
   const group = pickFresherGroup(local, remote, (remote.updatedAt ?? 0) > (local.updatedAt ?? 0));
   // The metadata group resolves on its own `metadataUpdatedAt` clock here too,

@@ -1,4 +1,4 @@
-import type { AnnotationToolType } from '@/types/annotator';
+import type { AnnotationToolbarItem, AnnotationToolType } from '@/types/annotator';
 import { BookFormat, FIXED_LAYOUT_FORMATS } from '@/types/book';
 
 // Proofread rewrites the rendered text through the content transformers, which
@@ -49,16 +49,21 @@ export const DEFAULT_ANNOTATION_TOOLBAR_ITEMS: AnnotationToolType[] = [
   'proofread',
 ];
 
-// Drop unknown/duplicate entries; fall back to the default when unset (a
-// pre-existing per-book config may not carry the field yet).
-const sanitize = (items: AnnotationToolType[] | undefined): AnnotationToolType[] => {
+const isTool = (item: AnnotationToolbarItem): item is AnnotationToolType => item !== 'separator';
+
+// Drop unknown entries and repeated tools (separators may repeat); fall back to
+// the default when unset (a pre-existing per-book config may not carry the
+// field yet). An older app drops the separators as unknown entries.
+const sanitize = (items: AnnotationToolbarItem[] | undefined): AnnotationToolbarItem[] => {
   const source = items ?? DEFAULT_ANNOTATION_TOOLBAR_ITEMS;
   const seen = new Set<AnnotationToolType>();
-  const out: AnnotationToolType[] = [];
-  for (const type of source) {
-    if (ALL_ANNOTATION_TOOL_TYPES.includes(type) && !seen.has(type)) {
-      seen.add(type);
-      out.push(type);
+  const out: AnnotationToolbarItem[] = [];
+  for (const item of source) {
+    if (!isTool(item)) {
+      out.push(item);
+    } else if (ALL_ANNOTATION_TOOL_TYPES.includes(item) && !seen.has(item)) {
+      seen.add(item);
+      out.push(item);
     }
   }
   return out;
@@ -69,13 +74,36 @@ const sanitize = (items: AnnotationToolType[] | undefined): AnnotationToolType[]
 const isOffered = (type: AnnotationToolType, canShare: boolean, canLookUpSystem: boolean) =>
   (canShare || type !== 'share') && (canLookUpSystem || type !== 'systemdictionary');
 
-// Visible tools to render in the live selection toolbar, in order.
-export const getToolbarToolTypes = (
-  items: AnnotationToolType[] | undefined,
+// The toolbar as arranged, separators included, less the tools not offered here.
+export const getToolbarItems = (
+  items: AnnotationToolbarItem[] | undefined,
   canShare: boolean,
   canLookUpSystem = false,
-): AnnotationToolType[] =>
-  sanitize(items).filter((type) => isOffered(type, canShare, canLookUpSystem));
+): AnnotationToolbarItem[] =>
+  sanitize(items).filter((item) => !isTool(item) || isOffered(item, canShare, canLookUpSystem));
+
+// Visible tools to render in the live selection toolbar, in order.
+export const getToolbarToolTypes = (
+  items: AnnotationToolbarItem[] | undefined,
+  canShare: boolean,
+  canLookUpSystem = false,
+): AnnotationToolType[] => getToolbarItems(items, canShare, canLookUpSystem).filter(isTool);
+
+// The tools drawn with a separator before them. A separator with no tool on
+// one side, at either end of the toolbar, draws nothing, and a run of them
+// draws one.
+export const getToolbarGroupStarts = (
+  items: AnnotationToolbarItem[] | undefined,
+  canShare: boolean,
+  canLookUpSystem = false,
+): Set<AnnotationToolType> => {
+  const shown = getToolbarItems(items, canShare, canLookUpSystem);
+  return new Set(
+    shown
+      .filter(isTool)
+      .filter((type, index) => index > 0 && shown[shown.indexOf(type) - 1] === 'separator'),
+  );
+};
 
 // One-tap highlighting (#5983): whenever the highlight tool is on the toolbar,
 // the style/color strip shows as soon as text is selected, so picking a color
@@ -93,7 +121,7 @@ export const shouldShowHighlightOptions = (
 
 // Hidden tools (the "Available" tray), in canonical order.
 export const getAvailableToolTypes = (
-  items: AnnotationToolType[] | undefined,
+  items: AnnotationToolbarItem[] | undefined,
   canShare: boolean,
   canLookUpSystem = false,
 ): AnnotationToolType[] => {
@@ -104,11 +132,11 @@ export const getAvailableToolTypes = (
 };
 
 // Add `type` to the visible list at `atIndex` (default: end). No-op if present.
-export const addToolToToolbar = (
-  visible: AnnotationToolType[],
-  type: AnnotationToolType,
+export const addToolToToolbar = <T extends string>(
+  visible: T[],
+  type: T,
   atIndex?: number,
-): AnnotationToolType[] => {
+): T[] => {
   if (visible.includes(type)) return visible;
   const next = [...visible];
   next.splice(atIndex ?? next.length, 0, type);
@@ -116,17 +144,11 @@ export const addToolToToolbar = (
 };
 
 // Remove `type` from the visible list. No-op if absent.
-export const removeToolFromToolbar = (
-  visible: AnnotationToolType[],
-  type: AnnotationToolType,
-): AnnotationToolType[] => visible.filter((type_) => type_ !== type);
+export const removeToolFromToolbar = <T extends string>(visible: T[], type: T): T[] =>
+  visible.filter((type_) => type_ !== type);
 
 // Move `fromType` to where `toType` currently sits within the visible list.
-export const reorderToolbar = (
-  visible: AnnotationToolType[],
-  fromType: AnnotationToolType,
-  toType: AnnotationToolType,
-): AnnotationToolType[] => {
+export const reorderToolbar = <T extends string>(visible: T[], fromType: T, toType: T): T[] => {
   const from = visible.indexOf(fromType);
   const to = visible.indexOf(toType);
   if (from < 0 || to < 0 || from === to) return visible;

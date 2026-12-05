@@ -211,6 +211,58 @@ describe('TTSController section timeline', () => {
     expect(controller.getPlaybackInfo()).toBeNull();
   });
 
+  test('auto-advance starts from the live recording range after a stall', async () => {
+    const tts = controller.view.tts!;
+    const missed = '<speak><mark name="0"/>Missed paragraph.</speak>';
+    const audible = '<speak><mark name="2"/>Audible paragraph.</speak>';
+    vi.mocked(tts.next).mockReturnValueOnce(missed);
+    vi.mocked(tts.from).mockReturnValueOnce(audible);
+    const liveRange = sentenceRanges[2]!;
+    controller.ttsClient.getPlaybackCatchUp = vi.fn().mockResolvedValue(liveRange);
+    controller.state = 'playing';
+
+    await controller.forward(false, true);
+
+    await vi.waitFor(() =>
+      expect(controller.ttsClient.speak).toHaveBeenCalledWith(audible, expect.any(AbortSignal)),
+    );
+    expect(tts.from).toHaveBeenCalledWith(liveRange);
+    expect(controller.ttsClient.getPlaybackCatchUp).toHaveBeenCalledWith(
+      missed,
+      expect.any(AbortSignal),
+    );
+    expect(controller.ttsClient.speak).not.toHaveBeenCalledWith(missed, expect.any(AbortSignal));
+  });
+
+  test('pausing during recording catch-up waits for an explicit resume', async () => {
+    const tts = controller.view.tts!;
+    const missed = '<speak><mark name="0"/>Missed paragraph.</speak>';
+    const audible = '<speak><mark name="2"/>Audible paragraph.</speak>';
+    vi.mocked(tts.next).mockReturnValueOnce(missed);
+    vi.mocked(tts.from).mockReturnValueOnce(audible);
+    let finishCatchUp!: (range: Range) => void;
+    controller.ttsClient.getPlaybackCatchUp = vi.fn(
+      () =>
+        new Promise<Range>((resolve) => {
+          finishCatchUp = resolve;
+        }),
+    );
+    controller.state = 'playing';
+    await controller.forward(false, true);
+    await vi.waitFor(() => expect(controller.ttsClient.getPlaybackCatchUp).toHaveBeenCalled());
+
+    await controller.pause();
+    finishCatchUp(sentenceRanges[2]!);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(controller.state).toBe('paused');
+    expect(controller.ttsClient.speak).not.toHaveBeenCalled();
+
+    await controller.resume();
+    await vi.waitFor(() =>
+      expect(controller.ttsClient.speak).toHaveBeenCalledWith(audible, expect.any(AbortSignal)),
+    );
+  });
+
   test('getPlaybackInfo is null for clients without a media clock', async () => {
     await controller.setVoice('', 'en'); // empty voice id: falls through to web client
     controller.ttsClient = controller.ttsWebClient;

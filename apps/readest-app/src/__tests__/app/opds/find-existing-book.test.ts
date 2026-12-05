@@ -16,7 +16,10 @@ const book = (title: string, overrides: Partial<Book> = {}): Book => ({
   ...overrides,
 });
 
-const publication = (title?: string, author = 'Author'): OPDSPublication => ({
+const publication = (
+  title?: OPDSPublication['metadata']['title'],
+  author = 'Author',
+): OPDSPublication => ({
   metadata: {
     ...(title ? { title } : {}),
     author: [{ name: author, links: [] }],
@@ -46,6 +49,39 @@ describe('findExistingBookForPublication', () => {
         book('Deleted', { deletedAt: Date.now() }),
       ]),
     ).toBeNull();
+  });
+
+  // A book imported under another interface language holds that translation,
+  // which need not be the one the current locale (or the first key) picks.
+  it('matches a book imported under any of the title translations', () => {
+    const localized = publication({ en: 'Original title', ja: '巻の題名' });
+    const imported = book(' 巻の題名 ', { hash: 'downloaded' });
+
+    expect(findExistingBookForPublication(localized, [imported])).toBe(imported);
+  });
+
+  it('does not choose between books that match different translations', () => {
+    const localized = publication({ en: 'Original title', ja: '巻の題名' });
+    expect(
+      findExistingBookForPublication(localized, [book('Original title'), book('巻の題名')]),
+    ).toBeNull();
+  });
+
+  it('preserves the first match for an ordinary title', () => {
+    const first = book('Shared title', { hash: 'first' });
+    expect(
+      findExistingBookForPublication(publication('Shared title'), [
+        first,
+        book('Shared title', { hash: 'second' }),
+      ]),
+    ).toBe(first);
+  });
+
+  it('preserves the first match when only one localized title matches', () => {
+    const localized = publication({ en: 'Shared title', ja: '巻の題名' });
+    const first = book('Shared title', { hash: 'first' });
+    const second = book('Shared title', { hash: 'second' });
+    expect(findExistingBookForPublication(localized, [first, second])).toBe(first);
   });
 
   it('returns null without a title match', () => {

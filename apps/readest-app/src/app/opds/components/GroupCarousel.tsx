@@ -41,7 +41,7 @@ export function GroupCarousel({
       setRowHeight(item.getBoundingClientRect().height);
     }
     if (coverCentered) {
-      const cover = scroller.querySelector('figure');
+      const cover = scroller.querySelector('[data-cover]');
       if (cover) {
         const top = scroller.getBoundingClientRect().top;
         const rect = cover.getBoundingClientRect();

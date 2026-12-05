@@ -31,6 +31,8 @@ const h = vi.hoisted(() => ({
   // The toolbar's size, as placed and as rendered.
   placedSizes: [] as [number, number][],
   rendered: null as null | { width: number; height: number; columns?: number },
+  // The tools drawn with a separator before them.
+  groupStarts: [] as string[],
 }));
 
 const settings = {
@@ -183,17 +185,20 @@ vi.mock('@/app/reader/components/annotator/SelectionRangeEditor', () => ({ defau
 vi.mock('@/app/reader/components/annotator/AnnotationPopup', () => ({
   default: ({
     position,
+    buttons,
     popupWidth,
     popupHeight,
     toolbarColumns,
   }: {
     position: Position;
+    buttons: { tooltipText: string; separatorBefore?: boolean }[];
     popupWidth: number;
     popupHeight: number;
     toolbarColumns?: number;
   }) => {
     h.toolbar = position;
     h.rendered = { width: popupWidth, height: popupHeight, columns: toolbarColumns };
+    h.groupStarts = buttons.filter((b) => b.separatorBefore).map((b) => b.tooltipText);
     return null;
   },
 }));
@@ -294,4 +299,52 @@ test.each([
 
   expect(h.rendered).toEqual(size);
   expect(h.placedSizes[0]).toEqual([size.width, size.height]);
+});
+
+// A separator takes a 12px slot of its own on a one-row toolbar, so the tools
+// keep their spacing; wrapped rows draw it on the grid line and need no room.
+test.each([
+  [['copy', 'separator', 'search', 'dictionary'], 'Search', { width: 3 * 44 + 12, height: 44 }],
+  [
+    [
+      'copy',
+      'copylink',
+      'annotate',
+      'search',
+      'separator',
+      'dictionary',
+      'vocabulary',
+      'translate',
+      'tts',
+      'proofread',
+      'quotecard',
+    ],
+    'Dictionary',
+    { width: 220, height: 88, columns: 5 },
+  ],
+])('sizes a toolbar with a separator: %j', (items, groupStart, size) => {
+  h.viewSettings.annotationToolbarItems = items;
+  const gridCell = document.createElement('div');
+  gridCell.id = 'gridcell-book-1';
+  gridCell.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, right: 360, bottom: 780, width: 360, height: 780 }) as DOMRect;
+  document.body.appendChild(gridCell);
+  render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+  const doc = document.implementation.createHTMLDocument('page');
+  doc.body.innerHTML = '<p>a passage</p>';
+  const range = doc.createRange();
+  range.selectNodeContents(doc.body.firstChild!);
+  act(() =>
+    h.setSelection!({
+      key: 'book-1',
+      text: 'a passage',
+      page: 1,
+      range,
+      index: 2,
+      cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:9)',
+    }),
+  );
+
+  expect(h.rendered).toEqual({ columns: undefined, ...size });
+  expect(h.groupStarts).toEqual([groupStart]);
 });

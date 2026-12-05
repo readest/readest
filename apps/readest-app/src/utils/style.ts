@@ -1503,7 +1503,7 @@ const wrapFontFamily = (_match: string, prefix: string, families: string) =>
 // renders as 2/F characters. Measured once from the computed size of a probe,
 // which no stylesheet can override; 1 off Android and at the default size.
 let textZoom: number | undefined;
-const getTextZoom = () => {
+export const getTextZoom = () => {
   if (textZoom !== undefined) return textZoom;
   if (getOSPlatform() !== 'android' || typeof document === 'undefined' || !document.body) return 1;
   const probe = document.createElement('span');

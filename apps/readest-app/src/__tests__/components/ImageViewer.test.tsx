@@ -451,6 +451,23 @@ describe('ImageViewer', () => {
       expect(img.style.filter).toBe('invert(100%)');
     });
 
+    // On the dark backdrop a cleared white background breaks a drawing into
+    // specks (#8109), so the viewer drops only that filter.
+    it.each([
+      ['url("#readest-white-transparent")', ''],
+      ['url("#readest-white-transparent") invert(100%)', 'invert(100%)'],
+    ])('keeps the image background with page filter %s', (filter, expected) => {
+      const { container } = render(
+        <ImageViewer
+          src='blob:test-image'
+          renderStyle={{ filter, plate: null }}
+          onClose={vi.fn()}
+          gridInsets={gridInsets}
+        />,
+      );
+      expect(container.querySelector('img')!.style.filter).toBe(expected);
+    });
+
     it('adds no plate of its own when the page named one and the image is opaque', () => {
       // With a page plate there is nothing to decide; without one and without
       // any ink reading, the image is left alone.
