@@ -149,32 +149,38 @@ describe('masonry bookshelf stream in Chromium (#8264)', () => {
     };
     const first = render(stream());
     const scroller = scrollerOf(first.container);
-    await waitFor(() => {
-      scroller.scrollTop = 8000;
-      expect(scroller.scrollTop).toBe(8000);
-      expect(visible(first.container)[0]).toBeGreaterThan(100);
-    });
-    // Covers measured after the jump move the ones under them. A reader opens
-    // a book from the shelf once it holds still.
-    const shelf = first.container.querySelector<HTMLElement>(
-      '[data-shelf-layout="masonry"] > div',
-    )!;
-    let height = '';
     await waitFor(
       () => {
-        const previous = height;
-        height = shelf.style.height;
-        expect(height).toBe(previous);
+        scroller.scrollTop = 8000;
+        expect(scroller.scrollTop).toBe(8000);
+        expect(visible(first.container)[0]).toBeGreaterThan(100);
       },
-      { interval: 200 },
+      { timeout: 5000 },
+    );
+    // Covers measured after the jump move the ones around them, and on a slow
+    // machine that takes a while. A reader opens a book from the shelf once it
+    // has held still.
+    const placed = () =>
+      JSON.stringify(cells(first.container).map(({ book, rect }) => [book, rect.left, rect.top]));
+    let layout = placed();
+    let still = Date.now();
+    await waitFor(
+      () => {
+        const now = placed();
+        if (now !== layout) [layout, still] = [now, Date.now()];
+        expect(Date.now() - still).toBeGreaterThanOrEqual(1000);
+      },
+      { interval: 100, timeout: 10000 },
     );
     const shown = visible(first.container);
     first.unmount();
 
     const second = render(stream());
-    await waitFor(() => expect(scrollerOf(second.container).scrollTop).toBe(8000));
-    await waitFor(() => expect(visible(second.container)).toEqual(shown));
-  });
+    await waitFor(() => expect(scrollerOf(second.container).scrollTop).toBe(8000), {
+      timeout: 5000,
+    });
+    await waitFor(() => expect(visible(second.container)).toEqual(shown), { timeout: 5000 });
+  }, 30000);
 
   it('pages through a masonry shelf in e-ink without skipping a cover', async () => {
     document.documentElement.setAttribute('data-eink', 'true');
