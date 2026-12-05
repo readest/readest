@@ -52,7 +52,8 @@ describe('GroupItem list row in an RTL UI', () => {
     const toStart = await screen.findByRole('button', { name: 'Scroll right' });
     expect(toStart.getBoundingClientRect().left).toBeGreaterThan(middle);
 
+    // Back at the start, give or take the sub-pixel the browser rounds to.
     toStart.click();
-    await expect.poll(() => row.scrollLeft).toBe(0);
+    await expect.poll(() => Math.abs(row.scrollLeft)).toBeLessThanOrEqual(1);
   });
 });
