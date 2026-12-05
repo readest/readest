@@ -13,7 +13,11 @@ const renderCard = (title: string, dir: 'ltr' | 'rtl', author = 'Author') => {
   render(
     <div dir={dir} style={{ width: 120, whiteSpace: 'nowrap' }}>
       <PublicationCard
-        publication={{ metadata: { title, author }, links: [], images: [] }}
+        publication={{
+          metadata: { title, author: [{ name: author, links: [] }] },
+          links: [],
+          images: [],
+        }}
         baseURL='https://catalog.example.com/opds'
         onClick={vi.fn()}
         resolveURL={(href) => href}
