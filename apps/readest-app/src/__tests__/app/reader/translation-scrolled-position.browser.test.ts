@@ -240,6 +240,32 @@ describe.each(layouts)('Inline translation in a scrolled $name strip', (l) => {
     expect(Math.abs(distanceIntoView(mid) - before), 'target moved when on').toBeLessThan(2);
   });
 
+  it('turned off with the translation only, shows the original again', async () => {
+    layout = l;
+    await open();
+    const mid = await jumpToMid(3);
+    const set = translate(false);
+    release();
+    await settle();
+    const previous = mid.previousElementSibling!;
+    const target = previous.querySelector('.translation-target')!;
+    expect(previous.querySelector('.translation-source-hidden'), 'original hidden').not.toBeNull();
+
+    set({ translationEnabled: false });
+    await settle();
+    expect(target.classList.contains('hidden'), 'translation hidden').toBe(true);
+    expect(previous.querySelector('.translation-source-hidden'), 'original shown').toBeNull();
+    expect(previous.getBoundingClientRect().height, 'paragraph has height').toBeGreaterThan(0);
+
+    set({ translationEnabled: true });
+    await settle();
+    expect(target.classList.contains('hidden'), 'translation shown').toBe(false);
+    expect(
+      previous.querySelector('.translation-source-hidden'),
+      'original hidden again',
+    ).not.toBeNull();
+  });
+
   // Another language removes every translation, then draws the new ones.
   it('drawn again in another language, keeps the target in view', async () => {
     layout = l;
