@@ -1,9 +1,8 @@
 import React from 'react';
 import { IoMdCloseCircleOutline } from 'react-icons/io';
-import { MdArrowBackIosNew, MdArrowForwardIos } from 'react-icons/md';
+import { MdArrowBackIosNew } from 'react-icons/md';
 
 import { useTranslation } from '@/hooks/useTranslation';
-import { getDirFromUILanguage } from '@/utils/rtl';
 import { getFilename } from '@/utils/path';
 import BoxedList from '@/components/settings/primitives/BoxedList';
 import SettingsSelect from '@/components/settings/primitives/SettingsSelect';
@@ -42,8 +41,6 @@ const WatchedFoldersPane: React.FC<WatchedFoldersPaneProps> = ({
   onSetFlatten,
 }) => {
   const _ = useTranslation();
-  const isRtl = getDirFromUILanguage() === 'rtl';
-  const BackIcon = isRtl ? MdArrowForwardIos : MdArrowBackIosNew;
 
   return (
     <div className='flex flex-col gap-3 pt-2'>
@@ -58,7 +55,7 @@ const WatchedFoldersPane: React.FC<WatchedFoldersPaneProps> = ({
             aria-label={_('Back')}
             title={_('Back')}
           >
-            <BackIcon className='h-4 w-4' />
+            <MdArrowBackIosNew className='h-4 w-4 rtl:-scale-x-100' />
           </button>
           <span className='text-base font-semibold tracking-tight'>{_('Watched Folders')}</span>
         </div>

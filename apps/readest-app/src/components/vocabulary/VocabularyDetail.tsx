@@ -175,7 +175,7 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({ entry, onBack, onOp
           onClick={onBack}
           className='btn btn-ghost btn-circle h-11 min-h-11 w-11 shrink-0 p-0 sm:hidden'
         >
-          <MdArrowBack size={20} className='rtl:rotate-180' />
+          <MdArrowBack size={20} className='rtl:-scale-x-100' />
         </button>
         <h2 dir='auto' className='min-w-0 flex-1 text-xl font-bold break-words sm:ps-3'>
           {entry.word}

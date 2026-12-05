@@ -62,7 +62,10 @@ const SubPageHeader: React.FC<SubPageHeaderProps> = ({
             {/* Cut inside the button: a clip on the button would cut its hit area too. */}
             <span className='block truncate'>{parentLabel}</span>
           </button>
-          <MdChevronRight aria-hidden='true' className='text-base-content/40 h-5 w-5 shrink-0' />
+          <MdChevronRight
+            aria-hidden='true'
+            className='text-base-content/40 h-5 w-5 shrink-0 rtl:-scale-x-100'
+          />
           <span className='text-base-content/70 max-w-[calc(100%-2.25rem-1.5em)] shrink-0 truncate'>
             {currentLabel}
           </span>

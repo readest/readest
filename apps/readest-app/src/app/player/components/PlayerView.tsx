@@ -364,7 +364,7 @@ const PlayerView = ({
               onClick={() => setView('chapters')}
               className='not-eink:bg-base-200 eink-bordered flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl'
             >
-              <MdChevronRight size={iconSize18} />
+              <MdChevronRight size={iconSize18} className='rtl:-scale-x-100' />
               <span className='text-base-content/60 max-w-full truncate px-1 text-xs'>
                 {_('Chapters')}
               </span>
