@@ -30,6 +30,7 @@ import { getLLMTranslators } from '@/store/customTranslatorStore';
 import Select from '@/components/Select';
 import { buildLookupCandidates } from '@/services/dictionaries/lookupCandidates';
 import { isTauriAppPlatform } from '@/services/environment';
+import { getDirFromUILanguage } from '@/utils/rtl';
 import { cancelWordPronounce, pronounceWord, warmWordAudio } from '@/services/tts/wordPronouncer';
 import {
   getBuiltinWebSearch,
@@ -615,6 +616,8 @@ interface DictionaryResultsHeaderProps {
   manualVocabularyOccurrence?: VocabularyOccurrence;
   /** Pointer handlers that make the title row a handle for moving the popup (#7713). */
   dragHandleProps?: React.HTMLAttributes<HTMLDivElement>;
+  /** Direction of where it sits: the Notebook panel's when docked, else the UI's. */
+  dir?: 'ltr' | 'rtl';
 }
 
 export const VocabularyChips: React.FC<{
@@ -730,8 +733,11 @@ export const DictionaryResultsHeader: React.FC<DictionaryResultsHeaderProps> = (
   vocabularyLang,
   manualVocabularyOccurrence,
   dragHandleProps,
+  dir,
 }) => {
   const _ = useTranslation();
+  // `rtl:` would also match under `<html dir=rtl>` or an RTL book's panel.
+  const mirror = (dir ?? getDirFromUILanguage()) === 'rtl';
   const slotClassName = 'flex h-8 w-8 items-center justify-center';
   const iconButtonClassName =
     'btn btn-ghost btn-square btn-xs text-base-content/60 hover:text-base-content not-eink:hover:bg-base-200/60';
@@ -754,7 +760,7 @@ export const DictionaryResultsHeader: React.FC<DictionaryResultsHeaderProps> = (
                 onClick={goBack}
                 className='btn btn-ghost btn-circle h-8 min-h-8 w-8'
               >
-                <MdArrowBack size={20} />
+                <MdArrowBack size={20} className={mirror ? '-scale-x-100' : undefined} />
               </button>
             ) : null}
           </div>
@@ -828,6 +834,8 @@ interface DictionaryResultsBodyProps extends DictionaryResultsState {
   /** In the Notebook a tap only unfolds a card: one that clears a selection
    * must not fold it and lose the place (#7788). */
   keepOpenOnTap?: boolean;
+  /** Direction of where it sits: the Notebook panel's when docked, else the UI's. */
+  dir?: 'ltr' | 'rtl';
 }
 
 export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
@@ -848,8 +856,10 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
   zoomedImageSrc,
   closeZoomedImage,
   keepOpenOnTap = false,
+  dir,
 }) => {
   const _ = useTranslation();
+  const mirror = (dir ?? getDirFromUILanguage()) === 'rtl';
   const safeAreaInsets = useThemeStore((s) => s.safeAreaInsets);
   const contextTranslators = getLLMTranslators();
 
@@ -965,7 +975,10 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                 className='hover:bg-base-200/40 flex w-full items-center justify-between rounded-md px-2 py-3 text-start text-sm no-underline'
               >
                 <span>{_(p.label)}</span>
-                <MdChevronRight className='not-eink:opacity-60' size={18} />
+                <MdChevronRight
+                  className={clsx('not-eink:opacity-60', mirror && '-scale-x-100')}
+                  size={18}
+                />
               </a>
             </li>
           );

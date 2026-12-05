@@ -217,16 +217,21 @@ describe('reader panels in an RTL UI', () => {
     expect(rotations).toEqual([expected, expected]);
   });
 
-  it('keeps the docked dictionary’s Back arrow on its layout for an LTR book in an RTL UI', () => {
-    setUiLanguage('ar');
-    // The Notebook's Dictionary tab inherits the panel's `dir`, which follows the book.
+  it.each([
+    ['ar', 'popup', undefined, '-1 1'],
+    ['en', 'popup', undefined, 'none'],
+    ['ar', 'LTR book’s notebook', 'ltr', 'none'],
+    ['en', 'RTL book’s notebook', 'rtl', '-1 1'],
+  ] as const)('points the dictionary’s Back arrow in an %s UI, in the %s', (lang, _where, dir, scale) => {
+    setUiLanguage(lang);
+    // Docked in the Notebook, it takes the panel's `dir`, which follows the book.
     const { container } = render(
-      <div dir='ltr'>
-        <DictionaryResultsHeader currentWord='word' canGoBack goBack={vi.fn()} />
+      <div dir={dir}>
+        <DictionaryResultsHeader dir={dir} currentWord='word' canGoBack goBack={vi.fn()} />
       </div>,
     );
     const back = container.querySelector('button[aria-label="Back"] svg')!;
-    expect(getComputedStyle(back).scale).toBe('none');
+    expect(getComputedStyle(back).scale).toBe(scale);
   });
 
   it.each(
