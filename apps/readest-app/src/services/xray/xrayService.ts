@@ -50,6 +50,16 @@ export const isXRayAvailable = () =>
 
 const bookHashOf = (bookKey: string) => bookKey.split('-')[0]!;
 
+/** Dismisses the last update error for a book without touching a running update. */
+export const dismissXRayError = (bookKey: string) => {
+  const bookHash = bookHashOf(bookKey);
+  useXRayStore.setState(({ updates }) => {
+    const current = updates[bookHash];
+    if (!current?.error) return {};
+    return { updates: { ...updates, [bookHash]: { ...current, error: undefined } } };
+  });
+};
+
 /** Whether a book's X-Ray keeps to what was read; switched off, it covers the whole book (#8229). */
 export const isXRaySpoilerFree = (bookKey: string) =>
   useReaderStore.getState().getViewSettings(bookKey)?.xraySpoilerFree !== false;
