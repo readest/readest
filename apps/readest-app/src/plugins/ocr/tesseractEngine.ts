@@ -35,7 +35,7 @@ const MAXIMUM_OCR_SCALE = 3;
 const MAXIMUM_OCR_PIXELS = 3_000_000;
 const MINIMUM_LINE_CONFIDENCE = 35;
 // Changes when pages are read another way, so none keeps older text.
-const REVISION = 4;
+const REVISION = 5;
 // Languages written from the right, by their ISO 639-1 or Tesseract code.
 const RIGHT_TO_LEFT = new Set(
   'ar ara fa fas per he heb iw ur urd yi yid ps pus sd snd dv div ug uig syr'.split(' '),
@@ -403,7 +403,8 @@ export class TesseractOcrEngine {
           chunks.map(({ text }) => text).join(wordSeparator),
         );
         blocks.push({
-          id: `block-${blockIndex}-${groupIndex}`,
+          // A bubble of manga is one sentence; the lines of a document are read together.
+          id: this.#mangaMode ? `bubble-${blockIndex}` : `line-${blockIndex}-${groupIndex}`,
           text: textLines.join(wordSeparator),
           lines: textLines,
           ...(fontSize === undefined ? {} : { fontSize }),
