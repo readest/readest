@@ -523,6 +523,7 @@ export function BookshelvesEditor({
         <BookshelfItem
           item={item}
           mode={mode}
+          masonry={shelf.layout === 'masonry'}
           coverFit={shelf.coverFit || 'crop'}
           skeuomorphicCovers={shelf.skeuomorphicCovers}
           showPageCount={shelf.showPageCount}

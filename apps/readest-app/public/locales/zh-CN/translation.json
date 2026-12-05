@@ -3031,5 +3031,6 @@
   "Failed to refresh cover": "刷新封面失败",
   "Refresh Cover": "刷新封面",
   "Remove Blank Lines": "移除空行",
-  "Hide empty lines between paragraphs in this book.": "隐藏本书段落之间的空行。"
+  "Hide empty lines between paragraphs in this book.": "隐藏本书段落之间的空行。",
+  "Masonry": "瀑布流"
 }

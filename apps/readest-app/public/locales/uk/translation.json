@@ -3274,5 +3274,6 @@
   "Failed to refresh cover": "Не вдалося оновити обкладинку",
   "Refresh Cover": "Оновити обкладинку",
   "Remove Blank Lines": "Видаляти порожні рядки",
-  "Hide empty lines between paragraphs in this book.": "Приховувати порожні рядки між абзацами в цій книзі."
+  "Hide empty lines between paragraphs in this book.": "Приховувати порожні рядки між абзацами в цій книзі.",
+  "Masonry": "Кладка"
 }

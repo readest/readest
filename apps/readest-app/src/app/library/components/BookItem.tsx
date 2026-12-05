@@ -30,6 +30,8 @@ import BookCover from '@/components/BookCover';
 interface BookItemProps {
   book: Book;
   mode: LibraryViewModeType;
+  /** Fills the column width at the cover's own proportions, whatever the cover fit. */
+  masonry?: boolean;
   coverFit: LibraryCoverFitType;
   skeuomorphicCovers?: boolean;
   coverOnly?: boolean;
@@ -49,6 +51,7 @@ interface BookItemProps {
 const BookItem: React.FC<BookItemProps> = ({
   book,
   mode,
+  masonry = false,
   coverFit,
   skeuomorphicCovers,
   coverOnly = false,
@@ -83,8 +86,9 @@ const BookItem: React.FC<BookItemProps> = ({
   }
 
   const CELL_ASPECT_RATIO = 28 / 41;
-  const fitCoverInGrid = mode === 'grid' && coverFit === 'fit' && coverAspect !== null;
-  const shouldShrinkWidth = fitCoverInGrid && coverAspect! < CELL_ASPECT_RATIO;
+  const fitCoverInGrid = mode === 'grid' && (coverFit === 'fit' || masonry) && coverAspect !== null;
+  // A masonry tile grows with its cover instead of fitting a fixed cell.
+  const shouldShrinkWidth = fitCoverInGrid && !masonry && coverAspect! < CELL_ASPECT_RATIO;
   const bookitemMainStyle = fitCoverInGrid
     ? {
         aspectRatio: coverAspect!,

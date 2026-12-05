@@ -3031,5 +3031,6 @@
   "Failed to refresh cover": "รีเฟรชปกล้มเหลว",
   "Refresh Cover": "รีเฟรชปก",
   "Remove Blank Lines": "ลบบรรทัดว่าง",
-  "Hide empty lines between paragraphs in this book.": "ซ่อนบรรทัดว่างระหว่างย่อหน้าในหนังสือเล่มนี้"
+  "Hide empty lines between paragraphs in this book.": "ซ่อนบรรทัดว่างระหว่างย่อหน้าในหนังสือเล่มนี้",
+  "Masonry": "แบบก่ออิฐ"
 }
