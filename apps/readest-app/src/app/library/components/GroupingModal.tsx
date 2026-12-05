@@ -356,7 +356,7 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
                 )}
                 onClick={() => handleConfirmCreateGroup()}
               >
-                <div className='pr-1 align-bottom text-base text-blue-500 sm:text-sm'>
+                <div className='pe-1 align-bottom text-base text-blue-500 sm:text-sm'>
                   {_('Save')}
                 </div>
               </button>

@@ -120,7 +120,9 @@ export function FailedDownloadsDialog({ catalogId, catalogName, onClose }: Props
                 >
                   <div className='min-w-0 flex-1'>
                     <p className='truncate text-sm font-medium'>{entry.title}</p>
-                    <p className='text-base-content/60 truncate text-xs'>{entry.href}</p>
+                    <p className='text-base-content/60 truncate text-xs rtl:text-right' dir='ltr'>
+                      {entry.href}
+                    </p>
                     <p className='text-base-content/50 mt-1 text-xs'>
                       {_('Attempts: {{count}}', { count: entry.attempts })}
                       {' · '}

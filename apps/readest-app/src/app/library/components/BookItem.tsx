@@ -194,7 +194,7 @@ const BookItem: React.FC<BookItemProps> = ({
           <div className='absolute inset-0 bg-black opacity-30 transition-opacity duration-300'></div>
         )}
         {isSelectMode && (
-          <div className='absolute bottom-1 right-1'>
+          <div className='absolute bottom-1 end-1'>
             {bookSelected ? (
               <MdCheckCircle className='fill-blue-500' />
             ) : (
@@ -212,10 +212,15 @@ const BookItem: React.FC<BookItemProps> = ({
           )}
         >
           <div className={clsx('min-w-0 flex-1', mode === 'list' && 'flex flex-col gap-1')}>
+            {/* A title takes its own direction, so an English title in an RTL UI
+                (or an Arabic one in an LTR UI) is cut at its end, not its start.
+                match-parent keeps it aligned with the UI: Blink and WebKit take the
+                -webkit- keyword, Gecko the plain one. */}
             <h4
               title={book.title}
+              dir='auto'
               className={clsx(
-                'overflow-hidden text-ellipsis font-semibold',
+                'overflow-hidden text-ellipsis font-semibold [text-align:-webkit-match-parent] [text-align:match-parent]',
                 mode === 'grid' && 'block whitespace-nowrap text-xs',
                 mode === 'list' && 'text-base max-sm:[overflow-wrap:anywhere] sm:line-clamp-1',
               )}
