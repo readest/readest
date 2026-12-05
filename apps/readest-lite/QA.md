@@ -231,7 +231,7 @@ while KOReader is open; close the owner's Lite only after 5 idle minutes and reo
 | A textarea | No resize grip at its corner | Blitz draws none | Open, small |
 | Tables, an empty `<tbody>` | No box; Chromium gives it a zero-height box at its place | Lite's row group rect comes from its rows' grid tracks | Open, nothing visible (opds-catalog steps 11-12) |
 | Forms | Enter in a field submits only a form with one text field, with no `submit` event; an empty `required` field doesn't stop a submit | Blitz's implicit submission; Lite has no constraint validation | Open |
-| Signed-in devices (the device limit, Sync devices) | Each Lite sign-in is its own "Unknown device", so signing in again adds a device | The server names a device from the User-Agent of the request that signed in (`describeUserAgent`: browsers, web views, KOReader); Lite's `fetch` sends ureq's, and `navigator.userAgent` would name nothing either | Open: the name a Lite device gets is the owner's to decide |
+| Signed-in devices (the device limit, Sync devices) | Each Lite sign-in is its own "Unknown device", so signing in again adds a device | The server names a device from the User-Agent of the request that signed in (`describeUserAgent`). Lite's `fetch` sent ureq's; it now sends `navigator.userAgent`, which the Kindle launcher makes `Mozilla/5.0 (Linux; Readest Lite; Kindle) Blitz QuickJS` (`READEST_LITE_DEVICE`) | Fixed in Lite (2026-12-05); the server names it "Readest on Kindle", one device per Kindle, once readest#8331 is deployed |
 
 ## 7. Plan
 
