@@ -371,4 +371,35 @@ describe('masonry bookshelf stream in Chromium (#8264)', () => {
     rerender(shelf(true));
     await waitFor(() => expect(aspect()).toBeCloseTo(28 / 41, 1));
   });
+
+  it('gives a cover that no longer loads the placeholder shape', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>';
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    const shelf = (
+      <div style={{ width: 900, height: 900 }}>
+        <BookshelfStream
+          sections={[
+            {
+              definition: masonry('covers', 0).definition,
+              items: [{ ...books(1)[0]!, coverImageUrl: url }],
+            },
+          ]}
+          autoColumns={false}
+          fixedColumns={3}
+          renderItem={renderBook}
+        />
+      </div>
+    );
+    const aspect = (root: HTMLElement) => {
+      const box = root.querySelector<HTMLElement>('.bookitem-main')!.getBoundingClientRect();
+      return box.width / box.height;
+    };
+    const first = render(shelf);
+    await waitFor(() => expect(aspect(first.container)).toBeCloseTo(1, 1));
+    first.unmount();
+    // The cover file is gone by the time the shelf comes back.
+    URL.revokeObjectURL(url);
+    const second = render(shelf);
+    await waitFor(() => expect(aspect(second.container)).toBeCloseTo(28 / 41, 1));
+  });
 });

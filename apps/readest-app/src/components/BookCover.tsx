@@ -98,6 +98,7 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
       }
       setImageLoaded(false);
       setImageError(true);
+      onAspectRatioChange?.(null);
       onImageError?.();
     };
 
