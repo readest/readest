@@ -3110,5 +3110,7 @@
   "Separator": "বিভাজক",
   "Book Language": "বইয়ের ভাষা",
   "Failed to refresh cover": "মলাট রিফ্রেশ ব্যর্থ",
-  "Refresh Cover": "মলাট রিফ্রেশ"
+  "Refresh Cover": "মলাট রিফ্রেশ",
+  "Remove Blank Lines": "ফাঁকা লাইন সরান",
+  "Hide empty lines between paragraphs in this book.": "এই বইয়ে অনুচ্ছেদগুলোর মাঝের ফাঁকা লাইন লুকান।"
 }

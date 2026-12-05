@@ -3191,5 +3191,7 @@
   "Separator": "Séparateur",
   "Book Language": "Langue du livre",
   "Failed to refresh cover": "Échec du rafraîchissement de la couverture",
-  "Refresh Cover": "Rafraîchir la couverture"
+  "Refresh Cover": "Rafraîchir la couverture",
+  "Remove Blank Lines": "Supprimer les lignes vides",
+  "Hide empty lines between paragraphs in this book.": "Masquer les lignes vides entre les paragraphes de ce livre."
 }

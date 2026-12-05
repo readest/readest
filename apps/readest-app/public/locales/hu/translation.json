@@ -3110,5 +3110,7 @@
   "Separator": "Elválasztó",
   "Book Language": "A könyv nyelve",
   "Failed to refresh cover": "A borító frissítése nem sikerült",
-  "Refresh Cover": "Borító frissítése"
+  "Refresh Cover": "Borító frissítése",
+  "Remove Blank Lines": "Üres sorok eltávolítása",
+  "Hide empty lines between paragraphs in this book.": "A bekezdések közötti üres sorok elrejtése ebben a könyvben."
 }

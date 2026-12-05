@@ -3029,5 +3029,7 @@
   "Separator": "Pemisah",
   "Book Language": "Bahasa buku",
   "Failed to refresh cover": "Gagal memperbarui sampul",
-  "Refresh Cover": "Perbarui Sampul"
+  "Refresh Cover": "Perbarui Sampul",
+  "Remove Blank Lines": "Hapus Baris Kosong",
+  "Hide empty lines between paragraphs in this book.": "Sembunyikan baris kosong di antara paragraf dalam buku ini."
 }

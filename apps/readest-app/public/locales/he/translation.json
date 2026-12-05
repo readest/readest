@@ -3191,5 +3191,7 @@
   "Separator": "מפריד",
   "Book Language": "שפת הספר",
   "Failed to refresh cover": "רענון הכריכה נכשל",
-  "Refresh Cover": "רענון כריכה"
+  "Refresh Cover": "רענון כריכה",
+  "Remove Blank Lines": "הסרת שורות ריקות",
+  "Hide empty lines between paragraphs in this book.": "הסתרת שורות ריקות בין פסקאות בספר זה."
 }
