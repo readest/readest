@@ -164,9 +164,19 @@ be flipped to the logical equivalent.
 - **Physical edges and gestures.** A control tied to a screen edge or a swipe
   axis (the brightness and auto-scroll overlays) keeps `dir='ltr'` with a
   comment saying why.
-- **Icons.** Directional glyphs (arrows, chevrons, back) mirror with
-  `rtl:rotate-180`, or `rtl:-scale-x-100` when rotating would turn the glyph
-  upside down. Other icons (search, play, settings) don't mirror.
+- **Icons.** Directional glyphs (back/forward arrows, chevrons) mirror with
+  `rtl:-scale-x-100` on the icon itself: one class everywhere, and a mirror
+  never turns a glyph upside down the way `rtl:rotate-180` can. Don't swap
+  icons on an `isRtl` flag. Controls that follow the book's page direction
+  (page turn, image viewer) or a physical edge don't mirror, and neither do
+  other icons (search, play, settings). The reader's sidebar and notebook
+  take `dir` from the book, and `rtl:` matches under any `dir="rtl"`
+  ancestor: a panel's for an RTL book, or `<html>`'s around an LTR panel.
+  So icons in them don't take the class: they mirror on a direction set in
+  code. The panel headers follow the UI language, and docked UI follows the
+  panel it docks into (the notebook passes its `dir` to the docked
+  dictionary). `src/__tests__/components/rtl-mirror-icons.test.ts`
+  enforces this.
 
 **Set `dir` only on `<html>`.** `Providers.tsx` sets it from the UI language,
 and every component inherits it. Don't add `dir={getDirFromUILanguage()}` to

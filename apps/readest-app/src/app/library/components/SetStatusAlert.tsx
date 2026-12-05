@@ -70,7 +70,7 @@ const SetStatusAlert: React.FC<SetStatusAlertProps> = ({
           </div>
           <button
             className={clsx(
-              'absolute right-0 flex items-center justify-center',
+              'absolute end-0 flex items-center justify-center',
               'rounded-full p-1.5 transition-colors text-base-content/70 hover:text-base-content',
               'sm:hidden',
             )}

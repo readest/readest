@@ -978,7 +978,7 @@ const IntegrationRow: React.FC<IntegrationRowProps> = ({ icon: Icon, title, stat
         <SettingLabel>{title}</SettingLabel>
         <span className='text-base-content/65 truncate text-[0.85em]'>{status}</span>
       </div>
-      <MdChevronRight className='text-base-content/50 h-5 w-5 shrink-0' />
+      <MdChevronRight className='text-base-content/50 h-5 w-5 shrink-0 rtl:-scale-x-100' />
     </button>
   );
 };
@@ -1061,7 +1061,7 @@ const CloudProviderRow: React.FC<CloudProviderRowProps> = ({
           'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
         )}
       >
-        <MdChevronRight className='h-5 w-5' />
+        <MdChevronRight className='h-5 w-5 rtl:-scale-x-100' />
       </button>
     </div>
   );

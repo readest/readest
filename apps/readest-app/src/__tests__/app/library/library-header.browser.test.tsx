@@ -126,14 +126,21 @@ describe('library search history layout', () => {
 });
 
 describe('library search actions', () => {
-  it('keeps native window button clearance in a narrow RTL window', async () => {
-    await page.viewport(390, 900);
-    document.documentElement.dir = 'rtl';
-    platform.trafficLightVisible = true;
-    const { container } = renderHeader();
-    const header = container.querySelector('.titlebar')!;
-    expect(getComputedStyle(header).paddingLeft).toBe('64px');
-  });
+  for (const width of [390, 1200]) {
+    it(`keeps native window button clearance and the start padding at ${width}px in RTL`, async () => {
+      await page.viewport(width, 900);
+      document.documentElement.dir = 'rtl';
+      const start = getComputedStyle(renderHeader().container.querySelector('.titlebar')!);
+      const startPadding = start.paddingRight;
+      cleanup();
+      platform.trafficLightVisible = true;
+      const header = getComputedStyle(renderHeader().container.querySelector('.titlebar')!);
+      expect(header.paddingLeft).toBe('64px');
+      // The traffic lights take the left (end) side; the right (start) side
+      // keeps the padding it has without them.
+      expect(header.paddingRight).toBe(startPadding);
+    });
+  }
   for (const width of [320, 360]) {
     for (const dir of ['ltr', 'rtl']) {
       it(`keeps narrow search actions reachable at ${width}px in ${dir}`, async () => {

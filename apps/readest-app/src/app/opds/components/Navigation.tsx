@@ -141,7 +141,7 @@ export function Navigation({
               disabled={!canGoBack}
               title={_('Back')}
             >
-              <IoChevronBack className='h-6 w-6' />
+              <IoChevronBack className='h-6 w-6 rtl:-scale-x-100' />
             </button>
           )}
           {onForward && (
@@ -151,7 +151,7 @@ export function Navigation({
               disabled={!canGoForward}
               title={_('Forward')}
             >
-              <IoChevronForward className='h-6 w-6' />
+              <IoChevronForward className='h-6 w-6 rtl:-scale-x-100' />
             </button>
           )}
         </div>
@@ -162,7 +162,7 @@ export function Navigation({
 
       <div className='grow px-3 sm:px-5'>
         <div className='exclude-title-bar-mousedown relative flex w-full items-center'>
-          <span className='text-base-content/50 absolute left-3'>
+          <span className='text-base-content/50 absolute start-3'>
             <FaSearch className='h-4 w-4' />
           </span>
           <input
@@ -174,7 +174,7 @@ export function Navigation({
             onChange={handleSearchChange}
             spellCheck='false'
             className={clsx(
-              'window-drag-input input rounded-selector h-9 w-full pl-10 pr-4 sm:h-7',
+              'window-drag-input input rounded-selector h-9 w-full ps-10 pe-4 sm:h-7',
               viewSettings?.isEink
                 ? 'border-1 border-base-content focus:border-base-content'
                 : 'bg-base-300/45 border-none',
@@ -183,7 +183,7 @@ export function Navigation({
               'focus:outline-hidden focus:ring-0',
             )}
           />
-          <div className='text-base-content/50 absolute right-2 flex items-center space-x-2 sm:space-x-4'>
+          <div className='text-base-content/50 absolute end-2 flex items-center space-x-2 sm:space-x-4'>
             {searchQuery && (
               <button
                 type='button'
