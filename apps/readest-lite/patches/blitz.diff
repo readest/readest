@@ -1328,16 +1328,83 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      }
  
      /// The first element in tree order with the given tag name. The root element and
-@@ -2661,6 +3352,58 @@
+@@ -2661,6 +3352,125 @@
          Some((inline_root.id, byte_offset))
      }
  
++    /// Where Chromium (Linux editing behavior) puts the caret for viewport point (x, y): the
++    /// inline root and byte offset in its text. In an inline root, see
++    /// [`Node::caret_offset_at_point`]. On blank page (a block with block children, or past the
++    /// root's box), the point goes to the first in-flow child whose bottom is below it, else to
++    /// the last, down to an inline root: between two blocks that is the start of the one below,
++    /// under all the text its end.
++    fn caret_text_position(&self, x: f32, y: f32) -> Option<(NodeId, usize)> {
++        let (mut node, mut x, mut y) = match self.hit(x, y) {
++            Some(hit) => {
++                let node = self.get_node(hit.node_id)?;
++                if let Some(root) = node.inline_root_ancestor() {
++                    // On text or in the root's own box: content-box coordinates.
++                    return Some((root.id, root.caret_offset_at_point(hit.x, hit.y)?));
++                }
++                (node, hit.x, hit.y)
++            }
++            // Past the root's box: the root, as Chromium's hit test gives it.
++            None => {
++                let root = self.try_root_element()?;
++                let l = root.final_layout();
++                let x = x - l.location.x + root.scroll_offset().x as f32;
++                let y = y - l.location.y + root.scroll_offset().y as f32;
++                let (x, y) = match root.tree().columns().filter(|c| c.root == root.id) {
++                    Some(c) => c.to_flow(x, y),
++                    None => (x, y),
++                };
++                (root, x, y)
++            }
++        };
++        loop {
++            if node.flags.is_inline_root() {
++                let l = node.final_layout();
++                let (cx, cy) = (x - l.border.left - l.padding.left, y - l.border.top - l.padding.top);
++                return Some((node.id, node.caret_offset_at_point(cx, cy)?));
++            }
++            let children = node.layout_children.borrow();
++            let candidates = children.iter().flatten().map(|&id| &self.nodes[id]).filter(|c| {
++                !c.is_out_of_flow()
++                    && c.final_layout().size.height > 0.0
++                    && c.primary_styles().is_none_or(|s| {
++                        s.clone_visibility() == style::computed_values::visibility::T::Visible
++                    })
++            });
++            let child = candidates
++                .clone()
++                .find(|c| y < c.final_layout().location.y + c.final_layout().size.height)
++                .or_else(|| candidates.last())?;
++            let at = child.final_layout().location;
++            x = x - at.x + child.scroll_offset().x as f32;
++            y = y - at.y + child.scroll_offset().y as f32;
++            node = child;
++        }
++    }
++
 +    /// CSSOM View's `caretPositionFromPoint`: the text node under viewport point (x, y) and the
-+    /// byte offset in its content of the caret nearest the point. A caret between two text nodes
-+    /// is at the end of the first. None off text, and on generated text (`::before`, `::after`,
-+    /// a floated `::first-letter`).
++    /// byte offset in its content of the caret nearest the point, off text as Chromium places it
++    /// ([`caret_text_position`](Self::caret_text_position)). A caret between two text nodes is at
++    /// the end of the first. None where that leads to no text (an empty block, a block image),
++    /// and on generated text (`::before`, `::after`, a floated `::first-letter`).
 +    pub fn caret_position_from_point(&self, x: f32, y: f32) -> Option<(NodeId, usize)> {
++        let (root, at) = self.caret_text_position(x, y)?;
++        self.text_node_position(root, at)
++    }
++
++    /// [`caret_position_from_point`](Self::caret_position_from_point) for a point in an inline
++    /// root's box only (on its text, or beside a line inside it): None on blank page.
++    pub fn caret_position_on_text(&self, x: f32, y: f32) -> Option<(NodeId, usize)> {
 +        let (root, at) = self.find_text_position(x, y)?;
++        self.text_node_position(root, at)
++    }
++
++    /// The text node and byte offset in its content of byte `at` of inline root `root`'s text.
++    fn text_node_position(&self, root: NodeId, at: usize) -> Option<(NodeId, usize)> {
 +        let text = self.get_node(root)?.element_data()?.inline_layout_data.as_deref()?;
 +        // A pseudo-element's box is not among its parent's children.
 +        let in_dom = |mut id: NodeId| {
@@ -1387,7 +1454,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      /// Set the text selection range (creates a new selection from anchor to focus)
      pub fn set_text_selection(
          &mut self,
-@@ -2685,6 +3428,52 @@
+@@ -2685,6 +3495,52 @@
          }
      }
  
@@ -1440,7 +1507,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      /// Get the parent ID and sibling index for a node if it's an anonymous block.
      /// Returns (None, None) for non-anonymous blocks.
      fn anonymous_block_location(&self, node_id: NodeId) -> (Option<NodeId>, Option<usize>) {
-@@ -2944,6 +3733,66 @@
+@@ -2944,6 +3800,66 @@
  /// Snap a CSSOM geometry value to a 1/64px grid (the precision of Blink's `LayoutUnit`).
  /// Layout values are accumulated in `f32`, so e.g. seven `55/7`-wide flex items would
  /// otherwise end at `55.0000005` and appear to overflow their 55px container.
@@ -1507,7 +1574,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
  fn snap_to_layout_unit(value: f64) -> f64 {
      (value * 64.0).round() / 64.0
  }
-@@ -3508,6 +4357,58 @@
+@@ -3508,6 +4424,58 @@
  }
  
  #[cfg(test)]
@@ -1566,7 +1633,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
  mod inline_with_only_block_children_tests {
      use super::*;
      use crate::qual_name;
-@@ -3781,3 +4682,7 @@
+@@ -3781,3 +4749,7 @@
          );
      }
  }
@@ -4942,7 +5009,61 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
      /// Find the inline root ancestor of this node (or self if this is an inline root).
      /// Returns None if no inline root ancestor exists.
      pub fn inline_root_ancestor(&self) -> Option<&Node> {
-@@ -1787,103 +1967,24 @@
+@@ -1708,6 +1888,53 @@
+         Some(offset)
+     }
+ 
++    /// The caret's byte offset for a point in this inline root's content box, as Chromium places
++    /// it (Linux editing behavior): above the first line box, the start of the text; below the
++    /// last, its end; otherwise the caret nearest the point in the line at its height (beside a
++    /// line, that line's start or end).
++    pub fn caret_offset_at_point(&self, x: f32, y: f32) -> Option<usize> {
++        let inline_layout = self.element_data()?.inline_layout_data.as_ref()?;
++        let layout = &inline_layout.layout;
++        let (scale, rtl) = (layout.scale(), layout.is_rtl());
++        let block_y = (y - inline_layout.block_offset) * scale;
++        let lines: Vec<_> = layout.lines().collect();
++        let (first, last) = (lines.first()?, lines.last()?);
++        // The line, and whether the caret goes to its start (above the first line) or its end
++        // (below the last), else to the point's x.
++        let (line, edge) = if block_y < first.metrics().block_min_coord {
++            (first, Some(false))
++        } else if block_y >= last.metrics().block_max_coord {
++            (last, Some(true))
++        } else {
++            let line = lines.iter().find(|l| block_y < l.metrics().block_max_coord);
++            (line.unwrap_or(last), None)
++        };
++        let m = line.metrics();
++        let mid = (m.block_min_coord + m.block_max_coord) / 2.0 / scale + inline_layout.block_offset;
++        // Just inside the line's glyph runs, its hanging white space aside: past an inline box
++        // that ends the line (an absolutely positioned child's place), parley finds no cluster.
++        let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
++        for item in line.items() {
++            if let parley::PositionedLayoutItem::GlyphRun(r) = item {
++                (lo, hi) = (lo.min(r.offset()), hi.max(r.offset() + r.advance()));
++            }
++        }
++        if lo > hi {
++            // No text on the line: parley's own answer.
++            let far = if rtl == (edge == Some(true)) { -1.0e7 } else { 1.0e7 };
++            return self.text_offset_at_point(edge.map_or(x, |_| far), mid);
++        }
++        let hang = m.hanging_advance;
++        let (lo, hi) = if rtl { (lo + hang, hi) } else { (lo, hi - hang) };
++        let (lo, hi) = (lo + 0.5, (hi - 0.5).max(lo + 0.5));
++        let lx = match edge {
++            Some(end) if end != rtl => hi,
++            Some(_) => lo,
++            None => (x * scale).clamp(lo, hi),
++        };
++        self.text_offset_at_point(lx / scale, mid)
++    }
++
+     /// Whether this node is a non-atomic inline element: one that has no layout box of its
+     /// own because it is flattened into the containing inline root's text layout as a style
+     /// span.
+@@ -1787,103 +2014,24 @@
      ///
      /// Returns `None` for nodes that have their own layout box.
      pub fn inline_fragment_boxes(&self) -> Option<impl Iterator<Item = taffy::Rect<f32>> + '_> {
@@ -5056,7 +5177,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
      }
  
      /// CSSOM View's `offsetLeft`/`offsetTop`: the offset of this node's border box from the
-@@ -1962,6 +2063,15 @@
+@@ -1962,6 +2110,15 @@
  
      fn cssom_scroll_size(&self) -> taffy::Size<f32> {
          let layout = self.final_layout();
@@ -5072,7 +5193,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
          if self.primary_styles().is_none() {
              return taffy::Size {
                  width: self.client_width() + layout.scroll_width(),
-@@ -2211,3 +2321,105 @@
+@@ -2211,3 +2368,105 @@
          );
      }
  }
