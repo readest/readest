@@ -1469,6 +1469,21 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
         expect(mockView.renderer.containerPosition).toBe(1000 + 966 - 500 - 60);
       });
+
+      // Without Paging Animation, on e-ink or with reduced motion, the follow
+      // jumps: its scroll event arrives with no glide under way.
+      it('keeps following through its own jump under a resting finger', async () => {
+        const handler = await startPlaying('tts-highlight-word');
+
+        postInput('iframe-touchstart');
+        speakWord(handler);
+        await act(async () => {
+          scrollView();
+        });
+
+        expect(mockView.renderer.containerPosition).toBe(1000 + 966 - 500 - 60);
+        expect(hookApi!.showBackToCurrentTTSLocation).toBe(false);
+      });
     });
 
     // A fixed-layout page (a PDF page) is a frame of its own, placed along the
@@ -1681,7 +1696,8 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
       });
 
       // The glide's frames scroll the view for 250 ms, under a finger that
-      // rests on the page too: none of that is the reader scrolling (#8310).
+      // rests on the page too: none of that is the reader scrolling, and the
+      // last frame's scroll event arrives after the glide has ended (#8310).
       it('keeps following through its own glide under a resting finger', async () => {
         const handler = await setupAndCaptureHighlightHandler('tts-highlight-word', <ApiHarness />);
         window.dispatchEvent(
@@ -1692,6 +1708,7 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
           vi.advanceTimersByTime(150);
           rendererEvents.dispatchEvent(new Event('scroll'));
           vi.advanceTimersByTime(300);
+          rendererEvents.dispatchEvent(new Event('scroll'));
         });
 
         expect(mockView.renderer.containerPosition).toBe(landing);

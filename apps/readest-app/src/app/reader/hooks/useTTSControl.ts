@@ -43,6 +43,7 @@ import { getAnnotationOverlayColor } from '../utils/annotatorUtil';
 import {
   followedContent,
   followInScrolledView,
+  isAtFollowPosition,
   isFollowGliding,
   isRendered,
   placesScrolledFollow,
@@ -771,9 +772,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // Foliate reports a scrolled position only once the scroll has paused for
   // 250 ms. Until then each highlight could pull the view back mid-swipe, or
   // chase the voice out of the chapter the reader scrolled into. A scroll is
-  // the reader's while a finger is on the page or just after a wheel tick, and
-  // never while Read Aloud's own glide runs. The progress effect decides once
-  // the view settles: following resumes with the sounding sentence on screen.
+  // the reader's while a finger is on the page or just after a wheel tick,
+  // unless it lands where Read Aloud's follow put the view. The progress effect
+  // decides once the view settles: following resumes with the sounding sentence
+  // on screen.
   useEffect(() => {
     const view = getView(bookKey);
     if (!ttsController || !view) return;
@@ -788,7 +790,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       else if (type === 'iframe-wheel' && !msg.data.ctrlKey) wheelAt = Date.now();
     };
     const handleScroll = () => {
-      if (!renderer.scrolled || !followingTTSLocationRef.current || isFollowGliding(view)) return;
+      if (!renderer.scrolled || !followingTTSLocationRef.current || isAtFollowPosition(view))
+        return;
       if (!touching && Date.now() - wheelAt > WHEEL_SCROLL_MS) return;
       followingTTSLocationRef.current = false;
       setShowBackToCurrentTTSLocation(true);
