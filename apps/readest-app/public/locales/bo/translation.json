@@ -3027,5 +3027,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray ཡིས་དཔེ་དེབ་ཧྲིལ་པོ་ཀློག་གི་ཡོད། སྔོན་བརྡ་ཡང་ཚུད་ཡོད།",
   "Spoiler-Free": "སྔོན་བརྡ་མེད་པ།",
   "Separator": "དབྱེ་ཐིག",
-  "Book Language": "དཔེ་ཆའི་སྐད་ཡིག"
+  "Book Language": "དཔེ་ཆའི་སྐད་ཡིག",
+  "Remove Blank Lines": "ཐིག་སྟོང་པ་སུབ་པ།",
+  "Hide empty lines between paragraphs in this book.": "དེབ་འདིའི་དུམ་མཚམས་བར་གྱི་ཐིག་སྟོང་པ་སྦས་པ།"
 }

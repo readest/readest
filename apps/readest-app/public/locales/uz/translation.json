@@ -3108,5 +3108,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray butun kitobni, spoylerlar bilan birga o‘qiydi.",
   "Spoiler-Free": "Spoylersiz",
   "Separator": "Ajratgich",
-  "Book Language": "Kitob tili"
+  "Book Language": "Kitob tili",
+  "Remove Blank Lines": "Boʻsh qatorlarni olib tashlash",
+  "Hide empty lines between paragraphs in this book.": "Ushbu kitobdagi xatboshilar orasidagi boʻsh qatorlarni yashirish."
 }

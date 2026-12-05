@@ -3270,5 +3270,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray prebere celotno knjigo, vključno z razkritji.",
   "Spoiler-Free": "Brez razkritij",
   "Separator": "Ločilo",
-  "Book Language": "Jezik knjige"
+  "Book Language": "Jezik knjige",
+  "Remove Blank Lines": "Odstrani prazne vrstice",
+  "Hide empty lines between paragraphs in this book.": "Skrij prazne vrstice med odstavki v tej knjigi."
 }

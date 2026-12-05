@@ -3027,5 +3027,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray 会读取整本书，包括剧透内容。",
   "Spoiler-Free": "防剧透",
   "Separator": "分隔线",
-  "Book Language": "书籍语言"
+  "Book Language": "书籍语言",
+  "Remove Blank Lines": "移除空行",
+  "Hide empty lines between paragraphs in this book.": "隐藏本书段落之间的空行。"
 }

@@ -3189,5 +3189,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray citește întreaga carte, inclusiv spoilerele.",
   "Spoiler-Free": "Fără spoilere",
   "Separator": "Separator",
-  "Book Language": "Limba cărții"
+  "Book Language": "Limba cărții",
+  "Remove Blank Lines": "Elimină rândurile goale",
+  "Hide empty lines between paragraphs in this book.": "Ascunde rândurile goale dintre paragrafe în această carte."
 }

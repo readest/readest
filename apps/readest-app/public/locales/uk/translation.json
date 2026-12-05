@@ -3270,5 +3270,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray читає всю книгу, включно зі спойлерами.",
   "Spoiler-Free": "Без спойлерів",
   "Separator": "Роздільник",
-  "Book Language": "Мова книги"
+  "Book Language": "Мова книги",
+  "Remove Blank Lines": "Видаляти порожні рядки",
+  "Hide empty lines between paragraphs in this book.": "Приховувати порожні рядки між абзацами в цій книзі."
 }

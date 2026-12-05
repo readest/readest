@@ -3108,5 +3108,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray کل کتاب را می‌خواند، از جمله اسپویل‌ها.",
   "Spoiler-Free": "بدون اسپویل",
   "Separator": "جداکننده",
-  "Book Language": "زبان کتاب"
+  "Book Language": "زبان کتاب",
+  "Remove Blank Lines": "حذف خط‌های خالی",
+  "Hide empty lines between paragraphs in this book.": "پنهان کردن خط‌های خالی میان پاراگراف‌ها در این کتاب."
 }

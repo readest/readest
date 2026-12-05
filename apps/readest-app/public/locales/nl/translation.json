@@ -3108,5 +3108,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray leest het hele boek, spoilers inbegrepen.",
   "Spoiler-Free": "Spoilervrij",
   "Separator": "Scheidingslijn",
-  "Book Language": "Taal van het boek"
+  "Book Language": "Taal van het boek",
+  "Remove Blank Lines": "Lege regels verwijderen",
+  "Hide empty lines between paragraphs in this book.": "Verberg lege regels tussen alinea's in dit boek."
 }

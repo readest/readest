@@ -3108,5 +3108,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray კითხულობს მთელ წიგნს, სპოილერების ჩათვლით.",
   "Spoiler-Free": "სპოილერების გარეშე",
   "Separator": "გამყოფი",
-  "Book Language": "წიგნის ენა"
+  "Book Language": "წიგნის ენა",
+  "Remove Blank Lines": "ცარიელი ხაზების წაშლა",
+  "Hide empty lines between paragraphs in this book.": "ამ წიგნში აბზაცებს შორის ცარიელი ხაზების დამალვა."
 }

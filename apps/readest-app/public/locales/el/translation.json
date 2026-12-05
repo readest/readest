@@ -3108,5 +3108,7 @@
   "X-Ray reads the whole book, spoilers included.": "Το X-Ray διαβάζει ολόκληρο το βιβλίο, μαζί με τα spoiler.",
   "Spoiler-Free": "Χωρίς spoiler",
   "Separator": "Διαχωριστικό",
-  "Book Language": "Γλώσσα βιβλίου"
+  "Book Language": "Γλώσσα βιβλίου",
+  "Remove Blank Lines": "Αφαίρεση κενών γραμμών",
+  "Hide empty lines between paragraphs in this book.": "Απόκρυψη των κενών γραμμών μεταξύ παραγράφων σε αυτό το βιβλίο."
 }

@@ -3108,5 +3108,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray මුළු පොතම කියවයි, ස්පොයිලර් ද ඇතුළුව.",
   "Spoiler-Free": "ස්පොයිලර් රහිත",
   "Separator": "වෙන්කරණය",
-  "Book Language": "පොතේ භාෂාව"
+  "Book Language": "පොතේ භාෂාව",
+  "Remove Blank Lines": "හිස් පේළි ඉවත් කරන්න",
+  "Hide empty lines between paragraphs in this book.": "මෙම පොතේ ඡේද අතර ඇති හිස් පේළි සඟවන්න."
 }

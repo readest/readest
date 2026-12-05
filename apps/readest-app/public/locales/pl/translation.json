@@ -3270,5 +3270,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray czyta całą książkę, łącznie ze spoilerami.",
   "Spoiler-Free": "Bez spoilerów",
   "Separator": "Separator",
-  "Book Language": "Język książki"
+  "Book Language": "Język książki",
+  "Remove Blank Lines": "Usuń puste wiersze",
+  "Hide empty lines between paragraphs in this book.": "Ukryj puste wiersze między akapitami w tej książce."
 }

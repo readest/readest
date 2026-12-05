@@ -3189,5 +3189,7 @@
   "X-Ray reads the whole book, spoilers included.": "X-Ray קורא את כל הספר, כולל ספוילרים.",
   "Spoiler-Free": "ללא ספוילרים",
   "Separator": "מפריד",
-  "Book Language": "שפת הספר"
+  "Book Language": "שפת הספר",
+  "Remove Blank Lines": "הסרת שורות ריקות",
+  "Hide empty lines between paragraphs in this book.": "הסתרת שורות ריקות בין פסקאות בספר זה."
 }
