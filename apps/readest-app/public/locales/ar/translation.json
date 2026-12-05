@@ -3433,6 +3433,8 @@
   "Spoiler-Free": "بلا حرق للأحداث",
   "Separator": "فاصل",
   "Book Language": "لغة الكتاب",
+  "Failed to refresh cover": "فشل تحديث الغلاف",
+  "Refresh Cover": "تحديث الغلاف",
   "Remove Blank Lines": "إزالة الأسطر الفارغة",
   "Hide empty lines between paragraphs in this book.": "إخفاء الأسطر الفارغة بين الفقرات في هذا الكتاب."
 }

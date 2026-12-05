@@ -3271,6 +3271,8 @@
   "Spoiler-Free": "Без спойлеров",
   "Separator": "Разделитель",
   "Book Language": "Язык книги",
+  "Failed to refresh cover": "Не удалось обновить обложку",
+  "Refresh Cover": "Обновить обложку",
   "Remove Blank Lines": "Удалять пустые строки",
   "Hide empty lines between paragraphs in this book.": "Скрывать пустые строки между абзацами в этой книге."
 }

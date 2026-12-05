@@ -3109,6 +3109,8 @@
   "Spoiler-Free": "Spoiler yok",
   "Separator": "Ayırıcı",
   "Book Language": "Kitap dili",
+  "Failed to refresh cover": "Kapak yenileme başarısız",
+  "Refresh Cover": "Kapağı Yenile",
   "Remove Blank Lines": "Boş satırları kaldır",
   "Hide empty lines between paragraphs in this book.": "Bu kitapta paragraflar arasındaki boş satırları gizle."
 }

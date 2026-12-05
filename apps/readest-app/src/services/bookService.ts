@@ -980,13 +980,7 @@ export async function importBook(
       }
     }
     if (saveCover && (!(await fs.exists(getCoverFilename(book), 'Books')) || overwrite)) {
-      let cover = await loadedBook.getCover();
-      if (cover?.type === 'image/svg+xml') {
-        try {
-          console.log('Converting SVG cover to PNG...');
-          cover = await svg2png(cover);
-        } catch {}
-      }
+      const cover = await getBookDocCover(loadedBook);
       if (cover) {
         const coverBytes = await cover.arrayBuffer();
         await fs.writeFile(getCoverFilename(book), 'Books', coverBytes);
@@ -1329,6 +1323,39 @@ export async function fetchBookDetails(
   try {
     bookDoc = (await new DocumentLoader(file).open()).book;
     return bookDoc.metadata;
+  } finally {
+    try {
+      await bookDoc?.destroy?.();
+    } catch {}
+    const f = file as ClosableFile;
+    if (f && f.close) {
+      await f.close();
+    }
+  }
+}
+
+/** The cover embedded in a book, with an SVG cover converted to PNG. */
+async function getBookDocCover(bookDoc: BookDoc): Promise<Blob | null> {
+  let cover = await bookDoc.getCover();
+  if (cover?.type === 'image/svg+xml') {
+    try {
+      console.log('Converting SVG cover to PNG...');
+      cover = await svg2png(cover);
+    } catch {}
+  }
+  return cover;
+}
+
+/**
+ * Read the cover embedded in a book's file, which may differ from the cover.png
+ * stored at import once the file is edited elsewhere (#8299).
+ */
+export async function extractBookCover(fs: FileSystem, book: Book): Promise<Blob | null> {
+  const { file } = await loadBookContent(fs, book);
+  let bookDoc: BookDoc | undefined;
+  try {
+    ({ book: bookDoc } = await new DocumentLoader(file).open());
+    return bookDoc ? await getBookDocCover(bookDoc) : null;
   } finally {
     try {
       await bookDoc?.destroy?.();

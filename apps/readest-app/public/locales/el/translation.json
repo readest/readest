@@ -3109,6 +3109,8 @@
   "Spoiler-Free": "Χωρίς spoiler",
   "Separator": "Διαχωριστικό",
   "Book Language": "Γλώσσα βιβλίου",
+  "Failed to refresh cover": "Αποτυχία ανανέωσης εξωφύλλου",
+  "Refresh Cover": "Ανανέωση εξωφύλλου",
   "Remove Blank Lines": "Αφαίρεση κενών γραμμών",
   "Hide empty lines between paragraphs in this book.": "Απόκρυψη των κενών γραμμών μεταξύ παραγράφων σε αυτό το βιβλίο."
 }

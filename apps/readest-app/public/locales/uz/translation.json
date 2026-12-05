@@ -3109,6 +3109,8 @@
   "Spoiler-Free": "Spoylersiz",
   "Separator": "Ajratgich",
   "Book Language": "Kitob tili",
+  "Failed to refresh cover": "Muqovani yangilab boʻlmadi",
+  "Refresh Cover": "Muqovani yangilash",
   "Remove Blank Lines": "Boʻsh qatorlarni olib tashlash",
   "Hide empty lines between paragraphs in this book.": "Ushbu kitobdagi xatboshilar orasidagi boʻsh qatorlarni yashirish."
 }

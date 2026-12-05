@@ -3028,6 +3028,8 @@
   "Spoiler-Free": "ไม่สปอยล์",
   "Separator": "เส้นคั่น",
   "Book Language": "ภาษาของหนังสือ",
+  "Failed to refresh cover": "รีเฟรชปกล้มเหลว",
+  "Refresh Cover": "รีเฟรชปก",
   "Remove Blank Lines": "ลบบรรทัดว่าง",
   "Hide empty lines between paragraphs in this book.": "ซ่อนบรรทัดว่างระหว่างย่อหน้าในหนังสือเล่มนี้"
 }

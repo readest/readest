@@ -3109,6 +3109,8 @@
   "Spoiler-Free": "ஸ்பாய்லர் இல்லாமல்",
   "Separator": "பிரிப்பான்",
   "Book Language": "புத்தக மொழி",
+  "Failed to refresh cover": "அட்டை புதுப்பிப்பு தோல்வி",
+  "Refresh Cover": "அட்டையைப் புதுப்பிக்கவும்",
   "Remove Blank Lines": "வெற்று வரிகளை நீக்கு",
   "Hide empty lines between paragraphs in this book.": "இந்தப் புத்தகத்தில் பத்திகளுக்கு இடையிலான வெற்று வரிகளை மறை."
 }
