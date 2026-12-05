@@ -135,6 +135,65 @@ describe('useOPDSSubscriptions', () => {
     );
   });
 
+  test('persists the tombstone of a re-keyed update so the old copy is not re-shelved', async () => {
+    // An updated build of a book already in the library: same metaHash, new
+    // file. importBook re-keys the existing row in place and appends a
+    // tombstone for the retired hash to the array it was handed (#6703).
+    const existing = makeBook('old-hash', { metaHash: 'meta', uploadedAt: 1000 });
+    useLibraryStore.getState().setLibrary([existing]);
+
+    mockedSync.mockResolvedValue({ newBooks: [], totalNewBooks: 0, errors: [] });
+    mockedSync.mockImplementationOnce(async (_catalogs, _appService, books, onBooksImported) => {
+      const row = books.find((b) => b.hash === 'old-hash')!;
+      const tombstone = { ...row, deletedAt: Date.now(), updatedAt: Date.now() };
+      row.hash = 'new-hash';
+      row.uploadedAt = null;
+      row.updatedAt = Date.now();
+      books.push(tombstone);
+      await onBooksImported?.([row]);
+      return { newBooks: [row], totalNewBooks: 1, errors: [] };
+    });
+
+    renderHook(() => useOPDSSubscriptions());
+    await settle();
+
+    // Without the saved tombstone the cloud row for the old hash stays live
+    // and the next pull adds it back next to the updated book.
+    const saved = saveLibraryBooks.mock.lastCall![0];
+    expect(saved.find((b) => b.hash === 'old-hash')?.deletedAt).toBeTruthy();
+    expect(saved.find((b) => b.hash === 'new-hash')?.deletedAt).toBeNull();
+    const library = useLibraryStore.getState().library;
+    expect(library.filter((b) => b.hash === 'old-hash')).toHaveLength(1);
+    expect(useLibraryStore.getState().visibleLibrary.map((b) => b.hash)).toEqual(['new-hash']);
+  });
+
+  test('retires the old hash even if the store replaced its row during the download', async () => {
+    const existing = makeBook('old-hash', { metaHash: 'meta', uploadedAt: 1000 });
+    useLibraryStore.getState().setLibrary([existing]);
+
+    mockedSync.mockResolvedValue({ newBooks: [], totalNewBooks: 0, errors: [] });
+    mockedSync.mockImplementationOnce(async (_catalogs, _appService, books, onBooksImported) => {
+      // A progress save while the book is open swaps the store row for a copy.
+      useLibraryStore.getState().updateBookProgress('old-hash', [5, 10], undefined);
+      const row = books.find((b) => b.hash === 'old-hash')!;
+      const tombstone = { ...row, deletedAt: Date.now(), updatedAt: Date.now() };
+      row.hash = 'new-hash';
+      row.uploadedAt = null;
+      books.push(tombstone);
+      await onBooksImported?.([row]);
+      return { newBooks: [row], totalNewBooks: 1, errors: [] };
+    });
+
+    renderHook(() => useOPDSSubscriptions());
+    await settle();
+
+    const saved = saveLibraryBooks.mock.lastCall![0];
+    const oldRows = saved.filter((b) => b.hash === 'old-hash');
+    expect(oldRows).toHaveLength(1);
+    expect(oldRows[0]!.deletedAt).toBeTruthy();
+    expect(useLibraryStore.getState().visibleLibrary.map((b) => b.hash)).toEqual(['new-hash']);
+  });
+
   test('queues a cloud upload for a new book when Books sync is on', async () => {
     vi.useFakeTimers();
     try {

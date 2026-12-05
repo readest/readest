@@ -415,7 +415,7 @@ const SuccessPageWithSearchParams = () => {
         </div>
 
         {/* Action Buttons */}
-        <div className='space-y-3 sm:flex sm:justify-center sm:space-x-4 sm:space-y-0'>
+        <div className='space-y-3 sm:flex sm:justify-center sm:gap-x-4 sm:space-y-0'>
           <button
             onClick={handleGoToLibrary}
             className='w-full rounded-lg bg-blue-600 px-6 py-3 font-medium text-white transition-colors duration-200 hover:bg-blue-700 sm:w-auto'

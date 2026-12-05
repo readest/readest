@@ -138,6 +138,40 @@ logical properties.
 case (rare — usually only icon glyphs that have a fixed orientation) should
 be flipped to the logical equivalent.
 
+**What doesn't follow the UI language:**
+
+- **The book.** Its direction comes from the writing mode in Settings, then
+  the book itself (`bookDoc.dir`, its documents), and only then the UI
+  language. The foliate-js renderers set their own direction, and the corner
+  progress readout keeps `dir='ltr'`.
+- **Side panels.** The sidebar and notebook are `dir='rtl'` only for a book
+  paged right to left in an RTL language, and `ltr` otherwise, so the TOC and
+  notes read in the book's direction. A logical class on them never follows
+  the UI. Their chrome does: the headers, tab bars, search bar, chat history,
+  a note's date-and-actions row and the notebook editor set `dir` from
+  `getDirFromUILanguage()`, and book text inside that chrome (excerpts,
+  search terms, chat titles) takes `dir='auto'`. They sit on the UI's edges
+  (sidebar at the start, notebook at the end), so their e-ink rule, drag bar,
+  floating position, safe-area inset and macOS traffic-light room pick a
+  physical side from `getDirFromUILanguage()`.
+- **Page navigation.** The desktop footer and the navigation panel (page
+  arrows, progress slider) take the book's direction from `viewSettings.rtl`,
+  so they turn pages the way the book reads. The selection toolbar and the
+  phone footer's tabs and panels follow the UI like any other chrome.
+- **Left-to-right strings.** A number with an en-US unit or an identifier
+  reads backwards in RTL text. `formatBytes` wraps its result in an LTR
+  isolate; a block of such text takes `dir='ltr'`.
+- **Physical edges and gestures.** A control tied to a screen edge or a swipe
+  axis (the brightness and auto-scroll overlays) keeps `dir='ltr'` with a
+  comment saying why.
+- **Icons.** Directional glyphs (arrows, chevrons, back) mirror with
+  `rtl:rotate-180`, or `rtl:-scale-x-100` when rotating would turn the glyph
+  upside down. Other icons (search, play, settings) don't mirror.
+
+**Set `dir` only on `<html>`.** `Providers.tsx` sets it from the UI language,
+and every component inherits it. Don't add `dir={getDirFromUILanguage()}` to
+a component; set `dir` on one only for the exceptions above.
+
 #### 2.9 Every panel and sub-page starts with title + description (REQUIRED)
 
 Single-sentence descriptions and helper text omit the final period. Keep normal punctuation

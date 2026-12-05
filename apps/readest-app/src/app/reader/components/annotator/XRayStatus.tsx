@@ -8,9 +8,10 @@ import {
   openQuote,
   stopXRayUpdate,
   updateXRay,
+  useXRaySpoilerFree,
   useXRayStore,
 } from '@/services/xray/xrayService';
-import type { XRayQuote } from '@/services/xray/types';
+import { inQuotes, type XRayQuote } from '@/services/xray/types';
 import { useBookXRay } from '../../hooks/useBookXRay';
 
 const MENTIONS = 5;
@@ -27,7 +28,7 @@ const Quotes: React.FC<{ quotes: { text: string; open: () => void }[] }> = ({ qu
             onClick={open}
             className='not-eink:opacity-75 not-eink:hover:bg-base-300/60 min-h-8 w-full rounded-md px-1.5 py-1 text-start text-sm italic'
           >
-            “{text}”
+            {inQuotes(text)}
           </button>
         </li>
       ))}
@@ -49,6 +50,7 @@ export const XRayMentionList: React.FC<{ bookKey: string; names: readonly string
 }) => {
   const _ = useTranslation();
   const [mentions, setMentions] = useState<XRayMentions>();
+  const spoilerFree = useXRaySpoilerFree(bookKey);
   const key = names.join('\0');
   useEffect(() => {
     let stale = false;
@@ -58,7 +60,7 @@ export const XRayMentionList: React.FC<{ bookKey: string; names: readonly string
     return () => {
       stale = true;
     };
-  }, [bookKey, key]);
+  }, [bookKey, key, spoilerFree]);
   if (!mentions?.count) return null;
   return (
     <div className='w-full text-start'>
@@ -102,18 +104,24 @@ export const XRayUpdateButton: React.FC<{ bookKey: string }> = ({ bookKey }) => 
 const XRayStatus: React.FC<{ bookKey: string; word?: string }> = ({ bookKey, word }) => {
   const _ = useTranslation();
   const xray = useBookXRay(bookKey);
+  const spoilerFree = useXRaySpoilerFree(bookKey);
   if (xray === undefined) return null;
   return (
     <div className='flex min-h-full flex-col items-center justify-center gap-4 px-4 py-3 text-center'>
-      {word && <XRayMentionList bookKey={bookKey} names={[word]} />}
       <p className='not-eink:opacity-70 text-sm'>
         {!isXRayAvailable()
           ? _('Add an OpenAI-compatible translator in Custom Translators to use it.')
-          : xray
-            ? _('No X-Ray match found up to your current location.')
-            : _('X-Ray uses only what you have read.')}
+          : !spoilerFree
+            ? xray
+              ? _('No X-Ray match found.')
+              : _('X-Ray reads the whole book, spoilers included.')
+            : xray
+              ? _('No X-Ray match found up to your current location.')
+              : _('X-Ray uses only what you have read.')}
       </p>
       {isXRayAvailable() && <XRayUpdateButton bookKey={bookKey} />}
+      {/* Below the update, which a popup would otherwise put out of sight. */}
+      {word && <XRayMentionList bookKey={bookKey} names={[word]} />}
     </div>
   );
 };

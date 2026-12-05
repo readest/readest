@@ -718,7 +718,13 @@ describe('a tap on a name the X-Ray underlines', () => {
   test('opens its X-Ray instead of turning the page', async () => {
     const name = document.createRange();
     const dispatch = await tapWith(name);
-    expect(dispatch).toHaveBeenCalledWith('xray-name', { bookKey: 'book-1', range: name });
+    // With the tap's point, where the Annotator looks for a highlight (#8241).
+    expect(dispatch).toHaveBeenCalledWith('xray-name', {
+      bookKey: 'book-1',
+      range: name,
+      x: 100,
+      y: 100,
+    });
     expect(postedTypes(postSpy)).not.toContain('iframe-single-click');
   });
 

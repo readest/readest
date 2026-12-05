@@ -263,6 +263,7 @@ export const DEFAULT_SYSTEM_SETTINGS: Partial<SystemSettings> = {
   telemetryEnabled: true,
   discordRichPresenceEnabled: false,
   libraryViewMode: 'grid',
+  opdsViewMode: 'grid',
   librarySortBy: LibrarySortByType.Updated,
   librarySortAscending: false,
   librarySortByAuto: true,
@@ -556,6 +557,8 @@ export const DEFAULT_VIEW_CONFIG: ViewConfig = {
   readingRulerStyle: 'band',
   readingRulerLineColor: '#808080',
   readingRulerLineThickness: 2,
+
+  xraySpoilerFree: true,
 };
 
 export const DEFAULT_TTS_CONFIG: TTSConfig = {

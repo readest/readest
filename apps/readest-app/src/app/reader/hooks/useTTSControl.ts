@@ -8,8 +8,6 @@ import { getEnabledCustomTTSServices } from '@/store/customTTSStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBookProgress } from '@/store/readerProgressStore';
 import { useProofreadStore } from '@/store/proofreadStore';
-import { FoliateView } from '@/types/view';
-import { ViewSettings } from '@/types/book';
 import { TransformContext } from '@/services/transformers/types';
 import { proofreadTransformer } from '@/services/transformers/proofread';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -20,6 +18,7 @@ import {
   TTSVoicesGroup,
 } from '@/services/tts';
 import { DEFAULT_SENTENCE_GAP_SEC } from '@/services/tts/EdgeTTSClient';
+import { resolveTargetLang } from '@/services/translators/utils';
 import { DEFAULT_PARAGRAPH_GAP_SEC, TTSLoopState } from '@/services/tts/TTSController';
 import { scaleGapForRate } from '@/services/tts/gap';
 import { eventDispatcher } from '@/utils/event';
@@ -41,6 +40,12 @@ import {
   TTS_STOP_AT_CHAPTER_END,
 } from '@/services/tts/TTSSessionManager';
 import { getAnnotationOverlayColor } from '../utils/annotatorUtil';
+import {
+  followedContent,
+  followInScrolledView,
+  isRendered,
+  placesScrolledFollow,
+} from '../utils/followRange';
 
 interface UseTTSControlProps {
   bookKey: string;
@@ -61,69 +66,6 @@ const TTS_BUFFERING_POLL_MS = 400;
 // mark catches up once it loses focus. The Notebook is left unmarked: it stays
 // open beside the page, so the page keeps up with the voice (#7663).
 const isTypingNote = () => !!document.activeElement?.hasAttribute('data-note-editor');
-
-// Text the book hides is still read aloud: a display:none long description
-// next to a figure, or screen-reader text off the left edge. It has no box on
-// the page, and foliate settles a box-less anchor on the section start (#7153),
-// so the view holds still until the voice reaches text that is shown. Same
-// test as the rect foliate's scrollToAnchor picks.
-const isRendered = (range: Range) =>
-  Array.from(range.getClientRects()).some(
-    (r) => r.width > 0 && r.height > 0 && r.x >= 0 && r.y >= 0,
-  );
-
-// In scrolled mode, the text the view follows lands this many lines below the
-// top, so the lines just read stay on screen above it (#7895).
-const SCROLLED_FOLLOW_CONTEXT_LINES = 3;
-
-const lineHeightAt = (range: Range) => {
-  const node = range.startContainer;
-  const el = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
-  const style = el && el.ownerDocument.defaultView?.getComputedStyle(el);
-  if (!style) return 0;
-  // A 'normal' line height has no px value; browsers draw it at about 1.2em.
-  return parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
-};
-
-// Whether the scrolled view places followed text itself. Vertical text scrolls
-// sideways, and a fixed-layout page measures its text from the page while the
-// renderer counts from the book's start: foliate places both, as before.
-const placesScrolledFollow = (view: FoliateView) =>
-  view.renderer.scrolled &&
-  view.renderer.sideProp === 'height' &&
-  view.book.rendition?.layout !== 'pre-paginated';
-
-// Scroll once the text reaches an edge of the view. Measured, not compared
-// with the last relocate's visible range: a scroll relocates only after a
-// debounce, and a word spoken meanwhile must not scroll again.
-const followInScrolledView = (view: FoliateView, range: Range, viewSettings: ViewSettings) => {
-  const rect = range.getBoundingClientRect();
-  const { start, end, sideProp } = view.renderer;
-  const rangeTop = rect[sideProp === 'height' ? 'y' : 'x'];
-  const rangeBottom = rangeTop + rect[sideProp === 'height' ? 'height' : 'width'];
-
-  const headerScrollOverlap = viewSettings.showHeader ? viewSettings.marginTopPx : 0;
-  const footerScrollOverlap = viewSettings.showFooter ? viewSettings.marginBottomPx : 0;
-  // Overlap only applies to fixed-layout scrolling (see viewPagination).
-  const scrollingOverlap =
-    view.book.rendition?.layout === 'pre-paginated' ? viewSettings.scrollingOverlap : 0;
-  const outOfView =
-    rangeBottom > end - footerScrollOverlap - scrollingOverlap ||
-    rangeTop < start + headerScrollOverlap + scrollingOverlap;
-  if (!outOfView) return;
-  if (!placesScrolledFollow(view)) {
-    view.renderer.scrollToAnchor?.(range);
-    return;
-  }
-  // At most halfway down, or in a short view the text would stay below it.
-  // Never inside the header band the check above counts as hidden: text
-  // landing there would be followed again on every line.
-  const context = Math.max(
-    Math.min(SCROLLED_FOLLOW_CONTEXT_LINES * lineHeightAt(range), (end - start) / 2),
-    headerScrollOverlap,
-  );
-  view.renderer.containerPosition += rangeTop - start - context;
-};
 
 export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProps) => {
   const _ = useTranslation();
@@ -177,15 +119,17 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // ttsClientsInited before its attach resolves, and the mini player would
   // otherwise keep that first render's sentence labels.
   const [audioTransport, setAudioTransport] = useState(false);
-  // Both flags read the active client's capabilities, which change with the
+  // These flags read the active client's capabilities, which change with the
   // voice (a book's own narrator is a voice), so they are state rather than a
   // render-time probe: switching voices has to redraw the player.
   const [supportsLyrics, setSupportsLyrics] = useState(false);
+  const [supportsNarrationTimeSkip, setSupportsNarrationTimeSkip] = useState(false);
   const [loopState, setLoopState] = useState<TTSLoopState>('off');
   const syncClientCapabilities = useCallback(() => {
     const controller = ttsControllerRef.current;
     setAudioTransport(controller?.usesAudioTransport() ?? false);
     setSupportsLyrics(controller?.supportsLyrics() ?? false);
+    setSupportsNarrationTimeSkip(controller?.supportsNarrationTimeSkip() ?? false);
   }, []);
 
   // Broadcast playback transitions on the app-wide bus so consumers that
@@ -583,18 +527,13 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       }
 
       const hlContents = view.renderer.getContents();
-      const hlPrimaryIdx = view.renderer.primaryIndex;
       // getContents() is empty when the mark fires mid-relocate (the section is
       // still loading, or the view was torn down). Bail instead of destructuring
       // `doc` off undefined (READEST-19).
-      const hlContent = hlContents.find((x) => x.index === hlPrimaryIdx) ?? hlContents[0];
-      if (!hlContent) return;
-      const { doc, index: viewSectionIndex } = hlContent as {
-        doc: Document;
-        index?: number;
-      };
-
+      if (!hlContents.length) return;
       const { anchor, index: ttsSectionIndex } = view.resolveCFI(cfi);
+      const { doc, index: viewSectionIndex } = followedContent(view, hlContents, ttsSectionIndex)!;
+
       if (viewSectionIndex !== ttsSectionIndex) {
         if (!preview && !followingTTSLocationRef.current) return;
         // TTS crossed into a new section before the view caught up. The
@@ -653,15 +592,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       if (!cfi || !view || !followingTTSLocationRef.current || isTypingNote()) return;
 
       const hlContents = view.renderer.getContents();
-      const hlPrimaryIdx = view.renderer.primaryIndex;
-      const hlContent = hlContents.find((x) => x.index === hlPrimaryIdx) ?? hlContents[0];
-      if (!hlContent) return;
-      const { doc, index: viewSectionIndex } = hlContent as {
-        doc: Document;
-        index?: number;
-      };
-
+      if (!hlContents.length) return;
       const { anchor, index: ttsSectionIndex } = view.resolveCFI(cfi);
+      const { doc, index: viewSectionIndex } = followedContent(view, hlContents, ttsSectionIndex)!;
+
       // Cross-section navigation is driven by the sentence-level mark handler.
       if (viewSectionIndex !== ttsSectionIndex) return;
       if (hlContents.some(({ doc }) => (doc.getSelection()?.toString().length ?? 0) > 0)) return;
@@ -823,7 +757,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     const vs = getViewSettings(bookKey);
     const ttsReadAloudText = vs?.ttsReadAloudText;
     if (vs?.translationEnabled && ttsReadAloudText === 'translated') {
-      return vs?.translateTargetLang || getLocale();
+      return resolveTargetLang(vs?.translateTargetLang, bookData?.book) || getLocale();
     } else if (vs?.translationEnabled && ttsReadAloudText === 'source') {
       return bookData?.book?.primaryLanguage || '';
     }
@@ -1224,6 +1158,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
 
   // Throttled by the scrubber: preview the location under an in-flight drag
   // (navigate + highlight) without moving the session.
+  const handleSeekRelative = useCallback(async (seconds: number) => {
+    await ttsControllerRef.current?.seekBy(seconds);
+  }, []);
+
   const handleSeekPreview = useCallback((seconds: number) => {
     ttsControllerRef.current?.previewSeekTime(seconds);
   }, []);
@@ -1443,10 +1381,15 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     [],
   );
 
-  const handleGetVoices = async (lang: string): Promise<TTSVoicesGroup[]> => {
+  const handleGetVoices = async (
+    lang: string,
+    readingEngine = false,
+  ): Promise<TTSVoicesGroup[]> => {
     const ttsController = ttsControllerRef.current;
     if (ttsController) {
-      return ttsController.getVoices(lang);
+      return readingEngine
+        ? ttsController.ttsClient.getVoices(lang)
+        : ttsController.getVoices(lang);
     }
     return [];
   };
@@ -1514,6 +1457,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     handleBackToCurrentTTSLocation,
     handleSeekTo,
     handleSeekPreview,
+    handleSeekRelative,
     handleGetPlaybackInfo,
     handleSupportsPlaybackInfo,
     handleGetLyrics,
@@ -1522,6 +1466,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     handlePlayFromLyric,
     audioTransport,
     supportsLyrics,
+    supportsNarrationTimeSkip,
     buffering,
     voiceId,
     refreshTtsLang,

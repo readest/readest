@@ -1,5 +1,11 @@
 import { Book } from '@/types/book';
-import { isSameLang } from '@/utils/lang';
+import {
+  code6392to6391,
+  isSameLang,
+  isValidLang,
+  normalizedLangCode,
+  normalizeToFullLang,
+} from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
 
 /**
@@ -110,10 +116,30 @@ export function splitTextIntoSentenceChunks(
   return chunks;
 }
 
-export const isTranslationAvailable = (book?: Book | null, targetLanguage?: string | null) => {
+/** Translate To's "Book Language": write in each book's own language (#8262). */
+export const BOOK_LANGUAGE = 'book';
+
+/**
+ * The language Translate To names for a book. Book Language is the language
+ * the book declares, with Chinese kept in its script; a book that declares
+ * none gives '', which callers fill with the system language as for System
+ * Language.
+ */
+export const resolveTargetLang = (targetLang?: string | null, book?: Book | null): string => {
+  if (targetLang !== BOOK_LANGUAGE) return targetLang || '';
+  const declared = book?.metadata?.language;
+  const lang = Array.isArray(declared) ? declared[0] : declared;
+  if (!lang || !isValidLang(lang)) return '';
+  const code = normalizedLangCode(lang);
+  const short = code6392to6391(code) || code;
+  return short === 'zh' ? normalizeToFullLang(lang) : short;
+};
+
+export const isTranslationAvailable = (book?: Book | null, translateTargetLang?: string | null) => {
   if (!book || book.format === 'PDF') {
     return false;
   }
+  const targetLanguage = resolveTargetLang(translateTargetLang, book);
 
   const primaryLanguage = book.primaryLanguage || '';
   if (!primaryLanguage || primaryLanguage.toLowerCase() === 'und') {

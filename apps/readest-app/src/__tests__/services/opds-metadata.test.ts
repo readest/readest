@@ -34,6 +34,53 @@ describe('getOPDSBookMetadata', () => {
     expect(result.description).toContain('<b>fine</b>');
   });
 
+  it('imports the active language variant of a multilingual title and subtitle', () => {
+    localStorage.setItem('i18nextLng', 'ja-JP');
+    try {
+      const metadata = {
+        title: { en: 'Book title', ja: '巻の題名' },
+        subtitle: { en: 'Illustrated', ja: '挿絵版' },
+      } satisfies PublicationMetadata;
+      expect(getOPDSBookMetadata({ metadata })).toMatchObject({
+        title: '巻の題名',
+        subtitle: '挿絵版',
+      });
+    } finally {
+      localStorage.removeItem('i18nextLng');
+    }
+  });
+
+  it('imports the active language variant of multilingual names (issue #8216)', () => {
+    localStorage.setItem('i18nextLng', 'ja-JP');
+    try {
+      const metadata = {
+        author: [
+          { name: { en: 'Author', ja: '著者' }, links: [] },
+          { name: 'Second Author', links: [] },
+        ],
+        publisher: { name: { en: 'Publisher', ja: '出版社' }, links: [] },
+        subject: [{ name: { en: 'Fantasy', ja: 'ファンタジー' } }, { name: 'Adventure' }],
+      } satisfies PublicationMetadata;
+      expect(getOPDSBookMetadata({ metadata })).toMatchObject({
+        author: ['著者', 'Second Author'],
+        publisher: '出版社',
+        subject: ['ファンタジー', 'Adventure'],
+      });
+    } finally {
+      localStorage.removeItem('i18nextLng');
+    }
+  });
+
+  it('restores the commas Calibre escapes as pipes in author names (issue #5183)', () => {
+    const metadata: PublicationMetadata = {
+      author: [
+        { name: 'Doe| John Walter', links: [] },
+        { name: 'Smith| James', links: [] },
+      ],
+    };
+    expect(getOPDSBookMetadata({ metadata }).author).toEqual(['Doe, John Walter', 'Smith, James']);
+  });
+
   it('omits fields the feed does not provide', () => {
     expect(getOPDSBookMetadata({})).toEqual({});
     expect(getOPDSBookMetadata({ metadata: {} })).toEqual({});

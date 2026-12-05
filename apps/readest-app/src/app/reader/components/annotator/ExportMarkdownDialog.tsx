@@ -854,53 +854,53 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
                             <code className='bg-base-300 rounded-sm px-1'>chapters</code> -{' '}
                             {_('Array of chapters')}
                           </li>
-                          <li className='ml-4'>
+                          <li className='ms-4'>
                             <code className='bg-base-300 rounded-sm px-1'>chapter.title</code> -{' '}
                             {_('Chapter title')}
                           </li>
-                          <li className='ml-4'>
+                          <li className='ms-4'>
                             <code className='bg-base-300 rounded-sm px-1'>chapter.annotations</code>{' '}
                             - {_('Array of annotations')}
                           </li>
-                          <li className='ml-8'>
+                          <li className='ms-8'>
                             <code className='bg-base-300 rounded-sm px-1'>annotation.text</code> -{' '}
                             {_('Highlighted text')}
                           </li>
-                          <li className='ml-8'>
+                          <li className='ms-8'>
                             <code className='bg-base-300 rounded-sm px-1'>annotation.context</code>{' '}
                             - {_('Sentence around the highlight')}
                           </li>
-                          <li className='ml-8'>
+                          <li className='ms-8'>
                             <code className='bg-base-300 rounded-sm px-1'>annotation.note</code> -{' '}
                             {_('Annotation note')}
                           </li>
-                          <li className='ml-8'>
+                          <li className='ms-8'>
                             <code className='bg-base-300 rounded-sm px-1'>annotation.style</code> -{' '}
                             {_('Annotation style')}: underline | highlight | squiggly
                           </li>
-                          <li className='ml-8'>
+                          <li className='ms-8'>
                             <code className='bg-base-300 rounded-sm px-1'>annotation.color</code> -{' '}
                             {_('Annotation color')}: yellow | red | green | blue | violet
                           </li>
-                          <li className='ml-8'>
+                          <li className='ms-8'>
                             <code className='bg-base-300 rounded-sm px-1'>annotation.page</code> -{' '}
                             {_('Annotation page number')}
                           </li>
-                          <li className='ml-8'>
+                          <li className='ms-8'>
                             <code className='bg-base-300 rounded-sm px-1'>
                               annotation.timestamp
                             </code>{' '}
                             - {_('Annotation time')}
                           </li>
-                          <li className='ml-8'>
+                          <li className='ms-8'>
                             <code className='bg-base-300 rounded-sm px-1'>annotation.link</code> -{' '}
                             {_('Annotation link (follows the selected Link Type)')}
                           </li>
-                          <li className='ml-8'>
+                          <li className='ms-8'>
                             <code className='bg-base-300 rounded-sm px-1'>annotation.appLink</code>{' '}
                             - {_('App deeplink (readest://)')}
                           </li>
-                          <li className='ml-8'>
+                          <li className='ms-8'>
                             <code className='bg-base-300 rounded-sm px-1'>annotation.webLink</code>{' '}
                             - {_('Universal web link (https://)')}
                           </li>

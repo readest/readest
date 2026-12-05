@@ -43,6 +43,8 @@ export default defineConfig({
       '@radix-ui/react-tooltip',
       'react-virtuoso',
       'react-icons/lia',
+      'react-icons/cg',
+      'react-colorful',
       'next/image',
       '@zip.js/zip.js',
       'franc-min',
@@ -88,6 +90,9 @@ export default defineConfig({
         contextOptions: {
           viewport: { width: 1920, height: 1080 },
           deviceScaleFactor: 2,
+          // The UI direction falls back to navigator.language when a test sets
+          // no UI language; pin it so an RTL machine locale can't flip layouts.
+          locale: 'en-US',
         },
       }),
       instances: [{ browser: 'chromium' }],

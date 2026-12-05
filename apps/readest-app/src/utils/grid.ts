@@ -13,7 +13,9 @@ export const getGridTemplate = (count: number, aspectRatio: number, split?: numb
   }
 };
 
-export const getInsetEdges = (index: number, count: number, aspectRatio: number) => {
+// `rtl`: an RTL UI lays the grid's columns out from the right, so column 0
+// meets the screen's right edge.
+export const getInsetEdges = (index: number, count: number, aspectRatio: number, rtl = false) => {
   const gridTemplate = getGridTemplate(count, aspectRatio);
   const cols = gridTemplate.columns.split(' ').length;
   const rows = gridTemplate.rows.split(' ').length;
@@ -23,8 +25,8 @@ export const getInsetEdges = (index: number, count: number, aspectRatio: number)
 
   return {
     top: row === 0,
-    right: col === cols - 1,
+    right: col === (rtl ? 0 : cols - 1),
     bottom: row === rows - 1,
-    left: col === 0,
+    left: col === (rtl ? cols - 1 : 0),
   };
 };

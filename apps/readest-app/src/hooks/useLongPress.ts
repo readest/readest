@@ -78,6 +78,10 @@ export const useLongPress = ({
       isLongPressTriggered.current = false;
       tapCancelled.current = false;
 
+      // A second finger on the item starts the press over: two pending timers
+      // would toggle it twice.
+      if (timerRef.current) clearTimeout(timerRef.current);
+      if (pressDelayRef.current) clearTimeout(pressDelayRef.current);
       pressDelayRef.current = setTimeout(() => {
         setPressing(true);
       }, 100);

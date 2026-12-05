@@ -48,13 +48,12 @@ vi.mock('@/services/statistics/statisticsDb', () => ({
       );
       const startTimeMs = quarter * 900_000;
       const speeds = [
-        { unit: 'characters', count: 350, durationMs: 60_000 },
-        { unit: 'words', count: 180, durationMs: 60_000 },
+        { lang: 'zh', unit: 'characters', count: 350, durationMs: 60_000 },
+        { lang: 'en', unit: 'words', count: 180, durationMs: 60_000 },
       ];
       return {
         getQuarterHourDurations: async () => [{ quarter, seconds: 3600 }],
         getReadingTotals: async () => ({ seconds: 3600, books: 2, pages: 10 }),
-        getReadingSpeedTotals: async () => speeds,
         getReadingSpeedQuarters: async () => speedQuarters.current,
         getBookReadingSpeeds: async () => [],
         getBookStats: async () => [],
@@ -124,11 +123,22 @@ describe('reading speed rows in the statistics dialog', () => {
     ['ta', ta],
   ])('keeps labels whole and each unit on one line at 360px (%s)', async (_lang, strings) => {
     translations.current = strings as Record<string, string>;
+    // All Time adds up the speed by language.
+    speedQuarters.current = [
+      { lang: 'zh', unit: 'characters', count: 350 },
+      { lang: 'en', unit: 'words', count: 180 },
+    ].map((speed) => ({
+      ...speed,
+      quarter: Math.floor(Date.now() / 900_000),
+      md5: 'a',
+      durationMs: 60_000,
+    }));
     await page.viewport(360, 900);
     render(<ReadingStatsDialog />);
     act(() => setReadingStatsDialogVisible(true));
     for (const key of ['Reading Speed Today', 'Reading Speed']) {
-      const label = await screen.findByText(translations.current[key]!);
+      // 'Reading Speed' also titles the section above: the row is the last one.
+      const label = (await screen.findAllByText(translations.current[key]!)).at(-1)!;
       const row = label.parentElement!.parentElement!;
       expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth + 1);
       expect(label.scrollHeight).toBeLessThanOrEqual(label.clientHeight + 1);

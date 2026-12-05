@@ -13,6 +13,7 @@ import { AppService, DeleteAction } from '@/types/system';
 import {
   buildBookLookupIndex,
   collectKnownSourcePaths,
+  getWatchedFolderExtensions,
   isInHiddenDir,
   normalizeFilePathForIndex,
   selectNewImportableFiles,
@@ -1166,9 +1167,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     const existingPaths = collectKnownSourcePaths(library, osPlatform);
     for (const key of autoImportFailedPathsRef.current) existingPaths.add(key);
     const newFiles: SelectedFile[] = [];
-    const watchedExts = SUPPORTED_BOOK_EXTS.filter((ext) => ext !== 'rbooks');
+    // Read from the live store: the scan that follows a dialog import can run
+    // before this closure sees the formats that import just recorded.
+    const formatsByFolder = useSettingsStore.getState().settings.autoImportFolderFormats;
     for (const folder of folders) {
       try {
+        const watchedExts = getWatchedFolderExtensions(folder, formatsByFolder);
         if (!autoImportGrantedFoldersRef.current.has(folder)) {
           await appService.allowPathsInScopes?.([folder], true);
           autoImportGrantedFoldersRef.current.add(folder);
@@ -1679,8 +1683,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
    * per the user's per-folder "Auto-import new books from this folder" choice.
    * `flatten` records the same import's "Folder Structure" pick so later scans
    * can group newly-found books exactly like this import did — it is tracked in
-   * a parallel list because only flattened folders need an entry. A no-op when
-   * the folder is already in the desired state. Errors are swallowed — the
+   * a parallel list because only flattened folders need an entry. `extensions`
+   * records the import's ticked formats, so later scans pick up only those;
+   * omitted, the folder keeps the formats it has. A no-op when the folder is
+   * already in the desired state. Errors are swallowed — the
    * import itself still succeeds; we just won't watch (or stop watching) the
    * folder until the next successful settings write.
    */
@@ -1688,16 +1694,26 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     directory: string,
     enabled: boolean,
     flatten: boolean,
+    extensions?: string[],
   ): Promise<void> => {
     const target = normalizeRoot(directory);
     if (!target) return;
     const liveSettings = useSettingsStore.getState().settings;
     const existing = liveSettings.autoImportFolders ?? [];
     const existingFlatten = liveSettings.autoImportFlattenFolders ?? [];
-    const present = existing.some((r) => normalizeRoot(r) === target);
+    const entry = existing.find((r) => normalizeRoot(r) === target);
+    const present = entry !== undefined;
     const flattenPresent = existingFlatten.some((r) => normalizeRoot(r) === target);
     const flattenWanted = enabled && flatten;
-    if (enabled === present && flattenWanted === flattenPresent) return;
+    // Keyed by the path as listed in autoImportFolders, which is what the scan
+    // iterates.
+    const folder = entry ?? directory;
+    const formats = { ...liveSettings.autoImportFolderFormats };
+    if (!enabled) delete formats[folder];
+    else if (extensions) formats[folder] = extensions;
+    const formatsChanged =
+      formats[folder]?.join() !== liveSettings.autoImportFolderFormats?.[folder]?.join();
+    if (enabled === present && flattenWanted === flattenPresent && !formatsChanged) return;
     // Append only when the folder isn't listed yet: re-adding an existing entry
     // would move it to the end and shuffle the Watched Folders list under the
     // user's finger every time they flip a row's structure.
@@ -1712,6 +1728,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       ...liveSettings,
       autoImportFolders: next,
       autoImportFlattenFolders: nextFlatten,
+      autoImportFolderFormats: formats,
     };
     setSettings(nextSettings);
     try {
@@ -1777,7 +1794,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     // checkbox. `result.autoImport` already implies `readInPlace` (the dialog
     // gates it), so registration above has run; unchecking removes the folder
     // from the watched set while leaving it registered as read-in-place.
-    await setAutoImportFolder(result.directory, result.autoImport, result.flatten);
+    await setAutoImportFolder(
+      result.directory,
+      result.autoImport,
+      result.flatten,
+      result.extensions,
+    );
 
     // Re-grant scopes for the directory before scanning. This matters
     // when `result.directory` came from somewhere the dialog plugin

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { readFlowState } from '@/services/sync/dataFlow/log';
+import { buildRemotePayload } from '@/services/sync/file/wire';
 
 const h = vi.hoisted(() => {
   const settings = { webdav: { enabled: true, serverUrl: 'https://dav', strategy: 'silent' } };
@@ -20,7 +21,7 @@ const h = vi.hoisted(() => {
     data,
     store,
     pushBookConfig: vi.fn(),
-    pullBookConfig: vi.fn(),
+    readBookConfig: vi.fn(),
     pushBookFile: vi.fn(),
     pushBookCover: vi.fn(),
   };
@@ -37,6 +38,7 @@ vi.mock('@/store/readerStore', () => {
     getViewsById: () => [],
     getView: () => null,
     getViewState: () => ({ previewMode: false }),
+    getViewSettings: () => null,
   };
   return {
     useReaderStore: Object.assign((selector: (s: typeof state) => unknown) => selector(state), {
@@ -58,7 +60,7 @@ vi.mock('@/services/sync/file/runLibrarySync', () => ({ canBackendRun: () => tru
 vi.mock('@/services/sync/file/engine', () => ({
   FileSyncEngine: class {
     pushBookConfig = h.pushBookConfig;
-    pullBookConfig = h.pullBookConfig;
+    readBookConfig = h.readBookConfig;
     pushBookFile = h.pushBookFile;
     pushBookCover = h.pushBookCover;
   },
@@ -67,11 +69,26 @@ vi.mock('@/app/reader/hooks/useWindowActiveChanged', () => ({ useWindowActiveCha
 
 import { useFileSync } from '@/app/reader/hooks/useFileSync';
 
+const remoteConfig = (location: string) =>
+  buildRemotePayload(
+    {
+      hash: 'h1',
+      title: 'Dune',
+      format: 'EPUB',
+      sourceTitle: 'Dune',
+      author: '',
+      createdAt: 0,
+      updatedAt: 0,
+    },
+    { location, updatedAt: 1 },
+    'remote',
+  );
+
 describe('useFileSync data flow', () => {
   beforeEach(() => {
     localStorage.clear();
     h.pushBookConfig.mockReset().mockResolvedValue(undefined);
-    h.pullBookConfig.mockReset().mockResolvedValue({ applied: false });
+    h.readBookConfig.mockReset().mockResolvedValue(null);
     h.pushBookFile.mockReset().mockResolvedValue({ uploaded: false });
     h.pushBookCover.mockReset().mockResolvedValue(undefined);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -98,7 +115,7 @@ describe('useFileSync data flow', () => {
   });
 
   test('does not count a pull that changed nothing, though it shows the sync worked', async () => {
-    h.pullBookConfig.mockResolvedValue({ applied: true, changed: false, mergedConfig: {} });
+    h.readBookConfig.mockResolvedValue(remoteConfig('epubcfi(/6/4)'));
     renderHook(() => useFileSync('k'));
 
     await waitFor(() =>
@@ -108,7 +125,7 @@ describe('useFileSync data flow', () => {
   });
 
   test('records a pull that applied a newer config', async () => {
-    h.pullBookConfig.mockResolvedValue({ applied: true, changed: true, mergedConfig: {} });
+    h.readBookConfig.mockResolvedValue(remoteConfig('epubcfi(/6/8)'));
     renderHook(() => useFileSync('k'));
 
     await waitFor(() =>
@@ -120,7 +137,7 @@ describe('useFileSync data flow', () => {
   });
 
   test('records a failed pull', async () => {
-    h.pullBookConfig.mockRejectedValue(new Error('403 Forbidden'));
+    h.readBookConfig.mockRejectedValue(new Error('403 Forbidden'));
     renderHook(() => useFileSync('k'));
 
     await waitFor(() =>

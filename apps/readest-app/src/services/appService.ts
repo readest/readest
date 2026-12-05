@@ -656,6 +656,10 @@ export abstract class BaseAppService implements AppService {
     // cover sources and do not have the Tauri thumbnail worker.
   }
 
+  getCoverThumbnailUrl(_book: Book): string | null {
+    return null;
+  }
+
   // Prompt for storage permission at most once per session (see saveLibraryBooks).
   private storagePermissionRequested = false;
 

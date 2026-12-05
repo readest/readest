@@ -22,6 +22,8 @@ const state = vi.hoisted(() => ({
   format: 'EPUB' as BookFormat,
   primaryLanguage: 'fr',
   translationEnabled: false,
+  targetLang: 'en',
+  bookUILanguage: '',
   token: null as string | null,
   user: null as { id: string } | null,
   push: vi.fn(),
@@ -61,7 +63,7 @@ const viewSettings = () =>
     uiLanguage: '',
     translationEnabled: state.translationEnabled,
     translationProvider: 'deepl',
-    translateTargetLang: 'en',
+    translateTargetLang: state.targetLang,
     showTranslateSource: true,
     ttsReadAloudText: 'both',
     replaceQuotationMarks: false,
@@ -81,7 +83,7 @@ vi.mock('@/store/settingsStore', () => {
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({
     getView: () => null,
-    getViewSettings: () => viewSettings(),
+    getViewSettings: () => ({ ...viewSettings(), uiLanguage: state.bookUILanguage }),
     setViewSettings: state.setViewSettings,
     recreateViewer: vi.fn(),
   }),
@@ -90,7 +92,11 @@ vi.mock('@/store/readerStore', () => ({
 vi.mock('@/store/bookDataStore', () => ({
   useBookDataStore: () => ({
     getBookData: () => ({
-      book: { format: state.format, primaryLanguage: state.primaryLanguage } as Book,
+      book: {
+        format: state.format,
+        primaryLanguage: state.primaryLanguage,
+        metadata: { language: state.primaryLanguage },
+      } as Book,
     }),
   }),
 }));
@@ -232,5 +238,84 @@ describe('LangPanel — Translated Text style', () => {
     expect(saved).toContainEqual(['translationFont', 'serif']);
     expect(saved).toContainEqual(['translationFontStyle', 'italic']);
     expect(saved).toContainEqual(['translationFontSize', 1.15]);
+  });
+});
+
+describe('LangPanel — UI language', () => {
+  beforeEach(() => {
+    vi.mocked(saveViewSettings).mockClear();
+  });
+
+  afterEach(() => {
+    state.bookUILanguage = '';
+    cleanup();
+  });
+
+  // A book with its own settings kept the UI language picked in it, though the
+  // app always loads the global one. The picker must show and change the app's
+  // language, or picking that language again in the book does nothing.
+  it('shows and changes the app language, not one a book kept', () => {
+    state.bookUILanguage = 'fr';
+
+    render(<LangPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
+
+    const select = screen.getByRole('combobox', { name: 'Language' }) as HTMLSelectElement;
+    expect(select.value).toBe('');
+    fireEvent.change(select, { target: { value: 'fr' } });
+    expect(vi.mocked(saveViewSettings)).toHaveBeenCalledWith(
+      {},
+      'book-1',
+      'uiLanguage',
+      'fr',
+      false,
+      false,
+      true,
+    );
+  });
+});
+
+describe('LangPanel — Translate To Book Language (#8262)', () => {
+  beforeEach(() => {
+    state.format = 'EPUB';
+    state.primaryLanguage = 'fr';
+    state.translationEnabled = false;
+    vi.mocked(saveViewSettings).mockClear();
+  });
+
+  afterEach(() => {
+    state.targetLang = 'en';
+    cleanup();
+  });
+
+  const getTargetLangSelect = () =>
+    screen.getByRole('combobox', { name: 'Translate To' }) as HTMLSelectElement;
+
+  it('offers Book Language after System Language, and saves it', () => {
+    render(<LangPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
+
+    const options = [...getTargetLangSelect().options].slice(0, 2);
+    expect(options.map(({ value, text }) => [value, text])).toEqual([
+      ['', 'System Language'],
+      ['book', 'Book Language'],
+    ]);
+    fireEvent.change(getTargetLangSelect(), { target: { value: 'book' } });
+    expect(vi.mocked(saveViewSettings)).toHaveBeenCalledWith(
+      {},
+      'book-1',
+      'translateTargetLang',
+      'book',
+      false,
+      false,
+    );
+  });
+
+  // Translating a French book into French has nothing to do.
+  it('shows Book Language as chosen and locks Enable Translation', () => {
+    state.targetLang = 'book';
+
+    render(<LangPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
+
+    expect(getTargetLangSelect().value).toBe('book');
+    expect(getEnableTranslationToggle().disabled).toBe(true);
   });
 });

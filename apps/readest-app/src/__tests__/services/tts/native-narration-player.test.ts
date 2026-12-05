@@ -261,6 +261,56 @@ describe('NativeNarrationPlayer', () => {
     await player.shutdown();
   });
 
+  test('keeps the new file clock when an older position response arrives after rollover', async () => {
+    const player = new NativeNarrationPlayer();
+    await player.loadPath('one.mp3', '/books/one.mp3');
+    await player.queuePath('two.mp3', '/books/two.mp3', 'one.mp3');
+    let respond!: (sample: typeof position) => void;
+    vi.mocked(invoke).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          respond = resolve;
+        }),
+    );
+    try {
+      const pending = player.sync();
+      position = { session: 3, index: 1, positionMs: 4000, playing: true };
+      expect(await player.sync()).toEqual(position);
+      respond({ session: 3, index: 0, positionMs: 90_000, playing: true });
+
+      expect(await pending).toEqual(position);
+      expect(player.href).toBe('two.mp3');
+      expect(player.currentTime).toBeCloseTo(4, 1);
+    } finally {
+      await player.shutdown();
+    }
+  });
+
+  test('drops a position read from before queuing renumbered the playlist', async () => {
+    const player = new NativeNarrationPlayer();
+    await player.loadPath('one.mp3', '/books/one.mp3');
+    await player.queuePath('two.mp3', '/books/two.mp3', 'one.mp3');
+    try {
+      position = { session: 3, index: 1, positionMs: 4000, playing: true };
+      await player.sync();
+      let respond!: (sample: typeof position) => void;
+      vi.mocked(invoke).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            respond = resolve;
+          }),
+      );
+      const pending = player.sync();
+      await player.queuePath('three.mp3', '/books/three.mp3', 'two.mp3');
+      respond(position);
+
+      expect(await pending).toBeNull();
+      expect(player.href).toBe('two.mp3');
+    } finally {
+      await player.shutdown();
+    }
+  });
+
   test('invalidateSession forces a fresh native session on next load', async () => {
     const player = new NativeNarrationPlayer();
     await player.load('ch1.mp3', new Blob([new Uint8Array(4)]), 0);

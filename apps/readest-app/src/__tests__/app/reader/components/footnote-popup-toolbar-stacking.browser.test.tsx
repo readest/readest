@@ -83,6 +83,9 @@ vi.mock('foliate-js/footnotes.js', () => {
   }
   return { FootnoteHandler };
 });
+// Layout only: the X-Ray's names (#8227) bring in stores this event mock can't serve.
+vi.mock('@/app/reader/hooks/useXRayNames', () => ({ useXRayNames: () => {} }));
+
 vi.mock('@/utils/event', () => ({
   eventDispatcher: {
     on: (name: string, cb: (e: CustomEvent) => void) => {
@@ -141,7 +144,6 @@ const openToolbarOver = (rect: DOMRect) => {
   render(
     <AnnotationPopup
       bookKey='book-1'
-      dir='ltr'
       isVertical={false}
       buttons={[
         {

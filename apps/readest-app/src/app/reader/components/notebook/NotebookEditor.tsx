@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { PiCaretDown, PiNotePencil } from 'react-icons/pi';
+import { getDirFromUILanguage } from '@/utils/rtl';
 import TextEditor, { TextEditorRef } from '@/components/TextEditor';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useNotebookDocumentStore } from '@/store/notebookDocumentStore';
@@ -44,11 +45,16 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
   })();
 
   return (
-    <div className='flex min-h-0 flex-1 flex-col gap-2 px-3 pb-2'>
+    // The editor's chrome follows the UI language; the excerpts and the
+    // notebook text keep their own direction (dir='auto').
+    <div
+      className='flex min-h-0 flex-1 flex-col gap-2 px-3 pb-2'
+      dir={getDirFromUILanguage() === 'rtl' ? 'rtl' : 'ltr'}
+    >
       {session.status === 'recovery-choice' && (
         <div className='eink-bordered bg-base-100 rounded-lg border p-3 text-sm'>
           <p>{_('Unsaved Notebook changes conflict with the latest saved version.')}</p>
-          <div className='mt-2 flex justify-end gap-2' dir='ltr'>
+          <div className='mt-2 flex justify-end gap-2'>
             <button
               type='button'
               className='eink-bordered btn btn-ghost h-8 min-h-8 px-3'
@@ -76,15 +82,19 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
               <li key={excerpt.id} className='mb-2'>
                 <details className='booknote-item eink-bordered border-base-300 bg-base-100 group rounded-lg border'>
                   <summary className='focus-visible:ring-base-content/15 flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium focus-visible:outline-hidden focus-visible:ring-2'>
-                    <span className='line-clamp-1 min-w-0 flex-1'>{excerpt.text}</span>
+                    <span dir='auto' className='line-clamp-1 min-w-0 flex-1'>
+                      {excerpt.text}
+                    </span>
                     <PiCaretDown
                       aria-hidden='true'
                       className='size-4 shrink-0 transition-transform group-open:rotate-180'
                     />
                   </summary>
                   <div className='font-size-xs select-text px-3 pb-2'>
-                    <p className='hyphens-auto text-justify'>{excerpt.text}</p>
-                    <div className='flex justify-end' dir='ltr'>
+                    <p dir='auto' className='hyphens-auto text-justify'>
+                      {excerpt.text}
+                    </p>
+                    <div className='flex justify-end'>
                       <button
                         type='button'
                         aria-label={_('Delete')}
@@ -120,7 +130,7 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
           }}
           placeholder={_('Start writing about this book…')}
           ariaLabel={_('Notebook')}
-          className='h-full min-h-0 select-text overflow-y-auto text-start'
+          className='h-full min-h-0 select-text overflow-y-auto text-start placeholder-shown:[direction:inherit]'
           spellCheck
           autoResize={false}
           holdsReadAloud={false}

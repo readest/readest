@@ -162,15 +162,19 @@ const isInitial = (word: string) => /^(\p{L}\.)+$/u.test(word);
  * join two authors with a bare comma (Malayalam "A, B"), and these never do;
  * their three-author join with one comma carries the language's conjunction
  * ("A, B und C"). CJK names never take this form, even with no language set.
+ *
+ * A caller that knows the name is one person, not a join (`onePerson`, #8237),
+ * needs only the form: "Le Guin, Ursula Kroeber", "Lindgren, Astrid" in Swedish.
  */
-export const isLastNameFirst = (name: string, bookLang?: string | string[]) => {
+export const isLastNameFirst = (name: string, bookLang?: string | string[], onePerson = false) => {
   const langCode = getBookLangCode(bookLang) || 'en';
-  if (!LASTNAME_AUTHOR_SORT_LANGS.includes(langCode)) return false;
+  if (!onePerson && !LASTNAME_AUTHOR_SORT_LANGS.includes(langCode)) return false;
   if (/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]|&/u.test(name)) return false;
   const parts = name.split(',').map((part) => part.trim().split(/\s+/).filter(Boolean));
   if (parts.length !== 2 || parts.some((words) => !words.length || words.length > 3)) {
     return false;
   }
+  if (onePerson) return true;
   // The conjunction can depend on the next word: Spanish "y" is "e" before "Isabel".
   const list = listFormater(false, langCode);
   const words = parts.flat();
@@ -290,6 +294,18 @@ export const getPrimaryLanguage = (lang: string | string[] | undefined) => {
     return code6392to6391(normalizedLang) || normalizedLang;
   }
   return 'en';
+};
+
+/** The languages a book declares, when it declares more than one. */
+export const getBookLanguages = (book?: Book | null): string[] => {
+  const languages = book?.metadata?.language;
+  if (!Array.isArray(languages)) return [];
+  const codes = [
+    ...new Set(
+      languages.filter(isValidLang).map((lang) => getBookLangCode(getPrimaryLanguage(lang))),
+    ),
+  ];
+  return codes.length > 1 ? codes : [];
 };
 
 /** The group-membership fields resolved together by {@link pickFresherGroup}. */
@@ -497,7 +513,9 @@ export const formatBytes = (bytes?: number | null, locale = 'en-US') => {
     unitDisplay: 'short',
     maximumFractionDigits: 2,
   });
-  return formatter.format(value);
+  // A left-to-right isolate (LRI ... PDI): in RTL text the bidi algorithm
+  // otherwise draws "520.41 kB" as "kB 520.41".
+  return `\u2066${formatter.format(value)}\u2069`;
 };
 
 export const getCurrentPage = (book: Book, progress: BookProgress) => {
