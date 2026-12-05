@@ -33,7 +33,19 @@ export class LazyModel<T> {
     return model;
   }
 
+  /** Runs the work, and once more on a newly loaded model if it fails. */
   async use<R>(work: (model: T) => Promise<R>): Promise<R> {
+    try {
+      return await this.#run(work);
+    } catch (error) {
+      const aborted = error instanceof DOMException && error.name === 'AbortError';
+      if (!this.#model || this.#terminated || aborted) throw error;
+      await this.discard();
+      return this.#run(work);
+    }
+  }
+
+  async #run<R>(work: (model: T) => Promise<R>): Promise<R> {
     const run = this.load().then(work);
     this.#runs.add(run);
     try {

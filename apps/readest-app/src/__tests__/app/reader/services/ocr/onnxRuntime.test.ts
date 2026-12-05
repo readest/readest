@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { LazyModel } from '@/plugins/ocr/lazyModel';
 import { createOnnxSession, type OnnxRuntime } from '@/plugins/ocr/onnxRuntime';
 
 it('creates sessions one at a time, also after one that fails', async () => {
@@ -46,6 +47,32 @@ it('runs on a graphics card when there is one, and on the CPU when it fails', as
     await createOnnxSession(runtime, new ArrayBuffer(1));
     const providers = create.mock.calls.map(([, options]) => options.executionProviders);
     expect(providers).toEqual([['webgpu', 'wasm'], ['wasm']]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('reads again on the CPU after the graphics card is lost during a run', async () => {
+  vi.resetModules();
+  const info = { vendor: 'nvidia', architecture: 'turing', description: '' };
+  vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => ({ info }) } });
+  try {
+    const { createOnnxSession } = await import('@/plugins/ocr/onnxRuntime');
+    const run = vi.fn().mockRejectedValueOnce(new Error('device lost')).mockResolvedValue('text');
+    const create = vi.fn(async (..._: unknown[]) => ({ run, release: vi.fn() }));
+    const runtime = {
+      env: { wasm: {} },
+      InferenceSession: { create },
+    } as unknown as OnnxRuntime;
+    const model = new LazyModel(
+      () => createOnnxSession(runtime, new ArrayBuffer(1)),
+      (session) => session.release(),
+    );
+    expect(await model.use((session) => session.run({}))).toBe('text');
+    expect(create.mock.calls.map(([, options]) => options)).toMatchObject([
+      { executionProviders: ['webgpu', 'wasm'] },
+      { executionProviders: ['wasm'] },
+    ]);
   } finally {
     vi.unstubAllGlobals();
   }
