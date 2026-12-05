@@ -68,12 +68,34 @@ export const setTTSCacheConfig = (config: TTSCacheConfig): void => {
   }
 };
 
+// Bytes per plugin-fs call. On Android a binary IPC payload travels as a JSON
+// array with one number per byte, so a whole pack in one call (a long chapter
+// is 100+ MB) froze the page for minutes and took the app process to several
+// GB before the OS killed it. Small slices keep each message a few MB.
+export const PACK_IO_CHUNK_BYTES = 256 * 1024;
+
 // Pack file IO under AppCache via plugin-fs (native platforms only). The
 // plugin modules load lazily so the web bundle never pulls them in.
-const createNativePackFs = (dir: string): TTSPackFs => ({
+export const createNativePackFs = (dir: string): TTSPackFs => ({
   async write(name, data) {
-    const { writeFile, BaseDirectory } = await import('@tauri-apps/plugin-fs');
-    await writeFile(`${dir}/${name}`, data, { baseDir: BaseDirectory.AppCache });
+    const { open, BaseDirectory } = await import('@tauri-apps/plugin-fs');
+    const file = await open(`${dir}/${name}`, {
+      write: true,
+      create: true,
+      truncate: true,
+      baseDir: BaseDirectory.AppCache,
+    });
+    try {
+      let written = 0;
+      while (written < data.length) {
+        const end = Math.min(written + PACK_IO_CHUNK_BYTES, data.length);
+        const n = await file.write(data.subarray(written, end));
+        if (!n) throw new Error(`short pack write: ${written}/${data.length}`);
+        written += n;
+      }
+    } finally {
+      await file.close();
+    }
   },
   async rename(from, to) {
     const { rename, BaseDirectory } = await import('@tauri-apps/plugin-fs');
@@ -90,7 +112,9 @@ const createNativePackFs = (dir: string): TTSPackFs => ({
       const buffer = new Uint8Array(length);
       let read = 0;
       while (read < length) {
-        const n = await file.read(buffer.subarray(read));
+        const n = await file.read(
+          buffer.subarray(read, Math.min(read + PACK_IO_CHUNK_BYTES, length)),
+        );
         if (!n) break;
         read += n;
       }
