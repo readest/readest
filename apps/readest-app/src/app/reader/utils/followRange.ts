@@ -86,6 +86,17 @@ const glides = new WeakMap<Renderer, { target: number; stop: () => void }>();
 // before it gets there.
 export const isFollowGliding = (view: FoliateView) => glides.has(view.renderer);
 
+// Where the follow last put the view. A scroll event for its own move arrives
+// a frame later: after a glide's last frame, and with no glide for a jump.
+const followPositions = new WeakMap<Renderer, number>();
+
+// Whether the view is where the follow put it: the scroll that got it there
+// was Read Aloud's, not the reader's (#8310).
+export const isAtFollowPosition = ({ renderer }: FoliateView) => {
+  const placed = followPositions.get(renderer);
+  return placed !== undefined && Math.abs(renderer.containerPosition - placed) <= 0.5;
+};
+
 const scrollFollowTo = (renderer: Renderer, aim: number, jump: boolean) => {
   glides.get(renderer)?.stop();
   // Scroll positions stop at the top: aim there, so the glide eases into it
@@ -100,6 +111,7 @@ const scrollFollowTo = (renderer: Renderer, aim: number, jump: boolean) => {
     document.hidden
   ) {
     renderer.containerPosition = target;
+    followPositions.set(renderer, renderer.containerPosition);
     return;
   }
   const from = renderer.containerPosition;
@@ -127,6 +139,7 @@ const scrollFollowTo = (renderer: Renderer, aim: number, jump: boolean) => {
     renderer.containerPosition = from + (target - from) * (1 - (1 - t) ** 2);
     // Read back: the scroll position rounds to whole pixels.
     placed = renderer.containerPosition;
+    followPositions.set(renderer, placed);
     if (t < 1) frame = requestAnimationFrame(tick);
     else stop();
   };
