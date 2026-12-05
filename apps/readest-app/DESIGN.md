@@ -169,10 +169,13 @@ be flipped to the logical equivalent.
   never turns a glyph upside down the way `rtl:rotate-180` can. Don't swap
   icons on an `isRtl` flag. Controls that follow the book's page direction
   (page turn, image viewer) or a physical edge don't mirror, and neither do
-  other icons (search, play, settings). Inside the reader's sidebar and
-  notebook, whose `dir` follows the book, `rtl:` also matches under the
-  panel's `dir="rtl"`, so their headers mirror on the UI language in code.
-  `src/__tests__/components/rtl-mirror-icons.test.ts` enforces this.
+  other icons (search, play, settings). The reader's sidebar and notebook
+  take `dir` from the book, and `rtl:` matches under any `dir="rtl"`
+  ancestor: a panel's for an RTL book, or `<html>`'s around an LTR panel.
+  So icons in them don't take the class. The panel headers mirror on the
+  UI language in code, and the notebook's docked dictionary doesn't
+  mirror yet. `src/__tests__/components/rtl-mirror-icons.test.ts`
+  enforces this.
 
 **Set `dir` only on `<html>`.** `Providers.tsx` sets it from the UI language,
 and every component inherits it. Don't add `dir={getDirFromUILanguage()}` to
