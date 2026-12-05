@@ -207,12 +207,12 @@ describe('reader panels in an RTL UI', () => {
         />
       </>,
     );
-    const rotations = ['.sidebar-header', '.notebook-header'].map(
+    const scales = ['.sidebar-header', '.notebook-header'].map(
       (panel) =>
-        getComputedStyle(container.querySelector(`${panel} button[title="Close"] svg`)!).rotate,
+        getComputedStyle(container.querySelector(`${panel} button[title="Close"] svg`)!).scale,
     );
-    const expected = lang === 'ar' ? '180deg' : 'none';
-    expect(rotations).toEqual([expected, expected]);
+    const expected = lang === 'ar' ? '-1 1' : 'none';
+    expect(scales).toEqual([expected, expected]);
   });
 
   it.each(
