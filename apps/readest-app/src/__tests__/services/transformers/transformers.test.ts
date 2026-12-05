@@ -774,6 +774,33 @@ describe('sanitizerTransformer', () => {
     expect(uses[1]?.getAttributeNS('http://www.w3.org/1999/xlink', 'href')).toBe('#glyph');
   });
 
+  test('renders an SVG figure object as an image instead of its fallback text', async () => {
+    const html =
+      '<html><head></head><body><p>' +
+      '<object style="width: 20.38ex; height: 20.46ex;" data="blob:http://localhost/fig1" type="image/svg+xml">SVG</object>' +
+      '</p></body></html>';
+    const result = await sanitizerTransformer.transform(makeCtx({ content: html }));
+    const doc = new DOMParser().parseFromString(result, 'text/html');
+    const img = doc.querySelector('img');
+    expect(img?.getAttribute('src')).toBe('blob:http://localhost/fig1');
+    expect(img?.getAttribute('style')).toContain('width: 20.38ex');
+    expect(doc.querySelector('object')).toBeNull();
+    expect(doc.body.textContent?.trim()).toBe('');
+  });
+
+  test('does not turn a non-image or external object into an image', async () => {
+    const html =
+      '<html><head></head><body>' +
+      '<object data="blob:http://localhost/doc" type="text/html">fallback</object>' +
+      '<object data="https://example.invalid/fig.svg" type="image/svg+xml">SVG</object>' +
+      '</body></html>';
+    const result = await sanitizerTransformer.transform(makeCtx({ content: html }));
+    const doc = new DOMParser().parseFromString(result, 'text/html');
+    expect(doc.querySelector('img')).toBeNull();
+    expect(doc.querySelector('object')).toBeNull();
+    expect(doc.body.textContent).toContain('fallback');
+  });
+
   const sanitize = async (text: string) => {
     const html = `<html><head></head><body><p>${text}</p></body></html>`;
     return sanitizerTransformer.transform(makeCtx({ content: html }));

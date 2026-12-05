@@ -47,15 +47,48 @@ const removeNonLocalUses = (root: Element) => {
   }
 };
 
+// EPUB figures are commonly <object data="fig.svg" type="image/svg+xml">SVG</object>.
+// An <object> loads its resource as an active document, so it cannot stay as
+// is; but an image object renders the same through an <img>, which loads SVG
+// inertly. Convert book-resource image objects to <img> and unwrap the rest
+// so their fallback content shows, as it did while object was forbidden.
+const replaceImageObjects = (root: Element) => {
+  for (const object of root.querySelectorAll('object')) {
+    const data = object.getAttribute('data');
+    const type = object.getAttribute('type');
+    const isImage =
+      data !== null &&
+      (/^blob:/i.test(data) ? type?.startsWith('image/') : /^data:image\//i.test(data));
+    if (data && isImage) {
+      const img = object.ownerDocument.createElement('img');
+      img.setAttribute('src', data);
+      for (const attr of Array.from(object.attributes)) {
+        if (attr.name !== 'data' && attr.name !== 'type') {
+          img.setAttribute(attr.name, attr.value);
+        }
+      }
+      object.replaceWith(img);
+    } else {
+      object.replaceWith(...object.childNodes);
+    }
+  }
+};
+
 // Markup copied out of a book document into the app window (the table viewer,
 // paragraph mode) would run there with the app's privileges, and a `<style>`
 // would restyle the whole app, so it is sanitized again on the way in.
-export const sanitizeBookFragment = (html: string) =>
-  DOMPurify.sanitize(html, {
-    FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form', 'input'],
+export const sanitizeBookFragment = (html: string) => {
+  const sanitized = DOMPurify.sanitize(html, {
+    FORBID_TAGS: ['script', 'style', 'iframe', 'embed', 'form', 'input'],
     FORBID_ATTR: ['srcdoc'],
     ALLOWED_URI_REGEXP: FRAGMENT_URI_REGEXP,
-  });
+    ADD_TAGS: ['object'],
+    ADD_ATTR: ['data'],
+    RETURN_DOM: true,
+  }) as Element;
+  replaceImageObjects(sanitized);
+  return sanitized.innerHTML;
+};
 
 export const sanitizerTransformer: Transformer = {
   name: 'sanitizer',
@@ -72,12 +105,13 @@ export const sanitizerTransformer: Transformer = {
 
     const sanitized = DOMPurify.sanitize(result, {
       WHOLE_DOCUMENT: true,
-      FORBID_TAGS: ['script', 'iframe', 'object', 'embed'],
+      FORBID_TAGS: ['script', 'iframe', 'embed'],
       FORBID_ATTR: ['srcdoc'],
       ALLOWED_URI_REGEXP: BOOK_URI_REGEXP,
-      ADD_TAGS: ['link', 'meta', 'use'],
+      ADD_TAGS: ['link', 'meta', 'use', 'object'],
       ADD_ATTR: (attributeName: string) => {
         const attrWhitelist = [
+          'data',
           'xmlns',
           'http-equiv',
           'content',
@@ -101,6 +135,7 @@ export const sanitizerTransformer: Transformer = {
       RETURN_DOM: true,
     }) as Element;
     removeNonLocalUses(sanitized);
+    replaceImageObjects(sanitized);
 
     const serializer = new XMLSerializer();
     let serialized = serializer.serializeToString(sanitized);

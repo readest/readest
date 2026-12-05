@@ -37,4 +37,16 @@ describe('sanitizeBookFragment', () => {
     expect(root.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,AAAA');
     expect(root.querySelector('image')?.getAttribute('xlink:href')).toBe(svg);
   });
+
+  it('renders an SVG figure object as an image instead of its fallback text', () => {
+    const html = sanitizeBookFragment(
+      '<p><object data="blob:http://localhost/fig1" type="image/svg+xml">SVG</object></p>',
+    );
+    const root = document.createElement('div');
+    root.innerHTML = html;
+
+    expect(root.querySelector('img')?.getAttribute('src')).toBe('blob:http://localhost/fig1');
+    expect(root.querySelector('object')).toBeNull();
+    expect(root.textContent?.trim()).toBe('');
+  });
 });
