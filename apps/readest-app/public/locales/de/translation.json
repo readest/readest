@@ -3109,6 +3109,8 @@
   "Spoiler-Free": "Spoilerfrei",
   "Separator": "Trennlinie",
   "Book Language": "Buchsprache",
+  "Failed to refresh cover": "Cover-Aktualisierung fehlgeschlagen",
+  "Refresh Cover": "Cover aktualisieren",
   "Text recognition failed on page {{page}}": "Texterkennung auf Seite {{page}} fehlgeschlagen",
   "Text recognition failed": "Texterkennung fehlgeschlagen",
   "Recognize Text": "Texterkennung",

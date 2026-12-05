@@ -2,6 +2,62 @@
   "bundle": {
     "resources": {
       "../extensions/windows-thumbnail/target/windows_thumbnail.dll": "readest_thumbnail.dll"
-    }
+    },
+    "fileAssociations": [
+      {
+        "name": "EPUB Document",
+        "ext": ["epub"],
+        "contentTypes": ["org.idpf.epub-container"],
+        "description": "EPUB file",
+        "mimeType": "application/epub+zip",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "name": "MOBI Document",
+        "ext": ["mobi"],
+        "contentTypes": ["org.mobipocket.mobi"],
+        "description": "MOBI file",
+        "mimeType": "application/x-mobipocket-ebook",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "name": "AZW Document",
+        "ext": ["azw"],
+        "contentTypes": ["com.amazon.azw", "com.amazon.azw3"],
+        "description": "AZW file",
+        "mimeType": "application/vnd.amazon.ebook",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "name": "AZW Document",
+        "ext": ["azw3"],
+        "contentTypes": ["com.amazon.azw", "com.amazon.azw3"],
+        "description": "AZW3 file",
+        "mimeType": "application/vnd.amazon.mobi8-ebook",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "name": "FB2 Document",
+        "ext": ["fb2"],
+        "contentTypes": ["com.readest.fb2"],
+        "description": "FB2 file",
+        "mimeType": "application/x-fictionbook+xml",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "name": "Readest Book Package",
+        "ext": ["rbooks"],
+        "contentTypes": ["com.readest.books"],
+        "description": "Readest Book Package",
+        "mimeType": "application/x-readest-books",
+        "role": "Viewer",
+        "rank": "Owner"
+      }
+    ]
   }
 }

@@ -3028,6 +3028,8 @@
   "Spoiler-Free": "스포일러 없음",
   "Separator": "구분선",
   "Book Language": "책 언어",
+  "Failed to refresh cover": "표지 새로고침 실패",
+  "Refresh Cover": "표지 새로고침",
   "Text recognition failed on page {{page}}": "{{page}} 페이지의 텍스트 인식에 실패했습니다",
   "Text recognition failed": "텍스트 인식에 실패했습니다",
   "Recognize Text": "텍스트 인식",

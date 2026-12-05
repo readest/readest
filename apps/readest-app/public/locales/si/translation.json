@@ -3109,6 +3109,8 @@
   "Spoiler-Free": "ස්පොයිලර් රහිත",
   "Separator": "වෙන්කරණය",
   "Book Language": "පොතේ භාෂාව",
+  "Failed to refresh cover": "ආවරණය යාවත්කාලීන කිරීම අසාර්ථකයි",
+  "Refresh Cover": "ආවරණය යාවත්කාලීන කරන්න",
   "Text recognition failed on page {{page}}": "පිටුව {{page}} හි පෙළ හඳුනාගැනීම අසාර්ථක විය",
   "Text recognition failed": "පෙළ හඳුනාගැනීම අසාර්ථක විය",
   "Recognize Text": "පෙළ හඳුනාගැනීම",

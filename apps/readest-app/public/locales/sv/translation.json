@@ -3109,6 +3109,8 @@
   "Spoiler-Free": "Spoilerfri",
   "Separator": "Avgränsare",
   "Book Language": "Bokens språk",
+  "Failed to refresh cover": "Kunde inte uppdatera omslaget",
+  "Refresh Cover": "Uppdatera omslag",
   "Text recognition failed on page {{page}}": "Textigenkänning misslyckades på sidan {{page}}",
   "Text recognition failed": "Textigenkänning misslyckades",
   "Recognize Text": "Textigenkänning",

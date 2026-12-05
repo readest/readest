@@ -3190,6 +3190,8 @@
   "Spoiler-Free": "ללא ספוילרים",
   "Separator": "מפריד",
   "Book Language": "שפת הספר",
+  "Failed to refresh cover": "רענון הכריכה נכשל",
+  "Refresh Cover": "רענון כריכה",
   "Text recognition failed on page {{page}}": "זיהוי הטקסט נכשל בדף {{page}}",
   "Text recognition failed": "זיהוי הטקסט נכשל",
   "Recognize Text": "זיהוי טקסט",

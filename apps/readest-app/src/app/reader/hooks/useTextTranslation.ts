@@ -17,6 +17,7 @@ import {
   sanitizeTranslatedMarkup,
   splitMarkupIntoChunks,
 } from '@/app/reader/utils/translationMarkup';
+import { keepScrolledPosition } from '@/app/reader/utils/keepScrolledPosition';
 import { resolveTargetLang, splitTextIntoChunks } from '@/services/translators/utils';
 
 /**
@@ -250,7 +251,7 @@ export function useTextTranslation(
   // earlier renders. Batching providers ask for more in-flight paragraphs.
   const maxConcurrentRef = useRef(5);
   maxConcurrentRef.current = translator?.concurrency ?? 5;
-  const pendingDOMUpdates = useRef<Array<() => void>>([]);
+  const pendingDOMUpdates = useRef<Array<[Document, () => void]>>([]);
   const batchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // A translation can resolve after the hook is gone. Scheduling its DOM work
@@ -277,17 +278,32 @@ export function useTextTranslation(
     };
   }, []);
 
+  // A translation drawn, hidden or removed moves the text after it: run each
+  // section's changes keeping the text in view in place.
+  const changeInPlace = (changes: Array<[Document, () => void]>) => {
+    for (const doc of new Set(changes.map(([doc]) => doc))) {
+      const change = () => changes.forEach(([d, fn]) => d === doc && fn());
+      if (view && 'renderer' in view) keepScrolledPosition(view.renderer, doc, change);
+      else change();
+    }
+  };
+
   const toggleTranslationVisibility = (visible: boolean) => {
-    translatedElements.current.forEach((element) => {
-      const translationTargets = element.querySelectorAll('.translation-target');
-      translationTargets.forEach((target) => {
-        if (visible) {
-          target.classList.remove('hidden');
-        } else {
-          target.classList.add('hidden');
-        }
-      });
-    });
+    changeInPlace(
+      translatedElements.current.map((element) => [
+        element.ownerDocument,
+        () => {
+          const translationTargets = element.querySelectorAll('.translation-target');
+          translationTargets.forEach((target) => {
+            if (visible) {
+              target.classList.remove('hidden');
+            } else {
+              target.classList.add('hidden');
+            }
+          });
+        },
+      ]),
+    );
   };
 
   const hintInitialTranslating = () => {
@@ -328,14 +344,19 @@ export function useTextTranslation(
       batchTimerRef.current = null;
     }
     pendingDOMUpdates.current = [];
-    translatedElements.current.forEach((element) => {
-      const translationTargets = element.querySelectorAll('.translation-target');
-      translationTargets.forEach((target) => target.remove());
-      // The hidden source wrapper is `display: none`, so a paragraph left with
-      // neither a target nor a visible original renders blank for as long as the
-      // re-translation is in flight, and stays blank if that translation fails.
-      setSourceVisibility(element, true);
-    });
+    changeInPlace(
+      translatedElements.current.map((element) => [
+        element.ownerDocument,
+        () => {
+          const translationTargets = element.querySelectorAll('.translation-target');
+          translationTargets.forEach((target) => target.remove());
+          // The hidden source wrapper is `display: none`, so a paragraph left with
+          // neither a target nor a visible original renders blank for as long as the
+          // re-translation is in flight, and stays blank if that translation fails.
+          setSourceVisibility(element, true);
+        },
+      ]),
+    );
 
     translatedElements.current = [];
   };
@@ -395,14 +416,13 @@ export function useTextTranslation(
     }
   };
 
-  const batchDOMUpdate = (update: () => void) => {
+  const batchDOMUpdate = (doc: Document, update: () => void) => {
     if (!mountedRef.current) return;
-    pendingDOMUpdates.current.push(update);
+    pendingDOMUpdates.current.push([doc, update]);
     if (!batchTimerRef.current) {
       batchTimerRef.current = setTimeout(() => {
         batchTimerRef.current = null;
-        const updates = pendingDOMUpdates.current.splice(0);
-        updates.forEach((fn) => fn());
+        changeInPlace(pendingDOMUpdates.current.splice(0));
       }, 50);
     }
   };
@@ -466,7 +486,7 @@ export function useTextTranslation(
         return;
       }
       pendingDOMUpdate = true;
-      batchDOMUpdate(() => {
+      batchDOMUpdate(el.ownerDocument, () => {
         scheduled.delete(el);
         if (!enabled.current || el.querySelector('.translation-target')) return;
         el.classList.add('translation-source');

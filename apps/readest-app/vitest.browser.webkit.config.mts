@@ -21,6 +21,7 @@ export default defineConfig({
       'src/__tests__/document/paginator-vertical-spread.browser.test.ts',
       // WebKit doesn't anchor the strip to sections that grew before (#8284)
       'src/__tests__/app/reader/wordlens-scrolled-position.browser.test.ts',
+      'src/__tests__/app/reader/translation-scrolled-position.browser.test.ts',
     ],
     browser: { ...base.test?.browser, instances: [{ browser: 'webkit' }] },
   },

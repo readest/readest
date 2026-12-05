@@ -3028,6 +3028,8 @@
   "Spoiler-Free": "Không tiết lộ nội dung",
   "Separator": "Dấu phân cách",
   "Book Language": "Ngôn ngữ của sách",
+  "Failed to refresh cover": "Không thể làm mới ảnh bìa",
+  "Refresh Cover": "Làm mới ảnh bìa",
   "Text recognition failed on page {{page}}": "Không thể nhận dạng văn bản ở trang {{page}}",
   "Text recognition failed": "Không thể nhận dạng văn bản",
   "Recognize Text": "Nhận dạng văn bản",

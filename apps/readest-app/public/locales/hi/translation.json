@@ -3109,6 +3109,8 @@
   "Spoiler-Free": "स्पॉइलर-मुक्त",
   "Separator": "विभाजक",
   "Book Language": "पुस्तक की भाषा",
+  "Failed to refresh cover": "कवर रिफ्रेश विफल",
+  "Refresh Cover": "कवर रिफ्रेश करें",
   "Text recognition failed on page {{page}}": "पृष्ठ {{page}} पर टेक्स्ट पहचान विफल रही",
   "Text recognition failed": "टेक्स्ट पहचान विफल रही",
   "Recognize Text": "टेक्स्ट पहचान",

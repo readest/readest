@@ -3028,6 +3028,8 @@
   "Spoiler-Free": "སྔོན་བརྡ་མེད་པ།",
   "Separator": "དབྱེ་ཐིག",
   "Book Language": "དཔེ་ཆའི་སྐད་ཡིག",
+  "Failed to refresh cover": "སྟོང་ངོས་གསར་བསྒྱུར་བྱེད་མ་ཐུབ",
+  "Refresh Cover": "སྟོང་ངོས་གསར་བསྒྱུར",
   "Text recognition failed on page {{page}}": "ཤོག་ངོས་ {{page}} ཐོག་གི་ཡི་གེ་ངོས་འཛིན་ཕམ་པ།",
   "Text recognition failed": "ཡི་གེ་ངོས་འཛིན་ཕམ་པ།",
   "Recognize Text": "ཡི་གེ་ངོས་འཛིན།",

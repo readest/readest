@@ -3028,6 +3028,8 @@
   "Spoiler-Free": "ネタバレなし",
   "Separator": "区切り線",
   "Book Language": "本の言語",
+  "Failed to refresh cover": "表紙の更新に失敗しました",
+  "Refresh Cover": "表紙を更新",
   "Text recognition failed on page {{page}}": "{{page}} ページの文字認識に失敗しました",
   "Text recognition failed": "文字認識に失敗しました",
   "Recognize Text": "文字認識",

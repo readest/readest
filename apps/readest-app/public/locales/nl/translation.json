@@ -3109,6 +3109,8 @@
   "Spoiler-Free": "Spoilervrij",
   "Separator": "Scheidingslijn",
   "Book Language": "Taal van het boek",
+  "Failed to refresh cover": "Omslag vernieuwen mislukt",
+  "Refresh Cover": "Omslag vernieuwen",
   "Text recognition failed on page {{page}}": "Tekstherkenning mislukt op pagina {{page}}",
   "Text recognition failed": "Tekstherkenning mislukt",
   "Recognize Text": "Tekstherkenning",

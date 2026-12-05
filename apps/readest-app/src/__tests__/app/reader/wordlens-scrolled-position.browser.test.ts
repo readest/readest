@@ -41,6 +41,8 @@ const layouts = [
 ];
 const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
 let layout = layouts[0]!;
+// Text a book hides, such as a page number, between the image and the target.
+let hidden = '';
 
 const open = async () => {
   paginator = document.createElement('foliate-paginator') as Renderer;
@@ -64,7 +66,7 @@ const open = async () => {
   const words = ['aardvark', 'bonanza', 'cornucopia', 'doppelganger', 'effervescent', 'flummox'];
   const lines = '<p>An unexpected serendipity in the long chapter text.</p>'.repeat(60);
   const sections = [0, 1, 2, 3, 4, 5].map((i) => {
-    const html = `<!doctype html><html><head><style>${layout.css}html,body{margin:0}p{margin:0;font-size:16px}ruby.wl-gloss{white-space:nowrap}rt{font-size:0.65em}</style></head><body><h1 id="head">Chapter ${i}</h1><p>A ${words[i]} of a chapter.</p>${lines}<img id="fig" alt="" src="${PIXEL}" style="display:block;inline-size:100%;block-size:200px"><p id="mid">The line the reader jumped to.</p>${lines}</body></html>`;
+    const html = `<!doctype html><html><head><style>${layout.css}html,body{margin:0}p{margin:0;font-size:16px}ruby.wl-gloss{white-space:nowrap}rt{font-size:0.65em}</style></head><body><h1 id="head">Chapter ${i}</h1><p>A ${words[i]} of a chapter.</p>${lines}<img id="fig" alt="" src="${PIXEL}" style="display:block;inline-size:100%;block-size:200px">${hidden}<p id="mid">The line the reader jumped to.</p>${lines}</body></html>`;
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     urls.push(url);
     return { id: `chapter-${i}`, linear: 'yes', size: html.length, load: async () => url };
@@ -178,6 +180,7 @@ afterEach(() => {
 describe.each(layouts)('Word Lens hints in a scrolled $name strip', (l) => {
   beforeEach(() => {
     layout = l;
+    hidden = '';
   });
 
   it('drawn after a jump, keep the target at the start of the view', async () => {
@@ -248,6 +251,18 @@ describe.each(layouts)('Word Lens hints in a scrolled $name strip', (l) => {
     const previous = paginator.getContents().find((c) => c.index === 2)!.doc;
     expect(previous.querySelectorAll('ruby.wl-gloss').length, 'hints before').toBe(1);
     expect(mid.ownerDocument.querySelectorAll('ruby.wl-gloss').length, 'hints in view').toBe(0);
+    expect(Math.abs(distanceIntoView(mid) - before), 'target moved in the view').toBeLessThan(2);
+  });
+
+  it('drawn after a jump past hidden text, keep the target at the start of the view', async () => {
+    hidden = '<span style="display:none">12</span>';
+    await open();
+    const mid = await jumpToMid(3);
+    const before = distanceIntoView(mid);
+    expect(before, 'target distance into the view after the jump').toBeLessThan(32);
+
+    await refreshAll(true);
+
     expect(Math.abs(distanceIntoView(mid) - before), 'target moved in the view').toBeLessThan(2);
   });
 

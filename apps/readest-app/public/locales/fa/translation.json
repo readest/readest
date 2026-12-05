@@ -3109,6 +3109,8 @@
   "Spoiler-Free": "بدون اسپویل",
   "Separator": "جداکننده",
   "Book Language": "زبان کتاب",
+  "Failed to refresh cover": "به‌روزرسانی جلد ناموفق",
+  "Refresh Cover": "به‌روزرسانی جلد",
   "Text recognition failed on page {{page}}": "تشخیص متن در صفحه {{page}} ناموفق بود",
   "Text recognition failed": "تشخیص متن ناموفق بود",
   "Recognize Text": "تشخیص متن",

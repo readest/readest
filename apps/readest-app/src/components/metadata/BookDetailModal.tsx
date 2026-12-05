@@ -170,7 +170,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
       setBookTags(savedTags);
       // Capture the updated book before handleBookMetadataUpdate clears the
       // temporary cover fields on editedMeta, so the view refreshes its cover.
-      setDisplayBook(getBookWithUpdatedMetadata(book, editedMeta, savedTags));
+      setDisplayBook(getBookWithUpdatedMetadata(displayBook, editedMeta, savedTags));
       handleBookMetadataUpdate(book, editedMeta, savedTags);
       setEditMode(false);
     }
@@ -195,6 +195,44 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
       eventDispatcher.dispatch('toast', {
         type: 'error',
         message: _('Failed to refresh metadata'),
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleRefreshCover = async () => {
+    if (!appService || !handleBookMetadataUpdate || !bookMeta || fileSize === null || isLoading)
+      return;
+    setIsLoading(true);
+    try {
+      const cover = await appService.extractBookCover(displayBook);
+      if (!cover) throw new Error('No cover found in the book file');
+      // Pass the cover to the save the way the edit view passes a picked one.
+      let coverFields: Partial<BookMetadata>;
+      if (appService.appPlatform === 'tauri') {
+        const filename = `cover-refresh-${crypto.randomUUID()}`;
+        await appService.writeFile(filename, 'Cache', await cover.arrayBuffer());
+        const filePath = await appService.resolveFilePath(filename, 'Cache');
+        const imageUrl = await appService.getImageURL(filePath);
+        coverFields = { coverImageUrl: imageUrl, coverImageFile: filePath };
+      } else {
+        const blobUrl = URL.createObjectURL(cover);
+        coverFields = { coverImageUrl: blobUrl, coverImageBlobUrl: blobUrl };
+      }
+      const metadata = { ...bookMeta, ...coverFields };
+      // The save clears the cover fields on `metadata`, so the view keeps a copy.
+      const updatedBook = getBookWithUpdatedMetadata(displayBook, { ...metadata }, bookTags);
+      await handleBookMetadataUpdate(book, metadata, bookTags);
+      if (bookHashRef.current !== book.hash) return;
+      // Edit starts from the saved metadata, not a cover edit from before the refresh.
+      setBookMeta(metadata);
+      setDisplayBook(updatedBook);
+    } catch (error) {
+      console.error('Failed to refresh cover:', error);
+      eventDispatcher.dispatch('toast', {
+        type: 'error',
+        message: _('Failed to refresh cover'),
       });
     } finally {
       setIsLoading(false);
@@ -319,6 +357,11 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
                 onRefreshMetadata={
                   handleBookMetadataUpdate && appService && !isLoading
                     ? handleRefreshMetadata
+                    : undefined
+                }
+                onRefreshCover={
+                  handleBookMetadataUpdate && appService && bookMeta && !isLoading
+                    ? handleRefreshCover
                     : undefined
                 }
                 onDelete={handleBookDelete ? handleDelete : undefined}

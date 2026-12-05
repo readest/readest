@@ -1,5 +1,5 @@
 import { ViewSettings } from '@/types/book';
-import { FoliateView } from '@/types/view';
+import { FoliateView, Renderer } from '@/types/view';
 
 // Text the book hides is still read aloud: a display:none long description
 // next to a figure, or screen-reader text off the left edge. It has no box on
@@ -76,16 +76,97 @@ export const pagePlacement = (view: FoliateView, range: Range) => {
   };
 };
 
+// The follow glides, easing out as foliate's animated scrolls do, only when
+// page turns animate: Paging Animation on, never on e-ink (the renderer's
+// `animated` attribute), and not when the system asks for reduced motion.
+const SCROLLED_FOLLOW_GLIDE_MS = 250;
+const glides = new WeakMap<Renderer, { target: number; stop: () => void }>();
+
+// Whether the view is on its way to the voice: a relocate meanwhile sees it
+// before it gets there.
+export const isFollowGliding = (view: FoliateView) => glides.has(view.renderer);
+
+const scrollFollowTo = (renderer: Renderer, aim: number, jump: boolean) => {
+  glides.get(renderer)?.stop();
+  // Scroll positions stop at the top: aim there, so the glide eases into it
+  // and text is judged where the view really ends up.
+  const target = Math.max(0, aim);
+  // A hidden WebView pauses animation frames while Read Aloud plays on, and
+  // the reading position is saved from where the view is (FoliateViewer).
+  if (
+    jump ||
+    !renderer.hasAttribute('animated') ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    document.hidden
+  ) {
+    renderer.containerPosition = target;
+    return;
+  }
+  const from = renderer.containerPosition;
+  let placed = from;
+  let elapsed = 0;
+  let lastFrame: number | undefined;
+  let frame = 0;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(timeout);
+    glides.delete(renderer);
+  };
+  const step = (ms: number) => {
+    // The reader scrolled or started selecting text meanwhile: the view is
+    // theirs, as Read Aloud doesn't follow while text is selected.
+    if (
+      Math.abs(renderer.containerPosition - placed) > 0.5 ||
+      renderer.getContents().some(({ doc }) => (doc.getSelection()?.toString().length ?? 0) > 0)
+    ) {
+      return stop();
+    }
+    elapsed += ms;
+    const t = Math.min(1, elapsed / SCROLLED_FOLLOW_GLIDE_MS);
+    renderer.containerPosition = from + (target - from) * (1 - (1 - t) ** 2);
+    // Read back: the scroll position rounds to whole pixels.
+    placed = renderer.containerPosition;
+    if (t < 1) frame = requestAnimationFrame(tick);
+    else stop();
+  };
+  // A frame moves the glide on by at most two frames at 60 Hz: Read Aloud
+  // prepares the next sentence's audio on the main thread as a sentence
+  // starts, and a glide held up meanwhile picks up where it paused instead of
+  // leaping ahead.
+  const tick = (now: number) => {
+    step(Math.min(now - (lastFrame ?? now), 1000 / 30));
+    lastFrame = now;
+  };
+  // Land when the glide would have if frames stop: the page was hidden
+  // meanwhile, or a CarPlay-only WebView reports visible without running any.
+  timeout = setTimeout(() => {
+    if (lastFrame === undefined || document.hidden) step(SCROLLED_FOLLOW_GLIDE_MS);
+  }, SCROLLED_FOLLOW_GLIDE_MS + 100);
+  frame = requestAnimationFrame(tick);
+  glides.set(renderer, { target, stop });
+};
+
 // Scroll once the text reaches an edge of the view. Measured, not compared
 // with the last relocate's visible range: a scroll relocates only after a
 // debounce, and a word spoken meanwhile must not scroll again.
+//
+// `jump`: Read Aloud has just moved the view itself (to the page it moves on
+// to, or back to the voice), with no glide and often before the screen shows
+// the move. A glide from there would drop the view to the new page's top and
+// glide back up, so the follow after the move jumps, as before the glide.
 export const followInScrolledView = (
   view: FoliateView,
   range: Range,
   viewSettings: ViewSettings,
+  jump = false,
 ) => {
   const rect = range.getBoundingClientRect();
   const { start, end, sideProp } = view.renderer;
+  // Mid-glide, text is judged where the glide leaves the view, as the jump did.
+  // Read Aloud's own move ends the glide: text is judged where the view is.
+  const glide = jump ? undefined : glides.get(view.renderer);
+  const ahead = glide ? glide.target - view.renderer.containerPosition : 0;
   const { offset, scale, pageEnd } = pagePlacement(view, range);
   const rangeTop = offset + rect[sideProp === 'height' ? 'y' : 'x'] * scale;
   const rangeBottom = rangeTop + rect[sideProp === 'height' ? 'height' : 'width'] * scale;
@@ -96,8 +177,8 @@ export const followInScrolledView = (
   const scrollingOverlap =
     view.book.rendition?.layout === 'pre-paginated' ? viewSettings.scrollingOverlap : 0;
   const outOfView =
-    rangeBottom > end - footerScrollOverlap - scrollingOverlap ||
-    rangeTop < start + headerScrollOverlap + scrollingOverlap;
+    rangeBottom > end + ahead - footerScrollOverlap - scrollingOverlap ||
+    rangeTop < start + ahead + headerScrollOverlap + scrollingOverlap;
   if (!outOfView) return;
   if (!placesScrolledFollow(view)) {
     view.renderer.scrollToAnchor?.(range);
@@ -113,8 +194,10 @@ export const followInScrolledView = (
   // foliate names the page under the middle of the view as the one shown.
   // Past it, the voice's page reads as left behind: Read Aloud offers "Back to
   // Read Aloud" and stops following. A pixel short, as scroll positions round.
-  view.renderer.containerPosition += Math.min(
-    rangeTop - start - context,
-    pageEnd - start - (end - start) / 2 - 1,
+  scrollFollowTo(
+    view.renderer,
+    view.renderer.containerPosition +
+      Math.min(rangeTop - start - context, pageEnd - start - (end - start) / 2 - 1),
+    jump,
   );
 };
