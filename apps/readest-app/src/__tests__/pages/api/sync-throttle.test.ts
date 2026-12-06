@@ -171,6 +171,30 @@ describe('sync API throttle', () => {
     expect((await get('type=books&since=5000&limit=1000')).status).toBe(200);
   });
 
+  it("a late charge from the old day keeps the new day's block", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    currentUser = 'straddle-user';
+    const answers: ((v: unknown) => void)[] = [];
+    rpcMock.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const overBudget = { data: 3072 * 1024 + 1, error: null };
+
+    // Charge A starts on Dec 6, charge B on Dec 7; B answers first.
+    vi.setSystemTime(new Date('2026-12-06T23:59:59.900Z'));
+    nextRows.push(bigRows(100));
+    const pullA = get('type=books&since=0&limit=1000');
+    await vi.waitFor(() => expect(rpcMock).toHaveBeenCalledTimes(1));
+    vi.setSystemTime(new Date('2026-12-07T00:00:01Z'));
+    nextRows.push(bigRows(100));
+    const pullB = get('type=books&since=0&limit=1000');
+    await vi.waitFor(() => expect(rpcMock).toHaveBeenCalledTimes(2));
+    answers[1]!(overBudget);
+    await pullB;
+    answers[0]!(overBudget);
+    await pullA;
+
+    expect((await get('type=books&since=5000&limit=1000')).status).toBe(429);
+  });
+
   it('once the daily budget is spent, answers pulls with 429 until UTC midnight without querying', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-06T20:00:00Z'));

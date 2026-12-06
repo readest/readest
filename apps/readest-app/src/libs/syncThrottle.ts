@@ -90,7 +90,9 @@ export const chargeSyncPull = async (userId: string, bytes: number): Promise<voi
   const chargedAt = Date.now();
   const totalKb = await UsageStatsManager.trackUsage(userId, USAGE_TYPE, Math.ceil(bytes / 1024));
   if (totalKb > budgetMb * 1024) {
-    blockedUntil.set(userId, nextUtcMidnight(chargedAt));
+    // A late answer from the previous day never shortens a newer day's block.
+    const until = nextUtcMidnight(chargedAt);
+    if ((blockedUntil.get(userId) ?? 0) < until) blockedUntil.set(userId, until);
     env.SYNC_THROTTLE_AE?.writeDataPoint({
       indexes: [userId],
       blobs: ['over_budget'],
