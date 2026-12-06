@@ -17,7 +17,7 @@ const READING_PACE: Record<ReadingSpeedUnit, { slowest: number; fastest: number 
   characters: { slowest: 120, fastest: 2500 },
 };
 
-const isReadingPace = ({ unit, count, durationMs }: ReadingSpeedSample) => {
+export const isReadingPace = ({ unit, count, durationMs }: ReadingSpeedSample) => {
   if (durationMs < MIN_SAMPLE_MS || durationMs >= MAX_READING_SPEED_SAMPLE_MS) return false;
   const pace = (count * 60_000) / durationMs;
   return pace >= READING_PACE[unit].slowest && pace <= READING_PACE[unit].fastest;
