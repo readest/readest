@@ -153,6 +153,9 @@ const ask = async (
   maxOutputTokens?: number,
 ): Promise<string> => {
   signal.throwIfAborted();
+  // Thinking can cost more than the reply, and finding names needs none
+  // (#8360); a model that can't turn it off answers without the field.
+  const unthinking: CustomTranslator = { ...translator, thinking: 'off' };
   // Our own controller: tauriFetch leaves an unhandled rejection when the
   // signal of a finished request fires (see openaiCompatible.ts).
   const controller = new AbortController();
@@ -177,7 +180,7 @@ const ask = async (
   waitForReply();
   signal.addEventListener('abort', abort, { once: true });
   try {
-    const text = await generateChatText(translator, {
+    const text = await generateChatText(unthinking, {
       system,
       prompt,
       maxOutputTokens,
