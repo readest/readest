@@ -6,9 +6,12 @@ import { onDeviceInputChars, prepareOnDevice } from '@/services/translators/cust
 import { resolveTargetLang } from '@/services/translators/utils';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
+import { useLibraryStore } from '@/store/libraryStore';
 import { getBookProgress } from '@/store/readerProgressStore';
 import { useReaderStore } from '@/store/readerStore';
+import type { Book } from '@/types/book';
 import { getSignedInToken, isCustomTranslatorAllowed } from '@/utils/access';
+import { getSeriesIndex } from '@/utils/book';
 import { getTargetLang } from '@/utils/misc';
 import type { XRayPassage } from './bookText';
 import type { XRayMention, XRayMentions } from './mentions';
@@ -17,9 +20,11 @@ import {
   getXRay,
   getXRayEnd,
   getXRayGeneration,
+  readXRay,
   replaceXRay,
   saveXRayBatch,
 } from './store';
+import { seriesXRay, withSeries } from './series';
 import type { XRay } from './snapshot';
 
 /** Book text in one request: enough for names and events to repeat within it. */
@@ -99,14 +104,82 @@ export const isXRaySpoilerFree = (bookKey: string) =>
 export const useXRaySpoilerFree = (bookKey: string) =>
   useReaderStore((s) => s.getViewSettings(bookKey)?.xraySpoilerFree !== false);
 
-const bump = () => useXRayStore.setState(({ revision }) => ({ revision: revision + 1 }));
+const seriesOf = (book?: Book | null) =>
+  typeof book?.metadata?.series === 'string' ? book.metadata.series.trim() : '';
 
-/** The X-Ray of an open book, up to its current page unless it isn't spoiler-free. */
+/**
+ * The books of an open book's series with a lower series number, in order:
+ * none without a number, so that no later book adds spoilers (#8242).
+ */
+const earlierInSeries = (bookKey: string): string[] => {
+  const book = useBookDataStore.getState().getBookData(bookKey)?.book;
+  const series = seriesOf(book);
+  const index = getSeriesIndex(book?.metadata?.seriesIndex);
+  if (!series || index === undefined) return [];
+  return useLibraryStore
+    .getState()
+    .library.flatMap((other) => {
+      const at = getSeriesIndex(other.metadata?.seriesIndex);
+      const earlier = !other.deletedAt && seriesOf(other) === series && at !== undefined;
+      return earlier && at < index ? [{ hash: other.hash, at }] : [];
+    })
+    .sort((a, b) => a.at - b.at)
+    .map(({ hash }) => hash);
+};
+
+// What the earlier books of the open series say, read once, and again after
+// one of them changes.
+let series: { hashes: string[]; xray: Promise<XRay | null> } | null = null;
+
+/** Tells the X-Ray on screen that the X-Ray of a book changed. */
+const bump = (bookHash: string) => {
+  if (series?.hashes.includes(bookHash)) series = null;
+  useXRayStore.setState(({ revision }) => ({ revision: revision + 1 }));
+};
+
+export const __resetXRaySeriesForTests = () => {
+  series = null;
+};
+
+/** What the earlier books of an open book's series say; null when they say nothing. */
+const getSeriesXRay = (bookKey: string): Promise<XRay | null> => {
+  const hashes = earlierInSeries(bookKey);
+  if (!hashes.length) return Promise.resolve(null);
+  if (series?.hashes.join('\n') !== hashes.join('\n')) {
+    const xray = environmentConfig.getAppService().then(async (appService) => {
+      const books = await Promise.all(hashes.map((hash) => readXRay(appService, hash)));
+      return books.some((batches) => batches.length) ? seriesXRay(books) : null;
+    });
+    const read = { hashes, xray };
+    series = read;
+    xray.catch(() => {
+      if (series === read) series = null;
+    });
+  }
+  return series.xray;
+};
+
+// The X-Ray last shown with its series, while neither has changed.
+let shown: { own: XRay | null; series: XRay; xray: XRay } | null = null;
+
+/**
+ * The X-Ray of an open book, up to its current page unless it isn't
+ * spoiler-free, followed by what the earlier books of its series say.
+ */
 export const getBookXRay = async (bookKey: string): Promise<XRay | null> => {
   const location = getBookProgress(bookKey)?.location;
   if (!location) return null;
   const end = isXRaySpoilerFree(bookKey) ? location : undefined;
-  return getXRay(await environmentConfig.getAppService(), bookHashOf(bookKey), end);
+  const appService = await environmentConfig.getAppService();
+  const [own, earlier] = await Promise.all([
+    getXRay(appService, bookHashOf(bookKey), end),
+    getSeriesXRay(bookKey),
+  ]);
+  if (!earlier) return own;
+  if (shown?.own !== own || shown.series !== earlier) {
+    shown = { own, series: earlier, xray: withSeries(own, earlier) };
+  }
+  return shown.xray;
 };
 
 /**
@@ -142,26 +215,38 @@ const STOPPED = 'stopped';
 export const stopXRayUpdate = (bookKey: string) =>
   controllers.get(bookHashOf(bookKey))?.abort(STOPPED);
 
-/**
- * Takes in what other devices read into a book's X-Ray, and a Clear on one of
- * them, through Book Data sync; then sends them what this one read (#8139).
- */
-export const syncBookXRay = async (bookKey: string): Promise<void> => {
-  const bookHash = bookHashOf(bookKey);
+/** Syncs the X-Ray of a book; true when that took in something. */
+const syncXRayOf = async (bookHash: string): Promise<boolean> => {
   const unlock = await lock(bookHash);
   try {
-    if (!isXRayOn(bookKey)) return;
     const appService = await environmentConfig.getAppService();
     const [{ getBookDataDestinations }, { syncXRay }] = await Promise.all([
       import('@/services/sync/bookData/destinationsFor'),
       import('./sync'),
     ]);
     const destinations = await getBookDataDestinations(appService, bookHash);
-    if (destinations.length && (await syncXRay(appService, bookHash, destinations))) bump();
+    return destinations.length > 0 && (await syncXRay(appService, bookHash, destinations));
   } catch (err) {
     console.warn('X-Ray sync failed', err);
+    return false;
   } finally {
     unlock();
+  }
+};
+
+/**
+ * Takes in what other devices read into a book's X-Ray, and a Clear on one of
+ * them, through Book Data sync; then sends them what this one read (#8139).
+ * The earlier books of its series too, which may have been read elsewhere.
+ */
+export const syncBookXRay = async (bookKey: string): Promise<void> => {
+  try {
+    if (!isXRayOn(bookKey)) return;
+    for (const bookHash of [bookHashOf(bookKey), ...earlierInSeries(bookKey)]) {
+      if (await syncXRayOf(bookHash)) bump(bookHash);
+    }
+  } catch (err) {
+    console.warn('X-Ray sync failed', err);
   }
 };
 
@@ -179,7 +264,7 @@ export const clearBookXRay = async (bookKey: string, question: string): Promise<
   } finally {
     unlock();
   }
-  bump();
+  bump(bookHash);
   void syncBookXRay(bookKey);
 };
 
@@ -233,11 +318,13 @@ export const updateXRay = async (
       sourceLang: book.primaryLanguage || 'AUTO',
       targetLang,
     };
-    const [{ readPassages }, { extractXRay, MIN_CHARS }, { position, names }] = await Promise.all([
-      import('./bookText'),
-      import('./extract'),
-      getXRayEnd(appService, bookHash),
-    ]);
+    const [{ readPassages }, { extractXRay, MIN_CHARS }, { position, names }, earlier] =
+      await Promise.all([
+        import('./bookText'),
+        import('./extract'),
+        getXRayEnd(appService, bookHash),
+        getSeriesXRay(bookKey),
+      ]);
     const shorten = (tooLong: number) => {
       // The last batch before the page can be short: one of half a batch or
       // less that breaks is no sign that a batch is too long.
@@ -249,7 +336,12 @@ export const updateXRay = async (
       );
       batchLimits.set(limitKey, batchChars);
     };
-    const known = new Set(names);
+    // The book's own names last, so they are the latest, those of earlier books too.
+    const known = new Set(earlier?.entities.map(({ name }) => name));
+    for (const name of names) {
+      known.delete(name);
+      known.add(name);
+    }
     const inFlight: Promise<void>[] = [];
     let batch: XRayPassage[] = [];
     let chars = 0;
@@ -283,7 +375,7 @@ export const updateXRay = async (
         });
         saves++;
         for (const { name } of data.entities) known.add(name);
-        bump();
+        bump(bookHash);
       });
       saved.catch((err) => controller.abort(err));
       inFlight.push(saved);
@@ -308,7 +400,7 @@ export const updateXRay = async (
     }
     if (batch.length && !wholeBatches) await flush();
     await saved;
-    if (known.size > names.length) await checkpointXRay(appService);
+    if (saves) await checkpointXRay(appService);
   } catch (err) {
     if (signal.reason !== STOPPED) error = err instanceof Error ? err.message : String(err);
   } finally {
