@@ -101,11 +101,16 @@ export const getXRay = async (
   return count ? book.merged : null;
 };
 
-export const saveXRayBatch = async (
-  appService: AppService,
-  bookHash: string,
-  batch: XRayBatch,
-): Promise<void> => {
+// Writes take turns: a replacement's transaction on the shared connection
+// would take in, and could roll back, a save for another book.
+let writing: Promise<unknown> = Promise.resolve();
+const inTurn = <T>(write: () => Promise<T>): Promise<T> => {
+  const done = writing.then(write, write);
+  writing = done.catch(() => {});
+  return done;
+};
+
+const insert = async (appService: AppService, bookHash: string, batch: XRayBatch) => {
   const db = await openDb(appService);
   await db.execute(
     'INSERT OR REPLACE INTO xray_batches (book_hash, position, end_cfi, payload) VALUES (?, ?, ?, ?)',
@@ -114,8 +119,11 @@ export const saveXRayBatch = async (
   if (cached?.bookHash === bookHash) cached.batches.push(batch);
 };
 
-// Replacements share the connection's transaction, so they take turns.
-let replacing: Promise<void> = Promise.resolve();
+export const saveXRayBatch = (
+  appService: AppService,
+  bookHash: string,
+  batch: XRayBatch,
+): Promise<void> => inTurn(() => insert(appService, bookHash, batch));
 
 /**
  * Stores `batches`, none to clear it, as the X-Ray of a book in `generation`;
@@ -133,7 +141,7 @@ export const replaceXRay = (
     try {
       await db.execute('DELETE FROM xray_batches WHERE book_hash = ?', [bookHash]);
       if (cached?.bookHash === bookHash) cached = null;
-      for (const batch of batches) await saveXRayBatch(appService, bookHash, batch);
+      for (const batch of batches) await insert(appService, bookHash, batch);
       await db.execute(
         'INSERT OR REPLACE INTO xray_generations (book_hash, generation) VALUES (?, ?)',
         [bookHash, generation],
@@ -147,9 +155,7 @@ export const replaceXRay = (
       if (cached?.bookHash === bookHash) cached = null;
     }
   };
-  const done = replacing.then(replace, replace);
-  replacing = done.catch(() => {});
-  return done;
+  return inTurn(replace);
 };
 
 /** Turso has no auto-checkpoint: fold the WAL into the file after an update. */

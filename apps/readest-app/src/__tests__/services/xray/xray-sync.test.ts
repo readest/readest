@@ -47,6 +47,7 @@ import type { BookDataDestination } from '@/services/sync/bookData/types';
 import {
   __resetXRayStoreForTests,
   getXRay,
+  getXRayBatches,
   getXRayEnd,
   getXRayGeneration,
   replaceXRay,
@@ -190,6 +191,33 @@ describe('syncXRay', () => {
     ).rejects.toThrow();
     expect(await namesIn(a)).toEqual(['Anna']);
     expect(await getXRayGeneration(a, BOOK)).toBe(0);
+  });
+
+  it("keeps another book's batch saved while a replacement fails", async () => {
+    const db = await NodeDatabaseService.open(':memory:');
+    await migrate(db, getMigrations('xray'));
+    let saving: Promise<void> | undefined;
+    // Another book's batch, saved just as the replacement begins.
+    const execute = async (sql: string, params?: unknown[]) => {
+      const result = await db.execute(sql, params);
+      if (sql === 'BEGIN' && !saving) {
+        saving = saveXRayBatch(a, 'other', { position: 100, endCfi: CFI, data: data('Olga') });
+      }
+      return result;
+    };
+    const conn = {
+      execute,
+      select: db.select.bind(db),
+      batch: db.batch.bind(db),
+      close: db.close.bind(db),
+    };
+    const a = on({ openDatabase: async () => conn } as unknown as AppService);
+    const broken = { position: 200, endCfi: CFI, data: { entities: [1n] } as unknown as XRayData };
+    await expect(
+      replaceXRay(a, BOOK, 1000, [{ position: 100, endCfi: CFI, data: data('Boris') }, broken]),
+    ).rejects.toThrow();
+    await saving;
+    expect((await getXRayBatches(a, 'other')).map(({ position }) => position)).toEqual([100]);
   });
 
   it('clears the X-Ray on every device after a Clear on one, for good', async () => {

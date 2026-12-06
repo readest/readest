@@ -12,6 +12,7 @@ vi.mock('@/services/xray/xrayService', () => ({
 import { useXRayAutoUpdate } from '@/app/reader/hooks/useXRayAutoUpdate';
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
+import { useReaderStore } from '@/store/readerStore';
 
 afterEach(cleanup);
 
@@ -29,4 +30,21 @@ test('syncs the X-Ray again once the dictionary settings that switch it on load'
   );
   expect(h.syncBookXRay).toHaveBeenCalledTimes(2);
   expect(h.syncBookXRay).toHaveBeenLastCalledWith('hash-1');
+});
+
+test('syncs the X-Ray again once X-Ray is added to the selection toolbar', () => {
+  h.syncBookXRay.mockClear();
+  renderHook(() => useXRayAutoUpdate('hash-2', undefined));
+  expect(h.syncBookXRay).toHaveBeenCalledTimes(1);
+  act(() =>
+    useReaderStore.setState(({ viewStates }) => ({
+      viewStates: {
+        ...viewStates,
+        'hash-2': {
+          viewSettings: { annotationToolbarItems: ['xray'] },
+        } as unknown as (typeof viewStates)[string],
+      },
+    })),
+  );
+  expect(h.syncBookXRay).toHaveBeenCalledTimes(2);
 });
