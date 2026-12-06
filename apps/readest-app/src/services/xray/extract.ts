@@ -8,7 +8,14 @@ import type { CustomTranslator } from '@/types/translation';
 import { stubTranslation as _ } from '@/utils/misc';
 import type { XRayPassage } from './bookText';
 import { xrayKey } from './snapshot';
-import { XRAY_ENTITY_TYPES, type XRayData, type XRayEntityType, type XRayQuote } from './types';
+import {
+  XRAY_ENTITY_TYPES,
+  type XRayData,
+  type XRayEntity,
+  type XRayEntityType,
+  type XRayQuote,
+  type XRayRelationship,
+} from './types';
 
 // A server that answers one request at a time keeps the others sent with it
 // waiting, with nothing streamed, until their turn.
@@ -73,6 +80,8 @@ const sentenceEnd = (text: string, at: number): number => {
   let end = at;
   while (TERMINATOR.test(text[end] ?? '')) end++;
   const isCjk = CJK_TERMINATOR.test(text.slice(at, end));
+  // Nor where it goes on in lower case, as after "…"; a quotation ends at its mark.
+  if (/^\s*\p{Ll}/u.test(text.slice(end, end + 8))) return -1;
   while (CLOSER.test(text[end] ?? '')) end++;
   if (!isCjk && end < text.length && !/\s/.test(text[end]!)) return -1;
   if (text[at] === '.' && NOT_AN_END.test(text.slice(Math.max(0, at - 4), at))) return -1;
@@ -125,6 +134,10 @@ export const groundXRay = (reply: Item, passages: readonly XRayPassage[]): XRayD
     items(value, (item) => {
       const result = read(item);
       if (!result) return null;
+      const named: Partial<XRayEntity & XRayRelationship> = result;
+      const names = [named.name, ...(named.aliases ?? []), named.source, named.target].flatMap(
+        (name) => (name ? [plain(name).text] : []),
+      );
       const quotes = items<XRayQuote>(item['quotes'], (quote) => {
         const quoted = plain(string(quote, 'text').replace(/\s+/g, ' ')).text;
         const text = quoted.replace(/^['\s]+|['\s…]+$/g, '');
@@ -137,6 +150,14 @@ export const groundXRay = (reply: Item, passages: readonly XRayPassage[]): XRayD
         if (index < 0) return null;
         const { text: plainText, at } = texts[index]!;
         let start = plainText.indexOf(text);
+        // A few first words can open more than one sentence: the one naming the item.
+        for (let i = start; i >= 0 && names.length; i = plainText.indexOf(text, i + 1)) {
+          const sentence = plainText.slice(i, toSentenceEnd(plainText, i + text.length));
+          if (names.some((name) => sentence.includes(name))) {
+            start = i;
+            break;
+          }
+        }
         let end = start + text.length;
         // The book's own quotation marks, where the reply quoted them too.
         if (quoted.startsWith("'") && plainText[start - 1] === "'") start--;

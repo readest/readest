@@ -364,6 +364,21 @@ describe('groundXRay', () => {
       ]);
     });
 
+    it('reads on where the sentence goes on in lower case', () => {
+      expect(quoteOf('Anna waited… and then left. Boris stayed.', 'Anna waited')).toEqual([
+        { text: 'Anna waited… and then left.', cfi: '0' },
+      ]);
+    });
+
+    it('is the sentence that names the item, where its first words open more than one', () => {
+      const quotesOf = (name: string) =>
+        groundXRay({ entities: [entity(name, 'Anna saw')] }, [
+          { position: 0, text: 'Anna saw the stranger. Anna saw Boris.', cfiAt: (at) => `${at}` },
+        ]).entities[0]?.quotes;
+      expect(quotesOf('Boris')).toEqual([{ text: 'Anna saw Boris.', cfi: '23' }]);
+      expect(quotesOf('Anna')).toEqual([{ text: 'Anna saw the stranger.', cfi: '0' }]);
+    });
+
     it('ends at the closing quotation mark of a sentence in quotation marks', () => {
       expect(quoteOf('‘Off with her head!’ the Queen said.', "'Off with")).toEqual([
         { text: '‘Off with her head!’', cfi: '0' },
