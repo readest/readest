@@ -178,6 +178,12 @@ describe('a note with no row under this copy but one under another', () => {
     expect(db.writes).toEqual([]);
   });
 
+  it('stays hidden from reading groups when an older client sends it', async () => {
+    db.rows.set('n1', stored('n1', { private: true }));
+    await push([secondCopy({ note: 'written here' })]);
+    expect(db.writes).toEqual([expect.objectContaining({ book_hash: 'h2', private: true })]);
+  });
+
   it('goes in when it was edited on this copy', async () => {
     db.rows.set('n1', stored('n1'));
     await push([secondCopy({ note: 'written here' })]);

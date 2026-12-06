@@ -49,6 +49,9 @@ import { useHardcoverSync } from '../../hooks/useHardcoverSync';
 import { usePageboundSync } from '../../hooks/usePageboundSync';
 import { useNotionSync } from '../../hooks/useNotionSync';
 import { useObsidianSync } from '../../hooks/useObsidianSync';
+import { useGroupNotes } from '../../hooks/useGroupNotes';
+import { parseGroupNoteValue } from '../../utils/groupAnnotations';
+import { useGroupNotesStore } from '@/store/groupNotesStore';
 import { useTextSelector } from '../../hooks/useTextSelector';
 import { useXRayAutoUpdate } from '../../hooks/useXRayAutoUpdate';
 import { useXRayNames } from '../../hooks/useXRayNames';
@@ -1021,6 +1024,15 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const onShowAnnotation = (event: Event) => {
     const detail = (event as CustomEvent).detail;
     const { value, index, range } = detail;
+    // Another reading-group member's highlight opens in the group's list.
+    if (parseGroupNoteValue(value)) {
+      useGroupNotesStore.getState().setFocusedNoteValue(value);
+      // The Notebook shows the book the sidebar is on.
+      useSidebarStore.getState().setSideBarBookKey(bookKey);
+      setNotebookActiveTab('group');
+      setNotebookVisible(true);
+      return;
+    }
     const { booknotes = [] } = getConfig(bookKey)!;
     const resolved = resolveAnnotationClick(value, booknotes);
     if (!resolved) return;
@@ -1102,6 +1114,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     onRelocate,
     onRendererRelocate: handleRendererRelocate,
   });
+  // After useFoliateEvents, so its draw-annotation listener styles the first draw.
+  useGroupNotes(bookKey, view);
 
   // Mobile native-touch handler (Android MainActivity / iOS touch observer).
   // Registered once per view by useRendererInputListeners; it

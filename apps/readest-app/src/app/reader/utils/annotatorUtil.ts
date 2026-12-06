@@ -19,6 +19,7 @@ import {
   removeGlobalAnnotationOverlays,
   sourceCfiFromSyntheticValue,
 } from './globalAnnotations';
+import { GROUP_NOTE_PREFIX } from './groupAnnotations';
 
 export const isDefaultHighlightColor = (
   color: HighlightColor,
@@ -340,6 +341,7 @@ export type AnnotationDrawKind =
   | 'underline'
   | 'squiggly'
   | 'global'
+  | 'group'
   | 'none';
 
 /** Overlay styles the reader draws: the annotation styles plus the extra
@@ -381,6 +383,7 @@ export function decideAnnotationDraw(
   style: HighlightStyle | undefined,
 ): AnnotationDrawKind {
   if (value?.startsWith(NOTE_PREFIX)) return 'bubble';
+  if (value?.startsWith(GROUP_NOTE_PREFIX)) return 'group';
   if (value && isSyntheticGlobalValue(value)) return 'global';
   if (style === 'highlight') return 'highlight';
   if (style === 'underline' || style === 'squiggly') return style;
@@ -428,7 +431,7 @@ export function drawAnnotationOverlay(
       color: getAnnotationOverlayColor('highlight', hexColor, { isBwEink, isDarkMode }),
       vertical: viewSettings.vertical,
     });
-  } else if (kind === 'underline' || kind === 'squiggly' || kind === 'global') {
+  } else if (kind === 'underline' || kind === 'squiggly' || kind === 'global' || kind === 'group') {
     const { writingMode, lineHeight, fontSize } = doc.defaultView!.getComputedStyle(startElement());
     const fontSizeValue = parseFloat(fontSize) || viewSettings.defaultFontSize;
     const lineHeightValue = parseFloat(lineHeight) || viewSettings.lineHeight * fontSizeValue;
@@ -447,6 +450,22 @@ export function drawAnnotationOverlay(
         padding,
         color: 'var(--color-base-content)',
         opacity: isBwEink ? 1 : 0.5,
+      });
+      return;
+    }
+    if (kind === 'group') {
+      // Another member's highlight: their color as a bold dashed rule, under
+      // the text rather than over it, so it never reads as the reader's own.
+      // On black-and-white e-ink the heavier dash keeps it apart from the
+      // fine dotted rule of a global copy.
+      draw(Overlayer.dashedUnderline, {
+        writingMode,
+        padding,
+        width: 2,
+        dash: [6, 3],
+        color: isBwEink
+          ? 'var(--color-base-content)'
+          : getAnnotationOverlayColor('underline', hexColor, { isBwEink, isDarkMode }),
       });
       return;
     }
