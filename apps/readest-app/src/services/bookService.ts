@@ -932,6 +932,10 @@ export async function importBook(
       !effectiveInPlace &&
       !!fileobj &&
       (!(await fs.exists(bookFilename, 'Books')) ||
+        // An import killed mid-copy leaves a short file here. Trusting it
+        // because it exists made the next import of the same book report
+        // success on a book that can't open (#8307).
+        (await fs.stats(bookFilename, 'Books')).size !== fileobj.size ||
         (overwrite && file !== `${await fs.getPrefix('Books')}/${bookFilename}`));
     if (willWriteBookFile && fileobj) {
       if (/(\.txt|\.docx|\.rtf)$/i.test(filename)) {
