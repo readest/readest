@@ -106,6 +106,10 @@
     hasChildNodes() {
       return this.childNodes.length > 0;
     }
+    contains(other) {
+      for (let n = other; n; n = n.parentNode) if (n === this) return true;
+      return false;
+    }
     remove() {
       if (this.parentNode) splice(this.parentNode, this._i, 1, []);
     }
