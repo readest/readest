@@ -27,6 +27,13 @@ import SearchResults from './SearchResults';
 const MIN_SIDEBAR_WIDTH = 0.05;
 const MAX_SIDEBAR_WIDTH = 0.45;
 
+// The screen's orientation, not the viewport's: Android's on-screen keyboard
+// can shorten a portrait phone's viewport until it is wider than tall.
+const isLandscapeScreen = () =>
+  screen.orientation
+    ? screen.orientation.type.startsWith('landscape')
+    : window.innerWidth > window.innerHeight;
+
 const SideBar = ({}) => {
   const _ = useTranslation();
   const { appService } = useEnv();
@@ -42,14 +49,10 @@ const SideBar = ({}) => {
   const isMobile = window.innerWidth < 640;
   const [isFullHeightInMobile, setIsFullHeightInMobile] = useState(isMobile);
   // A phone in landscape leaves the TOC little height, so the book card gives
-  // way and the Book Menu offers Book Details instead (#8351). The screen's
-  // orientation, not the viewport's: Android's on-screen keyboard can shorten
-  // a portrait phone's viewport until it is wider than tall.
-  const isShortWindow =
-    useMediaQuery({ maxHeight: 639 }) &&
-    (screen.orientation
-      ? screen.orientation.type.startsWith('landscape')
-      : window.innerWidth > window.innerHeight);
+  // way and the Book Menu offers Book Details instead (#8351).
+  const isShortHeight = useMediaQuery({ maxHeight: 639 });
+  const [landscapeScreen, setLandscapeScreen] = useState(isLandscapeScreen);
+  const isShortWindow = isShortHeight && landscapeScreen;
   const {
     sideBarWidth,
     isSideBarPinned,
@@ -113,6 +116,18 @@ const SideBar = ({}) => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSideBarVisible]);
+
+  // A small phone stays under 640 px tall both ways, so a rotation changes
+  // only the orientation.
+  useEffect(() => {
+    const update = () => setLandscapeScreen(isLandscapeScreen());
+    screen.orientation?.addEventListener('change', update);
+    window.addEventListener('resize', update);
+    return () => {
+      screen.orientation?.removeEventListener('change', update);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
 
   useEffect(() => {
     eventDispatcher.on('search-term', onSearchEvent);

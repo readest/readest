@@ -108,7 +108,10 @@ afterEach(async () => {
 // The test iframe's viewport changes, but the screen stays the runner's: set
 // the screen's orientation to match the device being held that way.
 const holdScreen = (type: 'portrait-primary' | 'landscape-primary') =>
-  Object.defineProperty(window.screen, 'orientation', { configurable: true, value: { type } });
+  Object.defineProperty(window.screen, 'orientation', {
+    configurable: true,
+    value: { type, addEventListener: () => {}, removeEventListener: () => {} },
+  });
 const hold = async (width: number, height: number) => {
   holdScreen(width > height ? 'landscape-primary' : 'portrait-primary');
   await page.viewport(width, height);
@@ -164,6 +167,21 @@ describe('sidebar book card by window height', () => {
     expect(menuOffersBookDetails()).toBe(true);
 
     await hold(390, 844);
+    await vi.waitFor(() => expect(bookCard()).not.toBeNull());
+    expect(menuOffersBookDetails()).toBe(false);
+  });
+
+  // Both heights are under 640 px, so only the orientation changes.
+  it('follows a rotation on a small phone', async () => {
+    await hold(320, 568);
+    render(<SideBar />);
+    expect(bookCard()).not.toBeNull();
+
+    await hold(568, 320);
+    await vi.waitFor(() => expect(bookCard()).toBeNull());
+    expect(menuOffersBookDetails()).toBe(true);
+
+    await hold(320, 568);
     await vi.waitFor(() => expect(bookCard()).not.toBeNull());
     expect(menuOffersBookDetails()).toBe(false);
   });
