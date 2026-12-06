@@ -125,6 +125,36 @@ describe('DocumentLoader Markdown zip', () => {
     expect(await bytesOf(src!)).toEqual(JPEG);
   });
 
+  it('keeps a chapter’s images until the last view showing it unloads', async () => {
+    // A footnote popup shows the note's own chapter in a second view; closing
+    // it must leave the reading view's images loadable (the image viewer
+    // fetches their URLs again).
+    const file = await makeZip('notes.zip', [
+      ['notes.md', '# One\n\n![](fig.jpg)\n'],
+      ['fig.jpg', JPEG],
+    ]);
+    const { book } = await new DocumentLoader(file).open();
+    const section = book.sections[0] as unknown as RenderedSection;
+    const [src] = imageSources(await section.loadContent());
+    expect(src).toMatch(/^blob:/);
+    await section.loadContent();
+
+    section.unload();
+    expect(blobs.has(src!)).toBe(true);
+    section.unload();
+    expect(blobs.has(src!)).toBe(false);
+  });
+
+  it('keeps the cover URL frontmatter gives over the first image', async () => {
+    const file = await makeZip('post.zip', [
+      ['post.md', '---\ncover: https://example.com/cover.jpg\n---\n\n![](fig.jpg)\n'],
+      ['fig.jpg', JPEG],
+    ]);
+    const { book } = await new DocumentLoader(file).open();
+    expect(book.metadata.coverImageUrl).toBe('https://example.com/cover.jpg');
+    expect(await book.getCover()).toBeNull();
+  });
+
   it('opens a TextPack, resolving assets beside text.md', async () => {
     const file = await makeZip('Field Notes.textpack', [
       ['Field Notes.textbundle/info.json', '{"version":2,"type":"net.daringfireball.markdown"}'],

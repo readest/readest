@@ -63,8 +63,8 @@ type HtmlSection = SectionItem & {
  * @param metadata the book's metadata as the caller resolved it (title,
  *   identifier and defaults included); an empty language is detected from
  *   the text
- * @param coverBlob an explicit cover; with none, the first image when the
- *   document came with its images, else the generated one
+ * @param coverBlob an explicit cover; with none and no `coverImageUrl`, the
+ *   first image when the document came with its images, else the generated one
  * @param dir the document's reading direction; drives page progression and
  *   is stamped on every section so the text lays out that way too
  * @param loadImage reads an image the markup links by relative path, for a
@@ -193,6 +193,9 @@ export function buildHtmlBook(
   const transformTarget = new EventTarget();
   const transformed: (string | undefined)[] = new Array(xhtml.length).fill(undefined);
   const imageUrls: string[][] = xhtml.map(() => []);
+  // A section can be in two views at once (a footnote popup shows the note's
+  // own chapter), so its image URLs are revoked when the last one unloads it.
+  const owners: number[] = xhtml.map(() => 0);
   // The serialized markup double-quotes every attribute and escapes `&`.
   const linkImages = async (str: string, index: number): Promise<string> => {
     if (!loadImage) return str;
@@ -254,9 +257,14 @@ export function buildHtmlBook(
       }
       return urls[index]!;
     },
-    loadContent: () => transformSection(index),
+    loadContent: () => {
+      owners[index]!++;
+      return transformSection(index);
+    },
     unload: () => {
       transformed[index] = undefined;
+      owners[index] = Math.max(0, owners[index]! - 1);
+      if (owners[index]) return;
       for (const url of imageUrls[index]!.splice(0)) URL.revokeObjectURL(url);
     },
     loadText: async () => str,
@@ -286,7 +294,10 @@ export function buildHtmlBook(
     },
     isExternal: (uri: string): boolean => isExternalUri(uri),
     getCover: async (): Promise<Blob | null> =>
-      coverBlob ?? (loadImage && firstImage ? await loadImage(firstImage).catch(() => null) : null),
+      coverBlob ??
+      (loadImage && firstImage && !metadata.coverImageUrl
+        ? await loadImage(firstImage).catch(() => null)
+        : null),
     destroy: () => {
       for (const url of [...urls, ...imageUrls.flat()]) if (url) URL.revokeObjectURL(url);
     },
