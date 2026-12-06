@@ -542,6 +542,90 @@ describe('searchLibraryBooks', () => {
     expect(await search({})).toMatchObject({ type: 'completed', matchCount: 2 });
   });
 
+  describe('an interrupted index build', () => {
+    const md = '# One\nneedle one\n\n# Two\nneedle two\n\n# Three\nneedle three';
+
+    // Stops the first search once section 0 is in search.db, then records
+    // what each later search writes there: section indices and node count.
+    const interrupt = async (hash: string) => {
+      const book = makeBook(hash, 'Interrupted');
+      const files = new Map<string, File | null>([[hash, makeFile(md)]]);
+      const service = makeService(files);
+      const openDatabase = vi.mocked(service.openDatabase);
+      const open = openDatabase.getMockImplementation()!;
+      const written = { sections: [] as number[], nodes: 0 };
+      openDatabase.mockImplementation(async (...args) => {
+        const db = await open(...args);
+        return {
+          ...db,
+          execute: (sql, params) => {
+            if (sql.startsWith('INSERT INTO search_sections')) {
+              written.sections.push(params![0] as number);
+            }
+            if (sql.startsWith('INSERT INTO search_nodes')) written.nodes++;
+            return db.execute(sql, params);
+          },
+        };
+      });
+      for await (const event of searchLibraryBooks(service, [book], 'needle', { config })) {
+        if (event.type === 'progress' && event.sectionsCompleted === 1) break;
+      }
+      expect(written).toEqual({ sections: [0], nodes: 3 });
+      written.sections = [];
+      written.nodes = 0;
+      const search = async () => {
+        const events = [];
+        for await (const event of searchLibraryBooks(service, [book], 'needle', { config })) {
+          events.push(event);
+        }
+        return events;
+      };
+      return { book, files, service, written, search };
+    };
+
+    it('resumes from the sections it already stored', async () => {
+      const { files, written, search } = await interrupt('resumed');
+      const events = await search();
+      expect(written).toEqual({ sections: [1, 2], nodes: 0 });
+      const results = events.filter((event) => event.type === 'result');
+      expect(results.map(({ result }) => result.index)).toEqual([0, 1, 2]);
+      expect(results[0]!.result.subitems[0]!.excerpt.post).toContain('one');
+
+      // The resumed build ends complete: the index alone answers now.
+      files.set('resumed', null);
+      const indexed = await search();
+      expect(indexed.at(-1)).toMatchObject({ type: 'completed', matchCount: 3 });
+    });
+
+    it('writes the toc nodes again when it stopped partway through them', async () => {
+      const { service, written, search } = await interrupt('resumed-nodes');
+      const db = await service.openDatabase('library-search', 'resumed-nodes/search.db', 'Books');
+      await db.execute('DELETE FROM search_nodes WHERE node_id = 2');
+      await search();
+      expect(written).toEqual({ sections: [1, 2], nodes: 3 });
+    });
+
+    it('starts over when the book file changed', async () => {
+      const { files, written, search } = await interrupt('resumed-edited');
+      files.set('resumed-edited', makeFile(md.replace('needle one', 'needle one, edited')));
+      const events = await search();
+      expect(written).toEqual({ sections: [0, 1, 2], nodes: 3 });
+      const first = events.find((event) => event.type === 'result');
+      expect(first?.result.subitems[0]?.excerpt.post).toContain('edited');
+    });
+
+    it('starts over when the book nav changed', async () => {
+      const { service, written, search } = await interrupt('resumed-nav');
+      vi.mocked(service.loadBookNav).mockResolvedValue({
+        version: BOOK_NAV_VERSION,
+        toc: [{ id: 0, label: 'Enriched One', href: '0#one', index: 0 }],
+        sections: {},
+      });
+      await search();
+      expect(written).toEqual({ sections: [0, 1, 2], nodes: 1 });
+    });
+  });
+
   // On web, measuring a book reads the whole file, and in-book search resolves
   // every chapter's results through the session.
   it('resolves results without reading the book file again', async () => {

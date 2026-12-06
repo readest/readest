@@ -93,12 +93,33 @@ export const isSearchIndexFresh = (
   meta.version === SEARCH_INDEX_VERSION &&
   (fileSize == null || meta.fileSize === fileSize);
 
+export interface StoredSearchIndex {
+  sections: Set<number>;
+  nodes: number;
+}
+
+// Returns what an earlier build of the same file, version and TOC stored
+// before it was interrupted (#8114): the build only needs the rest. Anything
+// else starts over.
 export const beginSearchIndex = async (
   db: DatabaseService,
   fileSize: number,
   totalSections: number,
   navHash: string,
-): Promise<void> => {
+): Promise<StoredSearchIndex> => {
+  const meta = await readSearchIndexMeta(db);
+  if (
+    meta?.version === SEARCH_INDEX_VERSION &&
+    meta.fileSize === fileSize &&
+    meta.totalSections === totalSections &&
+    meta.navHash === navHash
+  ) {
+    const rows = await db.select<{ idx: number }>('SELECT idx FROM search_sections');
+    const [nodes] = await db.select<{ count: number }>(
+      'SELECT COUNT(*) AS count FROM search_nodes',
+    );
+    return { sections: new Set(rows.map(({ idx }) => idx)), nodes: Number(nodes?.count ?? 0) };
+  }
   await db.execute('DELETE FROM search_sections');
   await db.execute('DELETE FROM search_nodes');
   await db.execute('DELETE FROM search_meta');
@@ -106,6 +127,7 @@ export const beginSearchIndex = async (
     'INSERT INTO search_meta (id, updated_at, version, total_sections, complete, nav_hash) VALUES (1, ?, ?, ?, 0, ?)',
     [fileSize, SEARCH_INDEX_VERSION, totalSections, navHash],
   );
+  return { sections: new Set(), nodes: 0 };
 };
 
 // DELETE+INSERT rather than UPDATE: Tantivy-era wasm builds have a known
