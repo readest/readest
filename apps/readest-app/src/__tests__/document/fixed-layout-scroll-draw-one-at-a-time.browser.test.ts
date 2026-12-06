@@ -50,7 +50,7 @@ const waitFor = async (check: () => boolean) => {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
 
 describe('fixed-layout scrolled mode', () => {
-  it('draws pages that draw themselves one at a time, nearest first', async () => {
+  it('draws pages that draw themselves one at a time', async () => {
     const started: number[] = [];
     const finish = new Map<number, () => void>();
     const draws = new Map<number, Promise<void>>();

@@ -63,10 +63,15 @@ describe('fixed-layout scroll mode anchor preservation', () => {
       { index: 1, start: 1012, size: 1000 },
       { index: 2, start: 2020, size: 1000 },
     ];
+    // Page 0 shrinking moves the pages after it, and the position with them.
+    const moved = pages.map((page) =>
+      page.index ? { ...page, start: page.start - 100 } : { ...page, size: 900 },
+    );
     for (const scrollPos of [1011.87, 1006]) {
       const anchor = captureScrollModeAnchor(pages, scrollPos, 2);
       expect(anchor?.index).toBe(1);
       expect(restoreScrollModeAnchor(pages, anchor, 5000)).toBeCloseTo(scrollPos);
+      expect(restoreScrollModeAnchor(moved, anchor, 5000)).toBeCloseTo(scrollPos - 100);
     }
   });
 
