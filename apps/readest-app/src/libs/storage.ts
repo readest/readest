@@ -196,12 +196,16 @@ export const downloadFile = async ({
     }
 
     if (isWebAppPlatform()) {
-      const { headers: responseHeaders, blob } = await webDownload(
-        downloadUrl,
-        onProgress,
-        headers,
-      );
-      await appService.writeFile(dst, 'None', await blob.arrayBuffer());
+      const {
+        headers: responseHeaders,
+        blob,
+        dispose,
+      } = await webDownload(downloadUrl, onProgress, headers);
+      try {
+        await appService.writeFile(dst, 'None', await blob.arrayBuffer());
+      } finally {
+        await dispose();
+      }
       return responseHeaders;
     } else {
       return await tauriDownload(
