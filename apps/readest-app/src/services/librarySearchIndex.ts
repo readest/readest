@@ -12,14 +12,17 @@ import { foldValue } from '@/utils/containsSearch';
  * Bump SEARCH_INDEX_VERSION whenever text extraction or folding changes so
  * stale caches rebuild on the next search.
  */
-export const SEARCH_INDEX_VERSION = 2;
+export const SEARCH_INDEX_VERSION = 3;
 
 // Maximal folding (caseless + diacriticless) with the default locale: any
 // occurrence under any stricter search config folds into an occurrence in
 // this form, so a LIKE over the folded needle is a superset prefilter for
 // contains/whole-words. The production matcher on the original text remains
-// the final arbiter of matches and offsets.
+// the final arbiter of matches and offsets. Turkish and Azerbaijani lowercase
+// I to ı, which the default locale leaves apart from i, so ı folds to i too
+// (#8393).
 const FOLD_OPTIONS = { matchCase: false, matchDiacritics: false };
+const foldForPrefilter = (value: string) => foldValue(value, FOLD_OPTIONS).replace(/ı/g, 'i');
 
 type IndexAppService = Pick<AppService, 'openDatabase'>;
 
@@ -138,7 +141,7 @@ export const writeSearchIndexSection = async (
   label: string,
   text: string,
 ): Promise<void> => {
-  const folded = foldValue(text, FOLD_OPTIONS);
+  const folded = foldForPrefilter(text);
   await db.execute('DELETE FROM search_sections WHERE idx = ?', [idx]);
   await db.execute('INSERT INTO search_sections (idx, label, text, folded) VALUES (?, ?, ?, ?)', [
     idx,
@@ -289,7 +292,7 @@ export const loadSearchIndexCandidates = (
   db: DatabaseService,
   query: string,
 ): Promise<SearchIndexSection[]> => {
-  const folded = foldValue(query, FOLD_OPTIONS);
+  const folded = foldForPrefilter(query);
   if (!folded) return loadSearchIndexSections(db);
   return db.select<SectionRow>(
     "SELECT idx, label, text FROM search_sections WHERE COALESCE(folded, text) LIKE ? ESCAPE '\\' ORDER BY idx",

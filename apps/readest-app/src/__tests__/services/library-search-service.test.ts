@@ -542,6 +542,24 @@ describe('searchLibraryBooks', () => {
     expect(await search({})).toMatchObject({ type: 'completed', matchCount: 2 });
   });
 
+  // Turkish lowercases I to ı (#8393): the index's prefilter, which folds
+  // without a locale, must still keep both sections for the matcher.
+  it('finds Turkish dotless ı from the index as from the book', async () => {
+    const book: Book = { ...makeBook('turkish', 'Turkish'), primaryLanguage: 'tr' };
+    const md = '# Bir\nIrmak kenarında oturduk.\n\n# İki\nBu ırmak çok güzel.';
+    const service = makeService(new Map([['turkish', makeFile(md)]]));
+    const search = async (query: string) => {
+      const indices: number[] = [];
+      for await (const event of searchLibraryBooks(service, [book], query, { config })) {
+        if (event.type === 'result') indices.push(event.result.index);
+      }
+      return indices;
+    };
+    expect(await search('ırmak')).toEqual([0, 1]);
+    expect(await search('ırmak')).toEqual([0, 1]);
+    expect(await search('IRMAK')).toEqual([0, 1]);
+  });
+
   describe('an interrupted index build', () => {
     const md = '# One\nneedle one\n\n# Two\nneedle two\n\n# Three\nneedle three';
 
