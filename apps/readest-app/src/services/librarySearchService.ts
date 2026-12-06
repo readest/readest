@@ -36,6 +36,7 @@ import {
   writeSearchIndexNodes,
   writeSearchIndexSection,
   type SearchIndexSection,
+  type StoredSearchIndex,
 } from './librarySearchIndex';
 import { hydrateBookNav, isBookNavCacheCurrent, type BookNav } from './nav';
 import { createLibrarySearchWorker } from './librarySearchWorker';
@@ -757,12 +758,32 @@ export async function* searchLibraryBooks(
         const acceptNode = makeAcceptNode(book);
         const tocProgress = await createTOCProgress(bookDoc);
         const totalSections = bookDoc.sections.length;
+        let stored: StoredSearchIndex = { sections: new Set(), nodes: 0 };
         if (indexDb) {
           // The opened file's own size, which matches the text indexed even if
           // the file changed again after it was measured above.
-          await beginSearchIndex(indexDb, file.size, totalSections, usedNavHash).catch(() => {
-            indexDb = null;
+          stored = await beginSearchIndex(indexDb, file.size, totalSections, usedNavHash).catch(
+            () => {
+              indexDb = null;
+              return stored;
+            },
+          );
+        }
+        // Text an interrupted build already stored is matched from search.db
+        // instead of being extracted again; a stored section missing here
+        // can't match. If it can't be read, every section is extracted and
+        // stored again.
+        const storedSections = new Map<number, SearchIndexSection>();
+        if (indexDb && stored.sections.size) {
+          const usePrefilter = config.mode === 'contains' || config.mode === 'whole-words';
+          const sections = await (usePrefilter
+            ? loadSearchIndexCandidates(indexDb, query)
+            : loadSearchIndexSections(indexDb)
+          ).catch(() => {
+            stored = { sections: new Set(), nodes: 0 };
+            return [];
           });
+          for (const section of sections) storedSections.set(section.idx, section);
         }
         let indexComplete = true;
         if (indexDb) {
@@ -775,14 +796,22 @@ export async function* searchLibraryBooks(
             return id == null ? undefined : idToIndex.get(String(id));
           };
           const nodes = buildSearchIndexNodes(doc.toc, resolveSection, totalSections);
-          await writeSearchIndexNodes(indexDb, nodes).catch(() => {
-            indexComplete = false;
-          });
+          // Kept nodes come from the same TOC; fewer means the interrupted
+          // build stopped while writing them.
+          if (stored.nodes !== nodes.length) {
+            await writeSearchIndexNodes(indexDb, nodes).catch(() => {
+              indexComplete = false;
+            });
+          }
         }
 
         for (const [sectionIndex, section] of bookDoc.sections.entries()) {
           if (signal?.aborted) return;
-          if (typeof section.createDocument === 'function') {
+          let entry: { text: string; label: string; locale: string } | undefined;
+          if (stored.sections.has(sectionIndex)) {
+            const storedSection = storedSections.get(sectionIndex);
+            if (storedSection) entry = { ...storedSection, locale };
+          } else if (typeof section.createDocument === 'function') {
             const doc = await section.createDocument();
             if (signal?.aborted) return;
             if (doc) {
@@ -791,45 +820,45 @@ export async function* searchLibraryBooks(
                 doc,
                 acceptNode,
               );
-              const sectionLocale = doc.body?.lang || doc.documentElement?.lang || locale;
-              const label = tocProgress?.getProgress(sectionIndex, null)?.label ?? '';
+              entry = {
+                text: prepared.text,
+                label: tocProgress?.getProgress(sectionIndex, null)?.label ?? '',
+                locale: doc.body?.lang || doc.documentElement?.lang || locale,
+              };
               if (indexDb) {
-                await writeSearchIndexSection(indexDb, sectionIndex, label, prepared.text).catch(
+                await writeSearchIndexSection(indexDb, sectionIndex, entry.label, entry.text).catch(
                   () => {
                     indexComplete = false;
                   },
                 );
               }
-              const remaining = maxResultsPerBook - bookMatches;
-              if (options.sectionIndex != null && options.sectionIndex !== sectionIndex) {
-                // Scoped search: this section is only extracted for the index.
-              } else if (remaining <= 0) {
-                bookTruncated = true;
-              } else {
-                const outcome = await matchSectionText(
+            }
+          }
+          if (entry) {
+            const remaining = maxResultsPerBook - bookMatches;
+            if (options.sectionIndex != null && options.sectionIndex !== sectionIndex) {
+              // Scoped search: this section is only extracted for the index.
+            } else if (remaining <= 0) {
+              bookTruncated = true;
+            } else {
+              const outcome = await matchSectionText(
+                book,
+                sectionIndex,
+                entry.text,
+                entry.locale,
+                remaining,
+              );
+              if (signal?.aborted) return;
+              if (outcome.truncated) bookTruncated = true;
+              if (outcome.matches.length) {
+                const subitems = toSubitems(config.mode, sectionIndex, entry.text, outcome.matches);
+                bookMatches += subitems.length;
+                totalMatches += subitems.length;
+                yield {
+                  type: 'result',
                   book,
-                  sectionIndex,
-                  prepared.text,
-                  sectionLocale,
-                  remaining,
-                );
-                if (signal?.aborted) return;
-                if (outcome.truncated) bookTruncated = true;
-                if (outcome.matches.length) {
-                  const subitems = toSubitems(
-                    config.mode,
-                    sectionIndex,
-                    prepared.text,
-                    outcome.matches,
-                  );
-                  bookMatches += subitems.length;
-                  totalMatches += subitems.length;
-                  yield {
-                    type: 'result',
-                    book,
-                    result: { index: sectionIndex, label, subitems },
-                  };
-                }
+                  result: { index: sectionIndex, label: entry.label, subitems },
+                };
               }
             }
           }
