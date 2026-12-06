@@ -72,8 +72,9 @@ const MAX_REST_CHARS = 300;
 const sentenceEnd = (text: string, at: number): number => {
   let end = at;
   while (TERMINATOR.test(text[end] ?? '')) end++;
+  const isCjk = CJK_TERMINATOR.test(text.slice(at, end));
   while (CLOSER.test(text[end] ?? '')) end++;
-  if (!CJK_TERMINATOR.test(text[at]!) && end < text.length && !/\s/.test(text[end]!)) return -1;
+  if (!isCjk && end < text.length && !/\s/.test(text[end]!)) return -1;
   if (text[at] === '.' && NOT_AN_END.test(text.slice(Math.max(0, at - 4), at))) return -1;
   return end;
 };

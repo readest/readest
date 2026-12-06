@@ -359,6 +359,9 @@ describe('groundXRay', () => {
       expect(quoteOf('安娜遇见了鲍里斯。然后克拉拉走了。', '安娜遇见')).toEqual([
         { text: '安娜遇见了鲍里斯。', cfi: '0' },
       ]);
+      expect(quoteOf('安娜喊道……！鲍里斯走了。', '安娜喊道')).toEqual([
+        { text: '安娜喊道……！', cfi: '0' },
+      ]);
     });
 
     it('ends at the closing quotation mark of a sentence in quotation marks', () => {
