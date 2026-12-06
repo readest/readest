@@ -18,7 +18,7 @@ import { saveViewSettings } from '@/helpers/settings';
 import { setProofreadRulesVisibility } from '@/app/reader/components/ProofreadRules';
 import { setAboutDialogVisible } from '@/components/AboutWindow';
 import useBooksManager from '../../hooks/useBooksManager';
-import { openBookDetails } from './BookCard';
+import { openBookDetails } from '../../utils/bookDetails';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
 

@@ -15,7 +15,6 @@ vi.mock('@/app/reader/hooks/useBooksManager', () => ({
   default: () => ({ openParallelView: vi.fn() }),
 }));
 
-// eslint-disable-next-line import/first
 import BookMenu from '@/app/reader/components/sidebar/BookMenu';
 
 const book = { hash: 'book1', title: 'Book', author: 'Author', progress: [1, 10] } as Book;

@@ -4,23 +4,12 @@ import { MdInfoOutline } from 'react-icons/md';
 import { Book } from '@/types/book';
 import { useThemeStore } from '@/store/themeStore';
 import { useTranslation } from '@/hooks/useTranslation';
-import { eventDispatcher } from '@/utils/event';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { formatAuthors, formatTitle } from '@/utils/book';
 import BookCover from '@/components/BookCover';
 import BookCoverViewer, { useBookCoverViewer } from '@/components/BookCoverViewer';
 import { useDefaultBookshelfCovers } from '@/hooks/useDefaultBookshelfCovers';
-import { useBookDataStore } from '@/store/bookDataStore';
-import { useSidebarStore } from '@/store/sidebarStore';
-
-export const openBookDetails = (book: Book) => {
-  // `book` is the snapshot taken when the reader opened it, so its page count
-  // is the previous session's — and missing altogether on a first read. The
-  // live config carries the count for the layout on screen now (#5516).
-  const { sideBarBookKey } = useSidebarStore.getState();
-  const progress = useBookDataStore.getState().getConfig(sideBarBookKey)?.progress;
-  eventDispatcher.dispatchSync('show-book-details', progress ? { ...book, progress } : book);
-};
+import { openBookDetails } from '../../utils/bookDetails';
 
 const BookCard = ({ book }: { book: Book }) => {
   const { title, author } = book;

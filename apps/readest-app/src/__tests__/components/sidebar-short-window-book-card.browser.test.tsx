@@ -132,6 +132,17 @@ describe('sidebar book card by window height', () => {
     expect(menuOffersBookDetails()).toBe(false);
   });
 
+  // Android shrinks the layout viewport under the on-screen keyboard
+  // (interactive-widget=resizes-content), so typing in the sidebar search on a
+  // portrait phone leaves a short but still portrait window.
+  it('keeps the card when the keyboard shortens a phone in portrait', async () => {
+    await page.viewport(412, 560);
+    render(<SideBar />);
+
+    expect(bookCard()).not.toBeNull();
+    expect(menuOffersBookDetails()).toBe(false);
+  });
+
   it('follows a rotation while the sidebar is open', async () => {
     await page.viewport(390, 844);
     render(<SideBar />);
