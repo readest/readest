@@ -81,13 +81,15 @@ export const createNativePackFs = (dir: string): TTSPackFs => ({
     const { writeFile, BaseDirectory } = await import('@tauri-apps/plugin-fs');
     // writeFile, not a FileHandle: FileHandle.write sends its bytes as JSON
     // numbers on every platform, writeFile as a raw body on desktop and iOS.
-    // The first slice replaces the file, the rest append.
+    // The first slice replaces the file, the rest append. They never create
+    // it: if pack GC removed it meanwhile, fail rather than write a short pack.
     const path = `${dir}/${name}`;
     const baseDir = BaseDirectory.AppCache;
     await writeFile(path, data.subarray(0, PACK_IO_CHUNK_BYTES), { baseDir });
     for (let start = PACK_IO_CHUNK_BYTES; start < data.length; start += PACK_IO_CHUNK_BYTES) {
       await writeFile(path, data.subarray(start, start + PACK_IO_CHUNK_BYTES), {
         append: true,
+        create: false,
         baseDir,
       });
     }

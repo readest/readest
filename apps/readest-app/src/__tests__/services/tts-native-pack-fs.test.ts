@@ -7,19 +7,28 @@ const fsState = vi.hoisted(() => ({
   writeFileSizes: [] as number[],
   handleWriteSizes: [] as number[],
   readSizes: [] as number[],
+  removeAfterFirstWrite: false,
 }));
 
 vi.mock('@tauri-apps/plugin-fs', () => ({
   BaseDirectory: { AppCache: 1 },
   SeekMode: { Start: 0 },
-  writeFile: vi.fn(async (path: string, data: Uint8Array, options?: { append?: boolean }) => {
-    fsState.writeFileSizes.push(data.length);
-    const old = options?.append ? (fsState.files.get(path) ?? new Uint8Array()) : new Uint8Array();
-    const next = new Uint8Array(old.length + data.length);
-    next.set(old);
-    next.set(data, old.length);
-    fsState.files.set(path, next);
-  }),
+  writeFile: vi.fn(
+    async (path: string, data: Uint8Array, options?: { append?: boolean; create?: boolean }) => {
+      if (options?.create === false && !fsState.files.has(path)) throw new Error('ENOENT');
+      fsState.writeFileSizes.push(data.length);
+      const old = options?.append
+        ? (fsState.files.get(path) ?? new Uint8Array())
+        : new Uint8Array();
+      const next = new Uint8Array(old.length + data.length);
+      next.set(old);
+      next.set(data, old.length);
+      fsState.files.set(path, next);
+      // Pack GC (another window opening this book) deletes the tmp pack.
+      if (fsState.removeAfterFirstWrite) fsState.files.delete(path);
+      fsState.removeAfterFirstWrite = false;
+    },
+  ),
   open: vi.fn(async (path: string, options: { truncate?: boolean }) => {
     if (options.truncate || !fsState.files.has(path)) fsState.files.set(path, new Uint8Array());
     let position = 0;
@@ -82,6 +91,17 @@ describe('native TTS pack file IO', () => {
     const packFs = createNativePackFs('d');
     await packFs.write('p.mp3', new Uint8Array(PACK_IO_CHUNK_BYTES + 1).fill(5));
     expect(fsState.handleWriteSizes).toEqual([]);
+  });
+
+  // Recreating it would leave a short pack that the database then records
+  // with the full length.
+  test('a pack removed between slices fails instead of being recreated short', async () => {
+    const packFs = createNativePackFs('d');
+    fsState.removeAfterFirstWrite = true;
+    await expect(
+      packFs.write('tmp-p.mp3', new Uint8Array(PACK_IO_CHUNK_BYTES * 2)),
+    ).rejects.toThrow('ENOENT');
+    expect(fsState.files.has('d/tmp-p.mp3')).toBe(false);
   });
 
   test('rewriting a pack replaces the old bytes', async () => {
