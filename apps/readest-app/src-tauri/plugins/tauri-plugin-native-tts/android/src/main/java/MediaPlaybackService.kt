@@ -39,6 +39,7 @@ import androidx.media.MediaBrowserServiceCompat
 import androidx.media.MediaSessionManager
 import androidx.media.session.MediaButtonReceiver
 import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -994,15 +995,13 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         // inaudible keep-alive tone playing (so the page can still answer Play),
         // so those headphones send Pause on every press and read-aloud never
         // resumes (#8141). A Pause key while the session is already paused can
-        // only mean "play": treat it so.
+        // only mean "play": treat it so. Not during a pause for a transient
+        // focus loss (a navigation prompt): there Pause keeps it paused.
         override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {
-            val event = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                mediaButtonEvent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                mediaButtonEvent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
-            }
-            val paused = sessionActive &&
+            val event = IntentCompat.getParcelableExtra(
+                mediaButtonEvent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java,
+            )
+            val paused = sessionActive && !resumeOnFocusGain &&
                 mediaSession?.controller?.playbackState?.state == PlaybackStateCompat.STATE_PAUSED
             if (event?.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE && paused) {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
