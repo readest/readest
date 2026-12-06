@@ -86,6 +86,7 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
     page: number;
     openedAt: number;
     startMs: number;
+    lastMs: number;
     word: string;
     texts: string[];
   } | null>(null);
@@ -229,8 +230,9 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
 
   useEffect(() => {
     // An RSVP page read is a speed sample: the words shown on it, over the time
-    // from its first word to the next page's, pauses included.
-    const finishRsvpPage = () => {
+    // from its first word to the next page's, pauses included. On the page RSVP
+    // closes on, it ends at the last word, so a pause before closing is left out.
+    const finishRsvpPage = (closing = false) => {
       const rsvp = rsvpPageRef.current;
       rsvpPageRef.current = null;
       if (!rsvp) return;
@@ -239,7 +241,7 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
         unit,
         count,
         startTimeMs: rsvp.startMs,
-        durationMs: Date.now() - rsvp.startMs,
+        durationMs: (closing ? rsvp.lastMs : Date.now()) - rsvp.startMs,
       };
       if (!isReadingPace(sample)) return;
       speedRef.current.push({ ...sample, lang: guessSpeedLanguage(unit, bookLanguage) });
@@ -254,7 +256,7 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
         speedTracker.reset();
         if (!open) {
           // Closed: back to the page on screen.
-          finishRsvpPage();
+          finishRsvpPage(true);
           if (ttsPlayingRef.current) return;
           const position = getBookProgress(bookKey);
           openPageAt(position?.pageinfo);
@@ -271,7 +273,18 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
       const rsvp = rsvpPageRef.current;
       if (rsvp?.page !== page) {
         finishRsvpPage();
-        rsvpPageRef.current = { page, openedAt: now, startMs: Date.now(), word, texts: [text] };
+        // The page's event starts at its first word, so the renewal below times
+        // it, even when the page was already open before RSVP started on it.
+        void persist(coreRef.current.onIdle(now));
+        const startMs = Date.now();
+        rsvpPageRef.current = {
+          page,
+          openedAt: now,
+          startMs,
+          lastMs: startMs,
+          word,
+          texts: [text],
+        };
       } else {
         if (now - rsvp.openedAt >= RSVP_RENEW_AFTER_SEC) {
           void persist(coreRef.current.onIdle(now));
@@ -279,6 +292,7 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
         }
         if (rsvp.word !== word) {
           rsvp.word = word;
+          rsvp.lastMs = Date.now();
           rsvp.texts.push(text);
         }
       }
