@@ -9,6 +9,7 @@ import {
   resolveSearchResultCfis,
   searchLibraryBooks,
 } from '@/services/librarySearchService';
+import { buildSearchIndexNodes, writeSearchIndexNodes } from '@/services/librarySearchIndex';
 import { BOOK_NAV_VERSION, type BookNav } from '@/services/nav';
 import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
 import { migrate } from '@/services/database/migrate';
@@ -331,6 +332,39 @@ describe('searchLibraryBooks', () => {
     expect(nodes[1]!.section_start).toBe(one.section_start);
   });
 
+  // #8398: one statement per entry put a 6,020-entry book's first result
+  // 9 to 67 s away on web, before any section was indexed.
+  it('writes a long toc in a few statements', async () => {
+    const db = await NodeDatabaseService.open(':memory:');
+    await migrate(db, getMigrations('library-search'));
+    const toc = Array.from({ length: 1000 }, (_, i) => ({
+      label: `Chapter ${i}`,
+      href: `${i}`,
+      subitems: i % 2 ? undefined : [{ label: `Part ${i}`, href: `${i}#part` }],
+    }));
+    const nodes = buildSearchIndexNodes(toc, (href) => Number.parseInt(href, 10), 1000);
+    expect(nodes).toHaveLength(1500);
+    const execute = vi.spyOn(db, 'execute');
+
+    await writeSearchIndexNodes(db, nodes);
+
+    expect(execute.mock.calls.length).toBeLessThan(nodes.length / 10);
+    const rows = await db.select(
+      'SELECT node_id, parent_id, ord, depth, label, section_start, section_end FROM search_nodes ORDER BY node_id',
+    );
+    expect(rows).toEqual(
+      nodes.map((node) => ({
+        node_id: node.nodeId,
+        parent_id: node.parentId,
+        ord: node.ord,
+        depth: node.depth,
+        label: node.label,
+        section_start: node.sectionStart,
+        section_end: node.sectionEnd,
+      })),
+    );
+  });
+
   it('checkpoints the wal into search.db after index population', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'library-search-db-'));
     try {
@@ -580,7 +614,8 @@ describe('searchLibraryBooks', () => {
             if (sql.startsWith('INSERT INTO search_sections')) {
               written.sections.push(params![0] as number);
             }
-            if (sql.startsWith('INSERT INTO search_nodes')) written.nodes++;
+            // Nodes are written several rows per statement, 7 values a row.
+            if (sql.startsWith('INSERT INTO search_nodes')) written.nodes += params!.length / 7;
             return db.execute(sql, params);
           },
         };

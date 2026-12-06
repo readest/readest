@@ -257,15 +257,21 @@ export const buildSearchIndexNodes = (
   return nodes;
 };
 
+// Rows per INSERT: each statement is a round trip, which a 6,020-entry TOC
+// paid one entry at a time (#8398). 100 rows bind 700 parameters, under
+// SQLite's historical limit of 999.
+const NODES_PER_INSERT = 100;
+
 export const writeSearchIndexNodes = async (
   db: DatabaseService,
   nodes: SearchIndexNode[],
 ): Promise<void> => {
   await db.execute('DELETE FROM search_nodes');
-  for (const node of nodes) {
+  for (let start = 0; start < nodes.length; start += NODES_PER_INSERT) {
+    const chunk = nodes.slice(start, start + NODES_PER_INSERT);
     await db.execute(
-      'INSERT INTO search_nodes (node_id, parent_id, ord, depth, label, section_start, section_end) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [
+      `INSERT INTO search_nodes (node_id, parent_id, ord, depth, label, section_start, section_end) VALUES ${chunk.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ')}`,
+      chunk.flatMap((node) => [
         node.nodeId,
         node.parentId,
         node.ord,
@@ -273,7 +279,7 @@ export const writeSearchIndexNodes = async (
         node.label,
         node.sectionStart,
         node.sectionEnd,
-      ],
+      ]),
     );
   }
 };
