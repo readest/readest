@@ -45,13 +45,22 @@ export const useGroupNotes = (bookKey: string, view: FoliateView | null) => {
     if (!notes.length) return;
 
     // Sections rendered later get theirs as their overlayer is created.
+    // Foliate fires create-overlay before it attaches the overlayer to the
+    // section, so draw once that synchronous attach has run.
+    let active = true;
     const onCreateOverlay = (event: Event) => {
       const { index } = (event as CustomEvent<{ index: number }>).detail;
-      for (const value of drawGroupNotesInSection(view, notes, index)) {
-        drawnRef.current.add(value);
-      }
+      queueMicrotask(() => {
+        if (!active) return;
+        for (const value of drawGroupNotesInSection(view, notes, index)) {
+          drawnRef.current.add(value);
+        }
+      });
     };
     view.addEventListener('create-overlay', onCreateOverlay);
-    return () => view.removeEventListener('create-overlay', onCreateOverlay);
+    return () => {
+      active = false;
+      view.removeEventListener('create-overlay', onCreateOverlay);
+    };
   }, [view, data, showInText]);
 };
