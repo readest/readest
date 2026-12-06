@@ -771,8 +771,8 @@ export async function* searchLibraryBooks(
         }
         // Text an interrupted build already stored is matched from search.db
         // instead of being extracted again; a stored section missing here
-        // can't match. If it can't be read, every section is extracted
-        // without the index, as when beginSearchIndex fails.
+        // can't match. If it can't be read, every section is extracted and
+        // stored again.
         const storedSections = new Map<number, SearchIndexSection>();
         if (indexDb && stored.sections.size) {
           const usePrefilter = config.mode === 'contains' || config.mode === 'whole-words';
@@ -780,7 +780,6 @@ export async function* searchLibraryBooks(
             ? loadSearchIndexCandidates(indexDb, query)
             : loadSearchIndexSections(indexDb)
           ).catch(() => {
-            indexDb = null;
             stored = { sections: new Set(), nodes: 0 };
             return [];
           });

@@ -607,9 +607,10 @@ describe('searchLibraryBooks', () => {
 
     // search.db is a cache: failing to read it back must not fail the search.
     it('searches every section when the stored text cannot be read', async () => {
-      const { service, search } = await interrupt('resumed-unreadable');
+      const { service, written, search } = await interrupt('resumed-unreadable');
       const openDatabase = vi.mocked(service.openDatabase);
       const open = openDatabase.getMockImplementation()!;
+      let closed = 0;
       openDatabase.mockImplementation(async (...args) => {
         const db = await open(...args);
         return {
@@ -618,12 +619,19 @@ describe('searchLibraryBooks', () => {
             sql.startsWith('SELECT idx, label, text')
               ? Promise.reject(new Error('disk I/O error'))
               : db.select(sql, params),
+          close: () => {
+            closed++;
+            return db.close();
+          },
         };
       });
       const events = await search();
       const results = events.filter((event) => event.type === 'result');
       expect(results.map(({ result }) => result.index)).toEqual([0, 1, 2]);
       expect(events.at(-1)).toMatchObject({ type: 'completed', matchCount: 3 });
+      // Stored again from the book, in the search.db the search opened and closes.
+      expect(written).toEqual({ sections: [0, 1, 2], nodes: 3 });
+      expect(closed).toBe(1);
     });
 
     it('starts over when the book file changed', async () => {
