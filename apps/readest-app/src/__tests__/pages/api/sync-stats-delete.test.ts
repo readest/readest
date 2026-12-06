@@ -295,18 +295,32 @@ describe('GET /api/sync?type=stats with a deleted book', () => {
     ]);
   });
 
-  it('flags a page spanning hundreds of deleted books, in bounded lookups', async () => {
-    const hashes = Array.from({ length: 450 }, (_, i) => `b${String(i).padStart(3, '0')}`);
+  it('flags a page spanning hundreds of deleted books, in requests a proxy accepts', async () => {
+    // Real book hashes are 32 hex characters. Kong, in front of PostgREST in
+    // the self-hosted stack, rejects a request line over 8 KB.
+    const hashes = Array.from({ length: 450 }, (_, i) => String(i).padStart(32, 'f'));
     tableData['stat_books'] = hashes.map((h) => statBook(h, iso(DELETED_MS)));
     tableData['stat_pages'] = hashes.map((h, i) => hot(h, 1000, DELETED_MS + 10 + i));
     const res = await pull(`type=stats&since=${DELETED_MS + 5}&limit=1000`);
     expect(deletedKeys(res.statPages)).toEqual(hashes.map((h) => `${h}@1000`));
     expect(deletionRowsRead).toBe(450);
-    const inLists = calls
+    const filters = calls
       .filter((c) => c.table === 'stat_books' && c.method === 'or')
-      .map((c) => (String(c.args[0]).match(/book_hash\.in\.\(([^)]*)\)/)?.[1] ?? '').split(','));
-    expect(inLists.length).toBeGreaterThan(1);
-    for (const list of inLists) expect(list.length).toBeLessThanOrEqual(200);
+      .map((c) => String(c.args[0]));
+    expect(filters.length).toBeGreaterThan(1);
+    for (const filter of filters) {
+      const query = new URLSearchParams({
+        select: '*',
+        user_id: 'eq.00000000-0000-0000-0000-000000000000',
+        deleted_at: 'not.is.null',
+        or: `(${filter})`,
+        order: 'book_hash.asc',
+        offset: '1000',
+        limit: '1000',
+      });
+      const requestLine = `GET /rest/v1/stat_books?${query} HTTP/1.1`;
+      expect(requestLine.length).toBeLessThan(8192);
+    }
   });
 
   it('does not look for deletions when there are no events to return', async () => {
