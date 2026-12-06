@@ -17,6 +17,7 @@ import {
   StatPageRecord,
 } from '@/libs/sync';
 import { validateUserAndToken } from '@/utils/access';
+import { chargeSyncPull, throttleSync } from '@/libs/syncThrottle';
 import { DBBook, DBBookConfig, DBBookNote } from '@/types/records';
 import {
   getStatsArchiveEnv,
@@ -374,6 +375,8 @@ export async function GET(req: NextRequest) {
   if (!user || !token) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 403 });
   }
+  const throttled = await throttleSync(user.id, 'pull');
+  if (throttled) return throttled;
   const supabase = createSupabaseClient(token);
 
   const { searchParams } = new URL(req.url);
@@ -801,7 +804,13 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: errorMsg }, { status: 500 });
     }
 
-    const response = NextResponse.json(results, { status: 200 });
+    // Encoded once: the budget counts the bytes sent, not UTF-16 code units.
+    const body = new TextEncoder().encode(JSON.stringify(results));
+    await chargeSyncPull(user.id, body.byteLength);
+    const response = new NextResponse(body, {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
     response.headers.set('Cache-Control', 'no-store');
     response.headers.set('Pragma', 'no-cache');
     response.headers.delete('ETag');
@@ -818,6 +827,8 @@ export async function POST(req: NextRequest) {
   if (!user || !token) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 403 });
   }
+  const throttled = await throttleSync(user.id, 'other');
+  if (throttled) return throttled;
   const supabase = createSupabaseClient(token);
   const body = await req.json();
   const { books = [], configs = [], notes = [], statBooks = [], statPages = [] } = body as SyncData;
