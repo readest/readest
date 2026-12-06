@@ -60,6 +60,33 @@ describe('transformBookNoteToDB with handwriting', () => {
   });
 });
 
+describe('transformBookNoteFromDB with the reading-group private flag', () => {
+  const row = (isPrivate: boolean | null) => ({
+    ...transformBookNoteToDB(
+      {
+        id: 'n1',
+        type: 'annotation',
+        cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:5)',
+        note: '',
+        createdAt: 1,
+        updatedAt: 2,
+      },
+      'user1',
+    ),
+    private: isPrivate,
+  });
+
+  it('pulls a note shared again as shared, over a local private copy', () => {
+    const local = { private: true };
+    expect({ ...local, ...transformBookNoteFromDB(row(false)) }.private).toBe(false);
+    expect(transformBookNoteFromDB(row(true)).private).toBe(true);
+  });
+
+  it('pulls a row that never had the flag without a key', () => {
+    expect('private' in transformBookNoteFromDB(row(null))).toBe(false);
+  });
+});
+
 describe('transformBookNoteToDB with a CrossPoint anchor', () => {
   const highlight: BookNote = {
     bookHash: 'abc123',

@@ -12,7 +12,7 @@ import type { HighlightColor } from '@/types/book';
 import type { SharedGroupNote } from '@/types/readingGroup';
 import { eventDispatcher } from '@/utils/event';
 import { parseNoteMarkdown } from '../../utils/noteMarkdown';
-import { groupNoteValue } from '../../utils/groupAnnotations';
+import { groupNoteValue, parseGroupNoteValue } from '../../utils/groupAnnotations';
 
 const byPosition = (a: SharedGroupNote, b: SharedGroupNote) => {
   try {
@@ -92,6 +92,12 @@ const GroupNotesView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const [memberFilter, setMemberFilter] = useState('');
 
   useEffect(() => () => setFocusedNoteValue(null), [setFocusedNoteValue]);
+  // A highlight clicked in the text shows even when the list is filtered to someone else.
+  useEffect(() => {
+    const focusedUser = parseGroupNoteValue(focusedNoteValue ?? undefined)?.userId;
+    if (focusedUser)
+      setMemberFilter((current) => (current && current !== focusedUser ? '' : current));
+  }, [focusedNoteValue]);
 
   const data = entry?.data;
   const names = useMemo(

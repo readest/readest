@@ -46,6 +46,8 @@ const parseOr = (expr: string): Filter => {
   return (r) => parts.some((f) => f(r));
 };
 
+const MAX_ROWS = 1000;
+
 const builder = (table: string) => {
   const filters: Filter[] = [];
   let op: 'select' | 'insert' | 'update' | 'delete' | 'upsert' = 'select';
@@ -54,6 +56,8 @@ const builder = (table: string) => {
   let countMode = false;
   let single: 'one' | 'maybe' | null = null;
   let limit = Infinity;
+  let range: [number, number] | null = null;
+  const sorts: { col: string; ascending: boolean }[] = [];
   let upsertOpts: { onConflict?: string; ignoreDuplicates?: boolean } = {};
 
   const rows = () => (tables[table] ??= []);
@@ -96,8 +100,17 @@ const builder = (table: string) => {
       }
       return { data: null, error: null };
     }
-    const hit = matches().slice(0, limit);
-    if (countMode && head) return { data: null, count: hit.length, error: null };
+    if (countMode && head) return { data: null, count: matches().length, error: null };
+    const sorted = [...matches()].sort((a, b) => {
+      for (const { col, ascending } of sorts) {
+        const [x, y] = [String(a[col] ?? ''), String(b[col] ?? '')];
+        if (x !== y) return (x < y ? -1 : 1) * (ascending ? 1 : -1);
+      }
+      return 0;
+    });
+    const ranged = range ? sorted.slice(range[0], range[1] + 1) : sorted;
+    // Like PostgREST under Supabase's db-max-rows: cut, with no error.
+    const hit = ranged.slice(0, Math.min(limit, MAX_ROWS));
     if (single === 'one') {
       return hit.length === 1
         ? { data: hit[0], error: null }
@@ -157,7 +170,12 @@ const builder = (table: string) => {
       filters.push(parseOr(expr));
       return b;
     },
-    order() {
+    order(col: string, opts?: { ascending?: boolean }) {
+      sorts.push({ col, ascending: opts?.ascending ?? true });
+      return b;
+    },
+    range(from: number, to: number) {
+      range = [from, to];
       return b;
     },
     limit(n: number) {
@@ -374,6 +392,57 @@ describe('reading groups', () => {
     expect((await listGroups(db, ana.id))[0]!.books).toHaveLength(1);
   });
 
+  it('adds a book the group already reads as a no-op even at the book limit', async () => {
+    const id = await setUpGroup();
+    for (let i = 2; i <= 200; i++) {
+      tables['reading_group_books']!.push({ group_id: id, book_hash: `book${i}`, title: 'T' });
+    }
+    await addGroupBook(db, bia.id, id, { bookHash: 'book1', title: 'Dom Casmurro' });
+    await expectGroupError(
+      addGroupBook(db, bia.id, id, { bookHash: 'book201', title: 'T' }),
+      409,
+      'book_limit',
+    );
+  });
+
+  it('lists every book of every group past the 1000 rows a response holds', async () => {
+    for (let g = 0; g < 6; g++) {
+      const { id } = await createGroup(db, ana, `Clube ${g}`);
+      for (let i = 0; i < 200; i++) {
+        (tables['reading_group_books'] ??= []).push({
+          group_id: id,
+          book_hash: `g${g}b${i}`,
+          title: 'T',
+          added_at: `2026-01-01T00:00:${String(i % 60).padStart(2, '0')}Z`,
+        });
+      }
+    }
+    const groups = await listGroups(db, ana.id);
+    expect(groups.map((g) => g.books.length)).toEqual([200, 200, 200, 200, 200, 200]);
+  });
+
+  it('keeps a reader within the group limit when they accept an invite', async () => {
+    const { id } = await createGroup(db, ana, 'Clube');
+    const invite = await createInvite(db, ana.id, id);
+    for (let i = 0; i < 50; i++) {
+      tables['reading_group_members']!.push({
+        group_id: `other${i}`,
+        user_id: 'bia',
+        role: 'member',
+        display_name: 'Bia',
+      });
+    }
+    await expectGroupError(acceptInvite(db, bia, invite.token), 409, 'group_limit');
+  });
+
+  it('uses up an email invite accepted by someone already in the group', async () => {
+    const id = await setUpGroup();
+    const invite = await createInvite(db, ana.id, id, bia.email);
+    await acceptInvite(db, bia, invite.token);
+    await removeMember(db, bia.id, id, bia.id);
+    await expectGroupError(acceptInvite(db, bia, invite.token), 410, 'used');
+  });
+
   it('deletes a group with everything in it, for the owner only', async () => {
     const id = await setUpGroup();
     await expectGroupError(deleteGroup(db, bia.id, id), 403, 'not_owner');
@@ -432,6 +501,18 @@ describe('group notes', () => {
     await removeMember(db, bia.id, id, bia.id);
     expect((await getGroupNotes(db, ana.id, 'book1')).notes).toEqual([]);
     expect((await getGroupNotes(db, bia.id, 'book1')).notes).toEqual([]);
+  });
+
+  it('returns notes past the 1000 rows a response holds, newest first past the cap', async () => {
+    await setUpGroup();
+    const at = (i: number) => new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString();
+    tables['book_notes'] = Array.from({ length: 5200 }, (_, i) =>
+      note('ana', `n${i}`, { created_at: at(i) }),
+    );
+    const ids = new Set((await getGroupNotes(db, bia.id, 'book1')).notes.map((n) => n.id));
+    expect(ids.size).toBe(5000);
+    expect(ids.has('n5199')).toBe(true);
+    expect(ids.has('n0')).toBe(false);
   });
 
   it('lists a member once across two groups reading the same book', async () => {

@@ -296,7 +296,9 @@ export const transformBookNoteFromDB = (dbBookNote: DBBookNote): BookNote => {
     // a server without the column must not wipe strokes held locally.
     ...(ink ? { ink } : {}),
     ...(crosspoint ? { crosspoint } : {}),
-    ...(isPrivate ? { private: true } : {}),
+    // Both values: a note shared again on another device must overwrite a
+    // local private: true when merged. Absent (null) keeps whatever is local.
+    ...(typeof isPrivate === 'boolean' ? { private: isPrivate } : {}),
     createdAt: new Date(created_at!).getTime(),
     updatedAt: new Date(updated_at!).getTime(),
     deletedAt: deleted_at ? new Date(deleted_at).getTime() : null,

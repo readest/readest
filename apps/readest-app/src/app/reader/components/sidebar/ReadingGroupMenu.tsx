@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { MdCheck } from 'react-icons/md';
 
 import { useAuth } from '@/context/AuthContext';
@@ -35,12 +35,16 @@ const ReadingGroupMenuItems: React.FC<
   const _ = useTranslation();
   const router = useAppRouter();
   const [groups, setGroups] = useState<ReadingGroup[] | null>(null);
+  const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setFailed(false);
     listGroups()
       .then((res) => setGroups(res.groups))
-      .catch(() => setGroups([]));
+      .catch(() => setFailed(true));
   }, []);
+
+  useEffect(load, [load]);
 
   const addTo = async (group: ReadingGroup) => {
     setIsDropdownOpen?.(false);
@@ -87,6 +91,9 @@ const ReadingGroupMenuItems: React.FC<
             />
           );
         })}
+        {failed && (
+          <MenuItem label={_('Could not load your groups. Retry')} noIcon onClick={load} />
+        )}
         <MenuItem label={_('Manage Reading Groups')} noIcon onClick={manage} />
       </ul>
     </MenuItem>

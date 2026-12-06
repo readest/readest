@@ -57,6 +57,28 @@ const check = <T>(result: { data: T; error: { message: string } | null }, what: 
   return result.data;
 };
 
+// PostgREST cuts a response at Supabase's db-max-rows (1000) without an error,
+// so a read that can pass it goes page by page. The query must order by a
+// unique key, or pages can overlap or skip rows.
+const DB_PAGE = 1000;
+const readAll = async <T>(
+  page: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+  what: string,
+  max = Number.POSITIVE_INFINITY,
+): Promise<T[]> => {
+  const rows: T[] = [];
+  for (let from = 0; rows.length < max; from += DB_PAGE) {
+    const to = Math.min(from + DB_PAGE, max) - 1;
+    const data = check(await page(from, to), what) ?? [];
+    rows.push(...data);
+    if (data.length < to - from + 1) break;
+  }
+  return rows;
+};
+
 // Shared highlights are the ones drawn in the text. Bookmarks, the notebook
 // document and handwriting stay with their author.
 const SHARED_NOTE_TYPES = ['annotation', 'excerpt'];
@@ -191,33 +213,50 @@ export const listGroups = async (db: Db, userId: string): Promise<ReadingGroup[]
   const ids = memberships.map((m) => m.group_id);
   const ownedIds = memberships.filter((m) => m.role === 'owner').map((m) => m.group_id);
 
-  const [groupsRes, membersRes, booksRes, invitesRes] = await Promise.all([
+  const [groupsRes, members, books, invites] = await Promise.all([
     db.from('reading_groups').select('id, name, owner_id, created_at').in('id', ids),
-    db
-      .from('reading_group_members')
-      .select('group_id, user_id, role, display_name, joined_at')
-      .in('group_id', ids)
-      .order('joined_at', { ascending: true }),
-    db
-      .from('reading_group_books')
-      .select('group_id, book_hash, title, author, added_by, added_at')
-      .in('group_id', ids)
-      .order('added_at', { ascending: false }),
+    readAll<MemberRow>(
+      (from, to) =>
+        db
+          .from('reading_group_members')
+          .select('group_id, user_id, role, display_name, joined_at')
+          .in('group_id', ids)
+          .order('joined_at', { ascending: true })
+          .order('group_id')
+          .order('user_id')
+          .range(from, to),
+      'list members',
+    ),
+    readAll<BookRow>(
+      (from, to) =>
+        db
+          .from('reading_group_books')
+          .select('group_id, book_hash, title, author, added_by, added_at')
+          .in('group_id', ids)
+          .order('added_at', { ascending: false })
+          .order('group_id')
+          .order('book_hash')
+          .range(from, to),
+      'list books',
+    ),
     ownedIds.length
-      ? db
-          .from('reading_group_invites')
-          .select('id, group_id, token, email, expires_at, created_at')
-          .in('group_id', ownedIds)
-          .is('revoked_at', null)
-          .is('accepted_at', null)
-          .gt('expires_at', new Date().toISOString())
-          .order('created_at', { ascending: false })
-      : Promise.resolve({ data: [] as InviteRow[], error: null }),
+      ? readAll<InviteRow>(
+          (from, to) =>
+            db
+              .from('reading_group_invites')
+              .select('id, group_id, token, email, expires_at, created_at')
+              .in('group_id', ownedIds)
+              .is('revoked_at', null)
+              .is('accepted_at', null)
+              .gt('expires_at', new Date().toISOString())
+              .order('created_at', { ascending: false })
+              .order('id')
+              .range(from, to),
+          'list invites',
+        )
+      : Promise.resolve([] as InviteRow[]),
   ]);
   const groups = check(groupsRes, 'list groups') as GroupRow[];
-  const members = check(membersRes, 'list members') as MemberRow[];
-  const books = check(booksRes, 'list books') as BookRow[];
-  const invites = check(invitesRes, 'list invites') as InviteRow[];
 
   const roleOf = new Map(memberships.map((m) => [m.group_id, m.role]));
   return (groups ?? [])
@@ -321,6 +360,18 @@ export const addGroupBook = async (
   const author = trimText(input.author, 256);
   await requireMember(db, groupId, userId);
 
+  // Adding a book the group already reads is a no-op, not an error, even at the limit.
+  const known = check(
+    await db
+      .from('reading_group_books')
+      .select('book_hash')
+      .eq('group_id', groupId)
+      .eq('book_hash', bookHash)
+      .maybeSingle(),
+    'look up book',
+  );
+  if (known) return;
+
   const { count, error: countError } = await db
     .from('reading_group_books')
     .select('book_hash', { count: 'exact', head: true })
@@ -330,7 +381,7 @@ export const addGroupBook = async (
     fail(409, 'book_limit', `A group can read at most ${GROUP_MAX_BOOKS} books`);
   }
 
-  // Adding a book the group already reads is a no-op, not an error.
+  // A concurrent add of the same book is a no-op too.
   check(
     await db
       .from('reading_group_books')
@@ -513,8 +564,32 @@ export const acceptInvite = async (
     fail(403, 'email_mismatch', 'This invite was sent to another email address');
   }
 
-  const existing = await getMemberRole(db, invite.group_id, caller.id);
-  if (existing) return { groupId: invite.group_id };
+  const markUsed = async () => {
+    if (!invite.email) return;
+    check(
+      await db
+        .from('reading_group_invites')
+        .update({ accepted_by: caller.id, accepted_at: new Date().toISOString() })
+        .eq('id', invite.id),
+      'mark invite used',
+    );
+  };
+
+  // Already in: still use up an email invite, which a failed earlier accept
+  // may have left open, so it can't let the member back in after they leave.
+  if (await getMemberRole(db, invite.group_id, caller.id)) {
+    await markUsed();
+    return { groupId: invite.group_id };
+  }
+
+  const { count: groupCount, error: groupCountError } = await db
+    .from('reading_group_members')
+    .select('group_id', { count: 'exact', head: true })
+    .eq('user_id', caller.id);
+  if (groupCountError) fail(500, 'db_error', 'Could not count groups');
+  if ((groupCount ?? 0) >= GROUP_MAX_PER_USER) {
+    fail(409, 'group_limit', `You can be in at most ${GROUP_MAX_PER_USER} groups`);
+  }
 
   const { count, error: countError } = await db
     .from('reading_group_members')
@@ -538,15 +613,7 @@ export const acceptInvite = async (
     fail(500, 'db_error', 'Could not join group');
   }
 
-  if (invite.email) {
-    check(
-      await db
-        .from('reading_group_invites')
-        .update({ accepted_by: caller.id, accepted_at: new Date().toISOString() })
-        .eq('id', invite.id),
-      'mark invite used',
-    );
-  }
+  await markUsed();
   return { groupId: invite.group_id };
 };
 
@@ -649,19 +716,22 @@ export const getGroupNotes = async (
   if (!readingIt.length) return empty;
   const groupIds = readingIt.map((g) => g.group_id);
 
-  const [groupsRes, membersRes] = await Promise.all([
+  const [groupsRes, memberRows] = await Promise.all([
     db.from('reading_groups').select('id, name').in('id', groupIds),
-    db
-      .from('reading_group_members')
-      .select('group_id, user_id, display_name')
-      .in('group_id', groupIds)
-      .neq('user_id', userId),
+    readAll<Pick<MemberRow, 'group_id' | 'user_id' | 'display_name'>>(
+      (from, to) =>
+        db
+          .from('reading_group_members')
+          .select('group_id, user_id, display_name')
+          .in('group_id', groupIds)
+          .neq('user_id', userId)
+          .order('group_id')
+          .order('user_id')
+          .range(from, to),
+      'list members',
+    ),
   ]);
   const groups = (check(groupsRes, 'list groups') ?? []) as { id: string; name: string }[];
-  const memberRows = (check(membersRes, 'list members') ?? []) as Pick<
-    MemberRow,
-    'group_id' | 'user_id' | 'display_name'
-  >[];
 
   const members = new Map<string, { userId: string; displayName: string; groupIds: string[] }>();
   for (const m of memberRows) {
@@ -676,21 +746,26 @@ export const getGroupNotes = async (
   }
   if (!members.size) return { ...empty, groups };
 
-  const rows = (check(
-    await db
-      .from('book_notes')
-      .select(
-        'user_id, book_hash, meta_hash, id, type, cfi, xpointer0, xpointer1, page, text, style, color, note, global, private, created_at, updated_at, deleted_at',
-      )
-      .eq('book_hash', bookHash)
-      .in('user_id', [...members.keys()])
-      .in('type', SHARED_NOTE_TYPES)
-      .is('deleted_at', null)
-      .or('private.is.null,private.eq.false')
-      .order('created_at', { ascending: true })
-      .limit(MAX_SHARED_NOTES),
+  // Newest first, so past the cap it's the oldest notes that are left out.
+  const rows = await readAll<DBBookNote>(
+    (from, to) =>
+      db
+        .from('book_notes')
+        .select(
+          'user_id, book_hash, meta_hash, id, type, cfi, xpointer0, xpointer1, page, text, style, color, note, global, private, created_at, updated_at, deleted_at',
+        )
+        .eq('book_hash', bookHash)
+        .in('user_id', [...members.keys()])
+        .in('type', SHARED_NOTE_TYPES)
+        .is('deleted_at', null)
+        .or('private.is.null,private.eq.false')
+        .order('created_at', { ascending: false })
+        .order('user_id')
+        .order('id')
+        .range(from, to),
     'list notes',
-  ) ?? []) as DBBookNote[];
+    MAX_SHARED_NOTES,
+  );
 
   const notes: SharedGroupNote[] = rows
     .filter((r) => !r.private && r.cfi)

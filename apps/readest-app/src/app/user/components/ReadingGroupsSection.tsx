@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { IoBookOutline, IoCopyOutline, IoMailOutline, IoTrashOutline } from 'react-icons/io5';
 import { PiUsersThree } from 'react-icons/pi';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -20,6 +20,12 @@ import {
   revokeGroupInvite,
 } from '@/libs/readingGroups';
 import type { PendingGroupInvite, ReadingGroup } from '@/types/readingGroup';
+import {
+  GROUP_MAX_BOOKS,
+  GROUP_MAX_MEMBERS,
+  GROUP_MAX_PENDING_INVITES,
+  GROUP_MAX_PER_USER,
+} from '@/services/constants';
 
 const buttonClass =
   'bg-base-300 hover:bg-base-content/15 text-base-content border-base-content/10 eink-bordered rounded-lg border px-4 py-2 text-sm font-medium transition-colors duration-150 disabled:opacity-50';
@@ -69,7 +75,7 @@ const GroupCard: React.FC<{
           <div className='text-base-content truncate font-semibold'>{group.name}</div>
           <div className='text-base-content/60 text-xs'>
             {isOwner ? _('You own this group') : _('Member')} ·{' '}
-            {_('{{count}} members', { count: group.members.length })}
+            {_('{{limit}} members', { count: group.members.length })}
           </div>
         </div>
         {isOwner ? (
@@ -237,6 +243,7 @@ const ReadingGroupsSection: React.FC<{ userId: string; initialInvite?: string }>
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
+  const [creating, setCreating] = useState(false);
   const [inviteInput, setInviteInput] = useState(initialInvite ?? '');
 
   const errorMessage = useCallback(
@@ -251,23 +258,46 @@ const ReadingGroupsSection: React.FC<{ userId: string; initialInvite?: string }>
           case 'used':
           case 'not_found':
             return _('This invite is no longer valid.');
+          case 'group_limit':
+            return _('You can be in at most {{limit}} groups.', { limit: GROUP_MAX_PER_USER });
+          case 'member_limit':
+            return _('A group can have at most {{limit}} members.', { limit: GROUP_MAX_MEMBERS });
+          case 'book_limit':
+            return _('A group can read at most {{limit}} books.', { limit: GROUP_MAX_BOOKS });
+          case 'invite_limit':
+            return _('A group can have at most {{limit}} pending invites.', {
+              limit: GROUP_MAX_PENDING_INVITES,
+            });
+          case 'invalid_email':
+            return _('Enter a valid email address.');
+          case 'invalid_name':
+            return _('Enter a group name.');
+          case 'not_owner':
+            return _('Only the group owner can do this.');
+          case 'owner_cannot_leave':
+            return _('The owner can’t leave the group. Delete it instead.');
         }
       }
-      return e instanceof Error ? e.message : String(e);
+      return _('An error occurred');
     },
     [_],
   );
 
+  // Only the latest reload applies, so an earlier one can't bring back a deleted group.
+  const reloadSeq = useRef(0);
   const reload = useCallback(async () => {
+    const seq = ++reloadSeq.current;
     try {
       const res = await listGroups();
+      if (seq !== reloadSeq.current) return;
       setGroups(res.groups);
       setPending(res.pendingInvites);
       setError(null);
     } catch (e) {
+      if (seq !== reloadSeq.current) return;
       setError(errorMessage(e));
     } finally {
-      setLoading(false);
+      if (seq === reloadSeq.current) setLoading(false);
     }
   }, [errorMessage]);
 
@@ -361,10 +391,11 @@ const ReadingGroupsSection: React.FC<{ userId: string; initialInvite?: string }>
           className='flex flex-1 gap-2'
           onSubmit={(e) => {
             e.preventDefault();
-            if (newName.trim())
-              void run(() => createGroup(newName.trim()), _('Group created')).then(
-                (ok) => ok && setNewName(''),
-              );
+            if (!newName.trim() || creating) return;
+            setCreating(true);
+            void run(() => createGroup(newName.trim()), _('Group created'))
+              .then((ok) => ok && setNewName(''))
+              .finally(() => setCreating(false));
           }}
         >
           <input
@@ -375,7 +406,7 @@ const ReadingGroupsSection: React.FC<{ userId: string; initialInvite?: string }>
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
           />
-          <button type='submit' className={buttonClass} disabled={!newName.trim()}>
+          <button type='submit' className={buttonClass} disabled={!newName.trim() || creating}>
             {_('Create')}
           </button>
         </form>

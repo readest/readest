@@ -930,6 +930,12 @@ export async function POST(req: NextRequest) {
             batchAuthoritativeRecords.push(otherCopy);
             continue;
           }
+          // A client that predates reading groups omits `private`: the new
+          // copy stays as hidden from the groups as the stored one.
+          if (otherCopy && table === 'book_notes' && (dbRec as DBBookNote).private === undefined) {
+            (dbRec as DBBookNote).private =
+              (otherCopy as BookDataRecord & DBBookNote).private ?? null;
+          }
           const packOnly =
             table === 'book_configs' &&
             (original as unknown as BookConfig).updatedAt === 0 &&

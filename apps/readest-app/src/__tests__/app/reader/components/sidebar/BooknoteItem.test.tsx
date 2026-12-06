@@ -1,5 +1,5 @@
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -143,6 +143,22 @@ describe('BooknoteItem privacy in a reading group', () => {
     expect(saved[0]).toMatchObject({ id: 'note-1', private: true });
     expect(saved[0]!.updatedAt).toBeGreaterThan(1000);
     expect(mocks.saveConfig).toHaveBeenCalled();
+  });
+
+  it('toggles privacy, not navigation, on Enter or Space at the button', () => {
+    readInGroup();
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    const item = makeItem();
+    mocks.state.booknotes = [item];
+    renderItem(item);
+    const button = screen.getByRole('button', { name: 'Hide from group' });
+
+    for (const key of ['Enter', ' ']) {
+      const event = createEvent.keyDown(button, { key });
+      fireEvent(button, event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(dispatch).not.toHaveBeenCalledWith('navigate', expect.anything());
   });
 
   it('shares a private highlight with the group again', () => {

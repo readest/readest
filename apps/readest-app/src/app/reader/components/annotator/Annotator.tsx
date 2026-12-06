@@ -274,7 +274,6 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const bookData = getBookData(bookKey)!;
   const view = getView(bookKey);
   const viewSettings = getViewSettings(bookKey)!;
-  useGroupNotes(bookKey, view);
   const primaryLang = bookData.book?.primaryLanguage || 'en';
 
   const containerRef = React.useRef<HTMLDivElement>(null);
@@ -1028,6 +1027,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     // Another reading-group member's highlight opens in the group's list.
     if (parseGroupNoteValue(value)) {
       useGroupNotesStore.getState().setFocusedNoteValue(value);
+      // The Notebook shows the book the sidebar is on.
+      useSidebarStore.getState().setSideBarBookKey(bookKey);
       setNotebookActiveTab('group');
       setNotebookVisible(true);
       return;
@@ -1113,6 +1114,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     onRelocate,
     onRendererRelocate: handleRendererRelocate,
   });
+  // After useFoliateEvents, so its draw-annotation listener styles the first draw.
+  useGroupNotes(bookKey, view);
 
   // Mobile native-touch handler (Android MainActivity / iOS touch observer).
   // Registered once per view by useRendererInputListeners; it

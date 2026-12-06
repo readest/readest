@@ -281,7 +281,10 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
         onPointerLeave: longPressHandlers.onPointerLeave,
       })}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
+        // Enter or Space on an action button activates that button, not the row.
+        if (e.target !== e.currentTarget) {
+          e.stopPropagation();
+        } else if (e.key === 'Enter' || e.key === ' ') {
           handleClickItem(e);
         } else {
           e.stopPropagation();
