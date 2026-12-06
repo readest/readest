@@ -286,9 +286,9 @@ describe('groundXRay', () => {
       { entities: [entity('Queen', '"Off with her head!" the Queen-shouting-said...')] },
       book,
     );
-    // As the book has it, with its opening quotation mark and without the ellipsis.
+    // As the book has it, with its opening quotation mark, to the end of the sentence.
     expect(data.entities[0]!.quotes).toEqual([
-      { text: '“Off with her head!” the Queen—shouting—said', cfi: '0' },
+      { text: '“Off with her head!” the Queen—shouting—said.', cfi: '0' },
     ]);
   });
 
@@ -344,6 +344,33 @@ describe('groundXRay', () => {
     }));
     const data = groundXRay({ entities: [entity('Anna', 'Anna said... yes.', 1)] }, book);
     expect(data.entities[0]!.quotes).toEqual([{ text: 'Anna said… yes.', cfi: '1:0' }]);
+  });
+  describe('a quote of the first words of a sentence', () => {
+    const quoteOf = (text: string, quote: string) =>
+      groundXRay({ entities: [entity('Anna', quote)] }, [
+        { position: 0, text, cfiAt: (at) => `${at}` },
+      ]).entities[0]?.quotes;
+
+    // Asked for a few words, so that replies spend no tokens on the rest (#8360).
+    it('is shown to the end of its sentence, as the book has it', () => {
+      expect(quoteOf('Soon Anna met Boris. Then Clara left.', 'Anna met')).toEqual([
+        { text: 'Anna met Boris.', cfi: '5' },
+      ]);
+      expect(quoteOf('安娜遇见了鲍里斯。然后克拉拉走了。', '安娜遇见')).toEqual([
+        { text: '安娜遇见了鲍里斯。', cfi: '0' },
+      ]);
+    });
+
+    it('ends at the closing quotation mark of a sentence in quotation marks', () => {
+      expect(quoteOf('‘Off with her head!’ the Queen said.', "'Off with")).toEqual([
+        { text: '‘Off with her head!’', cfi: '0' },
+      ]);
+    });
+
+    it('stays as it is in a sentence too long to show', () => {
+      const text = `Anna ${'went on '.repeat(60)}home.`;
+      expect(quoteOf(text, 'Anna went on')).toEqual([{ text: 'Anna went on', cfi: '0' }]);
+    });
   });
 });
 
