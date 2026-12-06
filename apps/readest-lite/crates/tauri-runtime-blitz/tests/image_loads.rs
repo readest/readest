@@ -16,7 +16,10 @@ use std::sync::{Arc, Mutex};
 
 const PNG_2X3: &[u8] = b"\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x02\x00\x00\x00\x03\x08\x02\x00\x00\x00\x36\x88\x49\xd6\x00\x00\x00\x13\x49\x44\x41\x54\x78\x9c\x63\xfc\xcf\xc0\xc0\xc0\xc0\xc0\xc4\x80\x4c\x01\x00\x14\x40\x01\x05\xdd\x23\x79\x0e\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82";
 
-/// Holds requests until `serve` answers them: a 2x3 PNG, bytes that aren't an image, or an error.
+/// A 2x2 PNG with alpha: opaque red, green at alpha 128, (201, 77, 3) at alpha 77, and clear.
+const PNG_ALPHA: &[u8] = b"\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x02\x00\x00\x00\x02\x08\x06\x00\x00\x00\x72\xb6\x0d\x24\x00\x00\x00\x1a\x49\x44\x41\x54\x78\xda\x63\xf8\xcf\xc0\xf0\x9f\xe1\x3f\x43\x03\xe3\x49\x5f\x66\xdf\xff\xe2\xfa\x9b\x01\x3f\x38\x06\xdd\x86\xde\xc0\xae\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82";
+
+/// Holds requests until `serve` answers them: a PNG, bytes that aren't an image, or an error.
 #[derive(Default)]
 struct Net(Mutex<Vec<(Request, Box<dyn NetHandler>)>>);
 impl NetProvider for Net {
@@ -31,6 +34,8 @@ impl Net {
             let url = request.url.to_string();
             if url.ends_with("2x3.png") {
                 handler.bytes(url, Bytes::from_static(PNG_2X3));
+            } else if url.ends_with("alpha.png") {
+                handler.bytes(url, Bytes::from_static(PNG_ALPHA));
             } else if url.ends_with("bad.png") {
                 handler.bytes(url, Bytes::from_static(b"not an image"));
             } else {
@@ -109,6 +114,37 @@ fn images_load_and_fail_as_in_a_browser() {
             "f load true",
             "f sync true 2",
         ]
+    );
+}
+
+#[test]
+fn an_image_is_decoded_as_the_renderer_draws_it() {
+    // BGRA, each colour premultiplied by its alpha as (c * a + 127) / 255: cairo's ARGB32 on a
+    // little-endian CPU. anyrender_cairo draws these pixels in place, with no full-size copy of
+    // its own (a book's cover was 10.5 MB more as one).
+    let net = Arc::new(Net::default());
+    let config = DocumentConfig {
+        net_provider: Some(net.clone()),
+        ..DocumentConfig::default()
+    };
+    let html = "<!DOCTYPE html><html><body><img src='http://x/alpha.png'></body></html>";
+    let mut doc = QjsDocument::from_html(html, config);
+    for _ in 0..3 {
+        net.serve();
+        doc.inner_mut().resolve(0.0);
+    }
+    let dom = doc.inner();
+    let img = dom.query_selector("img").unwrap().unwrap();
+    let image = dom
+        .get_node(img)
+        .unwrap()
+        .element_data()
+        .unwrap()
+        .raster_image_data()
+        .unwrap();
+    assert_eq!(
+        image.data.data(),
+        [0, 0, 255, 255, 0, 128, 0, 128, 1, 23, 61, 77, 0, 0, 0, 0]
     );
 }
 

@@ -148,6 +148,9 @@ impl Caches {
     }
 
     fn image(&mut self, img: &peniko::ImageData) -> Option<ImageSurface> {
+        if let Some(s) = in_place(img) {
+            return Some(s);
+        }
         if let Some(s) = self
             .images
             .get(&img.data.id())
@@ -238,7 +241,11 @@ impl Caches {
             cr.paint().ok()?;
         }
         out.flush();
-        let i = self.images.get_mut(&id)?;
+        let i = self.images.entry(id).or_insert_with(|| Image {
+            pixels: img.data.downgrade(),
+            full: None,
+            shrunk: None,
+        });
         // The copy stands in for the image's surface, as large as its pixels (14 MB for a
         // 1413x2475 title page). An image shrunk again (moved by a fraction of a pixel, resized)
         // keeps it, so as not to convert it each time.
@@ -248,6 +255,41 @@ impl Caches {
         i.shrunk = Some((key, filter, extend, out.clone()));
         Some((out, x, y))
     }
+}
+
+/// The pixels a surface made by [`in_place`] reads, kept alive with it.
+static PIXELS: cairo::UserDataKey<peniko::Blob<u8>> = cairo::UserDataKey::new();
+
+/// `img` as a surface that reads its pixels where they are, if they are cairo's ARGB32 already:
+/// premultiplied BGRA (as Blitz decodes images) on a little-endian CPU. Nothing is converted, and
+/// nothing is kept: the surface holds the pixels only while cairo may read them.
+fn in_place(img: &peniko::ImageData) -> Option<ImageSurface> {
+    if cfg!(target_endian = "big")
+        || img.format != ImageFormat::Bgra8
+        || img.alpha_type != ImageAlphaType::AlphaPremultiplied
+    {
+        return None;
+    }
+    let stride = Format::ARgb32.stride_for_width(img.width).ok()?;
+    let pixels = img.data.data();
+    if pixels.len() < stride as usize * img.height as usize {
+        return None;
+    }
+    // SAFETY: the blob is the surface's user data, so the pixels live as long as it does; and
+    // cairo only reads a surface it paints from (no context draws into this one).
+    let s = unsafe {
+        ImageSurface::create_for_data_unsafe(
+            pixels.as_ptr().cast_mut(),
+            Format::ARgb32,
+            img.width as i32,
+            img.height as i32,
+            stride,
+        )
+    }
+    .ok()?;
+    s.set_user_data(&PIXELS, std::rc::Rc::new(img.data.clone()))
+        .ok()?;
+    Some(s)
 }
 
 /// A glyph run's font size and glyph transform as cairo's font matrix.
