@@ -78,23 +78,18 @@ export const PACK_IO_CHUNK_BYTES = 256 * 1024;
 // plugin modules load lazily so the web bundle never pulls them in.
 export const createNativePackFs = (dir: string): TTSPackFs => ({
   async write(name, data) {
-    const { open, BaseDirectory } = await import('@tauri-apps/plugin-fs');
-    const file = await open(`${dir}/${name}`, {
-      write: true,
-      create: true,
-      truncate: true,
-      baseDir: BaseDirectory.AppCache,
-    });
-    try {
-      let written = 0;
-      while (written < data.length) {
-        const end = Math.min(written + PACK_IO_CHUNK_BYTES, data.length);
-        const n = await file.write(data.subarray(written, end));
-        if (!n) throw new Error(`short pack write: ${written}/${data.length}`);
-        written += n;
-      }
-    } finally {
-      await file.close();
+    const { writeFile, BaseDirectory } = await import('@tauri-apps/plugin-fs');
+    // writeFile, not a FileHandle: FileHandle.write sends its bytes as JSON
+    // numbers on every platform, writeFile as a raw body on desktop and iOS.
+    // The first slice replaces the file, the rest append.
+    const path = `${dir}/${name}`;
+    const baseDir = BaseDirectory.AppCache;
+    await writeFile(path, data.subarray(0, PACK_IO_CHUNK_BYTES), { baseDir });
+    for (let start = PACK_IO_CHUNK_BYTES; start < data.length; start += PACK_IO_CHUNK_BYTES) {
+      await writeFile(path, data.subarray(start, start + PACK_IO_CHUNK_BYTES), {
+        append: true,
+        baseDir,
+      });
     }
   },
   async rename(from, to) {
