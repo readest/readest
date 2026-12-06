@@ -367,9 +367,24 @@ describe('groundXRay', () => {
       ]);
     });
 
+    it('reads past the period of a decimal, an initial or a title', () => {
+      expect(
+        quoteOf('Anna paid 3.50 dollars to Mr. J. Boris. Then she left.', 'Anna paid'),
+      ).toEqual([{ text: 'Anna paid 3.50 dollars to Mr. J. Boris.', cfi: '0' }]);
+    });
+
+    it('stays as it is when it already ends a sentence, in brackets too', () => {
+      expect(quoteOf('(Anna left.) Boris stayed.', '(Anna left.)')).toEqual([
+        { text: '(Anna left.)', cfi: '0' },
+      ]);
+    });
+
     it('stays as it is in a sentence too long to show', () => {
       const text = `Anna ${'went on '.repeat(60)}home.`;
       expect(quoteOf(text, 'Anna went on')).toEqual([{ text: 'Anna went on', cfi: '0' }]);
+      // Its closing quotation mark would be past the limit.
+      const quoted = `‘Anna ${'a'.repeat(298)}.’ Boris left.`;
+      expect(quoteOf(quoted, "'Anna")).toEqual([{ text: '‘Anna', cfi: '0' }]);
     });
   });
 });

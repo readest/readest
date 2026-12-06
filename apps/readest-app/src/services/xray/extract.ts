@@ -55,12 +55,46 @@ const string = (item: Item, key: string): string => {
 
 const QUOTE_MARK = /[“”„«»‘’‚"`]/;
 const DASH = /[–—]/;
-// In plain text: the rest of a sentence, to a closing quotation mark after its
-// terminator, and a sentence that has ended.
-const SENTENCE_REST = /^[^.!?。！？…]*[.!?。！？…]+['」』]*/;
-const SENTENCE_ENDED = /[.!?。！？…]['」』]*$/;
+const TERMINATOR = /[.!?。！？…]/;
+const CJK_TERMINATOR = /[。！？]/;
+// In plain text, where every quotation mark is '.
+const CLOSER = /['」』)\]]/;
+// Before a period that ends no sentence: an initial or a title, as in "J. K."
+// or "Mr. Darcy" ("I." ends one).
+const NOT_AN_END = /(?:^|[^\p{L}])(?:[A-HJ-Z]|Mr|Mrs|Ms|Dr|St|Jr|Sr)$/u;
 /** The most of a sentence to show after the words quoted from it. */
 const MAX_REST_CHARS = 300;
+
+/**
+ * Where a sentence whose terminators start at `at` ends, after its closing
+ * quotation marks and brackets; -1 where they end none, as in "3.50".
+ */
+const sentenceEnd = (text: string, at: number): number => {
+  let end = at;
+  while (TERMINATOR.test(text[end] ?? '')) end++;
+  while (CLOSER.test(text[end] ?? '')) end++;
+  if (!CJK_TERMINATOR.test(text[at]!) && end < text.length && !/\s/.test(text[end]!)) return -1;
+  if (text[at] === '.' && NOT_AN_END.test(text.slice(Math.max(0, at - 4), at))) return -1;
+  return end;
+};
+
+/** Where to show a quote ending at `end` to: the end of its sentence, near enough. */
+const toSentenceEnd = (text: string, end: number): number => {
+  // A quote that ends a sentence already.
+  let last = end;
+  while (last > 0 && CLOSER.test(text[last - 1]!)) last--;
+  while (last > 1 && TERMINATOR.test(text[last - 1]!) && TERMINATOR.test(text[last - 2]!)) last--;
+  if (last > 0 && TERMINATOR.test(text[last - 1]!) && sentenceEnd(text, last - 1) !== -1) {
+    return end;
+  }
+  for (let at = end; at < text.length && at < end + MAX_REST_CHARS; at++) {
+    if (!TERMINATOR.test(text[at]!)) continue;
+    const found = sentenceEnd(text, at);
+    if (found !== -1) return found - end <= MAX_REST_CHARS ? found : end;
+    while (TERMINATOR.test(text[at + 1] ?? '')) at++;
+  }
+  return end;
+};
 
 /**
  * Text as models restyle it: quotation marks, dashes and ellipses in one form
@@ -108,9 +142,7 @@ export const groundXRay = (reply: Item, passages: readonly XRayPassage[]): XRayD
         if (/'[\s…]*$/.test(quoted) && plainText[end] === "'") end++;
         // Replies quote the first words of a sentence, which spends fewer tokens
         // (#8360): shown to its end.
-        if (!SENTENCE_ENDED.test(plainText.slice(start, end))) {
-          end += SENTENCE_REST.exec(plainText.slice(end, end + MAX_REST_CHARS))?.[0].length ?? 0;
-        }
+        end = toSentenceEnd(plainText, end);
         const passage = passages[index]!;
         return { text: passage.text.slice(at[start], at[end]), cfi: passage.cfiAt(at[start]!) };
       });
