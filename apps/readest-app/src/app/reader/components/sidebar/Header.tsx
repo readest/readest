@@ -15,10 +15,19 @@ const SidebarHeader: React.FC<{
   bookKey: string;
   isPinned: boolean;
   isSearchBarVisible: boolean;
+  showBookDetails?: boolean;
   onClose: () => void;
   onTogglePin: () => void;
   onToggleSearchBar: () => void;
-}> = ({ bookKey, isPinned, isSearchBarVisible, onClose, onTogglePin, onToggleSearchBar }) => {
+}> = ({
+  bookKey,
+  isPinned,
+  isSearchBarVisible,
+  showBookDetails,
+  onClose,
+  onTogglePin,
+  onToggleSearchBar,
+}) => {
   const _ = useTranslation();
   const headerRef = useRef<HTMLDivElement>(null);
   const uiRtl = getDirFromUILanguage() === 'rtl';
@@ -75,7 +84,7 @@ const SidebarHeader: React.FC<{
           containerClassName='h-8'
           toggleButton={<MdOutlineMenu className='fill-base-content' />}
         >
-          <BookMenu />
+          <BookMenu showBookDetails={showBookDetails} />
         </Dropdown>
         <div className='end-0 hidden h-8 w-8 items-center justify-center sm:flex'>
           <button

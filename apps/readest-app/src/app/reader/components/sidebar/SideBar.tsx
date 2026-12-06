@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import { useCallback, useEffect, useState } from 'react';
+import { useMediaQuery } from 'react-responsive';
 
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBookData, useBookConfig } from '@/store/bookDataStore';
@@ -40,6 +41,9 @@ const SideBar = ({}) => {
   const { getView, getViewSettings } = useReaderStore();
   const isMobile = window.innerWidth < 640;
   const [isFullHeightInMobile, setIsFullHeightInMobile] = useState(isMobile);
+  // A phone in landscape leaves the TOC little height, so the book card gives
+  // way and the Book Menu offers Book Details instead (#8351).
+  const isShortWindow = useMediaQuery({ maxHeight: 639 });
   const {
     sideBarWidth,
     isSideBarPinned,
@@ -299,6 +303,7 @@ const SideBar = ({}) => {
             bookKey={sideBarBookKey!}
             isPinned={isSideBarPinned}
             isSearchBarVisible={isSearchBarVisible}
+            showBookDetails={isShortWindow}
             onClose={() => setSideBarVisible(false)}
             onTogglePin={handleSideBarTogglePin}
             onToggleSearchBar={handleToggleSearchBar}
@@ -314,9 +319,11 @@ const SideBar = ({}) => {
               onHideSearchBar={handleHideSearchBar}
             />
           </div>
-          <div className='border-base-300/50 border-b px-3'>
-            <BookCard book={book} />
-          </div>
+          {!isShortWindow && (
+            <div className='border-base-300/50 border-b px-3'>
+              <BookCard book={book} />
+            </div>
+          )}
         </div>
         {isSearchBarVisible && !isAnnotationsTab && searchResults && searchTerm ? (
           <SearchResults
