@@ -31,6 +31,7 @@ vi.mock('@/libs/storage', () => ({
 }));
 
 import { BaseAppService } from '@/services/appService';
+import type { Book } from '@/types/book';
 
 class TestAppService extends BaseAppService {
   protected fs = {
@@ -142,5 +143,66 @@ describe('importBook with a book file already at its path', () => {
 
     expect(book).not.toBeNull();
     expect(bookFileWrites()).toHaveLength(0);
+  });
+
+  // A shorter file with the same partial hash is a different edition of the
+  // book (#5895 keeps the stored one), and the stream writer doesn't truncate,
+  // so writing over the longer file would leave its tail behind.
+  it('keeps a stored book file that is longer than the source', async () => {
+    service.getFs().stats.mockResolvedValue({ size: picked.size + 60 });
+
+    await service.importBook(PICKED_URI, []);
+
+    expect(bookFileWrites()).toHaveLength(0);
+  });
+
+  it('uploads the book again after rewriting a short file under its row', async () => {
+    service.getFs().stats.mockResolvedValue({ size: 40 });
+    const row: Book = {
+      hash: 'hash-8307',
+      format: 'EPUB',
+      title: 'HP1',
+      sourceTitle: 'HP1',
+      author: 'Author',
+      createdAt: 1,
+      updatedAt: 1,
+      downloadedAt: 1,
+      uploadedAt: 2,
+      deletedAt: null,
+    };
+
+    const book = await service.importBook(PICKED_URI, [row]);
+
+    expect(bookFileWrites()).toHaveLength(1);
+    // The short file may have reached the cloud already.
+    expect(book?.uploadedAt).toBeNull();
+  });
+
+  // The folder-import pool runs imports of identical bytes at once (#5601).
+  it('leaves a book file that another import is still writing', async () => {
+    const fs = service.getFs();
+    let copying = false;
+    let finishCopy = () => {};
+    let copyStarted = () => {};
+    const started = new Promise<void>((resolve) => (copyStarted = resolve));
+    const copied = new Promise<void>((resolve) => (finishCopy = resolve));
+    fs.exists.mockImplementation(async (path: string) => path.endsWith('.epub') && copying);
+    fs.stats.mockResolvedValue({ size: 40 });
+    fs.writeFile.mockImplementation(async (path: string) => {
+      if (!path.endsWith('.epub')) return;
+      copying = true;
+      copyStarted();
+      await copied;
+    });
+
+    const first = service.importBook(PICKED_URI, []);
+    await started;
+    const second = service.importBook(PICKED_URI, []);
+    await vi.waitFor(() => expect(mockOpen).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    finishCopy();
+    await Promise.all([first, second]);
+
+    expect(bookFileWrites()).toHaveLength(1);
   });
 });
