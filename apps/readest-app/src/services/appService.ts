@@ -461,6 +461,16 @@ export abstract class BaseAppService implements AppService {
     } catch (err) {
       console.warn('Failed to clear downloaded TTS audio for deleted book', err);
     }
+    // Only purge drops the X-Ray: it costs tokens to make again, so the other
+    // deletes keep it, as they keep the book's progress and notes.
+    if (deleteAction === 'purge') {
+      try {
+        const { deleteXRay } = await import('@/services/xray/store');
+        await deleteXRay(this, book.hash);
+      } catch (err) {
+        console.warn('Failed to delete the X-Ray of a purged book', err);
+      }
+    }
   }
 
   async uploadFileToCloud(
