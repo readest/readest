@@ -48,7 +48,13 @@ const nextUtcMidnight = (now: number) => {
 const refuse = (env: SyncThrottleEnv, userId: string, tier: string, retryAfterS: number) => {
   env.SYNC_THROTTLE_AE?.writeDataPoint({ indexes: [userId], blobs: [tier] });
   return NextResponse.json(
-    { error: 'Too many sync requests, try again later', retryAfter: retryAfterS },
+    // `code` tells the replica client (shipped versions included) this is not a
+    // row rejection, so it keeps the rows queued instead of dropping them.
+    {
+      error: 'Too many sync requests, try again later',
+      code: 'RATE_LIMITED',
+      retryAfter: retryAfterS,
+    },
     { status: 429, headers: { 'Retry-After': String(retryAfterS) } },
   );
 };
@@ -74,15 +80,17 @@ export const throttleSync = async (
   return null;
 };
 
-/** Charges a served pull body to the account's daily budget. */
+/** Charges a served pull body (its UTF-8 bytes) to the account's daily budget. */
 export const chargeSyncPull = async (userId: string, bytes: number): Promise<void> => {
   if (bytes < SYNC_PULL_CHARGE_MIN_BYTES) return;
   const env = getEnv();
   const budgetMb = Number(env.SYNC_PULL_DAILY_BUDGET_MB);
   if (!(budgetMb > 0)) return;
+  // The total is for the day the charge started, so the block ends with that day.
+  const chargedAt = Date.now();
   const totalKb = await UsageStatsManager.trackUsage(userId, USAGE_TYPE, Math.ceil(bytes / 1024));
   if (totalKb > budgetMb * 1024) {
-    blockedUntil.set(userId, nextUtcMidnight(Date.now()));
+    blockedUntil.set(userId, nextUtcMidnight(chargedAt));
     env.SYNC_THROTTLE_AE?.writeDataPoint({
       indexes: [userId],
       blobs: ['over_budget'],

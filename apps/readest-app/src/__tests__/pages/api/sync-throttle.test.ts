@@ -75,6 +75,16 @@ const bigRows = (n: number) =>
     metadata: { description: 'x'.repeat(1500) },
   }));
 
+// The same row shape in CJK text: fewer UTF-16 code units than UTF-8 bytes.
+const cjkRows = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({
+    book_hash: `h${i}`,
+    synced_at: new Date(1000 + i).toISOString(),
+    metadata: { description: '书'.repeat(500) },
+  }));
+
+const utf8Bytes = (text: string) => new TextEncoder().encode(text).length;
+
 beforeEach(() => {
   fromMock.mockClear();
   rpcMock.mockReset();
@@ -104,7 +114,8 @@ describe('sync API throttle', () => {
     expect(res.status).toBe(429);
     expect(res.headers.get('Retry-After')).toBe('60');
     // Clients that cannot read response headers get the wait from the body.
-    expect(await res.json()).toMatchObject({ retryAfter: 60 });
+    // `code` keeps the replica client from reading the 429 as a row rejection.
+    expect(await res.json()).toMatchObject({ retryAfter: 60, code: 'RATE_LIMITED' });
     expect(limitMock).toHaveBeenCalledWith({ key: 'burst-user' });
     expect(fromMock).not.toHaveBeenCalled();
   });
@@ -113,7 +124,7 @@ describe('sync API throttle', () => {
     currentUser = 'charged-user';
     nextRows.push(bigRows(100));
     const res = await get('type=books&since=0&limit=1000');
-    const bytes = (await res.text()).length;
+    const bytes = utf8Bytes(await res.text());
 
     expect(res.status).toBe(200);
     expect(rpcMock).toHaveBeenCalledTimes(1);
@@ -128,6 +139,36 @@ describe('sync API throttle', () => {
     nextRows.push(bigRows(2));
     await get('type=books&since=0&limit=1000');
     expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it('charges UTF-8 bytes, so a CJK body under 64K characters but over 64 KB is charged', async () => {
+    currentUser = 'cjk-user';
+    nextRows.push(cjkRows(60));
+    const res = await get('type=books&since=0&limit=1000');
+    const text = await res.text();
+    expect(text.length).toBeLessThan(64 * 1024);
+    expect(utf8Bytes(text)).toBeGreaterThan(64 * 1024);
+
+    expect(rpcMock).toHaveBeenCalledTimes(1);
+    expect(rpcMock.mock.calls[0]![1]).toMatchObject({
+      p_usage_type: 'sync_pull_kb',
+      p_increment: Math.ceil(utf8Bytes(text) / 1024),
+    });
+  });
+
+  it('a charge that returns after UTC midnight does not block the new day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-06T23:59:59.900Z'));
+    currentUser = 'midnight-user';
+    rpcMock.mockImplementation(async () => {
+      // The RPC was sent on Dec 6 and answers with Dec 6's total on Dec 7.
+      vi.setSystemTime(new Date('2026-12-07T00:00:00.100Z'));
+      return { data: 3072 * 1024 + 1, error: null };
+    });
+    nextRows.push(bigRows(100));
+    expect((await get('type=books&since=0&limit=1000')).status).toBe(200);
+
+    expect((await get('type=books&since=5000&limit=1000')).status).toBe(200);
   });
 
   it('once the daily budget is spent, answers pulls with 429 until UTC midnight without querying', async () => {

@@ -786,8 +786,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: errorMsg }, { status: 500 });
     }
 
-    const body = JSON.stringify(results);
-    await chargeSyncPull(user.id, body.length);
+    // Encoded once: the budget counts the bytes sent, not UTF-16 code units.
+    const body = new TextEncoder().encode(JSON.stringify(results));
+    await chargeSyncPull(user.id, body.byteLength);
     const response = new NextResponse(body, {
       status: 200,
       headers: { 'Content-Type': 'application/json' },

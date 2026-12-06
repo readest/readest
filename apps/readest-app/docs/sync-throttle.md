@@ -22,14 +22,16 @@ an IP, and one account's script can run anywhere.
 counted per Cloudflare location. Its limit sits far above what any real client
 sends, so it only stops floods.
 
-**Volume** is what bounds egress. A pull whose body is at least 64 KB adds its
-size in KB to the account's `sync_pull_kb` row in `usage_stats_daily`, through
+**Volume** is what bounds egress. A pull whose body is at least 64 KB (UTF-8
+bytes) adds its size in KB to the account's `sync_pull_kb` row in `usage_stats_daily`, through
 the same `increment_daily_usage` RPC as the translation and TTS quotas. An
 incremental sync stays under 64 KB and writes nothing; a re-download of the
 library does not. When the returned daily total passes the budget, the isolate
 remembers the account until UTC midnight and refuses its pulls before any
-Supabase query. Another isolate learns it at the account's next large response,
-so at most one large response per isolate gets through.
+Supabase query. Pulls already in flight when the total passes the budget still
+finish, and another isolate learns it at the account's next large response, so
+the budget can be passed by those few responses. That overshoot is small next
+to the budget.
 
 The budget is set well above the heaviest real accounts, so it only stops a
 client that keeps re-downloading data, such as a script whose cursor never
@@ -39,9 +41,12 @@ advances.
 
 - The app treats `429` like any failed sync and tries again at the next sync. It
   signs out only on `Not authenticated`, which the `429` body never contains.
+  The body's `code: 'RATE_LIMITED'` keeps the replica client (shipped versions
+  too) from reading a refused push as a row rejection: the rows stay queued.
 - The KOReader plugin signs out only on `401` or `Not authenticated`; a `429` is
   an ordinary sync error.
-- The Calibre plugin stops the job and says when to try again.
+- The Calibre plugin from #8365 on stops the job and says when to try again.
+  Earlier versions report "Could not reach Readest" and go on to the next book.
 
 ## Configuration and monitoring
 
