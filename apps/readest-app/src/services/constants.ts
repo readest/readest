@@ -70,6 +70,8 @@ export const SUPPORTED_BOOK_EXTS = [
   'pdf',
   'txt',
   'md',
+  // A zipped TextBundle; a plain .zip of Markdown comes in under 'zip'.
+  'textpack',
   'html',
   'htm',
   'mhtml',

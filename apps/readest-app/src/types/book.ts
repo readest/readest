@@ -19,6 +19,8 @@ export type BookFormat =
   | 'FBZ'
   | 'TXT'
   | 'MD'
+  // A zip of one Markdown file and its images: a TextPack, or a plain .zip (#8341)
+  | 'TEXTBUNDLE'
   | 'HTML'
   // Streaming audiobook from an Audiobookshelf server; filePath is abs://<serverId>/<itemId>
   | 'ABS'
