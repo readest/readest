@@ -1,0 +1,297 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({
+  location: '',
+  generateChatText: vi.fn(),
+  bookData: {} as Record<string, unknown>,
+  appService: {} as Record<string, unknown>,
+  toolbar: [] as string[],
+  destinations: [] as unknown[],
+}));
+
+vi.mock('@/utils/access', () => ({
+  getSignedInToken: () => 'token',
+  isCustomTranslatorAllowed: () => true,
+}));
+vi.mock('@/services/translators/custom/openaiCompatible', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/translators/custom/openaiCompatible')>()),
+  generateChatText: h.generateChatText,
+}));
+vi.mock('@/services/environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/environment')>()),
+  default: { getAppService: async () => h.appService },
+}));
+vi.mock('@/store/readerProgressStore', () => ({
+  getBookProgress: () => ({ location: h.location }),
+}));
+vi.mock('@/store/bookDataStore', () => ({
+  useBookDataStore: { getState: () => ({ getBookData: () => h.bookData }) },
+}));
+vi.mock('@/store/readerStore', () => ({
+  useReaderStore: {
+    getState: () => ({
+      getViewSettings: () => ({ annotationToolbarItems: h.toolbar, xraySpoilerFree: true }),
+    }),
+  },
+}));
+vi.mock('@/services/sync/bookData/destinationsFor', () => ({
+  getBookDataDestinations: async () => h.destinations,
+}));
+
+import { migrate } from '@/services/database/migrate';
+import { getMigrations } from '@/services/database/migrations';
+import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
+import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
+import type { BookDataDestination } from '@/services/sync/bookData/types';
+import {
+  __resetXRayStoreForTests,
+  getXRay,
+  getXRayEnd,
+  getXRayGeneration,
+  replaceXRay,
+  saveXRayBatch,
+} from '@/services/xray/store';
+import { syncXRay } from '@/services/xray/sync';
+import type { XRayData } from '@/services/xray/types';
+import { clearBookXRay, getBookXRay, syncBookXRay, updateXRay } from '@/services/xray/xrayService';
+import type { BookDoc } from '@/libs/document';
+import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
+import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
+import type { AppService } from '@/types/system';
+
+const BOOK = 'hash-1';
+const CFI = 'epubcfi(/6/2!/4/2/1:0)';
+
+const data = (...names: string[]): XRayData => ({
+  entities: names.map((name) => ({
+    name,
+    type: 'character',
+    aliases: [],
+    description: `${name} description`,
+    facts: [],
+    quotes: [{ text: name, cfi: CFI }],
+  })),
+  relationships: [],
+  events: [],
+});
+
+// A device of its own: its own xray.db. The store keeps one database open,
+// so switching devices starts it afresh.
+const device = async () => {
+  const db = await NodeDatabaseService.open(':memory:');
+  await migrate(db, getMigrations('xray'));
+  return { openDatabase: async () => db } as unknown as AppService;
+};
+const on = (app: AppService) => {
+  __resetXRayStoreForTests();
+  h.appService = app as unknown as Record<string, unknown>;
+  return app;
+};
+const save = (app: AppService, position: number, ...names: string[]) =>
+  saveXRayBatch(app, BOOK, {
+    position,
+    endCfi: `epubcfi(/6/2!/4/2/1:${position})`,
+    data: data(...names),
+  });
+const namesIn = async (app: AppService) =>
+  (await getXRay(app, BOOK))?.entities.map(({ name }) => name) ?? [];
+
+// A sync destination in memory, such as Readest Cloud, with a log of reads.
+const cloud = () => {
+  const files = new Map<string, ArrayBuffer>();
+  const reads: string[] = [];
+  const dest: BookDataDestination & { files: typeof files; reads: string[]; lists: number } = {
+    id: 'readest',
+    files,
+    reads,
+    lists: 0,
+    async list() {
+      dest.lists++;
+      return new Set(files.keys());
+    },
+    async read(_hash, _kind, name) {
+      reads.push(name);
+      return files.get(name) ?? null;
+    },
+    async write(_hash, _kind, name, body) {
+      files.set(name, body);
+    },
+  };
+  return dest;
+};
+
+describe('syncXRay', () => {
+  it('carries an X-Ray to another device, and then only what was read since', async () => {
+    const dest = cloud();
+    const a = on(await device());
+    await save(a, 100, 'Anna');
+    await save(a, 200, 'Boris');
+    await syncXRay(a, BOOK, [dest]);
+    expect(dest.files.size).toBe(2);
+
+    const b = on(await device());
+    expect(await syncXRay(b, BOOK, [dest])).toBe(true);
+    expect(await namesIn(b)).toEqual(['Anna', 'Boris']);
+    expect((await getXRayEnd(b, BOOK)).position).toBe(200);
+
+    on(a);
+    await save(a, 300, 'Kazan');
+    await syncXRay(a, BOOK, [dest]);
+    on(b);
+    dest.reads.length = 0;
+    await syncXRay(b, BOOK, [dest]);
+    expect(dest.reads).toHaveLength(1);
+    expect(await namesIn(b)).toEqual(['Anna', 'Boris', 'Kazan']);
+    expect(await syncXRay(b, BOOK, [dest])).toBe(false);
+  });
+
+  it('keeps the batches that read further when two devices read the same pages apart', async () => {
+    const dest = cloud();
+    const a = on(await device());
+    await save(a, 100, 'A1');
+    await save(a, 200, 'A2');
+    await save(a, 300, 'A3');
+    await syncXRay(a, BOOK, [dest]);
+    const b = on(await device());
+    await save(b, 150, 'B1');
+    await save(b, 250, 'B2');
+    expect(await syncXRay(b, BOOK, [dest])).toBe(true);
+    // Never a mix of the two.
+    expect(await namesIn(b)).toEqual(['A1', 'A2', 'A3']);
+
+    const c = on(await device());
+    await syncXRay(c, BOOK, [dest]);
+    expect(await namesIn(c)).toEqual(['A1', 'A2', 'A3']);
+    on(a);
+    expect(await syncXRay(a, BOOK, [dest])).toBe(false);
+    expect(await namesIn(a)).toEqual(['A1', 'A2', 'A3']);
+  });
+
+  it('clears the X-Ray on every device after a Clear on one, for good', async () => {
+    const dest = cloud();
+    const a = on(await device());
+    await save(a, 100, 'Anna');
+    await syncXRay(a, BOOK, [dest]);
+    const b = on(await device());
+    await syncXRay(b, BOOK, [dest]);
+    expect(await namesIn(b)).toEqual(['Anna']);
+
+    on(a);
+    await replaceXRay(a, BOOK, 1000, []);
+    await syncXRay(a, BOOK, [dest]);
+    expect(await namesIn(a)).toEqual([]);
+
+    on(b);
+    expect(await syncXRay(b, BOOK, [dest])).toBe(true);
+    expect(await namesIn(b)).toEqual([]);
+    expect(await getXRayGeneration(b, BOOK)).toBe(1000);
+
+    // What was read after the Clear comes across; what was read before it never again.
+    await save(b, 100, 'Boris');
+    await syncXRay(b, BOOK, [dest]);
+    on(a);
+    await syncXRay(a, BOOK, [dest]);
+    expect(await namesIn(a)).toEqual(['Boris']);
+  });
+
+  it('leaves the X-Ray as it is when a batch it needs cannot be read', async () => {
+    const dest = cloud();
+    const a = on(await device());
+    await save(a, 100, 'Anna');
+    await save(a, 200, 'Boris');
+    await syncXRay(a, BOOK, [dest]);
+    const [, second] = [...dest.files.keys()].sort();
+    dest.files.set(second!, new TextEncoder().encode('{"endCfi":').buffer as ArrayBuffer);
+
+    const b = on(await device());
+    await save(b, 100, 'Kazan');
+    expect(await syncXRay(b, BOOK, [dest])).toBe(false);
+    expect(await namesIn(b)).toEqual(['Kazan']);
+  });
+});
+
+describe('the X-Ray of an open book', () => {
+  const entity = (name: string, quote: string) => ({
+    name,
+    type: 'character',
+    aliases: [],
+    description: `${name} description`,
+    facts: [],
+    quotes: [{ passage: 0, text: quote }],
+  });
+  const page = (section: number) => `epubcfi(/6/${(section + 1) * 2}!/4/2/1:0)`;
+  const setXRay = (enabled: boolean) =>
+    useCustomDictionaryStore.setState(({ settings }) => ({
+      settings: {
+        ...settings,
+        xrayAutoUpdate: false,
+        providerEnabled: { ...settings.providerEnabled, [BUILTIN_PROVIDER_IDS.xray]: enabled },
+      },
+    }));
+
+  beforeEach(() => {
+    const sections = ['Anna met Boris in Kazan. ', 'Boris betrayed Anna at sea. '].map((text) => ({
+      createDocument: async () => {
+        const doc = document.implementation.createHTMLDocument();
+        doc.body.innerHTML = `<p>${text.repeat(60)}</p>`;
+        return doc;
+      },
+    }));
+    h.bookData = {
+      book: { title: 'Sea', author: 'A', primaryLanguage: 'en' },
+      bookDoc: { sections } as unknown as BookDoc,
+    };
+    h.generateChatText.mockReset();
+    h.toolbar = [];
+    useCustomTranslatorStore.setState({
+      loaded: true,
+      translators: [
+        { id: 'llm', type: 'openai-compatible', name: 'LLM', addedAt: 1, updatedAt: 1 },
+      ],
+    });
+    setXRay(true);
+  });
+
+  it('is not read again on a device that opens it after another one read it', async () => {
+    const dest = cloud();
+    h.destinations = [dest];
+    on(await device());
+    h.generateChatText.mockResolvedValueOnce(
+      JSON.stringify({ entities: [entity('Anna', 'Anna met Boris in Kazan.')] }),
+    );
+    h.location = page(1);
+    await updateXRay(BOOK);
+    await vi.waitFor(() => expect(dest.files.size).toBe(1));
+
+    on(await device());
+    void syncBookXRay(BOOK);
+    await updateXRay(BOOK);
+    expect(h.generateChatText).toHaveBeenCalledTimes(1);
+    expect((await getBookXRay(BOOK))!.entities.map(({ name }) => name)).toEqual(['Anna']);
+  });
+
+  it('clears the X-Ray on other devices too', async () => {
+    const dest = cloud();
+    h.destinations = [dest];
+    const app = on(await device());
+    h.appService['ask'] = async () => true;
+    await clearBookXRay(BOOK, 'Sure?');
+    // The book key of an open book starts with its hash.
+    const generation = await getXRayGeneration(app, BOOK.split('-')[0]!);
+    expect(generation).toBeGreaterThan(0);
+    await vi.waitFor(() => expect([...dest.files.keys()]).toEqual([`${generation}.json`]));
+  });
+
+  it('asks no sync destination while X-Ray is off', async () => {
+    const dest = cloud();
+    h.destinations = [dest];
+    on(await device());
+    setXRay(false);
+    await syncBookXRay(BOOK);
+    expect(dest.lists).toBe(0);
+    h.toolbar = ['xray'];
+    await syncBookXRay(BOOK);
+    expect(dest.lists).toBe(1);
+  });
+});

@@ -4,7 +4,7 @@ import type { AppService } from '@/types/system';
 import { XRay } from './snapshot';
 import type { XRayData } from './types';
 
-interface XRayBatch {
+export interface XRayBatch {
   position: number;
   endCfi: string;
   data: XRayData;
@@ -45,6 +45,20 @@ const load = async (appService: AppService, bookHash: string) => {
   }));
   cached = { bookHash, batches, count: 0, merged: new XRay() };
   return cached;
+};
+
+/** The stored batches of a book, in reading order. */
+export const getXRayBatches = async (appService: AppService, bookHash: string) =>
+  (await load(appService, bookHash)).batches;
+
+/** Which X-Ray of a book the stored one is: each Clear starts the next. */
+export const getXRayGeneration = async (appService: AppService, bookHash: string) => {
+  const db = await openDb(appService);
+  const [row] = await db.select<DatabaseRow & { generation: number }>(
+    'SELECT generation FROM xray_generations WHERE book_hash = ?',
+    [bookHash],
+  );
+  return row?.generation ?? 0;
 };
 
 /** Where the stored X-Ray of a book ends (-1 when there is none), and the names in it. */
@@ -100,9 +114,22 @@ export const saveXRayBatch = async (
   if (cached?.bookHash === bookHash) cached.batches.push(batch);
 };
 
-export const clearXRay = async (appService: AppService, bookHash: string): Promise<void> => {
+/** Stores `batches`, none to clear it, as the X-Ray of a book in `generation`. */
+export const replaceXRay = async (
+  appService: AppService,
+  bookHash: string,
+  generation: number,
+  batches: readonly XRayBatch[],
+): Promise<void> => {
   const db = await openDb(appService);
   await db.execute('DELETE FROM xray_batches WHERE book_hash = ?', [bookHash]);
+  if (cached?.bookHash === bookHash) cached = null;
+  for (const batch of batches) await saveXRayBatch(appService, bookHash, batch);
+  await db.execute(
+    'INSERT OR REPLACE INTO xray_generations (book_hash, generation) VALUES (?, ?)',
+    [bookHash, generation],
+  );
+  // A read while this ran may have kept part of it.
   if (cached?.bookHash === bookHash) cached = null;
 };
 
