@@ -465,7 +465,13 @@ export abstract class BaseAppService implements AppService {
     // deletes keep it, as they keep the book's progress and notes.
     if (deleteAction === 'purge') {
       try {
-        const { deleteXRay } = await import('@/services/xray/store');
+        const [{ deleteXRay }, { stopXRayUpdate }] = await Promise.all([
+          import('@/services/xray/store'),
+          import('@/services/xray/xrayService'),
+        ]);
+        // A book closed while its X-Ray updates keeps updating; a book key
+        // starts with the book's hash.
+        stopXRayUpdate(book.hash);
         await deleteXRay(this, book.hash);
       } catch (err) {
         console.warn('Failed to delete the X-Ray of a purged book', err);

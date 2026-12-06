@@ -66,6 +66,10 @@ vi.mock('@/services/xray/store', () => ({
   deleteXRay: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('@/services/xray/xrayService', () => ({
+  stopXRayUpdate: vi.fn(),
+}));
+
 vi.mock('@/services/fontService', () => ({
   importFont: vi.fn().mockResolvedValue({ name: 'Font', path: '/f' }),
   deleteFont: vi.fn().mockResolvedValue(undefined),
@@ -129,6 +133,7 @@ import { ttsDownloadManager } from '@/services/tts/ttsDownloadManager';
 import { clearBookTTSDownloads } from '@/services/tts/providers/bookCacheStore';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import { deleteXRay } from '@/services/xray/store';
+import { stopXRayUpdate } from '@/services/xray/xrayService';
 import { requestStoragePermission } from '@/utils/permission';
 
 // Concrete test implementation of BaseAppService
@@ -666,6 +671,17 @@ describe('BaseAppService', () => {
 
       await service.deleteBook(book, 'purge');
       expect(deleteXRay).toHaveBeenCalledWith(service, 'book-hash');
+    });
+
+    // A book closed while its X-Ray was updating keeps updating, and would save it again.
+    test("stops the book's X-Ray update before dropping its X-Ray", async () => {
+      let stoppedFirst = false;
+      vi.mocked(deleteXRay).mockImplementationOnce(async () => {
+        stoppedFirst = vi.mocked(stopXRayUpdate).mock.calls.length > 0;
+      });
+      await service.deleteBook(book, 'purge');
+      expect(stopXRayUpdate).toHaveBeenCalledWith('book-hash');
+      expect(stoppedFirst).toBe(true);
     });
 
     test('purges the book though its X-Ray could not be dropped', async () => {
