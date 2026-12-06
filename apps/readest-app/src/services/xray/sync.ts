@@ -15,7 +15,7 @@ import type { XRayData } from './types';
 // A book's X-Ray syncs as a file per batch, holding its end CFI and data:
 // `<generation>-<start>-<end>-<previous>-<hash>.json`. A batch starts where
 // the one before it, `previous` (0 for none), ends, and was read knowing what
-// that one found. A Clear leaves `<generation>.json`: the batches before it
+// the ones before it found. A Clear leaves `<generation>.json`: the batches before it
 // stay behind.
 const BATCH = /^(\d+)-(\d+)-(\d+)-([0-9a-f]+)-([0-9a-f]+)\.json$/;
 const CLEAR = /^(\d+)\.json$/;
@@ -36,7 +36,8 @@ const linksOf = (generation: number, batches: readonly XRayBatch[]) => {
   return batches.map((batch, i) => {
     const start = batches[i - 1]?.position ?? 0;
     const body = JSON.stringify({ endCfi: batch.endCfi, data: batch.data });
-    const hash = md5Fingerprint(body);
+    // Of the batches up to it: two that read the same after different ones differ.
+    const hash = md5Fingerprint(`${previous}\n${body}`);
     const file = `${generation}-${start}-${batch.position}-${previous}-${hash}.json`;
     const link = { start, end: batch.position, previous, hash, batch, file, body };
     previous = hash;

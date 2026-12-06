@@ -182,6 +182,21 @@ describe('syncXRay', () => {
     expect(await namesIn(a)).toEqual(['Bea', 'Cid']);
   });
 
+  it('takes no batch of another device after one that only looks the same', async () => {
+    const dest = cloud();
+    const b = on(await device());
+    await save(b, 100, 'Bea');
+    // A batch in which nothing was found reads the same on any device.
+    await save(b, 200);
+    await save(b, 300, 'Cid');
+    await syncXRay(b, BOOK, [dest]);
+    const a = on(await device());
+    await save(a, 100, 'Anna');
+    await save(a, 200);
+    await syncXRay(a, BOOK, [dest]);
+    expect(await namesIn(a)).toEqual(['Bea', 'Cid']);
+  });
+
   it('keeps the stored X-Ray when replacing it fails', async () => {
     const a = on(await device());
     await save(a, 100, 'Anna');
