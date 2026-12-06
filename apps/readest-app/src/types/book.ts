@@ -240,6 +240,11 @@ export interface BookNote {
    * highlight in an EPUB. See utils/crosspointClipping.
    */
   crosspoint?: CrossPointAnchor | null;
+  /**
+   * Kept out of the reading groups the author is in. Absent means shared, so
+   * notes made before groups existed show up for the group.
+   */
+  private?: boolean;
 
   createdAt: number;
   updatedAt: number;

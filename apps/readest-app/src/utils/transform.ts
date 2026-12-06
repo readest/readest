@@ -220,6 +220,7 @@ export const transformBookNoteToDB = (bookNote: unknown, userId: string): DBBook
     global,
     ink,
     crosspoint,
+    private: isPrivate,
     createdAt,
     updatedAt,
     deletedAt,
@@ -244,6 +245,9 @@ export const transformBookNoteToDB = (bookNote: unknown, userId: string): DBBook
     ink,
     // Absent until a reader or app anchors the highlight for CrossPoint.
     crosspoint,
+    // Absent from clients that predate reading groups, so an upsert from one
+    // never clears the flag another device set.
+    private: isPrivate,
     created_at: new Date(createdAt ?? Date.now()).toISOString(),
     updated_at: new Date(updatedAt ?? Date.now()).toISOString(),
     // note that only null deleted_at is updated to the database, undefined is not
@@ -268,6 +272,7 @@ export const transformBookNoteFromDB = (dbBookNote: DBBookNote): BookNote => {
     global,
     ink,
     crosspoint,
+    private: isPrivate,
     created_at,
     updated_at,
     deleted_at,
@@ -291,6 +296,7 @@ export const transformBookNoteFromDB = (dbBookNote: DBBookNote): BookNote => {
     // a server without the column must not wipe strokes held locally.
     ...(ink ? { ink } : {}),
     ...(crosspoint ? { crosspoint } : {}),
+    ...(isPrivate ? { private: true } : {}),
     createdAt: new Date(created_at!).getTime(),
     updatedAt: new Date(updated_at!).getTime(),
     deletedAt: deleted_at ? new Date(deleted_at).getTime() : null,

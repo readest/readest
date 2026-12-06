@@ -43,6 +43,11 @@ describe('decideAnnotationDraw', () => {
     expect(decideAnnotationDraw(undefined, undefined)).toBe('none');
   });
 
+  it("returns group for another reading-group member's highlight, whatever its style", () => {
+    expect(decideAnnotationDraw('group-note:user-1:note-1', 'highlight')).toBe('group');
+    expect(decideAnnotationDraw('group-note:user-1:note-1', undefined)).toBe('group');
+  });
+
   it('returns global for a copy of a global annotation, whatever its style', () => {
     expect(decideAnnotationDraw('epubcfi(/6/4!/4)#g3-0', 'highlight')).toBe('global');
     expect(decideAnnotationDraw('epubcfi(/6/4!/4)#g3-0', undefined)).toBe('global');
@@ -107,6 +112,58 @@ describe('drawAnnotationOverlay for a global copy', () => {
     expect(g.style.getPropertyValue('stroke')).toBe('var(--color-base-content)');
     expect(g.getAttribute('stroke-opacity')).toBe('1');
     expect(g.getAttribute('stroke-dasharray')).toBe('2 2');
+  });
+});
+
+describe("drawAnnotationOverlay for a group member's highlight", () => {
+  const render = (eink = false) => {
+    const calls: Array<{ func: unknown; opts?: Record<string, unknown> }> = [];
+    const range = document.createRange();
+    range.selectNodeContents(document.body);
+    drawAnnotationOverlay(
+      {
+        draw: (func, opts) => calls.push({ func, opts }),
+        annotation: {
+          ...makeNote({ style: 'highlight', color: 'green' }),
+          value: 'group-note:user-1:note-1',
+        },
+        doc: document,
+        range,
+      },
+      {
+        settings: {
+          globalReadSettings: { customHighlightColors: {} },
+        } as unknown as SystemSettings,
+        viewSettings: {
+          isEink: eink,
+          isColorEink: false,
+          vertical: false,
+          defaultFontSize: 16,
+          lineHeight: 1.5,
+        } as ViewSettings,
+        isDarkMode: false,
+        isMobile: false,
+      },
+    );
+    expect(calls).toHaveLength(1);
+    const { func, opts } = calls[0]!;
+    const rects = [{ left: 10, top: 0, right: 50, bottom: 20, width: 40, height: 20 }];
+    return (func as (r: unknown, o: unknown) => SVGGElement)(rects, opts);
+  };
+
+  it("draws a dashed underline in the member's color, not a filled highlight", () => {
+    const g = render();
+    // The green highlight color (#4ade80), as the DOM reports it.
+    expect(g.style.getPropertyValue('stroke')).toBe('rgb(74, 222, 128)');
+    expect(g.getAttribute('stroke-width')).toBe('2');
+    expect(g.getAttribute('stroke-dasharray')).toBe('6 3');
+  });
+
+  it('stays apart from a global copy on black-and-white e-ink by its stroke', () => {
+    const g = render(true);
+    expect(g.style.getPropertyValue('stroke')).toBe('var(--color-base-content)');
+    expect(g.getAttribute('stroke-width')).toBe('2');
+    expect(g.getAttribute('stroke-dasharray')).toBe('6 3');
   });
 });
 

@@ -133,6 +133,7 @@ export function keepOmittedNoteColumns(client: DBBookNote, server: DBBookNote): 
     global: client.global === undefined ? server.global : client.global,
     ink: client.ink === undefined ? server.ink : client.ink,
     crosspoint: client.crosspoint === undefined ? keptAnchor : client.crosspoint,
+    private: client.private === undefined ? server.private : client.private,
   };
 }
 

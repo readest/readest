@@ -19,6 +19,7 @@ import { setProofreadRulesVisibility } from '@/app/reader/components/ProofreadRu
 import { setAboutDialogVisible } from '@/components/AboutWindow';
 import useBooksManager from '../../hooks/useBooksManager';
 import MenuItem from '@/components/MenuItem';
+import ReadingGroupMenu from './ReadingGroupMenu';
 import Menu from '@/components/Menu';
 
 interface BookMenuProps {
@@ -317,6 +318,9 @@ const BookMenu: React.FC<BookMenuProps> = ({ menuClassName, setIsDropdownOpen })
         />
       )}
       <hr aria-hidden='true' className='border-base-200 my-1' />
+      {sideBarBookKey && (
+        <ReadingGroupMenu bookKey={sideBarBookKey} setIsDropdownOpen={setIsDropdownOpen} />
+      )}
       <MenuItem label={_('Export Annotations')} onClick={handleExportAnnotations} />
       <MenuItem label={_('Import Annotations')} onClick={handleImportAnnotations} />
       <MenuItem

@@ -1,6 +1,6 @@
 import type { IconType } from 'react-icons';
 import { LuBookA, LuScanSearch } from 'react-icons/lu';
-import { PiNotePencil, PiRobot } from 'react-icons/pi';
+import { PiNotePencil, PiRobot, PiUsersThree } from 'react-icons/pi';
 import { RiQuillPenLine } from 'react-icons/ri';
 
 import type { TranslationFunc } from '@/hooks/useTranslation';
@@ -19,6 +19,12 @@ interface NotebookTabInfo {
 
 export const getNotebookTabs = (_: TranslationFunc): Record<NotebookTab, NotebookTabInfo> => ({
   notes: { label: _('Notes'), icon: PiNotePencil, title: _('Notebook'), titleIcon: RiQuillPenLine },
+  group: {
+    label: _('Group'),
+    icon: PiUsersThree,
+    title: _('Reading Group'),
+    titleIcon: PiUsersThree,
+  },
   ai: { label: _('AI'), icon: PiRobot, title: _('AI Assistant'), titleIcon: PiRobot },
   dictionary: {
     label: _('Dictionary'),
