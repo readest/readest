@@ -144,6 +144,20 @@ describe('PDF page frames (#8358)', () => {
     expect(drawn).toContain(closed[0]);
   });
 
+  // On the web, leaving the reader can put it in the back/forward cache, and
+  // Back shows the same frames again: only a frame that goes away releases.
+  it('keeps the scan of a frame put in the back/forward cache', async () => {
+    const { frame, doc, onZoom } = await openFrame();
+    await onZoom({ doc, scale: 1 });
+    frame.contentWindow!.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    await settle();
+    expect(closed).toEqual([]);
+
+    frame.remove();
+    await settle();
+    expect(closed).toHaveLength(1);
+  });
+
   it('stops drawing a page whose frame goes away mid-render', async () => {
     const { frame, doc, onZoom } = await openFrame();
     const rendering = onZoom({ doc, scale: 1 });
