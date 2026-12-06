@@ -42,9 +42,14 @@ const SideBar = ({}) => {
   const isMobile = window.innerWidth < 640;
   const [isFullHeightInMobile, setIsFullHeightInMobile] = useState(isMobile);
   // A phone in landscape leaves the TOC little height, so the book card gives
-  // way and the Book Menu offers Book Details instead (#8351). Landscape only:
-  // Android's on-screen keyboard shortens a portrait phone's window too.
-  const isShortWindow = useMediaQuery({ maxHeight: 639, orientation: 'landscape' });
+  // way and the Book Menu offers Book Details instead (#8351). The screen's
+  // orientation, not the viewport's: Android's on-screen keyboard can shorten
+  // a portrait phone's viewport until it is wider than tall.
+  const isShortWindow =
+    useMediaQuery({ maxHeight: 639 }) &&
+    (screen.orientation
+      ? screen.orientation.type.startsWith('landscape')
+      : window.innerWidth > window.innerHeight);
   const {
     sideBarWidth,
     isSideBarPinned,

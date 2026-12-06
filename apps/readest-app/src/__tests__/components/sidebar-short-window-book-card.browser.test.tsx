@@ -101,15 +101,25 @@ const { default: SideBar } = await import('@/app/reader/components/sidebar/SideB
 afterEach(async () => {
   cleanup();
   h.headerProps = [];
+  delete (window.screen as { orientation?: unknown }).orientation;
   await page.viewport(1920, 1080);
 });
+
+// The test iframe's viewport changes, but the screen stays the runner's: set
+// the screen's orientation to match the device being held that way.
+const holdScreen = (type: 'portrait-primary' | 'landscape-primary') =>
+  Object.defineProperty(window.screen, 'orientation', { configurable: true, value: { type } });
+const hold = async (width: number, height: number) => {
+  holdScreen(width > height ? 'landscape-primary' : 'portrait-primary');
+  await page.viewport(width, height);
+};
 
 const bookCard = () => screen.queryByTestId('book-card');
 const menuOffersBookDetails = () => h.headerProps.at(-1)?.showBookDetails === true;
 
 describe('sidebar book card by window height', () => {
   it('hides the card on a phone in landscape and moves Book Details into the menu', async () => {
-    await page.viewport(800, 369);
+    await hold(800, 369);
     render(<SideBar />);
 
     expect(bookCard()).toBeNull();
@@ -117,7 +127,7 @@ describe('sidebar book card by window height', () => {
   });
 
   it('keeps the card on a window 640 px tall or more', async () => {
-    await page.viewport(800, 640);
+    await hold(800, 640);
     render(<SideBar />);
 
     expect(bookCard()).not.toBeNull();
@@ -125,7 +135,7 @@ describe('sidebar book card by window height', () => {
   });
 
   it('keeps the card on a phone in portrait', async () => {
-    await page.viewport(390, 844);
+    await hold(390, 844);
     render(<SideBar />);
 
     expect(bookCard()).not.toBeNull();
@@ -133,10 +143,11 @@ describe('sidebar book card by window height', () => {
   });
 
   // Android shrinks the layout viewport under the on-screen keyboard
-  // (interactive-widget=resizes-content), so typing in the sidebar search on a
-  // portrait phone leaves a short but still portrait window.
+  // (interactive-widget=resizes-content). On a small portrait phone typing in
+  // the sidebar search can leave the viewport wider than tall.
   it('keeps the card when the keyboard shortens a phone in portrait', async () => {
-    await page.viewport(412, 560);
+    holdScreen('portrait-primary');
+    await page.viewport(360, 330);
     render(<SideBar />);
 
     expect(bookCard()).not.toBeNull();
@@ -144,15 +155,15 @@ describe('sidebar book card by window height', () => {
   });
 
   it('follows a rotation while the sidebar is open', async () => {
-    await page.viewport(390, 844);
+    await hold(390, 844);
     render(<SideBar />);
     expect(bookCard()).not.toBeNull();
 
-    await page.viewport(844, 390);
+    await hold(844, 390);
     await vi.waitFor(() => expect(bookCard()).toBeNull());
     expect(menuOffersBookDetails()).toBe(true);
 
-    await page.viewport(390, 844);
+    await hold(390, 844);
     await vi.waitFor(() => expect(bookCard()).not.toBeNull());
     expect(menuOffersBookDetails()).toBe(false);
   });
