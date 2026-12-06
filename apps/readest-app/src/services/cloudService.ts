@@ -117,6 +117,10 @@ export async function deleteBook(
     }
     void purgeCloudBookData(book.hash);
     book.uploadedAt = null;
+    // The cloud row keeps `uploaded_at` until a newer row replaces it: stamp
+    // the removal the way uploadBook stamps an upload, or it is never pushed
+    // and the next pull marks the book uploaded again (#8352).
+    book.updatedAt = Math.max(Date.now(), book.updatedAt + 1);
   }
 }
 
