@@ -37,6 +37,7 @@ import { initJieba } from '@/utils/jieba';
 import RSVPOverlay from './RSVPOverlay';
 import RSVPInPage from './RSVPInPage';
 import RSVPStartDialog from './RSVPStartDialog';
+import type { RsvpPositionDetail } from '../ReadingStatsTracker';
 
 const IN_PAGE_KEY = 'readest_rsvp_in_page';
 const PDF_TEXT_PROBE_PAGES = 10;
@@ -701,6 +702,36 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
       setRsvpPlaying(false);
     };
   }, [isActive]);
+
+  // Reading statistics: RSVP reads on over a page that doesn't turn, so tell
+  // ReadingStatsTracker where in the book each word shown is. A fixed-layout
+  // page is a section of its own, which the view turns to.
+  useEffect(() => {
+    const controller = controllerRef.current;
+    const view = getView(bookKey);
+    if (!isActive || !controller || !view || getBookData(bookKey)?.isFixedLayout) return;
+    const report = () => {
+      const { words, currentIndex } = controller.currentState;
+      const word = words[currentIndex];
+      if (word?.docIndex === undefined) return;
+      const fractions = view.getSectionFractions();
+      const start = fractions[word.docIndex] ?? 0;
+      const end = fractions[word.docIndex + 1] ?? start;
+      const detail: RsvpPositionDetail = {
+        bookKey,
+        fraction: start + ((end - start) * currentIndex) / words.length,
+        word: `${word.docIndex}:${currentIndex}`,
+        text: controller.currentChunkIndices.map((i) => words[i]?.text).join(' '),
+      };
+      eventDispatcher.dispatch('rsvp-position', detail);
+    };
+    report();
+    controller.addEventListener('rsvp-state-change', report);
+    return () => {
+      controller.removeEventListener('rsvp-state-change', report);
+      eventDispatcher.dispatch('rsvp-position', { bookKey } satisfies RsvpPositionDetail);
+    };
+  }, [bookKey, getBookData, getView, isActive]);
   const speedReadingPlaying = isActive && (ttsActive ? ttsPlaying : rsvpPlaying);
   useScreenWakeLock(
     speedReadingPlaying && !settings.screenWakeLock,

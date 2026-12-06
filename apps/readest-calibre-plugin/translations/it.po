@@ -218,6 +218,14 @@ msgstr "Sessione scaduta, accedi di nuovo"
 msgid "Not authenticated"
 msgstr "Non autenticato"
 
+#: api.py:328
+msgid "Readest Cloud is limiting sync requests from this account. Try again after %s."
+msgstr "Readest Cloud sta limitando le richieste di sincronizzazione di questo account. Riprova dopo le %s."
+
+#: api.py:334
+msgid "Readest Cloud is limiting sync requests from this account. Try again later."
+msgstr "Readest Cloud sta limitando le richieste di sincronizzazione di questo account. Riprova più tardi."
+
 msgid "Request failed (%s)"
 msgstr "Richiesta non riuscita (%s)"
 

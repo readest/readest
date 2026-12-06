@@ -138,6 +138,15 @@ const renderPageCanvas = async (
   return { canvas, renderDpr, displayW };
 };
 
+// The options the last makePDF() passed to pdf.js' getDocument().
+const getDocumentOptions = () => {
+  const { pdfjsLib } = globalThis as unknown as {
+    pdfjsLib: { getDocument: { mock: { calls: [Record<string, unknown>][] } } };
+  };
+  const { calls } = pdfjsLib.getDocument.mock;
+  return calls[calls.length - 1]![0];
+};
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -286,17 +295,9 @@ describe('PDF image decode cap (#6521)', () => {
   // which jetsam kills past ~300 MB; after three kills WebKit tears the page down
   // and the reader reloads to the library. pdf.js downscales images above
   // `canvasMaxAreaInBytes`, so mobile WebViews must pass a cap.
-  const getDocumentOptions = async () => {
-    const { pdfjsLib } = globalThis as unknown as {
-      pdfjsLib: { getDocument: { mock: { calls: [Record<string, unknown>][] } } };
-    };
-    const { calls } = pdfjsLib.getDocument.mock;
-    return calls[calls.length - 1]![0];
-  };
-
   it('caps decoded image area on a mobile WebView', async () => {
     await renderPageCanvas(2, 1, { userAgent: IPAD_UA, maxTouchPoints: 5 });
-    const { canvasMaxAreaInBytes, useWorkerFetch } = await getDocumentOptions();
+    const { canvasMaxAreaInBytes, useWorkerFetch } = getDocumentOptions();
     expect(canvasMaxAreaInBytes).toBeGreaterThan(0);
     // Well under one 9000x12000 page decoded to RGBA.
     expect(canvasMaxAreaInBytes).toBeLessThan(9000 * 12000 * 4);
@@ -306,16 +307,45 @@ describe('PDF image decode cap (#6521)', () => {
 
   it('leaves pdf.js defaults alone on desktop', async () => {
     await renderPageCanvas(2, 1);
-    const { canvasMaxAreaInBytes, useWorkerFetch } = await getDocumentOptions();
+    const { canvasMaxAreaInBytes, useWorkerFetch } = getDocumentOptions();
     expect(canvasMaxAreaInBytes).toBeUndefined();
     expect(useWorkerFetch).toBeUndefined();
   });
 
   it('passes absolute decoder URLs, which a blob: worker can still resolve', async () => {
     await renderPageCanvas(2, 1, { userAgent: IPAD_UA, maxTouchPoints: 5 });
-    const { wasmUrl, cMapUrl, standardFontDataUrl } = await getDocumentOptions();
+    const { wasmUrl, cMapUrl, standardFontDataUrl } = getDocumentOptions();
     for (const url of [wasmUrl, cMapUrl, standardFontDataUrl]) {
       expect(String(url)).toMatch(/^[a-z]+:\/\/[^/]+\/vendor\/pdfjs\//);
+    }
+  });
+});
+
+describe('PDF fonts the book does not embed (#8356)', () => {
+  // A PDF that names Times New Roman without embedding it is drawn with pdf.js'
+  // system-font stand-in for Times. Android ships none of the fonts it tries,
+  // so the text fell back to Noto Serif, which is wider: each glyph was squeezed
+  // into a Times-sized slot and the lines looked cramped. pdf.js' own viewer
+  // turns system fonts off on Android for this (pdf.js #18210) and draws the
+  // standard 14 fonts from its bundled metric-compatible files.
+  const ANDROID_UA =
+    'Mozilla/5.0 (Linux; Android 14; SM-P610) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.92 Safari/537.36';
+
+  it('draws them from the bundled fonts on Android', async () => {
+    await renderPageCanvas(2, 1, { userAgent: ANDROID_UA, maxTouchPoints: 5 });
+    const { useSystemFonts } = getDocumentOptions();
+    expect(useSystemFonts).toBe(false);
+  });
+
+  it('keeps system fonts on iOS, iPadOS and desktop, which have Times', async () => {
+    for (const platform of [
+      { userAgent: IPHONE_UA, maxTouchPoints: 5 },
+      { userAgent: IPAD_UA, maxTouchPoints: 5 },
+      { userAgent: DESKTOP_UA, maxTouchPoints: 0 },
+    ]) {
+      await renderPageCanvas(2, 1, platform);
+      const { useSystemFonts } = getDocumentOptions();
+      expect(useSystemFonts).toBeUndefined();
     }
   });
 });

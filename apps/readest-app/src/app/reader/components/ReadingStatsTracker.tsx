@@ -8,7 +8,13 @@ import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
 import { TrackerCore, type FlushedEvent } from '@/services/statistics/trackerCore';
-import { ReadingSpeedTracker } from '@/services/statistics/readingSpeed';
+import {
+  countReadingUnits,
+  guessSpeedLanguage,
+  isReadingPace,
+  ReadingSpeedTracker,
+} from '@/services/statistics/readingSpeed';
+import { pageFromFraction } from '@/services/statistics/ttsStatsRecorder';
 import { getBookHashFromKey, ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import { DEFAULT_STATS_TRACKING_CONFIG, type ReadingSpeedSample } from '@/types/statistics';
 import { SyncClient } from '@/libs/sync';
@@ -25,6 +31,18 @@ import type { BookProgress } from '@/types/book';
 import { getBookLangCode } from '@/utils/book';
 
 const nowSec = () => Math.floor(Date.now() / 1000);
+
+// Reopen an RSVP page event this old, so the words still coming in on one page
+// never reach TrackerCore's maxEventSeconds cap (as TtsStatsRecorder does).
+const RSVP_RENEW_AFTER_SEC = 60;
+
+/** Where RSVP is in the book: the word shown, or no fraction once RSVP closes. */
+export interface RsvpPositionDetail {
+  bookKey: string;
+  fraction?: number;
+  word?: string;
+  text?: string;
+}
 
 // Statistics are best-effort telemetry: a failed write or sync (e.g. the
 // statistics DB torn down mid-flight on app teardown -> "database ... not
@@ -59,6 +77,19 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
     ttsSessionManager.getPlaybackState() === 'playing' &&
       ttsSessionManager.getActiveSession()?.bookHash === getBookHashFromKey(bookKey),
   );
+  // RSVP speed reading shows the book a word at a time over a page that doesn't
+  // turn, so while it is open the page read is the shown word's: RSVPControl
+  // reports each one and the view's page changes are ignored.
+  const rsvpOpenRef = useRef(false);
+  // The RSVP page being read: when its event opened, and the words shown on it.
+  const rsvpPageRef = useRef<{
+    page: number;
+    openedAt: number;
+    startMs: number;
+    lastMs: number;
+    word: string;
+    texts: string[];
+  } | null>(null);
 
   const bookData = getBookData(bookKey);
   const book = bookData?.book;
@@ -191,11 +222,88 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
   // Page changes drive the tracker. Speed first: a page turn ends the sample
   // and saves the page, which carries it.
   useEffect(() => {
-    if (ttsPlayingRef.current) return;
+    if (ttsPlayingRef.current || rsvpOpenRef.current) return;
     trackSpeed(progress);
     openPageAt(progress?.pageinfo);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progress?.pageinfo]);
+
+  useEffect(() => {
+    // An RSVP page read is a speed sample: the words shown on it, over the time
+    // from its first word to the next page's, pauses included. On the page RSVP
+    // closes on, it ends at the last word, so a pause before closing is left out.
+    const finishRsvpPage = (closing = false) => {
+      const rsvp = rsvpPageRef.current;
+      rsvpPageRef.current = null;
+      if (!rsvp) return;
+      const { unit, count } = countReadingUnits(rsvp.texts.join(' '), bookLanguage);
+      const sample = {
+        unit,
+        count,
+        startTimeMs: rsvp.startMs,
+        durationMs: (closing ? rsvp.lastMs : Date.now()) - rsvp.startMs,
+      };
+      if (!isReadingPace(sample)) return;
+      speedRef.current.push({ ...sample, lang: guessSpeedLanguage(unit, bookLanguage) });
+    };
+    const onRsvpPosition = (event: Event) => {
+      const detail = (event as CustomEvent).detail as RsvpPositionDetail;
+      if (detail.bookKey !== bookKey) return;
+      const { fraction, word = '', text = '' } = detail;
+      const open = fraction !== undefined;
+      if (open !== rsvpOpenRef.current) {
+        rsvpOpenRef.current = open;
+        speedTracker.reset();
+        if (!open) {
+          // Closed: back to the page on screen.
+          finishRsvpPage(true);
+          if (ttsPlayingRef.current) return;
+          const position = getBookProgress(bookKey);
+          openPageAt(position?.pageinfo);
+          trackSpeed(position);
+          return;
+        }
+      }
+      const total = getBookProgress(bookKey)?.pageinfo?.total;
+      if (!open || !total || ttsPlayingRef.current || document.visibilityState === 'hidden') {
+        return;
+      }
+      const page = pageFromFraction(fraction, total);
+      const now = nowSec();
+      const rsvp = rsvpPageRef.current;
+      if (rsvp?.page !== page) {
+        finishRsvpPage();
+        // The page's event starts at its first word, so the renewal below times
+        // it, even when the page was already open before RSVP started on it.
+        void persist(coreRef.current.onIdle(now));
+        const startMs = Date.now();
+        rsvpPageRef.current = {
+          page,
+          openedAt: now,
+          startMs,
+          lastMs: startMs,
+          word,
+          texts: [text],
+        };
+      } else {
+        if (now - rsvp.openedAt >= RSVP_RENEW_AFTER_SEC) {
+          void persist(coreRef.current.onIdle(now));
+          rsvp.openedAt = now;
+        }
+        if (rsvp.word !== word) {
+          rsvp.word = word;
+          rsvp.lastMs = Date.now();
+          rsvp.texts.push(text);
+        }
+      }
+      // Opens the page, or keeps dwelling on it, and rearms the idle timeout:
+      // a pause counts until it, as on a page that doesn't turn.
+      openPageAt({ current: page - 1, total });
+    };
+    eventDispatcher.on('rsvp-position', onRsvpPosition);
+    return () => eventDispatcher.off('rsvp-position', onRsvpPosition);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookKey, bookMd5]);
 
   // Hand the clock to TtsStatsRecorder while this book is read aloud, and take
   // it back afterwards. TTS turns pages to follow the narration, so without
@@ -212,6 +320,7 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
       if (playing) {
         if (idleRef.current) clearTimeout(idleRef.current);
         speedTracker.reset();
+        rsvpPageRef.current = null;
         void persist(coreRef.current.onIdle(nowSec()));
       } else {
         const position = getBookProgress(bookKey);
@@ -230,8 +339,9 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
       if (document.visibilityState === 'hidden') {
         if (idleRef.current) clearTimeout(idleRef.current);
         speedTracker.reset();
+        rsvpPageRef.current = null;
         void persist(coreRef.current.onHide(nowSec()));
-      } else if (!ttsPlayingRef.current) {
+      } else if (!ttsPlayingRef.current && !rsvpOpenRef.current) {
         trackSpeed(getBookProgress(bookKey));
       }
     };

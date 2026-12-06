@@ -1,0 +1,102 @@
+import { getCloudflareContext } from '@opennextjs/cloudflare';
+import { NextResponse } from 'next/server';
+import { UsageStatsManager } from '@/utils/usage';
+
+// Per-account throttle for the sync API, in two tiers. See docs/sync-throttle.md.
+//
+// Burst: every sync route counts against one Cloudflare rate-limit binding
+// keyed by user id (requests per minute, set far above any real client). It
+// stops request floods; the counter is per Cloudflare location, which is fine
+// for that.
+//
+// Volume: GET /api/sync charges the bytes it serves to the account's daily
+// usage. Only responses of SYNC_PULL_CHARGE_MIN_BYTES or more are charged, so
+// the database write is rare: an incremental sync stays below it, a
+// re-download of the library does not. Once the day's total passes the budget,
+// this isolate answers the account's pulls with 429 until UTC midnight without
+// querying Supabase. Another isolate learns it at the account's next large
+// response. Pushes are never blocked by the budget.
+
+interface SyncThrottleEnv {
+  SYNC_RATE_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
+  SYNC_THROTTLE_AE?: {
+    writeDataPoint(point: { indexes?: string[]; blobs?: string[]; doubles?: number[] }): void;
+  };
+  // Unset (dev, self-host) turns the volume tier off.
+  SYNC_PULL_DAILY_BUDGET_MB?: string;
+}
+
+export const SYNC_PULL_CHARGE_MIN_BYTES = 64 * 1024;
+const USAGE_TYPE = 'sync_pull_kb';
+const BURST_RETRY_AFTER_S = 60;
+
+const blockedUntil = new Map<string, number>();
+
+const getEnv = (): SyncThrottleEnv => {
+  try {
+    return (getCloudflareContext().env ?? {}) as SyncThrottleEnv;
+  } catch {
+    return {};
+  }
+};
+
+const nextUtcMidnight = (now: number) => {
+  const d = new Date(now);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+};
+
+const refuse = (env: SyncThrottleEnv, userId: string, tier: string, retryAfterS: number) => {
+  env.SYNC_THROTTLE_AE?.writeDataPoint({ indexes: [userId], blobs: [tier] });
+  return NextResponse.json(
+    // `code` tells the replica client (shipped versions included) this is not a
+    // row rejection, so it keeps the rows queued instead of dropping them.
+    {
+      error: 'Too many sync requests, try again later',
+      code: 'RATE_LIMITED',
+      retryAfter: retryAfterS,
+    },
+    { status: 429, headers: { 'Retry-After': String(retryAfterS) } },
+  );
+};
+
+/** A 429 response when the account is throttled, otherwise null. */
+export const throttleSync = async (
+  userId: string,
+  kind: 'pull' | 'other',
+): Promise<NextResponse | null> => {
+  const env = getEnv();
+  if (kind === 'pull') {
+    const until = blockedUntil.get(userId);
+    if (until !== undefined) {
+      const now = Date.now();
+      if (until > now) return refuse(env, userId, 'budget', Math.ceil((until - now) / 1000));
+      blockedUntil.delete(userId);
+    }
+  }
+  if (env.SYNC_RATE_LIMITER) {
+    const { success } = await env.SYNC_RATE_LIMITER.limit({ key: userId });
+    if (!success) return refuse(env, userId, 'burst', BURST_RETRY_AFTER_S);
+  }
+  return null;
+};
+
+/** Charges a served pull body (its UTF-8 bytes) to the account's daily budget. */
+export const chargeSyncPull = async (userId: string, bytes: number): Promise<void> => {
+  if (bytes < SYNC_PULL_CHARGE_MIN_BYTES) return;
+  const env = getEnv();
+  const budgetMb = Number(env.SYNC_PULL_DAILY_BUDGET_MB);
+  if (!(budgetMb > 0)) return;
+  // The total is for the day the charge started, so the block ends with that day.
+  const chargedAt = Date.now();
+  const totalKb = await UsageStatsManager.trackUsage(userId, USAGE_TYPE, Math.ceil(bytes / 1024));
+  if (totalKb > budgetMb * 1024) {
+    // A late answer from the previous day never shortens a newer day's block.
+    const until = nextUtcMidnight(chargedAt);
+    if ((blockedUntil.get(userId) ?? 0) < until) blockedUntil.set(userId, until);
+    env.SYNC_THROTTLE_AE?.writeDataPoint({
+      indexes: [userId],
+      blobs: ['over_budget'],
+      doubles: [totalKb],
+    });
+  }
+};

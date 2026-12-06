@@ -70,7 +70,14 @@ const markdown = new Marked({ gfm: true }).use(
   },
 );
 
-export async function makeMarkdownBook(file: File): Promise<BookDoc> {
+/**
+ * @param loadImage reads an image the text links by relative path, when the
+ *   file came with its images (a zip of Markdown); see buildHtmlBook
+ */
+export async function makeMarkdownBook(
+  file: File,
+  loadImage?: (src: string) => Promise<Blob | null>,
+): Promise<BookDoc> {
   const text = await file.text();
   // The frontmatter block is stripped before rendering so it does not show up
   // as a stray `<hr>` + text; its keys become the book's metadata (issue #5279).
@@ -100,5 +107,7 @@ export async function makeMarkdownBook(file: File): Promise<BookDoc> {
       // Frontmatter may list several authors; the import formats the array.
     } as BookMetadata,
     coverBlob,
+    'ltr',
+    loadImage,
   );
 }
