@@ -12,36 +12,59 @@ import {
 } from './store';
 import type { XRayData } from './types';
 
-// A book's X-Ray syncs as a file per batch, `<generation>-<start>-<end>-<hash>.json`
-// holding its end CFI and data; a batch starts where the one before it ends.
-// A Clear leaves `<generation>.json`: the batches before it stay behind.
-const BATCH = /^(\d+)-(\d+)-(\d+)-[0-9a-f]+\.json$/;
+// A book's X-Ray syncs as a file per batch, holding its end CFI and data:
+// `<generation>-<start>-<end>-<previous>-<hash>.json`. A batch starts where
+// the one before it, `previous` (0 for none), ends, and was read knowing what
+// that one found. A Clear leaves `<generation>.json`: the batches before it
+// stay behind.
+const BATCH = /^(\d+)-(\d+)-(\d+)-([0-9a-f]+)-([0-9a-f]+)\.json$/;
 const CLEAR = /^(\d+)\.json$/;
+const NONE = '0';
 
 interface Link {
   start: number;
   end: number;
+  previous: string;
+  hash: string;
   batch?: XRayBatch;
   file?: string;
 }
 
+/** `batches` as links, each with the name and body of its file. */
+const linksOf = (generation: number, batches: readonly XRayBatch[]) => {
+  let previous = NONE;
+  return batches.map((batch, i) => {
+    const start = batches[i - 1]?.position ?? 0;
+    const body = JSON.stringify({ endCfi: batch.endCfi, data: batch.data });
+    const hash = md5Fingerprint(body);
+    const file = `${generation}-${start}-${batch.position}-${previous}-${hash}.json`;
+    const link = { start, end: batch.position, previous, hash, batch, file, body };
+    previous = hash;
+    return link;
+  });
+};
+
 /** The links that read furthest from the start of the book; the first one met wins a tie. */
 const furthest = (links: readonly Link[]): Link[] => {
-  const from = new Map<number, Link[]>();
-  for (const link of links) from.set(link.start, [...(from.get(link.start) ?? []), link]);
-  const paths = new Map<number, Link[]>();
-  const pathFrom = (at: number): Link[] => {
-    let best = paths.get(at);
+  const after = new Map<string, Link[]>();
+  for (const link of links) {
+    const key = `${link.start}:${link.previous}`;
+    after.set(key, [...(after.get(key) ?? []), link]);
+  }
+  const paths = new Map<string, Link[]>();
+  const pathFrom = (at: number, previous: string): Link[] => {
+    const key = `${at}:${previous}`;
+    let best = paths.get(key);
     if (best) return best;
     best = [];
-    for (const link of from.get(at) ?? []) {
-      const path = [link, ...pathFrom(link.end)];
+    for (const link of after.get(key) ?? []) {
+      const path = [link, ...pathFrom(link.end, link.hash)];
       if (path.at(-1)!.end > (best.at(-1)?.end ?? at)) best = path;
     }
-    paths.set(at, best);
+    paths.set(key, best);
     return best;
   };
-  return pathFrom(0);
+  return pathFrom(0, NONE);
 };
 
 const readBatch = async (
@@ -98,14 +121,18 @@ export const syncXRay = async (
       batches = [];
     }
   }
-  const links: Link[] = batches.map((batch, i) => ({
-    start: batches[i - 1]?.position ?? 0,
-    end: batch.position,
-    batch,
-  }));
+  const links: Link[] = linksOf(generation, batches);
   for (const file of remote.keys()) {
-    const [, of, start, end] = BATCH.exec(file)?.map(Number) ?? [];
-    if (of === generation && end! > start!) links.push({ start: start!, end: end!, file });
+    const [, of, start, end, previous, hash] = BATCH.exec(file) ?? [];
+    if (Number(of) === generation && Number(end) > Number(start)) {
+      links.push({
+        start: Number(start),
+        end: Number(end),
+        previous: previous!,
+        hash: hash!,
+        file,
+      });
+    }
   }
   const chain = furthest(links);
   if ((chain.at(-1)?.end ?? 0) > (batches.at(-1)?.position ?? 0)) {
@@ -125,11 +152,7 @@ export const syncXRay = async (
 
   const files = new Map<string, string>();
   if (generation) files.set(`${generation}.json`, '{}');
-  batches.forEach(({ position, endCfi, data }, i) => {
-    const body = JSON.stringify({ endCfi, data });
-    const start = batches[i - 1]?.position ?? 0;
-    files.set(`${generation}-${start}-${position}-${md5Fingerprint(body)}.json`, body);
-  });
+  for (const { file, body } of linksOf(generation, batches)) files.set(file, body);
   await pushBookData(
     {
       id: SYNC_BOOK_XRAY_DIR,

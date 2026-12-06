@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import { syncBookXRay, updateXRay } from '@/services/xray/xrayService';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 
@@ -10,9 +11,14 @@ const SETTLE_MS = 3000;
  */
 export const useXRayAutoUpdate = (bookKey: string, location: string | undefined) => {
   const enabled = useCustomDictionaryStore((s) => s.settings.xrayAutoUpdate ?? false);
+  const isDictionary = useCustomDictionaryStore(
+    (s) => !!s.settings.providerEnabled[BUILTIN_PROVIDER_IDS.xray],
+  );
+  // Again when X-Ray comes on, as it does once the settings of a reader just
+  // opened load.
   useEffect(() => {
     void syncBookXRay(bookKey);
-  }, [bookKey]);
+  }, [bookKey, enabled, isDictionary]);
   useEffect(() => {
     if (!enabled || !location) return;
     const timer = setTimeout(() => void updateXRay(bookKey, { wholeBatches: true }), SETTLE_MS);

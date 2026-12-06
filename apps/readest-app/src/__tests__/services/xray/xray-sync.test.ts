@@ -168,6 +168,30 @@ describe('syncXRay', () => {
     expect(await namesIn(a)).toEqual(['A1', 'A2', 'A3']);
   });
 
+  it('takes the batches of one device, not one from each, where both end at the same place', async () => {
+    const dest = cloud();
+    const b = on(await device());
+    await save(b, 100, 'Bea');
+    await save(b, 300, 'Cid');
+    await syncXRay(b, BOOK, [dest]);
+    const a = on(await device());
+    await save(a, 100, 'Anna');
+    expect(await syncXRay(a, BOOK, [dest])).toBe(true);
+    // B's second batch was read knowing only what B's first one found.
+    expect(await namesIn(a)).toEqual(['Bea', 'Cid']);
+  });
+
+  it('keeps the stored X-Ray when replacing it fails', async () => {
+    const a = on(await device());
+    await save(a, 100, 'Anna');
+    const broken = { position: 200, endCfi: CFI, data: { entities: [1n] } as unknown as XRayData };
+    await expect(
+      replaceXRay(a, BOOK, 1000, [{ position: 100, endCfi: CFI, data: data('Boris') }, broken]),
+    ).rejects.toThrow();
+    expect(await namesIn(a)).toEqual(['Anna']);
+    expect(await getXRayGeneration(a, BOOK)).toBe(0);
+  });
+
   it('clears the X-Ray on every device after a Clear on one, for good', async () => {
     const dest = cloud();
     const a = on(await device());
@@ -281,6 +305,37 @@ describe('the X-Ray of an open book', () => {
     const generation = await getXRayGeneration(app, BOOK.split('-')[0]!);
     expect(generation).toBeGreaterThan(0);
     await vi.waitFor(() => expect([...dest.files.keys()]).toEqual([`${generation}.json`]));
+  });
+
+  it('saves what it read before a section failed to load before a Clear can run', async () => {
+    h.destinations = [];
+    const sections = (h.bookData['bookDoc'] as { sections: unknown[] }).sections;
+    const text = 'Anna met Boris in Kazan. '.repeat(520);
+    sections[0] = {
+      createDocument: async () => {
+        const doc = document.implementation.createHTMLDocument();
+        doc.body.innerHTML = `<p>${text}</p>`;
+        return doc;
+      },
+    };
+    sections[1] = { createDocument: () => Promise.reject(new Error('unreadable section')) };
+    const app = on(await device());
+    app.ask = async () => true;
+    h.generateChatText.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(
+            () =>
+              resolve(JSON.stringify({ entities: [entity('Anna', 'Anna met Boris in Kazan.')] })),
+            50,
+          ),
+        ),
+    );
+    h.location = page(1);
+    await updateXRay(BOOK);
+    await clearBookXRay(BOOK, 'Sure?');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(await getBookXRay(BOOK)).toBeNull();
   });
 
   it('asks no sync destination while X-Ray is off', async () => {

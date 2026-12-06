@@ -114,23 +114,42 @@ export const saveXRayBatch = async (
   if (cached?.bookHash === bookHash) cached.batches.push(batch);
 };
 
-/** Stores `batches`, none to clear it, as the X-Ray of a book in `generation`. */
-export const replaceXRay = async (
+// Replacements share the connection's transaction, so they take turns.
+let replacing: Promise<void> = Promise.resolve();
+
+/**
+ * Stores `batches`, none to clear it, as the X-Ray of a book in `generation`;
+ * if that fails, the X-Ray stored before stays.
+ */
+export const replaceXRay = (
   appService: AppService,
   bookHash: string,
   generation: number,
   batches: readonly XRayBatch[],
 ): Promise<void> => {
-  const db = await openDb(appService);
-  await db.execute('DELETE FROM xray_batches WHERE book_hash = ?', [bookHash]);
-  if (cached?.bookHash === bookHash) cached = null;
-  for (const batch of batches) await saveXRayBatch(appService, bookHash, batch);
-  await db.execute(
-    'INSERT OR REPLACE INTO xray_generations (book_hash, generation) VALUES (?, ?)',
-    [bookHash, generation],
-  );
-  // A read while this ran may have kept part of it.
-  if (cached?.bookHash === bookHash) cached = null;
+  const replace = async () => {
+    const db = await openDb(appService);
+    await db.execute('BEGIN');
+    try {
+      await db.execute('DELETE FROM xray_batches WHERE book_hash = ?', [bookHash]);
+      if (cached?.bookHash === bookHash) cached = null;
+      for (const batch of batches) await saveXRayBatch(appService, bookHash, batch);
+      await db.execute(
+        'INSERT OR REPLACE INTO xray_generations (book_hash, generation) VALUES (?, ?)',
+        [bookHash, generation],
+      );
+      await db.execute('COMMIT');
+    } catch (err) {
+      await db.execute('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      // A read while this ran may have kept part of it.
+      if (cached?.bookHash === bookHash) cached = null;
+    }
+  };
+  const done = replacing.then(replace, replace);
+  replacing = done.catch(() => {});
+  return done;
 };
 
 /** Turso has no auto-checkpoint: fold the WAL into the file after an update. */

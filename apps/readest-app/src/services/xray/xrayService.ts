@@ -213,6 +213,8 @@ export const updateXRay = async (
   let error: string | undefined;
   let unlock: (() => void) | undefined;
   let saves = 0;
+  // Batches are saved in reading order, one after another.
+  let saved: Promise<void> = Promise.resolve();
   try {
     // After a sync of the book begun before, such as on opening it.
     unlock = await lock(bookHash);
@@ -249,7 +251,6 @@ export const updateXRay = async (
     };
     const known = new Set(names);
     const inFlight: Promise<void>[] = [];
-    let saved: Promise<void> = Promise.resolve();
     let batch: XRayPassage[] = [];
     let chars = 0;
     const flush = async () => {
@@ -311,6 +312,9 @@ export const updateXRay = async (
   } catch (err) {
     if (signal.reason !== STOPPED) error = err instanceof Error ? err.message : String(err);
   } finally {
+    // What was asked before a failure, such as a section that won't load, is
+    // still saved: before a sync or Clear of the book can run.
+    await saved.catch(() => {});
     unlock?.();
     controllers.delete(bookHash);
     setUpdate({ running: false, error });
