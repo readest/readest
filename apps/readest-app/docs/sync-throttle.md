@@ -46,7 +46,9 @@ advances.
 - The KOReader plugin signs out only on `401` or `Not authenticated`; a `429` is
   an ordinary sync error.
 - The Calibre plugin from #8365 on stops the job and says when to try again.
-  Earlier versions report "Could not reach Readest" and go on to the next book.
+  Earlier versions stop the job with "Could not reach Readest" when the first
+  pull is refused; when a per-book push is refused, they mark that book failed
+  and go on to the next.
 
 ## Configuration and monitoring
 
