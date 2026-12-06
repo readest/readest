@@ -3032,5 +3032,12 @@
   "Refresh Cover": "Perbarui Sampul",
   "Remove Blank Lines": "Hapus Baris Kosong",
   "Hide empty lines between paragraphs in this book.": "Sembunyikan baris kosong di antara paragraf dalam buku ini.",
-  "Masonry": "Masonry"
+  "Masonry": "Masonry",
+  "Text recognition failed on page {{page}}": "Pengenalan teks gagal di halaman {{page}}",
+  "Text recognition failed": "Pengenalan teks gagal",
+  "Recognize Text": "Pengenalan Teks",
+  "Text Language": "Bahasa Teks",
+  "Recognizing text: {{progress}}%": "Mengenali teks: {{progress}}%",
+  "Preparing text recognition...": "Mempersiapkan pengenalan teks...",
+  "Text recognition continues in the background.": "Pengenalan teks berlanjut di latar belakang."
 }

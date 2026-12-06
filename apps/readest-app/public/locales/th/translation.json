@@ -3032,5 +3032,12 @@
   "Refresh Cover": "รีเฟรชปก",
   "Remove Blank Lines": "ลบบรรทัดว่าง",
   "Hide empty lines between paragraphs in this book.": "ซ่อนบรรทัดว่างระหว่างย่อหน้าในหนังสือเล่มนี้",
-  "Masonry": "โมเสก"
+  "Masonry": "โมเสก",
+  "Text recognition failed on page {{page}}": "การรู้จำข้อความในหน้า {{page}} ล้มเหลว",
+  "Text recognition failed": "การรู้จำข้อความล้มเหลว",
+  "Recognize Text": "การรู้จำข้อความ",
+  "Text Language": "ภาษาของข้อความ",
+  "Recognizing text: {{progress}}%": "กำลังรู้จำข้อความ: {{progress}}%",
+  "Preparing text recognition...": "กำลังเตรียมการรู้จำข้อความ...",
+  "Text recognition continues in the background.": "การรู้จำข้อความจะดำเนินต่อในเบื้องหลัง"
 }

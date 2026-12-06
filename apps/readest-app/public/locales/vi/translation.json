@@ -3032,5 +3032,12 @@
   "Refresh Cover": "Làm mới ảnh bìa",
   "Remove Blank Lines": "Xóa dòng trống",
   "Hide empty lines between paragraphs in this book.": "Ẩn các dòng trống giữa các đoạn trong sách này.",
-  "Masonry": "Lưới so le"
+  "Masonry": "Lưới so le",
+  "Text recognition failed on page {{page}}": "Không thể nhận dạng văn bản ở trang {{page}}",
+  "Text recognition failed": "Không thể nhận dạng văn bản",
+  "Recognize Text": "Nhận dạng văn bản",
+  "Text Language": "Ngôn ngữ văn bản",
+  "Recognizing text: {{progress}}%": "Đang nhận dạng văn bản: {{progress}}%",
+  "Preparing text recognition...": "Đang chuẩn bị nhận dạng văn bản...",
+  "Text recognition continues in the background.": "Quá trình nhận dạng văn bản tiếp tục chạy trong nền."
 }

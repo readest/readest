@@ -3113,5 +3113,12 @@
   "Refresh Cover": "মলাট রিফ্রেশ",
   "Remove Blank Lines": "ফাঁকা লাইন সরান",
   "Hide empty lines between paragraphs in this book.": "এই বইয়ে অনুচ্ছেদগুলোর মাঝের ফাঁকা লাইন লুকান।",
-  "Masonry": "ম্যাসনরি"
+  "Masonry": "ম্যাসনরি",
+  "Text recognition failed on page {{page}}": "পৃষ্ঠা {{page}}-এ টেক্সট শনাক্তকরণ ব্যর্থ হয়েছে",
+  "Text recognition failed": "টেক্সট শনাক্তকরণ ব্যর্থ হয়েছে",
+  "Recognize Text": "টেক্সট শনাক্তকরণ",
+  "Text Language": "টেক্সটের ভাষা",
+  "Recognizing text: {{progress}}%": "টেক্সট শনাক্ত করা হচ্ছে: {{progress}}%",
+  "Preparing text recognition...": "টেক্সট শনাক্তকরণ প্রস্তুত করা হচ্ছে...",
+  "Text recognition continues in the background.": "টেক্সট শনাক্তকরণ ব্যাকগ্রাউন্ডে চলতে থাকবে।"
 }

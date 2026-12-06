@@ -3113,5 +3113,12 @@
   "Refresh Cover": "Kapağı Yenile",
   "Remove Blank Lines": "Boş satırları kaldır",
   "Hide empty lines between paragraphs in this book.": "Bu kitapta paragraflar arasındaki boş satırları gizle.",
-  "Masonry": "Mozaik"
+  "Masonry": "Mozaik",
+  "Text recognition failed on page {{page}}": "{{page}}. sayfada metin tanıma başarısız oldu",
+  "Text recognition failed": "Metin tanıma başarısız oldu",
+  "Recognize Text": "Metin Tanıma",
+  "Text Language": "Metin Dili",
+  "Recognizing text: {{progress}}%": "Metin tanınıyor: %{{progress}}",
+  "Preparing text recognition...": "Metin tanıma hazırlanıyor...",
+  "Text recognition continues in the background.": "Metin tanıma arka planda devam ediyor."
 }

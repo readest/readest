@@ -3113,5 +3113,12 @@
   "Refresh Cover": "ყდის განახლება",
   "Remove Blank Lines": "ცარიელი ხაზების წაშლა",
   "Hide empty lines between paragraphs in this book.": "ამ წიგნში აბზაცებს შორის ცარიელი ხაზების დამალვა.",
-  "Masonry": "მოზაიკა"
+  "Masonry": "მოზაიკა",
+  "Text recognition failed on page {{page}}": "ტექსტის ამოცნობა ვერ მოხერხდა გვერდზე {{page}}",
+  "Text recognition failed": "ტექსტის ამოცნობა ვერ მოხერხდა",
+  "Recognize Text": "ტექსტის ამოცნობა",
+  "Text Language": "ტექსტის ენა",
+  "Recognizing text: {{progress}}%": "მიმდინარეობს ტექსტის ამოცნობა: {{progress}}%",
+  "Preparing text recognition...": "მიმდინარეობს ტექსტის ამოცნობის მომზადება...",
+  "Text recognition continues in the background.": "ტექსტის ამოცნობა ფონურ რეჟიმში გრძელდება."
 }

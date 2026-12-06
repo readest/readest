@@ -8,6 +8,7 @@ type FoliateEventHandler = {
   onPreview?: (event: Event) => void;
   onLinkClick?: (event: Event) => void;
   onRendererRelocate?: (event: Event) => void;
+  onRendererCreateOverlayer?: (event: Event) => void;
   onCreateOverlay?: (event: Event) => void;
   onDrawAnnotation?: (event: Event) => void;
   onShowAnnotation?: (event: Event) => void;
@@ -22,6 +23,7 @@ export const useFoliateEvents = (view: FoliateView | null, handlers?: FoliateEve
   const onPreview = handlers?.onPreview;
   const onLinkClick = handlers?.onLinkClick;
   const onRendererRelocate = handlers?.onRendererRelocate;
+  const onRendererCreateOverlayer = handlers?.onRendererCreateOverlayer;
   const onCreateOverlay = handlers?.onCreateOverlay;
   const onDrawAnnotation = handlers?.onDrawAnnotation;
   const onShowAnnotation = handlers?.onShowAnnotation;
@@ -36,6 +38,9 @@ export const useFoliateEvents = (view: FoliateView | null, handlers?: FoliateEve
     if (onPreview) view.addEventListener('preview', onPreview);
     if (onLinkClick) view.addEventListener('link', onLinkClick);
     if (onRendererRelocate) view.renderer.addEventListener('relocate', onRendererRelocate);
+    if (onRendererCreateOverlayer) {
+      view.renderer.addEventListener('create-overlayer', onRendererCreateOverlayer);
+    }
     if (onCreateOverlay) view.addEventListener('create-overlay', onCreateOverlay);
     if (onDrawAnnotation) view.addEventListener('draw-annotation', onDrawAnnotation);
     if (onShowAnnotation) view.addEventListener('show-annotation', onShowAnnotation);
@@ -49,6 +54,9 @@ export const useFoliateEvents = (view: FoliateView | null, handlers?: FoliateEve
       if (onPreview) view.removeEventListener('preview', onPreview);
       if (onLinkClick) view.removeEventListener('link', onLinkClick);
       if (onRendererRelocate) view.renderer.removeEventListener('relocate', onRendererRelocate);
+      if (onRendererCreateOverlayer) {
+        view.renderer.removeEventListener('create-overlayer', onRendererCreateOverlayer);
+      }
       if (onCreateOverlay) view.removeEventListener('create-overlay', onCreateOverlay);
       if (onDrawAnnotation) view.removeEventListener('draw-annotation', onDrawAnnotation);
       if (onShowAnnotation) view.removeEventListener('show-annotation', onShowAnnotation);

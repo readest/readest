@@ -3275,5 +3275,12 @@
   "Refresh Cover": "Osveži naslovnico",
   "Remove Blank Lines": "Odstrani prazne vrstice",
   "Hide empty lines between paragraphs in this book.": "Skrij prazne vrstice med odstavki v tej knjigi.",
-  "Masonry": "Mozaik"
+  "Masonry": "Mozaik",
+  "Text recognition failed on page {{page}}": "Prepoznavanje besedila na strani {{page}} ni uspelo",
+  "Text recognition failed": "Prepoznavanje besedila ni uspelo",
+  "Recognize Text": "Prepoznavanje besedila",
+  "Text Language": "Jezik besedila",
+  "Recognizing text: {{progress}}%": "Prepoznavanje besedila: {{progress}}%",
+  "Preparing text recognition...": "Priprava prepoznavanja besedila...",
+  "Text recognition continues in the background.": "Prepoznavanje besedila se nadaljuje v ozadju."
 }

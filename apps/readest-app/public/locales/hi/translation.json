@@ -3113,5 +3113,12 @@
   "Refresh Cover": "कवर रिफ्रेश करें",
   "Remove Blank Lines": "खाली पंक्तियाँ हटाएँ",
   "Hide empty lines between paragraphs in this book.": "इस पुस्तक में अनुच्छेदों के बीच की खाली पंक्तियाँ छिपाएँ।",
-  "Masonry": "मेसनरी"
+  "Masonry": "मेसनरी",
+  "Text recognition failed on page {{page}}": "पृष्ठ {{page}} पर टेक्स्ट पहचान विफल रही",
+  "Text recognition failed": "टेक्स्ट पहचान विफल रही",
+  "Recognize Text": "टेक्स्ट पहचान",
+  "Text Language": "टेक्स्ट की भाषा",
+  "Recognizing text: {{progress}}%": "टेक्स्ट पहचाना जा रहा है: {{progress}}%",
+  "Preparing text recognition...": "टेक्स्ट पहचान की तैयारी हो रही है...",
+  "Text recognition continues in the background.": "टेक्स्ट पहचान बैकग्राउंड में जारी रहेगी।"
 }

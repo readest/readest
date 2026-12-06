@@ -3113,5 +3113,12 @@
   "Refresh Cover": "Cover aktualisieren",
   "Remove Blank Lines": "Leerzeilen entfernen",
   "Hide empty lines between paragraphs in this book.": "Leerzeilen zwischen Absätzen in diesem Buch ausblenden.",
-  "Masonry": "Mosaik"
+  "Masonry": "Mosaik",
+  "Text recognition failed on page {{page}}": "Texterkennung auf Seite {{page}} fehlgeschlagen",
+  "Text recognition failed": "Texterkennung fehlgeschlagen",
+  "Recognize Text": "Texterkennung",
+  "Text Language": "Textsprache",
+  "Recognizing text: {{progress}}%": "Text wird erkannt: {{progress}}%",
+  "Preparing text recognition...": "Texterkennung wird vorbereitet...",
+  "Text recognition continues in the background.": "Die Texterkennung läuft im Hintergrund weiter."
 }

@@ -3113,5 +3113,12 @@
   "Refresh Cover": "Muqovani yangilash",
   "Remove Blank Lines": "Boʻsh qatorlarni olib tashlash",
   "Hide empty lines between paragraphs in this book.": "Ushbu kitobdagi xatboshilar orasidagi boʻsh qatorlarni yashirish.",
-  "Masonry": "Mozaika"
+  "Masonry": "Mozaika",
+  "Text recognition failed on page {{page}}": "{{page}}-sahifada matnni aniqlab bo‘lmadi",
+  "Text recognition failed": "Matnni aniqlab bo‘lmadi",
+  "Recognize Text": "Matnni aniqlash",
+  "Text Language": "Matn tili",
+  "Recognizing text: {{progress}}%": "Matn aniqlanmoqda: {{progress}}%",
+  "Preparing text recognition...": "Matnni aniqlash tayyorlanmoqda...",
+  "Text recognition continues in the background.": "Matnni aniqlash fonda davom etadi."
 }

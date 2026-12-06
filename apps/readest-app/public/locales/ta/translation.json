@@ -3113,5 +3113,12 @@
   "Refresh Cover": "அட்டையைப் புதுப்பிக்கவும்",
   "Remove Blank Lines": "வெற்று வரிகளை நீக்கு",
   "Hide empty lines between paragraphs in this book.": "இந்தப் புத்தகத்தில் பத்திகளுக்கு இடையிலான வெற்று வரிகளை மறை.",
-  "Masonry": "மேசனரி"
+  "Masonry": "மேசனரி",
+  "Text recognition failed on page {{page}}": "பக்கம் {{page}} இல் உரை அறிதல் தோல்வியடைந்தது",
+  "Text recognition failed": "உரை அறிதல் தோல்வியடைந்தது",
+  "Recognize Text": "உரை அறிதல்",
+  "Text Language": "உரையின் மொழி",
+  "Recognizing text: {{progress}}%": "உரை அறியப்படுகிறது: {{progress}}%",
+  "Preparing text recognition...": "உரை அறிதலுக்குத் தயாராகிறது...",
+  "Text recognition continues in the background.": "உரை அறிதல் பின்னணியில் தொடர்கிறது."
 }

@@ -3194,5 +3194,12 @@
   "Refresh Cover": "רענון כריכה",
   "Remove Blank Lines": "הסרת שורות ריקות",
   "Hide empty lines between paragraphs in this book.": "הסתרת שורות ריקות בין פסקאות בספר זה.",
-  "Masonry": "פסיפס"
+  "Masonry": "פסיפס",
+  "Text recognition failed on page {{page}}": "זיהוי הטקסט נכשל בדף {{page}}",
+  "Text recognition failed": "זיהוי הטקסט נכשל",
+  "Recognize Text": "זיהוי טקסט",
+  "Text Language": "שפת הטקסט",
+  "Recognizing text: {{progress}}%": "מזהה טקסט: {{progress}}%",
+  "Preparing text recognition...": "מכין את זיהוי הטקסט...",
+  "Text recognition continues in the background.": "זיהוי הטקסט ממשיך ברקע."
 }

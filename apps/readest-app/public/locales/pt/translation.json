@@ -3194,5 +3194,12 @@
   "Refresh Cover": "Atualizar capa",
   "Remove Blank Lines": "Remover linhas em branco",
   "Hide empty lines between paragraphs in this book.": "Ocultar as linhas vazias entre parágrafos neste livro.",
-  "Masonry": "Mosaico"
+  "Masonry": "Mosaico",
+  "Text recognition failed on page {{page}}": "Falha no reconhecimento de texto na página {{page}}",
+  "Text recognition failed": "Falha no reconhecimento de texto",
+  "Recognize Text": "Reconhecimento de texto",
+  "Text Language": "Idioma do texto",
+  "Recognizing text: {{progress}}%": "Reconhecendo texto: {{progress}}%",
+  "Preparing text recognition...": "Preparando o reconhecimento de texto...",
+  "Text recognition continues in the background.": "O reconhecimento de texto continua em segundo plano."
 }

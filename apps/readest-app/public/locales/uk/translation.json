@@ -3275,5 +3275,12 @@
   "Refresh Cover": "Оновити обкладинку",
   "Remove Blank Lines": "Видаляти порожні рядки",
   "Hide empty lines between paragraphs in this book.": "Приховувати порожні рядки між абзацами в цій книзі.",
-  "Masonry": "Мозаїка"
+  "Masonry": "Мозаїка",
+  "Text recognition failed on page {{page}}": "Не вдалося розпізнати текст на сторінці {{page}}",
+  "Text recognition failed": "Не вдалося розпізнати текст",
+  "Recognize Text": "Розпізнавання тексту",
+  "Text Language": "Мова тексту",
+  "Recognizing text: {{progress}}%": "Розпізнавання тексту: {{progress}}%",
+  "Preparing text recognition...": "Підготовка розпізнавання тексту...",
+  "Text recognition continues in the background.": "Розпізнавання тексту триває у фоновому режимі."
 }

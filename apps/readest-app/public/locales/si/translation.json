@@ -3113,5 +3113,12 @@
   "Refresh Cover": "ආවරණය යාවත්කාලීන කරන්න",
   "Remove Blank Lines": "හිස් පේළි ඉවත් කරන්න",
   "Hide empty lines between paragraphs in this book.": "මෙම පොතේ ඡේද අතර ඇති හිස් පේළි සඟවන්න.",
-  "Masonry": "මේසන්රි"
+  "Masonry": "මේසන්රි",
+  "Text recognition failed on page {{page}}": "පිටුව {{page}} හි පෙළ හඳුනාගැනීම අසාර්ථක විය",
+  "Text recognition failed": "පෙළ හඳුනාගැනීම අසාර්ථක විය",
+  "Recognize Text": "පෙළ හඳුනාගැනීම",
+  "Text Language": "පෙළේ භාෂාව",
+  "Recognizing text: {{progress}}%": "පෙළ හඳුනාගනිමින්: {{progress}}%",
+  "Preparing text recognition...": "පෙළ හඳුනාගැනීම සූදානම් කරමින්...",
+  "Text recognition continues in the background.": "පෙළ හඳුනාගැනීම පසුබිමේ දිගටම සිදු වේ."
 }
