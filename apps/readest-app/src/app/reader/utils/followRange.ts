@@ -143,10 +143,9 @@ const scrollFollowTo = (renderer: Renderer, aim: number, jump: boolean) => {
     if (t < 1) frame = requestAnimationFrame(tick);
     else stop();
   };
-  // A frame moves the glide on by at most two frames at 60 Hz: Read Aloud
-  // prepares the next sentence's audio on the main thread as a sentence
-  // starts, and a glide held up meanwhile picks up where it paused instead of
-  // leaping ahead.
+  // A frame moves the glide on by at most two frames at 60 Hz: a glide held
+  // up by other work on the page picks up where it paused instead of leaping
+  // ahead.
   const tick = (now: number) => {
     step(Math.min(now - (lastFrame ?? now), 1000 / 30));
     lastFrame = now;

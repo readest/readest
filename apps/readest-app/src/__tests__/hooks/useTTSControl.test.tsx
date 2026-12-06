@@ -96,6 +96,9 @@ vi.mock('@/store/readerStore', () => {
     getProgress: () => mockProgress,
     getViewSettings: () => mockViewSettings,
     setViewSettings: vi.fn(),
+    setTTSLocation: vi.fn((_key: string, cfi: string) => {
+      mockViewSettings.ttsLocation = cfi;
+    }),
     setTTSEnabled: vi.fn(),
   };
   // Production code uses per-field selectors; mock must apply them.
@@ -1009,6 +1012,26 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
     expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/8!/4/2)');
     expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
+  });
+
+  // The position moves on every sentence; a new view state for it re-renders
+  // the whole reader, holding up the frames the view glides in.
+  it("saves the sentence's position without replacing the view settings", async () => {
+    const handler = await setupAndCaptureHighlightHandler();
+    const { setViewSettings, setTTSLocation } = useReaderStore.getState() as unknown as Record<
+      'setViewSettings' | 'setTTSLocation',
+      ReturnType<typeof vi.fn>
+    >;
+    setViewSettings.mockClear();
+    setTTSLocation.mockClear();
+    mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => new Range() });
+
+    await act(async () => {
+      handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+    });
+
+    expect(setViewSettings).not.toHaveBeenCalled();
+    expect(setTTSLocation).toHaveBeenCalledWith('book-1', 'epubcfi(/6/4!/4/2)');
   });
 
   it('keeps in-section behaviour: scrolls via renderer without navigating', async () => {
