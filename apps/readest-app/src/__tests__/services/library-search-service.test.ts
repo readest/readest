@@ -605,6 +605,27 @@ describe('searchLibraryBooks', () => {
       expect(written).toEqual({ sections: [1, 2], nodes: 3 });
     });
 
+    // search.db is a cache: failing to read it back must not fail the search.
+    it('searches every section when the stored text cannot be read', async () => {
+      const { service, search } = await interrupt('resumed-unreadable');
+      const openDatabase = vi.mocked(service.openDatabase);
+      const open = openDatabase.getMockImplementation()!;
+      openDatabase.mockImplementation(async (...args) => {
+        const db = await open(...args);
+        return {
+          ...db,
+          select: (sql, params) =>
+            sql.startsWith('SELECT idx, label, text')
+              ? Promise.reject(new Error('disk I/O error'))
+              : db.select(sql, params),
+        };
+      });
+      const events = await search();
+      const results = events.filter((event) => event.type === 'result');
+      expect(results.map(({ result }) => result.index)).toEqual([0, 1, 2]);
+      expect(events.at(-1)).toMatchObject({ type: 'completed', matchCount: 3 });
+    });
+
     it('starts over when the book file changed', async () => {
       const { files, written, search } = await interrupt('resumed-edited');
       files.set('resumed-edited', makeFile(md.replace('needle one', 'needle one, edited')));
