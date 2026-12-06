@@ -68,7 +68,7 @@ describe('fixed-layout scrolled mode', () => {
 
     // Until a page has loaded, nothing says pages draw themselves: the first
     // batch loads three at a time, as for any book.
-    await waitFor(() => started.length > 0);
+    await waitFor(() => started.length >= 3);
     await settle();
     expect(started).toEqual([0, 1, 2]);
 
