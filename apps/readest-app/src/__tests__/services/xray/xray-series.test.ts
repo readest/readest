@@ -74,10 +74,14 @@ const book = (hash: string, series?: string, seriesIndex?: number) => ({
   metadata: { series, seriesIndex },
 });
 
-const entity = (name: string, description = `${name} description`): XRayEntity => ({
+const entity = (
+  name: string,
+  description = `${name} description`,
+  aliases: string[] = [],
+): XRayEntity => ({
   name,
   type: 'character',
-  aliases: [],
+  aliases,
   description,
   facts: [{ key: 'Home', value: 'Kazan' }],
   quotes: [{ text: `${name} came.`, cfi: page(0) }],
@@ -191,6 +195,18 @@ describe('the X-Ray of a book in a series', () => {
     });
   });
 
+  it('keeps an earlier entry that shares only an alias with one of its own', async () => {
+    const app = await device();
+    await save(
+      app,
+      'one',
+      batch(entity('Boris', 'A sailor', ['the captain']), entity('Captain Anna')),
+    );
+    await save(app, 'two', batch(entity('Anna', 'The queen', ['the captain', 'Captain Anna'])));
+
+    expect(await namesOf()).toEqual(['Anna', 'Boris']);
+  });
+
   it('sends the names of the earlier books with each scan', async () => {
     const app = await device();
     await save(app, 'one', batch(entity('Anna'), entity('Boris')));
@@ -202,6 +218,20 @@ describe('the X-Ray of a book in a series', () => {
     await syncBookXRay(BOOK);
     const { prompt } = h.generateChatText.mock.calls[0]![1] as { prompt: string };
     expect(JSON.parse(prompt).known).toEqual(['Anna', 'Boris']);
+  });
+
+  it("sends the book's own names last, those of earlier books too", async () => {
+    const app = await device();
+    const others = Array.from({ length: 200 }, (_, i) => entity(`Name ${i}`));
+    await save(app, 'one', batch(entity('Anna'), ...others));
+    await save(app, 'two', batch(entity('Anna')));
+    h.generateChatText.mockResolvedValue(JSON.stringify({ entities: [] }));
+    h.location = page(1);
+
+    await updateXRay(BOOK);
+    await syncBookXRay(BOOK);
+    const { prompt } = h.generateChatText.mock.calls[0]![1] as { prompt: string };
+    expect(JSON.parse(prompt).known.at(-1)).toBe('Anna');
   });
 
   it('takes in an earlier book read into the X-Ray on another device', async () => {

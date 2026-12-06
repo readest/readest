@@ -336,8 +336,12 @@ export const updateXRay = async (
       );
       batchLimits.set(limitKey, batchChars);
     };
-    // The earlier books' names first, so the book's own are the latest.
-    const known = new Set([...(earlier?.entities.map(({ name }) => name) ?? []), ...names]);
+    // The book's own names last, so they are the latest, those of earlier books too.
+    const known = new Set(earlier?.entities.map(({ name }) => name));
+    for (const name of names) {
+      known.delete(name);
+      known.add(name);
+    }
     const inFlight: Promise<void>[] = [];
     let batch: XRayPassage[] = [];
     let chars = 0;

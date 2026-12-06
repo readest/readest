@@ -1,5 +1,5 @@
-import { XRay } from './snapshot';
-import type { XRayData } from './types';
+import { XRay, xrayKey } from './snapshot';
+import type { XRayData, XRayEntity } from './types';
 
 /**
  * What the earlier books of a series tell of their names (#8242): entries and
@@ -17,14 +17,18 @@ export const seriesXRay = (books: readonly XRayData[][]): XRay => {
   return xray;
 };
 
+// One entity, as `XRay.add` tells: a name of one is a name of the other; a
+// shared alias alone, such as "the captain", is not enough.
+const isOwn = (own: XRay, { name, aliases }: XRayEntity) =>
+  !!own.find(name) ||
+  aliases.some((alias) => xrayKey(own.find(alias)?.name ?? '') === xrayKey(alias));
+
 /** A book's own X-Ray, then the entries of the earlier books that it has none of. */
 export const withSeries = (own: XRay | null, series: XRay): XRay => {
   const xray = new XRay();
   if (own) xray.add(own);
   xray.add({
-    entities: series.entities.filter(
-      ({ name, aliases }) => ![name, ...aliases].some((known) => own?.find(known)),
-    ),
+    entities: own ? series.entities.filter((entity) => !isOwn(own, entity)) : series.entities,
     relationships: series.relationships,
     events: [],
   });
