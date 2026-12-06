@@ -377,6 +377,12 @@ one of each).
   and lines drifted down the page.
 - `style` properties: `line-height` applies to `::placeholder` for Servo, as in Chromium (Gecko's
   UA sheet once forced it). Readest's `placeholder:text-xs` textareas set it.
+- `style` servo/animation: an animation that a new style drops marks the element's animation set
+  dirty, so the element is cascaded again without the animation's values. The new style had been
+  cascaded with them, and nothing restyled it after: an element whose class change dropped its
+  animation kept the animation's last value. Readest's download progress on a cover replaces the
+  e-ink spinner with the percentage in the same element, which stayed turned at the spinner's
+  angle.
 
 ## taffy.diff (DioxusLabs/taffy fca167cf6)
 
