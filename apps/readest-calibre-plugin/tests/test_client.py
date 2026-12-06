@@ -4,6 +4,7 @@ import os
 import sys
 import time
 import unittest
+from unittest import mock
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
@@ -270,12 +271,16 @@ class StorageTest(unittest.TestCase):
             429, {'error': 'Too many sync requests, try again later', 'retryAfter': 3600}
         )
         client = make_client(transport, tokens=valid_tokens())
-        with self.assertRaises(ReadestAPIError) as ctx:
-            client.pull_books()
+        # One clock for the call and the expected time, so a minute boundary
+        # between them cannot change the HH:MM.
+        now = time.time()
+        with mock.patch('time.time', return_value=now):
+            with self.assertRaises(ReadestAPIError) as ctx:
+                client.pull_books()
 
         self.assertEqual(ctx.exception.status, 429)
         self.assertEqual(getattr(ctx.exception, 'retry_after', None), 3600)
-        when = time.strftime('%H:%M', time.localtime(time.time() + 3600))
+        when = time.strftime('%H:%M', time.localtime(now + 3600))
         self.assertIn(when, str(ctx.exception))
         self.assertEqual(type(ctx.exception).__name__, 'RateLimitedError')
 
