@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseClient } from '@/utils/supabase';
 import { validateUserAndToken } from '@/utils/access';
+import { throttleSync } from '@/libs/syncThrottle';
 import { runMiddleware, corsAllMethods } from '@/utils/cors';
 import { validatePullBatch, validatePullParams, validatePushBatch } from '@/libs/replicaSyncServer';
 import type { ReplicaRow } from '@/types/replica';
@@ -21,6 +22,8 @@ export async function POST(req: NextRequest) {
   if (!user || !token) {
     return errorResponse(401, 'AUTH', 'Not authenticated');
   }
+  const throttled = await throttleSync(user.id, 'other');
+  if (throttled) return throttled;
   const supabase = createSupabaseClient(token);
 
   let body: unknown;
@@ -115,6 +118,8 @@ export async function GET(req: NextRequest) {
   if (!user || !token) {
     return errorResponse(401, 'AUTH', 'Not authenticated');
   }
+  const throttled = await throttleSync(user.id, 'other');
+  if (throttled) return throttled;
   const supabase = createSupabaseClient(token);
 
   const { searchParams } = new URL(req.url);
