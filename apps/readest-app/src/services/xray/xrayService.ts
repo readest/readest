@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { getContextTranslator } from '@/services/dictionaries/providers/contextProvider';
+import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import environmentConfig from '@/services/environment';
 import { onDeviceInputChars, prepareOnDevice } from '@/services/translators/custom/onDevice';
 import { resolveTargetLang } from '@/services/translators/utils';
@@ -11,7 +12,14 @@ import { getSignedInToken, isCustomTranslatorAllowed } from '@/utils/access';
 import { getTargetLang } from '@/utils/misc';
 import type { XRayPassage } from './bookText';
 import type { XRayMention, XRayMentions } from './mentions';
-import { checkpointXRay, clearXRay, getXRay, getXRayEnd, saveXRayBatch } from './store';
+import {
+  checkpointXRay,
+  getXRay,
+  getXRayEnd,
+  getXRayGeneration,
+  replaceXRay,
+  saveXRayBatch,
+} from './store';
 import type { XRay } from './snapshot';
 
 /** Book text in one request: enough for names and events to repeat within it. */
@@ -49,6 +57,30 @@ export const isXRayAvailable = () =>
   isCustomTranslatorAllowed(getSignedInToken()) && !!getContextTranslator();
 
 const bookHashOf = (bookKey: string) => bookKey.split('-')[0]!;
+
+/** X-Ray is set up here, and on: as a dictionary, as a tool, or reading on while reading. */
+const isXRayOn = (bookKey: string) => {
+  const { providerEnabled, xrayAutoUpdate } = useCustomDictionaryStore.getState().settings;
+  const tools = useReaderStore.getState().getViewSettings(bookKey)?.annotationToolbarItems;
+  return (
+    isXRayAvailable() &&
+    (!!providerEnabled[BUILTIN_PROVIDER_IDS.xray] || !!xrayAutoUpdate || !!tools?.includes('xray'))
+  );
+};
+
+// Updates, syncs and Clear change a book's stored X-Ray one at a time.
+const locks = new Map<string, Promise<void>>();
+const lock = async (bookHash: string): Promise<() => void> => {
+  const previous = locks.get(bookHash) ?? Promise.resolve();
+  let release!: () => void;
+  const tail = previous.then(() => new Promise<void>((resolve) => (release = resolve)));
+  locks.set(bookHash, tail);
+  await previous;
+  return () => {
+    release();
+    if (locks.get(bookHash) === tail) locks.delete(bookHash);
+  };
+};
 
 /** Dismisses the last update error for a book without touching a running update. */
 export const dismissXRayError = (bookKey: string) => {
@@ -110,13 +142,45 @@ const STOPPED = 'stopped';
 export const stopXRayUpdate = (bookKey: string) =>
   controllers.get(bookHashOf(bookKey))?.abort(STOPPED);
 
-/** Forgets a book's X-Ray, once the reader confirms `question`. */
+/**
+ * Takes in what other devices read into a book's X-Ray, and a Clear on one of
+ * them, through Book Data sync; then sends them what this one read (#8139).
+ */
+export const syncBookXRay = async (bookKey: string): Promise<void> => {
+  const bookHash = bookHashOf(bookKey);
+  const unlock = await lock(bookHash);
+  try {
+    if (!isXRayOn(bookKey)) return;
+    const appService = await environmentConfig.getAppService();
+    const [{ getBookDataDestinations }, { syncXRay }] = await Promise.all([
+      import('@/services/sync/bookData/destinationsFor'),
+      import('./sync'),
+    ]);
+    const destinations = await getBookDataDestinations(appService, bookHash);
+    if (destinations.length && (await syncXRay(appService, bookHash, destinations))) bump();
+  } catch (err) {
+    console.warn('X-Ray sync failed', err);
+  } finally {
+    unlock();
+  }
+};
+
+/** Forgets a book's X-Ray, on every device, once the reader confirms `question`. */
 export const clearBookXRay = async (bookKey: string, question: string): Promise<void> => {
   const appService = await environmentConfig.getAppService();
   if (!(await appService.ask(question))) return;
   stopXRayUpdate(bookKey);
-  await clearXRay(appService, bookHashOf(bookKey));
+  const bookHash = bookHashOf(bookKey);
+  const unlock = await lock(bookHash);
+  try {
+    // After any Clear synced from elsewhere, whatever this device's clock says.
+    const generation = Math.max(Date.now(), (await getXRayGeneration(appService, bookHash)) + 1);
+    await replaceXRay(appService, bookHash, generation, []);
+  } finally {
+    unlock();
+  }
   bump();
+  void syncBookXRay(bookKey);
 };
 
 /**
@@ -147,7 +211,13 @@ export const updateXRay = async (
   const setUpdate = (update: XRayState['updates'][string]) =>
     useXRayStore.setState(({ updates }) => ({ updates: { ...updates, [bookHash]: update } }));
   let error: string | undefined;
+  let unlock: (() => void) | undefined;
+  let saves = 0;
+  // Batches are saved in reading order, one after another.
+  let saved: Promise<void> = Promise.resolve();
   try {
+    // After a sync of the book begun before, such as on opening it.
+    unlock = await lock(bookHash);
     const appService = await environmentConfig.getAppService();
     const { translateTargetLang } = useReaderStore.getState().getViewSettings(bookKey) ?? {};
     const targetLang = resolveTargetLang(translateTargetLang, book) || getTargetLang();
@@ -181,7 +251,6 @@ export const updateXRay = async (
     };
     const known = new Set(names);
     const inFlight: Promise<void>[] = [];
-    let saved: Promise<void> = Promise.resolve();
     let batch: XRayPassage[] = [];
     let chars = 0;
     const flush = async () => {
@@ -212,6 +281,7 @@ export const updateXRay = async (
           endCfi: last.cfiAt(last.text.length),
           data,
         });
+        saves++;
         for (const { name } of data.entities) known.add(name);
         bump();
       });
@@ -242,7 +312,12 @@ export const updateXRay = async (
   } catch (err) {
     if (signal.reason !== STOPPED) error = err instanceof Error ? err.message : String(err);
   } finally {
+    // What was asked before a failure, such as a section that won't load, is
+    // still saved: before a sync or Clear of the book can run.
+    await saved.catch(() => {});
+    unlock?.();
     controllers.delete(bookHash);
     setUpdate({ running: false, error });
   }
+  if (saves) void syncBookXRay(bookKey);
 };
