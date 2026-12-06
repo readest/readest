@@ -83,9 +83,8 @@ files: the manifest, `cargo-sources.json`, and `node-sources.json`.
      `__main__`). `-m flatpak_node_generator.main` exits silently doing nothing.
    - The node generator writes ~500KB of progress to stderr; pipe through
      `tail` or redirect to a file.
-   - The cargo run clones each git dependency. `readest/localsend` registers a
-     `flutter` submodule with `update = none`; git and flatpak-builder both skip
-     it, so no `disable-submodules` is needed.
+   - The cargo run clones each git dependency. LocalSend's core is not one: it
+     is vendored in `packages/localsend-core` and ships in the readest source.
 
 6. **Update the manifest**
    - Bump only the readest `type: git` source's `commit` to the SHA from step 1.

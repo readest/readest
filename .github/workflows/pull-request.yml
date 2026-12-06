@@ -77,6 +77,7 @@ jobs:
           filters: |
             tauri:
               - 'apps/readest-app/src-tauri/**'
+              - 'packages/localsend-core/**'
       # Unconditional: the check must also run when its own source
       # (scripts/check-eink-identity-sync.mjs) changes, which the tauri
       # paths-filter above does not match.
@@ -92,6 +93,11 @@ jobs:
           toolchain: stable
           override: true
           components: rustfmt, clippy
+          # The action defaults build.warnings to deny, which also fails on
+          # warnings in path dependencies such as the vendored
+          # packages/localsend-core. Clippy's -D warnings still covers our
+          # own crate.
+          build-warnings: warn
       - name: Cache apt packages
         if: steps.changes.outputs.tauri == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -145,6 +151,7 @@ jobs:
           filters: |
             native:
               - 'apps/readest.koplugin/native/**'
+              - 'packages/localsend-core/**'
       - name: setup sccache
         if: steps.changes.outputs.native == 'true'
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
@@ -155,6 +162,11 @@ jobs:
           toolchain: stable
           override: true
           components: rustfmt, clippy
+          # The action defaults build.warnings to deny, which also fails on
+          # warnings in path dependencies such as the vendored
+          # packages/localsend-core. Clippy's -D warnings still covers our
+          # own crate.
+          build-warnings: warn
       - name: Format check
         if: steps.changes.outputs.native == 'true'
         working-directory: apps/readest.koplugin/native/localsend-bin
@@ -477,6 +489,8 @@ jobs:
           # build. Warnings in our own crate are enforced by the rust_lint
           # job instead.
           rustflags: ''
+          # Same for build.warnings, which the action defaults to deny.
+          build-warnings: warn
           # Disable this action's built-in rust-cache so the explicit
           # Swatinem/rust-cache below is the single cache (it's the one
           # configured with cache-workspace-crates for the vendored tauri fork).

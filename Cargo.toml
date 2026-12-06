@@ -8,6 +8,9 @@ members = [
   "apps/readest-app/src-tauri"
 ]
 exclude = [
+  # A member's lock entries cover all of its optional features; keep the
+  # vendored LocalSend core a plain dependency so only `discovery` is locked.
+  "packages/localsend-core",
   "packages/qcms",
   # The tauri fork is its own cargo workspace and its crates use
   # `workspace = true` inheritance. Keep it out of this workspace so those
