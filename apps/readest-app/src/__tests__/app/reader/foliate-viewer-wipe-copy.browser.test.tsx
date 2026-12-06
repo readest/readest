@@ -211,4 +211,8 @@ it('paints no page-wipe layer over the scrollbar while no wipe is up', async () 
   await waitFor(() => expect(wipeCopy.current).toBeTruthy());
 
   expect(getComputedStyle(wipeCopy.current!).visibility).toBe('hidden');
+  // Let the mount's import('foliate-js/view.js') settle before the file ends:
+  // resolved after teardown, it hits a mock Vitest has already dropped and
+  // fails the run with "wasn't registered" (#8397).
+  await waitFor(() => expect(document.querySelector('foliate-view')).toBeTruthy());
 });
