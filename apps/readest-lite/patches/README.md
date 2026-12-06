@@ -355,6 +355,12 @@
   margin, not to the box itself. Applied within the box's clip, the mask erased a pixel that a
   rotated box's edge crosses only in part: Readest's e-ink spinner, turned 45° at a time,
   drew a faint diamond around itself at every other step.
+- `blitz-dom` net, node/element; `blitz-paint` render: a raster image is decoded to BGRA with each
+  colour premultiplied by its alpha (`(c * a + 127) / 255`), cairo's ARGB32 on a little-endian
+  CPU, and painted as `Bgra8`, `AlphaPremultiplied`. anyrender_cairo draws those pixels in place.
+  It converted the RGBA into a full-size surface of its own for every image it drew, which it kept
+  for an image drawn at its size and remade for each new shrink: a book's 1227x2200 cover was
+  10.5 MB more on a Kindle, and each step of zooming it in the image viewer converted it again.
 
 ## stylo.diff (servo/stylo 2dca34592, 0.23.0)
 
