@@ -261,6 +261,35 @@ class StorageTest(unittest.TestCase):
         with self.assertRaises(QuotaExceededError):
             client.get_upload_url('f', 5, 'h')
 
+    # Readest Cloud throttles an account that re-downloads its library over and
+    # over (429 with retryAfter seconds in the body). The push must stop and say
+    # when to try again, not fail every remaining book against the same limit.
+    def test_rate_limited_says_when_to_retry(self):
+        transport = FakeTransport()
+        transport.queue(
+            429, {'error': 'Too many sync requests, try again later', 'retryAfter': 3600}
+        )
+        client = make_client(transport, tokens=valid_tokens())
+        with self.assertRaises(ReadestAPIError) as ctx:
+            client.pull_books()
+
+        self.assertEqual(ctx.exception.status, 429)
+        self.assertEqual(getattr(ctx.exception, 'retry_after', None), 3600)
+        when = time.strftime('%H:%M', time.localtime(time.time() + 3600))
+        self.assertIn(when, str(ctx.exception))
+        self.assertEqual(type(ctx.exception).__name__, 'RateLimitedError')
+
+    def test_rate_limited_without_retry_after(self):
+        transport = FakeTransport()
+        transport.queue(429, b'')
+        client = make_client(transport, tokens=valid_tokens())
+        with self.assertRaises(ReadestAPIError) as ctx:
+            client.push_books([])
+
+        self.assertEqual(type(ctx.exception).__name__, 'RateLimitedError')
+        self.assertIsNone(ctx.exception.retry_after)
+        self.assertIn('later', str(ctx.exception))
+
     def test_list_files(self):
         transport = FakeTransport()
         transport.queue(200, {'files': [{'file_key': 'u/Readest/Books/h/h.epub'}]})
