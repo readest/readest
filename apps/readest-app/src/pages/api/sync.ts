@@ -733,23 +733,41 @@ export async function GET(req: NextRequest) {
         ((sb.data ?? []) as unknown as StatBookRecord[]).map((b) => [b.book_hash, b]),
       );
       if (pageRows.length > 0) {
+        // Only two kinds of deletion matter here: those of the books on this
+        // page (to flag their events), and those changed after the cursor (to
+        // return). The book list is split so each request line stays well
+        // under the 8 KB a proxy accepts (Kong in the self-hosted stack): a
+        // quoted 32-character hash is about 41 bytes once URL-encoded. Only the
+        // first request also asks for the changed ones.
+        const quote = (h: string) => `"${h.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+        const pageHashes = [...new Set(pageRows.map((r) => r.book_hash))];
+        const HASH_CHUNK = 100;
+        const filters: string[] = [];
+        for (let i = 0; i < pageHashes.length; i += HASH_CHUNK) {
+          const chunk = pageHashes.slice(i, i + HASH_CHUNK).map(quote);
+          filters.push(`book_hash.in.(${chunk.join(',')})`);
+        }
+        filters[0] = `${filters[0]},updated_at.gt.${sinceIso}`;
         const deletions: StatBookRecord[] = [];
-        for (let offset = 0; ; offset += PAGE) {
-          const { data, error: delErr } = await supabase
-            .from('stat_books')
-            .select('*')
-            .eq('user_id', user.id)
-            .not('deleted_at', 'is', null)
-            .order('book_hash', { ascending: true })
-            .range(offset, offset + PAGE - 1);
-          if (delErr)
-            return NextResponse.json(
-              { error: `stat_books: ${delErr.message || 'Unknown error'}` },
-              { status: 500 },
-            );
-          const rows = (data ?? []) as StatBookRecord[];
-          deletions.push(...rows);
-          if (rows.length < PAGE) break;
+        for (const filter of filters) {
+          for (let offset = 0; ; offset += PAGE) {
+            const { data, error: delErr } = await supabase
+              .from('stat_books')
+              .select('*')
+              .eq('user_id', user.id)
+              .not('deleted_at', 'is', null)
+              .or(filter)
+              .order('book_hash', { ascending: true })
+              .range(offset, offset + PAGE - 1);
+            if (delErr)
+              return NextResponse.json(
+                { error: `stat_books: ${delErr.message || 'Unknown error'}` },
+                { status: 500 },
+              );
+            const rows = (data ?? []) as StatBookRecord[];
+            deletions.push(...rows);
+            if (rows.length < PAGE) break;
+          }
         }
         const deletedAt = new Map<string, number>();
         for (const d of deletions) {
