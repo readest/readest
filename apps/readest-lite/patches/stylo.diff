@@ -69,6 +69,19 @@ diff -ruN stylo/style/properties/shorthands.toml stylo/style/properties/shorthan
  flags = "IS_LEGACY_SHORTHAND ALLOWS_DISABLED_SUBPROPERTIES"
  sub_properties = ["line-clamp"]
  spec = "https://drafts.csswg.org/css-overflow-4/#webkit-line-clamp"
+diff -ruN stylo/style/servo/animation.rs stylo/style/servo/animation.rs
+--- stylo/style/servo/animation.rs
++++ stylo/style/servo/animation.rs
+@@ -1297,6 +1297,9 @@
+         for animation in self.animations.iter_mut() {
+             if animation.is_cancelled_in_new_style(new_style) {
+                 animation.state = AnimationState::Canceled;
++                // The new style was cascaded with this animation's values: dirty, so the
++                // element is cascaded again without them.
++                self.dirty = true;
+             }
+         }
+ 
 diff -ruN stylo/style/values/specified/font.rs stylo/style/values/specified/font.rs
 --- stylo/style/values/specified/font.rs
 +++ stylo/style/values/specified/font.rs
