@@ -46,6 +46,7 @@ import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import type { BookDataDestination } from '@/services/sync/bookData/types';
 import {
   __resetXRayStoreForTests,
+  deleteXRay,
   getXRay,
   getXRayBatches,
   getXRayEnd,
@@ -275,6 +276,20 @@ describe('syncXRay', () => {
     await save(b, 100, 'Kazan');
     expect(await syncXRay(b, BOOK, [dest])).toBe(false);
     expect(await namesIn(b)).toEqual(['Kazan']);
+  });
+});
+
+describe('deleteXRay', () => {
+  it("drops the X-Ray of a book and which one it was, and keeps another book's", async () => {
+    const a = on(await device());
+    await replaceXRay(a, BOOK, 1000, [{ position: 100, endCfi: CFI, data: data('Anna') }]);
+    await saveXRayBatch(a, 'other', { position: 100, endCfi: CFI, data: data('Olga') });
+    expect(await namesIn(a)).toEqual(['Anna']);
+
+    await deleteXRay(a, BOOK);
+    expect(await namesIn(a)).toEqual([]);
+    expect(await getXRayGeneration(a, BOOK)).toBe(0);
+    expect(await getXRayBatches(a, 'other')).toHaveLength(1);
   });
 });
 

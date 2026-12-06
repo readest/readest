@@ -158,6 +158,15 @@ export const replaceXRay = (
   return inTurn(replace);
 };
 
+/** Drops the X-Ray of a book, and which one it was, as when the book is purged. */
+export const deleteXRay = (appService: AppService, bookHash: string): Promise<void> =>
+  inTurn(async () => {
+    const db = await openDb(appService);
+    await db.execute('DELETE FROM xray_batches WHERE book_hash = ?', [bookHash]);
+    await db.execute('DELETE FROM xray_generations WHERE book_hash = ?', [bookHash]);
+    if (cached?.bookHash === bookHash) cached = null;
+  });
+
 /** Turso has no auto-checkpoint: fold the WAL into the file after an update. */
 export const checkpointXRay = async (appService: AppService): Promise<void> => {
   await (await openDb(appService)).execute('PRAGMA wal_checkpoint(TRUNCATE)').catch(() => {});
