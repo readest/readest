@@ -9,7 +9,7 @@ Start with the original book file or use your store's official export. A DRM-fre
 | Google Play Books | On the web, open your books library and use the book's **Export** menu. Choose **Download EPUB** or **Download PDF** when the store offers it. [Google Play Books export instructions](https://support.google.com/googleplay/answer/179863) |
 | Apple Books | For PDFs or EPUBs you added yourself, use the original file from Files, Finder, or your backup. For store purchases, check whether the publisher offers a DRM-free copy. |
 
-Readest imports book files. An ACSM download is a license for Adobe Digital Editions. Store DRM and loan access remain managed by their providers. This workflow transfers the book file. Reading positions, notes, and highlights from the source app require a separate export.
+Readest imports book files. An ACSM download is an Adobe Digital Editions license. Readest cannot import it. Use a DRM-free EPUB, PDF, or other supported book file. Store DRM and loan access remain managed by their providers. This workflow transfers the book file. Reading positions, notes, and highlights from the source app require a separate export.
 
 1. Save the book on the device where you use Readest.
 2. In the Readest library, open **Import Books** and select **From Local File**. In [Readest Web](https://web.readest.com), you can also drop the book onto the library.
