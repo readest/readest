@@ -38,6 +38,26 @@ describe('NotebookEditor', () => {
     expect(screen.queryByText('No Notes')).toBeNull();
   });
 
+  it('formats selected Notebook text and renders a preview', () => {
+    render(<NotebookEditor {...defaultProps} />);
+    const editor = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Notebook' });
+    fireEvent.change(editor, { target: { value: 'one\ntwo' } });
+    editor.setSelectionRange(0, 7);
+    fireEvent.click(screen.getByRole('button', { name: 'Bulleted List' }));
+    expect(editor.value).toBe('- one\n- two');
+    editor.setSelectionRange(2, 5);
+    fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
+    editor.setSelectionRange(12, 15);
+    fireEvent.click(screen.getByRole('button', { name: 'Underline' }));
+    expect(useNotebookDocumentStore.getState().sessions['book']?.content).toBe(
+      '- **one**\n- <u>two</u>',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(screen.getByText('one').tagName).toBe('STRONG');
+    expect(screen.getByText('two').tagName).toBe('U');
+    expect(screen.getByText('two').closest('li')).toBeTruthy();
+  });
+
   it('updates the isolated document session while typing', () => {
     render(<NotebookEditor {...defaultProps} />);
 

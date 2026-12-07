@@ -1,4 +1,6 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
+import { MdFormatBold, MdFormatListBulleted, MdFormatUnderlined } from 'react-icons/md';
+import { parseNoteMarkdown } from '../../utils/noteMarkdown';
 import { PiCaretDown, PiNotePencil } from 'react-icons/pi';
 import { getDirFromUILanguage } from '@/utils/rtl';
 import TextEditor, { TextEditorRef } from '@/components/TextEditor';
@@ -28,12 +30,49 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
   const chooseRecovery = useNotebookDocumentStore((state) => state.chooseRecovery);
   const editorRef = useRef<TextEditorRef>(null);
   const composingRef = useRef(false);
+  const [preview, setPreview] = useState(false);
 
   if (!session) return null;
 
   const applyContent = (value: string) => {
     const result = mutate(bookHash, value);
     if (!result.accepted) editorRef.current?.setValue(session.content);
+    return result.accepted;
+  };
+
+  const format = (kind: 'bold' | 'underline' | 'bullet') => {
+    const editor = editorRef.current?.getElement();
+    if (!editor || composingRef.current || session.status === 'recovery-choice') return;
+    const { value, selectionStart, selectionEnd } = editor;
+    let start = selectionStart;
+    let end = selectionEnd;
+    let replacement: string;
+    if (kind === 'bullet') {
+      start = start > 0 ? value.lastIndexOf('\n', start - 1) + 1 : 0;
+      const lastLineEnd = value.indexOf(
+        '\n',
+        end > start && value[end - 1] === '\n' ? end - 1 : end,
+      );
+      end = lastLineEnd < 0 ? value.length : lastLineEnd;
+      replacement = value
+        .slice(start, end)
+        .split('\n')
+        .map((line) => (/^\s*[-+*]\s/.test(line) ? line : `- ${line}`))
+        .join('\n');
+    } else {
+      const [open, close] = kind === 'bold' ? ['**', '**'] : ['<u>', '</u>'];
+      replacement = `${open}${value.slice(start, end)}${close}`;
+    }
+    editor.setRangeText(replacement, start, end, 'end');
+    if (applyContent(editor.value)) {
+      const caret =
+        selectionStart === selectionEnd && kind !== 'bullet'
+          ? start + (kind === 'bold' ? 2 : 3)
+          : start + replacement.length;
+      editor.setSelectionRange(caret, caret);
+      setSelection(bookHash, caret, caret);
+    }
+    editor.focus();
   };
 
   const status = (() => {
@@ -111,7 +150,48 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
           </ul>
         </section>
       )}
+      <div
+        role='group'
+        aria-label={_('Notebook Formatting')}
+        className='flex shrink-0 flex-wrap gap-1'
+      >
+        {(
+          [
+            ['bold', _('Bold'), MdFormatBold],
+            ['underline', _('Underline'), MdFormatUnderlined],
+            ['bullet', _('Bulleted List'), MdFormatListBulleted],
+          ] as const
+        ).map(([kind, label, Icon]) => (
+          <button
+            key={kind}
+            type='button'
+            aria-label={label}
+            title={label}
+            className='btn btn-ghost size-8 min-h-8 p-0 max-sm:size-11'
+            disabled={preview || session.status === 'recovery-choice'}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => format(kind)}
+          >
+            <Icon size={18} aria-hidden='true' />
+          </button>
+        ))}
+        <button
+          type='button'
+          className='btn btn-ghost ms-auto h-8 min-h-8 px-2 text-xs max-sm:h-11'
+          aria-pressed={preview}
+          onClick={() => setPreview(!preview)}
+        >
+          {_('Preview')}
+        </button>
+      </div>
       <div className='eink-bordered bg-base-100 min-h-0 flex-1 rounded-lg border p-3'>
+        {preview && (
+          <div
+            className='prose prose-sm h-full max-w-none overflow-y-auto'
+            dir='auto'
+            dangerouslySetInnerHTML={{ __html: parseNoteMarkdown(session.content) }}
+          />
+        )}
         <TextEditor
           ref={editorRef}
           value={session.content}
@@ -130,7 +210,11 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
           }}
           placeholder={_('Start writing about this book…')}
           ariaLabel={_('Notebook')}
-          className='h-full min-h-0 select-text overflow-y-auto text-start placeholder-shown:[direction:inherit]'
+          className={
+            preview
+              ? 'hidden'
+              : 'h-full min-h-0 select-text overflow-y-auto text-start placeholder-shown:[direction:inherit]'
+          }
           spellCheck
           autoResize={false}
           holdsReadAloud={false}
