@@ -5,12 +5,13 @@
 //! Generic families by file name: `*Mono*` monospace, `*Serif*` serif, the rest sans-serif. Files
 //! with `CJK` in the name are not primary: their families come second in sans-serif/serif and are
 //! the script fallback for Han, kana, Hangul and Bopomofo, ordered JP, SC, TC, HK, KR (KR first
-//! for Hangul). No per-locale fallbacks.
+//! for Hangul). Every other script falls back to every face, sans first. No per-locale fallbacks.
 
 use std::sync::Arc;
 
 use fontique::{
-    Blob, Collection, CollectionOptions, FamilyId, GenericFamily as G, Script, SourceCache,
+    Blob, Collection, CollectionOptions, FamilyId, GenericFamily as G, Script, ScriptExt,
+    SourceCache,
 };
 
 fn push(to: &mut Vec<FamilyId>, ids: &[FamilyId]) {
@@ -122,6 +123,14 @@ pub fn bundled(dir: &str) -> blitz_dom::FontContext {
     }
     let mut fallback = cjk_sans.clone();
     push(&mut fallback, &cjk_serif);
+    // Any other script falls back to every face, sans first, as fontconfig finds one with the
+    // character: Hebrew in a serif book whose serif face has none takes DejaVu Sans.
+    let mut any = sans.clone();
+    push(&mut any, &serif);
+    push(&mut any, &fallback);
+    for &(script, _) in Script::all_samples() {
+        collection.set_fallbacks(script, any.iter().copied());
+    }
     for s in [b"Hani", b"Hira", b"Kana", b"Bopo"] {
         collection.set_fallbacks(Script::from_bytes(*s), fallback.iter().copied());
     }
@@ -131,5 +140,56 @@ pub fn bundled(dir: &str) -> blitz_dom::FontContext {
     blitz_dom::FontContext {
         collection,
         source_cache: SourceCache::new_shared(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use blitz_dom::{Document as _, DocumentConfig};
+    use blitz_qjs_script::QjsDocument;
+    use blitz_traits::shell::{ColorScheme, Viewport};
+
+    // Hebrew in a serif book whose serif face has none (DejaVu Serif): Readest (fontconfig) draws
+    // it in the face that has it, DejaVu Sans; Lite drew the serif face's empty boxes. The
+    // fixtures are DejaVu Serif cut down to "ab" and DejaVu Sans cut down to "אב".
+    #[test]
+    fn a_script_the_requested_face_lacks_takes_a_face_that_has_it() {
+        let config = DocumentConfig {
+            viewport: Some(Viewport::new(400, 300, 1.0, ColorScheme::Light)),
+            font_ctx: Some(super::bundled(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/fixtures/fallback"
+            ))),
+            ..DocumentConfig::default()
+        };
+        let span = |family: &str, text: &str| {
+            format!(
+                "<div><span style=\"display:inline-block; font-family:{family}\">{text}</span></div>"
+            )
+        };
+        let html = format!(
+            "<!DOCTYPE html><html><body style='margin:0; font-size:40px'>{}{}{}{}</body></html>",
+            span("serif", "אב"),
+            span("'DejaVu Sans'", "אב"),
+            span("serif", "ab"),
+            span("'DejaVu Serif'", "ab"),
+        );
+        let mut doc = QjsDocument::from_html(&html, config);
+        doc.inner_mut().resolve(0.0);
+        doc.eval(
+            "console.log([...document.querySelectorAll('span')].map((s) => s.getBoundingClientRect().width).join(' '))",
+            "measure",
+        );
+        let widths: Vec<f64> = doc.take_messages()[0]
+            .strip_prefix("log: ")
+            .unwrap()
+            .split(' ')
+            .map(|w| w.parse().unwrap())
+            .collect();
+        assert_eq!(
+            [widths[0] == widths[1], widths[2] == widths[3]],
+            [true, true],
+            "{widths:?}: Hebrew in serif as in DejaVu Sans, Latin in serif as in DejaVu Serif"
+        );
     }
 }
