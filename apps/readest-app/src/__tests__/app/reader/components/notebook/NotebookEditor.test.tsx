@@ -111,6 +111,13 @@ describe('NotebookEditor', () => {
     expect(editor.value).toBe('one\n\n- two\n- three');
   });
 
+  it('bolds pasted lines that hold a Unicode line separator', () => {
+    render(<NotebookEditor {...defaultProps} />);
+    const editor = typeAndSelect('one\u2028two\nthree', 0, 13);
+    fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
+    expect(editor.value).toBe('**one\u2028two**\n**three**');
+  });
+
   it('keeps the preview selectable and an empty link inert', () => {
     render(<NotebookEditor {...defaultProps} />);
     typeAndSelect('[source]()', 0, 0);

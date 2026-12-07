@@ -82,7 +82,7 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
       if (text.includes('\n')) {
         // Markdown can't carry the markers across paragraphs or list items,
         // so each line gets its own pair, after any list marker.
-        const lines = text.split('\n').map((line) => /^(\s*(?:[-+*]\s+)?)(.*?)(\s*)$/.exec(line)!);
+        const lines = text.split('\n').map((line) => /^(\s*(?:[-+*]\s+)?)(.*?)(\s*)$/s.exec(line)!);
         const unwrap = lines.every(([, , body]) => !body || isWrapped(body));
         replacement = lines
           .map(([line, marker, body, rest]) => {
