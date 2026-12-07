@@ -62,10 +62,11 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
       end = lastLineEnd < 0 ? value.length : lastLineEnd;
       const bullet = /^(\s*)[-+*]\s/;
       const lines = value.slice(start, end).split('\n');
-      const listed = lines.every((line) => !line.trim() || bullet.test(line));
+      const content = lines.filter((line) => line.trim());
+      const listed = content.length > 0 && content.every((line) => bullet.test(line));
       replacement = lines
         .map((line) => {
-          if (!line.trim()) return line;
+          if (content.length && !line.trim()) return line;
           if (listed) return line.replace(bullet, '$1');
           return bullet.test(line) ? line : `- ${line}`;
         })
@@ -75,8 +76,24 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
       // Markdown ignores `**` beside whitespace, so the edges stay outside.
       while (start < end && /\s/.test(value[start]!)) start++;
       while (end > start && /\s/.test(value[end - 1]!)) end--;
+      const isWrapped = (text: string) =>
+        text.length >= open.length + close.length && text.startsWith(open) && text.endsWith(close);
       const text = value.slice(start, end);
-      if (
+      if (text.includes('\n')) {
+        // Markdown can't carry the markers across paragraphs or list items,
+        // so each line gets its own pair, after any list marker.
+        const lines = text.split('\n').map((line) => /^(\s*(?:[-+*]\s+)?)(.*?)(\s*)$/.exec(line)!);
+        const unwrap = lines.every(([, , body]) => !body || isWrapped(body));
+        replacement = lines
+          .map(([line, marker, body, rest]) => {
+            if (!body) return line;
+            const inner = unwrap
+              ? body.slice(open.length, -close.length)
+              : `${open}${body}${close}`;
+            return `${marker}${inner}${rest}`;
+          })
+          .join('\n');
+      } else if (
         start >= open.length &&
         value.slice(start - open.length, start) === open &&
         value.slice(end, end + close.length) === close
@@ -84,12 +101,8 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
         start -= open.length;
         end += close.length;
         replacement = text;
-      } else if (
-        text.length >= open.length + close.length &&
-        text.startsWith(open) &&
-        text.endsWith(close)
-      ) {
-        replacement = text.slice(open.length, text.length - close.length);
+      } else if (isWrapped(text)) {
+        replacement = text.slice(open.length, -close.length);
       } else {
         replacement = `${open}${text}${close}`;
         if (!text) caret = start + open.length;
@@ -219,12 +232,13 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
         {preview && (
           // Links open outside the app; the reader window must stay on Readest.
           <div
-            className='prose prose-sm h-full max-w-none overflow-y-auto'
+            className='prose prose-sm h-full max-w-none select-text overflow-y-auto'
             dir='auto'
             onClick={(event) => {
-              const href = (event.target as Element).closest('a[href]')?.getAttribute('href');
-              if (!href) return;
+              const link = (event.target as Element).closest('a');
+              if (!link) return;
               event.preventDefault();
+              const href = link.getAttribute('href') ?? '';
               if (/^https?:\/\//i.test(href)) openExternalUrl(href);
             }}
             dangerouslySetInnerHTML={{ __html: previewHtml }}

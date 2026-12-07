@@ -94,6 +94,33 @@ describe('NotebookEditor', () => {
     expect(editor.value).toBe('one\ntwo');
   });
 
+  it('starts a bulleted list on an empty line', () => {
+    render(<NotebookEditor {...defaultProps} />);
+    const editor = typeAndSelect('', 0, 0);
+    fireEvent.click(screen.getByRole('button', { name: 'Bulleted List' }));
+    expect(editor.value).toBe('- ');
+  });
+
+  it('bolds each line of a selection across paragraphs and list items', () => {
+    render(<NotebookEditor {...defaultProps} />);
+    const editor = typeAndSelect('one\n\n- two\n- three', 0, 18);
+    fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
+    expect(editor.value).toBe('**one**\n\n- **two**\n- **three**');
+    editor.setSelectionRange(0, editor.value.length);
+    fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
+    expect(editor.value).toBe('one\n\n- two\n- three');
+  });
+
+  it('keeps the preview selectable and an empty link inert', () => {
+    render(<NotebookEditor {...defaultProps} />);
+    typeAndSelect('[source]()', 0, 0);
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    const link = screen.getByText('source');
+    expect(link.closest('.select-text')).toBeTruthy();
+    expect(fireEvent.click(link)).toBe(false);
+    expect(openExternalUrl).not.toHaveBeenCalled();
+  });
+
   it('opens a link in the preview outside the app', () => {
     render(<NotebookEditor {...defaultProps} />);
     typeAndSelect('[source](https://example.com/a)', 0, 0);
