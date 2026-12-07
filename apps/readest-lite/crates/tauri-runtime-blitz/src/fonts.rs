@@ -192,4 +192,35 @@ mod tests {
             "{widths:?}: Hebrew in serif as in DejaVu Sans, Latin in serif as in DejaVu Serif"
         );
     }
+
+    // At a device scale of 2, Chromium sizes text in device pixels, so the size it gives FreeType
+    // is quantized there: the book's 0.792em quotes (12.672px) under Use Book Layout had lines
+    // 15px tall in Readest and 14.5px in Lite. Expected heights are Chromium's at a real scale.
+    #[test]
+    fn normal_line_heights_follow_the_size_at_the_device_scale() {
+        let config = DocumentConfig {
+            viewport: Some(Viewport::new(400, 400, 2.0, ColorScheme::Light)),
+            font_ctx: Some(super::bundled(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/fixtures/fallback"
+            ))),
+            ..DocumentConfig::default()
+        };
+        let sizes = [12.0, 12.5, 12.672, 12.8, 13.0, 13.5, 14.0, 14.4, 15.0, 16.0];
+        let body: String = sizes
+            .iter()
+            .map(|s| format!("<p style=\"margin:0; font: {s}px 'DejaVu Serif'\">ab</p>"))
+            .collect();
+        let html = format!("<!DOCTYPE html><html><body style='margin:0'>{body}</body></html>");
+        let mut doc = QjsDocument::from_html(&html, config);
+        doc.inner_mut().resolve(0.0);
+        doc.eval(
+            "console.log([...document.querySelectorAll('p')].map((p) => p.getBoundingClientRect().height).join(' '))",
+            "measure",
+        );
+        assert_eq!(
+            doc.take_messages(),
+            ["log: 14 14.5 15 15 15 15.5 16.5 17 17.5 19"]
+        );
+    }
 }
