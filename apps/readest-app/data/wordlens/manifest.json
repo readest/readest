@@ -65,6 +65,15 @@
       "entries": 13641
     },
     {
+      "pair": "en-it",
+      "source": "en",
+      "target": "it",
+      "file": "en-it.json",
+      "bytes": 984387,
+      "sha256": "088f6321966ec3589a8192a4d8debc99f81946f36f95377daa5382aa9c323529",
+      "entries": 14763
+    },
+    {
       "pair": "en-pt",
       "source": "en",
       "target": "pt",

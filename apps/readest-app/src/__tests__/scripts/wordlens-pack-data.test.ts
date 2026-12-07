@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { WordLensManifest } from '@/services/wordlens/glossPacks';
 import type { GlossIndexData } from '@/services/wordlens/types';
 
 // Validates the lemmatization in the COMMITTED Word Lens pack data (not just the
@@ -21,6 +22,7 @@ const EN_SOURCE_PAIRS = [
   'en-de',
   'en-es',
   'en-fr',
+  'en-it',
   'en-pt',
   'en-ru',
   'en-vi',
@@ -67,6 +69,18 @@ describe('Word Lens pack data — lemmatization invariants', () => {
     const pairs = manifest.packs.map((p) => p.pair);
     expect(pairs).toContain(`en-${lang}`);
     expect(pairs).not.toContain(`${lang}-en`);
+  });
+
+  it('ships a discoverable Italian pack with Italian glosses for English books', () => {
+    const manifest = JSON.parse(
+      readFileSync(resolve(DATA_DIR, 'manifest.json'), 'utf8'),
+    ) as WordLensManifest;
+    expect(manifest.packs).toContainEqual(
+      expect.objectContaining({ pair: 'en-it', source: 'en', target: 'it', file: 'en-it.json' }),
+    );
+    const { entries, inflections } = load('en-it');
+    expect(inflections['thickly']).toBe('thick');
+    expect(JSON.stringify(entries['thick'])).toMatch(/spesso|grosso|denso/);
   });
 
   it('keeps the common noun "number" (not dropped as the comparative of "numb")', () => {
