@@ -150,4 +150,40 @@ describe('splitTextIntoSentenceChunks', () => {
     expect(chunks.join('')).toBe(text);
     expect(chunks[0]).toBe('He sat. ');
   });
+
+  it('does not glue a compact acronym onto a following sentence', () => {
+    // "U.S." ends the sentence; the next sentence fits on its own and must not
+    // be merged and then split mid-way.
+    const second = `This ${'word '.repeat(116)}ends.`;
+    const text = `He lives in the U.S. ${second}`;
+
+    const chunks = splitTextIntoSentenceChunks(text, 600, 250);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toBe('He lives in the U.S. ');
+    expect(chunks[1]).toBe(second);
+    expect(chunks.every((chunk) => chunk.length <= 600)).toBe(true);
+  });
+
+  it('does not glue a name suffix onto a following sentence', () => {
+    // "Jr." is a suffix, not a prefix: it can end a sentence.
+    const second = `This ${'word '.repeat(116)}ends.`;
+    const text = `He met John Smith Jr. ${second}`;
+
+    const chunks = splitTextIntoSentenceChunks(text, 600, 250);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toBe('He met John Smith Jr. ');
+    expect(chunks[1]).toBe(second);
+  });
+
+  it('keeps spaced personal initials with the name that follows', () => {
+    const text = 'J. R. R. Tolkien wrote it. C. S. Lewis read it.';
+
+    const chunks = splitTextIntoSentenceChunks(text, 30, 600);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toBe('J. R. R. Tolkien wrote it. ');
+    expect(chunks[1]).toBe('C. S. Lewis read it.');
+  });
 });

@@ -85,8 +85,10 @@ function splitAtClauses(text: string, maxLength: number): string[] {
 // Abbreviations that must be followed by a name (a person or a place): their
 // trailing period is never a sentence end, even before a capitalized word
 // (`Mr. Smith`, `Mt. Everest`).
+// `sr`/`jr` are suffixes ("John Smith Jr."), not prefixes: they can end a
+// sentence, so they are not glued unconditionally.
 const NAME_PREFIXES = new Set(
-  'mr mrs ms messrs mme mlle dr prof mgr mons fr rev sr jr hon pres gov sen rep gen col maj capt lt sgt cmdr adm supt insp prin treas secy st mt ft pt ste'.split(
+  'mr mrs ms messrs mme mlle dr prof mgr mons fr rev hon pres gov sen rep gen col maj capt lt sgt cmdr adm supt insp prin treas secy st mt ft pt ste'.split(
     ' ',
   ),
 );
@@ -126,12 +128,16 @@ const shouldGlue = (prev: string, next: string): boolean => {
       return startsWithContinuation(next) || startsWithInitial(next);
     }
   }
-  // A run of two or more letter-periods (A. D., J. R. R.) is an initialism; glue
-  // its complement (a year or a name).
-  if (/(?:[A-Za-z]\.){2,}$/.test(trimmed)) return true;
-  // A lone terminal letter glues only when the next segment continues the run;
-  // otherwise it is a sentence-final letter (`plan B.`, `got an A.`).
-  if (/(?:^|[\s(])[A-Za-z]\.$/.test(trimmed)) return startsWithInitial(next);
+  // A terminal run of letter-periods (U.S., A. D., J. R. R., or a lone letter).
+  if (/(?:^|[\s(])(?:[A-Za-z]\.[ \t]*)+$/.test(trimmed)) {
+    // A number, a lowercase word, or another initial always continues it.
+    if (startsWithContinuation(next) || startsWithInitial(next)) return true;
+    // A capitalized word glues only after a spaced multi-letter run (personal
+    // initials or A. D. taking a name/year: `J. R. R. Tolkien`, `U. S. Grant`).
+    // A compact acronym (`U.S.`) or a lone sentence-final letter (`plan B.`)
+    // ends the sentence instead of swallowing what follows.
+    return /(?:[A-Za-z]\.[ \t]+)+[A-Za-z]\.$/.test(trimmed);
+  }
   return false;
 };
 
