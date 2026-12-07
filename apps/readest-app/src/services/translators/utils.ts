@@ -131,7 +131,11 @@ const shouldGlue = (prev: string, next: string): boolean => {
     if (NAME_PREFIXES.has(abbrev)) return true;
     if (NUMBER_SENSITIVE_PREFIXES.has(abbrev)) {
       const before = trimmed.slice(0, trimmed.length - word[0]!.length);
-      if (/\d\s*$/.test(before)) {
+      // An attached digit is an ordinal (1st.); a spaced number before ft/pt is a
+      // unit (6 ft.), but before st it is a numbered place (10 St. James), which
+      // still glues the name that follows.
+      const isOrdinalOrUnit = abbrev === 'st' ? /\d$/.test(before) : /\d\s*$/.test(before);
+      if (isOrdinalOrUnit) {
         return startsWithContinuation(next) || startsWithInitial(next);
       }
       return true;

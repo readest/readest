@@ -208,4 +208,15 @@ describe('splitTextIntoSentenceChunks', () => {
     expect(chunks.join('')).toBe(text);
     expect(chunks[0]).toBe('He visited Ft. Knox. ');
   });
+
+  it('keeps a numbered place name together', () => {
+    // "10 St. James" is an address, not the ordinal "1st.": the spaced number
+    // does not turn the place prefix into a sentence end.
+    const text = 'Meet me at 10 St. James Street. It was nice.';
+
+    const chunks = splitTextIntoSentenceChunks(text, 32, 600);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toBe('Meet me at 10 St. James Street. ');
+  });
 });
