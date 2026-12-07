@@ -98,6 +98,7 @@ import {
   getTTSCacheConfig,
   setTTSCacheConfig,
 } from '@/services/tts/providers/bookCacheStore';
+import { createOpfsPackFs } from '@/services/tts/providers/opfsPackFs';
 import { SqliteTTSCacheStore } from '@/services/tts/providers/sqliteCacheStore';
 import type { AppService } from '@/types/system';
 
@@ -154,6 +155,14 @@ describe('BookTTSCacheStore', () => {
     expect(createDir).toHaveBeenCalledWith('tts-cache/hash123', 'Cache', true);
     expect(openDatabase).toHaveBeenCalledTimes(1);
     expect(openDatabase).toHaveBeenCalledWith('tts-cache', 'tts-cache/hash123/cache.db', 'Cache');
+  });
+
+  test('a pack store that fails to open leaves no database open', async () => {
+    vi.mocked(createOpfsPackFs).mockRejectedValueOnce(new Error('quota exceeded'));
+    const close = vi.spyOn(db, 'close');
+    const store = new BookTTSCacheStore(appService, () => 'hash123', 1024 * 1024);
+    await store.open();
+    expect(openDatabase.mock.calls.length - close.mock.calls.length).toBe(0);
   });
 
   test('forwards the keys a synced pack brought, from before its pull starts', async () => {

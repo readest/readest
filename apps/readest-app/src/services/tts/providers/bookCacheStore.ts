@@ -200,16 +200,17 @@ export class BookTTSCacheStore implements TTSCacheStore {
       try {
         const dir = `tts-cache/${bookHash}`;
         await this.#appService.createDir(dir, 'Cache', true);
-        // 'tts-cache' has no registered migrations; the store owns its DDL.
-        const db = await this.#appService.openDatabase('tts-cache', `${dir}/cache.db`, 'Cache');
+        const packsDir = `${dir}/packs`;
         let packFs: TTSPackFs | undefined;
         if (isTauriAppPlatform()) {
-          const packsDir = `${dir}/packs`;
           await this.#appService.createDir(packsDir, 'Cache', true);
-          packFs = createNativePackFs(packsDir, db);
         } else {
-          packFs = await createOpfsPackFs(`${dir}/packs`);
+          packFs = await createOpfsPackFs(packsDir);
         }
+        // 'tts-cache' has no registered migrations; the store owns its DDL.
+        // Opened last, so a failure above leaves no handle behind.
+        const db = await this.#appService.openDatabase('tts-cache', `${dir}/cache.db`, 'Cache');
+        if (isTauriAppPlatform()) packFs = createNativePackFs(packsDir, db);
         const store = new SqliteTTSCacheStore(db, { budgetBytes: this.#budgetBytes, packFs });
         // Before the pull below, so its imports reach the listeners.
         store.onImported((keys) => {
