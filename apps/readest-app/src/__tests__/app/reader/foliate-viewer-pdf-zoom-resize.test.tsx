@@ -265,3 +265,22 @@ it('hands the saved box over between the zoom mode and the zoom level', async ()
   expect(boxOrder).toBeGreaterThan(order('spread'));
   expect(boxOrder).toBeLessThan(order('scale-factor'));
 });
+
+// On a live layout, restoring the saved zoom holds it from the saved box at
+// once, and the renderer reports that before the book finishes opening.
+it('saves the zoom a live layout holds when the saved zoom is restored', async () => {
+  rendererState.setAttribute.mockImplementation((name: string) => {
+    if (name === 'scale-factor') reportZoom({ width: 560, height: 700, scaleFactor: 267.86 });
+  });
+  try {
+    await mount();
+    await waitFor(() =>
+      expect(bookDataState.setConfig).toHaveBeenCalledWith('pdf-book', {
+        zoomBox: { width: 560, height: 700 },
+      }),
+    );
+    expect(readerState.viewSettings['zoomLevel']).toBe(267.86);
+  } finally {
+    rendererState.setAttribute.mockReset();
+  }
+});

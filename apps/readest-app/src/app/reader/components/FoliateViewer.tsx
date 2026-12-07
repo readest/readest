@@ -1228,19 +1228,11 @@ const FoliateViewer: React.FC<{
       const { maxColumnCount, maxInlineSize } = rendererLayout;
       if (bookDoc?.rendition?.layout === 'pre-paginated') {
         bookDoc.rendition.spread = rendererLayout.spreadMode;
-        view.renderer.setAttribute('zoom', viewSettings.zoomMode);
-        view.renderer.setAttribute('spread', rendererLayout.spreadMode);
-        // The saved zoom holds its glyph size from the box it was saved in.
-        // Handed over after the zoom mode and spread and right before the
-        // zoom level: a scrolled layout can already be live here (a margin
-        // update during the orientation lock turns it on), and each attribute
-        // re-lays it out.
-        if (config.zoomBox) view.renderer.zoomBox = config.zoomBox;
-        view.renderer.setAttribute('scale-factor', viewSettings.zoomLevel);
         // A manual zoom keeps its glyph size when the view changes size, so
         // the zoom level, relative to the fit, changes instead (#8379). Save
         // it with the view box it applies to once the view settles: a window
-        // drag resizes it every frame.
+        // drag resizes it every frame. Listening before the zoom is restored:
+        // a live layout holds it from the saved box at once.
         let settling: ReturnType<typeof setTimeout> | undefined;
         view.renderer.addEventListener('zoom-box', () => {
           clearTimeout(settling);
@@ -1260,6 +1252,15 @@ const FoliateViewer: React.FC<{
             setViewSettings(bookKey, settings);
           }, 200);
         });
+        view.renderer.setAttribute('zoom', viewSettings.zoomMode);
+        view.renderer.setAttribute('spread', rendererLayout.spreadMode);
+        // The saved zoom holds its glyph size from the box it was saved in.
+        // Handed over after the zoom mode and spread and right before the
+        // zoom level: a scrolled layout can already be live here (a margin
+        // update during the orientation lock turns it on), and each attribute
+        // re-lays it out.
+        if (config.zoomBox) view.renderer.zoomBox = config.zoomBox;
+        view.renderer.setAttribute('scale-factor', viewSettings.zoomLevel);
         view.renderer.setAttribute('scroll-gap', getScrollGapAttr(viewSettings.webtoonMode));
         view.renderer.toggleAttribute('lock-pan-x', !!viewSettings.lockHorizontalPan);
         if (viewSettings.lockHorizontalPan && config.panX !== undefined) {
