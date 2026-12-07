@@ -165,6 +165,23 @@ describe('XRayView', () => {
     expect(h.stopXRayUpdate).toHaveBeenCalledWith('hash-1');
   });
 
+  it('says when reading on left a long catch-up to Update (#8360)', async () => {
+    h.xray = null;
+    await renderView();
+    // There before the hint, so that a screen reader announces it.
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
+    act(() =>
+      useXRayStore.setState({
+        updates: { hash: { running: false, behind: { position: 0, location: 'cfi-page' } } },
+      }),
+    );
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent).toBe('X-Ray is behind your page. Update X-Ray to catch up.');
+    act(() => useXRayStore.setState({ updates: { hash: { running: true } } }));
+    expect(status.textContent).toBe('');
+  });
+
   // Since #8376 a Clear syncs, so other devices clear the X-Ray too.
   it('asks before clearing, and says so where devices that sync Book Data clear it too', async () => {
     await renderView();

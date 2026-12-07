@@ -3121,5 +3121,6 @@
   "Delete Selected Annotations?": "Ta bort valda anteckningar?",
   "Confirm Delete": "Bekräfta borttagning",
   "Notebook Formatting": "Formatering av anteckningsbok",
-  "Bulleted List": "Punktlista"
+  "Bulleted List": "Punktlista",
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray ligger efter din sida. Välj ”Uppdatera X-Ray” för att komma ikapp."
 }

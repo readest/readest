@@ -3202,5 +3202,6 @@
   "Delete Selected Annotations?": "Supprimer les annotations sélectionnées ?",
   "Confirm Delete": "Confirmer la suppression",
   "Notebook Formatting": "Mise en forme du carnet",
-  "Bulleted List": "Liste à puces"
+  "Bulleted List": "Liste à puces",
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray est en retard sur votre page. Utilisez « Mettre à jour X-Ray » pour le rattraper."
 }

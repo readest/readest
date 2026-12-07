@@ -3283,5 +3283,6 @@
   "Delete Selected Annotations?": "Izbrišem izbrane opombe?",
   "Confirm Delete": "Potrdi brisanje",
   "Notebook Formatting": "Oblikovanje beležke",
-  "Bulleted List": "Seznam z oznakami"
+  "Bulleted List": "Seznam z oznakami",
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray zaostaja za vašo stranjo. Izberite »Posodobi X-Ray«, da ga dohitite."
 }

@@ -3040,5 +3040,6 @@
   "Delete Selected Annotations?": "ลบคำอธิบายประกอบที่เลือกหรือไม่",
   "Confirm Delete": "ยืนยันการลบ",
   "Notebook Formatting": "การจัดรูปแบบสมุดบันทึก",
-  "Bulleted List": "รายการสัญลักษณ์แสดงหัวข้อย่อย"
+  "Bulleted List": "รายการสัญลักษณ์แสดงหัวข้อย่อย",
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray ยังตามหน้าของคุณไม่ทัน ใช้ “อัปเดต X-Ray” เพื่อให้ตามทัน"
 }

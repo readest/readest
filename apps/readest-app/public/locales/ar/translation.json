@@ -3445,5 +3445,6 @@
   "Delete Selected Annotations?": "حذف التعليقات التوضيحية المحددة؟",
   "Confirm Delete": "تأكيد الحذف",
   "Notebook Formatting": "تنسيق دفتر الملاحظات",
-  "Bulleted List": "قائمة نقطية"
+  "Bulleted List": "قائمة نقطية",
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray متأخر عن صفحتك. استخدم «تحديث X-Ray» للحاق بها."
 }

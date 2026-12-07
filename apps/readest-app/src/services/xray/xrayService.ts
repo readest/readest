@@ -1,3 +1,4 @@
+import * as CFI from 'foliate-js/epubcfi.js';
 import { create } from 'zustand';
 import { getContextTranslator } from '@/services/dictionaries/providers/contextProvider';
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
@@ -31,14 +32,22 @@ import type { XRay } from './snapshot';
 const BATCH_CHARS = 12_000;
 /** By translator, as much as a small model has taken before its replies broke or were cut off. */
 const batchLimits = new Map<string, number>();
+/** Behind the page by more, reading on while reading leaves the catch-up to Update (#8360). */
+const AUTO_UPDATE_CHARS = 10 * BATCH_CHARS;
 /** Requests at once; as many as translating a page sends. */
 const IN_FLIGHT = 4;
 /** Names already in the X-Ray to send with it, the latest ones. */
 const KNOWN_NAMES = 200;
 
+/** Where the X-Ray ended, and the page, when reading on found it too far behind. */
+interface XRayBehind {
+  position: number;
+  location: string;
+}
+
 interface XRayState {
   /** Books being read into the X-Ray, or whose last update failed. */
-  updates: Record<string, { running: boolean; error?: string }>;
+  updates: Record<string, { running: boolean; error?: string; behind?: XRayBehind }>;
   /** Bumped when an X-Ray changes. */
   revision: number;
   /** The latest lookup with the X-Ray tool, for the Notebook's tab. */
@@ -282,7 +291,8 @@ export const clearBookXRay = async (
  * Reads the book into its X-Ray, from where that ends to the current page, or
  * to the end of a book that isn't spoiler-free. `wholeBatches`, for reading on
  * while reading, keeps to the current page and leaves a remainder for later
- * rather than ask the AI about a page or two.
+ * rather than ask the AI about a page or two, and a catch-up of more than ten
+ * batches to Update.
  */
 export const updateXRay = async (
   bookKey: string,
@@ -306,6 +316,7 @@ export const updateXRay = async (
   const setUpdate = (update: XRayState['updates'][string]) =>
     useXRayStore.setState(({ updates }) => ({ updates: { ...updates, [bookHash]: update } }));
   let error: string | undefined;
+  let behind: XRayBehind | undefined;
   let unlock: (() => void) | undefined;
   let saves = 0;
   // Batches are saved in reading order, one after another.
@@ -390,9 +401,9 @@ export const updateXRay = async (
       saved.catch((err) => controller.abort(err));
       inFlight.push(saved);
     };
-    const read = async (from: number, end?: string) => {
+    const read = async (from: number, passages: AsyncIterable<XRayPassage> | XRayPassage[]) => {
       let last = from;
-      for await (const passage of readPassages(bookDoc, from, end)) {
+      for await (const passage of passages) {
         signal.throwIfAborted();
         if (batch.length && chars + passage.text.length > batchChars) await flush();
         batch.push(passage);
@@ -401,12 +412,38 @@ export const updateXRay = async (
       }
       return last;
     };
-    const atPage = await read(position, location);
+    let passages: AsyncIterable<XRayPassage> | XRayPassage[] = readPassages(
+      bookDoc,
+      position,
+      location,
+    );
+    if (wholeBatches) {
+      // Found too far behind, the book isn't read for it again until the X-Ray
+      // moves or the reader goes back.
+      const was = useXRayStore.getState().updates[bookHash]?.behind;
+      if (was?.position === position && CFI.compare(location, was.location) >= 0) {
+        behind = was;
+        return;
+      }
+      const ahead: XRayPassage[] = [];
+      let length = 0;
+      for await (const passage of passages) {
+        signal.throwIfAborted();
+        length += passage.text.length;
+        if (length > AUTO_UPDATE_CHARS) {
+          behind = { position, location };
+          return;
+        }
+        ahead.push(passage);
+      }
+      passages = ahead;
+    }
+    const atPage = await read(position, passages);
     // Off Spoiler-Free, Update reads on to the end of the book, past a batch
     // that ends at the page: switched on again, the X-Ray keeps what was read.
     if (wholeBook) {
       if (batch.length) await flush();
-      await read(atPage);
+      await read(atPage, readPassages(bookDoc, atPage));
     }
     if (batch.length && !wholeBatches) await flush();
     await saved;
@@ -419,7 +456,7 @@ export const updateXRay = async (
     await saved.catch(() => {});
     unlock?.();
     controllers.delete(bookHash);
-    setUpdate({ running: false, error });
+    setUpdate({ running: false, error, behind });
   }
   if (saves) void syncBookXRay(bookKey);
 };

@@ -3121,5 +3121,6 @@
   "Delete Selected Annotations?": "Törlöd a kijelölt megjegyzéseket?",
   "Confirm Delete": "Törlés megerősítése",
   "Notebook Formatting": "Jegyzetfüzet formázása",
-  "Bulleted List": "Felsorolás"
+  "Bulleted List": "Felsorolás",
+  "X-Ray is behind your page. Update X-Ray to catch up.": "Az X-Ray lemaradt az oldalához képest. A felzárkózáshoz használja az „X-Ray frissítése” lehetőséget."
 }

@@ -3040,5 +3040,6 @@
   "Delete Selected Annotations?": "선택한 주석을 삭제할까요?",
   "Confirm Delete": "삭제 확인",
   "Notebook Formatting": "노트 서식",
-  "Bulleted List": "글머리 기호 목록"
+  "Bulleted List": "글머리 기호 목록",
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray가 현재 페이지보다 뒤처져 있습니다. 'X-Ray 업데이트'로 따라잡으세요."
 }
