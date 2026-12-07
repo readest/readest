@@ -105,10 +105,8 @@ export const useProgressSync = (bookKey: string) => {
     );
     delete compressedConfig.booknotes;
     delete compressedConfig.audiobook;
-    // Build on the newest row seen or sent, so this reader's own pushes in
-    // flight don't refuse each other on the server.
-    const base = Math.max(cloudConfig.current?.updatedAt ?? 0, ...pushedUpdatedAts.current);
-    if (base) compressedConfig.baseUpdatedAt = base;
+    // Build only on a row the server confirmed, never on a push still in flight.
+    compressedConfig.baseUpdatedAt = cloudConfig.current?.updatedAt;
     if (config.updatedAt) pushedUpdatedAts.current.add(config.updatedAt);
     // The /api/sync POST handler piggybacks books.progress + books.updated_at
     // off this configs push (saves the separate syncBooks round-trip that
@@ -563,20 +561,26 @@ export const useProgressSync = (bookKey: string) => {
     const cloud = syncedConfigs.find((c) => c.bookHash === bookKey.split('-')[0]);
     const seen = cloudConfig.current;
     if (cloud) cloudConfig.current = cloud;
-    // A reply useSync hands out again, or a late reply to one of this reader's
-    // own pushes, is not news.
-    const news =
-      cloud?.updatedAt !== seen?.updatedAt && !pushedUpdatedAts.current.has(cloud?.updatedAt ?? 0);
-    if (configPulled.current && cloud && news) {
-      // Follow a device that read on past where this reader last saw the cloud.
-      // A re-save of that spot (another device opening the book) or a rewind
-      // must not undo a move made here: send it again on top of the new row.
-      if (!seen?.location || !cloud.location || CFI.compare(seen.location, cloud.location) < 0) {
-        applyRemoteProgress(syncedConfigs).catch((error) => {
-          console.error('Failed to apply remote progress', error);
-        });
+    // useSync hands the last reply out again whenever `syncing` flips: only a
+    // row this reader hasn't seen yet counts.
+    const updatedAt = cloud?.updatedAt ?? 0;
+    if (configPulled.current && cloud && updatedAt !== seen?.updatedAt) {
+      const pushed = pushedUpdatedAts.current;
+      if (pushed.has(updatedAt)) {
+        // A reply to an earlier push of its own. A later push built on the row
+        // before it, so the server refused that one: send it again.
+        if (updatedAt < Math.max(...pushed)) handleAutoSync();
+      } else {
+        // Follow a device that read on past where this reader last saw the
+        // cloud. A re-save of that spot (another device opening the book) or a
+        // rewind must not undo a move made here: send it again on the new row.
+        if (!seen?.location || !cloud.location || CFI.compare(seen.location, cloud.location) < 0) {
+          applyRemoteProgress(syncedConfigs).catch((error) => {
+            console.error('Failed to apply remote progress', error);
+          });
+        }
+        if (updatedAt < (getConfig(bookKey)?.updatedAt ?? 0)) handleAutoSync();
       }
-      if ((cloud.updatedAt ?? 0) < (getConfig(bookKey)?.updatedAt ?? 0)) handleAutoSync();
     } else if (!configPulled.current) {
       configPulled.current = true;
       // Pull succeeded — cancel any in-flight retry chain and reset the

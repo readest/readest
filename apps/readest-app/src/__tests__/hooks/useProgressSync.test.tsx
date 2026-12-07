@@ -1356,11 +1356,11 @@ describe('a stale open reader', () => {
     await advance(0);
     expect(h.view.goTo).toHaveBeenCalledWith('remote-ahead');
 
-    // The next push builds on the newest row it saw or sent, so the server takes it.
+    // The next push builds on the row it moved to.
     h.state.progress = { location: 'remote-ahead' };
     rerender();
     await flushAutoSync();
-    expect(pushedConfig()).toEqual([expect.objectContaining({ baseUpdatedAt: 2000 })]);
+    expect(pushedConfig()).toEqual([expect.objectContaining({ baseUpdatedAt: 1500 })]);
   });
 
   test('sends its own move again when another device only re-saved the cloud position', async () => {
@@ -1381,7 +1381,7 @@ describe('a stale open reader', () => {
 
     await flushAutoSync();
     expect(pushCallCount()).toBe(2);
-    expect(pushedConfig()).toEqual([expect.objectContaining({ baseUpdatedAt: 2000 })]);
+    expect(pushedConfig()).toEqual([expect.objectContaining({ baseUpdatedAt: 1500 })]);
 
     // useSync hands the last reply out again whenever `syncing` flips, a failed
     // push included. The same row must not start another push.
@@ -1396,13 +1396,12 @@ describe('a stale open reader', () => {
     await flushAutoSync();
     expect(pushCallCount()).toBe(1);
 
-    // A rewind is pushed while the first push is still in flight. It builds on
-    // that push, so the server doesn't refuse it as stale.
+    // A rewind is pushed while the first push is still in flight.
     h.config.updatedAt = 3000;
     h.state.progress = { location: 'cfi-rewound' };
     rerender();
     await flushAutoSync();
-    expect(pushedConfig()).toEqual([expect.objectContaining({ baseUpdatedAt: 1000 })]);
+    expect(pushCallCount()).toBe(2);
 
     // Then the first push's own row comes back. It is further on, but not news.
     h.cfiCompareMock.mockReturnValue(-1);
@@ -1410,6 +1409,26 @@ describe('a stale open reader', () => {
     rerender();
     await advance(0);
     expect(h.view.goTo).not.toHaveBeenCalled();
+
+    // The rewind was built on an older row and refused: it goes again on this one.
+    await flushAutoSync();
+    expect(pushCallCount()).toBe(3);
+    expect(pushedConfig()).toEqual([expect.objectContaining({ baseUpdatedAt: 1000 })]);
+  });
+
+  test('a second push before a refusal comes back still builds on the confirmed row', async () => {
+    // Another device saved after 900. Until the reply says so, every push from
+    // here must carry 900, or the second one would overwrite that save unseen.
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: 'cfi-loc', updatedAt: 900 }];
+    const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+    await flushAutoSync();
+
+    h.config.updatedAt = 3000;
+    h.state.progress = { location: 'cfi-loc-next' };
+    rerender();
+    await flushAutoSync();
+    expect(pushCallCount()).toBe(2);
+    expect(pushedConfig()).toEqual([expect.objectContaining({ baseUpdatedAt: 900 })]);
   });
 
   test('leaves the reader alone when the server saved its push', async () => {
