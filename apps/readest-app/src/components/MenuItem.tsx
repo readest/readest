@@ -3,6 +3,7 @@ import React from 'react';
 import { IconType } from 'react-icons';
 import { MdCheck } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 
 interface MenuItemProps {
@@ -48,6 +49,7 @@ const MenuItem: React.FC<MenuItemProps> = ({
 }) => {
   const _ = useTranslation();
   const iconSize = useResponsiveSize(16);
+  const largeTouchTargets = useSettingsStore((state) => state.settings.largeMenuTouchTargets);
   const [isDetailsOpen, setIsDetailsOpen] = React.useState(detailsOpen);
   const IconType = Icon || (toggled !== undefined ? (toggled ? MdCheck : undefined) : undefined);
 
@@ -126,7 +128,8 @@ const MenuItem: React.FC<MenuItemProps> = ({
               tabIndex={0}
               aria-expanded={isDetailsOpen}
               className={clsx(
-                'menu-item-target hover:bg-base-300 text-base-content cursor-pointer rounded-md p-1 py-[10px] pe-3',
+                'hover:bg-base-300 text-base-content cursor-pointer rounded-md p-1 py-[10px] pe-3',
+                largeTouchTargets && 'min-h-12',
                 disabled && 'btn-disabled cursor-not-allowed text-gray-400',
                 buttonClass,
               )}
@@ -151,7 +154,8 @@ const MenuItem: React.FC<MenuItemProps> = ({
         aria-live={toggled === undefined ? 'polite' : 'off'}
         tabIndex={disabled ? -1 : 0}
         className={clsx(
-          'menu-item-target hover:bg-base-300 text-base-content flex w-full min-w-0 flex-col items-center justify-center rounded-md p-1 py-[10px]',
+          'hover:bg-base-300 text-base-content flex w-full min-w-0 flex-col items-center justify-center rounded-md p-1 py-[10px]',
+          largeTouchTargets && 'min-h-12',
           disabled && 'btn-disabled text-gray-400',
           buttonClass,
         )}

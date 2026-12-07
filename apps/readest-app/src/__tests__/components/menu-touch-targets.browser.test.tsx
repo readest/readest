@@ -16,14 +16,23 @@ afterEach(() => {
 
 test('enlarges menu rows when larger touch targets are enabled', () => {
   render(
-    <Menu>
-      <MenuItem label='Settings' />
-      <MenuItem label='Advanced'>
-        <span>Advanced options</span>
-      </MenuItem>
-    </Menu>,
+    <>
+      <Menu>
+        <MenuItem label='Settings' />
+        <MenuItem label='Advanced'>
+          <span>Advanced options</span>
+        </MenuItem>
+      </Menu>
+      <div>
+        <MenuItem label='Delete Book' />
+      </div>
+    </>,
   );
-  const rows = [screen.getByRole('menuitem'), screen.getByRole('button', { name: 'Advanced' })];
+  const rows = [
+    screen.getByRole('menuitem', { name: 'Settings' }),
+    screen.getByRole('menuitem', { name: 'Delete Book' }),
+    screen.getByRole('button', { name: 'Advanced' }),
+  ];
   const initialHeights = rows.map((row) => row.getBoundingClientRect().height);
   act(() => {
     useSettingsStore.getState().setSettings({ ...initialSettings, largeMenuTouchTargets: true });
