@@ -217,3 +217,39 @@ it('re-translates when the book source language changes', async () => {
     getBookData.mockRestore();
   }
 });
+
+it('resets the retry budget when the source language changes', async () => {
+  const book = { primaryLanguage: 'en', metadata: { language: 'en' } };
+  const getBookData = vi
+    .spyOn(useBookDataStore.getState(), 'getBookData')
+    .mockReturnValue({ book } as never);
+  let calls = 0;
+  translate.mockImplementation(async (texts: string[]) => {
+    calls += 1;
+    if (calls <= 3) throw new Error(`fail ${calls}`);
+    return texts.map((s) => `Перевод: ${s}`);
+  });
+  const { settings, getViewSettings, loadSection, enable, hook, cleanup } = setup();
+  try {
+    const paragraph = loadSection('Hello world');
+    enable();
+    // Calls 1-2: the first attempt and its retry both fail, spending the budget.
+    await waitFor(() => expect(translate).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    book.primaryLanguage = 'de';
+    book.metadata.language = 'de';
+    getBookData.mockReturnValue({ book: { ...book } } as never);
+    useBookDataStore.setState({});
+    getViewSettings.mockReturnValue({ ...settings, translationEnabled: true });
+    hook.rerender();
+    // The new generation gets a fresh budget: call 3 fails, call 4 (retry) succeeds.
+    await waitFor(() =>
+      expect(paragraph.querySelector('.translation-target')?.textContent).toBe(
+        'Перевод: Hello world',
+      ),
+    );
+  } finally {
+    cleanup();
+    getBookData.mockRestore();
+  }
+});

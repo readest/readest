@@ -353,6 +353,9 @@ export function useTextTranslation(
     translationGeneration.current++;
     translationQueue.current = [];
     scheduledTranslations.current = new Set();
+    // A new generation gets a fresh retry budget; the generation guards keep old
+    // completions from touching it.
+    retriedElements.current = new WeakSet();
     activeTranslations.current = 0;
     if (batchTimerRef.current) {
       clearTimeout(batchTimerRef.current);
