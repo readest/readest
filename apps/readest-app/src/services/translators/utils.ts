@@ -82,19 +82,25 @@ function splitAtClauses(text: string, maxLength: number): string[] {
   return pieces;
 }
 
-// Multi-letter abbreviations whose trailing period is not a sentence end when
-// followed by a capitalized name/number (`Mr. Smith`, `Vol. Two`, `Mt. Everest`).
-// `Intl.Segmenter` splits before that capital, so these are glued back. Only
-// abbreviations that essentially never end a sentence are listed: org suffixes
-// that do (`Corp.`, `Inc.`, `Ltd.`) and `etc.` are deliberately excluded, because
-// gluing those would swallow a real following sentence. Single-letter initialisms
-// (B. C., A. D., U. S., e.g., i.e.) are matched by pattern in `endsWithAbbreviation`.
+// Abbreviations that must be followed by a name (a person or a place): their
+// trailing period is never a sentence end, even before a capitalized word
+// (`Mr. Smith`, `Mt. Everest`).
+const NAME_PREFIXES = new Set(
+  'mr mrs ms messrs mme mlle dr prof mgr mons fr rev sr jr hon pres gov sen rep gen col maj capt lt sgt cmdr adm supt insp prin treas secy st mt ft pt ste'.split(
+    ' ',
+  ),
+);
+
+// Other abbreviations are glued only when what follows is a continuation — a
+// lowercase word, a number, or another initial — not a fresh capitalized
+// sentence. That keeps `No. 5` / `Jan. 5` together while leaving `No. She left.`
+// and `He sat. She left.` as two sentences: `no`, `sat`, `sun`, … double as
+// ordinary words. Org suffixes that can end a sentence (`Corp.`, `Inc.`, `Ltd.`)
+// and `etc.` are deliberately absent.
 const ABBREVIATIONS = new Set(
-  // honorifics and titles
+  // street and place suffixes
   (
-    'mr mrs ms messrs mme mlle dr prof mgr mons fr rev sr jr hon pres gov sen rep gen col maj capt lt sgt cmdr adm supt insp prin treas secy ' +
-    // saints and place names
-    'st mt ft pt ste ave blvd rd ln ct pl ter pkwy hwy natl intl fed terr bldg apt dept univ assn ' +
+    'ave blvd rd ln ct pl ter pkwy hwy natl intl fed terr bldg apt dept univ assn ' +
     // book and scholarly references
     'no nos fig figs vol vols ch chap pts bk bks ed eds edn pp para sec sect eq app introd pref fwd trans op cit ibid loc fol ' +
     // latin and scholarly connectives
@@ -104,26 +110,42 @@ const ABBREVIATIONS = new Set(
   ).split(' '),
 );
 
+const startsWithInitial = (segment: string) => /^[A-Za-z]\./.test(segment);
+const startsWithContinuation = (segment: string) => /^[a-z0-9]/.test(segment);
+
 // `Intl.Segmenter` (UAX #29) does not know abbreviations, so it reports a false
-// sentence boundary after them. A segment ending in an abbreviation period is
-// therefore glued to the next one rather than treated as a sentence end.
-const endsWithAbbreviation = (segment: string): boolean => {
-  const trimmed = segment.replace(/\s+$/, '');
-  if (/(?:^|[\s(])(?:[A-Za-z]\.)+$/.test(trimmed)) return true;
+// sentence boundary after them. Decide whether to glue the next segment back
+// using what follows, so a real sentence end is not swallowed.
+const shouldGlue = (prev: string, next: string): boolean => {
+  const trimmed = prev.replace(/\s+$/, '');
   const word = trimmed.match(/([A-Za-z]+)\.$/);
-  return !!word && ABBREVIATIONS.has(word[1]!.toLowerCase());
+  if (word) {
+    const abbrev = word[1]!.toLowerCase();
+    if (NAME_PREFIXES.has(abbrev)) return true;
+    if (ABBREVIATIONS.has(abbrev)) {
+      return startsWithContinuation(next) || startsWithInitial(next);
+    }
+  }
+  // A run of two or more letter-periods (A. D., J. R. R.) is an initialism; glue
+  // its complement (a year or a name).
+  if (/(?:[A-Za-z]\.){2,}$/.test(trimmed)) return true;
+  // A lone terminal letter glues only when the next segment continues the run;
+  // otherwise it is a sentence-final letter (`plan B.`, `got an A.`).
+  if (/(?:^|[\s(])[A-Za-z]\.$/.test(trimmed)) return startsWithInitial(next);
+  return false;
 };
 
 /** Segments text into sentences, gluing back the false breaks at abbreviations. */
 const segmentSentences = (text: string): string[] => {
   const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+  const segments = Array.from(segmenter.segment(text), ({ segment }) => segment);
   const sentences: string[] = [];
-  for (const { segment } of segmenter.segment(text)) {
+  for (let i = 0; i < segments.length; i++) {
     const prev = sentences[sentences.length - 1];
-    if (prev !== undefined && endsWithAbbreviation(prev)) {
-      sentences[sentences.length - 1] = prev + segment;
+    if (prev !== undefined && shouldGlue(prev, segments[i]!)) {
+      sentences[sentences.length - 1] = prev + segments[i]!;
     } else {
-      sentences.push(segment);
+      sentences.push(segments[i]!);
     }
   }
   return sentences;

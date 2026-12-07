@@ -44,13 +44,13 @@ describe('splitTextIntoSentenceChunks', () => {
     expect(chunks[0]).toBe('Mt. Everest is tall. ');
   });
 
-  it('keeps a book reference with a spelled-out number', () => {
-    const text = 'She read Vol. Two. Then she slept.';
+  it('keeps a book reference with its number', () => {
+    const text = 'She read Vol. 2. Then she slept.';
 
     const chunks = splitTextIntoSentenceChunks(text, 25, 600);
 
     expect(chunks.join('')).toBe(text);
-    expect(chunks[0]).toBe('She read Vol. Two. ');
+    expect(chunks[0]).toBe('She read Vol. 2. ');
   });
 
   it('keeps a month abbreviation with its date', () => {
@@ -106,5 +106,48 @@ describe('splitTextIntoSentenceChunks', () => {
     expect(chunks.join('')).toBe(text);
     expect(chunks[0]).toHaveLength(595);
     expect(chunks[1]!.startsWith(grapheme)).toBe(true);
+  });
+
+  it('treats a sentence-final letter as a boundary, not an initialism', () => {
+    // "plan B." ends a sentence; the following sentence must not be glued onto it.
+    const second = `This ${'word '.repeat(116)}ends.`;
+    const text = `We chose plan B. ${second}`;
+
+    const chunks = splitTextIntoSentenceChunks(text, 600, 600);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toBe('We chose plan B. ');
+    expect(chunks[1]).toBe(second);
+    expect(chunks.every((chunk) => chunk.length <= 600)).toBe(true);
+  });
+
+  it('does not glue an ambiguous abbreviation before a new sentence', () => {
+    // "No." here is the answer, not "No. 5"; the next sentence stays separate.
+    const second = `${'She walked '.repeat(54)}home.`;
+    const text = `No. ${second}`;
+
+    const chunks = splitTextIntoSentenceChunks(text, 600, 600);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toBe('No. ');
+    expect(chunks[1]).toBe(second);
+  });
+
+  it('keeps an ambiguous abbreviation before a number', () => {
+    const text = 'See No. 5 on the list. That is all.';
+
+    const chunks = splitTextIntoSentenceChunks(text, 25, 600);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toBe('See No. 5 on the list. ');
+  });
+
+  it('does not treat an ordinary word like sat. as an abbreviation', () => {
+    const text = 'He sat. She left.';
+
+    const chunks = splitTextIntoSentenceChunks(text, 12, 600);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toBe('He sat. ');
   });
 });
