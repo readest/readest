@@ -476,12 +476,11 @@ export abstract class BaseAppService implements AppService {
       } catch (err) {
         console.warn('Failed to delete the X-Ray of a purged book', err);
       }
-      try {
-        const { deleteReedyBookData } = await import('@/services/reedy/db/ReedyDb');
-        await deleteReedyBookData(this, book.hash);
-      } catch (err) {
-        console.warn('Failed to delete Reedy AI data for a purged book', err);
-      }
+      // Not awaited: a Reedy index run holds reedy.db through its whole chunk
+      // insert, over a minute on a long book, and the purge must not wait.
+      void import('@/services/reedy/db/ReedyDb')
+        .then(({ deleteReedyBookData }) => deleteReedyBookData(this, book.hash))
+        .catch((err) => console.warn('Failed to delete Reedy AI data for a purged book', err));
       try {
         const [{ aiStore }, { useAIChatStore }] = await Promise.all([
           import('@/services/ai/storage/aiStore'),

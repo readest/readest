@@ -727,7 +727,9 @@ describe('BaseAppService', () => {
       expect(mockClearAIChatBook).not.toHaveBeenCalled();
 
       await service.deleteBook(book, 'purge');
-      expect(deleteReedyBookData).toHaveBeenCalledWith(service, 'book-hash');
+      await vi.waitFor(() =>
+        expect(deleteReedyBookData).toHaveBeenCalledWith(service, 'book-hash'),
+      );
       expect(aiStore.clearBook).toHaveBeenCalledWith('book-hash');
       expect(aiStore.clearBookConversations).toHaveBeenCalledWith('book-hash');
       expect(mockClearAIChatBook).toHaveBeenCalledWith('book-hash');
@@ -744,7 +746,19 @@ describe('BaseAppService', () => {
     test('still resolves and runs Reedy cleanup if legacy AI cleanup fails', async () => {
       vi.mocked(aiStore.clearBook).mockRejectedValueOnce(new Error('indexedDB unavailable'));
       await expect(service.deleteBook(book, 'purge')).resolves.toBeUndefined();
-      expect(deleteReedyBookData).toHaveBeenCalledWith(service, 'book-hash');
+      await vi.waitFor(() =>
+        expect(deleteReedyBookData).toHaveBeenCalledWith(service, 'book-hash'),
+      );
+    });
+
+    // A Reedy index run holds reedy.db through its whole chunk insert (83 s
+    // for a 1174-chunk book in the CEF app), so the purge must not wait on it.
+    test('finishes the purge while the Reedy cleanup still waits on reedy.db', async () => {
+      vi.mocked(deleteReedyBookData).mockReturnValueOnce(new Promise(() => {}));
+      const purge = service.deleteBook(book, 'purge').then(() => 'finished');
+      const timer = new Promise((resolve) => setTimeout(() => resolve('still waiting'), 1000));
+      expect(await Promise.race([purge, timer])).toBe('finished');
+      expect(aiStore.clearBookConversations).toHaveBeenCalledWith('book-hash');
     });
   });
 
