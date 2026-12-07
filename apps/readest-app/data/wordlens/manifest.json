@@ -24,8 +24,8 @@
       "source": "en",
       "target": "de",
       "file": "en-de.json",
-      "bytes": 1010443,
-      "sha256": "b1d546d32ab89705e0a5a0627dead1366cd29145f2fe7f85e42400c22bf93fb6",
+      "bytes": 1010305,
+      "sha256": "e1f07be5998c9ad4841ed31cbf4575055e86813b95eb7eba109762f1feb846b8",
       "entries": 15076
     },
     {
@@ -42,8 +42,8 @@
       "source": "en",
       "target": "es",
       "file": "en-es.json",
-      "bytes": 994077,
-      "sha256": "5af9c8e27fc8cea93b20072c814ff0ca76b1355636f4e25c01cac69f79e3df30",
+      "bytes": 994008,
+      "sha256": "0cd3ff571d6015da83039ffb06ff1f2ab3adc941a4a2aeead72554731c844256",
       "entries": 14921
     },
     {
@@ -51,8 +51,8 @@
       "source": "en",
       "target": "fr",
       "file": "en-fr.json",
-      "bytes": 980299,
-      "sha256": "c17c33af46d6de1cf023623dae21bea4c3a6f89f20ed5a85f6d9605c6ec6bc70",
+      "bytes": 980120,
+      "sha256": "f029a84e8860d0fa4a474f85c317e2a94e6a677d3c1f5d1db6a68a064e9eea4e",
       "entries": 15209
     },
     {
@@ -69,8 +69,8 @@
       "source": "en",
       "target": "it",
       "file": "en-it.json",
-      "bytes": 979830,
-      "sha256": "b181667f3bda0ff6857d8126759884ab735519ccb840304218fcaae68ae80ce9",
+      "bytes": 979608,
+      "sha256": "d3a7db668e07c30172f08ba19dfed335f53c393da0b70ccd5d6bccdd9324183e",
       "entries": 14884
     },
     {
@@ -78,8 +78,8 @@
       "source": "en",
       "target": "pt",
       "file": "en-pt.json",
-      "bytes": 967561,
-      "sha256": "1c6ace522628b993171afe4c94855f5e93264721e0446205137e7631f3d0973b",
+      "bytes": 967389,
+      "sha256": "63e3a2367794032818e427d68f95ae95d1e081f30787990f973979b4fe690622",
       "entries": 14796
     },
     {
@@ -87,8 +87,8 @@
       "source": "en",
       "target": "ru",
       "file": "en-ru.json",
-      "bytes": 1274177,
-      "sha256": "d0d59f36f108e6253b389415bed0964cdaf721df60b53987aa556c4e3fed27fd",
+      "bytes": 1273965,
+      "sha256": "fe04dffe43c3256201cfc1efa0f1a8f666ec239a1e3a0f1a32429de26ad91f88",
       "entries": 15064
     },
     {

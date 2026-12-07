@@ -983,6 +983,30 @@ describe('extractWikDict', () => {
     expect(m.get('led')).toEqual(['guidato']); // its lemma "lead" has no gloss here
   });
 
+  it('keeps a derived word’s own weak translation (likely ⇏ like, abstractly ⇏ abstract)', () => {
+    // The en-en table also links derivations to their base (likely → like). A
+    // derivation means something else, so only inflections take the lemma's gloss.
+    const lemmaMap = new Map([
+      ['likely', 'like'],
+      ['abstractly', 'abstract'],
+      ['tears', 'tear'],
+    ]);
+    const m = extractWikDict(
+      [
+        { written_rep: 'like', trans_list: 'als | zoals', good: 1 },
+        { written_rep: 'likely', trans_list: 'waarschijnlijk', good: 0 },
+        { written_rep: 'abstract', trans_list: 'astratto', good: 1 },
+        { written_rep: 'abstractly', trans_list: 'astrattamente', good: 0 },
+        { written_rep: 'tear', trans_list: 'lacrima', good: 1 },
+        { written_rep: 'tears', trans_list: 'archetti del vino', good: 0 },
+      ],
+      lemmaMap,
+    );
+    expect(m.get('likely')).toEqual(['waarschijnlijk']);
+    expect(m.get('abstractly')).toEqual(['astrattamente']);
+    expect(m.has('tears')).toBe(false);
+  });
+
   it('keeps weak own translations without a lemma map (X→en builds)', () => {
     const m = extractWikDict([{ written_rep: 'tears', trans_list: 'archetti', good: 0 }]);
     expect(m.get('tears')).toEqual(['archetti']);

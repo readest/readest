@@ -91,6 +91,12 @@ describe('Word Lens pack data — lemmatization invariants', () => {
     expect(gloss('arms')).toMatch(/^braccio/);
   });
 
+  it('keeps a derived word’s own gloss over its base’s (nicely ⇏ Nice, poorly ⇏ poor)', () => {
+    expect(load('en-it').entries['nicely']?.g).toMatch(/^bellamente/);
+    expect(load('en-es').entries['poorly']?.g).toMatch(/^mal/);
+    expect(load('en-fr').entries['privately']?.g).toMatch(/^en privé/);
+  });
+
   // Target-only languages: shipped as en→X, deliberately absent as X→en. vi needs a
   // segmenter (its words carry spaces inside them); hu is agglutinative, so its surface
   // forms would need a lemmatizer we have no list for; ar book text is unvocalized and
