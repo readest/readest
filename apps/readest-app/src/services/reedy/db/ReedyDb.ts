@@ -279,6 +279,25 @@ export class ReedyDb {
     });
   }
 
+  /** Drop the agent's book-scoped memories and their vectors; purge only, not Clear. */
+  async dropBookMemories(bookHash: string): Promise<void> {
+    await this.enqueue(async () => {
+      const has = await this.db.select<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='reedy_memory_embeddings'",
+      );
+      if (has.length > 0) {
+        await this.db.execute(
+          `DELETE FROM reedy_memory_embeddings WHERE memory_id IN
+             (SELECT id FROM reedy_memory WHERE scope = 'book' AND scope_key = ?)`,
+          [bookHash],
+        );
+      }
+      await this.db.execute("DELETE FROM reedy_memory WHERE scope = 'book' AND scope_key = ?", [
+        bookHash,
+      ]);
+    });
+  }
+
   /**
    * Wipe every Reedy-managed row across the database. Used when the user
    * switches embedding models — the lazy embeddings table keeps its
@@ -559,13 +578,16 @@ export class ReedyDb {
   }
 }
 
-/** Drops a book's Reedy index (chunks, embeddings, and meta) without loading an embedding model. */
+/** Drops a book's Reedy index and agent memories without loading an embedding model. */
 export async function deleteReedyBookData(appService: AppService, bookHash: string): Promise<void> {
+  // Opening creates the file; Reedy runs only on Tauri and only once enabled.
+  if (!(await appService.databaseExists('reedy.db', 'Data'))) return;
   const db = await appService.openDatabase('reedy', 'reedy.db', 'Data', {
     experimental: ['index_method'],
   });
   const reedy = new ReedyDb(db);
   await reedy.dropBookData(bookHash);
+  await reedy.dropBookMemories(bookHash);
   await reedy.checkpoint();
 }
 

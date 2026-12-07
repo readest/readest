@@ -328,7 +328,8 @@ describe('ReedyDb', () => {
       });
 
       const openDatabase = vi.fn().mockResolvedValue(svc);
-      const mockAppService = { openDatabase } as unknown as AppService;
+      const databaseExists = vi.fn().mockResolvedValue(true);
+      const mockAppService = { openDatabase, databaseExists } as unknown as AppService;
 
       await deleteReedyBookData(mockAppService, 'bookA');
 
@@ -345,6 +346,44 @@ describe('ReedyDb', () => {
       expect(embs.map((e) => e.chunk_id)).toEqual(['b1']);
       expect(await reedy.getBookMeta('bookA')).toBeNull();
       expect(await reedy.getBookMeta('bookB')).not.toBeNull();
+    });
+
+    it('deleteReedyBookData drops the book’s agent memories and keeps the rest', async () => {
+      await svc.execute('DROP TABLE IF EXISTS reedy_memory_embeddings');
+      await svc.execute('DELETE FROM reedy_memory');
+      await reedy.ensureMemoryEmbeddingsTable(DIM);
+      const remember = (scope: 'user' | 'book', scopeKey: string, key: string) =>
+        reedy.upsertMemory({ scope, scopeKey, key, summary: key, embedding: [1, 0, 0, 0] });
+      await remember('book', 'bookA', 'a-plot');
+      await remember('book', 'bookA', 'a-names');
+      await remember('book', 'bookB', 'b-plot');
+      await remember('user', 'bookA', 'likes-quotes');
+      const appService = {
+        openDatabase: vi.fn().mockResolvedValue(svc),
+        databaseExists: vi.fn().mockResolvedValue(true),
+      } as unknown as AppService;
+
+      await deleteReedyBookData(appService, 'bookA');
+
+      const left = await svc.select<{ key: string }>('SELECT key FROM reedy_memory ORDER BY key');
+      expect(left.map((m) => m.key)).toEqual(['b-plot', 'likes-quotes']);
+      const vectors = await svc.select<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM reedy_memory_embeddings',
+      );
+      expect(vectors[0]!.n).toBe(2);
+    });
+
+    // Reedy runs only on Tauri and only once turned on; opening reedy.db
+    // creates it, and on web a second open fails with "database is locked".
+    it('deleteReedyBookData does not create reedy.db when Reedy never ran', async () => {
+      const openDatabase = vi.fn().mockResolvedValue(svc);
+      const databaseExists = vi.fn().mockResolvedValue(false);
+      const mockAppService = { openDatabase, databaseExists } as unknown as AppService;
+
+      await deleteReedyBookData(mockAppService, 'bookA');
+
+      expect(databaseExists).toHaveBeenCalledWith('reedy.db', 'Data');
+      expect(openDatabase).not.toHaveBeenCalled();
     });
 
     it('wipeAllData clears chunks, embeddings, and meta across every book', async () => {
