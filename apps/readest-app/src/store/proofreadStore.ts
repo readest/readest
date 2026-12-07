@@ -38,12 +38,7 @@ interface ProofreadStoreState {
     ruleId: string,
     updates: Partial<Omit<ProofreadRule, 'id'>>,
   ) => Promise<void>;
-  removeRule: (
-    envConfig: EnvConfigType,
-    bookKey: string,
-    ruleId: string,
-    scope: ProofreadScope,
-  ) => Promise<void>;
+  removeRule: (envConfig: EnvConfigType, bookKey: string, ruleId: string) => Promise<void>;
   toggleRule: (envConfig: EnvConfigType, bookKey: string, ruleId: string) => Promise<void>;
   /**
    * Persist a drag-to-reorder of one rule category. `orderedIds` is the new
@@ -124,18 +119,18 @@ export const useProofreadStore = create<ProofreadStoreState>(() => ({
   },
 
   updateRule: async (envConfig, bookKey, ruleId, updates) => {
-    if (updates.scope === 'library') {
-      await updateGlobalRule(envConfig, ruleId, updates);
-    } else {
+    if (isBookRule(bookKey, ruleId)) {
       await updateBookRule(envConfig, bookKey, ruleId, updates);
+    } else {
+      await updateGlobalRule(envConfig, ruleId, updates);
     }
   },
 
-  removeRule: async (envConfig, bookKey, ruleId, scope) => {
-    if (scope === 'library') {
-      await removeGlobalRule(envConfig, ruleId);
-    } else {
+  removeRule: async (envConfig, bookKey, ruleId) => {
+    if (isBookRule(bookKey, ruleId)) {
       await removeBookRule(envConfig, bookKey, ruleId);
+    } else {
+      await removeGlobalRule(envConfig, ruleId);
     }
   },
 
@@ -148,16 +143,10 @@ export const useProofreadStore = create<ProofreadStoreState>(() => ({
       throw new Error(`Rule not found: ${ruleId}`);
     }
 
-    // `scope` has to ride along: updateRule routes on `updates.scope`, so
-    // dropping it sent library rules down the book branch, where they don't
-    // exist -- the switch wrote nothing and looked dead. And the list reads
-    // `enabled !== false` as on, so an absent flag must flip to false rather
-    // than to `!undefined` (true), which would leave the rule enabled.
+    // The list reads `enabled !== false` as on, so an absent flag must flip to
+    // false rather than to `!undefined` (true), which would leave the rule enabled.
     const { updateRule } = useProofreadStore.getState();
-    await updateRule(envConfig, bookKey, ruleId, {
-      scope: rule.scope,
-      enabled: rule.enabled === false,
-    });
+    await updateRule(envConfig, bookKey, ruleId, { enabled: rule.enabled === false });
   },
 
   reorderRules: async (envConfig, bookKey, orderedIds) => {
@@ -190,6 +179,16 @@ export const useProofreadStore = create<ProofreadStoreState>(() => ({
     }
   },
 }));
+
+// Edit and delete a rule where it is stored, not by its scope. Earlier versions
+// wrote book and selection rules into the library list (#8448); they keep their
+// scope but can only be changed there.
+function isBookRule(bookKey: string, ruleId: string): boolean {
+  return useProofreadStore
+    .getState()
+    .getBookRules(bookKey)
+    .some((r) => r.id === ruleId);
+}
 
 async function addBookRule(
   envConfig: EnvConfigType,
