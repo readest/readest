@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useReaderStore } from '@/store/readerStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { eventDispatcher } from '@/utils/event';
-import { MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL, ZOOM_STEP } from '@/services/constants';
+import { MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL } from '@/services/constants';
 import type { FoliateView } from '@/types/view';
 import { createWheelGestureDetector } from '@/app/reader/utils/wheelGesture';
 import {
@@ -22,6 +22,8 @@ import {
 import { hasVerticalPanning } from './usePagination';
 
 const WHEEL_PINCH_SETTLE_MS = 120;
+// A 100px pinch increases scale by about 22%, at any starting zoom.
+const WHEEL_PINCH_SENSITIVITY = 0.002;
 
 export const useMouseEvent = (
   bookKey: string,
@@ -76,10 +78,12 @@ export const useMouseEvent = (
       finishWheelPinch(false);
     }
     const previous = wheelPinch.current;
-    const zoomLevel = Math.max(
-      MIN_ZOOM_LEVEL,
-      Math.min(MAX_ZOOM_LEVEL, (previous?.zoomLevel ?? startZoom) - (deltaY * ZOOM_STEP) / 100),
-    );
+    const nextZoom =
+      (previous?.zoomLevel ?? startZoom) * Math.exp(-deltaY * WHEEL_PINCH_SENSITIVITY);
+    const zoomLevel =
+      Math.abs(nextZoom / startZoom - 1) < 1e-9
+        ? startZoom
+        : Math.max(MIN_ZOOM_LEVEL, Math.min(MAX_ZOOM_LEVEL, nextZoom));
     if (!previous && zoomLevel === startZoom) return true;
     if (previous) clearTimeout(previous.timer);
     renderer.pinchZoom(zoomLevel / startZoom);

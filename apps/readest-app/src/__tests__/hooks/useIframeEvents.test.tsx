@@ -79,12 +79,14 @@ describe('useMouseEvent wheel handling', () => {
     expect(fn2).toHaveBeenCalledTimes(1);
   });
 
-  test('a PDF pinch previews each wheel update and commits only once after the gesture', () => {
+  test.each([
+    100, 150, 240,
+  ])('a PDF pinch scales proportionally from %s%% and commits once', (startZoom) => {
     vi.useFakeTimers();
     const pinchZoom = vi.fn();
     const pinchEnd = vi.fn();
     zoom.getBookData.mockReturnValue({ book: { format: 'PDF' } });
-    zoom.getViewSettings.mockReturnValue({ zoomLevel: 150 });
+    zoom.getViewSettings.mockReturnValue({ zoomLevel: startZoom });
     zoom.getView.mockReturnValue({ renderer: { pinchZoom, pinchEnd } });
 
     function Wrapper() {
@@ -97,8 +99,8 @@ describe('useMouseEvent wheel handling', () => {
     vi.advanceTimersByTime(60);
     dispatchWheelMessage('pdf', -40, false, true);
     vi.advanceTimersByTime(60);
-    expect(pinchZoom).toHaveBeenNthCalledWith(1, 158 / 150);
-    expect(pinchZoom).toHaveBeenNthCalledWith(2, 162 / 150);
+    expect(pinchZoom.mock.calls[0]?.[0]).toBeCloseTo(Math.exp(0.16));
+    expect(pinchZoom.mock.calls[1]?.[0]).toBeCloseTo(Math.exp(0.24));
     expect(pinchEnd).not.toHaveBeenCalled();
     expect(eventDispatcher.dispatch).not.toHaveBeenCalled();
 
@@ -106,8 +108,11 @@ describe('useMouseEvent wheel handling', () => {
     expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(true);
     expect(eventDispatcher.dispatch).toHaveBeenCalledExactlyOnceWith('pinch-zoom', {
       bookKey: 'pdf',
-      zoomLevel: 162,
+      zoomLevel: expect.any(Number),
     });
+    expect(vi.mocked(eventDispatcher.dispatch).mock.calls[0]?.[1]).toEqual(
+      expect.objectContaining({ zoomLevel: expect.closeTo(startZoom * Math.exp(0.24)) }),
+    );
   });
 
   // No re-render follows a pinch that comes back to the zoom it started from,
