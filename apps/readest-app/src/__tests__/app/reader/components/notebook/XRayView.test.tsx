@@ -171,7 +171,9 @@ describe('XRayView', () => {
       updates: { hash: { running: false, behind: { position: 0, location: 'cfi-page' } } },
     });
     await renderView();
-    expect(screen.getByText('X-Ray is behind your page. Update X-Ray to catch up.')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe(
+      'X-Ray is behind your page. Update X-Ray to catch up.',
+    );
     act(() => useXRayStore.setState({ updates: { hash: { running: true } } }));
     expect(screen.queryByText('X-Ray is behind your page. Update X-Ray to catch up.')).toBeNull();
   });

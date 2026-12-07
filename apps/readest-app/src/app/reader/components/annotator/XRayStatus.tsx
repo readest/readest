@@ -97,7 +97,7 @@ export const XRayUpdateButton: React.FC<{ bookKey: string }> = ({ bookKey }) => 
         </p>
       )}
       {update?.behind && (
-        <p className='not-eink:opacity-70 text-center text-sm'>
+        <p role='status' className='not-eink:opacity-70 text-center text-sm'>
           {_('X-Ray is behind your page. Update X-Ray to catch up.')}
         </p>
       )}
