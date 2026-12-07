@@ -266,6 +266,27 @@ describe('NotebookEditor', () => {
       content: 'local draft',
       status: 'dirty',
     });
+    const editor = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Notebook' });
+    expect(editor.value).toBe('local draft');
+    fireEvent.input(editor, { target: { value: `${editor.value}!` } });
+    expect(useNotebookDocumentStore.getState().sessions['book']?.content).toBe('local draft!');
+  });
+
+  it('shows a Notebook synced from another device, and types on top of it', async () => {
+    useNotebookDocumentStore.getState().reset();
+    useNotebookDocumentStore.getState().hydrate('book', 'old', 100);
+    render(<NotebookEditor {...defaultProps} />);
+    const editor = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Notebook' });
+
+    act(() => {
+      useNotebookDocumentStore.getState().applyRemote('book', 'from another device', 200);
+    });
+
+    expect(editor.value).toBe('from another device');
+    fireEvent.input(editor, { target: { value: `${editor.value}!` } });
+    expect(useNotebookDocumentStore.getState().sessions['book']?.content).toBe(
+      'from another device!',
+    );
   });
 
   it('shows excerpts above the editor and can delete them', async () => {

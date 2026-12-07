@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Lexer } from 'marked';
 import { MdFormatBold, MdFormatListBulleted, MdFormatUnderlined } from 'react-icons/md';
 import { parseNoteMarkdown } from '../../utils/noteMarkdown';
@@ -39,6 +39,15 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
     () => (preview ? parseNoteMarkdown(content) : ''),
     [preview, content],
   );
+  // Text replaced from outside the editor (a sync from another device,
+  // Recover draft, Discard) has to reach it, or the next keystroke saves the
+  // old text over it. Typing already matches, and a composition is left alone.
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (editor && !composingRef.current && editor.getValue() !== content) {
+      editor.setValue(content);
+    }
+  }, [content]);
 
   if (!session) return null;
 
