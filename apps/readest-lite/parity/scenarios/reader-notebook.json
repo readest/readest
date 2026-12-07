@@ -1,0 +1,25 @@
+{
+  "name": "reader-notebook",
+  "after": "reader-note",
+  "book": "/run/media/chrox/Backup/dev/kindle-cef/share/books/verwandlung-de.epub",
+  "size": [536, 724],
+  "scale": 2,
+  "eink": true,
+  "fonts": "/run/media/chrox/Backup/dev/kindle-cef/share/fonts/latin",
+  "capture_ms": 3000,
+  "step_ms": 4000,
+  "steps": [
+    "wait:15000",
+    "268,362",
+    "text:Table of Contents",
+    "[role=\"button\"][aria-label=\"Annotate\"]",
+    "text:Ein Käfer",
+    "268,362",
+    "text:Table of Contents",
+    "[role=\"button\"][aria-label=\"Annotate\"]",
+    "key:n",
+    "textarea",
+    "type:Grün",
+    "text:All notes"
+  ]
+}

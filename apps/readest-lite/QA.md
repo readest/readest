@@ -87,12 +87,12 @@ device (no CEF reference), **–** out of scope (section 4).
 | Import Books menu | P1 | ✓ | kindle-library-book |
 | Import through the file picker | P1 | L | Lite's own picker (`src-tauri/src/picker.rs`); CEF shows GTK's |
 | Book details | P2 | ✓ | kindle-library-book |
-| Several books: grid and list views, sort, view menu | P1 | ○ | W2: needs a `books` list (H2) |
-| Library search | P2 | ○ | W2 |
-| A book's menu (long press): status, details, delete | P1 | ○ | W2 |
-| Select mode and its actions | P2 | ○ | W2 |
-| Groups and bookshelves | P2 | ◐ | kindle-library-book opens Bookshelves; W2 for the rest |
-| Reading progress on a book | P2 | ○ | W2 |
+| Several books: grid and list views, sort, view menu | P1 | ✓ | library-books (five books dropped on the window) |
+| Library search | P2 | ✓ | library-search |
+| A book's menu (long press): status, details, delete | P1 | L | Readest on Linux opens it for neither a mouse nor a CDP touch long press; library-select covers status and delete through select mode |
+| Select mode and its actions | P2 | ✓ | library-select |
+| Groups and bookshelves | P2 | ✓ | library-groups (group by author), kindle-library-book (Bookshelves) |
+| Reading progress on a book | P2 | ✓ | library-progress (`after` reader-turns-eink) |
 | Settings tabs | P1 | ✓ | kindle-library |
 | Advanced Settings, About, Reading Statistics | P2 | ✓ | kindle-library-book |
 
@@ -108,21 +108,21 @@ device (no CEF reference), **–** out of scope (section 4).
 | Table of Contents | P1 | ✓ | reader-toc |
 | Search in the book | P2 | ✓ | reader-search |
 | Add a bookmark | P2 | ✓ | reader-bookmark |
-| Bookmark list, jump, remove | P2 | ○ | W1 |
+| Bookmark list, jump, remove | P2 | ◐ | reader-bookmarks-list (`after` reader-bookmark): the list and a jump; remove not yet |
 | Re-open at the saved position | P1 | ✓ | reader-reopen |
 | Footnote popup | P1 | ✓ | reader-links |
 | Internal links and Jump Return | P2 | ✓ | reader-links |
 | Image viewer | P2 | ✓ | reader-links |
 | Tables with captions, above and below the grid | P2 | ✓ | reader-tables |
-| Table viewer | P3 | ○ | W3, features.epub |
-| Scrolled mode | P2 | ○ | W2 |
+| Table viewer | P3 | ✓ | reader-table-viewer |
+| Scrolled mode | P2 | ✓ | reader-scrolled: the mode, a finger drag, PageDown |
 | Vertical text (ja) | P2 | ✓ | format-vertical-ja (known difference) |
-| Right-to-left book | P3 | ○ | W3, fixture book |
+| Right-to-left book | P3 | ✓ | format-rtl (rtl.epub, Hebrew) |
 | PDF | P2 | ✓ | format-pdf (known difference) |
 | FB2, CBZ, TXT | P2 | ✓ | format-fb2, format-cbz, format-txt |
-| MOBI/AZW3 | P2 | ○ | W1 smoke, needs a fixture (no converter at hand) |
+| MOBI/AZW3 | P2 | ✓ | format-mobi, format-azw3 (features.epub converted with calibre) |
 | Speed Reading, Vocabulary, Reading Statistics panels | P3 | ✓ | kindle-reader-tools (open only) |
-| Auto-scroll, paragraph mode, parallel read | P3 | ○ | W3 |
+| Auto-scroll, paragraph mode, parallel read | P3 | ✓ | reader-auto-scroll, reader-paragraph-mode, reader-parallel-read |
 
 ### Annotations
 
@@ -135,11 +135,11 @@ device (no CEF reference), **–** out of scope (section 4).
 | Note on a selection | P1 | ✓ | reader-note |
 | Highlight style and color | P2 | ✓ | highlight-edit |
 | Delete a highlight | P1 | ✓ | highlight-edit |
-| Notebook: list, jump, edit a note | P2 | ◐ | kindle-reader opens it; W1 for the rest |
+| Notebook: list, jump, edit a note | P2 | ✓ | reader-notebook (`after` reader-note): the annotation list, a jump, the Notebook's editor. A note's Edit and Delete in the list show on hover or focus only, so a tap can't reach them in either app (a tap on the note opens its place and closes the sidebar) |
 | Dictionary (Wiktionary) | P1 | ◐ | dictionary-de (known difference); dictionary-de-eink is L |
 | Quick action on selection | P3 | ✓ | kindle-reader-tools (toggle) |
-| Search from a selection | P3 | ○ | W2 |
-| Proofread rules | P3 | ○ | W3 |
+| Search from a selection | P3 | ✓ | reader-search-selection |
+| Proofread rules | P3 | ✓ | reader-proofread (the dialog from a selection) |
 
 ### Reader settings
 
@@ -147,14 +147,14 @@ device (no CEF reference), **–** out of scope (section 4).
 | --- | --- | --- | --- |
 | Font size | P1 | ✓ | reader-font-size |
 | Page margins, line spacing | P1 | ✓ | reader-layout |
-| Font face, weight, paragraph spacing, justify, hyphenate | P1 | ○ | W1, one step per control |
+| Font face, weight, paragraph spacing, justify, hyphenate | P1 | ✓ | reader-font-controls (weight, paragraph spacing, justify, hyphenate; the face in reader-font-size) |
 | Color themes (non e-ink) | P2 | ✓ | reader-theme (Sepia) |
-| Dark mode | P2 | ○ | W2 |
-| Override Book Layout / Color | P2 | ○ | W2 |
-| Page-turn controls (tap zones, keys) | P3 | ○ | W3 |
+| Dark mode | P2 | ✓ | reader-dark |
+| Override Book Layout / Color | P2 | ◐ | reader-override (Use Book Layout); Override Book Color not yet |
+| Page-turn controls (tap zones, keys) | P3 | ✓ | reader-page-turn-controls (Swap Click Sides, then both sides) |
 | Keyboard: Tab through a dialog | P3 | ✓ | dialog-tab |
-| UI language | P2 | ○ | W2 (CJK needs fonts in the scenario's `fonts`) |
-| Custom CSS | P3 | ○ | W3 |
+| UI language | P2 | ✓ | ui-language (German; CJK needs fonts in the scenario's `fonts`) |
+| Custom CSS | P3 | ✓ | reader-custom-css |
 
 ### Account and sync
 
@@ -162,7 +162,7 @@ device (no CEF reference), **–** out of scope (section 4).
 | --- | --- | --- | --- |
 | First sync: books, covers, progress | P1 | ✓ | sync-first (behavior.py) |
 | Restart on the same home | P1 | ✓ | sync-restart (behavior.py) |
-| A highlight or note made in one app reaches the other | P1 | ○ | W2, behavior.py |
+| A highlight or note made in one app reaches the other | P1 | ✓ | behavior.py (sync-highlight, sync-highlight-see): each app highlights on its own account, the other opens the book there |
 | Sign in with email in the UI | P2 | ◐ | No scenario: it needs a real account online. Checked by hand with a test account, on the host (Kindle size, `online: ["readest.com"]`) and on the Kindle in a scratch home (2026-12-05, 03b4e58fc): the form's `FormData` sends the email and password, the password shows as bullets, and the server signs in. Before, the form sent no email ("missing email or phone"). The account was at its device limit: the host stopped at "Device limit reached"; on the Kindle the device check timed out and Readest skips it on an error, so it signed in. W2 (the harness signs in by token today) |
 
 ### Online (`plugin:http`)
@@ -172,7 +172,7 @@ Readest's HTTP client (tauriFetch). The harness is offline, so each scenario ser
 | Feature | P | Status | Scenario / note |
 | --- | --- | --- | --- |
 | OPDS catalog: add, browse, download a book | P2 | ✓ | opds-catalog (a local feed: `serve`) |
-| KOSync progress sync | P2 | ○ | W2, needs a local KOSync server |
+| KOSync progress sync | P2 | ◐ | online-kosync: connect to a local stub (`server`), the same 5 requests from both apps; pulling a position into another chapter is checked by src/dom-parser.test.js only |
 | WebDAV file sync | P3 | ○ | W3, needs a local WebDAV server |
 | Translators, AI, Readwise, Hardcover and the other integrations | P3 | ○ | W3, each needs a local stub |
 | What's New (release notes) | P3 | ○ | Needs readest.com: device check |
@@ -214,18 +214,19 @@ while KOReader is open; close the owner's Lite only after 5 idle minutes and reo
 | Speed | `perfi.sh` (turns), `tapn.sh` (tap latency, 3000 ms gaps), re-open time | No regression against the installed build, in blocks, never alternating |
 | Memory | `memrun.sh` re-open + 20 turns | RSS within the last build's |
 
-## 6. Known differences (2026-11-30)
+## 6. Known differences (2026-12-07)
 
 | Where | Difference | Cause | Status |
 | --- | --- | --- | --- |
 | About Readest | Version string | Different builds | Permanent |
 | Reading Statistics | Reading-time bars | Depends on the run's date and time | Permanent |
+| A note in the annotation list | Its age ("19 minutes ago") | When each app's run made the note | Permanent (reader-notebook) |
 | Speed Reading | The shown word | Timing | Permanent |
-| Settings → Integrations | BookDrop "On" vs "Visible as Readest" | No LocalSend in Lite | Permanent |
-| Highlight toolbar | The style button's "A" is 16 px tall vs 11.64 | `text-box: trim-both cap alphabetic` not supported in Blitz | Open (select-*, reader-note, highlight-extend steps 1-2, 4-5) |
+| Settings → Integrations | BookDrop "On" vs "Visible as Readest" | No LocalSend in Lite | Permanent (kindle-library step 9, online-kosync steps 5 and 13) |
+| Highlight toolbar | The style button's "A" is 16 px tall vs 11.64 | `text-box: trim-both cap alphabetic` not supported in Blitz | Open (select-*, reader-note, reader-proofread, reader-search-selection, highlight-extend steps 1-2, 4-5) |
 | Dictionary popup | Superscript sense numbers | Blitz ignores `position: relative; top` on a non-atomic inline | Open |
 | Text | Lite keeps slight hinting | Owner's decision (cairo) | Accepted |
-| Steps after `select:` | Lite shows the touch selection's handles (5 elements and their ink) | The harness selects by long press in Lite, by mouse in CEF | Harness (steps 1-2 of select-*, reader-note, highlight-*) |
+| Steps after `select:` | Lite shows the touch selection's handles (5 elements and their ink) | The harness selects by long press in Lite, by mouse in CEF | Harness (steps 1-2 of select-*, reader-note, highlight-*, reader-proofread, reader-search-selection) |
 | Go to Page input | Selected text is white on dark blue in Readest, black on light blue in Lite | Blitz's text input paints a fixed selection color and ignores `::selection` | Open (reader-progress step 5) |
 | PDF | Doesn't open: "DOMMatrix is not defined" | pdf.js needs DOMMatrix, Path2D and a 2D canvas; Lite's canvas has no context | Open: owner's decision (large) |
 | Vertical text (ja) | Laid out horizontally | Blitz has no vertical writing modes | Open: owner's decision (large) |
@@ -238,6 +239,17 @@ while KOReader is open; close the owner's Lite only after 5 idle minutes and reo
 | Forms | Enter in a field submits only a form with one text field, with no `submit` event; an empty `required` field doesn't stop a submit | Blitz's implicit submission; Lite has no constraint validation | Open |
 | Signed-in devices (the device limit, Sync devices) | Each Lite sign-in is its own "Unknown device", so signing in again adds a device | The server names a device from the User-Agent of the request that signed in (`describeUserAgent`). Lite's `fetch` sent ureq's; it now sends `navigator.userAgent`, which the Kindle launcher makes `Mozilla/5.0 (Linux; Readest Lite; Kindle) Blitz QuickJS` (`READEST_LITE_DEVICE`) | Fixed in Lite (2026-12-05); the server names it "Readest on Kindle", one device per Kindle, once readest#8331 is deployed |
 | Library covers | Until its 512 px thumbnail is made, a cover shows its title panel in Lite and the full-size cover in Readest; search results show the thumbnail in both | Blitz keeps every image it decodes as full-size RGBA, and the renderer a surface copy: 10 synced 1400x2100 covers (about 24 MB each) ran the Kindle out of memory | Lite's design (2026-12-06) |
+| A book without a cover image | The reader sidebar's book header shows the title panel in Lite and no cover in Readest (the title starts 64 px further left); in the library Readest keeps a hidden `<img>` for the missing file, Lite none (nothing visible). A book with a cover opened at launch shows its title panel in the sidebar until its thumbnail is made (the row above) | Lite shows covers as thumbnails only (`coverThumbnailsOnly`), so with no cover file there is no `<img>` to fail; a failed `<img>` is what hides the sidebar's cover button in Readest (`onImageError`) | Lite's design; the sidebar of a coverless book is the owner's to decide (Table of Contents steps of format-azw3, format-mobi, format-rtl, kindle-reader(-tools), reader-search, reader-toc, reader-bookmarks-list, reader-notebook, reader-parallel-read, reader-search-selection, ui-language; library-*, novel-turns: elements only) |
+| Library, select mode | The action bar is 502 px wide in Lite, 520 in Readest; its buttons are the same | The fit-content width of a flex container whose items wrap | Open, small (library-select steps 1-3, 5, 7) |
+| MOBI 6 books (not AZW3) | An image alone on a line sits in a 105.91 px line where Readest's is 100 px, and the body doesn't fill the page, so later boxes move | Readest lays a MOBI 6 section out in quirks mode (mobi.js parses it as HTML with no doctype and loads it from a blob); Lite has no quirks mode | Open (format-mobi, every step) |
+| Use Book Layout, a book's `page-break-after: avoid` | A heading that would end a page stays there in Lite; Readest moves it to the next page with what follows (Dune's "Books by" page) | Lite's columns honour `orphans` and `widows` but no `break-*` properties: Servo's Stylo parses them only for Gecko | Open (reader-override steps 6-7) |
+| Auto Scroll (e-ink) | Readest wipes the next page in above a line moving down the page; Lite moves the line over the current page with nothing above it | Readest draws the next page into an iframe with no `src` through `contentDocument.open()` and `write()`; Lite gives such a frame no document and has no `document.open`/`write`, so the wipe fails (logged: "Page wipe failed") | Open (reader-auto-scroll steps 4-6) |
+| Scrolled Mode, a finger drag | Both scroll with the finger; Readest's fling then carries the page further (to page 9 where Lite stops at 2) | The two harnesses time a drag's moves differently, and each engine has its own fling | Harness (reader-scrolled steps 6-8) |
+| Scrolled Mode, from its switch in Font & Layout | Readest draws the footer's "1 / 410" in a ring (its box 63x19 px, Lite's 49x17) | Not looked into | Open (reader-scrolled steps 4-5) |
+| Tabs in preformatted text and text fields | A tab is one glyph wide and draws the font's missing-glyph box; Chromium moves to the next tab stop (8 spaces) and draws nothing: `a⇥b` in a 16 px monospace `<pre>` is 28.9 px wide in Lite, 86.7 px in Chromium | parley 0.12 (a crates.io dependency) has no tab stops | Open (reader-custom-css step 8: Readest's CSS formatter indents with tabs) |
+| Bold text in a script the book's font lacks | Hebrew in a bold heading is 8% wider in Lite: "פרק ראשון" at 32 px is 163.8 px, 151.5 px in Chromium | Chromium on Linux asks fontconfig for a fallback face by the character alone, gets DejaVu Sans regular and emboldens it; Lite (fontique) takes the fallback family's bold face | Open (format-rtl step 0) |
+| A note's quote in the annotation list | Its box is 137x16.5 px in Readest, 133x14.5 px in Lite; the text is drawn the same | Not found | Open, nothing visible (reader-notebook) |
+| Keyboard | Space or Enter on a focused button clicks it in Readest, not in Lite | Blitz has no keyboard activation for buttons | Open; the Kindle has no keyboard (library-search taps the field instead) |
 
 ## 7. Plan
 
@@ -276,6 +288,11 @@ separate commits.
   a double tap (the harness sends both taps within 37-72 ms) counts a single tap too. Likely the
   same on a slow device after a real double tap. Fixing it is a readest-app change (post the
   single tap only if no click came since), the owner's to decide.
+- H6: a unit test that failed once under load: blitz-qjs-script's
+  `a_dropped_animation_leaves_no_value_behind` (2026-12-07, a full suite at load average ~14 from
+  other sessions; 6.3 s for the test against 0.8 s alone, where it passed 3 times, and the next
+  full suite passed). It sleeps 700 ms and expects the spinner's second quarter turn, so a sleep
+  that overshoots past 1 s fails it. Drive its animation clock instead of the wall clock.
 - H5: Done: Lite's step image is the frame at the capture moment, as CEF's screenshot is. It was
   the last frame before the next input, so it could show what came later (reader-links step 3:
   the link-target highlight already gone).
@@ -289,20 +306,29 @@ separate commits.
 5. Done: re-open at the saved position (reader-reopen, `after` reader-turns-eink).
 6. Font & Layout: margins and line spacing done (reader-layout; a box under 2 px across a column
    cut now goes in the column that holds its middle, as in Chromium); the other controls.
-7. Done: highlight style and color, delete a highlight (highlight-edit). Notebook list and jump,
-   bookmark list and remove.
+7. Done: highlight style and color, delete a highlight (highlight-edit); the Notebook
+   (reader-notebook); the bookmark list and a jump (reader-bookmarks-list). Removing a bookmark from
+   the list is still to do.
 8. Done: footnote popup, internal link and Jump Return, image viewer (reader-links on
    features.epub): tables' `border` attribute, rows' rects, a link's hit area and the focus a
    link's destination takes now as in Readest.
 9. Format smoke tests: TXT passes; FB2 now opens (XML documents); CBZ now opens and draws as in
    Readest (constructed stylesheets, an iframe's `load` after its images, scaled iframes drawn
    scaled, an absolute box before a lone image at the line's top), its remaining difference in
-   hidden frames only. PDF and vertical text are section 6 rows for the owner; MOBI needs a
-   fixture.
+   hidden frames only. PDF and vertical text are section 6 rows for the owner. MOBI and AZW3
+   open (format-mobi, format-azw3); MOBI 6's quirks mode is a section 6 row.
 
-**W2: library and settings (P1/P2)**: several books (views, sort, search, a book's menu, select
-mode, groups, progress), scrolled mode, dark mode, Override Book Layout/Color, UI language, a
-highlight synced between the apps, sign in with email.
+**W2: library and settings (P1/P2)**: done 2026-12-07 ("Parity test for each feature"): several
+books, search, select mode, groups, progress, scrolled mode, dark mode, Use Book Layout, UI
+language, a highlight synced between the apps. Fixed on the way: settings toggles (checkbox
+activation), a textarea's value, `innerText`, script fallback fonts, right-to-left columns, a
+transformed box's paint order (Scrolled Mode was blank), a moved-back box's overflow (Paragraph
+Mode's scrollbar), text sized in device pixels (Use Book Layout's line heights), the hit test of a
+box outside its clip (a note's hidden Edit), a drag after a long press, a pan on a frame (Scrolled
+Mode's finger drag), ranges in a parsed chapter (a synced position in another chapter), and a
+range offset given as `undefined` (the XPointer synced at a book's cover).
+Still to do: a book's long-press menu (Lite only), Override Book Color, sign in with email.
 
-**W3: the rest (P3)**: table viewer, right-to-left, page-turn controls, custom CSS, auto-scroll,
-paragraph mode, parallel read, proofread rules.
+**W3: the rest (P3)**: done 2026-12-07: table viewer, right-to-left, page-turn controls, custom CSS,
+auto-scroll, paragraph mode, parallel read, proofread rules, KOSync (connect). Section 6 has what
+differs. Still to do: WebDAV and the other integrations, each needing a local stub.
