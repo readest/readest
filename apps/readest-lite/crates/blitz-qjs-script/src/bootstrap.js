@@ -437,6 +437,9 @@
   }
   // path: target first, then ancestors (and document, window). Returns defaultPrevented.
   function dispatch(path, ev) {
+    const act = ev.type === 'click' && ev instanceof MouseEvent ? activationTarget(path) : null;
+    const box = act && checkable(act) && !act.disabled ? act : null;
+    const undo = box && preActivate(box);
     const targets = retargets(path);
     const at = (i) => {
       if (targets) ev.target = targets[i];
@@ -465,7 +468,71 @@
     globalThis.event = prev;
     if (ev.type === 'click' && ev instanceof MouseEvent && !ev.defaultPrevented)
       ev._submitCancelled = submitActivation(path);
+    // Blitz's own default action flips a box after the listeners and tells script nothing:
+    // `_activated` skips it.
+    if (box) {
+      ev._activated = true;
+      if (ev.defaultPrevented) undo();
+      else if (undo.changed)
+        for (const type of ['input', 'change'])
+          box.dispatchEvent(new Event(type, { bubbles: true, composed: type === 'input' }));
+    } else if (act?.localName === 'label' && !ev.defaultPrevented) {
+      const control = labelControl(act);
+      if (control && checkable(control) && !control.disabled) {
+        ev._activated = true;
+        control.click();
+      }
+    }
     return ev.defaultPrevented;
+  }
+  // Activation (HTML): a click acts on the nearest element on its path that does something when
+  // clicked. A checkbox or radio is checked before the listeners run (React's onChange reads
+  // `checked` there), unchecked again if one cancels the click, and otherwise followed by `input`
+  // and `change`; a label clicks its control, unless the click was on an interactive element.
+  const ACTIVATES = new Set([
+    'a',
+    'area',
+    'button',
+    'input',
+    'label',
+    'select',
+    'summary',
+    'textarea',
+  ]);
+  function activationTarget(path) {
+    return path.find((t) => t instanceof Element && ACTIVATES.has(t.localName)) ?? null;
+  }
+  function checkable(el) {
+    return (
+      el instanceof HTMLInputElement && /^(checkbox|radio)$/i.test(el.getAttribute('type') || '')
+    );
+  }
+  function preActivate(box) {
+    // The box flips past its own `checked` property, as in a browser: React's value tracker
+    // replaces that property on each box and would take the flip for a value it set itself.
+    const { get, set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked');
+    const was = get.call(box);
+    const radio = /^radio$/i.test(box.getAttribute('type'));
+    const name = radio && box.getAttribute('name');
+    const prev = name
+      ? [...box.getRootNode().querySelectorAll('input[type="radio" i]')].find(
+          (r) => r !== box && r.getAttribute('name') === name && get.call(r),
+        )
+      : null;
+    set.call(box, radio || !was);
+    const undo = () => {
+      set.call(box, was);
+      if (prev) set.call(prev, true);
+    };
+    undo.changed = !radio || !was;
+    return undo;
+  }
+  function labelControl(label) {
+    const id = label.getAttribute('for');
+    if (id != null) return label.getRootNode().getElementById?.(id) ?? null;
+    return label.querySelector(
+      'button, input:not([type="hidden" i]), meter, output, progress, select, textarea',
+    );
   }
   // A submit button's activation behavior, after a click no listener cancelled: its form's
   // `submit`, which script cancels to handle the form itself (React's onSubmit). Returns whether
@@ -1566,10 +1633,14 @@
     select() {
       n.selectField(this._id, 0, Infinity);
     }
+    // A checkbox's or radio's checkedness is Blitz's, which a tap flips and `:checked` matches;
+    // the attribute stands in until Blitz makes it.
     get checked() {
-      return this.hasAttribute('checked');
+      const c = n.checked(this._id);
+      return c < 0 ? this.hasAttribute('checked') : c === 1;
     }
     set checked(v) {
+      if (n.setChecked(this._id, !!v)) return;
       if (v) this.setAttribute('checked', '');
       else this.removeAttribute('checked');
     }
@@ -4002,7 +4073,7 @@
       if (p) dragRange(type, init, path[0]);
       if (type === 'pointerup' || type === 'pointercancel') captures.delete(ev.pointerId);
       // A form whose `submit` script cancelled isn't sent.
-      const held = ev.defaultPrevented || ev._submitCancelled;
+      const held = ev.defaultPrevented || ev._submitCancelled || ev._activated;
       return (held ? 1 : 0) | (ev._stop ? 2 : 0) | (anyCalled ? 4 : 0);
     },
     // Runs due timers, then the rAF callbacks once a frame is due; returns 1 when they ran.
