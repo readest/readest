@@ -2851,7 +2851,21 @@ diff -ruN blitz/packages/blitz-dom/src/layout/damage.rs blitz/packages/blitz-dom
          if let Some(after_id) = self.nodes[node_id].after() {
              damage_from_children |= self.propagate_damage_flags(after_id);
          }
-@@ -306,7 +309,7 @@
+@@ -100,6 +103,13 @@
+                 DisplayInside::Flex | DisplayInside::Grid
+             );
+         damage_from_children.remove(REORDER_CHILDREN);
++        // A child whose transform changed (Servo's `RECALCULATE_OVERFLOW`, which runs no layout)
++        // moves its share of this box's scrollable overflow, which layout computes
++        // (`transform_overflow_contribution`): lay this box out again, from the child's cached
++        // layout.
++        if damage_from_children.contains(RestyleDamage::RECALCULATE_OVERFLOW) {
++            damage.insert(ONLY_RELAYOUT);
++        }
+         damage |= damage_from_children;
+ 
+         // Put children back
+@@ -306,7 +316,7 @@
          }
          let anonymous_blocks = std::mem::take(&mut node.anonymous_blocks);
          let children = std::mem::take(&mut node.children);
@@ -2860,7 +2874,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/damage.rs blitz/packages/blitz-dom
  
          for anon_id in anonymous_blocks.iter() {
              self.clear_damage_and_dirty_flags(*anon_id);
-@@ -319,6 +322,9 @@
+@@ -319,6 +329,9 @@
          if let Some(before_id) = before {
              self.clear_damage_and_dirty_flags(before_id);
          }
@@ -2870,7 +2884,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/damage.rs blitz/packages/blitz-dom
          if let Some(after_id) = after {
              self.clear_damage_and_dirty_flags(after_id);
          }
-@@ -527,6 +533,10 @@
+@@ -527,6 +540,10 @@
                  input.editor.set_scale(scale);
                  let mut font_ctx = font_ctx.lock().unwrap();
                  input.editor.refresh_layout(&mut font_ctx, layout_ctx);

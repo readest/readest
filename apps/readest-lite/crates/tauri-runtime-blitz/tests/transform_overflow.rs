@@ -49,3 +49,31 @@ fn a_transformed_box_overflows_where_it_is_drawn() {
         ["log: a fits: true a 100, b 134, c 120, d 120"]
     );
 }
+
+/// A box whose transform goes away no longer overflows: Readest's Paragraph Mode shows each
+/// paragraph from `translate-y-2` (8px down) to `translate-y-0`, and Lite's frame kept the 8px of
+/// overflow and showed a classic scrollbar beside every paragraph. Expected scroll heights are
+/// Chromium's.
+#[test]
+fn a_box_moved_back_no_longer_overflows() {
+    let html = "<!DOCTYPE html><html><body style='margin:0'>\
+        <div id='a' style='width:100px; height:50px; overflow:auto'><div id='x' style='height:50px; translate: 0 8px'></div></div>\
+        <div id='b' style='width:100px; height:50px; overflow:auto'><div id='y' style='height:50px; transform: translateY(8px)'></div></div>\
+        </body></html>";
+    let config = DocumentConfig {
+        viewport: Some(Viewport::new(400, 500, 1.0, ColorScheme::Light)),
+        ..DocumentConfig::default()
+    };
+    let mut doc = QjsDocument::from_html(html, config);
+    doc.inner_mut().resolve(0.0);
+    doc.eval(
+        "const a = document.getElementById('a'), b = document.getElementById('b');
+        const before = [a.scrollHeight, b.scrollHeight];
+        document.getElementById('x').style.translate = '0 0';
+        document.getElementById('y').style.transform = 'none';
+        console.log(JSON.stringify([before, [a.scrollHeight, b.scrollHeight]]));",
+        "test",
+    );
+    assert_eq!(doc.take_js_errors(), Vec::<String>::new());
+    assert_eq!(doc.take_messages(), ["log: [[58,58],[50,50]]"]);
+}
