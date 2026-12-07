@@ -379,6 +379,10 @@
   bounds the parent's scrollable overflow takes from it (`transform_overflow_contribution`) are
   the new ones. Readest's Paragraph Mode moves each paragraph from `translate-y-2` to
   `translate-y-0`: the frame kept the 8px of overflow and showed a scrollbar.
+- `blitz-dom` node (hit test): a box lifted past static boxes that clip their contents (positioned,
+  or a stacking context) is hit only inside their clip (`lifted_clip_rect`), as paint draws it.
+  Readest's note list keeps each note's Edit and Delete buttons (`opacity-0`) in a
+  `max-h-0 overflow-hidden` bar: a tap just below a note pressed them unseen.
 
 ## stylo.diff (servo/stylo 2dca34592, 0.23.0)
 
