@@ -144,12 +144,16 @@ describe('useMouseEvent wheel handling', () => {
 
   // No re-render follows a pinch that comes back to the zoom it started from,
   // so the renderer must not keep the preview's position for one.
-  test('a PDF pinch back to the starting zoom ends without a commit', () => {
+  // A resize stores the renderer's unrounded scale, so the start can be a
+  // fraction.
+  test.each([
+    150, 150.4,
+  ])('a PDF pinch back to starting zoom %d ends without a commit', (startZoom) => {
     vi.useFakeTimers();
     const pinchZoom = vi.fn();
     const pinchEnd = vi.fn();
     zoom.getBookData.mockReturnValue({ book: { format: 'PDF' } });
-    zoom.getViewSettings.mockReturnValue({ zoomLevel: 150 });
+    zoom.getViewSettings.mockReturnValue({ zoomLevel: startZoom });
     zoom.getView.mockReturnValue({ renderer: { pinchZoom, pinchEnd } });
 
     function Wrapper() {

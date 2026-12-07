@@ -63,7 +63,7 @@ export const useMouseEvent = (
     const zoomLevel = Math.round(gesture.zoomLevel);
     const changed =
       commit &&
-      zoomLevel !== gesture.startZoom &&
+      zoomLevel !== Math.round(gesture.startZoom) &&
       getView(bookKey)?.renderer === gesture.renderer &&
       getViewSettings(bookKey)?.zoomLevel === gesture.startZoom;
     gesture.renderer.pinchEnd?.(changed);
