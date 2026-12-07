@@ -121,6 +121,13 @@ describe('NotebookEditor', () => {
     expect(editor.value).toBe('<u>one</u>\n<u>two</u>');
   });
 
+  it('treats separate formatted spans on a line as unformatted', () => {
+    render(<NotebookEditor {...defaultProps} />);
+    const editor = typeAndSelect('<u>one</u> and <u>two</u>\nthree', 0, 31);
+    fireEvent.click(screen.getByRole('button', { name: 'Underline' }));
+    expect(editor.value).toBe('<u><u>one</u> and <u>two</u></u>\n<u>three</u>');
+  });
+
   it('bolds pasted lines that hold a Unicode line separator', () => {
     render(<NotebookEditor {...defaultProps} />);
     const editor = typeAndSelect('one\u2028two\nthree', 0, 13);
