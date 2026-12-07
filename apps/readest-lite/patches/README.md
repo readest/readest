@@ -361,6 +361,8 @@
   It converted the RGBA into a full-size surface of its own for every image it drew, which it kept
   for an image drawn at its size and remade for each new shrink: a book's 1227x2200 cover was
   10.5 MB more on a Kindle, and each step of zooming it in the image viewer converted it again.
+- `blitz-dom` document: `set_input_checked` sets a checkbox's or radio's checkedness, for
+  script's `checked`; a radio unchecks the rest of its group, as `toggle_radio` does for a tap.
 
 ## stylo.diff (servo/stylo 2dca34592, 0.23.0)
 
