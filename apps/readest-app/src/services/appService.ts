@@ -483,15 +483,25 @@ export abstract class BaseAppService implements AppService {
         console.warn('Failed to delete Reedy AI data for a purged book', err);
       }
       try {
-        const [{ aiStore }, { useAIChatStore }] = await Promise.all([
-          import('@/services/ai/storage/aiStore'),
-          import('@/store/aiChatStore'),
-        ]);
-        await aiStore.clearBook(book.hash);
-        await aiStore.clearBookConversations(book.hash);
+        const { aiStore } = await import('@/services/ai/storage/aiStore');
+        try {
+          await aiStore.clearBook(book.hash);
+        } catch (err) {
+          console.warn('Failed to delete legacy AI index data for a purged book', err);
+        }
+        try {
+          await aiStore.clearBookConversations(book.hash);
+        } catch (err) {
+          console.warn('Failed to delete legacy AI conversations for a purged book', err);
+        }
+      } catch (err) {
+        console.warn('Failed to load AI store for a purged book', err);
+      }
+      try {
+        const { useAIChatStore } = await import('@/store/aiChatStore');
         useAIChatStore.getState().clearBook(book.hash);
       } catch (err) {
-        console.warn('Failed to delete AI assistant data for a purged book', err);
+        console.warn('Failed to clear in-memory AI chat state for a purged book', err);
       }
     }
   }

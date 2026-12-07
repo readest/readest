@@ -741,10 +741,21 @@ describe('BaseAppService', () => {
       expect(mockClearAIChatBook).toHaveBeenCalledWith('book-hash');
     });
 
-    test('still resolves and runs Reedy cleanup if legacy AI cleanup fails', async () => {
+    test('still resolves and runs remaining AI and Reedy cleanup if legacy AI index cleanup fails', async () => {
       vi.mocked(aiStore.clearBook).mockRejectedValueOnce(new Error('indexedDB unavailable'));
       await expect(service.deleteBook(book, 'purge')).resolves.toBeUndefined();
       expect(deleteReedyBookData).toHaveBeenCalledWith(service, 'book-hash');
+      expect(aiStore.clearBookConversations).toHaveBeenCalledWith('book-hash');
+      expect(mockClearAIChatBook).toHaveBeenCalledWith('book-hash');
+    });
+
+    test('still clears in-memory AI chat state if legacy AI conversation cleanup fails', async () => {
+      vi.mocked(aiStore.clearBookConversations).mockRejectedValueOnce(
+        new Error('transaction aborted'),
+      );
+      await expect(service.deleteBook(book, 'purge')).resolves.toBeUndefined();
+      expect(aiStore.clearBook).toHaveBeenCalledWith('book-hash');
+      expect(mockClearAIChatBook).toHaveBeenCalledWith('book-hash');
     });
   });
 
