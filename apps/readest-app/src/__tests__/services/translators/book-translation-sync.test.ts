@@ -28,25 +28,24 @@ const createDestination = () => {
 
 test('reuses a translation from a second device without uploading its source text', async () => {
   const { destination, files } = createDestination();
-  const deviceA = createBookTranslationSync('book-a', Promise.resolve([destination]));
+  const available = async () => [destination];
+  const deviceA = createBookTranslationSync('book-a', available);
   const request = 'provider:en:fr:Hello from the book';
   await deviceA.write(request, 'Bonjour du livre');
   const [file] = files.values();
   expect(new TextDecoder().decode(file!)).not.toContain('Hello from the book');
-  const deviceB = createBookTranslationSync('book-a', Promise.resolve([destination]));
+  const deviceB = createBookTranslationSync('book-a', available);
   expect(await deviceB.read(request)).toBe('Bonjour du livre');
   await deviceB.write(request, 'Another translation');
   expect(destination.write).toHaveBeenCalledTimes(1);
-  expect(
-    await createBookTranslationSync('book-b', Promise.resolve([destination])).read(request),
-  ).toBeNull();
+  expect(await createBookTranslationSync('book-b', available).read(request)).toBeNull();
   expect(await deviceB.read('another-model:en:fr:Hello from the book')).toBeNull();
 });
 
 test('ignores corrupt files and falls back to other configured destinations', async () => {
   const first = createDestination();
   const second = createDestination();
-  const destinations = Promise.resolve([first.destination, second.destination]);
+  const destinations = async () => [first.destination, second.destination];
   const deviceA = createBookTranslationSync('book-a', destinations);
   await deviceA.write('key', 'translation');
   first.destination.read.mockResolvedValueOnce(
@@ -55,4 +54,41 @@ test('ignores corrupt files and falls back to other configured destinations', as
   const deviceB = createBookTranslationSync('book-a', destinations);
   expect(await deviceB.read('key')).toBe('translation');
   expect(second.destination.read).toHaveBeenCalledTimes(1);
+});
+
+test('finds a saved translation even when another destination never lists', async () => {
+  vi.useFakeTimers();
+  try {
+    const stalled = createDestination();
+    const healthy = createDestination();
+    await createBookTranslationSync('book', async () => [healthy.destination]).write(
+      'key',
+      'translation',
+    );
+    stalled.destination.list.mockReturnValue(new Promise(() => {}));
+    const sync = createBookTranslationSync('book', async () => [
+      stalled.destination,
+      healthy.destination,
+    ]);
+    const found = sync.read('key');
+    const missing = sync.read('missing');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await Promise.race([found, Promise.resolve('still waiting')])).toBe('translation');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await Promise.race([missing, Promise.resolve('still waiting')])).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('allows a valid translation to replace corrupt bytes under the same name', async () => {
+  const { destination, files } = createDestination();
+  const available = async () => [destination];
+  await createBookTranslationSync('book', available).write('key', 'translation');
+  const [name] = files.keys();
+  files.set(name!, new TextEncoder().encode('"bad bytes"').buffer as ArrayBuffer);
+  const sync = createBookTranslationSync('book', available);
+  expect(await sync.read('key')).toBeNull();
+  await sync.write('key', 'translation');
+  expect(await createBookTranslationSync('book', available).read('key')).toBe('translation');
 });

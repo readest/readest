@@ -45,6 +45,18 @@ export function useTranslator({
   const [loading, setLoading] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState(provider);
   const [translator, setTransltor] = useState(() => getTranslator(provider));
+  const settings = useSettingsStore((state) => state.settings);
+  const bookSync = useMemo(
+    () =>
+      bookHash && settings.syncBookTranslations
+        ? createBookTranslationSync(bookHash, () =>
+            envConfig.getAppService().then((service) => getBookDataDestinations(service, bookHash)),
+          )
+        : undefined,
+    // Settings and session changes invalidate the cached destination handles.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bookHash, envConfig, settings, token],
+  );
   const customTranslators = useCustomTranslatorStore((s) => s.translators);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const translators = useMemo(() => getTranslators(), [customTranslators]);
@@ -89,15 +101,6 @@ export function useTranslator({
         return textsToTranslate;
       }
 
-      const bookSync =
-        bookHash && useSettingsStore.getState().settings.syncBookTranslations
-          ? createBookTranslationSync(
-              bookHash,
-              envConfig
-                .getAppService()
-                .then((service) => getBookDataDestinations(service, bookHash)),
-            )
-          : undefined;
       const requestKey = (text: string) =>
         getCacheKey(text, sourceLanguage, targetLanguage, cacheProvider);
       const textsNeedingTranslation: string[] = [];
@@ -204,8 +207,7 @@ export function useTranslator({
       promptId,
       bookTitle,
       bookAuthor,
-      bookHash,
-      envConfig,
+      bookSync,
     ],
   );
 

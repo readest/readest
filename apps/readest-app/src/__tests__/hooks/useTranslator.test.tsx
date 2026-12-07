@@ -121,7 +121,7 @@ describe('custom translators in the registry and useTranslator', () => {
     const files = new Map<string, ArrayBuffer>();
     const destination = {
       id: 'webdav',
-      list: async () => new Set(files.keys()),
+      list: vi.fn(async () => new Set(files.keys())),
       read: async (_book: string, _kind: string, name: string) => files.get(name) ?? null,
       write: async (_book: string, _kind: string, name: string, body: ArrayBuffer) => {
         files.set(name, body);
@@ -137,19 +137,24 @@ describe('custom translators in the registry and useTranslator', () => {
     });
     expect(destinations).not.toHaveBeenCalled();
     const providerKey = storeInCacheMock.mock.calls[0]![4] as string;
-    await createBookTranslationSync('book', Promise.resolve([destination])).write(
+    await createBookTranslationSync('book', async () => [destination]).write(
       ['Hello', 'AUTO', 'fr', providerKey].join(':'),
       'Salut',
     );
     destinations.mockResolvedValue([destination]);
-    useSettingsStore.setState({
-      settings: { ...useSettingsStore.getState().settings, syncBookTranslations: true },
+    destination.list.mockClear();
+    act(() => {
+      useSettingsStore.setState({
+        settings: { ...useSettingsStore.getState().settings, syncBookTranslations: true },
+      });
     });
     generateTextMock.mockClear();
     await act(async () => {
       expect(await result.current.translate(['Hello'])).toEqual(['Salut']);
+      expect(await result.current.translate(['Hello'])).toEqual(['Salut']);
     });
     expect(generateTextMock).not.toHaveBeenCalled();
+    expect(destination.list).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to a built-in translator when the custom one is missing', async () => {
