@@ -88,6 +88,13 @@ describe('extractSourcePayload', () => {
     expect(payload.text).toContain('for details.');
   });
 
+  it('keeps a numeric link that is prose, like a title or year', () => {
+    const source = el('I read <a href="#book">1984</a> yesterday.');
+    const payload = extractSourcePayload(source);
+    expect(payload.text).toBe('I read 1984 yesterday.');
+    expect(payload.html).toContain('1984');
+  });
+
   it('drops a page-break marker', () => {
     const source = el(
       'before<span epub:type="pagebreak" role="doc-pagebreak" aria-label="138"></span>after',

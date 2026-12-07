@@ -42,7 +42,10 @@ const rejectNonProse = createRejectFilter({
     },
     { attribute: 'role', tokens: ['doc-noteref', 'doc-pagebreak'] },
   ],
-  contents: [{ tag: 'a', content: /^[\[\(]?[\*\d]+[\)\]]?$/ }],
+  // Only identifiable reference markers: a bracketed number ([1], (5)), an
+  // asterisk, or a short bare footnote number. A multi-digit link like "1984"
+  // is prose (a title/year), not a footnote, and must be kept.
+  contents: [{ tag: 'a', content: /^(?:[\[\(][\*\d]+[\)\]]|\*|\d{1,2})$/ }],
 });
 
 // Footnote/endnote bodies are block containers: the text walker descends into
