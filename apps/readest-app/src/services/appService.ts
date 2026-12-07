@@ -476,6 +476,32 @@ export abstract class BaseAppService implements AppService {
       } catch (err) {
         console.warn('Failed to delete the X-Ray of a purged book', err);
       }
+      // Not awaited: a Reedy index run holds reedy.db through its whole chunk
+      // insert, over a minute on a long book, and the purge must not wait.
+      void import('@/services/reedy/db/ReedyDb')
+        .then(({ deleteReedyBookData }) => deleteReedyBookData(this, book.hash))
+        .catch((err) => console.warn('Failed to delete Reedy AI data for a purged book', err));
+      try {
+        const { aiStore } = await import('@/services/ai/storage/aiStore');
+        try {
+          await aiStore.clearBook(book.hash);
+        } catch (err) {
+          console.warn('Failed to delete legacy AI index data for a purged book', err);
+        }
+        try {
+          await aiStore.clearBookConversations(book.hash);
+        } catch (err) {
+          console.warn('Failed to delete legacy AI conversations for a purged book', err);
+        }
+      } catch (err) {
+        console.warn('Failed to load AI store for a purged book', err);
+      }
+      try {
+        const { useAIChatStore } = await import('@/store/aiChatStore');
+        useAIChatStore.getState().clearBook(book.hash);
+      } catch (err) {
+        console.warn('Failed to clear in-memory AI chat state for a purged book', err);
+      }
     }
   }
 
