@@ -1022,10 +1022,10 @@ describe('updateXRay', () => {
     h.location = pageAt(1);
     await updateXRay(BOOK);
     h.appService['ask'] = async () => false;
-    await clearBookXRay(BOOK, 'Sure?');
+    await clearBookXRay(BOOK, 'Sure?', 'Sure?');
     expect(await getBookXRay(BOOK)).not.toBeNull();
     h.appService['ask'] = async () => true;
-    await clearBookXRay(BOOK, 'Sure?');
+    await clearBookXRay(BOOK, 'Sure?', 'Sure?');
     expect(await getBookXRay(BOOK)).toBeNull();
   });
 

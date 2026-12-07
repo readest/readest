@@ -120,7 +120,7 @@ export abstract class BaseAppService implements AppService {
 
   // Databases live at the resolved fs path on native and node; the web app
   // overrides both because its databases live in OPFS under flattened names,
-  // invisible to the IndexedDB-backed fs layer.
+  // invisible to the fs layer.
   async databaseExists(path: string, base: BaseDir): Promise<boolean> {
     return this.fs.exists(path, base);
   }

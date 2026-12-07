@@ -9,7 +9,7 @@ import { TTSUtils } from './TTSUtils';
 import { groupProviderVoices } from './voiceGroups';
 import { alignBoundariesToSpeech, findBoundaryIndexAtTime } from './wordHighlight';
 import { applyEdgeFade, findSpeechBounds } from './pcm';
-import { timeStretch } from './timeStretch';
+import { timeStretchInWorker } from './timeStretchWorker';
 import { DEFAULT_PARAGRAPH_GAP_SEC, DEFAULT_SENTENCE_GAP_SEC, gapAfterSentence } from './gap';
 import {
   calibrateVoiceRate,
@@ -632,7 +632,7 @@ export class BufferedTTSClient implements TTSClient {
     // createMonoBuffer copies, so no mutation can reach the decoded buffer.
     const trimmed = channel.subarray(startSample, endSample);
     const trimmedDurationSec = trimmed.length / sampleRate;
-    const samples = rate !== 1 ? timeStretch(trimmed, sampleRate, rate) : trimmed;
+    const samples = rate !== 1 ? await timeStretchInWorker(trimmed, sampleRate, rate) : trimmed;
     const buffer = await player.createMonoBuffer(samples, sampleRate);
     // Silence-trimmed edges sit on non-zero samples; fade the buffer's own copy
     // so chunk starts/ends don't click against the inter-sentence gap.

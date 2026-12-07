@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   openMention: vi.fn(),
   updateXRay: vi.fn(),
   stopXRayUpdate: vi.fn(),
+  clearBookXRay: vi.fn(),
   getBookMentions: vi.fn(),
   spoilerFree: true,
   envConfig: {},
@@ -41,7 +42,7 @@ vi.mock('@/services/xray/xrayService', async () => {
     openMention: h.openMention,
     updateXRay: h.updateXRay,
     stopXRayUpdate: h.stopXRayUpdate,
-    clearBookXRay: vi.fn(),
+    clearBookXRay: h.clearBookXRay,
   };
 });
 
@@ -162,6 +163,17 @@ describe('XRayView', () => {
     act(() => useXRayStore.setState({ updates: { hash: { running: true } } }));
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(h.stopXRayUpdate).toHaveBeenCalledWith('hash-1');
+  });
+
+  // Since #8376 a Clear syncs, so other devices clear the X-Ray too.
+  it('asks before clearing, and says so where devices that sync Book Data clear it too', async () => {
+    await renderView();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear X-Ray' }));
+    expect(h.clearBookXRay).toHaveBeenCalledWith(
+      'hash-1',
+      'Clear the X-Ray of this book?',
+      'Clear the X-Ray of this book? Devices that sync Book Data will clear it too.',
+    );
   });
 
   // #8229: per book, the X-Ray can show the whole book instead of what was read.
