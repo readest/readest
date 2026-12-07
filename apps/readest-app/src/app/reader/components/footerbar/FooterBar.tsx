@@ -174,30 +174,20 @@ const FooterBar: React.FC<FooterBarProps> = ({
         setSettingsDialogOpen(true);
       } else if (tab === 'bookmark') {
         void eventDispatcher.dispatch('toggle-bookmark', { bookKey });
-      } else if (tab === 'search') {
+      } else if (tab === 'search' || tab === 'toc' || tab === 'note') {
         const { setSideBarBookKey, setSearchBarVisible } = useSidebarStore.getState();
         if (config?.viewSettings) {
-          setConfig(bookKey, { viewSettings: { ...config.viewSettings, sideBarTab: 'toc' } });
+          setConfig(bookKey, {
+            viewSettings: {
+              ...config.viewSettings,
+              sideBarTab: tab === 'note' ? 'annotations' : 'toc',
+            },
+          });
         }
         setSideBarBookKey(bookKey);
         setHoveredBookKey('');
         setSideBarVisible(true);
-        setSearchBarVisible(true);
-      } else if (tab === 'toc') {
-        setHoveredBookKey('');
-        if (config?.viewSettings) {
-          setConfig(bookKey, { viewSettings: { ...config.viewSettings, sideBarTab: 'toc' } });
-        }
-        setSideBarVisible(true);
-      } else if (tab === 'note') {
-        useSidebarStore.getState().setSideBarBookKey(bookKey);
-        setHoveredBookKey('');
-        setSideBarVisible(true);
-        if (config?.viewSettings) {
-          setConfig(bookKey, {
-            viewSettings: { ...config.viewSettings, sideBarTab: 'annotations' },
-          });
-        }
+        setSearchBarVisible(tab === 'search');
       }
     },
     [

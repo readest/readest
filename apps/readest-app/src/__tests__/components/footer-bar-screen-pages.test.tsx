@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import FooterBar from '@/app/reader/components/footerbar/FooterBar';
 import { clearBookProgress, setBookProgress } from '@/store/readerProgressStore';
+import { useSidebarStore } from '@/store/sidebarStore';
 import { clearChapterScreens, recordChapterScreens } from '@/utils/chapterScreens';
 import type { BookProgress } from '@/types/book';
-import type { NavigationHandlers } from '@/app/reader/components/footerbar/types';
+import type { FooterBarChildProps } from '@/app/reader/components/footerbar/types';
 
 // With Stable Page Numbers off, the progress slider moves through the same
 // screen pages its label and the footer count (#7445, #7453).
@@ -52,13 +53,6 @@ vi.mock('@/store/bookDataStore', () => ({
     getBookData: () => bookData,
   })),
 }));
-vi.mock('@/store/sidebarStore', () => ({
-  useSidebarStore: () => ({
-    isSideBarVisible: false,
-    isSideBarPinned: false,
-    setSideBarVisible: vi.fn(),
-  }),
-}));
 vi.mock('@/store/deviceStore', () => ({
   useDeviceControlStore: () => ({
     acquireBackKeyInterception: vi.fn(),
@@ -73,12 +67,14 @@ vi.mock('@/app/reader/hooks/useSpatialNavigation', () => ({ useSpatialNavigation
 vi.mock('@/app/reader/components/footerbar/MobileFooterBar', () => ({ default: () => null }));
 const footer = vi.hoisted(() => ({
   fraction: undefined as number | undefined,
-  handlers: undefined as NavigationHandlers | undefined,
+  handlers: undefined as FooterBarChildProps['navigationHandlers'] | undefined,
+  onSetActionTab: undefined as FooterBarChildProps['onSetActionTab'] | undefined,
 }));
 vi.mock('@/app/reader/components/footerbar/DesktopFooterBar', () => ({
-  default: (props: { progressFraction?: number; navigationHandlers: NavigationHandlers }) => {
+  default: (props: FooterBarChildProps) => {
     footer.fraction = props.progressFraction;
     footer.handlers = props.navigationHandlers;
+    footer.onSetActionTab = props.onSetActionTab;
     return null;
   },
 }));
@@ -109,11 +105,23 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  useSidebarStore.setState(useSidebarStore.getInitialState());
   clearBookProgress('book-1');
   clearChapterScreens('book-1');
   goToFraction.mockClear();
   goTo.mockClear();
   vi.useRealTimers();
+});
+
+it.each(['search', 'note', 'toc'])('opens %s for the footer book', (action) => {
+  useSidebarStore.setState({ sideBarBookKey: 'other-book', isSearchBarVisible: true });
+  renderFooter();
+  act(() => footer.onSetActionTab!(action));
+  expect(useSidebarStore.getState()).toMatchObject({
+    sideBarBookKey: 'book-1',
+    isSideBarVisible: true,
+    isSearchBarVisible: action === 'search',
+  });
 });
 
 describe('FooterBar progress slider with Stable Page Numbers off', () => {
