@@ -33,7 +33,37 @@ import {
 } from './kosyncProgress';
 import { useWindowActiveChanged } from './useWindowActiveChanged';
 
-type SyncState = 'idle' | 'checking' | 'conflict' | 'synced' | 'error';
+type SyncState = 'idle' | 'checking' | 'conflict' | 'deferred' | 'synced' | 'error';
+
+interface ConflictDecision {
+  remote: KoSyncProgress;
+  // 'deferred' is a jump to the remote position that failed: nothing moved
+  // and nothing is uploaded until the reader decides again.
+  choice: 'local' | 'remote' | 'deferred';
+  serverUrl: string;
+  username: string;
+}
+
+function isSameRemotePosition(a: KoSyncProgress, b: KoSyncProgress, isFixedLayout: boolean) {
+  if ((a.device_id || a.device) !== (b.device_id || b.device)) return false;
+  if (a.progress !== b.progress) return false;
+  // A new timestamp or a re-rounded percentage is not a new position when the
+  // report names the same locator.
+  if (isCfiProgress(a.progress) || isXPointerProgress(a.progress)) return true;
+  // A page number is the same place only in a copy with the same page count.
+  // The counts the percentages imply are compared unrounded: a re-rounded
+  // percentage of one page moves its count by a hair, another copy by a page
+  // or more, whether the server counts pages from 1 or 0 (Kavita).
+  if (isFixedLayout && /^\d+$/.test(a.progress ?? '')) {
+    const fractionA = getRemoteFraction(a);
+    const fractionB = getRemoteFraction(b);
+    if (fractionA === undefined || fractionB === undefined) return fractionA === fractionB;
+    const page = Number(a.progress);
+    return Math.abs(page / fractionA - page / fractionB) < 0.5;
+  }
+  // Percentage-only servers need a new decision when that value changed.
+  return getRemoteFraction(a) === getRemoteFraction(b);
+}
 
 /**
  * Source of the KOSync-protocol config this hook instance syncs against.
@@ -109,11 +139,13 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
   const [conflictDetails, setConflictDetails] = useState<SyncDetails | null>(null);
   const [errorMessage] = useState<string | null>(null);
   const hasPulledOnce = useRef(false);
-  // The remote report the user last settled via the conflict dialog. A re-pull
-  // (window re-activation, e.g. returning from a system dictionary popup) that
-  // returns this exact unchanged report must not re-open the dialog — only a
-  // report that changed since is a new conflict (#5527).
-  const resolvedRemoteRef = useRef<KoSyncProgress | null>(null);
+  // The reader's last choice on this book and sync destination, so a re-pull
+  // (returning to the tab or window) of the report they settled does not
+  // reopen the dialog (#5527, #8419).
+  const conflictDecision = useRef<ConflictDecision | null>(null);
+  // Counts the reader's choices in the dialog, which stays open during a
+  // jump: a slow jump that ends after another choice must not overwrite it.
+  const conflictChoice = useRef(0);
   // Whether this device had a reading position for the book when it was
   // opened, read before the view opens: the relocate that opens the book
   // writes config.location, and only then can the first pull run. A book
@@ -165,7 +197,7 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
     previousDocumentDigest.current = documentDigest;
     checksumGeneration.current += 1;
     hasPulledOnce.current = false;
-    resolvedRemoteRef.current = null;
+    conflictDecision.current = null;
     setConflictDetails(null);
     setSyncState('idle');
   }, [documentDigest]);
@@ -530,6 +562,16 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       if (generation !== checksumGeneration.current) return;
       const remoteProgress = await kosyncClient.getProgress(book);
       if (generation !== checksumGeneration.current) return;
+      // Read after the answer: the reader may have decided while it was on
+      // its way, as an earlier pull opened the dialog.
+      const decision = conflictDecision.current;
+      const previousDecision =
+        strategy === 'prompt' &&
+        decision &&
+        decision.serverUrl === config.serverUrl &&
+        decision.username === config.username
+          ? decision
+          : null;
       // Only the first answer after open can find the device without a
       // position; from then on the timestamps decide, even if it was empty.
       // Reading on while it was on its way gives the device a position too.
@@ -549,7 +591,7 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
         !remoteProgress ||
         (!remoteProgress.progress && getRemoteFraction(remoteProgress) === undefined)
       ) {
-        setSyncState('synced');
+        setSyncState(previousDecision?.choice === 'deferred' ? 'deferred' : 'synced');
         return;
       }
       console.log('[KOSync] Pulled remote progress', { bookKey, remoteProgress });
@@ -567,13 +609,26 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
         if (generation !== checksumGeneration.current) return;
         setSyncState(applied ? 'synced' : 'error');
       } else if (strategy === 'prompt') {
-        const resolved = resolvedRemoteRef.current;
-        const isAlreadyResolved =
-          !!resolved &&
-          resolved.progress === remoteProgress.progress &&
-          resolved.percentage === remoteProgress.percentage &&
-          resolved.timestamp === remoteProgress.timestamp &&
-          resolved.device_id === remoteProgress.device_id;
+        const settled = previousDecision?.remote;
+        // Keeping this device uploaded its position, so a KOReader report sent
+        // after that is newer even at the same spot: only the unchanged report
+        // counts as settled. After moving to the remote spot, a re-sent
+        // report of it with a new time or page count is the same position.
+        const isSettled =
+          !!settled &&
+          (previousDecision.choice === 'local'
+            ? settled.progress === remoteProgress.progress &&
+              settled.percentage === remoteProgress.percentage &&
+              settled.timestamp === remoteProgress.timestamp &&
+              settled.device_id === remoteProgress.device_id
+            : (previousDecision.choice === 'remote' || onResume) &&
+              isSameRemotePosition(settled, remoteProgress, !!bookData.isFixedLayout));
+        if (isSettled) {
+          setConflictDetails(null);
+          setSyncState(previousDecision.choice === 'deferred' ? 'deferred' : 'synced');
+          return;
+        }
+        conflictDecision.current = null;
         // Parallel views share a device ID. Only ignore an echo of a position
         // this view successfully sent to the current sync destination.
         const lastSent = lastSentPosition.current;
@@ -585,7 +640,7 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
           lastSent.generation === generation &&
           lastSent.progress === remoteProgress.progress &&
           lastSent.percentage === remoteProgress.percentage;
-        if (isAlreadyResolved || isOwnResumePosition) {
+        if (isOwnResumePosition) {
           setSyncState('synced');
           return;
         }
@@ -687,6 +742,7 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       hasPulledOnce.current = false;
       pullProgress({ onResume: true });
     } else {
+      if (syncState === 'checking' || syncState === 'deferred') return;
       // Nothing is ever pending in manual mode, so this pair would be the one
       // automatic push that still got through — schedule then flush.
       if (provider.selectConfig(useSettingsStore.getState().settings)?.autoSync === false) return;
@@ -695,8 +751,21 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
     }
   });
 
+  const rememberConflict = (remote: KoSyncProgress, choice: ConflictDecision['choice']) => {
+    const config = provider.selectConfig(settings);
+    if (config) {
+      conflictDecision.current = {
+        remote,
+        choice,
+        serverUrl: config.serverUrl,
+        username: config.username,
+      };
+    }
+  };
+
   const resolveWithLocal = () => {
-    resolvedRemoteRef.current = conflictDetails?.remote ?? null;
+    conflictChoice.current += 1;
+    if (conflictDetails) rememberConflict(conflictDetails.remote, 'local');
     pushProgress();
     pushProgress.flush();
     setSyncState('synced');
@@ -713,10 +782,20 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
     if (!remote.progress && getRemoteFraction(remote) === undefined) return;
 
     const generation = checksumGeneration.current;
-    resolvedRemoteRef.current = remote;
+    const choice = ++conflictChoice.current;
     const applied = await applyRemoteProgress(book, bookDoc, remote, generation);
-    if (generation !== checksumGeneration.current) return;
-    setSyncState(applied ? 'synced' : 'error');
+    if (generation !== checksumGeneration.current || choice !== conflictChoice.current) return;
+    if (!applied) {
+      // A failed jump must not let an automatic upload replace the position
+      // the reader asked for.
+      rememberConflict(remote, 'deferred');
+      pushProgress.cancel();
+      setSyncState('deferred');
+      setConflictDetails(null);
+      return;
+    }
+    rememberConflict(remote, 'remote');
+    setSyncState('synced');
     setConflictDetails(null);
   };
 
