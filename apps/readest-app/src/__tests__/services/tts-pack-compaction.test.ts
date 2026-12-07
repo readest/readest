@@ -1098,6 +1098,30 @@ describe('SqliteTTSCacheStore native packing', () => {
     expect(new Uint8Array((await store.get('k3'))!.audio)[0]).toBe(9);
   });
 
+  // Main's JS path repairs a borrowed sentence whose pack is gone (moves it to
+  // a surviving pack); the native write would otherwise fail on every run.
+  test('a missing source pack is repaired and the section still packs', async () => {
+    await cacheSection(4, ['k1', 'k2']);
+    expect(await store.compact()).toBe(1);
+    await store.registerSectionMarks(6, ['mC1', 'mC2']);
+    await store.put('k4', sentence(7));
+    await store.recordMarkKey(6, 0, 'k1');
+    await store.recordMarkKey(6, 1, 'k4');
+    expect(await store.compact()).toBe(1);
+    await store.registerSectionMarks(5, ['mB1', 'mB2']);
+    await store.put('k3', sentence(9));
+    await store.recordMarkKey(5, 0, 'k1');
+    await store.recordMarkKey(5, 1, 'k3');
+    // k1 now points at section 6's pack (the last to pack it); its file goes.
+    packFs.files.delete(await packOf(6));
+
+    expect(await store.compact()).toBe(1);
+
+    const bytes = packFs.files.get(await packOf(5))!;
+    expect([bytes.length, bytes[0], bytes[40]]).toEqual([80, 1, 9]);
+    expect(new Uint8Array((await store.get('k1'))!.audio)[0]).toBe(1);
+  });
+
   test('a failed native write leaves the section loose and packable later', async () => {
     await cacheSection(3, ['k1', 'k2']);
     packFs.failWrites = true;

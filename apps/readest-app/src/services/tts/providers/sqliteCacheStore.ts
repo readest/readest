@@ -735,12 +735,26 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
           return false;
         }
       }
-      return this.#adoptPack(
+      let nativeFailed = false;
+      const adopted = await this.#adoptPack(
         section,
         keysFingerprint,
-        async (tmpName) => sidecarFor(await packFs.writeParts!(tmpName, parts)),
+        async (tmpName) => {
+          try {
+            return sidecarFor(await packFs.writeParts!(tmpName, parts));
+          } catch (err) {
+            nativeFailed = true;
+            throw err;
+          }
+        },
         fingerprint,
       );
+      // A pack this section borrows from may be missing or short. The JS path
+      // below reads it through #readPackedAudio, which moves the sentence to
+      // a surviving pack (or drops it to a miss), so the section can pack.
+      if (adopted || !nativeFailed || !parts.some((part) => part.kind === 'range')) {
+        return adopted;
+      }
     }
 
     // Elsewhere (web), read each sentence's audio on its own and concatenate.
