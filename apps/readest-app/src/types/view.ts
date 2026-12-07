@@ -97,6 +97,8 @@ export interface Renderer extends HTMLElement {
   pinchZoom?: (ratio: number) => void;
   // Fixed layout: horizontal pan as a fraction of the page's horizontal overflow.
   panX?: number | null;
+  // Fixed layout: the view box the zoom applies to (BookConfig.zoomBox).
+  zoomBox?: { width: number; height: number } | null;
   // `commit` false: no zoom change follows, so keep no position for one.
   pinchEnd?: (commit?: boolean) => void;
   destroy: () => void;

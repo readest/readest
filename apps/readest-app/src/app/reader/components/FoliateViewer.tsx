@@ -1228,9 +1228,23 @@ const FoliateViewer: React.FC<{
       const { maxColumnCount, maxInlineSize } = rendererLayout;
       if (bookDoc?.rendition?.layout === 'pre-paginated') {
         bookDoc.rendition.spread = rendererLayout.spreadMode;
+        if (config.zoomBox) view.renderer.zoomBox = config.zoomBox;
         view.renderer.setAttribute('zoom', viewSettings.zoomMode);
         view.renderer.setAttribute('spread', rendererLayout.spreadMode);
         view.renderer.setAttribute('scale-factor', viewSettings.zoomLevel);
+        // A manual zoom keeps its glyph size when the view changes size, so
+        // the zoom level, relative to the fit, changes instead (#8379). Save
+        // it with the view box it applies to.
+        view.renderer.addEventListener('zoom-box', (e) => {
+          type Detail = { width: number; height: number; scaleFactor: number };
+          const { width, height, scaleFactor } = (e as CustomEvent<Detail>).detail;
+          // Only the primary view keeps its box, as with panX.
+          if (getViewState(bookKey)?.isPrimary) setConfig(bookKey, { zoomBox: { width, height } });
+          const settings = getViewSettings(bookKey);
+          if (!settings || settings.zoomLevel === scaleFactor) return;
+          settings.zoomLevel = scaleFactor;
+          setViewSettings(bookKey, settings);
+        });
         view.renderer.setAttribute('scroll-gap', getScrollGapAttr(viewSettings.webtoonMode));
         view.renderer.toggleAttribute('lock-pan-x', !!viewSettings.lockHorizontalPan);
         if (viewSettings.lockHorizontalPan && config.panX !== undefined) {
