@@ -71,6 +71,9 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
   const [writingMode, setWritingMode] = useState(viewSettings.writingMode);
   const [overrideLayout, setOverrideLayout] = useState(viewSettings.overrideLayout);
   const [useBookLayout, setUseBookLayout] = useState(viewSettings.useBookLayout);
+  const [useBookFigureSizes, setUseBookFigureSizes] = useState(
+    viewSettings.useBookFigureSizes ?? false,
+  );
   const [doubleBorder, setDoubleBorder] = useState(viewSettings.doubleBorder);
   const [borderColor, setBorderColor] = useState(viewSettings.borderColor);
   const [showHeader, setShowHeader] = useState(viewSettings.showHeader);
@@ -143,6 +146,7 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
       maxBlockSize: setMaxBlockSize,
       overrideLayout: setOverrideLayout,
       useBookLayout: setUseBookLayout,
+      useBookFigureSizes: setUseBookFigureSizes,
       doubleBorder: setDoubleBorder,
       borderColor: setBorderColor,
       showHeader: setShowHeader,
@@ -381,6 +385,12 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
     saveViewSettings(envConfig, bookKey, 'useBookLayout', useBookLayout);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [useBookLayout]);
+
+  useEffect(() => {
+    if (useBookFigureSizes === (viewSettings.useBookFigureSizes ?? false)) return;
+    saveViewSettings(envConfig, bookKey, 'useBookFigureSizes', useBookFigureSizes, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [useBookFigureSizes]);
 
   useEffect(() => {
     if (doubleBorder === viewSettings.doubleBorder) return;
@@ -704,6 +714,14 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
       </BoxedList>
 
       <BoxedList title={_('Page')} data-setting-id='settings.layout.pageMargins'>
+        {bookData?.book?.format === 'EPUB' && !bookData.isFixedLayout && (
+          <SettingsSwitchRow
+            label={_('Use Book Figure Sizes')}
+            checked={useBookFigureSizes}
+            onChange={() => setUseBookFigureSizes(!useBookFigureSizes)}
+            data-setting-id='settings.layout.useBookFigureSizes'
+          />
+        )}
         <NumberInput
           label={_('Top Margin (px)')}
           value={showHeader && !isVertical ? marginTopPx : compactMarginTopPx}

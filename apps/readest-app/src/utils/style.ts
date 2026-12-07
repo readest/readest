@@ -580,7 +580,15 @@ const getPageLayoutStyles = (
   zoomLevel: number,
   writingMode: string,
   vertical: boolean,
-) => `
+  useBookFigureSizes: boolean,
+) => {
+  // Keep the reset for inline glyphs. Standalone images acquire their class
+  // during image styling, while the original reset is still in effect.
+  const imageReset = useBookFigureSizes
+    ? 'img:not(:where(.alone-on-line:not(.has-text-siblings, [class*="gaiji"])))'
+    : 'img';
+  const svgReset = useBookFigureSizes ? 'svg:not(:where(figure svg))' : 'svg';
+  return `
   html {
     /* The paginator forces this on the root in paginated mode only; scrolled
        mode needs it too or a long URL runs past the viewport (#7154).
@@ -641,10 +649,10 @@ const getPageLayoutStyles = (
   html.${LINK_TOUCH_HOLD_CLASS} a[href] svg:not([zy-enlarge-src="none"]) image {
     pointer-events: auto !important;
   }
-  svg:where(:not([width])), img:where(:not([width])) {
+  ${svgReset}:where(:not([width])), ${imageReset}:where(:not([width])) {
     width: auto;
   }
-  svg:where(:not([height])), img:where(:not([height])) {
+  ${svgReset}:where(:not([height])), ${imageReset}:where(:not([height])) {
     height: auto;
   }
   figure > div:has(img) {
@@ -845,6 +853,7 @@ const getPageLayoutStyles = (
     overflow: unset !important;
   }
 `;
+};
 
 // Paragraph-scoped CSS controlled by the Paragraph section of the Layout
 // panel. Gated by BookStyle.useBookLayout: when true, this chunk is skipped
@@ -1330,6 +1339,7 @@ export const getStyles = (
       1.0,
       viewSettings.writingMode!,
       viewSettings.vertical!,
+      viewSettings.useBookFigureSizes ?? false,
     ),
   );
   const paragraphLayoutStyles = viewSettings.useBookLayout

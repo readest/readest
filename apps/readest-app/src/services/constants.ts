@@ -472,6 +472,7 @@ export const DEFAULT_BOOK_STYLE: BookStyle = {
   overrideLayout: false,
   overrideColor: false,
   useBookLayout: false,
+  useBookFigureSizes: false,
 
   zoomMode: 'fit-page',
   spreadMode: 'auto',

@@ -354,6 +354,7 @@ export interface BookStyle {
   overrideLayout: boolean;
   overrideColor: boolean;
   useBookLayout: boolean;
+  useBookFigureSizes: boolean;
 
   // fixed-layout specific
   zoomMode: 'fit-page' | 'fit-width' | 'original-size' | 'custom';
