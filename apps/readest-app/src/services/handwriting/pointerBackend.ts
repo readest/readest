@@ -133,11 +133,6 @@ export class PointerHandwritingBackend {
       this.touchMoved = true;
     }
     if (e.pointerId !== this.activePointerId || !this.toPage) return;
-    const erasing = this.isEraserEvent(e);
-    if (erasing !== this.erasing) {
-      this.flush('end');
-      this.erasing = erasing;
-    }
     const coalesced = e.getCoalescedEvents?.();
     const events = coalesced?.length ? coalesced : [e];
     for (const ev of events) this.pending.push(this.samplePoint(ev));
