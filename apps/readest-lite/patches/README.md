@@ -386,6 +386,11 @@
 - `blitz-dom` events/pointer, document: a finger whose long press selected text
   (`start_touch_selection`, called by the runtime's long press) starts no pan when it moves: its
   drag extends the selection, as a touch selection takes the drag on Android and iOS.
+- `blitz-dom` scrolling, events, resolve: a frame's document that can't take a user scroll (a
+  pan, its fling, the wheel) records it (`outer_scroll`), and the document around the frame
+  scrolls by it from the frame's parent after forwarding the event, or after resolving the frame
+  for a fling (`scroll_past_frame`). foliate-js sizes each section's frame to its content in
+  Scrolled Mode, and a finger drag on the book scrolled nothing.
 
 ## stylo.diff (servo/stylo 2dca34592, 0.23.0)
 
