@@ -103,8 +103,8 @@ describe('images inline with text', () => {
 
   test.each([
     ['default', {}, 200, 200],
-    ['book figure sizes', { useBookFigureSizes: true }, 300, 120],
-  ] as const)('uses the expected figure dimensions with %s (#7417)', async (_, layout, width, height) => {
+    ['Use Book Layout', { useBookLayout: true }, 300, 120],
+  ] as const)('sizes a figure the book CSS sizes with %s (#7417)', async (_, layout, width, height) => {
     const img = await render(
       'img { width: 50%; height: 120px; }',
       `<p style="text-align:center"><img src="${SQUARE}" /></p>`,
@@ -115,11 +115,11 @@ describe('images inline with text', () => {
     expect(bounds.height).toBe(height);
   });
 
-  test('preserves inline glyph sizing with author figure sizes enabled (#7417)', async () => {
+  test('keeps a glyph image at 1em under Use Book Layout (#7417)', async () => {
     const img = await render(
       'img { width: 50%; }',
       `<p style="font-size:20px">生<img src="${SQUARE}" />字</p>`,
-      { useBookFigureSizes: true },
+      { useBookLayout: true },
     );
     expect(img.classList.contains('has-text-siblings')).toBe(true);
     expect(img.getBoundingClientRect().height).toBeCloseTo(20, 0);

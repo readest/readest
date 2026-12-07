@@ -580,14 +580,14 @@ const getPageLayoutStyles = (
   zoomLevel: number,
   writingMode: string,
   vertical: boolean,
-  useBookFigureSizes: boolean,
+  useBookLayout: boolean,
 ) => {
-  // Keep the reset for inline glyphs. Standalone images acquire their class
-  // during image styling, while the original reset is still in effect.
-  const imageReset = useBookFigureSizes
+  // Under Use Book Layout, a standalone image takes the size the book's CSS
+  // gives it (#7417). Glyph images keep the reset. applyImageStyle adds
+  // `alone-on-line` after it has read the image with the reset in effect.
+  const imgReset = useBookLayout
     ? 'img:not(:where(.alone-on-line:not(.has-text-siblings, [class*="gaiji"])))'
     : 'img';
-  const svgReset = useBookFigureSizes ? 'svg:not(:where(figure svg))' : 'svg';
   return `
   html {
     /* The paginator forces this on the root in paginated mode only; scrolled
@@ -649,10 +649,10 @@ const getPageLayoutStyles = (
   html.${LINK_TOUCH_HOLD_CLASS} a[href] svg:not([zy-enlarge-src="none"]) image {
     pointer-events: auto !important;
   }
-  ${svgReset}:where(:not([width])), ${imageReset}:where(:not([width])) {
+  svg:where(:not([width])), ${imgReset}:where(:not([width])) {
     width: auto;
   }
-  ${svgReset}:where(:not([height])), ${imageReset}:where(:not([height])) {
+  svg:where(:not([height])), ${imgReset}:where(:not([height])) {
     height: auto;
   }
   figure > div:has(img) {
@@ -1339,7 +1339,7 @@ export const getStyles = (
       1.0,
       viewSettings.writingMode!,
       viewSettings.vertical!,
-      viewSettings.useBookFigureSizes ?? false,
+      viewSettings.useBookLayout,
     ),
   );
   const paragraphLayoutStyles = viewSettings.useBookLayout
