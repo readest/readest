@@ -363,6 +363,10 @@
   10.5 MB more on a Kindle, and each step of zooming it in the image viewer converted it again.
 - `blitz-dom` document: `set_input_checked` sets a checkbox's or radio's checkedness, for
   script's `checked`; a radio unchecks the rest of its group, as `toggle_radio` does for a tap.
+- `blitz-dom` layout/columns; `blitz-paint` render: a right-to-left root's columns go on to the
+  left, as in Chromium: their offsets, which column a point is in, and the paint clips of the
+  first and last columns are mirrored. A Hebrew book's chapter counted one page in foliate-js,
+  whose range over the body ended where the root does.
 
 ## stylo.diff (servo/stylo 2dca34592, 0.23.0)
 
