@@ -27,6 +27,7 @@ export const useTheme = ({
 }: UseThemeProps = {}) => {
   const { appService } = useEnv();
   const { settings } = useSettingsStore();
+  const customThemes = settings.globalReadSettings?.customThemes;
   const isEink = settings?.globalViewSettings?.isEink;
   const isColorEink = settings?.globalViewSettings?.isColorEink;
   const isBwEink = isEink && !isColorEink;
@@ -94,7 +95,7 @@ export const useTheme = ({
       });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [appService, isDarkMode, systemUIVisible, themeColor, themeScope],
+    [appService, customThemes, isDarkMode, systemUIVisible, themeColor, themeScope],
   );
 
   useEffect(() => {
@@ -156,12 +157,11 @@ export const useTheme = ({
   }, [handleSystemUIVisibility, isIPhoneDuo]);
 
   useEffect(() => {
-    const customThemes = settings.globalReadSettings?.customThemes ?? [];
-    customThemes.forEach((customTheme) => {
+    customThemes?.forEach((customTheme) => {
       applyCustomTheme(customTheme);
     });
-    localStorage.setItem('customThemes', JSON.stringify(customThemes));
-  }, [settings.globalReadSettings?.customThemes]);
+    localStorage.setItem('customThemes', JSON.stringify(customThemes ?? []));
+  }, [customThemes]);
 
   useEffect(() => {
     updateAppTheme(isEink ? 'base-100' : appThemeColor);

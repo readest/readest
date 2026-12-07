@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import tinycolor from 'tinycolor2';
 import { addPluginListener, type PluginListener } from '@tauri-apps/api/core';
 import { AppService } from '@/types/system';
 import { getThemeCode, ThemeCode } from '@/utils/style';
@@ -196,9 +197,10 @@ const resolveThemePalette = (themeColor: string, isDarkMode: boolean): Palette =
 
 export const getReaderNavigationBarOptions = () => {
   const { themeColor, isDarkMode } = useThemeStore.getState();
+  const background = resolveThemePalette(themeColor, isDarkMode)['base-100'];
   return {
     showNavigationBar: true,
-    navigationBarBackground: resolveThemePalette(themeColor, isDarkMode)['base-100'],
+    navigationBarBackground: tinycolor(background).toHexString(),
   };
 };
 

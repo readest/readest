@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   isEink: false,
   customThemes: [] as CustomTheme[],
   onUpdateInsets: vi.fn(),
+  setSystemUIVisibility: vi.fn(() => Promise.resolve({ success: true })),
   appService: { isMobileApp: false, isIOSApp: false, isAndroidApp: false },
 }));
 
@@ -34,8 +35,8 @@ vi.mock('@/hooks/useSafeAreaInsets', () => ({
   useSafeAreaInsets: () => ({ onUpdateInsets: h.onUpdateInsets }),
 }));
 vi.mock('@/utils/bridge', () => ({
-  getStatusBarHeight: vi.fn(),
-  setSystemUIVisibility: vi.fn(() => Promise.resolve({ success: true })),
+  getStatusBarHeight: vi.fn(() => Promise.resolve({ height: 24 })),
+  setSystemUIVisibility: h.setSystemUIVisibility,
   getSystemColorScheme: vi.fn(() => Promise.resolve({ colorScheme: 'light' })),
   hasAmbientLightSensor: vi.fn(() => Promise.resolve({ available: false })),
   startAmbientLightUpdates: vi.fn(() => Promise.resolve({ success: true })),
@@ -75,7 +76,42 @@ beforeEach(() => {
   });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  h.appService = { isMobileApp: false, isIOSApp: false, isAndroidApp: false };
+  h.setSystemUIVisibility.mockClear();
+});
+
+it('updates Android navigation when the active custom palette is edited in place', async () => {
+  h.isWeb = false;
+  h.appService = { isMobileApp: true, isIOSApp: false, isAndroidApp: true };
+  const palette = { bg: '#abc', fg: '#111', primary: '#66f' };
+  h.customThemes = [
+    { name: 'personal', label: 'Personal', colors: { light: palette, dark: palette } },
+  ];
+  localStorage.setItem('customThemes', JSON.stringify(h.customThemes));
+  useThemeStore.setState({
+    readerThemeColor: 'personal',
+    themeColor: 'personal',
+    readerThemeMode: 'light',
+    isDarkMode: false,
+  });
+  const { rerender } = renderHook(() => useTheme({ themeScope: 'reader' }));
+  await act(async () => {});
+  expect(h.setSystemUIVisibility).toHaveBeenLastCalledWith(
+    expect.objectContaining({ navigationBarBackground: '#aabbcc' }),
+  );
+  h.customThemes = h.customThemes.map((theme) => ({
+    ...theme,
+    colors: { ...theme.colors, light: { ...palette, bg: '#def' } },
+  }));
+  localStorage.setItem('customThemes', JSON.stringify(h.customThemes));
+  rerender();
+  await act(async () => {});
+  expect(h.setSystemUIVisibility).toHaveBeenLastCalledWith(
+    expect.objectContaining({ navigationBarBackground: '#ddeeff' }),
+  );
+});
 
 describe('useTheme web theme-color and html background', () => {
   it('sets meta[name="theme-color"] and html backgroundColor for dark library on mount', () => {
