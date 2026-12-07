@@ -173,6 +173,45 @@ describe('POST /api/sync/vocabulary', () => {
     expect((upsert.args[0] as VocabularyRow[]).map((r) => r.id)).toEqual(['en:run']);
   });
 
+  // Postgres can't store U+0000 in text or jsonb, and one in any row fails the
+  // whole upsert: the device then retried the same batch on every sync.
+  it('drops NUL from the text of a pushed row before writing it', async () => {
+    const incoming = row({
+      word: 'ru\u0000n',
+      hint: 'to move\u0000 fast',
+      occurrences: [{ sentence: 'He ran\u0000.', bookTitle: 'A\u0000B', at: 8 }],
+    });
+    responses.push({ data: [], error: null }); // read existing
+    responses.push({ data: [{ ...incoming, updated_at: 'x' }], error: null }); // upsert
+
+    const res = await post({ rows: [incoming] });
+
+    expect(res.status).toBe(200);
+    const upsert = queries[1]!.find((c) => c.method === 'upsert')!;
+    expect(JSON.stringify(upsert.args[0])).not.toContain('\\u0000');
+    const [written] = upsert.args[0] as VocabularyRow[];
+    expect(written).toMatchObject({
+      id: 'en:run',
+      word: 'run',
+      hint: 'to move fast',
+      occurrences: [{ sentence: 'He ran.', bookTitle: 'AB', at: 8 }],
+    });
+  });
+
+  it('skips a row whose key holds a NUL, since dropping it would change the id', async () => {
+    responses.push({ data: [], error: null }); // read existing
+    responses.push({ data: [{ ...row(), updated_at: 'x' }], error: null }); // upsert
+
+    const res = await post({
+      rows: [row({ id: 'en:r\u0000un', word_key: 'r\u0000un', word: 'run' }), row()],
+    });
+
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { rejected: string[] }).rejected).toEqual(['en:r\u0000un']);
+    const upsert = queries[1]!.find((c) => c.method === 'upsert')!;
+    expect((upsert.args[0] as VocabularyRow[]).map((r) => r.id)).toEqual(['en:run']);
+  });
+
   it('keeps database error details out of a failed push', async () => {
     responses.push({ data: null, error: { message: 'relation "secret" does not exist' } });
     const res = await post({ rows: [row()] });

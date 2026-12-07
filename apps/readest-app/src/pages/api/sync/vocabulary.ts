@@ -10,6 +10,7 @@ import {
   MAX_PUSH_ROWS,
   entryToRow,
   rowToEntry,
+  stripNul,
   validateRow,
   type VocabularyRow,
 } from '@/services/vocabulary/wire';
@@ -77,7 +78,7 @@ export async function POST(req: NextRequest) {
   const rejected: string[] = [];
   for (const r of rows) {
     if (validateRow(r)) rejected.push(String((r as { id?: unknown })?.id ?? ''));
-    else incoming.push(r as VocabularyRow);
+    else incoming.push(stripNul(r as VocabularyRow));
   }
   if (!incoming.length) return NextResponse.json({ rows: [], rejected }, { status: 200 });
 
