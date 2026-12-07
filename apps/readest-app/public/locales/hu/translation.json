@@ -3114,5 +3114,10 @@
   "Refresh Cover": "Borító frissítése",
   "Remove Blank Lines": "Üres sorok eltávolítása",
   "Hide empty lines between paragraphs in this book.": "A bekezdések közötti üres sorok elrejtése ebben a könyvben.",
-  "Masonry": "Mozaik"
+  "Masonry": "Mozaik",
+  "Select Annotations": "Megjegyzések kijelölése",
+  "Could not copy annotations": "A megjegyzések másolása nem sikerült",
+  "Change Highlight Color": "Kiemelés színének módosítása",
+  "Delete Selected Annotations?": "Törlöd a kijelölt megjegyzéseket?",
+  "Confirm Delete": "Törlés megerősítése"
 }
