@@ -250,6 +250,7 @@ export function useTextTranslation(
     targetLang,
     promptId,
     translatorPreservesMarkup,
+    sourceLang,
   });
   const observerRefs = useRef<IntersectionObserver[]>([]);
   const translatedElements = useRef<HTMLElement[]>([]);
@@ -615,6 +616,7 @@ export function useTextTranslation(
       targetLang,
       promptId,
       translatorPreservesMarkup,
+      sourceLang,
     };
     if (!viewSettings) return;
 
@@ -622,6 +624,7 @@ export function useTextTranslation(
     const providerChanged = previous.provider !== provider;
     const targetLangChanged = previous.targetLang !== targetLang;
     const promptChanged = previous.promptId !== promptId;
+    const sourceLangChanged = previous.sourceLang !== sourceLang;
     const showTranslateSourceChanged =
       showTranslateSourceRef.current !== viewSettings.showTranslateSource;
 
@@ -634,7 +637,11 @@ export function useTextTranslation(
     }
 
     const translationChanged =
-      providerChanged || targetLangChanged || promptChanged || showTranslateSourceChanged;
+      providerChanged ||
+      targetLangChanged ||
+      promptChanged ||
+      sourceLangChanged ||
+      showTranslateSourceChanged;
     if (translationChanged) updateTranslation();
 
     if (enabledChanged) {

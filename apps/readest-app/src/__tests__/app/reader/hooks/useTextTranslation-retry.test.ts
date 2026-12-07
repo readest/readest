@@ -2,6 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useTextTranslation } from '@/app/reader/hooks/useTextTranslation';
 import { useReaderStore } from '@/store/readerStore';
+import { useBookDataStore } from '@/store/bookDataStore';
 import type { FileSystem } from '@/types/system';
 import { getDefaultViewSettings } from '@/services/settingsService';
 
@@ -182,5 +183,37 @@ it('releases the retry budget when a queued retry is discarded on disable', asyn
     );
   } finally {
     cleanup();
+  }
+});
+
+it('re-translates when the book source language changes', async () => {
+  const book = { primaryLanguage: 'en', metadata: { language: 'en' } };
+  const getBookData = vi
+    .spyOn(useBookDataStore.getState(), 'getBookData')
+    .mockReturnValue({ book } as never);
+  translate.mockImplementation(okTranslation);
+  const { settings, getViewSettings, loadSection, enable, hook, cleanup } = setup();
+  try {
+    const paragraph = loadSection('Hello world');
+    enable();
+    await waitFor(() =>
+      expect(paragraph.querySelector('.translation-target')?.textContent).toBe(
+        'Перевод: Hello world',
+      ),
+    );
+    expect(translate).toHaveBeenCalledTimes(1);
+    // A full book update changes the declared language while the reader is open.
+    book.primaryLanguage = 'de';
+    book.metadata.language = 'de';
+    getBookData.mockReturnValue({ book: { ...book } } as never);
+    useBookDataStore.setState({});
+    getViewSettings.mockReturnValue({ ...settings, translationEnabled: true });
+    hook.rerender();
+    // The source-language change must reset and re-translate, not keep the stale
+    // English-source result.
+    await waitFor(() => expect(translate).toHaveBeenCalledTimes(2));
+  } finally {
+    cleanup();
+    getBookData.mockRestore();
   }
 });
