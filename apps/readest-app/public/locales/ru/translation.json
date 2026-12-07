@@ -3276,5 +3276,7 @@
   "Refresh Cover": "Обновить обложку",
   "Remove Blank Lines": "Удалять пустые строки",
   "Hide empty lines between paragraphs in this book.": "Скрывать пустые строки между абзацами в этой книге.",
-  "Masonry": "Мозаика"
+  "Masonry": "Мозаика",
+  "Notebook Formatting": "Форматирование блокнота",
+  "Bulleted List": "Маркированный список"
 }

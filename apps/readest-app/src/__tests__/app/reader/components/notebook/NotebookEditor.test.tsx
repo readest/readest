@@ -17,6 +17,15 @@ const defaultProps = {
 vi.mock('@/app/reader/hooks/useNotebookDocumentCoordinator', () => ({
   flushNotebookDocument: (bookKey: string) => flushNotebookDocument(bookKey),
 }));
+const openExternalUrl = vi.fn();
+vi.mock('@/utils/open', () => ({ openExternalUrl: (url: string) => openExternalUrl(url) }));
+
+const typeAndSelect = (text: string, start: number, end: number) => {
+  const editor = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Notebook' });
+  fireEvent.change(editor, { target: { value: text } });
+  editor.setSelectionRange(start, end);
+  return editor;
+};
 
 describe('NotebookEditor', () => {
   beforeEach(() => {
@@ -56,6 +65,49 @@ describe('NotebookEditor', () => {
     expect(screen.getByText('one').tagName).toBe('STRONG');
     expect(screen.getByText('two').tagName).toBe('U');
     expect(screen.getByText('two').closest('li')).toBeTruthy();
+  });
+
+  it('keeps the whitespace of a selection outside the bold markers', () => {
+    render(<NotebookEditor {...defaultProps} />);
+    const editor = typeAndSelect('one two', 0, 4);
+    fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
+    expect(editor.value).toBe('**one** two');
+  });
+
+  it('leaves blank lines out of a bulleted list', () => {
+    render(<NotebookEditor {...defaultProps} />);
+    const editor = typeAndSelect('one\n\ntwo', 0, 8);
+    fireEvent.click(screen.getByRole('button', { name: 'Bulleted List' }));
+    expect(editor.value).toBe('- one\n\n- two');
+  });
+
+  it('removes bold, underline and bullets when applied again', () => {
+    render(<NotebookEditor {...defaultProps} />);
+    const editor = typeAndSelect('**one** <u>two</u>', 2, 5);
+    fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
+    expect(editor.value).toBe('one <u>two</u>');
+    editor.setSelectionRange(4, 14);
+    fireEvent.click(screen.getByRole('button', { name: 'Underline' }));
+    expect(editor.value).toBe('one two');
+    typeAndSelect('- one\n- two', 0, 11);
+    fireEvent.click(screen.getByRole('button', { name: 'Bulleted List' }));
+    expect(editor.value).toBe('one\ntwo');
+  });
+
+  it('opens a link in the preview outside the app', () => {
+    render(<NotebookEditor {...defaultProps} />);
+    typeAndSelect('[source](https://example.com/a)', 0, 0);
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    const link = screen.getByRole('link', { name: 'source' });
+    expect(fireEvent.click(link)).toBe(false);
+    expect(openExternalUrl).toHaveBeenCalledWith('https://example.com/a');
+  });
+
+  it('names the way back to editing while previewing', () => {
+    render(<NotebookEditor {...defaultProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByRole('textbox', { name: 'Notebook' })).toBeTruthy();
   });
 
   it('updates the isolated document session while typing', () => {

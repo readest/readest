@@ -1,8 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { MdFormatBold, MdFormatListBulleted, MdFormatUnderlined } from 'react-icons/md';
 import { parseNoteMarkdown } from '../../utils/noteMarkdown';
 import { PiCaretDown, PiNotePencil } from 'react-icons/pi';
 import { getDirFromUILanguage } from '@/utils/rtl';
+import { openExternalUrl } from '@/utils/open';
 import TextEditor, { TextEditorRef } from '@/components/TextEditor';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useNotebookDocumentStore } from '@/store/notebookDocumentStore';
@@ -31,6 +32,11 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
   const editorRef = useRef<TextEditorRef>(null);
   const composingRef = useRef(false);
   const [preview, setPreview] = useState(false);
+  const content = session?.content ?? '';
+  const previewHtml = useMemo(
+    () => (preview ? parseNoteMarkdown(content) : ''),
+    [preview, content],
+  );
 
   if (!session) return null;
 
@@ -43,10 +49,10 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
   const format = (kind: 'bold' | 'underline' | 'bullet') => {
     const editor = editorRef.current?.getElement();
     if (!editor || composingRef.current || session.status === 'recovery-choice') return;
-    const { value, selectionStart, selectionEnd } = editor;
-    let start = selectionStart;
-    let end = selectionEnd;
+    const { value } = editor;
+    let { selectionStart: start, selectionEnd: end } = editor;
     let replacement: string;
+    let caret: number | undefined;
     if (kind === 'bullet') {
       start = start > 0 ? value.lastIndexOf('\n', start - 1) + 1 : 0;
       const lastLineEnd = value.indexOf(
@@ -54,25 +60,51 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
         end > start && value[end - 1] === '\n' ? end - 1 : end,
       );
       end = lastLineEnd < 0 ? value.length : lastLineEnd;
-      replacement = value
-        .slice(start, end)
-        .split('\n')
-        .map((line) => (/^\s*[-+*]\s/.test(line) ? line : `- ${line}`))
+      const bullet = /^(\s*)[-+*]\s/;
+      const lines = value.slice(start, end).split('\n');
+      const listed = lines.every((line) => !line.trim() || bullet.test(line));
+      replacement = lines
+        .map((line) => {
+          if (!line.trim()) return line;
+          if (listed) return line.replace(bullet, '$1');
+          return bullet.test(line) ? line : `- ${line}`;
+        })
         .join('\n');
     } else {
       const [open, close] = kind === 'bold' ? ['**', '**'] : ['<u>', '</u>'];
-      replacement = `${open}${value.slice(start, end)}${close}`;
-    }
-    editor.setRangeText(replacement, start, end, 'end');
-    if (applyContent(editor.value)) {
-      const caret =
-        selectionStart === selectionEnd && kind !== 'bullet'
-          ? start + (kind === 'bold' ? 2 : 3)
-          : start + replacement.length;
-      editor.setSelectionRange(caret, caret);
-      setSelection(bookHash, caret, caret);
+      // Markdown ignores `**` beside whitespace, so the edges stay outside.
+      while (start < end && /\s/.test(value[start]!)) start++;
+      while (end > start && /\s/.test(value[end - 1]!)) end--;
+      const text = value.slice(start, end);
+      if (
+        start >= open.length &&
+        value.slice(start - open.length, start) === open &&
+        value.slice(end, end + close.length) === close
+      ) {
+        start -= open.length;
+        end += close.length;
+        replacement = text;
+      } else if (
+        text.length >= open.length + close.length &&
+        text.startsWith(open) &&
+        text.endsWith(close)
+      ) {
+        replacement = text.slice(open.length, text.length - close.length);
+      } else {
+        replacement = `${open}${text}${close}`;
+        if (!text) caret = start + open.length;
+      }
     }
     editor.focus();
+    editor.setSelectionRange(start, end);
+    // insertText keeps the edit on the undo stack, which setRangeText doesn't.
+    if (!document.execCommand?.('insertText', false, replacement)) {
+      editor.setRangeText(replacement, start, end, 'end');
+      if (!applyContent(editor.value)) return;
+    }
+    caret ??= start + replacement.length;
+    editor.setSelectionRange(caret, caret);
+    setSelection(bookHash, caret, caret);
   };
 
   const status = (() => {
@@ -178,18 +210,24 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
         <button
           type='button'
           className='btn btn-ghost ms-auto h-8 min-h-8 px-2 text-xs max-sm:h-11'
-          aria-pressed={preview}
           onClick={() => setPreview(!preview)}
         >
-          {_('Preview')}
+          {preview ? _('Edit') : _('Preview')}
         </button>
       </div>
       <div className='eink-bordered bg-base-100 min-h-0 flex-1 rounded-lg border p-3'>
         {preview && (
+          // Links open outside the app; the reader window must stay on Readest.
           <div
             className='prose prose-sm h-full max-w-none overflow-y-auto'
             dir='auto'
-            dangerouslySetInnerHTML={{ __html: parseNoteMarkdown(session.content) }}
+            onClick={(event) => {
+              const href = (event.target as Element).closest('a[href]')?.getAttribute('href');
+              if (!href) return;
+              event.preventDefault();
+              if (/^https?:\/\//i.test(href)) openExternalUrl(href);
+            }}
+            dangerouslySetInnerHTML={{ __html: previewHtml }}
           />
         )}
         <TextEditor

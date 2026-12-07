@@ -3033,5 +3033,7 @@
   "Refresh Cover": "表紙を更新",
   "Remove Blank Lines": "空行を削除",
   "Hide empty lines between paragraphs in this book.": "この本の段落間の空行を非表示にします。",
-  "Masonry": "メイソンリー"
+  "Masonry": "メイソンリー",
+  "Notebook Formatting": "ノートの書式",
+  "Bulleted List": "箇条書き"
 }

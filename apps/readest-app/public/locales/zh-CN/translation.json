@@ -3033,5 +3033,7 @@
   "Refresh Cover": "刷新封面",
   "Remove Blank Lines": "移除空行",
   "Hide empty lines between paragraphs in this book.": "隐藏本书段落之间的空行。",
-  "Masonry": "瀑布流"
+  "Masonry": "瀑布流",
+  "Notebook Formatting": "笔记本格式",
+  "Bulleted List": "项目符号列表"
 }

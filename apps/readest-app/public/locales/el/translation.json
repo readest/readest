@@ -3114,5 +3114,7 @@
   "Refresh Cover": "Ανανέωση εξωφύλλου",
   "Remove Blank Lines": "Αφαίρεση κενών γραμμών",
   "Hide empty lines between paragraphs in this book.": "Απόκρυψη των κενών γραμμών μεταξύ παραγράφων σε αυτό το βιβλίο.",
-  "Masonry": "Ψηφιδωτό"
+  "Masonry": "Ψηφιδωτό",
+  "Notebook Formatting": "Μορφοποίηση σημειωματάριου",
+  "Bulleted List": "Λίστα με κουκκίδες"
 }

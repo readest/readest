@@ -3033,5 +3033,7 @@
   "Refresh Cover": "รีเฟรชปก",
   "Remove Blank Lines": "ลบบรรทัดว่าง",
   "Hide empty lines between paragraphs in this book.": "ซ่อนบรรทัดว่างระหว่างย่อหน้าในหนังสือเล่มนี้",
-  "Masonry": "โมเสก"
+  "Masonry": "โมเสก",
+  "Notebook Formatting": "การจัดรูปแบบสมุดบันทึก",
+  "Bulleted List": "รายการสัญลักษณ์แสดงหัวข้อย่อย"
 }

@@ -3114,5 +3114,7 @@
   "Refresh Cover": "Borító frissítése",
   "Remove Blank Lines": "Üres sorok eltávolítása",
   "Hide empty lines between paragraphs in this book.": "A bekezdések közötti üres sorok elrejtése ebben a könyvben.",
-  "Masonry": "Mozaik"
+  "Masonry": "Mozaik",
+  "Notebook Formatting": "Jegyzetfüzet formázása",
+  "Bulleted List": "Felsorolás"
 }
