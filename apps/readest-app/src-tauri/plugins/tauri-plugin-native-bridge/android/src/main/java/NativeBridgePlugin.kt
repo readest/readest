@@ -111,6 +111,7 @@ class InstallPackageRequestArgs {
 class SetSystemUIVisibilityRequestArgs {
     var visible: Boolean? = false
     var darkMode: Boolean? = false
+    var showNavigationBar: Boolean? = false
 }
 
 @InvokeArg
@@ -317,6 +318,7 @@ interface KeyDownInterceptor {
   ]
 )
 class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
+    private val readerNavigationBar = ReaderNavigationBar(activity)
     private var nativePaper: NativePaperTurn? = null
     private val implementation = NativeBridge()
     private var webViewRef: WebView? = null
@@ -888,7 +890,8 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
     fun set_system_ui_visibility(invoke: Invoke) {
         val args = invoke.parseArgs(SetSystemUIVisibilityRequestArgs::class.java)
         val visible = args.visible ?: false
-        var isDarkMode = args.darkMode ?: false
+        val isDarkMode = args.darkMode ?: false
+        val showNavigationBar = visible && args.showNavigationBar == true
         val ret = JSObject()
         try {
             val window = activity.window
@@ -924,7 +927,6 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
                     }
                     if (visible) {
                         controller.show(WindowInsets.Type.statusBars())
-                        controller.hide(WindowInsets.Type.navigationBars())
                     } else {
                         controller.hide(WindowInsets.Type.systemBars())
                     }
@@ -940,7 +942,6 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
                     }
                     if (visible) {
                         it.show(WindowInsetsCompat.Type.statusBars())
-                        it.hide(WindowInsetsCompat.Type.navigationBars())
                     } else {
                         it.hide(WindowInsetsCompat.Type.systemBars())
                     }
@@ -950,7 +951,7 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
                 decorView.systemUiVisibility = buildList {
                     add(View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
                     add(View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
-                    add(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION)
+                    if (!showNavigationBar) add(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION)
                     add(View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
                     add(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
 
@@ -966,6 +967,7 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
             window.statusBarColor = Color.TRANSPARENT
             @Suppress("DEPRECATION")
             window.navigationBarColor = Color.TRANSPARENT
+            readerNavigationBar.update(showNavigationBar, isDarkMode)
             ret.put("success", true)
         } catch (e: Exception) {
             ret.put("success", false)

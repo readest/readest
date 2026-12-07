@@ -78,7 +78,11 @@ export const useTheme = ({
       } else {
         dismissSystemUI();
       }
-      setSystemUIVisibility({ visible, darkMode: isDarkMode }).then(() => {
+      setSystemUIVisibility({
+        visible,
+        darkMode: isDarkMode,
+        ...(appService.isAndroidApp && themeScope === 'reader' ? { showNavigationBar: true } : {}),
+      }).then(() => {
         // iPhone Duo's status bar carries a side safe-area inset of its own
         // (its strip), so re-read the insets for the new state. Other iOS
         // devices never did, and a re-read would change their top inset.
@@ -88,7 +92,7 @@ export const useTheme = ({
       });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [appService, isDarkMode, systemUIVisible],
+    [appService, isDarkMode, systemUIVisible, themeScope],
   );
 
   useEffect(() => {

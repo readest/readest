@@ -108,6 +108,8 @@ pub struct InstallPackageResponse {
 pub struct SetSystemUIVisibilityRequest {
     pub visible: bool,
     pub dark_mode: bool,
+    #[serde(default)]
+    pub show_navigation_bar: bool,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

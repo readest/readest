@@ -71,7 +71,9 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
   const { isDarkMode, systemUIAlwaysHidden, isRoundedWindow } = useThemeStore();
 
   const { onUpdateInsets } = useTheme({
-    systemUIVisible: settings.alwaysShowStatusBar,
+    systemUIVisible: appService?.isAndroidApp
+      ? !!hoveredBookKey || settings.alwaysShowStatusBar
+      : settings.alwaysShowStatusBar,
     appThemeColor: 'base-100',
     themeScope: 'reader',
   });
@@ -144,7 +146,11 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
     if (!appService?.isMobileApp) return;
     const systemUIVisible = !!hoveredBookKey || settings.alwaysShowStatusBar;
     const visible = !!(systemUIVisible && !systemUIAlwaysHidden);
-    setSystemUIVisibility({ visible, darkMode: isDarkMode }).then(() => {
+    setSystemUIVisibility({
+      visible,
+      darkMode: isDarkMode,
+      ...(appService?.isAndroidApp ? { showNavigationBar: true } : {}),
+    }).then(() => {
       // iPhone Duo's status bar carries a side inset of its own (its strip):
       // re-read it so the toolbar chrome clears the strip. Other devices never
       // re-read here.

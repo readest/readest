@@ -14,11 +14,14 @@ const h = vi.hoisted(() => ({
   setSystemUIVisibility: vi.fn(() => Promise.resolve({ success: true })),
   onUpdateInsets: vi.fn(),
   hoveredBookKey: '',
+  android: false,
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ back: vi.fn() }) }));
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ appService: { isMobileApp: true, isIOSApp: true, isAndroidApp: false } }),
+  useEnv: () => ({
+    appService: { isMobileApp: true, isIOSApp: !h.android, isAndroidApp: h.android },
+  }),
 }));
 vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ({ onUpdateInsets: h.onUpdateInsets }) }));
 vi.mock('@/hooks/useLibrary', () => ({ useLibrary: () => ({ libraryLoaded: false }) }));
@@ -38,7 +41,12 @@ vi.mock('@/store/sidebarStore', () => ({
 vi.mock('@/store/notebookStore', () => ({
   useNotebookStore: () => ({ getIsNotebookVisible: () => false }),
 }));
-vi.mock('@/store/deviceStore', () => ({ useDeviceControlStore: () => ({}) }));
+vi.mock('@/store/deviceStore', () => ({
+  useDeviceControlStore: () => ({
+    acquireBackKeyInterception: vi.fn(),
+    releaseBackKeyInterception: vi.fn(),
+  }),
+}));
 vi.mock('@/styles/fonts', () => ({ mountAdditionalFonts: vi.fn() }));
 vi.mock('@/utils/open', () => ({ interceptWindowOpen: vi.fn() }));
 vi.mock('@/utils/time', () => ({ initDayjs: vi.fn() }));
@@ -58,6 +66,8 @@ import { useThemeStore } from '@/store/themeStore';
 import Reader from '@/app/reader/components/Reader';
 
 beforeEach(() => {
+  h.android = false;
+  h.hoveredBookKey = '';
   useThemeStore.setState({ systemUIAlwaysHidden: false, isIPhoneDuo: false });
   h.setSystemUIVisibility.mockClear();
   h.onUpdateInsets.mockClear();
@@ -71,6 +81,23 @@ describe('Reader status bar visibility', () => {
     await act(async () => {});
     expect(h.setSystemUIVisibility).toHaveBeenCalledTimes(1);
     expect(h.onUpdateInsets).not.toHaveBeenCalled();
+  });
+
+  it('requests the Android navigation bar with reader controls and hides both on dismiss', async () => {
+    h.android = true;
+    const view = render(<Reader />);
+    h.hoveredBookKey = 'book';
+    view.rerender(<Reader />);
+    await act(async () => {});
+    expect(h.setSystemUIVisibility).toHaveBeenLastCalledWith(
+      expect.objectContaining({ visible: true, showNavigationBar: true }),
+    );
+    h.hoveredBookKey = '';
+    view.rerender(<Reader />);
+    await act(async () => {});
+    expect(h.setSystemUIVisibility).toHaveBeenLastCalledWith(
+      expect.objectContaining({ visible: false, showNavigationBar: true }),
+    );
   });
 
   it('re-reads the insets on iPhone Duo', async () => {
