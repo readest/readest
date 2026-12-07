@@ -30,10 +30,12 @@ describe('NotebookMarkdownEditor', () => {
   afterEach(() => cleanup());
 
   it('shows the note formatted under the textarea', async () => {
-    const { textarea, styled } = await setup('**bold** and <u>under</u>\n- item');
-    expect(textarea.value).toBe('**bold** and <u>under</u>\n- item');
+    const { textarea, styled } = await setup('**bold** and <u>under</u> x ~~gone~~\n- item');
+    expect(textarea.value).toBe('**bold** and <u>under</u> x ~~gone~~\n- item');
     expect(styled().querySelector('strong')?.textContent).toContain('bold');
     expect(styled().querySelector('.ot-u')?.textContent).toBe('under');
+    // Strikethrough runs through patches/overtype, which drops its lookbehind.
+    expect(styled().querySelector('del')?.textContent).toBe('~~gone~~');
     // Every character stays, so the styled copy lines up with the textarea.
     expect(styled().textContent?.replace(/\n/g, '')).toBe(textarea.value.replace(/\n/g, ''));
   });

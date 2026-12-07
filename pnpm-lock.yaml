@@ -78,6 +78,7 @@ patchedDependencies:
   '@vitest/browser-playwright@4.1.12': ba80dfa02a2f596312c409dc49a59fee424d13d3b6dc65816dc633db49230d91
   deepmerge@4.3.1: 3a78b283db9691f1d71631db26faf16bad45184cf2146bd7760f87d7754fe9d1
   mdast-util-gfm-autolink-literal@2.0.1: a119b196bac546b8f07e1a9600ced6f526b0676e2b959914868e393ecffbaff8
+  overtype@2.9.0: 2d8be2e4fa4e51f5fe3140e2a7fc98052097fb35326ff0618dfe2dfadca91b78
 
 importers:
 
@@ -394,7 +395,7 @@ importers:
         version: 0.5.6(overlayscrollbars@2.16.0)(react@19.2.9)
       overtype:
         specifier: ^2.9.0
-        version: 2.9.0
+        version: 2.9.0(patch_hash=2d8be2e4fa4e51f5fe3140e2a7fc98052097fb35326ff0618dfe2dfadca91b78)
       posthog-js:
         specifier: ^1.246.0
         version: 1.373.2
@@ -15912,7 +15913,7 @@ snapshots:
 
   overlayscrollbars@2.16.0: {}
 
-  overtype@2.9.0:
+  overtype@2.9.0(patch_hash=2d8be2e4fa4e51f5fe3140e2a7fc98052097fb35326ff0618dfe2dfadca91b78):
     dependencies:
       '@floating-ui/dom': 1.7.6
       markdown-actions: 1.3.0
