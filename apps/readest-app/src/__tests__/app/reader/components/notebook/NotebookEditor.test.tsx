@@ -126,6 +126,9 @@ describe('NotebookEditor', () => {
     const editor = typeAndSelect('<u>one</u> and <u>two</u>\nthree', 0, 31);
     fireEvent.click(screen.getByRole('button', { name: 'Underline' }));
     expect(editor.value).toBe('<u><u>one</u> and <u>two</u></u>\n<u>three</u>');
+    typeAndSelect(editor.value, 0, editor.value.length);
+    fireEvent.click(screen.getByRole('button', { name: 'Underline' }));
+    expect(editor.value).toBe('<u>one</u> and <u>two</u>\nthree');
   });
 
   it('bolds pasted lines that hold a Unicode line separator', () => {

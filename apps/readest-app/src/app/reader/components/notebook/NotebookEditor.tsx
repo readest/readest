@@ -76,12 +76,24 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
       // Markdown ignores `**` beside whitespace, so the edges stay outside.
       while (start < end && /\s/.test(value[start]!)) start++;
       while (end > start && /\s/.test(value[end - 1]!)) end--;
-      // One span covering the whole text: `<u>a</u> b <u>c</u>` is two.
-      const isWrapped = (text: string) =>
-        text.length >= open.length + close.length &&
-        text.startsWith(open) &&
-        text.endsWith(close) &&
-        !text.slice(open.length, -close.length).includes(close);
+      // One span covering the whole text: `<u>a</u> b <u>c</u>` is two,
+      // `<u><u>a</u> b</u>` is one.
+      const isWrapped = (text: string) => {
+        if (text.length < open.length + close.length) return false;
+        if (!text.startsWith(open) || !text.endsWith(close)) return false;
+        const inner = text.slice(open.length, -close.length);
+        let depth = 0;
+        for (let i = 0; i < inner.length; i++) {
+          if (inner.startsWith(open, i)) {
+            depth++;
+            i += open.length - 1;
+          } else if (inner.startsWith(close, i)) {
+            if (--depth < 0) return false;
+            i += close.length - 1;
+          }
+        }
+        return depth === 0;
+      };
       const text = value.slice(start, end);
       if (
         start >= open.length &&
