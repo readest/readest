@@ -15,17 +15,17 @@ for (const partiallyRecovered of [false, true]) {
     // The Books folder lives in the origin private file system (#8367).
     const readBooks = () =>
       page.evaluate(async (): Promise<{ hash: string; groupName?: string }[]> => {
+        let file: File;
         try {
           const root = await navigator.storage.getDirectory();
           const books = await (await root.getDirectoryHandle('Readest')).getDirectoryHandle(
             'Books',
           );
-          return JSON.parse(
-            await (await (await books.getFileHandle('library.json')).getFile()).text(),
-          );
+          file = await (await books.getFileHandle('library.json')).getFile();
         } catch {
-          return [];
+          return []; // not saved yet
         }
+        return JSON.parse(await file.text());
       });
     await expect.poll(async () => (await readBooks()).length).toBe(1);
     const book = (await readBooks())[0]!;
@@ -96,11 +96,13 @@ for (const partiallyRecovered of [false, true]) {
     await expect(library.bookCards()).toHaveCount(1);
     await expect(library.emptyState).toHaveCount(0);
     expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBeTruthy();
+    const saved = await readBooks();
+    expect(saved.map((b) => b.hash)).toEqual([book.hash]);
     if (partiallyRecovered) {
-      expect((await readBooks())[0]?.groupName).toBe('Earlier');
+      expect(saved[0]?.groupName).toBe('Earlier');
       await expect(library.bookshelf.locator('[data-group-name="Earlier"]')).toBeVisible();
       expect(await page.evaluate((key) => localStorage.getItem(key + ':earlier'), key)).toBeNull();
-    } else expect((await readBooks())[0]?.groupName).toBeUndefined();
+    } else expect(saved[0]?.groupName).toBeUndefined();
 
     await page.evaluate(() => localStorage.removeItem('readest.e2e.deny-library-write'));
     await page.reload();
