@@ -160,6 +160,8 @@ Guides, tutorials, and FAQs for installing and using Readest live in the officia
 
 📖 **[https://readest.com/docs][link-docs]**
 
+Moving from another reader? See [Importing books from other platforms](./apps/readest-app/docs/importing-books.md).
+
 Contributor references live in the repository: [architecture](./apps/readest-app/docs/architecture.md),
 [code layout](./apps/readest-app/docs/code-layout.md), and
 [testing](./apps/readest-app/docs/testing.md).
