@@ -431,6 +431,11 @@ class AIStore {
         aiLogger.store.error('clearBookConversations', tx.error?.message || 'TX error');
         reject(tx.error);
       };
+      tx.onabort = () => {
+        const error = tx.error ?? new Error('Transaction aborted');
+        aiLogger.store.error('clearBookConversations', error.message || 'TX aborted');
+        reject(error);
+      };
     });
   }
 

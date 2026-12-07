@@ -25,6 +25,7 @@ const createMockIDB = () => {
   }
 
   const stores = new Map<string, StoreDef>();
+  let nextTxAbort: { shouldAbort: boolean; error: Error | null } | null = null;
 
   const makeDB = () => ({
     objectStoreNames: {
@@ -47,14 +48,18 @@ const createMockIDB = () => {
     transaction: () => {
       let pending = 0;
       let completed = false;
+      const abortConfig = nextTxAbort;
+      nextTxAbort = null;
       const tx: {
         objectStore: (name: string) => unknown;
         oncomplete: (() => void) | null;
         onerror: (() => void) | null;
+        onabort: (() => void) | null;
         error: Error | null;
       } = {
         oncomplete: null,
         onerror: null,
+        onabort: null,
         error: null,
         objectStore: (name: string) => {
           const def = stores.get(name)!;
@@ -65,7 +70,12 @@ const createMockIDB = () => {
               pending--;
               if (pending === 0 && !completed) {
                 completed = true;
-                queueMicrotask(() => tx.oncomplete?.());
+                if (abortConfig?.shouldAbort) {
+                  tx.error = abortConfig.error;
+                  queueMicrotask(() => tx.onabort?.());
+                } else {
+                  queueMicrotask(() => tx.oncomplete?.());
+                }
               }
             });
           };
@@ -169,7 +179,13 @@ const createMockIDB = () => {
   });
 
   return {
-    reset: () => stores.clear(),
+    reset: () => {
+      stores.clear();
+      nextTxAbort = null;
+    },
+    abortNextTransaction: (error: Error | null = null) => {
+      nextTxAbort = { shouldAbort: true, error };
+    },
     open: vi.fn(() => {
       const db = makeDB();
       const req: {
@@ -391,6 +407,32 @@ describe('AI Store', () => {
       expect(await aiStore.getChunks('book-a')).toEqual([]);
       expect(await aiStore.getConversations('book-a')).toHaveLength(1);
       expect(await aiStore.getMessages('conv-a1')).toHaveLength(1);
+    });
+
+    test('clearBookConversations rejects and preserves cache when transaction aborts without onerror', async () => {
+      await aiStore.saveConversation({
+        id: 'conv-a1',
+        bookHash: 'book-a',
+        title: 'A Chat 1',
+        createdAt: 100,
+        updatedAt: 200,
+      });
+
+      // Warm conversationCache
+      expect(await aiStore.getConversations('book-a')).toHaveLength(1);
+
+      // Abort without tx.error (fallback Error('Transaction aborted'))
+      mockIDB.abortNextTransaction(null);
+      await expect(aiStore.clearBookConversations('book-a')).rejects.toThrow('Transaction aborted');
+
+      // Cache must NOT have been invalidated on abort
+      const cached = await aiStore.getConversations('book-a');
+      expect(cached).toHaveLength(1);
+      expect(cached[0]!.id).toBe('conv-a1');
+
+      // Abort with explicit tx.error
+      mockIDB.abortNextTransaction(new Error('QuotaExceededError'));
+      await expect(aiStore.clearBookConversations('book-a')).rejects.toThrow('QuotaExceededError');
     });
   });
 });
