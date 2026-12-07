@@ -37,7 +37,11 @@ describe('downloadFile on the web', () => {
   test('removes the temporary download after writing it', async () => {
     const headers = await downloadFile({ appService, dst: 'Cache/a.epub', cfp: '', url: 'u' });
 
-    expect(writeFile).toHaveBeenCalledWith('Cache/a.epub', 'None', expect.any(ArrayBuffer));
+    // Handed over as a File, not copied into memory first (#8367).
+    expect(writeFile).toHaveBeenCalledWith('Cache/a.epub', 'None', expect.any(File));
+    const written = writeFile.mock.calls[0]![2] as File;
+    expect(written.name).toBe('a.epub');
+    expect(new Uint8Array(await written.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
     expect(dispose).toHaveBeenCalledTimes(1);
     expect(headers).toEqual({ etag: '"v1"' });
   });
