@@ -405,6 +405,12 @@ Blitz's pin, the crate alone (`src`, `Cargo.toml`); the root `Cargo.toml` patche
   counted the flex basis alone: Readest's toast (`width: max-content`, its message `flex: 1;
   overflow-y: auto; min-width: 60vw`) was 271px wide where Readest's is 432, its close button
   outside it.
+- `compute/flexbox`: a definite size in one axis transfers through `aspect-ratio` to the other, as
+  `compute/block` does (css-sizing-4): a container stretched to its block parent's width takes its
+  height from its ratio. Taffy applied the ratio to the container's `width` and `height` styles
+  only, so Readest's library group cards (an `aspect-[28/41]` flex card around a 2x2 grid of
+  covers) took their content's height, 220px where Readest's are 230. Taffy's 6689 generated
+  fixture tests pass with it, as without.
 - `tree/traits`, `compute/block`, `compute/flexbox`, `compute/grid/alignment`, `compute/oof`: a
   child's scrollable overflow contribution goes through `transform_overflow_contribution`, a
   `LayoutPartialTree` method that leaves it unchanged unless the tree knows transforms (Blitz's
