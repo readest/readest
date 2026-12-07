@@ -372,6 +372,11 @@
   with the positioned boxes, and is lifted past a static parent as they are (CSS Transforms 1
   §3). foliate-js's scrolled flow gives its container `transform: translateZ(0)` after the
   positioned white `#background`, which covered the whole book.
+- `blitz-dom` layout/damage: a box whose transform changed (Servo's `RECALCULATE_OVERFLOW`, which
+  runs no layout) lays out its parent again, from its own cached layout, so the transformed
+  bounds the parent's scrollable overflow takes from it (`transform_overflow_contribution`) are
+  the new ones. Readest's Paragraph Mode moves each paragraph from `translate-y-2` to
+  `translate-y-0`: the frame kept the 8px of overflow and showed a scrollbar.
 
 ## stylo.diff (servo/stylo 2dca34592, 0.23.0)
 
