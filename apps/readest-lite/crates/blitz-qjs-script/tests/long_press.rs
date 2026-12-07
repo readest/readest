@@ -158,3 +158,77 @@ fn a_finger_moved_after_a_long_press_selects_up_to_the_word_under_it() {
         ["selectionchange ◦◦◦", "contextmenu touch", "selectionchange •• ◦◦◦"]
     );
 }
+
+/// A long press on the middle word of a paragraph in a scroller (`in_frame`: in a frame sized to
+/// its content there, as foliate-js shows a section), then the finger moved 40px up: how far the
+/// scroller scrolled, and what is selected.
+fn long_press_in_scroller(in_frame: bool) -> (String, String) {
+    // 80px down, so that the finger stays over the paragraph's box (and frame) as it moves.
+    let p = "<p id='p' style='margin: 80px 0 0; font: 16px/20px Bullet'>•• ◦◦◦ ▪▪</p>";
+    let first = if in_frame {
+        format!(
+            "<iframe style='display: block; border: 0; width: 180px; height: 100px' srcdoc=\"<body style='margin: 0'>{p}</body>\"></iframe>"
+        )
+    } else {
+        p.to_string()
+    };
+    let html = format!(
+        "<!DOCTYPE html><html><body style='margin: 0'>\
+        <div id='s' style='position: absolute; left: 10px; top: 10px; width: 200px; height: 100px; overflow: auto'>\
+        {first}<div style='height: 1000px'></div></div></body></html>"
+    );
+    let config = DocumentConfig {
+        viewport: Some(Viewport::new(400, 300, 1.0, ColorScheme::Light)),
+        ..DocumentConfig::default()
+    };
+    let mut doc = QjsDocument::from_html(&html, config);
+    doc.inner_mut().resolve(0.0);
+    doc.eval(
+        "globalThis.Intl = { Segmenter: class {
+          segment(t) { return [...t.matchAll(/\\S+|\\s+/g)].map((m) => ({ segment: m[0], index: m.index, isWordLike: /\\S/.test(m[0]) })); }
+        } };
+        const f = document.querySelector('iframe');
+        globalThis.d = f ? f.contentDocument : document;
+        const r = d.createRange();
+        r.setStart(d.getElementById('p').firstChild, 4);
+        r.setEnd(d.getElementById('p').firstChild, 5);
+        const b = r.getBoundingClientRect(), o = f ? f.getBoundingClientRect() : { x: 0, y: 0 };
+        console.log((o.x + b.x + b.width / 2) + ' ' + (o.y + b.y + b.height / 2));",
+        "test",
+    );
+    let logs = doc.take_messages();
+    let at = logs[0].strip_prefix("log: ").unwrap();
+    let (x, y) = at.split_once(' ').unwrap();
+    let (x, y): (f32, f32) = (x.parse().unwrap(), y.parse().unwrap());
+    doc.handle_ui_event(finger(x, y, Some(true)));
+    std::thread::sleep(Duration::from_millis(600));
+    doc.run_due_timers();
+    for i in 1..=5 {
+        doc.handle_ui_event(finger(x, y - 8.0 * i as f32, None));
+    }
+    doc.handle_ui_event(finger(x, y - 40.0, Some(false)));
+    doc.take_messages();
+    doc.eval(
+        "console.log(document.getElementById('s').scrollTop + '|' + d.getSelection())",
+        "test",
+    );
+    assert_eq!(doc.take_js_errors(), Vec::<String>::new());
+    let log = doc.take_messages()[0].strip_prefix("log: ").unwrap().to_owned();
+    let (top, selected) = log.split_once('|').unwrap();
+    (top.to_owned(), selected.to_owned())
+}
+
+// The drag after a long press that selected a word extends the selection, as a touch selection
+// takes the drag on Android and iOS, and pans nothing. Lite panned the scroller under the finger
+// as well; once a frame passed a pan it can't take on to the scrollers around it, a drag that
+// selected in a book turned its page.
+#[test]
+fn a_drag_after_a_long_press_that_selected_pans_nothing() {
+    for in_frame in [false, true] {
+        assert_eq!(
+            long_press_in_scroller(in_frame),
+            ("0".to_owned(), "◦◦◦".to_owned()),
+            "in a frame: {in_frame}"
+        );
+    }
+}
