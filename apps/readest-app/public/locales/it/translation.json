@@ -3200,5 +3200,7 @@
   "Could not copy annotations": "Impossibile copiare le annotazioni",
   "Change Highlight Color": "Cambia colore evidenziazione",
   "Delete Selected Annotations?": "Eliminare le annotazioni selezionate?",
-  "Confirm Delete": "Conferma eliminazione"
+  "Confirm Delete": "Conferma eliminazione",
+  "Notebook Formatting": "Formattazione del taccuino",
+  "Bulleted List": "Elenco puntato"
 }

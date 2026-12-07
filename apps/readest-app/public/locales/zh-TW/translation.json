@@ -3038,5 +3038,7 @@
   "Could not copy annotations": "無法複製註解",
   "Change Highlight Color": "變更螢光筆顏色",
   "Delete Selected Annotations?": "刪除所選註解？",
-  "Confirm Delete": "確認刪除"
+  "Confirm Delete": "確認刪除",
+  "Notebook Formatting": "筆記本格式",
+  "Bulleted List": "項目符號清單"
 }

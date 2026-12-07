@@ -3119,5 +3119,7 @@
   "Could not copy annotations": "Izohlarni nusxalab boʻlmadi",
   "Change Highlight Color": "Belgilash rangini oʻzgartirish",
   "Delete Selected Annotations?": "Tanlangan izohlar oʻchirilsinmi?",
-  "Confirm Delete": "Oʻchirishni tasdiqlash"
+  "Confirm Delete": "Oʻchirishni tasdiqlash",
+  "Notebook Formatting": "Daftar formatlash",
+  "Bulleted List": "Belgili roʻyxat"
 }

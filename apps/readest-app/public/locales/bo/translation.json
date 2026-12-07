@@ -3038,5 +3038,7 @@
   "Could not copy annotations": "མཆན་འདྲ་བཤུས་བྱེད་མ་ཐུབ།",
   "Change Highlight Color": "གསལ་འདེབས་ཚོན་མདོག་བསྒྱུར།",
   "Delete Selected Annotations?": "འདེམས་ཟིན་པའི་མཆན་བསུབ་བམ།",
-  "Confirm Delete": "བསུབ་པ་གཏན་འཁེལ།"
+  "Confirm Delete": "བསུབ་པ་གཏན་འཁེལ།",
+  "Notebook Formatting": "ཟིན་དེབ་ཀྱི་རྣམ་གཞག",
+  "Bulleted List": "ཚེག་རྟགས་ཅན་གྱི་ཐོ།"
 }

@@ -3281,5 +3281,7 @@
   "Could not copy annotations": "Не удалось скопировать аннотации",
   "Change Highlight Color": "Изменить цвет выделения",
   "Delete Selected Annotations?": "Удалить выбранные аннотации?",
-  "Confirm Delete": "Подтвердить удаление"
+  "Confirm Delete": "Подтвердить удаление",
+  "Notebook Formatting": "Форматирование блокнота",
+  "Bulleted List": "Маркированный список"
 }

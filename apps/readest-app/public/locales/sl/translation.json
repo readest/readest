@@ -3281,5 +3281,7 @@
   "Could not copy annotations": "Opomb ni bilo mogoče kopirati",
   "Change Highlight Color": "Spremeni barvo označitve",
   "Delete Selected Annotations?": "Izbrišem izbrane opombe?",
-  "Confirm Delete": "Potrdi brisanje"
+  "Confirm Delete": "Potrdi brisanje",
+  "Notebook Formatting": "Oblikovanje beležke",
+  "Bulleted List": "Seznam z oznakami"
 }

@@ -76,7 +76,13 @@ export const PACK_IO_CHUNK_BYTES = 256 * 1024;
 
 // Pack file IO under AppCache via plugin-fs (native platforms only). The
 // plugin modules load lazily so the web bundle never pulls them in.
-export const createNativePackFs = (dir: string): TTSPackFs => ({
+export const createNativePackFs = (dir: string, bookHash: string): TTSPackFs => ({
+  // Compaction: Rust writes the pack from the book's cache.db and packs, so
+  // the audio never crosses the bridge. write() stays for synced packs.
+  async writeParts(name, parts) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<number[]>('tts_write_pack', { bookHash, name, parts });
+  },
   async write(name, data) {
     const { writeFile, BaseDirectory } = await import('@tauri-apps/plugin-fs');
     // writeFile, not a FileHandle: FileHandle.write sends its bytes as JSON
@@ -191,7 +197,7 @@ export class BookTTSCacheStore implements TTSCacheStore {
         if (isTauriAppPlatform()) {
           const packsDir = `${dir}/packs`;
           await this.#appService.createDir(packsDir, 'Cache', true);
-          packFs = createNativePackFs(packsDir);
+          packFs = createNativePackFs(packsDir, bookHash);
         } else {
           packFs = await createOpfsPackFs(`${dir}/packs`);
         }
@@ -570,7 +576,7 @@ export const clearBookTTSDownloads = async (
 
   let packFs: TTSPackFs | undefined;
   if (isTauriAppPlatform()) {
-    packFs = createNativePackFs(`${dir}/packs`);
+    packFs = createNativePackFs(`${dir}/packs`, bookHash);
   } else {
     packFs = await createOpfsPackFs(`${dir}/packs`);
   }

@@ -3119,5 +3119,7 @@
   "Could not copy annotations": "کپی یادداشت‌ها ممکن نشد",
   "Change Highlight Color": "تغییر رنگ هایلایت",
   "Delete Selected Annotations?": "یادداشت‌های انتخاب‌شده حذف شوند؟",
-  "Confirm Delete": "تأیید حذف"
+  "Confirm Delete": "تأیید حذف",
+  "Notebook Formatting": "قالب‌بندی دفترچه",
+  "Bulleted List": "فهرست نشانه‌دار"
 }

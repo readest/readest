@@ -3119,5 +3119,7 @@
   "Could not copy annotations": "Aantekeningen konden niet worden gekopieerd",
   "Change Highlight Color": "Markeerkleur wijzigen",
   "Delete Selected Annotations?": "Geselecteerde aantekeningen verwijderen?",
-  "Confirm Delete": "Verwijderen bevestigen"
+  "Confirm Delete": "Verwijderen bevestigen",
+  "Notebook Formatting": "Opmaak notitieboek",
+  "Bulleted List": "Lijst met opsommingstekens"
 }

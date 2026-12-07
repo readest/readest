@@ -3443,5 +3443,7 @@
   "Could not copy annotations": "تعذّر نسخ التعليقات التوضيحية",
   "Change Highlight Color": "تغيير لون التظليل",
   "Delete Selected Annotations?": "حذف التعليقات التوضيحية المحددة؟",
-  "Confirm Delete": "تأكيد الحذف"
+  "Confirm Delete": "تأكيد الحذف",
+  "Notebook Formatting": "تنسيق دفتر الملاحظات",
+  "Bulleted List": "قائمة نقطية"
 }

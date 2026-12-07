@@ -60,7 +60,11 @@ vi.mock('@tauri-apps/plugin-fs', () => ({
   }),
 }));
 
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke }));
+
 import { createNativePackFs, PACK_IO_CHUNK_BYTES } from '@/services/tts/providers/bookCacheStore';
+import type { TTSPackPart } from '@/services/tts/providers/sqliteCacheStore';
 
 describe('native TTS pack file IO', () => {
   beforeEach(() => {
@@ -74,7 +78,7 @@ describe('native TTS pack file IO', () => {
   // 120 MB chapter pack in one writeFile call froze the page and took the app
   // to several GB until the OS killed it.
   test('writes a large pack in bounded slices, never in one message', async () => {
-    const packFs = createNativePackFs('tts-cache/book/packs');
+    const packFs = createNativePackFs('tts-cache/book/packs', 'book');
     const data = new Uint8Array(PACK_IO_CHUNK_BYTES * 3 + 123).map((_, i) => i % 251);
 
     await packFs.write('1-abc.mp3', data);
@@ -88,7 +92,7 @@ describe('native TTS pack file IO', () => {
   // into one JSON number per byte on desktop and iOS too; writeFile() keeps
   // the raw binary body there.
   test('never writes a pack through a file handle', async () => {
-    const packFs = createNativePackFs('d');
+    const packFs = createNativePackFs('d', 'book');
     await packFs.write('p.mp3', new Uint8Array(PACK_IO_CHUNK_BYTES + 1).fill(5));
     expect(fsState.handleWriteSizes).toEqual([]);
   });
@@ -96,7 +100,7 @@ describe('native TTS pack file IO', () => {
   // Recreating it would leave a short pack that the database then records
   // with the full length.
   test('a pack removed between slices fails instead of being recreated short', async () => {
-    const packFs = createNativePackFs('d');
+    const packFs = createNativePackFs('d', 'book');
     fsState.removeAfterFirstWrite = true;
     await expect(
       packFs.write('tmp-p.mp3', new Uint8Array(PACK_IO_CHUNK_BYTES * 2)),
@@ -104,15 +108,34 @@ describe('native TTS pack file IO', () => {
     expect(fsState.files.has('d/tmp-p.mp3')).toBe(false);
   });
 
+  // Compaction hands the pack to Rust by name; JS never sends a path or the
+  // audio itself.
+  test('writes pack parts through the tts_write_pack command', async () => {
+    invoke.mockResolvedValueOnce([3, 2]);
+    const packFs = createNativePackFs('tts-cache/book/packs', 'book');
+    const parts: TTSPackPart[] = [
+      { kind: 'entry', key: 'k' },
+      { kind: 'range', pack: '0-def.mp3', offset: 4, length: 2 },
+    ];
+
+    expect(await packFs.writeParts!('tmp-1-abc.mp3', parts)).toEqual([3, 2]);
+    expect(invoke).toHaveBeenCalledWith('tts_write_pack', {
+      bookHash: 'book',
+      name: 'tmp-1-abc.mp3',
+      parts,
+    });
+    expect(fsState.writeFileSizes).toEqual([]);
+  });
+
   test('rewriting a pack replaces the old bytes', async () => {
-    const packFs = createNativePackFs('d');
+    const packFs = createNativePackFs('d', 'book');
     await packFs.write('p.mp3', new Uint8Array(1000).fill(7));
     await packFs.write('p.mp3', new Uint8Array(10).fill(9));
     expect(fsState.files.get('d/p.mp3')).toEqual(new Uint8Array(10).fill(9));
   });
 
   test('reads a large range in bounded slices', async () => {
-    const packFs = createNativePackFs('d');
+    const packFs = createNativePackFs('d', 'book');
     const data = new Uint8Array(PACK_IO_CHUNK_BYTES * 2 + 50).map((_, i) => i % 13);
     await packFs.write('p.mp3', data);
 
