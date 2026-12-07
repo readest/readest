@@ -260,7 +260,9 @@ export interface DictionarySettings {
   /** Dictionary-only output cap. Zero means the provider's default. */
   contextMaxOutputTokens?: number;
   /** Read on into the X-Ray while reading. Off by default: it spends the user's tokens. */
+  /** Legacy preference. Automatic X-Ray now requires explicit translator selection. */
   xrayAutoUpdate?: boolean;
+  xrayAutoUpdateTranslatorId?: string;
   /** X-Ray's output cap, apart from the dictionary's. Zero means the provider's default. */
   xrayMaxOutputTokens?: number;
   /** Underline the names the X-Ray knows in the text; a tap opens their X-Ray (#8015). */

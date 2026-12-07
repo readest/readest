@@ -61,6 +61,8 @@ import type { XRayData } from '@/services/xray/types';
 import type { BookDoc } from '@/libs/document';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
+import { useSettingsStore } from '@/store/settingsStore';
+import { DEFAULT_AI_SETTINGS } from '@/services/ai/constants';
 
 const BOOK = 'hash-1';
 const mergeXRay = (batches: XRayData[]) => {
@@ -116,6 +118,12 @@ beforeEach(async () => {
     loaded: true,
     translators: [{ id: 'llm', type: 'openai-compatible', name: 'LLM', addedAt: 1, updatedAt: 1 }],
   });
+  useSettingsStore.setState(({ settings }) => ({
+    settings: { ...settings, aiSettings: { ...DEFAULT_AI_SETTINGS, enabled: true } },
+  }));
+  useCustomDictionaryStore.setState(({ settings }) => ({
+    settings: { ...settings, xrayAutoUpdateTranslatorId: 'llm' },
+  }));
   useXRayStore.setState({ updates: {}, revision: 0 });
   __resetXRayStoreForTests();
 });
@@ -801,6 +809,67 @@ describe('updateXRay', () => {
     expect((await getBookXRay(BOOK))!.entities.map(({ name }) => name)).toEqual(['Anna']);
   });
 
+  it.each([
+    'unset',
+    'removed',
+    'disabled',
+  ])('makes no background requests with %s X-Ray consent', async (consent) => {
+    useCustomDictionaryStore.setState(({ settings }) => ({
+      settings: {
+        ...settings,
+        xrayAutoUpdate: true,
+        xrayAutoUpdateTranslatorId:
+          consent === 'unset' ? undefined : consent === 'removed' ? 'removed' : 'llm',
+      },
+    }));
+    useSettingsStore.setState(({ settings }) => ({
+      settings: {
+        ...settings,
+        aiSettings: { ...DEFAULT_AI_SETTINGS, enabled: consent !== 'disabled' },
+      },
+    }));
+    h.bookData['bookDoc'] = createBook(2000).bookDoc;
+    h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+    h.location = pageAt(1);
+
+    await updateXRay(BOOK, { wholeBatches: true });
+
+    expect(h.generateChatText).not.toHaveBeenCalled();
+  });
+
+  it('uses the explicitly approved background translator instead of the context translator', async () => {
+    const context = useCustomTranslatorStore.getState().translators[0]!;
+    const background = { ...context, id: 'background' };
+    useCustomTranslatorStore.setState({ translators: [context, background] });
+    useCustomDictionaryStore.setState(({ settings }) => ({
+      settings: {
+        ...settings,
+        contextTranslatorId: context.id,
+        xrayAutoUpdateTranslatorId: background.id,
+      },
+    }));
+    h.bookData['bookDoc'] = createBook(2000).bookDoc;
+    h.location = pageAt(1);
+    h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+
+    await updateXRay(BOOK, { wholeBatches: true });
+
+    expect(h.generateChatText).toHaveBeenCalled();
+    expect(
+      h.generateChatText.mock.calls.every(([translator]) => translator.id === background.id),
+    ).toBe(true);
+  });
+
+  it('makes no background requests for a large backfill', async () => {
+    h.bookData['bookDoc'] = createBook(7000).bookDoc;
+    h.location = pageAt(1);
+    h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+
+    await updateXRay(BOOK, { wholeBatches: true });
+
+    expect(h.generateChatText).not.toHaveBeenCalled();
+  });
+
   it('leaves a partial batch for later while reading', async () => {
     h.location = pageAt(1);
     await updateXRay(BOOK, { wholeBatches: true });
@@ -883,6 +952,9 @@ describe('updateXRay', () => {
           { ...useCustomTranslatorStore.getState().translators[0]!, id: 'small', model: 'small' },
         ],
       });
+      useCustomDictionaryStore.setState(({ settings }) => ({
+        settings: { ...settings, xrayAutoUpdateTranslatorId: 'small' },
+      }));
       h.generateChatText
         .mockResolvedValueOnce('{"entities": [')
         .mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));

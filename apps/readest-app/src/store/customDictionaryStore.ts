@@ -139,7 +139,7 @@ interface DictionaryStoreState {
       | 'contextPromptId'
       | 'contextSystemPrompt'
       | 'contextMaxOutputTokens'
-      | 'xrayAutoUpdate'
+      | 'xrayAutoUpdateTranslatorId'
       | 'xrayMaxOutputTokens'
       | 'xrayInline'
     >,
@@ -700,6 +700,7 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
         contextSystemPrompt: persistedSettings.contextSystemPrompt,
         contextMaxOutputTokens: persistedSettings.contextMaxOutputTokens,
         xrayAutoUpdate: persistedSettings.xrayAutoUpdate,
+        xrayAutoUpdateTranslatorId: persistedSettings.xrayAutoUpdateTranslatorId,
         xrayMaxOutputTokens: persistedSettings.xrayMaxOutputTokens,
         xrayInline: persistedSettings.xrayInline,
       };

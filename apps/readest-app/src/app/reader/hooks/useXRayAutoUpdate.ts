@@ -3,6 +3,7 @@ import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import { syncBookXRay, updateXRay } from '@/services/xray/xrayService';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { useReaderStore } from '@/store/readerStore';
+import { useSettingsStore } from '@/store/settingsStore';
 
 const SETTLE_MS = 3000;
 
@@ -11,7 +12,8 @@ const SETTLE_MS = 3000;
  * reads on into it as the reader does, once a page has been stayed on.
  */
 export const useXRayAutoUpdate = (bookKey: string, location: string | undefined) => {
-  const enabled = useCustomDictionaryStore((s) => s.settings.xrayAutoUpdate ?? false);
+  const aiEnabled = useSettingsStore((s) => s.settings.aiSettings?.enabled);
+  const autoTranslatorId = useCustomDictionaryStore((s) => s.settings.xrayAutoUpdateTranslatorId);
   const isDictionary = useCustomDictionaryStore(
     (s) => !!s.settings.providerEnabled[BUILTIN_PROVIDER_IDS.xray],
   );
@@ -22,10 +24,10 @@ export const useXRayAutoUpdate = (bookKey: string, location: string | undefined)
   // opened load.
   useEffect(() => {
     void syncBookXRay(bookKey);
-  }, [bookKey, enabled, isDictionary, isTool]);
+  }, [bookKey, aiEnabled, autoTranslatorId, isDictionary, isTool]);
   useEffect(() => {
-    if (!enabled || !location) return;
+    if (!aiEnabled || !autoTranslatorId || !location) return;
     const timer = setTimeout(() => void updateXRay(bookKey, { wholeBatches: true }), SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [enabled, bookKey, location]);
+  }, [aiEnabled, autoTranslatorId, bookKey, location]);
 };

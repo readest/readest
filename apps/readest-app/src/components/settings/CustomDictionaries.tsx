@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import React, { useEffect, useState } from 'react';
+import { useSettingsStore } from '@/store/settingsStore';
 import { MdAdd, MdDelete, MdDragIndicator, MdEdit, MdInfoOutline } from 'react-icons/md';
 import { IoMdCloseCircleOutline } from 'react-icons/io';
 import {
@@ -310,6 +311,8 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
   useCustomTranslatorStore((s) => s.translators);
   const hasPremium = isCustomTranslatorAllowed(token);
   const llmTranslators = getLLMTranslators();
+  const aiEnabled = useSettingsStore((s) => s.settings.aiSettings?.enabled);
+  const autoTranslator = llmTranslators.find((t) => t.id === settings.xrayAutoUpdateTranslatorId);
   const contextTranslator = hasPremium ? getContextTranslator() : undefined;
   const prompts = useCustomTranslatorStore((s) => s.prompts).filter((p) => !p.deletedAt);
   const contextPromptId =
@@ -1003,14 +1006,34 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
             'Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.',
           )}`}
         >
-          <SettingsSwitchRow
+          <SettingsRow
             label={_('Update While Reading')}
-            checked={settings.xrayAutoUpdate ?? false}
-            onChange={() => {
-              setContextOptions({ xrayAutoUpdate: !settings.xrayAutoUpdate });
-              void saveCustomDictionaries(envConfig);
-            }}
-          />
+            description={
+              aiEnabled
+                ? _(
+                    'The selected translator may charge for automatic updates. Use Update in X-Ray to catch up on a long book.',
+                  )
+                : _('Enable the AI Assistant to use automatic X-Ray updates.')
+            }
+            disabled={!aiEnabled}
+          >
+            <SettingsSelect
+              ariaLabel={_('Update While Reading')}
+              value={autoTranslator?.id ?? ''}
+              disabled={!aiEnabled}
+              options={[
+                { value: '', label: _('Off') },
+                ...llmTranslators.map((translator) => ({
+                  value: translator.id,
+                  label: translator.name,
+                })),
+              ]}
+              onChange={(event) => {
+                setContextOptions({ xrayAutoUpdateTranslatorId: event.target.value || undefined });
+                void saveCustomDictionaries(envConfig);
+              }}
+            />
+          </SettingsRow>
           <SettingsSwitchRow
             label={_('Underline Names in the Text')}
             description={_('Tap one to see its X-Ray.')}

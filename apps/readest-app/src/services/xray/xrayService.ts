@@ -6,6 +6,8 @@ import { onDeviceInputChars, prepareOnDevice } from '@/services/translators/cust
 import { resolveTargetLang } from '@/services/translators/utils';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
+import { getLLMTranslators } from '@/store/customTranslatorStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { getBookProgress } from '@/store/readerProgressStore';
 import { useReaderStore } from '@/store/readerStore';
@@ -29,6 +31,8 @@ import type { XRay } from './snapshot';
 
 /** Book text in one request: enough for names and events to repeat within it. */
 const BATCH_CHARS = 12_000;
+// A large catch-up requires a deliberate Update in the X-Ray view.
+const AUTO_UPDATE_MAX_CHARS = 120_000;
 /** By translator, as much as a small model has taken before its replies broke or were cut off. */
 const batchLimits = new Map<string, number>();
 /** Requests at once; as many as translating a page sends. */
@@ -61,15 +65,23 @@ export const setXRayLookup = (word: string) =>
 export const isXRayAvailable = () =>
   isCustomTranslatorAllowed(getSignedInToken()) && !!getContextTranslator();
 
+const getAutoUpdateTranslator = () => {
+  if (!useSettingsStore.getState().settings.aiSettings?.enabled) return undefined;
+  const { xrayAutoUpdateTranslatorId } = useCustomDictionaryStore.getState().settings;
+  return getLLMTranslators().find((translator) => translator.id === xrayAutoUpdateTranslatorId);
+};
+
 const bookHashOf = (bookKey: string) => bookKey.split('-')[0]!;
 
 /** X-Ray is set up here, and on: as a dictionary, as a tool, or reading on while reading. */
 const isXRayOn = (bookKey: string) => {
-  const { providerEnabled, xrayAutoUpdate } = useCustomDictionaryStore.getState().settings;
+  const { providerEnabled } = useCustomDictionaryStore.getState().settings;
   const tools = useReaderStore.getState().getViewSettings(bookKey)?.annotationToolbarItems;
   return (
     isXRayAvailable() &&
-    (!!providerEnabled[BUILTIN_PROVIDER_IDS.xray] || !!xrayAutoUpdate || !!tools?.includes('xray'))
+    (!!providerEnabled[BUILTIN_PROVIDER_IDS.xray] ||
+      !!getAutoUpdateTranslator() ||
+      !!tools?.includes('xray'))
   );
 };
 
@@ -279,7 +291,7 @@ export const updateXRay = async (
   { wholeBatches = false }: { wholeBatches?: boolean } = {},
 ): Promise<void> => {
   const bookHash = bookHashOf(bookKey);
-  const translator = getContextTranslator();
+  const translator = wholeBatches ? getAutoUpdateTranslator() : getContextTranslator();
   // Zero, from a cleared field, leaves the limit to the provider.
   const maxOutputTokens =
     useCustomDictionaryStore.getState().settings.xrayMaxOutputTokens || undefined;
@@ -351,6 +363,11 @@ export const updateXRay = async (
       batch = [];
       chars = 0;
       if (inFlight.length === (onDevice ? 1 : IN_FLIGHT)) await inFlight.shift();
+      signal.throwIfAborted();
+      if (wholeBatches && getAutoUpdateTranslator() !== translator) {
+        controller.abort(STOPPED);
+        signal.throwIfAborted();
+      }
       const recent = [...known].slice(-KNOWN_NAMES);
       const extracted = extractXRay(
         translator,
@@ -380,9 +397,20 @@ export const updateXRay = async (
       saved.catch((err) => controller.abort(err));
       inFlight.push(saved);
     };
-    const read = async (from: number, end?: string) => {
+    const bufferAutoUpdate = async () => {
+      const passages: XRayPassage[] = [];
+      let length = 0;
+      for await (const passage of readPassages(bookDoc, position, location)) {
+        signal.throwIfAborted();
+        length += passage.text.length;
+        if (length > AUTO_UPDATE_MAX_CHARS) return [];
+        passages.push(passage);
+      }
+      return passages;
+    };
+    const read = async (from: number, passages: AsyncIterable<XRayPassage> | XRayPassage[]) => {
       let last = from;
-      for await (const passage of readPassages(bookDoc, from, end)) {
+      for await (const passage of passages) {
         signal.throwIfAborted();
         if (batch.length && chars + passage.text.length > batchChars) await flush();
         batch.push(passage);
@@ -391,12 +419,15 @@ export const updateXRay = async (
       }
       return last;
     };
-    const atPage = await read(position, location);
+    const passages = wholeBatches
+      ? await bufferAutoUpdate()
+      : readPassages(bookDoc, position, location);
+    const atPage = await read(position, passages);
     // Off Spoiler-Free, Update reads on to the end of the book, past a batch
     // that ends at the page: switched on again, the X-Ray keeps what was read.
     if (wholeBook) {
       if (batch.length) await flush();
-      await read(atPage);
+      await read(atPage, readPassages(bookDoc, atPage));
     }
     if (batch.length && !wholeBatches) await flush();
     await saved;
