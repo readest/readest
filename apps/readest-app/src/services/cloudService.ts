@@ -1,5 +1,6 @@
 import { AppService, FileSystem, BaseDir, DeleteAction } from '@/types/system';
 import { Book } from '@/types/book';
+import i18n from '@/i18n/i18n';
 import {
   getDir,
   getLocalBookFilename,
@@ -17,6 +18,9 @@ import {
   batchGetDownloadUrls,
 } from '@/libs/storage';
 import { ClosableFile } from '@/utils/file';
+import { fullMD5, isMd5, partialMD5 } from '@/utils/md5';
+import { getStorageType } from '@/utils/storage';
+import { stubTranslation as _ } from '@/utils/misc';
 import { ProgressHandler } from '@/utils/transfer';
 import { CLOUD_BOOKS_SUBDIR, CLOUD_REPLICAS_SUBDIR } from './constants';
 import { isBookFileContentSource, resolveBookContentSource } from './bookContent';
@@ -290,10 +294,40 @@ export async function downloadCloudFile(
   lfp: string,
   cfp: string,
   onProgress: ProgressHandler,
-): Promise<void> {
+) {
   console.log('Downloading file:', cfp, 'to', lfp);
   const dstPath = `${localBooksDir}/${lfp}`;
-  await downloadFile({ appService, cfp, dst: dstPath, onProgress });
+  return downloadFile({ appService, cfp, dst: dstPath, onProgress });
+}
+
+async function verifyDownloadedBook(file: File, headers: Headers, book: Book): Promise<void> {
+  const encoding = headers.get('content-encoding');
+  const unencoded = !encoding || encoding === 'identity';
+  const etag = headers.get('etag')?.replace(/^"|"$/g, '').toLowerCase();
+  const encryption = headers.get('x-amz-server-side-encryption');
+  const fullChecksum =
+    unencoded && etag && isMd5(etag) && (getStorageType() === 'r2' || encryption === 'AES256')
+      ? etag
+      : null;
+  const contentRange = headers.get('content-range');
+  // The native parallel downloader returns headers from its one-byte range probe.
+  const size = contentRange
+    ? /^bytes \d+-\d+\/(\d+)$/i.exec(contentRange)?.[1]
+    : headers.get('content-length');
+  const sizeMismatch =
+    unencoded && size != null && /^\d+$/.test(size) && Number(size) !== file.size;
+  // Multipart ETags are composite and browsers may not expose the ETag at all.
+  // Use the book's existing content fingerprint when there is no full checksum.
+  const checksumMismatch =
+    !sizeMismatch &&
+    (fullChecksum
+      ? (await fullMD5(file)) !== fullChecksum
+      : isMd5(book.hash) && (await partialMD5(file)) !== book.hash);
+
+  if (sizeMismatch || checksumMismatch) {
+    const message = _('Book download failed its integrity check. Download it again.');
+    throw new Error(i18n.t(message, { defaultValue: message }));
+  }
 }
 
 export async function downloadBookCovers(
@@ -389,10 +423,36 @@ export async function downloadBook(
   if (needDownBook) {
     const lfp = getLocalBookFilename(book);
     const cfp = `${CLOUD_BOOKS_SUBDIR}/${getRemoteBookFilename(book)}`;
-    await downloadCloudFile(appService, localBooksDir, lfp, cfp, handleProgress);
-    const localFullpath = `${localBooksDir}/${lfp}`;
-    bookDownloaded = await fs.exists(localFullpath, 'None');
-    completedFiles.count++;
+    const stage = `${getDir(book)}/${crypto.randomUUID()}.download`;
+    try {
+      const headers = await downloadCloudFile(
+        appService,
+        localBooksDir,
+        stage,
+        cfp,
+        handleProgress,
+      );
+      const file = (await fs.openFile(stage, 'Books')) as ClosableFile;
+      try {
+        await verifyDownloadedBook(file, new Headers(headers), book);
+      } finally {
+        await file.close?.();
+      }
+      if (appService.appPlatform === 'tauri') {
+        const { rename } = await import('@tauri-apps/plugin-fs');
+        await rename(`${localBooksDir}/${stage}`, `${localBooksDir}/${lfp}`);
+      } else {
+        await fs.copyFile(stage, 'Books', lfp, 'Books');
+      }
+      bookDownloaded = true;
+      completedFiles.count++;
+    } finally {
+      if (await fs.exists(stage, 'Books')) {
+        await fs
+          .removeFile(stage, 'Books')
+          .catch((error) => console.warn('Failed to remove staged book download:', error));
+      }
+    }
   }
   // some books may not have cover image, so we need to check if the book is downloaded
   if (bookDownloaded || (!onlyCover && !needDownBook)) {

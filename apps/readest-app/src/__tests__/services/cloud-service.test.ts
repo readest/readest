@@ -1,8 +1,11 @@
 // @vitest-environment node
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { deleteBook, uploadBook } from '@/services/cloudService';
+import { deleteBook, uploadBook, downloadBook } from '@/services/cloudService';
 import { Book, BookFormat } from '@/types/book';
-import { BaseDir, FileSystem } from '@/types/system';
+import { downloadFile } from '@/libs/storage';
+import { rename } from '@tauri-apps/plugin-fs';
+import { fullMD5, partialMD5 } from '@/utils/md5';
+import { AppService, BaseDir, FileSystem } from '@/types/system';
 import { useABSServerStore } from '@/store/absServerStore';
 import { makeAbsFilePath } from '@/utils/audiobook';
 
@@ -13,6 +16,8 @@ vi.mock('@/utils/book', () => ({
   getRemoteBookFilename: vi.fn((book: Book) => `${book.hash}/${book.hash}.epub`),
   getCoverFilename: vi.fn((book: Book) => `${book.hash}/cover.png`),
 }));
+
+vi.mock('@tauri-apps/plugin-fs', () => ({ rename: vi.fn().mockResolvedValue(undefined) }));
 
 vi.mock('@/libs/storage', () => ({
   downloadFile: vi.fn().mockResolvedValue(undefined),
@@ -87,6 +92,78 @@ describe('cloudService', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  test('rejects a corrupt byte outside the sampled book fingerprint', async () => {
+    const original = new Uint8Array(4096);
+    const corrupt = original.slice();
+    corrupt[2700] = 1;
+    const goodFile = new File([original], 'book.epub');
+    const corruptFile = new File([corrupt], 'book.epub');
+    const hash = await partialMD5(goodFile);
+    expect(await partialMD5(corruptFile)).toBe(hash);
+    const book = createMockBook({ hash, downloadedAt: null });
+    vi.mocked(mockFs.exists).mockImplementation(async (path) => !path.endsWith('.epub'));
+    vi.mocked(mockFs.openFile).mockResolvedValue(corruptFile);
+    vi.mocked(downloadFile).mockResolvedValue({
+      etag: `"${await fullMD5(goodFile)}"`,
+      'x-amz-server-side-encryption': 'AES256',
+    });
+
+    await expect(downloadBook({} as AppService, mockFs, 'Readest/Books', book)).rejects.toThrow(
+      /integrity/i,
+    );
+    expect(book.downloadedAt).toBeNull();
+    expect(mockFs.copyFile).not.toHaveBeenCalled();
+  });
+
+  test('publishes a verified download and cleans up its staging file', async () => {
+    const file = new File(['verified bytes'], 'book.epub');
+    const hash = await partialMD5(file);
+    const book = createMockBook({ hash, downloadedAt: null });
+    vi.mocked(mockFs.exists).mockImplementation(async (path) => !path.endsWith('.epub'));
+    vi.mocked(mockFs.openFile).mockResolvedValue(file);
+    vi.mocked(downloadFile).mockResolvedValueOnce({
+      'content-length': '1',
+      'content-range': `bytes 0-0/${file.size}`,
+    });
+
+    await downloadBook({} as AppService, mockFs, 'Readest/Books', book);
+
+    const stage = vi.mocked(mockFs.openFile).mock.calls[0]?.[0];
+    expect(mockFs.copyFile).toHaveBeenCalledWith(stage, 'Books', `${hash}/Test Book.epub`, 'Books');
+    expect(mockFs.removeFile).toHaveBeenCalledWith(stage, 'Books');
+    expect(book.downloadedAt).toEqual(expect.any(Number));
+  });
+
+  test('publishes verified native bytes by renaming over the old book', async () => {
+    const file = new File(['book bytes'], 'book.epub');
+    const hash = await partialMD5(file);
+    const book = createMockBook({ hash, downloadedAt: 123 });
+    vi.mocked(mockFs.openFile).mockResolvedValue(file);
+    vi.mocked(downloadFile)
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({
+        'content-length': '1',
+        'content-range': `bytes 0-0/${file.size}`,
+      });
+
+    await downloadBook(
+      { appPlatform: 'tauri' } as AppService,
+      mockFs,
+      'Readest/Books',
+      book,
+      false,
+      true,
+    );
+
+    const stage = vi.mocked(mockFs.openFile).mock.calls[0]?.[0];
+    expect(rename).toHaveBeenCalledWith(
+      `Readest/Books/${stage}`,
+      `Readest/Books/${hash}/Test Book.epub`,
+    );
+    expect(mockFs.copyFile).not.toHaveBeenCalled();
+    expect(book.downloadedAt).not.toBe(123);
   });
 
   describe('deleteBook', () => {
