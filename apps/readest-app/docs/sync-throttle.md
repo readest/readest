@@ -26,12 +26,15 @@ sends, so it only stops floods.
 bytes) adds its size in KB to the account's `sync_pull_kb` row in `usage_stats_daily`, through
 the same `increment_daily_usage` RPC as the translation and TTS quotas. An
 incremental sync stays under 64 KB and writes nothing; a re-download of the
-library does not. When the returned daily total passes the budget, the isolate
-remembers the account until UTC midnight and refuses its pulls before any
-Supabase query. Pulls already in flight when the total passes the budget still
-finish, and another isolate learns it at the account's next large response, so
-the budget can be passed by those few responses. That overshoot is small next
-to the budget.
+library does not. When the returned daily total passes the budget, the
+account's pulls are refused until UTC midnight before any Supabase query. The
+block is stored with the Cache API, whose entries every isolate in a Cloudflare
+location reads, and expires at midnight; each isolate also keeps the blocks it
+has seen in memory. A block kept only in memory is not enough: a busy Worker
+runs many isolates, and each would serve the account one more pull before
+learning of it. Pulls already in flight when the total passes the budget still
+finish, and another Cloudflare location learns of the block at the account's
+next large response there, so the budget can be passed by those few responses.
 
 The budget is set well above the heaviest real accounts, so it only stops a
 client that keeps re-downloading data, such as a script whose cursor never
@@ -52,7 +55,9 @@ advances.
 
 ## Configuration and monitoring
 
-- Turning the volume tier off: unset `SYNC_PULL_DAILY_BUDGET_MB`.
+- Turning the volume tier off: unset `SYNC_PULL_DAILY_BUDGET_MB`. Blocks
+  already stored stop counting at once. Blocks are stored per budget value, so
+  raising or lowering it also sets aside today's blocks.
 - Self-hosted installs run outside Cloudflare, so they have neither the binding
   nor the variable and both tiers are off (their schema has no
   `increment_daily_usage` either). `pnpm dev-web` gets both from `wrangler.toml`.
