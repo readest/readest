@@ -104,6 +104,21 @@ describe('BookIndexer', () => {
     expect(embRows[0]!.c).toBe(chunkRows[0]!.c);
   });
 
+  it('records a terminal status when the caller cancels an embedding request', async () => {
+    const caller = new AbortController();
+    const model = fakeModel({
+      embed: vi.fn(async () => {
+        caller.abort();
+        return [[1, 0, 0, 0]];
+      }),
+    });
+    const book = fakeBook([section('s0', '<p>Alpha bravo charlie delta echo.</p>')]);
+    await expect(
+      indexer.indexBook(book, 'cancelled', model, { signal: caller.signal }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect((await reedy.getBookMeta('cancelled'))?.indexingStatus).toBe('failed');
+  });
+
   it('image-only book lands status=empty_index with chunk_count=0', async () => {
     const book = fakeBook([section('s0', '<img src="cover.png" alt=""/>')]);
     await indexer.indexBook(book, 'bk-empty', fakeModel());

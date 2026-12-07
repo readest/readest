@@ -3,6 +3,10 @@ type IndexJob = { controller: AbortController; done: Promise<unknown> };
 const jobs = new Map<string, Set<IndexJob>>();
 const purges = new Map<string, number>();
 
+export const checkBookIndexAbort = (signal?: AbortSignal): void => {
+  if (signal?.aborted) throw new DOMException('Book indexing was cancelled', 'AbortError');
+};
+
 export async function runBookIndex<T>(
   bookHash: string,
   run: (signal: AbortSignal) => Promise<T>,
@@ -10,13 +14,14 @@ export async function runBookIndex<T>(
 ): Promise<T> {
   if (purges.has(bookHash)) throw new DOMException('Book is being purged', 'AbortError');
   const controller = new AbortController();
-  const signal = callerSignal
-    ? AbortSignal.any([callerSignal, controller.signal])
-    : controller.signal;
+  const signal = controller.signal;
+  const relayAbort = () => controller.abort();
+  if (callerSignal?.aborted) relayAbort();
+  else callerSignal?.addEventListener('abort', relayAbort, { once: true });
   const active = jobs.get(bookHash) ?? new Set<IndexJob>();
   jobs.set(bookHash, active);
   const done = Promise.resolve().then(() => {
-    signal.throwIfAborted();
+    checkBookIndexAbort(signal);
     return run(signal);
   });
   const job = { controller, done };
@@ -24,6 +29,7 @@ export async function runBookIndex<T>(
   try {
     return await done;
   } finally {
+    callerSignal?.removeEventListener('abort', relayAbort);
     active.delete(job);
     if (!active.size) jobs.delete(bookHash);
   }

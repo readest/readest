@@ -1,11 +1,12 @@
 import type { BookDoc } from '@/libs/document';
-import { runBookIndex } from '@/services/ai/bookIndexJobs';
+import { checkBookIndexAbort, runBookIndex } from '@/services/ai/bookIndexJobs';
 import { ReedyDb } from '../db/ReedyDb';
 import type { ChunkRow, EmbeddingRow } from '../db/types';
 import type { EmbeddingModel } from '../models/EmbeddingModel';
 import { chunkSection, type ChunkOptions } from './CfiChunker';
 
 const DEFAULT_BATCH_SIZE = 16;
+const CHUNK_WRITE_BATCH_SIZE = 64;
 
 export interface IndexBookOptions {
   /** Override CfiChunker tuning. Falls back to chunker defaults. */
@@ -51,7 +52,7 @@ export class BookIndexer {
       bookHash,
       async (signal) => {
         await prior?.catch(() => undefined);
-        signal.throwIfAborted();
+        checkBookIndexAbort(signal);
         await this.runIndex(bookDoc, bookHash, model, { ...options, signal });
       },
       options.signal,
@@ -96,7 +97,7 @@ export class BookIndexer {
 
     try {
       const chunks = await this.collectChunks(bookDoc, bookHash, options);
-      options.signal?.throwIfAborted();
+      checkBookIndexAbort(options.signal);
 
       if (chunks.length === 0) {
         await this.reedy.setIndexingStatus(bookHash, 'empty_index', {
@@ -107,10 +108,15 @@ export class BookIndexer {
         return;
       }
 
-      await this.reedy.insertChunks(chunks);
+      for (let offset = 0; offset < chunks.length; offset += CHUNK_WRITE_BATCH_SIZE) {
+        await this.reedy.insertChunks(
+          chunks.slice(offset, offset + CHUNK_WRITE_BATCH_SIZE),
+          options.signal,
+        );
+      }
 
       await this.embedAndStore(chunks, model, options);
-      options.signal?.throwIfAborted();
+      checkBookIndexAbort(options.signal);
 
       await this.reedy.setIndexingStatus(bookHash, 'indexed', {
         chunkCount: chunks.length,
@@ -119,7 +125,6 @@ export class BookIndexer {
         error: null,
       });
     } catch (err) {
-      options.signal?.throwIfAborted();
       const message = err instanceof Error ? err.message : String(err);
       await this.reedy.setIndexingStatus(bookHash, 'failed', { error: message });
       throw err;
@@ -134,7 +139,7 @@ export class BookIndexer {
     const all: ChunkRow[] = [];
     const sections = bookDoc.sections;
     for (let i = 0; i < sections.length; i++) {
-      options.signal?.throwIfAborted();
+      checkBookIndexAbort(options.signal);
       options.onProgress?.({ phase: 'chunking', current: i, total: sections.length });
       const section = sections[i]!;
       let doc: Document;
@@ -165,13 +170,13 @@ export class BookIndexer {
     const total = chunks.length;
     let done = 0;
     for (let i = 0; i < total; i += batchSize) {
-      options.signal?.throwIfAborted();
+      checkBookIndexAbort(options.signal);
       const batch = chunks.slice(i, i + batchSize);
       const vectors = await model.embed(
         batch.map((c) => c.text),
         { signal: options.signal },
       );
-      options.signal?.throwIfAborted();
+      checkBookIndexAbort(options.signal);
       if (vectors.length !== batch.length) {
         throw new Error(
           `embedding model returned ${vectors.length} vectors for ${batch.length} inputs`,

@@ -1,5 +1,5 @@
 import { embed, embedMany } from 'ai';
-import { runBookIndex } from './bookIndexJobs';
+import { checkBookIndexAbort, runBookIndex } from './bookIndexJobs';
 import { aiStore } from './storage/aiStore';
 import { chunkSection, extractTextFromDocument } from './utils/chunker';
 import { withRetryAndTimeout, AI_TIMEOUTS, AI_RETRY_CONFIGS } from './utils/retry';
@@ -106,7 +106,7 @@ async function indexBookInternal(
     const allChunks: TextChunk[] = [];
 
     for (let i = 0; i < sections.length; i++) {
-      signal.throwIfAborted();
+      checkBookIndexAbort(signal);
       const section = sections[i]!;
       try {
         const doc = await section.createDocument();
@@ -126,7 +126,7 @@ async function indexBookInternal(
       }
     }
 
-    signal.throwIfAborted();
+    checkBookIndexAbort(signal);
     aiLogger.chunker.complete(bookHash, allChunks.length);
 
     if (allChunks.length === 0) {
@@ -147,7 +147,7 @@ async function indexBookInternal(
     try {
       const { embeddings } = await withRetryAndTimeout(
         () => {
-          signal.throwIfAborted();
+          checkBookIndexAbort(signal);
           return embedMany({
             model: provider.getEmbeddingModel(),
             values: texts,
@@ -169,15 +169,15 @@ async function indexBookInternal(
     }
 
     onProgress?.({ current: 0, total: 2, phase: 'indexing' });
-    signal.throwIfAborted();
+    checkBookIndexAbort(signal);
     aiLogger.store.saveChunks(bookHash, allChunks.length);
     await aiStore.saveChunks(allChunks);
-    signal.throwIfAborted();
+    checkBookIndexAbort(signal);
 
     onProgress?.({ current: 1, total: 2, phase: 'indexing' });
     aiLogger.store.saveBM25(bookHash);
     await aiStore.saveBM25Index(bookHash, allChunks);
-    signal.throwIfAborted();
+    checkBookIndexAbort(signal);
 
     const meta: BookIndexMeta = {
       bookHash,
