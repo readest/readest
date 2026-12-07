@@ -654,10 +654,14 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
     );
     if (covered.length) return false;
 
+    // List the section without its audio, then read each sentence's audio on
+    // its own. Selecting every BLOB of a section in one query made the native
+    // side hold the whole section at once, and the database bridge returns a
+    // BLOB as one JSON number per byte (~30x its size in memory): a long
+    // chapter took the Android app past 5 GB and the OS killed it.
     const rows = await this.#db.select<
       DatabaseRow & {
         key: string;
-        audio: unknown;
         boundaries: string;
         duration_ms: number | null;
         pack_id: number | null;
@@ -665,13 +669,25 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
         pack_length: number | null;
       }
     >(
-      `SELECT mm.key, e.audio, e.boundaries, e.duration_ms,
+      `SELECT mm.key, e.boundaries, e.duration_ms,
               e.pack_id, e.pack_offset, e.pack_length
          FROM manifest_marks mm
          JOIN entries e ON e.key = mm.key
         WHERE mm.section = ? ORDER BY mm.ordinal ASC`,
       [section],
     );
+    const looseAudio = new Map<string, ArrayBuffer | null>();
+    const readLooseAudio = async (key: string): Promise<ArrayBuffer | null> => {
+      // A sentence repeated in the section is read once.
+      if (looseAudio.has(key)) return looseAudio.get(key)!;
+      const found = await this.#db.select<DatabaseRow & { audio: unknown }>(
+        'SELECT audio FROM entries WHERE key = ?',
+        [key],
+      );
+      const audio = toArrayBuffer(found[0]?.audio);
+      looseAudio.set(key, audio);
+      return audio;
+    };
     // Concatenate in reading order; a repeated sentence appears at each of
     // its positions (the pack doubles as a playable section MP3), while the
     // entry row points at the first occurrence.
@@ -682,13 +698,13 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
       durationMs: number | null;
     }[] = [];
     for (const row of rows) {
-      let audio = toArrayBuffer(row.audio);
+      let audio = await readLooseAudio(row.key);
       if (!audio) {
         // This sentence was packed into another section first (identical text
         // under the same voice), so its entry is pack-backed with audio NULL.
         // Resolve the bytes from that pack so THIS section can pack too; the
         // content is identical by key, so embedding a copy is safe.
-        audio = await this.#readPackedAudio(row.key, row);
+        audio = await this.#readPackedAudio(row.key, { ...row, audio: null });
       }
       if (!audio) {
         console.warn(`[TTS] pack audio missing for key=${row.key} section=${section}`);

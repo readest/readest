@@ -80,6 +80,8 @@ export const pagePlacement = (view: FoliateView, range: Range) => {
 // page turns animate: Paging Animation on, never on e-ink (the renderer's
 // `animated` attribute), and not when the system asks for reduced motion.
 const SCROLLED_FOLLOW_GLIDE_MS = 250;
+// Past two frames at 60 Hz, or one at 30 Hz.
+const LATE_FRAME_MS = 40;
 const glides = new WeakMap<Renderer, { target: number; stop: () => void }>();
 
 // Whether the view is on its way to the voice: a relocate meanwhile sees it
@@ -143,13 +145,24 @@ const scrollFollowTo = (renderer: Renderer, aim: number, jump: boolean) => {
     if (t < 1) frame = requestAnimationFrame(tick);
     else stop();
   };
-  // A frame moves the glide on by at most two frames at 60 Hz: Read Aloud
-  // prepares the next sentence's audio on the main thread as a sentence
-  // starts, and a glide held up meanwhile picks up where it paused instead of
-  // leaping ahead.
+  // Many glides start with a sentence, whose other work holds up the first
+  // frames. The glide sets off once a frame comes on time, so it doesn't jump
+  // and stall on the way, or after as long as it takes itself.
+  //
+  // A frame moves it on by at most two frames at 60 Hz, the first by one: a
+  // glide held up later picks up where it paused instead of leaping ahead.
+  let waited = 0;
   const tick = (now: number) => {
-    step(Math.min(now - (lastFrame ?? now), 1000 / 30));
+    const ms = now - (lastFrame ?? now);
     lastFrame = now;
+    if (!elapsed && ms > LATE_FRAME_MS) {
+      waited += ms;
+      if (waited < SCROLLED_FOLLOW_GLIDE_MS) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
+    }
+    step(Math.min(ms, 1000 / (elapsed ? 30 : 60)));
   };
   // Land when the glide would have if frames stop: the page was hidden
   // meanwhile, or a CarPlay-only WebView reports visible without running any.

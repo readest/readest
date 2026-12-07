@@ -2954,6 +2954,7 @@
   "Also known as": "หรือเรียกอีกชื่อว่า",
   "Clear X-Ray": "ล้าง X-Ray",
   "Clear the X-Ray of this book?": "ล้าง X-Ray ของหนังสือเล่มนี้หรือไม่",
+  "Clear the X-Ray of this book? Devices that sync Book Data will clear it too.": "ล้าง X-Ray ของหนังสือเล่มนี้หรือไม่ อุปกรณ์ที่ซิงค์ข้อมูลหนังสือจะล้างด้วยเช่นกัน",
   "Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.": "รวบรวมตัวละคร สถานที่ และเหตุการณ์ที่คุณอ่านมาแล้วโดยไม่สปอยล์ ด้วยตัวแปล AI ด้านบน",
   "Update While Reading": "อัปเดตขณะอ่าน",
   "Device limit reached": "ถึงขีดจำกัดจำนวนอุปกรณ์แล้ว",
