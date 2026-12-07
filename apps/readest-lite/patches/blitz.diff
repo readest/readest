@@ -366,7 +366,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      /// How many clicks have been made in quick succession
      pub(crate) click_count: u16,
      /// Whether we're currently in a text selection drag (moved 2px+ from mousedown)
-@@ -375,10 +390,15 @@
+@@ -375,10 +390,18 @@
      // TODO: collapse animating state into a bitflags
      /// Whether there are active CSS animations/transitions (so we should re-render every frame)
      pub(crate) has_active_animations: bool,
@@ -377,12 +377,15 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      pub(crate) has_canvas: bool,
      /// Whether there are subdocuments that are animating (so we should re-render every frame)
      pub(crate) subdoc_is_animating: bool,
++    /// In a frame's document: the user scroll (a pan, its fling, the wheel) nothing in it could
++    /// take, which the document around it scrolls by from the frame (`scroll_past_frame`).
++    pub(crate) outer_scroll: Option<crate::util::Point<f64>>,
 +    /// See `take_damage`.
 +    pub(crate) damaged_since_taken: bool,
  
      /// Map of id attribute values to node IDs for fast lookups.
      /// May contain multiple nodes for the same id: `get_element_by_id`
-@@ -394,6 +414,8 @@
+@@ -394,6 +417,8 @@
      pub(crate) controls_to_form: HashMap<NodeId, NodeId>,
      /// Nodes that contain sub documents
      pub(crate) sub_document_nodes: HashSet<NodeId>,
@@ -391,7 +394,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      /// Load state (abort controller and in-flight request id) for each
      /// `<iframe>` element whose sub-document is loaded automatically
      pub(crate) iframe_loads: HashMap<NodeId, crate::iframe::IframeLoad>,
-@@ -410,7 +432,8 @@
+@@ -410,7 +435,8 @@
      pub(crate) pending_resource_deallocations: Vec<anyrender::ResourceId>,
  
      /// Cache of loaded images, keyed by URL. Allows reusing images across multiple
@@ -401,7 +404,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      pub(crate) image_cache: HashMap<String, ImageData>,
  
      /// Tracks in-flight image requests. When an image is being fetched, additional
-@@ -418,6 +441,10 @@
+@@ -418,6 +444,10 @@
      /// Value is a list of (node_id, image_type) pairs waiting for the image.
      pub(crate) pending_images: HashMap<String, Vec<(NodeId, ImageType)>>,
  
@@ -412,7 +415,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      /// Nodes whose `background-image`/`mask-image` layers need flushing to
      /// dedicated storage on the node because their style changed (populated by
      /// the style traversal and by pseudo-element box construction).
-@@ -559,12 +586,16 @@
+@@ -559,12 +589,17 @@
              hover_node_is_text: false,
              last_client_pointer_position: None,
              focus_node_id: None,
@@ -422,6 +425,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
              has_active_animations: false,
 +            animations_resolved_at: f64::NAN,
              subdoc_is_animating: false,
++            outer_scroll: None,
 +            damaged_since_taken: true,
              has_canvas: false,
              sub_document_nodes: HashSet::new(),
@@ -429,7 +433,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
              iframe_loads: HashMap::new(),
  
              #[cfg(feature = "custom-widget")]
-@@ -576,6 +607,7 @@
+@@ -576,6 +611,7 @@
              deferred_construction_nodes: Vec::new(),
              image_cache: HashMap::new(),
              pending_images: HashMap::new(),
@@ -437,7 +441,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
              pending_style_image_nodes: Vec::new(),
              pending_critical_resources: HashSet::new(),
              controls_to_form: HashMap::new(),
-@@ -590,6 +622,8 @@
+@@ -590,6 +626,8 @@
              devtools_title: None,
              last_mousedown_time: None,
              mousedown_position: taffy::Point::ZERO,
@@ -446,7 +450,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
              click_count: 0,
              drag_mode: DragMode::None,
              hovered_scrollbar: None,
-@@ -814,6 +848,30 @@
+@@ -814,6 +852,30 @@
          }
      }
  
@@ -477,7 +481,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      /// Toggle the `open` attribute of a `<details>` element, expanding or
      /// collapsing it. This is the default action triggered when the element's
      /// first `<summary>` child is activated.
-@@ -840,7 +898,8 @@
+@@ -840,7 +902,8 @@
          self.shell_provider.request_redraw();
      }
  
@@ -487,7 +491,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
          let node = &mut self.nodes[node_id];
          let did_change = node.element_data_mut().unwrap().set_style_property(
              name,
-@@ -851,9 +910,11 @@
+@@ -851,9 +914,11 @@
          if did_change {
              node.set_restyle_hint(RestyleHint::RESTYLE_STYLE_ATTRIBUTE);
          }
@@ -500,7 +504,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
          let node = &mut self.nodes[node_id];
          let did_change = node.element_data_mut().unwrap().remove_style_property(
              name,
-@@ -863,6 +924,7 @@
+@@ -863,6 +928,7 @@
          if did_change {
              node.set_restyle_hint(RestyleHint::RESTYLE_STYLE_ATTRIBUTE);
          }
@@ -508,7 +512,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      }
  
      pub fn sub_document_node_ids(&self) -> Vec<NodeId> {
-@@ -1093,6 +1155,9 @@
+@@ -1093,6 +1159,9 @@
              if let Some(before) = node.before() {
                  self.drop_node_ignoring_parent_with(before, on_drop);
              }
@@ -518,7 +522,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
              if let Some(after) = node.after() {
                  self.drop_node_ignoring_parent_with(after, on_drop);
              }
-@@ -1124,6 +1189,20 @@
+@@ -1124,6 +1193,20 @@
          for nested_id in nested {
              self.deallocate_anonymous_block(nested_id);
          }
@@ -539,7 +543,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
  
          self.remove_node_from_tree(anon_id);
      }
-@@ -1397,7 +1476,13 @@
+@@ -1397,7 +1480,13 @@
                          "Resource load failed"
                      );
                      #[cfg(not(feature = "tracing"))]
@@ -554,7 +558,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
                  } else {
                      #[cfg(feature = "tracing")]
                      tracing::warn!(error = err.as_str(), "Resource load failed (no url)");
-@@ -1493,6 +1578,41 @@
+@@ -1493,6 +1582,41 @@
          }
      }
  
@@ -596,7 +600,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      /// Cache a loaded image and apply it to all nodes waiting on it
      /// (`<img>` elements, `background-image` layers and `mask-image` layers).
      fn apply_loaded_image(&mut self, url: &str, image: ImageData) {
-@@ -1526,6 +1646,7 @@
+@@ -1526,6 +1650,7 @@
                      // Clear layout cache
                      node.clear_layout_cache();
                      node.insert_damage(ALL_DAMAGE);
@@ -604,7 +608,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
                  }
                  ImageType::Background(idx) | ImageType::Mask(idx) => {
                      let layer_image = node.element_data_mut().and_then(|el| {
-@@ -1684,6 +1805,62 @@
+@@ -1684,6 +1809,62 @@
              self.snapshot_node_state_only(node_id);
          }
          cb(&mut self.nodes[node_id]);
@@ -667,7 +671,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      }
  
      // Takes (x, y) co-ordinates (relative to the )
-@@ -1780,7 +1957,7 @@
+@@ -1780,7 +1961,7 @@
  
      pub fn focus_next_node(&mut self) -> Option<NodeId> {
          let focussed_node_id = self.get_focussed_node_id()?;
@@ -676,7 +680,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
          self.set_focus_to(id);
          Some(id)
      }
-@@ -1788,11 +1965,43 @@
+@@ -1788,11 +1969,43 @@
      /// Move focus to the previous focussable node in the document
      pub fn focus_prev_node(&mut self) -> Option<NodeId> {
          let focussed_node_id = self.get_focussed_node_id()?;
@@ -721,7 +725,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      /// Clear the focussed node
      pub fn clear_focus(&mut self) {
          if let Some(id) = self.focus_node_id {
-@@ -1810,6 +2019,27 @@
+@@ -1810,6 +2023,27 @@
          }
      }
  
@@ -749,7 +753,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      pub fn set_mousedown_node_id(&mut self, node_id: Option<NodeId>) {
          self.mousedown_node_id = node_id.and_then(|id| self.nearest_non_anonymous_ancestor(id));
      }
-@@ -1838,10 +2068,14 @@
+@@ -1838,10 +2072,14 @@
          }
  
          // Focus the new node
@@ -765,7 +769,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
          );
  
          // Update :focus-within on the ancestor chains (shared prefix stays)
-@@ -2049,13 +2283,21 @@
+@@ -2049,13 +2287,21 @@
          }
  
          self.hover_node_id = hover_node_id;
@@ -790,7 +794,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      pub fn clear_hover(&mut self) -> bool {
          // The pointer is no longer over the document, so stop re-resolving
          // hover state against it.
-@@ -2073,9 +2315,7 @@
+@@ -2073,9 +2319,7 @@
  
          self.hover_node_id = None;
          self.hover_node_is_text = false;
@@ -801,7 +805,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
  
          true
      }
-@@ -2333,6 +2573,56 @@
+@@ -2333,6 +2577,56 @@
          self.stylist.device()
      }
  
@@ -858,7 +862,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      pub fn get_cursor(&self) -> Option<CursorIcon> {
          // Prefer the precise hit node: `cursor` and `user-select` may be set on
          // a pseudo-element or resolved on an anonymous box, and text hits carry
-@@ -2440,6 +2730,40 @@
+@@ -2440,6 +2734,40 @@
          (pos, *self.nodes[node_id].unrounded_layout())
      }
  
@@ -899,7 +903,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      /// Computes the size and position of the `Node` relative to the viewport
      pub fn get_client_bounding_rect(&self, node_id: NodeId) -> Option<BoundingRect> {
          // Non-atomic inline elements have no layout box of their own: return
-@@ -2447,17 +2771,93 @@
+@@ -2447,17 +2775,93 @@
          if let Some(rects) = self.inline_fragment_rects(node_id) {
              return rects.reduce(BoundingRect::union);
          }
@@ -1002,7 +1006,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      }
  
      /// CSSOM View's `offsetLeft`/`offsetTop`/`offsetWidth`/`offsetHeight` as a single rect:
-@@ -2528,7 +2928,7 @@
+@@ -2528,7 +2932,7 @@
      pub fn node_client_rects(&self, node_id: NodeId) -> Vec<BoundingRect> {
          match self.inline_fragment_rects(node_id) {
              Some(rects) => rects.collect(),
@@ -1011,7 +1015,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
          }
      }
  
-@@ -2543,20 +2943,339 @@
+@@ -2543,20 +2947,339 @@
  
          // Only non-atomic inline elements lack their own layout box: they are
          // flattened into the containing inline root's text layout as style spans.
@@ -1363,7 +1367,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      }
  
      /// The first element in tree order with the given tag name. The root element and
-@@ -2661,6 +3380,125 @@
+@@ -2661,6 +3384,125 @@
          Some((inline_root.id, byte_offset))
      }
  
@@ -1489,7 +1493,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      /// Set the text selection range (creates a new selection from anchor to focus)
      pub fn set_text_selection(
          &mut self,
-@@ -2685,6 +3523,52 @@
+@@ -2685,6 +3527,52 @@
          }
      }
  
@@ -1542,7 +1546,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      /// Get the parent ID and sibling index for a node if it's an anonymous block.
      /// Returns (None, None) for non-anonymous blocks.
      fn anonymous_block_location(&self, node_id: NodeId) -> (Option<NodeId>, Option<usize>) {
-@@ -2724,6 +3608,13 @@
+@@ -2724,6 +3612,13 @@
      }
  
      /// Clear the text selection
@@ -1556,7 +1560,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      pub fn clear_text_selection(&mut self) {
          self.text_selection.clear();
      }
-@@ -2944,6 +3835,66 @@
+@@ -2944,6 +3839,66 @@
  /// Snap a CSSOM geometry value to a 1/64px grid (the precision of Blink's `LayoutUnit`).
  /// Layout values are accumulated in `f32`, so e.g. seven `55/7`-wide flex items would
  /// otherwise end at `55.0000005` and appear to overflow their 55px container.
@@ -1623,7 +1627,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
  fn snap_to_layout_unit(value: f64) -> f64 {
      (value * 64.0).round() / 64.0
  }
-@@ -3508,6 +4459,58 @@
+@@ -3508,6 +4463,58 @@
  }
  
  #[cfg(test)]
@@ -1682,7 +1686,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
  mod inline_with_only_block_children_tests {
      use super::*;
      use crate::qual_name;
-@@ -3781,3 +4784,7 @@
+@@ -3781,3 +4788,7 @@
          );
      }
  }
@@ -1790,6 +1794,14 @@ diff -ruN blitz/packages/blitz-dom/src/events/mod.rs blitz/packages/blitz-dom/sr
  use pointer::{handle_click, handle_pointerdown, handle_pointermove, handle_pointerup};
  
  use crate::{BaseDocument, events::pointer::handle_wheel};
+@@ -134,6 +134,7 @@
+         if let Some(ui_event) = ui_event {
+             sub_doc.handle_ui_event(ui_event);
+         }
++        doc.scroll_past_frame(target_node_id, &mut dispatch_event);
+ 
+         if set_focus {
+             generate_focus_events(
 diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-dom/src/events/pointer.rs
 --- blitz/packages/blitz-dom/src/events/pointer.rs
 +++ blitz/packages/blitz-dom/src/events/pointer.rs
@@ -5958,7 +5970,7 @@ diff -ruN blitz/packages/blitz-dom/src/resolve.rs blitz/packages/blitz-dom/src/r
          timer.record_time("c_damage");
  
          // Re-resolve the hover node from the pointer position against the fresh
-@@ -138,34 +191,83 @@
+@@ -138,34 +191,85 @@
          // if the hovered node actually changes.
          self.refresh_hover();
  
@@ -6030,6 +6042,8 @@ diff -ruN blitz/packages/blitz-dom/src/resolve.rs blitz/packages/blitz-dom/src/r
 +                damaged |= sub_doc.take_damage();
                  subdoc_is_animating |= sub_doc.is_animating();
              }
++            // A fling the frame's document can't take moves the scrollers around it.
++            damaged |= self.scroll_past_frame(node_id, &mut |_| {});
          }
 +        self.sub_document_nodes = nodes;
          self.subdoc_is_animating = subdoc_is_animating;
@@ -6062,7 +6076,7 @@ diff -ruN blitz/packages/blitz-dom/src/resolve.rs blitz/packages/blitz-dom/src/r
      }
  
      fn resolve_transforms(&mut self, node_id: NodeId) -> Rect {
-@@ -222,7 +324,8 @@
+@@ -222,7 +326,8 @@
              overflow = overflow.union(child_rect_in_self);
          }
          *self.nodes[node_id].hoisted_children.borrow_mut() = hoisted_children;
@@ -6072,7 +6086,7 @@ diff -ruN blitz/packages/blitz-dom/src/resolve.rs blitz/packages/blitz-dom/src/r
              let Some(pseudo) = pseudo else { continue };
              if self.nodes[pseudo].is_out_of_flow() {
                  continue;
-@@ -453,6 +556,22 @@
+@@ -453,6 +558,22 @@
              }
          };
          taffy::compute_root_layout(&mut state, root_element_id, available_space);
@@ -6095,7 +6109,7 @@ diff -ruN blitz/packages/blitz-dom/src/resolve.rs blitz/packages/blitz-dom/src/r
          #[cfg(feature = "writing-mode")]
          state.physicalise_and_round_layout(root_element_id);
          #[cfg(not(feature = "writing-mode"))]
-@@ -462,3 +581,97 @@
+@@ -462,3 +583,97 @@
          // taffy::print_tree(self, root_node_id)
      }
  }
@@ -6212,6 +6226,49 @@ diff -ruN blitz/packages/blitz-dom/src/scrolling.rs blitz/packages/blitz-dom/src
                  let event = BlitzScrollEvent {
                      scroll_top: offset.y,
                      scroll_left: offset.x,
+@@ -410,7 +412,7 @@
+         scroll_y: f64,
+         dispatch_event: &mut dyn FnMut(DomEvent),
+     ) -> bool {
+-        self.scroll(
++        let moved = self.scroll(
+             ScrollRequest {
+                 target: anchor_node_id.map_or(ScrollTarget::Viewport, ScrollTarget::Node),
+                 amount: ScrollAmount::By(Point {
+@@ -425,7 +427,32 @@
+                 interrupt_animation: true,
+             },
+             dispatch_event,
+-        )
++        );
++        // A frame's document that can't scroll leaves the scroll to the document around it.
++        if !moved && self.subdocument_depth > 0 && (scroll_x != 0.0 || scroll_y != 0.0) {
++            let outer = self.outer_scroll.get_or_insert(Point { x: 0.0, y: 0.0 });
++            outer.x += scroll_x;
++            outer.y += scroll_y;
++        }
++        moved
++    }
++
++    /// Scrolls the scrollers around the frame `node_id` by what its document left to them.
++    pub(crate) fn scroll_past_frame(
++        &mut self,
++        node_id: NodeId,
++        dispatch_event: &mut dyn FnMut(DomEvent),
++    ) -> bool {
++        let Some(outer) = self
++            .nodes
++            .get_mut(node_id)
++            .and_then(|node| node.subdoc_mut())
++            .and_then(|doc| doc.inner_mut().outer_scroll.take())
++        else {
++            return false;
++        };
++        let parent = self.nodes[node_id].parent;
++        self.scroll_chain_by(parent, outer.x, outer.y, dispatch_event)
+     }
+ 
+     /// Duration (in milliseconds) of an animated scroll.
 diff -ruN blitz/packages/blitz-dom/src/stylo.rs blitz/packages/blitz-dom/src/stylo.rs
 --- blitz/packages/blitz-dom/src/stylo.rs
 +++ blitz/packages/blitz-dom/src/stylo.rs

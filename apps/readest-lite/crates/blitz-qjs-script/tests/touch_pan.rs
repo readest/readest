@@ -51,18 +51,27 @@ fn finger(x: f32, y: f32, phase: Phase) -> UiEvent {
     }
 }
 
+const BUTTON: &str = "<button id='b' style='display: block; width: 180px; height: 100px'>b</button>";
+
 /// Puts a finger on the button in a scroller, moves it `d` px up in 5 steps and lifts it: whether
 /// the button was clicked, and how far the scroller scrolled.
 fn swipe(d: f32) -> (bool, f64) {
-    let html = "<!DOCTYPE html><html><body style='margin: 0'>\
+    swipe_on(BUTTON, d)
+}
+
+/// [`swipe`] with `first` (100px tall, with `b`'s click handler on `#b`) in place of the button.
+fn swipe_on(first: &str, d: f32) -> (bool, f64) {
+    let html = format!(
+        "<!DOCTYPE html><html><body style='margin: 0'>\
         <div id='s' style='position: absolute; left: 10px; top: 10px; width: 200px; height: 300px; overflow: auto'>\
-        <button id='b' style='display: block; width: 180px; height: 100px'>b</button><div style='height: 1000px'></div></div>\
-        </body></html>";
+        {first}<div style='height: 1000px'></div></div>\
+        </body></html>"
+    );
     let config = DocumentConfig {
         viewport: Some(Viewport::new(400, 500, 1.0, ColorScheme::Light)),
         ..DocumentConfig::default()
     };
-    let mut doc = QjsDocument::from_html(html, config);
+    let mut doc = QjsDocument::from_html(&html, config);
     doc.eval(
         "window.clicked = false; document.getElementById('b').onclick = () => { clicked = true };",
         "test",
@@ -105,6 +114,63 @@ fn a_finger_that_moves_past_the_touch_slop_scrolls() {
             !clicked && top > 0.0,
             "moved {d} px: clicked {clicked}, scrolled {top}"
         );
+    }
+}
+
+// A frame that can't scroll passes the pan on to the scroller around it, as Chromium chains it:
+// foliate-js sizes each section's frame to its content in Scrolled Mode, and Lite dropped every
+// finger drag on the book there (and the wheel over it). The frame's `#b` is a plain box.
+#[test]
+fn a_pan_on_a_frame_that_cannot_scroll_scrolls_the_scroller_around_it() {
+    let frame = "<iframe id='b' style='display: block; border: 0; width: 180px; height: 100px' \
+        srcdoc=\"<body style='margin: 0'><p style='margin: 0; height: 100px'>x</p></body>\"></iframe>";
+    let on_button = swipe(40.0);
+    assert!(on_button.1 > 0.0, "{on_button:?}");
+    assert_eq!(swipe_on(frame, 40.0), (false, on_button.1));
+}
+
+/// Flicks a finger 40px up over `first` in a scroller (as [`swipe_on`], 8 ms a step): how far the
+/// scroller had scrolled when the finger lifted, and 5 frames later.
+fn flick_on(first: &str) -> (f64, f64) {
+    let html = format!(
+        "<!DOCTYPE html><html><body style='margin: 0'>\
+        <div id='s' style='position: absolute; left: 10px; top: 10px; width: 200px; height: 300px; overflow: auto'>\
+        {first}<div style='height: 5000px'></div></div></body></html>"
+    );
+    let config = DocumentConfig {
+        viewport: Some(Viewport::new(400, 500, 1.0, ColorScheme::Light)),
+        ..DocumentConfig::default()
+    };
+    let mut doc = QjsDocument::from_html(&html, config);
+    doc.inner_mut().resolve(0.0);
+    let top = |doc: &mut QjsDocument| {
+        let d = doc.inner_mut();
+        let s = d.get_element_by_id("s").unwrap();
+        d.get_node(s).unwrap().scroll_offset().y
+    };
+    let (x, y) = (100.0, 60.0);
+    doc.handle_ui_event(finger(x, y, Phase::Down));
+    for i in 1..=5 {
+        std::thread::sleep(std::time::Duration::from_millis(8));
+        doc.handle_ui_event(finger(x, y - 8.0 * i as f32, Phase::Move));
+    }
+    doc.handle_ui_event(finger(x, y - 40.0, Phase::Up));
+    let lifted = top(&mut doc);
+    for _ in 0..5 {
+        std::thread::sleep(std::time::Duration::from_millis(16));
+        doc.inner_mut().resolve(0.0);
+    }
+    (lifted, top(&mut doc))
+}
+
+// The fling after the finger lifts goes on past the frame too.
+#[test]
+fn a_fling_on_a_frame_that_cannot_scroll_carries_the_scroller_around_it_on() {
+    let frame = "<iframe style='display: block; border: 0; width: 180px; height: 100px' \
+        srcdoc=\"<body style='margin: 0'><p style='margin: 0; height: 100px'>x</p></body>\"></iframe>";
+    for first in [BUTTON, frame] {
+        let (lifted, later) = flick_on(first);
+        assert!(lifted > 0.0 && later > lifted, "{first}: {lifted} then {later}");
     }
 }
 
