@@ -51,11 +51,15 @@ function isSameRemotePosition(a: KoSyncProgress, b: KoSyncProgress, isFixedLayou
   // report names the same locator.
   if (isCfiProgress(a.progress) || isXPointerProgress(a.progress)) return true;
   // A page number is the same place only in a copy with the same page count.
+  // The counts the percentages imply are compared unrounded: a re-rounded
+  // percentage of one page moves its count by a hair, another copy by a page
+  // or more, whether the server counts pages from 1 or 0 (Kavita).
   if (isFixedLayout && /^\d+$/.test(a.progress ?? '')) {
+    const fractionA = getRemoteFraction(a);
+    const fractionB = getRemoteFraction(b);
+    if (fractionA === undefined || fractionB === undefined) return fractionA === fractionB;
     const page = Number(a.progress);
-    const pageCount = (p: KoSyncProgress) =>
-      getRemoteTotalPages(page, getRemoteFraction(p) ?? 0, 0, false);
-    return pageCount(a) === pageCount(b);
+    return Math.abs(page / fractionA - page / fractionB) < 0.5;
   }
   // Percentage-only servers need a new decision when that value changed.
   return getRemoteFraction(a) === getRemoteFraction(b);

@@ -1482,6 +1482,25 @@ describe('useKOSync — Kavita zero-based percentage (#7503)', () => {
     expect(result.current.syncState).toBe('conflict');
   });
 
+  test('prompt: after moving to a Kavita page, a re-rounded report of it does not prompt', async () => {
+    // Kavita's page 3 of 11 is (3 - 1) / 11.
+    setupKavita(1, '3', 0.181818);
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('conflict');
+    await act(async () => {
+      await result.current.resolveWithRemote();
+    });
+    expect(result.current.syncState).toBe('synced');
+
+    h.getProgressMock.mockResolvedValue({ ...h.remote, percentage: 0.181819 });
+    await act(async () => {
+      h.activeCallback?.(true);
+      await flushMicrotasks();
+    });
+    expect(result.current.syncState).toBe('synced');
+  });
+
   test('prompt: a report from a copy with another page count still compares percentages', async () => {
     // Page 2 of a 40-page copy is not page 2 of this 11-page one.
     setupKavita(2, '2', 2 / 40);
