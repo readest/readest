@@ -33,10 +33,34 @@ export const useAIChatStore = create<AIChatState>((set, get) => ({
   currentBookHash: null,
 
   loadConversations: async (bookHash: string) => {
-    if (get().currentBookHash === bookHash && get().conversations.length > 0) {
+    const {
+      currentBookHash,
+      conversations: existingConversations,
+      activeConversationId,
+      activeConversationBookHash,
+      messages,
+    } = get();
+    const activeBookHash = activeConversationBookHash ?? currentBookHash;
+    const hasStaleActive =
+      (activeConversationId !== null || messages.length > 0) && activeBookHash !== bookHash;
+
+    if (currentBookHash === bookHash && existingConversations.length > 0) {
+      if (hasStaleActive) {
+        set({
+          activeConversationId: null,
+          activeConversationBookHash: null,
+          messages: [],
+        });
+      }
       return;
     }
-    set({ isLoadingHistory: true });
+
+    set({
+      isLoadingHistory: true,
+      ...(hasStaleActive
+        ? { activeConversationId: null, activeConversationBookHash: null, messages: [] }
+        : {}),
+    });
     try {
       const conversations = await aiStore.getConversations(bookHash);
       set({
