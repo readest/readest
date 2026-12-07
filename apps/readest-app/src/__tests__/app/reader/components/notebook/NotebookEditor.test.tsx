@@ -111,6 +111,16 @@ describe('NotebookEditor', () => {
     expect(editor.value).toBe('one\n\n- two\n- three');
   });
 
+  it('keeps a list marker outside the markers and formatted lines as they are', () => {
+    render(<NotebookEditor {...defaultProps} />);
+    const editor = typeAndSelect('- one', 0, 5);
+    fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
+    expect(editor.value).toBe('- **one**');
+    typeAndSelect('one\n<u>two</u>', 0, 14);
+    fireEvent.click(screen.getByRole('button', { name: 'Underline' }));
+    expect(editor.value).toBe('<u>one</u>\n<u>two</u>');
+  });
+
   it('bolds pasted lines that hold a Unicode line separator', () => {
     render(<NotebookEditor {...defaultProps} />);
     const editor = typeAndSelect('one\u2028two\nthree', 0, 13);

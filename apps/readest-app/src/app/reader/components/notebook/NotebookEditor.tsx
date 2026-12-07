@@ -79,21 +79,7 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
       const isWrapped = (text: string) =>
         text.length >= open.length + close.length && text.startsWith(open) && text.endsWith(close);
       const text = value.slice(start, end);
-      if (text.includes('\n')) {
-        // Markdown can't carry the markers across paragraphs or list items,
-        // so each line gets its own pair, after any list marker.
-        const lines = text.split('\n').map((line) => /^(\s*(?:[-+*]\s+)?)(.*?)(\s*)$/s.exec(line)!);
-        const unwrap = lines.every(([, , body]) => !body || isWrapped(body));
-        replacement = lines
-          .map(([line, marker, body, rest]) => {
-            if (!body) return line;
-            const inner = unwrap
-              ? body.slice(open.length, -close.length)
-              : `${open}${body}${close}`;
-            return `${marker}${inner}${rest}`;
-          })
-          .join('\n');
-      } else if (
+      if (
         start >= open.length &&
         value.slice(start - open.length, start) === open &&
         value.slice(end, end + close.length) === close
@@ -101,11 +87,23 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
         start -= open.length;
         end += close.length;
         replacement = text;
-      } else if (isWrapped(text)) {
-        replacement = text.slice(open.length, -close.length);
+      } else if (!text) {
+        replacement = `${open}${close}`;
+        caret = start + open.length;
       } else {
-        replacement = `${open}${text}${close}`;
-        if (!text) caret = start + open.length;
+        // Markdown can't carry the markers across paragraphs or list items,
+        // so each line gets its own pair, after any list marker.
+        const lines = text.split('\n').map((line) => /^(\s*(?:[-+*]\s+)?)(.*?)(\s*)$/s.exec(line)!);
+        const unwrap = lines.every(([, , body]) => !body || isWrapped(body));
+        replacement = lines
+          .map(([line, marker, body, rest]) => {
+            if (!body || (!unwrap && isWrapped(body))) return line;
+            const inner = unwrap
+              ? body.slice(open.length, -close.length)
+              : `${open}${body}${close}`;
+            return `${marker}${inner}${rest}`;
+          })
+          .join('\n');
       }
     }
     editor.focus();
