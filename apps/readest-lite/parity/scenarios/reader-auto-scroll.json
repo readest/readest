@@ -1,0 +1,19 @@
+{
+  "name": "reader-auto-scroll",
+  "book": "/run/media/chrox/Backup/dev/kindle-cef/share/books/novel.epub",
+  "size": [536, 724],
+  "scale": 2,
+  "eink": true,
+  "fonts": "/run/media/chrox/Backup/dev/kindle-cef/share/fonts/latin",
+  "capture_ms": 3000,
+  "step_ms": 4000,
+  "steps": [
+    "wait:15000",
+    "520,400",
+    "268,362",
+    "text:View Options",
+    "text:Auto Scroll",
+    "[aria-label=\"Slower\"]",
+    "[aria-label=\"Exit Auto Scroll\"]"
+  ]
+}

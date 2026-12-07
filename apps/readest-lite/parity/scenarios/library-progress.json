@@ -1,0 +1,9 @@
+{
+  "name": "library-progress",
+  "after": "reader-turns-eink",
+  "size": [536, 724],
+  "scale": 2,
+  "eink": true,
+  "fonts": "/run/media/chrox/Backup/dev/kindle-cef/share/fonts/latin",
+  "steps": ["wait:15000", "[aria-label=\"View Menu\"]", "text:List", "key:Escape"]
+}

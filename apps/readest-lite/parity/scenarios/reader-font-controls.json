@@ -1,0 +1,23 @@
+{
+  "name": "reader-font-controls",
+  "book": "/run/media/chrox/Backup/dev/kindle-cef/share/books/novel.epub",
+  "size": [536, 724],
+  "scale": 2,
+  "eink": true,
+  "fonts": "/run/media/chrox/Backup/dev/kindle-cef/share/fonts/latin",
+  "capture_ms": 3000,
+  "step_ms": 4000,
+  "steps": [
+    "wait:15000",
+    "520,400",
+    "268,362",
+    "text:View Options",
+    "text:Settings",
+    "[data-setting-id=\"settings.font.fontWeight\"] [aria-label=\"Increase\"]",
+    "text:Layout",
+    "[data-setting-id=\"settings.layout.paragraphMargin\"] [aria-label=\"Increase\"]",
+    "text:Full Justification",
+    "text:Hyphenation",
+    "key:Escape"
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "name": "online-kosync",
+  "book": "/run/media/chrox/Backup/dev/kindle-cef/share/books/novel.epub",
+  "size": [536, 724],
+  "scale": 2,
+  "eink": true,
+  "fonts": "/run/media/chrox/Backup/dev/kindle-cef/share/fonts/latin",
+  "server": ["kosync_server.py", 7210],
+  "capture_ms": 3000,
+  "step_ms": 4000,
+  "steps": [
+    "wait:15000",
+    "520,400",
+    "268,362",
+    "text:View Options",
+    "text:Settings",
+    "text:Integrations",
+    "text:KOReader",
+    "input[placeholder=\"Your Username\"]",
+    "type:parity",
+    "input[placeholder=\"Your Password\"]",
+    "type:parity-pw",
+    "drag:268,390>268,90",
+    "text:Connect",
+    "key:Escape",
+    "key:Escape",
+    "520,400",
+    "520,400"
+  ],
+  "settings": {
+    "kosync": {
+      "serverUrl": "http://127.0.0.1:7210/",
+      "username": "",
+      "userkey": "",
+      "deviceId": "",
+      "deviceName": "",
+      "checksumMethod": "binary",
+      "strategy": "prompt",
+      "sendMetadata": false,
+      "enabled": false
+    }
+  }
+}

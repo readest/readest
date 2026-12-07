@@ -1,0 +1,22 @@
+{
+  "name": "reader-bookmarks-list",
+  "book": "/run/media/chrox/Backup/dev/kindle-cef/share/books/novel.epub",
+  "size": [536, 724],
+  "scale": 2,
+  "eink": true,
+  "fonts": "/run/media/chrox/Backup/dev/kindle-cef/share/fonts/latin",
+  "capture_ms": 3000,
+  "step_ms": 4000,
+  "steps": [
+    "wait:15000",
+    "key:PageDown",
+    "key:PageDown",
+    "268,362",
+    "text:Table of Contents",
+    "[role=\"button\"][aria-label=\"Bookmark\"]",
+    "span[role=\"img\"][aria-label=\"Bookmark\"]",
+    "268,362",
+    "38,22"
+  ],
+  "after": "reader-bookmark"
+}
