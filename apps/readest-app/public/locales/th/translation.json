@@ -3033,5 +3033,10 @@
   "Refresh Cover": "รีเฟรชปก",
   "Remove Blank Lines": "ลบบรรทัดว่าง",
   "Hide empty lines between paragraphs in this book.": "ซ่อนบรรทัดว่างระหว่างย่อหน้าในหนังสือเล่มนี้",
-  "Masonry": "โมเสก"
+  "Masonry": "โมเสก",
+  "Select Annotations": "เลือกคำอธิบายประกอบ",
+  "Could not copy annotations": "ไม่สามารถคัดลอกคำอธิบายประกอบได้",
+  "Change Highlight Color": "เปลี่ยนสีไฮไลต์",
+  "Delete Selected Annotations?": "ลบคำอธิบายประกอบที่เลือกหรือไม่",
+  "Confirm Delete": "ยืนยันการลบ"
 }

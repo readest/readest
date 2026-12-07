@@ -3033,5 +3033,10 @@
   "Refresh Cover": "표지 새로고침",
   "Remove Blank Lines": "빈 줄 제거",
   "Hide empty lines between paragraphs in this book.": "이 책에서 문단 사이의 빈 줄을 숨깁니다.",
-  "Masonry": "메이슨리"
+  "Masonry": "메이슨리",
+  "Select Annotations": "주석 선택",
+  "Could not copy annotations": "주석을 복사할 수 없습니다",
+  "Change Highlight Color": "하이라이트 색상 변경",
+  "Delete Selected Annotations?": "선택한 주석을 삭제할까요?",
+  "Confirm Delete": "삭제 확인"
 }

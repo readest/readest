@@ -3114,5 +3114,10 @@
   "Refresh Cover": "মলাট রিফ্রেশ",
   "Remove Blank Lines": "ফাঁকা লাইন সরান",
   "Hide empty lines between paragraphs in this book.": "এই বইয়ে অনুচ্ছেদগুলোর মাঝের ফাঁকা লাইন লুকান।",
-  "Masonry": "ম্যাসনরি"
+  "Masonry": "ম্যাসনরি",
+  "Select Annotations": "টীকা নির্বাচন করুন",
+  "Could not copy annotations": "টীকা কপি করা যায়নি",
+  "Change Highlight Color": "হাইলাইটের রং পরিবর্তন করুন",
+  "Delete Selected Annotations?": "নির্বাচিত টীকা মুছবেন?",
+  "Confirm Delete": "মুছে ফেলা নিশ্চিত করুন"
 }

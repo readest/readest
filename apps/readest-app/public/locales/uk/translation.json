@@ -3276,5 +3276,10 @@
   "Refresh Cover": "Оновити обкладинку",
   "Remove Blank Lines": "Видаляти порожні рядки",
   "Hide empty lines between paragraphs in this book.": "Приховувати порожні рядки між абзацами в цій книзі.",
-  "Masonry": "Мозаїка"
+  "Masonry": "Мозаїка",
+  "Select Annotations": "Вибрати анотації",
+  "Could not copy annotations": "Не вдалося скопіювати анотації",
+  "Change Highlight Color": "Змінити колір виділення",
+  "Delete Selected Annotations?": "Видалити вибрані анотації?",
+  "Confirm Delete": "Підтвердити видалення"
 }

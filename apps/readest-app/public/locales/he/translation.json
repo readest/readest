@@ -3195,5 +3195,10 @@
   "Refresh Cover": "רענון כריכה",
   "Remove Blank Lines": "הסרת שורות ריקות",
   "Hide empty lines between paragraphs in this book.": "הסתרת שורות ריקות בין פסקאות בספר זה.",
-  "Masonry": "פסיפס"
+  "Masonry": "פסיפס",
+  "Select Annotations": "בחר הערות",
+  "Could not copy annotations": "לא ניתן להעתיק את ההערות",
+  "Change Highlight Color": "שנה צבע הדגשה",
+  "Delete Selected Annotations?": "למחוק את ההערות שנבחרו?",
+  "Confirm Delete": "אשר מחיקה"
 }
