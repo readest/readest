@@ -1356,11 +1356,11 @@ describe('a stale open reader', () => {
     await advance(0);
     expect(h.view.goTo).toHaveBeenCalledWith('remote-ahead');
 
-    // The next push is based on the position it moved to.
+    // The next push builds on the newest row it saw or sent, so the server takes it.
     h.state.progress = { location: 'remote-ahead' };
     rerender();
     await flushAutoSync();
-    expect(pushedConfig()).toEqual([expect.objectContaining({ baseUpdatedAt: 1500 })]);
+    expect(pushedConfig()).toEqual([expect.objectContaining({ baseUpdatedAt: 2000 })]);
   });
 
   test('sends its own move again when another device only re-saved the cloud position', async () => {
@@ -1372,15 +1372,44 @@ describe('a stale open reader', () => {
     await flushAutoSync();
     expect(pushCallCount()).toBe(1);
 
-    h.cfiCompareMock.mockImplementation((a) => (a === 'cfi-seen' ? 0 : -1));
-    h.state.syncedConfigs = [{ bookHash: 'h1', location: 'cfi-seen-resaved', updatedAt: 1500 }];
+    h.cfiCompareMock.mockImplementation((a, b) => (a === 'cfi-seen' || a === b ? 0 : -1));
+    const resaved = { bookHash: 'h1', location: 'cfi-seen-resaved', updatedAt: 1500 };
+    h.state.syncedConfigs = [resaved];
     rerender();
     await advance(0);
     expect(h.view.goTo).not.toHaveBeenCalled();
 
     await flushAutoSync();
     expect(pushCallCount()).toBe(2);
-    expect(pushedConfig()).toEqual([expect.objectContaining({ baseUpdatedAt: 1500 })]);
+    expect(pushedConfig()).toEqual([expect.objectContaining({ baseUpdatedAt: 2000 })]);
+
+    // useSync hands the last reply out again whenever `syncing` flips, a failed
+    // push included. The same row must not start another push.
+    h.state.syncedConfigs = [{ ...resaved }];
+    rerender();
+    await flushAutoSync();
+    expect(pushCallCount()).toBe(2);
+  });
+
+  test('a late reply to its own earlier push does not undo a newer move', async () => {
+    const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+    await flushAutoSync();
+    expect(pushCallCount()).toBe(1);
+
+    // A rewind is pushed while the first push is still in flight. It builds on
+    // that push, so the server doesn't refuse it as stale.
+    h.config.updatedAt = 3000;
+    h.state.progress = { location: 'cfi-rewound' };
+    rerender();
+    await flushAutoSync();
+    expect(pushedConfig()).toEqual([expect.objectContaining({ baseUpdatedAt: 1000 })]);
+
+    // Then the first push's own row comes back. It is further on, but not news.
+    h.cfiCompareMock.mockReturnValue(-1);
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: 'cfi-loc', updatedAt: 1000 }];
+    rerender();
+    await advance(0);
+    expect(h.view.goTo).not.toHaveBeenCalled();
   });
 
   test('leaves the reader alone when the server saved its push', async () => {
