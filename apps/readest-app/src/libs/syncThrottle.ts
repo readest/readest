@@ -90,18 +90,16 @@ export const throttleSync = async (
   const budgetMb = Number(env.SYNC_PULL_DAILY_BUDGET_MB);
   // Blocks count only while a budget is set, so unsetting it lifts them at once.
   if (kind === 'pull' && budgetMb > 0) {
-    const now = Date.now();
     let until = blockedUntil.get(userId);
-    if (until !== undefined && until <= now) {
+    if (until === undefined || until <= Date.now()) {
       blockedUntil.delete(userId);
-      until = undefined;
-    }
-    // Absent or expired here, the account may still be blocked by another isolate.
-    if (until === undefined) {
+      // Absent or expired here, the account may still be blocked by another isolate.
       until = await sharedBlockUntil(blockKey(userId, budgetMb));
-      if (until !== undefined && until > now) blockedUntil.set(userId, until);
     }
+    // Read after the lookup, which can end past the block's midnight.
+    const now = Date.now();
     if (until !== undefined && until > now) {
+      blockedUntil.set(userId, until);
       return refuse(env, userId, 'budget', Math.ceil((until - now) / 1000));
     }
   }

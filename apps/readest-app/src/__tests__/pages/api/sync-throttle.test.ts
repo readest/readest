@@ -308,6 +308,24 @@ describe('sync API throttle', () => {
     expect(res.status).toBe(200);
   });
 
+  it('lets the pull through when the cached block expires while it is read', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-06T23:59:59.900Z'));
+    currentUser = 'midnight-read-user';
+    vi.stubGlobal('caches', {
+      default: {
+        match: async () => {
+          // The read starts before midnight and finishes after the block ends.
+          vi.setSystemTime(new Date('2026-12-07T00:00:00.100Z'));
+          return new Response(String(Date.parse('2026-12-07T00:00:00Z')));
+        },
+        put: async () => undefined,
+      },
+    });
+
+    expect((await get('type=books&since=0&limit=1000')).status).toBe(200);
+  });
+
   it('lets the pull through when the cached block cannot be read', async () => {
     currentUser = 'cache-error-user';
     vi.stubGlobal('caches', {
