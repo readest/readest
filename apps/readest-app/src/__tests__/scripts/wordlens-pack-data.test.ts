@@ -28,6 +28,10 @@ const EN_SOURCE_PAIRS = [
   'en-vi',
   'en-hu',
   'en-ar',
+  'en-ja',
+  'en-pl',
+  'en-tr',
+  'en-nl',
 ] as const;
 
 describe('Word Lens pack data — lemmatization invariants', () => {
@@ -114,6 +118,31 @@ describe('Word Lens pack data — lemmatization invariants', () => {
     const { entries, inflections } = load('en-it');
     expect(inflections['thickly']).toBe('thick');
     expect(JSON.stringify(entries['thick'])).toMatch(/spesso|grosso|denso/);
+  });
+
+  it.each([
+    ['ja', /厚い/, /^涙/, /^違法/],
+    ['pl', /gruby|gęsty/, /^łza/, /^nielegalny/],
+    ['tr', /kalın/, /^gözyaşı/, /^yasa dışı/],
+    ['nl', /dik/, /^traan/, /^illegaal/],
+  ] as const)('ships a discoverable en→%s pack with glosses in that language', (lang, thick, tears, illegal) => {
+    const manifest = JSON.parse(
+      readFileSync(resolve(DATA_DIR, 'manifest.json'), 'utf8'),
+    ) as WordLensManifest;
+    expect(manifest.packs).toContainEqual(
+      expect.objectContaining({
+        pair: `en-${lang}`,
+        source: 'en',
+        target: lang,
+        file: `en-${lang}.json`,
+      }),
+    );
+    const { entries, inflections } = load(`en-${lang}`);
+    const gloss = (w: string) => entries[w]?.g ?? entries[inflections[w] ?? '']?.g;
+    expect(inflections['thickly']).toBe('thick');
+    expect(gloss('thick')).toMatch(thick);
+    expect(gloss('tears')).toMatch(tears);
+    expect(gloss('illegal')).toMatch(illegal);
   });
 
   it('keeps the common noun "number" (not dropped as the comparative of "numb")', () => {
