@@ -67,11 +67,19 @@ hooks = """
 init = f'{out}/init.js'
 probe = open(scenario['probe']).read() if scenario.get('probe') else ''
 backend = os.environ.get('PARITY_BACKEND')
-backend_js = subprocess.run([sys.executable, f'{here}/backend.py', 'init', backend, 'lite'], check=True,
+# PARITY_ACCOUNT: the other app's account (cef), to see what that app synced.
+account = os.environ.get('PARITY_ACCOUNT', 'lite')
+backend_js = subprocess.run([sys.executable, f'{here}/backend.py', 'init', backend, account], check=True,
                             capture_output=True, text=True).stdout if backend else ''
+# `books`: files dropped on the library window (books-drop.js), as run_cef.mjs drops them. A real
+# drop lets the app read its files; these are copied where the fs scope allows (`**/Readest/**`).
+books = []
+for b in scenario.get('books', []):
+    os.makedirs(f'{home}/Drop/Readest', exist_ok=True)
+    books.append(os.path.abspath(shutil.copy(b, f'{home}/Drop/Readest/')))
 open(init, 'w').write(backend_js + open(f'{here}/ipc-log.js').read() + open(f'{here}/capture.js').read()
-                     + open(f'{here}/text-steps.js').read() + probe + hooks
-                     + f'\n__parityTexts({json.dumps(texts)});\n')
+                     + open(f'{here}/text-steps.js').read() + open(f'{here}/books-drop.js').read() + probe + hooks
+                     + f'\n__parityTexts({json.dumps(texts)});\n__parityDropBooks({json.dumps(books)});\n')
 
 env = {k: v for k, v in os.environ.items() if k != 'DBUS_SESSION_BUS_ADDRESS'
        and (not k.startswith('XDG_') or k in ('XDG_RUNTIME_DIR', 'XDG_SESSION_TYPE'))}
@@ -96,6 +104,10 @@ if scenario.get('fonts'):  # the only fonts installed (run_cef.mjs gives Readest
 server = subprocess.Popen([sys.executable, '-m', 'http.server', str(scenario['serve'][1]), '--bind', '127.0.0.1',
                            '--directory', scenario['serve'][0]], stdout=subprocess.DEVNULL,
                           stderr=subprocess.DEVNULL) if scenario.get('serve') else None
+# `server`: [SCRIPT, PORT], parity/SCRIPT started as `SCRIPT PORT OUT` for the run (a KOReader Sync
+# server); what it logs to OUT/server.jsonl compare.py compares between the apps.
+stub = subprocess.Popen([sys.executable, f"{here}/{scenario['server'][0]}", str(scenario['server'][1]), out],
+                        stdout=subprocess.DEVNULL) if scenario.get('server') else None
 args = ['dbus-run-session', '--', binary] + ([scenario['book']] if scenario.get('book') else [])
 # Its own process group, ended however this script ends: the app outlives a signal to
 # dbus-run-session alone, and a silent app would hold the loop below past the deadline.
@@ -129,6 +141,7 @@ finally:
     watchdog.cancel()
     stop()
     if server: server.terminate()
+    if stub: stub.terminate()
     try: proc.wait(10)
     except subprocess.TimeoutExpired: stop(signal.SIGKILL)
     log.close()

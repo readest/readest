@@ -34,9 +34,14 @@ at 2), e-ink or not, and steps:
 | `select:X,Y>X2,Y2` | CEF: mouse drag; Lite: long press then drag |
 | `drag:X,Y>X2,Y2` | A finger drag with no long press (a selection handle, a swipe) |
 
-Scenario keys: `book`, `size`, `scale`, `eink`, `fonts`, `settings` (saved settings to start with),
+Scenario keys: `book`, `books` (files dropped on the library window once it shows, as Readest
+imports a drop: several books in the library and no reader; they are copied under the home's
+`Drop/Readest/`, where the fs scope lets the app read them), `size`, `scale`, `eink`, `fonts`,
+`settings` (saved settings to start with; `globalViewSettings` merges into the defaults),
 `online` (hosts that bypass the closed proxy), `serve` (`[DIR, PORT]`: DIR served at
-`http://127.0.0.1:PORT/` during the run), `probe` (a script whose result each capture
+`http://127.0.0.1:PORT/` during the run), `server` (`[SCRIPT, PORT]`: `parity/SCRIPT PORT OUT`
+runs during the run, a KOReader Sync server in `kosync_server.py`; the requests it logs to
+`server.jsonl` must be the same from both apps), `probe` (a script whose result each capture
 records), `capture_ms`, `step_ms`, `settle_ms`, and `after` (run_all.sh starts both apps on a copy
 of their homes from that scenario's run, as after a restart; by hand, set `PARITY_HOME`).
 
@@ -241,10 +246,12 @@ test that fails without it, then the scenario) or a row in section 6. Fixes and 
 separate commits.
 
 **Harness**
-- H2: scenario key `books` (several books in the library), for W2.
+- H2: Done: scenario key `books` (several books in the library, dropped on the window).
 - H3: Done: `python3 parity/fixtures.py <books>/parity` writes features.epub (a footnote, an
   internal link, an image, a table), book.txt, book.fb2 and book.cbz, the same bytes on every run.
-  Still to add: a right-to-left chapter, and MOBI from the EPUB if a converter is at hand.
+  rtl.epub (Hebrew, pages right to left) since 2026-12-07. features.mobi and features.azw3 were
+  made once from features.epub with calibre 9.2.1's `ebook-convert` (its output isn't the same
+  bytes on every run, so fixtures.py doesn't make them); they live in share/books/parity.
 - H4: steps that failed once in a full sweep and passed when rerun (2026-11-28), each something
   Lite hadn't drawn yet at the capture: kindle-reader step 6 (rb16, the Table of Contents list);
   reader-theme steps 3 and 5 (rb19 and rb20, the Color panel, load average ~17 from other
