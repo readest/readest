@@ -1,0 +1,20 @@
+{
+  "name": "sync-highlight",
+  "size": [536, 724],
+  "scale": 2,
+  "eink": true,
+  "fonts": "/run/media/chrox/Backup/dev/kindle-cef/share/fonts/latin",
+  "probe": "parity/session-probe.js",
+  "capture_ms": 4000,
+  "step_ms": 5000,
+  "steps": [
+    "wait:20000",
+    "text:novel",
+    "wait:10000",
+    "520,400",
+    "select:50,146>305,146",
+    "[aria-label=\"Highlight\"]",
+    "300,600",
+    "wait:20000"
+  ]
+}
