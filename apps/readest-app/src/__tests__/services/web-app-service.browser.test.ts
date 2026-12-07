@@ -38,13 +38,113 @@ async function clearStore() {
   });
 }
 
+async function withStore<T>(
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('AppFileSystem', 1);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const request = run(db.transaction('files', mode).objectStore('files'));
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** The IndexedDB record at a resolved path, as books were saved before OPFS. */
+const idbRecord = (path: string) =>
+  withStore<{ path: string } | undefined>('readonly', (store) => store.get(path));
+const putIdbRecord = (path: string, content: string) =>
+  withStore('readwrite', (store) => store.put({ path, content }));
+
+/** The text of the OPFS file at a resolved path, or null when there is none. */
+async function opfsText(path: string): Promise<string | null> {
+  const segments = path.split('/');
+  const name = segments.pop()!;
+  try {
+    let dir = await navigator.storage.getDirectory();
+    for (const segment of segments) dir = await dir.getDirectoryHandle(segment);
+    return await (await (await dir.getFileHandle(name)).getFile()).text();
+  } catch {
+    return null;
+  }
+}
+
+async function clearOpfs() {
+  const root = await navigator.storage.getDirectory();
+  await root.removeEntry('Readest', { recursive: true }).catch(() => {});
+}
+
 describe('WebAppService', () => {
   let service: WebAppService;
 
   beforeEach(async () => {
     await clearStore();
+    await clearOpfs();
     service = new WebAppService();
     await service.init();
+  });
+
+  describe('book files in OPFS (#8367)', () => {
+    it('saves a book file in OPFS instead of IndexedDB', async () => {
+      await service.writeFile('h1/book.epub', 'Books', new File(['book bytes'], 'book.epub'));
+
+      expect(await opfsText('Readest/Books/h1/book.epub')).toBe('book bytes');
+      expect(await idbRecord('Readest/Books/h1/book.epub')).toBeUndefined();
+      const file = await service.openFile('h1/book.epub', 'Books');
+      expect(file.name).toBe('book.epub');
+      expect(await file.text()).toBe('book bytes');
+      expect(await service.readFile('h1/book.epub', 'Books', 'text')).toBe('book bytes');
+      expect((await service.stats('h1/book.epub', 'Books')).size).toBe(10);
+    });
+
+    it('keeps other folders in IndexedDB', async () => {
+      await service.writeFile('notes.json', 'Data', '{}');
+
+      expect(await idbRecord('Readest/notes.json')).toBeDefined();
+      expect(await opfsText('Readest/notes.json')).toBeNull();
+    });
+
+    it('still reads a book saved in IndexedDB before', async () => {
+      await putIdbRecord('Readest/Books/old/book.txt', 'old bytes');
+
+      expect(await service.exists('old/book.txt', 'Books')).toBe(true);
+      expect(await (await service.openFile('old/book.txt', 'Books')).text()).toBe('old bytes');
+      expect(await service.readFile('old/book.txt', 'Books', 'text')).toBe('old bytes');
+    });
+
+    it('moves a book saved in IndexedDB to OPFS when it is written again', async () => {
+      await putIdbRecord('Readest/Books/old/config.json', '{"v":1}');
+
+      await service.writeFile('old/config.json', 'Books', '{"v":2}');
+
+      expect(await idbRecord('Readest/Books/old/config.json')).toBeUndefined();
+      expect(await service.readFile('old/config.json', 'Books', 'text')).toBe('{"v":2}');
+    });
+
+    it('lists and deletes a book folder across both stores', async () => {
+      await putIdbRecord('Readest/Books/mixed/cover.png', 'old cover');
+      await service.writeFile('mixed/book.epub', 'Books', 'new book');
+      await service.copyFile('mixed/book.epub', 'Books', 'moved/book.epub', 'Books');
+
+      const items = await service.readDirectory('mixed', 'Books');
+      expect(items.map((item) => item.path).sort()).toEqual(['book.epub', 'cover.png']);
+      expect(await opfsText('Readest/Books/moved/book.epub')).toBe('new book');
+
+      await service.deleteDir('mixed', 'Books', true);
+
+      expect(await service.exists('mixed/book.epub', 'Books')).toBe(false);
+      expect(await service.exists('mixed/cover.png', 'Books')).toBe(false);
+      expect(await opfsText('Readest/Books/mixed/book.epub')).toBeNull();
+      expect(await service.readDirectory('mixed', 'Books')).toEqual([]);
+    });
   });
 
   it('should resolve file paths with base prefix', async () => {
