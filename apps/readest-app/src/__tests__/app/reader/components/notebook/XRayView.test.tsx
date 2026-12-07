@@ -167,15 +167,19 @@ describe('XRayView', () => {
 
   it('says when reading on left a long catch-up to Update (#8360)', async () => {
     h.xray = null;
-    useXRayStore.setState({
-      updates: { hash: { running: false, behind: { position: 0, location: 'cfi-page' } } },
-    });
     await renderView();
-    expect(screen.getByRole('status').textContent).toBe(
-      'X-Ray is behind your page. Update X-Ray to catch up.',
+    // There before the hint, so that a screen reader announces it.
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
+    act(() =>
+      useXRayStore.setState({
+        updates: { hash: { running: false, behind: { position: 0, location: 'cfi-page' } } },
+      }),
     );
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent).toBe('X-Ray is behind your page. Update X-Ray to catch up.');
     act(() => useXRayStore.setState({ updates: { hash: { running: true } } }));
-    expect(screen.queryByText('X-Ray is behind your page. Update X-Ray to catch up.')).toBeNull();
+    expect(status.textContent).toBe('');
   });
 
   // Since #8376 a Clear syncs, so other devices clear the X-Ray too.
