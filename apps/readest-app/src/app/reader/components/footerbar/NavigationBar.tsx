@@ -4,7 +4,19 @@ import { IoIosList as TOCIcon } from 'react-icons/io';
 import { RxSlider as SliderIcon } from 'react-icons/rx';
 import { RiFontFamily as FontIcon } from 'react-icons/ri';
 import { PiSun as ColorIcon } from 'react-icons/pi';
-import { MdOutlineHeadphones as TTSIcon } from 'react-icons/md';
+import {
+  MdOutlineHeadphones as TTSIcon,
+  MdOutlineSearch,
+  MdOutlineBookmarkBorder,
+  MdOutlineEditNote,
+  MdOutlineSettings,
+} from 'react-icons/md';
+import { useSettingsStore } from '@/store/settingsStore';
+import {
+  MOBILE_FOOTER_LABELS,
+  resolveMobileFooter,
+  type MobileFooterAction,
+} from '@/utils/mobileFooter';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -38,14 +50,34 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
   const { isSideBarVisible, isSideBarPinned } = useSidebarStore();
 
   const viewState = getViewState(bookKey);
+  const saved = useSettingsStore((state) => state.settings.mobileFooterActions);
+  const actions = resolveMobileFooter(saved).filter(
+    (action) => action !== 'toc' || !isSideBarVisible || !isSideBarPinned,
+  );
   const tocIconSize = useResponsiveSize(23);
   const fontIconSize = useResponsiveSize(18);
   const navPadding = isMobile ? `${gridInsets.bottom * 0.33 + 16}px` : '0px';
 
+  if (!actions.length) return null;
+  const icons: Record<MobileFooterAction, React.ReactNode> = {
+    toc: <TOCIcon size={tocIconSize} />,
+    color: <ColorIcon className={clsx(actionTab === 'color' && 'text-blue-500')} />,
+    progress: <SliderIcon className={clsx(actionTab === 'progress' && 'text-blue-500')} />,
+    font: (
+      <FontIcon size={fontIconSize} className={clsx(actionTab === 'font' && 'text-blue-500')} />
+    ),
+    tts: <TTSIcon className={viewState?.ttsEnabled ? 'text-blue-500' : ''} />,
+    search: <MdOutlineSearch />,
+    bookmark: <MdOutlineBookmarkBorder />,
+    note: <MdOutlineEditNote />,
+    settings: <MdOutlineSettings />,
+  };
+
   return (
     <div
       className={clsx(
-        'not-eink:bg-base-200 eink:bg-base-100 z-30 mt-auto flex w-full justify-between px-8 py-4',
+        'mobile-footer-actions not-eink:bg-base-200 eink:bg-base-100 z-30 mt-auto flex w-full justify-between py-4',
+        actions.length > 5 ? 'gap-2 overflow-x-auto px-3 [&>button]:shrink-0' : 'px-8',
         'eink:border-base-content eink:border-t',
         !forceMobileLayout && 'sm:hidden',
       )}
@@ -56,35 +88,14 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
         ...insetStyle,
       }}
     >
-      {isSideBarVisible && isSideBarPinned ? null : (
+      {actions.map((action) => (
         <Button
-          label={_('Table of Contents')}
-          icon={<TOCIcon size={tocIconSize} />}
-          onClick={() => onSetActionTab('toc')}
+          key={action}
+          label={_(MOBILE_FOOTER_LABELS[action])}
+          icon={icons[action]}
+          onClick={() => onSetActionTab(action)}
         />
-      )}
-      <Button
-        label={_('Color')}
-        icon={<ColorIcon className={clsx(actionTab === 'color' && 'text-blue-500')} />}
-        onClick={() => onSetActionTab('color')}
-      />
-      <Button
-        label={_('Reading Progress')}
-        icon={<SliderIcon className={clsx(actionTab === 'progress' && 'text-blue-500')} />}
-        onClick={() => onSetActionTab('progress')}
-      />
-      <Button
-        label={_('Font & Layout')}
-        icon={
-          <FontIcon size={fontIconSize} className={clsx(actionTab === 'font' && 'text-blue-500')} />
-        }
-        onClick={() => onSetActionTab('font')}
-      />
-      <Button
-        label={_('Speak')}
-        icon={<TTSIcon className={viewState?.ttsEnabled ? 'text-blue-500' : ''} />}
-        onClick={() => onSetActionTab('tts')}
-      />
+      ))}
     </div>
   );
 };

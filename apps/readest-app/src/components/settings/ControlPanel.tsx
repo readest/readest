@@ -29,6 +29,7 @@ import {
 } from './primitives';
 import NumberInput from './NumberInput';
 import PageTurnerSettings from './PageTurnerSettings';
+import MobileFooterCustomizer from './MobileFooterCustomizer';
 import AnnotationToolbarCustomizer from './AnnotationToolbarCustomizer';
 import { DEFAULT_ANNOTATION_TOOLBAR_ITEMS } from '@/utils/annotationToolbar';
 import { canShareText } from '@/utils/share';
@@ -79,6 +80,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
   const [copyToNotebook, setCopyToNotebook] = useState(viewSettings.copyToNotebook);
   const [copyWithCitation, setCopyWithCitation] = useState(viewSettings.copyWithCitation);
   const [showToolbarCustomizer, setShowToolbarCustomizer] = useState(false);
+  const [showMobileFooterCustomizer, setShowMobileFooterCustomizer] = useState(false);
   const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState(false);
   const [animated, setAnimated] = useState(viewSettings.animated);
   const [pageTurnStyle, setPageTurnStyle] = useState(viewSettings.pageTurnStyle || 'push');
@@ -557,6 +559,10 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
     );
   }
 
+  if (showMobileFooterCustomizer) {
+    return <MobileFooterCustomizer onBack={() => setShowMobileFooterCustomizer(false)} />;
+  }
+
   if (showKeyboardShortcuts) {
     return <KeyboardShortcutsSettings onBack={() => setShowKeyboardShortcuts(false)} />;
   }
@@ -668,6 +674,11 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
       />
 
       <BoxedList title={_('Shortcuts')} data-setting-id='settings.control.keyboardShortcuts'>
+        <NavigationRow
+          title={_('Reader Bottom Bar')}
+          status={_('Customize mobile reader buttons')}
+          onClick={() => setShowMobileFooterCustomizer(true)}
+        />
         <NavigationRow
           title={_('Keyboard Shortcuts')}
           status={_('Customize keyboard and mouse controls')}

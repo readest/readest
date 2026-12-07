@@ -11,6 +11,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useSpatialNavigation } from '@/app/reader/hooks/useSpatialNavigation';
 import { useWindowFocusRestore } from '@/app/reader/hooks/useWindowFocusRestore';
 import { getBookProgress, useReaderProgressStore } from '@/store/readerProgressStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useBookDataStore } from '@/store/bookDataStore';
@@ -166,6 +167,22 @@ const FooterBar: React.FC<FooterBarProps> = ({
           setHoveredBookKey('');
         }
         handleSpeakText();
+      } else if (tab === 'settings') {
+        const { setSettingsDialogBookKey, setSettingsDialogOpen } = useSettingsStore.getState();
+        setHoveredBookKey('');
+        setSettingsDialogBookKey(bookKey);
+        setSettingsDialogOpen(true);
+      } else if (tab === 'bookmark') {
+        void eventDispatcher.dispatch('toggle-bookmark', { bookKey });
+      } else if (tab === 'search') {
+        const { setSideBarBookKey, setSearchBarVisible } = useSidebarStore.getState();
+        if (config?.viewSettings) {
+          setConfig(bookKey, { viewSettings: { ...config.viewSettings, sideBarTab: 'toc' } });
+        }
+        setSideBarBookKey(bookKey);
+        setHoveredBookKey('');
+        setSideBarVisible(true);
+        setSearchBarVisible(true);
       } else if (tab === 'toc') {
         setHoveredBookKey('');
         if (config?.viewSettings) {
