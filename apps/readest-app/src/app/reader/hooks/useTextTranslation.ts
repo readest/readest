@@ -515,9 +515,12 @@ export function useTextTranslation(
     } catch (err) {
       console.warn('Translation failed:', err);
       // One retry for a transient failure; a paragraph that fails twice is left
-      // untranslated rather than retried forever.
+      // untranslated rather than retried forever. Check enabled before spending
+      // the budget: scheduleTranslation drops the retry when translation is off,
+      // and a dropped retry must not count against the paragraph.
       if (
         mountedRef.current &&
+        enabled.current &&
         generation === translationGeneration.current &&
         !retriedElements.current.has(el)
       ) {
