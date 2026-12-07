@@ -57,13 +57,23 @@ const waitFor = async (condition: () => boolean, timeout = 4000) => {
 
 const pageWidth = () => {
   const frames = [...(renderer!.shadowRoot?.querySelectorAll('iframe') ?? [])];
-  const shown = frames.find((f) => f.style.display !== 'none' && f.getBoundingClientRect().width);
+  // A page turn hides the previous spread's frames but leaves them their size.
+  const shown = frames.find(
+    (f) =>
+      f.style.display !== 'none' &&
+      getComputedStyle(f).visibility !== 'hidden' &&
+      f.getBoundingClientRect().width,
+  );
   return shown?.getBoundingClientRect().width ?? 0;
 };
 
 const mount = async (
   attrs: Record<string, string>,
-  { width = '800px', zoomBox }: { width?: string; zoomBox?: Box } = {},
+  {
+    width = '800px',
+    zoomBox,
+    source = book,
+  }: { width?: string; zoomBox?: Box; source?: typeof book } = {},
 ) => {
   const events: ZoomBox[] = [];
   renderer = document.createElement('foliate-fxl') as Renderer;
@@ -72,7 +82,7 @@ const mount = async (
   for (const [name, value] of Object.entries(attrs)) renderer.setAttribute(name, value);
   renderer.addEventListener('zoom-box', (e) => events.push((e as CustomEvent<ZoomBox>).detail));
   document.body.append(renderer);
-  renderer.open(book);
+  renderer.open(source);
   if (attrs['flow'] !== 'scrolled') await renderer.goToSpread(0, 'center');
   await waitFor(() => pageWidth() > 0);
   await nextFrames();
@@ -167,6 +177,27 @@ describe('fixed-layout zoom through a resize', () => {
     renderer!.setAttribute('scale-factor', '150');
     await nextFrames(4);
     expect(pageWidth(), 'the page reopened at another size').toBeCloseTo(800 * 1.5, 0);
+  });
+
+  // A page turn clears the shown pages while the next one loads. A resize then
+  // has no page size to fit, so the hold waits for the page.
+  it('holds the zoom through a resize while the next page loads', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slow = {
+      ...book,
+      sections: book.sections.map((section, i) =>
+        i === 1 ? { ...section, load: () => gate.then(section.load) } : section,
+      ),
+    };
+    await mount({ zoom: 'fit-width', 'scale-factor': '150' }, { source: slow });
+    const before = pageWidth();
+    const turned = renderer!.goToSpread(1, 'center');
+    await resize('560px');
+    release();
+    await turned;
+    await nextFrames();
+    expect(pageWidth(), 'the page changed size with the view').toBeCloseTo(before, 0);
   });
 
   it('fits the saved zoom to the view when no box was saved', async () => {
