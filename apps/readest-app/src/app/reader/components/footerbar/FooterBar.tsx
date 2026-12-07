@@ -190,6 +190,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
         }
         setSideBarVisible(true);
       } else if (tab === 'note') {
+        useSidebarStore.getState().setSideBarBookKey(bookKey);
         setHoveredBookKey('');
         setSideBarVisible(true);
         if (config?.viewSettings) {
