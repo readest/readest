@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createRef } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import NotebookMarkdownEditor from '@/app/reader/components/notebook/NotebookMarkdownEditor';
 import type { TextEditorRef } from '@/components/TextEditor';
 
@@ -54,6 +54,26 @@ describe('NotebookMarkdownEditor', () => {
     expect(props.onSave).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(textarea, { key: 'Enter' });
     expect(props.onSave).toHaveBeenCalledTimes(1);
+  });
+
+  it('continues a list on Enter, but not on the Enter that confirms an IME candidate', async () => {
+    const { textarea } = await setup('- 中文');
+    // happy-dom has no execCommand, which OverType inserts list items with.
+    document.execCommand = (command: string, _showUI?: boolean, text?: string) => {
+      textarea.setRangeText(text ?? '', textarea.selectionStart, textarea.selectionEnd, 'end');
+      return command === 'insertText';
+    };
+    onTestFinished(() => {
+      Reflect.deleteProperty(document, 'execCommand');
+    });
+    textarea.setSelectionRange(4, 4);
+    // Chrome confirms while composing; Safari ends the composition first but
+    // still sends keyCode 229.
+    fireEvent.keyDown(textarea, { key: 'Enter', isComposing: true, keyCode: 229 });
+    fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 229 });
+    expect(textarea.value).toBe('- 中文');
+    fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 13 });
+    expect(textarea.value).toBe('- 中文\n- ');
   });
 
   it('exposes the textarea and replaces its text through the ref', async () => {

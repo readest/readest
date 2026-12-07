@@ -118,8 +118,15 @@ const NotebookMarkdownEditor = forwardRef<TextEditorRef, NotebookMarkdownEditorP
         textarea.addEventListener(
           'keydown',
           (event) => {
-            if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
-            if (event.isComposing) return;
+            if (event.key !== 'Enter') return;
+            // The Enter that confirms an IME candidate (Safari sends 229 after
+            // compositionend) must not reach OverType's list continuation,
+            // which listens on document.
+            if (event.isComposing || event.keyCode === 229) {
+              event.stopPropagation();
+              return;
+            }
+            if (!(event.metaKey || event.ctrlKey)) return;
             event.preventDefault();
             event.stopPropagation();
             propsRef.current.onSave();
