@@ -11,6 +11,7 @@ import { walkTextNodes } from '@/utils/walk';
 import { debounce } from '@/utils/debounce';
 import { getLocale } from '@/utils/misc';
 import { getDirFromLanguage } from '@/utils/rtl';
+import { isValidLang } from '@/utils/lang';
 import { getTranslators } from '@/services/translators';
 import {
   extractSourcePayload,
@@ -220,11 +221,14 @@ export function useTextTranslation(
   const showTranslateSourceRef = useRef(viewSettings?.showTranslateSource);
 
   // The book's own language beats provider auto-detection, which can misfire on
-  // short or mixed fragments. Undefined falls back to the translator's AUTO.
-  const sourceLang =
-    book?.primaryLanguage && book.primaryLanguage.toLowerCase() !== 'und'
-      ? book.primaryLanguage
-      : undefined;
+  // short or mixed fragments. Pass it only when the book declares a valid tag:
+  // getPrimaryLanguage falls back to 'en' for missing/mul/zxx/unknown values, and
+  // treating that fallback as a declared source would disable auto-detection.
+  // Undefined falls back to the translator's AUTO.
+  const declaredLang = Array.isArray(book?.metadata?.language)
+    ? book.metadata.language[0]
+    : book?.metadata?.language;
+  const sourceLang = isValidLang(declaredLang) ? book?.primaryLanguage : undefined;
 
   const { translate, translator } = useTranslator({
     provider,
