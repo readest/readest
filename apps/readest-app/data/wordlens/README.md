@@ -69,7 +69,9 @@ aria2c -x16 -s16 -o raw-wiktextract-data.jsonl.gz https://kaikki.org/dictionary/
 > links in a translation (`[[наличный|нали́чные]]`) keep their shown text. A negated word
 > (`unbelievable`; en-zh's gloss has a negation and its base's has none) drops the
 > translations it repeats from its base or the base's lemma (`信じる`), since WikDict lost
-> the negation; with none left it gets no hint.
+> the negation. With none left it has no gloss of its own: an inflected form falls back to
+> its lemma, itself a negated word filtered the same way (`disallowed` → `disallow`), and
+> any other word gets no hint.
 ```bash
 cd apps/readest-app
 

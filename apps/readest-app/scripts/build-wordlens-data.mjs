@@ -755,9 +755,11 @@ export function extractWikDict(rows, enLemmaMap = null) {
 
 // A negated English word whose translations repeat its base's lost the negation in the
 // source (en-ja unbelievable|信じる, believable|信じる). Drop those senses, and the word
-// when none is left: no hint beats the opposite one. en-zh tells which prefixed words
-// negate their base: a negation in the word's Chinese gloss and none in the base's
-// (unimportant 不重要的 ⇐ important 重要的, but immigrant 移民, unto 直到).
+// when none is left: no hint beats the opposite one. An inflected form then falls back
+// to its lemma, which is never the positive base (en-en doesn't peel negative prefixes)
+// but a negated word filtered the same way (disallowed → disallow). en-zh tells which
+// prefixed words negate their base: a negation in the word's Chinese gloss and none in
+// the base's (unimportant 不重要的 ⇐ important 重要的, but immigrant 移民, unto 直到).
 const NEGATION_PREFIXES = ['dis', 'non', 'un', 'in', 'im', 'ir', 'il'];
 const ZH_NEGATION = /不|无|未|没|难以|非(?!常)/;
 export function dropLostNegations(glossMap, zhPack, enLemmaMap) {
