@@ -112,8 +112,9 @@ done
 - Each build writes `data/wordlens/<pair>.json` **and** regenerates `manifest.json`
   (sha256 + bytes + entry count). Rebuild only the manifest with `pnpm wordlens:manifest`.
 - The last CLI arg is `topN` (default 30000 for en-zh, 20000 otherwise).
-- **Add a new pair** (e.g. en→sv): fetch `en-sv.sqlite3` + `en_50k.txt`, run
-  `build-wikdict en sv …` — it joins the manifest automatically. (ja/ko/th as a *source*
+- **Add a new pair** (e.g. en→el): fetch `en-el.sqlite3` + `en_50k.txt`, run
+  `build-wikdict en el …` — it joins the manifest automatically. Settings offers it only
+  when the target is a `TRANSLATED_LANGS` key (`src/services/constants.ts`). (ja/ko/th as a *source*
   language still need a word segmenter — deferred.)
 
 > Max-coverage alternative to WikDict (heavier): the same kaikki raw dump via the
