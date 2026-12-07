@@ -1934,7 +1934,7 @@ diff -ruN blitz/packages/blitz-dom/src/form.rs blitz/packages/blitz-dom/src/form
 diff -ruN blitz/packages/blitz-dom/src/layout/columns.rs blitz/packages/blitz-dom/src/layout/columns.rs
 --- blitz/packages/blitz-dom/src/layout/columns.rs
 +++ blitz/packages/blitz-dom/src/layout/columns.rs
-@@ -0,0 +1,446 @@
+@@ -0,0 +1,461 @@
 +//! Columns of the root element: CSS multi-column with `column-fill: auto` and a definite height,
 +//! as foliate-js's paginator styles an EPUB section (one column per page, the columns overflowing
 +//! to the right, the iframe as wide as all of them).
@@ -1942,7 +1942,8 @@ diff -ruN blitz/packages/blitz-dom/src/layout/columns.rs blitz/packages/blitz-do
 +//! The root's content is laid out once as a single column of the content-box width. After
 +//! layout it is cut into column slices at line boundaries; paint, element rects and hit testing
 +//! then map between that single-column flow and the columns: slice `i` (`start..end` of the
-+//! flow) is shown `i * stride` to the right and `start` higher up. Nothing is laid out again to
++//! flow) is shown `i * stride` to the right (to the left in a right-to-left root, whose columns
++//! go on from its inline start) and `start` higher up. Nothing is laid out again to
 +//! turn a page. Only the root element is supported. `orphans` and `widows` are honoured; break-*
 +//! properties are not (Stylo parses them only for Gecko).
 +
@@ -1968,6 +1969,8 @@ diff -ruN blitz/packages/blitz-dom/src/layout/columns.rs blitz/packages/blitz-do
 +    pub height: f32,
 +    /// The flow's `[start, end)` shown in each column, in content-box coordinates.
 +    pub slices: Vec<(f32, f32)>,
++    /// A right-to-left root: its columns go on to the left.
++    pub rtl: bool,
 +}
 +
 +const FAR: f32 = 1.0e7;
@@ -1983,12 +1986,18 @@ diff -ruN blitz/packages/blitz-dom/src/layout/columns.rs blitz/packages/blitz-do
 +
 +    /// Where column `i`'s content is painted relative to the flow: `(dx, dy)`.
 +    pub fn offset(&self, i: usize) -> (f32, f32) {
-+        (i as f32 * self.stride, -self.slices[i].0)
++        let dx = i as f32 * self.stride;
++        (if self.rtl { -dx } else { dx }, -self.slices[i].0)
 +    }
 +
 +    /// The column at `x` (root border-box coordinates), clamped to the columns there are.
 +    pub fn column_at_x(&self, x: f32) -> usize {
-+        let i = ((x - self.content_left + self.gap / 2.0) / self.stride).floor();
++        let from_start = if self.rtl {
++            self.content_left + self.width - x
++        } else {
++            x - self.content_left
++        };
++        let i = ((from_start + self.gap / 2.0) / self.stride).floor();
 +        (i.max(0.0) as usize).min(self.slices.len() - 1)
 +    }
 +
@@ -2229,6 +2238,8 @@ diff -ruN blitz/packages/blitz-dom/src/layout/columns.rs blitz/packages/blitz-do
 +            f32::max,
 +        );
 +        let slices = paginate(flow_height, boxes, &paras, page);
++        let rtl = style.get_inherited_box().direction
++            == style::computed_values::direction::T::Rtl;
 +        Some(Columns {
 +            root: root.id,
 +            origin: (origin.x, origin.y),
@@ -2239,6 +2250,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/columns.rs blitz/packages/blitz-do
 +            stride: width + gap,
 +            height: page,
 +            slices,
++            rtl,
 +        })
 +    }
 +
@@ -2304,6 +2316,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/columns.rs blitz/packages/blitz-do
 +            stride: 120.0,
 +            height: 50.0,
 +            slices: vec![(0.0, 40.0), (40.0, 80.0)],
++            rtl: false,
 +        };
 +        let line = BoundingRect {
 +            x: 0.0,
@@ -2334,6 +2347,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/columns.rs blitz/packages/blitz-do
 +            stride: 120.0,
 +            height: 50.0,
 +            slices: vec![(0.0, 40.3), (40.3, 80.0)],
++            rtl: false,
 +        };
 +        let link = BoundingRect {
 +            x: 30.0,
@@ -2361,6 +2375,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/columns.rs blitz/packages/blitz-do
 +            stride: 120.0,
 +            height: 50.0,
 +            slices: vec![(0.0, 40.0), (40.0, 80.0)],
++            rtl: false,
 +        };
 +        let para = BoundingRect {
 +            x: 0.0,
@@ -8173,7 +8188,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
              // Render text
              let mut draw_text_context = self.context.draw_text_context.borrow_mut();
              crate::text::stroke_text(
-@@ -1152,6 +1381,63 @@
+@@ -1152,6 +1381,70 @@
          }
      }
  
@@ -8192,14 +8207,21 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
 +        for i in 0..=last {
 +            let (dx, dy) = c.offset(i);
 +            let (start, end) = c.visible_slice(i);
++            // The first and last columns' clips go on past the outer edges: the left one's to
++            // the left (the first column's, or the last's right to left).
++            let (left_open, right_open) = if c.rtl {
++                (i == last, i == 0)
++            } else {
++                (i == 0, i == last)
++            };
 +            let column = Rect::new(
-+                if i == 0 {
++                if left_open {
 +                    -FAR
 +                } else {
 +                    f64::from(c.content_left + dx - c.gap / 2.0) * s
 +                },
 +                (f64::from(c.content_top + start + dy) * s).max(-FAR),
-+                if i == last {
++                if right_open {
 +                    FAR
 +                } else {
 +                    f64::from(c.content_left + dx + c.width + c.gap / 2.0) * s
@@ -8237,7 +8259,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
      fn draw_children(
          &self,
          scene: &mut impl PaintScene,
-@@ -1183,7 +1469,9 @@
+@@ -1183,7 +1476,9 @@
                  // the viewport and do not scroll with it, so cancel out the viewport
                  // scroll (applied in `paint_scene`). A fixed box contained by a
                  // transformed ancestor scrolls with it like any out-of-flow box.
@@ -8248,7 +8270,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                  let child_transform = if child.taffy_position() == taffy::Position::Fixed
                      && Some(self.node.id) == self.context.root_element_id
                  {
-@@ -1193,6 +1481,15 @@
+@@ -1193,6 +1488,15 @@
                          y: scroll.y * self.scale,
                      })
                  } else if let Some(offset) = child.lifted_paint_offset(self.node.id) {
@@ -8264,7 +8286,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                      parent_style_transform.pre_translate(kurbo::Vec2 {
                          x: offset.x as f64 * self.scale,
                          y: offset.y as f64 * self.scale,
-@@ -1200,7 +1497,37 @@
+@@ -1200,7 +1504,37 @@
                  } else {
                      parent_style_transform
                  };
@@ -8303,7 +8325,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
              }
          }
  
-@@ -1269,7 +1596,7 @@
+@@ -1269,7 +1603,7 @@
          let x = x + x_offset.px() as f64;
          let y = y + y_offset.px() as f64;
  
@@ -8312,7 +8334,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          let transform = (self.transform * viewport).then_translate(Vec2 { x, y });
  
          self.with_replaced_content_clip(
-@@ -1377,19 +1704,28 @@
+@@ -1377,19 +1711,28 @@
          }
      }
  
@@ -8350,7 +8372,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                  &sub_doc,
                  scale,
                  width,
-@@ -1398,6 +1734,15 @@
+@@ -1398,6 +1741,15 @@
                  initial_y,
                  self.custom_widget_scenes,
              );
