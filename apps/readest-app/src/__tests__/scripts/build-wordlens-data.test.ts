@@ -27,6 +27,7 @@ import {
   extractXToEnStream as extractXToEnStreamUntyped,
   extractEnToXStream as extractEnToXStreamUntyped,
   extractWikDict as extractWikDictUntyped,
+  dropLostNegations as dropLostNegationsUntyped,
   inflectionMapFromPack as inflectionMapFromPackUntyped,
   parseLemmatizationList as parseLemmatizationListUntyped,
   buildPack as buildPackUntyped,
@@ -105,6 +106,11 @@ const extractEnToXStream = extractEnToXStreamUntyped as (
 const extractWikDict = extractWikDictUntyped as (
   rows: { written_rep: string; trans_list: string; good?: number }[],
   lemmaMap?: Map<string, string> | null,
+) => Map<string, string[]>;
+const dropLostNegations = dropLostNegationsUntyped as (
+  glossMap: Map<string, string[]>,
+  zhPack: Pick<GlossIndexData, 'entries' | 'inflections'>,
+  lemmaMap: Map<string, string>,
 ) => Map<string, string[]>;
 const inflectionMapFromPack = inflectionMapFromPackUntyped as (
   jsonText: string,
@@ -364,6 +370,62 @@ describe('buildEnEn', () => {
     expect(data.entries['hardly']).toBeDefined();
     expect(data.inflections['ally']).toBeUndefined();
     expect(data.entries['ally']).toBeDefined();
+  });
+
+  it('never links a word through a homograph to a third word (bored ⇏ bore ⇏ bear)', () => {
+    // ECDICT lists "bore" as bear's past tense and as a verb of its own, whose forms
+    // include "bored". Following both links glossed "bored" as the animal. A gerund
+    // noun's plural still reaches its verb (buildings → building → build).
+    const csv2 = [
+      header,
+      'bear,/b/,massive plantigrade carnivorous mammals,熊,n,,,,100,1619,p:bore/d:borne/3:bears/s:bears,,',
+      'bore,/b/,cause to be bored,"使厌烦, 钻孔",v,,,,500,5100,p:bored/d:bored/i:boring/3:bores,,',
+      'bored,/b/,tired of the world,"无聊的, 厌倦的",adj,,,,500,5873,,,',
+      'build,/b/,make by combining materials,建造,v,,,,100,600,i:building/p:built/d:built,,',
+      'building,/b/,a structure that has a roof and walls,建筑物,n,,,,100,900,s:buildings,,',
+      'buildings,/b/,plural of building,建筑物,n,,,,500,2600,,,',
+    ].join('\n');
+    for (const data of [buildEnEn(csv2, emptyWordNet(), 100), buildEnZh(csv2, 100)]) {
+      expect(data.inflections['bore']).toBe('bear');
+      expect(data.inflections['bored']).toBeUndefined();
+      expect(data.entries['bored']).toBeDefined();
+      expect(data.inflections['buildings']).toBe('build');
+    }
+  });
+
+  it('rejects a derivation that only looks like one (harness ⇏ hay, chilly ⇏ Chile, portable ⇏ port)', () => {
+    // harness isn't "harny" + ness, only isn't "one" + ly; their translations share a
+    // character by chance (给, 一). chilly and portable share one only with a
+    // specialist-field sense of the base ([化] 番椒, [计] 移植).
+    const csv2 = [
+      header,
+      String.raw`hay,/h/,grass mowed and cured for use as fodder,"n. 干草\nvt. 供给干草",n,,,,100,7184,,,`,
+      String.raw`harness,/h/,an arrangement of straps,"n. 马具\nvt. 给...上挽具",n,,,,500,9768,,,`,
+      'one,/w/,the smallest whole number,"num. 一, 一个",n,,,,100,51,,,',
+      String.raw`only,/o/,with nevertheless the final result,"a. 唯一的\nadv. 只有",adv,,,,100,101,,,`,
+      String.raw`Chile,/c/,a republic in southern South America,"n. 智利\n[化] 番椒; 辣椒",n,,,,100,7625,,,`,
+      String.raw`chilly,/c/,appreciably or disagreeably cold,"a. 寒冷的, 冷淡的\n[建] 番椒, 冷",adj,,,,500,8438,,,`,
+      String.raw`port,/p/,a place where merchandise can enter a country,"n. 港口, 埠\n[计] 端口, 移植",n,,,,100,2717,,,`,
+      String.raw`portable,/p/,easily or conveniently transported,"a. 可携带的\n[计] 可移植的",adj,,,,500,5441,,,`,
+      'happy,/h/,enjoying or showing joy,快乐的,adj,,,,100,700,,,',
+      'happiness,/h/,state of well-being,"幸福, 快乐",n,,,,500,3000,,,',
+      'true,/t/,consistent with fact,"真实的, 正确的",adj,,,,100,492,,,',
+      'truly,/t/,in accordance with fact,真实地,adv,,,,500,1719,,,',
+      'eerie,/i/,suggestive of the supernatural,"怪诞的, 奇异的",adj,,,,100,9000,,,',
+      'eerily,/i/,in a weird manner,怪诞地,adv,,,,500,15000,,,',
+      String.raw`internal,/i/,happening inside the body,"a. 内在的, 国内的\n[医] 内部的",adj,,,,100,2000,,,`,
+      'internally,/i/,on or from the inside,[计] 内部的,adv,,,,500,9000,,,',
+    ].join('\n');
+    for (const data of [buildEnEn(csv2, emptyWordNet(), 100), buildEnZh(csv2, 100)]) {
+      for (const word of ['harness', 'only', 'chilly', 'portable']) {
+        expect(data.inflections[word]).toBeUndefined();
+        expect(data.entries[word]).toBeDefined();
+      }
+      expect(data.inflections['happiness']).toBe('happy');
+      expect(data.inflections['truly']).toBe('true');
+      expect(data.inflections['eerily']).toBe('eerie');
+      expect(data.inflections['internally']).toBe('internal'); // its own sense may be a field one
+    }
   });
 });
 
@@ -915,6 +977,60 @@ describe('buildPack', () => {
   });
 });
 
+describe('dropLostNegations', () => {
+  it('drops the translations a negated word repeats from its base (unbelievable ⇏ 信じる)', () => {
+    // en-zh tells which prefixed words negate their base: a negation in the word's
+    // Chinese gloss and none in the base's. immigrant 移民 and unto 直到 aren't negations.
+    const zh = (g: string) => ({ r: 1, g });
+    const zhPack = {
+      entries: {
+        unbelievable: zh('难以置信的'),
+        believable: zh('可信的'),
+        unimportant: zh('不重要的'),
+        important: zh('重要的'),
+        unnoticed: zh('未被注意的'),
+        notice: zh('注意到'),
+        undesirable: zh('不受欢迎的'),
+        desirable: zh('令人满意的'),
+        immigrant: zh('移民'),
+        migrant: zh('移居者'),
+        unto: zh('直到'),
+        to: zh('到'),
+      },
+      inflections: { noticed: 'notice' },
+    };
+    const m = dropLostNegations(
+      new Map([
+        ['believable', ['信じる']],
+        ['unbelievable', ['信じる']],
+        ['important', ['重要']],
+        ['unimportant', ['重要', 'どうでもいい']],
+        ['notice', ['気付く', '認知']],
+        ['unnoticed', ['気付く', '認知']],
+        ['desire', ['望む']],
+        ['desirable', ['望ましい']],
+        ['undesirable', ['望ましい', '望む']],
+        ['migrant', ['移民']],
+        ['immigrant', ['移民', '移住者']],
+        ['to', ['a']],
+        ['unto', ['a']],
+      ]),
+      zhPack,
+      new Map([
+        ['noticed', 'notice'],
+        ['desirable', 'desire'],
+      ]),
+    );
+    expect(m.has('unbelievable')).toBe(false); // no hint beats the opposite one
+    expect(m.get('unimportant')).toEqual(['どうでもいい']);
+    expect(m.has('unnoticed')).toBe(false); // base reached through its lemma
+    expect(m.has('undesirable')).toBe(false); // the base's own and its lemma's (desire 望む)
+    expect(m.get('immigrant')).toEqual(['移民', '移住者']);
+    expect(m.get('unto')).toEqual(['a']);
+    expect(m.get('believable')).toEqual(['信じる']);
+  });
+});
+
 describe('extractWikDict', () => {
   it('splits trans_list on |, lowercases the key, and keeps senses', () => {
     const m = extractWikDict([
@@ -942,6 +1058,15 @@ describe('extractWikDict', () => {
       { written_rep: 'y', trans_list: '' },
     ]);
     expect(m.size).toBe(0);
+  });
+
+  it('keeps the shown text of a Wiktionary link (cash → нали́чные де́ньги, not "[[наличный")', () => {
+    const m = extractWikDict([
+      { written_rep: 'cash', trans_list: 'нал | [[наличный|нали́чные]] [[де́ньги]] | де́ньги' },
+      { written_rep: 'аня', trans_list: 'Ania]] | [[Anya' }, // a link the source split apart
+    ]);
+    expect(m.get('cash')).toEqual(['нал', 'нали́чные де́ньги', 'де́ньги']);
+    expect(m.get('аня')).toEqual(['Ania', 'Anya']);
   });
 
   it("never lets an all-caps acronym's senses into the word it lowercases to (PACE ⇏ pace)", () => {
