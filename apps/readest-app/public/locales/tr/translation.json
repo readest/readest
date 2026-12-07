@@ -3123,7 +3123,8 @@
   "Notebook Formatting": "Defter biçimlendirmesi",
   "Bulleted List": "Madde işaretli liste",
   "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray sayfanızın gerisinde kaldı. Yetişmesi için “X-Ray'i Güncelle” seçeneğini kullanın.",
-  "Sign in to use X-Ray.": "X-Ray'i kullanmak için giriş yapın.",
+  "Sign in to use it.": "Kullanmak için giriş yapın.",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Okuduğunuz karakterleri, yerleri ve olayları Readest Cloud yapay zekâsıyla, spoiler vermeden toplar.",
-  "You have used this week's AI calls.": "Bu haftaki yapay zekâ çağrılarınızı kullandınız."
+  "You have used this week's AI calls.": "Bu haftaki yapay zekâ çağrılarınızı kullandınız.",
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Seçilen metni pasajda kullanıldığı anlamıyla, çeviri hedef dilinizde, Readest Cloud yapay zekâsıyla açıklar."
 }

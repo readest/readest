@@ -3123,7 +3123,8 @@
   "Notebook Formatting": "குறிப்பேடு வடிவமைப்பு",
   "Bulleted List": "புள்ளிப் பட்டியல்",
   "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray உங்கள் பக்கத்தை விடப் பின்தங்கியுள்ளது. அதைப் பிடிக்க “X-Ray ஐப் புதுப்பிக்கவும்” என்பதைப் பயன்படுத்தவும்.",
-  "Sign in to use X-Ray.": "X-Ray-ஐப் பயன்படுத்த உள்நுழையவும்.",
+  "Sign in to use it.": "இதைப் பயன்படுத்த உள்நுழையவும்.",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Readest Cloud AI-ஐக் கொண்டு, நீங்கள் படித்த கதாபாத்திரங்கள், இடங்கள், நிகழ்வுகளைக் கதையை வெளிப்படுத்தாமல் தொகுக்கிறது.",
-  "You have used this week's AI calls.": "இந்த வாரத்துக்கான AI அழைப்புகளைப் பயன்படுத்திவிட்டீர்கள்."
+  "You have used this week's AI calls.": "இந்த வாரத்துக்கான AI அழைப்புகளைப் பயன்படுத்திவிட்டீர்கள்.",
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Readest Cloud AI-ஐக் கொண்டு, தேர்ந்தெடுத்த உரை பத்தியில் பயன்படுத்தப்பட்டுள்ளபடி, உங்கள் மொழிபெயர்ப்பு இலக்கு மொழியில் விளக்குகிறது."
 }

@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   token: 'token' as string | null,
+  // The session can't refresh, as offline: the shown account's token stays.
+  sessionLost: false,
+  // What getAccessToken waits for, as a session refresh would.
+  sessionWait: Promise.resolve(),
   selfHosted: false,
   premium: true,
   onDevice: false,
@@ -15,9 +19,12 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('@/utils/access', () => ({
-  getAccessToken: async () => h.token,
+  getAccessToken: async () => {
+    await h.sessionWait;
+    return h.sessionLost ? null : h.token;
+  },
   getSignedInToken: () => h.token,
-  isCustomTranslatorAllowed: () => h.premium,
+  isCustomTranslatorAllowed: (token: string | null) => !!token && h.premium,
   isSelfHosted: () => h.selfHosted,
 }));
 vi.mock('@/services/translators/custom/openaiCompatible', async (importOriginal) => ({
@@ -121,6 +128,8 @@ beforeEach(async () => {
   await migrate(db, getMigrations('xray'));
   h.appService = { openDatabase: async () => db };
   h.token = 'token';
+  h.sessionLost = false;
+  h.sessionWait = Promise.resolve();
   h.selfHosted = false;
   h.premium = true;
   h.onDevice = false;
@@ -1146,9 +1155,9 @@ describe('updateXRay', () => {
         id: 'readest-cloud',
         type: 'openai-compatible',
         apiKey: 'token',
-        model: 'readest-xray',
+        model: 'xray',
       });
-      expect(asked().baseUrl).toMatch(/\/api\/ai\/xray$/);
+      expect(asked().baseUrl).toMatch(/\/api\/ai$/);
       expect((await getBookXRay(BOOK))!.entities).toHaveLength(1);
     });
 
@@ -1161,7 +1170,7 @@ describe('updateXRay', () => {
       h.location = pageAt(1);
       await updateXRay(BOOK);
       vi.unstubAllEnvs();
-      expect(asked().baseUrl).toBe(`${window.location.origin}/api/ai/xray`);
+      expect(asked().baseUrl).toBe(`${window.location.origin}/api/ai`);
     });
 
     it('asks it for a premium reader with no AI translator', async () => {
@@ -1177,6 +1186,15 @@ describe('updateXRay', () => {
       h.location = pageAt(1);
       await updateXRay(BOOK);
       expect(asked().id).toBe('llm');
+    });
+
+    // #7827: a reader's own AI may be on their device, and works offline.
+    it("keeps the reader's own AI translator while the session can't refresh", async () => {
+      h.sessionLost = true;
+      h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+      h.location = pageAt(1);
+      await updateXRay(BOOK);
+      expect(h.generateChatText.mock.calls[0]?.[0].id).toBe('llm');
     });
 
     it('asks nothing signed out, or self-hosted without an AI translator', async () => {
@@ -1202,6 +1220,28 @@ describe('updateXRay', () => {
         running: false,
         error: "You have used this week's AI calls.",
       });
+    });
+
+    it("keeps the reader's own AI's 402 as it is", async () => {
+      h.generateChatText.mockRejectedValue(
+        Object.assign(new Error('Insufficient credits'), { statusCode: 402 }),
+      );
+      h.location = pageAt(1);
+      await updateXRay(BOOK);
+      expect(useXRayStore.getState().updates['hash']?.error).toBe('Insufficient credits');
+    });
+
+    it('can be stopped while it waits for a session', async () => {
+      h.premium = false;
+      let release!: () => void;
+      h.sessionWait = new Promise<void>((resolve) => (release = resolve));
+      h.location = pageAt(1);
+      const update = updateXRay(BOOK);
+      stopXRayUpdate(BOOK);
+      release();
+      await update;
+      expect(h.generateChatText).not.toHaveBeenCalled();
+      expect(useXRayStore.getState().updates['hash']).toEqual({ running: false });
     });
   });
 

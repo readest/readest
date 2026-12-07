@@ -3042,7 +3042,8 @@
   "Notebook Formatting": "ノートの書式",
   "Bulleted List": "箇条書き",
   "X-Ray is behind your page. Update X-Ray to catch up.": "X-Rayが現在のページに追いついていません。「X-Rayを更新」で追いつけます。",
-  "Sign in to use X-Ray.": "X-Rayを使うにはサインインしてください。",
+  "Sign in to use it.": "使用するにはサインインしてください。",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Readest Cloud の AI を使い、読んだところまでの登場人物、場所、出来事をネタバレなしでまとめます。",
-  "You have used this week's AI calls.": "今週の AI 呼び出し回数を使い切りました。"
+  "You have used this week's AI calls.": "今週の AI 呼び出し回数を使い切りました。",
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Readest Cloud の AI を使い、選択したテキストが文中でどのように使われているかを、翻訳先の言語で説明します。"
 }

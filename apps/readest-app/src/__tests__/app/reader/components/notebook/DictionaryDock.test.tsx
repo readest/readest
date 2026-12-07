@@ -54,6 +54,9 @@ const providers = vi.hoisted(() => ({ list: [] as DictionaryProvider[] }));
 const ai = vi.hoisted(() => ({ asked: [] as string[], finish: () => {} }));
 vi.mock('@/services/dictionaries/providers/contextProvider', () => ({
   getContextTranslator: () => ({ id: 'ai-1', name: 'AI 1' }),
+  getAITranslator: async () => ({ id: 'ai-1', name: 'AI 1' }),
+  isAIAvailable: () => true,
+  isAICallsUsedUp: () => false,
   contextProvider: {
     id: 'builtin:context',
     kind: 'builtin',

@@ -3204,7 +3204,8 @@
   "Notebook Formatting": "Mise en forme du carnet",
   "Bulleted List": "Liste à puces",
   "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray est en retard sur votre page. Utilisez « Mettre à jour X-Ray » pour le rattraper.",
-  "Sign in to use X-Ray.": "Connectez-vous pour utiliser X-Ray.",
+  "Sign in to use it.": "Connectez-vous pour l'utiliser.",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Rassemble les personnages, lieux et événements déjà lus, sans spoiler, à l'aide de l'IA de Readest Cloud.",
-  "You have used this week's AI calls.": "Vous avez utilisé les appels IA de cette semaine."
+  "You have used this week's AI calls.": "Vous avez utilisé les appels IA de cette semaine.",
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Explique le texte sélectionné tel qu’il est employé dans le passage, dans votre langue cible de traduction, à l'aide de l'IA de Readest Cloud."
 }

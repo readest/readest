@@ -3123,7 +3123,8 @@
   "Notebook Formatting": "قالب‌بندی دفترچه",
   "Bulleted List": "فهرست نشانه‌دار",
   "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray از صفحهٔ شما عقب است. برای رسیدن به آن، «به‌روزرسانی X-Ray» را بزنید.",
-  "Sign in to use X-Ray.": "برای استفاده از X-Ray وارد شوید.",
+  "Sign in to use it.": "برای استفاده از آن وارد شوید.",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "شخصیت‌ها، مکان‌ها و رویدادهایی را که درباره‌شان خوانده‌اید، بدون لو دادن داستان و با هوش مصنوعی Readest Cloud گرد می‌آورد.",
-  "You have used this week's AI calls.": "درخواست‌های هوش مصنوعی این هفته را مصرف کرده‌اید."
+  "You have used this week's AI calls.": "درخواست‌های هوش مصنوعی این هفته را مصرف کرده‌اید.",
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "متن انتخاب‌شده را همان‌طور که در متن به کار رفته، به زبان مقصد ترجمه‌تان و با هوش مصنوعی Readest Cloud توضیح می‌دهد."
 }

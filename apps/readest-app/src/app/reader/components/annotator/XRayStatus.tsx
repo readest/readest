@@ -117,7 +117,7 @@ const XRayStatus: React.FC<{ bookKey: string; word?: string }> = ({ bookKey, wor
         {!isXRayAvailable()
           ? isSelfHosted()
             ? _('Add an OpenAI-compatible translator in Custom Translators to use it.')
-            : _('Sign in to use X-Ray.')
+            : _('Sign in to use it.')
           : !spoilerFree
             ? xray
               ? _('No X-Ray match found.')

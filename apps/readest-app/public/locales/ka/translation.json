@@ -3123,7 +3123,8 @@
   "Notebook Formatting": "რვეულის ფორმატირება",
   "Bulleted List": "მარკირებული სია",
   "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray თქვენს გვერდს ჩამორჩება. დასაწევად გამოიყენეთ „X-Ray-ის განახლება“.",
-  "Sign in to use X-Ray.": "X-Ray-ის გამოსაყენებლად შედით სისტემაში.",
+  "Sign in to use it.": "გამოსაყენებლად შედით სისტემაში.",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Readest Cloud-ის AI-ით, სპოილერების გარეშე აგროვებს პერსონაჟებს, ადგილებსა და მოვლენებს, რომელთა შესახებაც უკვე წაიკითხეთ.",
-  "You have used this week's AI calls.": "ამ კვირის AI მოთხოვნები გამოყენებული გაქვთ."
+  "You have used this week's AI calls.": "ამ კვირის AI მოთხოვნები გამოყენებული გაქვთ.",
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Readest Cloud-ის AI-ით ხსნის მონიშნულ ტექსტს ისე, როგორც ის პასაჟშია გამოყენებული, თქვენი თარგმანის სამიზნე ენაზე."
 }

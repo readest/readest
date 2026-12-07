@@ -3042,7 +3042,8 @@
   "Notebook Formatting": "Định dạng sổ tay",
   "Bulleted List": "Danh sách dấu đầu dòng",
   "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray đang chậm hơn trang bạn đọc. Dùng “Cập nhật X-Ray” để bắt kịp.",
-  "Sign in to use X-Ray.": "Đăng nhập để dùng X-Ray.",
+  "Sign in to use it.": "Đăng nhập để sử dụng.",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Tập hợp các nhân vật, địa điểm và sự kiện bạn đã đọc, không tiết lộ nội dung, bằng AI của Readest Cloud.",
-  "You have used this week's AI calls.": "Bạn đã dùng hết lượt gọi AI của tuần này."
+  "You have used this week's AI calls.": "Bạn đã dùng hết lượt gọi AI của tuần này.",
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Giải thích văn bản được chọn theo cách nó được dùng trong đoạn văn, bằng ngôn ngữ đích dịch của bạn, với AI của Readest Cloud."
 }

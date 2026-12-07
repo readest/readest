@@ -4,17 +4,20 @@ import { WEEKLY_AI_CALLS } from '@/services/constants';
 import { estimateTokens } from '@/services/xray/tokens';
 import { getSubscriptionPlan, validateUserAndToken } from '@/utils/access';
 
-// Readest Cloud's AI for X-Ray: an OpenAI-compatible chat completion that the
-// app calls with the reader's session as its key. Each request is one call
-// from the reader's week, then from their packs; the AI service's address and
-// key stay on the server. A call the AI service never answers is given back.
+// Readest Cloud's AI: an OpenAI-compatible chat completion that the app calls
+// with the reader's session as its key and the feature asking as its model.
+// Each request is one call from the reader's week, then from their packs; the
+// AI service's address and key stay on the server. A call the AI service never
+// answers is given back.
 
+const FEATURES = ['xray', 'dictionary'];
 // X-Ray asks about 3,000 tokens of book text at once, with its prompt and the
-// names it knows: this leaves room for those and bounds what one call costs.
+// names it knows, and a Context Dictionary lookup far less: this leaves room
+// for those and bounds what one call costs.
 const MAX_INPUT_TOKENS = 12_000;
 const MAX_OUTPUT_TOKENS = 8_192;
 const MAX_MESSAGES = 8;
-// The AI service's route for X-Ray: Gemini 3.8 Flash.
+// The AI service's route for Readest Cloud: Gemini 3.8 Flash.
 const MODEL = 'readest-xray';
 // Bought packs of calls come with their store products.
 const PACK_CALLS = 0;
@@ -37,45 +40,71 @@ const parseMessages = (messages: unknown): Message[] | null => {
   return tokens <= MAX_INPUT_TOKENS ? (messages as Message[]) : null;
 };
 
-/** Passes the reply's events on as they come, and records its tokens when it ends. */
+/**
+ * Passes the reply's events on as they come. A reply that answered records its
+ * tokens when it ends; one that ends, fails or is cancelled before any answer
+ * gives its call back.
+ */
 const recordUsage = (body: ReadableStream<Uint8Array>, callId: number) => {
+  const reader = body.getReader();
   const decoder = new TextDecoder();
   let pending = '';
+  let answered = false;
   let model: string | undefined;
   let usage: { prompt_tokens?: number; completion_tokens?: number } | undefined;
+  let settled: Promise<void> | undefined;
+  const settle = () =>
+    (settled ??= answered
+      ? finishAICall(callId, model, usage?.prompt_tokens, usage?.completion_tokens)
+      : refundAICall(callId));
   const read = (line: string) => {
     if (!line.startsWith('data:')) return;
     const data = line.slice(5).trim();
     if (data === '[DONE]') return;
     try {
       const event = JSON.parse(data);
-      model = event.model ?? model;
+      const content = event.choices?.some(
+        (c: { delta?: { content?: string } }) => c.delta?.content,
+      );
+      answered ||= !!content;
+      // Not from the keep-alive events some services send while the model thinks.
+      if (content || event.usage) model = event.model ?? model;
       usage = event.usage ?? usage;
     } catch {
       // Not an event of ours to read; the app reads it as it is.
     }
   };
-  return body.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, controller) {
-        controller.enqueue(chunk);
-        const lines = (pending + decoder.decode(chunk, { stream: true })).split('\n');
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          read(pending);
+          await settle();
+          controller.close();
+          return;
+        }
+        controller.enqueue(value);
+        const lines = (pending + decoder.decode(value, { stream: true })).split('\n');
         pending = lines.pop()!;
         lines.forEach(read);
-      },
-      async flush() {
-        read(pending);
-        await finishAICall(callId, model, usage?.prompt_tokens, usage?.completion_tokens);
-      },
-    }),
-  );
+      } catch (error) {
+        await settle();
+        controller.error(error);
+      }
+    },
+    async cancel(reason) {
+      await settle();
+      await reader.cancel(reason);
+    },
+  });
 };
 
 export async function POST(request: Request): Promise<Response> {
   const { user, token } = await validateUserAndToken(request.headers.get('authorization'));
   if (!user || !token) return errorResponse('NOT_AUTHENTICATED', 403);
-  const url = process.env['AI_GATEWAY_XRAY_URL'];
-  const key = process.env['AI_GATEWAY_XRAY_KEY'];
+  const url = process.env['READEST_AI_URL'];
+  const key = process.env['READEST_AI_KEY'];
   if (!url || !key) return errorResponse('NOT_CONFIGURED', 503);
 
   let body: Record<string, unknown>;
@@ -84,8 +113,12 @@ export async function POST(request: Request): Promise<Response> {
   } catch {
     return errorResponse('INVALID_INPUT', 400);
   }
+  if (typeof body !== 'object' || body === null) return errorResponse('INVALID_INPUT', 400);
+  const feature = body['model'];
   const messages = parseMessages(body['messages']);
-  if (!messages) return errorResponse('INVALID_INPUT', 400);
+  if (typeof feature !== 'string' || !FEATURES.includes(feature) || !messages) {
+    return errorResponse('INVALID_INPUT', 400);
+  }
   const stream = body['stream'] === true;
   const maxTokens = body['max_tokens'];
   const responseFormat = body['response_format'] as { type?: string } | undefined;
@@ -93,7 +126,7 @@ export async function POST(request: Request): Promise<Response> {
   const plan = getSubscriptionPlan(token);
   const { callId } = await chargeAICall(
     user.id,
-    'xray',
+    feature,
     WEEKLY_AI_CALLS[plan] ?? WEEKLY_AI_CALLS.free,
     PACK_CALLS,
   );
@@ -132,7 +165,14 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   if (!stream) {
-    const reply = await upstream.json();
+    let reply: { model?: string; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+    try {
+      reply = await upstream.json();
+    } catch (error) {
+      await refundAICall(callId);
+      console.error('AI gateway reply unreadable:', error);
+      return errorResponse('UPSTREAM_ERROR', 502);
+    }
     await finishAICall(
       callId,
       reply.model,

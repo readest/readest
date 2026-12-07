@@ -23,7 +23,7 @@ vi.mock('@/libs/aiCalls', () => ({
   refundAICall: async (...args: unknown[]) => h.refund(...args),
 }));
 
-import { POST } from '@/app/api/ai/xray/chat/completions/route';
+import { POST } from '@/app/api/ai/chat/completions/route';
 
 const MESSAGES = [
   { role: 'system', content: 'You build a spoiler-free X-Ray.' },
@@ -32,12 +32,25 @@ const MESSAGES = [
 
 const post = (body: unknown) =>
   POST(
-    new Request('https://web.readest.com/api/ai/xray/chat/completions', {
+    new Request('https://web.readest.com/api/ai/chat/completions', {
       method: 'POST',
       headers: { authorization: 'Bearer session', 'content-type': 'application/json' },
       body: JSON.stringify(body),
     }),
   );
+
+/** A reply that sends `events`, then fails if `fail` is given, else ends. */
+const reply = (events: string[], fail?: Error) =>
+  new Response(
+    new ReadableStream({
+      start(controller) {
+        for (const e of events) controller.enqueue(new TextEncoder().encode(`data: ${e}\n\n`));
+        if (fail) controller.error(fail);
+        else controller.close();
+      },
+    }),
+  );
+const KEEPALIVE = '{"model":"keepalive","choices":[]}';
 
 const sse = (events: string[]) =>
   new Response(
@@ -72,27 +85,32 @@ beforeEach(() => {
   h.refund.mockReset();
   fetchMock.mockReset().mockImplementation(async () => sse(REPLY));
   vi.stubGlobal('fetch', fetchMock);
-  vi.stubEnv('AI_GATEWAY_XRAY_URL', 'https://router.example/v1/');
-  vi.stubEnv('AI_GATEWAY_XRAY_KEY', 'server-key');
+  vi.stubEnv('READEST_AI_URL', 'https://router.example/v1/');
+  vi.stubEnv('READEST_AI_KEY', 'server-key');
 });
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
 
-describe('Readest Cloud AI for X-Ray', () => {
+describe('Readest Cloud AI', () => {
   it('refuses a request without a session, and charges nothing', async () => {
     h.user = undefined;
-    const res = await post({ messages: MESSAGES, stream: true });
+    const res = await post({ model: 'xray', messages: MESSAGES, stream: true });
     expect(res.status).toBe(403);
     expect(h.charge).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('answers 503 where no AI service is set up', async () => {
-    vi.stubEnv('AI_GATEWAY_XRAY_KEY', '');
-    const res = await post({ messages: MESSAGES, stream: true });
+    vi.stubEnv('READEST_AI_KEY', '');
+    const res = await post({ model: 'xray', messages: MESSAGES, stream: true });
     expect(res.status).toBe(503);
+    expect(h.charge).not.toHaveBeenCalled();
+  });
+
+  it('refuses a body that is not an object, before charging a call', async () => {
+    for (const body of [null, 'xray', [1]]) expect((await post(body)).status).toBe(400);
     expect(h.charge).not.toHaveBeenCalled();
   });
 
@@ -104,11 +122,21 @@ describe('Readest Cloud AI for X-Ray', () => {
       [{ role: 'tool', content: 'hi' }],
       [{ role: 'user', content: '安'.repeat(12_001) }],
     ]) {
-      expect((await post({ messages, stream: true })).status).toBe(400);
+      expect((await post({ model: 'xray', messages, stream: true })).status).toBe(400);
     }
     const longest = [{ role: 'user', content: '安'.repeat(12_000) }];
-    expect((await post({ messages: longest, stream: true })).status).toBe(200);
+    expect((await post({ model: 'xray', messages: longest, stream: true })).status).toBe(200);
     expect(h.charge).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a feature it knows, before charging a call', async () => {
+    for (const model of [undefined, 'gpt-5', 'readest-xray']) {
+      expect((await post({ model, messages: MESSAGES, stream: true })).status).toBe(400);
+    }
+    expect(h.charge).not.toHaveBeenCalled();
+    await post({ model: 'dictionary', messages: MESSAGES, stream: true });
+    expect(h.charge).toHaveBeenCalledWith('user-1', 'dictionary', 10, 0);
+    expect(sent().model).toBe('readest-xray');
   });
 
   it.each([
@@ -118,21 +146,21 @@ describe('Readest Cloud AI for X-Ray', () => {
     ['purchase', 10],
   ])('charges a %s reader against %i calls a week', async (plan, calls) => {
     h.plan = plan;
-    await post({ messages: MESSAGES, stream: true });
+    await post({ model: 'xray', messages: MESSAGES, stream: true });
     expect(h.charge).toHaveBeenCalledWith('user-1', 'xray', calls, 0);
   });
 
   it('answers 402 when the calls are used up, and asks no AI', async () => {
     h.callId = null;
-    const res = await post({ messages: MESSAGES, stream: true });
+    const res = await post({ model: 'xray', messages: MESSAGES, stream: true });
     expect(res.status).toBe(402);
     expect(await res.json()).toEqual({ error: 'QUOTA_EXCEEDED' });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("asks the X-Ray route with the server's key and its own limits", async () => {
+  it("asks the AI service's route with the server's key and its own limits", async () => {
     await post({
-      model: 'gpt-5',
+      model: 'xray',
       messages: MESSAGES,
       stream: true,
       max_tokens: 100_000,
@@ -155,12 +183,12 @@ describe('Readest Cloud AI for X-Ray', () => {
   });
 
   it('keeps a lower output limit the app asks for', async () => {
-    await post({ messages: MESSAGES, stream: true, max_tokens: 2_000 });
+    await post({ model: 'xray', messages: MESSAGES, stream: true, max_tokens: 2_000 });
     expect(sent().max_tokens).toBe(2_000);
   });
 
   it('streams the reply as it came, then records its tokens', async () => {
-    const res = await post({ messages: MESSAGES, stream: true });
+    const res = await post({ model: 'xray', messages: MESSAGES, stream: true });
     expect(res.headers.get('content-type')).toBe('text/event-stream');
     expect(h.finish).not.toHaveBeenCalled();
     expect(await res.text()).toBe(REPLY.map((e) => `data: ${e}\n\n`).join(''));
@@ -176,18 +204,49 @@ describe('Readest Cloud AI for X-Ray', () => {
         usage: { prompt_tokens: 50, completion_tokens: 20 },
       }),
     );
-    const res = await post({ messages: MESSAGES });
+    const res = await post({ model: 'xray', messages: MESSAGES });
     expect((await res.json()).choices[0].message.content).toBe('{}');
     expect(sent().stream).toBe(false);
     expect(sent().stream_options).toBeUndefined();
     expect(h.finish).toHaveBeenCalledWith(7, 'gemini-3.8-flash', 50, 20);
   });
 
+  it.each([
+    ['ends without an answer', () => reply([KEEPALIVE, '[DONE]'])],
+    ['fails before an answer', () => reply([KEEPALIVE], new Error('reset'))],
+  ])('gives the call back when the reply %s', async (_name, upstream) => {
+    fetchMock.mockImplementationOnce(async () => upstream());
+    const res = await post({ model: 'xray', messages: MESSAGES, stream: true });
+    await res.text().catch(() => {});
+    expect(h.refund).toHaveBeenCalledExactlyOnceWith(7);
+    expect(h.finish).not.toHaveBeenCalled();
+  });
+
+  it('gives the call back when the app stops before an answer, and keeps it after one', async () => {
+    let res = await post({ model: 'xray', messages: MESSAGES, stream: true });
+    await res.body!.cancel();
+    expect(h.refund).toHaveBeenCalledExactlyOnceWith(7);
+
+    fetchMock.mockImplementationOnce(async () => reply([REPLY[0]!, KEEPALIVE]));
+    res = await post({ model: 'xray', messages: MESSAGES, stream: true });
+    const body = res.body!.getReader();
+    await body.read();
+    await body.cancel();
+    expect(h.refund).toHaveBeenCalledTimes(1);
+    expect(h.finish).toHaveBeenCalledExactlyOnceWith(7, 'gemini-3.8-flash', undefined, undefined);
+  });
+
+  it('gives the call back when a reply that is not streamed is unreadable', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('{"choices": [', { status: 200 }));
+    expect((await post({ model: 'xray', messages: MESSAGES })).status).toBe(502);
+    expect(h.refund).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
   it('gives the call back when the AI fails or can not be reached', async () => {
     fetchMock.mockResolvedValueOnce(new Response('busy', { status: 503 }));
-    expect((await post({ messages: MESSAGES, stream: true })).status).toBe(502);
+    expect((await post({ model: 'xray', messages: MESSAGES, stream: true })).status).toBe(502);
     fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
-    expect((await post({ messages: MESSAGES, stream: true })).status).toBe(502);
+    expect((await post({ model: 'xray', messages: MESSAGES, stream: true })).status).toBe(502);
     expect(h.refund).toHaveBeenCalledTimes(2);
     expect(h.refund).toHaveBeenCalledWith(7);
     expect(h.finish).not.toHaveBeenCalled();

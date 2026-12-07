@@ -600,17 +600,18 @@ describe('the Context Dictionary tool (#7497)', () => {
     expect(screen.getByTestId('dictionary-surface').dataset['contextOnly']).toBe('false');
   });
 
+  // Without an AI translator of their own, a signed-in reader asks Readest Cloud's.
   test.each([
-    ['an OpenAI-compatible translator', () => (h.contextTranslator = undefined)],
-    ['premium', () => (h.token = null)],
-  ])('is unavailable without %s', async (_name, withhold) => {
+    ['signed in without an AI translator', false, () => (h.contextTranslator = undefined)],
+    ['signed out', true, () => (h.token = null)],
+  ])('is %s: disabled %s', async (_name, disabled, withhold) => {
     withhold();
     h.viewSettings.annotationToolbarItems = ['contextdictionary'];
     render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
     await selectText('Welten');
 
     const button = screen.getByRole('button', { name: 'Context Dictionary' }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
+    expect(button.disabled).toBe(disabled);
   });
 });
 
@@ -692,9 +693,9 @@ describe('the X-Ray tool', () => {
 
   // Without an AI translator of their own, a signed-in reader asks Readest Cloud's.
   test.each([
-    ['signed in without an AI translator', () => (h.contextTranslator = undefined), false],
-    ['signed out', () => (h.token = null), true],
-  ])('is %s: disabled %s', async (_name, withhold, disabled) => {
+    ['signed in without an AI translator', false, () => (h.contextTranslator = undefined)],
+    ['signed out', true, () => (h.token = null)],
+  ])('is %s: disabled %s', async (_name, disabled, withhold) => {
     withhold();
     h.viewSettings.annotationToolbarItems = ['xray'];
     render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);

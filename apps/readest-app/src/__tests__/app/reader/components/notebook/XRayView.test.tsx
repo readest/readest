@@ -247,7 +247,7 @@ describe('XRayView', () => {
 
   // Readest Cloud's AI asks for a session; a self-hosted server has none.
   it.each([
-    [false, 'Sign in to use X-Ray.'],
+    [false, 'Sign in to use it.'],
     [true, 'Add an OpenAI-compatible translator in Custom Translators to use it.'],
   ])('says what X-Ray needs when it has no AI (self-hosted: %s)', async (selfHosted, hint) => {
     h.xray = null;
