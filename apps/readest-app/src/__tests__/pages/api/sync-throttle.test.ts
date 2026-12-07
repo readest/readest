@@ -16,6 +16,18 @@ const limitMock = vi.fn();
 const writeDataPoint = vi.fn();
 let currentUser = 'u1';
 let env: Record<string, unknown> = {};
+// Cloudflare's Cache API (caches.default): one store per location, shared by
+// every isolate there. This fake keeps what was put and ignores the TTL.
+let cacheStore: Map<string, { body: string; cacheControl: string | null }>;
+const fakeCache = {
+  match: async (key: string) => {
+    const hit = cacheStore.get(key);
+    return hit ? new Response(hit.body) : undefined;
+  },
+  put: async (key: string, res: Response) => {
+    cacheStore.set(key, { body: await res.text(), cacheControl: res.headers.get('Cache-Control') });
+  },
+};
 
 const emptyBuilder = () => {
   const builder: Record<string, unknown> = {};
@@ -91,6 +103,8 @@ beforeEach(() => {
   limitMock.mockReset();
   writeDataPoint.mockClear();
   nextRows.length = 0;
+  cacheStore = new Map();
+  vi.stubGlobal('caches', { default: fakeCache });
   limitMock.mockResolvedValue({ success: true });
   rpcMock.mockResolvedValue({ data: 1, error: null });
   env = {
@@ -102,6 +116,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe('sync API throttle', () => {
@@ -216,6 +231,34 @@ describe('sync API throttle', () => {
     currentUser = 'over-budget-user';
     vi.setSystemTime(new Date('2026-12-07T00:00:01Z'));
     expect((await get('type=books&since=0&limit=1000')).status).toBe(200);
+  });
+
+  it('refuses the pulls on every isolate once one isolate saw the account over budget', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-06T20:00:00Z'));
+    currentUser = 'shared-block-user';
+    rpcMock.mockResolvedValue({ data: 3072 * 1024 + 1, error: null });
+    nextRows.push(bigRows(100));
+    expect((await get('type=books&since=0&limit=1000')).status).toBe(200);
+
+    // A fresh module graph remembers nothing, like another isolate. A busy
+    // Worker runs many, and the account's next pull can land on any of them.
+    vi.resetModules();
+    const { GET: otherIsolateGET } = await import('@/pages/api/sync');
+    fromMock.mockClear();
+    rpcMock.mockClear();
+    const res = await otherIsolateGET(
+      new Request('https://web.readest.com/api/sync?type=books&since=5000&limit=1000', {
+        headers: { authorization: 'Bearer tok' },
+      }) as unknown as NextRequest,
+    );
+
+    expect(res.status).toBe(429);
+    expect(res.headers.get('Retry-After')).toBe(String(4 * 60 * 60));
+    expect(fromMock).not.toHaveBeenCalled();
+    expect(rpcMock).not.toHaveBeenCalled();
+    // The shared entry expires at UTC midnight.
+    expect([...cacheStore.values()].map((v) => v.cacheControl)).toEqual([`max-age=${4 * 60 * 60}`]);
   });
 
   it('keeps pushes working for an account over its pull budget', async () => {

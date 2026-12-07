@@ -13,9 +13,11 @@ import { UsageStatsManager } from '@/utils/usage';
 // usage. Only responses of SYNC_PULL_CHARGE_MIN_BYTES or more are charged, so
 // the database write is rare: an incremental sync stays below it, a
 // re-download of the library does not. Once the day's total passes the budget,
-// this isolate answers the account's pulls with 429 until UTC midnight without
-// querying Supabase. Another isolate learns it at the account's next large
-// response. Pushes are never blocked by the budget.
+// the account's pulls answer 429 until UTC midnight without querying Supabase.
+// The block goes in the Cache API, which every isolate in the Cloudflare
+// location reads: a busy Worker runs many isolates, and a block kept only in
+// one isolate's memory let each of the others serve one more pull. Pushes are
+// never blocked by the budget.
 
 interface SyncThrottleEnv {
   SYNC_RATE_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
@@ -30,7 +32,14 @@ export const SYNC_PULL_CHARGE_MIN_BYTES = 64 * 1024;
 const USAGE_TYPE = 'sync_pull_kb';
 const BURST_RETRY_AFTER_S = 60;
 
+// This isolate's copy of the blocks it has seen, to skip the cache lookup.
 const blockedUntil = new Map<string, number>();
+
+const blockKey = (userId: string) =>
+  `https://sync-throttle.readest.internal/blocked/${encodeURIComponent(userId)}`;
+
+// Cloudflare's per-location cache; absent outside Workers (dev, self-host).
+const sharedCache = () => (globalThis as { caches?: { default?: Cache } }).caches?.default;
 
 const getEnv = (): SyncThrottleEnv => {
   try {
@@ -66,7 +75,17 @@ export const throttleSync = async (
 ): Promise<NextResponse | null> => {
   const env = getEnv();
   if (kind === 'pull') {
-    const until = blockedUntil.get(userId);
+    let until = blockedUntil.get(userId);
+    if (until === undefined) {
+      // A cache error lets the pull through rather than failing it.
+      const hit = await sharedCache()
+        ?.match(blockKey(userId))
+        .catch(() => undefined);
+      if (hit) {
+        until = Number(await hit.text());
+        blockedUntil.set(userId, until);
+      }
+    }
     if (until !== undefined) {
       const now = Date.now();
       if (until > now) return refuse(env, userId, 'budget', Math.ceil((until - now) / 1000));
@@ -92,7 +111,18 @@ export const chargeSyncPull = async (userId: string, bytes: number): Promise<voi
   if (totalKb > budgetMb * 1024) {
     // A late answer from the previous day never shortens a newer day's block.
     const until = nextUtcMidnight(chargedAt);
-    if ((blockedUntil.get(userId) ?? 0) < until) blockedUntil.set(userId, until);
+    if ((blockedUntil.get(userId) ?? 0) < until) {
+      blockedUntil.set(userId, until);
+      const ttlS = Math.ceil((until - Date.now()) / 1000);
+      if (ttlS > 0) {
+        await sharedCache()
+          ?.put(
+            blockKey(userId),
+            new Response(String(until), { headers: { 'Cache-Control': `max-age=${ttlS}` } }),
+          )
+          .catch(() => undefined);
+      }
+    }
     env.SYNC_THROTTLE_AE?.writeDataPoint({
       indexes: [userId],
       blobs: ['over_budget'],
