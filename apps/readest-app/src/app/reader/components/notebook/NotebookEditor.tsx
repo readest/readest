@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { Lexer } from 'marked';
 import { MdFormatBold, MdFormatListBulleted, MdFormatUnderlined } from 'react-icons/md';
 import { parseNoteMarkdown } from '../../utils/noteMarkdown';
 import { PiCaretDown, PiNotePencil } from 'react-icons/pi';
@@ -77,8 +78,13 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
       while (start < end && /\s/.test(value[start]!)) start++;
       while (end > start && /\s/.test(value[end - 1]!)) end--;
       // One span covering the whole text: `<u>a</u> b <u>c</u>` is two,
-      // `<u><u>a</u> b</u>` is one.
+      // `<u><u>a</u> b</u>` is one. Bold's markers are all `**`, so Markdown
+      // pairs them: `**a** b **c**` is two spans, `****a** b**` one.
       const isWrapped = (text: string) => {
+        if (open === close) {
+          const tokens = Lexer.lexInline(text);
+          return tokens.length === 1 && tokens[0]!.type === 'strong' && tokens[0]!.raw === text;
+        }
         if (text.length < open.length + close.length) return false;
         if (!text.startsWith(open) || !text.endsWith(close)) return false;
         const inner = text.slice(open.length, -close.length);

@@ -131,6 +131,16 @@ describe('NotebookEditor', () => {
     expect(editor.value).toBe('<u>one</u> and <u>two</u>\nthree');
   });
 
+  it('toggles Bold off a line that holds bold spans', () => {
+    render(<NotebookEditor {...defaultProps} />);
+    const editor = typeAndSelect('**one** and **two**\nthree', 0, 25);
+    fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
+    expect(editor.value).toBe('****one** and **two****\n**three**');
+    typeAndSelect(editor.value, 0, editor.value.length);
+    fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
+    expect(editor.value).toBe('**one** and **two**\nthree');
+  });
+
   it('bolds pasted lines that hold a Unicode line separator', () => {
     render(<NotebookEditor {...defaultProps} />);
     const editor = typeAndSelect('one\u2028two\nthree', 0, 13);
