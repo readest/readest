@@ -192,4 +192,14 @@ print(f'commands: Lite lacks {len(absent)} it was asked for, {len(unlisted)} not
       + (f'; {len(lite_errors)} other errors only in Lite' if lite_errors else ''))
 print(f'script errors in Lite: {len(js_errors)} uncaught, {len(logged_errors)} caught and logged'
       + ''.join(f'\n  {l[:200]}' for l in js_errors + logged_errors))
-sys.exit(1 if unlisted or js_errors else 0)
+# A scenario's `server` logged the requests each app sent it (server.jsonl): they must be the same.
+served = [[json.loads(l) for l in open(f'{x}/server.jsonl')] if os.path.exists(f'{x}/server.jsonl') else None
+          for x in (lite_dir, cef_dir)]
+server_differs = served[0] is not None and served[0] != served[1]
+if served[0] is not None:
+    print(f"server: {len(served[0])} requests from Lite, {len(served[1] or [])} from Readest, "
+          + ('the same' if not server_differs else 'they differ')
+          + ''.join(f'\n  {i}: lite {json.dumps(a)}\n  {" " * len(str(i))}  cef  {json.dumps(b)}'
+                    for i, (a, b) in enumerate(zip(served[0] + [None] * 99, (served[1] or []) + [None] * 99))
+                    if a != b and i < max(len(served[0]), len(served[1] or []))))
+sys.exit(1 if unlisted or js_errors or server_differs else 0)

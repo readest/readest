@@ -4,7 +4,7 @@ features.epub: a footnote (epub:type noteref -> footnote), a link to a later cha
 a table, each on the first page of its chapter. The link's target id is "dest": Readest's sanitizer
 (DOMPurify) drops an id that names a document or form property, such as "target". book.txt,
 book.fb2 and book.cbz: the same short text, and three pages of a comic. tables.epub: tables with
-captions, above and below. opds.xml: an OPDS catalog listing features.epub, for a scenario that
+captions, above and below. rtl.epub: Hebrew, its pages right to left. opds.xml: an OPDS catalog listing features.epub, for a scenario that
 serves DIR (`serve`). Every byte is fixed, so both apps get the same book (and the same book
 hash).
 """
@@ -33,9 +33,10 @@ def write_zip(path, files, stored_first=None):
             z.writestr(zipfile.ZipInfo(name, STAMP), data, zipfile.ZIP_DEFLATED)
 
 
-def xhtml(title, body):
+def xhtml(title, body, lang='en'):
+    rtl = ' dir="rtl"' if lang == 'he' else ''
     return ('<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
-            '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en">'
+            f'<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="{lang}"{rtl}>'
             f'<head><title>{title}</title></head><body>{body}</body></html>')
 
 
@@ -50,27 +51,29 @@ chapters = [
 ]
 
 
-def write_epub(path, ident, title, chapters, images=()):
-    """An EPUB 3 of `chapters` ((id, title, body) each) and `images` ((name, PNG bytes) each)."""
+def write_epub(path, ident, title, chapters, images=(), lang='en'):
+    """An EPUB 3 of `chapters` ((id, title, body) each) and `images` ((name, PNG bytes) each). In
+    Hebrew (`lang='he'`) its pages go right to left."""
     manifest = ''.join(f'<item id="{c}" href="{c}.xhtml" media-type="application/xhtml+xml"/>' for c, _, _ in chapters)
     spine = ''.join(f'<itemref idref="{c}"/>' for c, _, _ in chapters)
     nav = xhtml('Contents', '<nav epub:type="toc"><ol>' + ''.join(
-        f'<li><a href="{c}.xhtml">{t}</a></li>' for c, t, _ in chapters) + '</ol></nav>')
+        f'<li><a href="{c}.xhtml">{t}</a></li>' for c, t, _ in chapters) + '</ol></nav>', lang)
     items = ''.join(f'<item id="{n.split(".")[0]}" href="{n}" media-type="image/png"/>' for n, _ in images)
+    direction = ' page-progression-direction="rtl"' if lang == 'he' else ''
     opf = ('<?xml version="1.0" encoding="utf-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" '
            'unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
            f'<dc:identifier id="id">{ident}</dc:identifier><dc:title>{title}</dc:title>'
-           '<dc:creator>Readest Lite</dc:creator><dc:language>en</dc:language>'
+           f'<dc:creator>Readest Lite</dc:creator><dc:language>{lang}</dc:language>'
            '<meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata><manifest>'
            '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
-           f'{items}{manifest}</manifest><spine>{spine}</spine></package>')
+           f'{items}{manifest}</manifest><spine{direction}>{spine}</spine></package>')
     container = ('<?xml version="1.0"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
                  '<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>'
                  '</rootfiles></container>')
     write_zip(path,
               [('META-INF/container.xml', container), ('OEBPS/content.opf', opf), ('OEBPS/nav.xhtml', nav)]
               + [(f'OEBPS/{n}', data) for n, data in images]
-              + [(f'OEBPS/{c}.xhtml', xhtml(t, b)) for c, t, b in chapters],
+              + [(f'OEBPS/{c}.xhtml', xhtml(t, b, lang)) for c, t, b in chapters],
               stored_first=('mimetype', 'application/epub+zip'))
 
 
@@ -84,6 +87,12 @@ write_epub(f'{out}/tables.epub', 'readest-lite-parity-tables', 'Parity Tables', 
                      f'<p>{TEXT[:90]}</p><table border="1" style="caption-side: bottom"><caption>Table 2. A caption '
                      f'below its table, long enough to wrap onto a second line</caption>{rows}</table><p>{TEXT[:90]}</p>'),
 ])
+# rtl.epub: two chapters of Hebrew, pages right to left (DejaVu Sans has the glyphs).
+HE = ('גרגור התעורר מחלומות טרופים ומצא את עצמו משתנה. ' * 40).strip()
+write_epub(f'{out}/rtl.epub', 'readest-lite-parity-rtl', 'ספר מימין לשמאל', [
+    ('r1', 'פרק ראשון', f'<h1>פרק ראשון</h1><p>{HE}</p><p>{HE}</p>'),
+    ('r2', 'פרק שני', f'<h1>פרק שני</h1><p>{HE[:400]}</p>'),
+], lang='he')
 
 paragraphs = [TEXT[i:i + 90] for i in range(0, len(TEXT), 90)] * 4
 open(f'{out}/book.txt', 'w').write('Chapter 1\n\n' + '\n\n'.join(paragraphs) + '\n')
@@ -101,4 +110,4 @@ open(f'{out}/opds.xml', 'w').write(
     '<updated>2026-01-01T00:00:00Z</updated><author><name>Readest Lite</name></author>'
     '<summary>A footnote, a link, an image and a table.</summary>'
     '<link rel="http://opds-spec.org/acquisition" href="features.epub" type="application/epub+zip"/></entry></feed>\n')
-print(f'features.epub tables.epub book.txt book.fb2 book.cbz opds.xml -> {out}')
+print(f'features.epub tables.epub rtl.epub book.txt book.fb2 book.cbz opds.xml -> {out}')
