@@ -218,6 +218,33 @@ fn selection_holds_a_range_per_document() {
     );
 }
 
+// A boundary point's offset is a WebIDL `unsigned long`: what isn't a number becomes 0, a
+// fraction is cut, and -1 wraps past every node's length. foliate-js's toRange sets a CFI's
+// offset-less start as `setStart(node, undefined)`: Lite kept `undefined`, and Readest's
+// XPointer for the start of a book's cover named the section's last element (the skip link)
+// instead of its body's div. Expected values are Chromium's.
+#[test]
+fn a_boundary_offset_converts_as_an_unsigned_long() {
+    let (logs, errors) = run("
+        const out = [];
+        for (const o of [undefined, null, NaN, '2', 2.7, true]) {
+          const r = document.createRange();
+          r.setStart(t1, o);
+          r.setEnd(t1, o);
+          out.push(`${r.startOffset},${r.endOffset}`);
+        }
+        try { document.createRange().setStart(t1, -1); out.push('no error'); } catch (e) { out.push(e.name); }
+        const s = getSelection();
+        s.collapse($('a'), undefined);
+        out.push(`${s.anchorOffset}`);
+        s.setBaseAndExtent(t1, '1', t1, 3.5);
+        out.push(`${s.anchorOffset}-${s.focusOffset}`);
+        console.log(out.join(' '));
+    ");
+    assert_eq!(errors, Vec::<String>::new());
+    assert_eq!(logs, ["0,0 0,0 0,0 2,2 2,2 1,1 IndexSizeError 0 1-3"]);
+}
+
 // Readest reads a selection's text from `cloneContents()` (getTextFromRange), and its paragraph
 // mode, vocabulary sentences and instant highlights clone a range's contents too.
 #[test]
