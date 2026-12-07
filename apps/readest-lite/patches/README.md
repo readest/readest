@@ -132,7 +132,9 @@
   `FontDescription::EffectiveFontSize`), then truncated to a 64th (Skia's `SkScalarToFDot6`).
   14.4px text was 0.065% wider than Readest's at the exact size; 8.672px text was 0.17% wider
   when truncated to a 64th alone. A unitless line height is passed as
-  a length from the computed size, so line boxes keep their height.
+  a length from the computed size, so line boxes keep their height. Both steps are in device
+  pixels (`style`'s `scale`, with layout/inline/build, list, construct, document), where Chromium
+  sizes text at a device scale: at 2, 12.672px text had normal lines 14.5px tall, 15 in Chromium.
 - `blitz-paint` text: faux italics lean forward. The glyph skew is applied in y-down space,
   so its sign is negated; every synthesized italic used to slant backwards.
 - `blitz-dom` layout/columns: a column ends early to honour `orphans` and `widows` (with
