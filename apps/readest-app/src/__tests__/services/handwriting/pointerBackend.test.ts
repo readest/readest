@@ -323,20 +323,13 @@ describe('finger gestures while drawing', () => {
     expect(gesture).not.toHaveBeenCalled();
   });
 
-  it('keeps the tool chosen at contact when the barrel button is pressed mid-stroke', () => {
+  it('splits strokes when the barrel button changes during contact', () => {
     const { el, batch } = setup();
     dispatch(el, 'pointerdown', { pointerId: 10, buttons: 1 });
     dispatch(el, 'pointermove', { pointerId: 10, buttons: 3, clientX: 5 });
-    expect(batch).not.toHaveBeenCalled();
+    expect(batch).toHaveBeenLastCalledWith([[0, 0, 0.5]], 'end', false);
     dispatch(el, 'pointerup', { pointerId: 10 });
-    expect(batch).toHaveBeenCalledExactlyOnceWith(
-      [
-        [0, 0, 0.5],
-        [5, 0, 0.5],
-      ],
-      'end',
-      false,
-    );
+    expect(batch).toHaveBeenLastCalledWith([[5, 0, 0.5]], 'end', true);
   });
 
   it('detach drops pending input before reattaching', () => {
