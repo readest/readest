@@ -144,9 +144,9 @@ describe('custom translators in the registry and useTranslator', () => {
     destinations.mockResolvedValue([destination]);
     destination.list.mockClear();
     act(() => {
-      useSettingsStore.setState({
-        settings: { ...useSettingsStore.getState().settings, syncBookTranslations: true },
-      });
+      const { settings, setSettings } = useSettingsStore.getState();
+      settings.syncBookTranslations = true;
+      setSettings(settings);
     });
     generateTextMock.mockClear();
     await act(async () => {
@@ -155,6 +155,15 @@ describe('custom translators in the registry and useTranslator', () => {
     });
     expect(generateTextMock).not.toHaveBeenCalled();
     expect(destination.list).toHaveBeenCalledTimes(1);
+    act(() => {
+      const { settings, setSettings } = useSettingsStore.getState();
+      settings.syncBookTranslations = false;
+      setSettings(settings);
+    });
+    await act(async () => {
+      expect(await result.current.translate(['Hello'])).toEqual(['Bonjour']);
+    });
+    expect(generateTextMock).toHaveBeenCalledOnce();
   });
 
   it('falls back to a built-in translator when the custom one is missing', async () => {

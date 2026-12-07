@@ -92,3 +92,12 @@ test('allows a valid translation to replace corrupt bytes under the same name', 
   await sync.write('key', 'translation');
   expect(await createBookTranslationSync('book', available).read('key')).toBe('translation');
 });
+
+test('falls back when a configured destination rejects its listing', async () => {
+  const { destination } = createDestination();
+  destination.list.mockRejectedValueOnce(new Error('Offline'));
+  const sync = createBookTranslationSync('book', async () => [destination]);
+  expect(await sync.read('key')).toBeNull();
+  await sync.write('key', 'translation');
+  expect(destination.write).not.toHaveBeenCalled();
+});

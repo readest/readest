@@ -1,6 +1,5 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { withTimeout } from '@/services/ai/utils/retry';
 import type { BookDataDestination } from '@/services/sync/bookData/types';
 import { SYNC_BOOK_TRANSLATIONS_DIR } from '@/services/sync/file/layout';
 
@@ -12,6 +11,16 @@ const LIST_TTL_MS = 30_000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const digest = (data: Uint8Array) => bytesToHex(sha256(data));
+
+const within = <T>(promise: Promise<T>, timeout: number) =>
+  new Promise<T | null>((resolve) => {
+    const timer = setTimeout(() => resolve(null), timeout);
+    const finish = (result: T | null) => {
+      clearTimeout(timer);
+      resolve(result);
+    };
+    void promise.then(finish, () => finish(null));
+  });
 
 const decodeTranslation = (bytes: ArrayBuffer | null, name: string): string | null => {
   if (!bytes || bytes.byteLength > MAX_BYTES) return null;
@@ -26,9 +35,7 @@ const decodeTranslation = (bytes: ArrayBuffer | null, name: string): string | nu
 };
 
 const readListing = async (bookHash: string, kind: string, destination: BookDataDestination) => {
-  const names = await withTimeout(destination.list(bookHash, kind), LIST_TIMEOUT_MS).catch(
-    () => null,
-  );
+  const names = await within(destination.list(bookHash, kind), LIST_TIMEOUT_MS);
   if (!names) return null;
   const files = new Map<string, Set<string>>();
   for (const name of [...names].sort()) {
@@ -64,11 +71,9 @@ export const createBookTranslationSync = (
   const list = () => {
     if (!listings || Date.now() >= expiresAt) {
       expiresAt = Date.now() + LIST_TTL_MS;
-      listings = withTimeout(getDestinations(), LIST_TIMEOUT_MS)
-        .catch(() => [])
-        .then((available) =>
-          available.map((destination) => readListing(bookHash, kind, destination)),
-        );
+      listings = within(getDestinations(), LIST_TIMEOUT_MS).then((available) =>
+        (available ?? []).map((destination) => readListing(bookHash, kind, destination)),
+      );
     }
     return listings;
   };
@@ -93,7 +98,7 @@ export const createBookTranslationSync = (
               }
               return null;
             };
-            const lookup = withTimeout(read(), LOOKUP_TIMEOUT_MS).catch(() => null);
+            const lookup = within(read(), LOOKUP_TIMEOUT_MS);
             reads.set(key, lookup);
             try {
               return await lookup;
@@ -103,7 +108,7 @@ export const createBookTranslationSync = (
           }),
         ),
       );
-      return withTimeout(found, LOOKUP_TIMEOUT_MS).catch(() => null);
+      return within(found, LOOKUP_TIMEOUT_MS);
     },
     async write(request: string, translation: string): Promise<void> {
       if (!request || !translation.trim()) return;

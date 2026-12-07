@@ -46,16 +46,17 @@ export function useTranslator({
   const [selectedProvider, setSelectedProvider] = useState(provider);
   const [translator, setTransltor] = useState(() => getTranslator(provider));
   const settings = useSettingsStore((state) => state.settings);
+  const syncBookTranslations = useSettingsStore((state) => state.settings.syncBookTranslations);
   const bookSync = useMemo(
     () =>
-      bookHash && settings.syncBookTranslations
+      bookHash && syncBookTranslations
         ? createBookTranslationSync(bookHash, () =>
             envConfig.getAppService().then((service) => getBookDataDestinations(service, bookHash)),
           )
         : undefined,
     // Settings and session changes invalidate the cached destination handles.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [bookHash, envConfig, settings, token],
+    [bookHash, envConfig, settings, syncBookTranslations, token],
   );
   const customTranslators = useCustomTranslatorStore((s) => s.translators);
   // eslint-disable-next-line react-hooks/exhaustive-deps
