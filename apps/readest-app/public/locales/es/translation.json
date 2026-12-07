@@ -3195,5 +3195,10 @@
   "Refresh Cover": "Actualizar portada",
   "Remove Blank Lines": "Quitar líneas en blanco",
   "Hide empty lines between paragraphs in this book.": "Oculta las líneas vacías entre párrafos en este libro.",
-  "Masonry": "Mosaico"
+  "Masonry": "Mosaico",
+  "Select Annotations": "Seleccionar anotaciones",
+  "Could not copy annotations": "No se pudieron copiar las anotaciones",
+  "Change Highlight Color": "Cambiar color de resaltado",
+  "Delete Selected Annotations?": "¿Eliminar las anotaciones seleccionadas?",
+  "Confirm Delete": "Confirmar eliminación"
 }

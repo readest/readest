@@ -3033,5 +3033,10 @@
   "Refresh Cover": "表紙を更新",
   "Remove Blank Lines": "空行を削除",
   "Hide empty lines between paragraphs in this book.": "この本の段落間の空行を非表示にします。",
-  "Masonry": "メイソンリー"
+  "Masonry": "メイソンリー",
+  "Select Annotations": "注釈を選択",
+  "Could not copy annotations": "注釈をコピーできませんでした",
+  "Change Highlight Color": "ハイライトの色を変更",
+  "Delete Selected Annotations?": "選択した注釈を削除しますか？",
+  "Confirm Delete": "削除を確認"
 }

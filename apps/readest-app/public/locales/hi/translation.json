@@ -3114,5 +3114,10 @@
   "Refresh Cover": "कवर रिफ्रेश करें",
   "Remove Blank Lines": "खाली पंक्तियाँ हटाएँ",
   "Hide empty lines between paragraphs in this book.": "इस पुस्तक में अनुच्छेदों के बीच की खाली पंक्तियाँ छिपाएँ।",
-  "Masonry": "मेसनरी"
+  "Masonry": "मेसनरी",
+  "Select Annotations": "टिप्पणियाँ चुनें",
+  "Could not copy annotations": "टिप्पणियाँ कॉपी नहीं की जा सकीं",
+  "Change Highlight Color": "हाइलाइट का रंग बदलें",
+  "Delete Selected Annotations?": "चुनी गई टिप्पणियाँ हटाएं?",
+  "Confirm Delete": "हटाने की पुष्टि करें"
 }

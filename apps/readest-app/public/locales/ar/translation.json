@@ -3438,5 +3438,10 @@
   "Refresh Cover": "تحديث الغلاف",
   "Remove Blank Lines": "إزالة الأسطر الفارغة",
   "Hide empty lines between paragraphs in this book.": "إخفاء الأسطر الفارغة بين الفقرات في هذا الكتاب.",
-  "Masonry": "فسيفساء"
+  "Masonry": "فسيفساء",
+  "Select Annotations": "تحديد التعليقات التوضيحية",
+  "Could not copy annotations": "تعذّر نسخ التعليقات التوضيحية",
+  "Change Highlight Color": "تغيير لون التظليل",
+  "Delete Selected Annotations?": "حذف التعليقات التوضيحية المحددة؟",
+  "Confirm Delete": "تأكيد الحذف"
 }
