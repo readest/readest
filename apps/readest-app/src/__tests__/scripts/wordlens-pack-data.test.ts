@@ -169,4 +169,52 @@ describe('Word Lens pack data — lemmatization invariants', () => {
       expect(entries['insufferable']).toBeDefined();
     }
   });
+
+  it('never links a word to an unrelated one (bored ⇏ bear, harness ⇏ hay, forward ⇏ for)', () => {
+    const wrong = {
+      bored: 'bear',
+      wounded: 'wind',
+      founded: 'find',
+      roses: 'rise',
+      strangers: 'strange',
+      harness: 'hay',
+      chilly: 'chile',
+      only: 'one',
+      forward: 'for',
+      portable: 'port',
+    };
+    for (const pair of EN_SOURCE_PAIRS) {
+      const { inflections } = load(pair);
+      for (const [word, other] of Object.entries(wrong)) expect(inflections[word]).not.toBe(other);
+    }
+    const zh = load('en-zh');
+    expect(zh.entries['bored']?.g).toMatch(/^无聊/);
+    expect(zh.inflections['harnessed']).toBe('harness');
+  });
+
+  it('shows no Wiktionary link markup in any gloss (cash ⇏ "[[наличный")', () => {
+    const manifest = JSON.parse(
+      readFileSync(resolve(DATA_DIR, 'manifest.json'), 'utf8'),
+    ) as WordLensManifest;
+    for (const { pair } of manifest.packs) {
+      const marked = Object.entries(load(pair).entries).filter(([, e]) => /\[\[|\]\]/.test(e.g));
+      expect(marked.map(([w]) => `${pair}:${w}`)).toEqual([]);
+    }
+    expect(load('en-ru').entries['cash']?.g).toBe('нал；нали́чные де́ньги');
+  });
+
+  it('never glosses a negated word with its base’s meaning (unbelievable ⇏ 信じる)', () => {
+    const ja = load('en-ja');
+    for (const word of [
+      'unbelievable',
+      'unimportant',
+      'unforgivable',
+      'inconsiderate',
+      'undesirable',
+    ]) {
+      expect(ja.entries[word]).toBeUndefined();
+    }
+    expect(ja.entries['inaudible']?.g).toBe('不可聴；静か');
+    expect(load('en-fr').entries['unarmed']).toBeUndefined(); // was "arme；armé"
+  });
 });

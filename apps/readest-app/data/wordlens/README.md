@@ -44,8 +44,9 @@ aria2c -x16 -s16 -o raw-wiktextract-data.jsonl.gz https://kaikki.org/dictionary/
 ```
 
 ## 2. Generate packs (run from `apps/readest-app`)
-> **Order matters:** build `en-en` **first** — every en→X build reuses its English
-> inflection + derivation table to lemmatize (enforced: en→X throws without `en-en.json`).
+> **Order matters:** build `en-zh` and `en-en` **first** — every en→X build reuses en-en's
+> English inflection + derivation table to lemmatize, and en-zh's glosses to find negated
+> words (enforced: en→X throws without `en-en.json` or `en-zh.json`).
 >
 > **Lemmatization rule (all English-source pairs):** the gloss difficulty is gated by
 > the LEMMA's frequency rank. `en-en`/`en-zh` (built directly via `buildEnPack`) resolve
@@ -54,7 +55,9 @@ aria2c -x16 -s16 -o raw-wiktextract-data.jsonl.gz https://kaikki.org/dictionary/
 > `-ly/-ful/-ness/-ward/-able/-ible`) to their lemma. A candidate is accepted when the ECDICT
 > `definition` names the base OR the Chinese `translation` shares a content character with
 > it. Drift (`hardly`⇏`hard`) and coincidental stems (`ally`⇏`ale`, `capable`⇏`cap`) are
-> rejected by both checks. A form shows its lemma's gloss, so the negative prefixes
+> rejected by both checks, and a base's specialist-field senses (`[计] 移植`) don't count
+> (`portable`⇏`port`). A past tense or comparative that is also a word of its own (`bore`)
+> never passes its own forms on to the other word (`bored`⇏`bear`). A form shows its lemma's gloss, so the negative prefixes
 > (`un-/in-/im-/ir-/il-`) and `-less` are never peeled: `illegal` would read as "legal".
 > (The runtime `effectiveRank` still peels them, but only to share a rank when the two
 > glosses overlap.) en→X packs inherit this via the `en-en` table — `en-en` is the
@@ -62,7 +65,11 @@ aria2c -x16 -s16 -o raw-wiktextract-data.jsonl.gz https://kaikki.org/dictionary/
 >
 > **WikDict headwords:** an all-caps acronym (`PACE`) glosses only a word no other
 > headword has, and an en→X form whose own translations are all weak (WikDict's
-> `is_good`, e.g. `tears|archetti del vino`) is glossed by its lemma instead.
+> `is_good`, e.g. `tears|archetti del vino`) is glossed by its lemma instead. Wiktionary
+> links in a translation (`[[наличный|нали́чные]]`) keep their shown text. A negated word
+> (`unbelievable`; en-zh's gloss has a negation and its base's has none) drops the
+> translations it repeats from its base or the base's lemma (`信じる`), since WikDict lost
+> the negation; with none left it gets no hint.
 ```bash
 cd apps/readest-app
 
