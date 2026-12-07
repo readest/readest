@@ -82,18 +82,69 @@ function splitAtClauses(text: string, maxLength: number): string[] {
   return pieces;
 }
 
+// Multi-letter abbreviations whose trailing period is not a sentence end when
+// followed by a capitalized name/number (`Mr. Smith`, `Vol. Two`, `Mt. Everest`).
+// `Intl.Segmenter` splits before that capital, so these are glued back. Only
+// abbreviations that essentially never end a sentence are listed: org suffixes
+// that do (`Corp.`, `Inc.`, `Ltd.`) and `etc.` are deliberately excluded, because
+// gluing those would swallow a real following sentence. Single-letter initialisms
+// (B. C., A. D., U. S., e.g., i.e.) are matched by pattern in `endsWithAbbreviation`.
+const ABBREVIATIONS = new Set(
+  // honorifics and titles
+  (
+    'mr mrs ms messrs mme mlle dr prof mgr mons fr rev sr jr hon pres gov sen rep gen col maj capt lt sgt cmdr adm supt insp prin treas secy ' +
+    // saints and place names
+    'st mt ft pt ste ave blvd rd ln ct pl ter pkwy hwy natl intl fed terr bldg apt dept univ assn ' +
+    // book and scholarly references
+    'no nos fig figs vol vols ch chap pts bk bks ed eds edn pp para sec sect eq app introd pref fwd trans op cit ibid loc fol ' +
+    // latin and scholarly connectives
+    'vs cf ca approx viz al vv id ' +
+    // months and weekdays
+    'jan feb mar apr jun jul aug sep sept oct nov dec mon tue tues wed thu thur thurs fri sat sun'
+  ).split(' '),
+);
+
+// `Intl.Segmenter` (UAX #29) does not know abbreviations, so it reports a false
+// sentence boundary after them. A segment ending in an abbreviation period is
+// therefore glued to the next one rather than treated as a sentence end.
+const endsWithAbbreviation = (segment: string): boolean => {
+  const trimmed = segment.replace(/\s+$/, '');
+  if (/(?:^|[\s(])(?:[A-Za-z]\.)+$/.test(trimmed)) return true;
+  const word = trimmed.match(/([A-Za-z]+)\.$/);
+  return !!word && ABBREVIATIONS.has(word[1]!.toLowerCase());
+};
+
+/** Segments text into sentences, gluing back the false breaks at abbreviations. */
+const segmentSentences = (text: string): string[] => {
+  const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+  const sentences: string[] = [];
+  for (const { segment } of segmenter.segment(text)) {
+    const prev = sentences[sentences.length - 1];
+    if (prev !== undefined && endsWithAbbreviation(prev)) {
+      sentences[sentences.length - 1] = prev + segment;
+    } else {
+      sentences.push(segment);
+    }
+  }
+  return sentences;
+};
+
 /**
  * Like `splitTextIntoChunks`, but packs whole sentences into chunks of at most `maxChunk`
  * and pre-splits only sentences longer than `maxSentence` at clause boundaries. Yandex
  * cuts long sentences mid-clause on its own; sending the clauses of such a sentence in
  * separate requests keeps each request a self-contained unit. Joining restores the input.
+ *
+ * Sentences come from `Intl.Segmenter` with abbreviation-aware gluing, not a naive
+ * split on `.`, so dates like `A. D. 90` and references like `B. C.` are never cut
+ * mid-clause.
  */
 export function splitTextIntoSentenceChunks(
   text: string,
   maxChunk: number,
   maxSentence: number,
 ): string[] {
-  const sentences = text.match(/[^.!?]*[.!?]+["”’')\]]*|[^.!?]+/g) ?? [text];
+  const sentences = segmentSentences(text);
   const chunks: string[] = [];
   let current = '';
   const add = (piece: string, forceNew: boolean) => {

@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import { splitTextIntoSentenceChunks } from '@/services/translators/utils';
+
+describe('splitTextIntoSentenceChunks', () => {
+  it('returns short text unchanged', () => {
+    expect(splitTextIntoSentenceChunks('Hello world.', 600, 250)).toEqual(['Hello world.']);
+  });
+
+  it('keeps date initialisms whole instead of cutting mid-sentence', () => {
+    // Regression: a naive split on `.` treated `B. C.` / `A. D.` as sentence ends
+    // and cut between `A. D.` and `90`, which Yandex then mistranslated.
+    const dateSentence =
+      'There has been greater agreement as to the probability that the third portion of the Hebrew Bible, the Writings, did not attain to full canonicity prior to the end of the first century A. D., though it is not clear whether this occurred at the rabbinic Council of Jamnia (A. D. 90).';
+    const bcSentence =
+      'Still others have held that the Pentateuch did not attain full canonicity until the fourth century B. C. and the prophetic books not until about 200 B. C.';
+    const filler = 'This is an ordinary sentence about nothing in particular. ';
+    const text = `${filler.repeat(8)}${bcSentence} ${dateSentence}`;
+
+    // Yandex's real limits: 600-char requests, sentences over 250 pre-split at clauses.
+    const chunks = splitTextIntoSentenceChunks(text, 600, 250);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks.every((chunk) => chunk.length <= 600)).toBe(true);
+    // Clause splitting only cuts at commas, never inside `A. D. 90` or `B. C.`.
+    expect(chunks.some((chunk) => chunk.includes('(A. D. 90).'))).toBe(true);
+    expect(chunks.some((chunk) => chunk.includes('until the fourth century B. C. and'))).toBe(true);
+  });
+
+  it('keeps a title abbreviation with its capitalized name', () => {
+    const text = 'Mr. Smith went home. He was tired.';
+
+    const chunks = splitTextIntoSentenceChunks(text, 25, 600);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toBe('Mr. Smith went home. ');
+  });
+
+  it('keeps a place-name abbreviation with its capitalized name', () => {
+    const text = 'Mt. Everest is tall. Many climb it.';
+
+    const chunks = splitTextIntoSentenceChunks(text, 25, 600);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toBe('Mt. Everest is tall. ');
+  });
+
+  it('keeps a book reference with a spelled-out number', () => {
+    const text = 'She read Vol. Two. Then she slept.';
+
+    const chunks = splitTextIntoSentenceChunks(text, 25, 600);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toBe('She read Vol. Two. ');
+  });
+
+  it('keeps a month abbreviation with its date', () => {
+    const text = 'It happened on Jan. 5 in Rome. Everyone agreed.';
+
+    const chunks = splitTextIntoSentenceChunks(text, 40, 600);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toBe('It happened on Jan. 5 in Rome. ');
+  });
+
+  it('still splits a real sentence after etc.', () => {
+    // `etc.` is intentionally not glued: Intl already handles it mid-sentence,
+    // and gluing it would swallow a genuine following sentence.
+    const text = 'He brought apples, etc. She left.';
+
+    const chunks = splitTextIntoSentenceChunks(text, 28, 600);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toBe('He brought apples, etc. ');
+  });
+
+  it('does not glue an org suffix that ends a real sentence', () => {
+    // `Corp.` is deliberately absent from the list: it can end a sentence, and
+    // gluing it would merge two real sentences.
+    const text = 'He works at Acme Corp. She left.';
+
+    const chunks = splitTextIntoSentenceChunks(text, 27, 600);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toBe('He works at Acme Corp. ');
+    expect(chunks[0]).not.toContain('She left');
+  });
+
+  it('packs whole sentences and never cuts one across chunks', () => {
+    const sentence = 'This is a fairly long sentence used for chunking tests. ';
+    const text = sentence.repeat(20);
+
+    const chunks = splitTextIntoSentenceChunks(text, 600, 600);
+
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.join('')).toBe(text);
+    expect(chunks.every((chunk) => chunk.length <= 600)).toBe(true);
+    expect(chunks.slice(0, -1).every((chunk) => chunk.endsWith('. '))).toBe(true);
+  });
+
+  it('falls back to grapheme-safe splitting when a sentence has no clause boundary', () => {
+    const grapheme = '👩‍👩‍👧‍👦';
+    const text = `${'x'.repeat(595)}${grapheme}tail`;
+
+    const chunks = splitTextIntoSentenceChunks(text, 600, 600);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toHaveLength(595);
+    expect(chunks[1]!.startsWith(grapheme)).toBe(true);
+  });
+});
