@@ -5142,7 +5142,20 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
              let Some(child) = self.tree().get(*child_id) else {
                  continue;
              };
-@@ -1613,7 +1738,7 @@
+@@ -1587,6 +1712,12 @@
+                     child_y -= viewport_scroll.y as f32;
+                 }
+             } else if let Some(offset) = child.lifted_paint_offset(self.id) {
++                // Paint clips a box lifted past static boxes that clip their contents by them.
++                if crate::lifted_clip_rect(self.tree(), self.id, *child_id)
++                    .is_some_and(|c| x < c.left || x > c.right || y < c.top || y > c.bottom)
++                {
++                    continue;
++                }
+                 child_x -= offset.x;
+                 child_y -= offset.y;
+             }
+@@ -1613,7 +1744,7 @@
          }
  
          // Inline children
@@ -5151,7 +5164,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
              let x = x - content_box_offset.x;
              let y = y - content_box_offset.y;
              let element_data = &self.element_data().unwrap();
-@@ -1655,6 +1780,61 @@
+@@ -1655,6 +1786,61 @@
          None
      }
  
@@ -5213,7 +5226,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
      /// Find the inline root ancestor of this node (or self if this is an inline root).
      /// Returns None if no inline root ancestor exists.
      pub fn inline_root_ancestor(&self) -> Option<&Node> {
-@@ -1708,6 +1888,53 @@
+@@ -1708,6 +1894,53 @@
          Some(offset)
      }
  
@@ -5267,7 +5280,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
      /// Whether this node is a non-atomic inline element: one that has no layout box of its
      /// own because it is flattened into the containing inline root's text layout as a style
      /// span.
-@@ -1787,103 +2014,24 @@
+@@ -1787,103 +2020,24 @@
      ///
      /// Returns `None` for nodes that have their own layout box.
      pub fn inline_fragment_boxes(&self) -> Option<impl Iterator<Item = taffy::Rect<f32>> + '_> {
@@ -5381,7 +5394,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
      }
  
      /// CSSOM View's `offsetLeft`/`offsetTop`: the offset of this node's border box from the
-@@ -1962,6 +2110,15 @@
+@@ -1962,6 +2116,15 @@
  
      fn cssom_scroll_size(&self) -> taffy::Size<f32> {
          let layout = self.final_layout();
@@ -5397,7 +5410,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
          if self.primary_styles().is_none() {
              return taffy::Size {
                  width: self.client_width() + layout.scroll_width(),
-@@ -2211,3 +2368,105 @@
+@@ -2211,3 +2374,105 @@
          );
      }
  }
