@@ -250,12 +250,21 @@ export const syncBookXRay = async (bookKey: string): Promise<void> => {
   }
 };
 
-/** Forgets a book's X-Ray, on every device, once the reader confirms `question`. */
-export const clearBookXRay = async (bookKey: string, question: string): Promise<void> => {
+/**
+ * Forgets a book's X-Ray, on every device it syncs to, once the reader
+ * confirms `question`, or `syncedQuestion` while it syncs somewhere.
+ */
+export const clearBookXRay = async (
+  bookKey: string,
+  question: string,
+  syncedQuestion: string,
+): Promise<void> => {
   const appService = await environmentConfig.getAppService();
-  if (!(await appService.ask(question))) return;
-  stopXRayUpdate(bookKey);
   const bookHash = bookHashOf(bookKey);
+  const { getBookDataDestinations } = await import('@/services/sync/bookData/destinationsFor');
+  const synced = (await getBookDataDestinations(appService, bookHash)).length > 0;
+  if (!(await appService.ask(synced ? syncedQuestion : question))) return;
+  stopXRayUpdate(bookKey);
   const unlock = await lock(bookHash);
   try {
     // After any Clear synced from elsewhere, whatever this device's clock says.
