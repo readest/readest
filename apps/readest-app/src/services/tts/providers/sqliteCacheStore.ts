@@ -23,7 +23,7 @@
 // per-book database and closes it when the TTS session shuts down.
 
 import { md5 } from 'js-md5';
-import type { DatabaseBlobPart, DatabaseService, DatabaseRow } from '@/types/database';
+import type { DatabaseService, DatabaseRow } from '@/types/database';
 import type { TTSWordBoundary } from '@/libs/edgeTTS';
 import type { TTSCacheEntry, TTSCacheStore } from './cache';
 
@@ -41,12 +41,15 @@ export interface TTSPackFs {
   readSidecar(name: string): Promise<TTSPackSidecar | null>;
   remove(name: string): Promise<void>;
   list(): Promise<string[]>;
-  // Native only: write a pack from database BLOBs and ranges of other packs
-  // (range paths are pack names) without moving the bytes through JS, and
-  // resolve to each part's length. Without it the store concatenates the
-  // audio in JS and calls write().
-  writeParts?(name: string, parts: DatabaseBlobPart[]): Promise<number[]>;
+  // Native only: write a pack from loose entries' audio and ranges of other
+  // packs without moving the bytes through JS, and resolve to each part's
+  // length. Without it the store concatenates the audio in JS and calls write().
+  writeParts?(name: string, parts: TTSPackPart[]): Promise<number[]>;
 }
+
+export type TTSPackPart =
+  | { kind: 'entry'; key: string }
+  | { kind: 'range'; pack: string; offset: number; length: number };
 
 // Portable description of a pack file: everything a fresh device needs to
 // adopt the pack into its own database (sync) or to label an export. Written
@@ -712,20 +715,16 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
 
     const packFs = this.#packFs!;
     if (packFs.writeParts) {
-      // The database plugin writes the pack from its own rows and from the
-      // packs that already hold a sentence: no audio crosses the bridge.
-      const parts: DatabaseBlobPart[] = [];
+      // Native code writes the pack from the loose rows and from the packs
+      // that already hold a sentence: no audio crosses the bridge.
+      const parts: TTSPackPart[] = [];
       for (const row of rows) {
         if (row.pack_id == null) {
-          parts.push({
-            kind: 'query',
-            query: 'SELECT audio FROM entries WHERE key = ?',
-            values: [row.key],
-          });
+          parts.push({ kind: 'entry', key: row.key });
         } else if (row.pack_path != null && row.pack_offset != null && row.pack_length != null) {
           parts.push({
             kind: 'range',
-            path: row.pack_path,
+            pack: row.pack_path,
             offset: row.pack_offset,
             length: row.pack_length,
           });

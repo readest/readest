@@ -117,7 +117,6 @@ jobs:
         run: |
           cargo test -p Readest --lib
           cargo test -p tauri-plugin-native-tts --lib
-          cargo test -p tauri-plugin-turso --lib
           python3 -I plugins/tauri-plugin-native-tts/tests/linux_lifecycle.py
 
   # apps/readest.koplugin/native/localsend-bin is a standalone Cargo crate

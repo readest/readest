@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { md5 } from 'js-md5';
 import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
-import type { DatabaseBlobPart, DatabaseRow } from '@/types/database';
+import type { DatabaseRow } from '@/types/database';
 import { chapterDownloadStatus } from '@/services/tts/downloadChapters';
 import {
   SqliteTTSCacheStore,
   TTSPackFs,
+  TTSPackPart,
   TTSPackSidecar,
   packSidecarName,
 } from '@/services/tts/providers/sqliteCacheStore';
@@ -969,24 +970,24 @@ describe('SqliteTTSCacheStore pack portability', () => {
   });
 });
 
-// Stands in for the native database plugin: query parts resolve through a
-// handle of their own, never through the store's select().
+// Stands in for the native tts_write_pack command: entry parts resolve
+// through a handle of their own, never through the store's select().
 class NativePackFs extends FakePackFs {
-  writes: DatabaseBlobPart[][] = [];
+  writes: TTSPackPart[][] = [];
   failWrites = false;
-  constructor(private readBlob: (query: string, values: unknown[]) => Promise<Uint8Array>) {
+  constructor(private readAudio: (key: string) => Promise<Uint8Array>) {
     super();
   }
-  async writeParts(name: string, parts: DatabaseBlobPart[]): Promise<number[]> {
+  async writeParts(name: string, parts: TTSPackPart[]): Promise<number[]> {
     this.writes.push(parts);
     if (this.failWrites) throw new Error('disk full');
     const chunks: Uint8Array[] = [];
     for (const part of parts) {
-      if (part.kind === 'query') {
-        chunks.push(await this.readBlob(part.query, part.values));
+      if (part.kind === 'entry') {
+        chunks.push(await this.readAudio(part.key));
       } else {
-        const file = this.files.get(part.path);
-        if (!file) throw new Error(`ENOENT: ${part.path}`);
+        const file = this.files.get(part.pack);
+        if (!file) throw new Error(`ENOENT: ${part.pack}`);
         chunks.push(file.slice(part.offset, part.offset + part.length));
       }
     }
@@ -1011,8 +1012,11 @@ describe('SqliteTTSCacheStore native packing', () => {
   beforeEach(async () => {
     db = await NodeDatabaseService.open(':memory:');
     const select = db.select.bind(db);
-    packFs = new NativePackFs(async (query, values) => {
-      const rows = await select<DatabaseRow & { audio: unknown }>(query, values);
+    packFs = new NativePackFs(async (key) => {
+      const rows = await select<DatabaseRow & { audio: unknown }>(
+        'SELECT audio FROM entries WHERE key = ?',
+        [key],
+      );
       const audio = rows[0]?.audio;
       if (!ArrayBuffer.isView(audio)) throw new Error('not a BLOB');
       return new Uint8Array(audio.buffer, audio.byteOffset, audio.byteLength).slice();
@@ -1048,7 +1052,7 @@ describe('SqliteTTSCacheStore native packing', () => {
 
   // On Android every BLOB crossed the bridge as one JSON number per byte, out
   // of the database and back into the pack file: a 124 MB chapter took about
-  // 100 s to write. The plugin now builds the file from its own rows.
+  // three minutes to pack. Rust now builds the file from the database.
   test('packing never reads audio through the database bridge', async () => {
     await cacheSection(3, ['k1', 'k2', 'k3']);
     audioRowsSeenByStore = 0;
@@ -1057,7 +1061,7 @@ describe('SqliteTTSCacheStore native packing', () => {
 
     expect(audioRowsSeenByStore).toBe(0);
     expect(packFs.writes).toHaveLength(1);
-    expect(packFs.writes[0]!.map((part) => part.kind)).toEqual(['query', 'query', 'query']);
+    expect(packFs.writes[0]!.map((part) => part.kind)).toEqual(['entry', 'entry', 'entry']);
     const bytes = packFs.files.get(await packOf(3))!;
     expect([bytes.length, bytes[0], bytes[40], bytes[80]]).toEqual([120, 1, 2, 3]);
     const sidecar = JSON.parse(
@@ -1085,7 +1089,7 @@ describe('SqliteTTSCacheStore native packing', () => {
     expect(audioRowsSeenByStore).toBe(0);
     expect(packFs.writes[1]![0]).toEqual({
       kind: 'range',
-      path: await packOf(4),
+      pack: await packOf(4),
       offset: 0,
       length: 40,
     });
