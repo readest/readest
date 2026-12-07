@@ -46,14 +46,19 @@ interface ConflictDecision {
 
 function isSameRemotePosition(a: KoSyncProgress, b: KoSyncProgress, isFixedLayout: boolean) {
   if ((a.device_id || a.device) !== (b.device_id || b.device)) return false;
-  const hasLocator =
-    isCfiProgress(a.progress) ||
-    isXPointerProgress(a.progress) ||
-    (isFixedLayout && /^\d+$/.test(a.progress ?? ''));
-  // A new timestamp or a different page-count estimate is not a new position
-  // when the report names the same locator. Percentage-only servers still
-  // need a new decision when that is the value that changed.
-  return a.progress === b.progress && (hasLocator || getRemoteFraction(a) === getRemoteFraction(b));
+  if (a.progress !== b.progress) return false;
+  // A new timestamp or a re-rounded percentage is not a new position when the
+  // report names the same locator.
+  if (isCfiProgress(a.progress) || isXPointerProgress(a.progress)) return true;
+  // A page number is the same place only in a copy with the same page count.
+  if (isFixedLayout && /^\d+$/.test(a.progress ?? '')) {
+    const page = Number(a.progress);
+    const pageCount = (p: KoSyncProgress) =>
+      getRemoteTotalPages(page, getRemoteFraction(p) ?? 0, 0, false);
+    return pageCount(a) === pageCount(b);
+  }
+  // Percentage-only servers need a new decision when that value changed.
+  return getRemoteFraction(a) === getRemoteFraction(b);
 }
 
 /**
@@ -134,6 +139,9 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
   // (returning to the tab or window) of the report they settled does not
   // reopen the dialog (#5527, #8419).
   const conflictDecision = useRef<ConflictDecision | null>(null);
+  // Counts the reader's choices in the dialog, which stays open during a
+  // jump: a slow jump that ends after another choice must not overwrite it.
+  const conflictChoice = useRef(0);
   // Whether this device had a reading position for the book when it was
   // opened, read before the view opens: the relocate that opens the book
   // writes config.location, and only then can the first pull run. A book
@@ -535,14 +543,6 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       const config = provider.selectConfig(settings);
       if (!config?.enabled) return;
       const { strategy } = config;
-      const decision = conflictDecision.current;
-      const previousDecision =
-        strategy === 'prompt' &&
-        decision &&
-        decision.serverUrl === config.serverUrl &&
-        decision.username === config.username
-          ? decision
-          : null;
       const generation = checksumGeneration.current;
 
       hasPulledOnce.current = true;
@@ -558,6 +558,16 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       if (generation !== checksumGeneration.current) return;
       const remoteProgress = await kosyncClient.getProgress(book);
       if (generation !== checksumGeneration.current) return;
+      // Read after the answer: the reader may have decided while it was on
+      // its way, as an earlier pull opened the dialog.
+      const decision = conflictDecision.current;
+      const previousDecision =
+        strategy === 'prompt' &&
+        decision &&
+        decision.serverUrl === config.serverUrl &&
+        decision.username === config.username
+          ? decision
+          : null;
       // Only the first answer after open can find the device without a
       // position; from then on the timestamps decide, even if it was empty.
       // Reading on while it was on its way gives the device a position too.
@@ -750,6 +760,7 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
   };
 
   const resolveWithLocal = () => {
+    conflictChoice.current += 1;
     if (conflictDetails) rememberConflict(conflictDetails.remote, 'local');
     pushProgress();
     pushProgress.flush();
@@ -767,8 +778,9 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
     if (!remote.progress && getRemoteFraction(remote) === undefined) return;
 
     const generation = checksumGeneration.current;
+    const choice = ++conflictChoice.current;
     const applied = await applyRemoteProgress(book, bookDoc, remote, generation);
-    if (generation !== checksumGeneration.current) return;
+    if (generation !== checksumGeneration.current || choice !== conflictChoice.current) return;
     if (!applied) {
       // A failed jump must not let an automatic upload replace the position
       // the reader asked for.
