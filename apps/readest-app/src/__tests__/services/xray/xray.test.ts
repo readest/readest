@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   premium: true,
+  onDevice: false,
   spoilerFree: true,
   targetLang: 'de',
   location: '',
@@ -22,6 +23,11 @@ vi.mock('@/services/translators/custom/openaiCompatible', async (importOriginal)
 vi.mock('@/services/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/environment')>()),
   default: { getAppService: async () => h.appService },
+}));
+vi.mock('@/services/translators/custom/onDevice', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/translators/custom/onDevice')>()),
+  isOnDeviceLLMSupported: () => h.onDevice,
+  prepareOnDevice: async () => ({ contextSize: 4096, languages: [] }),
 }));
 vi.mock('@/store/readerProgressStore', () => ({
   getBookProgress: () => ({ location: h.location }),
@@ -45,7 +51,7 @@ import { getMigrations } from '@/services/database/migrations';
 import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
 import { xrayProvider } from '@/services/dictionaries/providers/xrayProvider';
 import { readPassages, type XRayPassage } from '@/services/xray/bookText';
-import { extractXRay, groundXRay } from '@/services/xray/extract';
+import { estimateTokens, extractXRay, groundXRay } from '@/services/xray/extract';
 import { XRay } from '@/services/xray/snapshot';
 import { cfiOfMention, findMentions } from '@/services/xray/mentions';
 import { __resetXRayStoreForTests } from '@/services/xray/store';
@@ -73,10 +79,11 @@ const CHAPTERS = [
   'Boris betrayed Anna at sea. ',
   'Anna forgave Boris. ',
 ];
+const CJK_CHAPTERS = ['安娜在喀山遇見了鮑里斯。', '鮑里斯在海上背叛了安娜。', '安娜原諒了鮑里斯。'];
 
-const createBook = (repeat = 60) => {
+const createBook = (repeat = 60, chapters = CHAPTERS) => {
   const parsed: number[] = [];
-  const sections = CHAPTERS.map((text, index) => ({
+  const sections = chapters.map((text, index) => ({
     createDocument: async () => {
       parsed.push(index);
       const doc = document.implementation.createHTMLDocument();
@@ -109,6 +116,7 @@ beforeEach(async () => {
   await migrate(db, getMigrations('xray'));
   h.appService = { openDatabase: async () => db };
   h.premium = true;
+  h.onDevice = false;
   h.spoilerFree = true;
   h.targetLang = 'de';
   h.generateChatText.mockReset();
@@ -236,6 +244,16 @@ describe('readPassages', () => {
     expect([...read, ...next].map(({ text }) => text).join('')).toBe(
       `${CHAPTERS[0]!.repeat(60)}${CHAPTERS[1]!.repeat(60)}`,
     );
+  });
+});
+
+describe('estimateTokens', () => {
+  it('counts about four characters a token, and a token for each CJK character', () => {
+    expect(estimateTokens('a'.repeat(400))).toBe(100);
+    expect(estimateTokens('紅樓夢')).toBe(3);
+    expect(estimateTokens('かなカナ한글')).toBe(6);
+    // CJK punctuation counts as other characters.
+    expect(estimateTokens('賈寶玉，Anna。')).toBe(3 + 6 / 4);
   });
 });
 
@@ -527,7 +545,7 @@ describe('a broken reply', () => {
       tooLong,
     );
     expect(data.entities.map(({ name }) => name)).toEqual(['Anna']);
-    expect(tooLong).toHaveBeenCalledWith(1000);
+    expect(tooLong).toHaveBeenCalledWith(250);
   });
 
   // Each was asked again in halves, and the model asked about less from then on.
@@ -555,7 +573,7 @@ describe('a broken reply', () => {
     const sent = h.generateChatText.mock.calls.map(([, { prompt }]) => JSON.parse(prompt).passages);
     expect(sent.map((part) => part.length)).toEqual([4, 2, 2]);
     expect(data.entities).toHaveLength(2);
-    expect(tooLong).toHaveBeenCalledWith(4000);
+    expect(tooLong).toHaveBeenCalledWith(1000);
   });
 
   it('asks again in halves about a reply cut off before its end', async () => {
@@ -570,7 +588,7 @@ describe('a broken reply', () => {
     const sent = h.generateChatText.mock.calls.map(([, { prompt }]) => JSON.parse(prompt).passages);
     expect(sent.map((part) => part.length)).toEqual([4, 2, 2]);
     expect(data.entities.map(({ name }) => name)).toEqual(['Anna', 'Boris', 'Boris']);
-    expect(tooLong).toHaveBeenCalledWith(4000);
+    expect(tooLong).toHaveBeenCalledWith(1000);
   });
 
   it('keeps the names of a reply cut off that its halves missed', async () => {
@@ -631,7 +649,7 @@ describe('a broken reply', () => {
       tooLong,
     );
     expect(data.entities.map(({ name }) => name)).toEqual(['Anna']);
-    expect(tooLong).toHaveBeenCalledWith(1000);
+    expect(tooLong).toHaveBeenCalledWith(250);
   });
 });
 
@@ -966,6 +984,66 @@ describe('updateXRay', () => {
       await update;
       expect(useXRayStore.getState().updates['hash']).toEqual({ running: false });
     });
+  });
+
+  // A Chinese character is about a token, four English ones are: batches of
+  // the same characters asked about four times as much (#8360).
+  describe('with a Chinese book', () => {
+    const passagesOf = ([, options]: unknown[]): string[] =>
+      JSON.parse((options as { prompt: string }).prompt).passages;
+    const tokensOf = (call: unknown[]) => estimateTokens(passagesOf(call).join(''));
+    beforeEach(() => {
+      h.bookData = {
+        book: { title: '海', author: 'A', primaryLanguage: 'zh' },
+        bookDoc: createBook(1000, CJK_CHAPTERS).bookDoc,
+      };
+      h.location = pageAt(1);
+      h.generateChatText.mockResolvedValue(reply(entity('安娜', '安娜在喀山遇見了鮑里斯。')));
+    });
+
+    it('asks about as many tokens at once as for an English book', async () => {
+      await updateXRay(BOOK);
+      const calls = h.generateChatText.mock.calls;
+      expect(calls.flatMap(passagesOf).join('').trim()).toBe(CJK_CHAPTERS[0]!.repeat(1000));
+      expect(Math.max(...calls.map(tokensOf))).toBeLessThanOrEqual(3_000);
+      expect(tokensOf(calls[0]!)).toBeGreaterThan(2_000);
+    });
+
+    it('asks again in halves about a broken reply', async () => {
+      h.generateChatText.mockResolvedValueOnce('{"entities": [');
+      await updateXRay(BOOK);
+      const [first, ...sent] = h.generateChatText.mock.calls.map(passagesOf);
+      const middle = Math.ceil(first!.length / 2);
+      expect(sent).toContainEqual(first!.slice(0, middle));
+      expect(sent).toContainEqual(first!.slice(middle));
+      expect(useXRayStore.getState().updates['hash']).toEqual({ running: false });
+    });
+
+    it('leaves a catch-up of more than ten requests to Update while reading', async () => {
+      h.bookData['bookDoc'] = createBook(3000, CJK_CHAPTERS).bookDoc;
+      await updateXRay(BOOK, { wholeBatches: true });
+      expect(h.generateChatText).not.toHaveBeenCalled();
+      expect(useXRayStore.getState().updates['hash']?.behind).toBeDefined();
+    });
+  });
+
+  it('asks the on-device model about a quarter of its window, in tokens', async () => {
+    h.onDevice = true;
+    useCustomTranslatorStore.setState({
+      translators: [
+        { id: 'apple', type: 'apple-intelligence', name: 'Apple', addedAt: 1, updatedAt: 1 },
+      ],
+    });
+    h.bookData['bookDoc'] = createBook(400).bookDoc;
+    h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+    h.location = pageAt(1);
+    await updateXRay(BOOK);
+    const sizes = h.generateChatText.mock.calls.map(
+      ([, { prompt }]) => (JSON.parse(prompt).passages as string[]).join('').length,
+    );
+    // A window of 4,096 tokens: 1,024 of English, about 4,096 characters.
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(4_096);
+    expect(sizes[0]).toBeGreaterThan(3_000);
   });
 
   // #8229: a book with Spoiler-Free off has an X-Ray of the whole book.

@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { getContextTranslator } from '@/services/dictionaries/providers/contextProvider';
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import environmentConfig from '@/services/environment';
-import { onDeviceInputChars, prepareOnDevice } from '@/services/translators/custom/onDevice';
+import { prepareOnDevice } from '@/services/translators/custom/onDevice';
 import { resolveTargetLang } from '@/services/translators/utils';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
@@ -28,12 +28,16 @@ import {
 import { seriesXRay, withSeries } from './series';
 import type { XRay } from './snapshot';
 
-/** Book text in one request: enough for names and events to repeat within it. */
-const BATCH_CHARS = 12_000;
+/**
+ * Book text in one request, in estimated tokens: enough for names and events to
+ * repeat within it. 12,000 characters of English, about 3,000 of Chinese, which
+ * carry about as much of the book.
+ */
+const BATCH_TOKENS = 3_000;
 /** By translator, as much as a small model has taken before its replies broke or were cut off. */
 const batchLimits = new Map<string, number>();
 /** Behind the page by more, reading on while reading leaves the catch-up to Update (#8360). */
-const AUTO_UPDATE_CHARS = 10 * BATCH_CHARS;
+const AUTO_UPDATE_TOKENS = 10 * BATCH_TOKENS;
 /** Requests at once; as many as translating a page sends. */
 const IN_FLIGHT = 4;
 /** Names already in the X-Ray to send with it, the latest ones. */
@@ -329,8 +333,9 @@ export const updateXRay = async (
     const targetLang = resolveTargetLang(translateTargetLang, book) || getTargetLang();
     const onDevice = translator.type === 'apple-intelligence';
     const limitKey = `${translator.baseUrl}\n${translator.model}`;
-    let batchChars = Math.min(
-      onDevice ? onDeviceInputChars((await prepareOnDevice(targetLang)).contextSize) : BATCH_CHARS,
+    let batchTokens = Math.min(
+      // A quarter of the model's window: the prompt and the reply need room too.
+      onDevice ? (await prepareOnDevice(targetLang)).contextSize / 4 : BATCH_TOKENS,
       batchLimits.get(limitKey) ?? Infinity,
     );
     const input = {
@@ -339,23 +344,27 @@ export const updateXRay = async (
       sourceLang: book.primaryLanguage || 'AUTO',
       targetLang,
     };
-    const [{ readPassages }, { extractXRay, MIN_CHARS }, { position, names }, earlier] =
-      await Promise.all([
-        import('./bookText'),
-        import('./extract'),
-        getXRayEnd(appService, bookHash),
-        getSeriesXRay(bookKey),
-      ]);
+    const [
+      { readPassages },
+      { extractXRay, estimateTokens, MIN_TOKENS },
+      { position, names },
+      earlier,
+    ] = await Promise.all([
+      import('./bookText'),
+      import('./extract'),
+      getXRayEnd(appService, bookHash),
+      getSeriesXRay(bookKey),
+    ]);
     const shorten = (tooLong: number) => {
       // The last batch before the page can be short: one of half a batch or
       // less that breaks is no sign that a batch is too long.
-      if (tooLong <= batchChars / 2) return;
-      batchChars = Math.min(
-        batchChars,
-        Math.max(MIN_CHARS, tooLong / 2),
+      if (tooLong <= batchTokens / 2) return;
+      batchTokens = Math.min(
+        batchTokens,
+        Math.max(MIN_TOKENS, tooLong / 2),
         batchLimits.get(limitKey) ?? Infinity,
       );
-      batchLimits.set(limitKey, batchChars);
+      batchLimits.set(limitKey, batchTokens);
     };
     // The book's own names last, so they are the latest, those of earlier books too.
     const known = new Set(earlier?.entities.map(({ name }) => name));
@@ -365,12 +374,12 @@ export const updateXRay = async (
     }
     const inFlight: Promise<void>[] = [];
     let batch: XRayPassage[] = [];
-    let chars = 0;
+    let tokens = 0;
     const flush = async () => {
       setUpdate({ running: true });
       const passages = batch;
       batch = [];
-      chars = 0;
+      tokens = 0;
       if (inFlight.length === (onDevice ? 1 : IN_FLIGHT)) await inFlight.shift();
       const recent = [...known].slice(-KNOWN_NAMES);
       const extracted = extractXRay(
@@ -405,9 +414,10 @@ export const updateXRay = async (
       let last = from;
       for await (const passage of passages) {
         signal.throwIfAborted();
-        if (batch.length && chars + passage.text.length > batchChars) await flush();
+        const size = estimateTokens(passage.text);
+        if (batch.length && tokens + size > batchTokens) await flush();
         batch.push(passage);
-        chars += passage.text.length;
+        tokens += size;
         last = passage.position;
       }
       return last;
@@ -429,8 +439,8 @@ export const updateXRay = async (
       let length = 0;
       for await (const passage of passages) {
         signal.throwIfAborted();
-        length += passage.text.length;
-        if (length > AUTO_UPDATE_CHARS) {
+        length += estimateTokens(passage.text);
+        if (length > AUTO_UPDATE_TOKENS) {
           behind = { position, location };
           return;
         }
