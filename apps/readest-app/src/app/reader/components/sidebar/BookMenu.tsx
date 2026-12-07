@@ -18,15 +18,22 @@ import { saveViewSettings } from '@/helpers/settings';
 import { setProofreadRulesVisibility } from '@/app/reader/components/ProofreadRules';
 import { setAboutDialogVisible } from '@/components/AboutWindow';
 import useBooksManager from '../../hooks/useBooksManager';
+import { openBookDetails } from '../../utils/bookDetails';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
 
 interface BookMenuProps {
   menuClassName?: string;
+  // Offered while the sidebar hides its book card on a short window (#8351).
+  showBookDetails?: boolean;
   setIsDropdownOpen?: (isOpen: boolean) => void;
 }
 
-const BookMenu: React.FC<BookMenuProps> = ({ menuClassName, setIsDropdownOpen }) => {
+const BookMenu: React.FC<BookMenuProps> = ({
+  menuClassName,
+  showBookDetails,
+  setIsDropdownOpen,
+}) => {
   const _ = useTranslation();
   const { envConfig } = useEnv();
   const { settings } = useSettingsStore();
@@ -61,6 +68,10 @@ const BookMenu: React.FC<BookMenuProps> = ({ menuClassName, setIsDropdownOpen })
   };
   const handleReloadPage = () => {
     window.location.reload();
+    setIsDropdownOpen?.(false);
+  };
+  const handleShowBookDetails = () => {
+    if (bookData?.book) openBookDetails(bookData.book);
     setIsDropdownOpen?.(false);
   };
   const showAboutReadest = () => {
@@ -188,6 +199,12 @@ const BookMenu: React.FC<BookMenuProps> = ({ menuClassName, setIsDropdownOpen })
       className={clsx('book-menu dropdown-content z-20 shadow-2xl', menuClassName)}
       onCancel={() => setIsDropdownOpen?.(false)}
     >
+      {showBookDetails && (
+        <>
+          <MenuItem label={_('Book Details')} onClick={handleShowBookDetails} />
+          <hr aria-hidden='true' className='border-base-200 my-1' />
+        </>
+      )}
       <MenuItem
         label={_('Parallel Read')}
         buttonClass={bookKeys.length > 1 ? 'lg:tooltip lg:tooltip-bottom' : ''}

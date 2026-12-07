@@ -120,7 +120,7 @@ export abstract class BaseAppService implements AppService {
 
   // Databases live at the resolved fs path on native and node; the web app
   // overrides both because its databases live in OPFS under flattened names,
-  // invisible to the IndexedDB-backed fs layer.
+  // invisible to the fs layer.
   async databaseExists(path: string, base: BaseDir): Promise<boolean> {
     return this.fs.exists(path, base);
   }
@@ -460,6 +460,48 @@ export abstract class BaseAppService implements AppService {
       await ttsCleanup.clearDownloads(this, book.hash);
     } catch (err) {
       console.warn('Failed to clear downloaded TTS audio for deleted book', err);
+    }
+    // Only purge drops the X-Ray: it costs tokens to make again, so the other
+    // deletes keep it, as they keep the book's progress and notes.
+    if (deleteAction === 'purge') {
+      try {
+        const [{ deleteXRay }, { stopXRayUpdate }] = await Promise.all([
+          import('@/services/xray/store'),
+          import('@/services/xray/xrayService'),
+        ]);
+        // A book closed while its X-Ray updates keeps updating; a book key
+        // starts with the book's hash.
+        stopXRayUpdate(book.hash);
+        await deleteXRay(this, book.hash);
+      } catch (err) {
+        console.warn('Failed to delete the X-Ray of a purged book', err);
+      }
+      // Not awaited: a Reedy index run holds reedy.db through its whole chunk
+      // insert, over a minute on a long book, and the purge must not wait.
+      void import('@/services/reedy/db/ReedyDb')
+        .then(({ deleteReedyBookData }) => deleteReedyBookData(this, book.hash))
+        .catch((err) => console.warn('Failed to delete Reedy AI data for a purged book', err));
+      try {
+        const { aiStore } = await import('@/services/ai/storage/aiStore');
+        try {
+          await aiStore.clearBook(book.hash);
+        } catch (err) {
+          console.warn('Failed to delete legacy AI index data for a purged book', err);
+        }
+        try {
+          await aiStore.clearBookConversations(book.hash);
+        } catch (err) {
+          console.warn('Failed to delete legacy AI conversations for a purged book', err);
+        }
+      } catch (err) {
+        console.warn('Failed to load AI store for a purged book', err);
+      }
+      try {
+        const { useAIChatStore } = await import('@/store/aiChatStore');
+        useAIChatStore.getState().clearBook(book.hash);
+      } catch (err) {
+        console.warn('Failed to clear in-memory AI chat state for a purged book', err);
+      }
     }
   }
 

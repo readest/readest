@@ -58,9 +58,12 @@ beforeEach(() => {
 });
 
 describe('a book with more than one page of cloud files', () => {
+  // No upload was cut off midway.
+  const noOutbox = { readDirectory: async () => [] } as unknown as AppService;
+
   test('the Readest Cloud destination lists packs past the first page', async () => {
     vi.mocked(fetchWithAuth).mockImplementation(async (url) => serveList(url));
-    const names = await createReadestCloudDestination({} as AppService).list('h', 'tts');
+    const names = await createReadestCloudDestination(noOutbox).list('h', 'tts');
     expect(names?.size).toBe(PAGE + 1);
     expect(names?.has(`${PAGE}-a.mp3`)).toBe(true);
   });
@@ -85,7 +88,7 @@ describe('a book with more than one page of cloud files', () => {
   test('a book within one page takes one listing request', async () => {
     keys = bigBook.slice(0, 3);
     vi.mocked(fetchWithAuth).mockImplementation(async (url) => serveList(url));
-    await createReadestCloudDestination({} as AppService).list('h', 'tts');
+    await createReadestCloudDestination(noOutbox).list('h', 'tts');
     expect(listedUrls).toHaveLength(1);
   });
 });

@@ -48,6 +48,7 @@ fn main() {
             "set_explorer_thumbnails_enabled",
             "read_dir",
             "write_backup_zip",
+            "tts_write_pack",
             "extract_backup_zip",
             "parse_epub_metadata",
             "extract_epub_cover_full",

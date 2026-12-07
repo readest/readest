@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useReaderStore } from '@/store/readerStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { eventDispatcher } from '@/utils/event';
-import { MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL, ZOOM_STEP } from '@/services/constants';
+import { MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL } from '@/services/constants';
 import type { FoliateView } from '@/types/view';
 import { createWheelGestureDetector } from '@/app/reader/utils/wheelGesture';
 import {
@@ -22,6 +22,11 @@ import {
 import { hasVerticalPanning } from './usePagination';
 
 const WHEEL_PINCH_SETTLE_MS = 120;
+// WKWebView sends a trackpad pinch as ctrl+wheel with deltaY = -100 times the
+// gesture's magnification, so exp(-deltaY / 100) scales the page with the
+// fingers, as Preview does (#8359). A Ctrl+wheel mouse notch (40-120) is
+// capped to one 10% step.
+const WHEEL_PINCH_MAX_DELTA = 10;
 
 export const useMouseEvent = (
   bookKey: string,
@@ -55,14 +60,15 @@ export const useMouseEvent = (
     if (!gesture) return;
     wheelPinch.current = null;
     clearTimeout(gesture.timer);
+    const zoomLevel = Math.round(gesture.zoomLevel);
     const changed =
       commit &&
-      gesture.zoomLevel !== gesture.startZoom &&
+      zoomLevel !== Math.round(gesture.startZoom) &&
       getView(bookKey)?.renderer === gesture.renderer &&
       getViewSettings(bookKey)?.zoomLevel === gesture.startZoom;
     gesture.renderer.pinchEnd?.(changed);
     if (changed) {
-      eventDispatcher.dispatch('pinch-zoom', { bookKey, zoomLevel: gesture.zoomLevel });
+      eventDispatcher.dispatch('pinch-zoom', { bookKey, zoomLevel });
     }
   };
   const previewWheelPinch = (deltaY: number) => {
@@ -76,9 +82,10 @@ export const useMouseEvent = (
       finishWheelPinch(false);
     }
     const previous = wheelPinch.current;
+    const delta = Math.max(-WHEEL_PINCH_MAX_DELTA, Math.min(WHEEL_PINCH_MAX_DELTA, deltaY));
     const zoomLevel = Math.max(
       MIN_ZOOM_LEVEL,
-      Math.min(MAX_ZOOM_LEVEL, (previous?.zoomLevel ?? startZoom) - (deltaY * ZOOM_STEP) / 100),
+      Math.min(MAX_ZOOM_LEVEL, (previous?.zoomLevel ?? startZoom) * Math.exp(-delta / 100)),
     );
     if (!previous && zoomLevel === startZoom) return true;
     if (previous) clearTimeout(previous.timer);

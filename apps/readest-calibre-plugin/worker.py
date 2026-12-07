@@ -16,6 +16,7 @@ from qt.core import QThread, pyqtSignal
 from calibre_plugins.readest.api import (
     AuthRequiredError,
     QuotaExceededError,
+    RateLimitedError,
     partial_md5,
     partial_md5_bytes,
 )
@@ -174,6 +175,8 @@ class _CloudWorker(QThread):
             rows = [r for r in self.client.pull_books() if r.get('book_hash')]
         except AuthRequiredError as err:
             return _('Please log in to Readest first. (%s)') % err
+        except RateLimitedError as err:
+            return str(err)
         except Exception as err:
             return _('Could not reach Readest: %s') % err
         self.by_hash = {r['book_hash']: r for r in rows}
@@ -272,6 +275,11 @@ class PushWorker(_CloudWorker):
             except QuotaExceededError as err:
                 self.book_status.emit(book_id, 'failed', str(err))
                 self.done.emit(False, _('Readest storage quota exceeded — push stopped.'))
+                return
+            except RateLimitedError as err:
+                # Every remaining book would hit the same limit: stop here.
+                self.book_status.emit(book_id, 'failed', str(err))
+                self.done.emit(False, str(err))
                 return
             except AuthRequiredError as err:
                 self.book_status.emit(book_id, 'failed', str(err))

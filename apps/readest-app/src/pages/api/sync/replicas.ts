@@ -2,9 +2,18 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseClient } from '@/utils/supabase';
 import { validateUserAndToken } from '@/utils/access';
+import { throttleSync } from '@/libs/syncThrottle';
 import { runMiddleware, corsAllMethods } from '@/utils/cors';
 import { validatePullBatch, validatePullParams, validatePushBatch } from '@/libs/replicaSyncServer';
 import type { ReplicaRow } from '@/types/replica';
+
+// Most rows a batched pull returns for one kind.
+const PULL_LIMIT = 1000;
+
+// PostgREST filter values: quote so a cursor holding commas or parentheses,
+// and any `"` or `\` inside, can't change the or= filter. Kinds go in as they
+// are: validatePullBatch only lets allowlisted kind names through.
+const quote = (v: string) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 const errorResponse = (status: number, code: string, message: string, offendingIndex?: number) =>
   NextResponse.json(
@@ -21,6 +30,8 @@ export async function POST(req: NextRequest) {
   if (!user || !token) {
     return errorResponse(401, 'AUTH', 'Not authenticated');
   }
+  const throttled = await throttleSync(user.id, 'other');
+  if (throttled) return throttled;
   const supabase = createSupabaseClient(token);
 
   let body: unknown;
@@ -47,11 +58,34 @@ export async function POST(req: NextRequest) {
     if (cursors.length === 0) {
       return NextResponse.json({ results: [] }, { status: 200 });
     }
-    // Per-kind queries run in parallel: each is the same SELECT the
-    // single-kind GET issues, just dispatched together. Supabase calls
-    // inside a Worker aren't billed as Cloudflare requests, so this
-    // collapses N Worker invocations to 1 without changing DB load.
+    // One query answers every kind: most kinds have no rows for a user, and a
+    // query per kind sent mostly empty round trips. Rows come back in
+    // updated_at_ts order, so each kind's share keeps the per-kind order. A
+    // full page may have cut some kind short, so it falls back to the
+    // per-kind queries below, which bound each kind on its own.
     try {
+      const filters = cursors
+        .filter((c) => c.since)
+        .map((c) => `and(kind.eq.${c.kind},updated_at_ts.gt.${quote(c.since!)})`);
+      const fullKinds = cursors.filter((c) => !c.since).map((c) => c.kind);
+      if (fullKinds.length > 0) filters.push(`kind.in.(${fullKinds.join(',')})`);
+      const { data, error } = await supabase
+        .from('replicas')
+        .select('*')
+        .eq('user_id', user.id)
+        .or(filters.join(','))
+        .order('updated_at_ts', { ascending: true })
+        .limit(PULL_LIMIT);
+      if (error) throw new Error(`pull replicas failed: ${error.message}`);
+      const rows = (data ?? []) as ReplicaRow[];
+      if (rows.length < PULL_LIMIT) {
+        const results = cursors.map(({ kind }) => ({
+          kind,
+          rows: rows.filter((r) => r.kind === kind),
+        }));
+        return NextResponse.json({ results }, { status: 200 });
+      }
+
       const tasks = cursors.map(async ({ kind, since }) => {
         let query = supabase
           .from('replicas')
@@ -59,7 +93,7 @@ export async function POST(req: NextRequest) {
           .eq('user_id', user.id)
           .eq('kind', kind)
           .order('updated_at_ts', { ascending: true })
-          .limit(1000);
+          .limit(PULL_LIMIT);
         if (since) query = query.gt('updated_at_ts', since);
         const { data, error } = await query;
         if (error) throw new Error(`pull replicas (kind=${kind}) failed: ${error.message}`);
@@ -115,6 +149,8 @@ export async function GET(req: NextRequest) {
   if (!user || !token) {
     return errorResponse(401, 'AUTH', 'Not authenticated');
   }
+  const throttled = await throttleSync(user.id, 'other');
+  if (throttled) return throttled;
   const supabase = createSupabaseClient(token);
 
   const { searchParams } = new URL(req.url);

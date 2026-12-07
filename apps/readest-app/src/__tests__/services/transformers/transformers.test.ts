@@ -774,6 +774,53 @@ describe('sanitizerTransformer', () => {
     expect(uses[1]?.getAttributeNS('http://www.w3.org/1999/xlink', 'href')).toBe('#glyph');
   });
 
+  test('shows an image object from the book as an image, not its fallback text', async () => {
+    // SICP's figures: <object data="fig.svg" type="image/svg+xml">SVG</object>,
+    // whose data the loader has replaced with a blob: URL.
+    const html =
+      '<html><head></head><body><figure>' +
+      '<object style="width: 20.38ex; height: 20.46ex;" data="blob:http://localhost/fig1" type="image/svg+xml" onload="alert(1)">SVG</object>' +
+      '<object data="data:image/png;base64,AAAA">PNG</object>' +
+      '</figure></body></html>';
+    const result = await sanitizerTransformer.transform(makeCtx({ content: html }));
+    const doc = new DOMParser().parseFromString(result, 'text/html');
+    const imgs = [...doc.querySelectorAll('img')];
+    expect(imgs.map((img) => img.getAttribute('src'))).toEqual([
+      'blob:http://localhost/fig1',
+      'data:image/png;base64,AAAA',
+    ]);
+    expect(imgs[0]?.getAttribute('style')).toBe('width: 20.38ex; height: 20.46ex;');
+    expect(imgs[0]?.hasAttribute('onload')).toBe(false);
+    expect(doc.querySelector('object')).toBeNull();
+    expect(doc.body.textContent?.trim()).toBe('');
+  });
+
+  test("keeps an image object's fallback text as the image's alt", async () => {
+    // The alt shows where the fallback did when the image can't load, e.g. a
+    // manifest item missing from the package (EPUB 2 conformance 13_5-BF-01).
+    const html =
+      '<html><head></head><body>' +
+      '<object data="blob:http://localhost/missing" type="image/png">\n  <b>PASS</b>\n</object>' +
+      '<object data="blob:http://localhost/fig" type="image/svg+xml"></object>' +
+      '</body></html>';
+    const result = await sanitizerTransformer.transform(makeCtx({ content: html }));
+    const imgs = [...new DOMParser().parseFromString(result, 'text/html').querySelectorAll('img')];
+    expect(imgs.map((img) => img.getAttribute('alt'))).toEqual(['PASS', null]);
+  });
+
+  test('keeps only the fallback of an object that is not an image from the book', async () => {
+    const html =
+      '<html><head></head><body>' +
+      '<object data="blob:http://localhost/doc" type="text/html">HTML</object>' +
+      '<object data="https://example.invalid/fig.svg" type="image/svg+xml">remote</object>' +
+      '<object data="data:text/html,hi">text</object>' +
+      '</body></html>';
+    const result = await sanitizerTransformer.transform(makeCtx({ content: html }));
+    const doc = new DOMParser().parseFromString(result, 'text/html');
+    expect(doc.querySelector('object, img')).toBeNull();
+    expect(doc.body.textContent?.trim()).toBe('HTMLremotetext');
+  });
+
   const sanitize = async (text: string) => {
     const html = `<html><head></head><body><p>${text}</p></body></html>`;
     return sanitizerTransformer.transform(makeCtx({ content: html }));

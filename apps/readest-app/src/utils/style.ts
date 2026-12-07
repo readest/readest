@@ -580,7 +580,15 @@ const getPageLayoutStyles = (
   zoomLevel: number,
   writingMode: string,
   vertical: boolean,
-) => `
+  useBookLayout: boolean,
+) => {
+  // Under Use Book Layout, a standalone image takes the size the book's CSS
+  // gives it (#7417). Glyph images keep the reset. applyImageStyle adds
+  // `alone-on-line` after it has read the image with the reset in effect.
+  const imgReset = useBookLayout
+    ? 'img:not(:where(.alone-on-line:not(.has-text-siblings, [class*="gaiji"])))'
+    : 'img';
+  return `
   html {
     /* The paginator forces this on the root in paginated mode only; scrolled
        mode needs it too or a long URL runs past the viewport (#7154).
@@ -641,10 +649,10 @@ const getPageLayoutStyles = (
   html.${LINK_TOUCH_HOLD_CLASS} a[href] svg:not([zy-enlarge-src="none"]) image {
     pointer-events: auto !important;
   }
-  svg:where(:not([width])), img:where(:not([width])) {
+  svg:where(:not([width])), ${imgReset}:where(:not([width])) {
     width: auto;
   }
-  svg:where(:not([height])), img:where(:not([height])) {
+  svg:where(:not([height])), ${imgReset}:where(:not([height])) {
     height: auto;
   }
   figure > div:has(img) {
@@ -845,6 +853,7 @@ const getPageLayoutStyles = (
     overflow: unset !important;
   }
 `;
+};
 
 // Paragraph-scoped CSS controlled by the Paragraph section of the Layout
 // panel. Gated by BookStyle.useBookLayout: when true, this chunk is skipped
@@ -1330,6 +1339,7 @@ export const getStyles = (
       1.0,
       viewSettings.writingMode!,
       viewSettings.vertical!,
+      viewSettings.useBookLayout,
     ),
   );
   const paragraphLayoutStyles = viewSettings.useBookLayout
@@ -2016,6 +2026,62 @@ export const applyViewportUnits = (document: Document, width: number, height: nu
   if (!root || width <= 0 || height <= 0) return;
   root.style.setProperty('--readest-vw', `${width / 100}px`);
   root.style.setProperty('--readest-vh', `${height / 100}px`);
+};
+
+/**
+ * Chromium resolves a percentage `top` or `bottom` on a relatively positioned
+ * child of a table cell against the cell's height, even when the cell leaves
+ * its height to the table. WebKit and Gecko leave the child in place there,
+ * as the classic CSS vertical-centering recipe expects: the cell centers the
+ * content, and `top: -50%` on the inner box is meant for Internet Explorer
+ * alone. In Chromium the inner box moved up by half the page, and the
+ * recipe's clipping box cut off the top of a chapter cover (#7953). Such an
+ * inset is dropped here, as the other engines drop it.
+ */
+export const ignoreTableCellPercentInsets = (document: Document) => {
+  const hasPercent = (value?: string) => !!value?.includes('%');
+  // The book's own rules and inline styles with a percentage inset; the
+  // computed values below decide which of them apply.
+  const candidates = new Set<Element>();
+  const visit = (rules: CSSRuleList) => {
+    for (const rule of Array.from(rules)) {
+      const { selectorText, style, cssRules } = rule as CSSStyleRule;
+      if (selectorText && (hasPercent(style.top) || hasPercent(style.bottom))) {
+        try {
+          for (const el of document.querySelectorAll(selectorText)) candidates.add(el);
+        } catch {
+          // A selector the DOM can't query, like a vendor pseudo-element, has no box here.
+        }
+      }
+      if (cssRules) visit(cssRules);
+    }
+  };
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      visit(sheet.cssRules);
+    } catch {
+      // A cross-origin sheet's rules can't be read.
+    }
+  }
+  for (const el of document.querySelectorAll<HTMLElement>('[style]')) {
+    if (hasPercent(el.style.top) || hasPercent(el.style.bottom)) candidates.add(el);
+  }
+  // Read every element before writing any: a write invalidates style.
+  const insets = Array.from(candidates).flatMap((el) => {
+    // Gecko has no computedStyleMap, and needs no change.
+    const style = el.computedStyleMap?.();
+    const cell = el.parentElement?.computedStyleMap?.();
+    if (
+      style?.get('position')?.toString() !== 'relative' ||
+      cell?.get('display')?.toString() !== 'table-cell' ||
+      cell.get('height')?.toString() !== 'auto'
+    )
+      return [];
+    return ['top', 'bottom']
+      .filter((side) => hasPercent(style.get(side)?.toString()))
+      .map((side) => ({ el: el as HTMLElement, side }));
+  });
+  for (const { el, side } of insets) el.style.setProperty(side, 'auto', 'important');
 };
 
 type MediaNode = { media?: MediaList; styleSheet?: CSSStyleSheet | null; cssRules?: CSSRuleList };

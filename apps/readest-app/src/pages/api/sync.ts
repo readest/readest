@@ -17,6 +17,7 @@ import {
   StatPageRecord,
 } from '@/libs/sync';
 import { validateUserAndToken } from '@/utils/access';
+import { chargeSyncPull, throttleSync } from '@/libs/syncThrottle';
 import { DBBook, DBBookConfig, DBBookNote } from '@/types/records';
 import {
   getStatsArchiveEnv,
@@ -374,6 +375,8 @@ export async function GET(req: NextRequest) {
   if (!user || !token) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 403 });
   }
+  const throttled = await throttleSync(user.id, 'pull');
+  if (throttled) return throttled;
   const supabase = createSupabaseClient(token);
 
   const { searchParams } = new URL(req.url);
@@ -730,23 +733,41 @@ export async function GET(req: NextRequest) {
         ((sb.data ?? []) as unknown as StatBookRecord[]).map((b) => [b.book_hash, b]),
       );
       if (pageRows.length > 0) {
+        // Only two kinds of deletion matter here: those of the books on this
+        // page (to flag their events), and those changed after the cursor (to
+        // return). The book list is split so each request line stays well
+        // under the 8 KB a proxy accepts (Kong in the self-hosted stack): a
+        // quoted 32-character hash is about 41 bytes once URL-encoded. Only the
+        // first request also asks for the changed ones.
+        const quote = (h: string) => `"${h.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+        const pageHashes = [...new Set(pageRows.map((r) => r.book_hash))];
+        const HASH_CHUNK = 100;
+        const filters: string[] = [];
+        for (let i = 0; i < pageHashes.length; i += HASH_CHUNK) {
+          const chunk = pageHashes.slice(i, i + HASH_CHUNK).map(quote);
+          filters.push(`book_hash.in.(${chunk.join(',')})`);
+        }
+        filters[0] = `${filters[0]},updated_at.gt.${sinceIso}`;
         const deletions: StatBookRecord[] = [];
-        for (let offset = 0; ; offset += PAGE) {
-          const { data, error: delErr } = await supabase
-            .from('stat_books')
-            .select('*')
-            .eq('user_id', user.id)
-            .not('deleted_at', 'is', null)
-            .order('book_hash', { ascending: true })
-            .range(offset, offset + PAGE - 1);
-          if (delErr)
-            return NextResponse.json(
-              { error: `stat_books: ${delErr.message || 'Unknown error'}` },
-              { status: 500 },
-            );
-          const rows = (data ?? []) as StatBookRecord[];
-          deletions.push(...rows);
-          if (rows.length < PAGE) break;
+        for (const filter of filters) {
+          for (let offset = 0; ; offset += PAGE) {
+            const { data, error: delErr } = await supabase
+              .from('stat_books')
+              .select('*')
+              .eq('user_id', user.id)
+              .not('deleted_at', 'is', null)
+              .or(filter)
+              .order('book_hash', { ascending: true })
+              .range(offset, offset + PAGE - 1);
+            if (delErr)
+              return NextResponse.json(
+                { error: `stat_books: ${delErr.message || 'Unknown error'}` },
+                { status: 500 },
+              );
+            const rows = (data ?? []) as StatBookRecord[];
+            deletions.push(...rows);
+            if (rows.length < PAGE) break;
+          }
         }
         const deletedAt = new Map<string, number>();
         for (const d of deletions) {
@@ -783,7 +804,13 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: errorMsg }, { status: 500 });
     }
 
-    const response = NextResponse.json(results, { status: 200 });
+    // Encoded once: the budget counts the bytes sent, not UTF-16 code units.
+    const body = new TextEncoder().encode(JSON.stringify(results));
+    await chargeSyncPull(user.id, body.byteLength);
+    const response = new NextResponse(body, {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
     response.headers.set('Cache-Control', 'no-store');
     response.headers.set('Pragma', 'no-cache');
     response.headers.delete('ETag');
@@ -800,6 +827,8 @@ export async function POST(req: NextRequest) {
   if (!user || !token) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 403 });
   }
+  const throttled = await throttleSync(user.id, 'other');
+  if (throttled) return throttled;
   const supabase = createSupabaseClient(token);
   const body = await req.json();
   const { books = [], configs = [], notes = [], statBooks = [], statPages = [] } = body as SyncData;

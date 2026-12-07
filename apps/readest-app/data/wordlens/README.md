@@ -27,7 +27,7 @@ node -e "const fs=require('fs');let o=[];for(let n=1;n<=9;n++){try{for(const it 
 
 # Other pairs: WikDict SQLite (CC-BY-SA-3.0) + FrequencyWords (CC-BY-SA-4.0)
 for c in en es fr de pt it ru; do curl -sL -o ${c}_50k.txt https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/$c/${c}_50k.txt; done
-for p in es-en fr-en de-en pt-en it-en ru-en en-es en-fr en-de en-pt en-ru; do curl -sL -o $p.sqlite3 https://download.wikdict.com/dictionaries/sqlite/2/$p.sqlite3; done
+for p in es-en fr-en de-en pt-en it-en ru-en en-es en-fr en-de en-it en-pt en-ru en-ja en-nl en-pl en-tr; do curl -sL -o $p.sqlite3 https://download.wikdict.com/dictionaries/sqlite/2/$p.sqlite3; done
 
 # Source-language lemmatization lists (michmech) — used to lemmatize X→en source words
 for c in es fr de pt it ru; do curl -sL -o lemmatization-$c.txt https://raw.githubusercontent.com/michmech/lemmatization-lists/master/lemmatization-$c.txt; done
@@ -44,20 +44,34 @@ aria2c -x16 -s16 -o raw-wiktextract-data.jsonl.gz https://kaikki.org/dictionary/
 ```
 
 ## 2. Generate packs (run from `apps/readest-app`)
-> **Order matters:** build `en-en` **first** — every en→X build reuses its English
-> inflection + derivation table to lemmatize (enforced: en→X throws without `en-en.json`).
+> **Order matters:** build `en-zh` and `en-en` **first** — every en→X build reuses en-en's
+> English inflection + derivation table to lemmatize, and en-zh's glosses to find negated
+> words (enforced: en→X throws without `en-en.json` or `en-zh.json`).
 >
 > **Lemmatization rule (all English-source pairs):** the gloss difficulty is gated by
 > the LEMMA's frequency rank. `en-en`/`en-zh` (built directly via `buildEnPack`) resolve
 > both inflected (`kept`→`keep`, via ECDICT `exchange`) AND transparently-derived forms
-> (`thickly`→`thick`, `kindness`→`kind`, `insufferable`→`suffer`, via
-> `enBaseFormCandidates` — suffixes `-ly/-ful/-ness/-less/-ward/-able/-ible` and negative
-> prefixes `un-/in-/im-/ir-/il-`) to their lemma. A candidate is accepted when the ECDICT
+> (`thickly`→`thick`, `kindness`→`kind`, via `enBaseFormCandidates` — suffixes
+> `-ly/-ful/-ness/-ward/-able/-ible`) to their lemma. A candidate is accepted when the ECDICT
 > `definition` names the base OR the Chinese `translation` shares a content character with
-> it (for meaning-shifting families whose def never names the base). Drift (`hardly`⇏
-> `hard`) and coincidental stems (`ally`⇏`ale`, `capable`⇏`cap`) are rejected by both
-> checks. en→X packs inherit this via the `en-en` table — `en-en` is the canonical
-> English lemma source.
+> it. Drift (`hardly`⇏`hard`) and coincidental stems (`ally`⇏`ale`, `capable`⇏`cap`) are
+> rejected by both checks, and a base's specialist-field senses (`[计] 移植`) don't count
+> (`portable`⇏`port`). A past tense or comparative that is also a word of its own (`bore`)
+> never passes its own forms on to the other word (`bored`⇏`bear`). A form shows its lemma's gloss, so the negative prefixes
+> (`un-/in-/im-/ir-/il-`) and `-less` are never peeled: `illegal` would read as "legal".
+> (The runtime `effectiveRank` still peels them, but only to share a rank when the two
+> glosses overlap.) en→X packs inherit this via the `en-en` table — `en-en` is the
+> canonical English lemma source.
+>
+> **WikDict headwords:** an all-caps acronym (`PACE`) glosses only a word no other
+> headword has, and an en→X form whose own translations are all weak (WikDict's
+> `is_good`, e.g. `tears|archetti del vino`) is glossed by its lemma instead. Wiktionary
+> links in a translation (`[[наличный|нали́чные]]`) keep their shown text. A negated word
+> (`unbelievable`; en-zh's gloss has a negation and its base's has none) drops the
+> translations it repeats from its base or the base's lemma (`信じる`), since WikDict lost
+> the negation. With none left it has no gloss of its own: an inflected form falls back to
+> its lemma, itself a negated word filtered the same way (`disallowed` → `disallow`), and
+> any other word gets no hint.
 ```bash
 cd apps/readest-app
 
@@ -78,7 +92,7 @@ for src in es fr de pt it ru; do
   node scripts/build-wordlens-data.mjs build-wikdict "$src" en "/tmp/ww-data/${src}_50k.txt" "/tmp/ww-data/$src-en.sqlite3" 20000 "/tmp/ww-data/lemmatization-$src.txt"
 done
 # en→X (English source): lemmatized automatically via en-en.json (built above)
-for tgt in es fr de pt ru; do
+for tgt in es fr de it pt ru ja nl pl tr; do
   node scripts/build-wordlens-data.mjs build-wikdict en "$tgt" /tmp/ww-data/en_50k.txt "/tmp/ww-data/en-$tgt.sqlite3" 20000
 done
 
@@ -107,8 +121,9 @@ done
 - Each build writes `data/wordlens/<pair>.json` **and** regenerates `manifest.json`
   (sha256 + bytes + entry count). Rebuild only the manifest with `pnpm wordlens:manifest`.
 - The last CLI arg is `topN` (default 30000 for en-zh, 20000 otherwise).
-- **Add a new pair** (e.g. en→ja): fetch `en-ja.sqlite3` + `en_50k.txt`, run
-  `build-wikdict en ja …` — it joins the manifest automatically. (ja/ko/th as a *source*
+- **Add a new pair** (e.g. en→el): fetch `en-el.sqlite3` + `en_50k.txt`, run
+  `build-wikdict en el …` — it joins the manifest automatically. Settings offers it only
+  when the target is a `TRANSLATED_LANGS` key (`src/services/constants.ts`). (ja/ko/th as a *source*
   language still need a word segmenter — deferred.)
 
 > Max-coverage alternative to WikDict (heavier): the same kaikki raw dump via the
