@@ -55,7 +55,9 @@ advances.
 
 ## Configuration and monitoring
 
-- Turning the volume tier off: unset `SYNC_PULL_DAILY_BUDGET_MB`.
+- Turning the volume tier off: unset `SYNC_PULL_DAILY_BUDGET_MB`. Blocks
+  already stored stop counting at once. Blocks are stored per budget value, so
+  raising or lowering it also sets aside today's blocks.
 - Self-hosted installs run outside Cloudflare, so they have neither the binding
   nor the variable and both tiers are off (their schema has no
   `increment_daily_usage` either). `pnpm dev-web` gets both from `wrangler.toml`.

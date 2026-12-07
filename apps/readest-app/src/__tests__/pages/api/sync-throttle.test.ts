@@ -261,6 +261,65 @@ describe('sync API throttle', () => {
     expect([...cacheStore.values()].map((v) => v.cacheControl)).toEqual([`max-age=${4 * 60 * 60}`]);
   });
 
+  it("an isolate holding yesterday's block still sees today's block from the cache", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-06T20:00:00Z'));
+    currentUser = 'two-day-user';
+    rpcMock.mockResolvedValue({ data: 3072 * 1024 + 1, error: null });
+    nextRows.push(bigRows(100));
+    expect((await get('type=books&since=0&limit=1000')).status).toBe(200);
+
+    // Next day, another isolate serves the pull that passes the budget again.
+    vi.setSystemTime(new Date('2026-12-07T01:00:00Z'));
+    vi.resetModules();
+    const { GET: otherIsolateGET } = await import('@/pages/api/sync');
+    nextRows.push(bigRows(100));
+    const crossing = await otherIsolateGET(
+      new Request('https://web.readest.com/api/sync?type=books&since=0&limit=1000', {
+        headers: { authorization: 'Bearer tok' },
+      }) as unknown as NextRequest,
+    );
+    expect(crossing.status).toBe(200);
+
+    // The first isolate's own block has expired; the shared one has not.
+    fromMock.mockClear();
+    expect((await get('type=books&since=5000&limit=1000')).status).toBe(429);
+    expect(fromMock).not.toHaveBeenCalled();
+  });
+
+  it('stops honoring stored blocks once the budget is unset', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-06T20:00:00Z'));
+    currentUser = 'unset-budget-user';
+    rpcMock.mockResolvedValue({ data: 3072 * 1024 + 1, error: null });
+    nextRows.push(bigRows(100));
+    await get('type=books&since=0&limit=1000');
+    expect((await get('type=books&since=5000&limit=1000')).status).toBe(429);
+
+    // Unsetting the variable deploys new isolates; the cache entry outlives them.
+    delete env['SYNC_PULL_DAILY_BUDGET_MB'];
+    vi.resetModules();
+    const { GET: redeployedGET } = await import('@/pages/api/sync');
+    const res = await redeployedGET(
+      new Request('https://web.readest.com/api/sync?type=books&since=5000&limit=1000', {
+        headers: { authorization: 'Bearer tok' },
+      }) as unknown as NextRequest,
+    );
+    expect(res.status).toBe(200);
+  });
+
+  it('lets the pull through when the cached block cannot be read', async () => {
+    currentUser = 'cache-error-user';
+    vi.stubGlobal('caches', {
+      default: {
+        match: async () => ({ text: () => Promise.reject(new Error('cache read failed')) }),
+        put: async () => undefined,
+      },
+    });
+
+    expect((await get('type=books&since=0&limit=1000')).status).toBe(200);
+  });
+
   it('keeps pushes working for an account over its pull budget', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-06T20:00:00Z'));

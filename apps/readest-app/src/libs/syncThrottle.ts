@@ -35,11 +35,24 @@ const BURST_RETRY_AFTER_S = 60;
 // This isolate's copy of the blocks it has seen, to skip the cache lookup.
 const blockedUntil = new Map<string, number>();
 
-const blockKey = (userId: string) =>
-  `https://sync-throttle.readest.internal/blocked/${encodeURIComponent(userId)}`;
+// Keyed by the budget too, so changing the budget sets aside blocks made under
+// the old one.
+const blockKey = (userId: string, budgetMb: number) =>
+  `https://sync-throttle.readest.internal/blocked/${budgetMb}/${encodeURIComponent(userId)}`;
 
 // Cloudflare's per-location cache; absent outside Workers (dev, self-host).
 const sharedCache = () => (globalThis as { caches?: { default?: Cache } }).caches?.default;
+
+// The block end the cache holds for this key. A cache error counts as no
+// block, letting the pull through rather than failing it.
+const sharedBlockUntil = async (key: string): Promise<number | undefined> => {
+  try {
+    const hit = await sharedCache()?.match(key);
+    return hit ? Number(await hit.text()) : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 const getEnv = (): SyncThrottleEnv => {
   try {
@@ -74,22 +87,22 @@ export const throttleSync = async (
   kind: 'pull' | 'other',
 ): Promise<NextResponse | null> => {
   const env = getEnv();
-  if (kind === 'pull') {
+  const budgetMb = Number(env.SYNC_PULL_DAILY_BUDGET_MB);
+  // Blocks count only while a budget is set, so unsetting it lifts them at once.
+  if (kind === 'pull' && budgetMb > 0) {
+    const now = Date.now();
     let until = blockedUntil.get(userId);
-    if (until === undefined) {
-      // A cache error lets the pull through rather than failing it.
-      const hit = await sharedCache()
-        ?.match(blockKey(userId))
-        .catch(() => undefined);
-      if (hit) {
-        until = Number(await hit.text());
-        blockedUntil.set(userId, until);
-      }
-    }
-    if (until !== undefined) {
-      const now = Date.now();
-      if (until > now) return refuse(env, userId, 'budget', Math.ceil((until - now) / 1000));
+    if (until !== undefined && until <= now) {
       blockedUntil.delete(userId);
+      until = undefined;
+    }
+    // Absent or expired here, the account may still be blocked by another isolate.
+    if (until === undefined) {
+      until = await sharedBlockUntil(blockKey(userId, budgetMb));
+      if (until !== undefined && until > now) blockedUntil.set(userId, until);
+    }
+    if (until !== undefined && until > now) {
+      return refuse(env, userId, 'budget', Math.ceil((until - now) / 1000));
     }
   }
   if (env.SYNC_RATE_LIMITER) {
@@ -117,7 +130,7 @@ export const chargeSyncPull = async (userId: string, bytes: number): Promise<voi
       if (ttlS > 0) {
         await sharedCache()
           ?.put(
-            blockKey(userId),
+            blockKey(userId, budgetMb),
             new Response(String(until), { headers: { 'Cache-Control': `max-age=${ttlS}` } }),
           )
           .catch(() => undefined);
