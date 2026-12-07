@@ -99,6 +99,8 @@ describe('Word Lens pack data — lemmatization invariants', () => {
     expect(load('en-it').entries['nicely']?.g).toMatch(/^bellamente/);
     expect(load('en-es').entries['poorly']?.g).toMatch(/^mal/);
     expect(load('en-fr').entries['privately']?.g).toMatch(/^en privé/);
+    expect(load('en-nl').entries['likely']?.g).toMatch(/^waarschijnlijk/);
+    expect(load('en-pl').entries['backwards']?.g).toMatch(/^do tyłu/);
   });
 
   // Target-only languages: shipped as en→X, deliberately absent as X→en. vi needs a
