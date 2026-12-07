@@ -4138,7 +4138,26 @@ diff -ruN blitz/packages/blitz-dom/src/layout/paint_tree.rs blitz/packages/blitz
  /// A child with a z_index that is hoisted up to it's containing Stacking Context for paint purposes
  #[derive(Debug, Clone)]
  pub struct HoistedPaintChild {
-@@ -453,19 +502,15 @@
+@@ -337,10 +386,16 @@
+                     // z-sorted list (CSS 2.1 Appendix E).
+                     let child = &self.nodes[child_id];
+                     let z_index = child.z_index();
+-                    let paint_order = node_to_paint_order(child, is_flex_or_grid);
++                    let mut paint_order = node_to_paint_order(child, is_flex_or_grid);
++                    // A stacking context that isn't positioned (a transform, opacity...)
++                    // paints as a positioned box with z-index 0 (CSS Transforms 1 §3,
++                    // CSS Color 4 §15.2), in tree order with the positioned boxes.
++                    if is_sc_root {
++                        paint_order.0 = 2;
++                    }
+                     if is_sc_root && z_index != 0 {
+                         entries.push(HoistedPaintChild::new(child_id, z_index))
+-                    } else if !is_layer_root && child.is_in_flow_positioned() {
++                    } else if !is_layer_root && (child.is_in_flow_positioned() || is_sc_root) {
+                         // Positioned boxes paint above all in-flow content of
+                         // the nearest positioned (or clipping) ancestor, not just
+                         // of their parent: lift them out of this static box.
+@@ -453,19 +508,15 @@
  impl Node {
      /// Whether this node paints its positioned descendants itself (CSS 2.1
      /// Appendix E step 8) rather than leaving them to an ancestor: positioned
