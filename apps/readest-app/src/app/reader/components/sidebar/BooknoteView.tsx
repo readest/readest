@@ -6,7 +6,17 @@ import * as CFI from 'foliate-js/epubcfi.js';
 import { PiMagnifyingGlass, PiNotePencil } from 'react-icons/pi';
 import { RiBookmark3Line, RiBookmarkLine } from 'react-icons/ri';
 
-import { useBookConfig } from '@/store/bookDataStore';
+import { useBookConfig, useBookDataStore } from '@/store/bookDataStore';
+import { useEnv } from '@/context/EnvContext';
+import { useReaderStore } from '@/store/readerStore';
+import { useSettingsStore } from '@/store/settingsStore';
+import { writeTextToClipboard } from '@/utils/clipboard';
+import { nextBooknoteStamp } from '@/utils/booknoteStamp';
+import { SettingsSelect } from '@/components/settings/primitives';
+import {
+  expandAllRenderedSections,
+  removeGlobalAnnotationOverlays,
+} from '../../utils/globalAnnotations';
 import { useBookProgress } from '@/store/readerProgressStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { findTocItemBS } from '@/services/nav';
@@ -15,6 +25,7 @@ import { TOCItem } from '@/libs/document';
 import {
   BookNote,
   BooknoteGroup,
+  DEFAULT_HIGHLIGHT_COLORS,
   BookNoteType,
   HighlightColor,
   HighlightStyle,
@@ -26,6 +37,9 @@ import {
   isAnnotationEntry,
   collectAnnotationFacets,
   summarizeAnnotationHub,
+  getHighlightColorLabel,
+  isDefaultHighlightColor,
+  removeBookNoteOverlays,
   AnnotationFilterKind,
 } from '../../utils/annotatorUtil';
 import AnnotationsToolbar from './AnnotationsToolbar';
@@ -49,6 +63,8 @@ const BooknoteView: React.FC<{
   toc: TOCItem[];
 }> = ({ type, bookKey, toc }) => {
   const _ = useTranslation();
+  const { envConfig } = useEnv();
+  const { settings } = useSettingsStore();
   const { setActiveBooknoteType, setBooknoteResults, isSearchBarVisible, setSearchBarVisible } =
     useSidebarStore();
   const config = useBookConfig(bookKey)!;
@@ -60,6 +76,18 @@ const BooknoteView: React.FC<{
   const [query, setQuery] = useState('');
   const [excludedColors, setExcludedColors] = useState<HighlightColor[]>([]);
   const [excludedStyles, setExcludedStyles] = useState<HighlightStyle[]>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<string> | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const selecting = selectedIds !== null;
+  const toggleSelected = useCallback((id: string) => {
+    setConfirmDelete(false);
+    setSelectedIds((ids) => {
+      if (!ids) return null;
+      const next = new Set(ids);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }, []);
 
   // Debounce the query the same 300 ms the Notebook SearchBar uses, so
   // typing doesn't regroup/re-sort hundreds of notes per keystroke.
@@ -162,6 +190,59 @@ const BooknoteView: React.FC<{
     return rows;
   }, [sortedGroups]);
 
+  const selectedNotes = flatItems.flatMap((row) =>
+    row.kind === 'note' && selectedIds?.has(row.item.id) ? [row.item] : [],
+  );
+  const colorOptions = [
+    ...DEFAULT_HIGHLIGHT_COLORS,
+    ...(settings.globalReadSettings?.userHighlightColors ?? []).map((entry) => entry.hex),
+  ] as HighlightColor[];
+  const closeSelection = () => {
+    setSelectedIds(null);
+    setConfirmDelete(false);
+  };
+
+  const copySelected = async () => {
+    const text = selectedNotes
+      .map((note) => [note.text, note.note].filter((value) => value?.trim()).join('\n\n'))
+      .filter(Boolean)
+      .join('\n\n---\n\n');
+    if (!text) return;
+    const copied = await writeTextToClipboard(text);
+    void eventDispatcher.dispatch('toast', {
+      type: copied ? 'info' : 'error',
+      message: copied ? _('Copied to clipboard') : _('Could not copy annotations'),
+    });
+  };
+
+  const editSelected = (color?: HighlightColor) => {
+    const store = useBookDataStore.getState();
+    const current = store.getConfig(bookKey)?.booknotes;
+    if (!current) return;
+    const ids = new Set(selectedNotes.map((note) => note.id));
+    const views = useReaderStore.getState().getViewsById(bookKey.split('-')[0]!);
+    const notes = current.map((note) => {
+      if (note.deletedAt || note.type !== 'annotation' || !ids.has(note.id)) return note;
+      const stamp = nextBooknoteStamp(note);
+      if (!color) {
+        views.forEach((view) => removeBookNoteOverlays(view, note));
+        return { ...note, deletedAt: stamp };
+      }
+      if (!note.style || note.color === color) return note;
+      const updated = { ...note, color, updatedAt: stamp };
+      for (const view of views) {
+        view.addAnnotation(note, true);
+        if (note.global) removeGlobalAnnotationOverlays(view, note);
+        view.addAnnotation(updated);
+        if (updated.global) expandAllRenderedSections(view, updated);
+      }
+      return updated;
+    });
+    const updated = store.updateBooknotes(bookKey, notes);
+    if (updated) void store.saveConfig(envConfig, bookKey, updated, settings);
+    closeSelection();
+  };
+
   // Nearest cfi for "current" highlight; sortedGroups identity tracks content
   // changes so stale cached cfis aren't kept after a delete/edit.
   const nearestCfi = useMemo(() => {
@@ -259,6 +340,10 @@ const BooknoteView: React.FC<{
     setScroller(el instanceof HTMLElement ? el : null);
   }, []);
 
+  const showSelectionToolbar =
+    type === 'annotation' &&
+    (selecting || liveAnnotations.some((note) => note.type === 'annotation'));
+
   // Track the parent scroll container's available height so Virtuoso has a
   // bounded viewport. Same pattern as TOCView.
   useEffect(() => {
@@ -286,7 +371,7 @@ const BooknoteView: React.FC<{
       window.removeEventListener('resize', updateHeight);
       resizeObserver?.disconnect();
     };
-  }, []);
+  }, [showSelectionToolbar, selecting, confirmDelete]);
 
   // When the nearest cfi changes (progress moved or notes changed), scroll
   // the virtualized list so the active note stays in view. We replace the
@@ -296,8 +381,8 @@ const BooknoteView: React.FC<{
     // While the user is filtering/searching, the list is a result set, not a
     // mirror of the reading position; jumping to the nearest note would yank
     // their scroll position on every keystroke.
-    if (isFiltering) {
-      // Forget the last auto-scroll target while filtering so that clearing
+    if (isFiltering || selecting) {
+      // Forget the last auto-scroll target while filtering or selecting so that clearing
       // the filter re-centers on the reading position instead of being
       // skipped by the ref-equality guard below.
       lastScrolledCfiRef.current = null;
@@ -339,7 +424,7 @@ const BooknoteView: React.FC<{
         });
       });
     }
-  }, [nearestCfi, nearestIndex, isFiltering, scroller]);
+  }, [nearestCfi, nearestIndex, isFiltering, selecting, scroller]);
 
   const renderItem = useCallback(
     (index: number) => {
@@ -362,11 +447,22 @@ const BooknoteView: React.FC<{
             isNearest={row.item.cfi === nearestCfi}
             onClick={handleBrowseBookNotes}
             inlineNoteEditing={type === 'annotation'}
+            selected={selectedIds?.has(row.item.id)}
+            onToggleSelection={selecting ? toggleSelected : undefined}
           />
         </ul>
       );
     },
-    [flatItems, bookKey, nearestCfi, handleBrowseBookNotes, type],
+    [
+      flatItems,
+      bookKey,
+      nearestCfi,
+      handleBrowseBookNotes,
+      type,
+      selectedIds,
+      selecting,
+      toggleSelected,
+    ],
   );
 
   // Always mount the listHostRef host so the height-measurement effect (and
@@ -403,6 +499,80 @@ const BooknoteView: React.FC<{
           onToggleStyle={toggleStyle}
           onResetFilters={resetFilters}
         />
+      )}
+      {showSelectionToolbar && (
+        <div className='flex flex-wrap items-center gap-1 px-3 pb-1 text-xs'>
+          {selecting ? (
+            <>
+              <span role='status'>{_('{{count}} selected', { count: selectedNotes.length })}</span>
+              <button type='button' className='btn btn-ghost btn-sm' onClick={closeSelection}>
+                {_('Done')}
+              </button>
+              <button
+                type='button'
+                className='btn btn-ghost btn-sm'
+                disabled={!selectedNotes.some(({ text, note }) => text?.trim() || note?.trim())}
+                onClick={() => void copySelected()}
+              >
+                {_('Copy')}
+              </button>
+              <SettingsSelect
+                ariaLabel={_('Change Highlight Color')}
+                value=''
+                disabled={!selectedNotes.some((note) => note.style)}
+                onChange={(event) => editSelected(event.target.value as HighlightColor)}
+                options={[
+                  { value: '', label: _('Change Highlight Color') },
+                  ...colorOptions.map((color) => ({
+                    value: color,
+                    label:
+                      (settings.globalReadSettings && getHighlightColorLabel(settings, color)) ||
+                      (isDefaultHighlightColor(color) ? _(color) : color),
+                  })),
+                ]}
+              />
+              <button
+                type='button'
+                className='btn btn-ghost btn-sm text-error'
+                disabled={selectedNotes.length === 0}
+                onClick={() => setConfirmDelete(true)}
+              >
+                {_('Delete')}
+              </button>
+              {confirmDelete && selectedNotes.length > 0 && (
+                <div
+                  role='group'
+                  aria-label={_('Delete Selected Annotations?')}
+                  className='eink-bordered flex w-full flex-wrap items-center gap-1 rounded border p-1'
+                >
+                  <span className='me-auto'>{_('Delete Selected Annotations?')}</span>
+                  <button
+                    type='button'
+                    className='btn btn-ghost btn-sm'
+                    onClick={() => setConfirmDelete(false)}
+                  >
+                    {_('Cancel')}
+                  </button>
+                  <button
+                    type='button'
+                    className='btn btn-contrast btn-sm'
+                    onClick={() => editSelected()}
+                  >
+                    {_('Confirm Delete')}
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <button
+              type='button'
+              className='btn btn-ghost btn-sm'
+              onClick={() => setSelectedIds(new Set())}
+            >
+              {_('Select Annotations')}
+            </button>
+          )}
+        </div>
       )}
       <div ref={listHostRef}>
         {isEmpty && isFiltering ? (
