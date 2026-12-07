@@ -980,6 +980,28 @@ pub(crate) fn install(ctx: &Ctx<'_>, shared: Rc<RefCell<Shared>>, base: Option<&
         .unwrap_or_default()
     });
     let d = docs.clone();
+    // A checkbox's or radio's checkedness, Blitz's (what a tap toggles and `:checked` matches):
+    // 1 or 0; -1 for any other element.
+    op!("checked", move |h: f64| -> i32 {
+        d.with(h, |doc, n, _| {
+            doc.get_node(n)?.element_data()?.checkbox_input_checked()
+        })
+        .flatten()
+        .map_or(-1, i32::from)
+    });
+    let d = docs.clone();
+    // Sets it (`checked = v`); false for any other element.
+    op!("setChecked", move |h: f64, checked: bool| -> bool {
+        d.with(h, |doc, n, _| {
+            let set = doc.set_input_checked(n, checked);
+            if set {
+                doc.shell_provider.request_redraw();
+            }
+            set
+        })
+        .unwrap_or(false)
+    });
+    let d = docs.clone();
     // Script's selection in the document of `h` is gone.
     op!("unselect", move |h: f64| {
         d.with(h, |doc, _, _| {
