@@ -66,6 +66,7 @@ mod sentry_config;
 #[cfg(desktop)]
 mod spawn_fresh_browser;
 mod transfer_file;
+mod tts_pack;
 mod web_browser;
 #[cfg(desktop)]
 mod window_state;
@@ -692,6 +693,7 @@ pub fn run() {
             windows::set_explorer_thumbnails_enabled,
             dir_scanner::read_dir,
             backup_zip::write_backup_zip,
+            tts_pack::tts_write_pack,
             backup_zip::extract_backup_zip,
             epub_parser::parse_epub_metadata,
             epub_parser::extract_epub_cover_full,
