@@ -279,6 +279,36 @@ describe('readerStore', () => {
       expect(saved.ttsLocation).toBe('cfi-2');
     });
 
+    test("saves Read Aloud's position without notifying the reader", () => {
+      const key = 'bookid-0';
+      const live = { sideBarTab: 'toc', ttsLocation: 'cfi-1' } as unknown as ViewSettings;
+      seedViewState(key, { viewSettings: live });
+      useBookDataStore.setState({
+        booksData: {
+          bookid: {
+            id: 'bookid',
+            book: null,
+            file: null,
+            config: { updatedAt: 0, viewSettings: { ...live, sideBarTab: 'annotations' } },
+            bookDoc: null,
+            isFixedLayout: false,
+          } as BookData,
+        },
+      });
+      const notified = vi.fn();
+      const unsubscribe = useReaderStore.subscribe(notified);
+
+      useReaderStore.getState().setTTSLocation(key, 'cfi-2');
+      unsubscribe();
+
+      expect(notified).not.toHaveBeenCalled();
+      expect(useReaderStore.getState().getViewSettings(key)!.ttsLocation).toBe('cfi-2');
+      const config = useBookDataStore.getState().booksData['bookid']!.config!;
+      expect(config.viewSettings!.ttsLocation).toBe('cfi-2');
+      expect(config.viewSettings!.sideBarTab).toBe('annotations');
+      expect(config.updatedAt).toBeGreaterThan(0);
+    });
+
     test('setViewSettings does nothing for empty key', () => {
       useReaderStore.getState().setViewSettings('', { fontSize: 16 } as unknown as ViewSettings);
       // Should not throw or create new state

@@ -400,3 +400,30 @@ describe('ViewMenu Auto Scroll in paginated mode (#7575)', () => {
     expect(autoScrollItem().disabled).toBe(true);
   });
 });
+
+// #8379: a resize changes a manual zoom's level while the glyphs keep their
+// size. An open menu shows the new level and steps from it.
+describe('ViewMenu zoom after a resize', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    currentViewSettings.zoomLevel = 150;
+  });
+
+  afterEach(() => {
+    cleanup();
+    currentViewSettings.zoomLevel = 100;
+  });
+
+  it('steps from the zoom level a resize left', () => {
+    const { rerender } = render(<ViewMenu bookKey='book-1' />);
+    expect(screen.getByTitle('Reset Zoom').textContent).toBe('150%');
+
+    // The reader store re-renders the open menu with the held zoom.
+    currentViewSettings.zoomLevel = 187.5;
+    rerender(<ViewMenu bookKey='book-1' />);
+    expect(screen.getByTitle('Reset Zoom').textContent).toBe('188%');
+
+    fireEvent.click(screen.getByTitle('Zoom In'));
+    expect(mockView.renderer.setAttribute).toHaveBeenCalledWith('scale-factor', 197.5);
+  });
+});
