@@ -139,6 +139,9 @@ describe('NotebookEditor', () => {
     typeAndSelect(editor.value, 0, editor.value.length);
     fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
     expect(editor.value).toBe('**one** and **two**\nthree');
+    typeAndSelect('***one***', 0, 9);
+    fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
+    expect(editor.value).toBe('*one*');
   });
 
   it('bolds pasted lines that hold a Unicode line separator', () => {

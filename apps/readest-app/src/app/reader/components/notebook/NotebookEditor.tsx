@@ -82,8 +82,10 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
       // pairs them: `**a** b **c**` is two spans, `****a** b**` one.
       const isWrapped = (text: string) => {
         if (open === close) {
-          const tokens = Lexer.lexInline(text);
-          return tokens.length === 1 && tokens[0]!.type === 'strong' && tokens[0]!.raw === text;
+          // `***a***` is italic around the bold span.
+          let [token, ...rest] = Lexer.lexInline(text);
+          if (token?.type === 'em' && token.tokens?.length === 1) token = token.tokens[0];
+          return !rest.length && token?.type === 'strong';
         }
         if (text.length < open.length + close.length) return false;
         if (!text.startsWith(open) || !text.endsWith(close)) return false;
