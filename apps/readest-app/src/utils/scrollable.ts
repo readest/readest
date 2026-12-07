@@ -10,8 +10,8 @@ export const SCROLL_WRAPPER_CLASS = 'scroll-wrapper';
 export const SCROLL_WRAPPER_FIT_CLASS = 'scroll-wrapper-fit';
 // Only the wrapper that applyScrollableStyle injects (around tables and display
 // equations) captures swipe/wheel gestures so scrolling it doesn't turn the page.
-// pre/code rely on native overflow scrolling and aren't routed; a bare <math> can't
-// scroll itself (its box reports no overflow) — it's wrapped instead.
+// pre/code rely on native overflow scrolling and aren't routed; a display <math>
+// doesn't scroll itself — its wrapper does.
 const SCROLLABLE_SELECTOR = `.${SCROLL_WRAPPER_CLASS}`;
 const SCROLL_WRAPPER_TOLERANCE_PX = 4;
 const TOUCH_SLOP_PX = 8;
@@ -210,9 +210,10 @@ const isDisplayMath = (math: Element, win: Window | null): boolean => {
  * container so content wider than the column scrolls instead of overflowing the
  * page. A box that fits is marked fit (overflow:visible — not a scroll container).
  *
- * Math needs the wrapper rather than overflow on the <math> itself: a <math> box
- * reports scrollWidth === clientWidth even when its content overflows, so it can't
- * scroll on its own — but the wrapping <div>'s scrollWidth does reflect the overflow.
+ * Math needs the wrapper rather than overflow on the <math> itself: WebKit's <math>
+ * box reports scrollWidth === clientWidth even when its content overflows, and
+ * Chromium's scrolls its overflow out of the wrapper's sight. So a wrapped <math>
+ * doesn't clip (style.ts) and the wrapping <div>'s scrollWidth reflects the overflow.
  */
 export const applyScrollableStyle = (document: Document) => {
   const win = document.defaultView;
@@ -280,8 +281,18 @@ export const updateTableFit = (wrapper: HTMLElement) => {
   const overflow = wrapper.scrollWidth - wrapper.clientWidth;
   wrapper.classList.toggle(
     SCROLL_WRAPPER_FIT_CLASS,
-    overflow <= SCROLL_WRAPPER_TOLERANCE_PX || overflowIsLinkHitArea(wrapper, overflow),
+    (overflow <= SCROLL_WRAPPER_TOLERANCE_PX || overflowIsLinkHitArea(wrapper, overflow)) &&
+      !isEquationTallerThanPage(wrapper),
   );
+};
+
+// A table's rows break across pages, but an equation can't: one taller than the
+// page must scroll in its wrapper, which paginated mode clamps to one page.
+const isEquationTallerThanPage = (wrapper: HTMLElement) => {
+  if (wrapper.firstElementChild?.localName !== 'math') return false;
+  const style = wrapper.ownerDocument.defaultView?.getComputedStyle(wrapper);
+  const pageHeight = Number.parseFloat(style?.getPropertyValue('--available-height') ?? '');
+  return wrapper.scrollHeight - pageHeight > SCROLL_WRAPPER_TOLERANCE_PX;
 };
 
 // The overflow is a link's hit area when hit areas are on, the table itself fits,
