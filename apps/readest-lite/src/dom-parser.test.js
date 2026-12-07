@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import '../crates/tauri-runtime-blitz/src/dom-parser.js';
+import { fromRange, parse as parseCFI, toRange } from '../../../packages/foliate-js/epubcfi.js';
 
 const OPF = `<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/" version="3.0">
@@ -121,4 +122,45 @@ test('text/html: head and body, void elements, upper-case tag names', () => {
   );
   assert.equal(doc.body.firstElementChild.childNodes.length, 3);
   assert.equal(doc.documentElement.namespaceURI, 'http://www.w3.org/1999/xhtml');
+});
+
+// Readest converts a synced position in a chapter other than the open one (KOReader's XPointer
+// from progress sync or KOSync) on that chapter parsed with DOMParser (xcfi.ts), through ranges.
+// The parsed document had no createRange, so the position was dropped ("not a function").
+// Expected CFIs and ranges are Chromium's.
+test('a parsed chapter makes ranges that CFIs are read from and written to', () => {
+  const doc = new DOMParser().parseFromString(
+    '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body><div><p>one</p><p id="b">two <i>three</i></p></div></body></html>',
+    'application/xhtml+xml',
+  );
+  assert.equal(typeof doc.createRange, 'function', 'a parsed document makes ranges');
+  const p = doc.getElementById('b');
+  const at = (r) =>
+    [
+      r.startContainer.nodeName,
+      r.startOffset,
+      r.endContainer.nodeName,
+      r.endOffset,
+      r.collapsed,
+    ].join(',');
+  const point = doc.createRange();
+  point.setStart(p, 0);
+  point.setEnd(p, 0);
+  assert.equal(fromRange(point), 'epubcfi(/4/2/4[b])');
+  const span = doc.createRange();
+  span.setStart(p.firstChild, 1);
+  span.setEnd(p.lastChild.firstChild, 2);
+  assert.equal(fromRange(span), 'epubcfi(/4/2/4[b],/1:1,/2/1:2)');
+  assert.equal(at(span), '#text,1,#text,2,false');
+  const read = (cfi) => at(toRange(doc, parseCFI(cfi)));
+  assert.equal(read('epubcfi(/4/2/4[b])'), 'p,0,p,0,true');
+  assert.equal(read('epubcfi(/4/2/4[b]/1:2)'), '#text,2,#text,2,true');
+  assert.equal(read('epubcfi(/4/2,/2/1:1,/4[b]/2/1:3)'), '#text,1,#text,3,false');
+  // Before and after an element.
+  assert.equal(read('epubcfi(/4/2/4[b]/0)'), 'div,1,div,1,true');
+  assert.equal(read('epubcfi(/4/2/4[b]/4)'), 'div,2,div,2,true');
+  assert.equal(read('epubcfi(/4/2,/0,/6)'), 'body,0,body,1,false');
+  // A start with no offset, as a book cover's position: toRange sets it as setStart(node,
+  // undefined), an unsigned long, so offset 0.
+  assert.equal(read('epubcfi(/4/2,,/2)'), 'div,0,p,0,false');
 });

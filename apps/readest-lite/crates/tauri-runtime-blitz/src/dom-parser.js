@@ -483,8 +483,42 @@
     createTextNode(data) {
       return new XText(String(data), null, this);
     }
+    createRange() {
+      return new XRange(this);
+    }
     get nodeName() {
       return '#document';
+    }
+  }
+
+  // A range's boundary points, as foliate-js's CFI code (fromRange, toRange) sets and reads them.
+  class XRange {
+    constructor(doc) {
+      this.startContainer = this.endContainer = doc;
+      this.startOffset = this.endOffset = 0;
+    }
+    get collapsed() {
+      return this.startContainer === this.endContainer && this.startOffset === this.endOffset;
+    }
+    setStart(node, offset) {
+      this.startContainer = node;
+      this.startOffset = offset >>> 0; // a WebIDL unsigned long: undefined is 0
+    }
+    setEnd(node, offset) {
+      this.endContainer = node;
+      this.endOffset = offset >>> 0; // a WebIDL unsigned long: undefined is 0
+    }
+    setStartBefore(node) {
+      this.setStart(node.parentNode, node._i);
+    }
+    setStartAfter(node) {
+      this.setStart(node.parentNode, node._i + 1);
+    }
+    setEndBefore(node) {
+      this.setEnd(node.parentNode, node._i);
+    }
+    setEndAfter(node) {
+      this.setEnd(node.parentNode, node._i + 1);
     }
   }
 
