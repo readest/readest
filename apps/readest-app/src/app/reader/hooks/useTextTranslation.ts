@@ -219,8 +219,16 @@ export function useTextTranslation(
   const promptId = viewSettings?.translationPromptId;
   const showTranslateSourceRef = useRef(viewSettings?.showTranslateSource);
 
+  // The book's own language beats provider auto-detection, which can misfire on
+  // short or mixed fragments. Undefined falls back to the translator's AUTO.
+  const sourceLang =
+    book?.primaryLanguage && book.primaryLanguage.toLowerCase() !== 'und'
+      ? book.primaryLanguage
+      : undefined;
+
   const { translate, translator } = useTranslator({
     provider,
+    sourceLang,
     targetLang: targetLang || getLocale(),
     promptId,
     bookTitle: book?.title,
