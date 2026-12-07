@@ -7,6 +7,7 @@ import { Toggle } from '@/components/primitives/toggle';
 import { useEnv } from '@/context/EnvContext';
 import { saveViewSettings } from '@/helpers/settings';
 import { useTranslation } from '@/hooks/useTranslation';
+import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import type { XRay } from '@/services/xray/snapshot';
 import { XRAY_ENTITY_TYPES, type XRayEntity, type XRayEntityType } from '@/services/xray/types';
 import { clearBookXRay, useXRaySpoilerFree, useXRayStore } from '@/services/xray/xrayService';
@@ -306,7 +307,10 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
           onClick={() =>
             void clearBookXRay(
               bookKey,
-              _('Clear the X-Ray of this book? Devices that sync Book Data will clear it too.'),
+              // A Clear reaches other devices only through this one's Book Data sync.
+              isSyncCategoryEnabled('book_data')
+                ? _('Clear the X-Ray of this book? Devices that sync Book Data will clear it too.')
+                : _('Clear the X-Ray of this book?'),
             )
           }
           className='btn btn-ghost btn-sm btn-square absolute end-3'

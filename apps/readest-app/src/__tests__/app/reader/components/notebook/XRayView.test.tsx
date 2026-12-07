@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   updateXRay: vi.fn(),
   stopXRayUpdate: vi.fn(),
   clearBookXRay: vi.fn(),
+  bookDataSyncs: true,
   getBookMentions: vi.fn(),
   spoilerFree: true,
   envConfig: {},
@@ -19,6 +20,9 @@ const h = vi.hoisted(() => ({
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: h.envConfig }) }));
 vi.mock('@/helpers/settings', () => ({ saveViewSettings: h.saveViewSettings }));
+vi.mock('@/services/sync/syncCategories', () => ({
+  isSyncCategoryEnabled: (id: string) => id !== 'book_data' || h.bookDataSyncs,
+}));
 // No layout here: every item is in view.
 vi.mock('react-virtuoso', () => ({
   Virtuoso: ({
@@ -82,6 +86,7 @@ beforeEach(() => {
   h.xray = xray;
   h.available = true;
   h.spoilerFree = true;
+  h.bookDataSyncs = true;
   vi.clearAllMocks();
   h.getBookMentions.mockResolvedValue({ count: 0, mentions: [] });
   useXRayStore.setState({ updates: {}, revision: 0, lookup: null, isDocked: false });
@@ -173,6 +178,13 @@ describe('XRayView', () => {
       'hash-1',
       'Clear the X-Ray of this book? Devices that sync Book Data will clear it too.',
     );
+  });
+
+  it("asks only about this device's X-Ray while it doesn't sync Book Data", async () => {
+    h.bookDataSyncs = false;
+    await renderView();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear X-Ray' }));
+    expect(h.clearBookXRay).toHaveBeenCalledWith('hash-1', 'Clear the X-Ray of this book?');
   });
 
   // #8229: per book, the X-Ray can show the whole book instead of what was read.
