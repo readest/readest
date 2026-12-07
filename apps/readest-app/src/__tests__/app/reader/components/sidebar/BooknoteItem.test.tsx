@@ -286,6 +286,29 @@ describe('BooknoteItem', () => {
     expect(screen.getByRole('button', { name: 'Delete' }).className).not.toContain('group-hover');
   });
 
+  it('in selection mode a tap on the card selects it instead of navigating (#6163)', () => {
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    const onToggleSelection = vi.fn();
+    render(
+      <BooknoteTimeProvider>
+        <ul>
+          <BooknoteItem
+            bookKey='hash1-primary'
+            item={makeItem()}
+            inlineNoteEditing
+            onToggleSelection={onToggleSelection}
+          />
+        </ul>
+      </BooknoteTimeProvider>,
+    );
+    fireEvent.click(screen.getByText('highlighted words'));
+    expect(onToggleSelection).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(onToggleSelection).toHaveBeenCalledTimes(2);
+    expect(dispatch).not.toHaveBeenCalledWith('navigate', expect.anything());
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+  });
+
   it('long press on iOS focuses the card to reveal actions without navigating (#6568)', () => {
     vi.useFakeTimers();
     mocks.appService.isIOSApp = true;

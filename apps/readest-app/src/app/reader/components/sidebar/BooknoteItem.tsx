@@ -254,7 +254,7 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
       )}
       ref={itemRef}
       tabIndex={onToggleSelection ? undefined : 0}
-      onClick={onToggleSelection ? undefined : handleClickItem}
+      onClick={onToggleSelection ? () => onToggleSelection(item.id) : handleClickItem}
       {...(!onToggleSelection &&
         !revealOnHover && {
           onPointerDown: (e: React.PointerEvent) => {
@@ -279,18 +279,16 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
       }
     >
       <div className='flex items-start gap-2'>
-        {onToggleSelection && item.type === 'annotation' ? (
-          <label className='flex size-6 shrink-0 cursor-pointer items-center justify-center max-sm:size-11'>
-            <input
-              type='checkbox'
-              className='checkbox checkbox-sm'
-              checked={selected ?? false}
-              aria-label={_('Select annotation: {{text}}', {
-                text: (item.text || item.note || _('Annotation')).slice(0, 80),
-              })}
-              onChange={() => onToggleSelection(item.id)}
-            />
-          </label>
+        {onToggleSelection ? (
+          <input
+            type='checkbox'
+            className='checkbox checkbox-sm shrink-0'
+            checked={selected ?? false}
+            aria-label={(item.text || item.note || '').slice(0, 80)}
+            // The card's own click toggles it; don't let this one bubble there too.
+            onClick={(e) => e.stopPropagation()}
+            onChange={() => onToggleSelection(item.id)}
+          />
         ) : (
           <span
             role='img'

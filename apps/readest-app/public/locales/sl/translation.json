@@ -3276,5 +3276,10 @@
   "Refresh Cover": "Osveži naslovnico",
   "Remove Blank Lines": "Odstrani prazne vrstice",
   "Hide empty lines between paragraphs in this book.": "Skrij prazne vrstice med odstavki v tej knjigi.",
-  "Masonry": "Mozaik"
+  "Masonry": "Mozaik",
+  "Select Annotations": "Izberi opombe",
+  "Could not copy annotations": "Opomb ni bilo mogoče kopirati",
+  "Change Highlight Color": "Spremeni barvo označitve",
+  "Delete Selected Annotations?": "Izbrišem izbrane opombe?",
+  "Confirm Delete": "Potrdi brisanje"
 }

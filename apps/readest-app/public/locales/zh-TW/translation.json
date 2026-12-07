@@ -3033,5 +3033,10 @@
   "Refresh Cover": "重新整理封面",
   "Remove Blank Lines": "移除空行",
   "Hide empty lines between paragraphs in this book.": "隱藏本書段落之間的空行。",
-  "Masonry": "瀑布流"
+  "Masonry": "瀑布流",
+  "Select Annotations": "選擇註解",
+  "Could not copy annotations": "無法複製註解",
+  "Change Highlight Color": "變更螢光筆顏色",
+  "Delete Selected Annotations?": "刪除所選註解？",
+  "Confirm Delete": "確認刪除"
 }
