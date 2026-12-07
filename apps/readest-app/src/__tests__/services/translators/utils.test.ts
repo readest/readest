@@ -186,4 +186,26 @@ describe('splitTextIntoSentenceChunks', () => {
     expect(chunks[0]).toBe('J. R. R. Tolkien wrote it. ');
     expect(chunks[1]).toBe('C. S. Lewis read it.');
   });
+
+  it('treats a measurement unit after a number as a sentence end', () => {
+    // "6 ft." is a measurement, not the place prefix "Ft.": the next sentence
+    // must stay separate and intact.
+    const second = `This ${'word '.repeat(116)}ends.`;
+    const text = `It is 6 ft. ${second}`;
+
+    const chunks = splitTextIntoSentenceChunks(text, 600, 250);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toBe('It is 6 ft. ');
+    expect(chunks[1]).toBe(second);
+  });
+
+  it('still glues a place prefix that is not preceded by a number', () => {
+    const text = 'He visited Ft. Knox. It was secure.';
+
+    const chunks = splitTextIntoSentenceChunks(text, 25, 600);
+
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toBe('He visited Ft. Knox. ');
+  });
 });

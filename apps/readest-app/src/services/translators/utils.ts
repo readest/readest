@@ -88,10 +88,15 @@ function splitAtClauses(text: string, maxLength: number): string[] {
 // `sr`/`jr` are suffixes ("John Smith Jr."), not prefixes: they can end a
 // sentence, so they are not glued unconditionally.
 const NAME_PREFIXES = new Set(
-  'mr mrs ms messrs mme mlle dr prof mgr mons fr rev hon pres gov sen rep gen col maj capt lt sgt cmdr adm supt insp prin treas secy st mt ft pt ste'.split(
+  'mr mrs ms messrs mme mlle dr prof mgr mons fr rev hon pres gov sen rep gen col maj capt lt sgt cmdr adm supt insp prin treas secy mt ste'.split(
     ' ',
   ),
 );
+
+// Prefixes that double as units/ordinals: after a number they end the sentence
+// (`6 ft.`, `1st.`); otherwise they are place/saint prefixes (`Ft. Knox`,
+// `St. Paul`) and glue the name that follows.
+const NUMBER_SENSITIVE_PREFIXES = new Set(['st', 'ft', 'pt']);
 
 // Other abbreviations are glued only when what follows is a continuation — a
 // lowercase word, a number, or another initial — not a fresh capitalized
@@ -124,6 +129,13 @@ const shouldGlue = (prev: string, next: string): boolean => {
   if (word) {
     const abbrev = word[1]!.toLowerCase();
     if (NAME_PREFIXES.has(abbrev)) return true;
+    if (NUMBER_SENSITIVE_PREFIXES.has(abbrev)) {
+      const before = trimmed.slice(0, trimmed.length - word[0]!.length);
+      if (/\d\s*$/.test(before)) {
+        return startsWithContinuation(next) || startsWithInitial(next);
+      }
+      return true;
+    }
     if (ABBREVIATIONS.has(abbrev)) {
       return startsWithContinuation(next) || startsWithInitial(next);
     }
