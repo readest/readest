@@ -3349,6 +3349,7 @@
   "Also known as": "يُعرف أيضًا باسم",
   "Clear X-Ray": "مسح X-Ray",
   "Clear the X-Ray of this book?": "هل تريد مسح X-Ray لهذا الكتاب؟",
+  "Clear the X-Ray of this book? Devices that sync Book Data will clear it too.": "هل تريد مسح X-Ray لهذا الكتاب؟ ستمسحه أيضًا الأجهزة التي تزامن «بيانات الكتاب».",
   "Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.": "يجمع الشخصيات والأماكن والأحداث التي قرأت عنها دون حرق للأحداث، باستخدام مترجم الذكاء الاصطناعي أعلاه.",
   "Update While Reading": "التحديث أثناء القراءة",
   "Device limit reached": "تم بلوغ الحد الأقصى للأجهزة",
@@ -3437,5 +3438,12 @@
   "Refresh Cover": "تحديث الغلاف",
   "Remove Blank Lines": "إزالة الأسطر الفارغة",
   "Hide empty lines between paragraphs in this book.": "إخفاء الأسطر الفارغة بين الفقرات في هذا الكتاب.",
-  "Masonry": "فسيفساء"
+  "Masonry": "فسيفساء",
+  "Select Annotations": "تحديد التعليقات التوضيحية",
+  "Could not copy annotations": "تعذّر نسخ التعليقات التوضيحية",
+  "Change Highlight Color": "تغيير لون التظليل",
+  "Delete Selected Annotations?": "حذف التعليقات التوضيحية المحددة؟",
+  "Confirm Delete": "تأكيد الحذف",
+  "Notebook Formatting": "تنسيق دفتر الملاحظات",
+  "Bulleted List": "قائمة نقطية"
 }

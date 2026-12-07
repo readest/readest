@@ -227,6 +227,7 @@
     "allow-set-explorer-thumbnails-enabled",
     "allow-read-dir",
     "allow-write-backup-zip",
+    "allow-tts-write-pack",
     "allow-extract-backup-zip",
     "allow-parse-epub-metadata",
     "allow-extract-epub-cover-full",

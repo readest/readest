@@ -3112,6 +3112,7 @@
   "Also known as": "ידוע גם בשם",
   "Clear X-Ray": "ניקוי X-Ray",
   "Clear the X-Ray of this book?": "לנקות את ה-X-Ray של ספר זה?",
+  "Clear the X-Ray of this book? Devices that sync Book Data will clear it too.": "לנקות את ה-X-Ray של ספר זה? מכשירים שמסנכרנים נתוני ספר ינקו אותו גם הם.",
   "Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.": "אוסף את הדמויות, המקומות והאירועים שכבר קראתם עליהם, ללא ספוילרים, בעזרת מתרגם הבינה המלאכותית שלמעלה.",
   "Update While Reading": "עדכון בזמן הקריאה",
   "Device limit reached": "הגעת למגבלת המכשירים",
@@ -3194,5 +3195,12 @@
   "Refresh Cover": "רענון כריכה",
   "Remove Blank Lines": "הסרת שורות ריקות",
   "Hide empty lines between paragraphs in this book.": "הסתרת שורות ריקות בין פסקאות בספר זה.",
-  "Masonry": "פסיפס"
+  "Masonry": "פסיפס",
+  "Select Annotations": "בחר הערות",
+  "Could not copy annotations": "לא ניתן להעתיק את ההערות",
+  "Change Highlight Color": "שנה צבע הדגשה",
+  "Delete Selected Annotations?": "למחוק את ההערות שנבחרו?",
+  "Confirm Delete": "אשר מחיקה",
+  "Notebook Formatting": "עיצוב המחברת",
+  "Bulleted List": "רשימה עם תבליטים"
 }

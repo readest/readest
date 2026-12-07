@@ -3191,6 +3191,7 @@
   "Also known as": "Інші назви",
   "Clear X-Ray": "Очистити X-Ray",
   "Clear the X-Ray of this book?": "Очистити X-Ray цієї книги?",
+  "Clear the X-Ray of this book? Devices that sync Book Data will clear it too.": "Очистити X-Ray цієї книги? Пристрої, що синхронізують «Дані книги», теж його очистять.",
   "Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.": "Збирає персонажів, місця та події, про які ви вже прочитали, без спойлерів, за допомогою ШІ-перекладача вище.",
   "Update While Reading": "Оновлювати під час читання",
   "Device limit reached": "Досягнуто ліміту пристроїв",
@@ -3275,5 +3276,12 @@
   "Refresh Cover": "Оновити обкладинку",
   "Remove Blank Lines": "Видаляти порожні рядки",
   "Hide empty lines between paragraphs in this book.": "Приховувати порожні рядки між абзацами в цій книзі.",
-  "Masonry": "Мозаїка"
+  "Masonry": "Мозаїка",
+  "Select Annotations": "Вибрати анотації",
+  "Could not copy annotations": "Не вдалося скопіювати анотації",
+  "Change Highlight Color": "Змінити колір виділення",
+  "Delete Selected Annotations?": "Видалити вибрані анотації?",
+  "Confirm Delete": "Підтвердити видалення",
+  "Notebook Formatting": "Форматування нотатника",
+  "Bulleted List": "Маркований список"
 }

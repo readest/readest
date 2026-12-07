@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   appService: {} as Record<string, unknown>,
   toolbar: [] as string[],
   destinations: [] as unknown[],
+  lookups: 0,
 }));
 
 vi.mock('@/utils/access', () => ({
@@ -36,7 +37,11 @@ vi.mock('@/store/readerStore', () => ({
   },
 }));
 vi.mock('@/services/sync/bookData/destinationsFor', () => ({
-  getBookDataDestinations: async () => h.destinations,
+  getBookDataDestinations: async () => {
+    h.lookups++;
+    return h.destinations;
+  },
+  hasBookDataDestination: () => h.destinations.length > 0,
 }));
 
 import { migrate } from '@/services/database/migrate';
@@ -358,11 +363,37 @@ describe('the X-Ray of an open book', () => {
     h.destinations = [dest];
     const app = on(await device());
     h.appService['ask'] = async () => true;
-    await clearBookXRay(BOOK, 'Sure?');
+    await clearBookXRay(BOOK, 'Sure?', 'Sure?');
     // The book key of an open book starts with its hash.
     const generation = await getXRayGeneration(app, BOOK.split('-')[0]!);
     expect(generation).toBeGreaterThan(0);
     await vi.waitFor(() => expect([...dest.files.keys()]).toEqual([`${generation}.json`]));
+  });
+
+  it("asks the synced question only while the book's X-Ray syncs somewhere", async () => {
+    const asked: string[] = [];
+    on(await device()).ask = async (question: string) => {
+      asked.push(question);
+      return false;
+    };
+    h.destinations = [cloud()];
+    await clearBookXRay(BOOK, 'Here?', 'Everywhere?');
+    h.destinations = [];
+    await clearBookXRay(BOOK, 'Here?', 'Everywhere?');
+    expect(asked).toEqual(['Everywhere?', 'Here?']);
+  });
+
+  // Looking a destination up can refresh the session over the network.
+  it('asks before it looks up where the X-Ray syncs', async () => {
+    let lookupsBeforeAsking = -1;
+    on(await device()).ask = async () => {
+      lookupsBeforeAsking = h.lookups;
+      return false;
+    };
+    h.destinations = [cloud()];
+    h.lookups = 0;
+    await clearBookXRay(BOOK, 'Here?', 'Everywhere?');
+    expect(lookupsBeforeAsking).toBe(0);
   });
 
   it('saves what it read before a section failed to load before a Clear can run', async () => {
@@ -391,7 +422,7 @@ describe('the X-Ray of an open book', () => {
     );
     h.location = page(1);
     await updateXRay(BOOK);
-    await clearBookXRay(BOOK, 'Sure?');
+    await clearBookXRay(BOOK, 'Sure?', 'Sure?');
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(await getBookXRay(BOOK)).toBeNull();
   });

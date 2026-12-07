@@ -2954,6 +2954,7 @@
   "Also known as": "Còn gọi là",
   "Clear X-Ray": "Xóa X-Ray",
   "Clear the X-Ray of this book?": "Xóa X-Ray của cuốn sách này?",
+  "Clear the X-Ray of this book? Devices that sync Book Data will clear it too.": "Xóa X-Ray của cuốn sách này? Các thiết bị đồng bộ Dữ liệu sách cũng sẽ xóa nó.",
   "Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.": "Tập hợp các nhân vật, địa điểm và sự kiện bạn đã đọc, không tiết lộ nội dung, bằng Trình dịch AI ở trên.",
   "Update While Reading": "Cập nhật khi đọc",
   "Device limit reached": "Đã đạt giới hạn thiết bị",
@@ -3032,5 +3033,12 @@
   "Refresh Cover": "Làm mới ảnh bìa",
   "Remove Blank Lines": "Xóa dòng trống",
   "Hide empty lines between paragraphs in this book.": "Ẩn các dòng trống giữa các đoạn trong sách này.",
-  "Masonry": "Lưới so le"
+  "Masonry": "Lưới so le",
+  "Select Annotations": "Chọn chú thích",
+  "Could not copy annotations": "Không thể sao chép chú thích",
+  "Change Highlight Color": "Đổi màu đánh dấu",
+  "Delete Selected Annotations?": "Xóa các chú thích đã chọn?",
+  "Confirm Delete": "Xác nhận xóa",
+  "Notebook Formatting": "Định dạng sổ tay",
+  "Bulleted List": "Danh sách dấu đầu dòng"
 }

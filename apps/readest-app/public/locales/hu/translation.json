@@ -3033,6 +3033,7 @@
   "Also known as": "Más néven",
   "Clear X-Ray": "X-Ray törlése",
   "Clear the X-Ray of this book?": "Törli a könyv X-Ray adatait?",
+  "Clear the X-Ray of this book? Devices that sync Book Data will clear it too.": "Törli a könyv X-Ray adatait? A Könyvadatokat szinkronizáló eszközök is törlik őket.",
   "Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.": "A fenti MI-fordítóval, spoilerek nélkül gyűjti össze a szereplőket, helyszíneket és eseményeket, amelyekről már olvasott.",
   "Update While Reading": "Frissítés olvasás közben",
   "Device limit reached": "Elérte az eszközkorlátot",
@@ -3113,5 +3114,12 @@
   "Refresh Cover": "Borító frissítése",
   "Remove Blank Lines": "Üres sorok eltávolítása",
   "Hide empty lines between paragraphs in this book.": "A bekezdések közötti üres sorok elrejtése ebben a könyvben.",
-  "Masonry": "Mozaik"
+  "Masonry": "Mozaik",
+  "Select Annotations": "Megjegyzések kijelölése",
+  "Could not copy annotations": "A megjegyzések másolása nem sikerült",
+  "Change Highlight Color": "Kiemelés színének módosítása",
+  "Delete Selected Annotations?": "Törlöd a kijelölt megjegyzéseket?",
+  "Confirm Delete": "Törlés megerősítése",
+  "Notebook Formatting": "Jegyzetfüzet formázása",
+  "Bulleted List": "Felsorolás"
 }

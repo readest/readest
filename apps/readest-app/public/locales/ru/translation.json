@@ -3191,6 +3191,7 @@
   "Also known as": "Другие названия",
   "Clear X-Ray": "Очистить X-Ray",
   "Clear the X-Ray of this book?": "Очистить X-Ray этой книги?",
+  "Clear the X-Ray of this book? Devices that sync Book Data will clear it too.": "Очистить X-Ray этой книги? Устройства, синхронизирующие «Данные книги», тоже его очистят.",
   "Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.": "Собирает персонажей, места и события, о которых вы уже прочитали, без спойлеров, с помощью ИИ-переводчика выше.",
   "Update While Reading": "Обновлять при чтении",
   "Device limit reached": "Достигнут лимит устройств",
@@ -3275,5 +3276,12 @@
   "Refresh Cover": "Обновить обложку",
   "Remove Blank Lines": "Удалять пустые строки",
   "Hide empty lines between paragraphs in this book.": "Скрывать пустые строки между абзацами в этой книге.",
-  "Masonry": "Мозаика"
+  "Masonry": "Мозаика",
+  "Select Annotations": "Выбрать аннотации",
+  "Could not copy annotations": "Не удалось скопировать аннотации",
+  "Change Highlight Color": "Изменить цвет выделения",
+  "Delete Selected Annotations?": "Удалить выбранные аннотации?",
+  "Confirm Delete": "Подтвердить удаление",
+  "Notebook Formatting": "Форматирование блокнота",
+  "Bulleted List": "Маркированный список"
 }

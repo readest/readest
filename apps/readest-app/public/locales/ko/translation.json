@@ -2954,6 +2954,7 @@
   "Also known as": "다른 이름",
   "Clear X-Ray": "X-Ray 지우기",
   "Clear the X-Ray of this book?": "이 책의 X-Ray를 지울까요?",
+  "Clear the X-Ray of this book? Devices that sync Book Data will clear it too.": "이 책의 X-Ray를 지울까요? 책 데이터를 동기화하는 기기에서도 지워집니다.",
   "Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.": "위의 AI 번역기를 사용해 지금까지 읽은 인물, 장소, 사건을 스포일러 없이 모읍니다.",
   "Update While Reading": "읽는 동안 업데이트",
   "Device limit reached": "기기 한도에 도달했습니다",
@@ -3032,5 +3033,12 @@
   "Refresh Cover": "표지 새로고침",
   "Remove Blank Lines": "빈 줄 제거",
   "Hide empty lines between paragraphs in this book.": "이 책에서 문단 사이의 빈 줄을 숨깁니다.",
-  "Masonry": "메이슨리"
+  "Masonry": "메이슨리",
+  "Select Annotations": "주석 선택",
+  "Could not copy annotations": "주석을 복사할 수 없습니다",
+  "Change Highlight Color": "하이라이트 색상 변경",
+  "Delete Selected Annotations?": "선택한 주석을 삭제할까요?",
+  "Confirm Delete": "삭제 확인",
+  "Notebook Formatting": "노트 서식",
+  "Bulleted List": "글머리 기호 목록"
 }

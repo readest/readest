@@ -3033,6 +3033,7 @@
   "Also known as": "Diğer adıyla",
   "Clear X-Ray": "X-Ray’i Temizle",
   "Clear the X-Ray of this book?": "Bu kitabın X-Ray’i temizlensin mi?",
+  "Clear the X-Ray of this book? Devices that sync Book Data will clear it too.": "Bu kitabın X-Ray’i temizlensin mi? Kitap Verilerini senkronize eden cihazlar da onu temizleyecek.",
   "Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.": "Okuduğunuz karakterleri, yerleri ve olayları yukarıdaki yapay zekâ çevirmeniyle, spoiler vermeden toplar.",
   "Update While Reading": "Okurken Güncelle",
   "Device limit reached": "Cihaz sınırına ulaşıldı",
@@ -3113,5 +3114,12 @@
   "Refresh Cover": "Kapağı Yenile",
   "Remove Blank Lines": "Boş satırları kaldır",
   "Hide empty lines between paragraphs in this book.": "Bu kitapta paragraflar arasındaki boş satırları gizle.",
-  "Masonry": "Mozaik"
+  "Masonry": "Mozaik",
+  "Select Annotations": "Açıklamaları seç",
+  "Could not copy annotations": "Açıklamalar kopyalanamadı",
+  "Change Highlight Color": "Vurgu rengini değiştir",
+  "Delete Selected Annotations?": "Seçili açıklamalar silinsin mi?",
+  "Confirm Delete": "Silmeyi onayla",
+  "Notebook Formatting": "Defter biçimlendirmesi",
+  "Bulleted List": "Madde işaretli liste"
 }

@@ -9,10 +9,11 @@ export const SCROLL_WRAPPER_CLASS = 'scroll-wrapper';
 // keeps the default overflow:auto and scrolls. Toggled by updateTableFit.
 export const SCROLL_WRAPPER_FIT_CLASS = 'scroll-wrapper-fit';
 // Only the wrapper that applyScrollableStyle injects (around tables and display
-// equations) captures swipe/wheel gestures so scrolling it doesn't turn the page.
-// pre/code rely on native overflow scrolling and aren't routed; a bare <math> can't
-// scroll itself (its box reports no overflow) — it's wrapped instead.
-const SCROLLABLE_SELECTOR = `.${SCROLL_WRAPPER_CLASS}`;
+// equations), or the display <math> in it, captures swipe/wheel gestures so
+// scrolling it doesn't turn the page. pre/code and inline math aren't routed.
+// Chromium clamps a display <math> to the column (style.ts) and scrolls it itself,
+// so its wrapper measures as fit; in WebKit the overflow reaches the wrapper.
+const SCROLLABLE_SELECTOR = `.${SCROLL_WRAPPER_CLASS}, .${SCROLL_WRAPPER_CLASS} > math`;
 const SCROLL_WRAPPER_TOLERANCE_PX = 4;
 const TOUCH_SLOP_PX = 8;
 // Set on <html> when links get an enlarged hit area (applyLinkHitArea in ./style.ts),
@@ -25,7 +26,7 @@ const canScrollX = (el: Element) => el.scrollWidth - el.clientWidth > SCROLL_WRA
 const canScrollY = (el: Element) => el.scrollHeight - el.clientHeight > SCROLL_WRAPPER_TOLERANCE_PX;
 
 /**
- * Nearest scroll box (table/equation wrapper, pre, or code) that can actually scroll
+ * Nearest scroll box (table/equation wrapper, or display <math>) that can actually scroll
  * the gesture, or null. Walks up so a non-scrollable inner match (inline <code>, a
  * <pre><code> whose <pre> is the real scroller) doesn't shadow a scrollable
  * ancestor (e.g. a wide table wrapping that code).
@@ -210,9 +211,10 @@ const isDisplayMath = (math: Element, win: Window | null): boolean => {
  * container so content wider than the column scrolls instead of overflowing the
  * page. A box that fits is marked fit (overflow:visible — not a scroll container).
  *
- * Math needs the wrapper rather than overflow on the <math> itself: a <math> box
- * reports scrollWidth === clientWidth even when its content overflows, so it can't
- * scroll on its own — but the wrapping <div>'s scrollWidth does reflect the overflow.
+ * Math needs the wrapper as well as overflow on the <math> itself: WebKit's <math>
+ * box reports scrollWidth === clientWidth even when its content overflows, so it
+ * can't scroll on its own — but the wrapping <div>'s scrollWidth does reflect the
+ * overflow. Chromium's <math> scrolls itself, and findScrollableBox routes to it.
  */
 export const applyScrollableStyle = (document: Document) => {
   const win = document.defaultView;

@@ -2954,6 +2954,7 @@
   "Also known as": "Juga dikenali sebagai",
   "Clear X-Ray": "Kosongkan X-Ray",
   "Clear the X-Ray of this book?": "Kosongkan X-Ray buku ini?",
+  "Clear the X-Ray of this book? Devices that sync Book Data will clear it too.": "Kosongkan X-Ray buku ini? Peranti yang menyegerakkan Data Buku juga akan mengosongkannya.",
   "Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.": "Mengumpulkan watak, tempat dan peristiwa yang telah anda baca, tanpa spoiler, menggunakan Penterjemah AI di atas.",
   "Update While Reading": "Kemas Kini Semasa Membaca",
   "Device limit reached": "Had peranti dicapai",
@@ -3032,5 +3033,12 @@
   "Refresh Cover": "Muat Semula Kulit",
   "Remove Blank Lines": "Buang Baris Kosong",
   "Hide empty lines between paragraphs in this book.": "Sembunyikan baris kosong antara perenggan dalam buku ini.",
-  "Masonry": "Masonry"
+  "Masonry": "Masonry",
+  "Select Annotations": "Pilih anotasi",
+  "Could not copy annotations": "Tidak dapat menyalin anotasi",
+  "Change Highlight Color": "Tukar warna serlahan",
+  "Delete Selected Annotations?": "Padam anotasi yang dipilih?",
+  "Confirm Delete": "Sahkan padam",
+  "Notebook Formatting": "Pemformatan buku nota",
+  "Bulleted List": "Senarai berbutir"
 }

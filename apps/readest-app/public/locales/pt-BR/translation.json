@@ -3112,6 +3112,7 @@
   "Also known as": "Também conhecido como",
   "Clear X-Ray": "Limpar X-Ray",
   "Clear the X-Ray of this book?": "Limpar o X-Ray deste livro?",
+  "Clear the X-Ray of this book? Devices that sync Book Data will clear it too.": "Limpar o X-Ray deste livro? Os dispositivos que sincronizam os Dados do livro também o limparão.",
   "Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.": "Reúne os personagens, lugares e acontecimentos sobre os quais você já leu, sem spoilers, com o tradutor de IA acima.",
   "Update While Reading": "Atualizar durante a leitura",
   "Device limit reached": "Limite de dispositivos atingido",
@@ -3194,5 +3195,12 @@
   "Refresh Cover": "Atualizar capa",
   "Remove Blank Lines": "Remover linhas em branco",
   "Hide empty lines between paragraphs in this book.": "Oculta as linhas vazias entre parágrafos neste livro.",
-  "Masonry": "Mosaico"
+  "Masonry": "Mosaico",
+  "Select Annotations": "Selecionar anotações",
+  "Could not copy annotations": "Não foi possível copiar as anotações",
+  "Change Highlight Color": "Alterar cor do destaque",
+  "Delete Selected Annotations?": "Excluir as anotações selecionadas?",
+  "Confirm Delete": "Confirmar exclusão",
+  "Notebook Formatting": "Formatação do caderno",
+  "Bulleted List": "Lista com marcadores"
 }
