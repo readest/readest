@@ -262,6 +262,11 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lockHorizontalPan]);
 
+  // A resize changes a manual zoom's level (#8379): an open menu follows it.
+  useEffect(() => {
+    setZoomLevel(viewSettings.zoomLevel!);
+  }, [viewSettings.zoomLevel]);
+
   useEffect(() => {
     if (zoomLevel === viewSettings.zoomLevel) return;
     saveViewSettings(envConfig, bookKey, 'zoomLevel', zoomLevel, true, true);

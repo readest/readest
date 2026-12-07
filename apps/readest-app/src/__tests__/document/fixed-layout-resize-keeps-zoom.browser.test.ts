@@ -32,6 +32,7 @@ type Renderer = HTMLElement & {
   goToSpread(index: number, side: string): Promise<void>;
   destroy(): void;
   zoomBox: Box | null;
+  readonly scaleFactor: number;
 };
 
 let renderer: Renderer | null = null;
@@ -99,6 +100,7 @@ describe('fixed-layout zoom through a resize', () => {
       // The reported zoom is relative to the new fit width.
       expect(events.at(-1)).toMatchObject({ width: 560, height: 600 });
       expect(events.at(-1)!.scaleFactor / 100).toBeCloseTo(pageWidth() / renderer!.clientWidth, 2);
+      expect(renderer!.scaleFactor).toBe(events.at(-1)!.scaleFactor);
 
       await resize('800px');
       expect(pageWidth(), 'the page changed size after widening back').toBeCloseTo(before, 0);
@@ -107,9 +109,8 @@ describe('fixed-layout zoom through a resize', () => {
 
     it(`re-fits the page at 100% (${flow})`, async () => {
       const events = await mount({ flow, zoom: 'fit-width', 'scale-factor': '100' });
-      const before = pageWidth();
       await resize('560px');
-      expect(pageWidth()).toBeLessThan(before - 100);
+      expect(pageWidth(), 'the page did not re-fit').toBeCloseTo(renderer!.clientWidth, 0);
       expect(events.at(-1)).toEqual({ width: 560, height: 600, scaleFactor: 100 });
     });
 
@@ -129,6 +130,44 @@ describe('fixed-layout zoom through a resize', () => {
       expect(reopened.at(-1)!.scaleFactor).toBeCloseTo((150 * 800) / 560, 6);
     });
   }
+
+  // A zoom set after a resize applies, even one equal to the scale-factor
+  // attribute the resize left behind.
+  it('zooms to a scale factor set after a resize', async () => {
+    const events = await mount({ zoom: 'fit-width', 'scale-factor': '150' });
+    await resize('560px');
+    expect(events.at(-1)!.scaleFactor).not.toBeCloseTo(150, 0);
+    renderer!.setAttribute('scale-factor', '150');
+    await nextFrames(4);
+    expect(pageWidth(), 'the page ignored the zoom set').toBeCloseTo(560 * 1.5, 0);
+  });
+
+  // A hidden view (display: none, a minimized window) measures 0×0: there is
+  // no fit to hold against, so the zoom and its box stay as they were.
+  it('leaves the zoom alone while the view is hidden', async () => {
+    const events = await mount({ zoom: 'fit-width', 'scale-factor': '150' });
+    const before = pageWidth();
+    const count = events.length;
+    renderer!.style.display = 'none';
+    await nextFrames(4);
+    expect(events.length, 'the hidden view reported a zoom').toBe(count);
+    expect(renderer!.zoomBox).toEqual({ width: 800, height: 600 });
+
+    renderer!.style.display = '';
+    await nextFrames(4);
+    expect(pageWidth()).toBeCloseTo(before, 0);
+  });
+
+  // The reader hands the saved box over after the zoom mode and before the
+  // zoom level, so a layout already live then holds the glyph size too.
+  it('holds a saved box handed over to a live layout', async () => {
+    await mount({ flow: 'scrolled' }, { width: '560px' });
+    renderer!.setAttribute('zoom', 'fit-width');
+    renderer!.zoomBox = { width: 800, height: 600 };
+    renderer!.setAttribute('scale-factor', '150');
+    await nextFrames(4);
+    expect(pageWidth(), 'the page reopened at another size').toBeCloseTo(800 * 1.5, 0);
+  });
 
   it('fits the saved zoom to the view when no box was saved', async () => {
     await mount({ zoom: 'fit-width', 'scale-factor': '150' }, { width: '560px' });

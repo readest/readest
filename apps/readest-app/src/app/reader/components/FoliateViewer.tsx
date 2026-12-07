@@ -7,7 +7,7 @@ import {
   getDirection,
   getPageProgressionRTL,
 } from '@/libs/document';
-import { BOOK_IDS_SEPARATOR } from '@/services/constants';
+import { BOOK_IDS_SEPARATOR, MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL } from '@/services/constants';
 import { BookConfig, PageInfo, ViewSettings } from '@/types/book';
 import { FoliateView, wrappedFoliateView } from '@/types/view';
 import { Insets } from '@/types/misc';
@@ -1228,22 +1228,37 @@ const FoliateViewer: React.FC<{
       const { maxColumnCount, maxInlineSize } = rendererLayout;
       if (bookDoc?.rendition?.layout === 'pre-paginated') {
         bookDoc.rendition.spread = rendererLayout.spreadMode;
-        if (config.zoomBox) view.renderer.zoomBox = config.zoomBox;
         view.renderer.setAttribute('zoom', viewSettings.zoomMode);
         view.renderer.setAttribute('spread', rendererLayout.spreadMode);
+        // The saved zoom holds its glyph size from the box it was saved in.
+        // Handed over after the zoom mode and spread and right before the
+        // zoom level: a scrolled layout can already be live here (a margin
+        // update during the orientation lock turns it on), and each attribute
+        // re-lays it out.
+        if (config.zoomBox) view.renderer.zoomBox = config.zoomBox;
         view.renderer.setAttribute('scale-factor', viewSettings.zoomLevel);
         // A manual zoom keeps its glyph size when the view changes size, so
         // the zoom level, relative to the fit, changes instead (#8379). Save
-        // it with the view box it applies to.
-        view.renderer.addEventListener('zoom-box', (e) => {
-          type Detail = { width: number; height: number; scaleFactor: number };
-          const { width, height, scaleFactor } = (e as CustomEvent<Detail>).detail;
-          // Only the primary view keeps its box, as with panX.
-          if (getViewState(bookKey)?.isPrimary) setConfig(bookKey, { zoomBox: { width, height } });
-          const settings = getViewSettings(bookKey);
-          if (!settings || settings.zoomLevel === scaleFactor) return;
-          settings.zoomLevel = scaleFactor;
-          setViewSettings(bookKey, settings);
+        // it with the view box it applies to once the view settles: a window
+        // drag resizes it every frame.
+        let settling: ReturnType<typeof setTimeout> | undefined;
+        view.renderer.addEventListener('zoom-box', () => {
+          clearTimeout(settling);
+          settling = setTimeout(() => {
+            const { zoomBox, scaleFactor } = view.renderer;
+            if (!zoomBox || scaleFactor === undefined) return;
+            // Only the primary view keeps its box, as with panX.
+            if (getViewState(bookKey)?.isPrimary) setConfig(bookKey, { zoomBox });
+            // Zoom In, Zoom Out and pinches stop at the zoom limits, so a
+            // zoom held past one comes back to it.
+            const zoomLevel = Math.min(Math.max(scaleFactor, MIN_ZOOM_LEVEL), MAX_ZOOM_LEVEL);
+            if (zoomLevel !== scaleFactor) view.renderer.setAttribute('scale-factor', zoomLevel);
+            const settings = getViewSettings(bookKey);
+            // The renderer keeps a fraction: 110% reads back as 110.00000000000001.
+            if (!settings || Math.abs(settings.zoomLevel - zoomLevel) < 1e-6) return;
+            settings.zoomLevel = zoomLevel;
+            setViewSettings(bookKey, settings);
+          }, 200);
         });
         view.renderer.setAttribute('scroll-gap', getScrollGapAttr(viewSettings.webtoonMode));
         view.renderer.toggleAttribute('lock-pan-x', !!viewSettings.lockHorizontalPan);
