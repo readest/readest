@@ -2510,6 +2510,7 @@
       return a;
     }
     setStart(node, offset) {
+      offset >>>= 0; // a WebIDL unsigned long: undefined is 0
       checkPoint(node, offset);
       this.startContainer = node;
       this.startOffset = offset;
@@ -2517,6 +2518,7 @@
       if (o === null || o > 0) this.collapse(true);
     }
     setEnd(node, offset) {
+      offset >>>= 0; // a WebIDL unsigned long: undefined is 0
       checkPoint(node, offset);
       this.endContainer = node;
       this.endOffset = offset;
