@@ -695,7 +695,9 @@ function mergeSenses(map, key, senses) {
 // An acronym glosses only a key no other headword has (NASA). With `enLemmaMap`
 // (English source only), an inflected form whose own translations are all weak
 // (inferred or rare-sense rows: tears|archetti del vino) is dropped when its lemma
-// has a gloss, so buildPack glosses it by the lemma (tear|lacrima).
+// has a gloss, so buildPack glosses it by the lemma (tear|lacrima). A derivation the
+// table also links (likely → like, abstractly → abstract) means something else, so
+// it keeps its own weak translation (likely|waarschijnlijk).
 export function extractWikDict(rows, enLemmaMap = null) {
   const glossMap = new Map();
   const acronyms = new Map();
@@ -721,7 +723,8 @@ export function extractWikDict(rows, enLemmaMap = null) {
   if (enLemmaMap) {
     for (const key of glossMap.keys()) {
       const lemma = enLemmaMap.get(key);
-      if (lemma && !good.has(key) && glossMap.has(lemma)) glossMap.delete(key);
+      if (!lemma || good.has(key) || !glossMap.has(lemma)) continue;
+      if (!enBaseFormCandidates(key).includes(lemma)) glossMap.delete(key);
     }
   }
   return glossMap;
