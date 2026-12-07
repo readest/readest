@@ -210,13 +210,15 @@ describe('splitTextIntoSentenceChunks', () => {
   });
 
   it('keeps a numbered place name together', () => {
-    // "10 St. James" is an address, not the ordinal "1st.": the spaced number
-    // does not turn the place prefix into a sentence end.
-    const text = 'Meet me at 10 St. James Street. It was nice.';
+    // "10 St. James" is an address, not the ordinal "1st.". A long first sentence
+    // fills the first request, so the address must occupy the second chunk whole;
+    // splitting "10 St." from "James Street." would leak part of it into chunk one.
+    const address = 'Meet me at 10 St. James Street.';
+    const text = `${'Words '.repeat(95)}end here. ${address}`;
 
-    const chunks = splitTextIntoSentenceChunks(text, 32, 600);
+    const chunks = splitTextIntoSentenceChunks(text, 600, 250);
 
     expect(chunks.join('')).toBe(text);
-    expect(chunks[0]).toBe('Meet me at 10 St. James Street. ');
+    expect(chunks[1]).toBe(address);
   });
 });
