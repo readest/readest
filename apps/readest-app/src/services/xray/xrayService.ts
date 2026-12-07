@@ -261,9 +261,10 @@ export const clearBookXRay = async (
 ): Promise<void> => {
   const appService = await environmentConfig.getAppService();
   const bookHash = bookHashOf(bookKey);
-  const { getBookDataDestinations } = await import('@/services/sync/bookData/destinationsFor');
-  const synced = (await getBookDataDestinations(appService, bookHash)).length > 0;
-  if (!(await appService.ask(synced ? syncedQuestion : question))) return;
+  const { hasBookDataDestination } = await import('@/services/sync/bookData/destinationsFor');
+  if (!(await appService.ask(hasBookDataDestination(bookHash) ? syncedQuestion : question))) {
+    return;
+  }
   stopXRayUpdate(bookKey);
   const unlock = await lock(bookHash);
   try {
