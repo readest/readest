@@ -1481,6 +1481,14 @@
   };
   for (const cls of [Element, CharacterData]) Object.assign(cls.prototype, childNode);
   class HTMLElement extends Element {
+    // An element's text, as a browser gives it for one that isn't rendered (a document DOMParser
+    // made); a rendered one's line breaks and collapsed spaces aren't worked out.
+    get innerText() {
+      return this.textContent;
+    }
+    set innerText(v) {
+      this.textContent = v;
+    }
     // Only a defined custom element class constructs (`new`, createElement or an upgrade). An
     // upgrade hands it the existing wrapper, which becomes the class's object.
     // biome-ignore lint/correctness/noUnreachableSuper: returns the wrapper instead of super()'s object
