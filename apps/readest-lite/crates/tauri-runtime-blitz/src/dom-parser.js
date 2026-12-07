@@ -3,8 +3,9 @@
 // and to rewrite a chapter's links before the iframe loads it (loadReplaced). Covers
 // localName/namespaceURI/nodeName, (NS) attributes, children and siblings, processing
 // instructions, comments and the doctype, textContent, replaceWith, getElementsByTagName(NS),
-// getElementById, lookupNamespaceURI, and querySelector(All) for simple selectors (`tag`,
-// `ns|tag`, `[attr]`, `[*|attr]`, `[attr="v"]`, `:not(...)` of those, comma lists). Lenient:
+// getElementById, lookupNamespaceURI, and querySelector(All) and closest for the selectors
+// foliate-js and Readest use (types, `#id`, `.class`, attributes, `:scope`, `:not(...)`,
+// combinators, comma lists). Lenient:
 // never reports a parsererror. text/html is parsed by the same XML rules plus void elements and
 // an html/head/body skeleton (no other HTML parsing rules, few named entities).
 //
@@ -166,14 +167,16 @@
     querySelectorAll(selector) {
       const test = compile(String(selector)),
         all = this._all(),
+        scope = this.nodeType === 9 ? this.documentElement : this,
         out = [];
-      for (let i = 0; i < all.length; i++) if (test(all[i])) out.push(all[i]);
+      for (let i = 0; i < all.length; i++) if (test(all[i], scope)) out.push(all[i]);
       return out;
     }
     querySelector(selector) {
       const test = compile(String(selector)),
-        all = this._all();
-      for (let i = 0; i < all.length; i++) if (test(all[i])) return all[i];
+        all = this._all(),
+        scope = this.nodeType === 9 ? this.documentElement : this;
+      for (let i = 0; i < all.length; i++) if (test(all[i], scope)) return all[i];
       return null;
     }
   }
@@ -190,44 +193,117 @@
     parent._doc._v++;
   }
 
-  // Comma list of compounds: `tag`, `*` or `ns|tag` (namespace prefix ignored), then `[attr]`,
-  // `[*|attr]` (any namespace), `[attr="v"]`, and `:not(...)` of such a compound.
+  // Selectors: comma lists of compounds joined by combinators (descendant, `>`, `+`, `~`). A
+  // compound is a type (`tag`, `*`, `ns|tag`: the namespace prefix is ignored) and any of `#id`,
+  // `.class`, `[attr]`, `[*|attr]` (any namespace), `[attr OP "v"]` (=, ~=, |=, ^=, $=, *=),
+  // `:scope` and `:not(...)`; any
+  // other selector matches nothing. Matched right to left, as browsers do. `scope` is the element
+  // querySelector(All) was called on (a document's root element) or closest's own.
   const compiled = new Map();
   function compile(selector) {
     let test = compiled.get(selector);
     if (!test) {
-      const tests = selector.split(',').map((s) => compileOne(s.trim()));
-      test = tests.length === 1 ? tests[0] : (e) => tests.some((t) => t(e));
+      const tests = scan(selector, ',').map(([s]) => compileComplex(s));
+      test = tests.length === 1 ? tests[0] : (e, scope) => tests.some((t) => t(e, scope));
       compiled.set(selector, test);
     }
     return test;
   }
-  function compileOne(sel) {
-    const nots = [];
-    const base = sel.replace(/:not\(([^()]*)\)/g, (_, s) => {
-      nots.push(compileOne(s.trim()));
-      return '';
-    });
-    const test = base ? compileCompound(base) : () => true;
-    return nots.length ? (e) => test(e) && !nots.some((t) => t(e)) : test;
+  // `s` cut at the characters in `seps` outside brackets, parentheses and quotes, whitespace among
+  // them: [piece, the separator before it] for each non-empty piece. A run of whitespace around
+  // another separator counts as that one; whitespace alone counts as ' '.
+  function scan(s, seps) {
+    const out = [];
+    let cur = '',
+      sep = '',
+      depth = 0,
+      quote = '';
+    for (const c of s) {
+      if (quote) {
+        if (c === quote) quote = '';
+      } else if (c === '"' || c === "'") quote = c;
+      else if (c === '[' || c === '(') depth++;
+      else if (c === ']' || c === ')') depth--;
+      else if (!depth && seps.includes(c)) {
+        if (cur.trim()) {
+          out.push([cur.trim(), sep]);
+          sep = c > ' ' ? c : ' ';
+        } else if (c > ' ') sep = c;
+        cur = '';
+        continue;
+      }
+      cur += c;
+    }
+    if (cur.trim()) out.push([cur.trim(), sep]);
+    return out;
   }
+  function compileComplex(sel) {
+    const parts = scan(sel, ' \t\n\r\f>+~');
+    const tests = parts.map(([s]) => compileCompound(s));
+    const match = (i, e, scope) => {
+      if (!tests[i](e, scope)) return false;
+      if (i === 0) return true;
+      const comb = parts[i][1];
+      if (comb === '>' || comb === '+') {
+        const p = comb === '>' ? e.parentElement : e.previousElementSibling;
+        return !!p && match(i - 1, p, scope);
+      }
+      const next = comb === '~' ? 'previousElementSibling' : 'parentElement';
+      for (let p = e[next]; p; p = p[next]) if (match(i - 1, p, scope)) return true;
+      return false;
+    };
+    const last = tests.length - 1;
+    return last < 0 ? () => false : (e, scope) => match(last, e, scope);
+  }
+  const SEL_PART = /#[\w-]+|\.[\w-]+|\[(?:[^\]"']|"[^"]*"|'[^']*')+\]/g;
+  const SEL_COMPOUND = new RegExp(`^((?:[\\w*-]+\\|)?[\\w*-]+)?((?:${SEL_PART.source})*)$`);
+  const SEL_ATTR =
+    /^\[\s*(?:([\w*-]+)\|)?([\w:.-]+)\s*(?:([~|^$*]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]*)))?\s*\]$/;
+  // [attr OP value]: whether the attribute's value `x` (null when absent) passes.
+  const ATTR_OPS = {
+    undefined: (x) => x !== null,
+    '=': (x, v) => x === v,
+    '~=': (x, v) => x !== null && x.split(/\s+/).includes(v),
+    '|=': (x, v) => x === v || (x !== null && x.startsWith(`${v}-`)),
+    '^=': (x, v) => !!v && x !== null && x.startsWith(v),
+    '$=': (x, v) => !!v && x !== null && x.endsWith(v),
+    '*=': (x, v) => !!v && x !== null && x.includes(v),
+  };
   function compileCompound(sel) {
-    const m = sel.match(/^((?:[\w*-]+\|)?[\w*.:-]+)?((?:\[[^\]]+\])*)$/);
+    const nots = [];
+    let scoped = false;
+    const rest = sel
+      .replace(/:not\(((?:[^()]|\([^()]*\))*)\)/g, (_, s) => (nots.push(compile(s.trim())), ''))
+      .replace(/:scope(?![\w-])/g, () => ((scoped = true), ''));
+    const m = rest.match(SEL_COMPOUND);
     if (!m) return () => false;
     const tag = m[1]?.replace(/^[\w*-]+\|/, '');
-    const attrs = [
-      ...(m[2] ?? '').matchAll(
-        /\[\s*(?:([\w*-]+)\|)?([\w:.-]+)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]*)))?\s*\]/g,
-      ),
-    ].map((a) => [a[1] === '*', a[2], a[3] ?? a[4] ?? a[5]]);
+    const ids = [],
+      classes = [],
+      attrs = [];
+    for (const [p] of (m[2] ?? '').matchAll(SEL_PART)) {
+      if (p[0] === '#') ids.push(p.slice(1));
+      else if (p[0] === '.') classes.push(p.slice(1));
+      else {
+        const a = p.match(SEL_ATTR);
+        if (!a) return () => false;
+        attrs.push([a[1] === '*', a[2], ATTR_OPS[a[3]], a[4] ?? a[5] ?? a[6]]);
+      }
+    }
     const value = (e, anyNs, k) =>
       anyNs ? (e._attrs.find((a) => a.localName === k)?.value ?? null) : e.getAttribute(k);
-    return (e) =>
-      (!tag || tag === '*' || e.localName === tag || e.nodeName === tag) &&
-      attrs.every(([anyNs, k, v]) => {
-        const x = value(e, anyNs, k);
-        return v === undefined ? x !== null : x === v;
-      });
+    return (e, scope) => {
+      if (tag && tag !== '*' && e.localName !== tag && e.nodeName !== tag) return false;
+      if (scoped && e !== scope) return false;
+      for (const id of ids) if (e.getAttribute('id') !== id) return false;
+      if (classes.length) {
+        const own = ` ${(e.getAttribute('class') ?? '').replace(/\s+/g, ' ')} `;
+        for (const c of classes) if (!own.includes(` ${c} `)) return false;
+      }
+      for (const [anyNs, k, passes, v] of attrs) if (!passes(value(e, anyNs, k), v)) return false;
+      for (const t of nots) if (t(e, scope)) return false;
+      return true;
+    };
   }
 
   class XText extends XNode {
@@ -372,7 +448,7 @@
     }
     closest(selector) {
       const t = compile(String(selector));
-      for (let e = this; e?.nodeType === 1; e = e.parentNode) if (t(e)) return e;
+      for (let e = this; e?.nodeType === 1; e = e.parentNode) if (t(e, this)) return e;
       return null;
     }
   }
