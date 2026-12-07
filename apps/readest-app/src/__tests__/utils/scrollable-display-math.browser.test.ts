@@ -41,6 +41,8 @@ const terms = (n: number) =>
   Array.from({ length: n }, (_, i) => `<mo>+</mo><msup><mi>a</mi><mn>${i}</mn></msup>`).join('');
 const WIDE = paragraph(`<math display="block"><mrow><mi>b</mi>${terms(30)}</mrow></math>`);
 const NARROW = paragraph(`<math display="block"><mrow><mi>b</mi>${terms(2)}</mrow></math>`);
+const MEDIUM = paragraph(`<math display="block"><mrow><mi>b</mi>${terms(6)}</mrow></math>`);
+const NARROW_COLUMN = 120;
 const rows = Array.from(
   { length: 40 },
   (_, i) => `<mtr><mtd><mi>x</mi><mo>=</mo><mn>${i}</mn></mtd></mtr>`,
@@ -74,54 +76,66 @@ const loadSection = async (body: string, paginated = false) => {
   return { wrapper, math };
 };
 
+const relayout = async (width: number) => {
+  const doc = iframe!.contentDocument!;
+  iframe!.style.width = `${width}px`;
+  doc.documentElement.style.setProperty('--available-width', `${width}`);
+  await nextFrame(doc.defaultView!);
+  await nextFrame(doc.defaultView!);
+};
+
 afterEach(() => {
   iframe?.remove();
   iframe = null;
 });
 
-describe('display equations wider or taller than the page scroll in their wrapper', () => {
-  it('scrolls an equation wider than the column sideways instead of turning the page', async () => {
-    const { wrapper, math } = await loadSection(WIDE);
+describe('a swipe over a display equation that overflows scrolls it instead of turning the page', () => {
+  it('scrolls an equation wider than the column sideways', async () => {
+    const { math } = await loadSection(WIDE);
 
-    expect(wrapper.classList.contains(SCROLL_WRAPPER_FIT_CLASS), 'wide equation marked fit').toBe(
-      false,
-    );
-    expect(
-      wrapper.scrollWidth - wrapper.clientWidth,
-      'overflow reaches the wrapper',
-    ).toBeGreaterThan(100);
-    const term = math.querySelector('msup')!;
-    expect(findScrollableBox(term), 'swipe over the equation finds its scroll box').toBe(wrapper);
-    expect(shouldTableScrollConsumeTouch(wrapper, -40, 2), 'sideways swipe scrolls it').toBe(true);
-
-    wrapper.scrollLeft = 10_000;
+    const box = findScrollableBox(math.querySelector('msup'));
+    expect(box, 'swipe over the equation finds a scroll box').not.toBeNull();
+    expect(shouldTableScrollConsumeTouch(box!, -40, 2), 'sideways swipe scrolls it').toBe(true);
+    box!.scrollLeft = 10_000;
     const last = [...math.querySelectorAll('msup')].pop()!.getBoundingClientRect();
-    expect(last.right, 'last term can be scrolled into view').toBeLessThanOrEqual(
-      wrapper.getBoundingClientRect().right + 1,
+    expect(last.right, 'last term scrolls into view').toBeLessThanOrEqual(
+      box!.getBoundingClientRect().right + 1,
     );
   });
 
   it('scrolls an equation taller than the page within one page', async () => {
-    const { wrapper, math } = await loadSection(TALL, true);
+    const { math } = await loadSection(TALL, true);
 
-    expect(math.scrollHeight).toBeGreaterThan(PAGE);
-    expect(wrapper.classList.contains(SCROLL_WRAPPER_FIT_CLASS), 'tall equation marked fit').toBe(
-      false,
+    const box = findScrollableBox(math.querySelector('mtd'));
+    expect(box, 'swipe over the equation finds a scroll box').not.toBeNull();
+    expect(box!.getBoundingClientRect().height).toBeLessThanOrEqual(PAGE);
+    expect(shouldTableScrollConsumeTouch(box!, 2, -40), 'vertical swipe scrolls it').toBe(true);
+    box!.scrollTop = 10_000;
+    const last = [...math.querySelectorAll('mtd')].pop()!.getBoundingClientRect();
+    expect(last.bottom, 'last row scrolls into view').toBeLessThanOrEqual(
+      box!.getBoundingClientRect().bottom + 1,
     );
-    expect(wrapper.getBoundingClientRect().height).toBeLessThanOrEqual(PAGE);
-    expect(findScrollableBox(math.querySelector('mtd')), 'swipe finds its scroll box').toBe(
-      wrapper,
-    );
-    expect(shouldTableScrollConsumeTouch(wrapper, 2, -40), 'vertical swipe scrolls it').toBe(true);
   });
 
-  it('leaves an equation that fits as it was', async () => {
+  it('scrolls an equation that fit at load but overflows after a relayout', async () => {
+    // rotating the device or raising the font size relayouts without a reload
+    const { math } = await loadSection(MEDIUM);
+    expect(findScrollableBox(math.querySelector('msup')), 'fits at load').toBeNull();
+
+    await relayout(NARROW_COLUMN);
+    const box = findScrollableBox(math.querySelector('msup'));
+    expect(box, 'swipe over the equation finds a scroll box').not.toBeNull();
+    box!.scrollLeft = 10_000;
+    const last = [...math.querySelectorAll('msup')].pop()!.getBoundingClientRect();
+    expect(last.right, 'last term scrolls into view').toBeLessThanOrEqual(
+      box!.getBoundingClientRect().right + 1,
+    );
+  });
+
+  it('leaves an equation that fits to the page turn', async () => {
     const { wrapper, math } = await loadSection(NARROW, true);
 
-    expect(
-      wrapper.classList.contains(SCROLL_WRAPPER_FIT_CLASS),
-      'fitting equation marked fit',
-    ).toBe(true);
+    expect(wrapper.classList.contains(SCROLL_WRAPPER_FIT_CLASS)).toBe(true);
     expect(findScrollableBox(math.querySelector('msup'))).toBeNull();
     expect(math.getBoundingClientRect().width).toBe(COLUMN);
   });

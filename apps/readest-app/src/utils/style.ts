@@ -709,13 +709,6 @@ const getPageLayoutStyles = (
   table, math {
     max-width: calc(var(--available-width) * 1px);
   }
-  /* A display equation scrolls in its wrapper, not in itself: Chromium keeps a
-     clamped <math>'s overflow inside it, so the wrapper measured as fit and a
-     swipe over a long formula turned the page. */
-  .${SCROLL_WRAPPER_CLASS} > math {
-    overflow: visible;
-    max-height: none;
-  }
 
   .epubtype-footnote,
   aside[epub|type~="endnote"],
