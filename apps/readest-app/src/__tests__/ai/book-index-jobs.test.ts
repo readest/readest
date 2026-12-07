@@ -7,12 +7,17 @@ test('purge aborts and drains both backends and rejects new indexing until clean
   const provider = new Promise<void>((resolve) => {
     finish = resolve;
   });
-  const run = (backend: string) =>
-    runBookIndex('book', async (signal) => {
-      await provider;
-      checkBookIndexAbort(signal);
-      writes.push(backend);
-    }).catch((error: Error) => error.name);
+  const run = (backend: 'legacy' | 'reedy') =>
+    runBookIndex(
+      'book',
+      async (signal) => {
+        await provider;
+        checkBookIndexAbort(signal);
+        writes.push(backend);
+      },
+      undefined,
+      backend,
+    ).catch((error: Error) => error.name);
   const legacy = run('legacy');
   const reedy = run('reedy');
   await Promise.resolve();
@@ -20,7 +25,7 @@ test('purge aborts and drains both backends and rejects new indexing until clean
   const blocked = vi.fn();
   const newRun = runBookIndex('book', blocked).catch((error: Error) => error.name);
   finish();
-  const resume = await cleanup;
+  await Promise.all([cleanup.legacy, cleanup.reedy]);
   expect(await Promise.all([legacy, reedy, newRun])).toEqual([
     'AbortError',
     'AbortError',
@@ -28,7 +33,7 @@ test('purge aborts and drains both backends and rejects new indexing until clean
   ]);
   expect(writes).toEqual([]);
   expect(blocked).not.toHaveBeenCalled();
-  resume();
+  cleanup.release();
   await runBookIndex('book', async () => {
     writes.push('new');
   });

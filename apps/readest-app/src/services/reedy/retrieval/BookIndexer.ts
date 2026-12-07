@@ -56,6 +56,7 @@ export class BookIndexer {
         await this.runIndex(bookDoc, bookHash, model, { ...options, signal });
       },
       options.signal,
+      'reedy',
     );
     this.inflight.set(bookHash, promise);
     try {

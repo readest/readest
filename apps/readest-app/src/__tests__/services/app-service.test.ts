@@ -718,7 +718,7 @@ describe('BaseAppService', () => {
     >[0];
 
     test('drains an aborted index before clearing a purged book', async () => {
-      const { runBookIndex } = await import('@/services/ai/bookIndexJobs');
+      const { runBookIndex, checkBookIndexAbort } = await import('@/services/ai/bookIndexJobs');
       let release!: () => void;
       let activeSignal!: AbortSignal;
       const pending = new Promise<void>((resolve) => {
@@ -727,17 +727,55 @@ describe('BaseAppService', () => {
       const index = runBookIndex(book.hash, async (signal) => {
         activeSignal = signal;
         await pending;
-        signal.throwIfAborted();
+        checkBookIndexAbort(signal);
       }).catch((error: Error) => error.name);
       await Promise.resolve();
       const purge = service.deleteBook(book, 'purge');
-      await vi.waitFor(() => expect(activeSignal.aborted).toBe(true));
-      expect(aiStore.clearBook).not.toHaveBeenCalled();
-      expect(deleteReedyBookData).not.toHaveBeenCalled();
-      release();
+      try {
+        await vi.waitFor(() => expect(activeSignal.aborted).toBe(true));
+        expect(aiStore.clearBook).not.toHaveBeenCalled();
+      } finally {
+        release();
+        await purge;
+      }
       expect(await index).toBe('AbortError');
-      await purge;
       expect(aiStore.clearBook).toHaveBeenCalledWith(book.hash);
+    });
+
+    test('does not block purge on a Reedy write already waiting in the database queue', async () => {
+      const { runBookIndex, checkBookIndexAbort } = await import('@/services/ai/bookIndexJobs');
+      const isolatedBook = { ...book, hash: 'reedy-queued-book' };
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const index = runBookIndex(
+        isolatedBook.hash,
+        async (signal) => {
+          await pending;
+          checkBookIndexAbort(signal);
+        },
+        undefined,
+        'reedy',
+      ).catch((error: Error) => error.name);
+      await Promise.resolve();
+      try {
+        const purge = service.deleteBook(isolatedBook, 'purge').then(() => 'finished');
+        expect(
+          await Promise.race([
+            purge,
+            new Promise((resolve) => setTimeout(() => resolve('blocked'), 1000)),
+          ]),
+        ).toBe('finished');
+        expect(aiStore.clearBook).toHaveBeenCalledWith(isolatedBook.hash);
+        expect(deleteReedyBookData).not.toHaveBeenCalledWith(service, isolatedBook.hash);
+      } finally {
+        release();
+        expect(await index).toBe('AbortError');
+        await vi.waitFor(() =>
+          expect(deleteReedyBookData).toHaveBeenCalledWith(service, isolatedBook.hash),
+        );
+      }
     });
 
     test('drops Reedy and legacy AI data only when the book is purged', async () => {
@@ -785,14 +823,25 @@ describe('BaseAppService', () => {
       expect(mockClearAIChatBook).toHaveBeenCalledWith('book-hash');
     });
 
-    // A Reedy index run holds reedy.db through its whole chunk insert (83 s
-    // for a 1174-chunk book in the CEF app), so the purge must not wait on it.
     test('finishes the purge while the Reedy cleanup still waits on reedy.db', async () => {
-      vi.mocked(deleteReedyBookData).mockReturnValueOnce(new Promise(() => {}));
-      const purge = service.deleteBook(book, 'purge').then(() => 'finished');
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      vi.mocked(deleteReedyBookData).mockReturnValueOnce(pending);
+      const isolatedBook = { ...book, hash: 'reedy-cleanup-book' };
+      const purge = service.deleteBook(isolatedBook, 'purge').then(() => 'finished');
       const timer = new Promise((resolve) => setTimeout(() => resolve('still waiting'), 1000));
-      expect(await Promise.race([purge, timer])).toBe('finished');
-      expect(aiStore.clearBookConversations).toHaveBeenCalledWith('book-hash');
+      try {
+        expect(await Promise.race([purge, timer])).toBe('finished');
+        expect(aiStore.clearBookConversations).toHaveBeenCalledWith(isolatedBook.hash);
+        await vi.waitFor(() =>
+          expect(deleteReedyBookData).toHaveBeenCalledWith(service, isolatedBook.hash),
+        );
+      } finally {
+        release();
+        await purge;
+      }
     });
   });
 
