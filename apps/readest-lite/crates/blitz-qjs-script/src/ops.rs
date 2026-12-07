@@ -1012,6 +1012,12 @@ pub(crate) fn install(ctx: &Ctx<'_>, shared: Rc<RefCell<Shared>>, base: Option<&
         });
     });
     let d = docs.clone();
+    // A long press in the document of `h` selected a word: the finger's drag extends it
+    // (bootstrap.js) and pans nothing.
+    op!("touchSelecting", move |h: f64| {
+        d.with(h, |doc, _, _| doc.start_touch_selection());
+    });
+    let d = docs.clone();
     // CSSOM View's caretPositionFromPoint in the document of `h`, at (x, y) in its viewport:
     // [text node, UTF-16 offset], or nothing where that leads to no text. `on_text`: only for a
     // point on text (in an inline root's box), nothing on blank page.

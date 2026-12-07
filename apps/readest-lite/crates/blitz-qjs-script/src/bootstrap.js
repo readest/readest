@@ -3167,6 +3167,7 @@
       sel.removeAllRanges();
       sel.addRange(word.cloneRange());
       doc.dispatchEvent(new Event('selectionchange'));
+      n.touchSelecting(doc._id);
     }
     const view = doc.defaultView ?? window;
     const init = { bubbles: true, cancelable: true, composed: true, view, clientX: x, clientY: y };

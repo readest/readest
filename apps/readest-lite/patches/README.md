@@ -383,6 +383,9 @@
   or a stacking context) is hit only inside their clip (`lifted_clip_rect`), as paint draws it.
   Readest's note list keeps each note's Edit and Delete buttons (`opacity-0`) in a
   `max-h-0 overflow-hidden` bar: a tap just below a note pressed them unseen.
+- `blitz-dom` events/pointer, document: a finger whose long press selected text
+  (`start_touch_selection`, called by the runtime's long press) starts no pan when it moves: its
+  drag extends the selection, as a touch selection takes the drag on Android and iOS.
 
 ## stylo.diff (servo/stylo 2dca34592, 0.23.0)
 
