@@ -3121,5 +3121,6 @@
   "Delete Selected Annotations?": "Διαγραφή των επιλεγμένων σχολιασμών;",
   "Confirm Delete": "Επιβεβαίωση διαγραφής",
   "Notebook Formatting": "Μορφοποίηση σημειωματάριου",
-  "Bulleted List": "Λίστα με κουκκίδες"
+  "Bulleted List": "Λίστα με κουκκίδες",
+  "X-Ray is behind your page. Update X-Ray to catch up.": "Το X-Ray υστερεί σε σχέση με τη σελίδα σας. Πατήστε «Ενημέρωση X-Ray» για να το φέρετε σε αυτή."
 }

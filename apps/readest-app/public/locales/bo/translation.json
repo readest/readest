@@ -3040,5 +3040,6 @@
   "Delete Selected Annotations?": "འདེམས་ཟིན་པའི་མཆན་བསུབ་བམ།",
   "Confirm Delete": "བསུབ་པ་གཏན་འཁེལ།",
   "Notebook Formatting": "ཟིན་དེབ་ཀྱི་རྣམ་གཞག",
-  "Bulleted List": "ཚེག་རྟགས་ཅན་གྱི་ཐོ།"
+  "Bulleted List": "ཚེག་རྟགས་ཅན་གྱི་ཐོ།",
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray ནི་ཁྱེད་ཀྱི་ཤོག་ངོས་ཀྱི་རྗེས་སུ་ལུས་ཡོད། “X-Ray གསར་བཅོས་བྱེད་པ།” བེད་སྤྱོད་བྱས་ནས་རྗེས་ཟིན་པར་བྱེད།"
 }

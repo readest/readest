@@ -807,6 +807,24 @@ describe('updateXRay', () => {
     expect(h.generateChatText).not.toHaveBeenCalled();
   });
 
+  // A long book opened far into it sent hundreds of requests on its own (#8360).
+  it('leaves a catch-up of more than ten requests to Update while reading', async () => {
+    const { bookDoc, parsed } = createBook(2500);
+    h.bookData['bookDoc'] = bookDoc;
+    h.location = pageAt(2);
+    await updateXRay(BOOK, { wholeBatches: true });
+    expect(h.generateChatText).not.toHaveBeenCalled();
+    expect(useXRayStore.getState().updates['hash']).toMatchObject({ behind: expect.any(Number) });
+    // Until the X-Ray moves, the book isn't read for it again.
+    await updateXRay(BOOK, { wholeBatches: true });
+    expect(parsed).toEqual([0, 1]);
+
+    h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+    await updateXRay(BOOK);
+    expect(h.generateChatText).toHaveBeenCalled();
+    expect(useXRayStore.getState().updates['hash']).toEqual({ running: false });
+  });
+
   it('tells the AI which names the X-Ray already has', async () => {
     h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
     h.location = pageAt(1);

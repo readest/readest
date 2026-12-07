@@ -3283,5 +3283,6 @@
   "Delete Selected Annotations?": "Usunąć zaznaczone adnotacje?",
   "Confirm Delete": "Potwierdź usunięcie",
   "Notebook Formatting": "Formatowanie notatnika",
-  "Bulleted List": "Lista punktowana"
+  "Bulleted List": "Lista punktowana",
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray nie nadąża za Twoją stroną. Użyj „Aktualizuj X-Ray”, aby nadrobić zaległości."
 }

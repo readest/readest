@@ -3121,5 +3121,6 @@
   "Delete Selected Annotations?": "Ausgewählte Anmerkungen löschen?",
   "Confirm Delete": "Löschen bestätigen",
   "Notebook Formatting": "Notizbuch-Formatierung",
-  "Bulleted List": "Aufzählung"
+  "Bulleted List": "Aufzählung",
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray liegt hinter Ihrer Seite zurück. Mit „X-Ray aktualisieren“ bringen Sie es auf den aktuellen Stand."
 }

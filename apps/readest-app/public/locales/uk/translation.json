@@ -3283,5 +3283,6 @@
   "Delete Selected Annotations?": "Видалити вибрані анотації?",
   "Confirm Delete": "Підтвердити видалення",
   "Notebook Formatting": "Форматування нотатника",
-  "Bulleted List": "Маркований список"
+  "Bulleted List": "Маркований список",
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray відстає від вашої сторінки. Натисніть «Оновити X-Ray», щоб наздогнати."
 }

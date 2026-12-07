@@ -3040,5 +3040,6 @@
   "Delete Selected Annotations?": "刪除所選註解？",
   "Confirm Delete": "確認刪除",
   "Notebook Formatting": "筆記本格式",
-  "Bulleted List": "項目符號清單"
+  "Bulleted List": "項目符號清單",
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray 落後於您目前的頁面。使用「更新 X-Ray」即可趕上。"
 }
