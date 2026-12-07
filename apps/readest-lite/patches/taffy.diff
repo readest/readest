@@ -74,7 +74,26 @@ diff -ruN taffy/src/compute/block.rs taffy/src/compute/block.rs
 diff -ruN taffy/src/compute/flexbox.rs taffy/src/compute/flexbox.rs
 --- taffy/src/compute/flexbox.rs
 +++ taffy/src/compute/flexbox.rs
-@@ -840,11 +840,7 @@
+@@ -307,6 +307,18 @@
+     let styled_based_known_dimensions =
+         known_dimensions.or(min_max_definite_size.or(clamped_style_size).maybe_max(padding_border_sum));
+ 
++    // css-sizing-4: a definite size in one axis transfers through `aspect-ratio` to make the
++    // other definite, as compute_block_layout does: a container stretched to its block parent's
++    // width takes its height from its ratio. Only a newly-filled axis is adopted (and clamped).
++    let styled_based_known_dimensions = {
++        let derived =
++            styled_based_known_dimensions.maybe_apply_aspect_ratio(aspect_ratio).maybe_clamp(min_size, max_size);
++        Size {
++            width: styled_based_known_dimensions.width.or(derived.width),
++            height: styled_based_known_dimensions.height.or(derived.height),
++        }
++    };
++
+     // Short-circuit layout if the container's size is fully determined by the container's size and the run mode
+     // is ComputeSize (and thus the container's size is all that we're interested in)
+     if run_mode == RunMode::ComputeSize {
+@@ -840,11 +852,7 @@
      // Percentage sizes of items resolve against the container's inner size, but only if that size
      // is definite. A known main size which is derived from the container's own content is treated
      // as indefinite here.
@@ -87,7 +106,7 @@ diff -ruN taffy/src/compute/flexbox.rs taffy/src/compute/flexbox.rs
  
      // Allocate once, for the child count, when the first item is generated (some children may not generate one)
      let child_count = tree.child_count(node);
-@@ -1474,6 +1470,21 @@
+@@ -1474,6 +1482,21 @@
      Size { width: true, height: true }.with_main(dir, main_is_definite).with_cross(dir, cross_is_definite)
  }
  
@@ -109,7 +128,7 @@ diff -ruN taffy/src/compute/flexbox.rs taffy/src/compute/flexbox.rs
  /// Determine the container's main size (if not already known)
  fn determine_container_main_size(
      tree: &mut impl LayoutFlexboxContainer,
-@@ -1614,7 +1625,12 @@
+@@ -1614,7 +1637,12 @@
  
                              // Else compute the min- or -max content size and apply the full formula for computing the
                              // min- or max- content contribution
@@ -123,7 +142,7 @@ diff -ruN taffy/src/compute/flexbox.rs taffy/src/compute/flexbox.rs
  
                              // If the item has a definite preferred main size then that is its content
                              // contribution (an inherent-size measure of the item would return it), floored
-@@ -2079,7 +2095,7 @@
+@@ -2079,7 +2107,7 @@
                          height: if constants.is_row { child_cross } else { child.target_size.height.into() },
                      },
                      known_dimensions_are_definite: item_known_dimension_definiteness(constants, child),
@@ -132,7 +151,7 @@ diff -ruN taffy/src/compute/flexbox.rs taffy/src/compute/flexbox.rs
                      available_space: Size {
                          width: if constants.is_row { child_available_main } else { child_available_cross },
                          height: if constants.is_row { child_available_cross } else { child_available_main },
-@@ -2729,6 +2745,7 @@
+@@ -2729,6 +2757,7 @@
              overflow_container,
              item.margin,
          );
