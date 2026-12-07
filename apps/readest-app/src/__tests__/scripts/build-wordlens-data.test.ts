@@ -103,7 +103,8 @@ const extractEnToXStream = extractEnToXStreamUntyped as (
   targetCode: string,
 ) => Promise<Map<string, string[]>>;
 const extractWikDict = extractWikDictUntyped as (
-  rows: { written_rep: string; trans_list: string }[],
+  rows: { written_rep: string; trans_list: string; good?: number }[],
+  lemmaMap?: Map<string, string> | null,
 ) => Map<string, string[]>;
 const inflectionMapFromPack = inflectionMapFromPackUntyped as (
   jsonText: string,
@@ -295,18 +296,46 @@ describe('buildEnEn', () => {
     expect(data.entries['thick']).toEqual({ r: 1000, g: 'of great width' });
   });
 
-  it('lemmatizes a negative -able derivation via translation overlap (insufferable ⇐ suffer)', () => {
-    // The English def never names "suffer", so def-mention alone can't validate it;
-    // the Chinese translations overlap (忍受) → transparent derivation.
+  it('never maps a word to the base a negative prefix or -less was peeled from (illegal ⇏ legal)', () => {
+    // An inflection shows the lemma's gloss, so these would read as their opposite
+    // (or an unrelated word: inform ⇏ form), though each def or translation names the base.
     const csv2 = [
       header,
       'suffer,/s/,undergo pain,"遭受, 经历, 忍受",v,,,,100,1099,d:suffered/p:suffered/i:suffering/3:suffers,,',
       'insufferable,/i/,used of persons or their behavior,"不可忍受的, 忍耐不住的",adj,,,,500,24043,,,',
+      'legal,/l/,established by law,"法律的, 合法的",adj,,,,100,1500,,,',
+      'illegal,/i/,prohibited by law,"非法的, 违法的",adj,,,,500,6000,,,',
+      'happy,/h/,enjoying joy,快乐的,adj,,,,100,700,,,',
+      'unhappy,/u/,experiencing or marked by sorrow,不快乐的,adj,,,,500,4000,,,',
+      'harm,/h/,any physical damage,"伤害, 损害",n,,,,100,2500,,,',
+      'harmless,/h/,not causing or capable of causing harm,无害的,adj,,,,500,9000,,,',
+      'form,/f/,a perceptual structure,"形式, 形状",n,,,,100,400,,,',
+      'inform,/i/,give form to,"通知, 告诉",v,,,,500,3000,,,',
     ].join('\n');
-    const data = buildEnEn(csv2, emptyWordNet(), 100);
-    expect(data.entries['insufferable']).toBeUndefined();
-    expect(data.inflections['insufferable']).toBe('suffer');
-    expect(data.entries['suffer']).toBeDefined();
+    for (const data of [buildEnEn(csv2, emptyWordNet(), 100), buildEnZh(csv2, 100)]) {
+      for (const word of ['insufferable', 'illegal', 'unhappy', 'harmless', 'inform']) {
+        expect(data.inflections[word]).toBeUndefined();
+        expect(data.entries[word]).toBeDefined();
+      }
+    }
+  });
+
+  it('never validates a derivation by a shared negation alone (unlikely ⇏ unlike, 不)', () => {
+    const csv2 = [
+      header,
+      'unlike,/u/,marked by dissimilarity,"不像的, 不同的",adj,,,,100,2468,,,',
+      'unlikely,/u/,has little chance of being the case,不太可能的,adj,,,,500,2687,,,',
+      'fair,/f/,free from favoritism,公平的,adj,,,,100,900,,,',
+      'unfair,/u/,showing favoritism,不公平的,adj,,,,500,3000,,,',
+      'unfairly,/u/,in a partial manner,不公平地,adv,,,,500,9000,,,',
+    ].join('\n');
+    for (const data of [buildEnEn(csv2, emptyWordNet(), 100), buildEnZh(csv2, 100)]) {
+      expect(data.inflections['unfairly']).toBe('unfair'); // still shares 公平
+      for (const word of ['unlikely', 'unfair']) {
+        expect(data.inflections[word]).toBeUndefined();
+        expect(data.entries[word]).toBeDefined();
+      }
+    }
   });
 
   it('keeps an -able word whose stem is a coincidence (capable ⇏ cap)', () => {
@@ -913,6 +942,50 @@ describe('extractWikDict', () => {
       { written_rep: 'y', trans_list: '' },
     ]);
     expect(m.size).toBe(0);
+  });
+
+  it("never lets an all-caps acronym's senses into the word it lowercases to (PACE ⇏ pace)", () => {
+    // WikDict sorts "PACE" before "pace"; lowercasing used to merge the acronym first.
+    const m = extractWikDict([
+      { written_rep: 'PACE', trans_list: "APCE | Assemblea parlamentare del Consiglio d'Europa" },
+      { written_rep: 'pace', trans_list: 'ritmo | passo' },
+      { written_rep: 'OS', trans_list: 'SO' },
+      { written_rep: 'Os', trans_list: 'osmio' },
+    ]);
+    expect(m.get('pace')).toEqual(['ritmo', 'passo']);
+    expect(m.get('os')).toEqual(['osmio']); // a capitalized word still beats the acronym
+  });
+
+  it('keeps an acronym that has no other headword (NASA)', () => {
+    const m = extractWikDict([{ written_rep: 'NASA', trans_list: 'NASA' }]);
+    expect(m.get('nasa')).toEqual(['NASA']);
+  });
+
+  it('drops a form whose own translations are all weak when its lemma has a gloss (tears → tear)', () => {
+    // "tears|archetti del vino" is an inferred, not-good WikDict row; the lemma's wins.
+    const lemmaMap = new Map([
+      ['tears', 'tear'],
+      ['glasses', 'glass'],
+      ['led', 'lead'],
+    ]);
+    const m = extractWikDict(
+      [
+        { written_rep: 'tear', trans_list: 'lacrima | strappare', good: 1 },
+        { written_rep: 'tears', trans_list: 'archetti del vino', good: 0 },
+        { written_rep: 'glass', trans_list: 'vetro | bicchiere', good: 1 },
+        { written_rep: 'glasses', trans_list: 'occhiali', good: 1 },
+        { written_rep: 'led', trans_list: 'guidato', good: 0 },
+      ],
+      lemmaMap,
+    );
+    expect(m.has('tears')).toBe(false); // buildPack falls back to the lemma "tear"
+    expect(m.get('glasses')).toEqual(['occhiali']); // a good own translation is kept
+    expect(m.get('led')).toEqual(['guidato']); // its lemma "lead" has no gloss here
+  });
+
+  it('keeps weak own translations without a lemma map (X→en builds)', () => {
+    const m = extractWikDict([{ written_rep: 'tears', trans_list: 'archetti', good: 0 }]);
+    expect(m.get('tears')).toEqual(['archetti']);
   });
 });
 

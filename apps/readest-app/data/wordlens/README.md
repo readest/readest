@@ -50,14 +50,19 @@ aria2c -x16 -s16 -o raw-wiktextract-data.jsonl.gz https://kaikki.org/dictionary/
 > **Lemmatization rule (all English-source pairs):** the gloss difficulty is gated by
 > the LEMMA's frequency rank. `en-en`/`en-zh` (built directly via `buildEnPack`) resolve
 > both inflected (`kept`→`keep`, via ECDICT `exchange`) AND transparently-derived forms
-> (`thickly`→`thick`, `kindness`→`kind`, `insufferable`→`suffer`, via
-> `enBaseFormCandidates` — suffixes `-ly/-ful/-ness/-less/-ward/-able/-ible` and negative
-> prefixes `un-/in-/im-/ir-/il-`) to their lemma. A candidate is accepted when the ECDICT
+> (`thickly`→`thick`, `kindness`→`kind`, via `enBaseFormCandidates` — suffixes
+> `-ly/-ful/-ness/-ward/-able/-ible`) to their lemma. A candidate is accepted when the ECDICT
 > `definition` names the base OR the Chinese `translation` shares a content character with
-> it (for meaning-shifting families whose def never names the base). Drift (`hardly`⇏
-> `hard`) and coincidental stems (`ally`⇏`ale`, `capable`⇏`cap`) are rejected by both
-> checks. en→X packs inherit this via the `en-en` table — `en-en` is the canonical
-> English lemma source.
+> it. Drift (`hardly`⇏`hard`) and coincidental stems (`ally`⇏`ale`, `capable`⇏`cap`) are
+> rejected by both checks. A form shows its lemma's gloss, so the negative prefixes
+> (`un-/in-/im-/ir-/il-`) and `-less` are never peeled: `illegal` would read as "legal".
+> (The runtime `effectiveRank` still peels them, but only to share a rank when the two
+> glosses overlap.) en→X packs inherit this via the `en-en` table — `en-en` is the
+> canonical English lemma source.
+>
+> **WikDict headwords:** an all-caps acronym (`PACE`) glosses only a word no other
+> headword has, and an en→X form whose own translations are all weak (WikDict's
+> `is_good`, e.g. `tears|archetti del vino`) is glossed by its lemma instead.
 ```bash
 cd apps/readest-app
 
