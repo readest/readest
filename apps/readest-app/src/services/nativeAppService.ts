@@ -449,6 +449,9 @@ export const nativeFileSystem: FileSystem = {
       try {
         if (content instanceof NativeFile) {
           const src = content.getNativeLocation();
+          // A book picked from Android's Internal storage is opened in place
+          // as a content:// URI, which the Rust copy rejects (#8307).
+          if (isContentURI(src.path)) return await this.copyFile(src.path, 'None', path, base);
           const opts: { fromPathBaseDir?: number; toPathBaseDir?: number } = {};
           if (src.baseDir != null) opts.fromPathBaseDir = src.baseDir;
           if (baseDir) opts.toPathBaseDir = baseDir;

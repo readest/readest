@@ -63,6 +63,7 @@ import {
   getPDFPageColors,
   getStyles,
   getThemeCode,
+  ignoreTableCellPercentInsets,
   keepTextAlignment,
   transformStylesheet,
 } from '@/utils/style';
@@ -741,6 +742,7 @@ const FoliateViewer: React.FC<{
       applyScrollModeClass(detail.doc, viewSettings.scrolled || false);
       applyEinkModeAttribute(detail.doc, viewSettings.isEink || false);
       if (viewRef.current) applyOrientationMedia(detail.doc, isLandscapeBox(viewRef.current));
+      if (!bookData?.isFixedLayout) ignoreTableCellPercentInsets(detail.doc);
       applyScrollbarStyle(document, viewSettings.hideScrollbar || false);
       keepTextAlignment(detail.doc);
       handleA11yNavigation(viewRef.current, detail.doc, {
