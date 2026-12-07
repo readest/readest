@@ -678,6 +678,83 @@ describe('useKOSync — no phantom re-prompt after resolving (#5527)', () => {
     expect(result.current.conflictDetails).toBeNull();
   });
 
+  test('a new timestamp and pagination for the same KOReader locator do not reopen a resolved conflict', async () => {
+    h.localProgress = { ...h.localProgress, pageinfo: { current: 570, total: 1000 } };
+    h.remote = { ...h.remote, device: 'KOReader', percentage: 0.57 };
+    h.getProgressMock.mockResolvedValue(h.remote);
+    h.cfiResolves = false;
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('conflict');
+    act(() => result.current.resolveWithLocal());
+    await settle();
+
+    h.getProgressMock.mockResolvedValue({
+      ...h.remote,
+      timestamp: Number(h.remote['timestamp']) + 1,
+      percentage: 0.57001,
+    });
+    await act(async () => {
+      h.activeCallback?.(true);
+      await flushMicrotasks();
+    });
+
+    expect(result.current.syncState).toBe('synced');
+    expect(result.current.conflictDetails).toBeNull();
+  });
+
+  test('closing the prompt keeps the remote position safe and a changed location prompts again', async () => {
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('conflict');
+    act(() => result.current.dismissConflict());
+    await settle();
+    expect(result.current.conflictDetails).toBeNull();
+
+    for (const timestamp of [100, 101]) {
+      h.getProgressMock.mockResolvedValue({ ...h.remote, timestamp });
+      await act(async () => {
+        h.activeCallback?.(false);
+        h.activeCallback?.(true);
+        await flushMicrotasks();
+      });
+      await advance(KOSYNC_PUSH_DEBOUNCE_MS);
+      expect(result.current.conflictDetails).toBeNull();
+    }
+    expect(h.updateProgressMock).not.toHaveBeenCalled();
+    expect(h.goTo).not.toHaveBeenCalled();
+
+    h.getProgressMock.mockResolvedValue({
+      ...h.remote,
+      progress: '/body/DocFragment[326]/body/div/p[10]/text().0',
+    });
+    await act(async () => {
+      h.activeCallback?.(true);
+      await flushMicrotasks();
+    });
+    expect(result.current.syncState).toBe('conflict');
+  });
+
+  test('a failed jump to the chosen KOReader position never overwrites it on resume', async () => {
+    h.cfiResolves = false;
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('conflict');
+
+    await act(async () => {
+      await result.current.resolveWithRemote();
+    });
+    await act(async () => {
+      h.activeCallback?.(true);
+      await flushMicrotasks();
+    });
+    await advance(KOSYNC_PUSH_DEBOUNCE_MS);
+
+    expect(result.current.conflictDetails).toBeNull();
+    expect(h.goTo).not.toHaveBeenCalled();
+    expect(h.updateProgressMock).not.toHaveBeenCalled();
+  });
+
   test('ignores only an acknowledged push by this reader on resume', async () => {
     const { result } = renderHook(() => useKOSync('h1-view1'));
     await settle();

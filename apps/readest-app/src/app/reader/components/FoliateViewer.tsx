@@ -183,7 +183,7 @@ const PositionFollowers: React.FC<{
         details={sync.conflictDetails}
         onResolveWithLocal={sync.resolveWithLocal}
         onResolveWithRemote={sync.resolveWithRemote}
-        onClose={sync.resolveWithLocal}
+        onClose={sync.dismissConflict}
       />
     ) : null,
   );
