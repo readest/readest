@@ -103,6 +103,7 @@ class UpdateMediaSessionStateArgs {
   var position: Int? = null // in milliseconds
   var duration: Int? = null // in milliseconds
   var canHighlightPassage: Boolean? = null
+  var nativePlayout: Boolean? = null
 }
 
 @InvokeArg
@@ -665,6 +666,7 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
                 args.position?.toLong(),
                 args.duration?.toLong(),
                 args.canHighlightPassage,
+                args.nativePlayout,
             )
             invoke.resolve()
         } catch (e: Exception) {
@@ -838,6 +840,11 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
             player.addListener(playoutListener)
             player.setPlaybackSpeed(playoutRate)
             playoutPlayer = player
+            // The same as the "resume" and "pause" actions, for the media
+            // service to call while the WebView is frozen (#8141).
+            MediaPlaybackService.playoutControl = { play ->
+                if (play) playoutPlayer?.play() else playoutPlayer?.pause()
+            }
         }
     }
 
@@ -1056,6 +1063,7 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
             eventChannels.clear()
             speakingJobs.values.forEach { it.cancel() }
             speakingJobs.clear()
+            MediaPlaybackService.playoutControl = null
             playoutPlayer?.release()
             playoutPlayer = null
 

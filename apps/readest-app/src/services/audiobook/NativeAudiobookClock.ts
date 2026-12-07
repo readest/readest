@@ -29,6 +29,7 @@ interface PlayoutEvent {
 const POLL_INTERVAL_MS = 250;
 
 export class NativeAudiobookClock implements AudiobookClock {
+  readonly nativePlayout = true;
   #nativeSession: Promise<number> | null = null;
   #resolvedSession: number | null = null;
   #listener: PluginListener | null = null;

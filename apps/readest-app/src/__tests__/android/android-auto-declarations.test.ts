@@ -182,10 +182,13 @@ describe('Android Auto declarations (#3919)', () => {
       callbackBlock.indexOf('override fun onPause()'),
     );
     const pauseBlock = callbackBlock.slice(callbackBlock.indexOf('override fun onPause()'));
-    expect(playBlock).toContain('if (!sessionActive)');
-    expect(playBlock.indexOf('if (!sessionActive)')).toBeLessThan(
-      playBlock.indexOf('player.play()'),
+    const relayPlayBlock = mediaPlaybackService.slice(
+      mediaPlaybackService.indexOf('private fun relayPlay()'),
+      mediaPlaybackService.indexOf('private fun relayPause()'),
     );
+    expect(relayPlayBlock).toContain('player.play()');
+    expect(playBlock).toContain('if (!sessionActive)');
+    expect(playBlock.indexOf('if (!sessionActive)')).toBeLessThan(playBlock.indexOf('relayPlay()'));
     expect(pauseBlock).toContain('if (!sessionActive) return');
   });
 

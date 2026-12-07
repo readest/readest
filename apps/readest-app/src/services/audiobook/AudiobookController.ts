@@ -182,6 +182,11 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     return this.#clock.playbackRate;
   }
 
+  // Not after a clock error: start() reloads the track before playing it.
+  get nativePlayout(): boolean {
+    return this.#clock.nativePlayout === true && this.#errorResumeAt === null;
+  }
+
   async start(): Promise<void> {
     if (this.#retryTimer) {
       clearTimeout(this.#retryTimer);

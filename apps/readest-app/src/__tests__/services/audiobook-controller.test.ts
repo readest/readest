@@ -170,6 +170,25 @@ describe('AudiobookController', () => {
     expect(clock.currentTime).toBe(42);
   });
 
+  // #8141: Android's media service resumes the native player itself while the
+  // WebView is frozen, but a pause after a clock error needs the page to
+  // reload the track first.
+  it('reports native playout for a native clock unless an error must reload it', async () => {
+    expect(controller.nativePlayout).toBe(false);
+    const native = Object.assign(new FakeClock(), { nativePlayout: true });
+    controller = new AudiobookController(source(), native);
+    await controller.start();
+    await controller.pause();
+    expect(controller.nativePlayout).toBe(true);
+
+    await controller.start();
+    native.emit('error');
+    await vi.waitFor(() => expect(controller.state).toBe('paused'));
+    expect(controller.nativePlayout).toBe(false);
+    await controller.start();
+    expect(controller.nativePlayout).toBe(true);
+  });
+
   it('progress hooks fire on pause and seek', async () => {
     const onPause = vi.fn();
     const onSeek = vi.fn();

@@ -300,7 +300,11 @@ reader's own highlight style.
   item it ended on): clips of a file it played past are skipped, and the next
   section joins the queued file where it is instead of reloading it (#7193).
   A rollover event only prompts that read, since a late one can name an index
-  the next queue has reused. Desktop Tauri streams its asset URL
+  the next queue has reused. A suspended WebView would also hear a headset's
+  Play or Pause only once it wakes, so while the session reports
+  `nativePlayout` (playing, or paused in place) `MediaPlaybackService` starts
+  and stops ExoPlayer itself, and the WebView repeats the command when it gets
+  the event (#8141). Desktop Tauri streams its asset URL
   through `HTMLAudioElement`, an Audiobookshelf pairing through the proxy; web
   uses a blob URL.
 
