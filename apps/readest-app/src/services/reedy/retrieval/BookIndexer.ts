@@ -1,4 +1,5 @@
 import type { BookDoc } from '@/libs/document';
+import { runBookIndex } from '@/services/ai/bookIndexJobs';
 import { ReedyDb } from '../db/ReedyDb';
 import type { ChunkRow, EmbeddingRow } from '../db/types';
 import type { EmbeddingModel } from '../models/EmbeddingModel';
@@ -46,8 +47,14 @@ export class BookIndexer {
     // (before any await) so a second concurrent caller sees the chain even
     // if no prior run had been registered when we entered.
     const prior = this.inflight.get(bookHash);
-    const promise = (prior ? prior.catch(() => undefined) : Promise.resolve()).then(() =>
-      this.runIndex(bookDoc, bookHash, model, options),
+    const promise = runBookIndex(
+      bookHash,
+      async (signal) => {
+        await prior?.catch(() => undefined);
+        signal.throwIfAborted();
+        await this.runIndex(bookDoc, bookHash, model, { ...options, signal });
+      },
+      options.signal,
     );
     this.inflight.set(bookHash, promise);
     try {
@@ -89,6 +96,7 @@ export class BookIndexer {
 
     try {
       const chunks = await this.collectChunks(bookDoc, bookHash, options);
+      options.signal?.throwIfAborted();
 
       if (chunks.length === 0) {
         await this.reedy.setIndexingStatus(bookHash, 'empty_index', {
@@ -102,6 +110,7 @@ export class BookIndexer {
       await this.reedy.insertChunks(chunks);
 
       await this.embedAndStore(chunks, model, options);
+      options.signal?.throwIfAborted();
 
       await this.reedy.setIndexingStatus(bookHash, 'indexed', {
         chunkCount: chunks.length,
@@ -110,6 +119,7 @@ export class BookIndexer {
         error: null,
       });
     } catch (err) {
+      options.signal?.throwIfAborted();
       const message = err instanceof Error ? err.message : String(err);
       await this.reedy.setIndexingStatus(bookHash, 'failed', { error: message });
       throw err;
@@ -124,6 +134,7 @@ export class BookIndexer {
     const all: ChunkRow[] = [];
     const sections = bookDoc.sections;
     for (let i = 0; i < sections.length; i++) {
+      options.signal?.throwIfAborted();
       options.onProgress?.({ phase: 'chunking', current: i, total: sections.length });
       const section = sections[i]!;
       let doc: Document;
@@ -154,14 +165,13 @@ export class BookIndexer {
     const total = chunks.length;
     let done = 0;
     for (let i = 0; i < total; i += batchSize) {
-      if (options.signal?.aborted) {
-        throw new Error('indexing aborted');
-      }
+      options.signal?.throwIfAborted();
       const batch = chunks.slice(i, i + batchSize);
       const vectors = await model.embed(
         batch.map((c) => c.text),
         { signal: options.signal },
       );
+      options.signal?.throwIfAborted();
       if (vectors.length !== batch.length) {
         throw new Error(
           `embedding model returned ${vectors.length} vectors for ${batch.length} inputs`,

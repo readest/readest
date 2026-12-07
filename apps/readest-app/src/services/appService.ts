@@ -476,9 +476,11 @@ export abstract class BaseAppService implements AppService {
       } catch (err) {
         console.warn('Failed to delete the X-Ray of a purged book', err);
       }
-      // Not awaited: a Reedy index run holds reedy.db through its whole chunk
-      // insert, over a minute on a long book, and the purge must not wait.
-      void import('@/services/reedy/db/ReedyDb')
+      const { stopBookIndexes } = await import('@/services/ai/bookIndexJobs');
+      const allowIndexing = await stopBookIndexes(book.hash);
+      // Reedy cleanup can wait on a database operation for another book. Keep
+      // it off the UI path while preventing new indexing until both stores clear.
+      const reedyCleanup = import('@/services/reedy/db/ReedyDb')
         .then(({ deleteReedyBookData }) => deleteReedyBookData(this, book.hash))
         .catch((err) => console.warn('Failed to delete Reedy AI data for a purged book', err));
       try {
@@ -495,6 +497,8 @@ export abstract class BaseAppService implements AppService {
         }
       } catch (err) {
         console.warn('Failed to load AI store for a purged book', err);
+      } finally {
+        void reedyCleanup.finally(allowIndexing);
       }
       try {
         const { useAIChatStore } = await import('@/store/aiChatStore');

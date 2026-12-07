@@ -717,6 +717,29 @@ describe('BaseAppService', () => {
       TestAppService['deleteBook']
     >[0];
 
+    test('drains an aborted index before clearing a purged book', async () => {
+      const { runBookIndex } = await import('@/services/ai/bookIndexJobs');
+      let release!: () => void;
+      let activeSignal!: AbortSignal;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const index = runBookIndex(book.hash, async (signal) => {
+        activeSignal = signal;
+        await pending;
+        signal.throwIfAborted();
+      }).catch((error: Error) => error.name);
+      await Promise.resolve();
+      const purge = service.deleteBook(book, 'purge');
+      await vi.waitFor(() => expect(activeSignal.aborted).toBe(true));
+      expect(aiStore.clearBook).not.toHaveBeenCalled();
+      expect(deleteReedyBookData).not.toHaveBeenCalled();
+      release();
+      expect(await index).toBe('AbortError');
+      await purge;
+      expect(aiStore.clearBook).toHaveBeenCalledWith(book.hash);
+    });
+
     test('drops Reedy and legacy AI data only when the book is purged', async () => {
       await service.deleteBook(book, 'cloud');
       await service.deleteBook(book, 'local');
