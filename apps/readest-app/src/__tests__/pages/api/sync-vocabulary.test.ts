@@ -9,7 +9,7 @@ import type { VocabularyRow } from '@/services/vocabulary/wire';
 
 type Call = { method: string; args: unknown[] };
 const queries: Call[][] = [];
-const responses: Array<{ data: unknown; error: { message: string } | null }> = [];
+const responses: Array<{ data: unknown; error: { message: string; code?: string } | null }> = [];
 
 const makeBuilder = () => {
   const chain: Call[] = [];
@@ -210,6 +210,47 @@ describe('POST /api/sync/vocabulary', () => {
     expect(((await res.json()) as { rejected: string[] }).rejected).toEqual(['en:r\u0000un']);
     const upsert = queries[1]!.find((c) => c.method === 'upsert')!;
     expect((upsert.args[0] as VocabularyRow[]).map((r) => r.id)).toEqual(['en:run']);
+  });
+
+  // An id longer than the table's btree indexes can hold (a whole passage saved
+  // as a word) fails the whole statement with 54000, like a NUL did.
+  const tooLarge = {
+    message: 'index row size 3624 exceeds btree version 4 maximum 2704',
+    code: '54000',
+  };
+
+  it('saves the other rows and reports the one too large for the index', async () => {
+    const long = row({ id: 'en:long', word_key: 'long', word: 'long' });
+    responses.push({ data: [], error: null }); // read existing
+    responses.push({ data: null, error: tooLarge }); // batch upsert
+    responses.push({ data: [{ ...row(), updated_at: 'x' }], error: null }); // en:run alone
+    responses.push({ data: null, error: tooLarge }); // en:long alone
+
+    const res = await post({ rows: [row(), long] });
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { rows: VocabularyRow[]; rejected: string[] };
+    expect(body.rejected).toEqual(['en:long']);
+    expect(body.rows.map((r) => r.id)).toEqual(['en:run']);
+    const upserted = queries
+      .slice(1)
+      .map((q) =>
+        (q.find((c) => c.method === 'upsert')!.args[0] as VocabularyRow[]).map((r) => r.id),
+      );
+    expect(upserted).toEqual([['en:run', 'en:long'], ['en:run'], ['en:long']]);
+  });
+
+  it('still fails the push when a row fails for another reason', async () => {
+    responses.push({ data: [], error: null }); // read existing
+    responses.push({ data: null, error: tooLarge }); // batch upsert
+    responses.push({ data: null, error: { message: 'connection lost', code: '08006' } });
+
+    const res = await post({
+      rows: [row(), row({ id: 'en:walk', word_key: 'walk', word: 'walk' })],
+    });
+
+    // A failure that isn't the row's own must not make the device drop its words.
+    expect(res.status).toBe(500);
   });
 
   it('keeps database error details out of a failed push', async () => {
