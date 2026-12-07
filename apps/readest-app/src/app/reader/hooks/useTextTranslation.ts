@@ -252,6 +252,7 @@ export function useTextTranslation(
   const allTextNodes = useRef<HTMLElement[]>([]);
   const translationQueue = useRef<HTMLElement[]>([]);
   const scheduledTranslations = useRef(new Set<HTMLElement>());
+  const retriedElements = useRef(new WeakSet<HTMLElement>());
   const activeTranslations = useRef(0);
   // A reset starts a fresh queue while its previous requests can still resolve.
   const translationGeneration = useRef(0);
@@ -467,6 +468,7 @@ export function useTextTranslation(
       if (!mountedRef.current || generation !== translationGeneration.current) return;
       const translatedText = translated.join('');
       if (!translatedText || text === translatedText) return;
+      retriedElements.current.delete(el);
 
       let content: DocumentFragment | undefined;
       if (useMarkup) {
@@ -508,6 +510,20 @@ export function useTextTranslation(
       });
     } catch (err) {
       console.warn('Translation failed:', err);
+      // One retry for a transient failure; a paragraph that fails twice is left
+      // untranslated rather than retried forever.
+      if (
+        mountedRef.current &&
+        generation === translationGeneration.current &&
+        !retriedElements.current.has(el)
+      ) {
+        retriedElements.current.add(el);
+        // Keep el marked scheduled so the finally below does not undo the
+        // re-schedule that follows.
+        pendingDOMUpdate = true;
+        scheduled.delete(el);
+        scheduleTranslation(el);
+      }
     } finally {
       if (!pendingDOMUpdate) scheduled.delete(el);
     }
