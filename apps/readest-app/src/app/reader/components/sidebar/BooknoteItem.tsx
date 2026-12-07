@@ -254,7 +254,14 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
       )}
       ref={itemRef}
       tabIndex={onToggleSelection ? undefined : 0}
-      onClick={onToggleSelection ? () => onToggleSelection(item.id) : handleClickItem}
+      onClick={
+        onToggleSelection
+          ? (e) => {
+              e.preventDefault();
+              onToggleSelection(item.id);
+            }
+          : handleClickItem
+      }
       {...(!onToggleSelection &&
         !revealOnHover && {
           onPointerDown: (e: React.PointerEvent) => {
@@ -284,7 +291,7 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
             type='checkbox'
             className='checkbox checkbox-sm shrink-0'
             checked={selected ?? false}
-            aria-label={(item.text || item.note || '').slice(0, 80)}
+            aria-label={(item.text || item.note || '').slice(0, 80).trim() || _('Annotation')}
             // The card's own click toggles it; don't let this one bubble there too.
             onClick={(e) => e.stopPropagation()}
             onChange={() => onToggleSelection(item.id)}
