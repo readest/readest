@@ -714,6 +714,72 @@ describe('proofreadStore', () => {
 
       expect(savedGlobalRules()[0]!.enabled).toBe(false);
     });
+
+    // A book could also save a copy of the library list after it changed, so
+    // the same stray rule can be live in both lists.
+    test('a stray rule in both lists is deleted from both', async () => {
+      mockGlobalViewSettingsHolder.current = emptyViewSettings({ proofreadRules: [strayRule()] });
+      mockViewSettingsMap['book1'] = emptyViewSettings({ proofreadRules: [strayRule()] });
+
+      await useProofreadStore.getState().removeRule(envConfig, 'book1', 'stray');
+
+      expect(savedGlobalRules()).toEqual([]);
+      expect(useProofreadStore.getState().getBookRules('book1')).toEqual([]);
+    });
+
+    test('a stray rule in both lists turns off in both', async () => {
+      mockGlobalViewSettingsHolder.current = emptyViewSettings({ proofreadRules: [strayRule()] });
+      mockViewSettingsMap['book1'] = emptyViewSettings({ proofreadRules: [strayRule()] });
+
+      await useProofreadStore.getState().toggleRule(envConfig, 'book1', 'stray');
+
+      expect(savedGlobalRules()[0]!.enabled).toBe(false);
+      expect(mockViewSettingsMap['book1']!.proofreadRules![0]!.enabled).toBe(false);
+    });
+
+    test('a stray rule the book already deleted can still be turned off', async () => {
+      mockGlobalViewSettingsHolder.current = emptyViewSettings({ proofreadRules: [strayRule()] });
+      mockViewSettingsMap['book1'] = emptyViewSettings({
+        proofreadRules: [{ ...strayRule(), deletedAt: 1 }],
+      });
+
+      await useProofreadStore.getState().toggleRule(envConfig, 'book1', 'stray');
+
+      expect(savedGlobalRules()[0]!.enabled).toBe(false);
+    });
+
+    // A book's view settings are null while its viewer reloads after a rule
+    // change. An edit saved then must fail, so the dialog keeps it.
+    test('a book rule edit while the book reloads is rejected, not dropped', async () => {
+      mockGlobalViewSettingsHolder.current = emptyViewSettings({ proofreadRules: [] });
+      mockViewSettingsMap['book1'] = null;
+
+      await expect(
+        useProofreadStore
+          .getState()
+          .updateRule(envConfig, 'book1', 'r1', { scope: 'book', replacement: 'x' }),
+      ).rejects.toThrow('No viewSettings found for book: book1');
+    });
+
+    test('a library rule can still be deleted while the book reloads', async () => {
+      const libraryRule = makeRule({ id: 'g1', scope: 'library' });
+      mockGlobalViewSettingsHolder.current = emptyViewSettings({ proofreadRules: [libraryRule] });
+      mockViewSettingsMap['book1'] = null;
+
+      await useProofreadStore.getState().removeRule(envConfig, 'book1', 'g1');
+
+      expect(savedGlobalRules()).toEqual([]);
+    });
+
+    test('removing a rule that is in neither list saves nothing', async () => {
+      mockGlobalViewSettingsHolder.current = emptyViewSettings({ proofreadRules: [] });
+      mockViewSettingsMap['book1'] = emptyViewSettings();
+
+      await useProofreadStore.getState().removeRule(envConfig, 'book1', 'no-match');
+
+      expect(mockSaveSettings).not.toHaveBeenCalled();
+      expect(mockSaveConfig).not.toHaveBeenCalled();
+    });
   });
 
   // -----------------------------------------------------------------------

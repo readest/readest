@@ -119,25 +119,20 @@ export const useProofreadStore = create<ProofreadStoreState>(() => ({
   },
 
   updateRule: async (envConfig, bookKey, ruleId, updates) => {
-    if (isBookRule(bookKey, ruleId)) {
-      await updateBookRule(envConfig, bookKey, ruleId, updates);
-    } else {
-      await updateGlobalRule(envConfig, ruleId, updates);
-    }
+    const { inBook, inLibrary } = findRule(bookKey, ruleId);
+    if (inBook) await updateBookRule(envConfig, bookKey, ruleId, updates);
+    if (inLibrary) await updateGlobalRule(envConfig, ruleId, updates);
   },
 
   removeRule: async (envConfig, bookKey, ruleId) => {
-    if (isBookRule(bookKey, ruleId)) {
-      await removeBookRule(envConfig, bookKey, ruleId);
-    } else {
-      await removeGlobalRule(envConfig, ruleId);
-    }
+    const { inBook, inLibrary } = findRule(bookKey, ruleId);
+    if (inBook) await removeBookRule(envConfig, bookKey, ruleId);
+    if (inLibrary) await removeGlobalRule(envConfig, ruleId);
   },
 
   toggleRule: async (envConfig, bookKey, ruleId) => {
-    const { getMergedRules } = useProofreadStore.getState();
-    const mergedRules = getMergedRules(bookKey);
-    const rule = mergedRules.find((r) => r.id === ruleId);
+    const { inBook, inLibrary } = findRule(bookKey, ruleId);
+    const rule = inBook ?? inLibrary;
 
     if (!rule) {
       throw new Error(`Rule not found: ${ruleId}`);
@@ -180,14 +175,18 @@ export const useProofreadStore = create<ProofreadStoreState>(() => ({
   },
 }));
 
-// Edit and delete a rule where it is stored, not by its scope. Earlier versions
-// wrote book and selection rules into the library list (#8448); they keep their
-// scope but can only be changed there.
-function isBookRule(bookKey: string, ruleId: string): boolean {
-  return useProofreadStore
-    .getState()
-    .getBookRules(bookKey)
-    .some((r) => r.id === ruleId);
+// Change a rule in every list that holds it live, not by its scope. Earlier
+// versions wrote book and selection rules into the library list (#8448): they
+// keep their scope there, and a book may hold its own copy as well.
+function findRule(bookKey: string, ruleId: string) {
+  const { getBookRules, getGlobalRules } = useProofreadStore.getState();
+  const inLibrary = getGlobalRules().find((r) => r.id === ruleId);
+  // The book's settings are null while its viewer reloads. Fail then, so the
+  // caller keeps the change, unless the library list holds the rule.
+  if (!useReaderStore.getState().getViewSettings(bookKey) && !inLibrary) {
+    throw new Error(`No viewSettings found for book: ${bookKey}`);
+  }
+  return { inBook: getBookRules(bookKey).find((r) => r.id === ruleId), inLibrary };
 }
 
 async function addBookRule(
