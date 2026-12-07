@@ -91,6 +91,10 @@ Object.assign(env, { DISPLAY: display, XDG_SESSION_TYPE: 'x11' });
 // `serve`: [DIR, PORT], DIR served at http://127.0.0.1:PORT/ for the run (an OPDS catalog).
 const server = scenario.serve && spawn('python3', ['-m', 'http.server', String(scenario.serve[1]), '--bind',
   '127.0.0.1', '--directory', scenario.serve[0]], { stdio: 'ignore' });
+// `server`: [SCRIPT, PORT], parity/SCRIPT started as `SCRIPT PORT OUT` for the run (a KOReader Sync
+// server); what it logs to OUT/server.jsonl compare.py compares between the apps.
+const stub = scenario.server && spawn('python3', [path.join(here, scenario.server[0]), String(scenario.server[1]),
+  path.resolve(out)], { stdio: ['ignore', 'ignore', 'inherit'] });
 const app = spawn('dbus-run-session', ['--', binary, ...(scenario.book ? [scenario.book] : [])], {
   env, stdio: ['ignore', 'ignore', fs.openSync(`${out}/stderr.log`, 'w')], detached: true,
 });
@@ -98,6 +102,7 @@ const kill = () => {
   try { process.kill(-app.pid, 'SIGTERM'); } catch {}
   try { xvfb.kill(); } catch {}
   try { server?.kill(); } catch {}
+  try { stub?.kill(); } catch {}
 };
 process.on('exit', kill);
 
@@ -126,7 +131,9 @@ page.on('console', (m) => {
 });
 await page.addInitScript({ content: fs.readFileSync(path.join(here, 'ipc-log.js'), 'utf8') });
 if (process.env.PARITY_BACKEND) {
-  const init = spawnSync('python3', [path.join(here, 'backend.py'), 'init', process.env.PARITY_BACKEND, 'cef'], { encoding: 'utf8' });
+  // PARITY_ACCOUNT: the other app's account (lite), to see what that app synced.
+  const account = process.env.PARITY_ACCOUNT ?? 'cef';
+  const init = spawnSync('python3', [path.join(here, 'backend.py'), 'init', process.env.PARITY_BACKEND, account], { encoding: 'utf8' });
   if (init.status !== 0) throw new Error(`backend.py init: ${init.stderr}`);
   await page.addInitScript({ content: init.stdout });
 }
@@ -178,10 +185,19 @@ if (got[0] !== w || got[1] !== h || got[2] !== scale) throw new Error(`window is
 // `text:Label` taps the element showing Label (text-steps.js tags it).
 const texts = scenario.steps.filter((s) => s.startsWith('text:')).map((s) => s.slice(5));
 const steps = scenario.steps.map((s) => (s.startsWith('text:') ? `[data-parity-text="${s.slice(5)}"]` : s));
+// `books`: files dropped on the library window (books-drop.js), as run_lite.py drops them. A real
+// drop lets the app read its files; these are copied where the fs scope allows (`**/Readest/**`).
+const books = (scenario.books ?? []).map((b) => {
+  const to = path.resolve(`${out}/home/Drop/Readest/${path.basename(b)}`);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.copyFileSync(b, to);
+  return to;
+});
 const scripts = fs.readFileSync(path.join(here, 'capture.js'), 'utf8') +
   fs.readFileSync(path.join(here, 'text-steps.js'), 'utf8') +
+  fs.readFileSync(path.join(here, 'books-drop.js'), 'utf8') +
   (scenario.probe ? fs.readFileSync(scenario.probe, 'utf8') : '') +
-  `\n__parityTexts(${JSON.stringify(texts)});\n`;
+  `\n__parityTexts(${JSON.stringify(texts)});\n__parityDropBooks(${JSON.stringify(books)});\n`;
 const inject = async () => {
   if (!(await evaluate(() => typeof __parityCapture === 'function'))) await evaluate(scripts);
 };
