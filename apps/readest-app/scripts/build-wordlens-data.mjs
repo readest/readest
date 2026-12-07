@@ -246,9 +246,11 @@ export function parseExchange(exchange, word) {
 }
 
 // Over-generate base forms for a transparent English derivation (lazily→lazy,
-// thickly→thick, kindness→kind, harmless→harm). Mirrors baseFormCandidates in
-// src/services/wordlens/gloss.ts. The caller validates each candidate against the
-// entry table + the word's definition, so wrong guesses are harmless.
+// thickly→thick, kindness→kind). The caller validates each candidate against the
+// entry table + the word's definition, so wrong guesses are harmless. A match becomes
+// an inflection, which shows the base's gloss, so the negative prefixes (un/in/im/ir/il)
+// and -less that baseFormCandidates in src/services/wordlens/gloss.ts also peels (for
+// difficulty only) are left out here: illegal would read as "legal", harmless as "harm".
 export function enBaseFormCandidates(word) {
   const w = word.toLowerCase();
   const out = new Set();
@@ -274,17 +276,9 @@ export function enBaseFormCandidates(word) {
     add(w.slice(0, -4)); // kindness → kind
     add(w.slice(0, -5) + 'y'); // happiness → happy
   }
-  if (w.endsWith('less') && w.length >= 5) add(w.slice(0, -4)); // harmless → harm
   if ((w.endsWith('able') || w.endsWith('ible')) && w.length >= 6) {
     add(w.slice(0, -4)); // comfortable → comfort, sufferable → suffer
     add(w.slice(0, -4) + 'e'); // sensible → sense, lovable → love
-  }
-  // Negative/reversive prefixes (unhappy → happy, insufferable → suffer once -able is
-  // stripped above): peel the prefix off the word and off each suffix candidate.
-  for (const stem of [w, ...out]) {
-    for (const p of ['un', 'in', 'im', 'ir', 'il']) {
-      if (stem.startsWith(p) && stem.length - p.length >= 3) add(stem.slice(p.length));
-    }
   }
   out.delete(w);
   return [...out];
@@ -300,10 +294,11 @@ function defMentionsWord(def, base) {
 
 // Do a derived word and its candidate base share a content (Han) character in their
 // Chinese translations? Confirms a transparent derivation whose English def doesn't
-// name the base — meaning-shifting derivations like the negative -able/prefix family
-// (insufferable/忍受 ⇐ suffer/忍受), while rejecting coincidental stems (capable ⇏ cap,
-// 能力 vs 帽子). Particles carry no meaning and are stripped before the test.
-const HAN_PARTICLES = /[的地得了着之吗呢啊，,；;、。.\s/]/g;
+// name the base (kindness 仁慈 ⇐ kind 仁慈的), while rejecting coincidental stems
+// (capable ⇏ cap, 能力 vs 帽子). Particles carry no meaning and are stripped before
+// the test, and so are the negations, which two opposite words share (unlikely
+// 不太可能 ⇏ unlike 不像).
+const HAN_PARTICLES = /[的地得了着之吗呢啊不非无未没，,；;、。.\s/]/g;
 const HAN_CHAR = /\p{Script=Han}/u;
 function transShareMeaning(a, b) {
   const an = (a || '').replace(HAN_PARTICLES, '');
@@ -412,10 +407,9 @@ function buildEnPack(csvText, topN, { target, glossColumn, makeGloss }) {
       if (!inflections[f]) inflections[f] = key;
     }
   }
-  // Candidate transparent DERIVATIONS (thickly⇐thick, kindness⇐kind, insufferable⇐
-  // suffer): a base that is also an entry AND either named by this word's English
-  // definition OR sharing a Han character in its Chinese translation (for meaning-
-  // shifting families like negative -able/prefix, whose def never names the base).
+  // Candidate transparent DERIVATIONS (thickly⇐thick, kindness⇐kind): a base that is
+  // also an entry AND either named by this word's English definition OR sharing a Han
+  // character in its Chinese translation (kindness's def never names kind).
   // Both checks reject drift (hardly⇏hard) and coincidental stems (ally⇏ale, capable⇏
   // cap). Recorded alongside the exchange inflections; finalizeInflections does the drop.
   for (const word of Object.keys(entries)) {
@@ -681,26 +675,54 @@ export function extractEnToX(jsonlText, targetCode) {
   return dropOffScriptSenses(glossMap);
 }
 
+// An all-caps headword (PACE, LED, OS) is an acronym. Lowercased, it would merge into
+// the common word, ahead of the word's own senses (WikDict sorts capitals first).
+const isAcronym = (w) => w.length > 1 && w === w.toUpperCase() && w !== w.toLowerCase();
+
+function mergeSenses(map, key, senses) {
+  const existing = map.get(key) ?? [];
+  for (const s of senses) {
+    if (existing.length >= 6) break;
+    if (!existing.includes(s)) existing.push(s);
+  }
+  map.set(key, existing);
+}
+
 // WikDict (DBnary/Wiktionary, CC-BY-SA-3.0): rows from the `simple_translation`
-// table (written_rep, trans_list). trans_list is ` | `-joined, best-first.
+// table (written_rep, trans_list) plus `good`, whether any of the headword's
+// translations is_good. trans_list is ` | `-joined, best-first.
 // Returns Map(headword-lowercased -> string[] senses), merged + deduped, cap 6.
-export function extractWikDict(rows) {
+// An acronym glosses only a key no other headword has (NASA). With `enLemmaMap`
+// (English source only), an inflected form whose own translations are all weak
+// (inferred or rare-sense rows: tears|archetti del vino) is dropped when its lemma
+// has a gloss, so buildPack glosses it by the lemma (tear|lacrima).
+export function extractWikDict(rows, enLemmaMap = null) {
   const glossMap = new Map();
+  const acronyms = new Map();
+  const good = new Set();
   for (const row of rows ?? []) {
     if (!row || !row.written_rep || !row.trans_list) continue;
-    const key = String(row.written_rep).toLowerCase().trim();
+    const rep = String(row.written_rep).trim();
+    const key = rep.toLowerCase();
     if (!key) continue;
     const senses = String(row.trans_list)
       .split('|')
       .map((s) => s.trim())
       .filter(Boolean);
     if (!senses.length) continue;
-    const existing = glossMap.get(key) ?? [];
-    for (const s of senses) {
-      if (existing.length >= 6) break;
-      if (!existing.includes(s)) existing.push(s);
+    if (isAcronym(rep)) {
+      mergeSenses(acronyms, key, senses);
+      continue;
     }
-    glossMap.set(key, existing);
+    mergeSenses(glossMap, key, senses);
+    if (row.good) good.add(key);
+  }
+  for (const [key, senses] of acronyms) if (!glossMap.has(key)) glossMap.set(key, senses);
+  if (enLemmaMap) {
+    for (const key of glossMap.keys()) {
+      const lemma = enLemmaMap.get(key);
+      if (lemma && !good.has(key) && glossMap.has(lemma)) glossMap.delete(key);
+    }
   }
   return glossMap;
 }
@@ -902,7 +924,13 @@ async function main() {
     try {
       const json = execFileSync(
         'sqlite3',
-        ['-json', dbPath, 'SELECT written_rep, trans_list FROM simple_translation'],
+        [
+          '-json',
+          dbPath,
+          'SELECT s.written_rep, s.trans_list, g.good FROM simple_translation s LEFT JOIN ' +
+            '(SELECT written_rep, max(is_good) AS good FROM translation GROUP BY written_rep) g ' +
+            'USING (written_rep) ORDER BY s.rowid',
+        ],
         { encoding: 'utf8', maxBuffer: 1 << 30 },
       );
       rows = json.trim() ? JSON.parse(json) : [];
@@ -912,7 +940,6 @@ async function main() {
       );
     }
     const freqList = parseFrequencyWords(readFileSync(freqPath, 'utf8'));
-    const glossMap = extractWikDict(rows);
     // Lemmatize the SOURCE language so inflected words are glossed via their lemma.
     // English source MUST reuse the en-en inflection + derivation table ("kept"->
     // "keep", "thickly"->"thick") — enforced via requireEnLemmaMap (throws if en-en
@@ -924,6 +951,7 @@ async function main() {
     } else if (tgt === 'en' && lemmaFile && existsSync(lemmaFile)) {
       lemmaMap = parseLemmatizationList(readFileSync(lemmaFile, 'utf8'));
     }
+    const glossMap = extractWikDict(rows, src === 'en' ? lemmaMap : null);
     const meta = {
       source: src,
       target: tgt,
