@@ -2953,7 +2953,7 @@
   "Timeline": "時間軸",
   "Also known as": "又稱",
   "Clear X-Ray": "清除 X-Ray",
-  "Clear the X-Ray of this book?": "清除本書的 X-Ray？",
+  "Clear the X-Ray of this book? Devices that sync Book Data will clear it too.": "清除本書的 X-Ray？同步書籍資料的裝置也會將其清除。",
   "Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.": "使用上方的 AI 翻譯器收集你已讀到的人物、地點和事件，不會劇透。",
   "Update While Reading": "閱讀時更新",
   "Device limit reached": "已達裝置上限",

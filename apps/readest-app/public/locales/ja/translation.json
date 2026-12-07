@@ -2953,7 +2953,7 @@
   "Timeline": "タイムライン",
   "Also known as": "別名",
   "Clear X-Ray": "X-Rayを消去",
-  "Clear the X-Ray of this book?": "この本のX-Rayを消去しますか？",
+  "Clear the X-Ray of this book? Devices that sync Book Data will clear it too.": "この本のX-Rayを消去しますか？書籍データを同期しているデバイスでも消去されます。",
   "Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.": "上のAI翻訳サービスを使い、読んだところまでの登場人物、場所、出来事をネタバレなしでまとめます。",
   "Update While Reading": "読書中に更新",
   "Device limit reached": "デバイスの上限に達しました",

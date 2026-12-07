@@ -3032,7 +3032,7 @@
   "Timeline": "समयरेखा",
   "Also known as": "अन्य नाम",
   "Clear X-Ray": "X-Ray साफ़ करें",
-  "Clear the X-Ray of this book?": "इस पुस्तक का X-Ray साफ़ करें?",
+  "Clear the X-Ray of this book? Devices that sync Book Data will clear it too.": "इस पुस्तक का X-Ray साफ़ करें? जो डिवाइस पुस्तक डेटा सिंक करते हैं, वे भी इसे साफ़ कर देंगे।",
   "Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.": "ऊपर दिए गए AI अनुवादक से, बिना स्पॉइलर के, आपके पढ़े हुए पात्रों, स्थानों और घटनाओं को इकट्ठा करता है।",
   "Update While Reading": "पढ़ते समय अपडेट करें",
   "Device limit reached": "डिवाइस सीमा पूरी हो गई",

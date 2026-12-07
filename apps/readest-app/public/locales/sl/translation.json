@@ -3190,7 +3190,7 @@
   "Timeline": "Časovnica",
   "Also known as": "Druga imena",
   "Clear X-Ray": "Počisti X-Ray",
-  "Clear the X-Ray of this book?": "Počistim X-Ray te knjige?",
+  "Clear the X-Ray of this book? Devices that sync Book Data will clear it too.": "Počistim X-Ray te knjige? Naprave, ki sinhronizirajo Podatke knjige, ga bodo prav tako počistile.",
   "Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.": "Z zgornjim prevajalnikom UI brez kvarnikov zbira like, kraje in dogodke, o katerih ste že brali.",
   "Update While Reading": "Posodabljaj med branjem",
   "Device limit reached": "Dosežena omejitev naprav",
