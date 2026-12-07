@@ -1195,7 +1195,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
 +    fn font_extent(&self, node: NodeId, scale: f32) -> Option<(f32, f32)> {
 +        let n = self.get_node(node)?;
 +        let el = if n.is_element() { n } else { self.get_node(n.parent?)? };
-+        let style = crate::stylo_to_parley::style(el.id, el.primary_styles().as_ref()?);
++        let style = crate::stylo_to_parley::style(el.id, el.primary_styles().as_ref()?, scale);
 +        let mut font_ctx = self.font_ctx.lock().ok()?;
 +        let mut layout_ctx = parley::LayoutContext::<TextBrush>::new();
 +        let mut builder = layout_ctx.tree_builder(&mut font_ctx, scale, true, &style);
@@ -2674,7 +2674,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/construct.rs blitz/packages/blitz-
  }
  
  /// Handles the cases where there are text nodes or inline nodes that need to be wrapped in an anonymous block node
-@@ -854,7 +1058,57 @@
+@@ -854,12 +1058,63 @@
      out.maybe_push_anon_block(doc);
  }
  
@@ -2725,14 +2725,21 @@ diff -ruN blitz/packages/blitz-dom/src/layout/construct.rs blitz/packages/blitz-
 +}
 +
  fn create_text_editor(doc: &mut BaseDocument, input_element_id: NodeId, is_multiline: bool) {
++    let scale = doc.viewport.scale();
 +    // The placeholder is laid out in its `::placeholder` font, as Chromium's.
 +    let placeholder_style = doc
 +        .placeholder_style(input_element_id)
-+        .map(|s| stylo_to_parley::style(input_element_id, &s));
++        .map(|s| stylo_to_parley::style(input_element_id, &s, scale));
      let node = &mut doc.nodes[input_element_id];
      let parley_style = node
          .primary_styles()
-@@ -875,6 +1129,13 @@
+         .as_ref()
+-        .map(|s| stylo_to_parley::style(node.id, s))
++        .map(|s| stylo_to_parley::style(node.id, s, scale))
+         .unwrap_or_default();
+     let alignment = node
+         .primary_styles()
+@@ -875,6 +1130,13 @@
      } else {
          node.attr(local_name!("value")).unwrap_or("").to_string()
      };
@@ -2746,7 +2753,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/construct.rs blitz/packages/blitz-
      let is_focussed = node.is_focussed();
      let element = &mut node.data.downcast_element_mut().unwrap();
      if !matches!(element.special_data, SpecialElementData::TextInput(_)) {
-@@ -894,33 +1155,65 @@
+@@ -894,33 +1156,65 @@
          unreachable!();
      };
  
@@ -2898,7 +2905,16 @@ diff -ruN blitz/packages/blitz-dom/src/layout/damage.rs blitz/packages/blitz-dom
 diff -ruN blitz/packages/blitz-dom/src/layout/inline/build.rs blitz/packages/blitz-dom/src/layout/inline/build.rs
 --- blitz/packages/blitz-dom/src/layout/inline/build.rs
 +++ blitz/packages/blitz-dom/src/layout/inline/build.rs
-@@ -86,11 +86,13 @@
+@@ -39,7 +39,7 @@
+ 
+     let parley_style = root_node_style
+         .as_ref()
+-        .map(|s| stylo_to_parley::style(inline_context_root_node_id, s))
++        .map(|s| stylo_to_parley::style(inline_context_root_node_id, s, scale))
+         .unwrap_or_else(|| parley::TextStyle {
+             white_space_collapse: WhiteSpaceCollapse::Collapse,
+             ..Default::default()
+@@ -86,44 +86,54 @@
      // The marker is a separate box, so words in the content don't continue from it.
      let mut text_transformer = TextTransformer::default();
      text_transformer.word_break(&builder);
@@ -2912,7 +2928,10 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/build.rs blitz/packages/bli
              nodes,
              before_id,
              &text_transform,
-@@ -100,6 +102,7 @@
++            scale,
+         );
+     }
+     for child_id in root_node.children.iter().copied() {
          build_inline_layout_recursive(
              &mut builder,
              &mut text_transformer,
@@ -2920,7 +2939,10 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/build.rs blitz/packages/bli
              nodes,
              child_id,
              &text_transform,
-@@ -109,6 +112,7 @@
++            scale,
+         );
+     }
+     if let Some(after_id) = root_node.after() {
          build_inline_layout_recursive(
              &mut builder,
              &mut text_transformer,
@@ -2928,7 +2950,8 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/build.rs blitz/packages/bli
              nodes,
              after_id,
              &text_transform,
-@@ -116,11 +120,13 @@
++            scale,
+         );
      }
  
      text_layout.text = builder.build_into(&mut text_layout.layout);
@@ -2942,7 +2965,11 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/build.rs blitz/packages/bli
          nodes: &crate::NodeTree,
          node_id: NodeId,
          parent_text_transform: &CaseTransform,
-@@ -183,6 +189,7 @@
++        scale: f32,
+     ) {
+         let node = &nodes[node_id];
+ 
+@@ -183,9 +193,11 @@
                              build_inline_layout_recursive(
                                  builder,
                                  text_transformer,
@@ -2950,7 +2977,11 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/build.rs blitz/packages/bli
                                  nodes,
                                  child_id,
                                  &text_transform,
-@@ -214,6 +221,10 @@
++                                scale,
+                             );
+                         }
+                         builder.pop_style_span();
+@@ -214,6 +226,10 @@
                          } else if *tag_name == local_name!("br") {
                              // node.remove_damage(CONSTRUCT_DESCENDENT | CONSTRUCT_FC | CONSTRUCT_BOX);
                              // TODO: update span id for br spans
@@ -2961,7 +2992,15 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/build.rs blitz/packages/bli
                              builder.push_style_modification_span(&[
                                  parley::StyleProperty::WhiteSpaceCollapse(
                                      WhiteSpaceCollapse::Preserve,
-@@ -233,11 +244,13 @@
+@@ -226,21 +242,24 @@
+                             // node.remove_damage(CONSTRUCT_DESCENDENT | CONSTRUCT_FC | CONSTRUCT_BOX);
+                             let style = node
+                                 .primary_styles()
+-                                .map(|s| stylo_to_parley::style(node.id, &s))
++                                .map(|s| stylo_to_parley::style(node.id, &s, scale))
+                                 .unwrap_or_else(|| parley::TextStyle {
+                                     white_space_collapse: WhiteSpaceCollapse::Collapse,
+                                     ..Default::default()
                                  });
  
                              builder.push_style_span(style);
@@ -2975,7 +3014,11 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/build.rs blitz/packages/bli
                                      nodes,
                                      before_id,
                                      &text_transform,
-@@ -248,6 +261,7 @@
++                                    scale,
+                                 );
+                             }
+ 
+@@ -248,20 +267,25 @@
                                  build_inline_layout_recursive(
                                      builder,
                                      text_transformer,
@@ -2983,7 +3026,10 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/build.rs blitz/packages/bli
                                      nodes,
                                      child_id,
                                      &text_transform,
-@@ -257,11 +271,13 @@
++                                    scale,
+                                 );
+                             }
+                             if let Some(after_id) = node.after() {
                                  build_inline_layout_recursive(
                                      builder,
                                      text_transformer,
@@ -2991,13 +3037,14 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/build.rs blitz/packages/bli
                                      nodes,
                                      after_id,
                                      &text_transform,
++                                    scale,
                                  );
                              }
 +                            text_nodes.push((node_id, start, builder.text().len()));
  
                              builder.pop_style_span();
                          }
-@@ -292,9 +308,26 @@
+@@ -292,9 +316,27 @@
                  // node.remove_damage(CONSTRUCT_DESCENDENT | CONSTRUCT_FC | CONSTRUCT_BOX);
                  // dbg!(&data.content);
  
@@ -3016,6 +3063,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/build.rs blitz/packages/bli
 +                        nodes,
 +                        letter_box,
 +                        parent_text_transform,
++                        scale,
 +                    );
 +                    let text = text_transformer.transform(&data.content[r.end..], parent_text_transform, builder);
 +                    builder.push_text(text);
@@ -3027,7 +3075,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/build.rs blitz/packages/bli
              }
              NodeData::Comment { .. } => {
                  // node.remove_damage(CONSTRUCT_DESCENDENT | CONSTRUCT_FC | CONSTRUCT_BOX);
-@@ -303,3 +336,25 @@
+@@ -303,3 +345,25 @@
          }
      }
  }
@@ -3305,6 +3353,18 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/mod.rs blitz/packages/blitz
  
 -pub(crate) use build::build_inline_layout_into;
 +pub(crate) use build::{build_inline_layout_into, first_letter_skip};
+diff -ruN blitz/packages/blitz-dom/src/layout/list.rs blitz/packages/blitz-dom/src/layout/list.rs
+--- blitz/packages/blitz-dom/src/layout/list.rs
++++ blitz/packages/blitz-dom/src/layout/list.rs
+@@ -79,7 +79,7 @@
+     let position = match list_style_position {
+         ListStylePosition::Inside => ListItemLayoutPosition::Inside,
+         ListStylePosition::Outside => {
+-            let mut parley_style = stylo_to_parley::style(child_id, &styles);
++            let mut parley_style = stylo_to_parley::style(child_id, &styles, doc.viewport.scale());
+ 
+             if let Some(font_family) = font_for_bullet_style(list_style_type) {
+                 parley_style.font_family = font_family;
 diff -ruN blitz/packages/blitz-dom/src/layout/mod.rs blitz/packages/blitz-dom/src/layout/mod.rs
 --- blitz/packages/blitz-dom/src/layout/mod.rs
 +++ blitz/packages/blitz-dom/src/layout/mod.rs
@@ -6221,7 +6281,12 @@ diff -ruN blitz/packages/blitz-dom/src/stylo.rs blitz/packages/blitz-dom/src/sty
 diff -ruN blitz/packages/blitz-dom/src/stylo_to_parley.rs blitz/packages/blitz-dom/src/stylo_to_parley.rs
 --- blitz/packages/blitz-dom/src/stylo_to_parley.rs
 +++ blitz/packages/blitz-dom/src/stylo_to_parley.rs
-@@ -429,11 +429,16 @@
+@@ -425,15 +425,22 @@
+ pub(crate) fn style(
+     span_id: NodeId,
+     style: &stylo::ComputedValues,
++    scale: f32,
+ ) -> parley::TextStyle<'static, 'static, TextBrush> {
      let font_styles = style.get_font();
      let itext_styles = style.get_inherited_text();
  
@@ -6229,10 +6294,11 @@ diff -ruN blitz/packages/blitz-dom/src/stylo_to_parley.rs blitz/packages/blitz-d
 +    // Convert font size and line height. Text is shaped at the size Chromium on Linux gives
 +    // FreeType, so lines break where Readest's do: Blink floors the size to a hundredth of a
 +    // pixel (its font cache precision, `FontDescription::EffectiveFontSize`), then Skia truncates
-+    // that to a 64th (SkScalarToFDot6). A unitless line height is still a multiple of the
-+    // computed size.
++    // that to a 64th (SkScalarToFDot6), both in device pixels (`scale`), in which Chromium sizes
++    // text at a device scale. A unitless line height is still a multiple of the computed size.
      let font_size = font_styles.font_size.used_size.0.px();
-+    let shaped_size = ((font_size * 100.0).floor() / 100.0 * 64.0).trunc() / 64.0;
++    let device_size = ((font_size * scale * 100.0).floor() / 100.0 * 64.0).trunc() / 64.0;
++    let shaped_size = device_size / scale;
      let line_height = match font_styles.line_height {
          stylo::LineHeight::Normal => parley::LineHeight::NORMAL,
 -        stylo::LineHeight::Number(num) => parley::LineHeight::FontSizeRelative(num.0),
@@ -6240,7 +6306,7 @@ diff -ruN blitz/packages/blitz-dom/src/stylo_to_parley.rs blitz/packages/blitz-d
          stylo::LineHeight::Length(value) => parley::LineHeight::Absolute(value.0.px()),
      };
      let vertical_align = self::vertical_align(style);
-@@ -517,7 +522,7 @@
+@@ -517,7 +524,7 @@
      parley::TextStyle {
          // font_family: parley::FontFamily::Single(FontFamilyName::Generic(GenericFamily::SystemUi)),
          font_family: parley::FontFamily::List(Cow::Owned(families)),
