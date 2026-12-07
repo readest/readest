@@ -9,7 +9,7 @@ import {
 } from '@/services/vocabulary/vocabularySync';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import type { VocabularyRow } from '@/services/vocabulary/wire';
+import { stripNul, type VocabularyRow } from '@/services/vocabulary/wire';
 import type { SystemSettings } from '@/types/settings';
 import type { AppService } from '@/types/system';
 
@@ -156,6 +156,26 @@ describe('pushVocabulary', () => {
     const pushed = vi.mocked(deps.push).mock.calls.map((c) => c[0].map((r) => r.id));
     expect(pushed).toEqual([['en:a', 'en:b'], ['en:c']]);
     expect(Object.values(useVocabularyStore.getState().entries).some((e) => e.dirty)).toBe(false);
+  });
+
+  it('keeps one copy of a sentence the server saved without its NUL', async () => {
+    const id = useVocabularyStore.getState().ensureEntry('run', 'en');
+    useVocabularyStore.setState((st) => ({
+      entries: {
+        ...st.entries,
+        [id]: { ...st.entries[id]!, occurrences: [{ sentence: 'He ran\u0000.', at: 5 }] },
+      },
+    }));
+    // The server drops NUL before saving and answers with the saved row.
+    const deps = makeDeps({
+      push: vi.fn(async (rows: VocabularyRow[]) => ({
+        rows: rows.map((r) => ({ ...stripNul(r), updated_at: 't' })),
+        rejected: [],
+      })),
+    });
+    await pushVocabulary(deps);
+
+    expect(useVocabularyStore.getState().entries[id]!.occurrences).toHaveLength(1);
   });
 
   it('keeps an entry dirty when it changes while its push is in flight', async () => {
