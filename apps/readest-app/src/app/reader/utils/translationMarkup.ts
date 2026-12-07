@@ -1,4 +1,5 @@
 import { INLINE_FORMATTING_TAGS, isInlineFormattingTag } from '@/utils/inlineTags';
+import { createRejectFilter } from '@/utils/node';
 
 /**
  * Carrying a paragraph's inline formatting through translation (#1582).
@@ -28,6 +29,22 @@ const PRESERVABLE_ATTRS = ['class', 'href', 'lang', 'dir'] as const;
 const INJECTED_SELECTOR = '.translation-target, [cfi-inert]';
 const GLOSS_SELECTOR = 'ruby.wl-gloss, .wl-gloss';
 
+// Non-prose nodes that must never reach the translator: footnote/endnote
+// references and bodies, page-break markers, and bare numeric anchors. Mirrors
+// the TTS node filter — otherwise a footnote number ("5", "[1]") is translated
+// as if it were prose and glued onto the end of the sentence.
+const rejectNonProse = createRejectFilter({
+  classes: ['epubtype-footnote', 'duokan-footnote-content', 'duokan-footnote-item'],
+  attributeTokens: [
+    {
+      attribute: 'epub:type',
+      tokens: ['noteref', 'pagebreak', 'footnote', 'endnote', 'note', 'rearnote'],
+    },
+    { attribute: 'role', tokens: ['doc-noteref', 'doc-pagebreak'] },
+  ],
+  contents: [{ tag: 'a', content: /^[\[\(]?[\*\d]+[\)\]]?$/ }],
+});
+
 export interface SourcePayload {
   /** Serialized inline markup, empty when the source is plain text. */
   html: string;
@@ -55,6 +72,9 @@ const cleanClone = (el: HTMLElement): HTMLElement => {
   // A gloss wraps real book text: keep the base text.
   clone.querySelectorAll(GLOSS_SELECTOR).forEach((gloss) => {
     gloss.replaceWith(...Array.from(gloss.childNodes));
+  });
+  clone.querySelectorAll('*').forEach((node) => {
+    if (rejectNonProse(node) === NodeFilter.FILTER_REJECT) node.remove();
   });
   return clone;
 };

@@ -69,6 +69,42 @@ describe('extractSourcePayload', () => {
     expect(payload.html).not.toContain('かんじ');
     expect(payload.text).toBe('強い漢字。');
   });
+
+  it('drops a footnote reference so its number is not translated as prose', () => {
+    const source = el(
+      'prior to the end of the first century A. D.<a class="noteref" epub:type="noteref" role="doc-noteref" href="#n5"><sup>5</sup></a> It has been argued.',
+    );
+    const payload = extractSourcePayload(source);
+    expect(payload.text).toContain('first century A. D.');
+    expect(payload.text).not.toContain('5');
+    // The only markup was the footnote ref, so nothing is left to round-trip.
+    expect(payload.hasMarkup).toBe(false);
+  });
+
+  it('drops a bare numeric anchor like [1]', () => {
+    const source = el('See the table<a href="#t1">[1]</a> for details.');
+    const payload = extractSourcePayload(source);
+    expect(payload.text).not.toContain('[1]');
+    expect(payload.text).toContain('for details.');
+  });
+
+  it('drops a page-break marker', () => {
+    const source = el(
+      'before<span epub:type="pagebreak" role="doc-pagebreak" aria-label="138"></span>after',
+    );
+    const payload = extractSourcePayload(source);
+    expect(payload.text).toBe('beforeafter');
+    expect(payload.hasMarkup).toBe(false);
+  });
+
+  it('keeps real emphasis while dropping an adjacent footnote ref', () => {
+    const source = el('A <em>very</em> long day.<a epub:type="noteref"><sup>2</sup></a>');
+    const payload = extractSourcePayload(source);
+    expect(payload.text).toBe('A very long day.');
+    expect(payload.hasMarkup).toBe(true);
+    expect(payload.html).toContain('<em>very</em>');
+    expect(payload.html).not.toContain('noteref');
+  });
 });
 
 describe('sanitizeTranslatedMarkup', () => {
