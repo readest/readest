@@ -69,6 +69,16 @@ describe('Word Lens pack data — lemmatization invariants', () => {
     expect(pairs).not.toContain(`${lang}-en`);
   });
 
+  it('ships a discoverable Italian pack with Italian glosses for English books', () => {
+    const manifest = JSON.parse(readFileSync(resolve(DATA_DIR, 'manifest.json'), 'utf8'));
+    expect(manifest.packs).toContainEqual(
+      expect.objectContaining({ pair: 'en-it', source: 'en', target: 'it', file: 'en-it.json' }),
+    );
+    const { entries, inflections } = load('en-it');
+    expect(inflections['thickly']).toBe('thick');
+    expect(JSON.stringify(entries['thick'])).toMatch(/spesso|grosso|denso/);
+  });
+
   it('keeps the common noun "number" (not dropped as the comparative of "numb")', () => {
     for (const pair of ['en-en', 'en-zh'] as const) {
       const { entries, inflections } = load(pair);
