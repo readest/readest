@@ -1122,6 +1122,32 @@ describe('SqliteTTSCacheStore native packing', () => {
     expect(new Uint8Array((await store.get('k1'))!.audio)[0]).toBe(1);
   });
 
+  // Repairing the first borrowed sentence moves both to the surviving pack;
+  // the second must not be read through the reference captured before that.
+  test('two sentences borrowed from one missing pack both survive the repair', async () => {
+    await cacheSection(4, ['k1', 'k2']);
+    expect(await store.compact()).toBe(1);
+    await store.registerSectionMarks(6, ['mC1', 'mC2', 'mC3']);
+    await store.put('k4', sentence(7));
+    await store.recordMarkKey(6, 0, 'k1');
+    await store.recordMarkKey(6, 1, 'k2');
+    await store.recordMarkKey(6, 2, 'k4');
+    expect(await store.compact()).toBe(1);
+    await store.registerSectionMarks(5, ['mB1', 'mB2', 'mB3']);
+    await store.put('k3', sentence(9));
+    await store.recordMarkKey(5, 0, 'k1');
+    await store.recordMarkKey(5, 1, 'k2');
+    await store.recordMarkKey(5, 2, 'k3');
+    // k1 and k2 point at section 6's pack (the last to pack them); it goes.
+    packFs.files.delete(await packOf(6));
+
+    expect(await store.compact()).toBe(1);
+
+    const bytes = packFs.files.get(await packOf(5))!;
+    expect([bytes.length, bytes[0], bytes[40], bytes[80]]).toEqual([120, 1, 2, 9]);
+    expect(new Uint8Array((await store.get('k2'))!.audio)[0]).toBe(2);
+  });
+
   test('a failed native write leaves the section loose and packable later', async () => {
     await cacheSection(3, ['k1', 'k2']);
     packFs.failWrites = true;

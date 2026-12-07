@@ -777,8 +777,15 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
         // This sentence was packed into another section first (identical text
         // under the same voice), so its entry is pack-backed with audio NULL.
         // Resolve the bytes from that pack so THIS section can pack too; the
-        // content is identical by key, so embedding a copy is safe.
-        audio = await this.#readPackedAudio(row.key, { ...row, audio: null });
+        // content is identical by key, so embedding a copy is safe. Read the
+        // row again: repairing an earlier sentence's pack may have moved this
+        // one to a surviving pack.
+        const [current] = await this.#db.select<EntryRow>(
+          `SELECT audio, boundaries, duration_ms, pack_id, pack_offset, pack_length
+             FROM entries WHERE key = ?`,
+          [row.key],
+        );
+        audio = current ? await this.#readPackedAudio(row.key, current) : null;
       }
       if (!audio) {
         console.warn(`[TTS] pack audio missing for key=${row.key} section=${section}`);
