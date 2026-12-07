@@ -61,6 +61,7 @@ vi.mock('@tauri-apps/plugin-fs', () => ({
 }));
 
 import { createNativePackFs, PACK_IO_CHUNK_BYTES } from '@/services/tts/providers/bookCacheStore';
+import type { DatabaseService } from '@/types/database';
 
 describe('native TTS pack file IO', () => {
   beforeEach(() => {
@@ -102,6 +103,32 @@ describe('native TTS pack file IO', () => {
       packFs.write('tmp-p.mp3', new Uint8Array(PACK_IO_CHUNK_BYTES * 2)),
     ).rejects.toThrow('ENOENT');
     expect(fsState.files.has('d/tmp-p.mp3')).toBe(false);
+  });
+
+  // Compaction writes packs through the database plugin, which resolves
+  // paths against the database's directory: packs/ sits beside cache.db.
+  test('writes pack parts through the database, under packs/', async () => {
+    const writeBlobFile = vi.fn(async () => [3, 2]);
+    const packFs = createNativePackFs('tts-cache/book/packs', {
+      writeBlobFile,
+    } as unknown as DatabaseService);
+    const query = { kind: 'query' as const, query: 'SELECT 1', values: ['k'] };
+
+    const lengths = await packFs.writeParts!('tmp-1-abc.mp3', [
+      query,
+      { kind: 'range', path: '0-def.mp3', offset: 4, length: 2 },
+    ]);
+
+    expect(lengths).toEqual([3, 2]);
+    expect(writeBlobFile).toHaveBeenCalledWith('packs/tmp-1-abc.mp3', [
+      query,
+      { kind: 'range', path: 'packs/0-def.mp3', offset: 4, length: 2 },
+    ]);
+    expect(fsState.writeFileSizes).toEqual([]);
+  });
+
+  test('without a database, packs are written through plugin-fs only', () => {
+    expect(createNativePackFs('d').writeParts).toBeUndefined();
   });
 
   test('rewriting a pack replaces the old bytes', async () => {

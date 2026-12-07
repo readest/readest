@@ -1,5 +1,11 @@
 import { Database, LoadOptions, QueryResult } from 'tauri-plugin-turso';
-import { DatabaseService, DatabaseExecResult, DatabaseRow, DatabaseOpts } from '@/types/database';
+import {
+  DatabaseService,
+  DatabaseBlobPart,
+  DatabaseExecResult,
+  DatabaseRow,
+  DatabaseOpts,
+} from '@/types/database';
 
 export class NativeDatabaseService implements DatabaseService {
   private db: Database;
@@ -41,6 +47,10 @@ export class NativeDatabaseService implements DatabaseService {
 
   async batch(statements: string[]): Promise<void> {
     await this.db.batch(statements);
+  }
+
+  async writeBlobFile(path: string, parts: DatabaseBlobPart[]): Promise<number[]> {
+    return await this.db.writeBlobFile(path, parts);
   }
 
   async close(): Promise<void> {

@@ -23,7 +23,7 @@
 // per-book database and closes it when the TTS session shuts down.
 
 import { md5 } from 'js-md5';
-import type { DatabaseService, DatabaseRow } from '@/types/database';
+import type { DatabaseBlobPart, DatabaseService, DatabaseRow } from '@/types/database';
 import type { TTSWordBoundary } from '@/libs/edgeTTS';
 import type { TTSCacheEntry, TTSCacheStore } from './cache';
 
@@ -41,6 +41,11 @@ export interface TTSPackFs {
   readSidecar(name: string): Promise<TTSPackSidecar | null>;
   remove(name: string): Promise<void>;
   list(): Promise<string[]>;
+  // Native only: write a pack from database BLOBs and ranges of other packs
+  // (range paths are pack names) without moving the bytes through JS, and
+  // resolve to each part's length. Without it the store concatenates the
+  // audio in JS and calls write().
+  writeParts?(name: string, parts: DatabaseBlobPart[]): Promise<number[]>;
 }
 
 // Portable description of a pack file: everything a fresh device needs to
@@ -654,11 +659,10 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
     );
     if (covered.length) return false;
 
-    // List the section without its audio, then read each sentence's audio on
-    // its own. Selecting every BLOB of a section in one query made the native
-    // side hold the whole section at once, and the database bridge returns a
-    // BLOB as one JSON number per byte (~30x its size in memory): a long
-    // chapter took the Android app past 5 GB and the OS killed it.
+    // List the section without its audio. Audio is never read a section per
+    // query: the database bridge returns a BLOB as one JSON number per byte
+    // (~30x its size in memory), and a long chapter in one query took the
+    // Android app past 5 GB.
     const rows = await this.#db.select<
       DatabaseRow & {
         key: string;
@@ -667,15 +671,80 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
         pack_id: number | null;
         pack_offset: number | null;
         pack_length: number | null;
+        pack_path: string | null;
       }
     >(
       `SELECT mm.key, e.boundaries, e.duration_ms,
-              e.pack_id, e.pack_offset, e.pack_length
+              e.pack_id, e.pack_offset, e.pack_length, p.path AS pack_path
          FROM manifest_marks mm
          JOIN entries e ON e.key = mm.key
+         LEFT JOIN packs p ON p.id = e.pack_id
         WHERE mm.section = ? ORDER BY mm.ordinal ASC`,
       [section],
     );
+    // Pack identity is the hash of the ordered KEYS, not the mark names:
+    // keys encode provider/voice/pitch/text, so two devices reading the same
+    // section with different voices produce different pack names. That is
+    // what makes packs safe to sync: same name always means same bytes.
+    const keysFingerprint = md5(JSON.stringify(rows.map((row) => row.key)));
+    // The pack holds every row in reading order, so a repeated sentence
+    // appears at each of its positions (the pack doubles as a playable
+    // section MP3), while the entry row points at the first occurrence.
+    const sidecarFor = (lengths: number[]): TTSPackSidecar => {
+      const entries: TTSPackSidecarEntry[] = [];
+      const seen = new Set<string>();
+      let offset = 0;
+      rows.forEach((row, i) => {
+        if (!seen.has(row.key)) {
+          seen.add(row.key);
+          entries.push({
+            key: row.key,
+            offset,
+            length: lengths[i]!,
+            boundaries: JSON.parse(row.boundaries) as TTSWordBoundary[],
+            durationMs: row.duration_ms ?? undefined,
+          });
+        }
+        offset += lengths[i]!;
+      });
+      return { version: 1, section, keysFingerprint, totalSize: offset, entries };
+    };
+
+    const packFs = this.#packFs!;
+    if (packFs.writeParts) {
+      // The database plugin writes the pack from its own rows and from the
+      // packs that already hold a sentence: no audio crosses the bridge.
+      const parts: DatabaseBlobPart[] = [];
+      for (const row of rows) {
+        if (row.pack_id == null) {
+          parts.push({
+            kind: 'query',
+            query: 'SELECT audio FROM entries WHERE key = ?',
+            values: [row.key],
+          });
+        } else if (row.pack_path != null && row.pack_offset != null && row.pack_length != null) {
+          parts.push({
+            kind: 'range',
+            path: row.pack_path,
+            offset: row.pack_offset,
+            length: row.pack_length,
+          });
+        } else {
+          // A dangling pack reference: this detaches the entry to a miss.
+          await this.#readPackedAudio(row.key, { ...row, audio: null });
+          console.warn(`[TTS] pack audio missing for key=${row.key} section=${section}`);
+          return false;
+        }
+      }
+      return this.#adoptPack(
+        section,
+        keysFingerprint,
+        async (tmpName) => sidecarFor(await packFs.writeParts!(tmpName, parts)),
+        fingerprint,
+      );
+    }
+
+    // Elsewhere (web), read each sentence's audio on its own and concatenate.
     const looseAudio = new Map<string, ArrayBuffer | null>();
     const readLooseAudio = async (key: string): Promise<ArrayBuffer | null> => {
       // A sentence repeated in the section is read once.
@@ -688,15 +757,7 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
       looseAudio.set(key, audio);
       return audio;
     };
-    // Concatenate in reading order; a repeated sentence appears at each of
-    // its positions (the pack doubles as a playable section MP3), while the
-    // entry row points at the first occurrence.
-    const parts: {
-      key: string;
-      bytes: Uint8Array;
-      boundaries: string;
-      durationMs: number | null;
-    }[] = [];
+    const chunks: Uint8Array[] = [];
     for (const row of rows) {
       let audio = await readLooseAudio(row.key);
       if (!audio) {
@@ -710,58 +771,38 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
         console.warn(`[TTS] pack audio missing for key=${row.key} section=${section}`);
         return false;
       }
-      parts.push({
-        key: row.key,
-        bytes: new Uint8Array(audio),
-        boundaries: row.boundaries,
-        durationMs: row.duration_ms,
-      });
+      chunks.push(new Uint8Array(audio));
     }
-    const totalSize = parts.reduce((sum, p) => sum + p.bytes.length, 0);
-    const merged = new Uint8Array(totalSize);
-    const sidecarEntries: TTSPackSidecarEntry[] = [];
-    const seen = new Set<string>();
+    const merged = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
     let offset = 0;
-    for (const part of parts) {
-      merged.set(part.bytes, offset);
-      if (!seen.has(part.key)) {
-        seen.add(part.key);
-        sidecarEntries.push({
-          key: part.key,
-          offset,
-          length: part.bytes.length,
-          boundaries: JSON.parse(part.boundaries) as TTSWordBoundary[],
-          durationMs: part.durationMs ?? undefined,
-        });
-      }
-      offset += part.bytes.length;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.length;
     }
-
-    // Pack identity is the hash of the ordered KEYS, not the mark names:
-    // keys encode provider/voice/pitch/text, so two devices reading the same
-    // section with different voices produce different pack names. That is
-    // what makes packs safe to sync: same name always means same bytes.
-    const keysFingerprint = md5(JSON.stringify(parts.map((p) => p.key)));
-    const sidecar: TTSPackSidecar = {
-      version: 1,
+    const sidecar = sidecarFor(chunks.map((chunk) => chunk.length));
+    return this.#adoptPack(
       section,
       keysFingerprint,
-      totalSize,
-      entries: sidecarEntries,
-    };
-    return this.#adoptPack(merged, sidecar, fingerprint);
+      async (tmpName) => {
+        await packFs.write(tmpName, merged);
+        return sidecar;
+      },
+      fingerprint,
+    );
   }
 
-  // Write the pack + sidecar files and flip/insert the entry rows in one
+  // Write the pack (writeTmp writes it under tmpName and returns its
+  // sidecar) and the sidecar file, then flip/insert the entry rows in one
   // transaction. Shared by compaction (flips existing loose rows) and
   // importPack (inserts packed rows a fresh device never had).
   async #adoptPack(
-    merged: Uint8Array,
-    sidecar: TTSPackSidecar,
+    section: number,
+    keysFingerprint: string,
+    writeTmp: (tmpName: string) => Promise<TTSPackSidecar>,
     manifestFingerprint: string,
   ): Promise<boolean> {
     const packFs = this.#packFs!;
-    const finalName = `${sidecar.section}-${sidecar.keysFingerprint.slice(0, 8)}.mp3`;
+    const finalName = `${section}-${keysFingerprint.slice(0, 8)}.mp3`;
     const existing = await this.#db.select<DatabaseRow & { id: number }>(
       'SELECT id FROM packs WHERE path = ?',
       [finalName],
@@ -771,8 +812,9 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
     }
 
     const tmpName = `tmp-${finalName}`;
+    let sidecar: TTSPackSidecar;
     try {
-      await packFs.write(tmpName, merged);
+      sidecar = await writeTmp(tmpName);
       await packFs.rename(tmpName, finalName);
       await packFs.write(
         packSidecarName(finalName),
@@ -782,7 +824,7 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
       // A failed section must not reject the whole compact(): drop whatever
       // landed (the DB has not changed yet) and report the section unpacked
       // so a later run retries it.
-      console.warn(`[TTS] pack write failed section=${sidecar.section}`, err);
+      console.warn(`[TTS] pack write failed section=${section}`, err);
       await packFs.remove(tmpName).catch(() => {});
       await packFs.remove(finalName).catch(() => {});
       await packFs.remove(packSidecarName(finalName)).catch(() => {});
@@ -876,8 +918,12 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
     if (sidecar.totalSize > this.#budgetBytes) return false;
     if (!(await this.#evictUntilFits(sidecar.totalSize, ''))) return false;
     const adopted = await this.#adoptPack(
-      new Uint8Array(data),
-      sidecar,
+      sidecar.section,
+      sidecar.keysFingerprint,
+      async (tmpName) => {
+        await this.#packFs!.write(tmpName, new Uint8Array(data));
+        return sidecar;
+      },
       `${IMPORTED_FINGERPRINT_PREFIX}${sidecar.keysFingerprint}`,
     );
     if (adopted) {

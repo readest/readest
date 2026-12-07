@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { md5 } from 'js-md5';
 import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
-import type { DatabaseRow } from '@/types/database';
+import type { DatabaseBlobPart, DatabaseRow } from '@/types/database';
 import { chapterDownloadStatus } from '@/services/tts/downloadChapters';
 import {
   SqliteTTSCacheStore,
@@ -966,5 +966,142 @@ describe('SqliteTTSCacheStore pack portability', () => {
     });
     await tight.put('k3', sentence(3, 60));
     expect(await packFs.list()).toHaveLength(0);
+  });
+});
+
+// Stands in for the native database plugin: query parts resolve through a
+// handle of their own, never through the store's select().
+class NativePackFs extends FakePackFs {
+  writes: DatabaseBlobPart[][] = [];
+  failWrites = false;
+  constructor(private readBlob: (query: string, values: unknown[]) => Promise<Uint8Array>) {
+    super();
+  }
+  async writeParts(name: string, parts: DatabaseBlobPart[]): Promise<number[]> {
+    this.writes.push(parts);
+    if (this.failWrites) throw new Error('disk full');
+    const chunks: Uint8Array[] = [];
+    for (const part of parts) {
+      if (part.kind === 'query') {
+        chunks.push(await this.readBlob(part.query, part.values));
+      } else {
+        const file = this.files.get(part.path);
+        if (!file) throw new Error(`ENOENT: ${part.path}`);
+        chunks.push(file.slice(part.offset, part.offset + part.length));
+      }
+    }
+    const out = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
+    let offset = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, offset);
+      offset += chunk.length;
+    }
+    this.files.set(name, out);
+    return chunks.map((chunk) => chunk.length);
+  }
+}
+
+describe('SqliteTTSCacheStore native packing', () => {
+  let db: NodeDatabaseService;
+  let packFs: NativePackFs;
+  let store: SqliteTTSCacheStore;
+  let clock: { t: number };
+  let audioRowsSeenByStore: number;
+
+  beforeEach(async () => {
+    db = await NodeDatabaseService.open(':memory:');
+    const select = db.select.bind(db);
+    packFs = new NativePackFs(async (query, values) => {
+      const rows = await select<DatabaseRow & { audio: unknown }>(query, values);
+      const audio = rows[0]?.audio;
+      if (!ArrayBuffer.isView(audio)) throw new Error('not a BLOB');
+      return new Uint8Array(audio.buffer, audio.byteOffset, audio.byteLength).slice();
+    });
+    clock = { t: 1_000 };
+    store = new SqliteTTSCacheStore(db, {
+      budgetBytes: 1024 * 1024,
+      now: () => clock.t++,
+      packFs,
+    });
+    audioRowsSeenByStore = 0;
+    vi.spyOn(db, 'select').mockImplementation(async (query, params) => {
+      const rows = await select(query, params);
+      for (const row of rows as Record<string, unknown>[]) {
+        if (row['audio'] != null) audioRowsSeenByStore++;
+      }
+      return rows as never;
+    });
+  });
+
+  const cacheSection = async (section: number, keys: string[], firstByte = 1) => {
+    await store.registerSectionMarks(
+      section,
+      keys.map((key) => `m-${key}`),
+    );
+    for (let i = 0; i < keys.length; i++) {
+      await store.put(keys[i]!, sentence(firstByte + i));
+      await store.recordMarkKey(section, i, keys[i]!);
+    }
+  };
+  const packOf = async (section: number) =>
+    (await packFs.list()).find((n) => n.startsWith(`${section}-`) && n.endsWith('.mp3'))!;
+
+  // On Android every BLOB crossed the bridge as one JSON number per byte, out
+  // of the database and back into the pack file: a 124 MB chapter took about
+  // 100 s to write. The plugin now builds the file from its own rows.
+  test('packing never reads audio through the database bridge', async () => {
+    await cacheSection(3, ['k1', 'k2', 'k3']);
+    audioRowsSeenByStore = 0;
+
+    expect(await store.compact()).toBe(1);
+
+    expect(audioRowsSeenByStore).toBe(0);
+    expect(packFs.writes).toHaveLength(1);
+    expect(packFs.writes[0]!.map((part) => part.kind)).toEqual(['query', 'query', 'query']);
+    const bytes = packFs.files.get(await packOf(3))!;
+    expect([bytes.length, bytes[0], bytes[40], bytes[80]]).toEqual([120, 1, 2, 3]);
+    const sidecar = JSON.parse(
+      new TextDecoder().decode(packFs.files.get(packSidecarName(await packOf(3)))!),
+    ) as TTSPackSidecar;
+    expect(sidecar.entries.map((e) => [e.key, e.offset, e.length])).toEqual([
+      ['k1', 0, 40],
+      ['k2', 40, 40],
+      ['k3', 80, 40],
+    ]);
+    expect(new Uint8Array((await store.get('k2'))!.audio)[0]).toBe(2);
+  });
+
+  test('a sentence already in another pack is copied from that pack', async () => {
+    await cacheSection(4, ['k1', 'k2']);
+    expect(await store.compact()).toBe(1);
+    await store.registerSectionMarks(5, ['mB1', 'mB2']);
+    await store.put('k3', sentence(9));
+    await store.recordMarkKey(5, 0, 'k1');
+    await store.recordMarkKey(5, 1, 'k3');
+    audioRowsSeenByStore = 0;
+
+    expect(await store.compact()).toBe(1);
+
+    expect(audioRowsSeenByStore).toBe(0);
+    expect(packFs.writes[1]![0]).toEqual({
+      kind: 'range',
+      path: await packOf(4),
+      offset: 0,
+      length: 40,
+    });
+    const bytes = packFs.files.get(await packOf(5))!;
+    expect([bytes.length, bytes[0], bytes[40]]).toEqual([80, 1, 9]);
+    expect(new Uint8Array((await store.get('k3'))!.audio)[0]).toBe(9);
+  });
+
+  test('a failed native write leaves the section loose and packable later', async () => {
+    await cacheSection(3, ['k1', 'k2']);
+    packFs.failWrites = true;
+    expect(await store.compact()).toBe(0);
+    expect(await packFs.list()).toEqual([]);
+    expect(new Uint8Array((await store.get('k1'))!.audio)[0]).toBe(1);
+
+    packFs.failWrites = false;
+    expect(await store.compact()).toBe(1);
   });
 });

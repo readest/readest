@@ -76,7 +76,20 @@ export const PACK_IO_CHUNK_BYTES = 256 * 1024;
 
 // Pack file IO under AppCache via plugin-fs (native platforms only). The
 // plugin modules load lazily so the web bundle never pulls them in.
-export const createNativePackFs = (dir: string): TTSPackFs => ({
+// Compaction writes packs through the database instead (writeParts), so the
+// audio stays native; write() is left for synced packs and sidecars.
+export const createNativePackFs = (dir: string, db?: DatabaseService): TTSPackFs => ({
+  // The database sits beside packs/ (see #open), and the plugin resolves
+  // paths against the database's directory.
+  writeParts: db?.writeBlobFile
+    ? (name, parts) =>
+        db.writeBlobFile!(
+          `packs/${name}`,
+          parts.map((part) =>
+            part.kind === 'range' ? { ...part, path: `packs/${part.path}` } : part,
+          ),
+        )
+    : undefined,
   async write(name, data) {
     const { writeFile, BaseDirectory } = await import('@tauri-apps/plugin-fs');
     // writeFile, not a FileHandle: FileHandle.write sends its bytes as JSON
@@ -187,16 +200,16 @@ export class BookTTSCacheStore implements TTSCacheStore {
       try {
         const dir = `tts-cache/${bookHash}`;
         await this.#appService.createDir(dir, 'Cache', true);
+        // 'tts-cache' has no registered migrations; the store owns its DDL.
+        const db = await this.#appService.openDatabase('tts-cache', `${dir}/cache.db`, 'Cache');
         let packFs: TTSPackFs | undefined;
         if (isTauriAppPlatform()) {
           const packsDir = `${dir}/packs`;
           await this.#appService.createDir(packsDir, 'Cache', true);
-          packFs = createNativePackFs(packsDir);
+          packFs = createNativePackFs(packsDir, db);
         } else {
           packFs = await createOpfsPackFs(`${dir}/packs`);
         }
-        // 'tts-cache' has no registered migrations; the store owns its DDL.
-        const db = await this.#appService.openDatabase('tts-cache', `${dir}/cache.db`, 'Cache');
         const store = new SqliteTTSCacheStore(db, { budgetBytes: this.#budgetBytes, packFs });
         // Before the pull below, so its imports reach the listeners.
         store.onImported((keys) => {
