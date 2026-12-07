@@ -38,8 +38,18 @@ const readListing = async (bookHash: string, kind: string, destination: BookData
     matches.add(name);
     files.set(key, matches);
   }
-  return { destination, files, reads: new Map<string, Promise<string>>() };
+  return { destination, files, reads: new Map<string, Promise<string | null>>() };
 };
+
+const firstTranslation = (lookups: Promise<string | null>[]) =>
+  new Promise<string | null>((resolve) => {
+    void Promise.all(
+      lookups.map(async (lookup) => {
+        const translation = await lookup.catch(() => null);
+        if (translation !== null) resolve(translation);
+      }),
+    ).then(() => resolve(null));
+  });
 
 // Only an opaque request hash and the translated result leave the device.
 // Source text and provider credentials are never part of a sync payload.
@@ -66,11 +76,11 @@ export const createBookTranslationSync = (
     async read(request: string): Promise<string | null> {
       const key = keyOf(request);
       const found = list().then((available) =>
-        Promise.any(
+        firstTranslation(
           available.map(async (listing) => {
             const entry = await listing;
             const names = entry?.files.get(key);
-            if (!entry || !names?.size) throw new Error('Translation unavailable');
+            if (!entry || !names?.size) return null;
             const { destination, reads } = entry;
             const pending = reads.get(key);
             if (pending) return pending;
@@ -81,9 +91,9 @@ export const createBookTranslationSync = (
                 if (translation) return translation;
                 names.delete(name);
               }
-              throw new Error('Translation unavailable');
+              return null;
             };
-            const lookup = withTimeout(read(), LOOKUP_TIMEOUT_MS);
+            const lookup = withTimeout(read(), LOOKUP_TIMEOUT_MS).catch(() => null);
             reads.set(key, lookup);
             try {
               return await lookup;
@@ -106,7 +116,7 @@ export const createBookTranslationSync = (
           const entry = await listing;
           if (!entry) return;
           const { destination, files, reads } = entry;
-          await reads.get(key)?.catch(() => {});
+          await reads.get(key);
           if (files.get(key)?.size) return;
           files.set(key, new Set([name]));
           try {
