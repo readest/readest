@@ -91,6 +91,28 @@ describe('SqliteTTSCacheStore pack compaction', () => {
     expect(bytes[80]).toBe(3);
   });
 
+  // The database bridge returns a BLOB as one JSON number per byte, so a query
+  // returning a whole section's audio held ~30x that section in memory: a long
+  // chapter took the Android app past 5 GB. Each query may carry one sentence.
+  test('packing reads audio one sentence per query', async () => {
+    await cacheSection(4, ['m1', 'm2', 'm3', 'm4'], ['k1', 'k2', 'k3', 'k4']);
+    const originalSelect = db.select.bind(db);
+    const audioRowsPerQuery: number[] = [];
+    vi.spyOn(db, 'select').mockImplementation(async (query, params) => {
+      const rows = await originalSelect(query, params);
+      const withAudio = (rows as Record<string, unknown>[]).filter((row) => row['audio'] != null);
+      if (withAudio.length) audioRowsPerQuery.push(withAudio.length);
+      return rows as never;
+    });
+
+    expect(await store.compact()).toBe(1);
+
+    expect(audioRowsPerQuery.length).toBeGreaterThanOrEqual(4);
+    expect(Math.max(...audioRowsPerQuery)).toBe(1);
+    const pack = (await packFs.list()).find((n) => n.endsWith('.mp3'))!;
+    expect(packFs.files.get(pack)!.length).toBe(160);
+  });
+
   test('a queued compaction retries after a preceding database query fails', async () => {
     await cacheSection(3, ['m1'], ['k1']);
     const error = new Error('Database query failed');

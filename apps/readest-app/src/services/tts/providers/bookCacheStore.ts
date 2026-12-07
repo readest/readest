@@ -68,12 +68,31 @@ export const setTTSCacheConfig = (config: TTSCacheConfig): void => {
   }
 };
 
+// Bytes per plugin-fs call. On Android a binary IPC payload travels as a JSON
+// array with one number per byte, so a whole pack in one call (a long chapter
+// is 100+ MB) froze the page for minutes and took the app process to several
+// GB before the OS killed it. Small slices keep each message a few MB.
+export const PACK_IO_CHUNK_BYTES = 256 * 1024;
+
 // Pack file IO under AppCache via plugin-fs (native platforms only). The
 // plugin modules load lazily so the web bundle never pulls them in.
-const createNativePackFs = (dir: string): TTSPackFs => ({
+export const createNativePackFs = (dir: string): TTSPackFs => ({
   async write(name, data) {
     const { writeFile, BaseDirectory } = await import('@tauri-apps/plugin-fs');
-    await writeFile(`${dir}/${name}`, data, { baseDir: BaseDirectory.AppCache });
+    // writeFile, not a FileHandle: FileHandle.write sends its bytes as JSON
+    // numbers on every platform, writeFile as a raw body on desktop and iOS.
+    // The first slice replaces the file, the rest append. They never create
+    // it: if pack GC removed it meanwhile, fail rather than write a short pack.
+    const path = `${dir}/${name}`;
+    const baseDir = BaseDirectory.AppCache;
+    await writeFile(path, data.subarray(0, PACK_IO_CHUNK_BYTES), { baseDir });
+    for (let start = PACK_IO_CHUNK_BYTES; start < data.length; start += PACK_IO_CHUNK_BYTES) {
+      await writeFile(path, data.subarray(start, start + PACK_IO_CHUNK_BYTES), {
+        append: true,
+        create: false,
+        baseDir,
+      });
+    }
   },
   async rename(from, to) {
     const { rename, BaseDirectory } = await import('@tauri-apps/plugin-fs');
@@ -90,7 +109,9 @@ const createNativePackFs = (dir: string): TTSPackFs => ({
       const buffer = new Uint8Array(length);
       let read = 0;
       while (read < length) {
-        const n = await file.read(buffer.subarray(read));
+        const n = await file.read(
+          buffer.subarray(read, Math.min(read + PACK_IO_CHUNK_BYTES, length)),
+        );
         if (!n) break;
         read += n;
       }
