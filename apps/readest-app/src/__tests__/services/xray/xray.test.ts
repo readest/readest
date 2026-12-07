@@ -811,16 +811,18 @@ describe('updateXRay', () => {
   it('leaves a catch-up of more than ten requests to Update while reading', async () => {
     const { bookDoc, parsed } = createBook(2500);
     h.bookData['bookDoc'] = bookDoc;
+    h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
     h.location = pageAt(2);
     await updateXRay(BOOK, { wholeBatches: true });
     expect(h.generateChatText).not.toHaveBeenCalled();
-    expect(useXRayStore.getState().updates['hash']).toMatchObject({ behind: expect.any(Number) });
-    // Until the X-Ray moves, the book isn't read for it again.
+    expect(useXRayStore.getState().updates['hash']?.behind).toBeDefined();
+    // Further on, the book isn't read for it again until the X-Ray moves.
+    h.location = pageAt(2, 10);
     await updateXRay(BOOK, { wholeBatches: true });
     expect(parsed).toEqual([0, 1]);
-
-    h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
-    await updateXRay(BOOK);
+    // Gone back to within reach, it reads on again.
+    h.location = pageAt(1);
+    await updateXRay(BOOK, { wholeBatches: true });
     expect(h.generateChatText).toHaveBeenCalled();
     expect(useXRayStore.getState().updates['hash']).toEqual({ running: false });
   });

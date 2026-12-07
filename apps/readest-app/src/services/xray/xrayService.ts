@@ -1,3 +1,4 @@
+import * as CFI from 'foliate-js/epubcfi.js';
 import { create } from 'zustand';
 import { getContextTranslator } from '@/services/dictionaries/providers/contextProvider';
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
@@ -38,9 +39,15 @@ const IN_FLIGHT = 4;
 /** Names already in the X-Ray to send with it, the latest ones. */
 const KNOWN_NAMES = 200;
 
+/** Where the X-Ray ended, and the page, when reading on found it too far behind. */
+interface XRayBehind {
+  position: number;
+  location: string;
+}
+
 interface XRayState {
   /** Books being read into the X-Ray, or whose last update failed. */
-  updates: Record<string, { running: boolean; error?: string; behind?: number }>;
+  updates: Record<string, { running: boolean; error?: string; behind?: XRayBehind }>;
   /** Bumped when an X-Ray changes. */
   revision: number;
   /** The latest lookup with the X-Ray tool, for the Notebook's tab. */
@@ -309,8 +316,7 @@ export const updateXRay = async (
   const setUpdate = (update: XRayState['updates'][string]) =>
     useXRayStore.setState(({ updates }) => ({ updates: { ...updates, [bookHash]: update } }));
   let error: string | undefined;
-  // Where the X-Ray ends, when reading on found it too far behind the page.
-  let behind: number | undefined;
+  let behind: XRayBehind | undefined;
   let unlock: (() => void) | undefined;
   let saves = 0;
   // Batches are saved in reading order, one after another.
@@ -412,9 +418,11 @@ export const updateXRay = async (
       location,
     );
     if (wholeBatches) {
-      // Found too far behind, the book isn't read for it again until the X-Ray moves.
-      if (useXRayStore.getState().updates[bookHash]?.behind === position) {
-        behind = position;
+      // Found too far behind, the book isn't read for it again until the X-Ray
+      // moves or the reader goes back.
+      const was = useXRayStore.getState().updates[bookHash]?.behind;
+      if (was?.position === position && CFI.compare(location, was.location) >= 0) {
+        behind = was;
         return;
       }
       const ahead: XRayPassage[] = [];
@@ -423,7 +431,7 @@ export const updateXRay = async (
         signal.throwIfAborted();
         length += passage.text.length;
         if (length > AUTO_UPDATE_CHARS) {
-          behind = position;
+          behind = { position, location };
           return;
         }
         ahead.push(passage);

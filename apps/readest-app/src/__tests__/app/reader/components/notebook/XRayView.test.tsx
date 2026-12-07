@@ -167,7 +167,9 @@ describe('XRayView', () => {
 
   it('says when reading on left a long catch-up to Update (#8360)', async () => {
     h.xray = null;
-    useXRayStore.setState({ updates: { hash: { running: false, behind: 0 } } });
+    useXRayStore.setState({
+      updates: { hash: { running: false, behind: { position: 0, location: 'cfi-page' } } },
+    });
     await renderView();
     expect(screen.getByText('X-Ray is behind your page. Update X-Ray to catch up.')).toBeTruthy();
     act(() => useXRayStore.setState({ updates: { hash: { running: true } } }));

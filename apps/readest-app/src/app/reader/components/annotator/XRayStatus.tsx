@@ -96,7 +96,7 @@ export const XRayUpdateButton: React.FC<{ bookKey: string }> = ({ bookKey }) => 
           {_(update.error)}
         </p>
       )}
-      {update?.behind !== undefined && (
+      {update?.behind && (
         <p className='not-eink:opacity-70 text-center text-sm'>
           {_('X-Ray is behind your page. Update X-Ray to catch up.')}
         </p>
