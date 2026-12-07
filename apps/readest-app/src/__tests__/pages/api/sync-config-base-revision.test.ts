@@ -73,7 +73,7 @@ describe('a position push based on the revision the reader last saw (#8129)', ()
       location: 'stale-cfi',
       progress: [10, 100],
       updatedAt: 3000,
-      baseUpdatedAt: 1000,
+      baseUpdatedAts: [1000],
     });
 
     expect(response.status).toBe(200);
@@ -86,12 +86,25 @@ describe('a position push based on the revision the reader last saw (#8129)', ()
       location: 'earlier-cfi',
       progress: [10, 100],
       updatedAt: 3000,
-      baseUpdatedAt: 2000,
+      baseUpdatedAts: [2000],
     });
 
     expect(db.writes).toHaveLength(1);
     expect(db.config).toMatchObject({ location: 'earlier-cfi', updated_at: iso(3000) });
-    expect(db.config).not.toHaveProperty('baseUpdatedAt');
+    expect(db.config).not.toHaveProperty('baseUpdatedAts');
+  });
+
+  it("saves a move made while the reader's own earlier push was in flight", async () => {
+    // The row at t=2000 is this reader's own push: it last saw t=1000, pushed
+    // t=2000, and moved again before that reply came back.
+    await push({
+      location: 'next-cfi',
+      progress: [12, 100],
+      updatedAt: 3000,
+      baseUpdatedAts: [1000, 2000],
+    });
+
+    expect(db.config).toMatchObject({ location: 'next-cfi', updated_at: iso(3000) });
   });
 
   it('keeps last-writer-wins for a client that sends no revision', async () => {

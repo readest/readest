@@ -1061,11 +1061,12 @@ export async function POST(req: NextRequest) {
               dbRec as DBBookConfig,
               serverData as Pick<DBBookConfig, 'tts_packs'>,
             );
-            // An open reader sends the cloud revision it last saw. A row saved
-            // after it came from another device, so it stays even when this
-            // page turn is newer; the reader follows it or pushes again (#8129).
-            const base = (original as unknown as { baseUpdatedAt?: number }).baseUpdatedAt;
-            const staleBase = typeof base === 'number' && serverUpdatedAt > base;
+            // An open reader sends the rows it knows: the last one it saw and
+            // its own pushes since. Any other row came from another device, so
+            // it stays even when this page turn is newer; the reader follows it
+            // or pushes again (#8129).
+            const known = (original as unknown as { baseUpdatedAts?: number[] }).baseUpdatedAts;
+            const staleBase = Array.isArray(known) && !known.includes(serverUpdatedAt);
             if (clientIsNewer && !staleBase) {
               if (ttsPacks.value) (dbRec as DBBookConfig).tts_packs = ttsPacks.value;
               toUpdate.push(
