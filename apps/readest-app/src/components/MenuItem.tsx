@@ -126,7 +126,7 @@ const MenuItem: React.FC<MenuItemProps> = ({
               tabIndex={0}
               aria-expanded={isDetailsOpen}
               className={clsx(
-                'hover:bg-base-300 text-base-content cursor-pointer rounded-md p-1 py-[10px] pe-3',
+                'menu-item-target hover:bg-base-300 text-base-content cursor-pointer rounded-md p-1 py-[10px] pe-3',
                 disabled && 'btn-disabled cursor-not-allowed text-gray-400',
                 buttonClass,
               )}
@@ -151,7 +151,7 @@ const MenuItem: React.FC<MenuItemProps> = ({
         aria-live={toggled === undefined ? 'polite' : 'off'}
         tabIndex={disabled ? -1 : 0}
         className={clsx(
-          'hover:bg-base-300 text-base-content flex w-full min-w-0 flex-col items-center justify-center rounded-md p-1 py-[10px]',
+          'menu-item-target hover:bg-base-300 text-base-content flex w-full min-w-0 flex-col items-center justify-center rounded-md p-1 py-[10px]',
           disabled && 'btn-disabled text-gray-400',
           buttonClass,
         )}

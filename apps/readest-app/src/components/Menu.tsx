@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import React, { useRef } from 'react';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useThemeStore } from '@/store/themeStore';
 
 interface MenuProps {
@@ -14,6 +15,7 @@ const Menu: React.FC<MenuProps> = ({ children, className, style, onCancel }) => 
   const menuRef = useRef<HTMLDivElement | null>(null);
   const insets = useThemeStore((state) => state.safeAreaInsets);
 
+  const largeTouchTargets = useSettingsStore((state) => state.settings.largeMenuTouchTargets);
   useKeyDownActions({ onCancel, elementRef: menuRef });
 
   return (
@@ -22,6 +24,7 @@ const Menu: React.FC<MenuProps> = ({ children, className, style, onCancel }) => 
       role='none'
       className={clsx(
         'menu-container max-h-[calc(100vh-var(--menu-inset-y)-96px)] overflow-y-auto border-0',
+        largeTouchTargets && '[&_.menu-item-target]:min-h-12',
         className,
       )}
       style={

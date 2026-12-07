@@ -862,6 +862,18 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
           data-setting-id='settings.control.reverseWheelPaging'
         />
         <SettingsSwitchRow
+          label={_('Larger Menu Touch Targets')}
+          checked={settings.largeMenuTouchTargets ?? false}
+          onChange={() =>
+            void saveSysSettings(
+              envConfig,
+              'largeMenuTouchTargets',
+              !settings.largeMenuTouchTargets,
+            )
+          }
+          data-setting-id='settings.control.largeMenuTouchTargets'
+        />
+        <SettingsSwitchRow
           label={_('Gamepad Support')}
           checked={gamepadEnabled}
           onChange={() => setGamepadEnabled(!gamepadEnabled)}

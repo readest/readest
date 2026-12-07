@@ -624,6 +624,12 @@ const controlPanelItems = [
     section: 'Device',
   },
   {
+    id: 'settings.control.largeMenuTouchTargets',
+    labelKey: _('Larger Menu Touch Targets'),
+    keywords: ['touch', 'menu', 'button', 'larger', 'accessibility', 'steam', 'deck'],
+    section: 'Device',
+  },
+  {
     id: 'settings.control.gamepadEnabled',
     labelKey: _('Gamepad Support'),
     keywords: ['gamepad', 'controller', 'joystick', 'steam', 'deck', 'joypad'],
