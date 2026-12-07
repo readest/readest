@@ -194,6 +194,14 @@ const resolveThemePalette = (themeColor: string, isDarkMode: boolean): Palette =
   return isDarkMode ? resolved.colors.dark : resolved.colors.light;
 };
 
+export const getReaderNavigationBarOptions = () => {
+  const { themeColor, isDarkMode } = useThemeStore.getState();
+  return {
+    showNavigationBar: true,
+    navigationBarBackground: resolveThemePalette(themeColor, isDarkMode)['base-100'],
+  };
+};
+
 // The palette key the page chrome last asked for: the route's background, or an
 // open sidebar's or notebook's. A theme change re-resolves this key in the new
 // palette instead of resetting it to the route's.

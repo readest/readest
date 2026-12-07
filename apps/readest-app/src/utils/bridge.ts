@@ -50,6 +50,7 @@ export interface SetSystemUIVisibilityRequest {
   visible: boolean;
   darkMode: boolean;
   showNavigationBar?: boolean;
+  navigationBarBackground?: string;
 }
 
 export interface SetSystemUIVisibilityResponse {

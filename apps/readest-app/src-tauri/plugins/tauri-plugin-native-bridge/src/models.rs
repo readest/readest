@@ -110,6 +110,7 @@ pub struct SetSystemUIVisibilityRequest {
     pub dark_mode: bool,
     #[serde(default)]
     pub show_navigation_bar: bool,
+    pub navigation_bar_background: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

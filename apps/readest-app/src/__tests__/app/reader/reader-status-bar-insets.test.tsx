@@ -63,6 +63,7 @@ vi.mock('@/app/reader/components/ProofreadRules', () => ({ ProofreadRulesManager
 vi.mock('@/app/reader/components/ReaderContent', () => ({ default: () => null }));
 
 import { useThemeStore } from '@/store/themeStore';
+import { themes } from '@/styles/themes';
 import Reader from '@/app/reader/components/Reader';
 
 beforeEach(() => {
@@ -85,12 +86,18 @@ describe('Reader status bar visibility', () => {
 
   it('requests the Android navigation bar with reader controls and hides both on dismiss', async () => {
     h.android = true;
+    const theme = themes[0]!;
+    useThemeStore.setState({ themeColor: theme.name, isDarkMode: false });
     const view = render(<Reader />);
     h.hoveredBookKey = 'book';
     view.rerender(<Reader />);
     await act(async () => {});
     expect(h.setSystemUIVisibility).toHaveBeenLastCalledWith(
-      expect.objectContaining({ visible: true, showNavigationBar: true }),
+      expect.objectContaining({
+        visible: true,
+        showNavigationBar: true,
+        navigationBarBackground: theme.colors.light['base-100'],
+      }),
     );
     h.hoveredBookKey = '';
     view.rerender(<Reader />);

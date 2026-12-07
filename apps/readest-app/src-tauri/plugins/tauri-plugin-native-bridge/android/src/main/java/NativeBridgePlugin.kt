@@ -112,6 +112,7 @@ class SetSystemUIVisibilityRequestArgs {
     var visible: Boolean? = false
     var darkMode: Boolean? = false
     var showNavigationBar: Boolean? = false
+    var navigationBarBackground: String? = null
 }
 
 @InvokeArg
@@ -967,7 +968,10 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
             window.statusBarColor = Color.TRANSPARENT
             @Suppress("DEPRECATION")
             window.navigationBarColor = Color.TRANSPARENT
-            readerNavigationBar.update(showNavigationBar, isDarkMode)
+            val background = args.navigationBarBackground?.let {
+                runCatching { Color.parseColor(it) }.getOrNull()
+            }
+            readerNavigationBar.update(showNavigationBar, isDarkMode, background)
             ret.put("success", true)
         } catch (e: Exception) {
             ret.put("success", false)

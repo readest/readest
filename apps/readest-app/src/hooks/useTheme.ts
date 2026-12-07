@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import { useEnv } from '@/context/EnvContext';
-import { useThemeStore } from '@/store/themeStore';
+import { getReaderNavigationBarOptions, useThemeStore } from '@/store/themeStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useSafeAreaInsets } from './useSafeAreaInsets';
 import { applyCustomTheme, Palette, ThemeScope } from '@/styles/themes';
@@ -81,7 +81,9 @@ export const useTheme = ({
       setSystemUIVisibility({
         visible,
         darkMode: isDarkMode,
-        ...(appService.isAndroidApp && themeScope === 'reader' ? { showNavigationBar: true } : {}),
+        ...(appService.isAndroidApp && themeScope === 'reader'
+          ? getReaderNavigationBarOptions()
+          : {}),
       }).then(() => {
         // iPhone Duo's status bar carries a side safe-area inset of its own
         // (its strip), so re-read the insets for the new state. Other iOS
@@ -92,7 +94,7 @@ export const useTheme = ({
       });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [appService, isDarkMode, systemUIVisible, themeScope],
+    [appService, isDarkMode, systemUIVisible, themeColor, themeScope],
   );
 
   useEffect(() => {

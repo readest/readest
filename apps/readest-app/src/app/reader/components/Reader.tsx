@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useEnv } from '@/context/EnvContext';
 import { useTheme } from '@/hooks/useTheme';
 import { useLibrary } from '@/hooks/useLibrary';
-import { useThemeStore } from '@/store/themeStore';
+import { getReaderNavigationBarOptions, useThemeStore } from '@/store/themeStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useNotebookStore } from '@/store/notebookStore';
@@ -149,7 +149,7 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
     setSystemUIVisibility({
       visible,
       darkMode: isDarkMode,
-      ...(appService?.isAndroidApp ? { showNavigationBar: true } : {}),
+      ...(appService?.isAndroidApp ? getReaderNavigationBarOptions() : {}),
     }).then(() => {
       // iPhone Duo's status bar carries a side inset of its own (its strip):
       // re-read it so the toolbar chrome clears the strip. Other devices never
