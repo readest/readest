@@ -278,7 +278,7 @@ flowchart LR
 
     Native -- "@tauri-apps/api invoke()" --> Rust["src-tauri Rust commands"]
     Native --> Plugins["Tauri plugins<br/>(fs, dialog, http, oauth, native-bridge, native-tts, turso)"]
-    Web --> Browser["browser APIs (File, IndexedDB, fetch)"]
+    Web --> Browser["browser APIs (File, IndexedDB, OPFS, fetch)"]
     Web --> RemoteAPI["fetch() to /api/*"]
     Node --> Fs["node:fs, node:path"]
 ```

@@ -16,7 +16,10 @@ vi.mock('@/utils/access', async (orig) => ({
   getUserID: () => getUserIDMock(),
 }));
 
-import { getBookDataDestinations } from '@/services/sync/bookData/destinationsFor';
+import {
+  getBookDataDestinations,
+  hasBookDataDestination,
+} from '@/services/sync/bookData/destinationsFor';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import type { Book } from '@/types/book';
@@ -101,5 +104,43 @@ describe('getBookDataDestinations', () => {
     } as Partial<SystemSettings>);
     expect(await ids()).toEqual([]);
     expect(createProviderMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('hasBookDataDestination', () => {
+  const signIn = (id?: string) =>
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(id ? { id } : {}) });
+  afterEach(() => vi.unstubAllGlobals());
+
+  test('counts an enabled, unpaused backend without building its provider', () => {
+    signIn();
+    gateMock.mockReturnValue({ readest: false, backends: ['gdrive'], paused: false });
+    expect(hasBookDataDestination('h')).toBe(true);
+    gateMock.mockReturnValue({ readest: false, backends: ['gdrive'], paused: true });
+    expect(hasBookDataDestination('h')).toBe(false);
+    expect(createProviderMock).not.toHaveBeenCalled();
+  });
+
+  test('counts Readest Cloud for an uploaded book of the stored user, without a session check', () => {
+    gateMock.mockReturnValue({ readest: true, backends: [], paused: false });
+    setSettings({ readestCloud: { enabled: true } } as Partial<SystemSettings>);
+    signIn('u1');
+    expect(hasBookDataDestination('h')).toBe(true);
+    signIn();
+    expect(hasBookDataDestination('h')).toBe(false);
+    signIn('u1');
+    setBook({ uploadedAt: null });
+    expect(hasBookDataDestination('h')).toBe(false);
+    expect(getUserIDMock).not.toHaveBeenCalled();
+  });
+
+  test('counts none when Book Data is off', () => {
+    signIn('u1');
+    gateMock.mockReturnValue({ readest: true, backends: ['webdav'], paused: false });
+    setSettings({
+      readestCloud: { enabled: true },
+      syncCategories: { book_data: false },
+    } as Partial<SystemSettings>);
+    expect(hasBookDataDestination('h')).toBe(false);
   });
 });
