@@ -236,10 +236,15 @@ describe('Readest Cloud AI', () => {
     expect(h.finish).toHaveBeenCalledExactlyOnceWith(7, 'gemini-3.8-flash', undefined, undefined);
   });
 
-  it('gives the call back when a reply that is not streamed is unreadable', async () => {
-    fetchMock.mockResolvedValueOnce(new Response('{"choices": [', { status: 200 }));
+  it.each([
+    ['is unreadable', () => new Response('{"choices": [', { status: 200 })],
+    ['has no answer', () => Response.json({ choices: [{ message: { content: null } }] })],
+    ['has no choices', () => Response.json({ choices: [] })],
+  ])('gives the call back when a reply that is not streamed %s', async (_name, upstream) => {
+    fetchMock.mockResolvedValueOnce(upstream());
     expect((await post({ model: 'xray', messages: MESSAGES })).status).toBe(502);
     expect(h.refund).toHaveBeenCalledExactlyOnceWith(7);
+    expect(h.finish).not.toHaveBeenCalled();
   });
 
   it('gives the call back when the AI fails or can not be reached', async () => {

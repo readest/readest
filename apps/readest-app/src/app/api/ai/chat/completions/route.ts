@@ -165,12 +165,21 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   if (!stream) {
-    let reply: { model?: string; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+    let reply: {
+      model?: string;
+      choices?: { message?: { content?: string | null } }[];
+      usage?: { prompt_tokens?: number; completion_tokens?: number };
+    };
     try {
       reply = await upstream.json();
     } catch (error) {
       await refundAICall(callId);
       console.error('AI gateway reply unreadable:', error);
+      return errorResponse('UPSTREAM_ERROR', 502);
+    }
+    if (!reply.choices?.some((choice) => choice.message?.content)) {
+      await refundAICall(callId);
+      console.error('AI gateway reply has no answer');
       return errorResponse('UPSTREAM_ERROR', 502);
     }
     await finishAICall(
