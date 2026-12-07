@@ -106,13 +106,12 @@ export const useProgressSync = (bookKey: string) => {
     delete compressedConfig.booknotes;
     delete compressedConfig.audiobook;
     // List the rows the server can hold as far as this reader knows: the one it
-    // last returned and this reader's own pushes since. The server keeps any
-    // other row, which only another device can have saved.
+    // last returned and this reader's last pushes (two of them can commit in
+    // either order). The server keeps any other row, which only another device
+    // can have saved, and an empty list keeps any row at all.
     const seen = cloudConfig.current?.updatedAt;
-    if (seen) {
-      const own = [...pushedUpdatedAts.current].filter((t) => t > seen);
-      compressedConfig.baseUpdatedAts = [seen, ...own];
-    }
+    const own = [...pushedUpdatedAts.current].slice(-8);
+    compressedConfig.baseUpdatedAts = seen && !own.includes(seen) ? [seen, ...own] : own;
     if (config.updatedAt) pushedUpdatedAts.current.add(config.updatedAt);
     // The /api/sync POST handler piggybacks books.progress + books.updated_at
     // off this configs push (saves the separate syncBooks round-trip that

@@ -1343,6 +1343,13 @@ describe('a stale open reader', () => {
     expect(pushedConfig()).toEqual([expect.objectContaining({ baseUpdatedAts: [900] })]);
   });
 
+  test('sends an empty list when it has seen no cloud row, so a row saved since is kept', async () => {
+    renderHook(() => useProgressSync('h1-view1'));
+    await flushAutoSync();
+
+    expect(pushedConfig()).toEqual([expect.objectContaining({ baseUpdatedAts: [] })]);
+  });
+
   test('moves to the newer position the server kept instead of its page turn', async () => {
     // The page turn here (t=2000) is newer than the other device's save (t=1500).
     h.config.updatedAt = 2000;
@@ -1445,8 +1452,34 @@ describe('a stale open reader', () => {
     h.state.progress = { location: 'cfi-rewound' };
     rerender();
     await flushAutoSync();
-    expect(pushedConfig()).toEqual([expect.objectContaining({ baseUpdatedAts: [2000] })]);
+    expect(pushedConfig()).toEqual([expect.objectContaining({ baseUpdatedAts: [2000, 1000] })]);
     expect(h.view.goTo).toHaveBeenCalledTimes(1);
+  });
+
+  test('keeps its last pushes on the list, so two that commit in reverse order do not lock it out', async () => {
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: 'cfi-loc', updatedAt: 900 }];
+    const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+    await flushAutoSync();
+    h.config.updatedAt = 3000;
+    h.state.progress = { location: 'cfi-loc-next' };
+    rerender();
+    await flushAutoSync();
+
+    // The server read both pushes before writing either and kept t=1000. The
+    // reply for t=3000 came back first; the one for t=1000 is older, ignored.
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: 'cfi-loc-next', updatedAt: 3000 }];
+    rerender();
+    await advance(0);
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: 'cfi-loc', updatedAt: 1000 }];
+    rerender();
+    await advance(0);
+
+    // The next move still lists t=1000, so the server takes it.
+    h.config.updatedAt = 4000;
+    h.state.progress = { location: 'cfi-loc-later' };
+    rerender();
+    await flushAutoSync();
+    expect(pushedConfig()).toEqual([expect.objectContaining({ baseUpdatedAts: [1000, 3000] })]);
   });
 
   test('leaves the reader alone when the server saved its push', async () => {
