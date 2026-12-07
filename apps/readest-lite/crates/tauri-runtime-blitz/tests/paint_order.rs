@@ -134,3 +134,46 @@ fn a_lifted_relative_box_scrolls_with_its_scroll_container() {
         "no longer at its unscrolled place"
     );
 }
+
+/// A stacking context that isn't positioned (a transform, opacity, a filter, `isolation`) paints
+/// as a positioned box with z-index 0: in tree order with the positioned boxes, above the in-flow
+/// content, and lifted past a static parent as they are. foliate-js's scrolled flow gives its
+/// container `transform: translateZ(0)` after the positioned white `#background`: Lite painted
+/// the container in the in-flow pass, under the background, and showed a blank page. Expected
+/// values are Chromium's.
+#[test]
+fn a_stacking_context_that_is_not_positioned_paints_with_the_positioned_boxes() {
+    let black = "<div style='width:150px; height:150px; background:black'></div>";
+    let after = |style: &str| {
+        format!(
+            "<div style='position:relative; width:200px; height:200px'>\
+               <div style='position:absolute; inset:0; background:white'></div>\
+               <div style='{style}'>{black}</div>\
+             </div>"
+        )
+    };
+    for (style, expected) in [
+        ("transform:translateZ(0)", 0),
+        ("opacity:0.8", 51),
+        ("filter:grayscale(0)", 0),
+        ("isolation:isolate", 0),
+        // Not a stacking context: in-flow, under the positioned background.
+        ("", 255),
+    ] {
+        assert_eq!(luma(&after(style), 10, 10), expected, "{style}");
+    }
+    let static_parent = format!(
+        "<div style='position:relative; width:200px; height:200px'>\
+           <div style='position:absolute; inset:0; background:white'></div>\
+           <div><div style='transform:translateZ(0)'>{black}</div></div>\
+         </div>"
+    );
+    assert_eq!(luma(&static_parent, 10, 10), 0, "in a static parent");
+    let before = format!(
+        "<div style='position:relative; width:200px; height:200px'>\
+           <div style='transform:translateZ(0)'>{black}</div>\
+           <div style='position:absolute; inset:0; background:white'></div>\
+         </div>"
+    );
+    assert_eq!(luma(&before, 10, 10), 255, "before the positioned box");
+}

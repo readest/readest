@@ -367,6 +367,11 @@
   left, as in Chromium: their offsets, which column a point is in, and the paint clips of the
   first and last columns are mirrored. A Hebrew book's chapter counted one page in foliate-js,
   whose range over the body ended where the root does.
+- `blitz-dom` layout/paint_tree: a stacking context that isn't positioned (a transform, opacity,
+  a filter, `isolation`, a blend mode) paints as a positioned box with z-index 0, in tree order
+  with the positioned boxes, and is lifted past a static parent as they are (CSS Transforms 1
+  §3). foliate-js's scrolled flow gives its container `transform: translateZ(0)` after the
+  positioned white `#background`, which covered the whole book.
 
 ## stylo.diff (servo/stylo 2dca34592, 0.23.0)
 
