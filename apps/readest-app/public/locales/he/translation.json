@@ -3200,5 +3200,7 @@
   "Could not copy annotations": "לא ניתן להעתיק את ההערות",
   "Change Highlight Color": "שנה צבע הדגשה",
   "Delete Selected Annotations?": "למחוק את ההערות שנבחרו?",
-  "Confirm Delete": "אשר מחיקה"
+  "Confirm Delete": "אשר מחיקה",
+  "Notebook Formatting": "עיצוב המחברת",
+  "Bulleted List": "רשימה עם תבליטים"
 }

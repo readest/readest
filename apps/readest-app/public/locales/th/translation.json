@@ -3038,5 +3038,7 @@
   "Could not copy annotations": "ไม่สามารถคัดลอกคำอธิบายประกอบได้",
   "Change Highlight Color": "เปลี่ยนสีไฮไลต์",
   "Delete Selected Annotations?": "ลบคำอธิบายประกอบที่เลือกหรือไม่",
-  "Confirm Delete": "ยืนยันการลบ"
+  "Confirm Delete": "ยืนยันการลบ",
+  "Notebook Formatting": "การจัดรูปแบบสมุดบันทึก",
+  "Bulleted List": "รายการสัญลักษณ์แสดงหัวข้อย่อย"
 }

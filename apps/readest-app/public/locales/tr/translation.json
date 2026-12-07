@@ -3119,5 +3119,7 @@
   "Could not copy annotations": "Açıklamalar kopyalanamadı",
   "Change Highlight Color": "Vurgu rengini değiştir",
   "Delete Selected Annotations?": "Seçili açıklamalar silinsin mi?",
-  "Confirm Delete": "Silmeyi onayla"
+  "Confirm Delete": "Silmeyi onayla",
+  "Notebook Formatting": "Defter biçimlendirmesi",
+  "Bulleted List": "Madde işaretli liste"
 }

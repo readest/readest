@@ -3038,5 +3038,7 @@
   "Could not copy annotations": "주석을 복사할 수 없습니다",
   "Change Highlight Color": "하이라이트 색상 변경",
   "Delete Selected Annotations?": "선택한 주석을 삭제할까요?",
-  "Confirm Delete": "삭제 확인"
+  "Confirm Delete": "삭제 확인",
+  "Notebook Formatting": "노트 서식",
+  "Bulleted List": "글머리 기호 목록"
 }

@@ -3119,5 +3119,7 @@
   "Could not copy annotations": "ანოტაციების კოპირება ვერ მოხერხდა",
   "Change Highlight Color": "მონიშვნის ფერის შეცვლა",
   "Delete Selected Annotations?": "წავშალო არჩეული ანოტაციები?",
-  "Confirm Delete": "წაშლის დადასტურება"
+  "Confirm Delete": "წაშლის დადასტურება",
+  "Notebook Formatting": "რვეულის ფორმატირება",
+  "Bulleted List": "მარკირებული სია"
 }

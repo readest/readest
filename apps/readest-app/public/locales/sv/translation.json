@@ -3119,5 +3119,7 @@
   "Could not copy annotations": "Det gick inte att kopiera anteckningarna",
   "Change Highlight Color": "Ändra markeringsfärg",
   "Delete Selected Annotations?": "Ta bort valda anteckningar?",
-  "Confirm Delete": "Bekräfta borttagning"
+  "Confirm Delete": "Bekräfta borttagning",
+  "Notebook Formatting": "Formatering av anteckningsbok",
+  "Bulleted List": "Punktlista"
 }

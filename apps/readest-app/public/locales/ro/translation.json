@@ -3200,5 +3200,7 @@
   "Could not copy annotations": "Adnotările nu au putut fi copiate",
   "Change Highlight Color": "Schimbă culoarea evidențierii",
   "Delete Selected Annotations?": "Ștergi adnotările selectate?",
-  "Confirm Delete": "Confirmă ștergerea"
+  "Confirm Delete": "Confirmă ștergerea",
+  "Notebook Formatting": "Formatarea carnetului",
+  "Bulleted List": "Listă cu marcatori"
 }

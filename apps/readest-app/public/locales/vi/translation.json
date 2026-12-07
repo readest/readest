@@ -3038,5 +3038,7 @@
   "Could not copy annotations": "Không thể sao chép chú thích",
   "Change Highlight Color": "Đổi màu đánh dấu",
   "Delete Selected Annotations?": "Xóa các chú thích đã chọn?",
-  "Confirm Delete": "Xác nhận xóa"
+  "Confirm Delete": "Xác nhận xóa",
+  "Notebook Formatting": "Định dạng sổ tay",
+  "Bulleted List": "Danh sách dấu đầu dòng"
 }

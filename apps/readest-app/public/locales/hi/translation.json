@@ -3119,5 +3119,7 @@
   "Could not copy annotations": "टिप्पणियाँ कॉपी नहीं की जा सकीं",
   "Change Highlight Color": "हाइलाइट का रंग बदलें",
   "Delete Selected Annotations?": "चुनी गई टिप्पणियाँ हटाएं?",
-  "Confirm Delete": "हटाने की पुष्टि करें"
+  "Confirm Delete": "हटाने की पुष्टि करें",
+  "Notebook Formatting": "नोटबुक फ़ॉर्मेटिंग",
+  "Bulleted List": "बुलेट सूची"
 }

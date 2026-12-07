@@ -3119,5 +3119,7 @@
   "Could not copy annotations": "Δεν ήταν δυνατή η αντιγραφή των σχολιασμών",
   "Change Highlight Color": "Αλλαγή χρώματος επισήμανσης",
   "Delete Selected Annotations?": "Διαγραφή των επιλεγμένων σχολιασμών;",
-  "Confirm Delete": "Επιβεβαίωση διαγραφής"
+  "Confirm Delete": "Επιβεβαίωση διαγραφής",
+  "Notebook Formatting": "Μορφοποίηση σημειωματάριου",
+  "Bulleted List": "Λίστα με κουκκίδες"
 }

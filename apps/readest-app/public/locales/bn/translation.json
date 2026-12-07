@@ -3119,5 +3119,7 @@
   "Could not copy annotations": "টীকা কপি করা যায়নি",
   "Change Highlight Color": "হাইলাইটের রং পরিবর্তন করুন",
   "Delete Selected Annotations?": "নির্বাচিত টীকা মুছবেন?",
-  "Confirm Delete": "মুছে ফেলা নিশ্চিত করুন"
+  "Confirm Delete": "মুছে ফেলা নিশ্চিত করুন",
+  "Notebook Formatting": "নোটবুক বিন্যাস",
+  "Bulleted List": "বুলেট তালিকা"
 }

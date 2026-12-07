@@ -3119,5 +3119,7 @@
   "Could not copy annotations": "Anmerkungen konnten nicht kopiert werden",
   "Change Highlight Color": "Markierungsfarbe ändern",
   "Delete Selected Annotations?": "Ausgewählte Anmerkungen löschen?",
-  "Confirm Delete": "Löschen bestätigen"
+  "Confirm Delete": "Löschen bestätigen",
+  "Notebook Formatting": "Notizbuch-Formatierung",
+  "Bulleted List": "Aufzählung"
 }
