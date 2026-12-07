@@ -303,7 +303,13 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
           type='button'
           title={_('Clear X-Ray')}
           aria-label={_('Clear X-Ray')}
-          onClick={() => void clearBookXRay(bookKey, _('Clear the X-Ray of this book?'))}
+          onClick={() =>
+            void clearBookXRay(
+              bookKey,
+              _('Clear the X-Ray of this book?'),
+              _('Clear the X-Ray of this book? Devices that sync Book Data will clear it too.'),
+            )
+          }
           className='btn btn-ghost btn-sm btn-square absolute end-3'
         >
           <LuTrash2 className='size-4' />

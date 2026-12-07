@@ -1,4 +1,5 @@
 import type { DatabaseService } from '@/types/database';
+import type { AppService } from '@/types/system';
 import type {
   BookMeta,
   ChunkRow,
@@ -264,11 +265,36 @@ export class ReedyDb {
 
   async dropBookData(bookHash: string): Promise<void> {
     await this.enqueue(async () => {
-      await this.db.execute('DELETE FROM reedy_book_chunk_embeddings WHERE book_hash = ?', [
-        bookHash,
-      ]);
+      // Embeddings table is created lazily on first write and may not exist yet.
+      const has = await this.db.select<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='reedy_book_chunk_embeddings'",
+      );
+      if (has.length > 0) {
+        await this.db.execute('DELETE FROM reedy_book_chunk_embeddings WHERE book_hash = ?', [
+          bookHash,
+        ]);
+      }
       await this.db.execute('DELETE FROM reedy_book_chunks WHERE book_hash = ?', [bookHash]);
       await this.db.execute('DELETE FROM reedy_book_meta WHERE book_hash = ?', [bookHash]);
+    });
+  }
+
+  /** Drop the agent's book-scoped memories and their vectors; purge only, not Clear. */
+  async dropBookMemories(bookHash: string): Promise<void> {
+    await this.enqueue(async () => {
+      const has = await this.db.select<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='reedy_memory_embeddings'",
+      );
+      if (has.length > 0) {
+        await this.db.execute(
+          `DELETE FROM reedy_memory_embeddings WHERE memory_id IN
+             (SELECT id FROM reedy_memory WHERE scope = 'book' AND scope_key = ?)`,
+          [bookHash],
+        );
+      }
+      await this.db.execute("DELETE FROM reedy_memory WHERE scope = 'book' AND scope_key = ?", [
+        bookHash,
+      ]);
     });
   }
 
@@ -550,6 +576,19 @@ export class ReedyDb {
 
     return reciprocalRankFusion(vectorRows, ftsRows, k);
   }
+}
+
+/** Drops a book's Reedy index and agent memories without loading an embedding model. */
+export async function deleteReedyBookData(appService: AppService, bookHash: string): Promise<void> {
+  // Opening creates the file; Reedy runs only on Tauri and only once enabled.
+  if (!(await appService.databaseExists('reedy.db', 'Data'))) return;
+  const db = await appService.openDatabase('reedy', 'reedy.db', 'Data', {
+    experimental: ['index_method'],
+  });
+  const reedy = new ReedyDb(db);
+  await reedy.dropBookData(bookHash);
+  await reedy.dropBookMemories(bookHash);
+  await reedy.checkpoint();
 }
 
 // ---------------------------------------------------------------------------

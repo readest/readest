@@ -220,6 +220,14 @@ msgstr "Sesja wygasła, zaloguj się ponownie"
 msgid "Not authenticated"
 msgstr "Brak uwierzytelnienia"
 
+#: api.py:328
+msgid "Readest Cloud is limiting sync requests from this account. Try again after %s."
+msgstr "Readest Cloud ogranicza żądania synchronizacji z tego konta. Spróbuj ponownie po %s."
+
+#: api.py:334
+msgid "Readest Cloud is limiting sync requests from this account. Try again later."
+msgstr "Readest Cloud ogranicza żądania synchronizacji z tego konta. Spróbuj ponownie później."
+
 msgid "Request failed (%s)"
 msgstr "Żądanie nie powiodło się (%s)"
 

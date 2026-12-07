@@ -87,7 +87,9 @@ export class PointerHandwritingBackend {
   };
 
   private isEraserEvent(e: PointerEvent) {
-    // Eraser tip (32), or barrel button (2), including the S Pen.
+    // Eraser tip (32), or barrel button (2). Android's WebView drops the barrel
+    // button from contacts, so MainActivity hands a contact that starts with
+    // it held over as an eraser (StylusBarrelEraser).
     return e.pointerType === 'pen' && (e.button === 5 || e.button === 2 || (e.buttons & 34) !== 0);
   }
 

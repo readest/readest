@@ -50,6 +50,9 @@ PNPM_VERSION = "10.28.1"
 # STATS_COMPACT_SEGMENT_ROWS=10000. See docs/stats-archive.md.
 STATS_COMPACT_ENABLED = "true"
 STATS_COMPACT_USERS_PER_RUN = "100"
+# Sync API throttle, volume tier: MB of GET /api/sync responses one account may
+# pull per UTC day before its pulls answer 429 until midnight. Unset = off.
+SYNC_PULL_DAILY_BUDGET_MB = "3072"
 
 # Readest Voice: the readest-voice Worker (readest/readest-voice repo) runs the
 # dispatcher, RunPod and the download workers; the /api/tts/readest routes
@@ -112,3 +115,18 @@ dataset = "iap_webhooks"
 [[analytics_engine_datasets]]
 binding = "STATS_COMPACT_AE"
 dataset = "stats_compact"
+
+# Sync API throttle (src/libs/syncThrottle.ts, docs/sync-throttle.md). Burst
+# tier: requests per minute per account across every /api/sync* route, set far
+# above any real client; the count is kept per Cloudflare location.
+[[ratelimits]]
+name = "SYNC_RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 600, period = 60 }
+
+# Throttle metrics: one point per refused request (blobs ['burst'|'budget'])
+# and per account that passes its daily pull budget (blobs ['over_budget'],
+# doubles [total_kb]); indexes [user_id].
+[[analytics_engine_datasets]]
+binding = "SYNC_THROTTLE_AE"
+dataset = "sync_throttle"

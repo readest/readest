@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   premium: true,
+  onDevice: false,
   spoilerFree: true,
   targetLang: 'de',
   location: '',
@@ -22,6 +23,11 @@ vi.mock('@/services/translators/custom/openaiCompatible', async (importOriginal)
 vi.mock('@/services/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/environment')>()),
   default: { getAppService: async () => h.appService },
+}));
+vi.mock('@/services/translators/custom/onDevice', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/translators/custom/onDevice')>()),
+  isOnDeviceLLMSupported: () => h.onDevice,
+  prepareOnDevice: async () => ({ contextSize: 4096, languages: [] }),
 }));
 vi.mock('@/store/readerProgressStore', () => ({
   getBookProgress: () => ({ location: h.location }),
@@ -45,7 +51,7 @@ import { getMigrations } from '@/services/database/migrations';
 import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
 import { xrayProvider } from '@/services/dictionaries/providers/xrayProvider';
 import { readPassages, type XRayPassage } from '@/services/xray/bookText';
-import { extractXRay, groundXRay } from '@/services/xray/extract';
+import { estimateTokens, extractXRay, groundXRay } from '@/services/xray/extract';
 import { XRay } from '@/services/xray/snapshot';
 import { cfiOfMention, findMentions } from '@/services/xray/mentions';
 import { __resetXRayStoreForTests } from '@/services/xray/store';
@@ -73,10 +79,11 @@ const CHAPTERS = [
   'Boris betrayed Anna at sea. ',
   'Anna forgave Boris. ',
 ];
+const CJK_CHAPTERS = ['安娜在喀山遇見了鮑里斯。', '鮑里斯在海上背叛了安娜。', '安娜原諒了鮑里斯。'];
 
-const createBook = (repeat = 60) => {
+const createBook = (repeat = 60, chapters = CHAPTERS) => {
   const parsed: number[] = [];
-  const sections = CHAPTERS.map((text, index) => ({
+  const sections = chapters.map((text, index) => ({
     createDocument: async () => {
       parsed.push(index);
       const doc = document.implementation.createHTMLDocument();
@@ -109,6 +116,7 @@ beforeEach(async () => {
   await migrate(db, getMigrations('xray'));
   h.appService = { openDatabase: async () => db };
   h.premium = true;
+  h.onDevice = false;
   h.spoilerFree = true;
   h.targetLang = 'de';
   h.generateChatText.mockReset();
@@ -239,6 +247,16 @@ describe('readPassages', () => {
   });
 });
 
+describe('estimateTokens', () => {
+  it('counts about four characters a token, and a token for each CJK character', () => {
+    expect(estimateTokens('a'.repeat(400))).toBe(100);
+    expect(estimateTokens('紅樓夢')).toBe(3);
+    expect(estimateTokens('かなカナ한글')).toBe(6);
+    // CJK punctuation counts as other characters.
+    expect(estimateTokens('賈寶玉，Anna。')).toBe(3 + 6 / 4);
+  });
+});
+
 describe('groundXRay', () => {
   const passages: XRayPassage[] = [
     { position: 0, text: 'Soon Anna met Boris.', cfiAt: (offset) => `cfi-${offset}` },
@@ -286,9 +304,9 @@ describe('groundXRay', () => {
       { entities: [entity('Queen', '"Off with her head!" the Queen-shouting-said...')] },
       book,
     );
-    // As the book has it, with its opening quotation mark and without the ellipsis.
+    // As the book has it, with its opening quotation mark, to the end of the sentence.
     expect(data.entities[0]!.quotes).toEqual([
-      { text: '“Off with her head!” the Queen—shouting—said', cfi: '0' },
+      { text: '“Off with her head!” the Queen—shouting—said.', cfi: '0' },
     ]);
   });
 
@@ -344,6 +362,66 @@ describe('groundXRay', () => {
     }));
     const data = groundXRay({ entities: [entity('Anna', 'Anna said... yes.', 1)] }, book);
     expect(data.entities[0]!.quotes).toEqual([{ text: 'Anna said… yes.', cfi: '1:0' }]);
+  });
+  describe('a quote of the first words of a sentence', () => {
+    const quoteOf = (text: string, quote: string) =>
+      groundXRay({ entities: [entity('Anna', quote)] }, [
+        { position: 0, text, cfiAt: (at) => `${at}` },
+      ]).entities[0]?.quotes;
+
+    // Asked for a few words, so that replies spend no tokens on the rest (#8360).
+    it('is shown to the end of its sentence, as the book has it', () => {
+      expect(quoteOf('Soon Anna met Boris. Then Clara left.', 'Anna met')).toEqual([
+        { text: 'Anna met Boris.', cfi: '5' },
+      ]);
+      expect(quoteOf('安娜遇见了鲍里斯。然后克拉拉走了。', '安娜遇见')).toEqual([
+        { text: '安娜遇见了鲍里斯。', cfi: '0' },
+      ]);
+      expect(quoteOf('安娜喊道……！鲍里斯走了。', '安娜喊道')).toEqual([
+        { text: '安娜喊道……！', cfi: '0' },
+      ]);
+    });
+
+    it('reads on where the sentence goes on in lower case', () => {
+      expect(quoteOf('Anna waited… and then left. Boris stayed.', 'Anna waited')).toEqual([
+        { text: 'Anna waited… and then left.', cfi: '0' },
+      ]);
+    });
+
+    it('is the sentence that names the item, where its first words open more than one', () => {
+      const quotesOf = (name: string) =>
+        groundXRay({ entities: [entity(name, 'Anna saw')] }, [
+          { position: 0, text: 'Anna saw the stranger. Anna saw Boris.', cfiAt: (at) => `${at}` },
+        ]).entities[0]?.quotes;
+      expect(quotesOf('Boris')).toEqual([{ text: 'Anna saw Boris.', cfi: '23' }]);
+      expect(quotesOf('Anna')).toEqual([{ text: 'Anna saw the stranger.', cfi: '0' }]);
+    });
+
+    it('ends at the closing quotation mark of a sentence in quotation marks', () => {
+      expect(quoteOf('‘Off with her head!’ the Queen said.', "'Off with")).toEqual([
+        { text: '‘Off with her head!’', cfi: '0' },
+      ]);
+    });
+
+    it('reads past the period of a decimal, an initial or a title', () => {
+      expect(
+        quoteOf('Anna paid 3.50 dollars to Mr. J. Boris. Then she left.', 'Anna paid'),
+      ).toEqual([{ text: 'Anna paid 3.50 dollars to Mr. J. Boris.', cfi: '0' }]);
+    });
+
+    it('stays as it is when it already ends a sentence, in brackets too', () => {
+      expect(quoteOf('(Anna left.) Boris stayed.', '(Anna left.)')).toEqual([
+        { text: '(Anna left.)', cfi: '0' },
+      ]);
+    });
+
+    it('stays as it is in a sentence too long to show', () => {
+      const text = `Anna ${'went on '.repeat(60)}home.`;
+      expect(quoteOf(text, 'Anna went on')).toEqual([{ text: 'Anna went on', cfi: '0' }]);
+      // Its closing quotation mark would be past the limit.
+      const quoted = `‘Anna ${'a'.repeat(298)}.’ Boris left.`;
+      expect(quoteOf(quoted, "'Anna")).toEqual([{ text: '‘Anna', cfi: '0' }]);
+    });
   });
 });
 
@@ -467,7 +545,7 @@ describe('a broken reply', () => {
       tooLong,
     );
     expect(data.entities.map(({ name }) => name)).toEqual(['Anna']);
-    expect(tooLong).toHaveBeenCalledWith(1000);
+    expect(tooLong).toHaveBeenCalledWith(250);
   });
 
   // Each was asked again in halves, and the model asked about less from then on.
@@ -495,7 +573,7 @@ describe('a broken reply', () => {
     const sent = h.generateChatText.mock.calls.map(([, { prompt }]) => JSON.parse(prompt).passages);
     expect(sent.map((part) => part.length)).toEqual([4, 2, 2]);
     expect(data.entities).toHaveLength(2);
-    expect(tooLong).toHaveBeenCalledWith(4000);
+    expect(tooLong).toHaveBeenCalledWith(1000);
   });
 
   it('asks again in halves about a reply cut off before its end', async () => {
@@ -510,7 +588,7 @@ describe('a broken reply', () => {
     const sent = h.generateChatText.mock.calls.map(([, { prompt }]) => JSON.parse(prompt).passages);
     expect(sent.map((part) => part.length)).toEqual([4, 2, 2]);
     expect(data.entities.map(({ name }) => name)).toEqual(['Anna', 'Boris', 'Boris']);
-    expect(tooLong).toHaveBeenCalledWith(4000);
+    expect(tooLong).toHaveBeenCalledWith(1000);
   });
 
   it('keeps the names of a reply cut off that its halves missed', async () => {
@@ -571,7 +649,7 @@ describe('a broken reply', () => {
       tooLong,
     );
     expect(data.entities.map(({ name }) => name)).toEqual(['Anna']);
-    expect(tooLong).toHaveBeenCalledWith(1000);
+    expect(tooLong).toHaveBeenCalledWith(250);
   });
 });
 
@@ -747,6 +825,26 @@ describe('updateXRay', () => {
     expect(h.generateChatText).not.toHaveBeenCalled();
   });
 
+  // A long book opened far into it sent hundreds of requests on its own (#8360).
+  it('leaves a catch-up of more than ten requests to Update while reading', async () => {
+    const { bookDoc, parsed } = createBook(2500);
+    h.bookData['bookDoc'] = bookDoc;
+    h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+    h.location = pageAt(2);
+    await updateXRay(BOOK, { wholeBatches: true });
+    expect(h.generateChatText).not.toHaveBeenCalled();
+    expect(useXRayStore.getState().updates['hash']?.behind).toBeDefined();
+    // Further on, the book isn't read for it again until the X-Ray moves.
+    h.location = pageAt(2, 10);
+    await updateXRay(BOOK, { wholeBatches: true });
+    expect(parsed).toEqual([0, 1]);
+    // Gone back to within reach, it reads on again.
+    h.location = pageAt(1);
+    await updateXRay(BOOK, { wholeBatches: true });
+    expect(h.generateChatText).toHaveBeenCalled();
+    expect(useXRayStore.getState().updates['hash']).toEqual({ running: false });
+  });
+
   it('tells the AI which names the X-Ray already has', async () => {
     h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
     h.location = pageAt(1);
@@ -888,6 +986,66 @@ describe('updateXRay', () => {
     });
   });
 
+  // A Chinese character is about a token, four English ones are: batches of
+  // the same characters asked about four times as much (#8360).
+  describe('with a Chinese book', () => {
+    const passagesOf = ([, options]: unknown[]): string[] =>
+      JSON.parse((options as { prompt: string }).prompt).passages;
+    const tokensOf = (call: unknown[]) => estimateTokens(passagesOf(call).join(''));
+    beforeEach(() => {
+      h.bookData = {
+        book: { title: '海', author: 'A', primaryLanguage: 'zh' },
+        bookDoc: createBook(1000, CJK_CHAPTERS).bookDoc,
+      };
+      h.location = pageAt(1);
+      h.generateChatText.mockResolvedValue(reply(entity('安娜', '安娜在喀山遇見了鮑里斯。')));
+    });
+
+    it('asks about as many tokens at once as for an English book', async () => {
+      await updateXRay(BOOK);
+      const calls = h.generateChatText.mock.calls;
+      expect(calls.flatMap(passagesOf).join('').trim()).toBe(CJK_CHAPTERS[0]!.repeat(1000));
+      expect(Math.max(...calls.map(tokensOf))).toBeLessThanOrEqual(3_000);
+      expect(tokensOf(calls[0]!)).toBeGreaterThan(2_000);
+    });
+
+    it('asks again in halves about a broken reply', async () => {
+      h.generateChatText.mockResolvedValueOnce('{"entities": [');
+      await updateXRay(BOOK);
+      const [first, ...sent] = h.generateChatText.mock.calls.map(passagesOf);
+      const middle = Math.ceil(first!.length / 2);
+      expect(sent).toContainEqual(first!.slice(0, middle));
+      expect(sent).toContainEqual(first!.slice(middle));
+      expect(useXRayStore.getState().updates['hash']).toEqual({ running: false });
+    });
+
+    it('leaves a catch-up of more than ten requests to Update while reading', async () => {
+      h.bookData['bookDoc'] = createBook(3000, CJK_CHAPTERS).bookDoc;
+      await updateXRay(BOOK, { wholeBatches: true });
+      expect(h.generateChatText).not.toHaveBeenCalled();
+      expect(useXRayStore.getState().updates['hash']?.behind).toBeDefined();
+    });
+  });
+
+  it('asks the on-device model about a quarter of its window, in tokens', async () => {
+    h.onDevice = true;
+    useCustomTranslatorStore.setState({
+      translators: [
+        { id: 'apple', type: 'apple-intelligence', name: 'Apple', addedAt: 1, updatedAt: 1 },
+      ],
+    });
+    h.bookData['bookDoc'] = createBook(400).bookDoc;
+    h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+    h.location = pageAt(1);
+    await updateXRay(BOOK);
+    const sizes = h.generateChatText.mock.calls.map(
+      ([, { prompt }]) => (JSON.parse(prompt).passages as string[]).join('').length,
+    );
+    // A window of 4,096 tokens: 1,024 of English, about 4,096 characters.
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(4_096);
+    expect(sizes[0]).toBeGreaterThan(3_000);
+  });
+
   // #8229: a book with Spoiler-Free off has an X-Ray of the whole book.
   describe('with Spoiler-Free off', () => {
     const sentText = () =>
@@ -962,10 +1120,10 @@ describe('updateXRay', () => {
     h.location = pageAt(1);
     await updateXRay(BOOK);
     h.appService['ask'] = async () => false;
-    await clearBookXRay(BOOK, 'Sure?');
+    await clearBookXRay(BOOK, 'Sure?', 'Sure?');
     expect(await getBookXRay(BOOK)).not.toBeNull();
     h.appService['ask'] = async () => true;
-    await clearBookXRay(BOOK, 'Sure?');
+    await clearBookXRay(BOOK, 'Sure?', 'Sure?');
     expect(await getBookXRay(BOOK)).toBeNull();
   });
 

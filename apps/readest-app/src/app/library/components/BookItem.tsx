@@ -166,23 +166,27 @@ const BookItem: React.FC<BookItemProps> = ({
         />
         {isTransferring && (
           // E-ink cannot render a translucent wash — it dithers over the cover
-          // art — and has no shadows, so the scrim becomes a solid base-100
-          // panel with a 1px base-content border and ink-colored content.
+          // art — and has no shadows. A solid panel over the whole cover left
+          // it empty until the book had downloaded, so there the cover stays
+          // in view and only the progress sits on a small solid chip with a
+          // 1px base-content border. Elsewhere the chip makes no box at all.
           <div
-            className='absolute inset-0 flex items-center justify-center bg-black/40 eink:border eink:border-base-content eink:bg-base-100'
+            className='absolute inset-0 flex items-center justify-center bg-black/40 eink:bg-transparent'
             role='progressbar'
             aria-label={_('Downloading {{title}}', { title: book.title })}
             aria-valuenow={isIndeterminate ? undefined : Math.round(transferProgress)}
             aria-valuemin={0}
             aria-valuemax={100}
           >
-            {isIndeterminate ? (
-              <span className='loading loading-spinner loading-sm text-white eink:text-base-content' />
-            ) : (
-              <span className='eink:text-base-content text-sm font-semibold text-white not-eink:drop-shadow-xs'>
-                {Math.round(transferProgress)}%
-              </span>
-            )}
+            <span className='eink-bordered contents eink:flex eink:rounded-sm eink:px-2 eink:py-1'>
+              {isIndeterminate ? (
+                <span className='loading loading-spinner loading-sm text-white eink:text-base-content' />
+              ) : (
+                <span className='eink:text-base-content text-sm font-semibold text-white not-eink:drop-shadow-xs'>
+                  {Math.round(transferProgress)}%
+                </span>
+              )}
+            </span>
           </div>
         )}
         {seriesIndex !== undefined && (

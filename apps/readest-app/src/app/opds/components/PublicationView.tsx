@@ -602,7 +602,7 @@ export function PublicationView({
                 const inner = (
                   <>
                     <IoPricetag className='h-3 min-h-3 w-3 min-w-3' />
-                    <div className='truncate' title={tag}>
+                    <div className='truncate' dir='auto' title={tag}>
                       {tag}
                     </div>
                   </>

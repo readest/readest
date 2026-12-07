@@ -38,3 +38,19 @@ export const getBookDataDestinations = async (
   }
   return destinations;
 };
+
+/**
+ * Whether a book's data has anywhere to sync, from what this device holds:
+ * the stored user and the enabled backends, without the session check or
+ * provider set-up that can wait on the network, so a prompt can ask at once.
+ */
+export const hasBookDataDestination = (bookHash: string): boolean => {
+  if (!isSyncCategoryEnabled('book_data')) return false;
+  const gate = resolveCloudSyncGate(useSettingsStore.getState().settings);
+  const book = useLibraryStore.getState().getBookByHash(bookHash);
+  const user = JSON.parse(localStorage.getItem('user') || '{}') as { id?: string };
+  return (
+    (gate.readest && isSyncCategoryEnabled('book') && !!book?.uploadedAt && !!user.id) ||
+    (!gate.paused && gate.backends.length > 0)
+  );
+};

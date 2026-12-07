@@ -216,6 +216,14 @@ msgstr "工作階段已過期，請重新登入"
 msgid "Not authenticated"
 msgstr "未經驗證"
 
+#: api.py:328
+msgid "Readest Cloud is limiting sync requests from this account. Try again after %s."
+msgstr "Readest Cloud 正在限制此帳戶的同步要求，請在 %s 之後再試。"
+
+#: api.py:334
+msgid "Readest Cloud is limiting sync requests from this account. Try again later."
+msgstr "Readest Cloud 正在限制此帳戶的同步要求，請稍後再試。"
+
 msgid "Request failed (%s)"
 msgstr "要求失敗（%s）"
 

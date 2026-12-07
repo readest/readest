@@ -40,7 +40,13 @@ import {
 import type { Book } from '@/types/book';
 import { needsQueryRangeReads } from '@/utils/ua';
 import { getOSPlatform, isContentURI, isFileURI, isValidURL } from '@/utils/misc';
-import { getDirPath, getFilename, getPathFilename, getURLFilename } from '@/utils/path';
+import {
+  getDirPath,
+  getFileExtension,
+  getFilename,
+  getPathFilename,
+  getURLFilename,
+} from '@/utils/path';
 import { NativeFile, RemoteFile } from '@/utils/file';
 import {
   copyURIToPath,
@@ -330,9 +336,13 @@ export const nativeFileSystem: FileSystem = {
         // Otherwise, for content:// URIs (e.g. from MediaStore, Drive, or third-party apps),
         // or file:// URIs is security scoped resource in iOS (e.g. from Files app),
         // we cannot access the file directly — so we copy it to a temporary cache location.
+        // Name the copy by UUID, not by the display name: an Anna's Archive
+        // name (~230 bytes) plus the UUID passed the 255-byte filename limit
+        // and the copy failed (#8349). The book keeps `fname`; the copy keeps
+        // the extension, which audiobook previews take their MIME type from.
         const prefix = await this.getPrefix('Cache');
-        const copyName = isIOSFileURI ? fname : decodeURIComponent(fname);
-        const dst = await join(prefix, `${crypto.randomUUID()}-${copyName}`);
+        const ext = getFileExtension(fname);
+        const dst = await join(prefix, `${crypto.randomUUID()}${ext ? `.${ext}` : ''}`);
         const res = await copyURIToPath({ uri: path, dst });
         if (!res.success) {
           console.error('Failed to open file:', res);
@@ -439,6 +449,9 @@ export const nativeFileSystem: FileSystem = {
       try {
         if (content instanceof NativeFile) {
           const src = content.getNativeLocation();
+          // A book picked from Android's Internal storage is opened in place
+          // as a content:// URI, which the Rust copy rejects (#8307).
+          if (isContentURI(src.path)) return await this.copyFile(src.path, 'None', path, base);
           const opts: { fromPathBaseDir?: number; toPathBaseDir?: number } = {};
           if (src.baseDir != null) opts.fromPathBaseDir = src.baseDir;
           if (baseDir) opts.toPathBaseDir = baseDir;

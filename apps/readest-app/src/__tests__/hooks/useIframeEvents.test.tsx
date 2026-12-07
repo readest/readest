@@ -79,12 +79,18 @@ describe('useMouseEvent wheel handling', () => {
     expect(fn2).toHaveBeenCalledTimes(1);
   });
 
-  test('a PDF pinch previews each wheel update and commits only once after the gesture', () => {
+  // WKWebView reports a trackpad pinch as ctrl+wheel with deltaY = -100 times
+  // the gesture's magnification, and Preview (PDFKit) multiplies its scale by
+  // 1 + magnification per event (#8359): twenty 0.01 steps take PDFKit from
+  // any zoom to 1.2202 times it.
+  test.each([
+    100, 150, 240,
+  ])('a PDF pinch from zoom %i scales as Preview does and commits once', (startZoom) => {
     vi.useFakeTimers();
     const pinchZoom = vi.fn();
     const pinchEnd = vi.fn();
     zoom.getBookData.mockReturnValue({ book: { format: 'PDF' } });
-    zoom.getViewSettings.mockReturnValue({ zoomLevel: 150 });
+    zoom.getViewSettings.mockReturnValue({ zoomLevel: startZoom });
     zoom.getView.mockReturnValue({ renderer: { pinchZoom, pinchEnd } });
 
     function Wrapper() {
@@ -93,12 +99,12 @@ describe('useMouseEvent wheel handling', () => {
     }
 
     render(<Wrapper />);
-    dispatchWheelMessage('pdf', -80, false, true);
-    vi.advanceTimersByTime(60);
-    dispatchWheelMessage('pdf', -40, false, true);
-    vi.advanceTimersByTime(60);
-    expect(pinchZoom).toHaveBeenNthCalledWith(1, 158 / 150);
-    expect(pinchZoom).toHaveBeenNthCalledWith(2, 162 / 150);
+    for (let i = 0; i < 20; i++) {
+      dispatchWheelMessage('pdf', -1, false, true);
+      vi.advanceTimersByTime(16);
+    }
+    expect(pinchZoom).toHaveBeenCalledTimes(20);
+    expect(pinchZoom.mock.lastCall?.[0]).toBeCloseTo(1.2202, 2);
     expect(pinchEnd).not.toHaveBeenCalled();
     expect(eventDispatcher.dispatch).not.toHaveBeenCalled();
 
@@ -106,18 +112,48 @@ describe('useMouseEvent wheel handling', () => {
     expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(true);
     expect(eventDispatcher.dispatch).toHaveBeenCalledExactlyOnceWith('pinch-zoom', {
       bookKey: 'pdf',
-      zoomLevel: 162,
+      zoomLevel: Math.round(startZoom * Math.exp(0.2)),
+    });
+  });
+
+  // A Ctrl+wheel mouse notch takes the same path, at 40 per line in WKWebView
+  // and about 100-120 in Chromium; it stays one 10% step instead of a jump.
+  test.each([
+    [-40, 111],
+    [-120, 111],
+    [120, 90],
+  ])('a ctrl+wheel notch of %i on a PDF at zoom 100 commits zoom %i', (deltaY, zoomLevel) => {
+    vi.useFakeTimers();
+    zoom.getBookData.mockReturnValue({ book: { format: 'PDF' } });
+    zoom.getViewSettings.mockReturnValue({ zoomLevel: 100 });
+    zoom.getView.mockReturnValue({ renderer: { pinchZoom: vi.fn(), pinchEnd: vi.fn() } });
+
+    function Wrapper() {
+      useMouseEvent('pdf', vi.fn());
+      return null;
+    }
+
+    render(<Wrapper />);
+    dispatchWheelMessage('pdf', deltaY, false, true);
+    vi.runAllTimers();
+    expect(eventDispatcher.dispatch).toHaveBeenCalledExactlyOnceWith('pinch-zoom', {
+      bookKey: 'pdf',
+      zoomLevel,
     });
   });
 
   // No re-render follows a pinch that comes back to the zoom it started from,
   // so the renderer must not keep the preview's position for one.
-  test('a PDF pinch back to the starting zoom ends without a commit', () => {
+  // A resize stores the renderer's unrounded scale, so the start can be a
+  // fraction.
+  test.each([
+    150, 150.4,
+  ])('a PDF pinch back to starting zoom %d ends without a commit', (startZoom) => {
     vi.useFakeTimers();
     const pinchZoom = vi.fn();
     const pinchEnd = vi.fn();
     zoom.getBookData.mockReturnValue({ book: { format: 'PDF' } });
-    zoom.getViewSettings.mockReturnValue({ zoomLevel: 150 });
+    zoom.getViewSettings.mockReturnValue({ zoomLevel: startZoom });
     zoom.getView.mockReturnValue({ renderer: { pinchZoom, pinchEnd } });
 
     function Wrapper() {
@@ -129,7 +165,7 @@ describe('useMouseEvent wheel handling', () => {
     dispatchWheelMessage('pdf', -100, false, true);
     dispatchWheelMessage('pdf', 100, false, true);
     vi.runAllTimers();
-    expect(pinchZoom).toHaveBeenNthCalledWith(2, 1);
+    expect(pinchZoom.mock.calls[1]?.[0]).toBeCloseTo(1);
     expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(false);
     expect(eventDispatcher.dispatch).not.toHaveBeenCalled();
   });

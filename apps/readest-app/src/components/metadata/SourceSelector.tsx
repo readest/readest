@@ -33,9 +33,18 @@ const SourceSelector: React.FC<SourceSelectorProps> = ({ sources, isOpen, onSele
   }, [isOpen]);
 
   const getConfidenceIcon = (confidence: number) => {
-    if (confidence >= 90) return <MdOutlineCheck className='text-green-500' />;
-    if (confidence >= 70) return <span className='text-yellow-500'>⚠</span>;
-    return <span className='text-red-500'>❓</span>;
+    if (confidence >= 90) return <MdOutlineCheck aria-hidden className='text-success' />;
+    if (confidence >= 70)
+      return (
+        <span aria-hidden className='text-warning'>
+          ⚠
+        </span>
+      );
+    return (
+      <span aria-hidden className='text-error'>
+        ❓
+      </span>
+    );
   };
 
   if (!isOpen) return null;
@@ -60,7 +69,7 @@ const SourceSelector: React.FC<SourceSelectorProps> = ({ sources, isOpen, onSele
               tabIndex={0}
               key={index}
               onClick={() => onSelect(source)}
-              className='hover:bg-base-300/75 bg-base-200 border-base-200 w-full cursor-pointer rounded-md border p-3 transition-colors'
+              className='hover:bg-base-300/75 bg-base-200 border-base-200 eink-bordered w-full cursor-pointer rounded-md border p-3 transition-colors'
             >
               <div className='flex items-start gap-4'>
                 <div className='aspect-[28/41] h-full w-[40%] max-w-32 shadow-md'>
@@ -81,26 +90,22 @@ const SourceSelector: React.FC<SourceSelectorProps> = ({ sources, isOpen, onSele
                       <span className='font-medium capitalize'>{source.sourceLabel}</span>
                       {getConfidenceIcon(source.confidence)}
                     </div>
-                    <span className='text-sm text-gray-500'>{source.confidence}%</span>
+                    <span className='text-sm'>{source.confidence}%</span>
                   </div>
 
                   <div className='space-y-1 text-sm'>
                     <div className='font-medium'>{formatTitle(source.data.title)}</div>
-                    <div className='text-gray-600'>{formatAuthors(source.data.author)}</div>
-                    <div className='text-gray-500'>
+                    <div>{formatAuthors(source.data.author)}</div>
+                    <div>
                       {source.data.language ? `${getPrimaryLanguage(source.data.language)} • ` : ''}
                       {source.data.publisher ? `${source.data.publisher} • ` : ''}
                       {source.data.published}
                     </div>
                     {(source.data.isbn || source.data.identifier) && (
-                      <div className='text-gray-500'>
-                        ISBN: {source.data.isbn || source.data.identifier}
-                      </div>
+                      <div>ISBN: {source.data.isbn || source.data.identifier}</div>
                     )}
                     {source.data.description && (
-                      <div className='line-clamp-3 text-xs text-gray-500'>
-                        {source.data.description}
-                      </div>
+                      <div className='line-clamp-3 text-xs'>{source.data.description}</div>
                     )}
                   </div>
                 </div>
@@ -111,7 +116,7 @@ const SourceSelector: React.FC<SourceSelectorProps> = ({ sources, isOpen, onSele
           <button
             tabIndex={0}
             onClick={onClose}
-            className='hover:bg-base-300/75 border-base-200 bg-base-200 cursor-pointer rounded-md border p-3 transition-colors'
+            className='hover:bg-base-300/75 border-base-200 bg-base-200 eink-bordered cursor-pointer rounded-md border p-3 transition-colors'
           >
             <div className='flex items-center gap-2'>
               <MdOutlineEdit className='h-4 w-4' />

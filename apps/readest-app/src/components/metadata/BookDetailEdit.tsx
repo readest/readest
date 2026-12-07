@@ -11,6 +11,7 @@ import { useFileSelector } from '@/hooks/useFileSelector';
 import { FormField } from './FormField';
 import BookCover from '@/components/BookCover';
 import CoverSearchDialog from './CoverSearchDialog';
+import BoxedList from '@/components/settings/primitives/BoxedList';
 import { browserFetch } from '@/services/webBrowser/browserFetch';
 import { useDefaultBookshelfCovers } from '@/hooks/useDefaultBookshelfCovers';
 
@@ -33,6 +34,17 @@ interface BookDetailEditProps {
 }
 
 const emptyCoverImageUrl = '_blank';
+const coverButtonStyles = clsx(
+  'bg-base-200 eink-bordered flex h-9 items-center justify-center rounded-md',
+  'hover:bg-base-300 transition-colors duration-150',
+  'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
+  'disabled:cursor-not-allowed disabled:opacity-50',
+);
+const toolButtonStyles = clsx(
+  'hover:bg-base-200 flex h-10 items-center gap-1.5 rounded-md px-3 transition-colors duration-150',
+  'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
+  'disabled:cursor-not-allowed disabled:opacity-50',
+);
 
 const BookDetailEdit: React.FC<BookDetailEditProps> = ({
   book,
@@ -118,82 +130,82 @@ const BookDetailEdit: React.FC<BookDetailEditProps> = ({
     },
   ];
 
-  const metadataGridFields = [
-    {
-      field: 'series',
-      label: _('Series'),
-      value: metadata.series || '',
-      placeholder: _('Enter series name'),
-    },
-    {
-      field: 'seriesIndex',
-      label: _('Series Index'),
-      isNumber: true,
-      value: String(metadata.seriesIndex ?? ''),
-      placeholder: _('Enter series index'),
-    },
-    {
-      field: 'seriesTotal',
-      label: _('Total in Series'),
-      isNumber: true,
-      value: String(metadata.seriesTotal || ''),
-      placeholder: _('Enter total books in series'),
-    },
-    {
-      field: 'isbn',
-      label: _('ISBN'),
-      value: metadata.isbn || '',
-      placeholder: '9780123456789',
-    },
-    {
-      field: 'publisher',
-      label: _('Publisher'),
-      value: formatPublisher(metadata.publisher || ''),
-      placeholder: _('Enter publisher'),
-    },
-    {
-      field: 'published',
-      label: _('Publication Date'),
-      value: metadata.published || '',
-      placeholder: _('YYYY or YYYY-MM-DD'),
-    },
-    {
-      field: 'language',
-      label: _('Language'),
-      value: Array.isArray(metadata.language)
-        ? metadata.language.join(', ')
-        : metadata.language || '',
-      placeholder: 'en, zh, fr',
-    },
-    {
-      field: 'identifier',
-      label: _('Identifier'),
-      value: metadata.identifier || '',
-      placeholder: _('Keep existing source identifier'),
-    },
+  // Each group is one boxed list; the grid sets two of them side by side.
+  const fieldGroups = [
+    [
+      {
+        field: 'series',
+        label: _('Series'),
+        value: metadata.series || '',
+        placeholder: _('Enter series name'),
+      },
+      {
+        field: 'seriesIndex',
+        label: _('Series Index'),
+        isNumber: true,
+        value: String(metadata.seriesIndex ?? ''),
+        placeholder: _('Enter series index'),
+      },
+      {
+        field: 'seriesTotal',
+        label: _('Total in Series'),
+        isNumber: true,
+        value: String(metadata.seriesTotal || ''),
+        placeholder: _('Enter total books in series'),
+      },
+    ],
+    [
+      {
+        field: 'publisher',
+        label: _('Publisher'),
+        value: formatPublisher(metadata.publisher || ''),
+        placeholder: _('Enter publisher'),
+      },
+      {
+        field: 'published',
+        label: _('Publication Date'),
+        value: metadata.published || '',
+        placeholder: _('YYYY or YYYY-MM-DD'),
+      },
+      {
+        field: 'language',
+        label: _('Language'),
+        value: Array.isArray(metadata.language)
+          ? metadata.language.join(', ')
+          : metadata.language || '',
+        placeholder: 'en, zh, fr',
+      },
+    ],
+    [
+      {
+        field: 'isbn',
+        label: _('ISBN'),
+        value: metadata.isbn || '',
+        placeholder: '9780123456789',
+      },
+      {
+        field: 'identifier',
+        label: _('Identifier'),
+        value: metadata.identifier || '',
+        placeholder: _('Keep existing source identifier'),
+      },
+    ],
+    [
+      {
+        field: 'subject',
+        label: _('Subjects'),
+        value: flattenContributors(metadata.subject || []),
+        placeholder: _('Fiction, Science, History'),
+      },
+      {
+        field: 'tags',
+        label: _('Tags'),
+        value: tags.join(', '),
+        placeholder: _('Favorites, To Read'),
+      },
+    ],
   ];
-  const metadataFullwidthFields = [
-    {
-      field: 'subject',
-      label: _('Subjects'),
-      value: flattenContributors(metadata.subject || []),
-      placeholder: _('Fiction, Science, History'),
-    },
-    {
-      field: 'tags',
-      label: _('Tags'),
-      value: tags.join(', '),
-      placeholder: _('Favorites, To Read'),
-    },
-    {
-      field: 'description',
-      label: _('Description'),
-      type: 'textarea',
-      rows: 4,
-      value: metadata.description || '',
-      placeholder: _('Enter book description'),
-    },
-  ];
+  const fieldProps = { fieldSources, lockedFields, fieldErrors, onFieldChange, onToggleFieldLock };
 
   const handleSelectLocalImage = async () => {
     selectFiles({ type: 'covers', multiple: false }).then(async (result) => {
@@ -217,7 +229,7 @@ const BookDetailEdit: React.FC<BookDetailEditProps> = ({
   };
 
   return (
-    <div className='bg-base-100 relative w-full rounded-lg'>
+    <div className='relative flex w-full flex-col gap-4'>
       {coverSearchOpen && (
         <CoverSearchDialog
           title={formatTitle(metadata.title)}
@@ -226,10 +238,10 @@ const BookDetailEdit: React.FC<BookDetailEditProps> = ({
           onClose={() => setCoverSearchOpen(false)}
         />
       )}
-      <div className='mb-6 flex items-stretch gap-4'>
-        <div className='cover-field flex w-[30%] max-w-32 flex-col gap-2'>
+      <div className='flex items-start gap-4'>
+        <div className='cover-field flex w-[30%] max-w-32 shrink-0 flex-col gap-2'>
           <button
-            className='aspect-[28/41] h-full shadow-md'
+            className='aspect-[28/41] w-full shadow-md'
             onClick={!isCoverLocked ? handleSelectLocalImage : undefined}
           >
             <BookCover
@@ -245,26 +257,26 @@ const BookDetailEdit: React.FC<BookDetailEditProps> = ({
               }}
             />
           </button>
-          <div className='flex w-full justify-between gap-1'>
+          <div className='grid grid-cols-2 gap-1'>
             <button
               onClick={handleSelectLocalImage}
               disabled={isCoverLocked}
-              className={clsx(
-                'flex w-1/2 min-w-0 items-center justify-center gap-1 rounded-sm p-1 sm:w-3/5',
-                'text-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 sm:text-xs',
-                isCoverLocked ? 'text-base-content! bg-base-200' : 'bg-gray-100 text-gray-500!',
-              )}
+              className={coverButtonStyles}
               title={_('Change cover image')}
+              aria-label={_('Change cover image')}
             >
-              <MdEdit
-                className={clsx(
-                  'h-5 w-5 shrink-0 sm:h-4 sm:w-4',
-                  isCoverLocked ? 'fill-base-content' : 'fill-gray-600',
-                )}
-              />
-              <span className='hidden truncate sm:inline'>{_('Replace')}</span>
+              <MdEdit className='h-4 w-4' />
             </button>
-
+            <button
+              type='button'
+              aria-label={_('Search Book Covers')}
+              title={_('Search Book Covers')}
+              disabled={isCoverLocked}
+              onClick={() => setCoverSearchOpen(true)}
+              className={coverButtonStyles}
+            >
+              <MdOutlineSearch className='h-4 w-4' />
+            </button>
             <button
               onClick={() => {
                 setNewCoverImageUrl(emptyCoverImageUrl);
@@ -273,171 +285,105 @@ const BookDetailEdit: React.FC<BookDetailEditProps> = ({
                 onFieldChange('coverImageBlobUrl', undefined);
               }}
               disabled={isCoverLocked}
-              className={clsx(
-                'flex w-1/4 items-center justify-center rounded-sm p-1 sm:w-1/5',
-                'disabled:cursor-not-allowed disabled:opacity-50',
-                'text-red-500 hover:bg-red-50 hover:text-red-600',
-                isCoverLocked ? 'text-base-content! bg-base-200' : 'bg-gray-100',
-              )}
+              className={coverButtonStyles}
               title={_('Remove cover image')}
+              aria-label={_('Remove cover image')}
             >
-              <MdDelete className='h-5 w-5 sm:h-4 sm:w-4' />
+              <MdDelete className='h-4 w-4' />
             </button>
-
             <button
               onClick={() => onToggleFieldLock('coverImageUrl')}
               className={clsx(
-                'flex w-1/4 items-center justify-center rounded-sm p-1 hover:bg-gray-50 sm:w-1/5',
-                isCoverLocked
-                  ? 'bg-green-100 text-green-500 hover:bg-green-200'
-                  : 'bg-gray-100 text-gray-500',
+                coverButtonStyles,
+                // On: one step deeper, or inverted on e-ink, which forces
+                // button and eink-bordered colors (hence the !).
+                isCoverLocked && 'bg-base-300 eink:bg-base-content! eink:text-base-100!',
               )}
               title={isCoverLocked ? _('Unlock cover') : _('Lock cover')}
+              aria-label={isCoverLocked ? _('Unlock cover') : _('Lock cover')}
             >
-              {isCoverLocked ? (
-                <MdLock className='h-5 w-5 sm:h-4 sm:w-4' />
-              ) : (
-                <MdLockOpen className='h-5 w-5 sm:h-4 sm:w-4' />
-              )}
-            </button>
-          </div>
-          <button
-            type='button'
-            aria-label={_('Search Book Covers')}
-            title={_('Search Book Covers')}
-            disabled={isCoverLocked}
-            onClick={() => setCoverSearchOpen(true)}
-            className='btn btn-ghost eink-bordered min-h-11 w-full gap-1 px-1 text-sm'
-          >
-            <MdOutlineSearch aria-hidden className='h-5 w-5 shrink-0' />
-            <span className='truncate'>{_('Search')}</span>
-          </button>
-        </div>
-        <div className='title-fields flex min-w-0 flex-1 flex-col justify-between'>
-          {titleAuthorFields.map(({ field, label, required, value, placeholder }) => (
-            <FormField
-              key={field}
-              field={field}
-              label={label}
-              required={required}
-              value={value}
-              onFieldChange={onFieldChange}
-              fieldSources={fieldSources}
-              lockedFields={lockedFields}
-              fieldErrors={fieldErrors}
-              onToggleFieldLock={onToggleFieldLock}
-              placeholder={placeholder}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* Metadata Fields Grid */}
-      <div className='mb-6 space-y-4'>
-        <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
-          {metadataGridFields.map(({ field, label, value, isNumber, placeholder }) => (
-            <FormField
-              key={field}
-              field={field}
-              label={label}
-              value={value}
-              isNumber={isNumber}
-              onFieldChange={onFieldChange}
-              fieldSources={fieldSources}
-              lockedFields={lockedFields}
-              fieldErrors={fieldErrors}
-              onToggleFieldLock={onToggleFieldLock}
-              placeholder={placeholder}
-            />
-          ))}
-        </div>
-
-        {metadataFullwidthFields.map(
-          ({ field, label, type = 'input', rows, value, placeholder }) => (
-            <FormField
-              key={field}
-              field={field}
-              label={label}
-              type={type as 'input' | 'textarea'}
-              rows={rows}
-              value={value}
-              onFieldChange={onFieldChange}
-              fieldSources={fieldSources}
-              lockedFields={lockedFields}
-              fieldErrors={fieldErrors}
-              onToggleFieldLock={onToggleFieldLock}
-              placeholder={placeholder}
-            />
-          ),
-        )}
-      </div>
-
-      {/* Action Buttons */}
-      <div className='flex flex-col items-center justify-between gap-4'>
-        <div className='flex w-full items-center gap-2'>
-          <button
-            onClick={onAutoRetrieve}
-            disabled={searchLoading}
-            className='flex items-center gap-2 rounded-md bg-blue-500 px-4 py-2 text-sm text-white hover:bg-blue-600 disabled:opacity-50'
-            title={_('Auto-Retrieve Metadata')}
-          >
-            {searchLoading ? (
-              <span className='loading loading-spinner h-4 w-4'></span>
-            ) : (
-              <MdOutlineSearch className='mt-[1px] h-4 w-4' />
-            )}
-            <span className='sm:hidden'>{_('Auto')}</span>
-            <span className='hidden sm:inline'>{_('Auto-Retrieve')}</span>
-          </button>
-
-          {/* Lock/Unlock All Buttons */}
-          <div className='flex items-center gap-1 border-l border-gray-300 pl-2'>
-            <button
-              onClick={onUnlockAll}
-              disabled={!hasLockedFields}
-              className={clsx(
-                'hover:bg-base-200 flex items-center gap-1 rounded-sm px-2 py-1 text-sm',
-                'disabled:cursor-not-allowed disabled:opacity-80',
-                'text-yellow-600 hover:text-yellow-700',
-              )}
-              title={_('Unlock all fields')}
-            >
-              <MdLockOpen className='h-3 w-3' />
-              {_('Unlock All')}
-            </button>
-            <button
-              onClick={onLockAll}
-              disabled={allFieldsLocked}
-              className={clsx(
-                'hover:bg-base-200 flex items-center gap-1 rounded-sm px-2 py-1 text-sm',
-                'disabled:cursor-not-allowed disabled:opacity-80',
-                'text-green-600 hover:text-green-700',
-              )}
-              title={_('Lock all fields')}
-            >
-              <MdLock className='h-3 w-3' />
-              {_('Lock All')}
+              {isCoverLocked ? <MdLock className='h-4 w-4' /> : <MdLockOpen className='h-4 w-4' />}
             </button>
           </div>
         </div>
+        <BoxedList className='min-w-0 flex-1'>
+          {titleAuthorFields.map((props) => (
+            <FormField key={props.field} {...props} {...fieldProps} />
+          ))}
+        </BoxedList>
+      </div>
 
-        <div className='flex w-full justify-end gap-4'>
+      <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
+        {fieldGroups.map((group) => (
+          <BoxedList key={group[0]!.field}>
+            {group.map((props) => (
+              <FormField key={props.field} {...props} {...fieldProps} />
+            ))}
+          </BoxedList>
+        ))}
+      </div>
+
+      <BoxedList>
+        <FormField
+          field='description'
+          label={_('Description')}
+          type='textarea'
+          rows={4}
+          value={metadata.description || ''}
+          placeholder={_('Enter book description')}
+          {...fieldProps}
+        />
+      </BoxedList>
+
+      <div className='mt-2 flex flex-wrap items-center gap-2'>
+        <button
+          onClick={onAutoRetrieve}
+          disabled={searchLoading}
+          className={clsx(coverButtonStyles, 'h-10 gap-2 px-4')}
+          title={_('Auto-Retrieve Metadata')}
+        >
+          {searchLoading ? (
+            <span className='loading loading-spinner h-4 w-4'></span>
+          ) : (
+            <MdOutlineSearch className='h-4 w-4' />
+          )}
+          <span className='sm:hidden'>{_('Auto')}</span>
+          <span className='hidden sm:inline'>{_('Auto-Retrieve')}</span>
+        </button>
+        <div className='border-base-300 flex items-center gap-1 border-s ps-2'>
           <button
-            onClick={onCancel}
-            className='hover:bg-base-200 rounded-md border-neutral-300 px-4 py-2'
+            onClick={onUnlockAll}
+            disabled={!hasLockedFields}
+            className={toolButtonStyles}
+            title={_('Unlock all fields')}
           >
+            <MdLockOpen className='h-4 w-4' />
+            {_('Unlock All')}
+          </button>
+          <button
+            onClick={onLockAll}
+            disabled={allFieldsLocked}
+            className={toolButtonStyles}
+            title={_('Lock all fields')}
+          >
+            <MdLock className='h-4 w-4' />
+            {_('Lock All')}
+          </button>
+        </div>
+      </div>
+
+      <div className='flex flex-wrap items-center justify-between gap-2'>
+        <button onClick={onReset} className='btn btn-ghost'>
+          {_('Reset')}
+        </button>
+        <div className='flex gap-2'>
+          <button onClick={onCancel} className='btn btn-ghost'>
             {_('Cancel')}
-          </button>
-          <button
-            onClick={onReset}
-            className='hover:bg-base-200 rounded-md border-neutral-300 px-4 py-2'
-          >
-            {_('Reset')}
           </button>
           <button
             onClick={onSave}
             disabled={fieldErrors && Object.keys(fieldErrors).length > 0}
-            className='rounded-md bg-green-500 px-4 py-2 text-white hover:bg-green-600 disabled:opacity-50'
+            className='btn btn-contrast disabled:opacity-50'
           >
             {_('Save')}
           </button>

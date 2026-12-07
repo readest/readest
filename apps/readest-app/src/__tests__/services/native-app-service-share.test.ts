@@ -138,7 +138,7 @@ describe('NativeAppService.saveFile share gating', () => {
     expect(file.name).toBe(expected);
     const request = copyURIToPathMock.mock.calls[0]![0] as { uri: string; dst: string };
     expect(request.uri).toBe(uri);
-    expect(request.dst.endsWith(`-${expected}`)).toBe(true);
+    expect(request.dst.split('/').pop()).toMatch(/^[0-9a-f-]{36}\.epub$/);
   });
 
   test.each([
@@ -199,7 +199,45 @@ describe('NativeAppService.saveFile share gating', () => {
     );
     expect(destinations).toHaveLength(2);
     expect(new Set(destinations).size).toBe(2);
-    expect(destinations.every((destination) => destination.endsWith('-book.pdf'))).toBe(true);
+    expect(destinations.every((destination) => destination.endsWith('.pdf'))).toBe(true);
+  });
+
+  // #8349: an Anna's Archive name fits the 255-byte limit alone, but not with
+  // the copy's 37-byte UUID prefix, so the copy failed with ENAMETOOLONG.
+  test('names the cache copy within the 255-byte filename limit', async () => {
+    const service = await loadServiceWithOS('android');
+    const name =
+      'Colloquial Cantonese_ The Complete Course for Beginners -- Dana Scott Bourgerie; ' +
+      'Keith S_ T_ Tong; Gregory James -- Colloquial Series, 2, 2016 -- Routledge -- ' +
+      '9781138958227 -- d5547bd7e83b86029d2b2b4595851333 -- Anna’s Archive.pdf';
+    const bytes = (s: string) => new TextEncoder().encode(s).length;
+    expect(bytes(name)).toBeGreaterThan(255 - 37);
+    basenameMock.mockResolvedValueOnce(name);
+
+    const file = await service.openFile(
+      'content://com.android.providers.media.documents/document/document%3A41',
+      'None',
+    );
+
+    const { dst } = copyURIToPathMock.mock.calls[0]![0] as { dst: string };
+    const copyName = dst.split('/').pop()!;
+    expect(bytes(copyName)).toBeLessThanOrEqual(255);
+    // Audiobook previews play the copy and take its MIME type from the extension.
+    expect(copyName.endsWith('.pdf')).toBe(true);
+    expect(file.name).toBe(name);
+  });
+
+  test('opens an Android provider file whose display name holds a bare %', async () => {
+    const service = await loadServiceWithOS('android');
+    basenameMock.mockResolvedValueOnce('100% Cantonese drills.pdf');
+
+    const file = await service.openFile(
+      'content://com.android.providers.media.documents/document/document%3A40',
+      'None',
+    );
+
+    expect(copyURIToPathMock).toHaveBeenCalledTimes(1);
+    expect(file.name).toBe('100% Cantonese drills.pdf');
   });
 
   test('uses native share on macOS when share=true', async () => {

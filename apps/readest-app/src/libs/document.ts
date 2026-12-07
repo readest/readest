@@ -174,6 +174,9 @@ export const EXTS: Record<BookFormat, string> = {
   FBZ: 'fbz',
   TXT: 'txt',
   MD: 'md',
+  // Kept as a .zip, a TextPack included: the loader tells it from a comic or an
+  // EPUB by what the zip holds, not by its name.
+  TEXTBUNDLE: 'zip',
   HTML: 'html',
   // ABS books stream from the server and never have a real on-disk file, so
   // this extension is never used to write or look up a file. It exists only
@@ -195,6 +198,8 @@ export const MIMETYPES: Record<BookFormat, string[]> = {
   FBZ: ['application/x-zip-compressed-fb2', 'application/zip'],
   TXT: ['text/plain'],
   MD: ['text/markdown', 'text/x-markdown'],
+  // Listed after CBZ, so an application/zip download still saves as a comic.
+  TEXTBUNDLE: ['application/zip'],
   HTML: ['text/html'],
   // Never matched against a real download; see the EXTS.ABS comment above.
   ABS: ['application/vnd.audiobookshelf'],
@@ -315,6 +320,62 @@ const isImageArchive = (entries: { filename: string; directory?: boolean }[]) =>
   return (
     files.length > 0 && files.every((name) => COMIC_IMAGE_EXTS.some((ext) => name.endsWith(ext)))
   );
+};
+
+// The Markdown text of a zip that holds one document with its images: the
+// `text.md` of a TextPack (a zipped TextBundle, textbundle.org), or the only
+// Markdown file of any other zip (issue #8341). An EPUB never qualifies.
+const findBundleText = (entries: Entry[]): Entry | null => {
+  if (entries.some((e) => e.filename.toLowerCase() === 'meta-inf/container.xml')) return null;
+  const markdown = entries.filter(
+    (e) =>
+      !e.directory && !e.filename.startsWith('__MACOSX/') && /\.(?:md|markdown)$/i.test(e.filename),
+  );
+  if (markdown.length === 1) return markdown[0]!;
+  const text = markdown.filter((e) => /(?:^|\/)text\.(?:md|markdown)$/i.test(e.filename));
+  return text.length === 1 ? text[0]! : null;
+};
+
+// The zip entry an image path in the text points to, relative to the text
+// file. Markdown percent-encodes the path; a URL with a scheme is not ours.
+const resolveBundlePath = (textPath: string, src: string): string | null => {
+  if (!src || /^(?:[a-z][a-z\d+.-]*:|#)/i.test(src)) return null;
+  try {
+    const base = textPath.split('/').map(encodeURIComponent).join('/');
+    return decodeURIComponent(new URL(src, `https://bundle.invalid/${base}`).pathname.slice(1));
+  } catch {
+    return null;
+  }
+};
+
+// zip.js reads a name without the UTF-8 flag as CP437, but such a name is in
+// the writer's code page (GBK from Chinese Windows, CP866 from Russian) or in
+// UTF-8 (macOS), and the text links it in UTF-8. Finds the entry an image link
+// points to when both the text's name and the image's are read in one of the
+// encodings a browser can decode.
+const LEGACY_NAME_ENCODINGS = ['utf-8', 'gbk', 'big5', 'shift_jis', 'euc-kr', 'ibm866'];
+const makeLegacyNameFinder = (entries: Entry[], text: Entry) => {
+  const readings = LEGACY_NAME_ENCODINGS.map((encoding) => {
+    const decoder = new TextDecoder(encoding, { fatal: true });
+    const read = (entry: Entry) => {
+      if (entry.filenameUTF8) return entry.filename;
+      try {
+        return decoder.decode(entry.rawFilename);
+      } catch {
+        return entry.filename;
+      }
+    };
+    return { read, names: undefined as Map<string, string> | undefined };
+  });
+  return (src: string): string | null => {
+    for (const reading of readings) {
+      const path = resolveBundlePath(reading.read(text), src);
+      reading.names ??= new Map(entries.map((entry) => [reading.read(entry), entry.filename]));
+      const name = path && reading.names.get(path);
+      if (name) return name;
+    }
+    return null;
+  };
 };
 
 export class DocumentLoader {
@@ -655,6 +716,7 @@ export class DocumentLoader {
         }
         const loader = await this.makeZipLoader(entriesPromise, prefetch);
         const { entries } = loader;
+        const bundleText = findBundleText(entries);
 
         if (this.isCBZ() || (!this.isFBZ() && isImageArchive(entries))) {
           const { makeComicBook } = await import('foliate-js/comic-book.js');
@@ -677,6 +739,24 @@ export class DocumentLoader {
           const { makeFB2 } = await import('foliate-js/fb2.js');
           book = await makeFB2(blob);
           format = 'FBZ';
+        } else if (bundleText) {
+          // Rendered like a .md, each section's images read from the zip as it
+          // loads. A TextPack's text is always text.md, so the zip names the book.
+          const text = (await loader.loadText(bundleText.filename)) ?? '';
+          const name = this.filename.replace(/\.(?:zip|textpack)$/i, '');
+          const { makeMarkdownBook } = await import('@/utils/md');
+          const findLegacyName = makeLegacyNameFinder(entries, bundleText);
+          const load = async (path: string | null) => {
+            const type = path?.toLowerCase().endsWith('.svg') ? 'image/svg+xml' : undefined;
+            return path ? ((await loader.loadBlob(path, type)) as Blob | null) : null;
+          };
+          book = await makeMarkdownBook(
+            new File([text], `${name}.md`),
+            async (src) =>
+              (await load(resolveBundlePath(bundleText.filename, src))) ??
+              (await load(findLegacyName(src))),
+          );
+          format = 'TEXTBUNDLE';
         } else {
           const { EPUB } = await import('foliate-js/epub.js');
           book = Object.assign(await new EPUB(loader).init(), {

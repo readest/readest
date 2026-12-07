@@ -15,6 +15,7 @@ import { useParagraphMode } from '@/app/reader/hooks/useParagraphMode';
 import type { FoliateView } from '@/types/view';
 import { eventDispatcher } from '@/utils/event';
 import { hasReaderControlsOverlay, hasReaderModal } from '@/app/reader/utils/readerOverlay';
+import { handleKeydown } from '@/app/reader/utils/iframeEventHandlers';
 import { ParagraphIterator } from '@/utils/paragraph';
 import {
   getParagraphActionForKey,
@@ -689,6 +690,27 @@ describe('paragraph mode', () => {
     expect(hasReaderModal()).toBe(true);
     // The volume keys step through its paragraphs instead of the system volume.
     expect(hasReaderControlsOverlay()).toBe(false);
+  });
+
+  it('steps paragraphs on Up/Down typed in the book behind it, and takes focus back (#8263)', async () => {
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    const { container, overlayBookKey } = await renderVisibleOverlay(vi.fn());
+    // Focus slipped into the book: keys arrive through the book's own handler.
+    const book = document.createElement('div');
+    book.tabIndex = -1;
+    document.body.appendChild(book);
+    book.focus();
+    dispatchSpy.mockClear();
+
+    const down = new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true });
+    handleKeydown(overlayBookKey, down);
+    expect(dispatchSpy).toHaveBeenCalledWith('paragraph-next', { bookKey: overlayBookKey });
+    expect(down.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(getDialog(container));
+
+    handleKeydown(overlayBookKey, new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+    expect(dispatchSpy).toHaveBeenCalledWith('paragraph-prev', { bookKey: overlayBookKey });
+    book.remove();
   });
 
   it('focuses the dialog when it opens so it receives keys directly (#4717)', async () => {

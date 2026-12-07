@@ -147,7 +147,7 @@ In the worktree, for each finding to fix:
 3. Commit with a Conventional Commits subject. The body says what was wrong,
    which test fails without the fix, and what ran. End it with
    `Co-Authored-By: Claude Code (<your model>) <noreply@anthropic.com>`:
-   pr-gate checks every commit on a community PR, whoever wrote it, and fails
+   pr-gate checks a community PR's last commit, whoever wrote it, and fails
    the trailer without the `(<model>)` part.
 4. Real use (acceptance 3): see the reporter's case fixed in the running app
    on their platform (the `run` skill; the CEF app for Linux desktop; dev-web

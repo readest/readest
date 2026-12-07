@@ -1,12 +1,17 @@
-import React from 'react';
+import React, { useId } from 'react';
 import clsx from 'clsx';
 import { MdOutlineInfo, MdLock, MdLockOpen, MdError } from 'react-icons/md';
-import { useTranslation } from '@/hooks/useTranslation';
 
-const inputBaseStyles =
-  'w-full rounded-md px-3 py-2 focus:outline-hidden focus:ring-1 focus:ring-blue-500';
-const inputBackgroundStyles = 'bg-base-200/50';
-const labelStyles = 'text-base-content block text-sm font-medium';
+// A field is an entry row of a boxed list (DESIGN.md §5): a small label over
+// the value. The card draws the boundary, so the field has no chrome and only
+// lifts on hover and focus.
+const inputStyles = clsx(
+  'settings-content -mx-2 w-[calc(100%+1rem)] rounded-md bg-transparent px-2 py-1',
+  'transition-colors duration-150 hover:bg-base-200/60 focus:bg-base-200/60 focus:outline-hidden',
+  // A border, not a ring: the global input reset drops focus shadows.
+  'border border-transparent eink:focus:border-base-content',
+  'disabled:cursor-not-allowed disabled:bg-transparent',
+);
 
 interface SourceIndicatorProps {
   source?: string;
@@ -18,14 +23,14 @@ const SourceIndicator: React.FC<SourceIndicatorProps> = ({ source }) => {
   const [sourceName, confidence] = source.split('-');
   const confidenceNum = parseInt(confidence!);
 
-  let color = 'text-green-500';
-  if (confidenceNum < 90) color = 'text-yellow-500';
-  if (confidenceNum < 70) color = 'text-red-500';
+  let color = 'text-success';
+  if (confidenceNum < 90) color = 'text-warning';
+  if (confidenceNum < 70) color = 'text-error';
 
   return (
-    <div className='flex items-center justify-end gap-1 text-xs'>
-      <MdOutlineInfo className={clsx('h-3 w-3', color)} />
-      <span className={clsx('capitalize', color)}>
+    <div className='flex items-center gap-1 pt-1 text-[0.8em]'>
+      <MdOutlineInfo aria-hidden className={clsx('h-3 w-3', color)} />
+      <span className='capitalize'>
         {sourceName} ({confidence}%)
       </span>
     </div>
@@ -45,9 +50,12 @@ const LockButton: React.FC<LockButtonProps> = ({ isLocked, onToggle, disabled = 
       onClick={onToggle}
       disabled={disabled}
       className={clsx(
-        'focus:outline-non absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-1 transition-colors',
+        '-me-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-md',
+        'hover:bg-base-200 transition-colors duration-150',
+        'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
+        // On: one step deeper, or inverted on e-ink, which forces button colors.
+        isLocked && 'bg-base-300 eink:bg-base-content! eink:text-base-100!',
         disabled && 'cursor-not-allowed opacity-50',
-        isLocked ? 'bg-green-100 text-green-500 hover:bg-green-200' : 'text-base-content',
       )}
       title={isLocked ? 'Unlock field' : 'Lock field'}
     >
@@ -95,68 +103,54 @@ const FormField: React.FC<FormFieldProps> = ({
   rows,
   className,
 }) => {
-  const _ = useTranslation();
-  const isLocked = lockedFields[field]!;
-  const source = fieldSources[field]!;
-  const error = fieldErrors[field]!;
+  const id = useId();
+  const errorId = `${id}-error`;
+  const isLocked = !!lockedFields[field];
+  const source = fieldSources[field];
+  const error = fieldErrors[field];
+  const inputProps = {
+    id,
+    value,
+    placeholder: isLocked ? '' : placeholder,
+    disabled: disabled || isLocked,
+    'aria-invalid': error ? true : undefined,
+    'aria-describedby': error ? errorId : undefined,
+    className: clsx(inputStyles, className),
+  };
 
   return (
-    <div className='flex flex-col gap-1'>
-      <div className={clsx(labelStyles, 'flex items-center justify-between')}>
-        <span>
+    <div className='flex flex-col py-2 pe-4'>
+      <div className='flex min-h-8 items-center gap-2'>
+        <label
+          htmlFor={id}
+          className='text-base-content/85 line-clamp-1 min-w-0 flex-1 text-[0.85em]'
+        >
           {label} {required && '*'}
-        </span>
-        {isLocked && (
-          <span className='flex items-center gap-1 text-xs text-green-500'>
-            <MdLock className='h-3 w-3' />
-            {_('Locked')}
-          </span>
-        )}
-      </div>
-      <div className='relative'>
-        {type === 'input' ? (
-          <input
-            type={isNumber ? 'number' : 'text'}
-            min={0}
-            value={value}
-            onChange={(e) => onFieldChange(field, e.target.value)}
-            placeholder={isLocked ? '' : placeholder}
-            disabled={disabled || isLocked}
-            className={clsx(
-              inputBaseStyles,
-              inputBackgroundStyles,
-              lockable && 'pe-10',
-              isLocked ? 'cursor-not-allowed' : 'bg-gray-100 text-gray-500',
-              error && 'border-red-500 focus:ring-red-500',
-              className,
-            )}
-          />
-        ) : (
-          <textarea
-            value={value}
-            onChange={(e) => onFieldChange(field, e.target.value)}
-            placeholder={isLocked ? '' : placeholder}
-            rows={rows || 4}
-            disabled={disabled || isLocked}
-            className={clsx(
-              inputBaseStyles,
-              inputBackgroundStyles,
-              lockable && 'pe-10',
-              isLocked ? 'cursor-not-allowed' : 'bg-gray-100 text-gray-500',
-              error && 'border-red-500 focus:ring-red-500',
-              className,
-            )}
-          />
-        )}
+        </label>
         {lockable && <LockButton isLocked={isLocked} onToggle={() => onToggleFieldLock(field)} />}
       </div>
-      {error && (
-        <div className='flex items-center gap-1 text-xs text-red-600'>
-          <MdError className='h-3 w-3' />
-          <span>{error}</span>
-        </div>
+      {type === 'input' ? (
+        <input
+          type={isNumber ? 'number' : 'text'}
+          min={0}
+          onChange={(e) => onFieldChange(field, e.target.value)}
+          {...inputProps}
+        />
+      ) : (
+        <textarea
+          rows={rows || 4}
+          onChange={(e) => onFieldChange(field, e.target.value)}
+          {...inputProps}
+        />
       )}
-      {!error && <SourceIndicator source={source} />}
+      {error ? (
+        <div className='flex items-center gap-1 pt-1 text-[0.8em]'>
+          <MdError aria-hidden className='text-error h-3.5 w-3.5 shrink-0' />
+          <span id={errorId}>{error}</span>
+        </div>
+      ) : (
+        <SourceIndicator source={source} />
+      )}
     </div>
   );
 };

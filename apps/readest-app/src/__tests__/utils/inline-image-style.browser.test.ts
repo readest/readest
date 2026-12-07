@@ -101,6 +101,30 @@ describe('images inline with text', () => {
     expect(img.getBoundingClientRect().height).toBeCloseTo(179, 0);
   });
 
+  test.each([
+    ['default', {}, 200, 200],
+    ['Use Book Layout', { useBookLayout: true }, 300, 120],
+  ] as const)('sizes a figure the book CSS sizes with %s (#7417)', async (_, layout, width, height) => {
+    const img = await render(
+      'img { width: 50%; height: 120px; }',
+      `<p style="text-align:center"><img src="${SQUARE}" /></p>`,
+      layout,
+    );
+    const bounds = img.getBoundingClientRect();
+    expect(bounds.width).toBe(width);
+    expect(bounds.height).toBe(height);
+  });
+
+  test('keeps a glyph image at 1em under Use Book Layout (#7417)', async () => {
+    const img = await render(
+      'img { width: 50%; }',
+      `<p style="font-size:20px">生<img src="${SQUARE}" />字</p>`,
+      { useBookLayout: true },
+    );
+    expect(img.classList.contains('has-text-siblings')).toBe(true);
+    expect(img.getBoundingClientRect().height).toBeCloseTo(20, 0);
+  });
+
   test('a glyph image next to text is still clamped to 1em', async () => {
     const img = await render('', `<p style="font-size: 20px">生<img src="${SQUARE}"/>字</p>`);
 

@@ -46,7 +46,10 @@ export const extractSentence = (before: string, word: string, after: string): st
 
 // The same sentence in the same book is one occurrence; its CFI can shift
 // (Word Lens hint markup), so it isn't part of the identity.
-const occurrenceKey = (o: VocabularyOccurrence) => `${o.bookHash ?? ''}|${o.sentence}`;
+// NUL is ignored: the server saves sentences without it (Postgres can't store
+// it), and the saved copy must match the local one it came from.
+const occurrenceKey = (o: VocabularyOccurrence) =>
+  `${o.bookHash ?? ''}|${o.sentence.replace(/\u0000/g, '')}`;
 
 const normalizeOccurrences = (list: VocabularyOccurrence[]): VocabularyOccurrence[] => {
   const seen = new Set<string>();

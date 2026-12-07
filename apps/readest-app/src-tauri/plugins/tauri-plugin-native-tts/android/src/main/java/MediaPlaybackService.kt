@@ -18,6 +18,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.KeyEvent
 import android.graphics.Bitmap
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
@@ -38,6 +39,7 @@ import androidx.media.MediaBrowserServiceCompat
 import androidx.media.MediaSessionManager
 import androidx.media.session.MediaButtonReceiver
 import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -988,6 +990,29 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     }
 
     private inner class SessionCallback : MediaSessionCompat.Callback() {
+        // Bluetooth headphones with one button pick Play or Pause from the audio
+        // stream they receive. While read-aloud is paused the WebView keeps an
+        // inaudible keep-alive tone playing (so the page can still answer Play),
+        // so those headphones send Pause on every press and read-aloud never
+        // resumes (#8141). A Pause key while the session is already paused can
+        // only mean "play": treat it so. Not during a pause for a transient
+        // focus loss (a navigation prompt): there Pause keeps it paused.
+        override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {
+            val event = IntentCompat.getParcelableExtra(
+                mediaButtonEvent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java,
+            )
+            val paused = sessionActive && !resumeOnFocusGain &&
+                mediaSession?.controller?.playbackState?.state == PlaybackStateCompat.STATE_PAUSED
+            if (event?.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE && paused) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    Log.i("MediaPlaybackService", "Pause key while paused: resuming (#8141)")
+                    onPlay()
+                }
+                return true
+            }
+            return super.onMediaButtonEvent(mediaButtonEvent)
+        }
+
         override fun onPlay() {
             // The session stays command-ready for the whole life of the bound
             // service so the car can browse while nothing plays, which means a

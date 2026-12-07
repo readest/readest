@@ -1,6 +1,6 @@
 // Gate for pull requests from outside contributors: the PR must link an issue,
-// and every non-merge commit must end with an attribution line naming both the
-// coding agent and the model (see CONTRIBUTING.md).
+// and its last non-merge commit must end with an attribution line naming both
+// the coding agent and the model (see CONTRIBUTING.md).
 //
 //   node pr-gate.mjs           check only; exits 1 when the gate fails
 //   node pr-gate.mjs --report  also labels the PR and comments on it
@@ -22,11 +22,10 @@ export const hasAttribution = (message) => ATTRIBUTION.test(message);
 // Returns null when the author is exempt.
 export function findProblems(pr, commits, linkedIssues) {
   if (EXEMPT.has(pr.author_association) || pr.user.type === 'Bot') return null;
+  const last = commits.filter((c) => c.parents.length < 2).at(-1);
   return {
     missingIssue: linkedIssues === 0,
-    unattributed: commits
-      .filter((c) => c.parents.length < 2 && !hasAttribution(c.commit.message))
-      .map((c) => c.sha.slice(0, 7)),
+    unattributed: last && !hasAttribution(last.commit.message) ? [last.sha.slice(0, 7)] : [],
     // The API lists at most 250 commits; fail closed on the rest.
     truncated: commits.length < pr.commits,
   };
@@ -43,7 +42,7 @@ function commentBody(p) {
   }
   if (p.unattributed.length) {
     lines.push(
-      `- **An attribution line in every commit** naming both the coding agent and the model, e.g. \`Co-Authored-By: Claude Code (Claude Opus 5.5) <noreply@anthropic.com>\`. Missing in: ${p.unattributed.join(', ')}. Amend the commits and force-push.`,
+      `- **An attribution line in the last commit** naming both the coding agent and the model, e.g. \`Co-Authored-By: Claude Code (Claude Opus 5.5) <noreply@anthropic.com>\`. Missing in: ${p.unattributed.join(', ')}. Amend it and force-push.`,
     );
   }
   if (p.truncated) {

@@ -102,8 +102,12 @@ export const defaultDownloader = async (
   onProgress?: ProgressHandler,
 ): Promise<ArrayBuffer> => {
   if (isWebAppPlatform()) {
-    const { blob } = await webDownload(url, onProgress);
-    return await blob.arrayBuffer();
+    const { blob, dispose } = await webDownload(url, onProgress);
+    try {
+      return await blob.arrayBuffer();
+    } finally {
+      await dispose();
+    }
   }
   return downloadViaTempFile(appService, downloadFile, url, onProgress);
 };

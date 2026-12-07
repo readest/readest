@@ -4665,7 +4665,7 @@ dependencies = [
 [[package]]
 name = "localsend"
 version = "0.1.0"
-source = "git+https://github.com/readest/localsend?rev=4ed3532fddacad62dfa060ea037f0037d2c897ef#4ed3532fddacad62dfa060ea037f0037d2c897ef"
+source = "git+https://github.com/localsend/localsend?rev=7360699ae3799bd3d0cbb623bca1030b6a5de9e5#7360699ae3799bd3d0cbb623bca1030b6a5de9e5"
 dependencies = [
  "anyhow",
  "base64 0.23.1",

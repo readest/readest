@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Readest calibre plugin\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 16:24+0000\n"
+"POT-Creation-Date: 2026-12-06 06:17+0000\n"
 "PO-Revision-Date: \n"
 "Last-Translator: \n"
 "Language-Team: \n"
@@ -20,27 +20,35 @@ msgstr ""
 msgid "Push selected books and their metadata into your Readest cloud library. Re-pushing a book updates its existing entry instead of creating a duplicate."
 msgstr ""
 
-#: api.py:254 api.py:272 api.py:286
+#: api.py:262 api.py:280 api.py:294
 msgid "Not logged in"
 msgstr ""
 
-#: api.py:312
+#: api.py:320
 msgid "Not authenticated"
 msgstr ""
 
-#: api.py:402
+#: api.py:334
+msgid "Readest Cloud is limiting sync requests from this account. Try again later."
+msgstr ""
+
+#: api.py:425
 msgid "Upload failed (%s)"
 msgstr ""
 
-#: api.py:243
+#: api.py:251
 msgid "Login failed"
 msgstr ""
 
-#: api.py:263
+#: api.py:271
 msgid "Session expired, please log in again"
 msgstr ""
 
-#: api.py:318
+#: api.py:328
+msgid "Readest Cloud is limiting sync requests from this account. Try again after %s."
+msgstr ""
+
+#: api.py:341
 msgid "Request failed (%s)"
 msgstr ""
 
@@ -220,128 +228,128 @@ msgstr ""
 msgid "your Readest account"
 msgstr ""
 
-#: worker.py:46
+#: worker.py:47
 msgid "Uploaded"
 msgstr ""
 
-#: worker.py:47
+#: worker.py:48
 msgid "Replaced"
 msgstr ""
 
-#: worker.py:48
+#: worker.py:49
 msgid "Updated"
 msgstr ""
 
-#: worker.py:49
+#: worker.py:50
 msgid "Up to date"
 msgstr ""
 
-#: worker.py:50 worker.py:71
+#: worker.py:51 worker.py:72
 msgid "Failed"
 msgstr ""
 
-#: worker.py:67
+#: worker.py:68
 msgid "In Readest"
 msgstr ""
 
-#: worker.py:68
+#: worker.py:69
 msgid "Metadata differs"
 msgstr ""
 
-#: worker.py:69
+#: worker.py:70
 msgid "Out of date"
 msgstr ""
 
-#: worker.py:70
+#: worker.py:71
 msgid "Not in Readest"
 msgstr ""
 
-#: worker.py:57
+#: worker.py:58
 msgid "%d uploaded"
 msgid_plural "%d uploaded"
 msgstr[0] ""
 msgstr[1] ""
 
-#: worker.py:58
+#: worker.py:59
 msgid "%d replaced"
 msgid_plural "%d replaced"
 msgstr[0] ""
 msgstr[1] ""
 
-#: worker.py:59
+#: worker.py:60
 msgid "%d updated"
 msgid_plural "%d updated"
 msgstr[0] ""
 msgstr[1] ""
 
-#: worker.py:60
+#: worker.py:61
 msgid "%d up to date"
 msgid_plural "%d up to date"
 msgstr[0] ""
 msgstr[1] ""
 
-#: worker.py:61
+#: worker.py:62
 msgid "%d failed"
 msgid_plural "%d failed"
 msgstr[0] ""
 msgstr[1] ""
 
-#: worker.py:76
+#: worker.py:77
 msgid "%d in Readest"
 msgid_plural "%d in Readest"
 msgstr[0] ""
 msgstr[1] ""
 
-#: worker.py:77
+#: worker.py:78
 msgid "%d metadata differs"
 msgid_plural "%d metadata differs"
 msgstr[0] ""
 msgstr[1] ""
 
-#: worker.py:78
+#: worker.py:79
 msgid "%d out of date"
 msgid_plural "%d out of date"
 msgstr[0] ""
 msgstr[1] ""
 
-#: worker.py:79
+#: worker.py:80
 msgid "%d not in Readest"
 msgid_plural "%d not in Readest"
 msgstr[0] ""
 msgstr[1] ""
 
-#: worker.py:228
+#: worker.py:231
 msgid "No Readest-supported format (EPUB, PDF, ...)"
 msgstr ""
 
-#: worker.py:231
+#: worker.py:234
 msgid "Book file is missing from the calibre library"
 msgstr ""
 
-#: worker.py:293
+#: worker.py:301
 msgid "Nothing to push."
 msgstr ""
 
-#: worker.py:422
+#: worker.py:430
 msgid "Nothing to check."
 msgstr ""
 
-#: worker.py:176
+#: worker.py:177
 msgid "Please log in to Readest first. (%s)"
 msgstr ""
 
-#: worker.py:178
+#: worker.py:181
 msgid "Could not reach Readest: %s"
 msgstr ""
 
-#: worker.py:268 worker.py:406
+#: worker.py:271 worker.py:414
 msgid "Canceled."
 msgstr ""
 
-#: worker.py:274
+#: worker.py:277
 msgid "Readest storage quota exceeded — push stopped."
 msgstr ""
 
-#: worker.py:278
+#: worker.py:286
 msgid "Session expired — please log in again."
 msgstr ""

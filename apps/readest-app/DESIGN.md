@@ -161,6 +161,14 @@ be flipped to the logical equivalent.
 - **Left-to-right strings.** A number with an en-US unit or an identifier
   reads backwards in RTL text. `formatBytes` wraps its result in an LTR
   isolate; a block of such text takes `dir='ltr'`.
+- **Names on one cut-off line.** A title or name the user or a catalog
+  supplies, shown with `truncate` or `whitespace-nowrap`, takes `dir='auto'`,
+  so an English name in an Arabic UI is cut at its end, not its start. If
+  its box can be wider than the text (a block line, not a flex item sized to
+  its text), also add `[text-align:-webkit-match-parent] [text-align:match-parent]`
+  so a short name still lines up with the UI. Blink and WebKit take the
+  prefixed keyword, Gecko the plain one. Wrapped (`line-clamp`) text keeps
+  its start visible and needs neither, unless a parent sets `nowrap`.
 - **Physical edges and gestures.** A control tied to a screen edge or a swipe
   axis (the brightness and auto-scroll overlays) keeps `dir='ltr'` with a
   comment saying why.

@@ -44,6 +44,8 @@ const slugify = (text: string): string =>
 
 const isExternalUri = (uri: string): boolean => /^(?:https?|mailto|tel):/i.test(uri);
 
+const IMG_SRC = /(<img\b[^>]*?\ssrc=")([^"]*)(")/g;
+
 interface TocNode {
   label: string;
   href: string;
@@ -61,20 +63,26 @@ type HtmlSection = SectionItem & {
  * @param metadata the book's metadata as the caller resolved it (title,
  *   identifier and defaults included); an empty language is detected from
  *   the text
- * @param coverBlob an explicit cover, or null for the generated one
+ * @param coverBlob an explicit cover; with none and no `coverImageUrl`, the
+ *   first image when the document came with its images, else the generated one
  * @param dir the document's reading direction; drives page progression and
  *   is stamped on every section so the text lays out that way too
+ * @param loadImage reads an image the markup links by relative path, for a
+ *   document that came with its images; a section's images become blob URLs
+ *   when it renders and are revoked when it unloads
  */
 export function buildHtmlBook(
   safeHtml: string,
   metadata: BookMetadata,
   coverBlob: Blob | null,
   dir: 'ltr' | 'rtl' = 'ltr',
+  loadImage?: (src: string) => Promise<Blob | null>,
 ): BookDoc {
   const docBody = new DOMParser().parseFromString(safeHtml, 'text/html').body;
   // A file that declares no language is read in the language of its text, so
   // Read Aloud offers that language's voices instead of English ones (#6936).
   const language = metadata.language || detectLanguage(docBody.textContent ?? '');
+  const firstImage = docBody.querySelector('img[src]')?.getAttribute('src');
 
   // Lift the collected footnote definitions out before anything else looks at
   // the document: they are re-emitted per chapter below, and taking them out
@@ -184,10 +192,32 @@ export function buildHtmlBook(
   // pre-transformed document would double-apply the transformers.
   const transformTarget = new EventTarget();
   const transformed: (string | undefined)[] = new Array(xhtml.length).fill(undefined);
+  const imageUrls: string[][] = xhtml.map(() => []);
+  // A section can be in two views at once (a footnote popup shows the note's
+  // own chapter), so its image URLs are revoked when the last one unloads it.
+  const owners: number[] = xhtml.map(() => 0);
+  // The serialized markup double-quotes every attribute and escapes `&`.
+  const linkImages = async (str: string, index: number): Promise<string> => {
+    if (!loadImage) return str;
+    const urls = new Map<string, string>();
+    const sources = new Set(Array.from(str.matchAll(IMG_SRC), (m) => m[2]!));
+    await Promise.all(
+      Array.from(sources, async (src) => {
+        const blob = await loadImage(src.replaceAll('&amp;', '&')).catch(() => null);
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        imageUrls[index]!.push(url);
+        urls.set(src, url);
+      }),
+    );
+    return str.replace(IMG_SRC, (match, head, src, tail) =>
+      urls.has(src) ? `${head}${urls.get(src)}${tail}` : match,
+    );
+  };
   const transformSection = async (index: number): Promise<string> => {
     const cached = transformed[index];
     if (cached !== undefined) return cached;
-    const str = xhtml[index]!;
+    const str = await linkImages(xhtml[index]!, index);
     let result = str;
     try {
       const detail: { data: string | Promise<string>; type: string } = {
@@ -227,9 +257,15 @@ export function buildHtmlBook(
       }
       return urls[index]!;
     },
-    loadContent: () => transformSection(index),
+    loadContent: () => {
+      owners[index]!++;
+      return transformSection(index);
+    },
     unload: () => {
       transformed[index] = undefined;
+      owners[index] = Math.max(0, owners[index]! - 1);
+      if (owners[index]) return;
+      for (const url of imageUrls[index]!.splice(0)) URL.revokeObjectURL(url);
     },
     loadText: async () => str,
     createDocument: async () => new DOMParser().parseFromString(str, 'application/xhtml+xml'),
@@ -257,9 +293,13 @@ export function buildHtmlBook(
       return { index, anchor: (doc: Document) => doc.getElementById(b) };
     },
     isExternal: (uri: string): boolean => isExternalUri(uri),
-    getCover: async (): Promise<Blob | null> => coverBlob,
+    getCover: async (): Promise<Blob | null> =>
+      coverBlob ??
+      (loadImage && firstImage && !metadata.coverImageUrl
+        ? await loadImage(firstImage).catch(() => null)
+        : null),
     destroy: () => {
-      for (const url of urls) if (url) URL.revokeObjectURL(url);
+      for (const url of [...urls, ...imageUrls.flat()]) if (url) URL.revokeObjectURL(url);
     },
   };
 

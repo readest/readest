@@ -282,6 +282,14 @@ msgstr "세션이 만료되었습니다. 다시 로그인하세요"
 msgid "Not authenticated"
 msgstr "인증되지 않았습니다"
 
+#: api.py:328
+msgid "Readest Cloud is limiting sync requests from this account. Try again after %s."
+msgstr "Readest Cloud가 이 계정의 동기화 요청을 제한하고 있습니다. %s 이후에 다시 시도하세요."
+
+#: api.py:334
+msgid "Readest Cloud is limiting sync requests from this account. Try again later."
+msgstr "Readest Cloud가 이 계정의 동기화 요청을 제한하고 있습니다. 나중에 다시 시도하세요."
+
 #: api.py:318
 msgid "Request failed (%s)"
 msgstr "요청 실패 (%s)"

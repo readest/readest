@@ -79,7 +79,8 @@ describe('X-Ray JSON mode', () => {
     const translator = config();
     expect((await xray(translator)).entities.map((e) => e.name)).toEqual(['Anna']);
     await xray(translator);
-    expect(bodies().map((b) => 'response_format' in b)).toEqual([true, false, false]);
+    // The first refusal is tried again without thinking off before without JSON.
+    expect(bodies().map((b) => 'response_format' in b)).toEqual([true, true, false, false]);
   });
 
   it('still turns thinking off on a server that rejects JSON mode', async () => {
@@ -106,5 +107,28 @@ describe('X-Ray JSON mode', () => {
     );
     expect(bodies()).toHaveLength(2);
     for (const body of bodies()) expect(body).not.toHaveProperty('response_format');
+  });
+});
+
+describe('X-Ray thinking', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(answer(reply));
+  });
+
+  // Thinking can be most of what a reply costs, and finding names needs none (#8360).
+  it('asks with thinking off, though the translator leaves it to the model', async () => {
+    await xray(config({ baseUrl: 'https://api.deepseek.com/v1' }));
+    expect(bodies()[0]).toMatchObject({ thinking: { type: 'disabled' } });
+  });
+
+  it('leaves the AI context dictionary to the translator', async () => {
+    fetchMock.mockImplementation(answer(JSON.stringify({ headword: 'bank', definition: 'shore' })));
+    await lookupInContext(
+      config({ baseUrl: 'https://api.deepseek.com/v1' }),
+      { text: 'bank', before: 'along the', after: 'until dusk.', targetLang: 'fr' },
+      new AbortController().signal,
+    );
+    expect(bodies()[0]).not.toHaveProperty('thinking');
   });
 });

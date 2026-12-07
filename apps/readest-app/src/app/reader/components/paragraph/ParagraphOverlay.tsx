@@ -923,6 +923,7 @@ const ParagraphOverlay: React.FC<ParagraphOverlayProps> = ({
       aria-modal='true'
       aria-label='Paragraph reading mode'
       data-reading-surface='paragraph'
+      data-book-key={bookKey}
       tabIndex={-1}
       className={clsx(
         'fixed inset-0 z-40',

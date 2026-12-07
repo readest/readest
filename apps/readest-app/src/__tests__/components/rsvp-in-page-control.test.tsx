@@ -28,7 +28,9 @@ const h = vi.hoisted(() => ({
   togglePlayPause: vi.fn(),
   startFromCurrentPosition: vi.fn(),
   contents: [] as { index: number; doc: Document }[],
+  sectionFractions: [] as number[],
   state: { active: false, playing: false, words: [] as unknown[], currentIndex: 0 },
+  emit: (_type: string) => {},
 }));
 
 vi.mock('@/app/reader/components/rsvp/RSVPOverlay', () => ({
@@ -76,6 +78,7 @@ const view = {
   addEventListener: vi.fn(),
   removeEventListener: vi.fn(),
   getCFI: vi.fn(() => null),
+  getSectionFractions: () => h.sectionFractions,
   addAnnotation: vi.fn(),
   resolveCFI: vi.fn(),
 };
@@ -112,6 +115,8 @@ vi.mock('@/services/rsvp', () => ({
   // eslint-disable-next-line prefer-arrow-callback
   RSVPController: vi.fn(function RSVPControllerMock() {
     const listeners = new Map<string, EventListener[]>();
+    h.emit = (type) =>
+      (listeners.get(type) ?? []).forEach((l) => l(new CustomEvent(type, { detail: h.state })));
     return {
       seedPosition: vi.fn(),
       setPrimaryLanguage: vi.fn(),
@@ -131,6 +136,9 @@ vi.mock('@/services/rsvp', () => ({
       getStoredPosition: vi.fn(() => null),
       get currentState() {
         return h.state;
+      },
+      get currentChunkIndices() {
+        return [h.state.currentIndex];
       },
       addEventListener: vi.fn((type: string, l: EventListener) => {
         listeners.set(type, [...(listeners.get(type) ?? []), l]);
@@ -165,6 +173,7 @@ beforeEach(() => {
   h.primaryIndex = 0;
   h.atEnd = false;
   h.contents = [];
+  h.sectionFractions = [];
   h.state = { active: false, playing: false, words: [], currentIndex: 0 };
 });
 
@@ -307,5 +316,30 @@ describe('RSVPControl in the page (#8182)', () => {
       await h.inPage!.onRequestNextPage();
     });
     expect(h.goTo).toHaveBeenCalledWith({ index: 6 });
+  });
+});
+
+describe('RSVPControl and reading statistics (#8337)', () => {
+  test('reports where in the book each word shown is, then that RSVP closed', async () => {
+    // Section 2 spans 20%-50% of the book.
+    h.sectionFractions = [0, 0.1, 0.2, 0.5, 1];
+    const words = ['Down', 'the', 'Rabbit', 'Hole'].map((text) => ({ text, docIndex: 2 }));
+    h.state = { active: true, playing: true, words, currentIndex: 0 };
+    const reports: unknown[] = [];
+    const onReport = (event: CustomEvent) => {
+      reports.push(event.detail);
+    };
+    eventDispatcher.on('rsvp-position', onReport);
+    await start();
+    h.state = { ...h.state, currentIndex: 2 };
+    act(() => h.emit('rsvp-state-change'));
+    act(() => h.overlay!.onClose!());
+    eventDispatcher.off('rsvp-position', onReport);
+
+    expect(reports).toEqual([
+      { bookKey: 'book-1', fraction: 0.2, word: '2:0', text: 'Down' },
+      { bookKey: 'book-1', fraction: expect.closeTo(0.35), word: '2:2', text: 'Rabbit' },
+      { bookKey: 'book-1' },
+    ]);
   });
 });
