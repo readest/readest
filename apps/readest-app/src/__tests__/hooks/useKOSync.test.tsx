@@ -678,21 +678,20 @@ describe('useKOSync — no phantom re-prompt after resolving (#5527)', () => {
     expect(result.current.conflictDetails).toBeNull();
   });
 
-  test('a new timestamp and pagination for the same KOReader locator do not reopen a resolved conflict', async () => {
-    h.localProgress = { ...h.localProgress, pageinfo: { current: 570, total: 1000 } };
-    h.remote = { ...h.remote, device: 'KOReader', percentage: 0.57 };
-    h.getProgressMock.mockResolvedValue(h.remote);
-    h.cfiResolves = false;
+  test('after moving to the KOReader position, a newer report of that spot does not prompt again', async () => {
     const { result } = renderHook(() => useKOSync('h1-view1'));
     await settle();
     expect(result.current.syncState).toBe('conflict');
-    act(() => result.current.resolveWithLocal());
-    await settle();
+    await act(async () => {
+      await result.current.resolveWithRemote();
+    });
+    expect(result.current.syncState).toBe('synced');
 
+    // KOReader sends the same spot again, with a new time and page count.
     h.getProgressMock.mockResolvedValue({
       ...h.remote,
       timestamp: Number(h.remote['timestamp']) + 1,
-      percentage: 0.57001,
+      percentage: 0.60001,
     });
     await act(async () => {
       h.activeCallback?.(true);
@@ -703,12 +702,39 @@ describe('useKOSync — no phantom re-prompt after resolving (#5527)', () => {
     expect(result.current.conflictDetails).toBeNull();
   });
 
-  test('closing the prompt keeps the remote position safe and a changed location prompts again', async () => {
+  test('after keeping this device, a newer KOReader report of the same spot prompts again', async () => {
     const { result } = renderHook(() => useKOSync('h1-view1'));
     await settle();
     expect(result.current.syncState).toBe('conflict');
-    act(() => result.current.dismissConflict());
+    await act(async () => {
+      result.current.resolveWithLocal();
+      await flushMicrotasks();
+    });
+    expect(result.current.syncState).toBe('synced');
+
+    // This device's position was uploaded, so a KOReader report sent after it
+    // is newer, even at the spot the reader turned down: overwriting it would
+    // lose where KOReader is now.
+    h.getProgressMock.mockResolvedValue({
+      ...h.remote,
+      timestamp: Number(h.remote['timestamp']) + 1,
+    });
+    await act(async () => {
+      h.activeCallback?.(true);
+      await flushMicrotasks();
+    });
+
+    expect(result.current.syncState).toBe('conflict');
+  });
+
+  test('after a failed jump, the same KOReader spot neither prompts nor uploads, and a changed spot prompts', async () => {
+    h.cfiResolves = false;
+    const { result } = renderHook(() => useKOSync('h1-view1'));
     await settle();
+    expect(result.current.syncState).toBe('conflict');
+    await act(async () => {
+      await result.current.resolveWithRemote();
+    });
     expect(result.current.conflictDetails).toBeNull();
 
     for (const timestamp of [100, 101]) {

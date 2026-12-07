@@ -37,7 +37,9 @@ type SyncState = 'idle' | 'checking' | 'conflict' | 'deferred' | 'synced' | 'err
 
 interface ConflictDecision {
   remote: KoSyncProgress;
-  state: 'synced' | 'deferred';
+  // 'deferred' is a jump to the remote position that failed: nothing moved
+  // and nothing is uploaded until the reader decides again.
+  choice: 'local' | 'remote' | 'deferred';
   serverUrl: string;
   username: string;
 }
@@ -128,8 +130,9 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
   const [conflictDetails, setConflictDetails] = useState<SyncDetails | null>(null);
   const [errorMessage] = useState<string | null>(null);
   const hasPulledOnce = useRef(false);
-  // The last choice on this book and sync destination, including a conflict
-  // that the reader closed without authorizing a push.
+  // The reader's last choice on this book and sync destination, so a re-pull
+  // (returning to the tab or window) of the report they settled does not
+  // reopen the dialog (#5527, #8419).
   const conflictDecision = useRef<ConflictDecision | null>(null);
   // Whether this device had a reading position for the book when it was
   // opened, read before the view opens: the relocate that opens the book
@@ -574,7 +577,7 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
         !remoteProgress ||
         (!remoteProgress.progress && getRemoteFraction(remoteProgress) === undefined)
       ) {
-        setSyncState(previousDecision?.state ?? 'synced');
+        setSyncState(previousDecision?.choice === 'deferred' ? 'deferred' : 'synced');
         return;
       }
       console.log('[KOSync] Pulled remote progress', { bookKey, remoteProgress });
@@ -592,13 +595,23 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
         if (generation !== checksumGeneration.current) return;
         setSyncState(applied ? 'synced' : 'error');
       } else if (strategy === 'prompt') {
-        if (
-          previousDecision &&
-          (previousDecision.state === 'synced' || onResume) &&
-          isSameRemotePosition(previousDecision.remote, remoteProgress, !!bookData.isFixedLayout)
-        ) {
+        const settled = previousDecision?.remote;
+        // Keeping this device uploaded its position, so a KOReader report sent
+        // after that is newer even at the same spot: only the unchanged report
+        // counts as settled. After moving to the remote spot, a re-sent
+        // report of it with a new time or page count is the same position.
+        const isSettled =
+          !!settled &&
+          (previousDecision.choice === 'local'
+            ? settled.progress === remoteProgress.progress &&
+              settled.percentage === remoteProgress.percentage &&
+              settled.timestamp === remoteProgress.timestamp &&
+              settled.device_id === remoteProgress.device_id
+            : (previousDecision.choice === 'remote' || onResume) &&
+              isSameRemotePosition(settled, remoteProgress, !!bookData.isFixedLayout));
+        if (isSettled) {
           setConflictDetails(null);
-          setSyncState(previousDecision.state);
+          setSyncState(previousDecision.choice === 'deferred' ? 'deferred' : 'synced');
           return;
         }
         conflictDecision.current = null;
@@ -724,28 +737,20 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
     }
   });
 
-  const rememberConflict = (remote: KoSyncProgress, state: ConflictDecision['state']) => {
+  const rememberConflict = (remote: KoSyncProgress, choice: ConflictDecision['choice']) => {
     const config = provider.selectConfig(settings);
     if (config) {
       conflictDecision.current = {
         remote,
-        state,
+        choice,
         serverUrl: config.serverUrl,
         username: config.username,
       };
     }
   };
 
-  const dismissConflict = () => {
-    if (!conflictDetails) return;
-    rememberConflict(conflictDetails.remote, 'deferred');
-    pushProgress.cancel();
-    setSyncState('deferred');
-    setConflictDetails(null);
-  };
-
   const resolveWithLocal = () => {
-    if (conflictDetails) rememberConflict(conflictDetails.remote, 'synced');
+    if (conflictDetails) rememberConflict(conflictDetails.remote, 'local');
     pushProgress();
     pushProgress.flush();
     setSyncState('synced');
@@ -765,10 +770,15 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
     const applied = await applyRemoteProgress(book, bookDoc, remote, generation);
     if (generation !== checksumGeneration.current) return;
     if (!applied) {
-      dismissConflict();
+      // A failed jump must not let an automatic upload replace the position
+      // the reader asked for.
+      rememberConflict(remote, 'deferred');
+      pushProgress.cancel();
+      setSyncState('deferred');
+      setConflictDetails(null);
       return;
     }
-    rememberConflict(remote, 'synced');
+    rememberConflict(remote, 'remote');
     setSyncState('synced');
     setConflictDetails(null);
   };
@@ -781,6 +791,5 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
     pullProgress,
     resolveWithLocal,
     resolveWithRemote,
-    dismissConflict,
   };
 };
