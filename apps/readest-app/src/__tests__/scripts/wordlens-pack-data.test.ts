@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { WordLensManifest } from '@/services/wordlens/glossPacks';
 import type { GlossIndexData } from '@/services/wordlens/types';
 
 // Validates the lemmatization in the COMMITTED Word Lens pack data (not just the
@@ -21,6 +22,7 @@ const EN_SOURCE_PAIRS = [
   'en-de',
   'en-es',
   'en-fr',
+  'en-it',
   'en-pt',
   'en-ru',
   'en-vi',
@@ -70,7 +72,9 @@ describe('Word Lens pack data — lemmatization invariants', () => {
   });
 
   it('ships a discoverable Italian pack with Italian glosses for English books', () => {
-    const manifest = JSON.parse(readFileSync(resolve(DATA_DIR, 'manifest.json'), 'utf8'));
+    const manifest = JSON.parse(
+      readFileSync(resolve(DATA_DIR, 'manifest.json'), 'utf8'),
+    ) as WordLensManifest;
     expect(manifest.packs).toContainEqual(
       expect.objectContaining({ pair: 'en-it', source: 'en', target: 'it', file: 'en-it.json' }),
     );
