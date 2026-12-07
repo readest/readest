@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WebAppService } from '@/services/webAppService';
+import { RemoteFile } from '@/utils/file';
 import { fsTests } from './suites/fs-tests';
 import { libraryTests } from './suites/library-tests';
 import { bookTests } from './suites/book-tests';
@@ -144,6 +145,50 @@ describe('WebAppService', () => {
       expect(await service.exists('mixed/cover.png', 'Books')).toBe(false);
       expect(await opfsText('Readest/Books/mixed/book.epub')).toBeNull();
       expect(await service.readDirectory('mixed', 'Books')).toEqual([]);
+    });
+
+    it('saves a book opened from a URL with its bytes', async () => {
+      const bytes = new TextEncoder().encode('remote bytes');
+      const fetcher = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'HEAD') {
+          return new Response(null, { headers: { 'content-length': `${bytes.length}` } });
+        }
+        const range = new Headers(init?.headers).get('Range')!.replace('bytes=', '');
+        const [start, end] = range.split('-').map(Number);
+        return new Response(bytes.slice(start, end! + 1), { status: 206 });
+      }) as typeof fetch;
+      // A RemoteFile holds no bytes of its own: they come from its stream().
+      const remote = await new RemoteFile(
+        'https://books.test/a.epub',
+        'a.epub',
+        '',
+        0,
+        fetcher,
+      ).open();
+
+      await service.writeFile('url/a.epub', 'Books', remote);
+
+      expect(await opfsText('Readest/Books/url/a.epub')).toBe('remote bytes');
+    });
+
+    it('leaves no new file behind when a write fails', async () => {
+      class BrokenFile extends File {
+        override stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
+          return new ReadableStream({ pull: (c) => c.error(new Error('connection lost')) });
+        }
+      }
+
+      await expect(
+        service.writeFile('failed/new.epub', 'Books', new BrokenFile([], 'new.epub')),
+      ).rejects.toThrow('connection lost');
+      expect(await service.exists('failed/new.epub', 'Books')).toBe(false);
+
+      // A file saved before keeps its bytes.
+      await service.writeFile('failed/old.epub', 'Books', 'old bytes');
+      await expect(
+        service.writeFile('failed/old.epub', 'Books', new BrokenFile([], 'old.epub')),
+      ).rejects.toThrow('connection lost');
+      expect(await service.readFile('failed/old.epub', 'Books', 'text')).toBe('old bytes');
     });
   });
 

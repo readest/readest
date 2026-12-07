@@ -402,9 +402,21 @@ const webFileSystem: FileSystem = {
     const { segments, name } = splitPath(fp);
     if (!root || !name) return indexedDBFileSystem.writeFile(path, base, content);
     const dir = await getOpfsDir(root, segments, true);
-    const writable = await (await dir.getFileHandle(name, { create: true })).createWritable();
-    // A File streams from disk; the writable replaces the old file only once it closes.
-    await new Blob([content]).stream().pipeTo(writable);
+    const existed = await dir.getFileHandle(name).then(
+      () => true,
+      () => false,
+    );
+    const handle = await dir.getFileHandle(name, { create: true });
+    try {
+      // A File streams from disk, and a RemoteFile has its bytes only in stream().
+      // The writable replaces the old file only once it closes.
+      const source = content instanceof File ? content.stream() : new Blob([content]).stream();
+      await source.pipeTo(await handle.createWritable());
+    } catch (error) {
+      // An empty new file would pass exists() and hide a copy in IndexedDB.
+      if (!existed) await dir.removeEntry(name).catch(() => {});
+      throw error;
+    }
     // A copy saved before OPFS would otherwise linger in IndexedDB.
     await indexedDBFileSystem.removeFile(path, base);
   },
