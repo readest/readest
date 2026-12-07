@@ -70,6 +70,26 @@ vi.mock('@/services/xray/xrayService', () => ({
   stopXRayUpdate: vi.fn(),
 }));
 
+vi.mock('@/services/reedy/db/ReedyDb', () => ({
+  deleteReedyBookData: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('@/services/ai/storage/aiStore', () => ({
+  aiStore: {
+    clearBook: vi.fn().mockResolvedValue(undefined),
+    clearBookConversations: vi.fn().mockResolvedValue(undefined),
+  },
+}));
+
+const mockClearAIChatBook = vi.fn();
+vi.mock('@/store/aiChatStore', () => ({
+  useAIChatStore: {
+    getState: vi.fn(() => ({
+      clearBook: mockClearAIChatBook,
+    })),
+  },
+}));
+
 vi.mock('@/services/fontService', () => ({
   importFont: vi.fn().mockResolvedValue({ name: 'Font', path: '/f' }),
   deleteFont: vi.fn().mockResolvedValue(undefined),
@@ -134,6 +154,8 @@ import { clearBookTTSDownloads } from '@/services/tts/providers/bookCacheStore';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import { deleteXRay } from '@/services/xray/store';
 import { stopXRayUpdate } from '@/services/xray/xrayService';
+import { deleteReedyBookData } from '@/services/reedy/db/ReedyDb';
+import { aiStore } from '@/services/ai/storage/aiStore';
 import { requestStoragePermission } from '@/utils/permission';
 
 // Concrete test implementation of BaseAppService
@@ -687,6 +709,42 @@ describe('BaseAppService', () => {
     test('purges the book though its X-Ray could not be dropped', async () => {
       vi.mocked(deleteXRay).mockRejectedValueOnce(new Error('database is locked'));
       await expect(service.deleteBook(book, 'purge')).resolves.toBeUndefined();
+    });
+  });
+
+  describe('deleteBook AI data', () => {
+    const book = { hash: 'book-hash', title: 'Book' } as Parameters<
+      TestAppService['deleteBook']
+    >[0];
+
+    test('drops Reedy and legacy AI data only when the book is purged', async () => {
+      await service.deleteBook(book, 'cloud');
+      await service.deleteBook(book, 'local');
+      await service.deleteBook(book, 'both');
+      expect(deleteReedyBookData).not.toHaveBeenCalled();
+      expect(aiStore.clearBook).not.toHaveBeenCalled();
+      expect(aiStore.clearBookConversations).not.toHaveBeenCalled();
+      expect(mockClearAIChatBook).not.toHaveBeenCalled();
+
+      await service.deleteBook(book, 'purge');
+      expect(deleteReedyBookData).toHaveBeenCalledWith(service, 'book-hash');
+      expect(aiStore.clearBook).toHaveBeenCalledWith('book-hash');
+      expect(aiStore.clearBookConversations).toHaveBeenCalledWith('book-hash');
+      expect(mockClearAIChatBook).toHaveBeenCalledWith('book-hash');
+    });
+
+    test('still clears legacy AI data if Reedy cleanup fails', async () => {
+      vi.mocked(deleteReedyBookData).mockRejectedValueOnce(new Error('reedy.db unavailable'));
+      await expect(service.deleteBook(book, 'purge')).resolves.toBeUndefined();
+      expect(aiStore.clearBook).toHaveBeenCalledWith('book-hash');
+      expect(aiStore.clearBookConversations).toHaveBeenCalledWith('book-hash');
+      expect(mockClearAIChatBook).toHaveBeenCalledWith('book-hash');
+    });
+
+    test('still resolves and runs Reedy cleanup if legacy AI cleanup fails', async () => {
+      vi.mocked(aiStore.clearBook).mockRejectedValueOnce(new Error('indexedDB unavailable'));
+      await expect(service.deleteBook(book, 'purge')).resolves.toBeUndefined();
+      expect(deleteReedyBookData).toHaveBeenCalledWith(service, 'book-hash');
     });
   });
 

@@ -476,6 +476,23 @@ export abstract class BaseAppService implements AppService {
       } catch (err) {
         console.warn('Failed to delete the X-Ray of a purged book', err);
       }
+      try {
+        const { deleteReedyBookData } = await import('@/services/reedy/db/ReedyDb');
+        await deleteReedyBookData(this, book.hash);
+      } catch (err) {
+        console.warn('Failed to delete Reedy AI data for a purged book', err);
+      }
+      try {
+        const [{ aiStore }, { useAIChatStore }] = await Promise.all([
+          import('@/services/ai/storage/aiStore'),
+          import('@/store/aiChatStore'),
+        ]);
+        await aiStore.clearBook(book.hash);
+        await aiStore.clearBookConversations(book.hash);
+        useAIChatStore.getState().clearBook(book.hash);
+      } catch (err) {
+        console.warn('Failed to delete AI assistant data for a purged book', err);
+      }
     }
   }
 

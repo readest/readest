@@ -455,4 +455,58 @@ describe('aiChatStore', () => {
       expect(state.messages).toEqual([]);
     });
   });
+
+  // ── clearBook ──────────────────────────────────────────────────
+  describe('clearBook', () => {
+    test('clears state when currentBookHash matches', () => {
+      useAIChatStore.setState({
+        activeConversationId: 'c1',
+        conversations: [
+          { id: 'c1', bookHash: 'book1', title: 'Conv 1', createdAt: 100, updatedAt: 200 },
+        ],
+        messages: [{ id: 'm1', conversationId: 'c1', role: 'user', content: 'hi', createdAt: 100 }],
+        currentBookHash: 'book1',
+      });
+
+      useAIChatStore.getState().clearBook('book1');
+
+      const state = useAIChatStore.getState();
+      expect(state.activeConversationId).toBeNull();
+      expect(state.conversations).toEqual([]);
+      expect(state.messages).toEqual([]);
+      expect(state.currentBookHash).toBeNull();
+    });
+
+    test('leaves state untouched when currentBookHash is a different book or null', () => {
+      const convs: AIConversation[] = [
+        { id: 'c2', bookHash: 'book2', title: 'Conv 2', createdAt: 100, updatedAt: 200 },
+      ];
+      const msgs: AIMessage[] = [
+        { id: 'm2', conversationId: 'c2', role: 'user', content: 'hi', createdAt: 100 },
+      ];
+      useAIChatStore.setState({
+        activeConversationId: 'c2',
+        conversations: convs,
+        messages: msgs,
+        currentBookHash: 'book2',
+      });
+
+      useAIChatStore.getState().clearBook('book1');
+
+      const state = useAIChatStore.getState();
+      expect(state.activeConversationId).toBe('c2');
+      expect(state.conversations).toEqual(convs);
+      expect(state.messages).toEqual(msgs);
+      expect(state.currentBookHash).toBe('book2');
+
+      useAIChatStore.setState({
+        activeConversationId: null,
+        conversations: [],
+        messages: [],
+        currentBookHash: null,
+      });
+      useAIChatStore.getState().clearBook('book1');
+      expect(useAIChatStore.getState().currentBookHash).toBeNull();
+    });
+  });
 });
