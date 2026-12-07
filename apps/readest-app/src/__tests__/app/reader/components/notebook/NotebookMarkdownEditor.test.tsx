@@ -1,0 +1,64 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { createRef } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import NotebookMarkdownEditor from '@/app/reader/components/notebook/NotebookMarkdownEditor';
+import type { TextEditorRef } from '@/components/TextEditor';
+
+const setup = async (value = '') => {
+  const props = {
+    value,
+    onChange: vi.fn(),
+    onBlur: vi.fn(),
+    onSave: vi.fn(),
+    onSelect: vi.fn(),
+    onCompositionStart: vi.fn(),
+    onCompositionEnd: vi.fn(),
+    placeholder: 'Start writing',
+    ariaLabel: 'Notebook',
+  };
+  const ref = createRef<TextEditorRef>();
+  const view = render(<NotebookMarkdownEditor ref={ref} {...props} />);
+  const textarea = (await screen.findByRole('textbox', {
+    name: 'Notebook',
+  })) as HTMLTextAreaElement;
+  const styled = () => view.container.querySelector('.overtype-preview')!;
+  return { props, ref, textarea, styled };
+};
+
+describe('NotebookMarkdownEditor', () => {
+  afterEach(() => cleanup());
+
+  it('shows the note formatted under the textarea', async () => {
+    const { textarea, styled } = await setup('**bold** and <u>under</u>\n- item');
+    expect(textarea.value).toBe('**bold** and <u>under</u>\n- item');
+    expect(styled().querySelector('strong')?.textContent).toContain('bold');
+    expect(styled().querySelector('.ot-u')?.textContent).toBe('under');
+    // Every character stays, so the styled copy lines up with the textarea.
+    expect(styled().textContent?.replace(/\n/g, '')).toBe(textarea.value.replace(/\n/g, ''));
+  });
+
+  it('reports typing, IME composition and the save shortcut', async () => {
+    const { props, textarea, styled } = await setup();
+    fireEvent.compositionStart(textarea);
+    expect(props.onCompositionStart).toHaveBeenCalled();
+    textarea.value = '**中文**';
+    fireEvent.input(textarea);
+    expect(props.onChange).toHaveBeenLastCalledWith('**中文**');
+    expect(styled().querySelector('strong')?.textContent).toContain('中文');
+    fireEvent.compositionEnd(textarea);
+    expect(props.onCompositionEnd).toHaveBeenCalledWith('**中文**');
+    fireEvent.keyDown(textarea, { key: 'Enter', ctrlKey: true });
+    expect(props.onSave).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    expect(props.onSave).toHaveBeenCalledTimes(1);
+  });
+
+  it('exposes the textarea and replaces its text through the ref', async () => {
+    const { ref, textarea, styled } = await setup('one');
+    expect(ref.current?.getElement()).toBe(textarea);
+    ref.current?.setValue('**two**');
+    expect(textarea.value).toBe('**two**');
+    expect(styled().querySelector('strong')?.textContent).toContain('two');
+  });
+});
