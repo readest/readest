@@ -3034,6 +3034,11 @@
   "Remove Blank Lines": "Xóa dòng trống",
   "Hide empty lines between paragraphs in this book.": "Ẩn các dòng trống giữa các đoạn trong sách này.",
   "Masonry": "Lưới so le",
+  "Select Annotations": "Chọn chú thích",
+  "Could not copy annotations": "Không thể sao chép chú thích",
+  "Change Highlight Color": "Đổi màu đánh dấu",
+  "Delete Selected Annotations?": "Xóa các chú thích đã chọn?",
+  "Confirm Delete": "Xác nhận xóa",
   "Notebook Formatting": "Định dạng sổ tay",
   "Bulleted List": "Danh sách dấu đầu dòng"
 }

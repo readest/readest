@@ -3115,6 +3115,11 @@
   "Remove Blank Lines": "Lege regels verwijderen",
   "Hide empty lines between paragraphs in this book.": "Verberg lege regels tussen alinea's in dit boek.",
   "Masonry": "Mozaïek",
+  "Select Annotations": "Aantekeningen selecteren",
+  "Could not copy annotations": "Aantekeningen konden niet worden gekopieerd",
+  "Change Highlight Color": "Markeerkleur wijzigen",
+  "Delete Selected Annotations?": "Geselecteerde aantekeningen verwijderen?",
+  "Confirm Delete": "Verwijderen bevestigen",
   "Notebook Formatting": "Opmaak notitieboek",
   "Bulleted List": "Lijst met opsommingstekens"
 }

@@ -3196,6 +3196,11 @@
   "Remove Blank Lines": "Remover linhas em branco",
   "Hide empty lines between paragraphs in this book.": "Ocultar as linhas vazias entre parágrafos neste livro.",
   "Masonry": "Mosaico",
+  "Select Annotations": "Selecionar anotações",
+  "Could not copy annotations": "Não foi possível copiar as anotações",
+  "Change Highlight Color": "Alterar cor do destaque",
+  "Delete Selected Annotations?": "Excluir as anotações selecionadas?",
+  "Confirm Delete": "Confirmar exclusão",
   "Notebook Formatting": "Formatação do caderno",
   "Bulleted List": "Lista com marcadores"
 }

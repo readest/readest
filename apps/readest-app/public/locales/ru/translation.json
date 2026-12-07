@@ -3277,6 +3277,11 @@
   "Remove Blank Lines": "Удалять пустые строки",
   "Hide empty lines between paragraphs in this book.": "Скрывать пустые строки между абзацами в этой книге.",
   "Masonry": "Мозаика",
+  "Select Annotations": "Выбрать аннотации",
+  "Could not copy annotations": "Не удалось скопировать аннотации",
+  "Change Highlight Color": "Изменить цвет выделения",
+  "Delete Selected Annotations?": "Удалить выбранные аннотации?",
+  "Confirm Delete": "Подтвердить удаление",
   "Notebook Formatting": "Форматирование блокнота",
   "Bulleted List": "Маркированный список"
 }

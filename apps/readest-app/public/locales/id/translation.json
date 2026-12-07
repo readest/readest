@@ -3034,6 +3034,11 @@
   "Remove Blank Lines": "Hapus Baris Kosong",
   "Hide empty lines between paragraphs in this book.": "Sembunyikan baris kosong di antara paragraf dalam buku ini.",
   "Masonry": "Masonry",
+  "Select Annotations": "Pilih anotasi",
+  "Could not copy annotations": "Tidak dapat menyalin anotasi",
+  "Change Highlight Color": "Ubah warna sorotan",
+  "Delete Selected Annotations?": "Hapus anotasi yang dipilih?",
+  "Confirm Delete": "Konfirmasi hapus",
   "Notebook Formatting": "Format buku catatan",
   "Bulleted List": "Daftar berpoin"
 }

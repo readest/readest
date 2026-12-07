@@ -3115,6 +3115,11 @@
   "Remove Blank Lines": "Boş satırları kaldır",
   "Hide empty lines between paragraphs in this book.": "Bu kitapta paragraflar arasındaki boş satırları gizle.",
   "Masonry": "Mozaik",
+  "Select Annotations": "Açıklamaları seç",
+  "Could not copy annotations": "Açıklamalar kopyalanamadı",
+  "Change Highlight Color": "Vurgu rengini değiştir",
+  "Delete Selected Annotations?": "Seçili açıklamalar silinsin mi?",
+  "Confirm Delete": "Silmeyi onayla",
   "Notebook Formatting": "Defter biçimlendirmesi",
   "Bulleted List": "Madde işaretli liste"
 }

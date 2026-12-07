@@ -286,6 +286,61 @@ describe('BooknoteItem', () => {
     expect(screen.getByRole('button', { name: 'Delete' }).className).not.toContain('group-hover');
   });
 
+  it('in selection mode a tap on the card selects it instead of navigating (#6163)', () => {
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    const onToggleSelection = vi.fn();
+    render(
+      <BooknoteTimeProvider>
+        <ul>
+          <BooknoteItem
+            bookKey='hash1-primary'
+            item={makeItem()}
+            inlineNoteEditing
+            onToggleSelection={onToggleSelection}
+          />
+        </ul>
+      </BooknoteTimeProvider>,
+    );
+    fireEvent.click(screen.getByText('highlighted words'));
+    expect(onToggleSelection).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(onToggleSelection).toHaveBeenCalledTimes(2);
+    expect(dispatch).not.toHaveBeenCalledWith('navigate', expect.anything());
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+  });
+
+  it('in selection mode a link in a note selects the card without leaving the reader', () => {
+    const onToggleSelection = vi.fn();
+    render(
+      <BooknoteTimeProvider>
+        <ul>
+          <BooknoteItem
+            bookKey='hash1-primary'
+            item={makeItem({ note: '[site](https://example.com)' })}
+            onToggleSelection={onToggleSelection}
+          />
+        </ul>
+      </BooknoteTimeProvider>,
+    );
+    expect(fireEvent.click(screen.getByRole('link', { name: 'site' }))).toBe(false);
+    expect(onToggleSelection).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the checkbox of an annotation with no text', () => {
+    render(
+      <BooknoteTimeProvider>
+        <ul>
+          <BooknoteItem
+            bookKey='hash1-primary'
+            item={makeItem({ text: '' })}
+            onToggleSelection={vi.fn()}
+          />
+        </ul>
+      </BooknoteTimeProvider>,
+    );
+    expect(screen.getByRole('checkbox', { name: 'Annotation' })).toBeTruthy();
+  });
+
   it('long press on iOS focuses the card to reveal actions without navigating (#6568)', () => {
     vi.useFakeTimers();
     mocks.appService.isIOSApp = true;

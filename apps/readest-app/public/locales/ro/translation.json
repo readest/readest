@@ -3196,6 +3196,11 @@
   "Remove Blank Lines": "Elimină rândurile goale",
   "Hide empty lines between paragraphs in this book.": "Ascunde rândurile goale dintre paragrafe în această carte.",
   "Masonry": "Mozaic",
+  "Select Annotations": "Selectează adnotări",
+  "Could not copy annotations": "Adnotările nu au putut fi copiate",
+  "Change Highlight Color": "Schimbă culoarea evidențierii",
+  "Delete Selected Annotations?": "Ștergi adnotările selectate?",
+  "Confirm Delete": "Confirmă ștergerea",
   "Notebook Formatting": "Formatarea carnetului",
   "Bulleted List": "Listă cu marcatori"
 }
