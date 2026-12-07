@@ -526,7 +526,7 @@ const controlPanelItems = [
   },
   {
     id: 'settings.control.stablePageNumbers',
-    labelKey: _('Stable Page Numbers'),
+    labelKey: _('Page Numbering'),
     keywords: [
       'stable',
       'page',

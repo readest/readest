@@ -106,6 +106,22 @@ afterEach(() => {
 });
 
 describe('Settings > Behavior > Scroll', () => {
+  it('names both page-number modes and preserves the existing preference', () => {
+    render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+    const select = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Page Numbering' });
+    expect(select.value).toBe('locations');
+    expect(screen.getByRole('option', { name: 'Device Screens' })).toBeTruthy();
+    fireEvent.change(select, { target: { value: 'screens' } });
+    expect(saveViewSettings).toHaveBeenCalledWith(
+      {},
+      'test',
+      'stablePageNumbers',
+      false,
+      false,
+      false,
+    );
+  });
+
   it('saves the pull-down bookmark preference when toggled', () => {
     render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
     const toggle = screen.getByRole('checkbox', { name: 'Pull-Down to Bookmark' });

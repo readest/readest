@@ -651,13 +651,20 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
           onChange={() => setShowPaginationButtons(!showPaginationButtons)}
           data-setting-id='settings.control.showPaginationButtons'
         />
-        <SettingsSwitchRow
-          label={_('Stable Page Numbers')}
-          description={_('Turn off to count pages by the screens of this device')}
-          checked={stablePageNumbers}
-          onChange={() => setStablePageNumbers(!stablePageNumbers)}
+        <SettingsRow
+          label={_('Page Numbering')}
           data-setting-id='settings.control.stablePageNumbers'
-        />
+        >
+          <SettingsSelect
+            ariaLabel={_('Page Numbering')}
+            value={stablePageNumbers ? 'locations' : 'screens'}
+            onChange={(event) => setStablePageNumbers(event.target.value === 'locations')}
+            options={[
+              { value: 'locations', label: _('Book Locations') },
+              { value: 'screens', label: _('Device Screens') },
+            ]}
+          />
+        </SettingsRow>
       </BoxedList>
 
       <PageTurnerSettings
