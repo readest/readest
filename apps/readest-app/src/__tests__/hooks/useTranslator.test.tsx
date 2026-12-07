@@ -2,15 +2,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
-const { generateTextMock, getFromCacheMock, storeInCacheMock, isTauriMock, auth } = vi.hoisted(
-  () => ({
+const { generateTextMock, getFromCacheMock, storeInCacheMock, isTauriMock, auth, destinations } =
+  vi.hoisted(() => ({
     generateTextMock: vi.fn(),
+    destinations: vi.fn(),
     getFromCacheMock: vi.fn(),
     storeInCacheMock: vi.fn(),
     isTauriMock: vi.fn(() => false),
     auth: { token: null as string | null },
-  }),
-);
+  }));
 
 vi.mock('ai', async (importOriginal) => ({
   ...(await importOriginal<typeof import('ai')>()),
@@ -20,6 +20,7 @@ vi.mock('@/services/ai/utils/httpFetch', () => ({ getAIFetch: () => vi.fn() }));
 vi.mock('@/services/translators/cache', () => ({
   getFromCache: getFromCacheMock,
   storeInCache: storeInCacheMock,
+  getCacheKey: (...parts: string[]) => parts.join(':'),
 }));
 vi.mock('@/services/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/environment')>()),
@@ -27,13 +28,21 @@ vi.mock('@/services/environment', async (importOriginal) => ({
 }));
 vi.mock('@/utils/supabase', () => ({ supabase: { auth: {}, from: vi.fn() } }));
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ token: auth.token }) }));
-vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
+vi.mock('@/context/EnvContext', () => ({
+  useEnv: () => ({ envConfig: { getAppService: async () => ({}) } }),
+}));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
 vi.mock('@/services/sync/replicaPublish', () => ({
   publishReplicaUpsert: vi.fn(),
   publishReplicaDelete: vi.fn(),
 }));
 
+vi.mock('@/services/sync/bookData/destinationsFor', () => ({
+  getBookDataDestinations: destinations,
+}));
+
+import { useSettingsStore } from '@/store/settingsStore';
+import { createBookTranslationSync } from '@/services/translators/bookTranslationSync';
 import { useTranslator } from '@/hooks/useTranslator';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import {
@@ -66,6 +75,10 @@ const deepl: CustomTranslator = {
 
 describe('custom translators in the registry and useTranslator', () => {
   beforeEach(() => {
+    useSettingsStore.setState({
+      settings: { ...useSettingsStore.getState().settings, syncBookTranslations: false },
+    });
+    destinations.mockReset().mockResolvedValue([]);
     generateTextMock.mockReset();
     getFromCacheMock.mockReset().mockResolvedValue(null);
     storeInCacheMock.mockReset().mockResolvedValue(undefined);
@@ -102,6 +115,41 @@ describe('custom translators in the registry and useTranslator', () => {
     expect(generateTextMock.mock.calls[0]![0].system).toContain('Candide');
     const cacheKey = storeInCacheMock.mock.calls[0]![4] as string;
     expect(cacheKey).toMatch(/^custom:llm#/);
+  });
+
+  it('reuses a different device’s saved translation without calling the provider', async () => {
+    const files = new Map<string, ArrayBuffer>();
+    const destination = {
+      id: 'webdav',
+      list: async () => new Set(files.keys()),
+      read: async (_book: string, _kind: string, name: string) => files.get(name) ?? null,
+      write: async (_book: string, _kind: string, name: string, body: ArrayBuffer) => {
+        files.set(name, body);
+      },
+    };
+    generateTextMock.mockResolvedValue({ text: 'Bonjour' });
+    const { result } = renderHook(() =>
+      useTranslator({ provider: 'custom:llm', targetLang: 'fr', bookHash: 'book' }),
+    );
+    await waitFor(() => expect(result.current.translator?.name).toBe('custom:llm'));
+    await act(async () => {
+      await result.current.translate(['Hello']);
+    });
+    expect(destinations).not.toHaveBeenCalled();
+    const providerKey = storeInCacheMock.mock.calls[0]![4] as string;
+    await createBookTranslationSync('book', Promise.resolve([destination])).write(
+      ['Hello', 'AUTO', 'fr', providerKey].join(':'),
+      'Salut',
+    );
+    destinations.mockResolvedValue([destination]);
+    useSettingsStore.setState({
+      settings: { ...useSettingsStore.getState().settings, syncBookTranslations: true },
+    });
+    generateTextMock.mockClear();
+    await act(async () => {
+      expect(await result.current.translate(['Hello'])).toEqual(['Salut']);
+    });
+    expect(generateTextMock).not.toHaveBeenCalled();
   });
 
   it('falls back to a built-in translator when the custom one is missing', async () => {

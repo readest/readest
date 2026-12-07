@@ -7,7 +7,15 @@ import {
   isTranslatorAvailable,
   TranslatorName,
 } from '@/services/translators';
-import { getFromCache, storeInCache, UseTranslatorOptions } from '@/services/translators';
+import { getBookDataDestinations } from '@/services/sync/bookData/destinationsFor';
+import { createBookTranslationSync } from '@/services/translators/bookTranslationSync';
+import { useSettingsStore } from '@/store/settingsStore';
+import {
+  getCacheKey,
+  getFromCache,
+  storeInCache,
+  UseTranslatorOptions,
+} from '@/services/translators';
 import { polish, preprocess } from '@/services/translators';
 import { eventDispatcher } from '@/utils/event';
 import { getLocale } from '@/utils/misc';
@@ -29,6 +37,7 @@ export function useTranslator({
   promptId,
   bookTitle,
   bookAuthor,
+  bookHash,
 }: UseTranslatorOptions = {}) {
   const _ = useTranslation();
   const { token } = useAuth();
@@ -80,8 +89,20 @@ export function useTranslator({
         return textsToTranslate;
       }
 
+      const bookSync =
+        bookHash && useSettingsStore.getState().settings.syncBookTranslations
+          ? createBookTranslationSync(
+              bookHash,
+              envConfig
+                .getAppService()
+                .then((service) => getBookDataDestinations(service, bookHash)),
+            )
+          : undefined;
+      const requestKey = (text: string) =>
+        getCacheKey(text, sourceLanguage, targetLanguage, cacheProvider);
       const textsNeedingTranslation: string[] = [];
       const indicesNeedingTranslation: number[] = [];
+      const results = [...textsToTranslate];
 
       await Promise.all(
         textsToTranslate.map(async (text, index) => {
@@ -93,7 +114,20 @@ export function useTranslator({
             targetLanguage,
             cacheProvider,
           );
-          if (cachedTranslation) return;
+          if (cachedTranslation) {
+            results[index] = cachedTranslation;
+            if (bookSync) void bookSync.write(requestKey(text), cachedTranslation);
+            return;
+          }
+          if (bookSync) {
+            const shared = await bookSync.read(requestKey(text));
+            if (shared) {
+              results[index] = shared;
+              await storeInCache(text, shared, sourceLanguage, targetLanguage, cacheProvider);
+              void bookSync.write(requestKey(text), shared);
+              return;
+            }
+          }
 
           textsNeedingTranslation.push(text);
           indicesNeedingTranslation.push(index);
@@ -101,14 +135,6 @@ export function useTranslator({
       );
 
       if (textsNeedingTranslation.length === 0) {
-        const results = await Promise.all(
-          textsToTranslate.map((text) =>
-            getFromCache(text, sourceLanguage, targetLanguage, cacheProvider).then(
-              (cached) => cached || text,
-            ),
-          ),
-        );
-
         return enablePolishing ? polish(results, targetLanguage) : results;
       }
 
@@ -130,40 +156,15 @@ export function useTranslator({
 
         await Promise.all(
           textsNeedingTranslation.map(async (text, index) => {
-            return storeInCache(
-              text,
-              translatedTexts[index] || '',
-              sourceLanguage,
-              targetLanguage,
-              cacheProvider,
-            );
+            const translated = translatedTexts[index] || '';
+            if (bookSync && translated) void bookSync.write(requestKey(text), translated);
+            return storeInCache(text, translated, sourceLanguage, targetLanguage, cacheProvider);
           }),
         );
 
-        const results = [...textsToTranslate];
         indicesNeedingTranslation.forEach((originalIndex, translationIndex) => {
           results[originalIndex] = translatedTexts[translationIndex] || '';
         });
-
-        await Promise.all(
-          results.map(async (_, index) => {
-            if (!indicesNeedingTranslation.includes(index)) {
-              const originalText = textsToTranslate[index];
-              if (!originalText?.trim()) return;
-
-              const cachedTranslation = await getFromCache(
-                originalText,
-                sourceLanguage,
-                targetLanguage,
-                cacheProvider,
-              );
-
-              if (cachedTranslation) {
-                results[index] = cachedTranslation;
-              }
-            }
-          }),
-        );
 
         setLoading(false);
         return enablePolishing ? polish(results, targetLanguage) : results;
@@ -194,7 +195,18 @@ export function useTranslator({
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedProvider, sourceLang, targetLang, translators, token, promptId, bookTitle, bookAuthor],
+    [
+      selectedProvider,
+      sourceLang,
+      targetLang,
+      translators,
+      token,
+      promptId,
+      bookTitle,
+      bookAuthor,
+      bookHash,
+      envConfig,
+    ],
   );
 
   return {

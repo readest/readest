@@ -507,6 +507,7 @@ export interface HardwarePageTurnerSettings {
 }
 
 export interface SystemSettings {
+  syncBookTranslations?: boolean;
   version: number;
   migrationVersion: number;
   localBooksDir: string;

@@ -60,6 +60,7 @@ export interface TranslationCache {
 }
 
 export interface UseTranslatorOptions extends TranslationContext {
+  bookHash?: string;
   provider?: TranslatorName;
   sourceLang?: string;
   targetLang?: string;

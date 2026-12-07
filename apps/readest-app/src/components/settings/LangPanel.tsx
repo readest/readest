@@ -7,7 +7,7 @@ import { useReaderStore } from '@/store/readerStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { saveViewSettings } from '@/helpers/settings';
+import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
 import {
   getTranslatorDisplayLabel,
   getTranslators,
@@ -477,6 +477,15 @@ const LangPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
           checked={translationEnabled}
           onChange={() => setTranslationEnabled(!translationEnabled)}
           disabled={!bookKey || (!translationAvailable && !translationEnabled)}
+        />
+        <SettingsSwitchRow
+          label={_('Sync Book Translations')}
+          description={_('Save translated text to your enabled Book Data sync destinations.')}
+          checked={settings.syncBookTranslations ?? false}
+          onChange={() =>
+            void saveSysSettings(envConfig, 'syncBookTranslations', !settings.syncBookTranslations)
+          }
+          data-setting-id='settings.language.syncBookTranslations'
         />
         <SettingsSwitchRow
           label={_('Show Source Text')}

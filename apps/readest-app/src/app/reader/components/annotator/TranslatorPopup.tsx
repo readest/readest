@@ -82,6 +82,7 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
     promptId: getViewSettings(bookKey)?.translationPromptId,
     bookTitle: book?.title,
     bookAuthor: book?.author,
+    bookHash: book?.hash,
   } as UseTranslatorOptions);
 
   const handleSourceLangChange = (event: React.ChangeEvent<HTMLSelectElement>) => {

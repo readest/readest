@@ -225,6 +225,7 @@ export function useTextTranslation(
     promptId,
     bookTitle: book?.title,
     bookAuthor: book?.author,
+    bookHash: book?.hash,
   } as UseTranslatorOptions);
 
   // `translationProvider` is a loose string in settings, so match by name
