@@ -2,6 +2,7 @@ import { getAPIBaseUrl, isWebAppPlatform } from '@/services/environment';
 import { AppService } from '@/types/system';
 import { getUserID } from '@/utils/access';
 import { fetchWithAuth } from '@/utils/fetch';
+import { getPathFilename } from '@/utils/path';
 import {
   tauriUpload,
   tauriDownload,
@@ -202,7 +203,8 @@ export const downloadFile = async ({
         dispose,
       } = await webDownload(downloadUrl, onProgress, headers);
       try {
-        await appService.writeFile(dst, 'None', await blob.arrayBuffer());
+        // A File wrapper copies nothing: OPFS storage streams it from the download.
+        await appService.writeFile(dst, 'None', new File([blob], getPathFilename(dst)));
       } finally {
         await dispose();
       }

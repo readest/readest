@@ -3033,6 +3033,7 @@
   "Also known as": "Más néven",
   "Clear X-Ray": "X-Ray törlése",
   "Clear the X-Ray of this book?": "Törli a könyv X-Ray adatait?",
+  "Clear the X-Ray of this book? Devices that sync Book Data will clear it too.": "Törli a könyv X-Ray adatait? A Könyvadatokat szinkronizáló eszközök is törlik őket.",
   "Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.": "A fenti MI-fordítóval, spoilerek nélkül gyűjti össze a szereplőket, helyszíneket és eseményeket, amelyekről már olvasott.",
   "Update While Reading": "Frissítés olvasás közben",
   "Device limit reached": "Elérte az eszközkorlátot",
