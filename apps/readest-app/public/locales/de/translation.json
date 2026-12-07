@@ -3114,5 +3114,12 @@
   "Refresh Cover": "Cover aktualisieren",
   "Remove Blank Lines": "Leerzeilen entfernen",
   "Hide empty lines between paragraphs in this book.": "Leerzeilen zwischen Absätzen in diesem Buch ausblenden.",
-  "Masonry": "Mosaik"
+  "Masonry": "Mosaik",
+  "Select Annotations": "Anmerkungen auswählen",
+  "Could not copy annotations": "Anmerkungen konnten nicht kopiert werden",
+  "Change Highlight Color": "Markierungsfarbe ändern",
+  "Delete Selected Annotations?": "Ausgewählte Anmerkungen löschen?",
+  "Confirm Delete": "Löschen bestätigen",
+  "Notebook Formatting": "Notizbuch-Formatierung",
+  "Bulleted List": "Aufzählung"
 }

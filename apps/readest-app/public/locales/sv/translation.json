@@ -3114,5 +3114,12 @@
   "Refresh Cover": "Uppdatera omslag",
   "Remove Blank Lines": "Ta bort tomma rader",
   "Hide empty lines between paragraphs in this book.": "Dölj tomma rader mellan stycken i den här boken.",
-  "Masonry": "Mosaik"
+  "Masonry": "Mosaik",
+  "Select Annotations": "Välj anteckningar",
+  "Could not copy annotations": "Det gick inte att kopiera anteckningarna",
+  "Change Highlight Color": "Ändra markeringsfärg",
+  "Delete Selected Annotations?": "Ta bort valda anteckningar?",
+  "Confirm Delete": "Bekräfta borttagning",
+  "Notebook Formatting": "Formatering av anteckningsbok",
+  "Bulleted List": "Punktlista"
 }

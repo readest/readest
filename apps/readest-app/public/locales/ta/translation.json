@@ -3114,5 +3114,12 @@
   "Refresh Cover": "அட்டையைப் புதுப்பிக்கவும்",
   "Remove Blank Lines": "வெற்று வரிகளை நீக்கு",
   "Hide empty lines between paragraphs in this book.": "இந்தப் புத்தகத்தில் பத்திகளுக்கு இடையிலான வெற்று வரிகளை மறை.",
-  "Masonry": "மேசனரி"
+  "Masonry": "மேசனரி",
+  "Select Annotations": "சிறுகுறிப்புகளைத் தேர்ந்தெடு",
+  "Could not copy annotations": "சிறுகுறிப்புகளை நகலெடுக்க முடியவில்லை",
+  "Change Highlight Color": "தனிப்படுத்தல் நிறத்தை மாற்று",
+  "Delete Selected Annotations?": "தேர்ந்தெடுத்த சிறுகுறிப்புகளை நீக்கவா?",
+  "Confirm Delete": "நீக்குவதை உறுதிசெய்",
+  "Notebook Formatting": "குறிப்பேடு வடிவமைப்பு",
+  "Bulleted List": "புள்ளிப் பட்டியல்"
 }

@@ -2229,7 +2229,7 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
           onDeleteExcerpt={vi.fn()}
         />,
       );
-      const notebook = screen.getByRole('textbox', { name: 'Notebook' });
+      const notebook = await screen.findByRole('textbox', { name: 'Notebook' });
       notebook.focus();
       expect(document.activeElement).toBe(notebook);
 

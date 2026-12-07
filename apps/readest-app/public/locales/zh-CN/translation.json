@@ -3033,5 +3033,12 @@
   "Refresh Cover": "刷新封面",
   "Remove Blank Lines": "移除空行",
   "Hide empty lines between paragraphs in this book.": "隐藏本书段落之间的空行。",
-  "Masonry": "瀑布流"
+  "Masonry": "瀑布流",
+  "Select Annotations": "选择注释",
+  "Could not copy annotations": "无法复制注释",
+  "Change Highlight Color": "更改高亮颜色",
+  "Delete Selected Annotations?": "删除所选注释？",
+  "Confirm Delete": "确认删除",
+  "Notebook Formatting": "笔记本格式",
+  "Bulleted List": "项目符号列表"
 }

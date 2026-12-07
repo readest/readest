@@ -3276,5 +3276,12 @@
   "Refresh Cover": "Odśwież okładkę",
   "Remove Blank Lines": "Usuń puste wiersze",
   "Hide empty lines between paragraphs in this book.": "Ukryj puste wiersze między akapitami w tej książce.",
-  "Masonry": "Mozaika"
+  "Masonry": "Mozaika",
+  "Select Annotations": "Zaznacz adnotacje",
+  "Could not copy annotations": "Nie udało się skopiować adnotacji",
+  "Change Highlight Color": "Zmień kolor wyróżnienia",
+  "Delete Selected Annotations?": "Usunąć zaznaczone adnotacje?",
+  "Confirm Delete": "Potwierdź usunięcie",
+  "Notebook Formatting": "Formatowanie notatnika",
+  "Bulleted List": "Lista punktowana"
 }

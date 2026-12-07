@@ -91,12 +91,14 @@ const nextConfig = {
       // music-metadata only parses user-picked files in the browser, so keep
       // it out of the server bundle. Its 12.x file-type dependency left an
       // `import('strtok3')` there that the OpenNext esbuild pass couldn't
-      // resolve (#6699).
+      // resolve (#6699). The Notebook editor (overtype) only loads in the
+      // browser too, and would add ~44 KB gzipped to the worker.
       ...(isServer && appPlatform === 'web'
         ? {
             '@readest/turso-database-wasm/webpack': false,
             'jieba-wasm': false,
             'music-metadata': false,
+            overtype: false,
           }
         : {}),
     };

@@ -3114,5 +3114,12 @@
   "Refresh Cover": "ආවරණය යාවත්කාලීන කරන්න",
   "Remove Blank Lines": "හිස් පේළි ඉවත් කරන්න",
   "Hide empty lines between paragraphs in this book.": "මෙම පොතේ ඡේද අතර ඇති හිස් පේළි සඟවන්න.",
-  "Masonry": "මේසන්රි"
+  "Masonry": "මේසන්රි",
+  "Select Annotations": "අනුසටහන් තෝරන්න",
+  "Could not copy annotations": "අනුසටහන් පිටපත් කළ නොහැකි විය",
+  "Change Highlight Color": "ඉස්මතු කිරීමේ වර්ණය වෙනස් කරන්න",
+  "Delete Selected Annotations?": "තෝරාගත් අනුසටහන් මකන්නද?",
+  "Confirm Delete": "මැකීම තහවුරු කරන්න",
+  "Notebook Formatting": "සටහන් පොත් ආකෘතිකරණය",
+  "Bulleted List": "බුලට් ලැයිස්තුව"
 }

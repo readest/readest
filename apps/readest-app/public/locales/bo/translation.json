@@ -3033,5 +3033,12 @@
   "Refresh Cover": "སྟོང་ངོས་གསར་བསྒྱུར",
   "Remove Blank Lines": "ཐིག་སྟོང་པ་སུབ་པ།",
   "Hide empty lines between paragraphs in this book.": "དེབ་འདིའི་དུམ་མཚམས་བར་གྱི་ཐིག་སྟོང་པ་སྦས་པ།",
-  "Masonry": "Masonry"
+  "Masonry": "Masonry",
+  "Select Annotations": "མཆན་འདེམས།",
+  "Could not copy annotations": "མཆན་འདྲ་བཤུས་བྱེད་མ་ཐུབ།",
+  "Change Highlight Color": "གསལ་འདེབས་ཚོན་མདོག་བསྒྱུར།",
+  "Delete Selected Annotations?": "འདེམས་ཟིན་པའི་མཆན་བསུབ་བམ།",
+  "Confirm Delete": "བསུབ་པ་གཏན་འཁེལ།",
+  "Notebook Formatting": "ཟིན་དེབ་ཀྱི་རྣམ་གཞག",
+  "Bulleted List": "ཚེག་རྟགས་ཅན་གྱི་ཐོ།"
 }
