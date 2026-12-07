@@ -45,6 +45,23 @@ const rejectNonProse = createRejectFilter({
   contents: [{ tag: 'a', content: /^[\[\(]?[\*\d]+[\)\]]?$/ }],
 });
 
+// Footnote/endnote bodies are block containers: the text walker descends into
+// them and yields their paragraphs (or the container itself for direct text).
+// cleanClone only inspects a candidate's descendants, so the container token on
+// an ancestor is checked separately in extractSourcePayload. Read the attribute
+// directly rather than via an `[epub:type]` selector, whose colon is a namespace
+// separator in CSS.
+const FOOTNOTE_TYPES = new Set(['footnote', 'endnote', 'note', 'rearnote']);
+const FOOTNOTE_CLASSES = ['epubtype-footnote', 'duokan-footnote-content', 'duokan-footnote-item'];
+const isInFootnoteBody = (el: HTMLElement): boolean => {
+  for (let node: HTMLElement | null = el; node; node = node.parentElement) {
+    if (FOOTNOTE_CLASSES.some((cls) => node.classList.contains(cls))) return true;
+    const types = node.getAttribute('epub:type')?.split(/\s+/) ?? [];
+    if (types.some((token) => FOOTNOTE_TYPES.has(token))) return true;
+  }
+  return false;
+};
+
 export interface SourcePayload {
   /** Serialized inline markup, empty when the source is plain text. */
   html: string;
@@ -80,6 +97,11 @@ const cleanClone = (el: HTMLElement): HTMLElement => {
 };
 
 export const extractSourcePayload = (el: HTMLElement): SourcePayload => {
+  // A candidate inside a footnote/endnote body (or the body itself) is not prose
+  // to translate; check the element and its ancestors, which cleanClone cannot see.
+  if (isInFootnoteBody(el)) {
+    return { html: '', text: '', hasMarkup: false, allowedAttrs: new Set() };
+  }
   const clone = cleanClone(el);
   const text = clone.textContent ?? '';
 

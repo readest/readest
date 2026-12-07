@@ -105,6 +105,20 @@ describe('extractSourcePayload', () => {
     expect(payload.html).toContain('<em>very</em>');
     expect(payload.html).not.toContain('noteref');
   });
+
+  it('does not translate a paragraph inside a footnote body', () => {
+    const wrapper = el('<aside epub:type="footnote"><p>The note body.</p></aside>');
+    const payload = extractSourcePayload(wrapper.querySelector('p')!);
+    expect(payload.text).toBe('');
+    expect(payload.hasMarkup).toBe(false);
+  });
+
+  it('does not translate a footnote body that holds direct text', () => {
+    const wrapper = el('<aside epub:type="endnote">Direct note text.</aside>');
+    const payload = extractSourcePayload(wrapper.querySelector('aside')!);
+    expect(payload.text).toBe('');
+    expect(payload.hasMarkup).toBe(false);
+  });
 });
 
 describe('sanitizeTranslatedMarkup', () => {
