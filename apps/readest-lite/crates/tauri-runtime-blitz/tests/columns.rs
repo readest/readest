@@ -187,3 +187,25 @@ fn columns_paint_in_a_scrolled_iframe() {
     }
     assert_eq!(luma(250, 10), 255, "nothing right of the container");
 }
+
+/// A right-to-left section: the root sits at the right of the viewport and its columns go on to
+/// the left, each line's box at its column's right. Readest's Hebrew book turned from its first
+/// page to the next chapter in Lite, whose columns went on to the right (rtl_columns.rs).
+/// Expected values are Chromium's.
+#[test]
+fn right_to_left_columns_go_on_to_the_left() {
+    let mut doc = load(&section().replacen("<html ", "<html dir='rtl' ", 1));
+    let logs = logs(
+        &mut doc,
+        "const x = (id) => document.getElementById(id).querySelector('span').getBoundingClientRect().x;
+        const at = (x, y) => document.elementFromPoint(x, y)?.closest('div')?.id;
+        console.log([x('l0'), x('l2'), x('l4'), x('l6'), x('l8'), at(485, 10), at(125, 30)].join(','));",
+    );
+    assert_eq!(logs, ["log: 580,460,340,220,100,l2,l9"]);
+    let grey = paint(&mut doc);
+    // Each column's first line box; the left of the first column is blank.
+    for x in [605, 485, 365, 245, 125] {
+        assert_eq!(grey(x, 10), 0, "x {x}");
+    }
+    assert_eq!(grey(540, 10), 255);
+}
