@@ -414,6 +414,9 @@ export function useTextTranslation(
       const el = translationQueue.current.shift()!;
       if (el.querySelector('.translation-target') || !enabled.current) {
         scheduledTranslations.current.delete(el);
+        // A discarded retry never ran: release its reservation so a later
+        // failure (e.g. after re-enabling) can still retry.
+        retriedElements.current.delete(el);
         continue;
       }
       activeTranslations.current++;

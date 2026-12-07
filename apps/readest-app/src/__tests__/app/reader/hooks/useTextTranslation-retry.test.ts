@@ -5,9 +5,12 @@ import { useReaderStore } from '@/store/readerStore';
 import type { FileSystem } from '@/types/system';
 import { getDefaultViewSettings } from '@/services/settingsService';
 
-const { translate } = vi.hoisted(() => ({ translate: vi.fn() }));
+const { translate, translatorRef } = vi.hoisted(() => ({
+  translate: vi.fn(),
+  translatorRef: { current: null as { concurrency?: number } | null },
+}));
 vi.mock('@/hooks/useTranslator', () => ({
-  useTranslator: () => ({ translate, translator: null }),
+  useTranslator: () => ({ translate, translator: translatorRef.current }),
 }));
 
 const okTranslation = async (texts: string[]) => texts.map((s) => `Перевод: ${s}`);
@@ -61,11 +64,12 @@ const setup = () => {
     vi.unstubAllGlobals();
     view.remove();
   };
-  return { settings, getViewSettings, loadSection, hook, enable, cleanup };
+  return { settings, getViewSettings, view, loadSection, hook, enable, cleanup };
 };
 
 beforeEach(() => {
   translate.mockReset();
+  translatorRef.current = null;
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => {
@@ -128,6 +132,54 @@ it('does not enqueue a retry when translation is disabled before the failure lan
     rejectFirst(new Error('stale'));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(translate).toHaveBeenCalledTimes(1);
+  } finally {
+    cleanup();
+  }
+});
+
+it('releases the retry budget when a queued retry is discarded on disable', async () => {
+  // One slot: the first paragraph's retry waits in the queue behind the second
+  // paragraph, so disabling translation discards it before it ever runs.
+  translatorRef.current = { concurrency: 1 };
+  let calls = 0;
+  const deferred: Array<{ reject: (reason: Error) => void }> = [];
+  translate.mockImplementation((texts: string[]) => {
+    calls += 1;
+    // Hold the first two requests open so the retry stays queued (one slot).
+    if (calls <= 2) {
+      return new Promise<string[]>((_, reject) => deferred.push({ reject }));
+    }
+    if (calls === 3) return Promise.reject(new Error('again'));
+    return Promise.resolve(texts.map((s) => `Перевод: ${s}`));
+  });
+  const { settings, getViewSettings, view, hook, enable, cleanup } = setup();
+  try {
+    // A two-paragraph section so the first paragraph's retry queues behind the
+    // second paragraph (one concurrency slot).
+    const frame = document.createElement('iframe');
+    view.replaceChildren(frame);
+    const p1 = frame.contentDocument!.createElement('p');
+    p1.textContent = 'Alpha';
+    const p2 = frame.contentDocument!.createElement('p');
+    p2.textContent = 'Beta';
+    frame.contentDocument!.body.append(p1, p2);
+    view.dispatchEvent(new Event('load'));
+    enable();
+    await waitFor(() => expect(translate).toHaveBeenCalledTimes(1)); // Alpha in flight
+    deferred[0]!.reject(new Error('a1')); // Alpha fails -> retry queued; Beta starts
+    await waitFor(() => expect(translate).toHaveBeenCalledTimes(2));
+    getViewSettings.mockReturnValue({ ...settings, translationEnabled: false });
+    hook.rerender(); // disable while Alpha's retry is still queued
+    deferred[1]!.reject(new Error('b1')); // Beta fails; drain discards Alpha's retry
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    getViewSettings.mockReturnValue({ ...settings, translationEnabled: true });
+    hook.rerender(); // re-enable
+    // Alpha fails again (call 3); its reserved retry must still be available and
+    // succeed. Without releasing the discarded reservation, the next success would
+    // be Beta and Alpha would never be translated.
+    await waitFor(() =>
+      expect(p1.querySelector('.translation-target')?.textContent).toBe('Перевод: Alpha'),
+    );
   } finally {
     cleanup();
   }
