@@ -3122,5 +3122,8 @@
   "Confirm Delete": "Löschen bestätigen",
   "Notebook Formatting": "Notizbuch-Formatierung",
   "Bulleted List": "Aufzählung",
-  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray liegt hinter Ihrer Seite zurück. Mit „X-Ray aktualisieren“ bringen Sie es auf den aktuellen Stand."
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray liegt hinter Ihrer Seite zurück. Mit „X-Ray aktualisieren“ bringen Sie es auf den aktuellen Stand.",
+  "Sign in to use X-Ray.": "Melden Sie sich an, um X-Ray zu nutzen.",
+  "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Sammelt die Figuren, Orte und Ereignisse, über die Sie gelesen haben, ohne Spoiler und mit der KI von Readest Cloud.",
+  "You have used this week's AI calls.": "Sie haben die KI-Aufrufe dieser Woche aufgebraucht."
 }

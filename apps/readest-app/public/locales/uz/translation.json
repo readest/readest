@@ -3122,5 +3122,8 @@
   "Confirm Delete": "Oʻchirishni tasdiqlash",
   "Notebook Formatting": "Daftar formatlash",
   "Bulleted List": "Belgili roʻyxat",
-  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray sahifangizdan orqada qoldi. Yetib olish uchun “X-Ray-ni yangilash” dan foydalaning."
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray sahifangizdan orqada qoldi. Yetib olish uchun “X-Ray-ni yangilash” dan foydalaning.",
+  "Sign in to use X-Ray.": "X-Ray’dan foydalanish uchun tizimga kiring.",
+  "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Siz o‘qigan qahramonlar, joylar va voqealarni Readest Cloud SI yordamida, syujetni oshkor qilmasdan to‘playdi.",
+  "You have used this week's AI calls.": "Siz bu haftalik SI so‘rovlaridan foydalanib bo‘ldingiz."
 }

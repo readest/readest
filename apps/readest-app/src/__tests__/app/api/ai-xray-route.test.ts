@@ -1,0 +1,195 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({
+  user: { id: 'user-1' } as { id: string } | undefined,
+  plan: 'free',
+  callId: 7 as number | null,
+  charge: vi.fn(),
+  finish: vi.fn(),
+  refund: vi.fn(),
+}));
+
+vi.mock('@/utils/access', () => ({
+  validateUserAndToken: vi.fn(async () => (h.user ? { user: h.user, token: 'session' } : {})),
+  getSubscriptionPlan: vi.fn(() => h.plan),
+}));
+vi.mock('@/libs/aiCalls', () => ({
+  chargeAICall: async (...args: unknown[]) => {
+    h.charge(...args);
+    return { callId: h.callId, cycleStartedAt: '2026-12-07T00:00:00Z' };
+  },
+  finishAICall: async (...args: unknown[]) => h.finish(...args),
+  refundAICall: async (...args: unknown[]) => h.refund(...args),
+}));
+
+import { POST } from '@/app/api/ai/xray/chat/completions/route';
+
+const MESSAGES = [
+  { role: 'system', content: 'You build a spoiler-free X-Ray.' },
+  { role: 'user', content: '{"known":[],"passages":["Anna met Boris in Kazan."]}' },
+];
+
+const post = (body: unknown) =>
+  POST(
+    new Request('https://web.readest.com/api/ai/xray/chat/completions', {
+      method: 'POST',
+      headers: { authorization: 'Bearer session', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  );
+
+const sse = (events: string[]) =>
+  new Response(
+    new ReadableStream({
+      start(controller) {
+        const encoder = new TextEncoder();
+        // Split inside an event: the reader must join lines across chunks.
+        const text = events.map((e) => `data: ${e}\n\n`).join('');
+        controller.enqueue(encoder.encode(text.slice(0, 40)));
+        controller.enqueue(encoder.encode(text.slice(40)));
+        controller.close();
+      },
+    }),
+    { headers: { 'content-type': 'text/event-stream' } },
+  );
+
+const REPLY = [
+  '{"model":"gemini-3.8-flash","choices":[{"delta":{"content":"{\\"entities\\": []}"}}]}',
+  '{"model":"gemini-3.8-flash","choices":[],"usage":{"prompt_tokens":3170,"completion_tokens":1120}}',
+  '[DONE]',
+];
+
+const fetchMock = vi.fn();
+const sent = () => JSON.parse(fetchMock.mock.calls[0]![1].body as string);
+
+beforeEach(() => {
+  h.user = { id: 'user-1' };
+  h.plan = 'free';
+  h.callId = 7;
+  h.charge.mockReset();
+  h.finish.mockReset();
+  h.refund.mockReset();
+  fetchMock.mockReset().mockImplementation(async () => sse(REPLY));
+  vi.stubGlobal('fetch', fetchMock);
+  vi.stubEnv('AI_GATEWAY_XRAY_URL', 'https://router.example/v1/');
+  vi.stubEnv('AI_GATEWAY_XRAY_KEY', 'server-key');
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe('Readest Cloud AI for X-Ray', () => {
+  it('refuses a request without a session, and charges nothing', async () => {
+    h.user = undefined;
+    const res = await post({ messages: MESSAGES, stream: true });
+    expect(res.status).toBe(403);
+    expect(h.charge).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 where no AI service is set up', async () => {
+    vi.stubEnv('AI_GATEWAY_XRAY_KEY', '');
+    const res = await post({ messages: MESSAGES, stream: true });
+    expect(res.status).toBe(503);
+    expect(h.charge).not.toHaveBeenCalled();
+  });
+
+  it('refuses messages it can not pass on, or too long, before charging a call', async () => {
+    for (const messages of [
+      undefined,
+      [],
+      [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
+      [{ role: 'tool', content: 'hi' }],
+      [{ role: 'user', content: '安'.repeat(12_001) }],
+    ]) {
+      expect((await post({ messages, stream: true })).status).toBe(400);
+    }
+    const longest = [{ role: 'user', content: '安'.repeat(12_000) }];
+    expect((await post({ messages: longest, stream: true })).status).toBe(200);
+    expect(h.charge).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['free', 10],
+    ['plus', 100],
+    ['pro', 500],
+    ['purchase', 10],
+  ])('charges a %s reader against %i calls a week', async (plan, calls) => {
+    h.plan = plan;
+    await post({ messages: MESSAGES, stream: true });
+    expect(h.charge).toHaveBeenCalledWith('user-1', 'xray', calls, 0);
+  });
+
+  it('answers 402 when the calls are used up, and asks no AI', async () => {
+    h.callId = null;
+    const res = await post({ messages: MESSAGES, stream: true });
+    expect(res.status).toBe(402);
+    expect(await res.json()).toEqual({ error: 'QUOTA_EXCEEDED' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("asks the X-Ray route with the server's key and its own limits", async () => {
+    await post({
+      model: 'gpt-5',
+      messages: MESSAGES,
+      stream: true,
+      max_tokens: 100_000,
+      reasoning_effort: 'high',
+      response_format: { type: 'json_object' },
+      tools: [{ type: 'function' }],
+    });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('https://router.example/v1/chat/completions');
+    expect(init.headers.Authorization).toBe('Bearer server-key');
+    expect(sent()).toEqual({
+      model: 'readest-xray',
+      messages: MESSAGES,
+      stream: true,
+      stream_options: { include_usage: true },
+      max_tokens: 8_192,
+      reasoning_effort: 'low',
+      response_format: { type: 'json_object' },
+    });
+  });
+
+  it('keeps a lower output limit the app asks for', async () => {
+    await post({ messages: MESSAGES, stream: true, max_tokens: 2_000 });
+    expect(sent().max_tokens).toBe(2_000);
+  });
+
+  it('streams the reply as it came, then records its tokens', async () => {
+    const res = await post({ messages: MESSAGES, stream: true });
+    expect(res.headers.get('content-type')).toBe('text/event-stream');
+    expect(h.finish).not.toHaveBeenCalled();
+    expect(await res.text()).toBe(REPLY.map((e) => `data: ${e}\n\n`).join(''));
+    expect(h.finish).toHaveBeenCalledWith(7, 'gemini-3.8-flash', 3170, 1120);
+    expect(h.refund).not.toHaveBeenCalled();
+  });
+
+  it('records the tokens of a reply that is not streamed', async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        model: 'gemini-3.8-flash',
+        choices: [{ message: { content: '{}' } }],
+        usage: { prompt_tokens: 50, completion_tokens: 20 },
+      }),
+    );
+    const res = await post({ messages: MESSAGES });
+    expect((await res.json()).choices[0].message.content).toBe('{}');
+    expect(sent().stream).toBe(false);
+    expect(sent().stream_options).toBeUndefined();
+    expect(h.finish).toHaveBeenCalledWith(7, 'gemini-3.8-flash', 50, 20);
+  });
+
+  it('gives the call back when the AI fails or can not be reached', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('busy', { status: 503 }));
+    expect((await post({ messages: MESSAGES, stream: true })).status).toBe(502);
+    fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
+    expect((await post({ messages: MESSAGES, stream: true })).status).toBe(502);
+    expect(h.refund).toHaveBeenCalledTimes(2);
+    expect(h.refund).toHaveBeenCalledWith(7);
+    expect(h.finish).not.toHaveBeenCalled();
+  });
+});

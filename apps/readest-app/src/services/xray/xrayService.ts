@@ -2,7 +2,7 @@ import * as CFI from 'foliate-js/epubcfi.js';
 import { create } from 'zustand';
 import { getContextTranslator } from '@/services/dictionaries/providers/contextProvider';
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
-import environmentConfig from '@/services/environment';
+import environmentConfig, { getAPIBaseUrl } from '@/services/environment';
 import { prepareOnDevice } from '@/services/translators/custom/onDevice';
 import { resolveTargetLang } from '@/services/translators/utils';
 import { useBookDataStore } from '@/store/bookDataStore';
@@ -11,9 +11,15 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { getBookProgress } from '@/store/readerProgressStore';
 import { useReaderStore } from '@/store/readerStore';
 import type { Book } from '@/types/book';
-import { getSignedInToken, isCustomTranslatorAllowed } from '@/utils/access';
+import type { CustomTranslator } from '@/types/translation';
+import {
+  getAccessToken,
+  getSignedInToken,
+  isCustomTranslatorAllowed,
+  isSelfHosted,
+} from '@/utils/access';
 import { getSeriesIndex } from '@/utils/book';
-import { getTargetLang } from '@/utils/misc';
+import { getTargetLang, stubTranslation as _ } from '@/utils/misc';
 import type { XRayPassage } from './bookText';
 import type { XRayMention, XRayMentions } from './mentions';
 import {
@@ -27,6 +33,7 @@ import {
 } from './store';
 import { seriesXRay, withSeries } from './series';
 import type { XRay } from './snapshot';
+import { estimateTokens } from './tokens';
 
 /**
  * Book text in one request, in estimated tokens: enough for names and events to
@@ -70,9 +77,29 @@ export const useXRayStore = create<XRayState>(() => ({
 export const setXRayLookup = (word: string) =>
   useXRayStore.setState(({ lookup }) => ({ lookup: { word, id: (lookup?.id ?? 0) + 1 } }));
 
-/** The X-Ray asks the Context Dictionary's AI translator, on the same terms. */
-export const isXRayAvailable = () =>
-  isCustomTranslatorAllowed(getSignedInToken()) && !!getContextTranslator();
+/** Readest Cloud's AI: the session is its key, and each request a call from the reader's week. */
+const readestCloudAI = (token: string): CustomTranslator => ({
+  id: 'readest-cloud',
+  type: 'openai-compatible',
+  name: 'Readest Cloud',
+  // A full address: the AI SDK can't fetch the bare `/api` of a dev server.
+  baseUrl: new URL(`${getAPIBaseUrl()}/ai/xray`, window.location.href).href,
+  apiKey: token,
+  model: 'readest-xray',
+  addedAt: 0,
+  updatedAt: 0,
+});
+
+/**
+ * The AI the X-Ray asks: the Context Dictionary's AI translator where the
+ * reader's plan allows their own, otherwise Readest Cloud's when signed in.
+ */
+const getXRayTranslator = (token: string | null): CustomTranslator | undefined => {
+  const own = isCustomTranslatorAllowed(token) ? getContextTranslator() : undefined;
+  return own ?? (token && !isSelfHosted() ? readestCloudAI(token) : undefined);
+};
+
+export const isXRayAvailable = (token = getSignedInToken()) => !!getXRayTranslator(token);
 
 const bookHashOf = (bookKey: string) => bookKey.split('-')[0]!;
 
@@ -303,13 +330,13 @@ export const updateXRay = async (
   { wholeBatches = false }: { wholeBatches?: boolean } = {},
 ): Promise<void> => {
   const bookHash = bookHashOf(bookKey);
-  const translator = getContextTranslator();
+  const translator = getXRayTranslator(await getAccessToken());
   // Zero, from a cleared field, leaves the limit to the provider.
   const maxOutputTokens =
     useCustomDictionaryStore.getState().settings.xrayMaxOutputTokens || undefined;
   const location = getBookProgress(bookKey)?.location;
   const { book, bookDoc } = useBookDataStore.getState().getBookData(bookKey) ?? {};
-  if (!isXRayAvailable() || !translator || !location || !book || !bookDoc) return;
+  if (!translator || !location || !book || !bookDoc) return;
   if (controllers.has(bookHash)) return;
 
   // Taken once: the switch may change while this runs.
@@ -344,17 +371,13 @@ export const updateXRay = async (
       sourceLang: book.primaryLanguage || 'AUTO',
       targetLang,
     };
-    const [
-      { readPassages },
-      { extractXRay, estimateTokens, MIN_TOKENS },
-      { position, names },
-      earlier,
-    ] = await Promise.all([
-      import('./bookText'),
-      import('./extract'),
-      getXRayEnd(appService, bookHash),
-      getSeriesXRay(bookKey),
-    ]);
+    const [{ readPassages }, { extractXRay, MIN_TOKENS }, { position, names }, earlier] =
+      await Promise.all([
+        import('./bookText'),
+        import('./extract'),
+        getXRayEnd(appService, bookHash),
+        getSeriesXRay(bookKey),
+      ]);
     const shorten = (tooLong: number) => {
       // The last batch before the page can be short: one of half a batch or
       // less that breaks is no sign that a batch is too long.
@@ -459,7 +482,15 @@ export const updateXRay = async (
     await saved;
     if (saves) await checkpointXRay(appService);
   } catch (err) {
-    if (signal.reason !== STOPPED) error = err instanceof Error ? err.message : String(err);
+    if (signal.reason !== STOPPED) {
+      // Readest Cloud's answer when the week's calls and the packs are used up.
+      error =
+        (err as { statusCode?: number }).statusCode === 402
+          ? _("You have used this week's AI calls.")
+          : err instanceof Error
+            ? err.message
+            : String(err);
+    }
   } finally {
     // What was asked before a failure, such as a section that won't load, is
     // still saved: before a sync or Clear of the book can run.

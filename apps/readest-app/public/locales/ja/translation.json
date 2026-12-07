@@ -3041,5 +3041,8 @@
   "Confirm Delete": "削除を確認",
   "Notebook Formatting": "ノートの書式",
   "Bulleted List": "箇条書き",
-  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Rayが現在のページに追いついていません。「X-Rayを更新」で追いつけます。"
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Rayが現在のページに追いついていません。「X-Rayを更新」で追いつけます。",
+  "Sign in to use X-Ray.": "X-Rayを使うにはサインインしてください。",
+  "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Readest Cloud の AI を使い、読んだところまでの登場人物、場所、出来事をネタバレなしでまとめます。",
+  "You have used this week's AI calls.": "今週の AI 呼び出し回数を使い切りました。"
 }

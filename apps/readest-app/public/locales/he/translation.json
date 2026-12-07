@@ -3203,5 +3203,8 @@
   "Confirm Delete": "אשר מחיקה",
   "Notebook Formatting": "עיצוב המחברת",
   "Bulleted List": "רשימה עם תבליטים",
-  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray מפגר אחרי העמוד שלך. השתמש ב„עדכן X-Ray” כדי להשלים את הפער."
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray מפגר אחרי העמוד שלך. השתמש ב„עדכן X-Ray” כדי להשלים את הפער.",
+  "Sign in to use X-Ray.": "התחברו כדי להשתמש ב-X-Ray.",
+  "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "אוסף את הדמויות, המקומות והאירועים שכבר קראתם עליהם, ללא ספוילרים, בעזרת הבינה המלאכותית של Readest Cloud.",
+  "You have used this week's AI calls.": "השתמשתם בקריאות הבינה המלאכותית של השבוע."
 }

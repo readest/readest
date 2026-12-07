@@ -3446,5 +3446,8 @@
   "Confirm Delete": "تأكيد الحذف",
   "Notebook Formatting": "تنسيق دفتر الملاحظات",
   "Bulleted List": "قائمة نقطية",
-  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray متأخر عن صفحتك. استخدم «تحديث X-Ray» للحاق بها."
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray متأخر عن صفحتك. استخدم «تحديث X-Ray» للحاق بها.",
+  "Sign in to use X-Ray.": "سجّل الدخول لاستخدام X-Ray.",
+  "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "يجمع الشخصيات والأماكن والأحداث التي قرأت عنها دون حرق للأحداث، باستخدام الذكاء الاصطناعي من Readest Cloud.",
+  "You have used this week's AI calls.": "لقد استخدمت طلبات الذكاء الاصطناعي لهذا الأسبوع."
 }

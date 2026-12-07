@@ -3122,5 +3122,8 @@
   "Confirm Delete": "Verwijderen bevestigen",
   "Notebook Formatting": "Opmaak notitieboek",
   "Bulleted List": "Lijst met opsommingstekens",
-  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray loopt achter op je pagina. Kies ‘X-Ray bijwerken’ om bij te komen."
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray loopt achter op je pagina. Kies ‘X-Ray bijwerken’ om bij te komen.",
+  "Sign in to use X-Ray.": "Log in om X-Ray te gebruiken.",
+  "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Verzamelt de personages, plaatsen en gebeurtenissen waarover je hebt gelezen, zonder spoilers, met de AI van Readest Cloud.",
+  "You have used this week's AI calls.": "Je hebt de AI-aanroepen van deze week opgebruikt."
 }

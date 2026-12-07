@@ -33,7 +33,8 @@ import {
   getLLMTranslators,
   useCustomTranslatorStore,
 } from '@/store/customTranslatorStore';
-import { isCustomTranslatorAllowed } from '@/utils/access';
+import { isXRayAvailable } from '@/services/xray/xrayService';
+import { isCustomTranslatorAllowed, isSelfHosted } from '@/utils/access';
 import { eventDispatcher } from '@/utils/event';
 import { evictProvider, isSystemDictionaryEnabled } from '@/services/dictionaries/registry';
 import { getContextTranslator } from '@/services/dictionaries/providers/contextProvider';
@@ -311,6 +312,8 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
   const hasPremium = isCustomTranslatorAllowed(token);
   const llmTranslators = getLLMTranslators();
   const contextTranslator = hasPremium ? getContextTranslator() : undefined;
+  // X-Ray also asks Readest Cloud's AI, for any signed-in reader.
+  const xrayAvailable = isXRayAvailable(token);
   const prompts = useCustomTranslatorStore((s) => s.prompts).filter((p) => !p.deletedAt);
   const contextPromptId =
     settings.contextPromptId === 'custom' || prompts.some((p) => p.id === settings.contextPromptId)
@@ -476,7 +479,21 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
         });
         continue;
       }
-      if (id === BUILTIN_PROVIDER_IDS.context || id === BUILTIN_PROVIDER_IDS.xray) {
+      if (id === BUILTIN_PROVIDER_IDS.xray) {
+        rows.push({
+          id,
+          label: builtinLabel(id, _),
+          kind: 'builtin',
+          disabled: !xrayAvailable,
+          reason: xrayAvailable
+            ? undefined
+            : isSelfHosted()
+              ? _('Add an OpenAI-compatible translator in Custom Translators to use it.')
+              : _('Sign in to use X-Ray.'),
+        });
+        continue;
+      }
+      if (id === BUILTIN_PROVIDER_IDS.context) {
         rows.push({
           id,
           label: builtinLabel(id, _),
@@ -993,13 +1010,19 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
         </BoxedList>
       )}
 
-      {contextTranslator && (
+      {xrayAvailable && (
         <BoxedList
           className='mt-4'
           title={_('X-Ray')}
-          description={`${_(
-            'Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.',
-          )} ${_(
+          description={`${
+            contextTranslator
+              ? _(
+                  'Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.',
+                )
+              : _(
+                  'Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.',
+                )
+          } ${_(
             'Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.',
           )}`}
         >

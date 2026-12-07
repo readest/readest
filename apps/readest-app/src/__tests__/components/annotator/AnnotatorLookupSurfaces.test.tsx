@@ -690,17 +690,18 @@ describe('the X-Ray tool', () => {
     expect(h.notebook.setNotebookActiveTab).toHaveBeenCalledWith('xray');
   });
 
+  // Without an AI translator of their own, a signed-in reader asks Readest Cloud's.
   test.each([
-    ['an OpenAI-compatible translator', () => (h.contextTranslator = undefined)],
-    ['premium', () => (h.token = null)],
-  ])('is unavailable without %s', async (_name, withhold) => {
+    ['signed in without an AI translator', () => (h.contextTranslator = undefined), false],
+    ['signed out', () => (h.token = null), true],
+  ])('is %s: disabled %s', async (_name, withhold, disabled) => {
     withhold();
     h.viewSettings.annotationToolbarItems = ['xray'];
     render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
     await selectText('Anna');
 
     const button = screen.getByRole('button', { name: 'X-Ray' }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
+    expect(button.disabled).toBe(disabled);
   });
 });
 

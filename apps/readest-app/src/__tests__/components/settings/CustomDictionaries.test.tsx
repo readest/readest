@@ -26,6 +26,7 @@ import type { CustomTranslator } from '@/types/translation';
 // registry) reads `isSystemDictionarySupported`, so toggling these flips both
 // the row visibility and the lock gate the component now relies on.
 const platform = vi.hoisted(() => ({
+  token: 'token' as string | null,
   supported: false,
   available: false,
   premium: true,
@@ -63,11 +64,13 @@ vi.mock('@/context/EnvContext', () => ({
 }));
 
 vi.mock('@/context/AuthContext', () => ({
-  useAuth: () => ({ token: 'token', user: null }),
+  useAuth: () => ({ token: platform.token, user: null }),
 }));
 
 vi.mock('@/utils/access', () => ({
+  getSignedInToken: () => platform.token,
   isCustomTranslatorAllowed: () => platform.premium,
+  isSelfHosted: () => false,
 }));
 
 vi.mock('@/hooks/useFileSelector', () => ({
@@ -113,6 +116,7 @@ const getToggles = (container: HTMLElement) =>
   Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"].toggle-sm'));
 
 beforeEach(() => {
+  platform.token = 'token';
   platform.supported = false;
   platform.available = false;
   platform.premium = true;
@@ -464,6 +468,33 @@ describe('CustomDictionaries — auto-play pronunciation (#6265)', () => {
 
     expect(useCustomDictionaryStore.getState().settings.autoPlayPronunciation).toBe(true);
     expect(saveCustomDictionaries).toHaveBeenCalled();
+  });
+});
+
+describe('CustomDictionaries — X-Ray on Readest Cloud', () => {
+  const xraySettings: DictionarySettings = {
+    providerOrder: [BUILTIN_PROVIDER_IDS.xray],
+    providerEnabled: { [BUILTIN_PROVIDER_IDS.xray]: false },
+    webSearches: [],
+  };
+
+  it('can be switched on without premium or an AI translator', () => {
+    platform.premium = false;
+    seedSettings(xraySettings);
+    const { container } = render(<CustomDictionaries onBack={() => {}} />);
+    expect(getToggles(container)[0]!.disabled).toBe(false);
+    expect(screen.queryByText('Premium', { exact: true })).toBeNull();
+    expect(screen.getByText(/without spoilers, using Readest Cloud AI\./)).toBeTruthy();
+  });
+
+  it('asks a reader to sign in to use it', () => {
+    platform.premium = false;
+    platform.token = null;
+    seedSettings(xraySettings);
+    const { container } = render(<CustomDictionaries onBack={() => {}} />);
+    expect(getToggles(container)[0]!.disabled).toBe(true);
+    expect(screen.getByText('Sign in to use X-Ray.')).toBeTruthy();
+    expect(screen.queryByText(/using Readest Cloud AI/)).toBeNull();
   });
 });
 

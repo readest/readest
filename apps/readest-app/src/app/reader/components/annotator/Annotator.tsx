@@ -35,7 +35,7 @@ import { buildSelectionContext } from '@/services/dictionaries/contextDictionary
 import { getContextTranslator } from '@/services/dictionaries/providers/contextProvider';
 import type { DictionarySelectionContext } from '@/services/dictionaries/types';
 import { resolveTargetLang } from '@/services/translators/utils';
-import { setXRayLookup, useXRayStore } from '@/services/xray/xrayService';
+import { isXRayAvailable, setXRayLookup, useXRayStore } from '@/services/xray/xrayService';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useDeviceControlStore } from '@/store/deviceStore';
@@ -3037,7 +3037,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           tooltipText: _(label),
           Icon,
           onClick: handleXRay,
-          disabled: !isCustomTranslatorAllowed(token) || !getContextTranslator(),
+          disabled: !isXRayAvailable(token),
         };
       case 'translate':
         return { tooltipText: _(label), Icon, onClick: handleTranslation };

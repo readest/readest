@@ -36,7 +36,12 @@ import {
   OneDriveSettings,
   ICloudSettings,
 } from '@/types/settings';
-import { UserStorageQuota, UserDailyTranslationQuota, UserDailyTTSQuota } from '@/types/quota';
+import {
+  UserQuota,
+  UserStorageQuota,
+  UserDailyTranslationQuota,
+  UserDailyTTSQuota,
+} from '@/types/quota';
 import { getDefaultMaxBlockSize, getDefaultMaxInlineSize } from '@/utils/config';
 import { stubTranslation as _ } from '@/utils/misc';
 import { DEFAULT_AI_SETTINGS } from './ai/constants';
@@ -1103,6 +1108,15 @@ export const DEFAULT_DAILY_TTS_QUOTA: UserDailyTTSQuota = {
   plus: 500_000,
   pro: 1_000_000,
   purchase: 0,
+};
+
+// Readest Cloud AI calls a week (X-Ray). A one-time purchase gets Free's: AI
+// costs every month, which a one-time payment doesn't fund.
+export const WEEKLY_AI_CALLS: UserQuota = {
+  free: 10,
+  plus: 100,
+  pro: 500,
+  purchase: 10,
 };
 
 // Readest Voice previews: one sample of at most this many characters, open to
