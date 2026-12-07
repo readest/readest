@@ -1653,7 +1653,16 @@
     }
   }
   reflect(HTMLInputElement, ['type', 'name', 'placeholder']);
-  class HTMLTextAreaElement extends HTMLInputElement {}
+  // A textarea's value is its text until script sets one or someone types in it: then the
+  // `value` attribute, which Blitz's editor reads and writes.
+  class HTMLTextAreaElement extends HTMLInputElement {
+    get value() {
+      return this.hasAttribute('value') ? this.getAttribute('value') : this.textContent;
+    }
+    set value(v) {
+      this.setAttribute('value', v);
+    }
+  }
   // A select's options are its <option> descendants. An option is selected while it carries the
   // `selected` attribute (selected and defaultSelected are one here, enough for React's
   // updateOptions); choosing one in a single select clears the others. A single select with none
