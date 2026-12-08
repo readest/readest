@@ -2,7 +2,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { BaseDir, FileSystem, ResolvedPath } from '@/types/system';
 import { DatabaseOpts, DatabaseService } from '@/types/database';
-import { SchemaType } from '@/services/database/migrate';
+import { migrate, SchemaType } from '@/services/database/migrate';
 
 // Mock all service dependencies
 vi.mock('@/services/settingsService', () => ({
@@ -70,8 +70,26 @@ vi.mock('@/services/xray/xrayService', () => ({
   stopXRayUpdate: vi.fn(),
 }));
 
-vi.mock('@/services/reedy/db/ReedyDb', () => ({
+vi.mock('@/services/reedy/db/ReedyDb', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/reedy/db/ReedyDb')>()),
   deleteReedyBookData: vi.fn().mockResolvedValue(undefined),
+}));
+
+// One chunk per section: the real chunker needs a DOM this node test doesn't have.
+vi.mock('@/services/reedy/retrieval/CfiChunker', () => ({
+  chunkSection: (_doc: Document, sectionIndex: number, title: string, bookHash: string) => [
+    {
+      id: '',
+      bookHash,
+      sectionIndex,
+      chapterTitle: title,
+      startCfi: '',
+      endCfi: '',
+      positionIndex: 0,
+      text: `Section ${sectionIndex}`,
+      tokenCount: 2,
+    },
+  ],
 }));
 
 vi.mock('@/services/ai/storage/aiStore', () => ({
@@ -154,7 +172,11 @@ import { clearBookTTSDownloads } from '@/services/tts/providers/bookCacheStore';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import { deleteXRay } from '@/services/xray/store';
 import { stopXRayUpdate } from '@/services/xray/xrayService';
-import { deleteReedyBookData } from '@/services/reedy/db/ReedyDb';
+import { deleteReedyBookData, ReedyDb } from '@/services/reedy/db/ReedyDb';
+import { BookIndexer } from '@/services/reedy/retrieval/BookIndexer';
+import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
+import { getMigrations } from '@/services/database/migrations';
+import type { BookDoc } from '@/libs/document';
 import { aiStore } from '@/services/ai/storage/aiStore';
 import { requestStoragePermission } from '@/utils/permission';
 
@@ -716,6 +738,67 @@ describe('BaseAppService', () => {
     const book = { hash: 'book-hash', title: 'Book' } as Parameters<
       TestAppService['deleteBook']
     >[0];
+
+    // #8463: the index run kept embedding after the purge and left the purged
+    // book's vectors in reedy.db.
+    test('leaves no Reedy rows for a book purged while it was indexing', async () => {
+      const db = await NodeDatabaseService.open(':memory:', { experimental: ['index_method'] });
+      await migrate(db, getMigrations('reedy'));
+      await new ReedyDb(db).ensureEmbeddingsTable(4);
+      vi.spyOn(service, 'openDatabase').mockResolvedValue(db);
+      const actual = await vi.importActual<typeof import('@/services/reedy/db/ReedyDb')>(
+        '@/services/reedy/db/ReedyDb',
+      );
+      vi.mocked(deleteReedyBookData).mockImplementationOnce(actual.deleteReedyBookData);
+      let answer!: () => void;
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      const embed = vi.fn(async (texts: string[]) => {
+        await answered;
+        return texts.map(() => [1, 0, 0, 0]);
+      });
+      const indexingBook = { ...book, hash: 'indexing-book' };
+      const bookDoc: BookDoc = {
+        metadata: { title: 'T', author: 'A', language: 'en' },
+        rendition: {},
+        dir: 'ltr',
+        sections: [0, 1].map((i) => ({
+          id: `s${i}`,
+          cfi: '',
+          size: 1,
+          linear: 'yes',
+          createDocument: async () => ({}) as Document,
+        })),
+        splitTOCHref: () => [],
+        getCover: async () => null,
+      };
+      const index = new BookIndexer(new ReedyDb(db))
+        .indexBook(bookDoc, indexingBook.hash, { id: 'fake', dim: 4, batchSize: 1, embed })
+        .catch(() => {});
+      await vi.waitFor(() => expect(embed).toHaveBeenCalled());
+
+      await service.deleteBook(indexingBook, 'purge');
+      // Wherever the purge's Reedy cleanup has got to, the request comes back.
+      await vi.mocked(deleteReedyBookData).mock.results[0]?.value;
+      answer();
+      await index;
+      await vi.waitFor(() => expect(deleteReedyBookData).toHaveBeenCalled());
+      await vi.mocked(deleteReedyBookData).mock.results[0]!.value;
+
+      const rows = async (table: string) =>
+        (
+          await db.select<{ n: number }>(`SELECT count(*) AS n FROM ${table} WHERE book_hash = ?`, [
+            indexingBook.hash,
+          ])
+        )[0]!.n;
+      expect({
+        chunks: await rows('reedy_book_chunks'),
+        vectors: await rows('reedy_book_chunk_embeddings'),
+        meta: await rows('reedy_book_meta'),
+      }).toEqual({ chunks: 0, vectors: 0, meta: 0 });
+      await db.close();
+    });
 
     test('drains an aborted index before clearing a purged book', async () => {
       const { runBookIndex, checkBookIndexAbort } = await import('@/services/ai/bookIndexJobs');
