@@ -23,20 +23,24 @@ export const useAICredits = (): QuotaType | null => {
     if (!token || !userId || isSelfHosted()) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const load = () =>
+    // `ended` is what to show if asking fails when a week has ended: nothing
+    // used, until the next request starts a new week.
+    const load = (ended?: AICredits) =>
       fetch(`${getAPIBaseUrl()}/ai/credits`, { headers: { Authorization: `Bearer ${token}` } })
         .then((res) => (res.ok ? (res.json() as Promise<AICredits>) : null))
-        .then((credits) => {
+        .catch(() => null)
+        .then((answer) => {
+          const credits = answer ?? ended;
           if (cancelled || !credits) return;
           setLoaded({ userId, credits });
           // A page left open when the week ends asks again then, for the new
           // week. At least a minute later: with the device clock ahead of the
           // server, the answer still names the same end.
           if (credits.resetAt) {
-            timer = setTimeout(load, Math.max(credits.resetAt - Date.now(), 60_000));
+            const next = { used: 0, total: credits.total, resetAt: null };
+            timer = setTimeout(() => load(next), Math.max(credits.resetAt - Date.now(), 60_000));
           }
-        })
-        .catch(() => {});
+        });
     load();
     return () => {
       cancelled = true;

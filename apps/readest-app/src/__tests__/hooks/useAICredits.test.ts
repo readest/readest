@@ -128,6 +128,23 @@ describe('useAICredits', () => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
+    it.each([
+      ['an error', () => Promise.resolve(Response.json({ error: 'boom' }, { status: 500 }))],
+      ['no network', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ])('shows the ended week when the request at its end gets %s', async (_name, reply) => {
+      fetchMock.mockReset();
+      fetchMock
+        .mockResolvedValueOnce(Response.json({ used: 6.4321, total: 10, resetAt: RESET }))
+        .mockImplementationOnce(reply);
+      const { result } = renderHook(() => useAICredits());
+      await flush();
+      expect(result.current).toMatchObject({ used: 6.4, resetAt: RESET });
+
+      await act(() => vi.advanceTimersByTimeAsync(HOUR));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(result.current).toMatchObject({ used: 0, total: 10, resetAt: undefined });
+    });
+
     it('stops asking once the page is gone', async () => {
       const { unmount } = renderHook(() => useAICredits());
       await flush();
