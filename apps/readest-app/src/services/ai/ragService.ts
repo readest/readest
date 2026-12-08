@@ -1,5 +1,5 @@
 import { embed, embedMany } from 'ai';
-import { checkBookIndexAbort, runBookIndex } from './bookIndexJobs';
+import { checkBookIndexAbort, runBookIndex, withRequestSignal } from './bookIndexJobs';
 import { aiStore } from './storage/aiStore';
 import { chunkSection, extractTextFromDocument } from './utils/chunker';
 import { withRetryAndTimeout, AI_TIMEOUTS, AI_RETRY_CONFIGS } from './utils/retry';
@@ -148,11 +148,13 @@ async function indexBookInternal(
       const { embeddings } = await withRetryAndTimeout(
         () => {
           checkBookIndexAbort(signal);
-          return embedMany({
-            model: provider.getEmbeddingModel(),
-            values: texts,
-            abortSignal: signal,
-          });
+          return withRequestSignal(signal, (abortSignal) =>
+            embedMany({
+              model: provider.getEmbeddingModel(),
+              values: texts,
+              abortSignal,
+            }),
+          );
         },
         AI_TIMEOUTS.EMBEDDING_BATCH,
         AI_RETRY_CONFIGS.EMBEDDING,

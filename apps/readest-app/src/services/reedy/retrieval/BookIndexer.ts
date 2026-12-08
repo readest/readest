@@ -1,5 +1,5 @@
 import type { BookDoc } from '@/libs/document';
-import { checkBookIndexAbort, runBookIndex } from '@/services/ai/bookIndexJobs';
+import { checkBookIndexAbort, runBookIndex, withRequestSignal } from '@/services/ai/bookIndexJobs';
 import { ReedyDb } from '../db/ReedyDb';
 import type { ChunkRow, EmbeddingRow } from '../db/types';
 import type { EmbeddingModel } from '../models/EmbeddingModel';
@@ -173,9 +173,11 @@ export class BookIndexer {
     for (let i = 0; i < total; i += batchSize) {
       checkBookIndexAbort(options.signal);
       const batch = chunks.slice(i, i + batchSize);
-      const vectors = await model.embed(
-        batch.map((c) => c.text),
-        { signal: options.signal },
+      const vectors = await withRequestSignal(options.signal, (signal) =>
+        model.embed(
+          batch.map((c) => c.text),
+          { signal },
+        ),
       );
       checkBookIndexAbort(options.signal);
       if (vectors.length !== batch.length) {

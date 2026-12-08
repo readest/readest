@@ -8,6 +8,27 @@ export const checkBookIndexAbort = (signal?: AbortSignal): void => {
   if (signal?.aborted) throw new DOMException('Book indexing was cancelled', 'AbortError');
 };
 
+/**
+ * Runs one embedding request on a signal of its own, linked to the run's only
+ * while the request is out. tauriFetch cancels from the signal's abort
+ * listener and never removes it, so aborting the run's signal after a request
+ * came back would raise "The resource id … is invalid" for each one.
+ */
+export async function withRequestSignal<T>(
+  signal: AbortSignal | undefined,
+  request: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  const relayAbort = () => controller.abort();
+  if (signal?.aborted) relayAbort();
+  else signal?.addEventListener('abort', relayAbort, { once: true });
+  try {
+    return await request(controller.signal);
+  } finally {
+    signal?.removeEventListener('abort', relayAbort);
+  }
+}
+
 export async function runBookIndex<T>(
   bookHash: string,
   run: (signal: AbortSignal) => Promise<T>,

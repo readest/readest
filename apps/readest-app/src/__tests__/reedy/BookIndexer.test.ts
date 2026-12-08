@@ -119,6 +119,34 @@ describe('BookIndexer', () => {
     expect((await reedy.getBookMeta('cancelled'))?.indexingStatus).toBe('failed');
   });
 
+  // tauriFetch cancels from the signal's abort listener and never removes it,
+  // so aborting a run after a batch came back raised "The resource id … is
+  // invalid" for every finished batch.
+  it('leaves the signal of a finished embedding batch alone when the run is aborted', async () => {
+    const caller = new AbortController();
+    const signals: (AbortSignal | undefined)[] = [];
+    const base = fakeModel();
+    const model = fakeModel({
+      batchSize: 1,
+      embed: vi.fn(async (texts: string[], opts?: { signal?: AbortSignal }) => {
+        signals.push(opts?.signal);
+        if (signals.length === 2) caller.abort();
+        return base.embed(texts);
+      }),
+    });
+    const book = fakeBook([
+      section('s0', '<p>Alpha bravo charlie delta echo foxtrot.</p>'),
+      section('s1', '<p>Golf hotel india juliet kilo lima.</p>'),
+      section('s2', '<p>Mike november oscar papa quebec romeo.</p>'),
+    ]);
+    await expect(
+      indexer.indexBook(book, 'bk-abort', model, { signal: caller.signal }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(signals).toHaveLength(2);
+    expect(signals[0]?.aborted).toBe(false);
+    expect(signals[1]?.aborted).toBe(true);
+  });
+
   it('image-only book lands status=empty_index with chunk_count=0', async () => {
     const book = fakeBook([section('s0', '<img src="cover.png" alt=""/>')]);
     await indexer.indexBook(book, 'bk-empty', fakeModel());
