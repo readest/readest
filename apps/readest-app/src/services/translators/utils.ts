@@ -82,113 +82,42 @@ function splitAtClauses(text: string, maxLength: number): string[] {
   return pieces;
 }
 
-// Abbreviations that must be followed by a name (a person or a place): their
-// trailing period is never a sentence end, even before a capitalized word
-// (`Mr. Smith`, `Mt. Everest`).
-// `sr`/`jr` are suffixes ("John Smith Jr."), not prefixes: they can end a
-// sentence, so they are not glued unconditionally.
-const NAME_PREFIXES = new Set(
-  'mr mrs ms messrs mme mlle dr prof mgr mons fr rev hon pres gov sen rep gen col maj capt lt sgt cmdr adm supt insp prin treas secy mt ste'.split(
-    ' ',
-  ),
-);
-
-// Prefixes that double as units/ordinals: after a number they end the sentence
-// (`6 ft.`, `1st.`); otherwise they are place/saint prefixes (`Ft. Knox`,
-// `St. Paul`) and glue the name that follows.
-const NUMBER_SENSITIVE_PREFIXES = new Set(['st', 'ft', 'pt']);
-
-// Other abbreviations are glued only when what follows is a continuation — a
-// lowercase word, a number, or another initial — not a fresh capitalized
-// sentence. That keeps `No. 5` / `Jan. 5` together while leaving `No. She left.`
-// and `He sat. She left.` as two sentences: `no`, `sat`, `sun`, … double as
-// ordinary words. Org suffixes that can end a sentence (`Corp.`, `Inc.`, `Ltd.`)
-// and `etc.` are deliberately absent.
-const ABBREVIATIONS = new Set(
-  // street and place suffixes
-  (
-    'ave blvd rd ln ct pl ter pkwy hwy natl intl fed terr bldg apt dept univ assn ' +
-    // book and scholarly references
-    'no nos fig figs vol vols ch chap pts bk bks ed eds edn pp para sec sect eq app introd pref fwd trans op cit ibid loc fol ' +
-    // latin and scholarly connectives
-    'vs cf ca approx viz al vv id ' +
-    // months and weekdays
-    'jan feb mar apr jun jul aug sep sept oct nov dec mon tue tues wed thu thur thurs fri sat sun'
-  ).split(' '),
-);
-
-const startsWithInitial = (segment: string) => /^[A-Za-z]\./.test(segment);
-const startsWithContinuation = (segment: string) => /^[a-z0-9]/.test(segment);
-
-// `Intl.Segmenter` (UAX #29) does not know abbreviations, so it reports a false
-// sentence boundary after them. Decide whether to glue the next segment back
-// using what follows, so a real sentence end is not swallowed.
-const shouldGlue = (prev: string, next: string): boolean => {
-  const trimmed = prev.replace(/\s+$/, '');
-  const word = trimmed.match(/([A-Za-z]+)\.$/);
-  if (word) {
-    const abbrev = word[1]!.toLowerCase();
-    if (NAME_PREFIXES.has(abbrev)) return true;
-    if (NUMBER_SENSITIVE_PREFIXES.has(abbrev)) {
-      const before = trimmed.slice(0, trimmed.length - word[0]!.length);
-      // An attached digit is an ordinal (1st.); a spaced number before ft/pt is a
-      // unit (6 ft.), but before st it is a numbered place (10 St. James), which
-      // still glues the name that follows.
-      const isOrdinalOrUnit = abbrev === 'st' ? /\d$/.test(before) : /\d\s*$/.test(before);
-      if (isOrdinalOrUnit) {
-        return startsWithContinuation(next) || startsWithInitial(next);
-      }
-      return true;
-    }
-    if (ABBREVIATIONS.has(abbrev)) {
-      return startsWithContinuation(next) || startsWithInitial(next);
-    }
-  }
-  // A terminal run of letter-periods (U.S., A. D., J. R. R., or a lone letter).
-  if (/(?:^|[\s(])(?:[A-Za-z]\.[ \t]*)+$/.test(trimmed)) {
-    // A number, a lowercase word, or another initial always continues it.
-    if (startsWithContinuation(next) || startsWithInitial(next)) return true;
-    // A capitalized word glues only after a spaced multi-letter run (personal
-    // initials or A. D. taking a name/year: `J. R. R. Tolkien`, `U. S. Grant`).
-    // A compact acronym (`U.S.`) or a lone sentence-final letter (`plan B.`)
-    // ends the sentence instead of swallowing what follows.
-    return /(?:[A-Za-z]\.[ \t]+)+[A-Za-z]\.$/.test(trimmed);
-  }
-  return false;
-};
-
-/** Segments text into sentences, gluing back the false breaks at abbreviations. */
-const segmentSentences = (text: string): string[] => {
-  const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
-  const segments = Array.from(segmenter.segment(text), ({ segment }) => segment);
+/**
+ * Splits text into sentences. `Intl.Segmenter` keeps `3.14` and `e.g. this` whole but
+ * ends a sentence at an initial before a capital, cutting `A. D. 90` into three (#8462).
+ * An initial is joined to what follows unless that starts a capitalized word, so
+ * `A. D. 90` stays whole while `200 B. C. There…` still ends the sentence.
+ */
+function splitIntoSentences(text: string): string[] {
   const sentences: string[] = [];
-  for (let i = 0; i < segments.length; i++) {
-    const prev = sentences[sentences.length - 1];
-    if (prev !== undefined && shouldGlue(prev, segments[i]!)) {
-      sentences[sentences.length - 1] = prev + segments[i]!;
+  const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+  for (const { segment } of segmenter.segment(text)) {
+    const last = sentences.length - 1;
+    if (
+      last >= 0 &&
+      /(?:^|\P{L})\p{L}\.\s*$/u.test(sentences[last]!) &&
+      !/^\P{L}*\p{Lu}\p{Ll}/u.test(segment)
+    ) {
+      sentences[last] += segment;
     } else {
-      sentences.push(segments[i]!);
+      sentences.push(segment);
     }
   }
   return sentences;
-};
+}
 
 /**
  * Like `splitTextIntoChunks`, but packs whole sentences into chunks of at most `maxChunk`
  * and pre-splits only sentences longer than `maxSentence` at clause boundaries. Yandex
  * cuts long sentences mid-clause on its own; sending the clauses of such a sentence in
  * separate requests keeps each request a self-contained unit. Joining restores the input.
- *
- * Sentences come from `Intl.Segmenter` with abbreviation-aware gluing, not a naive
- * split on `.`, so dates like `A. D. 90` and references like `B. C.` are never cut
- * mid-clause.
  */
 export function splitTextIntoSentenceChunks(
   text: string,
   maxChunk: number,
   maxSentence: number,
 ): string[] {
-  const sentences = segmentSentences(text);
+  const sentences = splitIntoSentences(text);
   const chunks: string[] = [];
   let current = '';
   const add = (piece: string, forceNew: boolean) => {
