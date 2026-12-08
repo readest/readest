@@ -2,7 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Book } from '@/types/book';
 import { transformBookToDB, transformBookFromDB } from '@/utils/transform';
-import { buildAbsBookMetadata, makeAbsFilePath } from '@/utils/audiobook';
+import {
+  buildAbsBookMetadata,
+  makeAbsCompanionEbookPath,
+  makeAbsFilePath,
+} from '@/utils/audiobook';
 
 /**
  * An ABS stub is a fileless row whose whole identity is its synthetic
@@ -81,6 +85,19 @@ describe('ABS book sync round-trip', () => {
     expect(restored.absMediaType).toBe('podcast');
     expect(restored.episodeCount).toBe(12);
     expect(restored.duration).toBeUndefined();
+  });
+
+  it('rebuilds the companion ebook of an item with audio (#8483)', () => {
+    const path = makeAbsCompanionEbookPath('srv-1', 'item-1');
+    const ebook = makeAbsBook({
+      hash: 'abs-companion',
+      filePath: path,
+      absMediaType: 'ebook',
+      duration: undefined,
+    });
+    const restored = transformBookFromDB(transformBookToDB(ebook, 'user-1'));
+    expect(restored.filePath).toBe(path);
+    expect(restored.absMediaType).toBe('ebook');
   });
 
   it('leaves a legacy ABS row without the mirror unresolvable', () => {
