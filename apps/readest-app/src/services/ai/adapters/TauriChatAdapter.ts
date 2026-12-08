@@ -1,4 +1,5 @@
 import { streamText, stepCountIs } from 'ai';
+import type { TextStreamPart, ToolSet } from 'ai';
 import type { ChatModelAdapter, ChatModelRunResult } from '@assistant-ui/react';
 import { getAIProvider } from '../providers';
 import { aiLogger } from '../logger';
@@ -24,6 +25,21 @@ export interface TauriAdapterOptions {
   sourceStore: ReedySourceStore;
   /** Called when a new turn starts so the UI can switch its subscription. */
   onTurnStart?: (turnId: string) => void;
+}
+
+/**
+ * The reply so far, part by part. A request the provider refuses ends the
+ * stream with an error part, which `textStream` drops; it is thrown here.
+ */
+async function* replyText(parts: AsyncIterable<TextStreamPart<ToolSet>>): AsyncGenerator<string> {
+  let text = '';
+  for await (const part of parts) {
+    if (part.type === 'error') throw part.error;
+    if (part.type === 'text-delta') {
+      text += part.text;
+      yield text;
+    }
+  }
 }
 
 export function createTauriAdapter(getOptions: () => TauriAdapterOptions): ChatModelAdapter {
@@ -90,8 +106,8 @@ export function createTauriAdapter(getOptions: () => TauriAdapterOptions): ChatM
             stopWhen: stepCountIs(3),
             abortSignal,
           });
-          for await (const chunk of result.textStream) {
-            text += chunk;
+          for await (const reply of replyText(result.fullStream)) {
+            text = reply;
             yield { content: [{ type: 'text', text }] };
           }
         } else {
@@ -121,8 +137,8 @@ export function createTauriAdapter(getOptions: () => TauriAdapterOptions): ChatM
             messages: aiMessages,
             abortSignal,
           });
-          for await (const chunk of result.textStream) {
-            text += chunk;
+          for await (const reply of replyText(result.fullStream)) {
+            text = reply;
             yield { content: [{ type: 'text', text }] };
           }
         }

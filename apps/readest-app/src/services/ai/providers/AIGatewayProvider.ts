@@ -45,20 +45,19 @@ export class AIGatewayProvider implements AIProvider {
   async healthCheck(): Promise<boolean> {
     if (!this.settings.aiGatewayApiKey) return false;
 
-    // A cleared timer, not AbortSignal.timeout: getCredits takes no signal.
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    // getCredits takes no signal, so the check's own fetch carries one. A
+    // cleared timer, not AbortSignal.timeout: a late abort breaks tauriFetch.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), AI_TIMEOUTS.HEALTH_CHECK);
+    const httpFetch = getAIFetch();
+    const probe = createGateway({
+      apiKey: this.settings.aiGatewayApiKey,
+      fetch: (input, init) => httpFetch(input, { ...init, signal: controller.signal }),
+    });
     try {
       aiLogger.provider.init('ai-gateway', 'healthCheck starting');
       // The balance answers only for a valid key, and spends no tokens.
-      await Promise.race([
-        this.gateway.getCredits(),
-        new Promise((_, reject) => {
-          timer = setTimeout(
-            () => reject(new Error('Health check timed out')),
-            AI_TIMEOUTS.HEALTH_CHECK,
-          );
-        }),
-      ]);
+      await probe.getCredits();
       aiLogger.provider.init('ai-gateway', 'healthCheck success');
       return true;
     } catch (e) {

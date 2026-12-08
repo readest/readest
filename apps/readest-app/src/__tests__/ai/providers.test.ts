@@ -141,6 +141,24 @@ describe('AIGatewayProvider', () => {
     expect(await new AIGatewayProvider(withKey).healthCheck()).toBe(false);
   });
 
+  test('healthCheck stops its request when it times out', async () => {
+    vi.useFakeTimers();
+    try {
+      mockFetch.mockImplementationOnce(
+        (_url: unknown, init?: RequestInit) =>
+          new Promise((_resolve, reject) =>
+            init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+          ),
+      );
+      const check = new AIGatewayProvider(withKey).healthCheck();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await check).toBe(false);
+      expect((mockFetch.mock.calls[0]?.[1] as RequestInit | undefined)?.signal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('embeds with the gateway itself', async () => {
     mockFetch.mockRejectedValueOnce(new TypeError('offline'));
     await expect(

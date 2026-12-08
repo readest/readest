@@ -94,6 +94,7 @@ beforeEach(() => {
       ({
         ...args,
         textStream: asyncIter<string>([]),
+        fullStream: asyncIter<unknown>([]),
       }) as unknown,
   );
 });
@@ -208,6 +209,39 @@ describe('TauriChatAdapter wiring (M1.11)', () => {
       __mock: 'language-model',
     });
     fetchSpy.mockRestore();
+  });
+
+  // streamText's textStream drops the error part a failed request ends
+  // with, which left an empty reply marked complete.
+  it.each([
+    ['Reedy', () => fakeReedy()],
+    ['legacy', () => fakeLegacy()],
+  ])('%s backend: a request the provider refuses fails the turn', async (_name, backend) => {
+    streamTextMock.mockImplementationOnce(() => ({
+      textStream: asyncIter(['Hi']),
+      fullStream: asyncIter<unknown>([
+        { type: 'text-delta', id: '0', text: 'Hi' },
+        { type: 'error', error: new Error('Unauthorized') },
+      ]),
+    }));
+    const adapter = createTauriAdapter(() => ({
+      settings: baseSettings,
+      bookHash: 'bk1',
+      bookTitle: 'Title',
+      authorName: 'Author',
+      currentPage: 0,
+      backend: backend(),
+      sourceStore: new ReedySourceStore(),
+    }));
+
+    await expect(
+      drainRun(
+        adapter.run({
+          messages: [{ role: 'user', content: [{ type: 'text', text: 'rabbit' }] }],
+          abortSignal: undefined,
+        } as unknown as Parameters<typeof adapter.run>[0]) as AsyncIterable<unknown>,
+      ),
+    ).rejects.toThrow('Unauthorized');
   });
 
   it('onTurnStart fires synchronously before the stream begins so the UI can subscribe', async () => {
