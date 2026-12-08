@@ -24,7 +24,8 @@ vi.mock('@/store/themeStore', () => ({
 }));
 
 vi.mock('@/store/libraryStore', () => ({
-  useLibraryStore: () => ({ currentBookshelf: [] }),
+  useLibraryStore: (select: (s: { currentBookshelf: [] }) => unknown) =>
+    select({ currentBookshelf: [] }),
 }));
 
 // macOS: native traffic lights, so WindowButtons shows no buttons of its own.
