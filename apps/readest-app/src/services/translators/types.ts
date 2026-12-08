@@ -60,6 +60,8 @@ export interface TranslationCache {
 }
 
 export interface UseTranslatorOptions extends TranslationContext {
+  /** The book being translated: its translations sync with Book Data. */
+  bookHash?: string;
   provider?: TranslatorName;
   sourceLang?: string;
   targetLang?: string;
