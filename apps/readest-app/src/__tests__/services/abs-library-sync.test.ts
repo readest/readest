@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { reconcileAbsBooks } from '@/services/audiobookshelf/librarySync';
-import { makeAbsFilePath } from '@/utils/audiobook';
+import { makeAbsCompanionEbookPath, makeAbsFilePath } from '@/utils/audiobook';
 import { md5 } from '@/utils/md5';
 import type { ABSLibraryItem, ABSServer } from '@/types/audiobookshelf';
 import type { Book } from '@/types/book';
@@ -117,6 +117,99 @@ describe('reconcileAbsBooks', () => {
       absMediaType: 'ebook',
       metadata: { absMediaType: 'ebook' },
       duration: undefined,
+    });
+  });
+
+  describe('an item with both audio and an ebook (#8483)', () => {
+    const combined = (media: Partial<ABSLibraryItem['media']>): ABSLibraryItem => {
+      const base = item('c1', 'Alice');
+      return { ...base, media: { ...base.media, ...media } };
+    };
+    const ebookPath = makeAbsCompanionEbookPath('srv1', 'c1');
+
+    it('shelves the audiobook and its ebook as two books', () => {
+      const { upserts } = reconcileAbsBooks({
+        server,
+        // The library list endpoint marks the ebook with `ebookFormat` alone.
+        items: [combined({ ebookFormat: 'epub' })],
+        progress: [],
+        library: [],
+        lastPlayedAtByHash: new Map(),
+        now: 1,
+      });
+      expect(upserts).toHaveLength(2);
+      const [audio, ebook] = upserts;
+      expect(audio).toMatchObject({
+        filePath: makeAbsFilePath('srv1', 'c1'),
+        absMediaType: undefined,
+        duration: 3600,
+      });
+      expect(ebook).toMatchObject({
+        format: 'ABS',
+        hash: md5(ebookPath),
+        filePath: ebookPath,
+        title: 'Alice',
+        absMediaType: 'ebook',
+        duration: undefined,
+        metadata: { absSource: ebookPath, absMediaType: 'ebook' },
+      });
+    });
+
+    it('finds the ebook on an expanded item too', () => {
+      const { upserts } = reconcileAbsBooks({
+        server,
+        items: [combined({ ebookFile: { ino: '1', ebookFormat: 'epub' } })],
+        progress: [],
+        library: [],
+        lastPlayedAtByHash: new Map(),
+        now: 1,
+      });
+      expect(upserts.map((book) => book.filePath)).toEqual([
+        makeAbsFilePath('srv1', 'c1'),
+        ebookPath,
+      ]);
+    });
+
+    it('gives the listening position to the audiobook only', () => {
+      const { upserts } = reconcileAbsBooks({
+        server,
+        items: [combined({ ebookFormat: 'epub' })],
+        progress: [
+          {
+            libraryItemId: 'c1',
+            currentTime: 600,
+            duration: 3600,
+            isFinished: false,
+            lastUpdate: 5,
+          },
+        ],
+        library: [],
+        lastPlayedAtByHash: new Map(),
+        now: 1,
+      });
+      expect(upserts[0]!.progress).toEqual([600, 3600]);
+      expect(upserts[1]!.progress).toBeUndefined();
+    });
+
+    it('tombstones the ebook once the item no longer carries one', () => {
+      const first = reconcileAbsBooks({
+        server,
+        items: [combined({ ebookFormat: 'epub' })],
+        progress: [],
+        library: [],
+        lastPlayedAtByHash: new Map(),
+        now: 1,
+      }).upserts;
+      const { upserts, tombstoneHashes } = reconcileAbsBooks({
+        server,
+        items: [item('c1', 'Alice')],
+        progress: [],
+        library: first,
+        lastPlayedAtByHash: new Map(),
+        now: 2,
+      });
+      expect(tombstoneHashes).toEqual([md5(ebookPath)]);
+      expect(upserts).toEqual([]);
     });
   });
 

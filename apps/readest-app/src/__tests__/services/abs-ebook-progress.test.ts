@@ -177,6 +177,19 @@ describe('buildAbsEbookProgressPatch', () => {
     });
   });
 
+  it("leaves the audio progress alone for an item's companion ebook (#8483)", () => {
+    // ABS draws an item's progress bar from `progress`, which for an item
+    // with audio is the listening position. Its own reader sends only the
+    // ebook fields.
+    expect(
+      buildAbsEbookProgressPatch({
+        location: 'epubcfi(/6/4!/4/2/1:0)',
+        fraction: 0.3,
+        companion: true,
+      }),
+    ).toEqual({ ebookLocation: 'epubcfi(/6/4!/4/2/1:0)', ebookProgress: 0.3 });
+  });
+
   it('clamps the fraction to the 0..1 range ABS stores', () => {
     expect(buildAbsEbookProgressPatch({ fraction: 1.4 }).progress).toBe(1);
     expect(buildAbsEbookProgressPatch({ fraction: -0.2 }).progress).toBe(0);

@@ -83,11 +83,15 @@ export const resolveAbsEbookResume = (input: {
  * what the ABS ereader resumes from; `progress` is the generic field its
  * library UI draws the progress bar and "Continue Reading" shelf from, which
  * would otherwise sit at zero for a book only ever read in Readest.
+ *
+ * The ebook of an item that also has audio (`companion`) leaves `progress`
+ * out: there it is the listening position, and ABS's own reader never sends it.
  */
 export const buildAbsEbookProgressPatch = (input: {
   location?: string;
   fraction: number;
-}): { ebookLocation: string | null; ebookProgress: number; progress: number } => {
+  companion?: boolean;
+}): { ebookLocation: string | null; ebookProgress: number; progress?: number } => {
   const fraction = Math.min(1, Math.max(0, input.fraction));
   return {
     // Sent even when empty: ABS keeps a field the patch omits, so a
@@ -95,6 +99,6 @@ export const buildAbsEbookProgressPatch = (input: {
     // resume rule prefers a CFI over the fraction standing next to it.
     ebookLocation: input.location ?? null,
     ebookProgress: fraction,
-    progress: fraction,
+    ...(input.companion ? {} : { progress: fraction }),
   };
 };

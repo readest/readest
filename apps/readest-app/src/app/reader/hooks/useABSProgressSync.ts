@@ -68,7 +68,12 @@ export const useABSProgressSync = (bookKey: string) => {
     const server = findABSServerById(parsed.serverId);
     if (!server || server.deletedAt) return null;
     const appService = await envConfig.getAppService();
-    return { client: createAbsClient(appService, server), itemId: parsed.itemId, hash: book.hash };
+    return {
+      client: createAbsClient(appService, server),
+      itemId: parsed.itemId,
+      companion: parsed.companion,
+      hash: book.hash,
+    };
   }, [bookKey, envConfig, getBookData]);
 
   const pushProgress = useCallback(async () => {
@@ -87,7 +92,11 @@ export const useABSProgressSync = (bookKey: string) => {
     try {
       await target.client.patchProgress(
         target.itemId,
-        buildAbsEbookProgressPatch({ location: position?.location, fraction }),
+        buildAbsEbookProgressPatch({
+          location: position?.location,
+          fraction,
+          companion: target.companion,
+        }),
       );
       recordProgress('push', 1);
     } catch (error) {
