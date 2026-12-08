@@ -214,4 +214,49 @@ if [ "$got" != "revoked" ]; then
 fi
 echo "ok 8: a join waiting on a revoke is refused"
 
+# An invite that expires while the join waits on the group lock is refused:
+# the expiry is read on the wall clock once both locks are held.
+G4=10000000-0000-0000-0000-000000000004
+I_SLOW=20000000-0000-0000-0000-000000000005
+$PSQL <<SQL
+insert into public.reading_groups (id, name, owner_id) values ('$G4', 'Slow', '$U4');
+insert into public.reading_group_members (group_id, user_id, role, display_name) values ('$G4', '$U4', 'owner', 'Duda');
+insert into public.reading_group_invites (id, group_id, token_hash, token, email, created_by, expires_at)
+  values ('$I_SLOW', '$G4', 'e', 'e', null, '$U4', now() + interval '1 second');
+SQL
+$PSQL -c "begin; select 1 from public.reading_groups where id = '$G4' for update; select pg_sleep(2); commit;" >/dev/null &
+sleep 0.3
+got=$($PSQL -At -c "set role service_role; select public.accept_reading_group_invite('$I_SLOW', '$U1', null, 'Ana', 50, 50)" | tail -1)
+wait
+if [ "$got" != "expired" ]; then
+  echo "FAIL: a link that expired while the join waited returned '$got'" >&2; exit 1
+fi
+echo "ok 9: an invite that expires while a join waits is refused"
+
+# 4. A note's copy under another hash of the same book (same id and
+# meta_hash) is born as hidden as the stored copy, also when the hide commits
+# while the insert runs.
+$PSQL <<SQL
+insert into public.book_notes (user_id, book_hash, meta_hash, id, type, cfi, private, private_updated_at) values
+  ('$U1', 'hA', 'm1', 'c1', 'annotation', 'epubcfi(/6/4)', true, '2026-03-01'),
+  ('$U1', 'hA', 'm1', 'c2', 'annotation', 'epubcfi(/6/4)', null, null);
+set role service_role;
+insert into public.book_notes (user_id, book_hash, meta_hash, id, type, cfi, private)
+  values ('$U1', 'hB', 'm1', 'c1', 'annotation', 'epubcfi(/6/4)', false);
+do \$\$ begin
+  assert (select (private, private_updated_at) from public.book_notes where book_hash = 'hB' and id = 'c1')
+    = (true, '2026-03-01'::timestamptz), 'a new copy sent as shared, without a newer change, stays hidden';
+  raise notice 'ok 10: a new copy keeps the stored copy''s lock';
+end \$\$;
+SQL
+$PSQL -c "begin; update public.book_notes set private = true, private_updated_at = now() where book_hash = 'hA' and id = 'c2'; select pg_sleep(1); commit;" >/dev/null &
+sleep 0.3
+$PSQL -c "set role service_role; insert into public.book_notes (user_id, book_hash, meta_hash, id, type, cfi, private) values ('$U1', 'hB', 'm1', 'c2', 'annotation', 'epubcfi(/6/4)', false)"
+wait
+got=$($PSQL -At -c "select private from public.book_notes where book_hash = 'hB' and id = 'c2'")
+if [ "$got" != "t" ]; then
+  echo "FAIL: a copy inserted while a hide committed is shared (private=$got)" >&2; exit 1
+fi
+echo "ok 11: a copy inserted while its other copy is hidden stays hidden"
+
 echo "verify-migration-038: all checks passed"

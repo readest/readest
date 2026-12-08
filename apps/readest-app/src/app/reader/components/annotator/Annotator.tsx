@@ -1027,7 +1027,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const { value, index, range } = detail;
     // Another reading-group member's highlight opens in the group's list.
     if (parseGroupNoteValue(value)) {
-      useGroupNotesStore.getState().setFocusedNoteValue(value);
+      useGroupNotesStore.getState().setFocusedNoteValue(value, bookKey);
       // The Notebook shows the book the sidebar is on.
       useSidebarStore.getState().setSideBarBookKey(bookKey);
       setNotebookActiveTab('group');

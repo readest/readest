@@ -115,6 +115,40 @@ CREATE TRIGGER book_notes_keep_private
   BEFORE UPDATE OF private, private_updated_at ON public.book_notes
   FOR EACH ROW EXECUTE FUNCTION public.book_notes_keep_private();
 
+-- The same rule for a note's first row under another hash of the same book
+-- (an OPDS re-download, say): /api/sync matches the copies by id and
+-- meta_hash. The stored copy is locked, so a hide committing meanwhile is
+-- waited for and read.
+CREATE OR REPLACE FUNCTION public.book_notes_copy_private()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_copy record;
+BEGIN
+  IF NEW.meta_hash IS NULL THEN RETURN NEW; END IF;
+  SELECT private, private_updated_at INTO v_copy
+    FROM public.book_notes
+    WHERE user_id = NEW.user_id AND id = NEW.id AND meta_hash = NEW.meta_hash
+      AND book_hash <> NEW.book_hash
+    ORDER BY private_updated_at DESC NULLS LAST
+    LIMIT 1
+    FOR UPDATE;
+  IF FOUND AND (NEW.private_updated_at IS NULL
+                OR NEW.private_updated_at <= COALESCE(v_copy.private_updated_at, '-infinity')) THEN
+    NEW.private := v_copy.private;
+    NEW.private_updated_at := v_copy.private_updated_at;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS book_notes_copy_private ON public.book_notes;
+CREATE TRIGGER book_notes_copy_private
+  BEFORE INSERT ON public.book_notes
+  FOR EACH ROW EXECUTE FUNCTION public.book_notes_copy_private();
+
 -- Membership test for the RLS policies below. SECURITY DEFINER so the policy
 -- on reading_group_members can ask about that same table without recursing.
 CREATE OR REPLACE FUNCTION public.is_reading_group_member(p_group_id uuid)
@@ -182,13 +216,14 @@ BEGIN
   IF NOT FOUND THEN RETURN 'not_found'; END IF;
   IF v_invite.revoked_at IS NOT NULL THEN RETURN 'revoked'; END IF;
   IF v_invite.accepted_at IS NOT NULL THEN RETURN 'used'; END IF;
-  IF v_invite.expires_at <= now() THEN RETURN 'expired'; END IF;
   IF v_invite.email IS NOT NULL AND v_invite.email IS DISTINCT FROM lower(p_email) THEN
     RETURN 'email_mismatch';
   END IF;
 
   PERFORM 1 FROM public.reading_groups WHERE id = v_invite.group_id FOR UPDATE;
   IF NOT FOUND THEN RETURN 'not_found'; END IF;
+  -- On the wall clock, after the waits: now() stays at the transaction start.
+  IF v_invite.expires_at <= clock_timestamp() THEN RETURN 'expired'; END IF;
 
   v_in_group := EXISTS (
     SELECT 1 FROM public.reading_group_members

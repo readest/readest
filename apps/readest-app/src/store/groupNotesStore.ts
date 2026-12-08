@@ -14,10 +14,12 @@ interface GroupNotesState {
   showInText: boolean;
   /** The overlay key of a highlight clicked in the text, for the list to scroll to. */
   focusedNoteValue: string | null;
+  /** The book it was clicked in: a note keeps its id under another hash of the book. */
+  focusedBookKey: string | null;
   loadGroupNotes: (bookKey: string, bookHash: string) => Promise<void>;
   clearGroupNotes: (bookKey: string) => void;
   setShowInText: (show: boolean) => void;
-  setFocusedNoteValue: (value: string | null) => void;
+  setFocusedNoteValue: (value: string | null, bookKey?: string | null) => void;
 }
 
 // Bumped by every load and clear of a book, so a response that comes back
@@ -37,6 +39,7 @@ export const useGroupNotesStore = create<GroupNotesState>((set, get) => ({
   byBook: {},
   showInText: true,
   focusedNoteValue: null,
+  focusedBookKey: null,
   loadGroupNotes: async (bookKey, bookHash) => {
     const current = get().byBook[bookKey];
     if (current?.loading) {
@@ -72,5 +75,6 @@ export const useGroupNotesStore = create<GroupNotesState>((set, get) => ({
     });
   },
   setShowInText: (show) => set({ showInText: show }),
-  setFocusedNoteValue: (value) => set({ focusedNoteValue: value }),
+  setFocusedNoteValue: (value, bookKey = null) =>
+    set({ focusedNoteValue: value, focusedBookKey: value ? bookKey : null }),
 }));

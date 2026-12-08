@@ -96,16 +96,11 @@ const GroupNotesView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
 
   // Leaving the book drops its focused note, but not one a click in the next
   // book has already focused: switching books unmounts this list after that.
-  const notesRef = useRef(entry?.data?.notes);
-  notesRef.current = entry?.data?.notes;
   useEffect(
     () => () => {
-      const focused = useGroupNotesStore.getState().focusedNoteValue;
-      if (focused && notesRef.current?.some((n) => groupNoteValue(n) === focused)) {
-        setFocusedNoteValue(null);
-      }
+      if (useGroupNotesStore.getState().focusedBookKey === bookKey) setFocusedNoteValue(null);
     },
-    [setFocusedNoteValue],
+    [bookKey, setFocusedNoteValue],
   );
   // A highlight clicked in the text shows even when the list is filtered to someone else.
   useEffect(() => {
@@ -132,7 +127,7 @@ const GroupNotesView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   );
 
   const openNote = (note: SharedGroupNote) => {
-    setFocusedNoteValue(groupNoteValue(note));
+    setFocusedNoteValue(groupNoteValue(note), bookKey);
     eventDispatcher.dispatch('navigate', { bookKey, cfi: note.cfi });
     getView(bookKey)?.goTo(note.cfi, { focus: true, step: 'booknotes' });
   };

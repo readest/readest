@@ -83,10 +83,30 @@ describe('GroupNotesView', () => {
     const { rerender } = render(<GroupNotesView key='a' bookKey='a' />);
 
     // A highlight clicked in book B focuses its note, then the Notebook switches to B.
-    act(() => useGroupNotesStore.getState().setFocusedNoteValue('group-note:caio:b1'));
+    act(() => useGroupNotesStore.getState().setFocusedNoteValue('group-note:caio:b1', 'b'));
     rerender(<GroupNotesView key='b' bookKey='b' />);
 
     expect(useGroupNotesStore.getState().focusedNoteValue).toBe('group-note:caio:b1');
+  });
+
+  it('keeps the next book focused on a note both books share by id', () => {
+    // One note synced under two hashes of the same book keeps its id in both.
+    const entry = {
+      data: {
+        groups: [{ id: 'g', name: 'Club' }],
+        members: [{ userId: 'bia', displayName: 'bia', groupIds: ['g'] }],
+        notes: [note('bia', 'x1', 'Shared passage')],
+      },
+      loading: false,
+      error: null,
+    };
+    useGroupNotesStore.setState({ byBook: { a: entry, b: entry } });
+    const { rerender } = render(<GroupNotesView key='a' bookKey='a' />);
+
+    act(() => useGroupNotesStore.getState().setFocusedNoteValue('group-note:bia:x1', 'b'));
+    rerender(<GroupNotesView key='b' bookKey='b' />);
+
+    expect(useGroupNotesStore.getState().focusedNoteValue).toBe('group-note:bia:x1');
   });
 
   it('clears its own focused note when it goes away', () => {
@@ -104,7 +124,7 @@ describe('GroupNotesView', () => {
       },
     });
     const { unmount } = render(<GroupNotesView bookKey='a' />);
-    act(() => useGroupNotesStore.getState().setFocusedNoteValue('group-note:bia:a1'));
+    act(() => useGroupNotesStore.getState().setFocusedNoteValue('group-note:bia:a1', 'a'));
     unmount();
     expect(useGroupNotesStore.getState().focusedNoteValue).toBeNull();
   });
