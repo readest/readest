@@ -62,12 +62,8 @@ vi.mock('@/services/tts/TTSSessionManager', () => ({
   },
 }));
 
-vi.mock('@/services/xray/store', () => ({
-  deleteXRay: vi.fn().mockResolvedValue(undefined),
-}));
-
 vi.mock('@/services/xray/xrayService', () => ({
-  stopXRayUpdate: vi.fn(),
+  purgeBookXRay: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('@/services/reedy/db/ReedyDb', async (importOriginal) => ({
@@ -170,8 +166,7 @@ import { getDictionaryPluginControlStore } from '@/services/dictionaries/plugins
 import { ttsDownloadManager } from '@/services/tts/ttsDownloadManager';
 import { clearBookTTSDownloads } from '@/services/tts/providers/bookCacheStore';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
-import { deleteXRay } from '@/services/xray/store';
-import { stopXRayUpdate } from '@/services/xray/xrayService';
+import { purgeBookXRay } from '@/services/xray/xrayService';
 import { deleteReedyBookData, ReedyDb } from '@/services/reedy/db/ReedyDb';
 import { BookIndexer } from '@/services/reedy/retrieval/BookIndexer';
 import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
@@ -711,25 +706,14 @@ describe('BaseAppService', () => {
     test('drops the X-Ray only when the book is purged', async () => {
       await service.deleteBook(book, 'cloud');
       await service.deleteBook(book, 'local');
-      expect(deleteXRay).not.toHaveBeenCalled();
+      expect(purgeBookXRay).not.toHaveBeenCalled();
 
       await service.deleteBook(book, 'purge');
-      expect(deleteXRay).toHaveBeenCalledWith(service, 'book-hash');
-    });
-
-    // A book closed while its X-Ray was updating keeps updating, and would save it again.
-    test("stops the book's X-Ray update before dropping its X-Ray", async () => {
-      let stoppedFirst = false;
-      vi.mocked(deleteXRay).mockImplementationOnce(async () => {
-        stoppedFirst = vi.mocked(stopXRayUpdate).mock.calls.length > 0;
-      });
-      await service.deleteBook(book, 'purge');
-      expect(stopXRayUpdate).toHaveBeenCalledWith('book-hash');
-      expect(stoppedFirst).toBe(true);
+      expect(purgeBookXRay).toHaveBeenCalledWith(service, 'book-hash');
     });
 
     test('purges the book though its X-Ray could not be dropped', async () => {
-      vi.mocked(deleteXRay).mockRejectedValueOnce(new Error('database is locked'));
+      vi.mocked(purgeBookXRay).mockRejectedValueOnce(new Error('database is locked'));
       await expect(service.deleteBook(book, 'purge')).resolves.toBeUndefined();
     });
   });
