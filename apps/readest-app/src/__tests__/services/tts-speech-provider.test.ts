@@ -70,7 +70,7 @@ describe('EdgeSpeechProvider', () => {
 
   test('synthesize always pins rate to 1.0 in the payload', async () => {
     // The invariant that keeps cached audio rate-independent: the playback
-    // rate is a playout concern (WSOLA / AVPlayer), never the provider's.
+    // rate is a playout concern (time-stretch / AVPlayer), never the provider's.
     const provider = await initializedProvider();
     await provider.synthesize(
       { lang: 'en', text: 'hello world', voice: 'en-US-AriaNeural', pitch: 1.2 },

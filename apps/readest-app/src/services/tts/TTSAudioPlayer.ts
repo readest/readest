@@ -3,7 +3,7 @@
 // for word highlighting and the section timeline. The driver is chosen per
 // platform by OS constraints, not preference:
 // - WebAudioPlayer (web/desktop/Android): gapless sample-accurate scheduling
-//   of decoded PCM, WSOLA rate applied at prepare time.
+//   of decoded PCM, rate applied by time-stretch at prepare time.
 // - NativeAudioPlayer (iOS Tauri): in-process AVPlayer playing the raw
 //   compressed chunks, because WKWebView renders WebAudio in the GPU process
 //   under an audio session the app cannot own (Now Playing, pause retention,
