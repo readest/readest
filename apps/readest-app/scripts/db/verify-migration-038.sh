@@ -259,4 +259,29 @@ if [ "$got" != "t" ]; then
 fi
 echo "ok 11: a copy inserted while its other copy is hidden stays hidden"
 
+# A visibility change reaches the note's other copies, also one inserted
+# while the change waited on the stored copy's lock.
+$PSQL <<SQL
+insert into public.book_notes (user_id, book_hash, meta_hash, id, type, cfi, private, private_updated_at) values
+  ('$U1', 'hA', 'm1', 'c3', 'annotation', 'epubcfi(/6/4)', null, null),
+  ('$U1', 'hB', 'm1', 'c3', 'annotation', 'epubcfi(/6/4)', null, null),
+  ('$U1', 'hA', 'm1', 'c4', 'annotation', 'epubcfi(/6/4)', null, null);
+set role service_role;
+update public.book_notes set private = true, private_updated_at = '2026-04-01' where book_hash = 'hA' and id = 'c3';
+do \$\$ begin
+  assert (select (private, private_updated_at) from public.book_notes where book_hash = 'hB' and id = 'c3')
+    = (true, '2026-04-01'::timestamptz), 'hiding one copy hides the others';
+  raise notice 'ok 12: a lock reaches the note''s other copies';
+end \$\$;
+SQL
+$PSQL -c "begin; insert into public.book_notes (user_id, book_hash, meta_hash, id, type, cfi) values ('$U1', 'hB', 'm1', 'c4', 'annotation', 'epubcfi(/6/4)'); select pg_sleep(1); commit;" >/dev/null &
+sleep 0.3
+$PSQL -c "set role service_role; update public.book_notes set private = true, private_updated_at = now() where book_hash = 'hA' and id = 'c4'"
+wait
+got=$($PSQL -At -c "select private from public.book_notes where book_hash = 'hB' and id = 'c4'")
+if [ "$got" != "t" ]; then
+  echo "FAIL: a copy inserted before a hide committed stayed shared (private=$got)" >&2; exit 1
+fi
+echo "ok 13: a hide that waited on an insert reaches the new copy"
+
 echo "verify-migration-038: all checks passed"

@@ -149,6 +149,34 @@ CREATE TRIGGER book_notes_copy_private
   BEFORE INSERT ON public.book_notes
   FOR EACH ROW EXECUTE FUNCTION public.book_notes_copy_private();
 
+-- And a change of visibility reaches the note's other copies, whichever
+-- statement took the stored copy's lock first: a copy inserted while the
+-- change waited is visible to this statement's trigger and gets it too. The
+-- older-stamp condition ends the cascade at the copies already updated.
+CREATE OR REPLACE FUNCTION public.book_notes_share_private()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF NEW.meta_hash IS NULL OR NEW.private_updated_at IS NULL
+     OR (TG_OP = 'UPDATE' AND NEW.private_updated_at IS NOT DISTINCT FROM OLD.private_updated_at) THEN
+    RETURN NULL;
+  END IF;
+  UPDATE public.book_notes
+    SET private = NEW.private, private_updated_at = NEW.private_updated_at
+    WHERE user_id = NEW.user_id AND id = NEW.id AND meta_hash = NEW.meta_hash
+      AND book_hash <> NEW.book_hash
+      AND (private_updated_at IS NULL OR private_updated_at < NEW.private_updated_at);
+  RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS book_notes_share_private ON public.book_notes;
+CREATE TRIGGER book_notes_share_private
+  AFTER INSERT OR UPDATE OF private, private_updated_at ON public.book_notes
+  FOR EACH ROW EXECUTE FUNCTION public.book_notes_share_private();
+
 -- Membership test for the RLS policies below. SECURITY DEFINER so the policy
 -- on reading_group_members can ask about that same table without recursing.
 CREATE OR REPLACE FUNCTION public.is_reading_group_member(p_group_id uuid)
