@@ -6,7 +6,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PiPlus } from 'react-icons/pi';
 import { useOverlayScrollbars } from 'overlayscrollbars-react';
-import { useShallow } from 'zustand/react/shallow';
 import 'overlayscrollbars/overlayscrollbars.css';
 import { Book, BooksGroup, type LibrarySearchConfig, ReadingStatus } from '@/types/book';
 import { LibraryGroupByType, LibrarySortByType, LibraryViewModeType } from '@/types/settings';
@@ -16,7 +15,6 @@ import { useAutoFocus } from '@/hooks/useAutoFocus';
 import { useSettingsStore } from '@/store/settingsStore';
 import { isAbsBookOrphaned, useABSServerStore } from '@/store/absServerStore';
 import { useLibraryStore } from '@/store/libraryStore';
-import { selectActiveBookDownloadProgress, useTransferStore } from '@/store/transferStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useMedianPageDurationsSecs } from '@/hooks/useMedianPageDurationSecs';
 import { useBookshelfDate } from '@/hooks/useBookshelfDate';
@@ -1151,20 +1149,6 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     ],
   );
 
-  // Cover transfer overlay progress for every book on screen, from both
-  // sources: queued downloads live in the transfer store, direct ones in
-  // `booksTransferProgress`. Merged on read so neither has to reconcile
-  // against the other's lifecycle, and so the recent strip and the grid
-  // cannot disagree about the same book. Compared shallowly, so an upload
-  // tick, which changes no download's progress, doesn't redraw the shelf (#8489).
-  const downloadProgress = useTransferStore(
-    useShallow((state) => selectActiveBookDownloadProgress(state.transfers)),
-  );
-  const transferProgress = useMemo(
-    () => ({ ...downloadProgress, ...booksTransferProgress }),
-    [downloadProgress, booksTransferProgress],
-  );
-
   // Reserve enough trailing space for the fixed select-mode action bar so the
   // last book scrolls clear of it (#5175). `selectModeActionsHeight` already
   // includes the bar's safe-area padding and is 0 whenever the bar is hidden,
@@ -1207,7 +1191,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           handleShowDetailsBook={handleShowDetailsBook}
           handleLibraryNavigation={(group) => handleLibraryNavigation(group, shelf.id)}
           handleUpdateReadingStatus={handleUpdateReadingStatus}
-          transferProgress={'hash' in item ? (transferProgress[item.hash] ?? null) : null}
+          transferProgress={'hash' in item ? (booksTransferProgress[item.hash] ?? null) : null}
           showTimeRemaining={
             resolveBookshelfMetadataSort(shelf).by === 'timeRemaining' ||
             resolveBookshelfMetadataSort(shelf).thenBy === 'timeRemaining'
@@ -1228,7 +1212,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       handleShowDetailsBook,
       handleLibraryNavigation,
       handleUpdateReadingStatus,
-      transferProgress,
+      booksTransferProgress,
       showSeriesIndex,
       dragDisabled,
     ],

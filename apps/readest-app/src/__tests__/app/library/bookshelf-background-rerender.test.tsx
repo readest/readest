@@ -170,12 +170,18 @@ describe('bookshelf during background work (#8489)', () => {
     expect(totalRenders() - before).toBe(0);
   });
 
-  it('still shows the progress of a book downloading on the shelf', () => {
+  it('does not re-render the shelf while a book downloads (its card reads its own progress)', () => {
     const id = startTransfer('5', 'download');
     render(<Bookshelf {...props} />);
+    const before = totalRenders();
     tick(id, 1, 30);
-    expect(screen.getByTestId('card-5').getAttribute('data-progress')).toBe('30');
     act(() => useTransferStore.getState().setTransferStatus(id, 'completed'));
-    expect(screen.getByTestId('card-5').getAttribute('data-progress')).toBe('');
+    expect(totalRenders() - before).toBe(0);
+  });
+
+  it("passes a direct download's progress to its card", () => {
+    render(<Bookshelf {...props} booksTransferProgress={{ '5': 40 }} />);
+    expect(screen.getByTestId('card-5').getAttribute('data-progress')).toBe('40');
+    expect(screen.getByTestId('card-4').getAttribute('data-progress')).toBe('');
   });
 });
