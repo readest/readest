@@ -1,4 +1,5 @@
 import * as CFI from 'foliate-js/epubcfi.js';
+import { emit, listen } from '@tauri-apps/api/event';
 import { create } from 'zustand';
 import {
   getAITranslator,
@@ -6,7 +7,7 @@ import {
   isAICallsUsedUp,
 } from '@/services/dictionaries/providers/contextProvider';
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
-import environmentConfig from '@/services/environment';
+import environmentConfig, { isTauriAppPlatform } from '@/services/environment';
 import { prepareOnDevice } from '@/services/translators/custom/onDevice';
 import { resolveTargetLang } from '@/services/translators/utils';
 import { useBookDataStore } from '@/store/bookDataStore';
@@ -15,6 +16,7 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { getBookProgress } from '@/store/readerProgressStore';
 import { useReaderStore } from '@/store/readerStore';
 import type { Book } from '@/types/book';
+import type { AppService } from '@/types/system';
 import type { CustomTranslator } from '@/types/translation';
 import { getSeriesIndex } from '@/utils/book';
 import { getTargetLang, stubTranslation as _ } from '@/utils/misc';
@@ -22,6 +24,7 @@ import type { XRayPassage } from './bookText';
 import type { XRayMention, XRayMentions } from './mentions';
 import {
   checkpointXRay,
+  deleteXRay,
   getXRay,
   getXRayEnd,
   getXRayGeneration,
@@ -228,9 +231,55 @@ export const openMention = async (bookKey: string, mention: XRayMention) => {
 const controllers = new Map<string, AbortController>();
 
 const STOPPED = 'stopped';
+// Stopped by a purge: no error to show, and nothing to sync after.
+const PURGED = 'purged';
+const PURGED_EVENT = 'book-xray-purged';
 
 export const stopXRayUpdate = (bookKey: string) =>
   controllers.get(bookHashOf(bookKey))?.abort(STOPPED);
+
+/** Stops the book's update here, then drops its X-Ray once that has saved its last batch. */
+const dropXRay = async (appService: AppService, bookHash: string) => {
+  controllers.get(bookHash)?.abort(PURGED);
+  const unlock = await lock(bookHash);
+  try {
+    await deleteXRay(appService, bookHash);
+  } finally {
+    unlock();
+  }
+  bump(bookHash);
+};
+
+/**
+ * Drops the X-Ray of a purged book. On desktop the book may be updating in a
+ * reader window of its own, with its own copy of this module, so every other
+ * window is told to stop and drop it too (#8500).
+ */
+export const purgeBookXRay = async (appService: AppService, bookHash: string) => {
+  try {
+    await dropXRay(appService, bookHash);
+  } finally {
+    if (appService.hasWindow) {
+      void emit(PURGED_EVENT, bookHash).catch((err) =>
+        console.warn('Failed to send an X-Ray purge to other windows', err),
+      );
+    }
+  }
+};
+
+// The window that sent the purge has stopped its update already. The Tauri
+// static export also loads this module in Node, where there is no window.
+if (isTauriAppPlatform() && typeof window !== 'undefined') {
+  void listen<string>(PURGED_EVENT, ({ payload: bookHash }) => {
+    if (!controllers.has(bookHash)) return;
+    void environmentConfig
+      .getAppService()
+      .then((appService) => dropXRay(appService, bookHash))
+      .catch((err) =>
+        console.warn('Failed to drop the X-Ray of a book purged in another window', err),
+      );
+  });
+}
 
 /** Syncs the X-Ray of a book; true when that took in something. */
 const syncXRayOf = async (bookHash: string): Promise<boolean> => {
@@ -464,7 +513,7 @@ export const updateXRay = async (
     await saved;
     if (saves) await checkpointXRay(appService);
   } catch (err) {
-    if (signal.reason !== STOPPED) {
+    if (signal.reason !== STOPPED && signal.reason !== PURGED) {
       error = isAICallsUsedUp(asked, err)
         ? _("You have used this week's AI credits.")
         : err instanceof Error
@@ -479,5 +528,5 @@ export const updateXRay = async (
     controllers.delete(bookHash);
     setUpdate({ running: false, error, behind });
   }
-  if (saves) void syncBookXRay(bookKey);
+  if (saves && signal.reason !== PURGED) void syncBookXRay(bookKey);
 };
