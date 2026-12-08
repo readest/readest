@@ -537,6 +537,8 @@
   };
 
   function parseXML(str, contentType) {
+    // A parser reads every line break as LF (XML's end-of-line handling, HTML's input stream).
+    if (str.indexOf('\r') >= 0) str = str.replace(/\r\n?/g, '\n');
     const html = contentType === 'text/html';
     const doc = new XDocument(contentType);
     let cur = doc,
