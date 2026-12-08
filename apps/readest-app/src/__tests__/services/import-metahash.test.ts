@@ -1307,6 +1307,7 @@ describe('importBook PDF filename-aware dedup', () => {
     mockPartialMD5.mockResolvedValue(existingBook.hash);
     setupMockPdfDoc(changedMetadata);
     service.getFs().exists.mockImplementation(async (path: string) => path.endsWith('.pdf'));
+    service.getFs().stats.mockResolvedValue({ size: originalFile.size });
     service.getFs().openFile.mockResolvedValue(originalFile);
 
     const imported = await service.importBook(changedFile, [existingBook]);

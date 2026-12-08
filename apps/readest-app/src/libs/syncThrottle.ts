@@ -13,9 +13,11 @@ import { UsageStatsManager } from '@/utils/usage';
 // usage. Only responses of SYNC_PULL_CHARGE_MIN_BYTES or more are charged, so
 // the database write is rare: an incremental sync stays below it, a
 // re-download of the library does not. Once the day's total passes the budget,
-// this isolate answers the account's pulls with 429 until UTC midnight without
-// querying Supabase. Another isolate learns it at the account's next large
-// response. Pushes are never blocked by the budget.
+// the account's pulls answer 429 until UTC midnight without querying Supabase.
+// The block goes in the Cache API, which every isolate in the Cloudflare
+// location reads: a busy Worker runs many isolates, and a block kept only in
+// one isolate's memory let each of the others serve one more pull. Pushes are
+// never blocked by the budget.
 
 interface SyncThrottleEnv {
   SYNC_RATE_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
@@ -30,7 +32,27 @@ export const SYNC_PULL_CHARGE_MIN_BYTES = 64 * 1024;
 const USAGE_TYPE = 'sync_pull_kb';
 const BURST_RETRY_AFTER_S = 60;
 
+// This isolate's copy of the blocks it has seen, to skip the cache lookup.
 const blockedUntil = new Map<string, number>();
+
+// Keyed by the budget too, so changing the budget sets aside blocks made under
+// the old one.
+const blockKey = (userId: string, budgetMb: number) =>
+  `https://sync-throttle.readest.internal/blocked/${budgetMb}/${encodeURIComponent(userId)}`;
+
+// Cloudflare's per-location cache; absent outside Workers (dev, self-host).
+const sharedCache = () => (globalThis as { caches?: { default?: Cache } }).caches?.default;
+
+// The block end the cache holds for this key. A cache error counts as no
+// block, letting the pull through rather than failing it.
+const sharedBlockUntil = async (key: string): Promise<number | undefined> => {
+  try {
+    const hit = await sharedCache()?.match(key);
+    return hit ? Number(await hit.text()) : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 const getEnv = (): SyncThrottleEnv => {
   try {
@@ -65,12 +87,20 @@ export const throttleSync = async (
   kind: 'pull' | 'other',
 ): Promise<NextResponse | null> => {
   const env = getEnv();
-  if (kind === 'pull') {
-    const until = blockedUntil.get(userId);
-    if (until !== undefined) {
-      const now = Date.now();
-      if (until > now) return refuse(env, userId, 'budget', Math.ceil((until - now) / 1000));
+  const budgetMb = Number(env.SYNC_PULL_DAILY_BUDGET_MB);
+  // Blocks count only while a budget is set, so unsetting it lifts them at once.
+  if (kind === 'pull' && budgetMb > 0) {
+    let until = blockedUntil.get(userId);
+    if (until === undefined || until <= Date.now()) {
       blockedUntil.delete(userId);
+      // Absent or expired here, the account may still be blocked by another isolate.
+      until = await sharedBlockUntil(blockKey(userId, budgetMb));
+    }
+    // Read after the lookup, which can end past the block's midnight.
+    const now = Date.now();
+    if (until !== undefined && until > now) {
+      blockedUntil.set(userId, until);
+      return refuse(env, userId, 'budget', Math.ceil((until - now) / 1000));
     }
   }
   if (env.SYNC_RATE_LIMITER) {
@@ -92,7 +122,18 @@ export const chargeSyncPull = async (userId: string, bytes: number): Promise<voi
   if (totalKb > budgetMb * 1024) {
     // A late answer from the previous day never shortens a newer day's block.
     const until = nextUtcMidnight(chargedAt);
-    if ((blockedUntil.get(userId) ?? 0) < until) blockedUntil.set(userId, until);
+    if ((blockedUntil.get(userId) ?? 0) < until) {
+      blockedUntil.set(userId, until);
+      const ttlS = Math.ceil((until - Date.now()) / 1000);
+      if (ttlS > 0) {
+        await sharedCache()
+          ?.put(
+            blockKey(userId, budgetMb),
+            new Response(String(until), { headers: { 'Cache-Control': `max-age=${ttlS}` } }),
+          )
+          .catch(() => undefined);
+      }
+    }
     env.SYNC_THROTTLE_AE?.writeDataPoint({
       indexes: [userId],
       blobs: ['over_budget'],

@@ -12,6 +12,13 @@ const mocks = vi.hoisted(() => ({
     { name: 'Translation', tooltip: '5% used', used: 5, total: 100, unit: 'K' },
   ],
   setIsDropdownOpen: vi.fn(),
+  aiCredits: null as {
+    name: string;
+    tooltip: string;
+    used: number;
+    total: number;
+    unit: string;
+  } | null,
 }));
 
 vi.mock('@/hooks/useAppRouter', () => ({ useAppRouter: () => mocks.router }));
@@ -23,6 +30,7 @@ vi.mock('@/hooks/useUserActions', () => ({
 vi.mock('@/hooks/useQuotaStats', () => ({
   useQuotaStats: () => ({ userProfilePlan: 'free', quotas: mocks.quotas }),
 }));
+vi.mock('@/hooks/useAICredits', () => ({ useAICredits: () => mocks.aiCredits }));
 vi.mock('@/hooks/useCloudSyncStatus', () => ({
   useCloudSyncStatus: () => ({
     label: 'Sync Now',
@@ -108,6 +116,7 @@ vi.mock('@/components/Quota', () => ({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  mocks.aiCredits = null;
 });
 
 it('opens each Account menu entry on the account page', () => {
@@ -134,6 +143,14 @@ it('opens each Account menu entry on the account page', () => {
 
   fireEvent.click(screen.getByText('Sign Out'));
   expect(mocks.handleLogout).toHaveBeenCalledTimes(1);
+});
+
+it("adds this week's AI credits after Storage and Translation, opening the account page", () => {
+  mocks.aiCredits = { name: 'AI Credits', tooltip: '', used: 3.3, total: 10, unit: '' };
+  render(<SettingsMenu onPullLibrary={vi.fn()} setIsDropdownOpen={mocks.setIsDropdownOpen} />);
+
+  fireEvent.click(screen.getByText('Storage,Translation,AI Credits'));
+  expect(mocks.navigateToProfile).toHaveBeenLastCalledWith(mocks.router);
 });
 
 it('drops Data Sync from Advanced Settings, now Sync Settings under Account', () => {

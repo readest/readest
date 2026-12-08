@@ -3,6 +3,7 @@ import { useDndContext } from '@dnd-kit/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEnv } from '@/context/EnvContext';
 import { useSettingsStore } from '@/store/settingsStore';
+import { selectBookDownloadProgress, useTransferStore } from '@/store/transferStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLongPress } from '@/hooks/useLongPress';
 import { Menu, MenuItem } from '@tauri-apps/api/menu';
@@ -97,6 +98,7 @@ interface BookshelfItemProps {
   coverOnly?: boolean;
   isSelectMode: boolean;
   itemSelected: boolean;
+  /** A direct download's progress; a queued one is read from the store here. */
   transferProgress: number | null;
   setLoading: React.Dispatch<React.SetStateAction<boolean>>;
   toggleSelection: (hash: string) => void;
@@ -155,6 +157,12 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
   }, [dragActive]);
   const { settings } = useSettingsStore();
   const { openBook } = useOpenBook({ setLoading, handleBookDownload });
+  // Each card reads its own book's queued download, so a progress tick redraws
+  // that card alone rather than the whole shelf (#8489). A direct download's
+  // progress, passed in, wins as before.
+  const queuedProgress = useTransferStore((state) =>
+    'hash' in item ? selectBookDownloadProgress(state.transfers, item.hash) : null,
+  );
 
   const showBookDetailsModal = useCallback(async (book: Book) => {
     handleShowDetailsBook(book);
@@ -541,7 +549,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
               coverOnly={coverOnly}
               isSelectMode={isSelectMode}
               bookSelected={itemSelected}
-              transferProgress={transferProgress}
+              transferProgress={transferProgress ?? queuedProgress}
               handleBookUpload={handleBookUpload}
               handleBookDownload={handleBookDownload}
               showBookDetailsModal={showBookDetailsModal}

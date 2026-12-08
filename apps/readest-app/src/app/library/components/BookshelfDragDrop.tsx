@@ -67,6 +67,17 @@ const motionAllowed = (element: HTMLElement | null) =>
   !!element &&
   !element.closest('[data-eink="true"]') &&
   !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/**
+ * TouchSensor keeps a non-passive `touchmove` listener on the window while it is
+ * mounted, which makes iOS wait for the page's JavaScript before it starts any
+ * scroll (#8490). A long-press drag needs it to stop the scroll; a library with
+ * nothing to drag runs this copy without it.
+ */
+class PassiveTouchSensor extends TouchSensor {
+  static override setup() {
+    return () => {};
+  }
+}
 const DropContext = createContext<{
   intent: Intent | null;
   move: (shelf: BookshelfDefinition, item: Book | BooksGroup, step: number) => void;
@@ -182,9 +193,15 @@ export const BookshelfDragDrop = ({
   );
   const itemIds = useMemo(() => [...items.keys()], [items]);
   const itemIndexes = useMemo(() => new Map(itemIds.map((id, index) => [id, index])), [itemIds]);
+  // Books drag only on a shelf in custom order (see Bookshelf). The sensor class
+  // is swapped rather than dropped: dnd-kit re-runs sensor setup when a class
+  // changes, not when the number of sensors does.
+  const draggable = !disabled && sections.some(({ definition }) => definition.sort.by === 'custom');
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 350, tolerance: 8 } }),
+    useSensor(draggable ? TouchSensor : PassiveTouchSensor, {
+      activationConstraint: { delay: 350, tolerance: 8 },
+    }),
   );
   const clearPending = () => {
     if (timer.current) clearTimeout(timer.current);

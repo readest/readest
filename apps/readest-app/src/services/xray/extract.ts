@@ -8,6 +8,7 @@ import type { CustomTranslator } from '@/types/translation';
 import { stubTranslation as _ } from '@/utils/misc';
 import type { XRayPassage } from './bookText';
 import { xrayKey } from './snapshot';
+import { estimateTokens } from './tokens';
 import {
   XRAY_ENTITY_TYPES,
   type XRayData,
@@ -24,8 +25,8 @@ const IDLE_TIMEOUT_MS = 60_000;
 // A timer this late found the app frozen in the background (#8013).
 const FROZEN_MS = 10_000;
 
-/** The least book text to ask about at once when longer requests fail. */
-export const MIN_CHARS = 3_000;
+/** The least book text to ask about at once when longer requests fail, in tokens. */
+export const MIN_TOKENS = 750;
 
 const QUOTES = '"quotes": [{"passage": 0, "text": "first words of the sentence"}]';
 const XRAY_PROMPT = `You build a spoiler-free X-Ray of the book "{{bookTitle}}" by {{bookAuthor}} for its reader.
@@ -328,16 +329,16 @@ interface XRayExtractInput {
 const extract = async (
   passages: readonly XRayPassage[],
   request: (passages: readonly XRayPassage[]) => Promise<string>,
-  onTooLong: (chars: number) => void,
+  onTooLong: (tokens: number) => void,
 ): Promise<XRayData | null> => {
   const parsed = await parseReply(stripReasoning(await request(passages)));
-  const chars = passages.reduce((sum, { text }) => sum + text.length, 0);
-  if (!parsed?.whole) onTooLong(chars);
+  const tokens = passages.reduce((sum, { text }) => sum + estimateTokens(text), 0);
+  if (!parsed?.whole) onTooLong(tokens);
   const data = parsed && groundXRay(parsed.reply, passages);
   if (data && parsed.whole) return data;
   // The batch is saved as read, so a reply that broke or was cut off is asked
   // about again in halves, for the passages after where it stopped.
-  if (chars <= MIN_CHARS || passages.length < 2) {
+  if (tokens <= MIN_TOKENS || passages.length < 2) {
     const kept = data && (data.entities.length || data.relationships.length || data.events.length);
     return kept ? data : null;
   }
@@ -367,8 +368,8 @@ const extract = async (
 };
 
 /**
- * What the AI finds in `passages`. `onTooLong` is told how much text was asked
- * about in a request whose reply broke or was cut off.
+ * What the AI finds in `passages`. `onTooLong` is told how many tokens of text
+ * were asked about in a request whose reply broke or was cut off.
  */
 export const extractXRay = async (
   translator: CustomTranslator,
@@ -377,7 +378,7 @@ export const extractXRay = async (
   input: XRayExtractInput,
   signal: AbortSignal,
   maxOutputTokens?: number,
-  onTooLong: (chars: number) => void = () => {},
+  onTooLong: (tokens: number) => void = () => {},
 ): Promise<XRayData> => {
   const system = renderPrompt(XRAY_PROMPT, input);
   const request = (part: readonly XRayPassage[]) =>

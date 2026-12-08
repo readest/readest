@@ -50,6 +50,25 @@ describe('ABS book sync round-trip', () => {
     expect(restored.episodeCount).toBeUndefined();
   });
 
+  it('preserves series, seriesIndex, subject, and tags across DB round-trip', () => {
+    const book = makeAbsBook({
+      tags: ['sci-fi', 'audio'],
+      metadata: {
+        title: 'An Audiobook',
+        author: 'An Author',
+        language: '',
+        series: 'Saga',
+        seriesIndex: 2.5,
+        subject: ['Science Fiction'],
+      },
+    });
+    const restored = transformBookFromDB(transformBookToDB(book, 'user-1'));
+    expect(restored.tags).toEqual(['sci-fi', 'audio']);
+    expect(restored.metadata?.series).toBe('Saga');
+    expect(restored.metadata?.seriesIndex).toBe(2.5);
+    expect(restored.metadata?.subject).toEqual(['Science Fiction']);
+  });
+
   it('rebuilds a podcast show stub with its episode count', () => {
     const show = makeAbsBook({
       hash: 'abs-show',

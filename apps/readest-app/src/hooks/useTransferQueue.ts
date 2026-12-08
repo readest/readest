@@ -11,13 +11,13 @@ import { Book } from '@/types/book';
 // hydrate. That is safe: the manager defers book uploads until
 // settings.version is truthy and reconciles them against the selected
 // cloud sync provider once it is (see transferManager.isSettingsLoaded).
-export function useTransferQueue(libraryLoaded = true, delayInit = 0) {
+//
+// Starts the manager without reading the store, for a page that only needs the
+// queue running: reading `transfers` re-renders the caller on every progress
+// tick, which redrew the whole library during uploads (#8489).
+export function useTransferManager(libraryLoaded = true, delayInit = 0) {
   const { envConfig, appService } = useEnv();
   const _ = useTranslation();
-
-  const transfers = useTransferStore((state) => state.transfers);
-  const isQueuePaused = useTransferStore((state) => state.isQueuePaused);
-  const setIsTransferQueueOpen = useTransferStore((state) => state.setIsTransferQueueOpen);
 
   useEffect(() => {
     const initManager = async () => {
@@ -38,6 +38,14 @@ export function useTransferQueue(libraryLoaded = true, delayInit = 0) {
       }, delayInit);
     }
   }, [appService, envConfig, libraryLoaded, delayInit, _]);
+}
+
+export function useTransferQueue(libraryLoaded = true, delayInit = 0) {
+  useTransferManager(libraryLoaded, delayInit);
+
+  const transfers = useTransferStore((state) => state.transfers);
+  const isQueuePaused = useTransferStore((state) => state.isQueuePaused);
+  const setIsTransferQueueOpen = useTransferStore((state) => state.setIsTransferQueueOpen);
 
   const queueUpload = useCallback((book: Book, priority?: number) => {
     return transferManager.queueUpload(book, priority);

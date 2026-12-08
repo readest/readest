@@ -96,6 +96,9 @@ vi.mock('@/store/readerStore', () => {
     getProgress: () => mockProgress,
     getViewSettings: () => mockViewSettings,
     setViewSettings: vi.fn(),
+    setTTSLocation: vi.fn((_key: string, cfi: string) => {
+      mockViewSettings.ttsLocation = cfi;
+    }),
     setTTSEnabled: vi.fn(),
   };
   // Production code uses per-field selectors; mock must apply them.
@@ -1011,6 +1014,26 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
     expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
   });
 
+  // The position moves on every sentence; a new view state for it re-renders
+  // the whole reader, holding up the frames the view glides in.
+  it("saves the sentence's position without replacing the view settings", async () => {
+    const handler = await setupAndCaptureHighlightHandler();
+    const { setViewSettings, setTTSLocation } = useReaderStore.getState() as unknown as Record<
+      'setViewSettings' | 'setTTSLocation',
+      ReturnType<typeof vi.fn>
+    >;
+    setViewSettings.mockClear();
+    setTTSLocation.mockClear();
+    mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => new Range() });
+
+    await act(async () => {
+      handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+    });
+
+    expect(setViewSettings).not.toHaveBeenCalled();
+    expect(setTTSLocation).toHaveBeenCalledWith('book-1', 'epubcfi(/6/4!/4/2)');
+  });
+
   it('keeps in-section behaviour: scrolls via renderer without navigating', async () => {
     const handler = await setupAndCaptureHighlightHandler();
 
@@ -1665,8 +1688,8 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
         expect(mockView.renderer.containerPosition).toBe(landing);
       });
 
-      // Read Aloud prepares the next sentence's audio as a sentence starts, on
-      // the main thread, so the glide's next frames run about 100 ms late.
+      // Other work on the page holds up two frames of a glide under way, about
+      // 100 ms each.
       it('picks up where it paused when its frames run late', async () => {
         const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
         vi.useFakeTimers({
@@ -1683,7 +1706,7 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
         vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
           const late = (skip: number): number =>
             raf((now) => (skip ? late(skip - 1) : callback(now)));
-          return late(++frames === 2 || frames === 3 ? 6 : 0);
+          return late(++frames === 4 || frames === 5 ? 6 : 0);
         });
         speakWordAt(handler, 966);
         vi.advanceTimersByTime(130);
@@ -1693,6 +1716,44 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
         expect(mockView.renderer.containerPosition).toBeLessThan(landing);
         vi.advanceTimersByTime(200);
         expect(mockView.renderer.containerPosition).toBe(landing);
+      });
+
+      // A sentence's start holds up the page for its first frames: a glide
+      // setting off meanwhile would jump, hold and jump again.
+      it.each([
+        ['sets off once a frame comes on time', 3, 230, 600],
+        ['sets off in the end when every frame runs late', Infinity, 230, 2000],
+      ])('%s', async (_name, lateUntil, stillAt, landedAfter) => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        const raf = window.requestAnimationFrame;
+        let frames = 0;
+        vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+          const late = (skip: number): number =>
+            raf((now) => (skip ? late(skip - 1) : callback(now)));
+          return late(++frames > 1 && frames <= lateUntil ? 6 : 0);
+        });
+        speakWordAt(handler, 966);
+        vi.advanceTimersByTime(stillAt);
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+        vi.advanceTimersByTime(landedAfter);
+        expect(mockView.renderer.containerPosition).toBe(landing);
+      });
+
+      // The frame it sets off on can come late too: the first move would leap a
+      // quarter of the way.
+      it('sets off with a short first move', async () => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        const raf = window.requestAnimationFrame;
+        let frames = 0;
+        vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) =>
+          ++frames === 2 ? raf(() => raf(callback)) : raf(callback),
+        );
+        speakWordAt(handler, 966);
+        vi.advanceTimersByTime(48);
+
+        expect(mockView.renderer.containerPosition).toBeGreaterThan(1000);
+        expect(mockView.renderer.containerPosition - 1000).toBeLessThan((landing - 1000) / 7);
       });
 
       // The glide's frames scroll the view for 250 ms, under a finger that
@@ -2168,7 +2229,7 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
           onDeleteExcerpt={vi.fn()}
         />,
       );
-      const notebook = screen.getByRole('textbox', { name: 'Notebook' });
+      const notebook = await screen.findByRole('textbox', { name: 'Notebook' });
       notebook.focus();
       expect(document.activeElement).toBe(notebook);
 

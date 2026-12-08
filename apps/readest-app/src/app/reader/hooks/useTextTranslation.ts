@@ -18,7 +18,7 @@ import {
   splitMarkupIntoChunks,
 } from '@/app/reader/utils/translationMarkup';
 import { keepScrolledPosition } from '@/app/reader/utils/keepScrolledPosition';
-import { resolveTargetLang, splitTextIntoChunks } from '@/services/translators/utils';
+import { resolveTargetLang, splitTextIntoSentenceChunks } from '@/services/translators/utils';
 
 /**
  * Markup inflates the payload and the provider's length cap counts the tags,
@@ -225,6 +225,7 @@ export function useTextTranslation(
     promptId,
     bookTitle: book?.title,
     bookAuthor: book?.author,
+    bookHash: book?.hash,
   } as UseTranslatorOptions);
 
   // `translationProvider` is a loose string in settings, so match by name
@@ -448,10 +449,13 @@ export function useTextTranslation(
       // Round-trip the paragraph's inline markup when the provider repositions
       // tags for us; otherwise send bare text. Markup is split at run
       // boundaries so a long formatted paragraph still keeps its formatting
-      // instead of falling back — each chunk is well-formed on its own.
+      // instead of falling back — each chunk is well-formed on its own. A run
+      // too long for one chunk is cut between sentences, never at `A. D.` (#8462).
       const markupChunks =
         translatorPreservesMarkup && payload.hasMarkup
-          ? splitMarkupIntoChunks(payload.html, MAX_MARKUP_PAYLOAD_CHARS, splitTextIntoChunks)
+          ? splitMarkupIntoChunks(payload.html, MAX_MARKUP_PAYLOAD_CHARS, (text, max) =>
+              splitTextIntoSentenceChunks(text, max, max),
+            )
           : [];
       const useMarkup = markupChunks.length > 0;
 

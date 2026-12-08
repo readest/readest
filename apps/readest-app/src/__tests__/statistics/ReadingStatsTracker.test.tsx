@@ -266,6 +266,121 @@ describe('ReadingStatsTracker while TTS plays', () => {
     expect(mocks.db.recordEvents).not.toHaveBeenCalled();
   });
 
+  // RSVP speed reading reports each word it shows, at its place in the book.
+  const showWord = async (fraction: number, word: string, text = 'word') => {
+    await act(async () => {
+      await eventDispatcher.dispatch('rsvp-position', { bookKey: BOOK_KEY, fraction, word, text });
+    });
+  };
+  const closeRsvp = async () => {
+    await act(async () => {
+      await eventDispatcher.dispatch('rsvp-position', { bookKey: BOOK_KEY });
+    });
+  };
+  const savedEvents = () => mocks.db.recordEvents.mock.calls.flatMap(([, events]) => events);
+
+  it('records the time and pace of RSVP speed reading on the pages of the words shown', async () => {
+    const startTimeMs = Date.now();
+    const { rerender, unmount } = mount();
+    await settle();
+    // 600 words at 240 words/min over pages 3-5 of 100, while the page on
+    // screen stays put: the overlay covers it.
+    for (let i = 0; i < 600; i++) {
+      if (i === 300) {
+        // Reading on into the next section moves the view.
+        setPage(9);
+        rerender(<ReadingStatsTracker bookKey={BOOK_KEY} />);
+      }
+      await showWord((2.001 + i / 200) / 100, `0:${i}`);
+      await settle(250);
+    }
+    await closeRsvp();
+    unmount();
+    await settle();
+
+    const saved = savedEvents();
+    expect(saved.map((e) => [e.page, e.duration])).toEqual([
+      [3, 50],
+      [4, 50],
+      [5, 50],
+    ]);
+    const sample = { lang: 'en', unit: 'words', count: 200, durationMs: 50_000 };
+    expect(saved.filter((e) => e.speed).flatMap((e) => e.speed)).toEqual([
+      { ...sample, startTimeMs },
+      { ...sample, startTimeMs: startTimeMs + 50_000 },
+      // RSVP closes on page 5: its sample ends at its last word.
+      { ...sample, durationMs: 199 * 250, startTimeMs: startTimeMs + 100_000 },
+    ]);
+  });
+
+  it('keeps all the time of a long RSVP page instead of capping it', async () => {
+    const { unmount } = mount();
+    await settle();
+    // 250 words at 100 words/min, all on page 3.
+    for (let i = 0; i < 250; i++) {
+      await showWord(0.025, `0:${i}`);
+      await settle(600);
+    }
+    await closeRsvp();
+    unmount();
+    await settle();
+
+    const saved = savedEvents().filter((e) => e.page === 3);
+    expect(saved.reduce((sum, e) => sum + e.duration, 0)).toBe(150);
+    expect(Math.max(...saved.map((e) => e.duration))).toBeLessThanOrEqual(120);
+  });
+
+  it('keeps the time read on a page before RSVP starts on it', async () => {
+    setPage(2);
+    const { unmount } = mount();
+    await settle(100_000);
+    // RSVP starts on page 3, the page on screen, and reads on it for 60 s.
+    for (let i = 0; i < 240; i++) {
+      await showWord(0.025, `0:${i}`);
+      await settle(250);
+    }
+    await closeRsvp();
+    unmount();
+    await settle();
+
+    const saved = savedEvents().filter((e) => e.page === 3);
+    expect(saved.reduce((sum, e) => sum + e.duration, 0)).toBe(160);
+  });
+
+  it('ends the pace of the page RSVP closes on at its last word', async () => {
+    const startTimeMs = Date.now();
+    const { unmount } = mount();
+    await settle();
+    for (let i = 0; i < 150; i++) {
+      await showWord(0.025, `0:${i}`);
+      await settle(250);
+    }
+    // Paused on the last word for a minute, then closed.
+    await settle(60_000);
+    await closeRsvp();
+    unmount();
+    await settle();
+
+    expect(savedEvents().flatMap((e) => e.speed ?? [])).toEqual([
+      { lang: 'en', unit: 'words', count: 150, durationMs: 149 * 250, startTimeMs },
+    ]);
+  });
+
+  it('leaves RSVP time to the TTS recorder while TTS plays', async () => {
+    const { unmount } = mount();
+    await settle();
+    await emitPlaybackState('playing');
+    for (let i = 0; i < 100; i++) {
+      await showWord((2.001 + i / 50) / 100, `0:${i}`);
+      await settle(500);
+    }
+    await closeRsvp();
+    unmount();
+    await settle();
+
+    expect(mocks.db.recordEvents).not.toHaveBeenCalled();
+  });
+
   it('keeps recording when another book is the one being read aloud', async () => {
     const { rerender } = mount();
     await settle();

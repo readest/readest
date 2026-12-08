@@ -5,6 +5,7 @@ import ProfilePage from '@/app/user/page';
 import { navigateBackFromProfile } from '@/utils/nav';
 
 const mocks = vi.hoisted(() => ({
+  aiCredits: null as { name: string } | null,
   params: new URLSearchParams(),
   router: { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
 }));
@@ -27,6 +28,7 @@ vi.mock('@/store/themeStore', () => ({ useThemeStore: () => ({}) }));
 vi.mock('@/hooks/useQuotaStats', () => ({
   useQuotaStats: () => ({ quotas: [], userProfilePlan: 'free', customizationPurchased: false }),
 }));
+vi.mock('@/hooks/useAICredits', () => ({ useAICredits: () => mocks.aiCredits }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) => key }));
 vi.mock('@/hooks/useUserActions', () => ({ useUserActions: () => ({ signingOut: false }) }));
 vi.mock('@/hooks/useAvailablePlans', () => ({
@@ -53,7 +55,14 @@ vi.mock('@/app/user/components/Header', () => ({
   ),
 }));
 vi.mock('@/app/user/components/UserInfo', () => ({ default: () => null }));
-vi.mock('@/app/user/components/UsageStats', () => ({ default: () => <div>usage stats</div> }));
+vi.mock('@/app/user/components/UsageStats', () => ({
+  default: ({ quotas }: { quotas: { name: string }[] }) => (
+    <>
+      <div>usage stats</div>
+      <div>{quotas.map((q) => q.name).join(',')}</div>
+    </>
+  ),
+}));
 vi.mock('@/app/user/components/PlansComparison', () => ({ default: () => null }));
 vi.mock('@/app/user/components/AccountActions', () => ({
   default: ({ onManageSync }: { onManageSync: () => void }) => (
@@ -79,6 +88,7 @@ vi.mock('@/app/user/components/gift/GiftCardsSection', () => ({ default: () => n
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  mocks.aiCredits = null;
 });
 
 const goBack = () => fireEvent.click(screen.getByRole('button', { name: 'Go Back' }));
@@ -115,4 +125,12 @@ it('opens the account page for section=shared-links', () => {
 
   expect(screen.queryByText('shared links section')).toBeNull();
   expect(screen.getByText('usage stats')).toBeTruthy();
+});
+
+it("shows this week's AI credits in the usage card", () => {
+  mocks.params = new URLSearchParams({ redirect: '/library' });
+  mocks.aiCredits = { name: 'AI Credits' };
+  render(<ProfilePage />);
+
+  expect(screen.getByText('AI Credits')).toBeTruthy();
 });

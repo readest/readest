@@ -612,4 +612,374 @@ describe('reconcileAbsBooks', () => {
       expect(upserts).toEqual([]);
     });
   });
+
+  describe('series, tags, and genres metadata', () => {
+    it('syncs seriesName, tags, and genres onto a new audiobook stub', () => {
+      const bookItem: ABSLibraryItem = {
+        id: 'i-meta-1',
+        mediaType: 'book',
+        media: {
+          metadata: {
+            title: 'Book One',
+            authorName: 'Author A',
+            seriesName: 'The Expanse #1',
+            genres: ['Science Fiction', '  ', 'Science Fiction'],
+          },
+          tags: ['sci-fi', ' space ', 'sci-fi', ''],
+          duration: 3600,
+          numAudioFiles: 1,
+        },
+      };
+      const { upserts } = reconcileAbsBooks({
+        server,
+        items: [bookItem],
+        progress: [],
+        library: [],
+        lastPlayedAtByHash: new Map(),
+        now: 1000,
+      });
+      expect(upserts).toHaveLength(1);
+      const book = upserts[0]!;
+      expect(book.tags).toEqual(['sci-fi', 'space']);
+      expect(book.metadata?.series).toBe('The Expanse');
+      expect(book.metadata?.seriesIndex).toBe(1);
+      expect(book.metadata?.subject).toEqual(['Science Fiction']);
+    });
+
+    it('parses seriesName edge cases (decimals, #0, multiple series, commas, #, no sequence)', () => {
+      const cases: Array<{
+        seriesName: string;
+        expectedSeries: string;
+        expectedIndex: number | undefined;
+      }> = [
+        { seriesName: 'Dune #2.5', expectedSeries: 'Dune', expectedIndex: 2.5 },
+        { seriesName: 'Prequel Saga #0', expectedSeries: 'Prequel Saga', expectedIndex: 0 },
+        { seriesName: 'Series A #1, Series B #2', expectedSeries: 'Series A', expectedIndex: 1 },
+        {
+          seriesName: 'Love, Death & Robots #1',
+          expectedSeries: 'Love, Death & Robots',
+          expectedIndex: 1,
+        },
+        { seriesName: 'C# Programming #2', expectedSeries: 'C# Programming', expectedIndex: 2 },
+        // An omnibus sequence is kept out of the name, as the structured path does.
+        { seriesName: 'Saga #1-3', expectedSeries: 'Saga', expectedIndex: 1 },
+        // A name ending in "#word" with no sequence keeps the word.
+        { seriesName: 'Saga #Origins', expectedSeries: 'Saga #Origins', expectedIndex: undefined },
+        {
+          seriesName: 'Standalone Series',
+          expectedSeries: 'Standalone Series',
+          expectedIndex: undefined,
+        },
+      ];
+
+      for (const [idx, c] of cases.entries()) {
+        const bookItem: ABSLibraryItem = {
+          id: `i-edge-${idx}`,
+          mediaType: 'book',
+          media: {
+            metadata: { title: `Title ${idx}`, authorName: 'Author', seriesName: c.seriesName },
+            duration: 100,
+            numAudioFiles: 1,
+          },
+        };
+        const { upserts } = reconcileAbsBooks({
+          server,
+          items: [bookItem],
+          progress: [],
+          library: [],
+          lastPlayedAtByHash: new Map(),
+          now: 1000,
+        });
+        expect(upserts[0]!.metadata?.series).toBe(c.expectedSeries);
+        expect(upserts[0]!.metadata?.seriesIndex).toBe(c.expectedIndex);
+      }
+    });
+
+    it('syncs structured media.metadata.series (array and single object) and works on ebook items', () => {
+      const arrayEbook: ABSLibraryItem = {
+        id: 'i-eb-1',
+        mediaType: 'book',
+        media: {
+          metadata: {
+            title: 'Ebook 1',
+            authorName: 'Author E',
+            seriesName: 'Ignored #99',
+            series: [{ id: 's1', name: 'Foundation', sequence: '0' }],
+            genres: ['Classic'],
+          },
+          tags: ['ebook-tag'],
+          ebookFile: { ino: '1', ebookFormat: 'epub' },
+        },
+      };
+      const singleObjBook: ABSLibraryItem = {
+        id: 'i-ab-2',
+        mediaType: 'book',
+        media: {
+          metadata: {
+            title: 'Book 2',
+            authorName: 'Author B',
+            series: { id: 's2', name: 'Discworld', sequence: '' },
+          },
+          duration: 100,
+          numAudioFiles: 1,
+        },
+      };
+
+      const { upserts } = reconcileAbsBooks({
+        server,
+        items: [arrayEbook, singleObjBook],
+        progress: [],
+        library: [],
+        lastPlayedAtByHash: new Map(),
+        now: 1000,
+      });
+
+      expect(upserts[0]!.absMediaType).toBe('ebook');
+      expect(upserts[0]!.tags).toEqual(['ebook-tag']);
+      expect(upserts[0]!.metadata?.series).toBe('Foundation');
+      expect(upserts[0]!.metadata?.seriesIndex).toBe(0);
+      expect(upserts[0]!.metadata?.subject).toEqual(['Classic']);
+
+      expect(upserts[1]!.metadata?.series).toBe('Discworld');
+      expect(upserts[1]!.metadata?.seriesIndex).toBeUndefined();
+    });
+
+    it('syncs tags and genres on podcast shows without setting series', () => {
+      const show: ABSLibraryItem = {
+        id: 'p-meta-1',
+        mediaType: 'podcast',
+        media: {
+          metadata: {
+            title: 'Tech Show',
+            author: 'Host',
+            seriesName: 'Should Be Ignored #1',
+            genres: ['Technology'],
+          },
+          tags: ['weekly'],
+          numEpisodes: 5,
+        },
+      };
+      const { upserts } = reconcileAbsBooks({
+        server,
+        items: [show],
+        progress: [],
+        library: [],
+        lastPlayedAtByHash: new Map(),
+        now: 1000,
+      });
+      expect(upserts[0]!.tags).toEqual(['weekly']);
+      expect(upserts[0]!.metadata?.subject).toEqual(['Technology']);
+      expect(upserts[0]!.metadata?.series).toBeUndefined();
+      expect(upserts[0]!.metadata?.seriesIndex).toBeUndefined();
+    });
+
+    it('is idempotent on resync and updates or clears series, tags, and genres when unedited', () => {
+      const initialItem: ABSLibraryItem = {
+        id: 'i-resync',
+        mediaType: 'book',
+        media: {
+          metadata: {
+            title: 'Book',
+            authorName: 'Author',
+            seriesName: 'Saga #1',
+            genres: ['Fantasy'],
+          },
+          tags: ['tag-a'],
+          duration: 100,
+          numAudioFiles: 1,
+        },
+      };
+      const initial = reconcileAbsBooks({
+        server,
+        items: [initialItem],
+        progress: [],
+        library: [],
+        lastPlayedAtByHash: new Map(),
+        now: 1000,
+      }).upserts[0]!;
+
+      // Unchanged resync -> no upserts
+      const noop = reconcileAbsBooks({
+        server,
+        items: [initialItem],
+        progress: [],
+        library: [initial],
+        lastPlayedAtByHash: new Map(),
+        now: 2000,
+      });
+      expect(noop.upserts).toEqual([]);
+
+      // Updated values
+      const updatedItem: ABSLibraryItem = {
+        ...initialItem,
+        media: {
+          ...initialItem.media,
+          metadata: {
+            ...initialItem.media.metadata,
+            seriesName: 'Saga #2',
+            genres: ['Adventure', 'Fantasy'],
+          },
+          tags: ['tag-b'],
+        },
+      };
+      const updatedRes = reconcileAbsBooks({
+        server,
+        items: [updatedItem],
+        progress: [],
+        library: [initial],
+        lastPlayedAtByHash: new Map(),
+        now: 3000,
+      });
+      expect(updatedRes.upserts).toHaveLength(1);
+      const updated = updatedRes.upserts[0]!;
+      expect(updated.metadata?.series).toBe('Saga');
+      expect(updated.metadata?.seriesIndex).toBe(2);
+      expect(updated.metadata?.subject).toEqual(['Adventure', 'Fantasy']);
+      expect(updated.tags).toEqual(['tag-b']);
+
+      // Cleared on server -> removed locally
+      const clearedItem: ABSLibraryItem = {
+        ...initialItem,
+        media: {
+          ...initialItem.media,
+          metadata: { title: 'Book', authorName: 'Author' },
+          tags: [],
+        },
+      };
+      const clearedRes = reconcileAbsBooks({
+        server,
+        items: [clearedItem],
+        progress: [],
+        library: [updated],
+        lastPlayedAtByHash: new Map(),
+        now: 4000,
+      });
+      expect(clearedRes.upserts).toHaveLength(1);
+      expect(clearedRes.upserts[0]!.tags).toBeUndefined();
+      expect(clearedRes.upserts[0]!.metadata?.series).toBeUndefined();
+      expect(clearedRes.upserts[0]!.metadata?.seriesIndex).toBeUndefined();
+      expect(clearedRes.upserts[0]!.metadata?.subject).toBeUndefined();
+    });
+
+    it('keeps updatedAt (the Date Read sort key) when only series, tags, or genres change', () => {
+      const item: ABSLibraryItem = {
+        id: 'i-date-read',
+        mediaType: 'book',
+        media: {
+          metadata: { title: 'Book', authorName: 'Author', seriesName: 'Saga #1' },
+          duration: 100,
+          numAudioFiles: 1,
+        },
+      };
+      // A row synced before this server data existed, e.g. by an older app.
+      const existing: Book = {
+        hash: md5(makeAbsFilePath('srv1', 'i-date-read')),
+        format: 'ABS',
+        filePath: makeAbsFilePath('srv1', 'i-date-read'),
+        title: 'Book',
+        author: 'Author',
+        sourceTitle: 'Book',
+        duration: 100,
+        metadata: {
+          title: 'Book',
+          author: 'Author',
+          language: '',
+          absSource: makeAbsFilePath('srv1', 'i-date-read'),
+        },
+        createdAt: 1,
+        updatedAt: 500,
+        deletedAt: null,
+      };
+      const { upserts } = reconcileAbsBooks({
+        server,
+        items: [
+          {
+            ...item,
+            media: {
+              ...item.media,
+              metadata: { ...item.media.metadata, genres: ['Fantasy'] },
+              tags: ['tag-a'],
+            },
+          },
+        ],
+        progress: [],
+        library: [existing],
+        lastPlayedAtByHash: new Map(),
+        now: 9000,
+      });
+      expect(upserts).toHaveLength(1);
+      expect(upserts[0]!.metadata?.series).toBe('Saga');
+      expect(upserts[0]!.tags).toEqual(['tag-a']);
+      expect(upserts[0]!.updatedAt).toBe(500);
+    });
+
+    it('preserves user-edited series, tags, and subject when metadataUpdatedAt is set', () => {
+      const serverItem: ABSLibraryItem = {
+        id: 'i-edited',
+        mediaType: 'book',
+        media: {
+          metadata: {
+            title: 'Server Title',
+            authorName: 'Server Author',
+            seriesName: 'Server Series #1',
+            genres: ['Server Genre'],
+          },
+          tags: ['server-tag'],
+          duration: 100,
+          numAudioFiles: 1,
+        },
+      };
+      const first = reconcileAbsBooks({
+        server,
+        items: [serverItem],
+        progress: [],
+        library: [],
+        lastPlayedAtByHash: new Map(),
+        now: 1000,
+      }).upserts[0]!;
+
+      const edited: Book = {
+        ...first,
+        tags: ['my-tag'],
+        metadataUpdatedAt: 1500,
+        metadata: {
+          title: 'Server Title',
+          author: 'Server Author',
+          language: '',
+          series: 'My Series',
+          seriesIndex: 9,
+          subject: ['My Subject'],
+        },
+      };
+
+      const changedServerItem: ABSLibraryItem = {
+        ...serverItem,
+        media: {
+          ...serverItem.media,
+          metadata: {
+            title: 'Changed Title',
+            authorName: 'Changed Author',
+            seriesName: 'Other Series #3',
+            genres: [],
+          },
+          tags: [],
+        },
+      };
+      const { upserts } = reconcileAbsBooks({
+        server,
+        items: [changedServerItem],
+        progress: [],
+        library: [edited],
+        lastPlayedAtByHash: new Map(),
+        now: 2000,
+      });
+
+      expect(upserts).toHaveLength(1);
+      expect(upserts[0]!.tags).toEqual(['my-tag']);
+      expect(upserts[0]!.metadata?.series).toBe('My Series');
+      expect(upserts[0]!.metadata?.seriesIndex).toBe(9);
+      expect(upserts[0]!.metadata?.subject).toEqual(['My Subject']);
+      expect(upserts[0]!.metadata?.absSource).toBe(makeAbsFilePath('srv1', 'i-edited'));
+    });
+  });
 });

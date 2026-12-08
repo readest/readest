@@ -560,6 +560,23 @@ describe('transformStylesheet', () => {
       expect(result).toContain('max-height: calc(var(--full-height) * 1px) !important');
     });
 
+    it('repeats the side bleed only in later rules for the same selector', () => {
+      const css = [
+        '.band { width: 90%; }',
+        '.band { duokan-bleed: lefttopright; }',
+        '.band  { width: 116% !important; margin-top: -4% !important; margin-left: -8% !important; }',
+        '.band img { width: 116% !important; }',
+      ].join('\n');
+      const rules = transformStylesheet(css, VW, VH, VERTICAL).split('\n');
+      const sides =
+        /margin-left: calc\(-1 \* var\(--page-margin-left\)\) !important; margin-right: .*width: calc\(var\(--full-width\) \* 1px\) !important; }$/;
+      expect(rules[0]).toBe('.band { width: 90%; }');
+      expect(rules[1]).toContain('margin-top: calc(-1 * var(--page-margin-top)) !important');
+      expect(rules[2]).toMatch(sides);
+      expect(rules[2]).not.toContain('--page-margin-top');
+      expect(rules[3]).toBe('.band img { width: 116% !important; }');
+    });
+
     it('does not add bleed styles when vertical is true', () => {
       const css = '.bleed { duokan-bleed: left right; }';
       const result = transformStylesheet(css, VW, VH, true);

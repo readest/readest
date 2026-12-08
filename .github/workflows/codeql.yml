@@ -22,9 +22,9 @@ on:
 permissions: read-all
 
 jobs:
-  # Outside PRs must link an issue and attribute every commit to an agent and
-  # model (CONTRIBUTING.md); every other job waits on this and is skipped when
-  # it fails. pr-gate.yml posts the explanation on the PR.
+  # Outside PRs must link an issue and attribute their last commit to an agent
+  # and model (CONTRIBUTING.md); every other job waits on this and is skipped
+  # when it fails. pr-gate.yml posts the explanation on the PR.
   gate:
     name: CodeQL gate
     runs-on: ubuntu-latest

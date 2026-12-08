@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WebAppService } from '@/services/webAppService';
+import { RemoteFile } from '@/utils/file';
 import { fsTests } from './suites/fs-tests';
 import { libraryTests } from './suites/library-tests';
 import { bookTests } from './suites/book-tests';
@@ -38,13 +39,215 @@ async function clearStore() {
   });
 }
 
+async function withStore<T>(
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('AppFileSystem', 1);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const request = run(db.transaction('files', mode).objectStore('files'));
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** The IndexedDB record at a resolved path, as books were saved before OPFS. */
+const idbRecord = (path: string) =>
+  withStore<{ path: string } | undefined>('readonly', (store) => store.get(path));
+const putIdbRecord = (path: string, content: string) =>
+  withStore('readwrite', (store) => store.put({ path, content }));
+
+async function opfsFileHandle(path: string): Promise<FileSystemFileHandle> {
+  const segments = path.split('/');
+  const name = segments.pop()!;
+  let dir = await navigator.storage.getDirectory();
+  for (const segment of segments) dir = await dir.getDirectoryHandle(segment);
+  return dir.getFileHandle(name);
+}
+
+/** The text of the OPFS file at a resolved path, or null when there is none. */
+async function opfsText(path: string): Promise<string | null> {
+  try {
+    return await (await (await opfsFileHandle(path)).getFile()).text();
+  } catch {
+    return null;
+  }
+}
+
+async function clearOpfs() {
+  const root = await navigator.storage.getDirectory();
+  await root.removeEntry('Readest', { recursive: true }).catch(() => {});
+}
+
 describe('WebAppService', () => {
   let service: WebAppService;
 
   beforeEach(async () => {
     await clearStore();
+    await clearOpfs();
     service = new WebAppService();
     await service.init();
+  });
+
+  describe('book files in OPFS (#8367)', () => {
+    it('saves a book file in OPFS instead of IndexedDB', async () => {
+      await service.writeFile('h1/book.epub', 'Books', new File(['book bytes'], 'book.epub'));
+
+      expect(await opfsText('Readest/Books/h1/book.epub')).toBe('book bytes');
+      expect(await idbRecord('Readest/Books/h1/book.epub')).toBeUndefined();
+      const file = await service.openFile('h1/book.epub', 'Books');
+      expect(file.name).toBe('book.epub');
+      expect(await file.text()).toBe('book bytes');
+      expect(await service.readFile('h1/book.epub', 'Books', 'text')).toBe('book bytes');
+      expect((await service.stats('h1/book.epub', 'Books')).size).toBe(10);
+    });
+
+    it('keeps other folders in IndexedDB', async () => {
+      await service.writeFile('notes.json', 'Data', '{}');
+
+      expect(await idbRecord('Readest/notes.json')).toBeDefined();
+      expect(await opfsText('Readest/notes.json')).toBeNull();
+    });
+
+    it('still reads a book saved in IndexedDB before', async () => {
+      await putIdbRecord('Readest/Books/old/book.txt', 'old bytes');
+
+      expect(await service.exists('old/book.txt', 'Books')).toBe(true);
+      expect(await (await service.openFile('old/book.txt', 'Books')).text()).toBe('old bytes');
+      expect(await service.readFile('old/book.txt', 'Books', 'text')).toBe('old bytes');
+    });
+
+    it('moves a book saved in IndexedDB to OPFS when it is written again', async () => {
+      await putIdbRecord('Readest/Books/old/config.json', '{"v":1}');
+
+      await service.writeFile('old/config.json', 'Books', '{"v":2}');
+
+      expect(await idbRecord('Readest/Books/old/config.json')).toBeUndefined();
+      expect(await service.readFile('old/config.json', 'Books', 'text')).toBe('{"v":2}');
+    });
+
+    it('lists and deletes a book folder across both stores', async () => {
+      await putIdbRecord('Readest/Books/mixed/cover.png', 'old cover');
+      await service.writeFile('mixed/book.epub', 'Books', 'new book');
+      await service.copyFile('mixed/book.epub', 'Books', 'moved/book.epub', 'Books');
+
+      const items = await service.readDirectory('mixed', 'Books');
+      expect(items.map((item) => item.path).sort()).toEqual(['book.epub', 'cover.png']);
+      expect(await opfsText('Readest/Books/moved/book.epub')).toBe('new book');
+
+      await service.deleteDir('mixed', 'Books', true);
+
+      expect(await service.exists('mixed/book.epub', 'Books')).toBe(false);
+      expect(await service.exists('mixed/cover.png', 'Books')).toBe(false);
+      expect(await opfsText('Readest/Books/mixed/book.epub')).toBeNull();
+      expect(await service.readDirectory('mixed', 'Books')).toEqual([]);
+    });
+
+    it('saves a book opened from a URL with its bytes', async () => {
+      const bytes = new TextEncoder().encode('remote bytes');
+      const fetcher = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'HEAD') {
+          return new Response(null, { headers: { 'content-length': `${bytes.length}` } });
+        }
+        const range = new Headers(init?.headers).get('Range')!.replace('bytes=', '');
+        const [start, end] = range.split('-').map(Number);
+        return new Response(bytes.slice(start, end! + 1), { status: 206 });
+      }) as typeof fetch;
+      // A RemoteFile holds no bytes of its own: they come from its stream().
+      const remote = await new RemoteFile(
+        'https://books.test/a.epub',
+        'a.epub',
+        '',
+        0,
+        fetcher,
+      ).open();
+
+      await service.writeFile('url/a.epub', 'Books', remote);
+
+      expect(await opfsText('Readest/Books/url/a.epub')).toBe('remote bytes');
+    });
+
+    it('leaves no new file behind when a write fails', async () => {
+      class BrokenFile extends File {
+        override stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
+          return new ReadableStream({ pull: (c) => c.error(new Error('connection lost')) });
+        }
+      }
+
+      await expect(
+        service.writeFile('failed/new.epub', 'Books', new BrokenFile([], 'new.epub')),
+      ).rejects.toThrow('connection lost');
+      expect(await service.exists('failed/new.epub', 'Books')).toBe(false);
+
+      // A file saved before keeps its bytes.
+      await service.writeFile('failed/old.epub', 'Books', 'old bytes');
+      await expect(
+        service.writeFile('failed/old.epub', 'Books', new BrokenFile([], 'old.epub')),
+      ).rejects.toThrow('connection lost');
+      expect(await service.readFile('failed/old.epub', 'Books', 'text')).toBe('old bytes');
+    });
+
+    it('leaves no new file behind when its writable lets go of it late (#8480)', async () => {
+      // Chromium gives a failed writable's lock back a moment after pipeTo
+      // rejects, and removeEntry refuses a file a writable still holds. Under
+      // load the cleanup ran in that moment and the empty file stayed. A second
+      // writable that lets go 50 ms after the failure stands in for it.
+      class LateUnlockFile extends File {
+        override stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
+          return new ReadableStream({
+            pull: async (c) => {
+              const handle = await opfsFileHandle('Readest/Books/late/new.epub');
+              const other = await handle.createWritable();
+              setTimeout(() => void other.abort(), 50);
+              c.error(new Error('connection lost'));
+            },
+          });
+        }
+      }
+
+      await expect(
+        service.writeFile('late/new.epub', 'Books', new LateUnlockFile([], 'new.epub')),
+      ).rejects.toThrow('connection lost');
+      expect(await service.exists('late/new.epub', 'Books')).toBe(false);
+    });
+
+    it("keeps another write's file when a write to the same path fails", async () => {
+      // Folder imports of identical bytes write the same Books/<hash>/ files at
+      // once. The failed one's cleanup must not delete what the other saved.
+      class SlowBrokenFile extends File {
+        override stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
+          return new ReadableStream({
+            pull: (c) =>
+              new Promise((r) => setTimeout(r, 100)).then(() =>
+                c.error(new Error('connection lost')),
+              ),
+          });
+        }
+      }
+
+      const failed = service.writeFile(
+        'same/book.epub',
+        'Books',
+        new SlowBrokenFile([], 'book.epub'),
+      );
+      const saved = service.writeFile(
+        'same/book.epub',
+        'Books',
+        new File(['book bytes'], 'book.epub'),
+      );
+
+      await expect(failed).rejects.toThrow('connection lost');
+      await saved;
+      expect(await opfsText('Readest/Books/same/book.epub')).toBe('book bytes');
+    });
   });
 
   it('should resolve file paths with base prefix', async () => {

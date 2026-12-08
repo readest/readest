@@ -18,7 +18,8 @@ vi.mock('@/hooks/useFileSelector', () => ({
   useFileSelector: () => ({ selectFiles: mocks.selectFiles }),
 }));
 vi.mock('@/store/libraryStore', () => ({
-  useLibraryStore: () => ({ setLibrary: vi.fn() }),
+  useLibraryStore: (select: (s: { setLibrary: () => void }) => unknown) =>
+    select({ setLibrary: vi.fn() }),
 }));
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string, options?: Record<string, string | number>) => {

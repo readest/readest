@@ -678,6 +678,159 @@ describe('useKOSync — no phantom re-prompt after resolving (#5527)', () => {
     expect(result.current.conflictDetails).toBeNull();
   });
 
+  test('after moving to the KOReader position, a newer report of that spot does not prompt again', async () => {
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('conflict');
+    await act(async () => {
+      await result.current.resolveWithRemote();
+    });
+    expect(result.current.syncState).toBe('synced');
+
+    // KOReader sends the same spot again, with a new time and page count.
+    h.getProgressMock.mockResolvedValue({
+      ...h.remote,
+      timestamp: Number(h.remote['timestamp']) + 1,
+      percentage: 0.60001,
+    });
+    await act(async () => {
+      h.activeCallback?.(true);
+      await flushMicrotasks();
+    });
+
+    expect(result.current.syncState).toBe('synced');
+    expect(result.current.conflictDetails).toBeNull();
+  });
+
+  test('after keeping this device, a newer KOReader report of the same spot prompts again', async () => {
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('conflict');
+    await act(async () => {
+      result.current.resolveWithLocal();
+      await flushMicrotasks();
+    });
+    expect(result.current.syncState).toBe('synced');
+
+    // This device's position was uploaded, so a KOReader report sent after it
+    // is newer, even at the spot the reader turned down: overwriting it would
+    // lose where KOReader is now.
+    h.getProgressMock.mockResolvedValue({
+      ...h.remote,
+      timestamp: Number(h.remote['timestamp']) + 1,
+    });
+    await act(async () => {
+      h.activeCallback?.(true);
+      await flushMicrotasks();
+    });
+
+    expect(result.current.syncState).toBe('conflict');
+  });
+
+  test('after a failed jump, the same KOReader spot neither prompts nor uploads, and a changed spot prompts', async () => {
+    h.cfiResolves = false;
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('conflict');
+    await act(async () => {
+      await result.current.resolveWithRemote();
+    });
+    expect(result.current.conflictDetails).toBeNull();
+
+    for (const timestamp of [100, 101]) {
+      h.getProgressMock.mockResolvedValue({ ...h.remote, timestamp });
+      await act(async () => {
+        h.activeCallback?.(false);
+        h.activeCallback?.(true);
+        await flushMicrotasks();
+      });
+      await advance(KOSYNC_PUSH_DEBOUNCE_MS);
+      expect(result.current.conflictDetails).toBeNull();
+    }
+    expect(h.updateProgressMock).not.toHaveBeenCalled();
+    expect(h.goTo).not.toHaveBeenCalled();
+
+    h.getProgressMock.mockResolvedValue({
+      ...h.remote,
+      progress: '/body/DocFragment[326]/body/div/p[10]/text().0',
+    });
+    await act(async () => {
+      h.activeCallback?.(true);
+      await flushMicrotasks();
+    });
+    expect(result.current.syncState).toBe('conflict');
+  });
+
+  test('a failed jump to the chosen KOReader position never overwrites it on resume', async () => {
+    h.cfiResolves = false;
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('conflict');
+
+    await act(async () => {
+      await result.current.resolveWithRemote();
+    });
+    await act(async () => {
+      h.activeCallback?.(true);
+      await flushMicrotasks();
+    });
+    await advance(KOSYNC_PUSH_DEBOUNCE_MS);
+
+    expect(result.current.conflictDetails).toBeNull();
+    expect(h.goTo).not.toHaveBeenCalled();
+    expect(h.updateProgressMock).not.toHaveBeenCalled();
+  });
+
+  test('a choice made while a second resume pull is on its way is not asked again', async () => {
+    h.getProgressMock.mockResolvedValue(null);
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('synced');
+
+    // Two quick returns to the tab: both pulls are on their way.
+    let answerFirst: (value: unknown) => void = () => {};
+    let answerSecond: (value: unknown) => void = () => {};
+    h.getProgressMock
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+      .mockReturnValueOnce(new Promise((resolve) => (answerSecond = resolve)));
+    await act(async () => {
+      h.activeCallback?.(true);
+      h.activeCallback?.(true);
+      await flushMicrotasks();
+    });
+    await act(async () => {
+      answerFirst(h.remote);
+      await flushMicrotasks();
+    });
+    expect(result.current.syncState).toBe('conflict');
+    await act(async () => {
+      result.current.resolveWithLocal();
+      await flushMicrotasks();
+    });
+
+    await act(async () => {
+      answerSecond(h.remote);
+      await flushMicrotasks();
+    });
+    expect(result.current.conflictDetails).toBeNull();
+    expect(result.current.syncState).toBe('synced');
+  });
+
+  test('choosing this device while the jump is on its way keeps that choice', async () => {
+    h.cfiResolves = false;
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('conflict');
+
+    await act(async () => {
+      const jump = result.current.resolveWithRemote();
+      result.current.resolveWithLocal();
+      await jump;
+    });
+
+    expect(result.current.syncState).toBe('synced');
+  });
+
   test('ignores only an acknowledged push by this reader on resume', async () => {
     const { result } = renderHook(() => useKOSync('h1-view1'));
     await settle();
@@ -1299,6 +1452,52 @@ describe('useKOSync — Kavita zero-based percentage (#7503)', () => {
     const { result } = renderHook(() => useKOSync('h1-view1'));
     await settle();
 
+    expect(result.current.syncState).toBe('synced');
+  });
+
+  test('prompt: after moving to a page, the same page of a copy with another page count prompts', async () => {
+    setupKavita(1, '2', 2 / 11);
+    h.remote = { ...h.remote, device: 'KOReader' };
+    h.getProgressMock.mockResolvedValue(h.remote);
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('conflict');
+    await act(async () => {
+      await result.current.resolveWithRemote();
+    });
+    expect(result.current.syncState).toBe('synced');
+
+    const resume = async (percentage: number) => {
+      h.getProgressMock.mockResolvedValue({ ...h.remote, percentage });
+      await act(async () => {
+        h.activeCallback?.(true);
+        await flushMicrotasks();
+      });
+    };
+    // Page 2 of the same 11 pages, rounded differently: the same place.
+    await resume(0.181819);
+    expect(result.current.syncState).toBe('synced');
+    // Page 2 of 40 pages is somewhere else.
+    await resume(2 / 40);
+    expect(result.current.syncState).toBe('conflict');
+  });
+
+  test('prompt: after moving to a Kavita page, a re-rounded report of it does not prompt', async () => {
+    // Kavita's page 3 of 11 is (3 - 1) / 11.
+    setupKavita(1, '3', 0.181818);
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('conflict');
+    await act(async () => {
+      await result.current.resolveWithRemote();
+    });
+    expect(result.current.syncState).toBe('synced');
+
+    h.getProgressMock.mockResolvedValue({ ...h.remote, percentage: 0.181819 });
+    await act(async () => {
+      h.activeCallback?.(true);
+      await flushMicrotasks();
+    });
     expect(result.current.syncState).toBe('synced');
   });
 

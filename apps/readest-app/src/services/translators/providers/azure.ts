@@ -2,7 +2,7 @@ import { stubTranslation as _ } from '@/utils/misc';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { isTauriAppPlatform } from '@/services/environment';
 import { TranslationProvider } from '../types';
-import { splitTextIntoChunks } from '../utils';
+import { splitTextIntoSentenceChunks } from '../utils';
 import { normalizeToShortLang } from '@/utils/lang';
 import {
   BING_REQUEST_HEADERS,
@@ -262,10 +262,11 @@ export const azureProvider: TranslationProvider = {
           return;
         }
         // Bing caps a single request at 1000 characters, so longer paragraphs
-        // go out as several chunks and are stitched back together.
+        // go out as several chunks and are stitched back together. Whole sentences
+        // are packed per request; only a sentence over the cap is split, at clauses.
         const translated = await Promise.all(
-          splitTextIntoChunks(line, MAX_CHARS_PER_REQUEST).map((chunk) =>
-            translateChunk(chunk, fromLang, toLang, token),
+          splitTextIntoSentenceChunks(line, MAX_CHARS_PER_REQUEST, MAX_CHARS_PER_REQUEST).map(
+            (chunk) => translateChunk(chunk, fromLang, toLang, token),
           ),
         );
         results[index] = translated.join('');

@@ -51,6 +51,16 @@ const load = async (appService: AppService, bookHash: string) => {
 export const getXRayBatches = async (appService: AppService, bookHash: string) =>
   (await load(appService, bookHash)).batches;
 
+/** The stored batches of a book other than the open one, read past the open one's cache. */
+export const readXRay = async (appService: AppService, bookHash: string): Promise<XRayData[]> => {
+  const db = await openDb(appService);
+  const rows = await db.select<DatabaseRow & { payload: string }>(
+    'SELECT payload FROM xray_batches WHERE book_hash = ? ORDER BY position',
+    [bookHash],
+  );
+  return rows.map(({ payload }) => JSON.parse(payload) as XRayData);
+};
+
 /** Which X-Ray of a book the stored one is: each Clear starts the next. */
 export const getXRayGeneration = async (appService: AppService, bookHash: string) => {
   const db = await openDb(appService);
@@ -157,6 +167,15 @@ export const replaceXRay = (
   };
   return inTurn(replace);
 };
+
+/** Drops the X-Ray of a book, and which one it was, as when the book is purged. */
+export const deleteXRay = (appService: AppService, bookHash: string): Promise<void> =>
+  inTurn(async () => {
+    const db = await openDb(appService);
+    await db.execute('DELETE FROM xray_batches WHERE book_hash = ?', [bookHash]);
+    await db.execute('DELETE FROM xray_generations WHERE book_hash = ?', [bookHash]);
+    if (cached?.bookHash === bookHash) cached = null;
+  });
 
 /** Turso has no auto-checkpoint: fold the WAL into the file after an update. */
 export const checkpointXRay = async (appService: AppService): Promise<void> => {

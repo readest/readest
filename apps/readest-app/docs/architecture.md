@@ -278,7 +278,7 @@ flowchart LR
 
     Native -- "@tauri-apps/api invoke()" --> Rust["src-tauri Rust commands"]
     Native --> Plugins["Tauri plugins<br/>(fs, dialog, http, oauth, native-bridge, native-tts, turso)"]
-    Web --> Browser["browser APIs (File, IndexedDB, fetch)"]
+    Web --> Browser["browser APIs (File, IndexedDB, OPFS, fetch)"]
     Web --> RemoteAPI["fetch() to /api/*"]
     Node --> Fs["node:fs, node:path"]
 ```
@@ -421,10 +421,11 @@ metadata):
 
 `src/services/ai` provides the chat and embedding abstraction with provider
 adapters, prompt assembly, chunking, retry, and a local AI store. UI lives in
-`components/assistant` and the reader-side `app/reader/components/AIChat*`. The
-HTTP entrypoints are `src/app/api/ai/chat` (streaming) and
-`src/app/api/ai/embed`. The reader can do book-scoped RAG by embedding chapters
-locally and querying the embeddings store.
+`components/assistant` and the reader-side `app/reader/components/AIChat*`.
+Providers that take the reader's own key (AI Gateway, OpenRouter, Ollama) are
+called from the device; no server route carries that key. The reader can do
+book-scoped RAG by embedding chapters locally and querying the embeddings
+store.
 
 ### 6.4 Translation
 

@@ -15,6 +15,18 @@ const EXPANDED_ITEM_CONCURRENCY = 8;
 const ABS_DEVICE_ID_KEY = 'readest-abs-device-id';
 
 /**
+ * A minified list item lacks what only the expanded item has: an audio-less
+ * book's primary `ebookFile`, and the series list behind a joined
+ * `seriesName` ("A, B #2"), which can't be split when a series has a comma in
+ * its name or no sequence.
+ */
+const needsExpandedItem = (item: ABSLibraryItem): boolean =>
+  item.mediaType === 'book' &&
+  (((item.media.numAudioFiles ?? item.media.numTracks ?? item.media.tracks?.length ?? 0) === 0 &&
+    !item.media.ebookFile) ||
+    !!item.media.metadata.seriesName?.includes(', '));
+
+/**
  * tauri-plugin-http appends the webview origin (`tauri://localhost`, or
  * `http://tauri.localhost` on Android/Windows) as the Origin header of every
  * request unless the caller sets one. A native client has no business
@@ -313,11 +325,7 @@ export class ABSClient {
       page += 1;
     }
     const results = await runWithConcurrency(items, EXPANDED_ITEM_CONCURRENCY, async (item) =>
-      item.mediaType === 'book' &&
-      (item.media.numAudioFiles ?? item.media.numTracks ?? item.media.tracks?.length ?? 0) === 0 &&
-      !item.media.ebookFile
-        ? this.getItemExpanded(item.id)
-        : item,
+      needsExpandedItem(item) ? this.getItemExpanded(item.id) : item,
     );
     return results.map((outcome) => {
       if ('error' in outcome) throw outcome.error;

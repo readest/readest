@@ -12,6 +12,7 @@ import {
   useXRayStore,
 } from '@/services/xray/xrayService';
 import { inQuotes, type XRayQuote } from '@/services/xray/types';
+import { isSelfHosted } from '@/utils/access';
 import { useBookXRay } from '../../hooks/useBookXRay';
 
 const MENTIONS = 5;
@@ -96,6 +97,10 @@ export const XRayUpdateButton: React.FC<{ bookKey: string }> = ({ bookKey }) => 
           {_(update.error)}
         </p>
       )}
+      {/* There before its text, so that a screen reader announces it. */}
+      <p role='status' className='not-eink:opacity-70 empty:sr-only text-center text-sm'>
+        {update?.behind && _('X-Ray is behind your page. Update X-Ray to catch up.')}
+      </p>
     </div>
   );
 };
@@ -110,7 +115,9 @@ const XRayStatus: React.FC<{ bookKey: string; word?: string }> = ({ bookKey, wor
     <div className='flex min-h-full flex-col items-center justify-center gap-4 px-4 py-3 text-center'>
       <p className='not-eink:opacity-70 text-sm'>
         {!isXRayAvailable()
-          ? _('Add an OpenAI-compatible translator in Custom Translators to use it.')
+          ? isSelfHosted()
+            ? _('Add an OpenAI-compatible translator in Custom Translators to use it.')
+            : _('Sign in to use it.')
           : !spoilerFree
             ? xray
               ? _('No X-Ray match found.')

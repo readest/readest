@@ -40,6 +40,10 @@ export interface TTSCapabilities {
   // A preload synthesizes and keeps the audio, so preloading the next
   // chapter's opening pays off; engines that ignore preloads skip that work.
   preloadsAudio?: boolean;
+  // The audio plays in the native-tts plugin's playout player, in the app
+  // process rather than the WebView, so Android's media service can pause and
+  // resume it while the WebView is frozen (#8141).
+  nativePlayout?: boolean;
 }
 
 export interface TTSClient {

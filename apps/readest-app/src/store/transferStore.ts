@@ -179,6 +179,20 @@ export const selectActiveBookDownloadProgress = (
   return progress;
 };
 
+// One book's entry of the map above. Every card on the shelf asks on each store
+// write, so the map is derived once per `transfers` object, not once per card.
+let progressOf: { transfers: Record<string, TransferItem>; map: Record<string, number> } | null =
+  null;
+export const selectBookDownloadProgress = (
+  transfers: Record<string, TransferItem>,
+  bookHash: string,
+): number | null => {
+  if (progressOf?.transfers !== transfers) {
+    progressOf = { transfers, map: selectActiveBookDownloadProgress(transfers) };
+  }
+  return progressOf.map[bookHash] ?? null;
+};
+
 export const useTransferStore = create<TransferState>((set, get) => ({
   transfers: {},
   isQueuePaused: false,

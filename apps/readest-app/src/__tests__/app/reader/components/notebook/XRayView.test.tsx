@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   xray: null as unknown,
   available: true,
+  selfHosted: false,
   openQuote: vi.fn(),
   openMention: vi.fn(),
   updateXRay: vi.fn(),
   stopXRayUpdate: vi.fn(),
+  clearBookXRay: vi.fn(),
   getBookMentions: vi.fn(),
   spoilerFree: true,
   envConfig: {},
@@ -18,6 +20,10 @@ const h = vi.hoisted(() => ({
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: h.envConfig }) }));
 vi.mock('@/helpers/settings', () => ({ saveViewSettings: h.saveViewSettings }));
+vi.mock('@/utils/access', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/access')>()),
+  isSelfHosted: () => h.selfHosted,
+}));
 // No layout here: every item is in view.
 vi.mock('react-virtuoso', () => ({
   Virtuoso: ({
@@ -41,7 +47,7 @@ vi.mock('@/services/xray/xrayService', async () => {
     openMention: h.openMention,
     updateXRay: h.updateXRay,
     stopXRayUpdate: h.stopXRayUpdate,
-    clearBookXRay: vi.fn(),
+    clearBookXRay: h.clearBookXRay,
   };
 });
 
@@ -80,6 +86,7 @@ beforeEach(() => {
   xray.add(data);
   h.xray = xray;
   h.available = true;
+  h.selfHosted = false;
   h.spoilerFree = true;
   vi.clearAllMocks();
   h.getBookMentions.mockResolvedValue({ count: 0, mentions: [] });
@@ -164,6 +171,34 @@ describe('XRayView', () => {
     expect(h.stopXRayUpdate).toHaveBeenCalledWith('hash-1');
   });
 
+  it('says when reading on left a long catch-up to Update (#8360)', async () => {
+    h.xray = null;
+    await renderView();
+    // There before the hint, so that a screen reader announces it.
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
+    act(() =>
+      useXRayStore.setState({
+        updates: { hash: { running: false, behind: { position: 0, location: 'cfi-page' } } },
+      }),
+    );
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent).toBe('X-Ray is behind your page. Update X-Ray to catch up.');
+    act(() => useXRayStore.setState({ updates: { hash: { running: true } } }));
+    expect(status.textContent).toBe('');
+  });
+
+  // Since #8376 a Clear syncs, so other devices clear the X-Ray too.
+  it('asks before clearing, and says so where devices that sync Book Data clear it too', async () => {
+    await renderView();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear X-Ray' }));
+    expect(h.clearBookXRay).toHaveBeenCalledWith(
+      'hash-1',
+      'Clear the X-Ray of this book?',
+      'Clear the X-Ray of this book? Devices that sync Book Data will clear it too.',
+    );
+  });
+
   // #8229: per book, the X-Ray can show the whole book instead of what was read.
   it('keeps to what was read until Spoiler-Free is switched off for the book', async () => {
     await renderView();
@@ -210,14 +245,17 @@ describe('XRayView', () => {
     expect(screen.getByText('X-Ray reads the whole book, spoilers included.')).toBeTruthy();
   });
 
-  it('asks for a translator when there is none', async () => {
+  // Readest Cloud's AI asks for a session; a self-hosted server has none.
+  it.each([
+    [false, 'Sign in to use it.'],
+    [true, 'Add an OpenAI-compatible translator in Custom Translators to use it.'],
+  ])('says what X-Ray needs when it has no AI (self-hosted: %s)', async (selfHosted, hint) => {
     h.xray = null;
     h.available = false;
+    h.selfHosted = selfHosted;
     await renderView();
     expect(screen.queryByRole('button', { name: 'Update X-Ray' })).toBeNull();
-    expect(
-      screen.getByText('Add an OpenAI-compatible translator in Custom Translators to use it.'),
-    ).toBeTruthy();
+    expect(screen.getByText(hint)).toBeTruthy();
   });
 });
 

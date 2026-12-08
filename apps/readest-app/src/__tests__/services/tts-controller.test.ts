@@ -2499,6 +2499,20 @@ describe('TTSController', () => {
       expect(startKeepAlive).not.toHaveBeenCalled();
     });
 
+    // #8141: what ttsMediaBridge tells Android's media service, which pauses
+    // and resumes the native narration player itself while the page is frozen.
+    test('reports native playout from the active engine', async () => {
+      const c = await makeAndroidNativeController();
+      expect(c.nativePlayout).toBe(false);
+
+      vi.spyOn(c.ttsClient, 'getCapabilities').mockReturnValue({
+        ...c.ttsClient.getCapabilities(),
+        nativePlayout: true,
+      });
+
+      expect(c.nativePlayout).toBe(true);
+    });
+
     test('does not start the keep-alive off Android', async () => {
       // Default controller: appService.isAndroidApp === false, web engine.
       await controller.initViewTTS(0);

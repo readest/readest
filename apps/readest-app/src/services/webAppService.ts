@@ -5,6 +5,7 @@ import { getOSPlatform, isValidURL } from '@/utils/misc';
 import { isSafariBrowser } from '@/utils/ua';
 import { getPathFilename, getURLFilename } from '@/utils/path';
 import { RemoteFile } from '@/utils/file';
+import { removeEntryWhenUnlocked } from '@/utils/opfs';
 import { detectViewTransitionGroup, detectViewTransitionsAPI } from '@/utils/viewTransition';
 import { isPWA } from './environment';
 import { BaseAppService } from './appService';
@@ -302,8 +303,167 @@ const indexedDBFileSystem: FileSystem = {
   },
 };
 
+// The Books folder lives in the origin private file system when the browser can
+// write to it (no createWritable before Safari 26, no OPFS in Firefox private
+// windows). IndexedDB refuses a record over about 1 GiB in Firefox (#8367) and
+// hands a whole book back in memory to open it. Books saved in IndexedDB before
+// stay readable there, and the other folders stay in IndexedDB.
+let opfsRoot: Promise<FileSystemDirectoryHandle | null> | undefined;
+const getOpfsRoot = () =>
+  (opfsRoot ??= (async () => {
+    try {
+      if (!('createWritable' in FileSystemFileHandle.prototype)) return null;
+      return await navigator.storage.getDirectory();
+    } catch {
+      return null;
+    }
+  })());
+
+const isBooksPath = (fp: string) =>
+  fp === LOCAL_BOOKS_SUBDIR || fp.startsWith(`${LOCAL_BOOKS_SUBDIR}/`);
+
+/** The OPFS root for a path in Books, or null when the path stays in IndexedDB. */
+const getBooksOpfsRoot = async (fp: string) => (isBooksPath(fp) ? await getOpfsRoot() : null);
+
+const getOpfsDir = async (root: FileSystemDirectoryHandle, segments: string[], create = false) => {
+  let dir = root;
+  for (const segment of segments) dir = await dir.getDirectoryHandle(segment, { create });
+  return dir;
+};
+
+const splitPath = (fp: string) => {
+  const segments = fp.split('/').filter(Boolean);
+  return { segments, name: segments.pop() };
+};
+
+const getOpfsEntry = async (fp: string) => {
+  const root = await getBooksOpfsRoot(fp);
+  const { segments, name } = splitPath(fp);
+  if (!root || !name) return null;
+  try {
+    const dir = await getOpfsDir(root, segments);
+    return await dir.getFileHandle(name).catch(() => dir.getDirectoryHandle(name));
+  } catch {
+    return null;
+  }
+};
+
+const removeOpfsEntry = async (fp: string) => {
+  const root = await getBooksOpfsRoot(fp);
+  const { segments, name } = splitPath(fp);
+  if (!root || !name) return;
+  try {
+    await (await getOpfsDir(root, segments)).removeEntry(name, { recursive: true });
+  } catch (error) {
+    if ((error as DOMException).name !== 'NotFoundError') throw error;
+  }
+};
+
+const listOpfsFiles = async (dir: FileSystemDirectoryHandle, prefix = ''): Promise<FileItem[]> => {
+  // The async-iteration members are missing from the DOM lib typings.
+  const entries = (
+    dir as unknown as {
+      values(): AsyncIterable<FileSystemFileHandle | FileSystemDirectoryHandle>;
+    }
+  ).values();
+  const items: FileItem[] = [];
+  for await (const entry of entries) {
+    const path = `${prefix}${entry.name}`;
+    if (entry.kind === 'file') items.push({ path, size: (await entry.getFile()).size });
+    else items.push(...(await listOpfsFiles(entry, `${path}/`)));
+  }
+  return items;
+};
+
+const webFileSystem: FileSystem = {
+  ...indexedDBFileSystem,
+  async openFile(path: string, base: BaseDir, filename?: string, fetcher?: typeof fetch) {
+    const entry = isValidURL(path) ? null : await getOpfsEntry(this.resolvePath(path, base).fp);
+    if (entry?.kind === 'file') {
+      // Backed by the file on disk: a large book is never read into memory whole.
+      const file = await entry.getFile();
+      return new File([file], filename || file.name);
+    }
+    return indexedDBFileSystem.openFile.call(this, path, base, filename, fetcher);
+  },
+  async copyFile(srcPath: string, srcBase: BaseDir, dstPath: string, dstBase: BaseDir) {
+    await this.writeFile(dstPath, dstBase, await this.openFile(srcPath, srcBase));
+  },
+  async readFile(path: string, base: BaseDir, mode: 'text' | 'binary') {
+    const entry = await getOpfsEntry(this.resolvePath(path, base).fp);
+    if (entry?.kind === 'file') {
+      const file = await entry.getFile();
+      return mode === 'text' ? file.text() : file.arrayBuffer();
+    }
+    return indexedDBFileSystem.readFile(path, base, mode);
+  },
+  async writeFile(path: string, base: BaseDir, content: string | ArrayBuffer | File) {
+    const { fp } = this.resolvePath(path, base);
+    const root = await getBooksOpfsRoot(fp);
+    const { segments, name } = splitPath(fp);
+    if (!root || !name) return indexedDBFileSystem.writeFile(path, base, content);
+    // Writes to one path take turns, across tabs too: a failed write's cleanup
+    // would otherwise delete the file another write just saved there.
+    await navigator.locks.request(`opfs:${fp}`, async () => {
+      const dir = await getOpfsDir(root, segments, true);
+      const existed = await dir.getFileHandle(name).then(
+        () => true,
+        () => false,
+      );
+      const handle = await dir.getFileHandle(name, { create: true });
+      try {
+        // A File streams from disk, and a RemoteFile has its bytes only in stream().
+        // The writable replaces the old file only once it closes.
+        const source = content instanceof File ? content.stream() : new Blob([content]).stream();
+        await source.pipeTo(await handle.createWritable());
+      } catch (error) {
+        // An empty new file would pass exists() and hide a copy in IndexedDB.
+        if (!existed) await removeEntryWhenUnlocked(dir, name);
+        throw error;
+      }
+    });
+    // A copy saved before OPFS would otherwise linger in IndexedDB.
+    await indexedDBFileSystem.removeFile(path, base);
+  },
+  async removeFile(path: string, base: BaseDir) {
+    await removeOpfsEntry(this.resolvePath(path, base).fp);
+    await indexedDBFileSystem.removeFile(path, base);
+  },
+  async createDir(path: string, base: BaseDir, recursive?: boolean) {
+    const { fp } = this.resolvePath(path, base);
+    const root = await getBooksOpfsRoot(fp);
+    if (!root) return indexedDBFileSystem.createDir(path, base, recursive);
+    await getOpfsDir(root, fp.split('/').filter(Boolean), true);
+  },
+  async removeDir(path: string, base: BaseDir, recursive?: boolean) {
+    await removeOpfsEntry(this.resolvePath(path, base).fp);
+    await indexedDBFileSystem.removeDir(path, base, recursive);
+  },
+  async readDir(path: string, base: BaseDir, extensions?: string[]) {
+    const entry = await getOpfsEntry(this.resolvePath(path, base).fp);
+    const saved = await indexedDBFileSystem.readDir(path, base, extensions);
+    if (entry?.kind !== 'directory') return saved;
+    const files = await listOpfsFiles(entry);
+    const paths = new Set(files.map((file) => file.path));
+    return files.concat(saved.filter((file) => !paths.has(file.path)));
+  },
+  async exists(path: string, base: BaseDir) {
+    return (
+      !!(await getOpfsEntry(this.resolvePath(path, base).fp)) ||
+      indexedDBFileSystem.exists(path, base)
+    );
+  },
+  async stats(path: string, base: BaseDir) {
+    const entry = await getOpfsEntry(this.resolvePath(path, base).fp);
+    if (!entry) return indexedDBFileSystem.stats(path, base);
+    const isFile = entry.kind === 'file';
+    const size = isFile ? (await entry.getFile()).size : 0;
+    return { isFile, isDirectory: !isFile, size, mtime: null, atime: null, birthtime: null };
+  },
+};
+
 export class WebAppService extends BaseAppService {
-  fs = indexedDBFileSystem;
+  fs = webFileSystem;
   override isMobile = ['android', 'ios'].includes(getOSPlatform());
   override appPlatform = 'web' as AppPlatform;
   override supportsCanvasContext2DFilter = !isSafariBrowser();

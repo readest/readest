@@ -66,6 +66,13 @@ export interface ABSEpisode {
   audioTrack?: ABSTrack;
 }
 
+/** Series entry returned in expanded Audiobookshelf book metadata. */
+export interface ABSSeries {
+  id?: string;
+  name: string;
+  sequence?: string | null;
+}
+
 /** Subset of a library item (list or expanded) we consume. */
 export interface ABSLibraryItem {
   id: string;
@@ -79,6 +86,9 @@ export interface ABSLibraryItem {
       language?: string | null;
       narratorName?: string | null; // minified book items
       narrators?: string[]; // expanded book items
+      seriesName?: string | null; // minified book items
+      series?: ABSSeries[] | ABSSeries | null; // expanded book items
+      genres?: string[] | null;
     };
     duration?: number;
     numTracks?: number;
@@ -88,6 +98,7 @@ export interface ABSLibraryItem {
     tracks?: ABSTrack[];
     chapters?: ABSChapter[];
     episodes?: ABSEpisode[];
+    tags?: string[] | null;
     /** Primary ebook file, present for ebook-backed book items. */
     ebookFile?: {
       ino?: string;

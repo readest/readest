@@ -9,6 +9,7 @@ import {
   resolveSearchResultCfis,
   searchLibraryBooks,
 } from '@/services/librarySearchService';
+import { buildSearchIndexNodes, writeSearchIndexNodes } from '@/services/librarySearchIndex';
 import { BOOK_NAV_VERSION, type BookNav } from '@/services/nav';
 import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
 import { migrate } from '@/services/database/migrate';
@@ -331,6 +332,39 @@ describe('searchLibraryBooks', () => {
     expect(nodes[1]!.section_start).toBe(one.section_start);
   });
 
+  // #8398: one statement per entry put a 6,020-entry book's first result
+  // 9 to 67 s away on web, before any section was indexed.
+  it('writes a long toc in a few statements', async () => {
+    const db = await NodeDatabaseService.open(':memory:');
+    await migrate(db, getMigrations('library-search'));
+    const toc = Array.from({ length: 1000 }, (_, i) => ({
+      label: `Chapter ${i}`,
+      href: `${i}`,
+      subitems: i % 2 ? undefined : [{ label: `Part ${i}`, href: `${i}#part` }],
+    }));
+    const nodes = buildSearchIndexNodes(toc, (href) => Number.parseInt(href, 10), 1000);
+    expect(nodes).toHaveLength(1500);
+    const execute = vi.spyOn(db, 'execute');
+
+    await writeSearchIndexNodes(db, nodes);
+
+    expect(execute.mock.calls.length).toBeLessThan(nodes.length / 10);
+    const rows = await db.select(
+      'SELECT node_id, parent_id, ord, depth, label, section_start, section_end FROM search_nodes ORDER BY node_id',
+    );
+    expect(rows).toEqual(
+      nodes.map((node) => ({
+        node_id: node.nodeId,
+        parent_id: node.parentId,
+        ord: node.ord,
+        depth: node.depth,
+        label: node.label,
+        section_start: node.sectionStart,
+        section_end: node.sectionEnd,
+      })),
+    );
+  });
+
   it('checkpoints the wal into search.db after index population', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'library-search-db-'));
     try {
@@ -540,6 +574,138 @@ describe('searchLibraryBooks', () => {
 
     files.set('in-place-race', edited);
     expect(await search({})).toMatchObject({ type: 'completed', matchCount: 2 });
+  });
+
+  // Turkish lowercases I to ı (#8393): the index's prefilter, which folds
+  // without a locale, must still keep both sections for the matcher.
+  it('finds Turkish dotless ı from the index as from the book', async () => {
+    const book: Book = { ...makeBook('turkish', 'Turkish'), primaryLanguage: 'tr' };
+    const md = '# Bir\nIrmak kenarında oturduk.\n\n# İki\nBu ırmak çok güzel.';
+    const service = makeService(new Map([['turkish', makeFile(md)]]));
+    const search = async (query: string) => {
+      const indices: number[] = [];
+      for await (const event of searchLibraryBooks(service, [book], query, { config })) {
+        if (event.type === 'result') indices.push(event.result.index);
+      }
+      return indices;
+    };
+    expect(await search('ırmak')).toEqual([0, 1]);
+    expect(await search('ırmak')).toEqual([0, 1]);
+    expect(await search('IRMAK')).toEqual([0, 1]);
+  });
+
+  describe('an interrupted index build', () => {
+    const md = '# One\nneedle one\n\n# Two\nneedle two\n\n# Three\nneedle three';
+
+    // Stops the first search once section 0 is in search.db, then records
+    // what each later search writes there: section indices and node count.
+    const interrupt = async (hash: string) => {
+      const book = makeBook(hash, 'Interrupted');
+      const files = new Map<string, File | null>([[hash, makeFile(md)]]);
+      const service = makeService(files);
+      const openDatabase = vi.mocked(service.openDatabase);
+      const open = openDatabase.getMockImplementation()!;
+      const written = { sections: [] as number[], nodes: 0 };
+      openDatabase.mockImplementation(async (...args) => {
+        const db = await open(...args);
+        return {
+          ...db,
+          execute: (sql, params) => {
+            if (sql.startsWith('INSERT INTO search_sections')) {
+              written.sections.push(params![0] as number);
+            }
+            // Nodes are written several rows per statement, 7 values a row.
+            if (sql.startsWith('INSERT INTO search_nodes')) written.nodes += params!.length / 7;
+            return db.execute(sql, params);
+          },
+        };
+      });
+      for await (const event of searchLibraryBooks(service, [book], 'needle', { config })) {
+        if (event.type === 'progress' && event.sectionsCompleted === 1) break;
+      }
+      expect(written).toEqual({ sections: [0], nodes: 3 });
+      written.sections = [];
+      written.nodes = 0;
+      const search = async () => {
+        const events = [];
+        for await (const event of searchLibraryBooks(service, [book], 'needle', { config })) {
+          events.push(event);
+        }
+        return events;
+      };
+      return { book, files, service, written, search };
+    };
+
+    it('resumes from the sections it already stored', async () => {
+      const { files, written, search } = await interrupt('resumed');
+      const events = await search();
+      expect(written).toEqual({ sections: [1, 2], nodes: 0 });
+      const results = events.filter((event) => event.type === 'result');
+      expect(results.map(({ result }) => result.index)).toEqual([0, 1, 2]);
+      expect(results[0]!.result.subitems[0]!.excerpt.post).toContain('one');
+
+      // The resumed build ends complete: the index alone answers now.
+      files.set('resumed', null);
+      const indexed = await search();
+      expect(indexed.at(-1)).toMatchObject({ type: 'completed', matchCount: 3 });
+    });
+
+    it('writes the toc nodes again when it stopped partway through them', async () => {
+      const { service, written, search } = await interrupt('resumed-nodes');
+      const db = await service.openDatabase('library-search', 'resumed-nodes/search.db', 'Books');
+      await db.execute('DELETE FROM search_nodes WHERE node_id = 2');
+      await search();
+      expect(written).toEqual({ sections: [1, 2], nodes: 3 });
+    });
+
+    // search.db is a cache: failing to read it back must not fail the search.
+    it('searches every section when the stored text cannot be read', async () => {
+      const { service, written, search } = await interrupt('resumed-unreadable');
+      const openDatabase = vi.mocked(service.openDatabase);
+      const open = openDatabase.getMockImplementation()!;
+      let closed = 0;
+      openDatabase.mockImplementation(async (...args) => {
+        const db = await open(...args);
+        return {
+          ...db,
+          select: (sql, params) =>
+            sql.startsWith('SELECT idx, label, text')
+              ? Promise.reject(new Error('disk I/O error'))
+              : db.select(sql, params),
+          close: () => {
+            closed++;
+            return db.close();
+          },
+        };
+      });
+      const events = await search();
+      const results = events.filter((event) => event.type === 'result');
+      expect(results.map(({ result }) => result.index)).toEqual([0, 1, 2]);
+      expect(events.at(-1)).toMatchObject({ type: 'completed', matchCount: 3 });
+      // Stored again from the book, in the search.db the search opened and closes.
+      expect(written).toEqual({ sections: [0, 1, 2], nodes: 3 });
+      expect(closed).toBe(1);
+    });
+
+    it('starts over when the book file changed', async () => {
+      const { files, written, search } = await interrupt('resumed-edited');
+      files.set('resumed-edited', makeFile(md.replace('needle one', 'needle one, edited')));
+      const events = await search();
+      expect(written).toEqual({ sections: [0, 1, 2], nodes: 3 });
+      const first = events.find((event) => event.type === 'result');
+      expect(first?.result.subitems[0]?.excerpt.post).toContain('edited');
+    });
+
+    it('starts over when the book nav changed', async () => {
+      const { service, written, search } = await interrupt('resumed-nav');
+      vi.mocked(service.loadBookNav).mockResolvedValue({
+        version: BOOK_NAV_VERSION,
+        toc: [{ id: 0, label: 'Enriched One', href: '0#one', index: 0 }],
+        sections: {},
+      });
+      await search();
+      expect(written).toEqual({ sections: [0, 1, 2], nodes: 1 });
+    });
   });
 
   // On web, measuring a book reads the whole file, and in-book search resolves
