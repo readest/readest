@@ -3046,7 +3046,8 @@
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "รวบรวมตัวละคร สถานที่ และเหตุการณ์ที่คุณอ่านมาแล้วโดยไม่สปอยล์ ด้วย AI ของ Readest Cloud",
   "You have used this week's AI credits.": "คุณใช้เครดิต AI ของสัปดาห์นี้หมดแล้ว",
   "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "อธิบายข้อความที่เลือกตามที่ใช้ในข้อความตอนนั้น เป็นภาษาปลายทางของการแปล ด้วย AI ของ Readest Cloud",
-  "Resets on {{date}}": "รีเซ็ตเมื่อ {{date}}",
   "AI Credits": "เครดิต AI",
-  "{{percentage}}% of Weekly AI Credits Used.": "ใช้เครดิต AI รายสัปดาห์ไปแล้ว {{percentage}}%"
+  "{{percentage}}% of Weekly AI Credits Used.": "ใช้เครดิต AI รายสัปดาห์ไปแล้ว {{percentage}}%",
+  "{{days}}d": "{{days}} วัน",
+  "{{days}}d {{hours}}h": "{{days}} วัน {{hours}} ชม."
 }

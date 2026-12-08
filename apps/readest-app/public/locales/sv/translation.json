@@ -3127,7 +3127,8 @@
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Samlar de personer, platser och händelser du har läst om, utan spoilers, med AI från Readest Cloud.",
   "You have used this week's AI credits.": "Du har använt veckans AI-krediter.",
   "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Förklarar den markerade texten så som den används i stycket, på ditt målspråk för översättning, med AI från Readest Cloud.",
-  "Resets on {{date}}": "Återställs {{date}}",
   "AI Credits": "AI-krediter",
-  "{{percentage}}% of Weekly AI Credits Used.": "{{percentage}} % av veckans AI-krediter har använts."
+  "{{percentage}}% of Weekly AI Credits Used.": "{{percentage}} % av veckans AI-krediter har använts.",
+  "{{days}}d": "{{days}} d",
+  "{{days}}d {{hours}}h": "{{days}} d {{hours}} tim"
 }

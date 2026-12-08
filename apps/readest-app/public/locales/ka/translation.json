@@ -3127,7 +3127,8 @@
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Readest Cloud-ის AI-ით, სპოილერების გარეშე აგროვებს პერსონაჟებს, ადგილებსა და მოვლენებს, რომელთა შესახებაც უკვე წაიკითხეთ.",
   "You have used this week's AI credits.": "ამ კვირის AI კრედიტები გამოყენებული გაქვთ.",
   "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Readest Cloud-ის AI-ით ხსნის მონიშნულ ტექსტს ისე, როგორც ის პასაჟშია გამოყენებული, თქვენი თარგმანის სამიზნე ენაზე.",
-  "Resets on {{date}}": "განულდება {{date}}",
   "AI Credits": "AI კრედიტები",
-  "{{percentage}}% of Weekly AI Credits Used.": "კვირის AI კრედიტების {{percentage}}% გამოყენებულია."
+  "{{percentage}}% of Weekly AI Credits Used.": "კვირის AI კრედიტების {{percentage}}% გამოყენებულია.",
+  "{{days}}d": "{{days}}დღ",
+  "{{days}}d {{hours}}h": "{{days}}დღ {{hours}}სთ"
 }

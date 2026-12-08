@@ -3127,7 +3127,8 @@
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Okuduğunuz karakterleri, yerleri ve olayları Readest Cloud yapay zekâsıyla, spoiler vermeden toplar.",
   "You have used this week's AI credits.": "Bu haftaki yapay zekâ kredilerinizi kullandınız.",
   "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Seçilen metni pasajda kullanıldığı anlamıyla, çeviri hedef dilinizde, Readest Cloud yapay zekâsıyla açıklar.",
-  "Resets on {{date}}": "{{date}} tarihinde sıfırlanır",
   "AI Credits": "Yapay Zekâ Kredileri",
-  "{{percentage}}% of Weekly AI Credits Used.": "Haftalık yapay zekâ kredilerinin %{{percentage}} kadarı kullanıldı."
+  "{{percentage}}% of Weekly AI Credits Used.": "Haftalık yapay zekâ kredilerinin %{{percentage}} kadarı kullanıldı.",
+  "{{days}}d": "{{days}} g",
+  "{{days}}d {{hours}}h": "{{days}} g {{hours}} sa"
 }

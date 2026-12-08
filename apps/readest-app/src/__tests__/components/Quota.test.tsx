@@ -89,24 +89,29 @@ describe('Quota — reset indicator', () => {
     expect(screen.queryByText(/Resets in/)).toBeNull();
   });
 
-  // A weekly reset is days away, where hours alone ("167h 12m") read badly.
-  it('names the day and time of a reset a day or more away', () => {
-    const resetAt = new Date('2026-05-10T09:00:00Z').getTime();
+  // A weekly reset is days away, where hours alone ("70h 30m") read badly.
+  it.each([
+    ['2026-05-10T09:00:00Z', 'Resets in 2d 22h'],
+    ['2026-05-10T10:30:00Z', 'Resets in 3d'],
+    ['2026-05-08T10:30:00Z', 'Resets in 1d'],
+  ])('counts a reset at %s down in days and hours: %s', (at, text) => {
     render(
       <Quota
         showProgress
-        quotas={[{ name: 'AI Credits', tooltip: '', used: 3, total: 10, unit: '', resetAt }]}
+        quotas={[
+          {
+            name: 'AI Credits',
+            tooltip: '',
+            used: 3,
+            total: 10,
+            unit: '',
+            resetAt: new Date(at).getTime(),
+          },
+        ]}
       />,
     );
 
-    const when = new Date(resetAt).toLocaleString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    });
-    expect(screen.getByText(`Resets on ${when}`)).toBeTruthy();
-    expect(screen.queryByText(/Resets in/)).toBeNull();
+    expect(screen.getByText(text)).toBeTruthy();
   });
 
   it('counts down a reset less than a day away', () => {

@@ -3127,7 +3127,8 @@
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Readest Cloud AI-ஐக் கொண்டு, நீங்கள் படித்த கதாபாத்திரங்கள், இடங்கள், நிகழ்வுகளைக் கதையை வெளிப்படுத்தாமல் தொகுக்கிறது.",
   "You have used this week's AI credits.": "இந்த வாரத்துக்கான AI கிரெடிட்களைப் பயன்படுத்திவிட்டீர்கள்.",
   "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Readest Cloud AI-ஐக் கொண்டு, தேர்ந்தெடுத்த உரை பத்தியில் பயன்படுத்தப்பட்டுள்ளபடி, உங்கள் மொழிபெயர்ப்பு இலக்கு மொழியில் விளக்குகிறது.",
-  "Resets on {{date}}": "{{date}} அன்று மீட்டமைக்கப்படும்",
   "AI Credits": "AI கிரெடிட்கள்",
-  "{{percentage}}% of Weekly AI Credits Used.": "வாராந்திர AI கிரெடிட்களில் {{percentage}}% பயன்படுத்தப்பட்டது."
+  "{{percentage}}% of Weekly AI Credits Used.": "வாராந்திர AI கிரெடிட்களில் {{percentage}}% பயன்படுத்தப்பட்டது.",
+  "{{days}}d": "{{days}}நா",
+  "{{days}}d {{hours}}h": "{{days}}நா {{hours}}ம"
 }

@@ -3046,7 +3046,8 @@
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Readest Cloud AI를 사용해 지금까지 읽은 인물, 장소, 사건을 스포일러 없이 모읍니다.",
   "You have used this week's AI credits.": "이번 주 AI 크레딧을 모두 사용했습니다.",
   "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Readest Cloud AI를 사용해 선택한 텍스트가 문단에서 어떻게 쓰였는지 번역 대상 언어로 설명합니다.",
-  "Resets on {{date}}": "{{date}}에 재설정",
   "AI Credits": "AI 크레딧",
-  "{{percentage}}% of Weekly AI Credits Used.": "주간 AI 크레딧의 {{percentage}}%를 사용했습니다."
+  "{{percentage}}% of Weekly AI Credits Used.": "주간 AI 크레딧의 {{percentage}}%를 사용했습니다.",
+  "{{days}}d": "{{days}}일",
+  "{{days}}d {{hours}}h": "{{days}}일 {{hours}}시간"
 }
