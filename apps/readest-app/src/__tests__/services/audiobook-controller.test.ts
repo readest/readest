@@ -145,6 +145,22 @@ describe('AudiobookController', () => {
     await vi.waitFor(() => expect(controller.state).toBe('paused'));
   });
 
+  // #8141: after a native resume, play() reads where the audio got to, which
+  // can be past a chapter end with the stop armed. That stop must hold.
+  it('keeps a chapter stop raised while play() catches up with a native resume', async () => {
+    await controller.start();
+    await controller.pause();
+    controller.stopAtChapterEnd = true;
+    clock.play = async () => {
+      clock.paused = false;
+      clock.currentTime = 95;
+      clock.emit('timeupdate');
+    };
+    await controller.start();
+    expect(controller.state).toBe('paused');
+    expect(clock.paused).toBe(true);
+  });
+
   it('emits a chapter mark on chapter change', async () => {
     const marks: string[] = [];
     controller.addEventListener('tts-speak-mark', ((e: CustomEvent<{ text: string }>) =>
@@ -168,6 +184,25 @@ describe('AudiobookController', () => {
     await controller.start();
     expect(clock.url).toBe('http://x/f/1?token=t');
     expect(clock.currentTime).toBe(42);
+  });
+
+  // #8141: Android's media service resumes the native player itself while the
+  // WebView is frozen, but a pause after a clock error needs the page to
+  // reload the track first.
+  it('reports native playout for a native clock unless an error must reload it', async () => {
+    expect(controller.nativePlayout).toBe(false);
+    const native = Object.assign(new FakeClock(), { nativePlayout: true });
+    controller = new AudiobookController(source(), native);
+    await controller.start();
+    await controller.pause();
+    expect(controller.nativePlayout).toBe(true);
+
+    await controller.start();
+    native.emit('error');
+    await vi.waitFor(() => expect(controller.state).toBe('paused'));
+    expect(controller.nativePlayout).toBe(false);
+    await controller.start();
+    expect(controller.nativePlayout).toBe(true);
   });
 
   it('progress hooks fire on pause and seek', async () => {
