@@ -94,6 +94,7 @@ beforeEach(() => {
       ({
         ...args,
         textStream: asyncIter<string>([]),
+        fullStream: asyncIter<unknown>([]),
       }) as unknown,
   );
 });
@@ -174,6 +175,73 @@ describe('TauriChatAdapter wiring (M1.11)', () => {
     const turnIds = (sourceStore as unknown as { sources: Map<string, unknown[]> }).sources;
     const populatedTurns = [...turnIds.entries()].filter(([, v]) => v.length > 0);
     expect(populatedTurns.length).toBe(1);
+  });
+
+  // The reader's own key goes from their device to the provider, not
+  // through a Readest server route.
+  it('legacy backend with AI Gateway: streams from the provider, fetching nothing itself', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('Hi'));
+    const adapter = createTauriAdapter(() => ({
+      settings: {
+        ...baseSettings,
+        reedy: { enabled: false },
+        provider: 'ai-gateway',
+        aiGatewayApiKey: 'reader-key',
+      },
+      bookHash: 'bk1',
+      bookTitle: 'Title',
+      authorName: 'Author',
+      currentPage: 0,
+      backend: fakeLegacy(),
+      sourceStore: new ReedySourceStore(),
+    }));
+
+    await drainRun(
+      adapter.run({
+        messages: [{ role: 'user', content: [{ type: 'text', text: 'rabbit' }] }],
+        abortSignal: undefined,
+      } as unknown as Parameters<typeof adapter.run>[0]) as AsyncIterable<unknown>,
+    );
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(streamTextMock).toHaveBeenCalledTimes(1);
+    expect((streamTextMock.mock.calls[0]![0] as RunCall).model).toEqual({
+      __mock: 'language-model',
+    });
+    fetchSpy.mockRestore();
+  });
+
+  // streamText's textStream drops the error part a failed request ends
+  // with, which left an empty reply marked complete.
+  it.each([
+    ['Reedy', () => fakeReedy()],
+    ['legacy', () => fakeLegacy()],
+  ])('%s backend: a request the provider refuses fails the turn', async (_name, backend) => {
+    streamTextMock.mockImplementationOnce(() => ({
+      textStream: asyncIter(['Hi']),
+      fullStream: asyncIter<unknown>([
+        { type: 'text-delta', id: '0', text: 'Hi' },
+        { type: 'error', error: new Error('Unauthorized') },
+      ]),
+    }));
+    const adapter = createTauriAdapter(() => ({
+      settings: baseSettings,
+      bookHash: 'bk1',
+      bookTitle: 'Title',
+      authorName: 'Author',
+      currentPage: 0,
+      backend: backend(),
+      sourceStore: new ReedySourceStore(),
+    }));
+
+    await expect(
+      drainRun(
+        adapter.run({
+          messages: [{ role: 'user', content: [{ type: 'text', text: 'rabbit' }] }],
+          abortSignal: undefined,
+        } as unknown as Parameters<typeof adapter.run>[0]) as AsyncIterable<unknown>,
+      ),
+    ).rejects.toThrow('Unauthorized');
   });
 
   it('onTurnStart fires synchronously before the stream begins so the UI can subscribe', async () => {
