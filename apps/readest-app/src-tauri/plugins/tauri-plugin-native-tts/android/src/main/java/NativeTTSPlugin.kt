@@ -103,6 +103,7 @@ class UpdateMediaSessionStateArgs {
   var position: Int? = null // in milliseconds
   var duration: Int? = null // in milliseconds
   var canHighlightPassage: Boolean? = null
+  var nativePlayout: Boolean? = null
 }
 
 @InvokeArg
@@ -665,6 +666,7 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
                 args.position?.toLong(),
                 args.duration?.toLong(),
                 args.canHighlightPassage,
+                args.nativePlayout,
             )
             invoke.resolve()
         } catch (e: Exception) {
@@ -838,6 +840,25 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
             player.addListener(playoutListener)
             player.setPlaybackSpeed(playoutRate)
             playoutPlayer = player
+            // The same as the "resume" and "pause" actions, for the media
+            // service to call while the WebView is frozen (#8141). Each is
+            // reported ahead of the Play or Pause the service relays next, a
+            // pause with where the audio stopped, so the page's clock neither
+            // counts the frozen time as played nor misses what played on.
+            MediaPlaybackService.playoutControl = { play ->
+                val current = playoutPlayer
+                if (play) {
+                    current?.play()
+                    if (current != null && playoutCurrentIndex >= 0) {
+                        emitPlayoutEvent("resumed", playoutCurrentIndex)
+                    }
+                } else if (current != null) {
+                    current.pause()
+                    if (playoutCurrentIndex >= 0) {
+                        emitPlayoutEvent("paused", playoutCurrentIndex, current.currentPosition)
+                    }
+                }
+            }
         }
     }
 
@@ -1002,11 +1023,12 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
         playoutLoadedKeys.clear()
     }
 
-    private fun emitPlayoutEvent(type: String, index: Int? = null) {
+    private fun emitPlayoutEvent(type: String, index: Int? = null, positionMs: Long? = null) {
         trigger("playout_events", JSObject().apply {
             put("type", type)
             put("session", playoutSession)
             index?.let { put("index", it) }
+            positionMs?.let { put("positionMs", it) }
         })
     }
     
@@ -1056,6 +1078,7 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
             eventChannels.clear()
             speakingJobs.values.forEach { it.cancel() }
             speakingJobs.clear()
+            MediaPlaybackService.playoutControl = null
             playoutPlayer?.release()
             playoutPlayer = null
 

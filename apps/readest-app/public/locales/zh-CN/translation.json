@@ -3041,5 +3041,9 @@
   "Confirm Delete": "确认删除",
   "Notebook Formatting": "笔记本格式",
   "Bulleted List": "项目符号列表",
-  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray 落后于您当前的页面。使用“更新 X-Ray”即可赶上。"
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray 落后于您当前的页面。使用“更新 X-Ray”即可赶上。",
+  "Sign in to use it.": "登录后即可使用。",
+  "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "使用 Readest Cloud AI 收集你已读到的人物、地点和事件，不会剧透。",
+  "You have used this week's AI credits.": "本周的 AI 额度已用完。",
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "通过 Readest Cloud AI，按选中文本在段落中的用法，用你的翻译目标语言进行解释。"
 }

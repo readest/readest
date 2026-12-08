@@ -49,7 +49,10 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, message?: string
         reject(new Error(message || `Timeout after ${ms}ms`));
       }, ms);
       // cleanup timeout if promise resolves first
-      promise.finally(() => clearTimeout(id));
+      promise.then(
+        () => clearTimeout(id),
+        () => clearTimeout(id),
+      );
     }),
   ]);
 }

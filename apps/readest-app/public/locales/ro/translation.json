@@ -3203,5 +3203,9 @@
   "Confirm Delete": "Confirmă ștergerea",
   "Notebook Formatting": "Formatarea carnetului",
   "Bulleted List": "Listă cu marcatori",
-  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray a rămas în urma paginii tale. Folosește „Actualizează X-Ray” pentru a recupera."
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray a rămas în urma paginii tale. Folosește „Actualizează X-Ray” pentru a recupera.",
+  "Sign in to use it.": "Conectați-vă pentru a-l folosi.",
+  "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Adună personajele, locurile și evenimentele despre care ați citit, fără spoilere, cu AI-ul Readest Cloud.",
+  "You have used this week's AI credits.": "Ați folosit creditele AI din această săptămână.",
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Explică textul selectat așa cum este folosit în pasaj, în limba țintă a traducerii, cu AI-ul Readest Cloud."
 }

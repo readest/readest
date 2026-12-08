@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mocks = vi.hoisted(() => ({
   lookupInContext: vi.fn(),
   premium: true,
+  token: 'token' as string | null,
+  selfHosted: false,
 }));
 
 vi.mock('@/services/dictionaries/contextDictionary', async (importOriginal) => ({
@@ -10,8 +12,10 @@ vi.mock('@/services/dictionaries/contextDictionary', async (importOriginal) => (
   lookupInContext: mocks.lookupInContext,
 }));
 vi.mock('@/utils/access', () => ({
-  getSignedInToken: () => 'token',
+  getAccessToken: async () => mocks.token,
+  getSignedInToken: () => mocks.token,
   isCustomTranslatorAllowed: () => mocks.premium,
+  isSelfHosted: () => mocks.selfHosted,
 }));
 
 import { contextProvider } from '@/services/dictionaries/providers/contextProvider';
@@ -64,18 +68,60 @@ describe('context dictionary provider', () => {
   beforeEach(() => {
     mocks.lookupInContext.mockReset();
     mocks.premium = true;
+    mocks.token = 'token';
+    mocks.selfHosted = false;
   });
 
-  it('is unsupported without an OpenAI-compatible translator', async () => {
-    setTranslators([{ ...llm('deepl'), type: 'deepl' }, llm('off', { disabled: true })]);
+  // Each lookup is a call from the reader's week; the feature is the model.
+  it.each([
+    [
+      'without an OpenAI-compatible translator',
+      () => setTranslators([{ ...llm('deepl'), type: 'deepl' }, llm('off', { disabled: true })]),
+    ],
+    [
+      'without premium',
+      () => {
+        mocks.premium = false;
+        setTranslators([llm('a')]);
+      },
+    ],
+  ])("asks Readest Cloud's AI %s", async (_name, arrange) => {
+    arrange();
+    mocks.lookupInContext.mockResolvedValue(entry);
+    expect(await lookup()).toMatchObject({ ok: true, sourceLabel: 'Readest Cloud' });
+    const [translator] = mocks.lookupInContext.mock.calls[0]!;
+    expect(translator).toMatchObject({ id: 'readest-cloud', apiKey: 'token', model: 'dictionary' });
+    expect(translator.baseUrl).toMatch(/\/api\/ai$/);
+  });
+
+  it.each([
+    ['signed out', () => (mocks.token = null)],
+    ['on a self-hosted server without a translator', () => (mocks.selfHosted = true)],
+  ])('is unsupported %s', async (_name, arrange) => {
+    arrange();
+    setTranslators([]);
     expect(await lookup()).toEqual({ ok: false, reason: 'unsupported' });
     expect(mocks.lookupInContext).not.toHaveBeenCalled();
   });
 
-  it('is unsupported without premium', async () => {
-    mocks.premium = false;
+  it("says when the week's calls are used up", async () => {
+    setTranslators([]);
+    mocks.lookupInContext.mockRejectedValue(
+      Object.assign(new Error('Payment Required'), { statusCode: 402 }),
+    );
+    const container = document.createElement('div');
+    expect((await lookup(container)).ok).toBe(true);
+    expect(container.textContent).toBe("You have used this week's AI credits.");
+  });
+
+  it("keeps the reader's own AI's 402 as it is", async () => {
     setTranslators([llm('a')]);
-    expect(await lookup()).toEqual({ ok: false, reason: 'unsupported' });
+    mocks.lookupInContext.mockRejectedValue(
+      Object.assign(new Error('Insufficient credits'), { statusCode: 402 }),
+    );
+    const container = document.createElement('div');
+    await lookup(container);
+    expect(container.textContent).toBe('Context Dictionary failed: Insufficient credits');
   });
 
   it('asks the chosen translator with the selection context and renders the entry', async () => {

@@ -3122,5 +3122,9 @@
   "Confirm Delete": "Επιβεβαίωση διαγραφής",
   "Notebook Formatting": "Μορφοποίηση σημειωματάριου",
   "Bulleted List": "Λίστα με κουκκίδες",
-  "X-Ray is behind your page. Update X-Ray to catch up.": "Το X-Ray υστερεί σε σχέση με τη σελίδα σας. Πατήστε «Ενημέρωση X-Ray» για να το φέρετε σε αυτή."
+  "X-Ray is behind your page. Update X-Ray to catch up.": "Το X-Ray υστερεί σε σχέση με τη σελίδα σας. Πατήστε «Ενημέρωση X-Ray» για να το φέρετε σε αυτή.",
+  "Sign in to use it.": "Συνδεθείτε για να το χρησιμοποιήσετε.",
+  "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Συγκεντρώνει τους χαρακτήρες, τα μέρη και τα γεγονότα για τα οποία έχετε διαβάσει, χωρίς spoiler, με την ΤΝ του Readest Cloud.",
+  "You have used this week's AI credits.": "Έχετε χρησιμοποιήσει τις πιστώσεις ΤΝ αυτής της εβδομάδας.",
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Εξηγεί το επιλεγμένο κείμενο όπως χρησιμοποιείται στο απόσπασμα, στη γλώσσα-στόχο της μετάφρασής σας, με την ΤΝ του Readest Cloud."
 }

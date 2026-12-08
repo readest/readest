@@ -732,6 +732,66 @@ describe('TTSMediaBridge bind teardown race (READEST-1A)', () => {
     }
   });
 
+  // #8141: a WebView frozen in the background hears Play only once it thaws.
+  // The Android media service then starts or stops the native player itself,
+  // so it must know when that player holds the audio and the pause is one
+  // that resumes in place.
+  test('tells the native session when Play and Pause can act on the native player', async () => {
+    const session = new TauriMediaSession();
+    session.setActive = vi.fn().mockResolvedValue(undefined);
+    session.updateMetadata = vi.fn().mockResolvedValue(undefined);
+    session.updatePlaybackState = vi.fn().mockResolvedValue(undefined);
+    session.setActionHandler = vi.fn();
+    const bridge = new TTSMediaBridge(() => session);
+    const controller = Object.assign(new FakeController(), { nativePlayout: true });
+    const pushed = async (state: string) => {
+      vi.mocked(session.updatePlaybackState).mockClear();
+      controller.emitState(state);
+      await new Promise((r) => setTimeout(r, 0));
+      return vi.mocked(session.updatePlaybackState).mock.calls.map(([s]) => s.nativePlayout);
+    };
+    try {
+      await bridge.bind(controller as unknown as TTSController, meta());
+
+      expect(await pushed('paused')).toEqual([true, true]);
+      // A step back while paused restarts the sentence: only the page can.
+      expect(await pushed('backward-paused')).toEqual([false, false]);
+      expect(await pushed('playing')).toEqual([true, true]);
+      controller.nativePlayout = false;
+      expect(await pushed('paused')).toEqual([false, false]);
+    } finally {
+      bridge.unbind();
+    }
+  });
+
+  // A skip's hold swallows the pushes that say where it landed, and the native
+  // player still holds the sentence skipped from: Play must go to the page.
+  test('takes Play and Pause back from the native player during a skip', async () => {
+    const session = new TauriMediaSession();
+    session.setActive = vi.fn().mockResolvedValue(undefined);
+    session.updateMetadata = vi.fn().mockResolvedValue(undefined);
+    session.updatePlaybackState = vi.fn().mockResolvedValue(undefined);
+    session.setActionHandler = vi.fn();
+    const bridge = new TTSMediaBridge(() => session);
+    const controller = Object.assign(new FakeController(), {
+      state: 'paused',
+      nativePlayout: true,
+    });
+    try {
+      await bridge.bind(controller as unknown as TTSController, meta());
+      const skip = vi
+        .mocked(session.setActionHandler)
+        .mock.calls.find(([action]) => action === 'nexttrack')?.[1] as () => void;
+      skip();
+      expect(session.updatePlaybackState).toHaveBeenLastCalledWith({
+        playing: true,
+        nativePlayout: false,
+      });
+    } finally {
+      bridge.unbind();
+    }
+  });
+
   test('the native highlight action presses the highlight button for its book', async () => {
     const session = new TauriMediaSession();
     session.setActive = vi.fn().mockResolvedValue(undefined);

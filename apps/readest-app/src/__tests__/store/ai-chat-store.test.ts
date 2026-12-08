@@ -106,6 +106,22 @@ describe('aiChatStore', () => {
       expect(state.isLoadingHistory).toBe(false);
       expect(state.conversations).toEqual([]);
     });
+
+    // The Notebook keys the AI tab on the open chat: clearing it when the
+    // sidebar shows another book's chats would remount the tab and drop an
+    // indexing run. The AI tab ignores another book's chat itself.
+    test("keeps the open chat when another book's chat list loads", async () => {
+      useAIChatStore.setState({
+        currentBookHash: 'book1',
+        activeConversationId: 'c1',
+        activeConversationBookHash: 'book1',
+      });
+      mockGetConversations.mockResolvedValue([]);
+
+      await useAIChatStore.getState().loadConversations('book2');
+
+      expect(useAIChatStore.getState().activeConversationId).toBe('c1');
+    });
   });
 
   // ── setActiveConversation ──────────────────────────────────────

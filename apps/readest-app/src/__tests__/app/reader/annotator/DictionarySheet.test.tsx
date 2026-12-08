@@ -152,6 +152,9 @@ vi.mock('@/services/dictionaries/providers/contextProvider', async () => {
       const id = useCustomDictionaryStore.getState().settings.contextTranslatorId;
       return translators.find((t) => t.id === id) ?? translators[0];
     },
+    isAIAvailable: () => getLLMTranslators().length > 0,
+    getAITranslator: async () => undefined,
+    isAICallsUsedUp: () => false,
   };
 });
 
