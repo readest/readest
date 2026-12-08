@@ -129,3 +129,25 @@ export const parseSmil = (xml: string, smilHref: string): SmilPar[] => {
   collectPars(childByName(root, 'body') ?? root, smilHref, pars);
   return pars;
 };
+
+// How far into each audio file the SMIL's clips reach, keyed by zip path. Unlike
+// parseSmil it counts every clip, including audio with no text to show, so a
+// file's whole recorded length is covered.
+export const smilAudioEnds = (xml: string, smilHref: string): Map<string, number> => {
+  const ends = new Map<string, number>();
+  let doc: Document;
+  try {
+    doc = new DOMParser().parseFromString(xml, 'application/xml');
+  } catch {
+    return ends;
+  }
+  if (doc.getElementsByTagName('parsererror').length > 0) return ends;
+  for (const audio of doc.getElementsByTagNameNS('*', 'audio')) {
+    const src = audio.getAttribute('src');
+    const path = src ? resolveHref(src, smilHref)?.path : undefined;
+    const clipEnd = parseSmilClock(audio.getAttribute('clipEnd'));
+    if (!path || clipEnd === undefined) continue;
+    ends.set(path, Math.max(ends.get(path) ?? 0, clipEnd));
+  }
+  return ends;
+};
