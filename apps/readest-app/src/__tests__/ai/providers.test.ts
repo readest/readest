@@ -38,6 +38,7 @@ import { OllamaProvider } from '@/services/ai/providers/OllamaProvider';
 import { AIGatewayProvider } from '@/services/ai/providers/AIGatewayProvider';
 import { OpenRouterProvider } from '@/services/ai/providers/OpenRouterProvider';
 import { getAIProvider } from '@/services/ai/providers';
+import { embed } from 'ai';
 import type { AISettings } from '@/services/ai/types';
 import { DEFAULT_AI_SETTINGS } from '@/services/ai/constants';
 
@@ -111,6 +112,47 @@ describe('OllamaProvider', () => {
 });
 
 describe('AIGatewayProvider', () => {
+  const withKey: AISettings = {
+    ...DEFAULT_AI_SETTINGS,
+    enabled: true,
+    provider: 'ai-gateway',
+    aiGatewayApiKey: 'reader-key',
+  };
+
+  beforeEach(() => {
+    mockFetch.mockReset();
+  });
+
+  // The reader's own key goes from their device to Vercel, not through a
+  // Readest server route.
+  test('checks the key with the gateway itself, spending no tokens', async () => {
+    mockFetch.mockResolvedValueOnce(Response.json({ balance: '5.00', total_used: '1.00' }));
+    expect(await new AIGatewayProvider(withKey).healthCheck()).toBe(true);
+    expect(String(mockFetch.mock.calls[0]?.[0])).toBe('https://ai-gateway.vercel.sh/v1/credits');
+  });
+
+  test('healthCheck fails for a key the gateway refuses', async () => {
+    mockFetch.mockResolvedValueOnce(
+      Response.json(
+        { error: { message: 'Authentication failed', type: 'authentication_error' } },
+        { status: 401 },
+      ),
+    );
+    expect(await new AIGatewayProvider(withKey).healthCheck()).toBe(false);
+  });
+
+  test('embeds with the gateway itself', async () => {
+    mockFetch.mockRejectedValueOnce(new TypeError('offline'));
+    await expect(
+      embed({
+        model: new AIGatewayProvider(withKey).getEmbeddingModel(),
+        value: 'Alice',
+        maxRetries: 0,
+      }),
+    ).rejects.toThrow();
+    expect(String(mockFetch.mock.calls[0]?.[0])).toMatch(/^https:\/\/ai-gateway\.vercel\.sh\//);
+  });
+
   test('should throw if no API key', () => {
     const settings: AISettings = { ...DEFAULT_AI_SETTINGS, enabled: true, provider: 'ai-gateway' };
 

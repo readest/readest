@@ -4,8 +4,9 @@ import type { AIProvider, AISettings, AIProviderName } from '../types';
 import { aiLogger } from '../logger';
 import { GATEWAY_MODELS } from '../constants';
 import { AI_TIMEOUTS } from '../utils/retry';
-import { createProxiedEmbeddingModel } from './ProxiedGatewayEmbedding';
+import { getAIFetch } from '../utils/httpFetch';
 
+/** Vercel AI Gateway with the reader's own key, called from their device. */
 export class AIGatewayProvider implements AIProvider {
   id: AIProviderName = 'ai-gateway';
   name = 'AI Gateway (Cloud)';
@@ -19,7 +20,7 @@ export class AIGatewayProvider implements AIProvider {
     if (!settings.aiGatewayApiKey) {
       throw new Error('AI Gateway API key required');
     }
-    this.gateway = createGateway({ apiKey: settings.aiGatewayApiKey });
+    this.gateway = createGateway({ apiKey: settings.aiGatewayApiKey, fetch: getAIFetch() });
     aiLogger.provider.init(
       'ai-gateway',
       settings.aiGatewayModel || GATEWAY_MODELS.GEMINI_FLASH_LITE,
@@ -32,16 +33,9 @@ export class AIGatewayProvider implements AIProvider {
   }
 
   getEmbeddingModel(): EmbeddingModel {
-    const embedModel = this.settings.aiGatewayEmbeddingModel || 'openai/text-embedding-3-small';
-
-    if (typeof window !== 'undefined') {
-      return createProxiedEmbeddingModel({
-        apiKey: this.settings.aiGatewayApiKey!,
-        model: embedModel,
-      });
-    }
-
-    return this.gateway.embeddingModel(embedModel);
+    return this.gateway.embeddingModel(
+      this.settings.aiGatewayEmbeddingModel || 'openai/text-embedding-3-small',
+    );
   }
 
   async isAvailable(): Promise<boolean> {
@@ -51,32 +45,27 @@ export class AIGatewayProvider implements AIProvider {
   async healthCheck(): Promise<boolean> {
     if (!this.settings.aiGatewayApiKey) return false;
 
+    // A cleared timer, not AbortSignal.timeout: getCredits takes no signal.
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const modelId = this.settings.aiGatewayModel || GATEWAY_MODELS.GEMINI_FLASH_LITE;
-      aiLogger.provider.init('ai-gateway', `healthCheck starting with model: ${modelId}`);
-
-      const response = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: [{ role: 'user', content: 'hi' }],
-          apiKey: this.settings.aiGatewayApiKey,
-          model: modelId,
+      aiLogger.provider.init('ai-gateway', 'healthCheck starting');
+      // The balance answers only for a valid key, and spends no tokens.
+      await Promise.race([
+        this.gateway.getCredits(),
+        new Promise((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error('Health check timed out')),
+            AI_TIMEOUTS.HEALTH_CHECK,
+          );
         }),
-        signal: AbortSignal.timeout(AI_TIMEOUTS.HEALTH_CHECK),
-      });
-
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({ error: 'Unknown error' }));
-        throw new Error(error.error || `Health check failed: ${response.status}`);
-      }
-
+      ]);
       aiLogger.provider.init('ai-gateway', 'healthCheck success');
       return true;
     } catch (e) {
-      const error = e as Error;
-      aiLogger.provider.error('ai-gateway', `healthCheck failed: ${error.message}`);
+      aiLogger.provider.error('ai-gateway', `healthCheck failed: ${(e as Error).message}`);
       return false;
+    } finally {
+      clearTimeout(timer);
     }
   }
 }
