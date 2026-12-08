@@ -196,4 +196,20 @@ exception when insufficient_privilege then
 end \$\$;
 reset role;
 SQL
+# A reader with a long history: every request looks for their running ones,
+# and finds them without reading through the history.
+U3=00000000-0000-0000-0000-000000000003
+$PSQL <<SQL
+insert into auth.users values ('$U3');
+insert into public.ai_calls (user_id, feature, cycle_started_at, credits)
+  select '$U3', 'xray', now(), 0.5 from generate_series(1, 20000);
+insert into public.ai_calls (user_id, feature, cycle_started_at) values ('$U3', 'xray', now());
+analyze public.ai_calls;
+SQL
+PLAN=$($PSQL -At -c "explain select count(*) from public.ai_calls c where c.user_id = '$U3' and c.credits is null")
+if ! grep -q idx_ai_calls_user_running <<<"$PLAN"; then
+  echo "running requests are found by reading the history: $PLAN" >&2
+  exit 1
+fi
+echo "ok 7: running requests have their own index"
 echo "ALL MIGRATION 037 CHECKS PASSED"

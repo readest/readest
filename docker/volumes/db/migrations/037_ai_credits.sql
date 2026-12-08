@@ -62,6 +62,9 @@ BEGIN
   END IF;
 END
 $$;
+-- Every request looks for the reader's running ones; finished ones stay out.
+CREATE INDEX IF NOT EXISTS idx_ai_calls_user_running
+  ON public.ai_calls (user_id, created_at) WHERE credits IS NULL;
 DROP TABLE IF EXISTS public.ai_call_quotas;
 DROP FUNCTION IF EXISTS public.charge_ai_call(uuid, text, integer, integer);
 DROP FUNCTION IF EXISTS public.charge_ai_call(uuid, text, integer, integer, integer);
