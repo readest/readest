@@ -37,3 +37,9 @@ Hit 2026-10-11 building PR #6674 for the iPad Air M2 (iPadOS 27, Xcode 26.3) fro
    "The folder artifacts doesn't exist"; second: `module '_DarwinFoundation1' is defined in both '/Users/chrox/dev/readest/target/...ModuleCache...'
    and '<worktree>/target/...'` (swift-frontend signal 11). Fix that worked: `rm -rf target/aarch64-apple-ios/release` (full iOS
    Rust recompile, ~20 min). Do this up front in a worktree whose target/ was seeded from the main checkout.
+7. `target/` is now a SYMLINK to the main checkout's (2026-11-28, #8045 sim build). The same "`_DarwinFoundation1` is
+   defined in both '/Users/chrox/dev/readest/target/...' and '<worktree>/target/...'" failure hits, because one cache is
+   reached by two paths. Don't wipe the shared dir (other sessions build from it): build with
+   `CARGO_TARGET_DIR=<scratchpad>/target-ios xcodebuild ...` (full Rust compile took ~8 min for aarch64-apple-ios-sim).
+   Also `mkdir src-tauri/gen/apple/assets`: the main checkout's is empty and gitignored, and without it Xcode fails
+   "The file “assets” couldn’t be opened" after the Rust phase.

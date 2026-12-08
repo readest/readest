@@ -54,3 +54,4 @@ Moved from MEMORY.md to keep the index small. One line per memory; open the link
 - [Cloud delete missed hash-named files](storage-delete-hash-key-and-desktop-cache-7063.md) #7063 + #7066 MERGED
 - [#6816 synced cover stuck after failed download](cover-sync-failed-download-stuck-6816.md) MERGED #7116
 - [#6685 exit leaves sync workers running](koplugin-exit-orphan-sync-workers-6685.md) MERGED #7293
+- [#8095 stats push 500: NUL in a KOReader title](postgres-nul-unicode-escape-stats-push-8095.md) "unsupported Unicode escape sequence"; MERGED #8097
