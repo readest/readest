@@ -59,28 +59,14 @@ const normalizeStringList = (values?: string[] | null): string[] | undefined => 
   return out.length ? out : undefined;
 };
 
-const stringArrayEqual = (a?: string[], b?: string[]): boolean => {
+const stringArrayEqual = (a?: readonly unknown[], b?: readonly unknown[]): boolean => {
   const left = a ?? [];
   const right = b ?? [];
   return left.length === right.length && left.every((val, idx) => val === right[idx]);
 };
 
-const sameSubject = (
-  existingSubject: BookMetadata['subject'],
-  next: string[] | undefined,
-): boolean => {
-  if (!next) {
-    return (
-      existingSubject === undefined ||
-      (Array.isArray(existingSubject) && existingSubject.length === 0)
-    );
-  }
-  return (
-    Array.isArray(existingSubject) &&
-    existingSubject.length === next.length &&
-    existingSubject.every((val, idx) => val === next[idx])
-  );
-};
+const sameSubject = (existing: BookMetadata['subject'], next: string[] | undefined): boolean =>
+  Array.isArray(existing) ? stringArrayEqual(existing, next) : !existing && !next;
 
 const parseAbsSeries = (item: ABSLibraryItem): { series?: string; seriesIndex?: number } => {
   const structured = item.media.metadata.series;
