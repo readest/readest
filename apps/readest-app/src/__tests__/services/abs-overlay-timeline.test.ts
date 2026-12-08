@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import type { BookDoc } from '@/libs/document';
 import {
   buildOverlayTimeline,
   findPageClip,
   isClipOnPage,
   isOutsideNarration,
+  loadOverlayTimeline,
   matchesAudiobook,
   overlayClipAt,
 } from '@/services/audiobookshelf/overlayTimeline';
@@ -58,6 +60,26 @@ describe('buildOverlayTimeline', () => {
         { sectionIndex: 0, href: 'a.smil', xml: smil(par('', 'part1.mp3', 0, 3)) },
       ]),
     ).toBeNull();
+  });
+});
+
+describe('loadOverlayTimeline', () => {
+  const book = (loadText: () => Promise<string | null>) =>
+    ({
+      sections: [{ mediaOverlay: { href: 'OEBPS/Smil/ch1.smil' } }],
+      loadText,
+    }) as unknown as BookDoc;
+
+  it('fails when a file cannot be read, so it can be read again later', async () => {
+    // A streamed book reads its files over the network.
+    const offline = book(async () => {
+      throw new Error('offline');
+    });
+    await expect(loadOverlayTimeline(offline)).rejects.toThrow('offline');
+  });
+
+  it('has no timeline when a file is missing from the book', async () => {
+    expect(await loadOverlayTimeline(book(async () => null))).toBeNull();
   });
 });
 

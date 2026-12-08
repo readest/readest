@@ -88,7 +88,11 @@ export const buildOverlayTimeline = (
 ): OverlayTimeline | null =>
   layOutOverlays(overlays.map((o) => readSectionOverlay(o.sectionIndex, o.href, o.xml)));
 
-/** Reads every section's SMIL from the book and builds its timeline, or null when it has none. */
+/**
+ * Reads every section's SMIL from the book and builds its timeline, or null
+ * when it has none. Rejects when a file can't be read (a streamed book off the
+ * network), so the caller can try again rather than take it for no timeline.
+ */
 export const loadOverlayTimeline = async (book: BookDoc): Promise<OverlayTimeline | null> => {
   const loadText = book.loadText?.bind(book);
   if (!loadText) return null;
@@ -96,21 +100,16 @@ export const loadOverlayTimeline = async (book: BookDoc): Promise<OverlayTimelin
     section.mediaOverlay?.href ? [{ sectionIndex, href: section.mediaOverlay.href }] : [],
   );
   if (!overlays.length) return null;
-  try {
-    // One file at a time, so reading a long recording never holds the page
-    // up for long.
-    const read: SectionOverlay[] = [];
-    for (const { sectionIndex, href } of overlays) {
-      const xml = await loadText(href);
-      // A missing file would shift every later one: no timeline beats a wrong one.
-      if (!xml) return null;
-      read.push(readSectionOverlay(sectionIndex, href, xml));
-    }
-    return layOutOverlays(read);
-  } catch (error) {
-    console.warn('Failed to read the Media Overlays timeline', error);
-    return null;
+  // One file at a time, so reading a long recording never holds the page
+  // up for long.
+  const read: SectionOverlay[] = [];
+  for (const { sectionIndex, href } of overlays) {
+    const xml = await loadText(href);
+    // A missing file would shift every later one: no timeline beats a wrong one.
+    if (!xml) return null;
+    read.push(readSectionOverlay(sectionIndex, href, xml));
   }
+  return layOutOverlays(read);
 };
 
 /** True when the recording is as long as the audiobook, so they can be taken as the same one. */

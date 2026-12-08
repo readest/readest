@@ -124,7 +124,8 @@ export const useABSProgressSync = (bookKey: string) => {
         return { timeline, duration };
       })().catch((error) => {
         console.warn('Failed to match the Media Overlays with the Audiobookshelf audiobook', error);
-        // Asked again on the next push or pull: a lookup that failed isn't a mismatch.
+        // Asked again on the next push or pull: a lookup or a read that failed
+        // isn't a mismatch.
         overlayAudio.current = null;
         return null;
       });
@@ -337,7 +338,10 @@ export const useABSProgressSync = (bookKey: string) => {
     const handlePosition = (event: CustomEvent) => {
       if (event.detail?.bookKey !== bookKey) return;
       if (!overlayMatched.current || !pullSettled.current) return;
-      handleAutoPush();
+      // A synthesized voice reports every word: restarting the wait on each
+      // would hold every push back until playback pauses. The push that is
+      // already waiting reads the position when it runs.
+      if (!handleAutoPush.pending()) handleAutoPush();
     };
     eventDispatcher.on('tts-position', handlePosition);
     return () => {

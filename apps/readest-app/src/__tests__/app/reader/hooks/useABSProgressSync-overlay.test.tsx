@@ -30,6 +30,7 @@ const h = vi.hoisted(() => {
     recordFlow: vi.fn(),
     open: true,
     previewMode: false,
+    ttsLocation: undefined as string | undefined,
     progress: null as unknown,
     book: {
       hash: 'h1',
@@ -64,9 +65,24 @@ vi.mock('@/store/readerProgressStore', () => ({
 }));
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: h.makeStore({
-    getView: () => (h.open ? { goTo: h.goTo, goToFraction: vi.fn() } : null),
+    getView: () =>
+      h.open
+        ? {
+            goTo: h.goTo,
+            goToFraction: vi.fn(),
+            // Read Aloud's sentence, in the section on the page.
+            resolveCFI: () => ({
+              index: 2,
+              anchor: (doc: Document) => {
+                const range = doc.createRange();
+                range.selectNodeContents(doc.getElementById('s2')!);
+                return range;
+              },
+            }),
+          }
+        : null,
     getViewState: () => (h.open ? { previewMode: h.previewMode } : null),
-    getViewSettings: () => ({}),
+    getViewSettings: () => ({ ttsLocation: h.ttsLocation }),
     viewStates: {},
   }),
 }));
@@ -151,15 +167,34 @@ describe('useABSProgressSync with a matching read-aloud EPUB (#8484)', () => {
     h.getItemExpanded.mockResolvedValue({ media: { duration: 20 } });
     h.open = true;
     h.previewMode = false;
+    h.ttsLocation = undefined;
     showPage();
   });
 
   it('pushes the listening position when Read Aloud moves on within a page', async () => {
     h.getMe.mockResolvedValue(serverRow({ ebookLocation: LOCAL }));
     await open();
+    // Read Aloud is on the page's second sentence, which starts at 16 s.
+    h.ttsLocation = 'epubcfi(/6/6!/4/2/4[s2]/1:0)';
     nextSentenceThenClose();
     await waitFor(() => expect(h.patchProgress).toHaveBeenCalled());
-    expect(h.patchProgress.mock.calls[0]![1]).toMatchObject({ currentTime: 12, duration: 20 });
+    expect(h.patchProgress.mock.calls[0]![1]).toMatchObject({ currentTime: 16, duration: 20 });
+  });
+
+  it('pushes while Read Aloud keeps moving, not only once it pauses', async () => {
+    h.getMe.mockResolvedValue(serverRow({ ebookLocation: LOCAL }));
+    await open();
+    vi.useFakeTimers();
+    try {
+      // A synthesized voice reports every word, a few hundred ms apart.
+      for (let i = 0; i < 20; i++) {
+        h.emit('tts-position', { bookKey: 'book-1', kind: 'word' });
+        await vi.advanceTimersByTimeAsync(300);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    await waitFor(() => expect(h.patchProgress).toHaveBeenCalled());
   });
 
   it('pushes the listening position again after a push that failed', async () => {
