@@ -162,7 +162,12 @@ device (no CEF reference), **–** out of scope (section 4).
 | --- | --- | --- | --- |
 | First sync: books, covers, progress | P1 | ✓ | sync-first (behavior.py) |
 | Restart on the same home | P1 | ✓ | sync-restart (behavior.py) |
-| A highlight or note made in one app reaches the other | P1 | ✓ | behavior.py (sync-highlight, sync-highlight-see): each app highlights on its own account, the other opens the book there |
+| A highlight, a note and a bookmark made in one app reach the other | P1 | ✓ | behavior.py notes (sync-notes, sync-notes-see): each app makes them on its own account and the other opens the book there. The rows each pushed are the same, CrossPoint offsets included (Lite's were 4-6 code points ahead in a CRLF chapter before 2026-12-09) |
+| Custom CSS reaches the other (the settings replica) | P1 | ✓ | behavior.py settings |
+| A book deleted in one app is deleted in the other | P1 | ✓ | behavior.py library |
+| A book imported in Lite reaches the other | P1 | ✗ | behavior.py library: the row syncs, the file doesn't (no `upload_file`, section 4), so Readest doesn't list the book. Readest's import reaches Lite |
+| A font imported in one app reaches the other | P2 | ◐ | behavior.py fonts (pick.js answers Import Font's file picker): Readest's font reaches Lite, which downloads it when its card is tapped (synced fonts download on demand) and uses it. Lite's doesn't reach Readest: the row syncs, the file doesn't (section 4), and Readest lists no font |
+| Reading statistics, vocabulary, OPDS catalogs, dictionaries, background images, the other replicas | P2 | ○ | No case yet. Background images: Settings search doesn't open the Theme panel (a readest-app bug), and drags scroll the panel differently in the two harnesses |
 | Sign in with email in the UI | P2 | ◐ | No scenario: it needs a real account online. Checked by hand with a test account, on the host (Kindle size, `online: ["readest.com"]`) and on the Kindle in a scratch home (2026-12-05, 03b4e58fc): the form's `FormData` sends the email and password, the password shows as bullets, and the server signs in. Before, the form sent no email ("missing email or phone"). The account was at its device limit: the host stopped at "Device limit reached"; on the Kindle the device check timed out and Readest skips it on an error, so it signed in. W2 (the harness signs in by token today) |
 
 ### Online (`plugin:http`)
@@ -181,7 +186,9 @@ Readest's HTTP client (tauriFetch). The harness is offline, so each scenario ser
 
 Built on commands Lite doesn't have (`parity/commands-missing.json`): Read Aloud (no TTS plugin),
 system clipboard (Copy), share sheet, save dialogs (export annotations, Save As), backup and
-restore, import from a folder, upload to Readest Cloud, LocalSend (BookDrop), the in-app browser
+restore, import from a folder, upload to Readest Cloud (a book's file, and an imported font's:
+their rows sync without a file, and other devices don't list them; background images and
+dictionaries upload the same way, not run), LocalSend (BookDrop), the in-app browser
 and clipping, OAuth sign-in (so Google Drive and OneDrive sync), the updater, audiobooks,
 widgets. For each, Lite must fail quietly: no `js error`, no stuck spinner. Which of them Lite
 gets is the owner's decision; the owner chose `plugin:http` (2026-11-30), so what goes through it
@@ -288,6 +295,15 @@ separate commits.
   a double tap (the harness sends both taps within 37-72 ms) counts a single tap too. Likely the
   same on a slow device after a real double tap. Fixing it is a readest-app change (post the
   single tap only if no click came since), the owner's to decide.
+- H7: Cloud Sync differences seen in one full behavior.py pass and not in the next (2026-12-09,
+  both apps on the same server). (1) settings: Readest pushed the novel's `books` row with
+  `meta_hash` and `source_title`, Lite without; the next pass, both without. Opening a book
+  stamps both on it (readerStore), and the library's throttled push (useBooksSync) sends the
+  book as it is then, so the row carries them only when a push comes after the open: the same
+  code in both apps, so likely timing, but not shown. (2) library: Readest, opening Lite's
+  account, kept an empty custom CSS while the server held Lite's (the settings replica); the
+  next pass, it took it. That run stayed on the library (Lite's imported book wasn't there to
+  open). Not looked into.
 - H6: a unit test that failed once under load: blitz-qjs-script's
   `a_dropped_animation_leaves_no_value_behind` (2026-12-07, a full suite at load average ~14 from
   other sessions; 6.3 s for the test against 0.8 s alone, where it passed 3 times, and the next
@@ -327,6 +343,10 @@ Mode's scrollbar), text sized in device pixels (Use Book Layout's line heights),
 box outside its clip (a note's hidden Edit), a drag after a long press, a pan on a frame (Scrolled
 Mode's finger drag), ranges in a parsed chapter (a synced position in another chapter), and a
 range offset given as `undefined` (the XPointer synced at a book's cover).
+Readest Cloud Sync done 2026-12-09 ("Run parity test for the Readest Cloud Sync"): notes and
+bookmarks, custom CSS, a deleted book, an imported book and font, each made on one app's account
+and opened by the other (behavior.py). Fixed on the way: a CRLF line break counted twice in a
+parsed chapter (a highlight's CrossPoint offsets).
 Still to do: a book's long-press menu (Lite only), Override Book Color, sign in with email.
 
 **W3: the rest (P3)**: done 2026-12-07: table viewer, right-to-left, page-turn controls, custom CSS,

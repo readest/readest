@@ -1,5 +1,5 @@
 {
-  "name": "sync-highlight",
+  "name": "sync-fonts-see",
   "size": [536, 724],
   "scale": 2,
   "eink": true,
@@ -12,9 +12,14 @@
     "text:novel",
     "wait:10000",
     "520,400",
-    "select:50,146>305,146",
-    "[aria-label=\"Highlight\"]",
-    "300,600",
-    "wait:20000"
+    "268,362",
+    "text:View Options",
+    "text:Settings",
+    "drag:268,620>268,170",
+    "drag:268,620>268,170",
+    "text:Manage Fonts",
+    "wait:10000",
+    "text:DejaVu Sans Mono",
+    "wait:15000"
   ]
 }

@@ -77,9 +77,16 @@ books = []
 for b in scenario.get('books', []):
     os.makedirs(f'{home}/Drop/Readest', exist_ok=True)
     books.append(os.path.abspath(shutil.copy(b, f'{home}/Drop/Readest/')))
-open(init, 'w').write(backend_js + open(f'{here}/ipc-log.js').read() + open(f'{here}/capture.js').read()
+# `pick`: what the file picker returns (pick.js), copied there too, as run_cef.mjs copies them.
+picks = []
+for paths in scenario.get('pick', []):
+    os.makedirs(f'{home}/Drop/Readest', exist_ok=True)
+    picks.append([os.path.abspath(shutil.copy(p, f'{home}/Drop/Readest/')) for p in paths])
+open(init, 'w').write(backend_js + open(f'{here}/ipc-log.js').read() + open(f'{here}/pick.js').read()
+                     + open(f'{here}/capture.js').read()
                      + open(f'{here}/text-steps.js').read() + open(f'{here}/books-drop.js').read() + probe + hooks
-                     + f'\n__parityTexts({json.dumps(texts)});\n__parityDropBooks({json.dumps(books)});\n')
+                     + f'\n__parityPick({json.dumps(picks)});\n__parityTexts({json.dumps(texts)});\n'
+                     + f'__parityDropBooks({json.dumps(books)});\n')
 
 env = {k: v for k, v in os.environ.items() if k != 'DBUS_SESSION_BUS_ADDRESS'
        and (not k.startswith('XDG_') or k in ('XDG_RUNTIME_DIR', 'XDG_SESSION_TYPE'))}

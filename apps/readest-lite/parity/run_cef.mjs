@@ -130,6 +130,16 @@ page.on('console', (m) => {
   if (t.startsWith('PARITY-IPC ')) ipc.push(JSON.parse(t.slice('PARITY-IPC '.length)));
 });
 await page.addInitScript({ content: fs.readFileSync(path.join(here, 'ipc-log.js'), 'utf8') });
+// `pick`: what the file picker returns (pick.js), copied where run_lite.py copies them.
+const picks = (scenario.pick ?? []).map((paths) => paths.map((p) => {
+  const to = path.resolve(`${out}/home/Drop/Readest/${path.basename(p)}`);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.copyFileSync(p, to);
+  return to;
+}));
+await page.addInitScript({
+  content: fs.readFileSync(path.join(here, 'pick.js'), 'utf8') + `\n__parityPick(${JSON.stringify(picks)});\n`,
+});
 if (process.env.PARITY_BACKEND) {
   // PARITY_ACCOUNT: the other app's account (lite), to see what that app synced.
   const account = process.env.PARITY_ACCOUNT ?? 'cef';
