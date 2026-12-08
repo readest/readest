@@ -5,7 +5,12 @@
  * one call per animation frame. Coordinates are physical pixels; pointer
  * positions come in CSS pixels (`screenX`/`screenY`) and are scaled.
  */
-import { getCurrentWindow, PhysicalPosition, PhysicalSize } from '@tauri-apps/api/window';
+import {
+  getCurrentWindow,
+  PhysicalPosition,
+  PhysicalSize,
+  type Window,
+} from '@tauri-apps/api/window';
 
 export type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
@@ -90,15 +95,80 @@ const watchRelease = () => {
   };
 };
 
+/**
+ * How far (CSS px) the top bar of a maximized or fullscreen window has to be
+ * dragged before the window restores, so a click never changes its state.
+ */
+const RESTORE_DRAG_THRESHOLD = 8;
+
+/**
+ * Leaves fullscreen and maximized, then waits (up to 30 frames) for the window
+ * manager to apply the restored size, which it does asynchronously.
+ */
+const restoreWindow = async (win: Window, fullscreen: boolean, before: PhysicalSize) => {
+  if (fullscreen) await win.setFullscreen(false);
+  await win.unmaximize();
+  for (let i = 0; i < 30; i++) {
+    await new Promise(requestAnimationFrame);
+    const [maximized, size] = await Promise.all([win.isMaximized(), win.outerSize()]);
+    if (!maximized && (size.width !== before.width || size.height !== before.height)) return size;
+  }
+  return win.outerSize();
+};
+
+/**
+ * Restores a maximized or fullscreen window once its top bar is dragged, as
+ * window managers do for native title bars: the press point stays under the
+ * pointer at the same share of the window's width, then the window follows it.
+ */
+const restoreOnDrag = (
+  win: Window,
+  startEvent: MouseEvent,
+  start: PhysicalPosition,
+  size: PhysicalSize,
+  scale: number,
+  fullscreen: boolean,
+) => {
+  const grab = { x: startEvent.clientX * scale, y: startEvent.clientY * scale };
+  let origin: { x: number; y: number } | null = null;
+  let restoring = false;
+  let latest = { dx: 0, dy: 0 };
+  const follow = ({ dx, dy }: { dx: number; dy: number }) => {
+    if (!origin) return;
+    win.setPosition(
+      new PhysicalPosition(Math.round(origin.x + dx * scale), Math.round(origin.y + dy * scale)),
+    );
+  };
+  trackPointer(startEvent, (delta) => {
+    latest = delta;
+    if (origin) {
+      follow(delta);
+      return;
+    }
+    if (restoring || Math.hypot(delta.dx, delta.dy) < RESTORE_DRAG_THRESHOLD) return;
+    restoring = true;
+    restoreWindow(win, fullscreen, size).then((restored) => {
+      origin = { x: start.x + grab.x - (grab.x / size.width) * restored.width, y: start.y };
+      follow(latest);
+    });
+  });
+};
+
 export const startPointerWindowMove = async (startEvent: MouseEvent) => {
   const released = watchRelease();
   const win = getCurrentWindow();
-  if (await win.isMaximized()) {
-    released();
+  const [maximized, fullscreen, start, size, scale] = await Promise.all([
+    win.isMaximized(),
+    win.isFullscreen(),
+    win.outerPosition(),
+    win.outerSize(),
+    win.scaleFactor(),
+  ]);
+  if (released()) return;
+  if (maximized || fullscreen) {
+    restoreOnDrag(win, startEvent, start, size, scale, fullscreen);
     return;
   }
-  const [start, scale] = await Promise.all([win.outerPosition(), win.scaleFactor()]);
-  if (released()) return;
   trackPointer(startEvent, ({ dx, dy }) => {
     win.setPosition(
       new PhysicalPosition(Math.round(start.x + dx * scale), Math.round(start.y + dy * scale)),
