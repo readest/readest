@@ -21,6 +21,7 @@ interface TTSHighlightStyleEditorProps {
   onStyleChange: (style: TTSHighlightStyle) => void;
   onColorChange: (color: string) => void;
   onCustomColorsChange: (colors: string[]) => void;
+  'data-setting-id'?: string;
 }
 
 const TTSHighlightStyleEditor: React.FC<TTSHighlightStyleEditorProps> = ({
@@ -32,6 +33,7 @@ const TTSHighlightStyleEditor: React.FC<TTSHighlightStyleEditorProps> = ({
   onStyleChange,
   onColorChange,
   onCustomColorsChange,
+  'data-setting-id': dataSettingId,
 }) => {
   const _ = useTranslation();
 
@@ -64,7 +66,7 @@ const TTSHighlightStyleEditor: React.FC<TTSHighlightStyleEditorProps> = ({
   };
 
   return (
-    <BoxedList title={_('TTS Highlighting')}>
+    <BoxedList title={_('TTS Highlighting')} data-setting-id={dataSettingId}>
       <SettingsRow label={_('Granularity')}>
         <SettingsSelect
           value={granularity}
