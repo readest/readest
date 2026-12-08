@@ -24,6 +24,31 @@ import {
 // Postgres program_limit_exceeded: here, an index row over the btree maximum.
 const ROW_TOO_LARGE = '54000';
 
+// The stored-row lookup lists ids in its URL. A batch of long "words" (whole
+// passages) made that URL longer than the server accepts, so each request's
+// list stays under this many URL-encoded characters (self-hosted Kong refuses
+// request lines over 8 KB). A longer single id still goes alone.
+const LOOKUP_URL_CHARS = 6000;
+
+const lookupChunks = (ids: string[]): string[][] => {
+  const chunks: string[][] = [];
+  let chunk: string[] = [];
+  let size = 0;
+  for (const id of new Set(ids)) {
+    // The quoted id and its comma, encoded as postgrest-js sends them.
+    const len = new URLSearchParams({ v: `"${id}",` }).toString().length - 2;
+    if (chunk.length && size + len > LOOKUP_URL_CHARS) {
+      chunks.push(chunk);
+      chunk = [];
+      size = 0;
+    }
+    chunk.push(id);
+    size += len;
+  }
+  if (chunk.length) chunks.push(chunk);
+  return chunks;
+};
+
 const errorResponse = (status: number, message: string) =>
   NextResponse.json({ error: message }, { status });
 
@@ -86,20 +111,20 @@ export async function POST(req: NextRequest) {
   if (!incoming.length) return NextResponse.json({ rows: [], rejected }, { status: 200 });
 
   const supabase = createSupabaseClient(token);
-  const { data: existing, error: readError } = await supabase
-    .from('vocabulary')
-    .select('*')
-    .eq('user_id', user.id)
-    .in(
-      'id',
-      incoming.map((r) => r.id),
-    );
-  if (readError) {
-    console.error('read vocabulary failed', readError);
-    return errorResponse(500, 'Failed to read vocabulary');
+  const stored = new Map<string, VocabularyRow>();
+  for (const ids of lookupChunks(incoming.map((r) => r.id))) {
+    const { data: existing, error: readError } = await supabase
+      .from('vocabulary')
+      .select('*')
+      .eq('user_id', user.id)
+      .in('id', ids);
+    if (readError) {
+      console.error('read vocabulary failed', readError);
+      return errorResponse(500, 'Failed to read vocabulary');
+    }
+    for (const r of (existing as VocabularyRow[] | null) ?? []) stored.set(r.id, r);
   }
 
-  const stored = new Map((existing as VocabularyRow[] | null)?.map((r) => [r.id, r]) ?? []);
   const updatedAt = new Date().toISOString();
   const merged = new Map<string, VocabularyRow & { user_id: string; updated_at: string }>();
   for (const r of incoming) {
