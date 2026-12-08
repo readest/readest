@@ -1,7 +1,8 @@
 """backend.py up DIR [BOOK...] | init DIR APP | down DIR: a local Readest server for behavior runs.
 
 `up` starts the repo's self-host stack (docker/compose.yaml: Postgres, GoTrue, PostgREST, Kong on
-:8000) under the compose project readest-parity, S3 storage on :9000 (SeaweedFS, open to any
+:8010) under the compose project readest-parity, its containers named readest-parity-* so that it
+runs beside another self-host stack (supabase-*, Kong on :8000), S3 storage on :9000 (SeaweedFS, open to any
 request: quay.io refuses MinIO's image here and Docker Hub no longer has it), and readest-app's dev
 server on :3210 against them. It signs up a user per app (APP: lite, cef) and uploads each BOOK with
 a cover to each, as another device would: the book and the cover through /api/storage/upload, the
@@ -18,7 +19,7 @@ from io import BytesIO
 here = os.path.dirname(os.path.abspath(__file__))
 repo = os.path.abspath(f'{here}/../../..')
 app_dir = f'{repo}/apps/readest-app'
-PROJECT, KONG, API, S3 = 'readest-parity', 'http://localhost:8000', 'http://localhost:3210', 'http://localhost:9000'
+PROJECT, KONG, API, S3 = 'readest-parity', 'http://localhost:8010', 'http://localhost:3210', 'http://localhost:9000'
 S3_CONTAINER = f'{PROJECT}-s3'
 EMAILS, PASSWORD = {'lite': 'parity-lite@example.com', 'cef': 'parity-cef@example.com'}, 'parity-password-1'
 
@@ -97,7 +98,10 @@ def up(d, books):
     env.update(JWT_SECRET=secret, POSTGRES_PASSWORD=secrets.token_hex(20),
                ANON_KEY=jwt({'role': 'anon', 'iss': 'supabase'}, secret),
                SERVICE_ROLE_KEY=jwt({'role': 'service_role', 'iss': 'supabase'}, secret))
+    env.update(KONG_HTTP_PORT=KONG.rsplit(':', 1)[1], API_EXTERNAL_URL=KONG)
     open(f'{d}/docker/.env', 'w').write(''.join(f'{k}={v}\n' for k, v in env.items()))
+    open(f'{d}/docker/compose.override.yaml', 'w').write('services:\n' + ''.join(
+        f'  {s}:\n    container_name: {PROJECT}-{s}\n' for s in ('db', 'kong', 'auth', 'rest')))
     compose(d, 'up', '-d', 'db', 'kong', 'auth', 'rest')
     subprocess.run(['docker', 'rm', '-f', S3_CONTAINER], capture_output=True)
     subprocess.run(['docker', 'run', '-d', '--name', S3_CONTAINER, '-p', '127.0.0.1:9000:8333', 'chrislusf/seaweedfs',
