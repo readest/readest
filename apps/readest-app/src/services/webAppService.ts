@@ -5,6 +5,7 @@ import { getOSPlatform, isValidURL } from '@/utils/misc';
 import { isSafariBrowser } from '@/utils/ua';
 import { getPathFilename, getURLFilename } from '@/utils/path';
 import { RemoteFile } from '@/utils/file';
+import { removeEntryWhenUnlocked } from '@/utils/opfs';
 import { detectViewTransitionGroup, detectViewTransitionsAPI } from '@/utils/viewTransition';
 import { isPWA } from './environment';
 import { BaseAppService } from './appService';
@@ -414,7 +415,7 @@ const webFileSystem: FileSystem = {
       await source.pipeTo(await handle.createWritable());
     } catch (error) {
       // An empty new file would pass exists() and hide a copy in IndexedDB.
-      if (!existed) await dir.removeEntry(name).catch(() => {});
+      if (!existed) await removeEntryWhenUnlocked(dir, name);
       throw error;
     }
     // A copy saved before OPFS would otherwise linger in IndexedDB.

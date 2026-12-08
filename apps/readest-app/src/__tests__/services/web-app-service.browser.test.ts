@@ -65,14 +65,18 @@ const idbRecord = (path: string) =>
 const putIdbRecord = (path: string, content: string) =>
   withStore('readwrite', (store) => store.put({ path, content }));
 
-/** The text of the OPFS file at a resolved path, or null when there is none. */
-async function opfsText(path: string): Promise<string | null> {
+async function opfsFileHandle(path: string): Promise<FileSystemFileHandle> {
   const segments = path.split('/');
   const name = segments.pop()!;
+  let dir = await navigator.storage.getDirectory();
+  for (const segment of segments) dir = await dir.getDirectoryHandle(segment);
+  return dir.getFileHandle(name);
+}
+
+/** The text of the OPFS file at a resolved path, or null when there is none. */
+async function opfsText(path: string): Promise<string | null> {
   try {
-    let dir = await navigator.storage.getDirectory();
-    for (const segment of segments) dir = await dir.getDirectoryHandle(segment);
-    return await (await (await dir.getFileHandle(name)).getFile()).text();
+    return await (await (await opfsFileHandle(path)).getFile()).text();
   } catch {
     return null;
   }
@@ -189,6 +193,30 @@ describe('WebAppService', () => {
         service.writeFile('failed/old.epub', 'Books', new BrokenFile([], 'old.epub')),
       ).rejects.toThrow('connection lost');
       expect(await service.readFile('failed/old.epub', 'Books', 'text')).toBe('old bytes');
+    });
+
+    it('leaves no new file behind when its writable lets go of it late (#8480)', async () => {
+      // Chromium gives a failed writable's lock back a moment after pipeTo
+      // rejects, and removeEntry refuses a file a writable still holds. Under
+      // load the cleanup ran in that moment and the empty file stayed. A second
+      // writable that lets go 50 ms after the failure stands in for it.
+      class LateUnlockFile extends File {
+        override stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
+          return new ReadableStream({
+            pull: async (c) => {
+              const handle = await opfsFileHandle('Readest/Books/late/new.epub');
+              const other = await handle.createWritable();
+              setTimeout(() => void other.abort(), 50);
+              c.error(new Error('connection lost'));
+            },
+          });
+        }
+      }
+
+      await expect(
+        service.writeFile('late/new.epub', 'Books', new LateUnlockFile([], 'new.epub')),
+      ).rejects.toThrow('connection lost');
+      expect(await service.exists('late/new.epub', 'Books')).toBe(false);
     });
   });
 
