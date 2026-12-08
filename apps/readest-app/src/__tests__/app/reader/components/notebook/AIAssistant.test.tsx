@@ -102,12 +102,14 @@ afterEach(() => {
   book.indexed = true;
 });
 
-// Enter sends only once the composer has re-rendered with the typed text.
+// Enter sends only once the composer has re-rendered with the typed text. The
+// runtime's first history load can remount the message box after typing, and a
+// key on the detached one never reaches React, so each step finds it anew.
+const messageBox = () => screen.getByPlaceholderText('Ask about this book...');
 const send = async (text: string) => {
-  const input = screen.getByPlaceholderText('Ask about this book...');
-  fireEvent.change(input, { target: { value: text } });
-  await waitFor(() => expect(input.closest('form')?.dataset['empty']).toBe('false'));
-  fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+  fireEvent.change(messageBox(), { target: { value: text } });
+  await waitFor(() => expect(messageBox().closest('form')?.dataset['empty']).toBe('false'));
+  fireEvent.keyDown(messageBox(), { key: 'Enter', code: 'Enter' });
 };
 
 it('shows the message box for a saved conversation with no messages yet', async () => {
