@@ -187,3 +187,20 @@ it('ignores and clears an active conversation belonging to another book', async 
   expect(await screen.findByText('Ready to read')).toBeTruthy();
   expect(chat.addMessage).not.toHaveBeenCalled();
 });
+
+it("drops the previous book's unsaved chat when the AI tab switches books", async () => {
+  chat.activeConversationId = null;
+  chat.activeConversationBookHash = null;
+
+  const { rerender } = render(<AIAssistant bookKey='book-1' />);
+  await screen.findByText(EMPTY_STATE);
+  const input = screen.getByPlaceholderText('Ask about this book...');
+  fireEvent.change(input, { target: { value: 'Question from book one' } });
+  fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+  expect(await screen.findByText('Ready to read')).toBeTruthy();
+
+  rerender(<AIAssistant bookKey='book2-1' />);
+
+  await waitFor(() => expect(screen.queryByText('Question from book one')).toBeNull());
+  expect(screen.getByText(EMPTY_STATE).tagName).toBe('P');
+});

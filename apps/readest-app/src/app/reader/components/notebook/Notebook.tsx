@@ -333,10 +333,7 @@ const Notebook: React.FC = () => {
         </div>
         {notebookActiveTab === 'ai' ? (
           <div className='flex min-h-0 flex-1 flex-col'>
-            <AIAssistant
-              key={`${sideBarBookKey}:${scopedActiveConversationId ?? 'new'}`}
-              bookKey={sideBarBookKey}
-            />
+            <AIAssistant key={scopedActiveConversationId ?? 'new'} bookKey={sideBarBookKey} />
           </div>
         ) : notebookActiveTab === 'dictionary' ? (
           <DictionaryView dir={panelDir} />

@@ -474,7 +474,9 @@ const LegacyAIAssistant = ({ bookKey }: AIAssistantProps) => {
   if (!backend) return null;
 
   return (
+    // A new chat per book; indexing state above stays across book switches.
     <AIAssistantChat
+      key={bookHash}
       aiSettings={aiSettings}
       bookHash={bookHash}
       bookTitle={bookTitle}
