@@ -139,6 +139,13 @@ describe('Readest Cloud AI', () => {
     expect(sent().model).toBe('readest-xray');
   });
 
+  // Only what the limits counted goes on: other fields would be input too.
+  it('passes on only the role and content of each message', async () => {
+    const extra = { function_call: { name: 'f', arguments: '安'.repeat(20_000) }, name: 'x' };
+    await post({ model: 'xray', messages: [{ ...MESSAGES[0], ...extra }], stream: true });
+    expect(sent().messages).toEqual([{ role: MESSAGES[0]!.role, content: MESSAGES[0]!.content }]);
+  });
+
   // A lookup asks far less than an X-Ray batch; one feature's room isn't
   // another's.
   it('holds each feature to its own limits, before charging a call', async () => {

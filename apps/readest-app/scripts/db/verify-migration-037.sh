@@ -51,6 +51,43 @@ SQL
 $PSQL -f "$MIGRATIONS/037_ai_calls.sql"
 $PSQL -f "$MIGRATIONS/037_ai_calls.sql"
 
+# In a second database, the table of a first draft of this migration, with a
+# call from the plan and one from a pack: applying 037 keeps where they came
+# from.
+"$PGBIN/createdb" -h 127.0.0.1 -p "$PORT" -U postgres draft
+DRAFT="$PGBIN/psql -h 127.0.0.1 -p $PORT -U postgres -d draft -v ON_ERROR_STOP=1 -q -X"
+$DRAFT <<SQL
+create schema auth;
+create table auth.users (id uuid primary key);
+insert into auth.users values ('$U1');
+create table public.ai_calls (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  feature text not null,
+  source text not null check (source in ('plan', 'pack')),
+  cycle_started_at timestamp with time zone not null,
+  model text,
+  input_tokens integer,
+  output_tokens integer,
+  created_at timestamp with time zone not null default now()
+);
+insert into public.ai_calls (user_id, feature, source, cycle_started_at)
+  values ('$U1', 'xray', 'plan', now()), ('$U1', 'xray', 'pack', now());
+SQL
+$DRAFT -f "$MIGRATIONS/037_ai_calls.sql"
+$DRAFT -f "$MIGRATIONS/037_ai_calls.sql"
+$DRAFT <<SQL
+do \$\$ begin
+  assert (select string_agg(plan_calls || '+' || pack_calls, ',' order by id) from public.ai_calls) = '1+0,0+1',
+    'the calls of a first draft keep where they came from';
+  assert not exists (select from information_schema.columns where table_name = 'ai_calls' and column_name = 'source'),
+    'the first draft''s source is gone';
+  assert (select count(*) from pg_proc where proname = 'charge_ai_call') = 1, 'only the new charge_ai_call is left';
+  raise notice 'ok 0: a first draft upgraded';
+end \$\$;
+SQL
+
+
 $PSQL <<SQL
 set role service_role;
 create temp table took (n int, call_id bigint, cycle_calls int, pack_calls_used int);

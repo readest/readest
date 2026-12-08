@@ -40,8 +40,10 @@ const parseMessages = (messages: unknown, limits: Limits): Message[] | null => {
       typeof (m as Message).content === 'string',
   );
   if (!valid) return null;
-  const tokens = (messages as Message[]).reduce((sum, m) => sum + estimateTokens(m.content), 0);
-  return tokens <= limits.maxInput ? (messages as Message[]) : null;
+  // Only what the limits count goes on: any other field would be input too.
+  const parsed = (messages as Message[]).map(({ role, content }) => ({ role, content }));
+  const tokens = parsed.reduce((sum, m) => sum + estimateTokens(m.content), 0);
+  return tokens <= limits.maxInput ? parsed : null;
 };
 
 /**

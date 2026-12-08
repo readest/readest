@@ -36,11 +36,23 @@ CREATE TABLE IF NOT EXISTS public.ai_calls (
 CREATE INDEX IF NOT EXISTS idx_ai_calls_user_created ON public.ai_calls (user_id, created_at);
 ALTER TABLE public.ai_calls ENABLE ROW LEVEL SECURITY;
 
--- Where a first draft of this migration ran, with one call a request.
+-- Where a first draft of this migration ran, with one call a request: its
+-- calls keep where they came from.
 ALTER TABLE public.ai_calls
   ADD COLUMN IF NOT EXISTS plan_calls integer NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS pack_calls integer NOT NULL DEFAULT 0,
-  DROP COLUMN IF EXISTS source;
+  ADD COLUMN IF NOT EXISTS pack_calls integer NOT NULL DEFAULT 0;
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'ai_calls' AND column_name = 'source'
+  ) THEN
+    UPDATE public.ai_calls
+      SET plan_calls = (source = 'plan')::integer, pack_calls = (source = 'pack')::integer;
+    ALTER TABLE public.ai_calls DROP COLUMN source;
+  END IF;
+END
+$$;
 DROP FUNCTION IF EXISTS public.charge_ai_call(uuid, text, integer, integer);
 
 -- Takes a request's calls: from the plan while the week has some left, the
