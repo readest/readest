@@ -41,17 +41,18 @@ describe("Readest Cloud AI: this week's credits", () => {
   });
 
   it('has nothing used and no end before the first request', async () => {
-    expect(await (await get()).json()).toEqual({ used: 0, total: 10, resetAt: null });
+    expect(await (await get()).json()).toEqual({ used: 0, total: 10, resetIn: null });
   });
 
-  it('reports the credits used and when the week ends, 7 days after it began', async () => {
+  // How long, not when: the device's clock may differ from the server's.
+  it('reports the credits used and how long the week has left, of the 7 days', async () => {
     h.week = { cycleStartedAt: new Date(NOW - 2 * DAY).toISOString(), used: 6.4321 };
-    expect(await (await get()).json()).toEqual({ used: 6.4321, total: 10, resetAt: NOW + 5 * DAY });
+    expect(await (await get()).json()).toEqual({ used: 6.4321, total: 10, resetIn: 5 * DAY });
   });
 
   it('starts again once the week is over, until the next request begins one', async () => {
     h.week = { cycleStartedAt: new Date(NOW - 8 * DAY).toISOString(), used: 10.0377 };
-    expect(await (await get()).json()).toEqual({ used: 0, total: 10, resetAt: null });
+    expect(await (await get()).json()).toEqual({ used: 0, total: 10, resetIn: null });
   });
 
   it.each([
