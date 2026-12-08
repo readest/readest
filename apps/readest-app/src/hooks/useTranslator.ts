@@ -14,9 +14,10 @@ import {
   UseTranslatorOptions,
 } from '@/services/translators';
 import {
-  closeBookTranslations,
   flushBookTranslations,
+  holdBookTranslations,
   openBookTranslations,
+  releaseBookTranslations,
 } from '@/services/translators/bookSync';
 import { polish, preprocess } from '@/services/translators';
 import { eventDispatcher } from '@/utils/event';
@@ -61,13 +62,14 @@ export function useTranslator({
 
   useEffect(() => {
     if (!bookHash) return;
+    holdBookTranslations(bookHash);
     const flushWhenHidden = () => {
       if (document.visibilityState === 'hidden') void flushBookTranslations(bookHash);
     };
     document.addEventListener('visibilitychange', flushWhenHidden);
     return () => {
       document.removeEventListener('visibilitychange', flushWhenHidden);
-      void closeBookTranslations(bookHash);
+      void releaseBookTranslations(bookHash);
     };
   }, [bookHash]);
 

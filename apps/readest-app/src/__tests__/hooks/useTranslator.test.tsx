@@ -199,6 +199,22 @@ describe('translations of a book synced with Book Data', () => {
     hook.unmount();
   });
 
+  it('keeps one sync for the book while another view of it stays open', async () => {
+    const dest = cloud();
+    h.destinations = [dest];
+    generateTextMock.mockResolvedValue({ text: 'Bonjour' });
+    const { hook: page } = await translateOn(device());
+    // The table of contents translates the same book, then its tab closes.
+    const toc = renderHook(() => useTranslator(options));
+    toc.unmount();
+    await act(async () => {
+      await page.result.current.translate(['World']);
+    });
+    page.unmount();
+    await vi.waitFor(() => expect(dest.files.size).toBe(1));
+    expect(dest.lists).toBe(1);
+  });
+
   it('syncs nothing with Book Data off', async () => {
     h.destinations = [];
     generateTextMock.mockResolvedValue({ text: 'Bonjour' });

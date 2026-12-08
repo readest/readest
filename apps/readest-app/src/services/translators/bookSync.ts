@@ -18,9 +18,14 @@ export const TRANSLATION_BATCH_SIZE = 200;
 // How long a translation waits for the batches other devices synced, when the
 // book opens, before it asks the translator.
 export const TRANSLATION_SYNC_WAIT_MS = 5000;
+// Translations not in a batch yet are saved this long after the last one, so a
+// closed window or a killed app loses none: the next open batches them.
+export const TRANSLATION_PENDING_SAVE_MS = 2000;
 export const getBookTranslationsDir = (bookHash: string) => `book-translations/${bookHash}`;
 
 const BATCH = /^[0-9a-f]{32}\.json$/;
+// Not a batch: never listed or sent.
+const PENDING_FILE = 'pending.json';
 
 type Pair = [string, string];
 
@@ -47,6 +52,8 @@ export const createBookTranslations = (
   const dir = getBookTranslationsDir(bookHash);
   const synced = new Map<string, string>();
   const pending = new Map<string, string>();
+  // What an earlier session left unsent, for the first batch of this one.
+  let restored: Pair[] = [];
   const take = (pairs: Pair[]) => {
     for (const [key, translation] of pairs) if (!synced.has(key)) synced.set(key, translation);
   };
@@ -88,34 +95,55 @@ export const createBookTranslations = (
     for (const unit of await kind.listLocal()) {
       take(parseBatch(await kind.readLocal(unit, unit).catch(() => null)) ?? []);
     }
+    const saved = await kind.readLocal(PENDING_FILE, PENDING_FILE).catch(() => null);
+    restored = parseBatch(saved) ?? [];
   })();
+  const opening = getDestinations().catch(() => []);
   const pulled = run(async () => {
     await loaded;
-    await pullBookData(kind, bookHash, await getDestinations(), listings);
+    await pullBookData(kind, bookHash, await opening, listings);
   });
   // Batches an earlier upload left behind go out now.
-  run(async () => pushBookData(kind, bookHash, await getDestinations(), listings));
+  run(async () => pushBookData(kind, bookHash, await opening, listings));
   const ready = loaded.then(() =>
     Promise.race([pulled, new Promise((resolve) => setTimeout(resolve, TRANSLATION_SYNC_WAIT_MS))]),
   );
 
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  const savePending = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      void (async () => {
+        // With Book Data off, translations stay in this device's translation cache.
+        if (!(await opening).length) return;
+        await appService.createDir(dir, 'Cache', true);
+        await appService.writeFile(`${dir}/${PENDING_FILE}`, 'Cache', JSON.stringify([...pending]));
+      })().catch(() => {});
+    }, TRANSLATION_PENDING_SAVE_MS);
+  };
+
   const flush = async () => {
     const added = [...pending];
     pending.clear();
-    await loaded;
-    const pairs = added.filter(([key]) => !synced.has(key));
+    // Compared with what this device and the open-time sync already hold.
+    await ready;
+    const pairs = [...new Map([...restored.splice(0), ...added])].filter(
+      ([key]) => !synced.has(key),
+    );
     if (!pairs.length) return;
     try {
       const destinations = await getDestinations();
-      // With Book Data off, translations stay in this device's translation cache.
       if (!destinations.length) return;
       const body = JSON.stringify(pairs);
       await appService.createDir(dir, 'Cache', true);
       await appService.writeFile(`${dir}/${md5(body)}.json`, 'Cache', body);
       take(pairs);
+      savePending();
       await run(async () => pushBookData(kind, bookHash, destinations, listings));
     } catch (err) {
       console.warn('Book translation sync failed', err);
+      for (const [key, translation] of pairs) if (!pending.has(key)) pending.set(key, translation);
+      savePending();
     }
   };
 
@@ -130,6 +158,7 @@ export const createBookTranslations = (
       if (!translation || synced.has(key) || pending.has(key)) return;
       pending.set(key, translation);
       if (pending.size >= TRANSLATION_BATCH_SIZE) void flush();
+      else savePending();
     },
     flush,
   };
@@ -137,10 +166,30 @@ export const createBookTranslations = (
 
 export type BookTranslations = ReturnType<typeof createBookTranslations>;
 
-// One session per open book, shared by everything that translates in it.
+// One session per open book, shared by every view that translates in it (the
+// page and the table of contents). It lives while any of them holds it.
 const sessions = new Map<string, BookTranslations>();
+const holders = new Map<string, number>();
 
+export const holdBookTranslations = (bookHash: string) => {
+  holders.set(bookHash, (holders.get(bookHash) ?? 0) + 1);
+};
+
+export const releaseBookTranslations = (bookHash: string) => {
+  const left = (holders.get(bookHash) ?? 1) - 1;
+  if (left > 0) {
+    holders.set(bookHash, left);
+    return;
+  }
+  holders.delete(bookHash);
+  const session = sessions.get(bookHash);
+  sessions.delete(bookHash);
+  return session?.flush();
+};
+
+/** The book's session, or undefined once no view holds it. */
 export const openBookTranslations = (appService: AppService, bookHash: string) => {
+  if (!holders.has(bookHash)) return undefined;
   let session = sessions.get(bookHash);
   if (!session) {
     session = createBookTranslations(appService, bookHash, async () => {
@@ -154,9 +203,3 @@ export const openBookTranslations = (appService: AppService, bookHash: string) =
 };
 
 export const flushBookTranslations = (bookHash: string) => sessions.get(bookHash)?.flush();
-
-export const closeBookTranslations = (bookHash: string) => {
-  const session = sessions.get(bookHash);
-  sessions.delete(bookHash);
-  return session?.flush();
-};

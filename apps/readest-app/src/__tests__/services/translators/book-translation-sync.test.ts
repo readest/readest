@@ -1,8 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ destinations: [] as unknown[] }));
+vi.mock('@/services/sync/bookData/destinationsFor', () => ({
+  getBookDataDestinations: async () => h.destinations,
+}));
+
 import type { BookDataDestination } from '@/services/sync/bookData/types';
 import {
   createBookTranslations,
+  holdBookTranslations,
+  openBookTranslations,
+  releaseBookTranslations,
   TRANSLATION_BATCH_SIZE,
+  TRANSLATION_PENDING_SAVE_MS,
   TRANSLATION_SYNC_WAIT_MS,
 } from '@/services/translators/bookSync';
 import type { AppService } from '@/types/system';
@@ -113,5 +123,73 @@ describe('book translation sync', () => {
     expect(found).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
     expect(found).toBeUndefined();
+  });
+
+  it('keeps unsent translations on the device until the book opens again', async () => {
+    vi.useFakeTimers();
+    const dest = cloud();
+    const app = device();
+    const killed = open(app, [dest]);
+    killed.add(key('Hello'), 'Bonjour');
+    await vi.advanceTimersByTimeAsync(TRANSLATION_PENDING_SAVE_MS);
+    // The app is killed here, before any batch is written.
+    vi.useRealTimers();
+
+    await open(app, [dest]).flush();
+    expect(dest.files.size).toBe(1);
+    expect(await open(device(), [dest]).get(key('Hello'))).toBe('Bonjour');
+  });
+
+  it('keeps translations whose batch could not be written for the next one', async () => {
+    const dest = cloud();
+    const app = device();
+    const a = open(app, [dest]);
+    a.add(key('Hello'), 'Bonjour');
+    app.failWrites = true;
+    await a.flush();
+    expect(dest.files.size).toBe(0);
+
+    app.failWrites = false;
+    await a.flush();
+    expect(dest.files.size).toBe(1);
+  });
+
+  it('does not send again what the open-time sync brings in', async () => {
+    const dest = cloud();
+    const a = open(device(), [dest]);
+    a.add(key('Hello'), 'Bonjour');
+    await a.flush();
+
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const slow: BookDataDestination = {
+      ...dest,
+      list: async (...args) => {
+        await answered;
+        return dest.list(...args);
+      },
+    };
+    const b = open(device(), [slow]);
+    // B's own cache has another translation of it, met before the sync is in.
+    b.add(key('Hello'), 'Bonjour !');
+    const flushed = b.flush();
+    answer();
+    await flushed;
+    expect(dest.files.size).toBe(1);
+  });
+});
+
+describe('book translation sessions', () => {
+  const app = device() as unknown as AppService;
+
+  it('keeps one session while any view of the book holds it', async () => {
+    holdBookTranslations(BOOK); // the page
+    holdBookTranslations(BOOK); // the table of contents
+    const session = openBookTranslations(app, BOOK);
+    expect(session).toBeDefined();
+    await releaseBookTranslations(BOOK);
+    expect(openBookTranslations(app, BOOK)).toBe(session);
+    await releaseBookTranslations(BOOK);
+    expect(openBookTranslations(app, BOOK)).toBeUndefined();
   });
 });
