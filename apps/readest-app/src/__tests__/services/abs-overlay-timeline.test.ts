@@ -3,6 +3,7 @@ import {
   buildOverlayTimeline,
   findPageClip,
   isClipOnPage,
+  isOutsideNarration,
   matchesAudiobook,
   overlayClipAt,
 } from '@/services/audiobookshelf/overlayTimeline';
@@ -79,6 +80,31 @@ describe('overlayClipAt', () => {
     // Past the last clip of chapter 1, in its credits: still chapter 1's text.
     expect(overlayClipAt(timeline, 11)).toMatchObject({ sectionIndex: 1, textId: 's2' });
     expect(overlayClipAt(timeline, 500)).toMatchObject({ sectionIndex: 2, textId: 's2' });
+  });
+
+  it('works without Array.prototype.findLast (Safari 15.2, older Android WebViews)', () => {
+    const timeline = twoChapters();
+    const findLast = Object.getOwnPropertyDescriptor(Array.prototype, 'findLast')!;
+    Reflect.deleteProperty(Array.prototype, 'findLast');
+    let clip: unknown;
+    try {
+      clip = overlayClipAt(timeline, 12);
+    } catch (error) {
+      clip = error;
+    } finally {
+      Object.defineProperty(Array.prototype, 'findLast', findLast);
+    }
+    expect(clip).toMatchObject({ sectionIndex: 2, textId: 's1' });
+  });
+});
+
+describe('isOutsideNarration', () => {
+  it('tells a page in a section with no narration from one in a narrated section', () => {
+    const timeline = twoChapters();
+    expect(isOutsideNarration(timeline, 'epubcfi(/6/10!/4/2/1:0)')).toBe(true);
+    expect(isOutsideNarration(timeline, 'epubcfi(/6/6!/4/2/1:0)')).toBe(false);
+    // A position that isn't a CFI says nothing about where it is.
+    expect(isOutsideNarration(timeline, '42')).toBe(false);
   });
 });
 

@@ -9,7 +9,13 @@
 // to cover the whole file, so the end of its last clip is the file's length.
 
 import type { BookDoc } from '@/libs/document';
-import { parseSmil, smilAudioEnds } from '@/services/tts/mediaOverlay/parseSmil';
+import {
+  parseSmilDocument,
+  smilAudioEnds,
+  smilPars,
+  type SmilPar,
+} from '@/services/tts/mediaOverlay/parseSmil';
+import { getIndexFromCfi } from '@/utils/cfi';
 
 /**
  * How far the recording's length may be from the audiobook's before the two
@@ -34,12 +40,26 @@ export interface OverlayTimeline {
   clips: OverlayClip[];
 }
 
-export const buildOverlayTimeline = (
-  overlays: { sectionIndex: number; href: string; xml: string }[],
-): OverlayTimeline | null => {
+/** One section's SMIL, read: its narrated elements and how far into each file it reaches. */
+interface SectionOverlay {
+  sectionIndex: number;
+  pars: SmilPar[];
+  ends: Map<string, number>;
+}
+
+const readSectionOverlay = (sectionIndex: number, href: string, xml: string): SectionOverlay => {
+  const doc = parseSmilDocument(xml);
+  return {
+    sectionIndex,
+    pars: doc ? smilPars(doc, href) : [],
+    ends: doc ? smilAudioEnds(doc, href) : new Map(),
+  };
+};
+
+const layOutOverlays = (overlays: SectionOverlay[]): OverlayTimeline | null => {
   const ends = new Map<string, number>();
-  for (const { href, xml } of overlays) {
-    for (const [audio, end] of smilAudioEnds(xml, href)) {
+  for (const overlay of overlays) {
+    for (const [audio, end] of overlay.ends) {
       ends.set(audio, Math.max(ends.get(audio) ?? 0, end));
     }
   }
@@ -51,8 +71,8 @@ export const buildOverlayTimeline = (
     duration += ends.get(file)!;
   }
   const clips = overlays
-    .flatMap(({ sectionIndex, href, xml }) =>
-      parseSmil(xml, href).map((par) => ({
+    .flatMap(({ sectionIndex, pars }) =>
+      pars.map((par) => ({
         sectionIndex,
         textHref: par.textHref,
         textId: par.textId,
@@ -63,6 +83,11 @@ export const buildOverlayTimeline = (
   return clips.length ? { duration, clips } : null;
 };
 
+export const buildOverlayTimeline = (
+  overlays: { sectionIndex: number; href: string; xml: string }[],
+): OverlayTimeline | null =>
+  layOutOverlays(overlays.map((o) => readSectionOverlay(o.sectionIndex, o.href, o.xml)));
+
 /** Reads every section's SMIL from the book and builds its timeline, or null when it has none. */
 export const loadOverlayTimeline = async (book: BookDoc): Promise<OverlayTimeline | null> => {
   const loadText = book.loadText?.bind(book);
@@ -72,10 +97,16 @@ export const loadOverlayTimeline = async (book: BookDoc): Promise<OverlayTimelin
   );
   if (!overlays.length) return null;
   try {
-    const texts = await Promise.all(overlays.map(({ href }) => loadText(href)));
-    // A missing file would shift every later one: no timeline beats a wrong one.
-    if (texts.some((xml) => !xml)) return null;
-    return buildOverlayTimeline(overlays.map((overlay, i) => ({ ...overlay, xml: texts[i]! })));
+    // One file at a time, so reading a long recording never holds the page
+    // up for long.
+    const read: SectionOverlay[] = [];
+    for (const { sectionIndex, href } of overlays) {
+      const xml = await loadText(href);
+      // A missing file would shift every later one: no timeline beats a wrong one.
+      if (!xml) return null;
+      read.push(readSectionOverlay(sectionIndex, href, xml));
+    }
+    return layOutOverlays(read);
   } catch (error) {
     console.warn('Failed to read the Media Overlays timeline', error);
     return null;
@@ -87,8 +118,19 @@ export const matchesAudiobook = (timeline: OverlayTimeline, audiobookDuration: n
   Math.abs(timeline.duration - audiobookDuration) <= DURATION_TOLERANCE_SEC;
 
 /** The element being narrated at `seconds` into the audiobook. */
-export const overlayClipAt = (timeline: OverlayTimeline, seconds: number): OverlayClip =>
-  timeline.clips.findLast((clip) => clip.start <= seconds) ?? timeline.clips[0]!;
+export const overlayClipAt = (timeline: OverlayTimeline, seconds: number): OverlayClip => {
+  // Not findLast: older Android WebViews and Safari 15 lack it.
+  for (let i = timeline.clips.length - 1; i > 0; i--) {
+    if (timeline.clips[i]!.start <= seconds) return timeline.clips[i]!;
+  }
+  return timeline.clips[0]!;
+};
+
+/** True when `cfi` points into a section the recording doesn't narrate. */
+export const isOutsideNarration = (timeline: OverlayTimeline, cfi: string): boolean => {
+  const index = getIndexFromCfi(cfi);
+  return index !== null && !timeline.clips.some((clip) => clip.sectionIndex === index);
+};
 
 /** A page: its section and the range it shows. */
 interface Page {

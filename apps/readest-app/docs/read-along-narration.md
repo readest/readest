@@ -184,6 +184,10 @@ the EPUB shares the item's listening position (#8484):
   reader to the sentence playing at the server's position. That happens when
   the server's row is newer than this device's reading (the usual newest-wins
   rule) and its position moved since this device last pushed or followed it.
+  When the server's reading position also moved, into a section without
+  narration (an appendix another device read on into), the reader goes there
+  instead: only reading puts it there, and reading there leaves the listening
+  position behind.
 - **Reading** pushes the first narrated sentence on the page as the listening
   position, with the reading position. **Read Aloud** pushes the sentence it is
   playing, so pausing it and resuming in another client continues there.

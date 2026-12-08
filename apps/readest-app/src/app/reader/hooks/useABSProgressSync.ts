@@ -19,6 +19,7 @@ import {
 import {
   findPageClip,
   isClipOnPage,
+  isOutsideNarration,
   loadOverlayTimeline,
   matchesAudiobook,
   overlayClipAt,
@@ -64,7 +65,6 @@ export const useABSProgressSync = (bookKey: string) => {
   const getBookData = useBookDataStore((s) => s.getBookData);
   const getView = useReaderStore((s) => s.getView);
   const getViewSettings = useReaderStore((s) => s.getViewSettings);
-  const ttsLocation = useReaderStore((s) => s.viewStates[bookKey]?.viewSettings?.ttsLocation);
   const progress = useBookProgress(bookKey);
 
   const pullStarted = useRef(false);
@@ -113,14 +113,19 @@ export const useABSProgressSync = (bookKey: string) => {
       if (!target.companion) return Promise.resolve(null);
       overlayAudio.current ??= (async () => {
         const bookDoc = getBookData(bookKey)?.bookDoc;
-        const timeline = bookDoc ? await loadOverlayTimeline(bookDoc) : null;
-        if (!timeline) return null;
-        const duration = (await target.client.getItemExpanded(target.itemId)).media.duration;
-        if (!duration || !matchesAudiobook(timeline, duration)) return null;
+        if (!bookDoc?.sections?.some((section) => section.mediaOverlay?.href)) return null;
+        const [timeline, item] = await Promise.all([
+          loadOverlayTimeline(bookDoc),
+          target.client.getItemExpanded(target.itemId),
+        ]);
+        const duration = item.media.duration;
+        if (!timeline || !duration || !matchesAudiobook(timeline, duration)) return null;
         overlayMatched.current = true;
         return { timeline, duration };
       })().catch((error) => {
         console.warn('Failed to match the Media Overlays with the Audiobookshelf audiobook', error);
+        // Asked again on the next push or pull: a lookup that failed isn't a mismatch.
+        overlayAudio.current = null;
         return null;
       });
       return overlayAudio.current;
@@ -173,7 +178,6 @@ export const useABSProgressSync = (bookKey: string) => {
     // whether or not the server is reachable, and an unreachable server must
     // not let its older row win the next resume.
     writeLocalLastPlayedAt(target.hash, Date.now());
-    if (clip) writeLastSyncedAudioTime(target.hash, clip.start);
     try {
       await target.client.patchProgress(
         target.itemId,
@@ -185,6 +189,8 @@ export const useABSProgressSync = (bookKey: string) => {
         }),
       );
       if (position?.location) writeLastSyncedEbookLocation(target.hash, position.location);
+      // Only once the server has it: a failed push must be sent again.
+      if (clip) writeLastSyncedAudioTime(target.hash, clip.start);
       recordProgress('push', 1);
     } catch (error) {
       // Best-effort: a server that is off, unreachable, or has since been
@@ -221,7 +227,13 @@ export const useABSProgressSync = (bookKey: string) => {
       const [me, audio] = await Promise.all([target.client.getMe(), getOverlayAudio(target)]);
       const remote = findAbsEbookProgress(me?.mediaProgress, target.itemId);
       const lastSyncedLocation = readLastSyncedEbookLocation(target.hash);
-      if (remote?.ebookLocation) writeLastSyncedEbookLocation(target.hash, remote.ebookLocation);
+      // Only a page this open can act on counts as read: not one behind a
+      // deep-link preview, nor one that arrives after the book closed. The
+      // next open must still be able to go there.
+      const viewState = useReaderStore.getState().getViewState(bookKey);
+      if (remote?.ebookLocation && viewState && !viewState.previewMode) {
+        writeLastSyncedEbookLocation(target.hash, remote.ebookLocation);
+      }
       const config = getConfig(bookKey);
       const position = getBookProgress(bookKey);
       // Reading that happened while the pull was open outranks whatever the
@@ -239,17 +251,29 @@ export const useABSProgressSync = (bookKey: string) => {
             lastSyncedAudioTime: readLastSyncedAudioTime(target.hash),
           })
         : null;
-      if (audio && audioAt !== null) {
-        // Followed now, so the push that this move triggers, or a later open,
+      if (audio && audioAt !== null && view && position?.range && !viewState?.previewMode) {
+        // Taken in now, so the push that this move triggers, or a later open,
         // doesn't take it for a new one.
         writeLastSyncedAudioTime(target.hash, audioAt);
-        const clip = overlayClipAt(audio.timeline, audioAt);
-        // Already on the page: the ebook rule below may still have a newer CFI.
-        if (view && position?.range && !isClipOnPage(clip, position)) {
-          recordProgress('pull', 1);
-          if (useReaderStore.getState().getViewState(bookKey)?.previewMode) return;
-          view.goTo(`${clip.textHref}#${clip.textId}`);
-          eventDispatcher.dispatch('hint', { bookKey, message: _('Reading Progress Synced') });
+        // Only reading puts the row's page in a section with no narration, and
+        // reading there leaves the listening position as it was: such a page,
+        // new here, was read after it. The ebook rule below goes there.
+        const readOnFromAudio =
+          !!remote?.ebookLocation &&
+          remote.ebookLocation !== lastSyncedLocation &&
+          isOutsideNarration(audio.timeline, remote.ebookLocation);
+        if (!readOnFromAudio) {
+          const clip = overlayClipAt(audio.timeline, audioAt);
+          const move = !isClipOnPage(clip, position);
+          recordProgress('pull', move ? 1 : 0);
+          if (move) {
+            view.goTo(`${clip.textHref}#${clip.textId}`);
+            eventDispatcher.dispatch('hint', { bookKey, message: _('Reading Progress Synced') });
+          }
+          // The listening position stands even when its sentence is already
+          // on this page: the row's ebook position may be older, since
+          // listening never moves it, and following it would push that older
+          // time back.
           return;
         }
       }
@@ -307,11 +331,19 @@ export const useABSProgressSync = (bookKey: string) => {
   // Read Aloud playing the recording moves the listening position sentence by
   // sentence, between page turns: push it too, so pausing here and resuming
   // in another Audiobookshelf client picks up at the same sentence.
+  // The reader's 'tts-position' bus carries every move; the stored
+  // ttsLocation is updated in place, which notifies no subscriber.
   useEffect(() => {
-    if (!ttsLocation || !overlayMatched.current || !pullSettled.current) return;
-    handleAutoPush();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ttsLocation]);
+    const handlePosition = (event: CustomEvent) => {
+      if (event.detail?.bookKey !== bookKey) return;
+      if (!overlayMatched.current || !pullSettled.current) return;
+      handleAutoPush();
+    };
+    eventDispatcher.on('tts-position', handlePosition);
+    return () => {
+      eventDispatcher.off('tts-position', handlePosition);
+    };
+  }, [bookKey, handleAutoPush]);
 
   // Flush the pending push when the book closes (ReaderContent dispatches
   // 'sync-book-progress' before teardown) or the user taps the manual Sync
