@@ -1,6 +1,10 @@
 import * as CFI from 'foliate-js/epubcfi.js';
 import { create } from 'zustand';
-import { getContextTranslator } from '@/services/dictionaries/providers/contextProvider';
+import {
+  getAITranslator,
+  isAIAvailable,
+  isAICallsUsedUp,
+} from '@/services/dictionaries/providers/contextProvider';
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import environmentConfig from '@/services/environment';
 import { prepareOnDevice } from '@/services/translators/custom/onDevice';
@@ -11,9 +15,9 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { getBookProgress } from '@/store/readerProgressStore';
 import { useReaderStore } from '@/store/readerStore';
 import type { Book } from '@/types/book';
-import { getSignedInToken, isCustomTranslatorAllowed } from '@/utils/access';
+import type { CustomTranslator } from '@/types/translation';
 import { getSeriesIndex } from '@/utils/book';
-import { getTargetLang } from '@/utils/misc';
+import { getTargetLang, stubTranslation as _ } from '@/utils/misc';
 import type { XRayPassage } from './bookText';
 import type { XRayMention, XRayMentions } from './mentions';
 import {
@@ -27,6 +31,7 @@ import {
 } from './store';
 import { seriesXRay, withSeries } from './series';
 import type { XRay } from './snapshot';
+import { estimateTokens } from './tokens';
 
 /**
  * Book text in one request, in estimated tokens: enough for names and events to
@@ -70,9 +75,8 @@ export const useXRayStore = create<XRayState>(() => ({
 export const setXRayLookup = (word: string) =>
   useXRayStore.setState(({ lookup }) => ({ lookup: { word, id: (lookup?.id ?? 0) + 1 } }));
 
-/** The X-Ray asks the Context Dictionary's AI translator, on the same terms. */
-export const isXRayAvailable = () =>
-  isCustomTranslatorAllowed(getSignedInToken()) && !!getContextTranslator();
+/** The X-Ray asks the Context Dictionary's AI, on the same terms. */
+export const isXRayAvailable = isAIAvailable;
 
 const bookHashOf = (bookKey: string) => bookKey.split('-')[0]!;
 
@@ -303,13 +307,12 @@ export const updateXRay = async (
   { wholeBatches = false }: { wholeBatches?: boolean } = {},
 ): Promise<void> => {
   const bookHash = bookHashOf(bookKey);
-  const translator = getContextTranslator();
   // Zero, from a cleared field, leaves the limit to the provider.
   const maxOutputTokens =
     useCustomDictionaryStore.getState().settings.xrayMaxOutputTokens || undefined;
   const location = getBookProgress(bookKey)?.location;
   const { book, bookDoc } = useBookDataStore.getState().getBookData(bookKey) ?? {};
-  if (!isXRayAvailable() || !translator || !location || !book || !bookDoc) return;
+  if (!isXRayAvailable() || !location || !book || !bookDoc) return;
   if (controllers.has(bookHash)) return;
 
   // Taken once: the switch may change while this runs.
@@ -321,11 +324,17 @@ export const updateXRay = async (
     useXRayStore.setState(({ updates }) => ({ updates: { ...updates, [bookHash]: update } }));
   let error: string | undefined;
   let behind: XRayBehind | undefined;
+  let asked: CustomTranslator | undefined;
   let unlock: (() => void) | undefined;
   let saves = 0;
   // Batches are saved in reading order, one after another.
   let saved: Promise<void> = Promise.resolve();
   try {
+    // Asked once the update is registered: Clear can stop it while a session refreshes.
+    const translator = await getAITranslator('xray');
+    if (!translator) throw new Error(_('Sign in to use it.'));
+    asked = translator;
+    signal.throwIfAborted();
     // After a sync of the book begun before, such as on opening it.
     unlock = await lock(bookHash);
     const appService = await environmentConfig.getAppService();
@@ -344,17 +353,13 @@ export const updateXRay = async (
       sourceLang: book.primaryLanguage || 'AUTO',
       targetLang,
     };
-    const [
-      { readPassages },
-      { extractXRay, estimateTokens, MIN_TOKENS },
-      { position, names },
-      earlier,
-    ] = await Promise.all([
-      import('./bookText'),
-      import('./extract'),
-      getXRayEnd(appService, bookHash),
-      getSeriesXRay(bookKey),
-    ]);
+    const [{ readPassages }, { extractXRay, MIN_TOKENS }, { position, names }, earlier] =
+      await Promise.all([
+        import('./bookText'),
+        import('./extract'),
+        getXRayEnd(appService, bookHash),
+        getSeriesXRay(bookKey),
+      ]);
     const shorten = (tooLong: number) => {
       // The last batch before the page can be short: one of half a batch or
       // less that breaks is no sign that a batch is too long.
@@ -459,7 +464,13 @@ export const updateXRay = async (
     await saved;
     if (saves) await checkpointXRay(appService);
   } catch (err) {
-    if (signal.reason !== STOPPED) error = err instanceof Error ? err.message : String(err);
+    if (signal.reason !== STOPPED) {
+      error = isAICallsUsedUp(asked, err)
+        ? _("You have used this week's AI credits.")
+        : err instanceof Error
+          ? err.message
+          : String(err);
+    }
   } finally {
     // What was asked before a failure, such as a section that won't load, is
     // still saved: before a sync or Clear of the book can run.

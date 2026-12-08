@@ -26,6 +26,7 @@ import type { CustomTranslator } from '@/types/translation';
 // registry) reads `isSystemDictionarySupported`, so toggling these flips both
 // the row visibility and the lock gate the component now relies on.
 const platform = vi.hoisted(() => ({
+  token: 'token' as string | null,
   supported: false,
   available: false,
   premium: true,
@@ -63,11 +64,13 @@ vi.mock('@/context/EnvContext', () => ({
 }));
 
 vi.mock('@/context/AuthContext', () => ({
-  useAuth: () => ({ token: 'token', user: null }),
+  useAuth: () => ({ token: platform.token, user: null }),
 }));
 
 vi.mock('@/utils/access', () => ({
+  getSignedInToken: () => platform.token,
   isCustomTranslatorAllowed: () => platform.premium,
+  isSelfHosted: () => false,
 }));
 
 vi.mock('@/hooks/useFileSelector', () => ({
@@ -113,6 +116,7 @@ const getToggles = (container: HTMLElement) =>
   Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"].toggle-sm'));
 
 beforeEach(() => {
+  platform.token = 'token';
   platform.supported = false;
   platform.available = false;
   platform.premium = true;
@@ -467,6 +471,40 @@ describe('CustomDictionaries — auto-play pronunciation (#6265)', () => {
   });
 });
 
+describe('CustomDictionaries — Readest Cloud AI', () => {
+  const only = (id: string): DictionarySettings => ({
+    providerOrder: [id],
+    providerEnabled: { [id]: false },
+    webSearches: [],
+  });
+
+  it.each([
+    [BUILTIN_PROVIDER_IDS.xray, /without spoilers, using Readest Cloud AI\./],
+    [BUILTIN_PROVIDER_IDS.context, /in your translation target language, using Readest Cloud AI\./],
+  ])('%s can be switched on without premium or an AI translator', (id, description) => {
+    platform.premium = false;
+    seedSettings(only(id));
+    const { container } = render(<CustomDictionaries onBack={() => {}} />);
+    expect(getToggles(container)[0]!.disabled).toBe(false);
+    expect(screen.queryByText('Premium', { exact: true })).toBeNull();
+    expect(screen.getByText(description)).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'AI Translator' })).toBeNull();
+  });
+
+  it.each([
+    BUILTIN_PROVIDER_IDS.xray,
+    BUILTIN_PROVIDER_IDS.context,
+  ])('%s asks a reader to sign in to use it', (id) => {
+    platform.premium = false;
+    platform.token = null;
+    seedSettings(only(id));
+    const { container } = render(<CustomDictionaries onBack={() => {}} />);
+    expect(getToggles(container)[0]!.disabled).toBe(true);
+    expect(screen.getByText('Sign in to use it.')).toBeTruthy();
+    expect(screen.queryByText(/using Readest Cloud AI/)).toBeNull();
+  });
+});
+
 describe('CustomDictionaries — context dictionary (#5544)', () => {
   const llm = (id: string): CustomTranslator => ({
     id,
@@ -481,24 +519,24 @@ describe('CustomDictionaries — context dictionary (#5544)', () => {
     webSearches: [],
   };
 
-  it('cannot be enabled until an OpenAI-compatible translator exists', () => {
+  it('asks Readest Cloud until an OpenAI-compatible translator exists', () => {
     seedSettings(contextSettings);
     const { container } = render(<CustomDictionaries onBack={() => {}} />);
-    expect(screen.getByText('Context Dictionary')).toBeTruthy();
-    expect(screen.queryByText('AI')).toBeNull();
-    expect(getToggles(container)[0]!.disabled).toBe(true);
-    expect(screen.getByText(/Add an OpenAI-compatible translator/)).toBeTruthy();
+    expect(screen.getAllByText('Context Dictionary').length).toBeGreaterThan(0);
+    expect(getToggles(container)[0]!.disabled).toBe(false);
+    expect(screen.queryByText(/Add an OpenAI-compatible translator/)).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'AI Translator' })).toBeNull();
   });
 
-  it('cannot be enabled without premium, and says so with a Premium badge', () => {
+  it("asks Readest Cloud, not the reader's own translator, without premium", () => {
     platform.premium = false;
     useCustomTranslatorStore.setState({ translators: [llm('a')], loaded: true });
     seedSettings(contextSettings);
-    const { container } = render(<CustomDictionaries onBack={() => {}} />);
-    expect(getToggles(container)[0]!.disabled).toBe(true);
-    expect(screen.getByText('Premium', { exact: true })).toBeTruthy();
-    expect(screen.queryByText('Requires Readest Premium.')).toBeNull();
+    render(<CustomDictionaries onBack={() => {}} />);
+    expect(screen.queryByRole('combobox', { name: 'AI Translator' })).toBeNull();
+    expect(
+      screen.getByText(/in your translation target language, using Readest Cloud AI\./),
+    ).toBeTruthy();
   });
 
   it('saves custom dictionary instructions and an output limit independently of translation', async () => {

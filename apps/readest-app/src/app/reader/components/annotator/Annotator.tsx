@@ -4,7 +4,6 @@ import { RiDeleteBinLine } from 'react-icons/ri';
 import * as CFI from 'foliate-js/epubcfi.js';
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
-import { isCustomTranslatorAllowed } from '@/utils/access';
 import {
   BookNote,
   BooknoteGroup,
@@ -32,10 +31,10 @@ import {
   isSystemDictionarySupported,
 } from '@/services/dictionaries/systemDictionary';
 import { buildSelectionContext } from '@/services/dictionaries/contextDictionary';
-import { getContextTranslator } from '@/services/dictionaries/providers/contextProvider';
+import { isAIAvailable } from '@/services/dictionaries/providers/contextProvider';
 import type { DictionarySelectionContext } from '@/services/dictionaries/types';
 import { resolveTargetLang } from '@/services/translators/utils';
-import { setXRayLookup, useXRayStore } from '@/services/xray/xrayService';
+import { isXRayAvailable, setXRayLookup, useXRayStore } from '@/services/xray/xrayService';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useDeviceControlStore } from '@/store/deviceStore';
@@ -3029,15 +3028,15 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           tooltipText: _(label),
           Icon,
           onClick: handleContextDictionary,
-          // Premium, like the Context Dictionary switch in Manage Dictionaries.
-          disabled: !isCustomTranslatorAllowed(token) || !getContextTranslator(),
+          // Like the Context Dictionary switch in Manage Dictionaries.
+          disabled: !isAIAvailable(token),
         };
       case 'xray':
         return {
           tooltipText: _(label),
           Icon,
           onClick: handleXRay,
-          disabled: !isCustomTranslatorAllowed(token) || !getContextTranslator(),
+          disabled: !isXRayAvailable(token),
         };
       case 'translate':
         return { tooltipText: _(label), Icon, onClick: handleTranslation };

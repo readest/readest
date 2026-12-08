@@ -3284,5 +3284,9 @@
   "Confirm Delete": "Potrdi brisanje",
   "Notebook Formatting": "Oblikovanje beležke",
   "Bulleted List": "Seznam z oznakami",
-  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray zaostaja za vašo stranjo. Izberite »Posodobi X-Ray«, da ga dohitite."
+  "X-Ray is behind your page. Update X-Ray to catch up.": "X-Ray zaostaja za vašo stranjo. Izberite »Posodobi X-Ray«, da ga dohitite.",
+  "Sign in to use it.": "Za uporabo se prijavite.",
+  "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Z UI storitve Readest Cloud brez kvarnikov zbira like, kraje in dogodke, o katerih ste že brali.",
+  "You have used this week's AI credits.": "Porabili ste kredite UI za ta teden.",
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Z UI storitve Readest Cloud razloži izbrano besedilo, kot je uporabljeno v odlomku, v vašem ciljnem jeziku prevoda."
 }

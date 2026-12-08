@@ -2,6 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
+  token: 'token' as string | null,
+  // The session can't refresh, as offline: the shown account's token stays.
+  sessionLost: false,
+  // What getAccessToken waits for, as a session refresh would.
+  sessionWait: Promise.resolve(),
+  selfHosted: false,
   premium: true,
   onDevice: false,
   spoilerFree: true,
@@ -13,8 +19,13 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('@/utils/access', () => ({
-  getSignedInToken: () => 'token',
-  isCustomTranslatorAllowed: () => h.premium,
+  getAccessToken: async () => {
+    await h.sessionWait;
+    return h.sessionLost ? null : h.token;
+  },
+  getSignedInToken: () => h.token,
+  isCustomTranslatorAllowed: (token: string | null) => !!token && h.premium,
+  isSelfHosted: () => h.selfHosted,
 }));
 vi.mock('@/services/translators/custom/openaiCompatible', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/translators/custom/openaiCompatible')>()),
@@ -51,7 +62,8 @@ import { getMigrations } from '@/services/database/migrations';
 import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
 import { xrayProvider } from '@/services/dictionaries/providers/xrayProvider';
 import { readPassages, type XRayPassage } from '@/services/xray/bookText';
-import { estimateTokens, extractXRay, groundXRay } from '@/services/xray/extract';
+import { extractXRay, groundXRay } from '@/services/xray/extract';
+import { estimateTokens } from '@/services/xray/tokens';
 import { XRay } from '@/services/xray/snapshot';
 import { cfiOfMention, findMentions } from '@/services/xray/mentions';
 import { __resetXRayStoreForTests } from '@/services/xray/store';
@@ -115,6 +127,10 @@ beforeEach(async () => {
   db = (await NodeDatabaseService.open(':memory:')) as NodeDatabaseService;
   await migrate(db, getMigrations('xray'));
   h.appService = { openDatabase: async () => db };
+  h.token = 'token';
+  h.sessionLost = false;
+  h.sessionWait = Promise.resolve();
+  h.selfHosted = false;
   h.premium = true;
   h.onDevice = false;
   h.spoilerFree = true;
@@ -1127,11 +1143,106 @@ describe('updateXRay', () => {
     expect(await getBookXRay(BOOK)).toBeNull();
   });
 
-  it('asks nothing without premium', async () => {
-    h.premium = false;
-    h.location = pageAt(2);
-    await updateXRay(BOOK);
-    expect(h.generateChatText).not.toHaveBeenCalled();
+  describe('with Readest Cloud', () => {
+    const asked = () => h.generateChatText.mock.calls[0]![0];
+
+    it("asks Readest Cloud's AI for a reader without an AI of their own", async () => {
+      h.premium = false;
+      h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+      h.location = pageAt(1);
+      await updateXRay(BOOK);
+      expect(asked()).toMatchObject({
+        id: 'readest-cloud',
+        type: 'openai-compatible',
+        apiKey: 'token',
+        model: 'xray',
+      });
+      expect(asked().baseUrl).toMatch(/\/api\/ai$/);
+      expect((await getBookXRay(BOOK))!.entities).toHaveLength(1);
+    });
+
+    // The AI SDK builds its request with `new URL`, which a bare `/api` breaks.
+    it('asks it at a full address on a dev server too', async () => {
+      vi.stubEnv('NODE_ENV', 'development');
+      vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'web');
+      h.premium = false;
+      h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+      h.location = pageAt(1);
+      await updateXRay(BOOK);
+      vi.unstubAllEnvs();
+      expect(asked().baseUrl).toBe(`${window.location.origin}/api/ai`);
+    });
+
+    it('asks it for a premium reader with no AI translator', async () => {
+      useCustomTranslatorStore.setState({ translators: [] });
+      h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+      h.location = pageAt(1);
+      await updateXRay(BOOK);
+      expect(asked().id).toBe('readest-cloud');
+    });
+
+    it("asks the reader's own AI translator where their plan allows it", async () => {
+      h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+      h.location = pageAt(1);
+      await updateXRay(BOOK);
+      expect(asked().id).toBe('llm');
+    });
+
+    // #7827: a reader's own AI may be on their device, and works offline.
+    it("keeps the reader's own AI translator while the session can't refresh", async () => {
+      h.sessionLost = true;
+      h.generateChatText.mockResolvedValue(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+      h.location = pageAt(1);
+      await updateXRay(BOOK);
+      expect(h.generateChatText.mock.calls[0]?.[0].id).toBe('llm');
+    });
+
+    it('asks nothing signed out, or self-hosted without an AI translator', async () => {
+      h.location = pageAt(2);
+      h.premium = false;
+      h.token = null;
+      await updateXRay(BOOK);
+      h.token = 'token';
+      h.selfHosted = true;
+      useCustomTranslatorStore.setState({ translators: [] });
+      await updateXRay(BOOK);
+      expect(h.generateChatText).not.toHaveBeenCalled();
+    });
+
+    it("says when the week's calls are used up", async () => {
+      h.premium = false;
+      h.generateChatText.mockRejectedValue(
+        Object.assign(new Error('Payment Required'), { statusCode: 402 }),
+      );
+      h.location = pageAt(1);
+      await updateXRay(BOOK);
+      expect(useXRayStore.getState().updates['hash']).toEqual({
+        running: false,
+        error: "You have used this week's AI credits.",
+      });
+    });
+
+    it("keeps the reader's own AI's 402 as it is", async () => {
+      h.generateChatText.mockRejectedValue(
+        Object.assign(new Error('Insufficient credits'), { statusCode: 402 }),
+      );
+      h.location = pageAt(1);
+      await updateXRay(BOOK);
+      expect(useXRayStore.getState().updates['hash']?.error).toBe('Insufficient credits');
+    });
+
+    it('can be stopped while it waits for a session', async () => {
+      h.premium = false;
+      let release!: () => void;
+      h.sessionWait = new Promise<void>((resolve) => (release = resolve));
+      h.location = pageAt(1);
+      const update = updateXRay(BOOK);
+      stopXRayUpdate(BOOK);
+      release();
+      await update;
+      expect(h.generateChatText).not.toHaveBeenCalled();
+      expect(useXRayStore.getState().updates['hash']).toEqual({ running: false });
+    });
   });
 
   it('keeps a failure to show, and what was read before it', async () => {
@@ -1160,6 +1271,7 @@ describe('updateXRay', () => {
     expect(container.textContent).toContain('Anna met Boris in Kazan.');
     expect(await lookUp('Zoe')).toEqual({ ok: false, reason: 'empty' });
     expect(h.generateChatText).toHaveBeenCalledTimes(1);
+    h.token = null;
     h.premium = false;
     expect(await lookUp('anna')).toEqual({ ok: false, reason: 'unsupported' });
   });
