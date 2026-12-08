@@ -96,7 +96,7 @@ const parseAbsSeries = (item: ABSLibraryItem): { series?: string; seriesIndex?: 
   }
   const rawName = item.media.metadata.seriesName?.trim();
   if (!rawName) return {};
-  const match = rawName.match(/^(.+?)\s+#(\d+(?:\.\d+)?)(?:,\s*.*)?$/);
+  const match = rawName.match(/^(.+?)\s+#([^\s,]+)(?:,\s*.*)?$/);
   if (match) {
     return {
       series: match[1]!.trim(),

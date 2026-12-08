@@ -661,6 +661,8 @@ describe('reconcileAbsBooks', () => {
           expectedIndex: 1,
         },
         { seriesName: 'C# Programming #2', expectedSeries: 'C# Programming', expectedIndex: 2 },
+        // An omnibus sequence is kept out of the name, as the structured path does.
+        { seriesName: 'Saga #1-3', expectedSeries: 'Saga', expectedIndex: 1 },
         {
           seriesName: 'Standalone Series',
           expectedSeries: 'Standalone Series',
