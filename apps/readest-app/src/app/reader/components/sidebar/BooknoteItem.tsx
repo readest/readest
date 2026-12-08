@@ -163,9 +163,11 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
   const toggleGroupPrivacy = () => {
     const config = getConfig(bookKey);
     if (!config) return;
-    const booknotes = (config.booknotes ?? []).map((b) =>
-      b.id === item.id ? { ...b, private: !item.private, updatedAt: nextBooknoteStamp(b) } : b,
-    );
+    const booknotes = (config.booknotes ?? []).map((b) => {
+      if (b.id !== item.id) return b;
+      const stamp = nextBooknoteStamp(b);
+      return { ...b, private: !item.private, privateUpdatedAt: stamp, updatedAt: stamp };
+    });
     const updatedConfig = updateBooknotes(bookKey, booknotes);
     if (updatedConfig) {
       saveConfig(envConfig, bookKey, updatedConfig, settings);

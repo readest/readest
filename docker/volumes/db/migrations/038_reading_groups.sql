@@ -1,4 +1,4 @@
--- Migration 037: reading groups.
+-- Migration 038: reading groups.
 --
 -- A reading group is a set of accounts reading the same books together. Each
 -- member sees the highlights and notes the others make in a book the group
@@ -83,15 +83,37 @@ CREATE INDEX IF NOT EXISTS idx_reading_group_invites_group_id
 CREATE INDEX IF NOT EXISTS idx_reading_group_invites_email
   ON public.reading_group_invites (email) WHERE email IS NOT NULL;
 
--- A member's notes are read by book across users, which the (user_id, ...)
--- primary key cannot serve.
-CREATE INDEX IF NOT EXISTS idx_book_notes_book_hash
-  ON public.book_notes (book_hash);
-
 -- Notes the author keeps out of their groups. Nullable: clients that predate
--- it never send the key, so their upserts leave the stored flag untouched.
+-- it never send the key, and NULL reads as shared. private_updated_at is when
+-- the author last changed it.
 ALTER TABLE public.book_notes
   ADD COLUMN IF NOT EXISTS private boolean NULL;
+ALTER TABLE public.book_notes
+  ADD COLUMN IF NOT EXISTS private_updated_at timestamp with time zone NULL;
+
+-- Who sees a note is settled here, at write time, apart from the rest of the
+-- row: an update keeps the stored flag unless it carries a newer change of
+-- it. A device that edits the text before it pulls a lock set elsewhere sends
+-- the old flag with a newer row, and an app from before groups sends none.
+CREATE OR REPLACE FUNCTION public.book_notes_keep_private()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF NEW.private_updated_at IS NULL
+     OR NEW.private_updated_at <= COALESCE(OLD.private_updated_at, '-infinity') THEN
+    NEW.private := OLD.private;
+    NEW.private_updated_at := OLD.private_updated_at;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS book_notes_keep_private ON public.book_notes;
+CREATE TRIGGER book_notes_keep_private
+  BEFORE UPDATE OF private, private_updated_at ON public.book_notes
+  FOR EACH ROW EXECUTE FUNCTION public.book_notes_keep_private();
 
 -- Membership test for the RLS policies below. SECURITY DEFINER so the policy
 -- on reading_group_members can ask about that same table without recursing.
@@ -133,3 +155,120 @@ CREATE POLICY reading_group_books_select ON public.reading_group_books
 GRANT SELECT ON public.reading_groups TO authenticated;
 GRANT SELECT ON public.reading_group_members TO authenticated;
 GRANT SELECT ON public.reading_group_books TO authenticated;
+
+-- Joining through an invite, as one transaction. The invite row is locked, so
+-- a revoke either lands first and the join is refused, or waits for it; the
+-- group row is locked so concurrent joins can't pass the member cap. A link
+-- stays open for others; an email invite is used up, also by someone already
+-- in, so it can't let them back after they leave.
+CREATE OR REPLACE FUNCTION public.accept_reading_group_invite(
+  p_invite_id uuid,
+  p_user_id uuid,
+  p_email text,
+  p_display_name text,
+  p_max_groups integer,
+  p_max_members integer
+)
+RETURNS text
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_invite public.reading_group_invites%ROWTYPE;
+  v_in_group boolean;
+BEGIN
+  SELECT * INTO v_invite FROM public.reading_group_invites
+    WHERE id = p_invite_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN 'not_found'; END IF;
+  IF v_invite.revoked_at IS NOT NULL THEN RETURN 'revoked'; END IF;
+  IF v_invite.accepted_at IS NOT NULL THEN RETURN 'used'; END IF;
+  IF v_invite.expires_at <= now() THEN RETURN 'expired'; END IF;
+  IF v_invite.email IS NOT NULL AND v_invite.email IS DISTINCT FROM lower(p_email) THEN
+    RETURN 'email_mismatch';
+  END IF;
+
+  PERFORM 1 FROM public.reading_groups WHERE id = v_invite.group_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN 'not_found'; END IF;
+
+  v_in_group := EXISTS (
+    SELECT 1 FROM public.reading_group_members
+    WHERE group_id = v_invite.group_id AND user_id = p_user_id
+  );
+  IF NOT v_in_group THEN
+    IF (SELECT count(*) FROM public.reading_group_members WHERE user_id = p_user_id) >= p_max_groups THEN
+      RETURN 'group_limit';
+    END IF;
+    IF (SELECT count(*) FROM public.reading_group_members WHERE group_id = v_invite.group_id) >= p_max_members THEN
+      RETURN 'member_limit';
+    END IF;
+    INSERT INTO public.reading_group_members (group_id, user_id, role, display_name)
+      VALUES (v_invite.group_id, p_user_id, 'member', p_display_name);
+  END IF;
+
+  IF v_invite.email IS NOT NULL THEN
+    UPDATE public.reading_group_invites
+      SET accepted_by = p_user_id, accepted_at = now()
+      WHERE id = p_invite_id;
+  END IF;
+  RETURN 'joined';
+END;
+$$;
+
+-- What the other members of a reader's groups highlighted in a book, read in
+-- one statement so membership and notes come from the same snapshot: someone
+-- who left, or joined after, is never listed. Notes are looked up per member
+-- through book_notes' (user_id, book_hash, id) key, newest first, and only the
+-- ones a reader can place (with a CFI) count toward the cap.
+CREATE OR REPLACE FUNCTION public.get_reading_group_notes(
+  p_user_id uuid,
+  p_book_hash text,
+  p_max_notes integer
+)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+  WITH my_groups AS (
+    SELECT g.id, g.name
+    FROM public.reading_group_books b
+    JOIN public.reading_group_members me
+      ON me.group_id = b.group_id AND me.user_id = p_user_id
+    JOIN public.reading_groups g ON g.id = b.group_id
+    WHERE b.book_hash = p_book_hash
+  ),
+  peers AS (
+    SELECT m.user_id,
+           (array_agg(m.display_name ORDER BY m.group_id))[1] AS display_name,
+           array_agg(m.group_id ORDER BY m.group_id) AS group_ids
+    FROM public.reading_group_members m
+    JOIN my_groups mg ON mg.id = m.group_id
+    WHERE m.user_id <> p_user_id
+    GROUP BY m.user_id
+  ),
+  notes AS (
+    SELECT n.user_id, n.book_hash, n.meta_hash, n.id, n.type, n.cfi, n.xpointer0,
+           n.xpointer1, n.page, n.text, n.style, n.color, n.note, n.global,
+           n.created_at, n.updated_at
+    FROM peers p
+    JOIN public.book_notes n ON n.user_id = p.user_id AND n.book_hash = p_book_hash
+    WHERE n.type IN ('annotation', 'excerpt')
+      AND n.deleted_at IS NULL
+      AND n.private IS NOT TRUE
+      AND n.cfi IS NOT NULL AND n.cfi <> ''
+    ORDER BY n.created_at DESC, n.user_id, n.id
+    LIMIT p_max_notes
+  )
+  SELECT jsonb_build_object(
+    'groups', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', id, 'name', name) ORDER BY name, id) FROM my_groups), '[]'::jsonb),
+    'members', COALESCE((SELECT jsonb_agg(jsonb_build_object('userId', user_id, 'displayName', display_name, 'groupIds', to_jsonb(group_ids)) ORDER BY user_id) FROM peers), '[]'::jsonb),
+    'notes', COALESCE((SELECT jsonb_agg(to_jsonb(notes) ORDER BY created_at DESC, user_id, id) FROM notes), '[]'::jsonb)
+  );
+$$;
+
+-- Both take the caller's id from the API, which checked the JWT: only the
+-- service role may call them.
+REVOKE ALL ON FUNCTION public.accept_reading_group_invite(uuid, uuid, text, text, integer, integer) FROM public, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.accept_reading_group_invite(uuid, uuid, text, text, integer, integer) TO service_role;
+REVOKE ALL ON FUNCTION public.get_reading_group_notes(uuid, text, integer) FROM public, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_reading_group_notes(uuid, text, integer) TO service_role;

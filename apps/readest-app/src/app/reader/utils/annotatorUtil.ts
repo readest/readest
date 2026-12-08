@@ -529,6 +529,41 @@ export function mergeRestyledAnnotation(existing: BookNote, restyled: BookNote):
   };
 }
 
+/**
+ * The excerpt "Copy to Notebook" saves. Copying a passage again replaces its
+ * excerpt and keeps what the reader set on it, such as hiding it from the
+ * group; a new one is shared.
+ */
+export function copyExcerpt(
+  existing: BookNote | null,
+  { cfi, text, page }: { cfi: string; text?: string; page?: number },
+  now: number,
+): BookNote {
+  return {
+    id: existing?.id ?? uniqueId(),
+    type: 'excerpt',
+    cfi,
+    note: '',
+    text,
+    page,
+    ...(existing?.private !== undefined ? { private: existing.private } : {}),
+    ...(existing?.privateUpdatedAt ? { privateUpdatedAt: existing.privateUpdatedAt } : {}),
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: existing ? nextBooknoteStamp(existing, now) : now,
+  };
+}
+
+/**
+ * Pages computed in the background, added to the notes as they are when it
+ * finishes: a note changed meanwhile (hidden from the group, restyled) keeps
+ * that change.
+ */
+export const withBackfilledPages = (notes: BookNote[], pages: Map<string, number>): BookNote[] =>
+  notes.map((n) => {
+    const page = pages.get(n.id);
+    return page && !n.page ? { ...n, page } : n;
+  });
+
 export type AnnotationFilterKind = 'all' | 'notes';
 
 /** Highlights, notes and handwriting: what the annotations hub lists. */

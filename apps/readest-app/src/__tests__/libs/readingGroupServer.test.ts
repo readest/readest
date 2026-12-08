@@ -35,6 +35,7 @@ const PRIMARY_KEYS: Record<string, string[]> = {
 let tables: Record<string, Row[]>;
 let users: Record<string, Record<string, unknown>>;
 let nextId: number;
+let queries: number;
 
 const parseOr = (expr: string): Filter => {
   const parts = expr.split(',').map((p) => {
@@ -198,8 +199,99 @@ const builder = (table: string) => {
   return b;
 };
 
+// The two functions of migration 038, answering as the SQL does.
+// scripts/db/verify-migration-038.sh runs the SQL itself against PostgreSQL,
+// including the locking these can't show.
+const rpcs: Record<string, (a: Row) => unknown> = {
+  accept_reading_group_invite: (a) => {
+    const invite = (tables['reading_group_invites'] ?? []).find(
+      (i) => i['id'] === a['p_invite_id'],
+    );
+    if (!invite) return 'not_found';
+    if (invite['revoked_at']) return 'revoked';
+    if (invite['accepted_at']) return 'used';
+    if (String(invite['expires_at']) <= new Date().toISOString()) return 'expired';
+    if (invite['email'] && invite['email'] !== String(a['p_email'] ?? '').toLowerCase()) {
+      return 'email_mismatch';
+    }
+    const members = (tables['reading_group_members'] ??= []);
+    const groupId = invite['group_id'];
+    if (!members.some((m) => m['group_id'] === groupId && m['user_id'] === a['p_user_id'])) {
+      if (
+        members.filter((m) => m['user_id'] === a['p_user_id']).length >= Number(a['p_max_groups'])
+      ) {
+        return 'group_limit';
+      }
+      if (members.filter((m) => m['group_id'] === groupId).length >= Number(a['p_max_members'])) {
+        return 'member_limit';
+      }
+      members.push({
+        group_id: groupId,
+        user_id: a['p_user_id'],
+        role: 'member',
+        display_name: a['p_display_name'],
+        joined_at: new Date().toISOString(),
+      });
+    }
+    if (invite['email']) {
+      Object.assign(invite, { accepted_by: a['p_user_id'], accepted_at: new Date().toISOString() });
+    }
+    return 'joined';
+  },
+  get_reading_group_notes: (a) => {
+    const userId = a['p_user_id'];
+    const bookHash = a['p_book_hash'];
+    const members = tables['reading_group_members'] ?? [];
+    const mine = new Set(members.filter((m) => m['user_id'] === userId).map((m) => m['group_id']));
+    const groupIds = (tables['reading_group_books'] ?? [])
+      .filter((b) => b['book_hash'] === bookHash && mine.has(b['group_id']))
+      .map((b) => b['group_id'] as string);
+    const groups = (tables['reading_groups'] ?? [])
+      .filter((g) => groupIds.includes(g['id'] as string))
+      .map((g) => ({ id: g['id'], name: g['name'] }))
+      .sort((x, y) => String(x.name).localeCompare(String(y.name)));
+    const peers = new Map<string, { userId: string; displayName: string; groupIds: string[] }>();
+    for (const m of [...members].sort((x, y) =>
+      String(x['group_id']).localeCompare(String(y['group_id'])),
+    )) {
+      if (m['user_id'] === userId || !groupIds.includes(m['group_id'] as string)) continue;
+      const id = m['user_id'] as string;
+      const peer = peers.get(id) ?? {
+        userId: id,
+        displayName: m['display_name'] as string,
+        groupIds: [],
+      };
+      peer.groupIds.push(m['group_id'] as string);
+      peers.set(id, peer);
+    }
+    const key = (n: Row) => [String(n['created_at']), String(n['user_id']), String(n['id'])];
+    const notes = (tables['book_notes'] ?? [])
+      .filter(
+        (n) =>
+          peers.has(n['user_id'] as string) &&
+          n['book_hash'] === bookHash &&
+          ['annotation', 'excerpt'].includes(n['type'] as string) &&
+          !n['deleted_at'] &&
+          n['private'] !== true &&
+          !!n['cfi'],
+      )
+      .sort((x, y) => {
+        const [kx, ky] = [key(x), key(y)];
+        if (kx[0] !== ky[0]) return kx[0]! < ky[0]! ? 1 : -1;
+        return kx.slice(1).join('|').localeCompare(ky.slice(1).join('|'));
+      })
+      .slice(0, Number(a['p_max_notes']))
+      .map(({ private: _p, deleted_at: _d, ...n }) => n);
+    return { groups, members: [...peers.values()], notes };
+  },
+};
+
 const db = {
-  from: (table: string) => builder(table),
+  from: (table: string) => {
+    queries++;
+    return builder(table);
+  },
+  rpc: async (fn: string, args: Row) => ({ data: rpcs[fn]!(args), error: null }),
   auth: {
     admin: {
       getUserById: async (id: string) => ({
@@ -255,6 +347,7 @@ beforeEach(() => {
   tables = {};
   users = { ana: { full_name: 'Ana Souza' } };
   nextId = 1;
+  queries = 0;
 });
 
 describe('reading groups', () => {
@@ -273,6 +366,17 @@ describe('reading groups', () => {
       404,
       'not_found',
     );
+    expect(queries).toBe(0);
+    // A well-formed id no one is in does reach the database.
+    await expectGroupError(
+      addGroupBook(db, ana.id, '00000000-0000-4000-8000-000000000999', {
+        bookHash: 'book1',
+        title: 'X',
+      }),
+      404,
+      'not_found',
+    );
+    expect(queries).toBeGreaterThan(0);
   });
 
   it('rejects an empty name', async () => {
@@ -503,12 +607,16 @@ describe('group notes', () => {
     expect((await getGroupNotes(db, bia.id, 'book1')).notes).toEqual([]);
   });
 
-  it('returns notes past the 1000 rows a response holds, newest first past the cap', async () => {
+  it('returns up to the cap of notes, newest first, counting only notes with a CFI', async () => {
     await setUpGroup();
     const at = (i: number) => new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString();
-    tables['book_notes'] = Array.from({ length: 5200 }, (_, i) =>
-      note('ana', `n${i}`, { created_at: at(i) }),
-    );
+    tables['book_notes'] = [
+      ...Array.from({ length: 5200 }, (_, i) => note('ana', `n${i}`, { created_at: at(i) })),
+      // KOReader can sync a highlight with an XPointer and no CFI.
+      ...Array.from({ length: 10 }, (_, i) =>
+        note('ana', `x${i}`, { cfi: null, created_at: at(9000 + i) }),
+      ),
+    ];
     const ids = new Set((await getGroupNotes(db, bia.id, 'book1')).notes.map((n) => n.id));
     expect(ids.size).toBe(5000);
     expect(ids.has('n5199')).toBe(true);

@@ -221,6 +221,7 @@ export const transformBookNoteToDB = (bookNote: unknown, userId: string): DBBook
     ink,
     crosspoint,
     private: isPrivate,
+    privateUpdatedAt,
     createdAt,
     updatedAt,
     deletedAt,
@@ -245,9 +246,10 @@ export const transformBookNoteToDB = (bookNote: unknown, userId: string): DBBook
     ink,
     // Absent until a reader or app anchors the highlight for CrossPoint.
     crosspoint,
-    // Absent from clients that predate reading groups, so an upsert from one
-    // never clears the flag another device set.
+    // Absent from clients that predate reading groups. The database keeps the
+    // stored flag unless private_updated_at is newer than its own (038).
     private: isPrivate,
+    private_updated_at: privateUpdatedAt ? new Date(privateUpdatedAt).toISOString() : undefined,
     created_at: new Date(createdAt ?? Date.now()).toISOString(),
     updated_at: new Date(updatedAt ?? Date.now()).toISOString(),
     // note that only null deleted_at is updated to the database, undefined is not
@@ -273,6 +275,7 @@ export const transformBookNoteFromDB = (dbBookNote: DBBookNote): BookNote => {
     ink,
     crosspoint,
     private: isPrivate,
+    private_updated_at,
     created_at,
     updated_at,
     deleted_at,
@@ -296,9 +299,10 @@ export const transformBookNoteFromDB = (dbBookNote: DBBookNote): BookNote => {
     // a server without the column must not wipe strokes held locally.
     ...(ink ? { ink } : {}),
     ...(crosspoint ? { crosspoint } : {}),
-    // Both values: a note shared again on another device must overwrite a
-    // local private: true when merged. Absent (null) keeps whatever is local.
-    ...(typeof isPrivate === 'boolean' ? { private: isPrivate } : {}),
+    // A stored NULL is shared, as the groups read it. Only a server without
+    // the column leaves the key out, and then the local value stays.
+    ...(isPrivate !== undefined ? { private: isPrivate === true } : {}),
+    ...(private_updated_at ? { privateUpdatedAt: new Date(private_updated_at).getTime() } : {}),
     createdAt: new Date(created_at!).getTime(),
     updatedAt: new Date(updated_at!).getTime(),
     deletedAt: deleted_at ? new Date(deleted_at).getTime() : null,

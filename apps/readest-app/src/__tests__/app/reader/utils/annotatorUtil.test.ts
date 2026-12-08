@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  copyExcerpt,
+  withBackfilledPages,
   decideAnnotationDraw,
   getHandlePositionsFromRange,
   drawAnnotationOverlay,
@@ -484,5 +486,67 @@ describe('annotation handle coordinate spaces', () => {
     } finally {
       grid.remove();
     }
+  });
+});
+
+describe('copyExcerpt', () => {
+  const fields = { cfi: 'epubcfi(/6/4)', text: 'again', page: 3 };
+
+  it('keeps a replaced excerpt hidden from the group', () => {
+    const existing = {
+      id: 'e1',
+      type: 'excerpt',
+      cfi: fields.cfi,
+      note: '',
+      text: 'first',
+      createdAt: 1,
+      updatedAt: 2,
+      private: true,
+      privateUpdatedAt: 2,
+    } as BookNote;
+    expect(copyExcerpt(existing, fields, 100)).toMatchObject({
+      id: 'e1',
+      text: 'again',
+      createdAt: 1,
+      updatedAt: 100,
+      private: true,
+      privateUpdatedAt: 2,
+    });
+  });
+
+  it('makes a new excerpt shared', () => {
+    const excerpt = copyExcerpt(null, fields, 100);
+    expect(excerpt).toMatchObject({ type: 'excerpt', createdAt: 100, updatedAt: 100 });
+    expect('private' in excerpt).toBe(false);
+  });
+});
+
+describe('withBackfilledPages', () => {
+  it('adds the computed pages to the notes as they are now', () => {
+    const note = (id: string, extra: Partial<BookNote> = {}) =>
+      ({
+        id,
+        type: 'annotation',
+        cfi: 'c',
+        note: '',
+        createdAt: 1,
+        updatedAt: 1,
+        ...extra,
+      }) as BookNote;
+    // Hidden from the group while the pages were computed.
+    const current = [note('a', { private: true, updatedAt: 5 }), note('b', { page: 9 }), note('c')];
+    expect(
+      withBackfilledPages(
+        current,
+        new Map([
+          ['a', 4],
+          ['b', 2],
+        ]),
+      ),
+    ).toEqual([
+      note('a', { private: true, updatedAt: 5, page: 4 }),
+      note('b', { page: 9 }),
+      note('c'),
+    ]);
   });
 });

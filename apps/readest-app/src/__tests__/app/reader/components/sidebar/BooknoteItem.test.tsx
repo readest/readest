@@ -142,6 +142,8 @@ describe('BooknoteItem privacy in a reading group', () => {
     const saved = mocks.updateBooknotes.mock.calls[0]![1] as BookNote[];
     expect(saved[0]).toMatchObject({ id: 'note-1', private: true });
     expect(saved[0]!.updatedAt).toBeGreaterThan(1000);
+    // Visibility merges on its own clock, so the change records when it was made.
+    expect(saved[0]!.privateUpdatedAt).toBe(saved[0]!.updatedAt);
     expect(mocks.saveConfig).toHaveBeenCalled();
   });
 
@@ -171,6 +173,7 @@ describe('BooknoteItem privacy in a reading group', () => {
 
     const saved = mocks.updateBooknotes.mock.calls[0]![1] as BookNote[];
     expect(saved[0]).toMatchObject({ id: 'note-1', private: false });
+    expect(saved[0]!.privateUpdatedAt).toBe(saved[0]!.updatedAt);
   });
 });
 

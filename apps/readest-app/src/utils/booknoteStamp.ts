@@ -21,3 +21,12 @@ export const incomingNoteWins = (existing: BookNote, incoming: BookNote): boolea
     (incomingAt === existingAt && !!incoming.deletedAt && !existing.deletedAt)
   );
 };
+
+// Whether a note is hidden from the reading groups is merged on its own clock,
+// like the database does (migration 038): an edit made on a device that had
+// not pulled a lock carries the old flag with a newer stamp.
+export const withNewerPrivacy = (merged: BookNote, a: BookNote, b: BookNote): BookNote => {
+  if (!a.privateUpdatedAt && !b.privateUpdatedAt) return merged;
+  const newer = (b.privateUpdatedAt ?? 0) > (a.privateUpdatedAt ?? 0) ? b : a;
+  return { ...merged, private: newer.private, privateUpdatedAt: newer.privateUpdatedAt };
+};

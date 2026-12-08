@@ -930,11 +930,19 @@ export async function POST(req: NextRequest) {
             batchAuthoritativeRecords.push(otherCopy);
             continue;
           }
-          // A client that predates reading groups omits `private`: the new
-          // copy stays as hidden from the groups as the stored one.
-          if (otherCopy && table === 'book_notes' && (dbRec as DBBookNote).private === undefined) {
-            (dbRec as DBBookNote).private =
-              (otherCopy as BookDataRecord & DBBookNote).private ?? null;
+          // The new copy is as hidden from the groups as the stored one unless
+          // it carries a newer change of that, like the trigger on updates
+          // (038): an older client sends no flag, a device that never pulled
+          // the lock sends a stale one.
+          if (otherCopy && table === 'book_notes') {
+            const note = dbRec as DBBookNote;
+            const stored = otherCopy as BookDataRecord & DBBookNote;
+            const changedAt = (n: DBBookNote) =>
+              n.private_updated_at ? new Date(n.private_updated_at).getTime() : -Infinity;
+            if (!note.private_updated_at || changedAt(note) <= changedAt(stored)) {
+              note.private = stored.private ?? null;
+              note.private_updated_at = stored.private_updated_at ?? null;
+            }
           }
           const packOnly =
             table === 'book_configs' &&

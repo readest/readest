@@ -245,6 +245,8 @@ export interface BookNote {
    * notes made before groups existed show up for the group.
    */
   private?: boolean;
+  /** When the author last changed `private`; it is merged on its own clock. */
+  privateUpdatedAt?: number;
 
   createdAt: number;
   updatedAt: number;

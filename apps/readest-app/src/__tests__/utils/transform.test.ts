@@ -82,8 +82,25 @@ describe('transformBookNoteFromDB with the reading-group private flag', () => {
     expect(transformBookNoteFromDB(row(true)).private).toBe(true);
   });
 
-  it('pulls a row that never had the flag without a key', () => {
-    expect('private' in transformBookNoteFromDB(row(null))).toBe(false);
+  it('pulls a stored NULL as shared, clearing a local lock', () => {
+    const local = { private: true };
+    expect({ ...local, ...transformBookNoteFromDB(row(null)) }.private).toBe(false);
+  });
+
+  it('leaves the local flag alone when the server has no such column', () => {
+    const { private: _p, ...withoutColumn } = row(true);
+    expect('private' in transformBookNoteFromDB(withoutColumn)).toBe(false);
+  });
+
+  it('carries when the flag last changed, both ways', () => {
+    const note = transformBookNoteFromDB({
+      ...row(true),
+      private_updated_at: '2026-01-02T00:00:00.000Z',
+    });
+    expect(note.privateUpdatedAt).toBe(Date.UTC(2026, 0, 2));
+    const db = transformBookNoteToDB({ ...note, bookHash: 'h' }, 'user1');
+    expect(db.private_updated_at).toBe('2026-01-02T00:00:00.000Z');
+    expect('privateUpdatedAt' in transformBookNoteFromDB(row(true))).toBe(false);
   });
 });
 

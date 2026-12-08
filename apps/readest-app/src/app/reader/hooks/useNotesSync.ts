@@ -9,7 +9,7 @@ import { throttle } from '@/utils/throttle';
 import { getXPointerFromCFI, getCFIFromXPointer, getCFIFromXPointerRange } from '@/utils/xcfi';
 import { getCFIFromCrossPointAnchor, getCrossPointAnchorFromCFI } from '@/utils/crosspointClipping';
 import { getIndexFromCfi } from '@/utils/cfi';
-import { incomingNoteWins, nextBooknoteStamp } from '@/utils/booknoteStamp';
+import { incomingNoteWins, nextBooknoteStamp, withNewerPrivacy } from '@/utils/booknoteStamp';
 import { removeBookNoteOverlays } from '../utils/annotatorUtil';
 
 export const useNotesSync = (bookKey: string) => {
@@ -282,53 +282,57 @@ export const useNotesSync = (bookKey: string) => {
         ...(!merged.crosspoint && crosspoint ? { crosspoint } : {}),
       };
     };
+    const mergeExisting = (existingNote: BookNote, note: BookNote): BookNote => {
+      const pushedAt = pushedAtRef.current.get(note.id);
+      if (
+        pushedAt !== undefined &&
+        !note.deletedAt &&
+        existingNote.updatedAt > pushedAt &&
+        incomingNoteWins(existingNote, note)
+      ) {
+        // Changed here after it was pushed: the reply is the pushed version,
+        // which the server stamps with its own clock on insert. Taking it
+        // would undo what was done since, such as strokes drawn while the
+        // first push of a drawing was in flight. Keep ours, stamped after
+        // the reply so the next sync pushes it. A deletion may come from
+        // another device, so it goes through the usual newest-wins rule.
+        return withReplyAnchors(
+          {
+            ...note,
+            ...existingNote,
+            deletedAt: existingNote.deletedAt,
+            updatedAt: nextBooknoteStamp(note),
+          },
+          note,
+        );
+      }
+      if (incomingNoteWins(existingNote, note)) {
+        // A tombstone from KOReader carries no cfi; keep the local anchor or
+        // setConfig discards the note instead of recording the deletion. The
+        // winner's deletedAt is pinned either way so a newer live note does
+        // not inherit a stale local tombstone through a missing key.
+        return {
+          ...existingNote,
+          ...note,
+          cfi: note.cfi || existingNote.cfi,
+          deletedAt: note.deletedAt,
+        };
+      } else {
+        // The local note wins; a losing tombstone must not leak its
+        // deletedAt through a key the live note never had.
+        return withReplyAnchors(
+          { ...note, ...existingNote, deletedAt: existingNote.deletedAt },
+          note,
+        );
+      }
+    };
     const processNewNote = (note: BookNote) => {
       const config = getConfig(bookKey);
       const oldNotes = config?.booknotes ?? [];
       const existingNote = oldNotes.find((oldNote) => oldNote.id === note.id);
       if (existingNote) {
-        const pushedAt = pushedAtRef.current.get(note.id);
-        if (
-          pushedAt !== undefined &&
-          !note.deletedAt &&
-          existingNote.updatedAt > pushedAt &&
-          incomingNoteWins(existingNote, note)
-        ) {
-          // Changed here after it was pushed: the reply is the pushed version,
-          // which the server stamps with its own clock on insert. Taking it
-          // would undo what was done since, such as strokes drawn while the
-          // first push of a drawing was in flight. Keep ours, stamped after
-          // the reply so the next sync pushes it. A deletion may come from
-          // another device, so it goes through the usual newest-wins rule.
-          return withReplyAnchors(
-            {
-              ...note,
-              ...existingNote,
-              deletedAt: existingNote.deletedAt,
-              updatedAt: nextBooknoteStamp(note),
-            },
-            note,
-          );
-        }
-        if (incomingNoteWins(existingNote, note)) {
-          // A tombstone from KOReader carries no cfi; keep the local anchor or
-          // setConfig discards the note instead of recording the deletion. The
-          // winner's deletedAt is pinned either way so a newer live note does
-          // not inherit a stale local tombstone through a missing key.
-          return {
-            ...existingNote,
-            ...note,
-            cfi: note.cfi || existingNote.cfi,
-            deletedAt: note.deletedAt,
-          };
-        } else {
-          // The local note wins; a losing tombstone must not leak its
-          // deletedAt through a key the live note never had.
-          return withReplyAnchors(
-            { ...note, ...existingNote, deletedAt: existingNote.deletedAt },
-            note,
-          );
-        }
+        // Visibility goes by its own clock, whichever copy wins the rest.
+        return withNewerPrivacy(mergeExisting(existingNote, note), existingNote, note);
       }
       return note;
     };

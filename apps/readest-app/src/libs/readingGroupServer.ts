@@ -12,7 +12,6 @@ import type {
   ReadingGroup,
   ReadingGroupInvite,
   ReadingGroupRole,
-  SharedGroupNote,
 } from '@/types/readingGroup';
 import {
   GROUP_INVITE_BASE_URL,
@@ -79,9 +78,8 @@ const readAll = async <T>(
   return rows;
 };
 
-// Shared highlights are the ones drawn in the text. Bookmarks, the notebook
-// document and handwriting stay with their author.
-const SHARED_NOTE_TYPES = ['annotation', 'excerpt'];
+// Shared highlights (annotations and excerpts, never bookmarks, the notebook
+// document or handwriting) are picked in get_reading_group_notes.
 const MAX_SHARED_NOTES = 5000;
 const DISPLAY_NAME_MAX_LENGTH = 60;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -560,61 +558,40 @@ export const acceptInvite = async (
   rawToken: string,
 ): Promise<{ groupId: string }> => {
   const invite = await resolveInvite(db, rawToken);
-  if (invite.email && invite.email !== caller.email?.toLowerCase()) {
-    fail(403, 'email_mismatch', 'This invite was sent to another email address');
-  }
-
-  const markUsed = async () => {
-    if (!invite.email) return;
-    check(
-      await db
-        .from('reading_group_invites')
-        .update({ accepted_by: caller.id, accepted_at: new Date().toISOString() })
-        .eq('id', invite.id),
-      'mark invite used',
-    );
-  };
-
-  // Already in: still use up an email invite, which a failed earlier accept
-  // may have left open, so it can't let the member back in after they leave.
-  if (await getMemberRole(db, invite.group_id, caller.id)) {
-    await markUsed();
-    return { groupId: invite.group_id };
-  }
-
-  const { count: groupCount, error: groupCountError } = await db
-    .from('reading_group_members')
-    .select('group_id', { count: 'exact', head: true })
-    .eq('user_id', caller.id);
-  if (groupCountError) fail(500, 'db_error', 'Could not count groups');
-  if ((groupCount ?? 0) >= GROUP_MAX_PER_USER) {
-    fail(409, 'group_limit', `You can be in at most ${GROUP_MAX_PER_USER} groups`);
-  }
-
-  const { count, error: countError } = await db
-    .from('reading_group_members')
-    .select('user_id', { count: 'exact', head: true })
-    .eq('group_id', invite.group_id);
-  if (countError) fail(500, 'db_error', 'Could not count members');
-  if ((count ?? 0) >= GROUP_MAX_MEMBERS) {
-    fail(409, 'member_limit', `A group can have at most ${GROUP_MAX_MEMBERS} members`);
-  }
-
+  // The checks and the join run in the database, under a lock a revoke waits on.
   const displayName = await resolveDisplayName(db, caller);
-  const { error } = await db.from('reading_group_members').insert({
-    group_id: invite.group_id,
-    user_id: caller.id,
-    role: 'member',
-    display_name: displayName,
-  });
-  // A concurrent accept of the same link already added the caller.
-  if (error && error.code !== '23505') {
-    console.error('reading groups: join failed:', error);
-    fail(500, 'db_error', 'Could not join group');
+  const status = check(
+    await db.rpc('accept_reading_group_invite', {
+      p_invite_id: invite.id,
+      p_user_id: caller.id,
+      p_email: caller.email ?? null,
+      p_display_name: displayName,
+      p_max_groups: GROUP_MAX_PER_USER,
+      p_max_members: GROUP_MAX_MEMBERS,
+    }),
+    'join group',
+  ) as string;
+  switch (status) {
+    case 'joined':
+      return { groupId: invite.group_id };
+    case 'not_found':
+      return fail(404, 'not_found', 'Invite not found');
+    case 'revoked':
+      return fail(410, 'revoked', 'This invite was revoked');
+    case 'used':
+      return fail(410, 'used', 'This invite was already used');
+    case 'expired':
+      return fail(410, 'expired', 'This invite expired');
+    case 'email_mismatch':
+      return fail(403, 'email_mismatch', 'This invite was sent to another email address');
+    case 'group_limit':
+      return fail(409, 'group_limit', `You can be in at most ${GROUP_MAX_PER_USER} groups`);
+    case 'member_limit':
+      return fail(409, 'member_limit', `A group can have at most ${GROUP_MAX_MEMBERS} members`);
+    default:
+      console.error('reading groups: unexpected join status:', status);
+      return fail(500, 'db_error', 'Could not join group');
   }
-
-  await markUsed();
-  return { groupId: invite.group_id };
 };
 
 /** The invitee turns down an invite addressed to their email. */
@@ -695,83 +672,25 @@ export const getGroupNotes = async (
   userId: string,
   bookHash: string,
 ): Promise<GroupNotesResponse> => {
-  const empty: GroupNotesResponse = { groups: [], members: [], notes: [] };
-  const memberships = (check(
-    await db.from('reading_group_members').select('group_id').eq('user_id', userId),
-    'list memberships',
-  ) ?? []) as { group_id: string }[];
-  if (!memberships.length) return empty;
-
-  const readingIt = (check(
-    await db
-      .from('reading_group_books')
-      .select('group_id')
-      .eq('book_hash', bookHash)
-      .in(
-        'group_id',
-        memberships.map((m) => m.group_id),
-      ),
-    'find groups reading the book',
-  ) ?? []) as { group_id: string }[];
-  if (!readingIt.length) return empty;
-  const groupIds = readingIt.map((g) => g.group_id);
-
-  const [groupsRes, memberRows] = await Promise.all([
-    db.from('reading_groups').select('id, name').in('id', groupIds),
-    readAll<Pick<MemberRow, 'group_id' | 'user_id' | 'display_name'>>(
-      (from, to) =>
-        db
-          .from('reading_group_members')
-          .select('group_id, user_id, display_name')
-          .in('group_id', groupIds)
-          .neq('user_id', userId)
-          .order('group_id')
-          .order('user_id')
-          .range(from, to),
-      'list members',
-    ),
-  ]);
-  const groups = (check(groupsRes, 'list groups') ?? []) as { id: string; name: string }[];
-
-  const members = new Map<string, { userId: string; displayName: string; groupIds: string[] }>();
-  for (const m of memberRows) {
-    const known = members.get(m.user_id);
-    if (known) known.groupIds.push(m.group_id);
-    else
-      members.set(m.user_id, {
-        userId: m.user_id,
-        displayName: m.display_name,
-        groupIds: [m.group_id],
-      });
-  }
-  if (!members.size) return { ...empty, groups };
-
-  // Newest first, so past the cap it's the oldest notes that are left out.
-  const rows = await readAll<DBBookNote>(
-    (from, to) =>
-      db
-        .from('book_notes')
-        .select(
-          'user_id, book_hash, meta_hash, id, type, cfi, xpointer0, xpointer1, page, text, style, color, note, global, private, created_at, updated_at, deleted_at',
-        )
-        .eq('book_hash', bookHash)
-        .in('user_id', [...members.keys()])
-        .in('type', SHARED_NOTE_TYPES)
-        .is('deleted_at', null)
-        .or('private.is.null,private.eq.false')
-        .order('created_at', { ascending: false })
-        .order('user_id')
-        .order('id')
-        .range(from, to),
-    'list notes',
-    MAX_SHARED_NOTES,
-  );
-
-  const notes: SharedGroupNote[] = rows
-    .filter((r) => !r.private && r.cfi)
-    .map((r) => ({ ...transformBookNoteFromDB(r), userId: r.user_id }));
-
-  return { groups, members: [...members.values()], notes };
+  // One statement, so membership and notes come from the same snapshot.
+  const data = check(
+    await db.rpc('get_reading_group_notes', {
+      p_user_id: userId,
+      p_book_hash: bookHash,
+      p_max_notes: MAX_SHARED_NOTES,
+    }),
+    'list group notes',
+  ) as {
+    groups: GroupNotesResponse['groups'];
+    members: GroupNotesResponse['members'];
+    notes: DBBookNote[];
+  } | null;
+  if (!data) return { groups: [], members: [], notes: [] };
+  return {
+    groups: data.groups,
+    members: data.members,
+    notes: data.notes.map((r) => ({ ...transformBookNoteFromDB(r), userId: r.user_id })),
+  };
 };
 
 /**

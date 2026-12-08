@@ -96,11 +96,13 @@ import { TransformContext } from '@/services/transformers/types';
 import { transformContent } from '@/services/transformService';
 import {
   buildTTSSentenceHighlight,
+  copyExcerpt,
   drawAnnotationOverlay,
   mergeRestyledAnnotation,
   removeBookNoteOverlays,
   removeEmptyAnnotationPlaceholder,
   resolveAnnotationClick,
+  withBackfilledPages,
 } from '../../utils/annotatorUtil';
 import {
   type AnnotationIndex,
@@ -1372,7 +1374,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       pendingStabilizedHandler = null;
     };
 
-    let touched = false;
+    const pages = new Map<string, number>();
     let i = 0;
     const tick = async () => {
       if (cancelled) return;
@@ -1388,8 +1390,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         try {
           const progress = await view.getCFIProgress(annotation.cfi);
           if (!cancelled && progress) {
-            annotation.page = progress.location.current + 1;
-            touched = true;
+            pages.set(annotation.id, progress.location.current + 1);
           }
         } catch (err) {
           console.warn('Failed to back-fill annotation page', err);
@@ -1398,8 +1399,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       if (cancelled) return;
       if (i < pending.length) {
         scheduledHandle = setTimeout(tick, TICK_GAP_MS);
-      } else if (touched) {
-        const updatedConfig = updateBooknotes(bookKey, allAnnotations);
+      } else if (pages.size) {
+        const current = getConfig(bookKey)?.booknotes ?? [];
+        const updatedConfig = updateBooknotes(bookKey, withBackfilledPages(current, pages));
         if (updatedConfig) {
           saveConfig(envConfig, bookKey, updatedConfig, settings);
         }
@@ -1764,17 +1766,11 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         annotation.cfi === cfi && annotation.type === 'excerpt' && !annotation.deletedAt,
     );
     const existing = existingIndex === -1 ? null : annotations[existingIndex]!;
-    const now = Date.now();
-    const annotation: BookNote = {
-      id: existing?.id ?? uniqueId(),
-      type: 'excerpt',
-      cfi,
-      note: '',
-      text: selection.text,
-      page: selection.page,
-      createdAt: existing?.createdAt ?? now,
-      updatedAt: existing ? nextBooknoteStamp(existing, now) : now,
-    };
+    const annotation = copyExcerpt(
+      existing,
+      { cfi, text: selection.text, page: selection.page },
+      Date.now(),
+    );
 
     if (existingIndex !== -1) {
       annotations[existingIndex] = annotation;
