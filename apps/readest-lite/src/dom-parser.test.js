@@ -33,6 +33,19 @@ test('text decodes named and numeric entities', () => {
   assert.equal(title.textContent, 'Fish & Chips — A Novel');
 });
 
+test('line breaks are read as LF, as an XML parser reads CRLF and CR', () => {
+  // Chromium's text nodes for this chapter, which Readest counts CrossPoint offsets over.
+  const src =
+    '<html xmlns="http://www.w3.org/1999/xhtml">\r\n<body>\r\n\t<p>a\r\nb\rc</p>\r\n\t<p><![CDATA[d\r\ne]]></p>\r\n</body>\r\n</html>';
+  const [body] = new DOMParser()
+    .parseFromString(src, 'application/xhtml+xml')
+    .getElementsByTagName('body');
+  const texts = body.childNodes.map((n) =>
+    n.nodeType === 1 ? n.childNodes.map((k) => k.data) : n.data,
+  );
+  assert.deepEqual(texts, ['\n\t', ['a\nb\nc'], '\n\t', ['d\ne'], '\n']);
+});
+
 test('attribute selectors, ids and siblings', () => {
   const doc = parse(OPF);
   assert.equal(doc.querySelector('item[properties="nav"]').getAttribute('href'), 'nav.xhtml');
