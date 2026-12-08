@@ -65,13 +65,7 @@ const Notebook: React.FC = () => {
   const bookData = useBookData(sideBarBookKey);
   const hasBookDoc = Boolean(bookData?.bookDoc);
   const { getViewSettings } = useReaderStore();
-  const { activeConversationId, activeConversationBookHash, currentBookHash } = useAIChatStore();
-  const sideBarBookHash = sideBarBookKey?.split('-')[0] || '';
-  const activeBookHash = activeConversationBookHash ?? currentBookHash;
-  const scopedActiveConversationId =
-    sideBarBookHash && activeConversationId && activeBookHash === sideBarBookHash
-      ? activeConversationId
-      : null;
+  const { activeConversationId } = useAIChatStore();
 
   useNotebookDocumentCoordinator(sideBarBookKey);
 
@@ -333,7 +327,7 @@ const Notebook: React.FC = () => {
         </div>
         {notebookActiveTab === 'ai' ? (
           <div className='flex min-h-0 flex-1 flex-col'>
-            <AIAssistant key={scopedActiveConversationId ?? 'new'} bookKey={sideBarBookKey} />
+            <AIAssistant key={activeConversationId ?? 'new'} bookKey={sideBarBookKey} />
           </div>
         ) : notebookActiveTab === 'dictionary' ? (
           <DictionaryView dir={panelDir} />

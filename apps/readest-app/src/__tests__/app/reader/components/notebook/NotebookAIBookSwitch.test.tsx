@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   sideBarBookKey: 'book1-1' as string | null,
@@ -44,13 +44,12 @@ vi.mock('@/store/sidebarStore', () => ({
   }),
 }));
 
-vi.mock('@/store/aiChatStore', () => ({
-  useAIChatStore: () => ({
-    activeConversationId: null,
-    activeConversationBookHash: null,
-    currentBookHash: null,
-  }),
+const chat = vi.hoisted(() => ({
+  activeConversationId: null as string | null,
+  activeConversationBookHash: null as string | null,
+  currentBookHash: null as string | null,
 }));
+vi.mock('@/store/aiChatStore', () => ({ useAIChatStore: () => chat }));
 
 vi.mock('@/store/themeStore', () => ({
   useThemeStore: () => ({
@@ -114,9 +113,20 @@ vi.mock('next/dynamic', () => ({
 import Notebook from '@/app/reader/components/notebook/Notebook';
 import { useNotebookStore } from '@/store/notebookStore';
 
+afterEach(() => {
+  cleanup();
+  h.sideBarBookKey = 'book1-1';
+});
+
 // Parallel read, or a widget opening another book in place, moves the AI tab
 // to another book while the reader stays mounted.
-test('keeps an indexing run on screen when the AI tab switches books and back', () => {
+test.each([
+  ['no saved chat is open', null],
+  ["book1's saved chat is open (re-indexing it)", 'book1-chat'],
+])('keeps an indexing run on screen when the AI tab switches books and back: %s', (_, id) => {
+  chat.activeConversationId = id;
+  chat.activeConversationBookHash = id && 'book1';
+  chat.currentBookHash = id && 'book1';
   const { rerender } = render(<Notebook />);
   act(() => {
     useNotebookStore.getState().setNotebookActiveTab('ai');

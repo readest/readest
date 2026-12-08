@@ -107,76 +107,20 @@ describe('aiChatStore', () => {
       expect(state.conversations).toEqual([]);
     });
 
-    test('clears active conversation and messages when loading a different book', async () => {
-      const bookAConvs: AIConversation[] = [
-        { id: 'c-a', bookHash: 'book-a', title: 'Book A Conv', createdAt: 100, updatedAt: 200 },
-      ];
-      const bookAMsgs: AIMessage[] = [
-        { id: 'm-a', conversationId: 'c-a', role: 'user', content: 'Hello A', createdAt: 101 },
-      ];
-      const bookBConvs: AIConversation[] = [
-        { id: 'c-b', bookHash: 'book-b', title: 'Book B Conv', createdAt: 300, updatedAt: 400 },
-      ];
-
-      mockGetConversations.mockResolvedValueOnce(bookAConvs);
-      mockGetMessages.mockResolvedValueOnce(bookAMsgs);
-      mockGetConversations.mockResolvedValueOnce(bookBConvs);
-
-      await useAIChatStore.getState().loadConversations('book-a');
-      await useAIChatStore.getState().setActiveConversation('c-a');
-      await useAIChatStore.getState().loadConversations('book-b');
-
-      const state = useAIChatStore.getState();
-      expect(state.currentBookHash).toBe('book-b');
-      expect(state.conversations).toEqual(bookBConvs);
-      expect(state.activeConversationId).toBeNull();
-      expect(state.activeConversationBookHash).toBeNull();
-      expect(state.messages).toEqual([]);
-    });
-
-    test('clears stale active conversation even when getConversations rejects', async () => {
+    // The Notebook keys the AI tab on the open chat: clearing it when the
+    // sidebar shows another book's chats would remount the tab and drop an
+    // indexing run. The AI tab ignores another book's chat itself.
+    test("keeps the open chat when another book's chat list loads", async () => {
       useAIChatStore.setState({
-        currentBookHash: 'book-a',
-        activeConversationId: 'c-a',
-        activeConversationBookHash: 'book-a',
-        messages: [
-          { id: 'm-a', conversationId: 'c-a', role: 'user', content: 'Hello A', createdAt: 101 },
-        ],
+        currentBookHash: 'book1',
+        activeConversationId: 'c1',
+        activeConversationBookHash: 'book1',
       });
-      mockGetConversations.mockRejectedValueOnce(new Error('DB error'));
+      mockGetConversations.mockResolvedValue([]);
 
-      await useAIChatStore.getState().loadConversations('book-b');
+      await useAIChatStore.getState().loadConversations('book2');
 
-      const state = useAIChatStore.getState();
-      expect(state.activeConversationId).toBeNull();
-      expect(state.activeConversationBookHash).toBeNull();
-      expect(state.messages).toEqual([]);
-      expect(state.isLoadingHistory).toBe(false);
-    });
-
-    test('preserves active conversation when reloading the same book', async () => {
-      const bookAConvs: AIConversation[] = [
-        { id: 'c-a', bookHash: 'book-a', title: 'Book A Conv', createdAt: 100, updatedAt: 200 },
-      ];
-      const bookAMsgs: AIMessage[] = [
-        { id: 'm-a', conversationId: 'c-a', role: 'user', content: 'Hello A', createdAt: 101 },
-      ];
-
-      useAIChatStore.setState({
-        currentBookHash: 'book-a',
-        conversations: bookAConvs,
-        activeConversationId: 'c-a',
-        activeConversationBookHash: 'book-a',
-        messages: bookAMsgs,
-      });
-
-      await useAIChatStore.getState().loadConversations('book-a');
-
-      const state = useAIChatStore.getState();
-      expect(state.activeConversationId).toBe('c-a');
-      expect(state.activeConversationBookHash).toBe('book-a');
-      expect(state.messages).toEqual(bookAMsgs);
-      expect(mockGetConversations).not.toHaveBeenCalled();
+      expect(useAIChatStore.getState().activeConversationId).toBe('c1');
     });
   });
 
@@ -583,7 +527,10 @@ describe('aiChatStore', () => {
       expect(useAIChatStore.getState().currentBookHash).toBeNull();
     });
 
-    test('clears active conversation from purged book even after loading another book history', () => {
+    test('clears active conversation from purged book even after loading another book history', async () => {
+      const bookAConvs: AIConversation[] = [
+        { id: 'c-a', bookHash: 'book-a', title: 'Book A Conv', createdAt: 100, updatedAt: 200 },
+      ];
       const bookAMsgs: AIMessage[] = [
         { id: 'm-a', conversationId: 'c-a', role: 'user', content: 'Hello A', createdAt: 101 },
       ];
@@ -591,13 +538,17 @@ describe('aiChatStore', () => {
         { id: 'c-b', bookHash: 'book-b', title: 'Book B Conv', createdAt: 300, updatedAt: 400 },
       ];
 
-      useAIChatStore.setState({
-        currentBookHash: 'book-b',
-        conversations: bookBConvs,
-        activeConversationId: 'c-a',
-        activeConversationBookHash: 'book-a',
-        messages: bookAMsgs,
-      });
+      mockGetConversations.mockResolvedValueOnce(bookAConvs);
+      mockGetMessages.mockResolvedValueOnce(bookAMsgs);
+      mockGetConversations.mockResolvedValueOnce(bookBConvs);
+
+      await useAIChatStore.getState().loadConversations('book-a');
+      await useAIChatStore.getState().setActiveConversation('c-a');
+      await useAIChatStore.getState().loadConversations('book-b');
+
+      expect(useAIChatStore.getState().currentBookHash).toBe('book-b');
+      expect(useAIChatStore.getState().activeConversationId).toBe('c-a');
+      expect(useAIChatStore.getState().activeConversationBookHash).toBe('book-a');
 
       useAIChatStore.getState().clearBook('book-a');
 

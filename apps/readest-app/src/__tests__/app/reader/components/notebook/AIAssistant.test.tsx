@@ -102,6 +102,14 @@ afterEach(() => {
   book.indexed = true;
 });
 
+// Enter sends only once the composer has re-rendered with the typed text.
+const send = async (text: string) => {
+  const input = screen.getByPlaceholderText('Ask about this book...');
+  fireEvent.change(input, { target: { value: text } });
+  await waitFor(() => expect(input.closest('form')?.dataset['empty']).toBe('false'));
+  fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+};
+
 it('shows the message box for a saved conversation with no messages yet', async () => {
   render(<AIAssistant bookKey='book-1' />);
 
@@ -178,11 +186,9 @@ it('ignores and clears an active conversation belonging to another book', async 
 
   expect(await screen.findByText(EMPTY_STATE)).toHaveProperty('tagName', 'P');
   expect(screen.queryByText('Question from book A')).toBeNull();
-  expect(chat.clearActiveConversation).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(chat.clearActiveConversation).toHaveBeenCalledTimes(1));
 
-  const input = screen.getByPlaceholderText('Ask about this book...');
-  fireEvent.change(input, { target: { value: 'Question for book B' } });
-  fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+  await send('Question for book B');
 
   expect(await screen.findByText('Ready to read')).toBeTruthy();
   expect(chat.addMessage).not.toHaveBeenCalled();
@@ -194,13 +200,13 @@ it("drops the previous book's unsaved chat when the AI tab switches books", asyn
 
   const { rerender } = render(<AIAssistant bookKey='book-1' />);
   await screen.findByText(EMPTY_STATE);
-  const input = screen.getByPlaceholderText('Ask about this book...');
-  fireEvent.change(input, { target: { value: 'Question from book one' } });
-  fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
-  expect(await screen.findByText('Ready to read')).toBeTruthy();
+  await send('Question from book one');
+  await screen.findByText('Question from book one', { selector: 'p' });
 
   rerender(<AIAssistant bookKey='book2-1' />);
 
-  await waitFor(() => expect(screen.queryByText('Question from book one')).toBeNull());
+  await waitFor(() =>
+    expect(screen.queryByText('Question from book one', { selector: 'p' })).toBeNull(),
+  );
   expect(screen.getByText(EMPTY_STATE).tagName).toBe('P');
 });
