@@ -1,8 +1,13 @@
+import { emit, listen } from '@tauri-apps/api/event';
+import environmentConfig, { isTauriAppPlatform } from '@/services/environment';
+import type { AppService } from '@/types/system';
+
 type IndexBackend = 'legacy' | 'reedy';
 type IndexJob = { backend: IndexBackend; controller: AbortController; done: Promise<unknown> };
 
 const jobs = new Map<string, Set<IndexJob>>();
 const purges = new Map<string, number>();
+const BOOK_PURGED_EVENT = 'book-index-purged';
 
 export const checkBookIndexAbort = (signal?: AbortSignal): void => {
   if (signal?.aborted) throw new DOMException('Book indexing was cancelled', 'AbortError');
@@ -73,4 +78,51 @@ export function stopBookIndexes(bookHash: string) {
       else purges.delete(bookHash);
     },
   };
+}
+
+/**
+ * Stops the book's runs in this window and drops what they wrote: the legacy
+ * store once its runs have stopped, Reedy in the background, as its runs can
+ * wait behind another book's queued write. New runs stay refused until both
+ * are clear.
+ */
+async function clearBookIndexes(appService: AppService, bookHash: string): Promise<void> {
+  const stopped = stopBookIndexes(bookHash);
+  const reedyCleanup = stopped.reedy
+    .then(() => import('@/services/reedy/db/ReedyDb'))
+    .then(({ deleteReedyBookData }) => deleteReedyBookData(appService, bookHash))
+    .catch((err) => console.warn('Failed to delete Reedy AI data for a purged book', err));
+  try {
+    await stopped.legacy;
+    const { aiStore } = await import('@/services/ai/storage/aiStore');
+    await aiStore.clearBook(bookHash);
+  } finally {
+    void reedyCleanup.finally(stopped.release);
+  }
+}
+
+/**
+ * Purges the book's indexes. On desktop the book may be indexing in its own
+ * reader window, which has its own copy of this module, so every other window
+ * is told to stop and clear its runs too.
+ */
+export async function purgeBookIndexes(appService: AppService, bookHash: string): Promise<void> {
+  const cleared = clearBookIndexes(appService, bookHash);
+  if (appService.hasWindow) {
+    void emit(BOOK_PURGED_EVENT, bookHash).catch((err) =>
+      console.warn('Failed to send a book purge to other windows', err),
+    );
+  }
+  await cleared;
+}
+
+// The window that sent the purge is already clearing the book.
+if (isTauriAppPlatform()) {
+  void listen<string>(BOOK_PURGED_EVENT, ({ payload: bookHash }) => {
+    if (!jobs.has(bookHash) || purges.has(bookHash)) return;
+    void environmentConfig
+      .getAppService()
+      .then((appService) => clearBookIndexes(appService, bookHash))
+      .catch((err) => console.warn('Failed to clear a book purged in another window', err));
+  });
 }

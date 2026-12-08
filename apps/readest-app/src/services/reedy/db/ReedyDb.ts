@@ -1,4 +1,3 @@
-import { checkBookIndexAbort } from '@/services/ai/bookIndexJobs';
 import type { DatabaseService } from '@/types/database';
 import type { AppService } from '@/types/system';
 import type {
@@ -205,7 +204,7 @@ export class ReedyDb {
          VALUES (${sqlQuote(c.id)}, ${sqlQuote(c.bookHash)}, ${c.sectionIndex}, ${sqlQuoteNullable(c.chapterTitle)}, ${sqlQuote(c.startCfi)}, ${sqlQuote(c.endCfi)}, ${c.positionIndex}, ${sqlQuote(c.text)}, ${c.tokenCount})`,
     );
     await this.enqueue(() => {
-      checkBookIndexAbort(signal);
+      if (signal?.aborted) throw new DOMException('Book indexing was cancelled', 'AbortError');
       return this.db.batch(stmts);
     });
   }
