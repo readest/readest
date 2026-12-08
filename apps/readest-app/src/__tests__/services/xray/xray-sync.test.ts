@@ -82,6 +82,7 @@ import {
   clearBookXRay,
   getBookXRay,
   purgeBookXRay,
+  stopXRayUpdate,
   syncBookXRay,
   updateXRay,
   useXRayStore,
@@ -464,10 +465,13 @@ describe('the X-Ray of an open book', () => {
     };
     // What the library window does: drops the X-Ray on its own connection,
     // then tells the other windows.
-    const purgeElsewhere = async (app: AppService) => {
+    const deleteElsewhere = async (app: AppService) => {
       const db = await app.openDatabase('xray', 'xray.db', 'Data');
       await db.execute('DELETE FROM xray_batches WHERE book_hash = ?', [HASH]);
       await db.execute('DELETE FROM xray_generations WHERE book_hash = ?', [HASH]);
+    };
+    const purgeElsewhere = async (app: AppService) => {
+      await deleteElsewhere(app);
       await emit('book-xray-purged', HASH);
     };
     // Another device read the start of the book into the X-Ray it syncs.
@@ -546,6 +550,30 @@ describe('the X-Ray of an open book', () => {
       expect(await rows(app)).toBe(0);
       expect(useXRayStore.getState().updates[HASH]).toEqual({ running: false });
       expect(h.emitted).toEqual([['book-xray-purged', HASH]]);
+    });
+
+    it('here just after a Stop takes in nothing synced', async () => {
+      h.destinations = [await syncedElsewhere()];
+      const app = on(await device());
+      await purgeMidUpdate(app, async () => {
+        stopXRayUpdate(BOOK);
+        await purgeBookXRay(app, HASH);
+      });
+      expect(await rows(app)).toBe(0);
+    });
+
+    it('in another window drops what an update here saved after it and ended before word came', async () => {
+      h.destinations = [];
+      const app = on(await device());
+      const update = updateXRay(BOOK);
+      await vi.waitFor(() => expect(waiting.length).toBeGreaterThan(1));
+      await deleteElsewhere(app);
+      answering = true;
+      for (const answer of waiting.splice(0)) answer();
+      await update;
+      expect(await rows(app)).toBeGreaterThan(0);
+      await emit('book-xray-purged', HASH);
+      await vi.waitFor(async () => expect(await rows(app)).toBe(0));
     });
   });
 

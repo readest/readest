@@ -229,10 +229,10 @@ export const openMention = async (bookKey: string, mention: XRayMention) => {
 };
 
 const controllers = new Map<string, AbortController>();
+// Updates a purge reached, a stopped one too: nothing to sync after.
+const purged = new WeakSet<AbortController>();
 
 const STOPPED = 'stopped';
-// Stopped by a purge: no error to show, and nothing to sync after.
-const PURGED = 'purged';
 const PURGED_EVENT = 'book-xray-purged';
 
 export const stopXRayUpdate = (bookKey: string) =>
@@ -240,7 +240,11 @@ export const stopXRayUpdate = (bookKey: string) =>
 
 /** Stops the book's update here, then drops its X-Ray once that has saved its last batch. */
 const dropXRay = async (appService: AppService, bookHash: string) => {
-  controllers.get(bookHash)?.abort(PURGED);
+  const controller = controllers.get(bookHash);
+  if (controller) {
+    purged.add(controller);
+    controller.abort(STOPPED);
+  }
   const unlock = await lock(bookHash);
   try {
     await deleteXRay(appService, bookHash);
@@ -267,11 +271,12 @@ export const purgeBookXRay = async (appService: AppService, bookHash: string) =>
   }
 };
 
-// The window that sent the purge has stopped its update already. The Tauri
-// static export also loads this module in Node, where there is no window.
+// Every window drops it, not only one with an update running: an update may
+// have saved a last batch after the purge's delete and ended before this came.
+// The Tauri static export also loads this module in Node, where there is no
+// window.
 if (isTauriAppPlatform() && typeof window !== 'undefined') {
   void listen<string>(PURGED_EVENT, ({ payload: bookHash }) => {
-    if (!controllers.has(bookHash)) return;
     void environmentConfig
       .getAppService()
       .then((appService) => dropXRay(appService, bookHash))
@@ -513,7 +518,7 @@ export const updateXRay = async (
     await saved;
     if (saves) await checkpointXRay(appService);
   } catch (err) {
-    if (signal.reason !== STOPPED && signal.reason !== PURGED) {
+    if (signal.reason !== STOPPED) {
       error = isAICallsUsedUp(asked, err)
         ? _("You have used this week's AI credits.")
         : err instanceof Error
@@ -528,5 +533,5 @@ export const updateXRay = async (
     controllers.delete(bookHash);
     setUpdate({ running: false, error, behind });
   }
-  if (saves && signal.reason !== PURGED) void syncBookXRay(bookKey);
+  if (saves && !purged.has(controller)) void syncBookXRay(bookKey);
 };
