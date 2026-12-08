@@ -157,7 +157,7 @@ async function indexBookInternal(
           );
         },
         AI_TIMEOUTS.EMBEDDING_BATCH,
-        AI_RETRY_CONFIGS.EMBEDDING,
+        { ...AI_RETRY_CONFIGS.EMBEDDING, signal },
       );
 
       for (let i = 0; i < allChunks.length; i++) {
