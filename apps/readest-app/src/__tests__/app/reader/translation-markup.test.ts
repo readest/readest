@@ -70,61 +70,33 @@ describe('extractSourcePayload', () => {
     expect(payload.text).toBe('強い漢字。');
   });
 
-  it('drops a footnote reference so its number is not translated as prose', () => {
-    const source = el(
-      'prior to the end of the first century A. D.<a class="noteref" epub:type="noteref" role="doc-noteref" href="#n5"><sup>5</sup></a> It has been argued.',
+  // #8462: a plain-text translation came back as "…(90 г. н. э.).5".
+  it('leaves declared note markers out of the plain text but keeps them in the markup', () => {
+    const noteRef = '<a href="#n5" epub:type="noteref"><sup>5</sup></a>';
+    const payload = extractSourcePayload(el(`Council of Jamnia (A. D. 90).${noteRef} Next.`));
+    expect(payload.text).toBe('Council of Jamnia (A. D. 90). Next.');
+    // The markup path keeps the marker: the translator places it as a link.
+    expect(payload.html).toContain(noteRef);
+
+    const aria = el('A day.<a href="#n2" role="doc-noteref">2</a>');
+    expect(extractSourcePayload(aria).text).toBe('A day.');
+  });
+
+  it('leaves note markers out of an XHTML section, where epub:type is namespaced', () => {
+    const doc = new DOMParser().parseFromString(
+      `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body>
+        <p>(A. D. 90).<a href="#n5" epub:type="noteref"><sup>5</sup></a></p>
+      </body></html>`,
+      'application/xhtml+xml',
     );
-    const payload = extractSourcePayload(source);
-    expect(payload.text).toContain('first century A. D.');
-    expect(payload.text).not.toContain('5');
-    // The only markup was the footnote ref, so nothing is left to round-trip.
-    expect(payload.hasMarkup).toBe(false);
+    expect(extractSourcePayload(doc.querySelector('p') as HTMLElement).text).toBe('(A. D. 90).');
   });
 
-  it('drops a bare numeric anchor like [1]', () => {
-    const source = el('See the table<a href="#t1">[1]</a> for details.');
-    const payload = extractSourcePayload(source);
-    expect(payload.text).not.toContain('[1]');
-    expect(payload.text).toContain('for details.');
-  });
-
-  it('keeps a numeric link that is prose, like a title or year', () => {
-    const source = el('I read <a href="#book">1984</a> yesterday.');
-    const payload = extractSourcePayload(source);
-    expect(payload.text).toBe('I read 1984 yesterday.');
-    expect(payload.html).toContain('1984');
-  });
-
-  it('drops a page-break marker', () => {
-    const source = el(
-      'before<span epub:type="pagebreak" role="doc-pagebreak" aria-label="138"></span>after',
+  it('keeps numbers that are not declared note markers', () => {
+    expect(extractSourcePayload(el('I read <a href="#b">1984</a> twice.')).text).toBe(
+      'I read 1984 twice.',
     );
-    const payload = extractSourcePayload(source);
-    expect(payload.text).toBe('beforeafter');
-    expect(payload.hasMarkup).toBe(false);
-  });
-
-  it('keeps real emphasis while dropping an adjacent footnote ref', () => {
-    const source = el('A <em>very</em> long day.<a epub:type="noteref"><sup>2</sup></a>');
-    const payload = extractSourcePayload(source);
-    expect(payload.text).toBe('A very long day.');
-    expect(payload.hasMarkup).toBe(true);
-    expect(payload.html).toContain('<em>very</em>');
-    expect(payload.html).not.toContain('noteref');
-  });
-
-  it('does not translate a paragraph inside a footnote body', () => {
-    const wrapper = el('<aside epub:type="footnote"><p>The note body.</p></aside>');
-    const payload = extractSourcePayload(wrapper.querySelector('p')!);
-    expect(payload.text).toBe('');
-    expect(payload.hasMarkup).toBe(false);
-  });
-
-  it('does not translate a footnote body that holds direct text', () => {
-    const wrapper = el('<aside epub:type="endnote">Direct note text.</aside>');
-    const payload = extractSourcePayload(wrapper.querySelector('aside')!);
-    expect(payload.text).toBe('');
-    expect(payload.hasMarkup).toBe(false);
+    expect(extractSourcePayload(el('An area of 10 m<sup>2</sup>.')).text).toBe('An area of 10 m2.');
   });
 });
 

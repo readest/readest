@@ -1,5 +1,4 @@
 import { INLINE_FORMATTING_TAGS, isInlineFormattingTag } from '@/utils/inlineTags';
-import { createRejectFilter } from '@/utils/node';
 
 /**
  * Carrying a paragraph's inline formatting through translation (#1582).
@@ -29,42 +28,6 @@ const PRESERVABLE_ATTRS = ['class', 'href', 'lang', 'dir'] as const;
 const INJECTED_SELECTOR = '.translation-target, [cfi-inert]';
 const GLOSS_SELECTOR = 'ruby.wl-gloss, .wl-gloss';
 
-// Non-prose nodes that must never reach the translator: footnote/endnote
-// references and bodies, page-break markers, and bare numeric anchors. Mirrors
-// the TTS node filter — otherwise a footnote number ("5", "[1]") is translated
-// as if it were prose and glued onto the end of the sentence.
-const rejectNonProse = createRejectFilter({
-  classes: ['epubtype-footnote', 'duokan-footnote-content', 'duokan-footnote-item'],
-  attributeTokens: [
-    {
-      attribute: 'epub:type',
-      tokens: ['noteref', 'pagebreak', 'footnote', 'endnote', 'note', 'rearnote'],
-    },
-    { attribute: 'role', tokens: ['doc-noteref', 'doc-pagebreak'] },
-  ],
-  // Only identifiable reference markers: a bracketed number ([1], (5)), an
-  // asterisk, or a short bare footnote number. A multi-digit link like "1984"
-  // is prose (a title/year), not a footnote, and must be kept.
-  contents: [{ tag: 'a', content: /^(?:[\[\(][\*\d]+[\)\]]|\*|\d{1,2})$/ }],
-});
-
-// Footnote/endnote bodies are block containers: the text walker descends into
-// them and yields their paragraphs (or the container itself for direct text).
-// cleanClone only inspects a candidate's descendants, so the container token on
-// an ancestor is checked separately in extractSourcePayload. Read the attribute
-// directly rather than via an `[epub:type]` selector, whose colon is a namespace
-// separator in CSS.
-const FOOTNOTE_TYPES = new Set(['footnote', 'endnote', 'note', 'rearnote']);
-const FOOTNOTE_CLASSES = ['epubtype-footnote', 'duokan-footnote-content', 'duokan-footnote-item'];
-const isInFootnoteBody = (el: HTMLElement): boolean => {
-  for (let node: HTMLElement | null = el; node; node = node.parentElement) {
-    if (FOOTNOTE_CLASSES.some((cls) => node.classList.contains(cls))) return true;
-    const types = node.getAttribute('epub:type')?.split(/\s+/) ?? [];
-    if (types.some((token) => FOOTNOTE_TYPES.has(token))) return true;
-  }
-  return false;
-};
-
 export interface SourcePayload {
   /** Serialized inline markup, empty when the source is plain text. */
   html: string;
@@ -93,20 +56,11 @@ const cleanClone = (el: HTMLElement): HTMLElement => {
   clone.querySelectorAll(GLOSS_SELECTOR).forEach((gloss) => {
     gloss.replaceWith(...Array.from(gloss.childNodes));
   });
-  clone.querySelectorAll('*').forEach((node) => {
-    if (rejectNonProse(node) === NodeFilter.FILTER_REJECT) node.remove();
-  });
   return clone;
 };
 
 export const extractSourcePayload = (el: HTMLElement): SourcePayload => {
-  // A candidate inside a footnote/endnote body (or the body itself) is not prose
-  // to translate; check the element and its ancestors, which cleanClone cannot see.
-  if (isInFootnoteBody(el)) {
-    return { html: '', text: '', hasMarkup: false, allowedAttrs: new Set() };
-  }
   const clone = cleanClone(el);
-  const text = clone.textContent ?? '';
 
   const allowedAttrs = new Set<string>();
   let hasMarkup = false;
@@ -120,8 +74,16 @@ export const extractSourcePayload = (el: HTMLElement): SourcePayload => {
       }
     }
   }
+  const html = hasMarkup ? clone.innerHTML : '';
 
-  return { html: hasMarkup ? clone.innerHTML : '', text, hasMarkup, allowedAttrs };
+  // The markup keeps a note marker as a link the translator places; plain text
+  // would bring its number back glued onto the sentence ("…90).5", #8462).
+  clone.querySelectorAll('a').forEach((link) => {
+    const types = `${link.getAttribute('epub:type') ?? ''} ${link.getAttribute('role') ?? ''}`;
+    if (/(?:^|\s)(?:doc-)?noteref(?:\s|$)/.test(types)) link.remove();
+  });
+
+  return { html, text: clone.textContent ?? '', hasMarkup, allowedAttrs };
 };
 
 /**
