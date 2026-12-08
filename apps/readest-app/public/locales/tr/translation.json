@@ -3138,5 +3138,8 @@
   "Average Pace": "Ortalama Hız",
   "{{minutes}} min/page": "{{minutes}} dk/sayfa",
   "Days Read": "Okuma Günleri",
-  "Reading Days": "Okuma Günleri"
+  "Reading Days": "Okuma Günleri",
+  "Unpin Book Details": "Kitap Detaylarının Sabitlemesini Kaldır",
+  "Pin Book Details": "Kitap Detaylarını Sabitle",
+  "Select a book to see its details": "Ayrıntılarını görmek için bir kitap seçin"
 }

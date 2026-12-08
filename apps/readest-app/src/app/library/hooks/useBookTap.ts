@@ -1,0 +1,41 @@
+import { useCallback, useRef } from 'react';
+import { Book } from '@/types/book';
+import { SystemSettings } from '@/types/settings';
+import { useSettingsStore } from '@/store/settingsStore';
+
+// The first tap already shows the details, so a generous window costs nothing.
+const DOUBLE_TAP_MS = 500;
+
+/** Book Details pins beside the shelf only on a window wide enough for both, as the Notebook does. */
+export const canPinBookDetails = () => window.innerWidth >= 640;
+
+export const isBookDetailsPinned = (settings: SystemSettings) =>
+  !!settings.libraryBookDetailsPinned && canPinBookDetails();
+
+/**
+ * A tap on a book opens it. With Book Details pinned (#7908), a tap shows the
+ * book there instead and a second tap on it opens it.
+ */
+export const useBookTap = (openBook: (book: Book) => void, showDetails: (book: Book) => void) => {
+  const { settings } = useSettingsStore();
+  const lastTapRef = useRef<{ hash: string; time: number } | null>(null);
+
+  return useCallback(
+    (book: Book) => {
+      if (!isBookDetailsPinned(settings)) {
+        openBook(book);
+        return;
+      }
+      const now = Date.now();
+      const last = lastTapRef.current;
+      if (last?.hash === book.hash && now - last.time < DOUBLE_TAP_MS) {
+        lastTapRef.current = null;
+        openBook(book);
+      } else {
+        lastTapRef.current = { hash: book.hash, time: now };
+        showDetails(book);
+      }
+    },
+    [settings, openBook, showDetails],
+  );
+};

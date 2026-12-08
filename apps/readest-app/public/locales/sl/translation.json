@@ -3296,5 +3296,8 @@
   "Average Pace": "Povprečni tempo",
   "{{minutes}} min/page": "{{minutes}} min/stran",
   "Days Read": "Dnevi branja",
-  "Reading Days": "Dnevi branja"
+  "Reading Days": "Dnevi branja",
+  "Unpin Book Details": "Odpni podrobnosti o knjigi",
+  "Pin Book Details": "Pripni podrobnosti o knjigi",
+  "Select a book to see its details": "Izberite knjigo za ogled njenih podrobnosti"
 }

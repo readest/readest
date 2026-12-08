@@ -3059,5 +3059,8 @@
   "Average Pace": "平均速度",
   "{{minutes}} min/page": "{{minutes}} 分钟/页",
   "Days Read": "阅读天数",
-  "Reading Days": "阅读日"
+  "Reading Days": "阅读日",
+  "Unpin Book Details": "取消固定书籍详情",
+  "Pin Book Details": "固定书籍详情",
+  "Select a book to see its details": "选择一本书以查看详情"
 }

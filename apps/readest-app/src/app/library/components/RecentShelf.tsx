@@ -5,6 +5,7 @@ import { Book } from '@/types/book';
 import { LibraryCoverFitType } from '@/types/settings';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLongPress } from '@/hooks/useLongPress';
+import { useBookTap } from '../hooks/useBookTap';
 import BookItem from './BookItem';
 
 /**
@@ -81,11 +82,12 @@ const RecentSlide: React.FC<RecentSlideProps> = ({
     toggleSelection(book.hash);
   };
 
+  const tapBook = useBookTap(onOpenBook, showBookDetailsModal);
   const handleActivate = () => {
     if (isSelectMode) {
       handleSelect();
     } else {
-      onOpenBook(book);
+      tapBook(book);
     }
   };
 

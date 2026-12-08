@@ -3059,5 +3059,8 @@
   "Average Pace": "ความเร็วเฉลี่ย",
   "{{minutes}} min/page": "{{minutes}} นาที/หน้า",
   "Days Read": "จำนวนวันที่อ่าน",
-  "Reading Days": "วันที่อ่าน"
+  "Reading Days": "วันที่อ่าน",
+  "Unpin Book Details": "ยกเลิกการตรึงรายละเอียดหนังสือ",
+  "Pin Book Details": "ตรึงรายละเอียดหนังสือ",
+  "Select a book to see its details": "เลือกหนังสือเพื่อดูรายละเอียด"
 }

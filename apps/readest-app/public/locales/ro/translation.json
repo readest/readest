@@ -3217,5 +3217,8 @@
   "Average Pace": "Ritm mediu",
   "{{minutes}} min/page": "{{minutes}} min/pagină",
   "Days Read": "Zile de lectură",
-  "Reading Days": "Zile de lectură"
+  "Reading Days": "Zile de lectură",
+  "Unpin Book Details": "Anulează fixarea detaliilor cărții",
+  "Pin Book Details": "Fixează detaliile cărții",
+  "Select a book to see its details": "Selectează o carte pentru a vedea detaliile ei"
 }

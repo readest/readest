@@ -3138,5 +3138,8 @@
   "Average Pace": "Μέσος ρυθμός",
   "{{minutes}} min/page": "{{minutes}} λεπ./σελίδα",
   "Days Read": "Ημέρες ανάγνωσης",
-  "Reading Days": "Ημέρες ανάγνωσης"
+  "Reading Days": "Ημέρες ανάγνωσης",
+  "Unpin Book Details": "Αποκαθήλωση λεπτομερειών βιβλίου",
+  "Pin Book Details": "Καθήλωση λεπτομερειών βιβλίου",
+  "Select a book to see its details": "Επιλέξτε ένα βιβλίο για να δείτε τις λεπτομέρειές του"
 }

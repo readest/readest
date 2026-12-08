@@ -3217,5 +3217,8 @@
   "Average Pace": "Ritmo medio",
   "{{minutes}} min/page": "{{minutes}} min/pagina",
   "Days Read": "Giorni di lettura",
-  "Reading Days": "Giorni di lettura"
+  "Reading Days": "Giorni di lettura",
+  "Unpin Book Details": "Sblocca dettagli libro",
+  "Pin Book Details": "Blocca dettagli libro",
+  "Select a book to see its details": "Seleziona un libro per vederne i dettagli"
 }

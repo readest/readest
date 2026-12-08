@@ -3059,5 +3059,8 @@
   "Average Pace": "평균 속도",
   "{{minutes}} min/page": "페이지당 {{minutes}}분",
   "Days Read": "읽은 날 수",
-  "Reading Days": "읽은 날"
+  "Reading Days": "읽은 날",
+  "Unpin Book Details": "책 세부 정보 고정 해제",
+  "Pin Book Details": "책 세부 정보 고정",
+  "Select a book to see its details": "책을 선택하면 세부 정보가 표시됩니다"
 }

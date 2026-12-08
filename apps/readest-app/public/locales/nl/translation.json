@@ -3138,5 +3138,8 @@
   "Average Pace": "Gemiddeld tempo",
   "{{minutes}} min/page": "{{minutes}} min/pagina",
   "Days Read": "Leesdagen",
-  "Reading Days": "Leesdagen"
+  "Reading Days": "Leesdagen",
+  "Unpin Book Details": "Boekdetails losmaken",
+  "Pin Book Details": "Boekdetails vastmaken",
+  "Select a book to see its details": "Selecteer een boek om de details te zien"
 }

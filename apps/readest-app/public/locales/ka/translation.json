@@ -3138,5 +3138,8 @@
   "Average Pace": "საშუალო ტემპი",
   "{{minutes}} min/page": "{{minutes}} წთ/გვერდი",
   "Days Read": "კითხვის დღეები",
-  "Reading Days": "კითხვის დღეები"
+  "Reading Days": "კითხვის დღეები",
+  "Unpin Book Details": "წიგნის დეტალების ჩამაგრების მოხსნა",
+  "Pin Book Details": "წიგნის დეტალების ჩამაგრება",
+  "Select a book to see its details": "აირჩიეთ წიგნი მისი დეტალების სანახავად"
 }

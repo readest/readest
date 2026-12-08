@@ -3059,5 +3059,8 @@
   "Average Pace": "ཆ་སྙོམས་མྱུར་ཚད།",
   "{{minutes}} min/page": "ཤོག་ངོས་རེར་སྐར་མ་{{minutes}}",
   "Days Read": "ཀློག་པའི་ཉིན་གྲངས།",
-  "Reading Days": "ཀློག་པའི་ཉིན་མོ།"
+  "Reading Days": "ཀློག་པའི་ཉིན་མོ།",
+  "Unpin Book Details": "དཔེ་དེབ་ཀྱི་གནས་ཚུལ་བཤོལ་བ།",
+  "Pin Book Details": "དཔེ་དེབ་ཀྱི་གནས་ཚུལ་བཀར་བ།",
+  "Select a book to see its details": "གནས་ཚུལ་ལྟ་བར་དཔེ་དེབ་ཅིག་འདེམས་རོགས།"
 }
