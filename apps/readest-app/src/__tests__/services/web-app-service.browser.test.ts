@@ -218,6 +218,36 @@ describe('WebAppService', () => {
       ).rejects.toThrow('connection lost');
       expect(await service.exists('late/new.epub', 'Books')).toBe(false);
     });
+
+    it("keeps another write's file when a write to the same path fails", async () => {
+      // Folder imports of identical bytes write the same Books/<hash>/ files at
+      // once. The failed one's cleanup must not delete what the other saved.
+      class SlowBrokenFile extends File {
+        override stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
+          return new ReadableStream({
+            pull: (c) =>
+              new Promise((r) => setTimeout(r, 100)).then(() =>
+                c.error(new Error('connection lost')),
+              ),
+          });
+        }
+      }
+
+      const failed = service.writeFile(
+        'same/book.epub',
+        'Books',
+        new SlowBrokenFile([], 'book.epub'),
+      );
+      const saved = service.writeFile(
+        'same/book.epub',
+        'Books',
+        new File(['book bytes'], 'book.epub'),
+      );
+
+      await expect(failed).rejects.toThrow('connection lost');
+      await saved;
+      expect(await opfsText('Readest/Books/same/book.epub')).toBe('book bytes');
+    });
   });
 
   it('should resolve file paths with base prefix', async () => {

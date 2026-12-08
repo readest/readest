@@ -402,22 +402,26 @@ const webFileSystem: FileSystem = {
     const root = await getBooksOpfsRoot(fp);
     const { segments, name } = splitPath(fp);
     if (!root || !name) return indexedDBFileSystem.writeFile(path, base, content);
-    const dir = await getOpfsDir(root, segments, true);
-    const existed = await dir.getFileHandle(name).then(
-      () => true,
-      () => false,
-    );
-    const handle = await dir.getFileHandle(name, { create: true });
-    try {
-      // A File streams from disk, and a RemoteFile has its bytes only in stream().
-      // The writable replaces the old file only once it closes.
-      const source = content instanceof File ? content.stream() : new Blob([content]).stream();
-      await source.pipeTo(await handle.createWritable());
-    } catch (error) {
-      // An empty new file would pass exists() and hide a copy in IndexedDB.
-      if (!existed) await removeEntryWhenUnlocked(dir, name);
-      throw error;
-    }
+    // Writes to one path take turns, across tabs too: a failed write's cleanup
+    // would otherwise delete the file another write just saved there.
+    await navigator.locks.request(`opfs:${fp}`, async () => {
+      const dir = await getOpfsDir(root, segments, true);
+      const existed = await dir.getFileHandle(name).then(
+        () => true,
+        () => false,
+      );
+      const handle = await dir.getFileHandle(name, { create: true });
+      try {
+        // A File streams from disk, and a RemoteFile has its bytes only in stream().
+        // The writable replaces the old file only once it closes.
+        const source = content instanceof File ? content.stream() : new Blob([content]).stream();
+        await source.pipeTo(await handle.createWritable());
+      } catch (error) {
+        // An empty new file would pass exists() and hide a copy in IndexedDB.
+        if (!existed) await removeEntryWhenUnlocked(dir, name);
+        throw error;
+      }
+    });
     // A copy saved before OPFS would otherwise linger in IndexedDB.
     await indexedDBFileSystem.removeFile(path, base);
   },
