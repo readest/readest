@@ -46,16 +46,21 @@ describe('book translation sync', () => {
   it('writes a batch every so many translations, not a file per translation', async () => {
     const dest = cloud();
     const a = open(device(), [dest]);
-    for (let i = 0; i < TRANSLATION_BATCH_SIZE * 2 + 10; i++) a.add(key(`line ${i}`), `ligne ${i}`);
-    await vi.waitFor(() => expect(dest.files.size).toBe(2));
+    // Translations arrive a page at a time.
+    for (let batch = 1; batch <= 2; batch++) {
+      for (let i = 0; i < TRANSLATION_BATCH_SIZE; i++) a.add(key(`${batch}-${i}`), `${batch}/${i}`);
+      await vi.waitFor(() => expect(dest.files.size).toBe(batch));
+    }
+    a.add(key('last'), 'dernier');
     await a.flush();
     expect(dest.files.size).toBe(3);
 
     const b = open(device(), [dest]);
-    expect(await b.get(key('line 0'))).toBe('ligne 0');
-    expect(await b.get(key(`line ${TRANSLATION_BATCH_SIZE * 2 + 9}`))).toBe(
-      `ligne ${TRANSLATION_BATCH_SIZE * 2 + 9}`,
+    expect(await b.get(key('1-0'))).toBe('1/0');
+    expect(await b.get(key(`2-${TRANSLATION_BATCH_SIZE - 1}`))).toBe(
+      `2/${TRANSLATION_BATCH_SIZE - 1}`,
     );
+    expect(await b.get(key('last'))).toBe('dernier');
   });
 
   it('does not batch a translation it already has again', async () => {
@@ -150,6 +155,39 @@ describe('book translation sync', () => {
 
     await open(app, [dest]).flush();
     expect(dest.files.size).toBe(1);
+    expect(await open(device(), [dest]).get(key('Hello'))).toBe('Bonjour');
+  });
+
+  it('keeps what an earlier session left unsent when new translations are saved', async () => {
+    vi.useFakeTimers();
+    const dest = cloud();
+    const app = device();
+    open(app, [dest]).add(key('Hello'), 'Bonjour');
+    await vi.advanceTimersByTimeAsync(TRANSLATION_PENDING_SAVE_MS);
+    // Killed, reopened, and killed again after one more translation.
+    open(app, [dest]).add(key('Goodbye'), 'Au revoir');
+    await vi.advanceTimersByTimeAsync(TRANSLATION_PENDING_SAVE_MS);
+    vi.useRealTimers();
+
+    await open(app, [dest]).flush();
+    const other = open(device(), [dest]);
+    expect(await other.get(key('Hello'))).toBe('Bonjour');
+    expect(await other.get(key('Goodbye'))).toBe('Au revoir');
+  });
+
+  it('keeps the translations a flush holds saved while the open-time sync runs', async () => {
+    vi.useFakeTimers();
+    const dest = cloud();
+    const app = device();
+    const hung: BookDataDestination = { ...dest, list: () => new Promise(() => {}) };
+    const a = open(app, [hung]);
+    a.add(key('Hello'), 'Bonjour');
+    void a.flush();
+    await vi.advanceTimersByTimeAsync(TRANSLATION_PENDING_SAVE_MS);
+    // Killed while the flush still waits for the sync.
+    vi.useRealTimers();
+
+    await open(app, [dest]).flush();
     expect(await open(device(), [dest]).get(key('Hello'))).toBe('Bonjour');
   });
 
