@@ -49,7 +49,7 @@ interface BackupWindowProps {
 export const BackupWindow: React.FC<BackupWindowProps> = ({ onPullLibrary }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
-  const { setLibrary } = useLibraryStore();
+  const setLibrary = useLibraryStore((s) => s.setLibrary);
   const { selectFiles } = useFileSelector(appService, _);
   const [isOpen, setIsOpen] = useState(false);
   const [status, setStatus] = useState<BackupStatus>('idle');
