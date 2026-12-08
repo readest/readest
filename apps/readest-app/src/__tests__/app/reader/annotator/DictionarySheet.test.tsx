@@ -37,6 +37,12 @@ import type { CustomTranslator } from '@/types/translation';
 const waitFor = <T,>(callback: () => T | Promise<T>) =>
   waitForWithOptions(callback, { interval: 1 });
 
+// The real cmudict provider reads and parses its fixture on the first lookup,
+// which can take longer than waitFor's 1 s default on a loaded machine (#8408).
+// Kept under the 5 s test timeout so a miss still names what was missing.
+const waitForStarDict = <T,>(callback: () => T | Promise<T>) =>
+  waitForWithOptions(callback, { interval: 1, timeout: 4000 });
+
 import {
   IFO_FIXTURE_NAME,
   IDX_FIXTURE_NAME,
@@ -429,7 +435,7 @@ describe('DictionarySheet — concurrent lookup', () => {
     providersForNextRender.push(buildRealStarDictProvider());
     renderSheet({ word: 'hello' });
 
-    await waitFor(() => screen.getByText('CMU American English spelling'));
+    await waitForStarDict(() => screen.getByText('CMU American English spelling'));
   });
 
   it('hides cards from providers that return empty', async () => {
@@ -441,7 +447,7 @@ describe('DictionarySheet — concurrent lookup', () => {
     renderSheet({ word: 'hello' });
 
     // The cmudict card eventually appears.
-    await waitFor(() => screen.getByText('CMU American English spelling'));
+    await waitForStarDict(() => screen.getByText('CMU American English spelling'));
     // The two empty providers never render a card.
     expect(screen.queryByText('Empty One')).toBeNull();
     expect(screen.queryByText('Empty Two')).toBeNull();
@@ -451,11 +457,11 @@ describe('DictionarySheet — concurrent lookup', () => {
     providersForNextRender.push(buildRealStarDictProvider());
     const { rerender } = renderSheet({ word: 'not-in-cmudict' });
 
-    await waitFor(() => expect(screen.queryByTestId('dict-card')).toBeNull());
+    await waitForStarDict(() => expect(screen.queryByTestId('dict-card')).toBeNull());
 
     rerender(<DictionarySheet word='hello' onDismiss={() => {}} />);
 
-    await waitFor(() => screen.getByText('CMU American English spelling'));
+    await waitForStarDict(() => screen.getByText('CMU American English spelling'));
   });
 });
 
@@ -525,7 +531,7 @@ describe('DictionarySheet — expand / collapse', () => {
     renderSheet({ word: 'hello' });
 
     // Wait for the lookup to finish (source label visible).
-    await waitFor(() => screen.getByText('CMU American English spelling'));
+    await waitForStarDict(() => screen.getByText('CMU American English spelling'));
     // Re-query the card and poll on every step: asserting synchronously on a
     // captured node flaked on slow CI runners, where a late async re-render
     // could race the click (stale node → the toggle never reaches React).
@@ -558,7 +564,7 @@ describe('DictionarySheet — expand / collapse', () => {
       attributeFilter: ['aria-expanded'],
       subtree: true,
     });
-    await waitFor(() => expect(tapped).toBe(true));
+    await waitForStarDict(() => expect(tapped).toBe(true));
     observer.disconnect();
 
     await waitFor(() => expect(card()?.getAttribute('aria-expanded')).toBe('false'));
@@ -570,7 +576,7 @@ describe('DictionarySheet — expand / collapse', () => {
     providersForNextRender.push(buildRealStarDictProvider());
     renderSheet({ word: 'hello' });
 
-    await waitFor(() => screen.getByText('CMU American English spelling'));
+    await waitForStarDict(() => screen.getByText('CMU American English spelling'));
     const expanded = () => screen.getByTestId('dict-card').getAttribute('aria-expanded');
     await waitFor(() => expect(expanded()).toBe('true'));
 
@@ -714,7 +720,9 @@ describe('DictionarySheet — context dictionary AI translator (#7669)', () => {
     renderSheet({ word: 'hello' });
 
     await waitFor(() => expect(screen.getByText('gpt explains hello')).toBeTruthy());
-    await waitFor(() => expect(screen.getByText('CMU American English spelling')).toBeTruthy());
+    await waitForStarDict(() =>
+      expect(screen.getByText('CMU American English spelling')).toBeTruthy(),
+    );
     const lookupsBefore = starDictLookups;
     const picker = screen.getByLabelText('AI Translator') as HTMLSelectElement;
     expect(picker.value).toBe('gpt');
@@ -943,7 +951,7 @@ describe('DictionarySheet — section order', () => {
     providersForNextRender.push(buildWebEntry(), buildRealStarDictProvider());
     const { container } = renderSheet({ word: 'hello' });
 
-    await waitFor(() => screen.getByText('CMU American English spelling'));
+    await waitForStarDict(() => screen.getByText('CMU American English spelling'));
     expect(sectionHeadings(container)).toEqual(['Search the web', 'Dictionaries']);
   });
 
@@ -951,7 +959,7 @@ describe('DictionarySheet — section order', () => {
     providersForNextRender.push(buildRealStarDictProvider(), buildWebEntry());
     const { container } = renderSheet({ word: 'hello' });
 
-    await waitFor(() => screen.getByText('CMU American English spelling'));
+    await waitForStarDict(() => screen.getByText('CMU American English spelling'));
     expect(sectionHeadings(container)).toEqual(['Dictionaries', 'Search the web']);
   });
 });
