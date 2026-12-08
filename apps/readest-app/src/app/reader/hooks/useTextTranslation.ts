@@ -11,7 +11,6 @@ import { walkTextNodes } from '@/utils/walk';
 import { debounce } from '@/utils/debounce';
 import { getLocale } from '@/utils/misc';
 import { getDirFromLanguage } from '@/utils/rtl';
-import { isValidLang } from '@/utils/lang';
 import { getTranslators } from '@/services/translators';
 import {
   extractSourcePayload,
@@ -220,19 +219,8 @@ export function useTextTranslation(
   const promptId = viewSettings?.translationPromptId;
   const showTranslateSourceRef = useRef(viewSettings?.showTranslateSource);
 
-  // The book's own language beats provider auto-detection, which can misfire on
-  // short or mixed fragments. Pass it only when the book declares a valid tag:
-  // getPrimaryLanguage falls back to 'en' for missing/mul/zxx/unknown values, and
-  // treating that fallback as a declared source would disable auto-detection.
-  // Undefined falls back to the translator's AUTO.
-  const declaredLang = Array.isArray(book?.metadata?.language)
-    ? book.metadata.language[0]
-    : book?.metadata?.language;
-  const sourceLang = isValidLang(declaredLang) ? book?.primaryLanguage : undefined;
-
   const { translate, translator } = useTranslator({
     provider,
-    sourceLang,
     targetLang: targetLang || getLocale(),
     promptId,
     bookTitle: book?.title,
@@ -250,14 +238,12 @@ export function useTextTranslation(
     targetLang,
     promptId,
     translatorPreservesMarkup,
-    sourceLang,
   });
   const observerRefs = useRef<IntersectionObserver[]>([]);
   const translatedElements = useRef<HTMLElement[]>([]);
   const allTextNodes = useRef<HTMLElement[]>([]);
   const translationQueue = useRef<HTMLElement[]>([]);
   const scheduledTranslations = useRef(new Set<HTMLElement>());
-  const retriedElements = useRef(new WeakSet<HTMLElement>());
   const activeTranslations = useRef(0);
   // A reset starts a fresh queue while its previous requests can still resolve.
   const translationGeneration = useRef(0);
@@ -353,9 +339,6 @@ export function useTextTranslation(
     translationGeneration.current++;
     translationQueue.current = [];
     scheduledTranslations.current = new Set();
-    // A new generation gets a fresh retry budget; the generation guards keep old
-    // completions from touching it.
-    retriedElements.current = new WeakSet();
     activeTranslations.current = 0;
     if (batchTimerRef.current) {
       clearTimeout(batchTimerRef.current);
@@ -418,9 +401,6 @@ export function useTextTranslation(
       const el = translationQueue.current.shift()!;
       if (el.querySelector('.translation-target') || !enabled.current) {
         scheduledTranslations.current.delete(el);
-        // A discarded retry never ran: release its reservation so a later
-        // failure (e.g. after re-enabling) can still retry.
-        retriedElements.current.delete(el);
         continue;
       }
       activeTranslations.current++;
@@ -479,7 +459,6 @@ export function useTextTranslation(
       if (!mountedRef.current || generation !== translationGeneration.current) return;
       const translatedText = translated.join('');
       if (!translatedText || text === translatedText) return;
-      retriedElements.current.delete(el);
 
       let content: DocumentFragment | undefined;
       if (useMarkup) {
@@ -521,23 +500,6 @@ export function useTextTranslation(
       });
     } catch (err) {
       console.warn('Translation failed:', err);
-      // One retry for a transient failure; a paragraph that fails twice is left
-      // untranslated rather than retried forever. Check enabled before spending
-      // the budget: scheduleTranslation drops the retry when translation is off,
-      // and a dropped retry must not count against the paragraph.
-      if (
-        mountedRef.current &&
-        enabled.current &&
-        generation === translationGeneration.current &&
-        !retriedElements.current.has(el)
-      ) {
-        retriedElements.current.add(el);
-        // Keep el marked scheduled so the finally below does not undo the
-        // re-schedule that follows.
-        pendingDOMUpdate = true;
-        scheduled.delete(el);
-        scheduleTranslation(el);
-      }
     } finally {
       if (!pendingDOMUpdate) scheduled.delete(el);
     }
@@ -619,7 +581,6 @@ export function useTextTranslation(
       targetLang,
       promptId,
       translatorPreservesMarkup,
-      sourceLang,
     };
     if (!viewSettings) return;
 
@@ -627,7 +588,6 @@ export function useTextTranslation(
     const providerChanged = previous.provider !== provider;
     const targetLangChanged = previous.targetLang !== targetLang;
     const promptChanged = previous.promptId !== promptId;
-    const sourceLangChanged = previous.sourceLang !== sourceLang;
     const showTranslateSourceChanged =
       showTranslateSourceRef.current !== viewSettings.showTranslateSource;
 
@@ -640,11 +600,7 @@ export function useTextTranslation(
     }
 
     const translationChanged =
-      providerChanged ||
-      targetLangChanged ||
-      promptChanged ||
-      sourceLangChanged ||
-      showTranslateSourceChanged;
+      providerChanged || targetLangChanged || promptChanged || showTranslateSourceChanged;
     if (translationChanged) updateTranslation();
 
     if (enabledChanged) {
