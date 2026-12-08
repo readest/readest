@@ -150,6 +150,7 @@ describe('BackupWindow backup options (#7752)', () => {
   });
 
   it('reports a settings-only restore without book counts', async () => {
+    appService.loadSettings.mockResolvedValue({ globalViewSettings: {} } as SystemSettings);
     mocks.selectFiles.mockResolvedValue({ files: [{ path: '/backup.zip' }] });
     mocks.restoreFromBackupZip.mockResolvedValue({
       booksAdded: 0,
@@ -186,5 +187,54 @@ describe('BackupWindow backup options (#7752)', () => {
     });
     expect(await screen.findByText('Settings have been restored.')).toBeTruthy();
     expect(useSettingsStore.getState().settings).toBe(restored);
+  });
+});
+
+describe('BackupWindow restored UI language', () => {
+  const restoreUILanguage = async (current: string, restored: string) => {
+    const applyUILanguage = vi.fn();
+    useSettingsStore.setState({
+      settings: { globalViewSettings: { uiLanguage: current } } as unknown as SystemSettings,
+      applyUILanguage,
+    });
+    appService.loadSettings.mockResolvedValue({
+      globalViewSettings: { uiLanguage: restored },
+    } as unknown as SystemSettings);
+    mocks.selectFiles.mockResolvedValue({ files: [{ path: '/backup.zip' }] });
+    mocks.restoreFromBackupZip.mockResolvedValue({
+      booksAdded: 0,
+      booksUpdated: 0,
+      libraryRestored: false,
+      settingsRestored: true,
+    });
+    await open();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Restore from Backup' }));
+    });
+    expect(await screen.findByText('Settings have been restored.')).toBeTruthy();
+    return applyUILanguage;
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('switches the app to the restored UI language', async () => {
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {});
+    const applyUILanguage = await restoreUILanguage('en', 'es');
+    expect(applyUILanguage).toHaveBeenCalledWith('es');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('leaves the UI language alone when the backup has the same one', async () => {
+    const applyUILanguage = await restoreUILanguage('en', 'en');
+    expect(applyUILanguage).not.toHaveBeenCalled();
+  });
+
+  it('reloads when the restored UI language flips the text direction', async () => {
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {});
+    const applyUILanguage = await restoreUILanguage('en', 'ar');
+    expect(applyUILanguage).toHaveBeenCalledWith('ar');
+    expect(reload).toHaveBeenCalledOnce();
   });
 });
