@@ -130,15 +130,17 @@ export const createBookTranslations = (
     const pairs = [...new Map([...restored.splice(0), ...added])].filter(
       ([key]) => !synced.has(key),
     );
-    if (!pairs.length) return;
     try {
       const destinations = await getDestinations();
       if (!destinations.length) return;
-      const body = JSON.stringify(pairs);
-      await appService.createDir(dir, 'Cache', true);
-      await appService.writeFile(`${dir}/${md5(body)}.json`, 'Cache', body);
-      take(pairs);
-      savePending();
+      if (pairs.length) {
+        const body = JSON.stringify(pairs);
+        await appService.createDir(dir, 'Cache', true);
+        await appService.writeFile(`${dir}/${md5(body)}.json`, 'Cache', body);
+        take(pairs);
+        savePending();
+      }
+      // Also sends a batch whose upload failed earlier in this session.
       await run(async () => pushBookData(kind, bookHash, destinations, listings));
     } catch (err) {
       console.warn('Book translation sync failed', err);

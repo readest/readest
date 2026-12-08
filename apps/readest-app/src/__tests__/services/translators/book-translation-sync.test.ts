@@ -94,6 +94,19 @@ describe('book translation sync', () => {
     await vi.waitFor(() => expect(dest.files.size).toBe(1));
   });
 
+  it('sends a batch whose upload failed at the next flush, with nothing new', async () => {
+    const dest = cloud();
+    const a = open(device(), [dest]);
+    a.add(key('Hello'), 'Bonjour');
+    dest.failWrites = true;
+    await a.flush();
+    expect(dest.files.size).toBe(0);
+
+    dest.failWrites = false;
+    await a.flush();
+    expect(dest.files.size).toBe(1);
+  });
+
   it('passes over a batch it cannot read', async () => {
     const dest = cloud();
     dest.files.set(
