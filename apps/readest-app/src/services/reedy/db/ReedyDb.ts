@@ -1,3 +1,4 @@
+import { checkBookIndexAbort } from '@/services/ai/bookIndexJobs';
 import type { DatabaseService } from '@/types/database';
 import type { AppService } from '@/types/system';
 import type {
@@ -195,7 +196,7 @@ export class ReedyDb {
   // bulk writes
   // ---------------------------------------------------------------------------
 
-  async insertChunks(chunks: ChunkRow[]): Promise<void> {
+  async insertChunks(chunks: ChunkRow[], signal?: AbortSignal): Promise<void> {
     if (chunks.length === 0) return;
     const stmts = chunks.map(
       (c) =>
@@ -203,7 +204,10 @@ export class ReedyDb {
            (id, book_hash, section_index, chapter_title, start_cfi, end_cfi, position_index, text, token_count)
          VALUES (${sqlQuote(c.id)}, ${sqlQuote(c.bookHash)}, ${c.sectionIndex}, ${sqlQuoteNullable(c.chapterTitle)}, ${sqlQuote(c.startCfi)}, ${sqlQuote(c.endCfi)}, ${c.positionIndex}, ${sqlQuote(c.text)}, ${c.tokenCount})`,
     );
-    await this.enqueue(() => this.db.batch(stmts));
+    await this.enqueue(() => {
+      checkBookIndexAbort(signal);
+      return this.db.batch(stmts);
+    });
   }
 
   /**
