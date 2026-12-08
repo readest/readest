@@ -33,7 +33,7 @@ export const getContextTranslator = (): CustomTranslator | undefined => {
   return translators.find((t) => t.id === id) ?? translators[0];
 };
 
-/** Readest Cloud's AI: the session is its key, the feature its model, and each request a call from the reader's week. */
+/** Readest Cloud's AI: the session is its key, the feature its model, and each request charged credits from the reader's week. */
 const readestCloudAI = (token: string, feature: 'xray' | 'dictionary'): CustomTranslator => ({
   id: 'readest-cloud',
   type: 'openai-compatible',
@@ -65,7 +65,7 @@ export const getAITranslator = async (
 export const isAIAvailable = (token = getSignedInToken()): boolean =>
   (isCustomTranslatorAllowed(token) && !!getContextTranslator()) || (!!token && !isSelfHosted());
 
-/** Readest Cloud's answer when the week's calls and the packs are used up. Another AI's 402 is its own. */
+/** Readest Cloud's answer when the week's credits and the packs are used up. Another AI's 402 is its own. */
 export const isAICallsUsedUp = (translator: CustomTranslator | undefined, err: unknown) =>
   translator?.id === 'readest-cloud' && (err as { statusCode?: number } | null)?.statusCode === 402;
 
@@ -190,7 +190,7 @@ export const contextProvider: DictionaryProvider = {
         'p',
         'text-sm text-error',
         isAICallsUsedUp(translator, err)
-          ? _("You have used this week's AI calls.")
+          ? _("You have used this week's AI credits.")
           : _('Context Dictionary failed: {{message}}', { message }),
       );
       return { ok: true, headword: word, sourceLabel: translator.name };

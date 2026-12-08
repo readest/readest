@@ -1218,7 +1218,7 @@ describe('updateXRay', () => {
       await updateXRay(BOOK);
       expect(useXRayStore.getState().updates['hash']).toEqual({
         running: false,
-        error: "You have used this week's AI calls.",
+        error: "You have used this week's AI credits.",
       });
     });
 

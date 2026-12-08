@@ -111,7 +111,7 @@ describe('context dictionary provider', () => {
     );
     const container = document.createElement('div');
     expect((await lookup(container)).ok).toBe(true);
-    expect(container.textContent).toBe("You have used this week's AI calls.");
+    expect(container.textContent).toBe("You have used this week's AI credits.");
   });
 
   it("keeps the reader's own AI's 402 as it is", async () => {

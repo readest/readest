@@ -1110,9 +1110,10 @@ export const DEFAULT_DAILY_TTS_QUOTA: UserDailyTTSQuota = {
   purchase: 0,
 };
 
-// Readest Cloud AI calls a week (X-Ray). A one-time purchase gets Free's: AI
-// costs every month, which a one-time payment doesn't fund.
-export const WEEKLY_AI_CALLS: UserQuota = {
+// Readest Cloud AI credits a week (X-Ray and the Context Dictionary). A credit
+// is 10,000 tokens, an output token counting as 5. A one-time purchase gets
+// Free's: AI costs every month, which a one-time payment doesn't fund.
+export const WEEKLY_AI_CREDITS: UserQuota = {
   free: 10,
   plus: 100,
   pro: 500,

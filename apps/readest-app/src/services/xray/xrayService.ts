@@ -466,7 +466,7 @@ export const updateXRay = async (
   } catch (err) {
     if (signal.reason !== STOPPED) {
       error = isAICallsUsedUp(asked, err)
-        ? _("You have used this week's AI calls.")
+        ? _("You have used this week's AI credits.")
         : err instanceof Error
           ? err.message
           : String(err);
