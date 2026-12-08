@@ -70,7 +70,18 @@ vi.mock('@/app/reader/components/tts/TTSMiniPlayer', () => ({
       onClick={onExpand}
       onPointerEnter={() => onPointerHoverChange(true)}
     >
-      {onHighlight && <button type='button' aria-label='mini-highlight' onClick={onHighlight} />}
+      {onHighlight && (
+        // Stop the click here: the card's own onClick expands the sheet,
+        // which would unmount the card.
+        <button
+          type='button'
+          aria-label='mini-highlight'
+          onClick={(e) => {
+            e.stopPropagation();
+            onHighlight();
+          }}
+        />
+      )}
     </div>
   ),
 }));
@@ -246,8 +257,13 @@ describe('TTSControl', () => {
     fireEvent.click(screen.getByLabelText('mini-highlight'));
     expect(handleHighlight).toHaveBeenCalledOnce();
 
+    // Highlight acts in place: the card stays up, the sheet stays shut.
+    expect(screen.getByTestId('mini-player')).toBeTruthy();
+    expect(screen.queryByTestId('player-sheet')).toBeNull();
+
     ttsState['getController'] = () => ({ supportsPassageHighlight: false });
     rerender(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+    expect(screen.getByTestId('mini-player')).toBeTruthy();
     expect(screen.queryByLabelText('mini-highlight')).toBeNull();
   });
 
