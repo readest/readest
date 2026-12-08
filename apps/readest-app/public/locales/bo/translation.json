@@ -3045,5 +3045,9 @@
   "Sign in to use it.": "བེད་སྤྱོད་བྱེད་པར་ནང་བསྐྱོད་གནང་རོགས།",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Readest Cloud ཡི་ AI བེད་སྤྱད་ནས། ཁྱེད་ཀྱིས་བཀླགས་ཟིན་པའི་མི་སྣ་དང་ས་ཆ། བྱུང་བ་རྣམས་མཇུག་འབྲས་མི་བསྟན་པར་བསྡུ་རུབ་བྱེད།",
   "You have used this week's AI credits.": "ཁྱེད་ཀྱིས་གཟའ་འཁོར་འདིའི་ AI ཀྲེ་ཌིཊ་བེད་སྤྱད་ཚར།",
-  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Readest Cloud ཡི་ AI བེད་སྤྱད་ནས། བདམས་ཟིན་པའི་ཡི་གེ་དེ་ལེའུ་ཚན་ནང་ཇི་ལྟར་བེད་སྤྱོད་བྱས་པ་ལྟར་ཁྱེད་ཀྱི་སྒྱུར་ཡུལ་སྐད་ཡིག་ཐོག་འགྲེལ་བཤད་བྱེད།"
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Readest Cloud ཡི་ AI བེད་སྤྱད་ནས། བདམས་ཟིན་པའི་ཡི་གེ་དེ་ལེའུ་ཚན་ནང་ཇི་ལྟར་བེད་སྤྱོད་བྱས་པ་ལྟར་ཁྱེད་ཀྱི་སྒྱུར་ཡུལ་སྐད་ཡིག་ཐོག་འགྲེལ་བཤད་བྱེད།",
+  "AI Credits": "AI ཀྲེ་ཌིཊ།",
+  "{{percentage}}% of Weekly AI Credits Used.": "གཟའ་འཁོར་རེའི་ AI ཀྲེ་ཌིཊ་ཀྱི་ {{percentage}}% བེད་སྤྱད་ཟིན།",
+  "{{days}}d": "{{days}}ཉིན",
+  "{{days}}d {{hours}}h": "{{days}}ཉིན {{hours}}ཆུ"
 }

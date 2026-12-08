@@ -3207,5 +3207,9 @@
   "Sign in to use it.": "Conectați-vă pentru a-l folosi.",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Adună personajele, locurile și evenimentele despre care ați citit, fără spoilere, cu AI-ul Readest Cloud.",
   "You have used this week's AI credits.": "Ați folosit creditele AI din această săptămână.",
-  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Explică textul selectat așa cum este folosit în pasaj, în limba țintă a traducerii, cu AI-ul Readest Cloud."
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Explică textul selectat așa cum este folosit în pasaj, în limba țintă a traducerii, cu AI-ul Readest Cloud.",
+  "AI Credits": "Credite AI",
+  "{{percentage}}% of Weekly AI Credits Used.": "S-a folosit {{percentage}}% din creditele AI săptămânale.",
+  "{{days}}d": "{{days}} z",
+  "{{days}}d {{hours}}h": "{{days}} z {{hours}} h"
 }

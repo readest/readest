@@ -3126,5 +3126,9 @@
   "Sign in to use it.": "එය භාවිත කිරීමට ඇතුල් වන්න.",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Readest Cloud AI භාවිතයෙන්, ඔබ කියවා ඇති චරිත, ස්ථාන සහ සිදුවීම් කතාව හෙළි නොකර එක් කරයි.",
   "You have used this week's AI credits.": "ඔබ මෙම සතියේ AI ක්‍රෙඩිට් භාවිත කර ඇත.",
-  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Readest Cloud AI භාවිතයෙන්, තෝරාගත් පාඨය ඡේදයේ භාවිත වී ඇති ආකාරයට, ඔබගේ පරිවර්තන ඉලක්ක භාෂාවෙන් පැහැදිලි කරයි."
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Readest Cloud AI භාවිතයෙන්, තෝරාගත් පාඨය ඡේදයේ භාවිත වී ඇති ආකාරයට, ඔබගේ පරිවර්තන ඉලක්ක භාෂාවෙන් පැහැදිලි කරයි.",
+  "AI Credits": "AI ක්‍රෙඩිට්",
+  "{{percentage}}% of Weekly AI Credits Used.": "සතිපතා AI ක්‍රෙඩිට්වලින් {{percentage}}% භාවිත කර ඇත.",
+  "{{days}}d": "{{days}}දි",
+  "{{days}}d {{hours}}h": "{{days}}දි {{hours}}පැ"
 }

@@ -3207,5 +3207,9 @@
   "Sign in to use it.": "התחברו כדי להשתמש בזה.",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "אוסף את הדמויות, המקומות והאירועים שכבר קראתם עליהם, ללא ספוילרים, בעזרת הבינה המלאכותית של Readest Cloud.",
   "You have used this week's AI credits.": "השתמשתם בקרדיטים של הבינה המלאכותית לשבוע זה.",
-  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "מסביר את הטקסט שנבחר כפי שהוא משמש בקטע, בשפת היעד של התרגום שלך, בעזרת הבינה המלאכותית של Readest Cloud."
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "מסביר את הטקסט שנבחר כפי שהוא משמש בקטע, בשפת היעד של התרגום שלך, בעזרת הבינה המלאכותית של Readest Cloud.",
+  "AI Credits": "קרדיטים של בינה מלאכותית",
+  "{{percentage}}% of Weekly AI Credits Used.": "נוצלו {{percentage}}% מהקרדיטים השבועיים של הבינה המלאכותית.",
+  "{{days}}d": "{{days}} י׳",
+  "{{days}}d {{hours}}h": "{{days}} י׳ {{hours}} ש׳"
 }

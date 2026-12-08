@@ -3288,5 +3288,9 @@
   "Sign in to use it.": "Увійдіть, щоб скористатися цим.",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Збирає персонажів, місця та події, про які ви вже прочитали, без спойлерів, за допомогою ШІ Readest Cloud.",
   "You have used this week's AI credits.": "Ви використали кредити ШІ цього тижня.",
-  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Пояснює виділений текст так, як його вжито в уривку, мовою перекладу, за допомогою ШІ Readest Cloud."
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Пояснює виділений текст так, як його вжито в уривку, мовою перекладу, за допомогою ШІ Readest Cloud.",
+  "AI Credits": "Кредити ШІ",
+  "{{percentage}}% of Weekly AI Credits Used.": "Використано {{percentage}}% щотижневих кредитів ШІ.",
+  "{{days}}d": "{{days}} д",
+  "{{days}}d {{hours}}h": "{{days}} д {{hours}} год"
 }

@@ -3450,5 +3450,9 @@
   "Sign in to use it.": "سجّل الدخول لاستخدامه.",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "يجمع الشخصيات والأماكن والأحداث التي قرأت عنها دون حرق للأحداث، باستخدام الذكاء الاصطناعي من Readest Cloud.",
   "You have used this week's AI credits.": "لقد استخدمت أرصدة الذكاء الاصطناعي لهذا الأسبوع.",
-  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "يشرح النص المحدد كما ورد في المقطع، بلغة الترجمة المستهدفة لديك، باستخدام الذكاء الاصطناعي من Readest Cloud."
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "يشرح النص المحدد كما ورد في المقطع، بلغة الترجمة المستهدفة لديك، باستخدام الذكاء الاصطناعي من Readest Cloud.",
+  "AI Credits": "أرصدة الذكاء الاصطناعي",
+  "{{percentage}}% of Weekly AI Credits Used.": "لقد استُهلك {{percentage}}% من أرصدة الذكاء الاصطناعي الأسبوعية.",
+  "{{days}}d": "{{days}} ي",
+  "{{days}}d {{hours}}h": "{{days}} ي {{hours}} س"
 }

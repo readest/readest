@@ -3207,5 +3207,9 @@
   "Sign in to use it.": "Accedi per usarlo.",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Raccoglie i personaggi, i luoghi e gli eventi di cui hai letto, senza spoiler, con l'IA di Readest Cloud.",
   "You have used this week's AI credits.": "Hai usato i crediti IA di questa settimana.",
-  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Spiega il testo selezionato così come è usato nel passaggio, nella tua lingua di destinazione della traduzione, con l'IA di Readest Cloud."
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Spiega il testo selezionato così come è usato nel passaggio, nella tua lingua di destinazione della traduzione, con l'IA di Readest Cloud.",
+  "AI Credits": "Crediti IA",
+  "{{percentage}}% of Weekly AI Credits Used.": "{{percentage}}% dei crediti IA settimanali usati.",
+  "{{days}}d": "{{days}} g",
+  "{{days}}d {{hours}}h": "{{days}} g {{hours}} h"
 }

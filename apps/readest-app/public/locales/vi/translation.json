@@ -3045,5 +3045,9 @@
   "Sign in to use it.": "Đăng nhập để sử dụng.",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Tập hợp các nhân vật, địa điểm và sự kiện bạn đã đọc, không tiết lộ nội dung, bằng AI của Readest Cloud.",
   "You have used this week's AI credits.": "Bạn đã dùng hết tín dụng AI của tuần này.",
-  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Giải thích văn bản được chọn theo cách nó được dùng trong đoạn văn, bằng ngôn ngữ đích dịch của bạn, với AI của Readest Cloud."
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Giải thích văn bản được chọn theo cách nó được dùng trong đoạn văn, bằng ngôn ngữ đích dịch của bạn, với AI của Readest Cloud.",
+  "AI Credits": "Tín dụng AI",
+  "{{percentage}}% of Weekly AI Credits Used.": "Đã dùng {{percentage}}% tín dụng AI hằng tuần.",
+  "{{days}}d": "{{days}} ngày",
+  "{{days}}d {{hours}}h": "{{days}} ngày {{hours}} giờ"
 }
