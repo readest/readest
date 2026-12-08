@@ -146,3 +146,43 @@ describe('Paginator Duokan full-bleed band (browser)', () => {
     expectBandFillsItsTile(await openChapter(1400, 2));
   });
 });
+
+describe('Duokan bleed geometry in later rules (browser)', () => {
+  // Only a later rule for the very same selector, in the same scope, takes
+  // the bleed's sides, and it keeps its own declarations.
+  it('repeats the sides only where the bleed applies', () => {
+    const css = transformStylesheet(
+      `
+      @media print { .dummy { color: blue; } .scoped { duokan-bleed: left right; } }
+      .dummy { color: green; }
+      .scoped { width: 50%; }
+      [data-x="a  b"] { duokan-bleed: left right; }
+      [data-x="a b"] { width: 50%; }
+      .band { duokan-bleed: left right; }
+      .band { color: rgb(255, 0, 0) }
+      `,
+      800,
+      600,
+      false,
+    );
+    const style = document.createElement('style');
+    style.textContent = css;
+    const page = document.createElement('div');
+    page.style.cssText = 'width: 400px; --page-margin-left: 20px; --page-margin-right: 20px;';
+    page.style.setProperty('--full-width', '440');
+    page.innerHTML = '<div class="scoped"></div><div data-x="a b"></div><div class="band"></div>';
+    document.head.append(style);
+    document.body.append(page);
+    try {
+      const [scoped, quoted, band] = Array.from(page.children).map((el) => getComputedStyle(el));
+      expect.soft(scoped!.width, 'print-only bleed stays in print').toBe('200px');
+      expect.soft(quoted!.width, 'a different attribute value').toBe('200px');
+      expect.soft(band!.color, 'the follower keeps its last declaration').toBe('rgb(255, 0, 0)');
+      expect.soft(band!.marginLeft, 'the follower takes the bleed margin').toBe('-20px');
+      expect.soft(band!.width, 'the follower takes the bleed width').toBe('440px');
+    } finally {
+      style.remove();
+      page.remove();
+    }
+  });
+});

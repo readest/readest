@@ -1651,15 +1651,19 @@ export const transformStylesheet = (
   // margin-left: -8% !important`). Being later, that rule won the tie and the
   // box hung past its column onto the next page, so the bleed's side geometry
   // is repeated at the end of every later rule for the selector. Its top and
-  // bottom stay the book's: they don't reach another column.
+  // bottom stay the book's: they don't reach another column. An at-rule
+  // opening or closing (`@` or `}` in the captured selector) starts a new
+  // scope, so a bleed under `@media print` never reaches a screen rule.
   const bleedSides = new Map<string, string>();
   css = css.replace(ruleRegex, (_, selector: string, block: string) => {
     if (vertical) return selector + block;
 
-    const key = selector.replace(/\s+/g, ' ').trim();
+    const key = selector.trim();
+    const scopeChanged = /[@}]/.test(selector);
+    if (scopeChanged) bleedSides.clear();
     if (!/duokan-bleed\s*:/.test(block)) {
       const sides = bleedSides.get(key);
-      return selector + (sides ? block.replace(/}$/, `${sides} }`) : block);
+      return selector + (sides ? block.replace(/}$/, `;${sides} }`) : block);
     }
 
     const directions: string[] = [];
@@ -1700,7 +1704,7 @@ export const transformStylesheet = (
           .replace(/}$/, ' min-height: calc(var(--full-height) * 1px) !important; }')
           .replace(/}$/, ' max-height: calc(var(--full-height) * 1px) !important; }');
       }
-      if (sides) bleedSides.set(key, sides);
+      if (sides && !scopeChanged) bleedSides.set(key, sides);
     }
     return selector + block;
   });
