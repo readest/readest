@@ -48,15 +48,10 @@ export const computeResizedFrame = (
   return { x, y, width, height };
 };
 
-/** Counts the move and resize gestures started, so late async work can tell it was superseded. */
-let gestures = 0;
-
-/** Tracks one gesture and returns its number in `gestures`. */
 const trackPointer = (
   startEvent: MouseEvent,
   onDelta: (delta: { dx: number; dy: number }) => void,
 ) => {
-  const gesture = ++gestures;
   const origin = { x: startEvent.screenX, y: startEvent.screenY };
   let frame: number | null = null;
   let latest = { dx: 0, dy: 0 };
@@ -81,8 +76,10 @@ const trackPointer = (
   };
   window.addEventListener('mousemove', onMove, true);
   window.addEventListener('mouseup', onUp, true);
-  return gesture;
 };
+
+/** Counts move and resize presses, so a restore that finishes late can tell a newer press began. */
+let gestures = 0;
 
 /**
  * Reports whether the button went up while the window state was being read;
@@ -134,6 +131,7 @@ const restoreOnDrag = (
   size: PhysicalSize,
   scale: number,
   fullscreen: boolean,
+  gesture: number,
 ) => {
   const grab = { x: startEvent.clientX * scale, y: startEvent.clientY * scale };
   let origin: { x: number; y: number } | null = null;
@@ -145,7 +143,7 @@ const restoreOnDrag = (
       new PhysicalPosition(Math.round(origin.x + dx * scale), Math.round(origin.y + dy * scale)),
     );
   };
-  const gesture = trackPointer(startEvent, (delta) => {
+  trackPointer(startEvent, (delta) => {
     latest = delta;
     if (origin) {
       follow(delta);
@@ -154,7 +152,7 @@ const restoreOnDrag = (
     if (restoring || Math.hypot(delta.dx, delta.dy) < RESTORE_DRAG_THRESHOLD) return;
     restoring = true;
     restoreWindow(win, fullscreen, size).then((restored) => {
-      // The button went up while the window manager was slow and the window was grabbed again.
+      // The window was pressed again while the window manager was still restoring it.
       if (gesture !== gestures) return;
       origin = { x: start.x + grab.x - (grab.x / size.width) * restored.width, y: start.y };
       follow(latest);
@@ -163,6 +161,7 @@ const restoreOnDrag = (
 };
 
 export const startPointerWindowMove = async (startEvent: MouseEvent) => {
+  const gesture = ++gestures;
   const released = watchRelease();
   const win = getCurrentWindow();
   const [maximized, fullscreen, start, size, scale] = await Promise.all([
@@ -174,7 +173,7 @@ export const startPointerWindowMove = async (startEvent: MouseEvent) => {
   ]);
   if (released()) return;
   if (maximized || fullscreen) {
-    restoreOnDrag(win, startEvent, start, size, scale, fullscreen);
+    restoreOnDrag(win, startEvent, start, size, scale, fullscreen, gesture);
     return;
   }
   trackPointer(startEvent, ({ dx, dy }) => {
@@ -185,6 +184,7 @@ export const startPointerWindowMove = async (startEvent: MouseEvent) => {
 };
 
 export const startPointerWindowResize = async (startEvent: MouseEvent, edge: ResizeEdge) => {
+  gestures++;
   const released = watchRelease();
   const win = getCurrentWindow();
   if (await win.isMaximized()) {

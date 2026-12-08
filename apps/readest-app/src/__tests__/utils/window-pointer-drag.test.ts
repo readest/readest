@@ -194,15 +194,22 @@ describe('startPointerWindowMove', () => {
     mouse('mousemove', 500, 40);
     mouse('mouseup', 500, 40);
     await settle();
-    // Nothing seemed to happen, so the window is grabbed again and moved.
-    await startPointerWindowMove(press(100, 10));
-    mouse('mousemove', 300, 210);
-    mouse('mouseup', 300, 210);
-    expect(windowMock.setPosition).toHaveBeenLastCalledWith(
-      expect.objectContaining({ x: 200, y: 200 }),
+    // Nothing seemed to happen, so the window is grabbed again; the restore
+    // finishes while that press is still reading the window's state.
+    let resolvePosition: (value: { x: number; y: number }) => void = () => {};
+    windowMock.outerPosition.mockReturnValueOnce(
+      new Promise<{ x: number; y: number }>((resolve) => {
+        resolvePosition = resolve;
+      }),
     );
+    const second = startPointerWindowMove(press(100, 10));
     sizeApplied = true;
     await settle();
+    resolvePosition({ x: 0, y: 0 });
+    await second;
+    mouse('mousemove', 300, 210);
+    mouse('mouseup', 300, 210);
+    expect(windowMock.setPosition).toHaveBeenCalledTimes(1);
     expect(windowMock.setPosition).toHaveBeenLastCalledWith(
       expect.objectContaining({ x: 200, y: 200 }),
     );
