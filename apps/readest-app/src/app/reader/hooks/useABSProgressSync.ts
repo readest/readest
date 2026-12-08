@@ -137,7 +137,12 @@ export const useABSProgressSync = (bookKey: string) => {
       const me = await target.client.getMe();
       const remote = findAbsEbookProgress(me?.mediaProgress, target.itemId);
       const lastSyncedLocation = readLastSyncedEbookLocation(target.hash);
-      if (remote?.ebookLocation) writeLastSyncedEbookLocation(target.hash, remote.ebookLocation);
+      // A deep-link preview leaves the server's page unread: the next open
+      // must still be able to go there.
+      const previewing = useReaderStore.getState().getViewState(bookKey)?.previewMode;
+      if (remote?.ebookLocation && !previewing) {
+        writeLastSyncedEbookLocation(target.hash, remote.ebookLocation);
+      }
       const config = getConfig(bookKey);
       const position = getBookProgress(bookKey);
       // Reading that happened while the pull was open outranks whatever the
