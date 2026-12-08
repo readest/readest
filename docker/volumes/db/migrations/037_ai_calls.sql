@@ -5,8 +5,9 @@
 --
 -- A plan allows so many calls a week. The week starts at the first call after
 -- the last one ended and lasts 7 days. Calls are taken from the plan first,
--- then from bought packs, whose calls last until used. Each call is logged
--- with its tokens; readers only see the calls.
+-- then from bought packs, whose calls last until used; a request may take
+-- several, split across both. Each request is logged with its tokens; readers
+-- only see the calls.
 --
 -- RLS is on with no policies, and only the service role may run the
 -- functions: the API is the only reader and writer.
@@ -24,7 +25,8 @@ CREATE TABLE IF NOT EXISTS public.ai_calls (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   user_id uuid NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
   feature text NOT NULL,
-  source text NOT NULL CHECK (source IN ('plan', 'pack')),
+  plan_calls integer NOT NULL DEFAULT 0,
+  pack_calls integer NOT NULL DEFAULT 0,
   cycle_started_at timestamp with time zone NOT NULL,
   model text,
   input_tokens integer,
@@ -34,17 +36,25 @@ CREATE TABLE IF NOT EXISTS public.ai_calls (
 CREATE INDEX IF NOT EXISTS idx_ai_calls_user_created ON public.ai_calls (user_id, created_at);
 ALTER TABLE public.ai_calls ENABLE ROW LEVEL SECURITY;
 
--- Takes one call: from the plan while the week has some left, then from the
--- packs. call_id is null when neither has any, and nothing is written then.
+-- Where a first draft of this migration ran, with one call a request.
+ALTER TABLE public.ai_calls
+  ADD COLUMN IF NOT EXISTS plan_calls integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS pack_calls integer NOT NULL DEFAULT 0,
+  DROP COLUMN IF EXISTS source;
+DROP FUNCTION IF EXISTS public.charge_ai_call(uuid, text, integer, integer);
+
+-- Takes a request's calls: from the plan while the week has some left, the
+-- rest from the packs. call_id is null when not enough are left, and nothing
+-- is written then.
 CREATE OR REPLACE FUNCTION public.charge_ai_call(
   p_user_id uuid,
   p_feature text,
+  p_calls integer,
   p_plan_calls integer,
   p_pack_calls integer
 )
 RETURNS TABLE (
   call_id bigint,
-  source text,
   cycle_started_at timestamp with time zone,
   cycle_calls integer,
   pack_calls_used integer
@@ -55,7 +65,8 @@ AS $$
 #variable_conflict use_column
 DECLARE
   q public.ai_call_quotas;
-  v_source text;
+  v_plan integer;
+  v_pack integer;
   v_id bigint;
 BEGIN
   INSERT INTO public.ai_call_quotas (user_id) VALUES (p_user_id) ON CONFLICT DO NOTHING;
@@ -64,30 +75,28 @@ BEGIN
     q.cycle_started_at := now();
     q.cycle_calls := 0;
   END IF;
-  IF q.cycle_calls < p_plan_calls THEN
-    v_source := 'plan';
-    q.cycle_calls := q.cycle_calls + 1;
-  ELSIF q.pack_calls_used < p_pack_calls THEN
-    v_source := 'pack';
-    q.pack_calls_used := q.pack_calls_used + 1;
-  ELSE
-    RETURN QUERY SELECT NULL::bigint, NULL::text, q.cycle_started_at, q.cycle_calls, q.pack_calls_used;
+  v_plan := least(p_calls, greatest(p_plan_calls - q.cycle_calls, 0));
+  v_pack := p_calls - v_plan;
+  IF v_pack > greatest(p_pack_calls - q.pack_calls_used, 0) THEN
+    RETURN QUERY SELECT NULL::bigint, q.cycle_started_at, q.cycle_calls, q.pack_calls_used;
     RETURN;
   END IF;
+  q.cycle_calls := q.cycle_calls + v_plan;
+  q.pack_calls_used := q.pack_calls_used + v_pack;
   UPDATE public.ai_call_quotas
     SET cycle_started_at = q.cycle_started_at,
         cycle_calls = q.cycle_calls,
         pack_calls_used = q.pack_calls_used,
         updated_at = now()
     WHERE user_id = p_user_id;
-  INSERT INTO public.ai_calls (user_id, feature, source, cycle_started_at)
-    VALUES (p_user_id, p_feature, v_source, q.cycle_started_at)
+  INSERT INTO public.ai_calls (user_id, feature, plan_calls, pack_calls, cycle_started_at)
+    VALUES (p_user_id, p_feature, v_plan, v_pack, q.cycle_started_at)
     RETURNING id INTO v_id;
-  RETURN QUERY SELECT v_id, v_source, q.cycle_started_at, q.cycle_calls, q.pack_calls_used;
+  RETURN QUERY SELECT v_id, q.cycle_started_at, q.cycle_calls, q.pack_calls_used;
 END;
 $$;
 
--- Records what a call took, once its reply has ended.
+-- Records what a request took, once its reply has ended.
 CREATE OR REPLACE FUNCTION public.finish_ai_call(
   p_call_id bigint,
   p_model text,
@@ -103,8 +112,8 @@ AS $$
     WHERE id = p_call_id;
 $$;
 
--- Gives back a call the AI never answered. A plan call goes back to its week
--- only while that week lasts.
+-- Gives back the calls of a request the AI never answered. Plan calls go back
+-- to their week only while that week lasts.
 CREATE OR REPLACE FUNCTION public.refund_ai_call(p_call_id bigint)
 RETURNS void
 LANGUAGE plpgsql
@@ -119,22 +128,19 @@ BEGIN
   END IF;
   UPDATE public.ai_call_quotas q
     SET cycle_calls = CASE
-          WHEN c.source = 'plan' AND q.cycle_started_at = c.cycle_started_at
-            THEN greatest(q.cycle_calls - 1, 0)
+          WHEN q.cycle_started_at = c.cycle_started_at
+            THEN greatest(q.cycle_calls - c.plan_calls, 0)
           ELSE q.cycle_calls
         END,
-        pack_calls_used = CASE
-          WHEN c.source = 'pack' THEN greatest(q.pack_calls_used - 1, 0)
-          ELSE q.pack_calls_used
-        END,
+        pack_calls_used = greatest(q.pack_calls_used - c.pack_calls, 0),
         updated_at = now()
     WHERE q.user_id = c.user_id;
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.charge_ai_call(uuid, text, integer, integer) FROM public, anon, authenticated;
+REVOKE ALL ON FUNCTION public.charge_ai_call(uuid, text, integer, integer, integer) FROM public, anon, authenticated;
 REVOKE ALL ON FUNCTION public.finish_ai_call(bigint, text, integer, integer) FROM public, anon, authenticated;
 REVOKE ALL ON FUNCTION public.refund_ai_call(bigint) FROM public, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.charge_ai_call(uuid, text, integer, integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.charge_ai_call(uuid, text, integer, integer, integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.finish_ai_call(bigint, text, integer, integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.refund_ai_call(bigint) TO service_role;

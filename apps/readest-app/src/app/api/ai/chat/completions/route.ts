@@ -6,17 +6,19 @@ import { getSubscriptionPlan, validateUserAndToken } from '@/utils/access';
 
 // Readest Cloud's AI: an OpenAI-compatible chat completion that the app calls
 // with the reader's session as its key and the feature asking as its model.
-// Each request is one call from the reader's week, then from their packs; the
-// AI service's address and key stay on the server. A call the AI service never
-// answers is given back.
+// Each request takes its calls from the reader's week, then from their packs;
+// the AI service's address and key stay on the server. A call the AI service
+// never answers is given back.
 
-const FEATURES = ['xray', 'dictionary'];
+type Limits = { maxInput: number; maxOutput: number; maxMessages: number };
+// What one request of each feature may ask, which bounds what a call costs.
 // X-Ray asks about 3,000 tokens of book text at once, with its prompt and the
-// names it knows, and a Context Dictionary lookup far less: this leaves room
-// for those and bounds what one call costs.
-const MAX_INPUT_TOKENS = 12_000;
-const MAX_OUTPUT_TOKENS = 8_192;
-const MAX_MESSAGES = 8;
+// names it knows. A Context Dictionary lookup measured about 1,000 tokens in
+// and at most 436 out, in English, Chinese and Japanese.
+const FEATURES: Record<string, Limits> = {
+  xray: { maxInput: 12_000, maxOutput: 8_192, maxMessages: 8 },
+  dictionary: { maxInput: 4_000, maxOutput: 1_024, maxMessages: 4 },
+};
 // The AI service's route for Readest Cloud: Gemini 3.8 Flash.
 const MODEL = 'readest-xray';
 // Bought packs of calls come with their store products.
@@ -26,8 +28,10 @@ const errorResponse = (error: string, status: number) => NextResponse.json({ err
 
 type Message = { role: string; content: string };
 
-const parseMessages = (messages: unknown): Message[] | null => {
-  if (!Array.isArray(messages) || !messages.length || messages.length > MAX_MESSAGES) return null;
+const parseMessages = (messages: unknown, limits: Limits): Message[] | null => {
+  if (!Array.isArray(messages) || !messages.length || messages.length > limits.maxMessages) {
+    return null;
+  }
   const valid = messages.every(
     (m) =>
       typeof m === 'object' &&
@@ -37,7 +41,7 @@ const parseMessages = (messages: unknown): Message[] | null => {
   );
   if (!valid) return null;
   const tokens = (messages as Message[]).reduce((sum, m) => sum + estimateTokens(m.content), 0);
-  return tokens <= MAX_INPUT_TOKENS ? (messages as Message[]) : null;
+  return tokens <= limits.maxInput ? (messages as Message[]) : null;
 };
 
 /**
@@ -114,11 +118,10 @@ export async function POST(request: Request): Promise<Response> {
     return errorResponse('INVALID_INPUT', 400);
   }
   if (typeof body !== 'object' || body === null) return errorResponse('INVALID_INPUT', 400);
-  const feature = body['model'];
-  const messages = parseMessages(body['messages']);
-  if (typeof feature !== 'string' || !FEATURES.includes(feature) || !messages) {
-    return errorResponse('INVALID_INPUT', 400);
-  }
+  const feature = typeof body['model'] === 'string' ? body['model'] : '';
+  const limits = Object.hasOwn(FEATURES, feature) ? FEATURES[feature] : undefined;
+  const messages = limits && parseMessages(body['messages'], limits);
+  if (!limits || !messages) return errorResponse('INVALID_INPUT', 400);
   const stream = body['stream'] === true;
   const maxTokens = body['max_tokens'];
   const responseFormat = body['response_format'] as { type?: string } | undefined;
@@ -127,6 +130,7 @@ export async function POST(request: Request): Promise<Response> {
   const { callId } = await chargeAICall(
     user.id,
     feature,
+    1,
     WEEKLY_AI_CALLS[plan] ?? WEEKLY_AI_CALLS.free,
     PACK_CALLS,
   );
@@ -145,8 +149,8 @@ export async function POST(request: Request): Promise<Response> {
         ...(stream && { stream_options: { include_usage: true } }),
         max_tokens:
           typeof maxTokens === 'number' && maxTokens > 0
-            ? Math.min(maxTokens, MAX_OUTPUT_TOKENS)
-            : MAX_OUTPUT_TOKENS,
+            ? Math.min(maxTokens, limits.maxOutput)
+            : limits.maxOutput,
         // Finding names needs no thinking; Gemini 3.8 Flash can't turn it off.
         reasoning_effort: 'low',
         ...(responseFormat?.type === 'json_object' && { response_format: { type: 'json_object' } }),

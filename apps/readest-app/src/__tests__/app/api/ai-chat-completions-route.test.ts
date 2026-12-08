@@ -135,8 +135,34 @@ describe('Readest Cloud AI', () => {
     }
     expect(h.charge).not.toHaveBeenCalled();
     await post({ model: 'dictionary', messages: MESSAGES, stream: true });
-    expect(h.charge).toHaveBeenCalledWith('user-1', 'dictionary', 10, 0);
+    expect(h.charge).toHaveBeenCalledWith('user-1', 'dictionary', 1, 10, 0);
     expect(sent().model).toBe('readest-xray');
+  });
+
+  // A lookup asks far less than an X-Ray batch; one feature's room isn't
+  // another's.
+  it('holds each feature to its own limits, before charging a call', async () => {
+    const long = [{ role: 'user', content: '安'.repeat(4_001) }];
+    const many = Array.from({ length: 5 }, () => ({ role: 'user', content: 'hi' }));
+    for (const messages of [long, many]) {
+      expect((await post({ model: 'dictionary', messages, stream: true })).status).toBe(400);
+    }
+    expect(h.charge).not.toHaveBeenCalled();
+    for (const messages of [long, many]) {
+      expect((await post({ model: 'xray', messages, stream: true })).status).toBe(200);
+    }
+    expect(h.charge).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['xray', undefined, 8_192],
+    ['xray', 100_000, 8_192],
+    ['dictionary', undefined, 1_024],
+    ['dictionary', 4_000, 1_024],
+    ['dictionary', 500, 500],
+  ])('caps a %s reply asked for %s tokens at %i', async (model, maxTokens, cap) => {
+    await post({ model, messages: MESSAGES, stream: true, max_tokens: maxTokens });
+    expect(sent().max_tokens).toBe(cap);
   });
 
   it.each([
@@ -147,7 +173,7 @@ describe('Readest Cloud AI', () => {
   ])('charges a %s reader against %i calls a week', async (plan, calls) => {
     h.plan = plan;
     await post({ model: 'xray', messages: MESSAGES, stream: true });
-    expect(h.charge).toHaveBeenCalledWith('user-1', 'xray', calls, 0);
+    expect(h.charge).toHaveBeenCalledWith('user-1', 'xray', 1, calls, 0);
   });
 
   it('answers 402 when the calls are used up, and asks no AI', async () => {

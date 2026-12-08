@@ -1,7 +1,8 @@
 import { createSupabaseAdminClient } from '@/utils/supabase';
 
 // Readest Cloud AI calls, counted by migration 037's functions: a plan's calls
-// a week, from the first call of the week, then the calls of bought packs.
+// a week, from the first call of the week, then the calls of bought packs. A
+// request may take several calls.
 
 export interface AICharge {
   /** Null when the week's calls and the packs are used up. */
@@ -12,12 +13,14 @@ export interface AICharge {
 export const chargeAICall = async (
   userId: string,
   feature: string,
+  calls: number,
   planCalls: number,
   packCalls: number,
 ): Promise<AICharge> => {
   const { data, error } = await createSupabaseAdminClient().rpc('charge_ai_call', {
     p_user_id: userId,
     p_feature: feature,
+    p_calls: calls,
     p_plan_calls: planCalls,
     p_pack_calls: packCalls,
   });
@@ -42,7 +45,7 @@ export const finishAICall = async (
   if (error) console.error('Failed to record an AI call:', error);
 };
 
-/** Gives back a call the AI never answered. */
+/** Gives back the calls of a request the AI never answered. */
 export const refundAICall = async (callId: number) => {
   const { error } = await createSupabaseAdminClient().rpc('refund_ai_call', {
     p_call_id: callId,
