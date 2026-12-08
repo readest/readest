@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import {
   buildAbsEbookProgressPatch,
   findAbsEbookProgress,
+  resolveAbsAudioResume,
   resolveAbsEbookResume,
 } from '@/services/audiobookshelf/ebookProgress';
 import type { ABSMediaProgress } from '@/types/audiobookshelf';
@@ -209,8 +210,71 @@ describe('buildAbsEbookProgressPatch', () => {
     ).toEqual({ ebookLocation: 'epubcfi(/6/4!/4/2/1:0)', ebookProgress: 0.3 });
   });
 
+  it('carries the audiobook position read from Media Overlays (#8484)', () => {
+    expect(
+      buildAbsEbookProgressPatch({
+        location: 'epubcfi(/6/4!/4/2/1:0)',
+        fraction: 0.3,
+        companion: true,
+        audio: { currentTime: 900, duration: 3600 },
+      }),
+    ).toEqual({
+      ebookLocation: 'epubcfi(/6/4!/4/2/1:0)',
+      ebookProgress: 0.3,
+      currentTime: 900,
+      duration: 3600,
+      progress: 0.25,
+    });
+  });
+
   it('clamps the fraction to the 0..1 range ABS stores', () => {
     expect(buildAbsEbookProgressPatch({ fraction: 1.4 }).progress).toBe(1);
     expect(buildAbsEbookProgressPatch({ fraction: -0.2 }).progress).toBe(0);
+  });
+});
+
+describe('resolveAbsAudioResume (#8484)', () => {
+  const listened = (overrides: Partial<ABSMediaProgress> = {}) =>
+    makeProgress({ currentTime: 1250, duration: 3600, lastUpdate: 5000, ...overrides });
+
+  it('follows a listening position that moved since this device last synced it', () => {
+    expect(
+      resolveAbsAudioResume({
+        remote: listened(),
+        localLastReadAt: 4000,
+        lastSyncedAudioTime: 900,
+      }),
+    ).toBe(1250);
+  });
+
+  it('follows it on a device that never synced the audio position', () => {
+    expect(resolveAbsAudioResume({ remote: listened() })).toBe(1250);
+  });
+
+  it('leaves the reader where it is when the audio position is the one it last synced', () => {
+    // Reading on a page with no narration pushes no audio position, so the
+    // server keeps the older one; that must not pull the reader back to it.
+    expect(
+      resolveAbsAudioResume({
+        remote: listened(),
+        localLastReadAt: 4000,
+        lastSyncedAudioTime: 1250,
+      }),
+    ).toBeNull();
+  });
+
+  it('keeps a fresher local position, like the ebook rule', () => {
+    expect(
+      resolveAbsAudioResume({
+        remote: listened(),
+        localLastReadAt: 6000,
+        lastSyncedAudioTime: 900,
+      }),
+    ).toBeNull();
+  });
+
+  it('ignores an item nobody has listened to', () => {
+    expect(resolveAbsAudioResume({ remote: listened({ currentTime: 0 }) })).toBeNull();
+    expect(resolveAbsAudioResume({})).toBeNull();
   });
 });
