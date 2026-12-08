@@ -3,7 +3,15 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { AIMessage } from '@/services/ai/types';
 import AIAssistant from '@/app/reader/components/notebook/AIAssistant';
 
-const chat = vi.hoisted(() => ({ messages: [] as AIMessage[], isLoadingHistory: false }));
+const chat = vi.hoisted(() => ({
+  activeConversationId: 'saved-chat' as string | null,
+  activeConversationBookHash: 'book' as string | null,
+  currentBookHash: 'book' as string | null,
+  messages: [] as AIMessage[],
+  isLoadingHistory: false,
+  addMessage: vi.fn(async () => {}),
+  clearActiveConversation: vi.fn(),
+}));
 const book = vi.hoisted(() => ({ data: null as { bookDoc: object } | null, indexed: true }));
 // One settings object for every render, as the store hands out.
 const settingsState = vi.hoisted(() => ({ settings: { aiSettings: { enabled: true } } }));
@@ -40,11 +48,14 @@ vi.mock('@/store/readerStore', () => ({
 vi.mock('@/store/readerProgressStore', () => ({ useBookProgress: () => null }));
 vi.mock('@/store/aiChatStore', () => ({
   useAIChatStore: () => ({
-    activeConversationId: 'saved-chat',
+    activeConversationId: chat.activeConversationId,
+    activeConversationBookHash: chat.activeConversationBookHash,
+    currentBookHash: chat.currentBookHash,
     messages: chat.messages,
     isLoadingHistory: chat.isLoadingHistory,
-    addMessage: async () => {},
+    addMessage: chat.addMessage,
     setActiveConversation: async () => {},
+    clearActiveConversation: chat.clearActiveConversation,
   }),
 }));
 vi.mock('@/services/ai', () => ({
@@ -80,11 +91,24 @@ const EMPTY_STATE = 'Get answers based on the book content';
 
 afterEach(() => {
   cleanup();
+  chat.activeConversationId = 'saved-chat';
+  chat.activeConversationBookHash = 'book';
+  chat.currentBookHash = 'book';
   chat.messages = [];
   chat.isLoadingHistory = false;
+  chat.addMessage.mockClear();
+  chat.clearActiveConversation.mockClear();
   book.data = null;
   book.indexed = true;
 });
+
+// Enter sends only once the composer has re-rendered with the typed text.
+const send = async (text: string) => {
+  const input = screen.getByPlaceholderText('Ask about this book...');
+  fireEvent.change(input, { target: { value: text } });
+  await waitFor(() => expect(input.closest('form')?.dataset['empty']).toBe('false'));
+  fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+};
 
 it('shows the message box for a saved conversation with no messages yet', async () => {
   render(<AIAssistant bookKey='book-1' />);
@@ -142,4 +166,47 @@ it('offers Start Indexing again when the index was dropped while indexing', asyn
 
   expect(screen.queryByPlaceholderText('Ask about this book...')).toBeNull();
   expect(screen.getByText('Start Indexing').tagName).toBe('BUTTON');
+});
+
+it('ignores and clears an active conversation belonging to another book', async () => {
+  chat.activeConversationId = 'book-a-chat';
+  chat.activeConversationBookHash = 'book-a';
+  chat.currentBookHash = 'book-a';
+  chat.messages = [
+    {
+      id: 'msg-a',
+      conversationId: 'book-a-chat',
+      role: 'user',
+      content: 'Question from book A',
+      createdAt: 0,
+    },
+  ];
+
+  render(<AIAssistant bookKey='book-b-1' />);
+
+  expect(await screen.findByText(EMPTY_STATE)).toHaveProperty('tagName', 'P');
+  expect(screen.queryByText('Question from book A')).toBeNull();
+  await waitFor(() => expect(chat.clearActiveConversation).toHaveBeenCalledTimes(1));
+
+  await send('Question for book B');
+
+  expect(await screen.findByText('Ready to read')).toBeTruthy();
+  expect(chat.addMessage).not.toHaveBeenCalled();
+});
+
+it("drops the previous book's unsaved chat when the AI tab switches books", async () => {
+  chat.activeConversationId = null;
+  chat.activeConversationBookHash = null;
+
+  const { rerender } = render(<AIAssistant bookKey='book-1' />);
+  await screen.findByText(EMPTY_STATE);
+  await send('Question from book one');
+  await screen.findByText('Question from book one', { selector: 'p' });
+
+  rerender(<AIAssistant bookKey='book2-1' />);
+
+  await waitFor(() =>
+    expect(screen.queryByText('Question from book one', { selector: 'p' })).toBeNull(),
+  );
+  expect(screen.getByText(EMPTY_STATE).tagName).toBe('P');
 });
