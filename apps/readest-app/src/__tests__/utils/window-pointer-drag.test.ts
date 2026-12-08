@@ -182,4 +182,29 @@ describe('startPointerWindowMove', () => {
       expect.objectContaining({ x: 600, y: 50 }),
     );
   });
+
+  test('a restore that finishes after the next drag began leaves that drag in charge', async () => {
+    setUpRestorable({ maximized: true, fullscreen: false });
+    // The window manager clears maximized at once but applies the restored size late.
+    let sizeApplied = false;
+    windowMock.outerSize.mockImplementation(async () =>
+      sizeApplied ? { width: 800, height: 600 } : { width: 2000, height: 1000 },
+    );
+    await startPointerWindowMove(press(500, 10));
+    mouse('mousemove', 500, 40);
+    mouse('mouseup', 500, 40);
+    await settle();
+    // Nothing seemed to happen, so the window is grabbed again and moved.
+    await startPointerWindowMove(press(100, 10));
+    mouse('mousemove', 300, 210);
+    mouse('mouseup', 300, 210);
+    expect(windowMock.setPosition).toHaveBeenLastCalledWith(
+      expect.objectContaining({ x: 200, y: 200 }),
+    );
+    sizeApplied = true;
+    await settle();
+    expect(windowMock.setPosition).toHaveBeenLastCalledWith(
+      expect.objectContaining({ x: 200, y: 200 }),
+    );
+  });
 });

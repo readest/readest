@@ -48,10 +48,15 @@ export const computeResizedFrame = (
   return { x, y, width, height };
 };
 
+/** Counts the move and resize gestures started, so late async work can tell it was superseded. */
+let gestures = 0;
+
+/** Tracks one gesture and returns its number in `gestures`. */
 const trackPointer = (
   startEvent: MouseEvent,
   onDelta: (delta: { dx: number; dy: number }) => void,
 ) => {
+  const gesture = ++gestures;
   const origin = { x: startEvent.screenX, y: startEvent.screenY };
   let frame: number | null = null;
   let latest = { dx: 0, dy: 0 };
@@ -76,6 +81,7 @@ const trackPointer = (
   };
   window.addEventListener('mousemove', onMove, true);
   window.addEventListener('mouseup', onUp, true);
+  return gesture;
 };
 
 /**
@@ -139,7 +145,7 @@ const restoreOnDrag = (
       new PhysicalPosition(Math.round(origin.x + dx * scale), Math.round(origin.y + dy * scale)),
     );
   };
-  trackPointer(startEvent, (delta) => {
+  const gesture = trackPointer(startEvent, (delta) => {
     latest = delta;
     if (origin) {
       follow(delta);
@@ -148,6 +154,8 @@ const restoreOnDrag = (
     if (restoring || Math.hypot(delta.dx, delta.dy) < RESTORE_DRAG_THRESHOLD) return;
     restoring = true;
     restoreWindow(win, fullscreen, size).then((restored) => {
+      // The button went up while the window manager was slow and the window was grabbed again.
+      if (gesture !== gestures) return;
       origin = { x: start.x + grab.x - (grab.x / size.width) * restored.width, y: start.y };
       follow(latest);
     });
