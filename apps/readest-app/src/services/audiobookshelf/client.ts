@@ -207,8 +207,18 @@ export class ABSClient {
     });
   }
 
-  /** #fetch, retrying once on 401 after a token refresh / re-login. */
+  /** #send, parsing the JSON the server answers with. */
   async #request<T>(path: string, init: ABSRequestOptions = {}): Promise<T> {
+    const text = await this.#send(path, init);
+    return (text ? JSON.parse(text) : undefined) as T;
+  }
+
+  /**
+   * #fetch, retrying once on 401 after a token refresh / re-login, to the text
+   * of the answer. Writes call this directly: the server answers them with a
+   * plain "OK" (Express's sendStatus), which is not JSON.
+   */
+  async #send(path: string, init: ABSRequestOptions = {}): Promise<string> {
     let res = await this.#fetch(path, init);
     if (res.status === 401) {
       await this.refreshOrRelogin();
@@ -220,8 +230,7 @@ export class ABSClient {
     if (!res.ok) {
       throw new ABSRequestError(res.status, path);
     }
-    const text = await res.text();
-    return (text ? JSON.parse(text) : undefined) as T;
+    return res.text();
   }
 
   /**
@@ -365,7 +374,7 @@ export class ABSClient {
     sessionId: string,
     payload: { currentTime: number; timeListened: number; duration: number },
   ): Promise<void> {
-    await this.#request<void>(`/api/session/${sessionId}/sync`, {
+    await this.#send(`/api/session/${sessionId}/sync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -376,7 +385,7 @@ export class ABSClient {
     sessionId: string,
     payload: { currentTime: number; timeListened: number; duration: number },
   ): Promise<void> {
-    await this.#request<void>(`/api/session/${sessionId}/close`, {
+    await this.#send(`/api/session/${sessionId}/close`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -390,7 +399,7 @@ export class ABSClient {
    * and ABS merges whichever fields are present into the existing record.
    */
   async patchProgress(libraryItemId: string, payload: ABSProgressPatch): Promise<void> {
-    await this.#request<void>(`/api/me/progress/${libraryItemId}`, {
+    await this.#send(`/api/me/progress/${libraryItemId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
