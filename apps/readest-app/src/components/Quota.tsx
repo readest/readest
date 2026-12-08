@@ -2,6 +2,9 @@ import clsx from 'clsx';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { formatDuration } from '@/utils/duration';
+import { getLocale } from '@/utils/misc';
+
+const DAY_MINUTES = 24 * 60;
 
 type QuotaProps = {
   quotas: {
@@ -84,7 +87,19 @@ const Quota: React.FC<QuotaProps> = ({ quotas, showProgress, className, labelCla
                 )}
               >
                 <span>{_('{{percentage}}% used', { percentage: usagePercentageRounded })}</span>
-                <span>{_('Resets in {{time}}', { time: formatDuration(totalMinutes, _) })}</span>
+                <span>
+                  {/* Hours alone read badly days ahead, as for a weekly reset. */}
+                  {totalMinutes < DAY_MINUTES
+                    ? _('Resets in {{time}}', { time: formatDuration(totalMinutes, _) })
+                    : _('Resets on {{date}}', {
+                        date: new Date(quota.resetAt!).toLocaleString(getLocale(), {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: 'numeric',
+                          minute: '2-digit',
+                        }),
+                      })}
+                </span>
               </div>
             )}
           </div>

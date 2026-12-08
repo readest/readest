@@ -3126,5 +3126,8 @@
   "Sign in to use it.": "এটি ব্যবহার করতে সাইন ইন করুন।",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "আপনি যেসব চরিত্র, স্থান ও ঘটনার কথা পড়েছেন, Readest Cloud-এর AI ব্যবহার করে স্পয়লার ছাড়াই সেগুলো সংগ্রহ করে।",
   "You have used this week's AI credits.": "আপনি এই সপ্তাহের AI ক্রেডিট ব্যবহার করে ফেলেছেন।",
-  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Readest Cloud-এর AI ব্যবহার করে, নির্বাচিত লেখাটি অনুচ্ছেদে যেভাবে ব্যবহৃত হয়েছে, তা আপনার অনুবাদের লক্ষ্য ভাষায় ব্যাখ্যা করে।"
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Readest Cloud-এর AI ব্যবহার করে, নির্বাচিত লেখাটি অনুচ্ছেদে যেভাবে ব্যবহৃত হয়েছে, তা আপনার অনুবাদের লক্ষ্য ভাষায় ব্যাখ্যা করে।",
+  "Resets on {{date}}": "{{date}} তারিখে রিসেট হবে",
+  "AI Credits": "AI ক্রেডিট",
+  "{{percentage}}% of Weekly AI Credits Used.": "সাপ্তাহিক AI ক্রেডিটের {{percentage}}% ব্যবহৃত হয়েছে।"
 }

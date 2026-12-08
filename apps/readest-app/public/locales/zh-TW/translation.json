@@ -3045,5 +3045,8 @@
   "Sign in to use it.": "登入後即可使用。",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "使用 Readest Cloud AI 收集你已讀到的人物、地點和事件，不會劇透。",
   "You have used this week's AI credits.": "本週的 AI 額度已用完。",
-  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "透過 Readest Cloud AI，依選取文字在段落中的用法，以你的翻譯目標語言進行解釋。"
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "透過 Readest Cloud AI，依選取文字在段落中的用法，以你的翻譯目標語言進行解釋。",
+  "Resets on {{date}}": "{{date}} 重設",
+  "AI Credits": "AI 額度",
+  "{{percentage}}% of Weekly AI Credits Used.": "已使用每週 AI 額度的 {{percentage}}%。"
 }

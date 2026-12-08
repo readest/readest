@@ -55,3 +55,19 @@ export const refundAICall = async (callId: number) => {
   });
   if (error) console.error('Failed to refund an AI call:', error);
 };
+
+/** The reader's week: when it began and the credits it used. Null before their first request. */
+export const getAICredits = async (userId: string) => {
+  const { data, error } = await createSupabaseAdminClient()
+    .from('ai_credits')
+    .select('cycle_started_at, cycle_credits_used')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw error;
+  return data
+    ? {
+        cycleStartedAt: data.cycle_started_at as string | null,
+        used: Number(data.cycle_credits_used),
+      }
+    : null;
+};

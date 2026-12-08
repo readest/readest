@@ -3126,5 +3126,8 @@
   "Sign in to use it.": "Foydalanish uchun tizimga kiring.",
   "Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.": "Siz o‘qigan qahramonlar, joylar va voqealarni Readest Cloud SI yordamida, syujetni oshkor qilmasdan to‘playdi.",
   "You have used this week's AI credits.": "Siz bu haftalik SI kreditlaridan foydalanib bo‘ldingiz.",
-  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Tanlangan matnni parchada qanday ishlatilgan boʻlsa, shunday qilib tarjima maqsad tilingizda Readest Cloud SI yordamida tushuntiradi."
+  "Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.": "Tanlangan matnni parchada qanday ishlatilgan boʻlsa, shunday qilib tarjima maqsad tilingizda Readest Cloud SI yordamida tushuntiradi.",
+  "Resets on {{date}}": "{{date}} da tiklanadi",
+  "AI Credits": "SI kreditlari",
+  "{{percentage}}% of Weekly AI Credits Used.": "Haftalik SI kreditlarining {{percentage}}% ishlatildi."
 }

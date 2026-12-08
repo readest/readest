@@ -10,6 +10,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { useThemeStore } from '@/store/themeStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useQuotaStats } from '@/hooks/useQuotaStats';
+import { useAICredits } from '@/hooks/useAICredits';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useUserActions } from '@/hooks/useUserActions';
 import { useAvailablePlans } from '@/hooks/useAvailablePlans';
@@ -173,7 +174,9 @@ const ProfilePage = () => {
     void loadGiftInfo();
   }, [refresh, loadGiftInfo]);
 
-  const { quotas, userProfilePlan = 'free', customizationPurchased } = useQuotaStats();
+  const { quotas: planQuotas, userProfilePlan = 'free', customizationPurchased } = useQuotaStats();
+  const aiCredits = useAICredits();
+  const quotas = aiCredits ? [...planQuotas, aiCredits] : planQuotas;
 
   // The Gift Card tile shows the lowest and the buy view sells at these, so
   // they load once here. An IAP build sells gifts through its store only:
