@@ -238,3 +238,40 @@ describe('BackupWindow restored UI language', () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 });
+
+describe('BackupWindow restored e-ink mode', () => {
+  const restoreEink = async (current: boolean, restored: boolean) => {
+    document.documentElement.setAttribute('data-eink', String(current));
+    document.body.classList.toggle('no-transitions', current);
+    useSettingsStore.setState({
+      settings: { globalViewSettings: { isEink: current } } as unknown as SystemSettings,
+    });
+    appService.loadSettings.mockResolvedValue({
+      globalViewSettings: { isEink: restored },
+    } as unknown as SystemSettings);
+    mocks.selectFiles.mockResolvedValue({ files: [{ path: '/backup.zip' }] });
+    mocks.restoreFromBackupZip.mockResolvedValue({
+      booksAdded: 0,
+      booksUpdated: 0,
+      libraryRestored: false,
+      settingsRestored: true,
+    });
+    await open();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Restore from Backup' }));
+    });
+    expect(await screen.findByText('Settings have been restored.')).toBeTruthy();
+  };
+
+  it('turns on e-ink mode restored from the backup', async () => {
+    await restoreEink(false, true);
+    expect(document.documentElement.getAttribute('data-eink')).toBe('true');
+    expect(document.body.classList.contains('no-transitions')).toBe(true);
+  });
+
+  it('turns off e-ink mode when the backup has it off', async () => {
+    await restoreEink(true, false);
+    expect(document.documentElement.getAttribute('data-eink')).toBe('false');
+    expect(document.body.classList.contains('no-transitions')).toBe(false);
+  });
+});

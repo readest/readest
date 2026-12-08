@@ -11,6 +11,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useFileSelector } from '@/hooks/useFileSelector';
 import { useScreenWakeLock } from '@/hooks/useScreenWakeLock';
+import { useEinkMode } from '@/hooks/useEinkMode';
 import { restoreFromBackupZip, saveBackupFile } from '@/services/backupService';
 import { toDateKey } from '@/services/statistics/readingStats';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -55,6 +56,7 @@ export const BackupWindow: React.FC<BackupWindowProps> = ({ onPullLibrary }) => 
   const setLibrary = useLibraryStore((s) => s.setLibrary);
   const setSettings = useSettingsStore((s) => s.setSettings);
   const applyUILanguage = useSettingsStore((s) => s.applyUILanguage);
+  const { applyEinkMode } = useEinkMode();
   const { selectFiles } = useFileSelector(appService, _);
   const [isOpen, setIsOpen] = useState(false);
   const [status, setStatus] = useState<BackupStatus>('idle');
@@ -175,6 +177,8 @@ export const BackupWindow: React.FC<BackupWindowProps> = ({ onPullLibrary }) => 
         const restoredSettings = await appService.loadSettings();
         setSettings(restoredSettings);
         void broadcastGlobalSettings(restoredSettings);
+        // E-ink mode is applied to the document only at startup.
+        applyEinkMode(!!restoredSettings.globalViewSettings?.isEink);
         // setSettings doesn't switch the UI language. Like the language
         // panel, apply it, and reload if the text direction flips.
         const restoredUILanguage = restoredSettings.globalViewSettings?.uiLanguage ?? '';
