@@ -82,12 +82,23 @@ const WindowButtons: React.FC<WindowButtonsProps> = ({
   // it; a click without movement focuses it, and once focused it selects text.
   const handleDragInputMouseDown = (input: HTMLInputElement, e: MouseEvent) => {
     e.preventDefault();
+    // Some Linux window managers blur and refocus the window on every press, so
+    // a blur doesn't end the press; moves are ignored until focus comes back.
+    let blurred = false;
+    const onBlur = () => {
+      blurred = true;
+    };
+    const onFocus = () => {
+      blurred = false;
+    };
     const onMove = (move: MouseEvent) => {
       // The release was missed (e.g. outside the window): drop the press.
       if ((move.buttons & 1) === 0) {
         stop();
         return;
       }
+      // A press made in another window can reach this one with the button down.
+      if (blurred) return;
       const dx = Math.abs(move.screenX - e.screenX);
       const dy = Math.abs(move.screenY - e.screenY);
       if (dx > DRAG_INPUT_THRESHOLD || dy > DRAG_INPUT_THRESHOLD) {
@@ -102,12 +113,16 @@ const WindowButtons: React.FC<WindowButtonsProps> = ({
     const stop = () => {
       window.removeEventListener('mousemove', onMove, true);
       window.removeEventListener('mouseup', onUp, true);
-      window.removeEventListener('blur', stop);
+      window.removeEventListener('mousedown', stop, true);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
     };
     window.addEventListener('mousemove', onMove, true);
     window.addEventListener('mouseup', onUp, true);
-    // Losing focus mid-press (e.g. Alt+Tab) can swallow the release.
-    window.addEventListener('blur', stop);
+    // A new press means this one's release was missed (e.g. Alt+Tab mid-press).
+    window.addEventListener('mousedown', stop, true);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
   };
 
   const handleMouseDown = async (e: MouseEvent) => {
