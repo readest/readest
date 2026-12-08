@@ -83,12 +83,10 @@ const parseAbsSeries = (item: ABSLibraryItem): { series?: string; seriesIndex?: 
   const rawName = item.media.metadata.seriesName?.trim();
   if (!rawName) return {};
   const match = rawName.match(/^(.+?)\s+#([^\s,]+)(?:,\s*.*)?$/);
-  if (match) {
-    return {
-      series: match[1]!.trim(),
-      seriesIndex: getSeriesIndex(match[2]),
-    };
-  }
+  // Split off the suffix only when it reads as a position: "Saga #Origins"
+  // is a name.
+  const seriesIndex = getSeriesIndex(match?.[2]);
+  if (match && seriesIndex !== undefined) return { series: match[1]!.trim(), seriesIndex };
   return { series: rawName };
 };
 
