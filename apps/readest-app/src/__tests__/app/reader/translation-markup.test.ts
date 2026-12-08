@@ -92,11 +92,14 @@ describe('extractSourcePayload', () => {
     expect(extractSourcePayload(doc.querySelector('p') as HTMLElement).text).toBe('(A. D. 90).');
   });
 
-  it('keeps numbers that are not declared note markers', () => {
+  it('keeps numbers and words that are not declared note markers', () => {
     expect(extractSourcePayload(el('I read <a href="#b">1984</a> twice.')).text).toBe(
       'I read 1984 twice.',
     );
     expect(extractSourcePayload(el('An area of 10 m<sup>2</sup>.')).text).toBe('An area of 10 m2.');
+    // A note reference on the words themselves is prose, not a marker.
+    const term = el('At the <a href="#n1" epub:type="noteref">Council of Jamnia</a> in 90.');
+    expect(extractSourcePayload(term).text).toBe('At the Council of Jamnia in 90.');
   });
 });
 
