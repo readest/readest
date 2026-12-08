@@ -88,7 +88,10 @@ const Alert: React.FC<{
             {_('Cancel')}
           </button>
           <button
-            className={clsx('btn btn-sm eink-contrast', confirmButtonClassName, {
+            className={clsx('btn btn-sm', confirmButtonClassName, {
+              // Ink only while it can be pressed: `eink-contrast` would paint
+              // over the disabled look the button wears while onConfirm runs.
+              'eink-contrast': !isProcessing,
               'btn-disabled': isProcessing,
             })}
             onClick={() => {

@@ -20,9 +20,9 @@ import '@/styles/globals.css';
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) => key }));
 vi.mock('@/hooks/useResponsiveSize', () => ({ useResponsiveSize: (size: number) => size }));
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ appService: { isMobile: false, hasSafeAreaInset: false } }),
+  useEnv: () => ({ appService: { isMobile: false, hasSafeAreaInset: h.safeArea } }),
 }));
-const h = vi.hoisted(() => ({ paragraphMode: false }));
+const h = vi.hoisted(() => ({ paragraphMode: false, safeArea: false }));
 
 // The reader store's fields these two components share, in a real zustand
 // store so the bar's report reaches the card.
@@ -77,46 +77,51 @@ const GAP = 8;
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
 // The book cell beside a pinned sidebar, as in the reader's grid.
-const renderReader = (width: number, height: number, sidebar: number, withBar = false) => {
-  render(
-    <div style={{ position: 'absolute', left: sidebar, top: 0, width: width - sidebar, height }}>
-      {withBar && (
-        <ParagraphBar
-          bookKey='b1'
-          currentIndex={1}
-          totalParagraphs={31}
-          onPrev={() => {}}
-          onNext={() => {}}
-          onClose={() => {}}
-          ttsActive
-          onToggleTtsAudio={() => {}}
-          fontScaleIndex={2}
-          onFontScaleIndexChange={() => {}}
-          gridInsets={NO_INSETS}
-        />
-      )}
-      <TTSMiniPlayer
+const reader = (
+  width: number,
+  height: number,
+  sidebar: number,
+  withBar = false,
+  insets = NO_INSETS,
+) => (
+  <div style={{ position: 'absolute', left: sidebar, top: 0, width: width - sidebar, height }}>
+    {withBar && (
+      <ParagraphBar
         bookKey='b1'
-        isPlaying
-        buffering={false}
-        isEink={false}
-        visible
-        hasTimeline
-        audioTransport={false}
-        timeoutTimestamp={0}
-        chapterRemainingSec={null}
-        gridInsets={NO_INSETS}
-        onTogglePlay={() => {}}
-        onBackward={() => {}}
-        onForward={() => {}}
-        onSeekRelative={() => {}}
-        onStop={() => {}}
-        onExpand={() => {}}
-        onGetPlaybackInfo={() => ({ position: 10, duration: 100, measuredFraction: 0.4 })}
+        currentIndex={1}
+        totalParagraphs={31}
+        onPrev={() => {}}
+        onNext={() => {}}
+        onClose={() => {}}
+        ttsActive
+        onToggleTtsAudio={() => {}}
+        fontScaleIndex={2}
+        onFontScaleIndexChange={() => {}}
+        gridInsets={insets}
       />
-    </div>,
-  );
-};
+    )}
+    <TTSMiniPlayer
+      bookKey='b1'
+      isPlaying
+      buffering={false}
+      isEink={false}
+      visible
+      hasTimeline
+      audioTransport={false}
+      timeoutTimestamp={0}
+      chapterRemainingSec={null}
+      gridInsets={insets}
+      onTogglePlay={() => {}}
+      onBackward={() => {}}
+      onForward={() => {}}
+      onSeekRelative={() => {}}
+      onStop={() => {}}
+      onExpand={() => {}}
+      onGetPlaybackInfo={() => ({ position: 10, duration: 100, measuredFraction: 0.4 })}
+    />
+  </div>
+);
+const renderReader = (...args: Parameters<typeof reader>) => render(reader(...args));
 
 const card = () =>
   document.querySelector<HTMLElement>('[aria-label^="Reading aloud"]')!.getBoundingClientRect();
@@ -138,6 +143,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   h.paragraphMode = false;
+  h.safeArea = false;
   useReaderStore.setState({ hoveredBookKey: '', paragraphBar: null });
 });
 afterEach(() => {
@@ -183,6 +189,23 @@ describe('TTS mini player beside a pinned sidebar (1280x800)', () => {
     });
     const rest = getTTSMiniPlayerBottomOffset(useReaderStore.getState().getViewSettings('b1')!);
     expect(card().bottom).toBe(800 - rest);
+  });
+});
+
+describe('TTS mini player over the paragraph bar with a bottom safe area', () => {
+  test('it stays above the bar when the inset changes while the bar shows', async () => {
+    await page.viewport(393, 852);
+    h.paragraphMode = true;
+    h.safeArea = true;
+    const { rerender } = renderReader(393, 852, 0, true);
+    expect(card().bottom).toBeCloseTo(barTop() - GAP, 0);
+    // Let the observer's first callback (a frame after observe()) land, so
+    // only a real resize can remeasure from here on.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+    // A native inset update (rotation, a toolbar change) pads the bar higher.
+    rerender(reader(393, 852, 0, true, { ...NO_INSETS, bottom: 34 }));
+    await expect.poll(() => card().bottom - (barTop() - GAP)).toBeCloseTo(0, 0);
   });
 });
 

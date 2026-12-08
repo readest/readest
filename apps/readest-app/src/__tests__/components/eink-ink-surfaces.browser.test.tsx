@@ -159,6 +159,20 @@ describe('e-ink ink surfaces (#8115)', () => {
     expect(style(button('Purge & Delete')).color).toBe(paper);
   });
 
+  it('drops the ink fill on e-ink while the confirm button is working', () => {
+    // Off e-ink `btn-disabled` greys the button out while onConfirm runs;
+    // `eink-contrast` must not paint over that state.
+    setMode(true);
+    const { 'bg-base-content': ink } = resolve(['bg-base-content']);
+    renderDeleteAlert();
+    act(() => {
+      fireEvent.click(button('Delete'));
+    });
+
+    expect(style(button('Delete')).backgroundColor).not.toBe(ink);
+    expect(style(button('Delete')).color).toBe(ink);
+  });
+
   it('keeps the delete confirmation colors off e-ink', () => {
     setMode(false);
     const colors = resolve(['bg-base-300', 'bg-neutral', 'bg-warning', 'bg-error']);

@@ -224,7 +224,8 @@ const ParagraphBar: React.FC<ParagraphBarProps> = ({
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(bar);
+    // Border box: a safe-area change moves the bar through its padding alone.
+    observer.observe(bar, { box: 'border-box' });
     if (settings) observer.observe(settings);
     return () => {
       observer.disconnect();
