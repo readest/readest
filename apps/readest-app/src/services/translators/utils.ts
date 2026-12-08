@@ -95,7 +95,7 @@ function splitIntoSentences(text: string): string[] {
     const last = sentences.length - 1;
     if (
       last >= 0 &&
-      /(?:^|\P{L})\p{L}\.\s*$/u.test(sentences[last]!) &&
+      /(?:^|\P{L})\p{Lu}\.\s*$/u.test(sentences[last]!) &&
       !/^\P{L}*\p{Lu}\p{Ll}/u.test(segment)
     ) {
       sentences[last] += segment;
