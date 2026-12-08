@@ -145,6 +145,22 @@ describe('AudiobookController', () => {
     await vi.waitFor(() => expect(controller.state).toBe('paused'));
   });
 
+  // #8141: after a native resume, play() reads where the audio got to, which
+  // can be past a chapter end with the stop armed. That stop must hold.
+  it('keeps a chapter stop raised while play() catches up with a native resume', async () => {
+    await controller.start();
+    await controller.pause();
+    controller.stopAtChapterEnd = true;
+    clock.play = async () => {
+      clock.paused = false;
+      clock.currentTime = 95;
+      clock.emit('timeupdate');
+    };
+    await controller.start();
+    expect(controller.state).toBe('paused');
+    expect(clock.paused).toBe(true);
+  });
+
   it('emits a chapter mark on chapter change', async () => {
     const marks: string[] = [];
     controller.addEventListener('tts-speak-mark', ((e: CustomEvent<{ text: string }>) =>

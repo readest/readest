@@ -87,6 +87,8 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   #state: PlaybackState = 'stopped';
   #terminated = false;
   #started = false;
+  // Counts pause() calls, so start() can tell one landed while it awaited play().
+  #pauses = 0;
   // Position to resume from after a transient clock error; also doubles as
   // the "did the last start() follow an error" flag (non-null = yes).
   #errorResumeAt: number | null = null;
@@ -210,6 +212,9 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       this.#errorResumeAt = null;
       await this.#loadGlobal(resumeAt);
     }
+    // After a native resume, play() reads where the audio got to, and a chapter
+    // stop that reading raises must hold (#8141).
+    const pauses = this.#pauses;
     try {
       await this.#clock.play();
     } catch {
@@ -221,6 +226,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       this.#setState('paused');
       return;
     }
+    if (this.#pauses !== pauses) return;
     this.#setState('playing');
     this.#startTicking();
     this.#emitMark();
@@ -228,6 +234,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   }
 
   async pause(): Promise<void> {
+    this.#pauses++;
     const pos = this.#position();
     this.#stopTicking();
     this.#clock.pause();
