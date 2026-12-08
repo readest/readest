@@ -1,4 +1,5 @@
 import { INLINE_FORMATTING_TAGS, isInlineFormattingTag } from '@/utils/inlineTags';
+import { isFootnoteMarkerText } from '@/app/reader/utils/footnoteHeuristics';
 
 /**
  * Carrying a paragraph's inline formatting through translation (#1582).
@@ -61,7 +62,6 @@ const cleanClone = (el: HTMLElement): HTMLElement => {
 
 export const extractSourcePayload = (el: HTMLElement): SourcePayload => {
   const clone = cleanClone(el);
-  const text = clone.textContent ?? '';
 
   const allowedAttrs = new Set<string>();
   let hasMarkup = false;
@@ -75,8 +75,18 @@ export const extractSourcePayload = (el: HTMLElement): SourcePayload => {
       }
     }
   }
+  const html = hasMarkup ? clone.innerHTML : '';
 
-  return { html: hasMarkup ? clone.innerHTML : '', text, hasMarkup, allowedAttrs };
+  // The markup keeps a note marker as a link the translator places; plain text
+  // would bring its number back glued onto the sentence ("…90).5", #8462).
+  clone.querySelectorAll('a').forEach((link) => {
+    const types = `${link.getAttribute('epub:type') ?? ''} ${link.getAttribute('role') ?? ''}`;
+    if (/(?:^|\s)(?:doc-)?noteref(?:\s|$)/.test(types) && isFootnoteMarkerText(link.textContent)) {
+      link.remove();
+    }
+  });
+
+  return { html, text: clone.textContent ?? '', hasMarkup, allowedAttrs };
 };
 
 /**
