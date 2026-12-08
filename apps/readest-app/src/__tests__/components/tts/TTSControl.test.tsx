@@ -52,12 +52,14 @@ vi.mock('@/app/reader/components/tts/TTSMiniPlayer', () => ({
     buffering,
     visible,
     skipInterval,
+    onHighlight,
     onPointerHoverChange,
   }: {
     onExpand: () => void;
     buffering: boolean;
     visible: boolean;
     skipInterval?: number;
+    onHighlight?: () => void;
     onPointerHoverChange: (inside: boolean) => void;
   }) => (
     <div
@@ -67,7 +69,9 @@ vi.mock('@/app/reader/components/tts/TTSMiniPlayer', () => ({
       aria-busy={buffering}
       onClick={onExpand}
       onPointerEnter={() => onPointerHoverChange(true)}
-    />
+    >
+      {onHighlight && <button type='button' aria-label='mini-highlight' onClick={onHighlight} />}
+    </div>
   ),
 }));
 
@@ -228,6 +232,23 @@ describe('TTSControl', () => {
     } finally {
       useSettingsStore.setState({ settings });
     }
+  });
+
+  // #8498: the card offers Highlight exactly when the sheet does. A paired
+  // audiobook knows only the chapter playing, so it has nothing to highlight.
+  test('hands Highlight to the mini player only while a passage can be highlighted', () => {
+    const handleHighlight = vi.fn();
+    Object.assign(ttsState, {
+      handleHighlight,
+      getController: () => ({ supportsPassageHighlight: true }),
+    });
+    const { rerender } = render(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+    fireEvent.click(screen.getByLabelText('mini-highlight'));
+    expect(handleHighlight).toHaveBeenCalledOnce();
+
+    ttsState['getController'] = () => ({ supportsPassageHighlight: false });
+    rerender(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+    expect(screen.queryByLabelText('mini-highlight')).toBeNull();
   });
 
   test('shows the back-to-TTS-location pill when reading has drifted', () => {

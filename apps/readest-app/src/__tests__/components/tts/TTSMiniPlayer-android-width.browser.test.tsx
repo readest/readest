@@ -83,7 +83,17 @@ const renderMinimal = async (
     factor = 1,
     timerMinutes = 0,
     remaining = 12120,
-  }: { factor?: number; timerMinutes?: number; remaining?: number } = {},
+    highlight = false,
+    blank = false,
+  }: {
+    factor?: number;
+    timerMinutes?: number;
+    remaining?: number;
+    /** Highlight in the settings glyph's slot (#8498). */
+    highlight?: boolean;
+    /** No playback info yet: the time box has no time to show. */
+    blank?: boolean;
+  } = {},
 ) => {
   await page.viewport(viewportWidth, 780);
   zoom.value = factor;
@@ -106,7 +116,10 @@ const renderMinimal = async (
         onSeekRelative={() => {}}
         onStop={() => {}}
         onExpand={() => {}}
-        onGetPlaybackInfo={() => ({ position: 0, duration: remaining, measuredFraction: 0 })}
+        onHighlight={highlight ? () => {} : undefined}
+        onGetPlaybackInfo={() =>
+          blank ? null : { position: 0, duration: remaining, measuredFraction: 0 }
+        }
       />
     </div>,
   );
@@ -122,10 +135,15 @@ const renderMinimal = async (
     row,
     play,
     time,
-    settings: screen.getByLabelText('Playback settings'),
+    leftEnd: row.firstElementChild as HTMLElement,
+    get settings() {
+      return screen.getByLabelText('Playback settings');
+    },
     transport: Array.from(row.querySelectorAll('button')).slice(1),
     label: time.querySelector('span') as HTMLElement,
-    badge: screen.getByText('1.1×'),
+    get badge() {
+      return screen.getByText('1.1×');
+    },
     /** The right edge of the row's content box: past it is the card's padding. */
     rowContentRight: rect(row).right - parseFloat(getComputedStyle(row).paddingRight),
     /** Play glyph's offset from the card's midpoint. */
@@ -261,6 +279,32 @@ describe('minimal mini player on narrow phones', () => {
     const r = row.getBoundingClientRect();
     expect(time.scrollHeight).toBeLessThanOrEqual(time.clientHeight + 0.5);
     expect(label.getBoundingClientRect().top).toBeGreaterThanOrEqual(r.top - 0.5);
+    expect(timer.getBoundingClientRect().bottom).toBeLessThanOrEqual(r.bottom + 0.5);
+  });
+
+  // #8498: Highlight takes the settings glyph's box, so nothing else moves.
+  test('Highlight in the settings slot keeps the 56px end boxes and the centered play glyph', async () => {
+    const { leftEnd, time, playOffset } = await renderMinimal(PHONE_360, { highlight: true });
+    expect(leftEnd.getAttribute('aria-label')).toBe('Highlight');
+    expect(width(leftEnd)).toBeCloseTo(56, 0);
+    expect(width(time)).toBeCloseTo(56, 0);
+    expect(Math.abs(playOffset())).toBeLessThan(0.5);
+  });
+
+  test('the chevron in a blank time box stays inside the 56px box and the row at 2x', async () => {
+    const { row, time, playOffset } = await renderMinimal(PHONE_360, {
+      highlight: true,
+      blank: true,
+      factor: 2,
+      timerMinutes: 45,
+    });
+    const chevron = time.querySelector('svg')!;
+    const timer = screen.getByText(/^4\d:\d\d$/);
+    const r = row.getBoundingClientRect();
+    expect(width(time)).toBeCloseTo(56, 0);
+    expect(Math.abs(playOffset())).toBeLessThan(0.5);
+    expect(time.scrollHeight).toBeLessThanOrEqual(time.clientHeight + 0.5);
+    expect(chevron.getBoundingClientRect().top).toBeGreaterThanOrEqual(r.top - 0.5);
     expect(timer.getBoundingClientRect().bottom).toBeLessThanOrEqual(r.bottom + 0.5);
   });
 

@@ -5,6 +5,7 @@ import {
   MdClose,
   MdKeyboardArrowLeft,
   MdKeyboardArrowRight,
+  MdKeyboardArrowUp,
   MdKeyboardDoubleArrowLeft,
   MdKeyboardDoubleArrowRight,
   MdOutlinePause,
@@ -14,6 +15,7 @@ import {
   MdSkipNext,
   MdSkipPrevious,
 } from 'react-icons/md';
+import { PiPencilSimpleLine } from 'react-icons/pi';
 import { RiForward30Line, RiReplay15Line } from 'react-icons/ri';
 import { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
@@ -107,6 +109,9 @@ type TTSMiniPlayerProps = {
   onSeekRelative: (seconds: number) => void;
   onStop: () => void;
   onExpand: () => void;
+  // Set while the sheet offers Highlight: the minimal row then carries it in
+  // place of its settings glyph (#8498).
+  onHighlight?: () => void;
   onGetPlaybackInfo: () => TTSPlaybackInfo | null;
   onPointerHoverChange?: (inside: boolean) => void;
 };
@@ -139,6 +144,7 @@ const TTSMiniPlayer = ({
   onSeekRelative,
   onStop,
   onExpand,
+  onHighlight,
   onGetPlaybackInfo,
   onPointerHoverChange,
 }: TTSMiniPlayerProps) => {
@@ -402,22 +408,36 @@ const TTSMiniPlayer = ({
           // because the progress line it annotates fills physically
           // left-to-right.
           <div dir='ltr' className='text-base-content flex h-14 items-center justify-between px-3'>
-            {/* Visible route into the full player: a settings glyph carrying
-                the live speed as a superscript (the sheet is where speed and
-                voice live). The time text expands too, but text alone reads
-                as a label, not an affordance. */}
-            <button
-              type='button'
-              aria-label={_('Playback settings')}
-              onClick={onExpand}
-              className='text-base-content/70 flex w-14 shrink justify-center rounded-full p-1'
-            >
-              <SpeedSettingsIcon
-                size={iconSize26}
-                zoom={textZoom}
-                label={formatRate(viewSettings?.ttsRate ?? 1.0)}
-              />
-            </button>
+            {/* Highlight, one tap while listening, whenever the sheet offers
+                it (#8498); the speed stays in the sheet, and the time box at
+                the other end still opens it. Otherwise (a paired audiobook)
+                a visible route into the full player: a settings glyph
+                carrying the live speed as a superscript (the sheet is where
+                speed and voice live). The time text expands too, but text
+                alone reads as a label, not an affordance. */}
+            {onHighlight ? (
+              <button
+                type='button'
+                aria-label={_('Highlight')}
+                onClick={onHighlight}
+                className='text-base-content/70 flex w-14 shrink justify-center rounded-full p-1'
+              >
+                <PiPencilSimpleLine size={iconSize26} />
+              </button>
+            ) : (
+              <button
+                type='button'
+                aria-label={_('Playback settings')}
+                onClick={onExpand}
+                className='text-base-content/70 flex w-14 shrink justify-center rounded-full p-1'
+              >
+                <SpeedSettingsIcon
+                  size={iconSize26}
+                  zoom={textZoom}
+                  label={formatRate(viewSettings?.ttsRate ?? 1.0)}
+                />
+              </button>
+            )}
             <button
               type='button'
               className={transportClass}
@@ -526,6 +546,16 @@ const TTSMiniPlayer = ({
                   the row even with the transport down to its glyphs: the box
                   gives way to its floor and the label truncates, rather than
                   being cut off at the card's edge. */}
+              {/* The one way into the sheet once Highlight took the settings
+                  glyph, so it never sits blank: a chevron until there is a
+                  time to show (#8498). */}
+              {!compactLabel && onHighlight && (
+                <MdKeyboardArrowUp
+                  className='text-base-content/70 shrink-0'
+                  size={iconSize20}
+                  aria-hidden='true'
+                />
+              )}
               {compactLabel && (
                 // max-w-full is load-bearing: a nowrap span is a flex item in a
                 // column, and without it the cross size resolves to the text's
