@@ -396,6 +396,49 @@ class AIStore {
     });
   }
 
+  async clearBookConversations(bookHash: string): Promise<void> {
+    const db = await this.openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction([CONVERSATIONS_STORE, MESSAGES_STORE], 'readwrite');
+      const convStore = tx.objectStore(CONVERSATIONS_STORE);
+      const msgIndex = tx.objectStore(MESSAGES_STORE).index('conversationId');
+
+      const convCursor = convStore.index('bookHash').openCursor(bookHash);
+      convCursor.onsuccess = (e) => {
+        const cursor = (e.target as IDBRequest<IDBCursorWithValue | null>).result;
+        if (cursor) {
+          const convId = (cursor.value as AIConversation).id;
+          cursor.delete();
+
+          const msgCursor = msgIndex.openCursor(convId);
+          msgCursor.onsuccess = (me) => {
+            const mc = (me.target as IDBRequest<IDBCursorWithValue | null>).result;
+            if (mc) {
+              mc.delete();
+              mc.continue();
+            }
+          };
+
+          cursor.continue();
+        }
+      };
+
+      tx.oncomplete = () => {
+        this.conversationCache.delete(bookHash);
+        resolve();
+      };
+      tx.onerror = () => {
+        aiLogger.store.error('clearBookConversations', tx.error?.message || 'TX error');
+        reject(tx.error);
+      };
+      tx.onabort = () => {
+        const error = tx.error ?? new Error('Transaction aborted');
+        aiLogger.store.error('clearBookConversations', error.message || 'TX aborted');
+        reject(error);
+      };
+    });
+  }
+
   async updateConversationTitle(id: string, title: string): Promise<void> {
     const db = await this.openDB();
     return new Promise((resolve, reject) => {

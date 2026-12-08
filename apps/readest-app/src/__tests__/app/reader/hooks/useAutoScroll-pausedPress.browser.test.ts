@@ -158,9 +158,15 @@ describe('a paused paginated Auto Scroll session', () => {
     const { doc, copy, divider, held, result } = await startPausedWipe();
 
     act(() => result.current.togglePause());
-    await vi.waitFor(() => expect(copy().style.visibility).toBe('visible'), { timeout: 5000 });
     // The next page is back above the divider, which goes on from where it was.
-    expect(doc.body.textContent).toContain('next1');
+    // The copy shows two frames before the turn under it lands (#8454).
+    await vi.waitFor(
+      () => {
+        expect(copy().style.visibility).toBe('visible');
+        expect(doc.body.textContent).toContain('next1');
+      },
+      { timeout: 5000 },
+    );
     expect(divider()).toBeGreaterThanOrEqual(held - 1);
     expect(divider()).toBeLessThan(held + LINE);
 

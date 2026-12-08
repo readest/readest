@@ -4,8 +4,9 @@ import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
 import { DatabaseService } from '@/types/database';
 import { migrate } from '@/services/database/migrate';
 import { getMigrations } from '@/services/database/migrations';
-import { ReedyDb } from '@/services/reedy/db/ReedyDb';
+import { ReedyDb, deleteReedyBookData } from '@/services/reedy/db/ReedyDb';
 import type { ChunkRow, EmbeddingRow } from '@/services/reedy/db/types';
+import type { AppService } from '@/types/system';
 
 const DIM = 4;
 
@@ -273,6 +274,116 @@ describe('ReedyDb', () => {
         'SELECT chunk_id FROM reedy_book_chunk_embeddings ORDER BY chunk_id',
       );
       expect(embs.map((e) => e.chunk_id)).toEqual(['b1']);
+    });
+
+    it('dropBookData succeeds when reedy_book_chunk_embeddings table does not exist yet', async () => {
+      await svc.execute('DROP TABLE IF EXISTS reedy_book_chunk_embeddings');
+      await reedy.upsertBookMeta({
+        bookHash: 'bookA',
+        indexingStatus: 'indexing',
+        chunkCount: 2,
+        embeddingModel: 'nomic-embed-text',
+        embeddingDim: DIM,
+        indexedAt: null,
+        error: null,
+      });
+      await reedy.upsertBookMeta({
+        bookHash: 'bookB',
+        indexingStatus: 'indexing',
+        chunkCount: 1,
+        embeddingModel: 'nomic-embed-text',
+        embeddingDim: DIM,
+        indexedAt: null,
+        error: null,
+      });
+
+      await expect(reedy.dropBookData('bookA')).resolves.toBeUndefined();
+
+      const chunks = await svc.select<{ id: string }>(
+        'SELECT id FROM reedy_book_chunks ORDER BY id',
+      );
+      expect(chunks.map((c) => c.id)).toEqual(['b1']);
+      expect(await reedy.getBookMeta('bookA')).toBeNull();
+      expect(await reedy.getBookMeta('bookB')).not.toBeNull();
+    });
+
+    it('deleteReedyBookData opens reedy.db and drops only the target book’s rows', async () => {
+      await reedy.upsertBookMeta({
+        bookHash: 'bookA',
+        indexingStatus: 'indexed',
+        chunkCount: 2,
+        embeddingModel: 'nomic-embed-text',
+        embeddingDim: DIM,
+        indexedAt: 1700000000,
+        error: null,
+      });
+      await reedy.upsertBookMeta({
+        bookHash: 'bookB',
+        indexingStatus: 'indexed',
+        chunkCount: 1,
+        embeddingModel: 'nomic-embed-text',
+        embeddingDim: DIM,
+        indexedAt: 1700000000,
+        error: null,
+      });
+
+      const openDatabase = vi.fn().mockResolvedValue(svc);
+      const databaseExists = vi.fn().mockResolvedValue(true);
+      const mockAppService = { openDatabase, databaseExists } as unknown as AppService;
+
+      await deleteReedyBookData(mockAppService, 'bookA');
+
+      expect(openDatabase).toHaveBeenCalledWith('reedy', 'reedy.db', 'Data', {
+        experimental: ['index_method'],
+      });
+      const chunks = await svc.select<{ id: string }>(
+        'SELECT id FROM reedy_book_chunks ORDER BY id',
+      );
+      expect(chunks.map((c) => c.id)).toEqual(['b1']);
+      const embs = await svc.select<{ chunk_id: string }>(
+        'SELECT chunk_id FROM reedy_book_chunk_embeddings ORDER BY chunk_id',
+      );
+      expect(embs.map((e) => e.chunk_id)).toEqual(['b1']);
+      expect(await reedy.getBookMeta('bookA')).toBeNull();
+      expect(await reedy.getBookMeta('bookB')).not.toBeNull();
+    });
+
+    it('deleteReedyBookData drops the book’s agent memories and keeps the rest', async () => {
+      await svc.execute('DROP TABLE IF EXISTS reedy_memory_embeddings');
+      await svc.execute('DELETE FROM reedy_memory');
+      await reedy.ensureMemoryEmbeddingsTable(DIM);
+      const remember = (scope: 'user' | 'book', scopeKey: string, key: string) =>
+        reedy.upsertMemory({ scope, scopeKey, key, summary: key, embedding: [1, 0, 0, 0] });
+      await remember('book', 'bookA', 'a-plot');
+      await remember('book', 'bookA', 'a-names');
+      await remember('book', 'bookB', 'b-plot');
+      await remember('user', 'bookA', 'likes-quotes');
+      const appService = {
+        openDatabase: vi.fn().mockResolvedValue(svc),
+        databaseExists: vi.fn().mockResolvedValue(true),
+      } as unknown as AppService;
+
+      await deleteReedyBookData(appService, 'bookA');
+
+      const left = await svc.select<{ key: string }>('SELECT key FROM reedy_memory ORDER BY key');
+      expect(left.map((m) => m.key)).toEqual(['b-plot', 'likes-quotes']);
+      const vectors = await svc.select<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM reedy_memory_embeddings',
+      );
+      expect(vectors[0]!.n).toBe(2);
+    });
+
+    // Reedy runs only on Tauri and only once turned on; opening reedy.db
+    // creates it, and on web a second open fails with "database is locked".
+    it('deleteReedyBookData does not create reedy.db when Reedy never ran', async () => {
+      const openDatabase = vi.fn().mockResolvedValue(svc);
+      const databaseExists = vi.fn().mockResolvedValue(false);
+      const mockAppService = { openDatabase, databaseExists } as unknown as AppService;
+
+      await deleteReedyBookData(mockAppService, 'bookA');
+
+      expect(databaseExists).toHaveBeenCalledWith('reedy.db', 'Data');
+      expect(openDatabase).not.toHaveBeenCalled();
     });
 
     it('wipeAllData clears chunks, embeddings, and meta across every book', async () => {
