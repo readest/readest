@@ -86,6 +86,23 @@ describe('queued download progress on a card (#8489)', () => {
     expect(callsFor('b').at(-1)?.transferProgress).toBeNull();
   });
 
+  it('scans the transfers once per store write, not once per card', () => {
+    renderShelf();
+    // Every scan of the transfers enumerates their keys.
+    let scans = 0;
+    const transfers = new Proxy(
+      {},
+      {
+        ownKeys: (target) => {
+          scans += 1;
+          return Reflect.ownKeys(target);
+        },
+      },
+    );
+    act(() => useTransferStore.setState({ transfers }));
+    expect(scans).toBe(1);
+  });
+
   it("lets a direct download's progress win over a queued one", () => {
     const id = startDownload('a');
     act(() => useTransferStore.getState().updateTransferProgress(id, 30, 30, 100, 30));

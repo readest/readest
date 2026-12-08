@@ -3,7 +3,7 @@ import { useDndContext } from '@dnd-kit/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEnv } from '@/context/EnvContext';
 import { useSettingsStore } from '@/store/settingsStore';
-import { selectActiveBookDownloadProgress, useTransferStore } from '@/store/transferStore';
+import { selectBookDownloadProgress, useTransferStore } from '@/store/transferStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLongPress } from '@/hooks/useLongPress';
 import { Menu, MenuItem } from '@tauri-apps/api/menu';
@@ -161,7 +161,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
   // that card alone rather than the whole shelf (#8489). A direct download's
   // progress, passed in, wins as before.
   const queuedProgress = useTransferStore((state) =>
-    'hash' in item ? (selectActiveBookDownloadProgress(state.transfers)[item.hash] ?? null) : null,
+    'hash' in item ? selectBookDownloadProgress(state.transfers, item.hash) : null,
   );
 
   const showBookDetailsModal = useCallback(async (book: Book) => {
