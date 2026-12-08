@@ -107,6 +107,9 @@ export class NativeNarrationPlayer {
   #ended = false;
   #pollTimer: ReturnType<typeof setInterval> | null = null;
   #cache = { mediaSec: 0, playing: false, at: 0 };
+  // Android's media service resumed the player itself (#8141): the audio may
+  // have played on while this page was frozen.
+  #nativeResumed = false;
   #endedListeners = new Set<() => void>();
   #errorListeners = new Set<() => void>();
   #loopListeners = new Set<() => void>();
@@ -489,6 +492,10 @@ export class NativeNarrationPlayer {
     await invoke('plugin:native-tts|playout_control', { payload: { action: 'resume' } });
     this.#cache.playing = true;
     this.#cache.at = performance.now();
+    if (this.#nativeResumed) {
+      this.#nativeResumed = false;
+      await this.sync().catch(() => null);
+    }
     this.#startPolling();
   }
 
@@ -639,6 +646,9 @@ export class NativeNarrationPlayer {
       } else {
         void this.sync().catch(() => undefined);
       }
+    } else if (event.type === 'resumed') {
+      // The same for a resume: play() reads where the audio has got to.
+      this.#nativeResumed = true;
     }
   }
 

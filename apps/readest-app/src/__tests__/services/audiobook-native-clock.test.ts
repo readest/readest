@@ -272,6 +272,18 @@ describe('NativeAudiobookClock', () => {
     }
   });
 
+  // And for a native resume: the page wakes with it queued ahead of the Play,
+  // and the audio has played on meanwhile.
+  test('reads where the audio got to after a native resume', async () => {
+    const clock = new NativeAudiobookClock();
+    await clock.load('https://abs.example/f/1', 12);
+    position = { session: 5, index: 0, positionMs: 72_000, playing: true };
+    playoutEvents!({ type: 'resumed', session: 5, index: 0 });
+    await clock.play();
+
+    expect(clock.currentTime).toBeCloseTo(72, 1);
+  });
+
   test('freezes the clock when the native player reports no current item', async () => {
     const clock = new NativeAudiobookClock();
     await clock.load('https://abs.example/f/1', 0);

@@ -39,6 +39,9 @@ export class NativeAudiobookClock implements AudiobookClock {
   #userPaused = true;
   #pollTimer: ReturnType<typeof setInterval> | null = null;
   #cache = { mediaSec: 0, playing: false, at: 0 };
+  // Android's media service resumed the player itself (#8141): the audio may
+  // have played on while this page was frozen.
+  #nativeResumed = false;
   #endedListeners = new Set<() => void>();
   #errorListeners = new Set<() => void>();
   #timeupdateListeners = new Set<() => void>();
@@ -136,6 +139,10 @@ export class NativeAudiobookClock implements AudiobookClock {
     await invoke('plugin:native-tts|playout_control', { payload: { action: 'resume' } });
     this.#cache.playing = true;
     this.#cache.at = performance.now();
+    if (this.#nativeResumed) {
+      this.#nativeResumed = false;
+      await this.#poll();
+    }
     this.#startPolling();
   }
 
@@ -218,6 +225,9 @@ export class NativeAudiobookClock implements AudiobookClock {
       // the clock where the audio stopped, not at the frozen time on top of
       // the last poll.
       this.#cache = { mediaSec: event.positionMs / 1000, playing: false, at: performance.now() };
+    } else if (event.type === 'resumed') {
+      // The same for a resume: play() reads where the audio has got to.
+      this.#nativeResumed = true;
     }
   }
 

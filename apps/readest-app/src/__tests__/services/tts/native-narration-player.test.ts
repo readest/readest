@@ -288,6 +288,19 @@ describe('NativeNarrationPlayer', () => {
     }
   });
 
+  // And for a native resume: the page wakes with it queued ahead of the Play,
+  // and the audio has played on meanwhile.
+  test('reads where the audio got to after a native resume', async () => {
+    const player = new NativeNarrationPlayer();
+    await player.loadPath('one.mp3', '/books/one.mp3');
+    position = { session: 3, index: 0, positionMs: 72_000, playing: true };
+    playoutEvents!({ type: 'resumed', session: 3, index: 0 });
+    await player.play();
+
+    expect(player.currentTime).toBeCloseTo(72, 1);
+    await player.shutdown();
+  });
+
   test('reads where a native pause stopped in a file played on into while frozen', async () => {
     const player = new NativeNarrationPlayer();
     await player.loadPath('one.mp3', '/books/one.mp3');
