@@ -211,6 +211,28 @@ describe('reconcileAbsBooks', () => {
       expect(tombstoneHashes).toEqual([md5(ebookPath)]);
       expect(upserts).toEqual([]);
     });
+
+    it('keeps the ebook where it was once the item loses its audio', () => {
+      const first = reconcileAbsBooks({
+        server,
+        items: [combined({ ebookFormat: 'epub' })],
+        progress: [],
+        library: [],
+        lastPlayedAtByHash: new Map(),
+        now: 1,
+      }).upserts;
+      const { upserts, tombstoneHashes } = reconcileAbsBooks({
+        server,
+        items: [combined({ numAudioFiles: 0, ebookFile: { ino: '1', ebookFormat: 'epub' } })],
+        progress: [],
+        library: first,
+        lastPlayedAtByHash: new Map(),
+        now: 2,
+      });
+      // Its notes and reading position are saved under the ebook's hash.
+      expect(upserts).toEqual([]);
+      expect(tombstoneHashes).toEqual([md5(makeAbsFilePath('srv1', 'c1'))]);
+    });
   });
 
   describe('podcast shows', () => {

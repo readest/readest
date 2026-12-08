@@ -158,9 +158,16 @@ export const reconcileAbsBooks = (input: {
   const rows = items.flatMap((item) => {
     const audio = isAudiobookItem(item);
     if (!isPodcastItem(item) && !audio && !isEbookItem(item)) return [];
+    const ebookPath = makeAbsCompanionEbookPath(server.id, item.id);
+    // Once the item loses its audio the ebook stays where its notes and
+    // position are saved, rather than taking the audiobook's place.
+    const companion = existingByFilePath.get(ebookPath);
+    if (!audio && companion && !companion.deletedAt) {
+      return [{ item, filePath: ebookPath, ebook: true }];
+    }
     const row = { item, filePath: makeAbsFilePath(server.id, item.id), ebook: isEbookItem(item) };
     if (!audio || !hasEbook(item)) return [row];
-    return [row, { item, filePath: makeAbsCompanionEbookPath(server.id, item.id), ebook: true }];
+    return [row, { item, filePath: ebookPath, ebook: true }];
   });
 
   for (const { item, filePath, ebook } of rows) {
