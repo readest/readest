@@ -22,6 +22,7 @@ interface PlayoutEvent {
   type: string;
   session: number;
   index?: number;
+  positionMs?: number;
 }
 
 // Matches NativeNarrationPlayer: the JS clock is extrapolated between polls,
@@ -211,6 +212,12 @@ export class NativeAudiobookClock implements AudiobookClock {
       // this is the only channel that can surface it (see load()'s doc).
       this.#cache.playing = false;
       for (const fn of [...this.#errorListeners]) fn();
+    } else if (event.type === 'paused' && event.positionMs !== undefined) {
+      // Android's media service paused the player itself, maybe while this
+      // page was frozen (#8141), and the Pause it relayed comes next: stop
+      // the clock where the audio stopped, not at the frozen time on top of
+      // the last poll.
+      this.#cache = { mediaSec: event.positionMs / 1000, playing: false, at: performance.now() };
     }
   }
 

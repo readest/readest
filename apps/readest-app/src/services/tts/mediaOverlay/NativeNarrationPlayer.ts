@@ -42,6 +42,7 @@ interface PlayoutEvent {
   type: string;
   session: number;
   index?: number;
+  positionMs?: number;
 }
 
 // Matches NativeAudioPlayer: the JS clock is extrapolated between polls, so
@@ -628,6 +629,16 @@ export class NativeNarrationPlayer {
       this.#ended = false;
       this.#cache.playing = !this.#userPaused;
       this.#cache.at = performance.now();
+    } else if (event.type === 'paused') {
+      // Android's media service paused the player itself, maybe while this
+      // page was frozen (#8141), and the Pause it relayed comes next: stop
+      // the clock where the audio stopped, not at the frozen time on top of
+      // the last poll. A file the player went on to meanwhile is read back.
+      if (event.index === this.#nativeIndex && event.positionMs !== undefined) {
+        this.#cache = { mediaSec: event.positionMs / 1000, playing: false, at: performance.now() };
+      } else {
+        void this.sync().catch(() => undefined);
+      }
     }
   }
 

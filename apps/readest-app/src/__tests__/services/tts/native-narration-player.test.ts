@@ -261,6 +261,47 @@ describe('NativeNarrationPlayer', () => {
     await player.shutdown();
   });
 
+  // Android's media service pauses the player itself while the WebView is
+  // frozen (#8141). The page wakes with that event queued ahead of the Pause:
+  // the clock must stop where the audio stopped, not at the last poll plus
+  // the frozen time.
+  test('stops the clock where a native pause stopped the audio', async () => {
+    vi.useFakeTimers();
+    try {
+      const player = new NativeNarrationPlayer();
+      await player.loadPath('one.mp3', '/books/one.mp3');
+      await player.play();
+      position = { session: 3, index: 0, positionMs: 10_000, playing: true };
+      await vi.advanceTimersByTimeAsync(250);
+
+      const answer = vi.mocked(invoke).getMockImplementation()!;
+      vi.mocked(invoke).mockImplementation((cmd, args) =>
+        cmd === 'plugin:native-tts|playout_position' ? new Promise(() => {}) : answer(cmd, args),
+      );
+      vi.advanceTimersByTime(60_000);
+      playoutEvents!({ type: 'paused', session: 3, index: 0, positionMs: 12_000 });
+      player.pause();
+
+      expect(player.currentTime).toBe(12);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('reads where a native pause stopped in a file played on into while frozen', async () => {
+    const player = new NativeNarrationPlayer();
+    await player.loadPath('one.mp3', '/books/one.mp3');
+    await player.queuePath('two.mp3', '/books/two.mp3', 'one.mp3');
+    await player.play();
+    position = { session: 3, index: 1, positionMs: 4000, playing: false };
+    playoutEvents!({ type: 'paused', session: 3, index: 1, positionMs: 4000 });
+    player.pause();
+
+    await vi.waitFor(() => expect(player.href).toBe('two.mp3'));
+    expect(player.currentTime).toBe(4);
+    await player.shutdown();
+  });
+
   test('keeps the new file clock when an older position response arrives after rollover', async () => {
     const player = new NativeNarrationPlayer();
     await player.loadPath('one.mp3', '/books/one.mp3');

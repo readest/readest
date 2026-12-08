@@ -841,9 +841,20 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
             player.setPlaybackSpeed(playoutRate)
             playoutPlayer = player
             // The same as the "resume" and "pause" actions, for the media
-            // service to call while the WebView is frozen (#8141).
+            // service to call while the WebView is frozen (#8141). A pause
+            // also says where the audio stopped, ahead of the Pause the
+            // service relays next, so the page's clock does not count the
+            // time it was frozen as played.
             MediaPlaybackService.playoutControl = { play ->
-                if (play) playoutPlayer?.play() else playoutPlayer?.pause()
+                val current = playoutPlayer
+                if (play) {
+                    current?.play()
+                } else if (current != null) {
+                    current.pause()
+                    if (playoutCurrentIndex >= 0) {
+                        emitPlayoutEvent("paused", playoutCurrentIndex, current.currentPosition)
+                    }
+                }
             }
         }
     }
@@ -1009,11 +1020,12 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
         playoutLoadedKeys.clear()
     }
 
-    private fun emitPlayoutEvent(type: String, index: Int? = null) {
+    private fun emitPlayoutEvent(type: String, index: Int? = null, positionMs: Long? = null) {
         trigger("playout_events", JSObject().apply {
             put("type", type)
             put("session", playoutSession)
             index?.let { put("index", it) }
+            positionMs?.let { put("positionMs", it) }
         })
     }
     

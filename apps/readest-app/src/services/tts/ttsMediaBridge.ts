@@ -517,7 +517,9 @@ export class TTSMediaBridge {
     const mediaSession = this.#mediaSession;
     this.#skipping = true;
     if (mediaSession instanceof TauriMediaSession) {
-      void mediaSession.updatePlaybackState({ playing: true });
+      // The hold swallows the pushes that say where the skip landed, and the
+      // native player still holds the sentence skipped from (#8141).
+      void mediaSession.updatePlaybackState({ playing: true, nativePlayout: false });
     } else if (mediaSession) {
       mediaSession.playbackState = 'playing';
     }
