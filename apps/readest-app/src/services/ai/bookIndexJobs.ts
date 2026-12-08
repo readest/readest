@@ -116,8 +116,9 @@ export async function purgeBookIndexes(appService: AppService, bookHash: string)
   await cleared;
 }
 
-// The window that sent the purge is already clearing the book.
-if (isTauriAppPlatform()) {
+// The window that sent the purge is already clearing the book. The Tauri
+// static export also loads this module in Node, where there is no window.
+if (isTauriAppPlatform() && typeof window !== 'undefined') {
   void listen<string>(BOOK_PURGED_EVENT, ({ payload: bookHash }) => {
     if (!jobs.has(bookHash) || purges.has(bookHash)) return;
     void environmentConfig
