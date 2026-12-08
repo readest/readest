@@ -2556,14 +2556,14 @@ export const applyFixedlayoutStyles = (
     ${isEink ? getEinkSelectionStyles() : ''}
     ${
       format === 'PDF'
-        ? `/* PDF.js sizes the layer in unrotated coordinates. Match the canvas viewport. */
-    .textLayer[data-main-rotation="90"] {
+        ? `/* PDF.js sizes the layers in unrotated coordinates. Match the canvas viewport. */
+    :is(.textLayer, .annotationLayer)[data-main-rotation="90"] {
       transform: rotate(90deg) translateY(-100%);
     }
-    .textLayer[data-main-rotation="180"] {
+    :is(.textLayer, .annotationLayer)[data-main-rotation="180"] {
       transform: rotate(180deg) translate(-100%, -100%);
     }
-    .textLayer[data-main-rotation="270"] {
+    :is(.textLayer, .annotationLayer)[data-main-rotation="270"] {
       transform: rotate(270deg) translateX(-100%);
     }`
         : ''
