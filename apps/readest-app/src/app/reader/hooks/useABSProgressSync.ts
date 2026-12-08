@@ -9,7 +9,9 @@ import { createAbsClient } from '@/services/audiobookshelf/createClient';
 import {
   buildAbsEbookProgressPatch,
   findAbsEbookProgress,
+  readLastSyncedEbookLocation,
   resolveAbsEbookResume,
+  writeLastSyncedEbookLocation,
 } from '@/services/audiobookshelf/ebookProgress';
 import {
   readLocalLastPlayedAt,
@@ -98,6 +100,7 @@ export const useABSProgressSync = (bookKey: string) => {
           companion: target.companion,
         }),
       );
+      if (position?.location) writeLastSyncedEbookLocation(target.hash, position.location);
       recordProgress('push', 1);
     } catch (error) {
       // Best-effort: a server that is off, unreachable, or has since been
@@ -133,6 +136,8 @@ export const useABSProgressSync = (bookKey: string) => {
     try {
       const me = await target.client.getMe();
       const remote = findAbsEbookProgress(me?.mediaProgress, target.itemId);
+      const lastSyncedLocation = readLastSyncedEbookLocation(target.hash);
+      if (remote?.ebookLocation) writeLastSyncedEbookLocation(target.hash, remote.ebookLocation);
       const config = getConfig(bookKey);
       const position = getBookProgress(bookKey);
       // Reading that happened while the pull was open outranks whatever the
@@ -146,6 +151,7 @@ export const useABSProgressSync = (bookKey: string) => {
         localLocation: position?.location ?? config?.location,
         localFraction: position?.fraction,
         localLastReadAt: readLocalLastPlayedAt(target.hash),
+        lastSyncedLocation,
       });
       const view = getView(bookKey);
       recordProgress('pull', resume && view ? 1 : 0);

@@ -62,10 +62,16 @@ export const resolveAbsEbookResume = (input: {
    * server row and a book carried over from another device would never resume.
    */
   localLastReadAt?: number;
+  /** The server's `ebookLocation` when this device last pushed or read it. */
+  lastSyncedLocation?: string;
 }): AbsEbookResume => {
-  const { remote, localLocation, localFraction, localLastReadAt } = input;
+  const { remote, localLocation, localFraction, localLastReadAt, lastSyncedLocation } = input;
   if (!remote) return null;
   if (isLocalProgressFresher(localLastReadAt ?? 0, remote.lastUpdate ?? 0)) return null;
+  // The server still holds the page this device last synced, so its newer row
+  // came from something else: in an item with audio, listening to it (#8483).
+  // A page read here since then, with a push that failed, must not be undone.
+  if (remote.ebookLocation && remote.ebookLocation === lastSyncedLocation) return null;
 
   const location = remote.ebookLocation;
   if (location && location.startsWith('epubcfi(')) {
@@ -101,4 +107,23 @@ export const buildAbsEbookProgressPatch = (input: {
     ebookProgress: fraction,
     ...(input.companion ? {} : { progress: fraction }),
   };
+};
+
+const syncedLocationKey = (bookHash: string) => `abs-ebook-synced-${bookHash}`;
+
+/** The server's `ebookLocation` when this device last pushed or read it. */
+export const readLastSyncedEbookLocation = (bookHash: string): string | undefined => {
+  try {
+    return localStorage.getItem(syncedLocationKey(bookHash)) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+export const writeLastSyncedEbookLocation = (bookHash: string, location: string): void => {
+  try {
+    localStorage.setItem(syncedLocationKey(bookHash), location);
+  } catch (err) {
+    console.warn(err);
+  }
 };

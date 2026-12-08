@@ -153,6 +153,25 @@ describe('resolveAbsEbookResume', () => {
   it('does nothing without a server row', () => {
     expect(resolveAbsEbookResume({ localFraction: 0.1, localLastReadAt: 1000 })).toBeNull();
   });
+
+  it('keeps a page read offline when only the listening position moved on the server', () => {
+    // The page this device last pushed or read from the server is still the
+    // server's: the newer row came from listening to the item's audiobook.
+    const remote = makeProgress({ lastUpdate: 2000, currentTime: 900 });
+    const input = {
+      remote,
+      localLocation: 'epubcfi(/6/20!/4/2/2/1:0)',
+      localFraction: 0.6,
+      localLastReadAt: 1000,
+    };
+    expect(
+      resolveAbsEbookResume({ ...input, lastSyncedLocation: remote.ebookLocation! }),
+    ).toBeNull();
+    // A position another reader moved still wins.
+    expect(
+      resolveAbsEbookResume({ ...input, lastSyncedLocation: 'epubcfi(/6/4!/4/2/2/1:0)' }),
+    ).toEqual({ kind: 'location', location: remote.ebookLocation });
+  });
 });
 
 describe('buildAbsEbookProgressPatch', () => {
