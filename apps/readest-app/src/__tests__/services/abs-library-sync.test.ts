@@ -859,6 +859,58 @@ describe('reconcileAbsBooks', () => {
       expect(clearedRes.upserts[0]!.metadata?.subject).toBeUndefined();
     });
 
+    it('keeps updatedAt (the Date Read sort key) when only series, tags, or genres change', () => {
+      const item: ABSLibraryItem = {
+        id: 'i-date-read',
+        mediaType: 'book',
+        media: {
+          metadata: { title: 'Book', authorName: 'Author', seriesName: 'Saga #1' },
+          duration: 100,
+          numAudioFiles: 1,
+        },
+      };
+      // A row synced before this server data existed, e.g. by an older app.
+      const existing: Book = {
+        hash: md5(makeAbsFilePath('srv1', 'i-date-read')),
+        format: 'ABS',
+        filePath: makeAbsFilePath('srv1', 'i-date-read'),
+        title: 'Book',
+        author: 'Author',
+        sourceTitle: 'Book',
+        duration: 100,
+        metadata: {
+          title: 'Book',
+          author: 'Author',
+          language: '',
+          absSource: makeAbsFilePath('srv1', 'i-date-read'),
+        },
+        createdAt: 1,
+        updatedAt: 500,
+        deletedAt: null,
+      };
+      const { upserts } = reconcileAbsBooks({
+        server,
+        items: [
+          {
+            ...item,
+            media: {
+              ...item.media,
+              metadata: { ...item.media.metadata, genres: ['Fantasy'] },
+              tags: ['tag-a'],
+            },
+          },
+        ],
+        progress: [],
+        library: [existing],
+        lastPlayedAtByHash: new Map(),
+        now: 9000,
+      });
+      expect(upserts).toHaveLength(1);
+      expect(upserts[0]!.metadata?.series).toBe('Saga');
+      expect(upserts[0]!.tags).toEqual(['tag-a']);
+      expect(upserts[0]!.updatedAt).toBe(500);
+    });
+
     it('preserves user-edited series, tags, and subject when metadataUpdatedAt is set', () => {
       const serverItem: ABSLibraryItem = {
         id: 'i-edited',

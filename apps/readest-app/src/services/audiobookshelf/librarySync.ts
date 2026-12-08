@@ -220,22 +220,19 @@ export const reconcileAbsBooks = (input: {
         !keepMetadata && !sameSubject(existing.metadata?.subject, serverSubjects);
       const tagsChanged = !keepMetadata && !stringArrayEqual(existing.tags, serverTags);
 
-      const changed =
+      const rowChanged =
         existing.title !== title ||
         existing.author !== author ||
         existing.duration !== duration ||
         existing.absMediaType !== absMediaType ||
         existing.episodeCount !== numEpisodes ||
-        seriesChanged ||
-        subjectChanged ||
-        tagsChanged ||
         !progressEqual(existing.progress, bookProgress) ||
         (existing.deletedAt ?? null) !== null ||
         // The cloud sync mirror is missing (a row created before it existed)
         // or was dropped by a metadata edit, which rewrites `metadata`
         // wholesale. Without it the row syncs to peers with no identity.
         existing.metadata?.absSource !== filePath;
-      if (!changed) continue;
+      if (!rowChanged && !seriesChanged && !subjectChanged && !tagsChanged) continue;
 
       const updated: Book = {
         ...existing,
@@ -248,7 +245,9 @@ export const reconcileAbsBooks = (input: {
         primaryLanguage,
         progress: bookProgress,
         deletedAt: null,
-        updatedAt: now,
+        // updatedAt is the Date Read sort key: a series, tag or genre change
+        // on the server must not reorder it, as a local edit doesn't (#6414).
+        updatedAt: rowChanged ? now : existing.updatedAt,
       };
       if (tags !== undefined) {
         updated.tags = tags;
