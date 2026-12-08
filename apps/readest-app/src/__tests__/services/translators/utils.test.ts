@@ -20,6 +20,14 @@ describe('splitTextIntoSentenceChunks', () => {
     ]);
   });
 
+  it('keeps a year with the initials before it', () => {
+    const filler = 'The quick brown fox jumps over the lazy dog. '.repeat(11);
+    const date =
+      'In A. D. 79 Vesuvius buried Pompeii and Herculaneum under ash and pumice, and the towns lay hidden until the eighteenth century.';
+
+    expect(splitTextIntoSentenceChunks(filler + date, 600, 250)).toEqual([filler, date]);
+  });
+
   it('still ends a sentence at an initial followed by a capitalized word', () => {
     expect(splitTextIntoSentenceChunks('It was 200 B. C. Then it ended.', 20, 250)).toEqual([
       'It was 200 B. C. ',

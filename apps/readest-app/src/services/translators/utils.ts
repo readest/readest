@@ -96,7 +96,7 @@ function splitIntoSentences(text: string): string[] {
     if (
       last >= 0 &&
       /(?:^|\P{L})\p{Lu}\.\s*$/u.test(sentences[last]!) &&
-      !/^\P{L}*\p{Lu}\p{Ll}/u.test(segment)
+      !/^[^\p{L}\p{N}]*\p{Lu}\p{Ll}/u.test(segment)
     ) {
       sentences[last] += segment;
     } else {
