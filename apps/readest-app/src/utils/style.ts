@@ -1646,22 +1646,38 @@ export const transformStylesheet = (
     });
   }
 
-  // Process duokan-bleed
-  css = css.replace(ruleRegex, (_, selector, block) => {
+  // Process duokan-bleed. A book can follow its bleed rule with geometry tuned
+  // to Duokan's page padding for the same selector (`width: 116% !important;
+  // margin-left: -8% !important`). Being later, that rule won the tie and the
+  // box hung past its column onto the next page, so the bleed's side geometry
+  // is repeated at the end of every later rule for the selector. Its top and
+  // bottom stay the book's: they don't reach another column. An at-rule
+  // opening or closing (`@` or `}` in the captured selector) starts a new
+  // scope, so a bleed under `@media print` never reaches a screen rule.
+  const bleedSides = new Map<string, string>();
+  css = css.replace(ruleRegex, (_, selector: string, block: string) => {
     if (vertical) return selector + block;
+
+    const key = selector.trim();
+    const scopeChanged = /[@}]/.test(selector);
+    if (scopeChanged) bleedSides.clear();
+    if (!/duokan-bleed\s*:/.test(block)) {
+      const sides = bleedSides.get(key);
+      return selector + (sides ? block.replace(/}$/, `;${sides} }`) : block);
+    }
 
     const directions: string[] = [];
     let hasBleed = false;
+    let sides = '';
     for (const dir of ['top', 'bottom', 'left', 'right']) {
       const bleedRegex = new RegExp(`duokan-bleed\\s*:\\s*[^;]*${dir}[^;]*;`);
       const marginRegex = new RegExp(`margin-${dir}\\s*:`);
       if (bleedRegex.test(block) && !marginRegex.test(block)) {
         hasBleed = true;
         directions.push(dir);
-        block = block.replace(
-          /}$/,
-          ` margin-${dir}: calc(-1 * var(--page-margin-${dir})) !important; }`,
-        );
+        const margin = ` margin-${dir}: calc(-1 * var(--page-margin-${dir})) !important;`;
+        block = block.replace(/}$/, `${margin} }`);
+        if (dir === 'left' || dir === 'right') sides += margin;
       }
     }
     if (hasBleed) {
@@ -1675,10 +1691,12 @@ export const transformStylesheet = (
         block = block.replace(/}$/, ' display: flow-root !important; }');
       }
       if (directions.includes('left') && directions.includes('right')) {
-        block = block
-          .replace(/}$/, ' width: calc(var(--full-width) * 1px) !important; }')
-          .replace(/}$/, ' min-width: calc(var(--full-width) * 1px) !important; }')
-          .replace(/}$/, ' max-width: calc(var(--full-width) * 1px) !important; }');
+        const width =
+          ' width: calc(var(--full-width) * 1px) !important;' +
+          ' min-width: calc(var(--full-width) * 1px) !important;' +
+          ' max-width: calc(var(--full-width) * 1px) !important;';
+        block = block.replace(/}$/, `${width} }`);
+        sides += width;
       }
       if (directions.includes('top') && directions.includes('bottom')) {
         block = block
@@ -1686,6 +1704,7 @@ export const transformStylesheet = (
           .replace(/}$/, ' min-height: calc(var(--full-height) * 1px) !important; }')
           .replace(/}$/, ' max-height: calc(var(--full-height) * 1px) !important; }');
       }
+      if (sides && !scopeChanged) bleedSides.set(key, sides);
     }
     return selector + block;
   });
