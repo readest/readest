@@ -7,11 +7,12 @@ import {
 } from '@/services/audiobookshelf/progressSync';
 import type { EnvConfigType } from '@/services/environment';
 import { downloadFile } from '@/libs/storage';
+import type { BookMetadata } from '@/libs/document';
 import type { ABSLibraryItem, ABSMediaProgress, ABSServer } from '@/types/audiobookshelf';
 import type { AppService } from '@/types/system';
 import type { Book } from '@/types/book';
 import { buildAbsBookMetadata, makeAbsFilePath, parseAbsFilePath } from '@/utils/audiobook';
-import { getCoverFilename } from '@/utils/book';
+import { getCoverFilename, getSeriesIndex } from '@/utils/book';
 import { md5 } from '@/utils/md5';
 import { stubTranslation as _, uniqueId } from '@/utils/misc';
 import { findABSServerById, useABSServerStore } from '@/store/absServerStore';
@@ -43,6 +44,73 @@ const episodeCount = (item: ABSLibraryItem): number =>
 const progressEqual = (a: Book['progress'], b: Book['progress']): boolean => {
   if (!a || !b) return !a && !b;
   return a[0] === b[0] && a[1] === b[1];
+};
+
+const normalizeStringList = (values?: string[] | null): string[] | undefined => {
+  if (!values?.length) return undefined;
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of values) {
+    const trimmed = raw.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out.length ? out : undefined;
+};
+
+const stringArrayEqual = (a?: readonly unknown[], b?: readonly unknown[]): boolean => {
+  const left = a ?? [];
+  const right = b ?? [];
+  return left.length === right.length && left.every((val, idx) => val === right[idx]);
+};
+
+const sameSubject = (existing: BookMetadata['subject'], next: string[] | undefined): boolean =>
+  Array.isArray(existing) ? stringArrayEqual(existing, next) : !existing && !next;
+
+const parseAbsSeries = (item: ABSLibraryItem): { series?: string; seriesIndex?: number } => {
+  const structured = item.media.metadata.series;
+  if (structured) {
+    const list = Array.isArray(structured) ? structured : [structured];
+    const first = list.find((entry) => entry?.name?.trim());
+    if (first) {
+      return {
+        series: first.name.trim(),
+        seriesIndex: getSeriesIndex(first.sequence ?? undefined),
+      };
+    }
+  }
+  const rawName = item.media.metadata.seriesName?.trim();
+  if (!rawName) return {};
+  const match = rawName.match(/^(.+?)\s+#([^\s,]+)(?:,\s*.*)?$/);
+  // Split off the suffix only when it reads as a position: "Saga #Origins"
+  // is a name.
+  const seriesIndex = getSeriesIndex(match?.[2]);
+  if (match && seriesIndex !== undefined) return { series: match[1]!.trim(), seriesIndex };
+  return { series: rawName };
+};
+
+const applySyncedMetadata = (
+  base: BookMetadata | undefined,
+  fields: { series?: string; seriesIndex?: number; subject?: string[] },
+): BookMetadata | undefined => {
+  const next: Record<string, unknown> = { ...(base ?? {}) };
+  if (fields.series !== undefined) {
+    next['series'] = fields.series;
+  } else {
+    delete next['series'];
+  }
+  if (fields.seriesIndex !== undefined) {
+    next['seriesIndex'] = fields.seriesIndex;
+  } else {
+    delete next['seriesIndex'];
+  }
+  if (fields.subject !== undefined) {
+    next['subject'] = fields.subject;
+  } else {
+    delete next['subject'];
+  }
+  return Object.keys(next).length ? (next as BookMetadata) : undefined;
 };
 
 /** Pure: compute the library delta for one server. Exported for tests. */
@@ -92,6 +160,9 @@ export const reconcileAbsBooks = (input: {
     const absMediaType = podcast ? 'podcast' : ebook ? 'ebook' : undefined;
     const primaryLanguage = item.media.metadata.language ?? undefined;
     const numEpisodes = podcast ? episodeCount(item) : undefined;
+    const serverSeries = podcast ? {} : parseAbsSeries(item);
+    const serverTags = normalizeStringList(item.media.tags);
+    const serverSubjects = normalizeStringList(item.media.metadata.genres);
     // A show's own progress is never mapped — per-episode progress is a
     // later task, so a podcast item never looks up or applies server progress.
     const itemProgress = podcast || ebook ? undefined : progressByItemId.get(item.id);
@@ -124,8 +195,16 @@ export const reconcileAbsBooks = (input: {
       const keepMetadata = !!existing.metadataUpdatedAt;
       const title = keepMetadata ? existing.title : serverTitle;
       const author = keepMetadata ? existing.author : serverAuthor;
+      const tags = keepMetadata ? existing.tags : serverTags;
+      const seriesChanged =
+        !keepMetadata &&
+        (existing.metadata?.series !== serverSeries.series ||
+          existing.metadata?.seriesIndex !== serverSeries.seriesIndex);
+      const subjectChanged =
+        !keepMetadata && !sameSubject(existing.metadata?.subject, serverSubjects);
+      const tagsChanged = !keepMetadata && !stringArrayEqual(existing.tags, serverTags);
 
-      const changed =
+      const rowChanged =
         existing.title !== title ||
         existing.author !== author ||
         existing.duration !== duration ||
@@ -137,7 +216,7 @@ export const reconcileAbsBooks = (input: {
         // or was dropped by a metadata edit, which rewrites `metadata`
         // wholesale. Without it the row syncs to peers with no identity.
         existing.metadata?.absSource !== filePath;
-      if (!changed) continue;
+      if (!rowChanged && !seriesChanged && !subjectChanged && !tagsChanged) continue;
 
       const updated: Book = {
         ...existing,
@@ -150,9 +229,25 @@ export const reconcileAbsBooks = (input: {
         primaryLanguage,
         progress: bookProgress,
         deletedAt: null,
-        updatedAt: now,
+        // updatedAt is the Date Read sort key: a series, tag or genre change
+        // on the server must not reorder it, as a local edit doesn't (#6414).
+        updatedAt: rowChanged ? now : existing.updatedAt,
       };
-      updated.metadata = buildAbsBookMetadata(updated);
+      if (tags !== undefined) {
+        updated.tags = tags;
+      } else {
+        delete updated.tags;
+      }
+      updated.metadata = buildAbsBookMetadata({
+        ...updated,
+        metadata: keepMetadata
+          ? existing.metadata
+          : applySyncedMetadata(existing.metadata, {
+              series: serverSeries.series,
+              seriesIndex: serverSeries.seriesIndex,
+              subject: serverSubjects,
+            }),
+      });
       upserts.push(updated);
     } else {
       const stub: Book = {
@@ -166,6 +261,7 @@ export const reconcileAbsBooks = (input: {
         absMediaType,
         episodeCount: numEpisodes,
         primaryLanguage,
+        ...(serverTags ? { tags: serverTags } : {}),
         progress: podcast ? undefined : serverProgress,
         createdAt: now,
         updatedAt: now,
@@ -173,7 +269,14 @@ export const reconcileAbsBooks = (input: {
       };
       // The identity and badge fields have no cloud columns, so they ride to
       // peers inside `metadata` — see buildAbsBookMetadata.
-      stub.metadata = buildAbsBookMetadata(stub);
+      stub.metadata = buildAbsBookMetadata({
+        ...stub,
+        metadata: applySyncedMetadata(undefined, {
+          series: serverSeries.series,
+          seriesIndex: serverSeries.seriesIndex,
+          subject: serverSubjects,
+        }),
+      });
       upserts.push(stub);
     }
   }
