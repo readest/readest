@@ -137,10 +137,11 @@ export const useABSProgressSync = (bookKey: string) => {
       const me = await target.client.getMe();
       const remote = findAbsEbookProgress(me?.mediaProgress, target.itemId);
       const lastSyncedLocation = readLastSyncedEbookLocation(target.hash);
-      // A deep-link preview leaves the server's page unread: the next open
-      // must still be able to go there.
-      const previewing = useReaderStore.getState().getViewState(bookKey)?.previewMode;
-      if (remote?.ebookLocation && !previewing) {
+      // Only a page this open can act on counts as read: not one behind a
+      // deep-link preview, nor one that arrives after the book closed. The
+      // next open must still be able to go there.
+      const viewState = useReaderStore.getState().getViewState(bookKey);
+      if (remote?.ebookLocation && viewState && !viewState.previewMode) {
         writeLastSyncedEbookLocation(target.hash, remote.ebookLocation);
       }
       const config = getConfig(bookKey);

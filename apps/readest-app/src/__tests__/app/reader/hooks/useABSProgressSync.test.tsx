@@ -14,6 +14,7 @@ const h = vi.hoisted(() => {
     goTo: vi.fn(),
     getMe: vi.fn(),
     recordFlow: vi.fn(),
+    open: true,
     previewMode: false,
     progress: { location: 'epubcfi(/6/4!/4/2/2/1:0)', fraction: 0.1 },
     book: {
@@ -31,12 +32,13 @@ vi.mock('@/context/EnvContext', () => ({
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
 vi.mock('@/store/readerProgressStore', () => ({
   useBookProgress: () => h.progress,
-  getBookProgress: () => h.progress,
+  // Closing the book drops its progress and view state.
+  getBookProgress: () => (h.open ? h.progress : null),
 }));
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: h.makeStore({
-    getView: () => ({ goTo: h.goTo, goToFraction: vi.fn() }),
-    getViewState: () => ({ previewMode: h.previewMode }),
+    getView: () => (h.open ? { goTo: h.goTo, goToFraction: vi.fn() } : null),
+    getViewState: () => (h.open ? { previewMode: h.previewMode } : null),
     getViewSettings: () => ({}),
     viewStates: {},
   }),
@@ -56,6 +58,19 @@ vi.mock('@/utils/event', () => ({
 }));
 
 const REMOTE = 'epubcfi(/6/14!/4/2/10/1:0)';
+const serverRow = () => ({
+  mediaProgress: [
+    {
+      libraryItemId: 'item1',
+      currentTime: 0,
+      duration: 0,
+      isFinished: false,
+      lastUpdate: Date.now(),
+      ebookLocation: REMOTE,
+      ebookProgress: 0.5,
+    },
+  ],
+});
 
 const openBook = async () => {
   const hook = renderHook(() => useABSProgressSync('book-1'));
@@ -69,19 +84,9 @@ describe('useABSProgressSync', () => {
     localStorage.clear();
     h.goTo.mockClear();
     h.previewMode = false;
-    h.getMe.mockResolvedValue({
-      mediaProgress: [
-        {
-          libraryItemId: 'item1',
-          currentTime: 0,
-          duration: 0,
-          isFinished: false,
-          lastUpdate: Date.now(),
-          ebookLocation: REMOTE,
-          ebookProgress: 0.5,
-        },
-      ],
-    });
+    h.open = true;
+    h.getMe.mockReset();
+    h.getMe.mockImplementation(async () => serverRow());
   });
 
   it("still moves to the server's page after an open that only previewed a link", async () => {
@@ -90,6 +95,22 @@ describe('useABSProgressSync', () => {
     expect(h.goTo).not.toHaveBeenCalled();
 
     h.previewMode = false;
+    await openBook();
+    expect(h.goTo).toHaveBeenCalledWith(REMOTE);
+  });
+
+  it("still moves to the server's page after an open closed before the server answered", async () => {
+    let answer!: (row: ReturnType<typeof serverRow>) => void;
+    h.getMe.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const hook = renderHook(() => useABSProgressSync('book-1'));
+    await waitFor(() => expect(h.getMe).toHaveBeenCalled());
+    hook.unmount();
+    h.open = false;
+    answer(serverRow());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(h.goTo).not.toHaveBeenCalled();
+
+    h.open = true;
     await openBook();
     expect(h.goTo).toHaveBeenCalledWith(REMOTE);
   });
