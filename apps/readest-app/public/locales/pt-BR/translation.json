@@ -939,7 +939,6 @@
   "Added": "Adicionado",
   "File Size": "Tamanho do arquivo",
   "No description available": "Nenhuma descrição disponível",
-  "Locked": "Bloqueado",
   "Select Metadata Source": "Selecionar fonte de metadados",
   "Keep manual input": "Manter entrada manual",
   "Please enter a model ID": "Insira um ID de modelo",
@@ -3244,7 +3243,6 @@
   "You": "Você",
   "Remove member": "Remover membro",
   "Invite": "Convidar",
-  "Copy invite link": "Copiar link de convite",
   "Invite by email": "Convidar por e-mail",
   "Invite link": "Link de convite",
   "Revoke invite": "Revogar convite",
@@ -3271,5 +3269,9 @@
   "Enter a group name.": "Digite um nome para o grupo.",
   "Only the group owner can do this.": "Só o dono do grupo pode fazer isso.",
   "The owner can’t leave the group. Delete it instead.": "O dono não pode sair do grupo. Exclua o grupo.",
-  "Could not load your groups. Retry": "Não foi possível carregar seus grupos. Tentar novamente"
+  "Could not load your groups. Retry": "Não foi possível carregar seus grupos. Tentar novamente",
+  "Invite link created": "Link de convite criado",
+  "Group name": "Nome do grupo",
+  "Rename group": "Renomear grupo",
+  "Create invite link": "Criar link de convite"
 }

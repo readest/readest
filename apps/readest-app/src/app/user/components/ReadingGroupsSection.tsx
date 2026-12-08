@@ -2,7 +2,13 @@
 
 import clsx from 'clsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { IoBookOutline, IoCopyOutline, IoMailOutline, IoTrashOutline } from 'react-icons/io5';
+import {
+  IoBookOutline,
+  IoCopyOutline,
+  IoMailOutline,
+  IoPencilOutline,
+  IoTrashOutline,
+} from 'react-icons/io5';
 import { PiUsersThree } from 'react-icons/pi';
 import { useTranslation } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
@@ -17,6 +23,7 @@ import {
   listGroups,
   removeGroupBook,
   removeGroupMember,
+  renameGroup,
   revokeGroupInvite,
 } from '@/libs/readingGroups';
 import type { PendingGroupInvite, ReadingGroup } from '@/types/readingGroup';
@@ -29,6 +36,7 @@ import {
 
 const buttonClass =
   'bg-base-300 hover:bg-base-content/15 text-base-content border-base-content/10 eink-bordered rounded-lg border px-4 py-2 text-sm font-medium transition-colors duration-150 disabled:opacity-50';
+const primaryButtonClass = 'btn btn-contrast btn-sm';
 const inputClass = 'input input-bordered input-sm eink-bordered min-w-0 flex-1';
 const iconButtonClass = 'btn btn-ghost btn-sm btn-square';
 
@@ -40,7 +48,9 @@ const GroupCard: React.FC<{
   const _ = useTranslation();
   const isOwner = group.role === 'owner';
   const [email, setEmail] = useState('');
+  const [inviting, setInviting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [newName, setNewName] = useState<string | null>(null);
 
   const copy = async (url: string) => {
     try {
@@ -55,27 +65,78 @@ const GroupCard: React.FC<{
     }
   };
 
-  const createLink = async () => {
-    let url = '';
-    const ok = await run(async () => {
-      url = (await createGroupInvite(group.id)).url;
-    });
-    if (ok && url) await copy(url);
-  };
+  // The new link lands in the list below with its own Copy button: copying
+  // here, after the request, would lose the click Safari requires for it.
+  const createLink = () => run(() => createGroupInvite(group.id), _('Invite link created'));
 
   const inviteByEmail = async () => {
-    const ok = await run(() => createGroupInvite(group.id, email.trim()), _('Invite sent'));
-    if (ok) setEmail('');
+    if (inviting) return;
+    setInviting(true);
+    try {
+      const ok = await run(() => createGroupInvite(group.id, email.trim()), _('Invite sent'));
+      if (ok) setEmail('');
+    } finally {
+      setInviting(false);
+    }
+  };
+
+  const rename = async () => {
+    const name = newName?.trim();
+    if (!name || name === group.name) return setNewName(null);
+    if (await run(() => renameGroup(group.id, name))) setNewName(null);
   };
 
   return (
     <li className='border-base-300 eink-bordered rounded-2xl border p-4'>
       <div className='flex items-center justify-between gap-2'>
-        <div className='min-w-0'>
-          <div className='text-base-content truncate font-semibold'>{group.name}</div>
+        <div className='min-w-0 flex-1'>
+          {newName !== null ? (
+            <form
+              className='flex gap-2'
+              onSubmit={(e) => {
+                e.preventDefault();
+                void rename();
+              }}
+            >
+              <input
+                className={inputClass}
+                aria-label={_('Group name')}
+                maxLength={100}
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && setNewName(null)}
+                autoFocus
+              />
+              <button type='submit' className={primaryButtonClass} disabled={!newName.trim()}>
+                {_('Save')}
+              </button>
+              <button
+                type='button'
+                className='btn btn-ghost btn-sm'
+                onClick={() => setNewName(null)}
+              >
+                {_('Cancel')}
+              </button>
+            </form>
+          ) : (
+            <div className='flex min-w-0 items-center gap-1'>
+              <div className='text-base-content truncate font-semibold'>{group.name}</div>
+              {isOwner && (
+                <button
+                  type='button'
+                  className='btn btn-ghost btn-xs btn-square'
+                  aria-label={_('Rename group')}
+                  title={_('Rename group')}
+                  onClick={() => setNewName(group.name)}
+                >
+                  <IoPencilOutline aria-hidden='true' />
+                </button>
+              )}
+            </div>
+          )}
           <div className='text-base-content/60 text-xs'>
             {isOwner ? _('You own this group') : _('Member')} ·{' '}
-            {_('{{limit}} members', { count: group.members.length })}
+            {_('{{count}} members', { count: group.members.length })}
           </div>
         </div>
         {isOwner ? (
@@ -167,7 +228,7 @@ const GroupCard: React.FC<{
           </h4>
           <div className='mt-2 flex flex-wrap gap-2'>
             <button type='button' className={buttonClass} onClick={createLink}>
-              {_('Copy invite link')}
+              {_('Create invite link')}
             </button>
           </div>
           <form
@@ -185,7 +246,11 @@ const GroupCard: React.FC<{
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
-            <button type='submit' className={buttonClass} disabled={!email.trim()}>
+            <button
+              type='submit'
+              className={primaryButtonClass}
+              disabled={!email.trim() || inviting}
+            >
               {_('Invite')}
             </button>
           </form>
@@ -199,7 +264,7 @@ const GroupCard: React.FC<{
                     <IoCopyOutline className='text-base-content/50 shrink-0' aria-hidden='true' />
                   )}
                   <span className='min-w-0 flex-1 truncate text-sm'>
-                    {invite.email ?? _('Invite link')}
+                    {invite.email ?? invite.url}
                   </span>
                   <button
                     type='button'
@@ -233,10 +298,9 @@ const GroupCard: React.FC<{
  * Account page section for reading groups: the reader's groups, the invites
  * addressed to their email, and joining by a pasted invite link.
  */
-const ReadingGroupsSection: React.FC<{ userId: string; initialInvite?: string }> = ({
-  userId,
-  initialInvite,
-}) => {
+type ReadingGroupsSectionProps = { userId: string; initialInvite?: string };
+
+const ReadingGroups: React.FC<ReadingGroupsSectionProps> = ({ userId, initialInvite }) => {
   const _ = useTranslation();
   const [groups, setGroups] = useState<ReadingGroup[]>([]);
   const [pending, setPending] = useState<PendingGroupInvite[]>([]);
@@ -245,6 +309,7 @@ const ReadingGroupsSection: React.FC<{ userId: string; initialInvite?: string }>
   const [newName, setNewName] = useState('');
   const [creating, setCreating] = useState(false);
   const [inviteInput, setInviteInput] = useState(initialInvite ?? '');
+  const [retrying, setRetrying] = useState(false);
 
   const errorMessage = useCallback(
     (e: unknown) => {
@@ -406,7 +471,11 @@ const ReadingGroupsSection: React.FC<{ userId: string; initialInvite?: string }>
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
           />
-          <button type='submit' className={buttonClass} disabled={!newName.trim() || creating}>
+          <button
+            type='submit'
+            className={primaryButtonClass}
+            disabled={!newName.trim() || creating}
+          >
             {_('Create')}
           </button>
         </form>
@@ -424,7 +493,7 @@ const ReadingGroupsSection: React.FC<{ userId: string; initialInvite?: string }>
             value={inviteInput}
             onChange={(e) => setInviteInput(e.target.value)}
           />
-          <button type='submit' className={buttonClass} disabled={!inviteInput.trim()}>
+          <button type='submit' className={primaryButtonClass} disabled={!inviteInput.trim()}>
             {_('Join')}
           </button>
         </form>
@@ -433,7 +502,20 @@ const ReadingGroupsSection: React.FC<{ userId: string; initialInvite?: string }>
       {loading ? (
         <div className='bg-base-200 mt-4 h-24 w-full animate-pulse rounded-2xl' />
       ) : error ? (
-        <p className='text-error mt-4 text-sm'>{error}</p>
+        <div className='mt-4 flex items-center gap-2'>
+          <p className='text-error min-w-0 flex-1 text-sm'>{error}</p>
+          <button
+            type='button'
+            className={buttonClass}
+            disabled={retrying}
+            onClick={() => {
+              setRetrying(true);
+              void reload().finally(() => setRetrying(false));
+            }}
+          >
+            {_('Retry')}
+          </button>
+        </div>
       ) : groups.length ? (
         <ul className='mt-4 flex flex-col gap-3'>
           {groups.map((group) => (
@@ -448,5 +530,11 @@ const ReadingGroupsSection: React.FC<{ userId: string; initialInvite?: string }>
     </section>
   );
 };
+
+// Keyed by account: another account signed in starts from an empty list, so
+// the previous account's groups never show under it.
+const ReadingGroupsSection: React.FC<ReadingGroupsSectionProps> = (props) => (
+  <ReadingGroups key={props.userId} {...props} />
+);
 
 export default ReadingGroupsSection;

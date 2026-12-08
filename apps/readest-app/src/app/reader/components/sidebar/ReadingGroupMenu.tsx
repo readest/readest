@@ -26,7 +26,9 @@ const ReadingGroupMenu: React.FC<ReadingGroupMenuProps> = (props) => {
   const book = useBookData(props.bookKey)?.book;
   // Groups live on the account, so the entry is only there when signed in.
   if (!user || !book) return null;
-  return <ReadingGroupMenuItems {...props} book={book} />;
+  // Keyed by account: another account signed in gets its own groups, and a
+  // load started for the previous one can't land in its list.
+  return <ReadingGroupMenuItems key={user.id} {...props} book={book} />;
 };
 
 const ReadingGroupMenuItems: React.FC<

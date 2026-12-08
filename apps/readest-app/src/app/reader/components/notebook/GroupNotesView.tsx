@@ -84,6 +84,9 @@ const GroupNoteItem: React.FC<{
 const GroupNotesView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const _ = useTranslation();
   const getView = useReaderStore((s) => s.getView);
+  const getViewSettings = useReaderStore((s) => s.getViewSettings);
+  const { settings } = useSettingsStore();
+  const isEink = getViewSettings(bookKey)?.isEink ?? settings.globalViewSettings?.isEink;
   const bookHash = useBookDataStore((s) => s.getBookData(bookKey)?.book?.hash);
   const entry = useGroupNotesStore((s) => s.byBook[bookKey]);
   const showInText = useGroupNotesStore((s) => s.showInText);
@@ -91,7 +94,19 @@ const GroupNotesView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const { loadGroupNotes, setShowInText, setFocusedNoteValue } = useGroupNotesStore.getState();
   const [memberFilter, setMemberFilter] = useState('');
 
-  useEffect(() => () => setFocusedNoteValue(null), [setFocusedNoteValue]);
+  // Leaving the book drops its focused note, but not one a click in the next
+  // book has already focused: switching books unmounts this list after that.
+  const notesRef = useRef(entry?.data?.notes);
+  notesRef.current = entry?.data?.notes;
+  useEffect(
+    () => () => {
+      const focused = useGroupNotesStore.getState().focusedNoteValue;
+      if (focused && notesRef.current?.some((n) => groupNoteValue(n) === focused)) {
+        setFocusedNoteValue(null);
+      }
+    },
+    [setFocusedNoteValue],
+  );
   // A highlight clicked in the text shows even when the list is filtered to someone else.
   useEffect(() => {
     const focusedUser = parseGroupNoteValue(focusedNoteValue ?? undefined)?.userId;
@@ -104,6 +119,10 @@ const GroupNotesView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
     () => new Map((data?.members ?? []).map((m) => [m.userId, m.displayName])),
     [data],
   );
+  // A member who left takes the filter with them, or nobody's notes would show.
+  useEffect(() => {
+    if (memberFilter && data && !names.has(memberFilter)) setMemberFilter('');
+  }, [memberFilter, data, names]);
   const notes = useMemo(
     () =>
       (data?.notes ?? [])
@@ -151,7 +170,11 @@ const GroupNotesView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
           disabled={!bookHash || entry?.loading}
           onClick={() => bookHash && loadGroupNotes(bookKey, bookHash)}
         >
-          <LuRefreshCw className={clsx(entry?.loading && 'animate-spin')} size={16} />
+          <LuRefreshCw
+            // E-ink can't animate: a spinning icon there only repaints the panel.
+            className={clsx(entry?.loading && !isEink && 'animate-spin motion-reduce:animate-none')}
+            size={16}
+          />
         </button>
       </div>
       <div className='min-h-0 flex-1 overflow-y-auto px-3 py-3'>
