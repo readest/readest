@@ -1,5 +1,5 @@
 {
-  "name": "sync-highlight-see",
+  "name": "sync-settings-see",
   "size": [536, 724],
   "scale": 2,
   "eink": true,
@@ -7,5 +7,5 @@
   "probe": "parity/session-probe.js",
   "capture_ms": 4000,
   "step_ms": 5000,
-  "steps": ["wait:20000", "text:novel", "wait:15000", "300,600"]
+  "steps": ["wait:20000", "text:novel", "wait:15000"]
 }
