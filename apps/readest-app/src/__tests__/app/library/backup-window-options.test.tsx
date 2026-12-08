@@ -34,6 +34,7 @@ const appService = {
   isIOSApp: false,
   openFile: vi.fn(async () => new File([], 'backup.zip')),
   loadLibraryBooks: vi.fn(async () => []),
+  loadSettings: vi.fn(),
 };
 
 vi.mock('@/context/EnvContext', () => ({
@@ -59,6 +60,8 @@ vi.mock('@/components/Dialog', () => ({
 }));
 
 import { BackupWindow, setBackupDialogVisible } from '@/app/library/components/BackupWindow';
+import { useSettingsStore } from '@/store/settingsStore';
+import type { SystemSettings } from '@/types/settings';
 
 /**
  * #7752: the backup can leave out the library or the settings. Both are
@@ -160,5 +163,28 @@ describe('BackupWindow backup options (#7752)', () => {
     });
     expect(await screen.findByText('Settings have been restored.')).toBeTruthy();
     expect(screen.queryByText(/books added/)).toBeNull();
+  });
+
+  it('puts the restored settings into the running app', async () => {
+    // The restore writes settings.json; without a reload the app keeps the old
+    // settings in memory and its next save writes them back over the restore.
+    const restored = {
+      globalViewSettings: { serifFont: 'Noto Serif' },
+    } as unknown as SystemSettings;
+    useSettingsStore.setState({ settings: {} as SystemSettings });
+    appService.loadSettings.mockResolvedValue(restored);
+    mocks.selectFiles.mockResolvedValue({ files: [{ path: '/backup.zip' }] });
+    mocks.restoreFromBackupZip.mockResolvedValue({
+      booksAdded: 0,
+      booksUpdated: 0,
+      libraryRestored: false,
+      settingsRestored: true,
+    });
+    await open();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Restore from Backup' }));
+    });
+    expect(await screen.findByText('Settings have been restored.')).toBeTruthy();
+    expect(useSettingsStore.getState().settings).toBe(restored);
   });
 });
