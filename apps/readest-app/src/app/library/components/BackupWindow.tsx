@@ -14,6 +14,8 @@ import { useScreenWakeLock } from '@/hooks/useScreenWakeLock';
 import { restoreFromBackupZip, saveBackupFile } from '@/services/backupService';
 import { toDateKey } from '@/services/statistics/readingStats';
 import { useLibraryStore } from '@/store/libraryStore';
+import { useSettingsStore } from '@/store/settingsStore';
+import { broadcastGlobalSettings } from '@/utils/settingsSync';
 import Dialog from '@/components/Dialog';
 
 export const setBackupDialogVisible = (visible: boolean) => {
@@ -50,6 +52,7 @@ export const BackupWindow: React.FC<BackupWindowProps> = ({ onPullLibrary }) => 
   const _ = useTranslation();
   const { appService } = useEnv();
   const setLibrary = useLibraryStore((s) => s.setLibrary);
+  const setSettings = useSettingsStore((s) => s.setSettings);
   const { selectFiles } = useFileSelector(appService, _);
   const [isOpen, setIsOpen] = useState(false);
   const [status, setStatus] = useState<BackupStatus>('idle');
@@ -160,6 +163,14 @@ export const BackupWindow: React.FC<BackupWindowProps> = ({ onPullLibrary }) => 
           },
           result.files[0]?.path,
         );
+
+      // The restore wrote settings.json; load it so the next save doesn't
+      // write the old in-memory settings back over it.
+      if (settingsRestored) {
+        const restoredSettings = await appService.loadSettings();
+        setSettings(restoredSettings);
+        void broadcastGlobalSettings(restoredSettings);
+      }
 
       const newLibrary = await appService.loadLibraryBooks();
       const booksCount = newLibrary.reduce((sum, book) => sum + (book.deletedAt ? 0 : 1), 0);
