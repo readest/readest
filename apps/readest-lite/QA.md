@@ -192,7 +192,9 @@ dictionaries upload the same way, not run), LocalSend (BookDrop), the in-app bro
 and clipping, OAuth sign-in (so Google Drive and OneDrive sync), the updater, audiobooks,
 widgets. For each, Lite must fail quietly: no `js error`, no stuck spinner. Which of them Lite
 gets is the owner's decision; the owner chose `plugin:http` (2026-11-30), so what goes through it
-is in section 3 (Online).
+is in section 3 (Online). On 2026-12-09 the owner chose all of them where possible ("implement all
+available commands if possible on Readest Lite, it should be of full feature parity with Readest
+Linux app"): W4 in section 7 is that work, and this list shrinks as it lands.
 
 Handwriting needs no command but a 2D canvas, which Lite doesn't have (`getContext` gives null):
 Lite binds each stroke to the text under it and saves it as Readest does, and draws nothing.
@@ -352,3 +354,31 @@ Still to do: a book's long-press menu (Lite only), Override Book Color, sign in 
 **W3: the rest (P3)**: done 2026-12-07: table viewer, right-to-left, page-turn controls, custom CSS,
 auto-scroll, paragraph mode, parallel read, proofread rules, KOSync (connect). Section 6 has what
 differs. Still to do: WebDAV and the other integrations, each needing a local stub.
+
+**W4: every command Readest answers on Linux (owner, 2026-12-09)**: each batch answers its
+commands as Readest's Linux build does, reusing readest-app's Rust through `#[path]` where it
+builds without a webview, and drops them from `parity/commands-missing.json` (commands.py fails on
+a dropped entry Lite doesn't answer). In order:
+- A. Done: `get_environment_variable`, `get_webview_version` (None on Linux),
+  `spawn_fresh_browser` and `set_web_browser_status` (no-ops on Linux and with no browser window),
+  `allow_paths_in_scopes`.
+- B. `upload_file`: books, fonts, images and dictionaries reach Readest Cloud; file sync pushes.
+- C. readest-app's EPUB, MOBI and comic parsers (`parse_epub_*`, `extract_*_cover_full`,
+  `parse_mobi_metadata`, `get_comic_page_sizes`) with the real parser_common.rs.
+- D. `read_dir`, `plugin:dialog|save` and `|message` (in the picker), then the backup pair.
+- E. `plugin:opener` (links, web dictionaries, payments) and `reveal_item_in_dir`; `plugin:process`
+  (quit, restart); `plugin:clipboard-manager`; `plugin:device-info|get_battery_info` (the Kindle's
+  own battery path too).
+- F. `plugin:native-bridge`: the keychain (desktop), the system fonts (the fonts Lite can draw),
+  and the fixed answers Readest's desktop build gives the mobile-only commands. `plugin:sharekit`
+  answers Unsupported, as on Linux.
+- G. Discord Rich Presence; `plugin:deep-link|get_current` and readest:// links; sign-in through
+  `plugin:oauth` where a browser exists.
+- H. LocalSend (the Kindle's firewall opened for it in kindle/run.sh).
+- I. Audio in Lite (none today), then Edge TTS (`plugin:websocket`), system voices
+  (`plugin:native-tts`, speech-dispatcher) and the audiobook media proxy.
+- J. `clip_url` as a plain fetch (pages that need no script); `fetch_web_browser_resource`.
+- Stay listed: the in-app browser (`open_web_browser`, `extract_web_browser_archive`: a second
+  engine for arbitrary sites); the updater, `plugin:shell|spawn` and `plugin:cli` (as Readest's
+  deb/rpm builds: Lite reports the updater disabled and takes files from its arguments); the PDF
+  pair (Android only).
