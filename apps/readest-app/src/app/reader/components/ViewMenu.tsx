@@ -115,10 +115,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const ocrLanguageOptions = supportsOcr
     ? [
         { value: '', label: _('Auto') },
-        ...OCR_LANGUAGE_CODES.flatMap((value) => {
-          const label = TRANSLATED_LANGS[value];
-          return typeof label === 'string' ? [{ value, label }] : [];
-        }),
+        ...OCR_LANGUAGE_CODES.map((value) => ({ value, label: TRANSLATED_LANGS[value] })),
       ]
     : [];
 
