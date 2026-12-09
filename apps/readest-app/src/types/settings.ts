@@ -236,6 +236,19 @@ export interface PageboundSettings {
   autoSync?: boolean;
 }
 
+export interface NeoDBSettings {
+  enabled: boolean;
+  /** Origin of the NeoDB server, e.g. https://neodb.social. */
+  server: string;
+  accessToken: string;
+  /** Display only: the account the token belongs to. */
+  username: string;
+  /** The app this device registered on `server` to sign in; absent for a pasted token. */
+  client?: { clientId: string; clientSecret: string };
+  lastSyncedAt: number;
+  autoSync?: boolean;
+}
+
 export interface NotionSettings {
   enabled: boolean;
   /** Notion integration token (`secret_...`). */
@@ -694,6 +707,7 @@ export interface SystemSettings {
   readwise: ReadwiseSettings;
   hardcover: HardcoverSettings;
   pagebound: PageboundSettings;
+  neodb: NeoDBSettings;
   notion: NotionSettings;
   obsidian: ObsidianSettings;
   /** Optional by design — see {@link ReadestCloudSettings}. Never defaulted. */

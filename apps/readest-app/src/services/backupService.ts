@@ -80,6 +80,7 @@ export const BACKUP_SETTINGS_BLACKLIST = [
   'readwise.lastSyncedAt',
   'hardcover.lastSyncedAt',
   'pagebound.lastSyncedAt',
+  'neodb.lastSyncedAt',
   'notion.lastSyncedAt',
   'googleDrive.deviceId',
   'googleDrive.lastSyncedAt',
@@ -144,6 +145,11 @@ const BACKUP_SETTINGS_SERVER_CREDENTIALS = [
   {
     connection: ['aiSettings.openrouterBaseUrl'],
     credentials: ['aiSettings.openrouterApiKey'],
+  },
+  // The app (client) is registered on the server, so it goes with the token.
+  {
+    connection: ['neodb.server', 'neodb.username'],
+    credentials: ['neodb.accessToken', 'neodb.client'],
   },
 ] as const;
 

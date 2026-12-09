@@ -28,6 +28,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { onOpenUrl } from '@tauri-apps/plugin-deep-link';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { createPkcePair } from './pkce';
+import { stubTranslation as _ } from '@/utils/misc';
+import { isRedirectTarget } from './parseRedirect';
 import { runOAuthFlow, type OAuthClientConfig } from './oauthFlow';
 import { exchangeCode, type FetchFn, type TokenSet } from './tokenEndpoint';
 
@@ -57,9 +59,6 @@ const SPAWN_FRESH_BROWSER_COMMAND = 'spawn_fresh_browser';
  * scheme in argv than was registered; the trailing `:` is required so a scheme
  * that is a prefix of a longer one cannot false-match).
  */
-const schemeMatches = (url: string, scheme: string): boolean =>
-  url.toLowerCase().startsWith(`${scheme.toLowerCase()}:`);
-
 /** Payload of the desktop `single-instance` event (mirrors `useAppUrlIngress`). */
 interface SingleInstancePayload {
   args: string[];
@@ -130,14 +129,15 @@ export const defaultDesktopDeepLinkDeps: DesktopDeepLinkDeps = {
 };
 
 /**
- * Await the reverse-DNS redirect, arming the cold-browser fallback and a hard
- * deadline. Resolves with the first incoming URL whose scheme matches `scheme`;
- * ignores every other URL; rejects if nothing arrives before the deadline.
+ * Await the redirect, arming the cold-browser fallback and a hard deadline.
+ * Resolves with the first incoming URL that goes to `redirectUri`; ignores every
+ * other URL, including other links on a shared scheme such as `readest://`;
+ * rejects if nothing arrives before the deadline.
  * Listeners and timers are torn down on any outcome so a later attempt cannot
  * cross-wire this one.
  */
 const awaitRedirectWithFallback = (
-  scheme: string,
+  redirectUri: string,
   authUrlReady: Promise<string>,
   deps: DesktopDeepLinkDeps,
 ): Promise<string> =>
@@ -165,7 +165,7 @@ const awaitRedirectWithFallback = (
 
     deps
       .subscribeRedirects((url) => {
-        if (schemeMatches(url, scheme)) finish(url);
+        if (isRedirectTarget(url, redirectUri)) finish(url);
       })
       .then((dispose) => {
         unlisten = dispose;
@@ -192,7 +192,7 @@ const awaitRedirectWithFallback = (
     // Hard deadline so an abandoned sign-in rejects and clears the UI spinner.
     timers.push(
       setTimeout(
-        () => fail(new Error('Google sign-in did not complete in time')),
+        () => fail(new Error(_('Sign-in did not complete in time'))),
         deps.connectDeadlineMs,
       ),
     );
@@ -214,7 +214,6 @@ export const runDesktopDeepLinkOAuth = (
   deps: DesktopDeepLinkDeps = defaultDesktopDeepLinkDeps,
 ): Promise<TokenSet> => {
   const redirectUri = config.redirectUri;
-  const scheme = config.redirectScheme;
 
   // The cold-browser fallback needs the consent URL, which `runOAuthFlow` only
   // hands to `openUrl`. Bridge the two with a deferred: `openUrl` supplies the
@@ -232,7 +231,7 @@ export const runDesktopDeepLinkOAuth = (
       provideAuthUrl(url);
       await deps.openDefaultBrowser(url);
     },
-    awaitRedirect: () => awaitRedirectWithFallback(scheme, authUrlReady, deps),
+    awaitRedirect: () => awaitRedirectWithFallback(redirectUri, authUrlReady, deps),
     redirectUri,
     authEndpoint: config.authEndpoint,
     authParams: config.authParams,
@@ -242,6 +241,7 @@ export const runDesktopDeepLinkOAuth = (
           code,
           verifier,
           clientId: config.clientId,
+          clientSecret: config.clientSecret,
           redirectUri: uri,
           tokenEndpoint: config.tokenEndpoint,
         },

@@ -19,6 +19,7 @@ import {
 } from '@/types/book';
 import {
   HardcoverSettings,
+  NeoDBSettings,
   PageboundSettings,
   BookOrbitSettings,
   GrimmorySettings,
@@ -158,6 +159,17 @@ export const DEFAULT_PAGEBOUND_SETTINGS = {
   lastSyncedAt: 0,
   autoSync: false,
 } as PageboundSettings;
+
+export const NEODB_DEFAULT_SERVER = 'https://neodb.social';
+
+export const DEFAULT_NEODB_SETTINGS = {
+  enabled: false,
+  server: NEODB_DEFAULT_SERVER,
+  accessToken: '',
+  username: '',
+  lastSyncedAt: 0,
+  autoSync: false,
+} as NeoDBSettings;
 
 export const NOTION_API_BASE_URL = 'https://api.notion.com/v1';
 export const NOTION_API_VERSION = '2026-03-11';
@@ -310,6 +322,7 @@ export const DEFAULT_SYSTEM_SETTINGS: Partial<SystemSettings> = {
   readwise: DEFAULT_READWISE_SETTINGS,
   hardcover: DEFAULT_HARDCOVER_SETTINGS,
   pagebound: DEFAULT_PAGEBOUND_SETTINGS,
+  neodb: DEFAULT_NEODB_SETTINGS,
   notion: DEFAULT_NOTION_SETTINGS,
   obsidian: DEFAULT_OBSIDIAN_SETTINGS,
   webdav: DEFAULT_WEBDAV_SETTINGS,
