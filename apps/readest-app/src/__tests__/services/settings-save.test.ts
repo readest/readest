@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { hlcPack } from '@/libs/crdt';
 import { createBookshelf } from '@/services/bookshelves/definitions';
 import { DEFAULT_SYSTEM_SETTINGS, SETTINGS_FILENAME } from '@/services/constants';
-import { saveSettings } from '@/services/settingsService';
+import { loadSettings, saveSettings } from '@/services/settingsService';
 import type { Hlc, ReplicaRow } from '@/types/replica';
 import type { SystemSettings } from '@/types/settings';
 import type { FileSystem } from '@/types/system';
@@ -161,5 +161,39 @@ describe('saveSettings', () => {
 
     await saveSettings(fs, settingsWith('d3'));
     expect(JSON.parse(files.get(SETTINGS_FILENAME)!).replicaDeviceId).toBe('d3');
+  });
+
+  // A window re-reads settings.json when another window saves (#8532). The
+  // read must not land before this window's own save, or the window drops
+  // its own change from memory and writes the old value back later.
+  it('loads after a save this window already started', async () => {
+    const { fs, files } = makeFs();
+    files.set(SETTINGS_FILENAME, JSON.stringify(settingsWith('before')));
+    const writeFile = fs.writeFile.bind(fs);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let inFlight!: () => void;
+    const started = new Promise<void>((resolve) => {
+      inFlight = resolve;
+    });
+    let holdNext = true;
+    fs.writeFile = async (path, base, content) => {
+      if (path === SETTINGS_FILENAME && holdNext) {
+        holdNext = false;
+        inFlight();
+        await held;
+      }
+      return writeFile(path, base, content);
+    };
+
+    const saving = saveSettings(fs, settingsWith('saved by this window'));
+    await started;
+    const loading = loadSettings({ fs, isMobile: false, isEink: false, isAppDataSandbox: false });
+    release();
+    await saving;
+
+    expect((await loading).replicaDeviceId).toBe('saved by this window');
   });
 });

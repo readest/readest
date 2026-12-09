@@ -124,6 +124,9 @@ export function migrateLibraryThenSort(settings: SystemSettings): void {
 }
 
 export async function loadSettings(ctx: Context): Promise<SystemSettings> {
+  // Read back this window's own queued saves, not the file from before them:
+  // a window re-reads settings.json when another window saves (#8532).
+  await settingsWrites.catch(() => {});
   const defaultSettings: SystemSettings = {
     ...DEFAULT_SYSTEM_SETTINGS,
     ...(ctx.isMobile ? DEFAULT_MOBILE_SYSTEM_SETTINGS : {}),
