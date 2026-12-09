@@ -1,6 +1,6 @@
-//! The dialog plugin's `open` for Readest Lite. There is no native file dialog (no GTK, and on a
-//! Kindle no desktop), so Readest's Import asks the page to draw one (`picker.js`) and waits for
-//! its answer. Picked paths join the fs and asset scopes, as tauri-plugin-dialog's do.
+//! The dialog plugin's `open`, `save` and `message` for Readest Lite. There is no native dialog (no
+//! GTK, and on a Kindle no desktop), so each asks the page to draw one (`picker.js`) and waits for
+//! its answer. Picked and saved paths join the fs and asset scopes, as tauri-plugin-dialog's do.
 
 use std::{
     collections::HashMap,
@@ -19,10 +19,34 @@ use tauri::{
 };
 use tauri_plugin_fs::FsExt;
 
+/// The dialogs the page is drawing, each waiting for its answer: the paths picked or saved, or the
+/// value of the button pressed.
 #[derive(Default)]
 struct Pending {
     next: AtomicU32,
-    answers: Mutex<HashMap<u32, Sender<Option<Vec<PathBuf>>>>>,
+    answers: Mutex<HashMap<u32, Sender<serde_json::Value>>>,
+}
+
+/// Has the page draw the dialog `call(id)` names, and waits for its answer.
+async fn ask_page<R: Runtime>(
+    webview: &Webview<R>,
+    pending: &Pending,
+    call: impl FnOnce(u32) -> String,
+) -> Result<serde_json::Value, String> {
+    let id = pending.next.fetch_add(1, Ordering::Relaxed);
+    let (tx, mut rx) = channel(1);
+    pending.answers.lock().unwrap().insert(id, tx);
+    webview.eval(call(id)).map_err(|e| e.to_string())?;
+    Ok(rx.recv().await.unwrap_or_default())
+}
+
+/// Where a dialog starts: READEST_LITE_DOCUMENTS (the launcher sets the Kindle's documents), or the
+/// home folder.
+fn documents<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
+    std::env::var_os("READEST_LITE_DOCUMENTS")
+        .map(PathBuf::from)
+        .or_else(|| app.path().home_dir().ok())
+        .unwrap_or_else(|| "/".into())
 }
 
 #[derive(Deserialize)]
@@ -48,31 +72,18 @@ async fn open<R: Runtime>(
     pending: State<'_, Pending>,
     options: OpenOptions,
 ) -> Result<serde_json::Value, String> {
-    let id = pending.next.fetch_add(1, Ordering::Relaxed);
-    let (tx, mut rx) = channel(1);
-    pending.answers.lock().unwrap().insert(id, tx);
-    // READEST_LITE_DOCUMENTS: where the picker starts (the launcher sets the Kindle's documents)
-    let start = std::env::var_os("READEST_LITE_DOCUMENTS")
-        .map(PathBuf::from)
-        .or_else(|| app.path().home_dir().ok())
-        .unwrap_or_else(|| "/".into());
-    let extensions: Vec<String> = options
-        .filters
-        .iter()
-        .flat_map(|f| f.extensions.iter().map(|e| e.to_lowercase()))
-        .filter(|e| e != "*")
-        .collect();
     let request = serde_json::json!({
-        "start": start,
-        "extensions": extensions,
+        "start": documents(&app),
+        "extensions": extensions(&options.filters),
         "multiple": options.multiple,
         "directory": options.directory,
         "title": options.title,
     });
-    webview
-        .eval(format!("window.__litePicker.open({id}, {request})"))
-        .map_err(|e| e.to_string())?;
-    let Some(paths) = rx.recv().await.flatten() else {
+    let answer = ask_page(&webview, &pending, |id| {
+        format!("window.__litePicker.open({id}, {request})")
+    })
+    .await?;
+    let Ok(Some(paths)) = serde_json::from_value::<Option<Vec<PathBuf>>>(answer) else {
         return Ok(serde_json::Value::Null);
     };
     for path in &paths {
@@ -91,11 +102,129 @@ async fn open<R: Runtime>(
     })
 }
 
-/// The page's answer to `open` `id`: the chosen paths, or none when cancelled.
+fn extensions(filters: &[Filter]) -> Vec<String> {
+    filters
+        .iter()
+        .flat_map(|f| f.extensions.iter().map(|e| e.to_lowercase()))
+        .filter(|e| e != "*")
+        .collect()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SaveOptions {
+    default_path: Option<PathBuf>,
+    #[serde(default)]
+    filters: Vec<Filter>,
+    title: Option<String>,
+}
+
+/// The folder a save dialog starts in and the name it offers: `default_path`'s, as the native save
+/// dialog takes them (a bare name starts in `documents`).
+fn save_start(default_path: Option<&Path>, documents: PathBuf) -> (PathBuf, String) {
+    let name = default_path
+        .and_then(Path::file_name)
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let dir = default_path
+        .and_then(Path::parent)
+        .filter(|d| d.is_absolute() && d.is_dir())
+        .map_or(documents, Path::to_path_buf);
+    (dir, name)
+}
+
+/// Save As (exports, Backup): the path to write, which joins the fs and asset scopes, or None when
+/// cancelled.
 #[tauri::command]
-fn pick(pending: State<'_, Pending>, id: u32, paths: Option<Vec<PathBuf>>) {
+async fn save<R: Runtime>(
+    app: AppHandle<R>,
+    webview: Webview<R>,
+    pending: State<'_, Pending>,
+    options: SaveOptions,
+) -> Result<Option<PathBuf>, String> {
+    let (start, name) = save_start(options.default_path.as_deref(), documents(&app));
+    let request = serde_json::json!({
+        "start": start,
+        "name": name,
+        "extensions": extensions(&options.filters),
+        "title": options.title,
+    });
+    let answer = ask_page(&webview, &pending, |id| {
+        format!("window.__litePicker.save({id}, {request})")
+    })
+    .await?;
+    let Ok(Some(path)) = serde_json::from_value::<Option<PathBuf>>(answer) else {
+        return Ok(None);
+    };
+    let _ = app.fs_scope().allow_file(&path);
+    let _ = app.asset_protocol_scope().allow_file(&path);
+    Ok(Some(path))
+}
+
+/// The buttons of a message dialog, as the dialog plugin's JS sends them (`buttonsToRust`).
+#[derive(Deserialize, Default)]
+enum Buttons {
+    #[default]
+    Ok,
+    OkCancel,
+    YesNo,
+    YesNoCancel,
+    OkCustom(String),
+    OkCancelCustom(String, String),
+    YesNoCancelCustom(String, String, String),
+}
+
+impl Buttons {
+    /// Each button's text and the value pressing it gives, as tauri-plugin-dialog's
+    /// MessageDialogResult serializes it: `Ok`, `Cancel`, `Yes` or `No`, or a custom button's text.
+    fn labels(self) -> Vec<(String, String)> {
+        let standard = |pairs: &[(&str, &str)]| {
+            pairs
+                .iter()
+                .map(|(text, value)| (text.to_string(), value.to_string()))
+                .collect()
+        };
+        let custom = |texts: Vec<String>| texts.into_iter().map(|t| (t.clone(), t)).collect();
+        match self {
+            Buttons::Ok => standard(&[("OK", "Ok")]),
+            Buttons::OkCancel => standard(&[("OK", "Ok"), ("Cancel", "Cancel")]),
+            Buttons::YesNo => standard(&[("Yes", "Yes"), ("No", "No")]),
+            Buttons::YesNoCancel => standard(&[("Yes", "Yes"), ("No", "No"), ("Cancel", "Cancel")]),
+            Buttons::OkCustom(ok) => custom(vec![ok]),
+            Buttons::OkCancelCustom(ok, cancel) => custom(vec![ok, cancel]),
+            Buttons::YesNoCancelCustom(yes, no, cancel) => custom(vec![yes, no, cancel]),
+        }
+    }
+}
+
+/// A message, or a question (readest-app's `ask`, which checks for the OK button's value): the
+/// value of the button pressed.
+#[tauri::command]
+async fn message<R: Runtime>(
+    webview: Webview<R>,
+    pending: State<'_, Pending>,
+    message: String,
+    title: Option<String>,
+    buttons: Option<Buttons>,
+) -> Result<String, String> {
+    let request = serde_json::json!({
+        "message": message,
+        "title": title,
+        "buttons": buttons.unwrap_or_default().labels(),
+    });
+    let answer = ask_page(&webview, &pending, |id| {
+        format!("window.__litePicker.message({id}, {request})")
+    })
+    .await?;
+    Ok(answer.as_str().unwrap_or("Cancel").to_string())
+}
+
+/// The page's answer to dialog `id`: the paths picked or saved (none when cancelled), or the value
+/// of the button pressed.
+#[tauri::command]
+fn pick(pending: State<'_, Pending>, id: u32, answer: serde_json::Value) {
     if let Some(tx) = pending.answers.lock().unwrap().remove(&id) {
-        let _ = tx.try_send(paths);
+        let _ = tx.try_send(answer);
     }
 }
 
@@ -140,7 +269,9 @@ fn has_extension(name: &str, extensions: &[String]) -> bool {
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("dialog")
-        .invoke_handler(tauri::generate_handler![open, pick, list_dir])
+        .invoke_handler(tauri::generate_handler![
+            open, save, message, pick, list_dir
+        ])
         .setup(|app, _| {
             app.manage(Pending::default());
             Ok(())
@@ -150,7 +281,62 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Entry, list_dir};
+    use std::path::{Path, PathBuf};
+
+    use super::{Buttons, Entry, list_dir, save_start};
+
+    /// readest-app's `ask` checks for the OK button's value ("Yes", or its custom text): each
+    /// button set the dialog plugin's JS sends gives the values tauri-plugin-dialog returns.
+    #[test]
+    fn buttons_give_the_dialog_plugins_values() {
+        let labels = |json: &str| {
+            serde_json::from_str::<Option<Buttons>>(json)
+                .unwrap()
+                .unwrap_or_default()
+                .labels()
+        };
+        let pairs = |p: &[(&str, &str)]| -> Vec<(String, String)> {
+            p.iter()
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .collect()
+        };
+        assert_eq!(labels(r#""YesNo""#), pairs(&[("Yes", "Yes"), ("No", "No")]));
+        assert_eq!(
+            labels(r#""OkCancel""#),
+            pairs(&[("OK", "Ok"), ("Cancel", "Cancel")])
+        );
+        assert_eq!(labels("null"), pairs(&[("OK", "Ok")]));
+        assert_eq!(
+            labels(r#"{"OkCancelCustom":["Delete","Keep"]}"#),
+            pairs(&[("Delete", "Delete"), ("Keep", "Keep")])
+        );
+        assert_eq!(
+            labels(r#"{"OkCustom":"Got it"}"#),
+            pairs(&[("Got it", "Got it")])
+        );
+    }
+
+    /// Save As starts in the default path's folder with its name offered; a bare name, or a folder
+    /// that isn't there, starts in the documents folder.
+    #[test]
+    fn save_starts_where_the_default_path_is() {
+        let docs = PathBuf::from("/mnt/us/documents");
+        let tmp = std::env::temp_dir();
+        let start = |p: Option<&str>| save_start(p.map(Path::new), docs.clone());
+        assert_eq!(
+            start(Some(tmp.join("notes.md").to_str().unwrap())),
+            (tmp.clone(), "notes.md".into())
+        );
+        assert_eq!(
+            start(Some("Readest-Backup.zip")),
+            (docs.clone(), "Readest-Backup.zip".into())
+        );
+        assert_eq!(
+            start(Some("/no/such/dir/a.md")),
+            (docs.clone(), "a.md".into())
+        );
+        assert_eq!(start(None), (docs.clone(), String::new()));
+    }
 
     #[test]
     fn a_listing_has_folders_then_matching_books() {

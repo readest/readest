@@ -30,6 +30,8 @@ quick-xml = "0.41"
 md-5 = "0.10"
 mobi = "0.8"
 imagesize = { version = "0.14", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "jxl", "heif"] }
+# readest-app's folder scan (`read_dir`).
+walkdir = "2"
 # The database Readest's reading statistics, library search, dictionaries and TTS cache use.
 tauri-plugin-turso = { path = "../../readest-app/src-tauri/plugins/tauri-plugin-turso" }
 
