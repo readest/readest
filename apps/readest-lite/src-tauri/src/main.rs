@@ -50,6 +50,68 @@ fn is_updater_disabled() -> bool {
     true
 }
 
+/// readest-app's lib.rs: the sign-in page asks for USE_CUSTOM_OAUTH.
+#[tauri::command]
+fn get_environment_variable(name: &str) -> String {
+    std::env::var(name).unwrap_or_default()
+}
+
+/// readest-app's lib.rs: queried on Windows only, so on Linux About shows the label it reads from
+/// the user agent.
+#[tauri::command]
+fn get_webview_version() -> Option<()> {
+    None
+}
+
+/// readest-app's spawn_fresh_browser.rs: does nothing on Linux, where the default-browser open
+/// already covered the sign-in redirect.
+#[tauri::command]
+async fn spawn_fresh_browser(url: String) -> Result<(), String> {
+    let _ = url;
+    Ok(())
+}
+
+/// readest-app's web_browser.rs: updates the chrome of every open in-app browser window. Lite opens
+/// none.
+#[tauri::command]
+fn set_web_browser_status(status: serde_json::Value) -> Result<(), String> {
+    let _ = status;
+    Ok(())
+}
+
+/// readest-app's lib.rs: a picked file or folder, or a folder of books read in place, also loads
+/// through the asset protocol. Only paths the fs scope already grants are widened.
+#[tauri::command]
+fn allow_paths_in_scopes<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    paths: Vec<String>,
+    is_directory: bool,
+) {
+    for path in paths
+        .iter()
+        .filter(|p| !p.is_empty())
+        .map(std::path::PathBuf::from)
+    {
+        if !app.fs_scope().is_allowed(&path) {
+            log::warn!("allow_paths_in_scopes refused (path not in fs_scope): {path:?}");
+            continue;
+        }
+        let assets = app.asset_protocol_scope();
+        let granted = if is_directory {
+            app.fs_scope()
+                .allow_directory(&path, true)
+                .and(assets.allow_directory(&path, true))
+        } else {
+            app.fs_scope()
+                .allow_file(&path)
+                .and(assets.allow_file(&path))
+        };
+        if let Err(e) = granted {
+            log::error!("Failed to allow {path:?} in scopes: {e}");
+        }
+    }
+}
+
 /// Book paths (or `file://` URLs) from the command line, as readest-app's desktop build takes them.
 fn files_from_args() -> Vec<std::path::PathBuf> {
     std::env::args()
@@ -100,6 +162,11 @@ fn main() {
             get_executable_dir,
             set_webview_info,
             is_updater_disabled,
+            get_environment_variable,
+            get_webview_version,
+            spawn_fresh_browser,
+            set_web_browser_status,
+            allow_paths_in_scopes,
             transfer::download_file,
             cover_thumbnail::optimize_cover_thumbnails
         ])
@@ -173,6 +240,31 @@ mod tests {
             "the grant is gone after a relaunch"
         );
         let _ = std::fs::remove_dir_all(&data);
+    }
+
+    /// A folder of books read in place (granted to the fs scope when picked) also loads through
+    /// the asset protocol once the library asks for it; a path outside the fs scope stays refused.
+    #[test]
+    fn allow_paths_in_scopes_widens_only_granted_paths() {
+        // Without persisted-scope: the relaunch test reads the scope file the app data holds.
+        let app = tauri::Builder::<tauri_runtime_blitz::BlitzRuntime>::new()
+            .plugin(tauri_plugin_fs::init())
+            .build(tauri::generate_context!())
+            .unwrap();
+        let (granted, other) = ("/mnt/us/books-in-place", "/mnt/us/elsewhere");
+        app.fs_scope().allow_directory(granted, true).unwrap();
+        let paths = vec![granted.to_string(), other.to_string()];
+        super::allow_paths_in_scopes(app.handle().clone(), paths, true);
+        let assets = app.asset_protocol_scope();
+        assert!(
+            assets.is_allowed(format!("{granted}/novel.epub")),
+            "the granted folder doesn't load"
+        );
+        assert!(
+            !assets.is_allowed(format!("{other}/novel.epub")),
+            "a path outside the fs scope loads"
+        );
+        assert!(!app.fs_scope().is_allowed(format!("{other}/novel.epub")));
     }
 
     /// Readest's portable mode keeps the settings and the library next to the executable when a
