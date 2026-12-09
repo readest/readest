@@ -121,19 +121,23 @@ first 256 highlights.
 Turn on **Save Vocabulary Lookups** in the reader's **Reader** settings
 (CrossPoint 2.1 or later). The reader then saves each word you look up to
 `/Vocabulary.txt` on the SD card. It sends no event for them, so the
-**Readest** card on the web **Plugins** page sends them instead: each time the
-page opens, it sends the words looked up since the last send, and **Send
-vocabulary** sends them when you ask.
+**Readest** card on the web **Plugins** page sends them instead. Once the
+browser has a key (below), each time the page opens it sends the words looked
+up since the last send, and **Send vocabulary** sends them when you ask.
+Without a key, opening the page only counts them: press **Send vocabulary**
+to approve the browser.
 
 The card can't read the reader's key, so the browser keeps a key of its own.
 The first time a browser sends, it shows a code to approve, as Sign in does,
 with the Readest account the reader is signed in to; a browser you signed in
 with already has one. Signing in again or out revokes
-these keys too.
+these keys too; a key Readest couldn't be reached to revoke stays valid until a
+later sign-in or sign-out revokes it.
 
 Each word is added to Readest's Vocabulary as a lookup in Readest is: under the
-language of the Readest book with the same title (or no language, for a book
-not in your library), without changing whether it's Learning or Mastered. The
+language of the Readest book with the same title (when several share it, the
+one by the same first author; otherwise no language, as for a book not in your
+library), without changing whether it's Learning or Mastered. The
 reader saves no sentence, so the word stands in for it, and the definition
 stays on the reader. Vocabulary goes one way: words you mark or delete in
 Readest stay as they are on the reader.
