@@ -39,6 +39,10 @@ import BookCoverViewer, { useBookCoverViewer } from '@/components/BookCoverViewe
 import BookStatsSection from '@/components/stats/BookStatsSection';
 import Dropdown from '../Dropdown';
 import MenuItem from '../MenuItem';
+import { getBookAuthors } from '@/app/library/utils/libraryUtils';
+
+/** A chip value whose click opens the library's group of it. */
+export type MetadataValueType = 'tag' | 'subject' | 'author';
 
 interface BookDetailViewProps {
   book: Book;
@@ -59,7 +63,7 @@ interface BookDetailViewProps {
   onDownloadOffline?: () => void;
   /** Set when the offline download needs an upgrade; shown as a badge. */
   offlinePremiumLabel?: string;
-  onMetadataValueClick?: (type: 'tag' | 'subject', value: string) => void;
+  onMetadataValueClick?: (type: MetadataValueType, value: string) => void;
 }
 
 const BookDetailView: React.FC<BookDetailViewProps> = ({
@@ -87,10 +91,12 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
   const { skeuomorphicCovers } = useDefaultBookshelfCovers();
   const [subjectsExpanded, setSubjectsExpanded] = useState(false);
   const { coverSrc, openCoverViewer, closeCoverViewer } = useBookCoverViewer(book);
+  // The names Group by Author files the book under, so a chip finds its group.
+  const authors = getBookAuthors(book);
   const subjects = getContributorNames(metadata?.subject);
   const visibleSubjects = subjectsExpanded ? subjects : subjects.slice(0, 3);
 
-  const renderMetadataChip = (type: 'tag' | 'subject', value: string) => {
+  const renderMetadataChip = (type: MetadataValueType, value: string) => {
     const className = 'badge badge-outline h-auto min-h-6 whitespace-normal px-2 py-1 text-xs';
     return onMetadataValueClick ? (
       <button
@@ -406,10 +412,21 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                   </div>
                 )}
                 {/*
-                  Subjects and Tags are full-width chip lists, so they close out
-                  the section: leaving them mid-grid pushed every following cell
-                  onto a fresh row and left holes in the two-column layout.
+                  Authors, Subjects and Tags are full-width chip lists, so they
+                  close out the section: leaving them mid-grid pushed every
+                  following cell onto a fresh row and left holes in the
+                  two-column layout.
                 */}
+                <div className='col-span-2 overflow-hidden sm:col-span-3'>
+                  <span className='font-bold'>
+                    {authors.length > 1 ? _('Authors') : _('Author')}
+                  </span>
+                  <div className='mt-1 flex flex-wrap gap-1'>
+                    {authors.length
+                      ? authors.map((author) => renderMetadataChip('author', author))
+                      : _('Unknown')}
+                  </div>
+                </div>
                 <div className='col-span-2 overflow-hidden sm:col-span-3'>
                   <div className='flex items-center gap-1'>
                     <span className='font-bold'>{_('Subjects')}</span>

@@ -6,3 +6,4 @@ export { default as SourceSelector } from './SourceSelector';
 export { useMetadataEdit } from './useMetadataEdit';
 
 export type { MetadataSource } from './SourceSelector';
+export type { MetadataValueType } from './BookDetailView';

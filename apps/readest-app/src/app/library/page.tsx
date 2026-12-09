@@ -108,7 +108,7 @@ import ReadingStatsDialog from '@/components/stats/ReadingStatsDialog';
 import { VocabularyDialog } from '@/components/vocabulary/VocabularyDialog';
 import { KeyboardShortcutsHelp } from '@/components/KeyboardShortcutsHelp';
 import LocalSendManager from '@/components/localsend/LocalSendManager';
-import { BookDetailModal } from '@/components/metadata';
+import { BookDetailModal, type MetadataValueType } from '@/components/metadata';
 import { UpdaterWindow } from '@/components/UpdaterWindow';
 import { CatalogDialog } from './components/OPDSDialog';
 import { FeedsView } from './components/feeds/FeedsView';
@@ -1374,8 +1374,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const handleUpdateMetadata = (book: Book, metadata: BookMetadata, tags: string[]) =>
     saveBookMetadataEdit(envConfig, book, metadata, tags, !!user);
 
-  const handleMetadataValueClick = (type: 'tag' | 'subject', value: string) => {
-    const groupBy = type === 'tag' ? LibraryGroupByType.Tag : LibraryGroupByType.Subject;
+  const handleMetadataValueClick = (type: MetadataValueType, value: string) => {
+    const groupBy = {
+      tag: LibraryGroupByType.Tag,
+      subject: LibraryGroupByType.Subject,
+      author: LibraryGroupByType.Author,
+    }[type];
     const targetGroup = createBookGroups(
       libraryBooks.filter((book) => !book.deletedAt),
       groupBy,
