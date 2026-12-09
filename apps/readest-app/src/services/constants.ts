@@ -285,6 +285,8 @@ export const DEFAULT_SYSTEM_SETTINGS: Partial<SystemSettings> = {
   librarySkeuomorphicCovers: false,
   libraryHideCovers: false,
   libraryRecentShelfEnabled: false,
+  libraryBookDetailsPinned: false,
+  libraryBookDetailsWidth: 480,
 
   metadataSeriesCollapsed: false,
   metadataOthersCollapsed: false,

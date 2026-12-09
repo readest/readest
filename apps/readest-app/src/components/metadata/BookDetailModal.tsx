@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { Book } from '@/types/book';
 import { getBookWithUpdatedMetadata } from '@/utils/book';
@@ -18,12 +19,22 @@ import Dialog from '@/components/Dialog';
 import BookDetailView, { type MetadataValueType } from './BookDetailView';
 import BookDetailEdit from './BookDetailEdit';
 import SourceSelector from './SourceSelector';
+import BookDetailPanel, { BookDetailHeader } from './BookDetailPanel';
 import Spinner from '../Spinner';
 
-interface BookDetailModalProps {
+export interface BookDetailModalProps {
   book: Book;
   isOpen: boolean;
   onClose: () => void;
+  /** Render in the library's pinned sidebar instead of a dialog (#7908). */
+  isPinned?: boolean;
+  /** The sidebar's panel the pinned details render into. */
+  panel?: HTMLElement | null;
+  /**
+   * Offers the pin in the title bar; left out where Book Details can't pin.
+   * Gets the book being edited, which unpinning keeps on screen.
+   */
+  onTogglePin?: (keep?: Book) => void;
   handleBookDownload?: (book: Book, options?: { redownload?: boolean; queued?: boolean }) => void;
   handleBookUpload?: (book: Book) => void;
   handleBookDelete?: (book: Book) => void;
@@ -55,6 +66,9 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   book,
   isOpen,
   onClose,
+  isPinned = false,
+  panel,
+  onTogglePin,
   handleBookDownload,
   handleBookUpload,
   handleBookDelete,
@@ -152,6 +166,12 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
     onClose();
   };
 
+  // Pinned beside the shelf, the details stay while an action runs on the
+  // book; only a delete takes them away.
+  const dismiss = () => {
+    if (!isPinned) handleClose();
+  };
+
   const handleEditMetadata = () => {
     setEditMode(true);
   };
@@ -247,7 +267,10 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
     if (!activeDeleteAction) return;
 
     const config = deleteConfigs[activeDeleteAction];
-    handleClose();
+    // Pinned, the details stay: a book deleted from the shelf gives way to the
+    // shelf's first (BookDetails), and one still on it keeps its metadata.
+    if (isPinned) setActiveDeleteAction(null);
+    else handleClose();
 
     // The standard "Cloud & Device" delete escalates to a full purge when the
     // user opts in via the confirmation toggle. The cloud-only / device-only
@@ -255,7 +278,12 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
     if (activeDeleteAction === 'both' && purgeData && handleBookPurge) {
       handleBookPurge(book);
     } else if (config.handler) {
-      config.handler(book);
+      await config.handler(book);
+      // A removed local copy takes Export and Share with it.
+      if (isPinned) {
+        const appService = await envConfig.getAppService();
+        setFileSize(await appService.getBookFileSize(book));
+      }
     }
   };
 
@@ -271,7 +299,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
     // Close this modal first, then hand off to the share dialog hosted by
     // Bookshelf (it owns the login gate + ShareBookDialog). Mirrors how the
     // bookshelf context menu dispatches the same event.
-    handleClose();
+    dismiss();
     eventDispatcher.dispatch('show-share-dialog', { book });
   };
 
@@ -290,19 +318,19 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   };
 
   const handleRedownload = async () => {
-    handleClose();
+    dismiss();
     if (handleBookDownload) {
       handleBookDownload(book, { redownload: true, queued: false });
     }
   };
 
   const handleOfflineDownload = () => {
-    handleClose();
+    dismiss();
     handleBookOfflineDownload?.(book);
   };
 
   const handleReupload = async () => {
-    handleClose();
+    dismiss();
     if (handleBookUpload) {
       handleBookUpload(book);
     }
@@ -315,110 +343,140 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
 
   const currentDeleteConfig = activeDeleteAction ? deleteConfigs[activeDeleteAction] : null;
 
-  return (
+  const title = editMode ? _('Edit Metadata') : _('Book Details');
+  // Unpinned, an edit in progress stays on screen: it moves into the dialog.
+  const togglePin = onTogglePin && (() => onTogglePin(editMode ? book : undefined));
+
+  const content = (
+    <div className='flex w-full select-text items-start justify-center'>
+      {editMode && bookMeta ? (
+        <BookDetailEdit
+          book={book}
+          metadata={editedMeta}
+          tags={editedTags}
+          fieldSources={fieldSources}
+          lockedFields={lockedFields}
+          fieldErrors={fieldErrors}
+          searchLoading={searchLoading}
+          onFieldChange={handleFieldChange}
+          onToggleFieldLock={handleToggleFieldLock}
+          onAutoRetrieve={handleAutoRetrieve}
+          onLockAll={handleLockAll}
+          onUnlockAll={handleUnlockAll}
+          onCancel={handleCancelEdit}
+          onReset={resetToOriginal}
+          onSave={handleSaveMetadata}
+        />
+      ) : (
+        <BookDetailView
+          book={displayBook}
+          metadata={bookMeta}
+          fileSize={fileSize}
+          shareEnabled={shareEnabled}
+          onEdit={handleBookMetadataUpdate ? handleEditMetadata : undefined}
+          onRefreshMetadata={
+            handleBookMetadataUpdate && appService && !isLoading ? handleRefreshMetadata : undefined
+          }
+          onRefreshCover={
+            handleBookMetadataUpdate && appService && bookMeta && !isLoading
+              ? handleRefreshCover
+              : undefined
+          }
+          onDelete={handleBookDelete ? handleDelete : undefined}
+          onDeleteCloudBackup={handleBookDeleteCloudBackup ? handleDeleteCloudBackup : undefined}
+          onDeleteLocalCopy={handleBookDeleteLocalCopy ? handleDeleteLocalCopy : undefined}
+          onDownload={handleBookDownload ? handleRedownload : undefined}
+          onUpload={handleBookUpload ? handleReupload : undefined}
+          onShare={handleShare}
+          onExport={handleBookExport}
+          onDownloadOffline={
+            handleBookOfflineDownload && isAbsOfflineCapable(book)
+              ? handleOfflineDownload
+              : undefined
+          }
+          offlinePremiumLabel={offlinePremiumLabel}
+          onMetadataValueClick={onMetadataValueClick}
+        />
+      )}
+    </div>
+  );
+
+  const overlays = (
     <>
-      <div className='fixed inset-0 z-50 flex items-center justify-center'>
-        <Dialog
-          title={editMode ? _('Edit Metadata') : _('Book Details')}
-          isOpen={isOpen}
-          onClose={handleClose}
-          boxClassName={clsx(
-            editMode ? 'sm:min-w-[600px] sm:max-w-[600px]' : 'sm:min-w-[480px] sm:max-w-[480px]',
-            'sm:h-auto sm:max-h-[90%]',
-          )}
-          contentClassName='px-6! py-4!'
+      {/* Source Selection Modal */}
+      {showSourceSelection && (
+        <SourceSelector
+          sources={availableSources}
+          isOpen={showSourceSelection}
+          onSelect={handleSourceSelection}
+          onClose={handleCloseSourceSelection}
+        />
+      )}
+
+      {isLoading && (
+        <div className='fixed inset-0 z-50 flex items-center justify-center'>
+          <Spinner loading />
+        </div>
+      )}
+
+      {activeDeleteAction && currentDeleteConfig && (
+        <div
+          className={clsx('fixed bottom-0 left-0 right-0 z-50 flex justify-center')}
+          style={{
+            paddingBottom: `${(safeAreaInsets?.bottom || 0) + 16}px`,
+          }}
         >
-          <div className='flex w-full select-text items-start justify-center'>
-            {editMode && bookMeta ? (
-              <BookDetailEdit
-                book={book}
-                metadata={editedMeta}
-                tags={editedTags}
-                fieldSources={fieldSources}
-                lockedFields={lockedFields}
-                fieldErrors={fieldErrors}
-                searchLoading={searchLoading}
-                onFieldChange={handleFieldChange}
-                onToggleFieldLock={handleToggleFieldLock}
-                onAutoRetrieve={handleAutoRetrieve}
-                onLockAll={handleLockAll}
-                onUnlockAll={handleUnlockAll}
-                onCancel={handleCancelEdit}
-                onReset={resetToOriginal}
-                onSave={handleSaveMetadata}
-              />
-            ) : (
-              <BookDetailView
-                book={displayBook}
-                metadata={bookMeta}
-                fileSize={fileSize}
-                shareEnabled={shareEnabled}
-                onEdit={handleBookMetadataUpdate ? handleEditMetadata : undefined}
-                onRefreshMetadata={
-                  handleBookMetadataUpdate && appService && !isLoading
-                    ? handleRefreshMetadata
-                    : undefined
-                }
-                onRefreshCover={
-                  handleBookMetadataUpdate && appService && bookMeta && !isLoading
-                    ? handleRefreshCover
-                    : undefined
-                }
-                onDelete={handleBookDelete ? handleDelete : undefined}
-                onDeleteCloudBackup={
-                  handleBookDeleteCloudBackup ? handleDeleteCloudBackup : undefined
-                }
-                onDeleteLocalCopy={handleBookDeleteLocalCopy ? handleDeleteLocalCopy : undefined}
-                onDownload={handleBookDownload ? handleRedownload : undefined}
-                onUpload={handleBookUpload ? handleReupload : undefined}
-                onShare={handleShare}
-                onExport={handleBookExport}
-                onDownloadOffline={
-                  handleBookOfflineDownload && isAbsOfflineCapable(book)
-                    ? handleOfflineDownload
-                    : undefined
-                }
-                offlinePremiumLabel={offlinePremiumLabel}
-                onMetadataValueClick={onMetadataValueClick}
-              />
-            )}
-          </div>
-        </Dialog>
-
-        {/* Source Selection Modal */}
-        {showSourceSelection && (
-          <SourceSelector
-            sources={availableSources}
-            isOpen={showSourceSelection}
-            onSelect={handleSourceSelection}
-            onClose={handleCloseSourceSelection}
+          <DeleteConfirmAlert
+            title={currentDeleteConfig.title}
+            message={currentDeleteConfig.message}
+            showPurgeToggle={currentDeleteConfig.showPurgeToggle}
+            onCancel={cancelDeleteAction}
+            onConfirm={confirmDeleteAction}
           />
-        )}
-
-        {isLoading && (
-          <div className='fixed inset-0 z-50 flex items-center justify-center'>
-            <Spinner loading />
-          </div>
-        )}
-
-        {activeDeleteAction && currentDeleteConfig && (
-          <div
-            className={clsx('fixed bottom-0 left-0 right-0 z-50 flex justify-center')}
-            style={{
-              paddingBottom: `${(safeAreaInsets?.bottom || 0) + 16}px`,
-            }}
-          >
-            <DeleteConfirmAlert
-              title={currentDeleteConfig.title}
-              message={currentDeleteConfig.message}
-              showPurgeToggle={currentDeleteConfig.showPurgeToggle}
-              onCancel={cancelDeleteAction}
-              onConfirm={confirmDeleteAction}
-            />
-          </div>
-        )}
-      </div>
+        </div>
+      )}
     </>
+  );
+
+  if (isPinned) {
+    if (!panel) return null;
+    return createPortal(
+      <>
+        <BookDetailPanel title={title} onTogglePin={togglePin}>
+          {content}
+        </BookDetailPanel>
+        {overlays}
+      </>,
+      panel,
+    );
+  }
+
+  return (
+    <div className='fixed inset-0 z-50 flex items-center justify-center'>
+      <Dialog
+        title={title}
+        isOpen={isOpen}
+        onClose={handleClose}
+        header={
+          onTogglePin ? (
+            <BookDetailHeader
+              title={title}
+              isPinned={false}
+              onTogglePin={togglePin}
+              onClose={handleClose}
+            />
+          ) : undefined
+        }
+        boxClassName={clsx(
+          editMode ? 'sm:min-w-[600px] sm:max-w-[600px]' : 'sm:min-w-[480px] sm:max-w-[480px]',
+          'sm:h-auto sm:max-h-[90%]',
+        )}
+        contentClassName='px-6! py-4!'
+      >
+        {content}
+      </Dialog>
+      {overlays}
+    </div>
   );
 };
 

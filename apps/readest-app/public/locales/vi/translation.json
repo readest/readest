@@ -3059,5 +3059,9 @@
   "Average Pace": "Tốc độ trung bình",
   "{{minutes}} min/page": "{{minutes}} phút/trang",
   "Days Read": "Số ngày đọc",
-  "Reading Days": "Những ngày đọc"
+  "Reading Days": "Những ngày đọc",
+  "Unpin Book Details": "Bỏ ghim chi tiết sách",
+  "Pin Book Details": "Ghim chi tiết sách",
+  "Select a book to see its details": "Chọn một cuốn sách để xem chi tiết",
+  "Resize Book Details": "Thay Đổi Kích Thước Chi Tiết Sách"
 }

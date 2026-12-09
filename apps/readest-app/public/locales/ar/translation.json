@@ -3454,5 +3454,9 @@
   "Average Pace": "متوسط الوتيرة",
   "{{minutes}} min/page": "{{minutes}} دقيقة/صفحة",
   "Days Read": "أيام القراءة",
-  "Reading Days": "أيام القراءة"
+  "Reading Days": "أيام القراءة",
+  "Unpin Book Details": "إلغاء تثبيت تفاصيل الكتاب",
+  "Pin Book Details": "تثبيت تفاصيل الكتاب",
+  "Select a book to see its details": "اختر كتابًا لعرض تفاصيله",
+  "Resize Book Details": "تغيير حجم تفاصيل الكتاب"
 }

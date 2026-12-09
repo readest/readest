@@ -3138,5 +3138,9 @@
   "Average Pace": "Oʻrtacha sur’at",
   "{{minutes}} min/page": "{{minutes}} daq/sahifa",
   "Days Read": "Oʻqilgan kunlar",
-  "Reading Days": "Oʻqish kunlari"
+  "Reading Days": "Oʻqish kunlari",
+  "Unpin Book Details": "Kitob tafsilotlarini mahkamlashdan boʻshatish",
+  "Pin Book Details": "Kitob tafsilotlarini mahkamlash",
+  "Select a book to see its details": "Tafsilotlarini koʻrish uchun kitobni tanlang",
+  "Resize Book Details": "Kitob tafsilotlari oʻlchamini oʻzgartirish"
 }

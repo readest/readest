@@ -3296,5 +3296,9 @@
   "Average Pace": "Середній темп",
   "{{minutes}} min/page": "{{minutes}} хв/стор.",
   "Days Read": "Днів читання",
-  "Reading Days": "Дні читання"
+  "Reading Days": "Дні читання",
+  "Unpin Book Details": "Відкріпити деталі книги",
+  "Pin Book Details": "Закріпити деталі книги",
+  "Select a book to see its details": "Виберіть книгу, щоб переглянути її деталі",
+  "Resize Book Details": "Змінити розмір панелі деталей книги"
 }

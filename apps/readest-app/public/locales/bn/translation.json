@@ -3138,5 +3138,9 @@
   "Average Pace": "গড় গতি",
   "{{minutes}} min/page": "{{minutes}} মিনিট/পৃষ্ঠা",
   "Days Read": "পড়ার দিন",
-  "Reading Days": "পড়ার দিনগুলি"
+  "Reading Days": "পড়ার দিনগুলি",
+  "Unpin Book Details": "বইয়ের বিস্তারিত আনপিন করুন",
+  "Pin Book Details": "বইয়ের বিস্তারিত পিন করুন",
+  "Select a book to see its details": "বিস্তারিত দেখতে একটি বই নির্বাচন করুন",
+  "Resize Book Details": "বইয়ের বিস্তারিতের আকার পরিবর্তন"
 }

@@ -3138,5 +3138,9 @@
   "Average Pace": "Durchschnittliches Tempo",
   "{{minutes}} min/page": "{{minutes}} Min./Seite",
   "Days Read": "Lesetage",
-  "Reading Days": "Lesetage"
+  "Reading Days": "Lesetage",
+  "Unpin Book Details": "Buchdetails lösen",
+  "Pin Book Details": "Buchdetails anheften",
+  "Select a book to see its details": "Wähle ein Buch aus, um seine Details zu sehen",
+  "Resize Book Details": "Größe der Buchdetails ändern"
 }

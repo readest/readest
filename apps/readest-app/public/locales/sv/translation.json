@@ -3138,5 +3138,9 @@
   "Average Pace": "Genomsnittligt tempo",
   "{{minutes}} min/page": "{{minutes}} min/sida",
   "Days Read": "Läsdagar",
-  "Reading Days": "Läsdagar"
+  "Reading Days": "Läsdagar",
+  "Unpin Book Details": "Lossa bokdetaljer",
+  "Pin Book Details": "Fäst bokdetaljer",
+  "Select a book to see its details": "Välj en bok för att se dess detaljer",
+  "Resize Book Details": "Ändra storlek på bokdetaljer"
 }

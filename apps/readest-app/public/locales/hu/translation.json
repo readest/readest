@@ -3138,5 +3138,9 @@
   "Average Pace": "Átlagos tempó",
   "{{minutes}} min/page": "{{minutes}} perc/oldal",
   "Days Read": "Olvasási napok",
-  "Reading Days": "Olvasási napok"
+  "Reading Days": "Olvasási napok",
+  "Unpin Book Details": "Könyv részletei rögzítésének feloldása",
+  "Pin Book Details": "Könyv részleteinek rögzítése",
+  "Select a book to see its details": "Válassz ki egy könyvet a részletei megtekintéséhez",
+  "Resize Book Details": "Könyv részleteinek átméretezése"
 }

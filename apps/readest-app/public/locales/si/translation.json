@@ -3138,5 +3138,9 @@
   "Average Pace": "සාමාන්‍ය වේගය",
   "{{minutes}} min/page": "පිටුවකට මිනි. {{minutes}}",
   "Days Read": "කියවූ දින",
-  "Reading Days": "කියවීමේ දින"
+  "Reading Days": "කියවීමේ දින",
+  "Unpin Book Details": "පොතේ විස්තර ගලවන්න",
+  "Pin Book Details": "පොතේ විස්තර අමුණන්න",
+  "Select a book to see its details": "විස්තර බැලීමට පොතක් තෝරන්න",
+  "Resize Book Details": "පොතේ විස්තරවල ප්‍රමාණය වෙනස් කරන්න"
 }

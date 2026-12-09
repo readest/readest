@@ -482,8 +482,8 @@
   "Next Sentence": "அடுத்த வாக்கியம்",
   "Next Paragraph": "அடுத்த பத்தி",
   "Separate Cover Page": "தனித்த அட்டை பக்கம்",
-  "Resize Notebook": "குறிப்பேட்டை மீட்டமைக்கவும்",
-  "Resize Sidebar": "பக்கப்பட்டியை மீட்டமைக்கவும்",
+  "Resize Notebook": "குறிப்பேட்டின் அளவை மாற்றவும்",
+  "Resize Sidebar": "பக்கப்பட்டியின் அளவை மாற்றவும்",
   "Get Help from the Readest Community": "Readest சமூகத்திலிருந்து உதவி பெறவும்",
   "Remove cover image": "அட்டை படத்தை நீக்கவும்",
   "Bookshelf": "புத்தக அலமாரி",
@@ -3138,5 +3138,9 @@
   "Average Pace": "சராசரி வேகம்",
   "{{minutes}} min/page": "{{minutes}} நிமி/பக்கம்",
   "Days Read": "வாசித்த நாட்கள்",
-  "Reading Days": "வாசிப்பு நாட்கள்"
+  "Reading Days": "வாசிப்பு நாட்கள்",
+  "Unpin Book Details": "புத்தக விவரங்களைப் பின் நீக்கு",
+  "Pin Book Details": "புத்தக விவரங்களைப் பின் செய்",
+  "Select a book to see its details": "விவரங்களைக் காண ஒரு புத்தகத்தைத் தேர்ந்தெடுக்கவும்",
+  "Resize Book Details": "புத்தக விவரங்களின் அளவை மாற்றவும்"
 }
