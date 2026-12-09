@@ -168,6 +168,7 @@ fn main() {
             set_web_browser_status,
             allow_paths_in_scopes,
             transfer::download_file,
+            transfer::upload_file,
             cover_thumbnail::optimize_cover_thumbnails
         ])
         .setup(|app| {
