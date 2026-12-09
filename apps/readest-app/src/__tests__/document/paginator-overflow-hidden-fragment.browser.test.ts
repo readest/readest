@@ -7,8 +7,11 @@ import type { Renderer } from '@/types/view';
 // most likely to contain a floated figure. A box that clips its overflow is a
 // scroll container, and a scroll container never breaks across columns, so a
 // quote taller than the page sits whole in one column and its end runs off
-// the bottom of the page, out of reach. The fixture's quote holds a floated
-// figure and ten long paragraphs, and ends with #tail.
+// the bottom of the page, out of reach. Chapter 1 holds such a quote (ending
+// with #tail) and a list item styled the same way (ending with #item-tail),
+// each with a floated figure and ten long paragraphs. Chapter 2 holds only a
+// cover wrapper the book sized to the viewport, `height: 100vh`, which is
+// taller than the page inside its margins but has nothing past the page.
 const REPRO_URL = new URL(
   '../fixtures/data/repro-8528-overflow-hidden-blockquote.epub',
   import.meta.url,
@@ -37,6 +40,10 @@ const waitForStabilized = (el: HTMLElement, timeout = 5000) =>
     );
   });
 
+// The page's top and bottom margins, so the page's content box (520px) is
+// shorter than the 600px viewport.
+const MARGIN = 40;
+
 let reproBook: BookDoc;
 
 describe('Paginator over-tall overflow:hidden box (browser)', () => {
@@ -59,7 +66,7 @@ describe('Paginator over-tall overflow:hidden box (browser)', () => {
     }
   });
 
-  const openRepro = async () => {
+  const openRepro = async (index = 0) => {
     paginator = document.createElement('foliate-paginator') as Renderer;
     Object.assign(paginator.style, {
       width: '800px',
@@ -68,19 +75,36 @@ describe('Paginator over-tall overflow:hidden box (browser)', () => {
       left: '0',
       top: '0',
     });
+    paginator.setAttribute('margin-top', `${MARGIN}px`);
+    paginator.setAttribute('margin-bottom', `${MARGIN}px`);
     document.body.appendChild(paginator);
     paginator.open(reproBook);
     const stabilized = waitForStabilized(paginator);
-    await paginator.goTo({ index: 0 });
+    await paginator.goTo({ index });
     await stabilized;
     // allow font-driven relayout to settle
     await new Promise((r) => setTimeout(r, 300));
-    const content = paginator.getContents().find((c) => c.index === 0);
+    const content = paginator.getContents().find((c) => c.index === index);
     expect(content).toBeDefined();
     return content!.doc;
   };
 
-  it('breaks a quote taller than the page across pages so its end is reachable', async () => {
+  // overflow:hidden made the box its own formatting context, so its first
+  // paragraph's margin stays inside it instead of collapsing through its top.
+  const expectOwnMargins = (doc: Document, box: Element) => {
+    const first = box.querySelector('p')!;
+    const marginTop = parseFloat(doc.defaultView!.getComputedStyle(first).marginTop);
+    expect(marginTop).toBeGreaterThan(0);
+    // The box, and maybe the paragraph, span columns; compare the
+    // paragraph's first part with the box's part in the same column.
+    const firstRect = first.getClientRects()[0]!;
+    const part = [...box.getClientRects()].find(
+      (r) => r.left <= firstRect.left && firstRect.left < r.right,
+    )!;
+    expect(firstRect.top - part.top).toBeCloseTo(marginTop, 0);
+  };
+
+  it('breaks a quote and a list item taller than the page so their ends are reachable', async () => {
     const doc = await openRepro();
     const root = doc.documentElement;
     const rootRect = root.getBoundingClientRect();
@@ -88,11 +112,12 @@ describe('Paginator over-tall overflow:hidden box (browser)', () => {
     // Nothing runs off the bottom of the page.
     expect(root.scrollHeight).toBeLessThanOrEqual(root.clientHeight + 2);
 
-    // The quote's last paragraph sits in a later column, inside the page.
-    const tail = doc.getElementById('tail')!;
-    const tailRect = tail.getBoundingClientRect();
-    expect(tailRect.left - rootRect.left).toBeGreaterThan(0);
-    expect(tailRect.bottom - rootRect.top).toBeLessThanOrEqual(root.clientHeight);
+    // Each box's last paragraph sits in a later column, inside the page.
+    for (const id of ['tail', 'item-tail']) {
+      const tailRect = doc.getElementById(id)!.getBoundingClientRect();
+      expect(tailRect.left - rootRect.left).toBeGreaterThan(0);
+      expect(tailRect.bottom - rootRect.top).toBeLessThanOrEqual(root.clientHeight - MARGIN);
+    }
   });
 
   it('keeps the quote clipping and containing its own margins', async () => {
@@ -100,25 +125,31 @@ describe('Paginator over-tall overflow:hidden box (browser)', () => {
     const quote = doc.querySelector('blockquote')!;
     // clip in Chromium; WebKit breaks a hidden box itself, so it stays hidden
     expect(['clip', 'hidden']).toContain(doc.defaultView!.getComputedStyle(quote).overflow);
+    expectOwnMargins(doc, quote);
+  });
 
-    // overflow:hidden made the quote its own formatting context, so its first
-    // paragraph's margin stays inside it instead of collapsing through its top.
-    const first = quote.querySelector('p')!;
-    const marginTop = parseFloat(doc.defaultView!.getComputedStyle(first).marginTop);
-    expect(marginTop).toBeGreaterThan(0);
-    // The quote, and maybe the paragraph, now span columns; compare the
-    // paragraph's first part with the quote's part in the same column.
-    const firstRect = first.getClientRects()[0]!;
-    const part = [...quote.getClientRects()].find(
-      (r) => r.left <= firstRect.left && firstRect.left < r.right,
-    )!;
-    const gap = firstRect.top - part.top;
-    expect(gap).toBeCloseTo(marginTop, 0);
+  it('keeps the list item a list item containing its own margins', async () => {
+    const doc = await openRepro();
+    const item = doc.querySelector('li')!;
+    expect(doc.defaultView!.getComputedStyle(item).display).toContain('list-item');
+    expectOwnMargins(doc, item);
   });
 
   it('leaves a clipping box that fits on a page alone', async () => {
     const doc = await openRepro();
     const note = doc.querySelector('.note')!;
     expect(doc.defaultView!.getComputedStyle(note).overflow).toBe('hidden');
+  });
+
+  it('keeps a box sized to the viewport on one page when nothing in it runs past the page', async () => {
+    const doc = await openRepro(1);
+    const cover = doc.querySelector('.cover')!;
+    // 100vh is taller than the page inside its margins, so the box qualifies
+    // by size alone; splitting it would add a page holding an empty strip.
+    // (Chromium only: WebKit breaks a hidden box itself, so there it splits.)
+    const parts = [...cover.getClientRects()];
+    expect(parts.reduce((sum, r) => sum + r.height, 0)).toBeGreaterThan(600 - 2 * MARGIN);
+    expect(parts).toHaveLength(1);
+    expect(doc.defaultView!.getComputedStyle(cover).overflow).toBe('hidden');
   });
 });
