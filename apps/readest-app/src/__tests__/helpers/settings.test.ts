@@ -29,8 +29,10 @@ vi.mock('@/store/bookDataStore', () => ({
   },
 }));
 
+const applyTranslationStyleMock = vi.fn();
 vi.mock('@/utils/style', () => ({
   getStyles: vi.fn(() => ''),
+  applyTranslationStyle: (viewSettings: ViewSettings) => applyTranslationStyleMock(viewSettings),
 }));
 
 import {
@@ -61,6 +63,7 @@ const makeTextureSettings = (overrides: Partial<SystemSettings> = {}): SystemSet
   }) as unknown as SystemSettings;
 
 beforeEach(() => {
+  applyTranslationStyleMock.mockReset();
   getViewSettingsMock.mockReset();
   getViewSettingsMock.mockReturnValue(undefined);
   setViewSettingsMock.mockReset();
@@ -225,6 +228,20 @@ describe('saveViewSettings', () => {
     // into the cross-device globals.
     expect(referenceChanges).toHaveLength(0);
     expect(useSettingsStore.getState().settings).toBe(initial);
+  });
+
+  // Paragraph Mode copies the paragraph into the app's own document, styled by
+  // the translation styles there: they must follow the setting, as the book does.
+  test('refreshes the translation styles of the app document', async () => {
+    getViewSettingsMock.mockImplementation(
+      () => ({ isGlobal: false, hideEmbeddedTranslation: false }) as Partial<ViewSettings>,
+    );
+
+    await saveViewSettings(envConfig, 'book-1', 'hideEmbeddedTranslation', true);
+
+    expect(applyTranslationStyleMock).toHaveBeenCalledWith(
+      expect.objectContaining({ hideEmbeddedTranslation: true }),
+    );
   });
 
   test('a caller can save globally from a per-book scope', async () => {
