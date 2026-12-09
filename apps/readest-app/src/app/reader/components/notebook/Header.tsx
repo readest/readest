@@ -9,6 +9,7 @@ import { useTrafficLightStore } from '@/store/trafficLightStore';
 import { NotebookTab } from '@/store/notebookStore';
 import { getDirFromUILanguage } from '@/utils/rtl';
 import { getNotebookTabs } from './notebookTabs';
+import XRayMenu from './XRayMenu';
 
 const NotebookHeader: React.FC<{
   bookKey: string;
@@ -80,6 +81,7 @@ const NotebookHeader: React.FC<{
           {isPinned ? <MdPushPin size={iconSize15} /> : <MdOutlinePushPin size={iconSize15} />}
         </button>
         <div className='ms-auto flex items-center'>
+          {activeTab === 'xray' && <XRayMenu bookKey={bookKey} />}
           {settings && (
             <button
               title={settings.label}

@@ -91,12 +91,12 @@ const isTappable = (element: Element) => {
 
 // A phone in landscape leaves the X-Ray tab less height than its filters take
 // (#8270): on Android they wrapped onto five lines in a 244px Notebook; here
-// four lines in a 330px one overflow by as much.
+// four lines in a 290px one overflow by as much.
 it('scrolls the filters away with the entries in a short Notebook', async () => {
-  await page.viewport(800, 330);
+  await page.viewport(800, 290);
   h.xray = xrayOfEverySection(12);
   const { container } = render(
-    <div className='flex flex-col' style={{ width: 240, height: 330 }}>
+    <div className='flex flex-col' style={{ width: 240, height: 290 }}>
       <header className='h-11 shrink-0'>X-Ray</header>
       <XRayView bookKey='hash-1' />
       <nav className='h-[52px] shrink-0'>Tabs</nav>
@@ -116,23 +116,20 @@ it('scrolls the filters away with the entries in a short Notebook', async () => 
   scrollArea.scrollTop = scrollArea.scrollHeight;
   await act(nextFrame);
   expect(isTappable(await screen.findByText('artifact 12')), 'the last entry').toBe(true);
-  // The update stays below the list, clear of the tab bar.
-  const update = screen.getByRole('button', { name: 'Update X-Ray' });
-  expect(isTappable(update), 'Update X-Ray').toBe(true);
 });
 
 it('scrolls the filters from their first frame in a short Notebook', async () => {
-  await page.viewport(800, 330);
+  await page.viewport(800, 290);
   h.xray = xrayOfEverySection(12);
   const { container } = render(
-    <div className='flex flex-col' style={{ width: 240, height: 330 }}>
+    <div className='flex flex-col' style={{ width: 240, height: 290 }}>
       <header className='h-11 shrink-0'>X-Ray</header>
       <XRayView bookKey='hash-1' />
       <nav className='h-[52px] shrink-0'>Tabs</nav>
     </div>,
   );
   // Checked as the filters appear, before the browser paints that frame,
-  // which would otherwise draw them over the Update row.
+  // which would otherwise draw them over the end of the tab.
   const scrollable = await new Promise<boolean>((resolve) => {
     const observer = new MutationObserver(() => {
       const filters = screen.queryByRole('group', { name: 'X-Ray' });
