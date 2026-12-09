@@ -1,11 +1,13 @@
 // The user's own speech services (OpenAI, Kokoro-FastAPI, SiliconFlow,
-// LocalAI, Xiaomi MiMo, ...) as one SpeechProvider. OpenAI-compatible
+// LocalAI, Xiaomi MiMo, Fish Audio, ...) as one SpeechProvider. OpenAI-compatible
 // services use POST {baseUrl}/audio/speech; Xiaomi MiMo uses chat completions
-// with their key, straight from the device. Every configured service lives
-// behind this one provider; a voice id is `<service id>:<voice>`, so a request
-// routes to the service the picked voice belongs to. These APIs return no word
-// timings, so highlighting stays at sentence granularity.
+// and Fish Audio its own timestamped route, with their key, straight from the
+// device. Every configured service lives behind this one provider; a voice id
+// is `<service id>:<voice>`, so a request routes to the service the picked
+// voice belongs to. Only Fish returns word timings; the others highlight
+// sentences.
 
+import type { TTSWordBoundary } from '@/libs/edgeTTS';
 import { getAIFetch } from '@/services/ai/utils/httpFetch';
 import type { CustomTTSService } from '@/types/customTTS';
 import { MULTILINGUAL_LANG, type TTSVoice, type TTSVoicesGroup } from '../types';
@@ -53,6 +55,26 @@ export const isMiMoService = (service: Pick<CustomTTSService, 'baseUrl'>): boole
   }
 };
 
+// Fish Audio's own voices, offered when none are typed: its OpenAI route
+// refuses OpenAI's names, and it has no /audio/voices. Its models speak any
+// language in any voice.
+const FISH_VOICES: ListedVoice[] = [
+  { name: '933563129e564b19a115bedd57b7406a', label: 'Sarah' },
+  { name: 'bf322df2096a46f18c579d0baa36f41d', label: 'Adrian' },
+  { name: '536d3a5e000945adb7038665781a4aca', label: 'Ethan' },
+  { name: 'b347db033a6549378b48d00acb0d06cd', label: 'Selene' },
+].map((voice) => ({ ...voice, lang: MULTILINGUAL_LANG }));
+
+// Fish's OpenAI route returns audio only; its own route also times each word,
+// so any service on its host uses that one.
+export const isFishService = (service: Pick<CustomTTSService, 'baseUrl'>): boolean => {
+  try {
+    return /(^|\.)fish\.audio$/.test(new URL(service.baseUrl).hostname);
+  } catch {
+    return false;
+  }
+};
+
 // Statuses that no later request can get past (bad key, wrong URL or model).
 const FATAL_STATUSES = new Set([401, 403, 404]);
 // Statuses worth retrying; any other 4xx is about this sentence.
@@ -64,11 +86,14 @@ export const customVoiceId = (serviceId: string, voice: string) => `${serviceId}
 const endpoint = (service: CustomTTSService, path: string) =>
   `${service.baseUrl.replace(/(\/audio\/(speech|voices))?\/*$/, '')}${path}`;
 
-// MiMo's endpoint is known, so the path typed into its base URL is ignored.
+// MiMo's and Fish's endpoints are known, so the path typed into their base
+// URL is ignored.
 export const speechEndpoint = (service: CustomTTSService) =>
   isMiMoService(service)
     ? new URL('/v1/chat/completions', service.baseUrl).href
-    : endpoint(service, '/audio/speech');
+    : isFishService(service)
+      ? new URL('/v1/tts/stream/with-timestamp', service.baseUrl).href
+      : endpoint(service, '/audio/speech');
 
 const authHeaders = (service: CustomTTSService): Record<string, string> =>
   service.apiKey ? { Authorization: `Bearer ${service.apiKey}` } : {};
@@ -188,6 +213,55 @@ const decodeMiMoAudio = async (res: Response): Promise<ArrayBuffer> => {
   return bytes.buffer;
 };
 
+const TICKS_PER_SECOND = 10_000_000;
+
+interface FishEvent {
+  audio_base64?: string;
+  chunk_seq?: number;
+  chunk_audio_offset_sec?: number;
+  alignment?: { segments?: { text: string; start: number; end: number }[] } | null;
+}
+
+const straightApostrophes = (text: string) => text.replace(/[‘’ʼ]/g, "'");
+
+// Fish streams Server-Sent Events, each with a Base64 piece of the MP3 and,
+// for the text chunk it belongs to (`chunk_seq`), every word timed so far, in
+// seconds from that chunk's start (`chunk_audio_offset_sec`).
+const decodeFishStream = async (res: Response, text: string): Promise<SpeechSynthesisResult> => {
+  let binary = '';
+  const words = new Map<number, TTSWordBoundary[]>();
+  for (const line of (await res.text()).split('\n')) {
+    if (!line.startsWith('data:')) continue;
+    const event = JSON.parse(line.slice(5)) as FishEvent;
+    if (event.audio_base64) binary += atob(event.audio_base64);
+    const segments = event.alignment?.segments;
+    if (!segments) continue;
+    const at = event.chunk_audio_offset_sec ?? 0;
+    // A later snapshot of a chunk holds all of its words: it replaces the last.
+    words.set(
+      event.chunk_seq ?? 0,
+      segments.map(({ text, start, end }) => ({
+        text,
+        offset: Math.round((at + start) * TICKS_PER_SECOND),
+        duration: Math.round((end - start) * TICKS_PER_SECOND),
+      })),
+    );
+  }
+  if (!binary) throw new Error('Fish Audio returned no audio');
+  const audio = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  // Fish writes a curly apostrophe straight (`can’t` as `can't`), so each word
+  // is found in the text sent and spelled as there, to match the book.
+  const sent = straightApostrophes(text);
+  let cursor = 0;
+  const boundaries = [...words.values()].flat().map((word) => {
+    const at = sent.indexOf(straightApostrophes(word.text), cursor);
+    if (at < 0) return word;
+    cursor = at + word.text.length;
+    return { ...word, text: text.slice(at, cursor) };
+  });
+  return { audio: audio.buffer, boundaries };
+};
+
 const abortError = () => new DOMException('Aborted', 'AbortError');
 
 const fourCC = (bytes: Uint8Array, at: number) =>
@@ -246,6 +320,7 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
     const typed = service.voices?.split(',').flatMap((name) => name.trim() || []);
     if (typed?.length) return typed.map((name) => ({ name }));
     if (isMiMoService(service)) return MIMO_VOICES;
+    if (isFishService(service)) return FISH_VOICES;
     const key = `${service.id} ${service.baseUrl}`;
     const known = this.#lists.get(key);
     if (known) return known;
@@ -305,6 +380,7 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
     if (signal.aborted) throw abortError();
     const { service, voice } = resolved;
     const isMiMo = isMiMoService(service);
+    const isFish = isFishService(service);
     // Follow the caller's signal only while the request is in flight: tauriFetch
     // rejects unhandled when a finished request is aborted.
     const controller = new AbortController();
@@ -329,10 +405,18 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
             }),
             ...(service.instructions ? { instructions: service.instructions } : {}),
           };
+      // Fish takes text in square brackets as a direction for the voice
+      // (`[whispers]`), but in a book it is text to read.
+      const text = req.text.replace(/[[\]]/g, ' ');
       const res = await getAIFetch()(speechEndpoint(service), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders(service) },
-        body: JSON.stringify(body),
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders(service),
+          // Fish's own route names its model without the `fish-audio/` prefix.
+          ...(isFish && { model: service.model.replace(/^fish-audio\//, '') }),
+        },
+        body: JSON.stringify(isFish ? { text, reference_id: voice, format: 'mp3' } : body),
         signal: controller.signal,
       });
       if (!res.ok) {
@@ -344,6 +428,7 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
         }
         throw new Error(message);
       }
+      if (isFish) return await decodeFishStream(res, text);
       const audio = isMiMo ? await decodeMiMoAudio(res) : unwrapNestedWav(await res.arrayBuffer());
       return { audio, boundaries: [] };
     } finally {

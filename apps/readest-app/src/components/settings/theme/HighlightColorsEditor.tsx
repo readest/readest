@@ -23,6 +23,7 @@ interface HighlightColorsEditorProps {
   onUserHighlightColorsChange: (colors: UserHighlightColor[]) => void;
   onDefaultHighlightLabelsChange: (labels: Partial<Record<DefaultHighlightColor, string>>) => void;
   onOpacityChange: (opacity: number) => void;
+  'data-setting-id'?: string;
 }
 
 /**
@@ -125,6 +126,7 @@ const HighlightColorsEditor: React.FC<HighlightColorsEditorProps> = ({
   onUserHighlightColorsChange,
   onDefaultHighlightLabelsChange,
   onOpacityChange,
+  'data-setting-id': dataSettingId,
 }) => {
   const _ = useTranslation();
   const [newColor, setNewColor] = useState('#808080');
@@ -193,7 +195,7 @@ const HighlightColorsEditor: React.FC<HighlightColorsEditorProps> = ({
   // label popover (rename). Matches the TTS Highlighting swatch+commit
   // pattern for color editing while preserving per-color labels.
   return (
-    <BoxedList title={_('Highlight Colors')}>
+    <BoxedList title={_('Highlight Colors')} data-setting-id={dataSettingId}>
       <div className='grid grid-cols-3 gap-3 py-4 pe-4 sm:grid-cols-5'>
         {DEFAULT_HIGHLIGHT_COLORS.map((color, index, array) => {
           const position = index === 0 ? 'left' : index === array.length - 1 ? 'right' : 'center';
