@@ -3054,5 +3054,10 @@
   "Other Books": "その他の本",
   "Pick entries to merge into this one, such as the same book read from another file.": "この項目に統合する項目を選んでください（別のファイルで読んだ同じ本など）。",
   "Pick the entry to keep. The others merge into it.": "残す項目を選んでください。ほかの項目はそこに統合されます。",
-  "Failed to retrieve metadata": "メタデータを取得できませんでした"
+  "Failed to retrieve metadata": "メタデータを取得できませんでした",
+  "More Statistics": "その他の統計",
+  "Average Pace": "平均ペース",
+  "{{minutes}} min/page": "{{minutes}} 分/ページ",
+  "Days Read": "読書日数",
+  "Reading Days": "読書した日"
 }

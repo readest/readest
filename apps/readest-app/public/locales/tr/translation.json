@@ -3133,5 +3133,10 @@
   "Other Books": "Diğer kitaplar",
   "Pick entries to merge into this one, such as the same book read from another file.": "Bu kayda birleştirilecek kayıtları seçin; örneğin başka bir dosyadan okunan aynı kitap.",
   "Pick the entry to keep. The others merge into it.": "Tutulacak kaydı seçin. Diğerleri onunla birleştirilir.",
-  "Failed to retrieve metadata": "Meta veriler alınamadı"
+  "Failed to retrieve metadata": "Meta veriler alınamadı",
+  "More Statistics": "Diğer İstatistikler",
+  "Average Pace": "Ortalama Hız",
+  "{{minutes}} min/page": "{{minutes}} dk/sayfa",
+  "Days Read": "Okuma Günleri",
+  "Reading Days": "Okuma Günleri"
 }

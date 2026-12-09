@@ -3054,5 +3054,10 @@
   "Other Books": "Buku lain",
   "Pick entries to merge into this one, such as the same book read from another file.": "Pilih entri yang akan digabungkan ke entri ini, misalnya buku yang sama yang dibaca dari file lain.",
   "Pick the entry to keep. The others merge into it.": "Pilih entri yang dipertahankan. Entri lainnya digabungkan ke sana.",
-  "Failed to retrieve metadata": "Gagal mengambil metadata"
+  "Failed to retrieve metadata": "Gagal mengambil metadata",
+  "More Statistics": "Statistik Lainnya",
+  "Average Pace": "Kecepatan Rata-rata",
+  "{{minutes}} min/page": "{{minutes}} mnt/halaman",
+  "Days Read": "Hari Membaca",
+  "Reading Days": "Hari Membaca"
 }

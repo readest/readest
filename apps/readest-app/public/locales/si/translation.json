@@ -3133,5 +3133,10 @@
   "Other Books": "වෙනත් පොත්",
   "Pick entries to merge into this one, such as the same book read from another file.": "මෙයට ඒකාබද්ධ කිරීමට ඇතුළත් කිරීම් තෝරන්න, උදා. වෙනත් ගොනුවකින් කියවූ එම පොතම.",
   "Pick the entry to keep. The others merge into it.": "තබා ගත යුතු ඇතුළත් කිරීම තෝරන්න. අනෙක් ඒවා එයට ඒකාබද්ධ වේ.",
-  "Failed to retrieve metadata": "පාරදත්ත ලබා ගැනීමට අසමත් විය"
+  "Failed to retrieve metadata": "පාරදත්ත ලබා ගැනීමට අසමත් විය",
+  "More Statistics": "තවත් සංඛ්‍යාලේඛන",
+  "Average Pace": "සාමාන්‍ය වේගය",
+  "{{minutes}} min/page": "පිටුවකට මිනි. {{minutes}}",
+  "Days Read": "කියවූ දින",
+  "Reading Days": "කියවීමේ දින"
 }

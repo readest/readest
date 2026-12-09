@@ -3291,5 +3291,10 @@
   "Other Books": "Druge knjige",
   "Pick entries to merge into this one, such as the same book read from another file.": "Izberite vnose, ki jih želite združiti v tega, na primer isto knjigo, prebrano iz druge datoteke.",
   "Pick the entry to keep. The others merge into it.": "Izberite vnos, ki ostane. Drugi se združijo vanj.",
-  "Failed to retrieve metadata": "Metapodatkov ni bilo mogoče pridobiti"
+  "Failed to retrieve metadata": "Metapodatkov ni bilo mogoče pridobiti",
+  "More Statistics": "Več statistike",
+  "Average Pace": "Povprečni tempo",
+  "{{minutes}} min/page": "{{minutes}} min/stran",
+  "Days Read": "Dnevi branja",
+  "Reading Days": "Dnevi branja"
 }
