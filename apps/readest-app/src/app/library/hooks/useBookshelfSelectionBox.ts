@@ -59,12 +59,17 @@ export const useBookshelfSelectionBox = (
         const top = Math.min(start.y, y);
         const bottom = Math.max(start.y, y);
         for (const cell of container.querySelectorAll<HTMLElement>('[data-bookshelf-drag-id]')) {
-          // The item's own tile, not the cell's padding around it.
+          // The item's own tile, not the cell's padding around it, cut to what a
+          // carousel shows: it mounts tiles past its clipped edges.
           const rect = (cell.querySelector('[role="button"]') ?? cell).getBoundingClientRect();
+          const clip = cell.closest('[data-shelf-viewport]')?.getBoundingClientRect();
+          const tileLeft = clip ? Math.max(rect.left, clip.left) : rect.left;
+          const tileRight = clip ? Math.min(rect.right, clip.right) : rect.right;
           const id = cell.dataset['bookshelfDragId']!;
           if (
-            rect.left < right &&
-            rect.right > left &&
+            tileLeft < tileRight &&
+            tileLeft < right &&
+            tileRight > left &&
             rect.top + offset < bottom &&
             rect.bottom + offset > top
           )
@@ -110,16 +115,18 @@ export const useBookshelfSelectionBox = (
       const stop = (endEvent?: PointerEvent) => {
         if (endEvent && endEvent.pointerId !== pointerId) return;
         cancelAnimationFrame(frame);
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', stop);
-        window.removeEventListener('pointercancel', stop);
+        window.removeEventListener('pointermove', onMove, true);
+        window.removeEventListener('pointerup', stop, true);
+        window.removeEventListener('pointercancel', stop, true);
         scroller.removeEventListener('scroll', update);
         if (boxRef.current) boxRef.current.hidden = true;
         stopRef.current = null;
       };
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', stop);
-      window.addEventListener('pointercancel', stop);
+      // Capture: some controls (the list view's group scroll arrows) stop
+      // pointer events from bubbling, which would leave the drag running.
+      window.addEventListener('pointermove', onMove, true);
+      window.addEventListener('pointerup', stop, true);
+      window.addEventListener('pointercancel', stop, true);
       scroller.addEventListener('scroll', update);
       stopRef.current = stop;
     },

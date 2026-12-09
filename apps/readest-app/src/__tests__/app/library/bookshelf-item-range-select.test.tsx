@@ -112,6 +112,17 @@ describe('Shift+click in select mode (#6632)', () => {
     expect(toggle).toHaveBeenCalledExactlyOnceWith('hash-1', true);
   });
 
+  it('toggles on an assistive-technology click after a Shift+Enter', () => {
+    const toggle = renderItem(true);
+    const item = screen.getByRole('button', { name: 'Test Book' });
+    fireEvent.keyDown(item, { key: 'Enter', shiftKey: true });
+    act(() => void vi.advanceTimersByTime(300));
+    // A screen reader activates with a bare click: no pointer or key event first.
+    fireEvent.click(item);
+    act(() => void vi.advanceTimersByTime(300));
+    expect(toggle).toHaveBeenLastCalledWith('hash-1', false);
+  });
+
   it('still opens the book on Shift+click outside select mode', () => {
     const toggle = renderItem(false);
     click(true);

@@ -409,7 +409,10 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
   const handleOpenItem = useCallback(
     throttle(() => {
       if (isSelectMode) {
-        handleSelectItem(extendSelection.current);
+        // Each activation sets Shift for itself; a bare click (assistive tech) has none.
+        const extend = extendSelection.current;
+        extendSelection.current = false;
+        handleSelectItem(extend);
         return;
       }
       if ('format' in item) {
