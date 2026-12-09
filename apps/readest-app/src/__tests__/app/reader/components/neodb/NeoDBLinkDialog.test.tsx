@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   config: { updatedAt: 1, neodb: undefined } as { updatedAt: number; neodb?: NeoDBBookLink },
   setConfig: vi.fn(),
   saveConfig: vi.fn(async () => {}),
+  recordChoice: vi.fn(),
 }));
 
 vi.mock('@/components/Dialog', () => ({
@@ -55,8 +56,10 @@ vi.mock('@/services/neodb', () => ({
   },
 }));
 vi.mock('@/utils/event', () => ({ eventDispatcher: { dispatch: vi.fn() } }));
+vi.mock('@/app/reader/hooks/useNeoDBSync', () => ({ recordNeoDBLinkChoice: h.recordChoice }));
 
 beforeEach(() => {
+  h.recordChoice.mockReset();
   h.setConfig.mockReset();
   h.saveConfig.mockReset();
   h.saveConfig.mockResolvedValue(undefined);
@@ -95,6 +98,8 @@ test('puts the link in the book config before saving it, so a sync ending meanwh
 
   await act(async () => fireEvent.click(button));
   expect(h.setConfig).toHaveBeenCalledWith('h-1', { neodb: expect.objectContaining(LINK) });
+  // Recorded as the reader's choice, so a sync already running keeps off it.
+  expect(h.recordChoice).toHaveBeenCalledWith('h-1');
 
   await act(async () => saved());
 });

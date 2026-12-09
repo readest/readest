@@ -79,7 +79,7 @@ vi.mock('@/utils/event', () => ({
   },
 }));
 
-import { useNeoDBSync } from '@/app/reader/hooks/useNeoDBSync';
+import { recordNeoDBLinkChoice, useNeoDBSync } from '@/app/reader/hooks/useNeoDBSync';
 
 const fire = (name: string, bookKey = 'b') =>
   h.listeners.get(name)?.forEach((fn) => fn(new CustomEvent(name, { detail: { bookKey } })));
@@ -196,7 +196,9 @@ test('leaves a book linked, relinked or unlinked during a sync as the reader lef
       h.config = { ...h.config, neodb: LINK };
 
       await act(async () => fire(`neodb-push-${kind}`));
+      // What Link Book does when the reader picks a book or unlinks.
       h.config = { ...h.config, neodb: meanwhile };
+      recordNeoDBLinkChoice('b');
       await act(async () =>
         finish(
           kind === 'notes' ? { ...NOTES_RESULT, link: { ...LINK, notes: { a: 'n1' } } } : LINK,
@@ -234,6 +236,31 @@ test('keeps the notes it posted when a progress push links the same book first',
     expect.objectContaining({ neodb: withNotes }),
     h.store.settings,
   );
+});
+
+test('an unlink after a progress push linked the book stays, though a notes sync started before both', async () => {
+  h.setConfig.mockImplementation((_key: string, partial: Record<string, unknown>) => {
+    h.config = { ...h.config, ...partial };
+  });
+  let finishNotes!: (value: unknown) => void;
+  h.syncNotes.mockReturnValueOnce(new Promise((resolve) => (finishNotes = resolve)));
+  h.pushProgress.mockResolvedValue(LINK);
+  renderHook(() => useNeoDBSync('b'));
+
+  await act(async () => {
+    fire('neodb-push-notes');
+    fire('neodb-push-progress');
+  });
+  expect(h.config['neodb']).toEqual(LINK);
+
+  // The reader unlinks in Link Book while the notes sync still runs.
+  h.config = { ...h.config, neodb: undefined };
+  recordNeoDBLinkChoice('b');
+  h.saveConfig.mockClear();
+  await act(async () => finishNotes({ ...NOTES_RESULT, link: { ...LINK, notes: { a: 'n1' } } }));
+
+  expect(h.config['neodb']).toBeUndefined();
+  expect(h.saveConfig).not.toHaveBeenCalled();
 });
 
 test('keeps the notes a sync posted before it failed, and reports the failure', async () => {

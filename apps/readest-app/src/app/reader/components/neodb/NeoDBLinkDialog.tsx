@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { useEffect, useRef, useState } from 'react';
 import { MdCheck, MdMenuBook, MdSearch } from 'react-icons/md';
 
+import { recordNeoDBLinkChoice } from '@/app/reader/hooks/useNeoDBSync';
 import Dialog from '@/components/Dialog';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -78,8 +79,10 @@ const NeoDBLinkDialog = ({ bookKey, onClose }: NeoDBLinkDialogProps) => {
         picked && stored?.notes && picked.server === stored.server && picked.uuid === stored.uuid
           ? { ...picked, notes: stored.notes }
           : picked;
-      // In the book config before the save, so a sync ending meanwhile sees it.
+      // In the book config before the save, and recorded as the reader's
+      // choice, so a sync ending meanwhile leaves it alone.
       setConfig(bookKey, { neodb: link });
+      recordNeoDBLinkChoice(bookKey);
       await saveConfig(
         envConfig,
         bookKey,
