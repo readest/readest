@@ -126,9 +126,31 @@ describe('useNotesSync pulled KOReader PDF notes', () => {
     // the match covers "Beginn des Wahlabends" in its span.
     expect(saved?.cfi).toBe('epubcfi(/6/4!/4/4/2,/1:3,/1:24)');
     expect(saved?.text).toBe('Beginn des Wahl­abends');
+    // The cfi is derived, not an edit: the content keeps its own timestamp.
+    expect(saved?.updatedAt).toBe(3000);
     expect(h.view.addAnnotation).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'ko1', cfi: saved?.cfi }),
     );
+  });
+
+  test('anchoring keeps the incoming updatedAt, so it does not beat a newer local edit', async () => {
+    const localEdit: BookNote = {
+      ...koreaderNote({}),
+      cfi: 'epubcfi(/6/4!/4/4/2,/1:3,/1:24)',
+      note: 'edited here',
+      color: 'red',
+      updatedAt: 5000,
+    };
+    h.state.config = { location: h.location, booknotes: [localEdit] };
+    h.state.syncedNotes = [koreaderNote({})]; // older content, updatedAt 3000
+
+    renderHook(() => useNotesSync('r-1'));
+
+    await waitFor(() => expect(h.setConfigMock).toHaveBeenCalled());
+    const saved = savedNote('ko1');
+    expect(saved?.note).toBe('edited here');
+    expect(saved?.color).toBe('red');
+    expect(saved?.updatedAt).toBe(5000);
   });
 
   test('a cfi-less KOReader PDF bookmark is anchored at the start of its page', async () => {

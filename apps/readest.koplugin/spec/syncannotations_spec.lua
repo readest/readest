@@ -463,6 +463,20 @@ describe("readest_syncannotations", function()
         local BOOK = "pdf-book"
         local SPIEGEL_TEXT = "Beginn des Wahl\194\173abends waren die Demokraten"
 
+        -- Which ffi/sha2 stub wins depends on the spec files run together
+        -- (koreader_stubs' marker md5 truncates every id to "md5:ko:"), so
+        -- these specs compare the untruncated hash input instead.
+        local generateNoteId
+        before_each(function()
+            generateNoteId = SyncAnnotations.generateNoteId
+            SyncAnnotations.generateNoteId = function(_, book_hash, note_type, pos0, pos1)
+                return table.concat({ book_hash, note_type, pos0 or "", pos1 or "" }, "|")
+            end
+        end)
+        after_each(function()
+            SyncAnnotations.generateNoteId = generateNoteId
+        end)
+
         local function pdfHighlight(overrides)
             local item = {
                 drawer = "lighten",
@@ -506,8 +520,10 @@ describe("readest_syncannotations", function()
                     if page == 3 then return pageWords() end
                     return {}
                 end,
-                getPageBoxesFromPositions = function(_, page, pos0, pos1)
-                    return { { x = pos0.x, y = pos0.y, w = pos1.x - pos0.x, h = 10, page = page } }
+                -- Stands in for reflow mode, where this returns reflowed
+                -- (not native) boxes; pulled highlights must not store them.
+                getPageBoxesFromPositions = function()
+                    return { { x = 999, y = 999, w = 1, h = 1 } }
                 end,
             }
         end
@@ -613,6 +629,14 @@ describe("readest_syncannotations", function()
                 assert.is_truthy(pos0)
             end)
 
+            it("ignores Unicode whitespace the app side ignores too", function()
+                -- thin space (U+2009), narrow no-break space (U+202F), ideographic space (U+3000)
+                for _, space in ipairs({ "\226\128\137", "\226\128\175", "\227\128\128" }) do
+                    local pos0 = SyncAnnotations:locatePageText(pdfDocument(), 3, "Beginn" .. space .. "des")
+                    assert.is_truthy(pos0)
+                end
+            end)
+
             it("returns nil when the page doesn't contain the text", function()
                 assert.is_nil(SyncAnnotations:locatePageText(pdfDocument(), 3, "nicht auf der Seite"))
                 assert.is_nil(SyncAnnotations:locatePageText(pdfDocument(), 4, "Beginn"))
@@ -659,7 +683,11 @@ describe("readest_syncannotations", function()
                 assert.are.equal(25, item.pos1.x) -- center of "abends"
                 assert.are.equal("underscore", item.drawer)
                 assert.are.equal("blue", item.color)
-                assert.is_truthy(item.pboxes)
+                -- Native word boxes merged per line, whatever the reflow mode.
+                assert.are.same({
+                    { x = 22, y = 200, w = 68, h = 10 }, -- "Beginn des Wahl-"
+                    { x = 10, y = 212, w = 30, h = 10 }, -- "abends"
+                }, item.pboxes)
             end)
 
             it("skips a highlight whose text isn't on its page", function()

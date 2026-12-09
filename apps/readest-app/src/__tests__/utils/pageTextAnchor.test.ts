@@ -84,6 +84,20 @@ describe('findPageTextRange', () => {
     expect(findPageTextRange(doc, 'NOCH ZURÜCKHALTEND')?.toString()).toBe('noch zurückhaltend');
   });
 
+  test('folds the needle and the page text the same way (final sigma)', () => {
+    // Whole-string lowercasing turns a word-final 'Σ' into 'ς' but a page
+    // character folded alone into 'σ'; both sides must fold alike.
+    const doc = makePageDoc(['ΟΔΟΣ ΚΑΙ']);
+    expect(findPageTextRange(doc, 'ΟΔΟΣ')?.toString()).toBe('ΟΔΟΣ');
+  });
+
+  test('folds astral letters whole and maps the range in UTF-16 units', () => {
+    // U+10400 DESERET CAPITAL LONG I lowercases to U+10428, a surrogate pair.
+    const doc = makePageDoc(['ab \u{10400}x cd']);
+    expect(findPageTextRange(doc, '\u{10400}X')?.toString()).toBe('\u{10400}x');
+    expect(findPageTextRange(doc, '\u{10428}x')?.toString()).toBe('\u{10400}x');
+  });
+
   test('returns null for text the page does not contain', () => {
     const doc = makePageDoc(SPIEGEL_RUNS);
     expect(findPageTextRange(doc, 'nicht auf dieser Seite')).toBeNull();

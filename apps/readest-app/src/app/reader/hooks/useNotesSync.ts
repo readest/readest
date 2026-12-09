@@ -141,7 +141,10 @@ export const useNotesSync = (bookKey: string) => {
           anchored.push(note);
         } else if (bookData?.bookDoc && needsPageTextAnchor(note)) {
           const cfi = await getCFIFromPageText(bookData.bookDoc, note.page!, note.text);
-          if (cfi) anchored.push({ ...note, cfi, updatedAt: Date.now() });
+          // Keep the incoming updatedAt: the cfi is derived, not an edit, and
+          // a new stamp would let this older content beat a local edit. Each
+          // device derives the cfi itself, so it needn't be pushed back.
+          if (cfi) anchored.push({ ...note, cfi });
         }
       }
       return anchored;

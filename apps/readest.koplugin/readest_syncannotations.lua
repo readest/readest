@@ -115,12 +115,24 @@ end
 -- hyphen (U+00AD), hyphen-minus, hyphen (U+2010) and non-breaking hyphen
 -- (U+2011). Text is compared without them, as the Readest side does.
 local IGNORED_CHARS = {
-    ["\194\160"] = true, -- no-break space
     ["\194\173"] = true,
     ["-"] = true,
     ["\226\128\144"] = true,
     ["\226\128\145"] = true,
 }
+-- Unicode whitespace beyond ASCII, the set JavaScript's \s covers (the app
+-- side ignores the same): no-break space, ogham space, U+2000..U+200A,
+-- line/paragraph separators, narrow no-break space, medium mathematical
+-- space, ideographic space and the BOM.
+IGNORED_CHARS["\194\160"] = true
+IGNORED_CHARS["\225\154\128"] = true
+for cp = 0x80, 0x8A do IGNORED_CHARS["\226\128" .. string.char(cp)] = true end
+IGNORED_CHARS["\226\128\168"] = true
+IGNORED_CHARS["\226\128\169"] = true
+IGNORED_CHARS["\226\128\175"] = true
+IGNORED_CHARS["\226\129\159"] = true
+IGNORED_CHARS["\227\128\128"] = true
+IGNORED_CHARS["\239\187\191"] = true
 
 local function forEachNormalizedChar(text, fn)
     for char in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
@@ -132,7 +144,9 @@ end
 
 -- Find `text` on a PDF page and return KOReader positions for it: the centers
 -- of the first and last matching word boxes, in native page coordinates (what
--- a highlight's pos0/pos1 hold). Nil when the page doesn't contain the text.
+-- a highlight's pos0/pos1 hold), and the matched words' boxes merged per line,
+-- also native (what a highlight's pboxes hold, whatever the reflow mode).
+-- Nil when the page doesn't contain the text.
 function SyncAnnotations:locatePageText(document, page, text)
     if not text or text == "" then return nil end
     local needle = {}
@@ -143,14 +157,17 @@ function SyncAnnotations:locatePageText(document, page, text)
     local lines = document:getTextBoxes(page)
     if type(lines) ~= "table" then return nil end
     local haystack = {}
-    local owners = {} -- byte offset in haystack -> word box
+    local words = {} -- every text word in reading order, with its line index
+    local owners = {} -- byte offset in haystack -> index into words
     local length = 0
-    for _, line in ipairs(lines) do
+    for line_index, line in ipairs(lines) do
         for _, word in ipairs(line) do
             if type(word) == "table" and type(word.word) == "string" then
+                words[#words + 1] = { box = word, line = line_index }
+                local word_index = #words
                 forEachNormalizedChar(word.word, function(char)
                     haystack[#haystack + 1] = char
-                    for i = 1, #char do owners[length + i] = word end
+                    for i = 1, #char do owners[length + i] = word_index end
                     length = length + #char
                 end)
             end
@@ -161,6 +178,26 @@ function SyncAnnotations:locatePageText(document, page, text)
     local first = owners[start]
     local last = owners[start + #needle - 1]
     if not first or not last then return nil end
+
+    local pboxes = {}
+    local current_line, box
+    for i = first, last do
+        local w = words[i]
+        if w.line ~= current_line then
+            current_line = w.line
+            box = { x0 = w.box.x0, y0 = w.box.y0, x1 = w.box.x1, y1 = w.box.y1 }
+            pboxes[#pboxes + 1] = box
+        else
+            box.x0 = math.min(box.x0, w.box.x0)
+            box.y0 = math.min(box.y0, w.box.y0)
+            box.x1 = math.max(box.x1, w.box.x1)
+            box.y1 = math.max(box.y1, w.box.y1)
+        end
+    end
+    for i, b in ipairs(pboxes) do
+        pboxes[i] = { x = b.x0, y = b.y0, w = b.x1 - b.x0, h = b.y1 - b.y0 }
+    end
+
     local function center(word)
         return {
             page = page,
@@ -170,7 +207,7 @@ function SyncAnnotations:locatePageText(document, page, text)
             rotation = 0,
         }
     end
-    return center(first), center(last)
+    return center(words[first].box), center(words[last].box), pboxes
 end
 
 -- Build the Readest note payload for a single KOReader annotation item, or nil
@@ -517,7 +554,7 @@ function SyncAnnotations:buildPagedItem(ui, note, existing_page_bookmarks)
         return nil
     end
 
-    local pos0, pos1 = self:locatePageText(document, page, note.text)
+    local pos0, pos1, pboxes = self:locatePageText(document, page, note.text)
     if not pos0 then
         logger.dbg("ReadestSync: PDF annotation text not found on page", page, note.id)
         return nil
@@ -530,7 +567,10 @@ function SyncAnnotations:buildPagedItem(ui, note, existing_page_bookmarks)
     end
     item.pos0 = pos0
     item.pos1 = pos1
-    item.pboxes = document:getPageBoxesFromPositions(page, pos0, pos1)
+    -- Native boxes from the matched words, not getPageBoxesFromPositions,
+    -- which returns reflowed boxes when reflow is on. Rendering recomputes its
+    -- boxes per mode; pboxes are used as native (boundary edits, PDF export).
+    item.pboxes = pboxes
     item.drawer = drawer
     item.color = READEST_TO_KO_COLOR[note.color] or "yellow"
     return item

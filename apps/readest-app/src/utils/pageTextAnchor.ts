@@ -16,17 +16,24 @@ import type { BookNote } from '@/types/book';
 interface TextPosition {
   node: Text;
   offset: number;
+  /** UTF-16 length of the source code point. */
+  length: number;
 }
 
 // Whitespace, soft hyphens and hyphens: MuPDF and pdf.js space and hyphenate
 // the same text differently, so neither side's spacing is compared.
 const IGNORED_CHARS = /[\s­‐‑-]/;
 
+// Lowercase one code point at a time, on both the needle and the page text:
+// whole-string lowercasing is context-sensitive (a word-final 'Σ' becomes 'ς',
+// a lone one 'σ'), so the two sides could fold the same text differently.
+const foldChar = (char: string): string => char.toLowerCase();
+
 const normalizeText = (text: string): string =>
   Array.from(text)
     .filter((char) => !IGNORED_CHARS.test(char))
-    .join('')
-    .toLowerCase();
+    .map(foldChar)
+    .join('');
 
 const collectTextNodes = (doc: Document): Text[] => {
   const body = doc.body;
@@ -44,15 +51,19 @@ export const findPageTextRange = (doc: Document, text: string): Range | null => 
   let haystack = '';
   const positions: TextPosition[] = [];
   for (const node of collectTextNodes(doc)) {
-    const data = node.data;
-    for (let offset = 0; offset < data.length; offset++) {
-      const char = data[offset]!;
-      if (IGNORED_CHARS.test(char)) continue;
-      // toLowerCase can change a character's length (e.g. 'İ'); keep one
-      // position per emitted code unit so a match maps back to its node.
-      const lowered = char.toLowerCase();
-      haystack += lowered;
-      for (let i = 0; i < lowered.length; i++) positions.push({ node, offset });
+    let offset = 0;
+    // Iterate code points, not UTF-16 units, so astral characters (surrogate
+    // pairs) are folded whole; offsets stay in UTF-16 units for the Range.
+    for (const char of node.data) {
+      const length = char.length;
+      if (!IGNORED_CHARS.test(char)) {
+        // Folding can change a character's length (e.g. 'İ'); keep one
+        // position per emitted code unit so a match maps back to its node.
+        const folded = foldChar(char);
+        haystack += folded;
+        for (let i = 0; i < folded.length; i++) positions.push({ node, offset, length });
+      }
+      offset += length;
     }
   }
   const start = haystack.indexOf(needle);
@@ -62,7 +73,7 @@ export const findPageTextRange = (doc: Document, text: string): Range | null => 
   if (!first || !last) return null;
   const range = doc.createRange();
   range.setStart(first.node, first.offset);
-  range.setEnd(last.node, last.offset + 1);
+  range.setEnd(last.node, last.offset + last.length);
   return range;
 };
 
