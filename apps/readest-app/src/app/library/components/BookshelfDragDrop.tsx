@@ -32,7 +32,7 @@ import { useEnv } from '@/context/EnvContext';
 import type { Book, BooksGroup } from '@/types/book';
 import type { BookshelfDefinition } from '@/types/bookshelf';
 import { resolveBookshelfGroupBy } from '@/services/bookshelves/grouping';
-import { bookshelfItemId } from '@/services/bookshelves/ordering';
+import { bookshelfCellId, bookshelfItemId } from '@/services/bookshelves/ordering';
 import type { LibraryGroupByType } from '@/types/settings';
 import type { ShelfSection } from './BookshelfStream';
 
@@ -60,8 +60,6 @@ const measureCover = (cell: Element | null | undefined): CoverBox | null => {
   const width = rect.width > rect.height ? (rect.height * 28) / 41 : rect.width;
   return { top: rect.top - outer.top, left: rect.left - outer.left, width, height: rect.height };
 };
-const dragId = (shelf: BookshelfDefinition, item: Book | BooksGroup) =>
-  JSON.stringify([shelf.id, bookshelfItemId(item)]);
 const parentDropId = (shelf: BookshelfDefinition) => `parent:${shelf.id}`;
 const motionAllowed = (element: HTMLElement | null) =>
   !!element &&
@@ -186,7 +184,7 @@ export const BookshelfDragDrop = ({
     () =>
       new Map(
         sections.flatMap(({ definition: shelf, items }) =>
-          items.map((item) => [dragId(shelf, item), { shelf, item }] as const),
+          items.map((item) => [bookshelfCellId(shelf, item), { shelf, item }] as const),
         ),
       ),
     [sections],
@@ -302,13 +300,13 @@ export const BookshelfDragDrop = ({
       ) ?? -1;
     const target = section?.items[index + step];
     if (index >= 0 && target) {
-      captureLayout(dragId(shelf, item));
+      captureLayout(bookshelfCellId(shelf, item));
       void Promise.resolve(
         onDrop({ source: item, target, shelf, mode: step < 0 ? 'before' : 'after' }),
       ).then(() => {
         requestAnimationFrame(() => {
           const cell = root.current?.querySelector<HTMLElement>(
-            `[data-bookshelf-drag-id="${CSS.escape(dragId(shelf, item))}"] [role="button"]`,
+            `[data-bookshelf-drag-id="${CSS.escape(bookshelfCellId(shelf, item))}"] [role="button"]`,
           );
           cell?.focus({ preventScroll: true });
           cell?.scrollIntoView({ block: 'nearest' });
@@ -323,7 +321,7 @@ export const BookshelfDragDrop = ({
       parentGroupName &&
       resolveBookshelfGroupBy(shelf, groupBy) === 'group'
     ) {
-      captureLayout(dragId(shelf, item));
+      captureLayout(bookshelfCellId(shelf, item));
       void onDrop({ source: item, shelf, mode: 'parent' });
     }
   };
@@ -494,7 +492,7 @@ export const BookshelfDragItem = ({
   disabled: boolean;
   children: ReactNode;
 }) => {
-  const id = dragId(shelf, item);
+  const id = bookshelfCellId(shelf, item);
   const { setNodeRef, listeners, isDragging, transform } = useSortable({ id, disabled });
   const { intent, move, moveParent } = useContext(DropContext);
   const target = intent?.id === id ? intent.mode : null;

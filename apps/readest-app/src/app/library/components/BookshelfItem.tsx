@@ -101,7 +101,8 @@ interface BookshelfItemProps {
   /** A direct download's progress; a queued one is read from the store here. */
   transferProgress: number | null;
   setLoading: React.Dispatch<React.SetStateAction<boolean>>;
-  toggleSelection: (hash: string) => void;
+  /** `extend`: Shift was held, so select up to the last clicked item (#6632). */
+  toggleSelection: (hash: string, extend?: boolean) => void;
   handleGroupBooks: () => void;
   handleBookDownload: (
     book: Book,
@@ -146,6 +147,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
   const { active: dragActive } = useDndContext();
   const itemRef = useRef<HTMLDivElement>(null);
   const pressWasDragged = useRef(false);
+  const extendSelection = useRef(false);
   useEffect(() => {
     if (
       dragActive &&
@@ -390,14 +392,14 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
   }, [item, itemSelected, isSelectMode, settings.localBooksDir, _]);
 
   const handleSelectItem = useCallback(
-    throttle(() => {
+    throttle((extend?: boolean) => {
       if (!isSelectMode) {
         handleSetSelectMode(true);
       }
       if ('format' in item) {
-        toggleSelection((item as Book).hash);
+        toggleSelection((item as Book).hash, extend);
       } else {
-        toggleSelection((item as BooksGroup).id);
+        toggleSelection((item as BooksGroup).id, extend);
       }
     }, 100),
     [isSelectMode, item, handleSetSelectMode, toggleSelection],
@@ -407,7 +409,10 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
   const handleOpenItem = useCallback(
     throttle(() => {
       if (isSelectMode) {
-        handleSelectItem();
+        // Each activation sets Shift for itself; a bare click (assistive tech) has none.
+        const extend = extendSelection.current;
+        extendSelection.current = false;
+        handleSelectItem(extend);
         return;
       }
       if ('format' in item) {
@@ -459,6 +464,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      extendSelection.current = e.shiftKey;
       handleOpenItem();
     }
     if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
@@ -526,6 +532,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
           handlers.onPointerDown(event);
         }}
         onPointerUp={(event) => {
+          extendSelection.current = event.shiftKey;
           handlers.onPointerUp(event);
           pressWasDragged.current = false;
         }}
