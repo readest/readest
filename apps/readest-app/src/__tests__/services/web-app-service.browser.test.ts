@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { cdp } from 'vitest/browser';
 import { WebAppService } from '@/services/webAppService';
 import { RemoteFile } from '@/utils/file';
 import { fsTests } from './suites/fs-tests';
@@ -247,6 +248,70 @@ describe('WebAppService', () => {
       await expect(failed).rejects.toThrow('connection lost');
       await saved;
       expect(await opfsText('Readest/Books/same/book.epub')).toBe('book bytes');
+    });
+  });
+
+  describe('when a write runs out of room', () => {
+    // Firefox holds a site to 10 GB of storage until it is granted persistent
+    // storage. A 1 MB quota override makes Chromium refuse the write the same
+    // way, and granting persist() lifts the override, as Firefox lifts its cap.
+    const setQuota = (quotaSize?: number) =>
+      cdp().send('Storage.overrideQuotaForOrigin', { origin: location.origin, quotaSize });
+    const book = () => new File([new Uint8Array(2 * 1024 * 1024)], 'book.pdf');
+
+    beforeEach(() => setQuota(1024 * 1024));
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      await setQuota();
+    });
+
+    it('asks for persistent storage and saves the book once it is granted', async () => {
+      vi.spyOn(navigator.storage, 'persisted').mockResolvedValue(false);
+      const persist = vi.spyOn(navigator.storage, 'persist').mockImplementation(async () => {
+        await setQuota();
+        return true;
+      });
+
+      await service.writeFile('full/book.pdf', 'Books', book());
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect((await service.stats('full/book.pdf', 'Books')).size).toBe(2 * 1024 * 1024);
+    });
+
+    it('fails with the quota error when persistent storage is refused', async () => {
+      vi.spyOn(navigator.storage, 'persisted').mockResolvedValue(false);
+      const persist = vi.spyOn(navigator.storage, 'persist').mockResolvedValue(false);
+
+      await expect(service.writeFile('full/book.pdf', 'Books', book())).rejects.toMatchObject({
+        name: 'QuotaExceededError',
+      });
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(await service.exists('full/book.pdf', 'Books')).toBe(false);
+    });
+
+    it('asks once for books imported together', async () => {
+      // Both writes fail before the answer comes back, as when the user is
+      // still reading the prompt.
+      let answer!: () => void;
+      const answered = new Promise<void>((resolve) => (answer = resolve));
+      const persisted = vi.spyOn(navigator.storage, 'persisted').mockImplementation(async () => {
+        if (persisted.mock.calls.length === 2) answer();
+        return false;
+      });
+      const persist = vi.spyOn(navigator.storage, 'persist').mockImplementation(async () => {
+        await answered;
+        await setQuota();
+        return true;
+      });
+
+      await Promise.all([
+        service.writeFile('a/book.pdf', 'Books', book()),
+        service.writeFile('b/book.pdf', 'Books', book()),
+      ]);
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(await service.exists('a/book.pdf', 'Books')).toBe(true);
+      expect(await service.exists('b/book.pdf', 'Books')).toBe(true);
     });
   });
 
