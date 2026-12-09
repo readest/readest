@@ -1,11 +1,16 @@
+import clsx from 'clsx';
 import React, { useCallback, useEffect, useState } from 'react';
-import { MdCallMerge, MdOutlineDelete } from 'react-icons/md';
+import { MdCallMerge, MdMoreHoriz, MdOutlineDelete } from 'react-icons/md';
+import Dropdown from '@/components/Dropdown';
+import Menu from '@/components/Menu';
+import MenuItem from '@/components/MenuItem';
 import { BoxedList, SettingsRow } from '@/components/settings/primitives';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { StatisticsDb } from '@/services/statistics/statisticsDb';
-import type { BookStats } from '@/types/statistics';
-import BookStatsAlert, { type BookStatsAction } from './BookStatsAlert';
-import BookStatsPicker, { describeBookStats, toStatBook } from './BookStatsPicker';
+import type { BookStats, StatBook } from '@/types/statistics';
+import BookStatsDeleteAlert from './BookStatsDeleteAlert';
+import BookStatsMergeDialog from './BookStatsMergeDialog';
+import { toStatBook, useBookStatsEntries } from './bookStatsEntries';
 
 interface BookStatsListProps {
   db: StatisticsDb;
@@ -30,16 +35,14 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
   const _ = useTranslation();
   const [books, setBooks] = useState<BookStats[] | null>(null);
   const [failed, setFailed] = useState(false);
-  // the entries being merged into another, while their target is picked
-  const [merging, setMerging] = useState<BookStats[] | null>(null);
-  const [action, setAction] = useState<BookStatsAction | null>(null);
+  const { describe } = useBookStatsEntries();
+  // the entries offered to merge, and the one they merge into unless one is picked
+  const [merging, setMerging] = useState<{ books: BookStats[]; keep?: BookStats } | null>(null);
+  const [deleting, setDeleting] = useState<StatBook[] | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
 
-  // Entering or leaving selection starts over, closing a merge being picked.
-  useEffect(() => {
-    setChecked(new Set());
-    setMerging(null);
-  }, [selecting]);
+  // Entering or leaving selection starts over.
+  useEffect(() => setChecked(new Set()), [selecting]);
 
   const load = useCallback(() => {
     db.getBookStats()
@@ -69,46 +72,33 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
     );
   }
 
-  const alert = action && (
-    <BookStatsAlert
-      db={db}
-      action={action}
-      onClose={() => setAction(null)}
-      onDone={() => {
-        setMerging(null);
-        onSelectingDone();
-        load();
-        onChange();
-      }}
-    />
-  );
-
-  if (merging) {
-    // One entry merges into any other; checked entries merge into one of them.
-    const [first] = merging;
-    return (
-      <>
-        <BookStatsPicker
-          prompt={
-            merging.length === 1
-              ? _('Merge “{{title}}” into:', { title: first!.title })
-              : _('Merge {{count}} entries into:', { count: merging.length })
-          }
-          books={merging.length === 1 ? books.filter((b) => b !== first) : merging}
-          title={first!.title}
-          onPick={(target) =>
-            setAction({
-              type: 'merge',
-              sources: merging.filter((b) => b !== target).map(toStatBook),
-              target: toStatBook(target),
-            })
-          }
-          onCancel={() => setMerging(null)}
+  const done = () => {
+    setMerging(null);
+    onSelectingDone();
+    load();
+    onChange();
+  };
+  const dialogs = (
+    <>
+      {merging && (
+        <BookStatsMergeDialog
+          db={db}
+          books={merging.books}
+          keep={merging.keep && { book: toStatBook(merging.keep), stats: merging.keep }}
+          onClose={() => setMerging(null)}
+          onDone={done}
         />
-        {alert}
-      </>
-    );
-  }
+      )}
+      {deleting && (
+        <BookStatsDeleteAlert
+          db={db}
+          books={deleting}
+          onClose={() => setDeleting(null)}
+          onDone={done}
+        />
+      )}
+    </>
+  );
 
   if (selecting) {
     const picked = books.filter((b) => checked.has(b.md5));
@@ -137,18 +127,18 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
               type='button'
               className='btn btn-ghost btn-sm gap-1 px-2'
               disabled={picked.length < 2}
-              onClick={() => setMerging(picked)}
+              onClick={() => setMerging({ books: picked })}
             >
               <MdCallMerge className='h-5 w-5' />
               {_('Merge')}
             </button>
             <button
               type='button'
-              className='btn btn-ghost btn-sm text-error gap-1 px-2'
+              className='btn btn-ghost btn-sm gap-1 px-2'
               disabled={picked.length === 0}
-              onClick={() => setAction({ type: 'delete', books: picked.map(toStatBook) })}
+              onClick={() => setDeleting(picked.map(toStatBook))}
             >
-              <MdOutlineDelete className='h-5 w-5' />
+              <MdOutlineDelete className='text-error h-5 w-5' />
               {_('Delete')}
             </button>
           </div>
@@ -159,7 +149,8 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
               key={book.md5}
               asLabel
               label={book.title}
-              description={describeBookStats(book, _)}
+              description={describe(book)}
+              className='py-2'
             >
               <input
                 type='checkbox'
@@ -171,7 +162,7 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
             </SettingsRow>
           ))}
         </BoxedList>
-        {alert}
+        {dialogs}
       </>
     );
   }
@@ -179,32 +170,49 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
   return (
     <>
       <BoxedList>
-        {books.map((book) => (
-          <SettingsRow key={book.md5} label={book.title} description={describeBookStats(book, _)}>
-            <div className='flex shrink-0 items-center'>
-              <button
-                type='button'
-                className='btn btn-ghost btn-sm px-1'
-                title={_('Merge Statistics')}
-                aria-label={_('Merge statistics of {{title}}', { title: book.title })}
-                onClick={() => setMerging([book])}
+        {books.map((book, i) => {
+          // The last rows' menus open upward: below them, the dialog's edge clips them.
+          const up = i >= 2 && i >= books.length - 2;
+          return (
+            <SettingsRow
+              key={book.md5}
+              label={book.title}
+              description={describe(book)}
+              className='py-2'
+            >
+              <Dropdown
+                label={_('More actions')}
+                className={clsx('dropdown-end', up ? 'dropdown-top' : 'dropdown-bottom')}
+                buttonClassName='btn btn-ghost btn-sm btn-circle -me-2'
+                toggleButton={<MdMoreHoriz className='h-5 w-5' />}
               >
-                <MdCallMerge className='h-5 w-5' />
-              </button>
-              <button
-                type='button'
-                className='btn btn-ghost btn-sm px-1'
-                title={_('Delete Statistics')}
-                aria-label={_('Delete statistics of {{title}}', { title: book.title })}
-                onClick={() => setAction({ type: 'delete', books: [toStatBook(book)] })}
-              >
-                <MdOutlineDelete className='text-error h-5 w-5' />
-              </button>
-            </div>
-          </SettingsRow>
-        ))}
+                <Menu
+                  className={clsx(
+                    'dropdown-content bg-base-100 rounded-box z-[1] w-56 border p-1 shadow-sm',
+                    // the menu hangs from below the toggle; upward, it clears it
+                    up && 'mb-9',
+                  )}
+                >
+                  <MenuItem
+                    label={_('Merge Statistics')}
+                    Icon={MdCallMerge}
+                    onClick={() =>
+                      setMerging({ books: books.filter((b) => b !== book), keep: book })
+                    }
+                  />
+                  <MenuItem
+                    label={_('Delete Statistics')}
+                    Icon={MdOutlineDelete}
+                    iconClassName='text-error'
+                    onClick={() => setDeleting([toStatBook(book)])}
+                  />
+                </Menu>
+              </Dropdown>
+            </SettingsRow>
+          );
+        })}
       </BoxedList>
-      {alert}
+      {dialogs}
     </>
   );
 };
