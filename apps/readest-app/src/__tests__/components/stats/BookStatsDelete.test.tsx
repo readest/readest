@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { DropdownProvider } from '@/context/DropdownContext';
 import type { BookStats } from '@/types/statistics';
 import { eventDispatcher } from '@/utils/event';
 
@@ -72,9 +73,19 @@ const openBooksPage = async () => {
   const { default: ReadingStatsDialog, setReadingStatsDialogVisible } = await import(
     '@/components/stats/ReadingStatsDialog'
   );
-  render(<ReadingStatsDialog />);
+  render(
+    <DropdownProvider>
+      <ReadingStatsDialog />
+    </DropdownProvider>,
+  );
   await act(async () => setReadingStatsDialogVisible(true));
   fireEvent.click(await screen.findByRole('button', { name: 'Statistics by Book' }));
+};
+
+// An entry's actions are in its own menu.
+const deleteFromMenu = (row: number) => {
+  fireEvent.click(screen.getAllByRole('button', { name: 'More actions' })[row]!);
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Delete Statistics' }));
 };
 
 describe('Statistics by Book', () => {
@@ -84,7 +95,7 @@ describe('Statistics by Book', () => {
     expect(await screen.findByText('Dune')).toBeTruthy();
     expect(screen.getByText(/^3h 20m · /)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete statistics of Dune (old copy)' }));
+    deleteFromMenu(1);
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText(/removed from this device/)).toBeTruthy();
     fireEvent.click(within(alert).getByRole('button', { name: 'Delete' }));
@@ -106,12 +117,12 @@ describe('Statistics by Book', () => {
     ]);
     await openBooksPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Select' }));
-    // the per-entry actions give way to checkboxes
-    expect(screen.queryByRole('button', { name: 'Delete statistics of Dune' })).toBeNull();
+    // the per-entry menus give way to checkboxes
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
     const deleteSelected = screen.getByRole('button', { name: 'Delete' });
     expect((deleteSelected as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Dune (copy 1)' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Dune (copy 2)' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Dune \(copy 1\)/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Dune \(copy 2\)/ }));
     expect(screen.getByText('2 selected')).toBeTruthy();
 
     fireEvent.click(deleteSelected);
@@ -128,7 +139,17 @@ describe('Statistics by Book', () => {
     expect(screen.queryByText('Dune (copy 2)')).toBeNull();
     // back to the list, out of selection
     expect(screen.queryByRole('checkbox')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Delete statistics of Dune' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'More actions' })).toHaveLength(1);
+  });
+
+  it('opens the menus of the last rows upward, clear of the dialog’s bottom edge', async () => {
+    fakeDb(['a', 'b', 'c', 'd'].map((md5) => entry(md5, `Book ${md5}`, 60)));
+    await openBooksPage();
+    await screen.findByText('Book a');
+    const menus = screen
+      .getAllByRole('button', { name: 'More actions' })
+      .map((button) => button.parentElement!.querySelector('details')!.className);
+    expect(menus.map((c) => c.includes('dropdown-top'))).toEqual([false, false, true, true]);
   });
 
   it('selects every book at once and leaves selection with Cancel', async () => {
@@ -151,7 +172,8 @@ describe('Statistics by Book', () => {
     sync.user = { id: 'u' };
     fakeDb([entry('a', 'Dune', 600)]);
     await openBooksPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete statistics of Dune' }));
+    await screen.findByText('Dune');
+    deleteFromMenu(0);
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText(/removed from all your devices/)).toBeTruthy();
     fireEvent.click(within(alert).getByRole('button', { name: 'Delete' }));
@@ -165,7 +187,8 @@ describe('Statistics by Book', () => {
     const toast = vi.spyOn(eventDispatcher, 'dispatch');
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await openBooksPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete statistics of Dune' }));
+    await screen.findByText('Dune');
+    deleteFromMenu(0);
     fireEvent.click(
       within(await screen.findByRole('alert')).getByRole('button', { name: 'Delete' }),
     );

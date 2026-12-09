@@ -6,12 +6,13 @@ const getViewSettingsMock = vi.fn<(bookKey: string) => { isGlobal?: boolean } | 
 );
 const setViewSettingsMock = vi.fn();
 const getViewMock = vi.fn(() => null);
-const getViewStateMock = vi.fn(() => undefined);
+const getViewStateMock = vi.fn<() => { isPrimary?: boolean } | undefined>(() => undefined);
+let bookKeys: string[] = [];
 
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: {
     getState: () => ({
-      bookKeys: [],
+      bookKeys,
       getView: getViewMock,
       getViewState: getViewStateMock,
       getViewSettings: getViewSettingsMock,
@@ -20,17 +21,18 @@ vi.mock('@/store/readerStore', () => ({
   },
 }));
 
+const getConfigMock = vi.fn<() => object | null>(() => null);
+const saveConfigMock = vi.fn<() => Promise<void>>(async () => {});
 vi.mock('@/store/bookDataStore', () => ({
   useBookDataStore: {
-    getState: () => ({
-      getConfig: vi.fn(() => null),
-      saveConfig: vi.fn(),
-    }),
+    getState: () => ({ getConfig: getConfigMock, saveConfig: saveConfigMock }),
   },
 }));
 
+const applyTranslationStyleMock = vi.fn();
 vi.mock('@/utils/style', () => ({
   getStyles: vi.fn(() => ''),
+  applyTranslationStyle: (viewSettings: ViewSettings) => applyTranslationStyleMock(viewSettings),
 }));
 
 import {
@@ -61,9 +63,14 @@ const makeTextureSettings = (overrides: Partial<SystemSettings> = {}): SystemSet
   }) as unknown as SystemSettings;
 
 beforeEach(() => {
+  applyTranslationStyleMock.mockReset();
   getViewSettingsMock.mockReset();
   getViewSettingsMock.mockReturnValue(undefined);
   setViewSettingsMock.mockReset();
+  bookKeys = [];
+  getViewStateMock.mockReset().mockReturnValue(undefined);
+  getConfigMock.mockReset().mockReturnValue(null);
+  saveConfigMock.mockReset().mockResolvedValue(undefined);
   useSettingsStore.setState({
     settings: makeSettings(),
     setSettings: (s: SystemSettings) => useSettingsStore.setState({ settings: s }),
@@ -225,6 +232,38 @@ describe('saveViewSettings', () => {
     // into the cross-device globals.
     expect(referenceChanges).toHaveLength(0);
     expect(useSettingsStore.getState().settings).toBe(initial);
+  });
+
+  // Paragraph Mode copies the paragraph into the app's own document, styled by
+  // the translation styles there: they must follow the setting, as the book does.
+  // Another window's save makes this one re-read settings.json. A change in
+  // memory whose save waits on the open books' config writes would be read
+  // over with the old value (#8532).
+  test('starts the global save before writing the open books', () => {
+    bookKeys = ['book-1'];
+    getViewSettingsMock.mockReturnValue({ isGlobal: true });
+    getViewStateMock.mockReturnValue({ isPrimary: true });
+    getConfigMock.mockReturnValue({});
+    saveConfigMock.mockReturnValue(new Promise(() => {}));
+
+    void saveViewSettings(envConfig, 'book-1', 'userStylesheet', 'p { color: red }');
+
+    expect(useSettingsStore.getState().saveSettings).toHaveBeenCalledWith(
+      envConfig,
+      useSettingsStore.getState().settings,
+    );
+  });
+
+  test('refreshes the translation styles of the app document', async () => {
+    getViewSettingsMock.mockImplementation(
+      () => ({ isGlobal: false, hideEmbeddedTranslation: false }) as Partial<ViewSettings>,
+    );
+
+    await saveViewSettings(envConfig, 'book-1', 'hideEmbeddedTranslation', true);
+
+    expect(applyTranslationStyleMock).toHaveBeenCalledWith(
+      expect.objectContaining({ hideEmbeddedTranslation: true }),
+    );
   });
 
   test('a caller can save globally from a per-book scope', async () => {

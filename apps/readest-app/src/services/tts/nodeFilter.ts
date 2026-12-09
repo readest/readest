@@ -3,7 +3,7 @@ import { isMutedRubyNode } from '@/utils/ruby';
 
 // Node filter shared by the live TTS instance and the timeline enumeration —
 // the two MUST segment identically or timeline sentences drift from marks.
-export const createTTSNodeFilter = () => {
+export const createTTSNodeFilter = ({ skipEmbeddedTranslation = false } = {}) => {
   const reject = createRejectFilter({
     tags: ['canvas', 'br'],
     // Footnotes/endnotes are hidden in the rendered page (see the
@@ -15,6 +15,9 @@ export const createTTSNodeFilter = () => {
       'epubtype-footnote',
       'duokan-footnote-content',
       'duokan-footnote-item',
+      // A bilingual book's translations while Hide Embedded Translation hides
+      // them (getTranslationStyles).
+      ...(skipEmbeddedTranslation ? ['immersive-translate-target-wrapper'] : []),
     ],
     attributeTokens: [
       {

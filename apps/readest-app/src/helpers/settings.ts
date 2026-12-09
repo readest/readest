@@ -4,7 +4,7 @@ import { EnvConfigType } from '@/services/environment';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { getStyles } from '@/utils/style';
+import { applyTranslationStyle, getStyles } from '@/utils/style';
 
 /**
  * Resolve the effective background texture for the library page (issue #4743).
@@ -76,6 +76,8 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
       if (applyStyles) {
         const view = getView(bookKey);
         view?.renderer.setStyles?.(getStyles(viewSettings));
+        // Paragraph Mode shows its paragraph in the app's document, under these.
+        applyTranslationStyle(viewSettings);
       }
       const config = getConfig(bookKey);
       if (viewState?.isPrimary && config) {
@@ -98,10 +100,15 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
     };
     setSettings(nextSettings);
 
-    for (const bookKey of bookKeys) {
-      await applyViewSettings(bookKey);
-    }
-    await saveSettings(envConfig, nextSettings);
+    // Start the save with the change, not after the open books' config writes:
+    // a window re-reads settings.json when another window saves (#8532), and
+    // must find this change there.
+    await Promise.all([
+      saveSettings(envConfig, nextSettings),
+      (async () => {
+        for (const bookKey of bookKeys) await applyViewSettings(bookKey);
+      })(),
+    ]);
   } else if (bookKey) {
     await applyViewSettings(bookKey);
   }

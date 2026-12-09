@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useEnv } from '@/context/EnvContext';
 import { getBatteryInfo } from 'tauri-plugin-device-info-api';
 import { isTauriAppPlatform } from '@/services/environment';
@@ -12,6 +12,10 @@ interface BatteryManager extends EventTarget {
 export function useCurrentBatteryStatus(enabled: boolean) {
   const { appService } = useEnv();
   const [batteryLevel, setBatteryLevel] = useState<number | null>(null);
+  // The device-info plugin reads the system's batteries. On a desktop without
+  // one it reports no level, while Chromium's navigator.getBattery() reports
+  // the spec's default, a full battery: no battery is shown then.
+  const noBattery = useRef(false);
 
   useEffect(() => {
     if (!enabled || typeof navigator === 'undefined' || !('getBattery' in navigator)) {
@@ -21,6 +25,7 @@ export function useCurrentBatteryStatus(enabled: boolean) {
     let battery: BatteryManager | null = null;
 
     const updateBatteryInfo = (batt: BatteryManager) => {
+      if (noBattery.current) return;
       const level = Math.round(batt.level * 100);
       setBatteryLevel(level);
     };
@@ -50,8 +55,11 @@ export function useCurrentBatteryStatus(enabled: boolean) {
     const fetchBatteryInfo = async () => {
       try {
         const info = await getBatteryInfo();
-        if (info.level !== undefined) {
+        if (typeof info.level === 'number') {
           setBatteryLevel(Math.round(info.level));
+        } else {
+          noBattery.current = true;
+          setBatteryLevel(null);
         }
       } catch (error) {
         console.error('Failed to fetch battery info:', error);

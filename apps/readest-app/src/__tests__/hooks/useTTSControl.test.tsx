@@ -74,6 +74,7 @@ const mockViewSettings = {
   ttsParagraphGap: 0.3,
   ttsHighlightOptions: { style: 'highlight', color: '#ffff00' },
   ttsSkipInlineAnnotations: false,
+  hideEmbeddedTranslation: false,
   isEink: false,
   ttsMediaMetadata: 'sentence',
   translationEnabled: false,
@@ -177,6 +178,7 @@ vi.mock('@/services/tts', () => ({
       updateHighlightOptions: vi.fn(),
       setHighlightGranularity: vi.fn(),
       setSkipInlineAnnotations: vi.fn(),
+      setSkipEmbeddedTranslation: vi.fn(),
       setCustomTTSServices: vi.fn(),
       setLang: vi.fn(),
       setRate: vi.fn(),
@@ -447,6 +449,37 @@ describe('useTTSControl concurrent tts-speak events', () => {
       // cleanly (otherwise the act() would never settle).
       while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
       await Promise.all([p1, p2]);
+    });
+  });
+});
+
+describe('useTTSControl with embedded translations hidden', () => {
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+    mockViewSettings.hideEmbeddedTranslation = true;
+  });
+  afterEach(() => {
+    cleanup();
+    mockViewSettings.hideEmbeddedTranslation = false;
+  });
+
+  // Hide Embedded Translation (#8535): Read Aloud skips what the page hides.
+  it('tells the new controller to skip them', async () => {
+    render(<Harness />);
+
+    await act(async () => {
+      const started = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+
+      expect(ttsControllerInstances).toHaveLength(1);
+      expect(
+        (ttsControllerInstances[0] as { setSkipEmbeddedTranslation: ReturnType<typeof vi.fn> })
+          .setSkipEmbeddedTranslation,
+      ).toHaveBeenCalledWith(true);
+
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await started;
     });
   });
 });
@@ -2393,6 +2426,7 @@ describe('useTTSControl background session lifecycle', () => {
     updateHighlightOptions: vi.fn(),
     setHighlightGranularity: vi.fn(),
     setSkipInlineAnnotations: vi.fn(),
+    setSkipEmbeddedTranslation: vi.fn(),
     setCustomTTSServices: vi.fn(),
     drawLoopRange: vi.fn(),
     getVoiceId: vi.fn().mockReturnValue(''),

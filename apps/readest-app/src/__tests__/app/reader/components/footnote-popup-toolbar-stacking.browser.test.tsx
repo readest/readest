@@ -60,6 +60,7 @@ vi.mock('@/app/reader/utils/annotatorUtil', () => ({
 }));
 vi.mock('@/utils/style', () => ({
   applyLinkHitArea: () => {},
+  applyTranslationStyle: () => {},
   keepTextAlignment: () => {},
   getBaseFontFamily: () => 'serif',
   getBaseFontSize: () => 16,
