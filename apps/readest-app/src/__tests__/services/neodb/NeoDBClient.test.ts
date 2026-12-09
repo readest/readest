@@ -507,6 +507,26 @@ describe('NeoDBClient.syncNotes', () => {
     });
   });
 
+  test('keeps the uuids it posted when a later request fails, and returns the failure', async () => {
+    let next = 0;
+    route(
+      on('GET', NOTES, () => noteList()),
+      on('POST', NOTES, () =>
+        ++next === 1 ? json(remoteNote('n1', '')) : json({ message: 'Bad gateway' }, 502),
+      ),
+    );
+
+    const result = await newClient()
+      .syncNotes(
+        book(),
+        cfg({ neodb: LINK, booknotes: [highlight('a', 'First'), highlight('b', 'Second')] }),
+      )
+      .catch((thrown: unknown) => ({ thrown }));
+
+    expect(result).toMatchObject({ link: { notes: { a: 'n1' } }, posted: 1 });
+    expect(result).toHaveProperty('failure', expect.any(Error));
+  });
+
   test('reads every page of notes, and sends bookmarks and handwriting nowhere', async () => {
     fetchMock.mockReset();
     route(

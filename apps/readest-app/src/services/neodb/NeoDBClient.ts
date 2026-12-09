@@ -33,6 +33,8 @@ export interface NeoDBNotesResult {
   posted: number;
   updated: number;
   deleted: number;
+  /** Why the sync stopped early; `link` still records the notes posted before. */
+  failure?: unknown;
 }
 
 type CatalogItem = {
@@ -344,35 +346,42 @@ export class NeoDBClient {
     const highlights = (config.booknotes ?? []).filter(
       (note) => (note.type === 'annotation' || note.type === 'excerpt') && note.text?.trim(),
     );
-    for (const note of highlights) {
-      const mine = posted[note.id] ? remote.get(posted[note.id]!) : undefined;
-      if (note.deletedAt) {
-        if (mine) {
-          await this.deleteNote(mine.uuid);
-          result.deleted++;
+    // A request failing partway still returns the notes posted before it, so
+    // the next sync can replace or remove them.
+    let failure: unknown;
+    try {
+      for (const note of highlights) {
+        const mine = posted[note.id] ? remote.get(posted[note.id]!) : undefined;
+        if (note.deletedAt) {
+          if (mine) {
+            await this.deleteNote(mine.uuid);
+            result.deleted++;
+          }
+          delete posted[note.id];
+          continue;
         }
-        delete posted[note.id];
-        continue;
+        const content = noteContent(note);
+        if (mine && sameContent(mine.content, content)) continue;
+        // Another device posted it before its record reached this one.
+        const twin = mine
+          ? undefined
+          : [...remote.values()].find((r) => !taken.has(r.uuid) && sameContent(r.content, content));
+        if (twin) {
+          posted[note.id] = twin.uuid;
+          taken.add(twin.uuid);
+          continue;
+        }
+        // The web app can't send PUT (NeoDB's CORS allows GET, POST and DELETE),
+        // so a changed note is replaced on every platform alike.
+        if (mine) await this.deleteNote(mine.uuid);
+        posted[note.id] = await this.postNote(link.uuid, content);
+        taken.add(posted[note.id]!);
+        if (mine) result.updated++;
+        else result.posted++;
       }
-      const content = noteContent(note);
-      if (mine && sameContent(mine.content, content)) continue;
-      // Another device posted it before its record reached this one.
-      const twin = mine
-        ? undefined
-        : [...remote.values()].find((r) => !taken.has(r.uuid) && sameContent(r.content, content));
-      if (twin) {
-        posted[note.id] = twin.uuid;
-        taken.add(twin.uuid);
-        continue;
-      }
-      // The web app can't send PUT (NeoDB's CORS allows GET, POST and DELETE),
-      // so a changed note is replaced on every platform alike.
-      if (mine) await this.deleteNote(mine.uuid);
-      posted[note.id] = await this.postNote(link.uuid, content);
-      taken.add(posted[note.id]!);
-      if (mine) result.updated++;
-      else result.posted++;
+    } catch (error) {
+      failure = error;
     }
-    return { link: { ...link, notes: posted }, ...result };
+    return { link: { ...link, notes: posted }, ...result, failure };
   }
 }

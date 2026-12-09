@@ -57,14 +57,15 @@ export const useNeoDBSync = (bookKey: string) => {
   // Remember the matched book so later syncs skip the search and the book menu
   // shows it. A notes sync also records the notes it posted; a progress push
   // only fills in a missing link, so it never writes back a stale record. A
-  // book the user linked meanwhile stays: the check and the in-memory update
-  // come before any await.
+  // book the user linked, relinked or unlinked during the sync stays as they
+  // left it: the check and the in-memory update come before any await.
   const rememberLink = useCallback(
-    async (link: NeoDBBookLink, withNotes = false) => {
+    async (startedWith: NeoDBBookLink | undefined, link: NeoDBBookLink, withNotes = false) => {
       const current = getConfig(bookKey);
       if (!current) return;
-      const linked = current.neodb?.server === link.server ? current.neodb : undefined;
-      if (linked && (linked.uuid !== link.uuid || !withNotes)) return;
+      const { server, uuid } = current.neodb ?? {};
+      if (server !== startedWith?.server || uuid !== startedWith?.uuid) return;
+      if (!withNotes && server === link.server) return;
       setConfig(bookKey, { neodb: link });
       const { settings } = useSettingsStore.getState();
       await saveConfig(envConfig, bookKey, { ...current, neodb: link }, settings);
@@ -115,9 +116,10 @@ export const useNeoDBSync = (bookKey: string) => {
     (silent: boolean) =>
       run('progress', silent, async (client) => {
         const book = getBookData(bookKey)!.book!;
-        const link = await client.pushProgress(book, getConfig(bookKey)!);
+        const config = getConfig(bookKey)!;
+        const link = await client.pushProgress(book, config);
         recordPush(book.title, 'progress', 1);
-        await rememberLink(link);
+        await rememberLink(config.neodb, link);
         return _('Reading progress synced to NeoDB');
       }),
     [_, bookKey, getBookData, getConfig, rememberLink, run],
@@ -128,10 +130,12 @@ export const useNeoDBSync = (bookKey: string) => {
       queueNotes(bookKey.split('-')[0]!, () =>
         run('notes', silent, async (client) => {
           const book = getBookData(bookKey)!.book!;
-          const result = await client.syncNotes(book, getConfig(bookKey)!);
+          const config = getConfig(bookKey)!;
+          const result = await client.syncNotes(book, config);
+          await rememberLink(config.neodb, result.link, true);
+          if (result.failure) throw result.failure;
           const changed = result.posted + result.updated + result.deleted;
           recordPush(book.title, 'notes', changed);
-          await rememberLink(result.link, true);
           return changed === 0
             ? _('No new NeoDB note changes to sync.')
             : _('NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted', {

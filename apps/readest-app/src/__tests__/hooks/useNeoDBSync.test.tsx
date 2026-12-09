@@ -184,10 +184,52 @@ test('keeps the notes it posted with the link, but not over a book linked meanwh
   h.pushProgress.mockResolvedValue({ ...LINK, notes: {} });
   await act(async () => fire('neodb-push-progress'));
   expect(h.saveConfig).not.toHaveBeenCalled();
+});
 
-  h.config = { ...h.config, neodb: { ...LINK, uuid: 'picked' } };
+test('leaves a book linked, relinked or unlinked during a sync as the reader left it', async () => {
+  renderHook(() => useNeoDBSync('b'));
+  for (const meanwhile of [undefined, { ...LINK, uuid: 'picked' }]) {
+    for (const kind of ['notes', 'progress'] as const) {
+      let finish!: (value: unknown) => void;
+      const pending = new Promise((resolve) => (finish = resolve));
+      (kind === 'notes' ? h.syncNotes : h.pushProgress).mockReturnValueOnce(pending);
+      h.config = { ...h.config, neodb: LINK };
+
+      await act(async () => fire(`neodb-push-${kind}`));
+      h.config = { ...h.config, neodb: meanwhile };
+      await act(async () =>
+        finish(
+          kind === 'notes' ? { ...NOTES_RESULT, link: { ...LINK, notes: { a: 'n1' } } } : LINK,
+        ),
+      );
+
+      expect(h.setConfig, `${kind}, then ${meanwhile?.uuid ?? 'unlinked'}`).not.toHaveBeenCalled();
+      expect(h.saveConfig).not.toHaveBeenCalled();
+    }
+  }
+});
+
+test('keeps the notes a sync posted before it failed, and reports the failure', async () => {
+  const failure = new Error('HTTP 502');
+  h.syncNotes.mockResolvedValue({
+    ...NOTES_RESULT,
+    link: { ...LINK, notes: { a: 'n1' } },
+    failure,
+  });
+  h.config = { ...h.config, neodb: LINK };
+  renderHook(() => useNeoDBSync('b'));
+
   await act(async () => fire('neodb-push-notes'));
-  expect(h.saveConfig).not.toHaveBeenCalled();
+  expect(h.saveConfig).toHaveBeenCalledWith(
+    {},
+    'b',
+    expect.objectContaining({ neodb: { ...LINK, notes: { a: 'n1' } } }),
+    h.store.settings,
+  );
+  expect(h.recordFlow).toHaveBeenCalledWith(
+    expect.objectContaining({ kind: 'notes', error: 'HTTP 502' }),
+  );
+  expect(h.dispatch).toHaveBeenCalledWith('toast', expect.objectContaining({ type: 'error' }));
 });
 
 test('puts the link in the book config before saving it, so a book linked meanwhile wins', async () => {

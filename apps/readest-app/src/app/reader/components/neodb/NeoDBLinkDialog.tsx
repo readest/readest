@@ -65,19 +65,27 @@ const NeoDBLinkDialog = ({ bookKey, onClose }: NeoDBLinkDialogProps) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const persist = async (link: NeoDBBookLink | undefined, message: string) => {
+  const persist = async (picked: NeoDBBookLink | undefined, message: string) => {
     setError('');
     setBusy(true);
     try {
       const current = getConfig(bookKey);
       if (!current) throw new Error(_('Book configuration is unavailable'));
+      // Picking the linked book again keeps the record of the notes posted to
+      // it, read now: a sync may have added to it while the dialog was open.
+      const stored = current.neodb;
+      const link =
+        picked && stored?.notes && picked.server === stored.server && picked.uuid === stored.uuid
+          ? { ...picked, notes: stored.notes }
+          : picked;
+      // In the book config before the save, so a sync ending meanwhile sees it.
+      setConfig(bookKey, { neodb: link });
       await saveConfig(
         envConfig,
         bookKey,
         { ...current, neodb: link, updatedAt: Date.now() },
         settings,
       );
-      setConfig(bookKey, { neodb: link });
       eventDispatcher.dispatch('toast', { type: 'info', message });
       onClose();
     } catch (cause) {
@@ -87,14 +95,11 @@ const NeoDBLinkDialog = ({ bookKey, onClose }: NeoDBLinkDialogProps) => {
     }
   };
 
-  const linkTo = (candidate: NeoDBBookCandidate) => {
-    // Picking the linked book again keeps the record of the notes posted to it.
-    const notes = linked?.uuid === candidate.uuid ? linked.notes : undefined;
-    return persist(
-      { server, uuid: candidate.uuid, title: candidate.title, ...(notes && { notes }) },
+  const linkTo = (candidate: NeoDBBookCandidate) =>
+    persist(
+      { server, uuid: candidate.uuid, title: candidate.title },
       _('Linked to “{{title}}”', { title: candidate.title }),
     );
-  };
 
   const unlink = () =>
     persist(undefined, _('NeoDB link removed. The next sync will match the book again.'));
