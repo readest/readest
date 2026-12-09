@@ -124,9 +124,6 @@ export function migrateLibraryThenSort(settings: SystemSettings): void {
 }
 
 export async function loadSettings(ctx: Context): Promise<SystemSettings> {
-  // Read back this window's own queued saves, not the file from before them:
-  // a window re-reads settings.json when another window saves (#8532).
-  await settingsWrites.catch(() => {});
   const defaultSettings: SystemSettings = {
     ...DEFAULT_SYSTEM_SETTINGS,
     ...(ctx.isMobile ? DEFAULT_MOBILE_SYSTEM_SETTINGS : {}),
@@ -140,12 +137,21 @@ export async function loadSettings(ctx: Context): Promise<SystemSettings> {
     globalViewSettings: getDefaultViewSettings(ctx),
   } as SystemSettings;
 
-  let settings = await safeLoadJSON<SystemSettings>(
-    ctx.fs,
-    SETTINGS_FILENAME,
-    'Settings',
-    defaultSettings,
-  );
+  // Read back this window's own saves, including any started during the read:
+  // a window re-reads settings.json when another window saves (#8532), and
+  // must not drop its own change from memory.
+  let settings: SystemSettings;
+  let saves: number;
+  do {
+    saves = saveCount;
+    await settingsWrites.catch(() => {});
+    settings = await safeLoadJSON<SystemSettings>(
+      ctx.fs,
+      SETTINGS_FILENAME,
+      'Settings',
+      defaultSettings,
+    );
+  } while (saves !== saveCount);
 
   const version = settings.version ?? 0;
   if (ctx.isAppDataSandbox || version < SYSTEM_SETTINGS_VERSION) {

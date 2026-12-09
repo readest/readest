@@ -196,4 +196,39 @@ describe('saveSettings', () => {
 
     expect((await loading).replicaDeviceId).toBe('saved by this window');
   });
+
+  // A change made while the read is in flight would otherwise be replaced in
+  // memory by the older file, and written back as the old value later.
+  it('includes a save this window started while it was reading', async () => {
+    const { fs, files } = makeFs();
+    files.set(SETTINGS_FILENAME, JSON.stringify(settingsWith('before')));
+    const readFile = fs.readFile.bind(fs);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reading!: () => void;
+    const started = new Promise<void>((resolve) => {
+      reading = resolve;
+    });
+    let holdNext = true;
+    fs.readFile = (async (path: string, ...rest: unknown[]) => {
+      if (path === SETTINGS_FILENAME && holdNext) {
+        holdNext = false;
+        const content = await (readFile as (...args: unknown[]) => Promise<string>)(path, ...rest);
+        reading();
+        await held;
+        return content;
+      }
+      return (readFile as (...args: unknown[]) => Promise<string>)(path, ...rest);
+    }) as FileSystem['readFile'];
+
+    const loading = loadSettings({ fs, isMobile: false, isEink: false, isAppDataSandbox: false });
+    await started;
+    const saving = saveSettings(fs, settingsWith('saved during the read'));
+    release();
+    await saving;
+
+    expect((await loading).replicaDeviceId).toBe('saved during the read');
+  });
 });

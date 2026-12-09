@@ -139,7 +139,12 @@ export const mergeSyncedGlobalSettings = (
   if (payload.forgottenConnection) {
     merged = withConnectionForgotten(merged, payload.forgottenConnection);
   }
-  return merged;
+  // Keep this window's objects where nothing changed: effects keyed on one
+  // re-run on a new reference (a new customFonts list starts a cloud sync).
+  const unchanged = (Object.keys(merged) as (keyof SystemSettings)[]).filter(
+    (key) => JSON.stringify(merged[key]) === JSON.stringify(local[key]),
+  );
+  return keepLocal(merged, local, unchanged);
 };
 
 /**

@@ -164,6 +164,26 @@ describe('mergeSyncedGlobalSettings', () => {
     expect(merged.readwise).toMatchObject({ accessToken: 'new', lastSyncedAt: 7 });
   });
 
+  // Effects keyed on a slice re-run on a new reference: a new customFonts
+  // list starts a cloud library sync pass.
+  test("keeps this window's objects where the saved copy has the same content", () => {
+    const local = makeLocal({
+      customFonts: [{ id: 'font', name: 'Font' }] as SystemSettings['customFonts'],
+    });
+    const sameOnDisk = JSON.parse(
+      JSON.stringify({ ...local, libraryColumns: 5 }),
+    ) as SystemSettings;
+    const merged = mergeSyncedGlobalSettings(local, sameOnDisk, {});
+    expect(merged.libraryColumns).toBe(5);
+    expect(merged.customFonts).toBe(local.customFonts);
+    expect(merged.globalViewSettings).toBe(local.globalViewSettings);
+    expect(merged.kosync).toBe(local.kosync);
+
+    const newFont = [{ id: 'other', name: 'Other' }] as SystemSettings['customFonts'];
+    const changed = mergeSyncedGlobalSettings(local, { ...sameOnDisk, customFonts: newFont }, {});
+    expect(changed.customFonts).toEqual(newFont);
+  });
+
   test('returns a new object without mutating either copy', () => {
     const local = makeLocal();
     const fromDisk = makeLocal({ libraryColumns: 5 });
