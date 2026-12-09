@@ -263,6 +263,26 @@ test('an unlink after a progress push linked the book stays, though a notes sync
   expect(h.saveConfig).not.toHaveBeenCalled();
 });
 
+test('keeps the notes it posted when the reader picks the same book again during the sync', async () => {
+  let finish!: (value: unknown) => void;
+  h.syncNotes.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+  h.config = { ...h.config, neodb: LINK };
+  renderHook(() => useNeoDBSync('b'));
+
+  await act(async () => fire('neodb-push-notes'));
+  // Link Book, picking the linked book again.
+  recordNeoDBLinkChoice('b');
+  const withNotes = { ...LINK, notes: { a: 'n1' } };
+  await act(async () => finish({ ...NOTES_RESULT, link: withNotes }));
+
+  expect(h.saveConfig).toHaveBeenCalledWith(
+    {},
+    'b',
+    expect.objectContaining({ neodb: withNotes }),
+    h.store.settings,
+  );
+});
+
 test('keeps the notes a sync posted before it failed, and reports the failure', async () => {
   const failure = new Error('HTTP 502');
   h.syncNotes.mockResolvedValue({
