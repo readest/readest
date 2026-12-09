@@ -818,7 +818,7 @@ export const parseAuthors = (
  * part of the name ("Le Guin, Ursula Kroeber", #8237). A PDF's Author, a
  * comic's Writer or an Audiobookshelf author is free text that may list several.
  */
-const getBookAuthors = (book: Book): string[] => {
+export const getBookAuthors = (book: Book): string[] => {
   const creators = book.metadata?.author;
   if (!creators || formatAuthors(creators, book.primaryLanguage) !== book.author) {
     return parseAuthors(book.author, book.primaryLanguage);
