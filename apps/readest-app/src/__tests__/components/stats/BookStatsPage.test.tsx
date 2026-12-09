@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { BookStats, PageStatEvent } from '@/types/statistics';
+import { eventDispatcher } from '@/utils/event';
 
 // A book's own page in Reading Statistics (#7908): its figures, the days it
 // was read, and merging or deleting its statistics. Statistics by Book and
@@ -15,7 +16,12 @@ const sync = vi.hoisted(() => ({
   mergeBookStats: vi.fn(),
 }));
 // The books with statistics on this device, and a read that fails.
-const store = vi.hoisted(() => ({ left: [] as unknown[], failEvents: false, failTotals: false }));
+const store = vi.hoisted(() => ({
+  left: [] as unknown[],
+  failEvents: false,
+  failTotals: false,
+  failList: false,
+}));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => env }));
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string, p?: Record<string, unknown>) =>
@@ -62,6 +68,7 @@ const fakeDb = () => {
   store.left = [DUNE, EMMA];
   store.failEvents = false;
   store.failTotals = false;
+  store.failList = false;
   const books = () => store.left as BookStats[];
   sync.deleteBookStats.mockImplementation(async (_db, _client, gone: { bookMd5: string }[]) => {
     store.left = books().filter((b) => !gone.some((d) => d.bookMd5 === b.md5));
@@ -77,7 +84,10 @@ const fakeDb = () => {
       if (store.failTotals) throw new Error('disk I/O error');
       return { seconds: 0, books: books().length, pages: 0 };
     },
-    getBookStats: async (md5?: string) => books().filter((b) => !md5 || b.md5 === md5),
+    getBookStats: async (md5?: string) => {
+      if (!md5 && store.failList) throw new Error('disk I/O error');
+      return books().filter((b) => !md5 || b.md5 === md5);
+    },
     getBookEvents: async (md5: string) => {
       if (store.failEvents) throw new Error('disk I/O error');
       return books().some((b) => b.md5 === md5) && md5 === 'dune' ? DUNE_EVENTS : [];
@@ -164,6 +174,45 @@ describe('A book’s statistics page', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Merge' }));
 
     expect(await screen.findByText('7m')).toBeTruthy();
+  });
+
+  it('says so when nothing can be read after a merge', async () => {
+    await openDunePage();
+    sync.mergeBookStats.mockImplementation(async () => {
+      store.left = [{ ...DUNE, seconds: 420 }];
+      store.failEvents = true;
+      store.failTotals = true;
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Merge Statistics' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Merge Statistics' });
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /^Emma/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Merge' }));
+
+    // not the figures from before the merge
+    expect(await screen.findByText('Failed to load reading statistics')).toBeTruthy();
+    expect(screen.queryByText('Average Pace')).toBeNull();
+  });
+
+  it('says so when the books to merge can’t be read, and stays to try again', async () => {
+    const toasts: unknown[] = [];
+    const onToast = (e: CustomEvent) => void toasts.push(e.detail);
+    eventDispatcher.on('toast', onToast);
+    await openDunePage();
+    store.failList = true;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Merge Statistics' }));
+    await waitFor(() =>
+      expect(toasts).toEqual([
+        expect.objectContaining({ type: 'error', message: 'Failed to load reading statistics' }),
+      ]),
+    );
+    eventDispatcher.off('toast', onToast);
+    expect(screen.queryByRole('dialog', { name: 'Merge Statistics' })).toBeNull();
+
+    store.failList = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Merge Statistics' }));
+    expect(await screen.findByRole('dialog', { name: 'Merge Statistics' })).toBeTruthy();
   });
 
   it('shows statistics the first pull brings from other devices', async () => {

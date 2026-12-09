@@ -8,6 +8,7 @@ import SubPageHeader from '@/components/settings/SubPageHeader';
 import type { BookStats, StatBook } from '@/types/statistics';
 import { formatDate } from '@/utils/book';
 import { formatDuration } from '@/utils/duration';
+import { eventDispatcher } from '@/utils/event';
 import { getLocale } from '@/utils/misc';
 import BookStatsDeleteAlert from './BookStatsDeleteAlert';
 import BookStatsMergeDialog from './BookStatsMergeDialog';
@@ -63,14 +64,20 @@ const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, reloadKey, onBa
     });
   }, [db, book.bookMd5]);
 
+  const refresh = useCallback(
+    () =>
+      load()
+        .then(() => setFailed(false))
+        .catch((err) => {
+          console.error('Failed to load book statistics:', err);
+          setFailed(true);
+        }),
+    [load],
+  );
+
   useEffect(() => {
-    load()
-      .then(() => setFailed(false))
-      .catch((err) => {
-        console.error('Failed to load book statistics:', err);
-        setFailed(true);
-      });
-  }, [load, reloadKey]);
+    void refresh();
+  }, [refresh, reloadKey]);
 
   // Keep the statistics' own title and authors; a book never read has only the library's.
   const target = figures?.stats ? toStatBook(figures.stats) : book;
@@ -150,9 +157,13 @@ const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, reloadKey, onBa
             type='button'
             className={ACTION_ROW}
             onClick={() =>
-              void pickMergeSource().catch((err) =>
-                console.error('Failed to load statistics:', err),
-              )
+              void pickMergeSource().catch((err) => {
+                console.error('Failed to load statistics:', err);
+                eventDispatcher.dispatch('toast', {
+                  type: 'error',
+                  message: _('Failed to load reading statistics'),
+                });
+              })
             }
           >
             <span className={ACTION_ICON}>
@@ -179,7 +190,7 @@ const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, reloadKey, onBa
           onDone={() => {
             setOthers(null);
             // Read here too: the dialog's reload doesn't reach the page when its totals fail.
-            load().catch((err) => console.error('Failed to load book statistics:', err));
+            void refresh();
             onChange();
           }}
         />
