@@ -375,6 +375,49 @@ const listOpfsFiles = async (dir: FileSystemDirectoryHandle, prefix = ''): Promi
   return items;
 };
 
+const writeWebFile = async (path: string, base: BaseDir, content: string | ArrayBuffer | File) => {
+  const { fp } = resolvePath(path, base);
+  const root = await getBooksOpfsRoot(fp);
+  const { segments, name } = splitPath(fp);
+  if (!root || !name) return indexedDBFileSystem.writeFile(path, base, content);
+  // Writes to one path take turns, across tabs too: a failed write's cleanup
+  // would otherwise delete the file another write just saved there.
+  await navigator.locks.request(`opfs:${fp}`, async () => {
+    const dir = await getOpfsDir(root, segments, true);
+    const existed = await dir.getFileHandle(name).then(
+      () => true,
+      () => false,
+    );
+    const handle = await dir.getFileHandle(name, { create: true });
+    try {
+      // A File streams from disk, and a RemoteFile has its bytes only in stream().
+      // The writable replaces the old file only once it closes.
+      const source = content instanceof File ? content.stream() : new Blob([content]).stream();
+      await source.pipeTo(await handle.createWritable());
+    } catch (error) {
+      // An empty new file would pass exists() and hide a copy in IndexedDB.
+      if (!existed) await removeEntryWhenUnlocked(dir, name);
+      throw error;
+    }
+  });
+  // A copy saved before OPFS would otherwise linger in IndexedDB.
+  await indexedDBFileSystem.removeFile(path, base);
+};
+
+// Imports save several books at once: a request already open is shared.
+let persistRequest: Promise<boolean> | null = null;
+/** Whether the site has persistent storage, asking for it when it has not. */
+const requestPersistence = async () => {
+  if (await navigator.storage.persisted()) return true;
+  persistRequest ??= navigator.storage
+    .persist()
+    .catch(() => false)
+    .finally(() => {
+      persistRequest = null;
+    });
+  return persistRequest;
+};
+
 const webFileSystem: FileSystem = {
   ...indexedDBFileSystem,
   async openFile(path: string, base: BaseDir, filename?: string, fetcher?: typeof fetch) {
@@ -398,32 +441,15 @@ const webFileSystem: FileSystem = {
     return indexedDBFileSystem.readFile(path, base, mode);
   },
   async writeFile(path: string, base: BaseDir, content: string | ArrayBuffer | File) {
-    const { fp } = this.resolvePath(path, base);
-    const root = await getBooksOpfsRoot(fp);
-    const { segments, name } = splitPath(fp);
-    if (!root || !name) return indexedDBFileSystem.writeFile(path, base, content);
-    // Writes to one path take turns, across tabs too: a failed write's cleanup
-    // would otherwise delete the file another write just saved there.
-    await navigator.locks.request(`opfs:${fp}`, async () => {
-      const dir = await getOpfsDir(root, segments, true);
-      const existed = await dir.getFileHandle(name).then(
-        () => true,
-        () => false,
-      );
-      const handle = await dir.getFileHandle(name, { create: true });
-      try {
-        // A File streams from disk, and a RemoteFile has its bytes only in stream().
-        // The writable replaces the old file only once it closes.
-        const source = content instanceof File ? content.stream() : new Blob([content]).stream();
-        await source.pipeTo(await handle.createWritable());
-      } catch (error) {
-        // An empty new file would pass exists() and hide a copy in IndexedDB.
-        if (!existed) await removeEntryWhenUnlocked(dir, name);
-        throw error;
-      }
-    });
-    // A copy saved before OPFS would otherwise linger in IndexedDB.
-    await indexedDBFileSystem.removeFile(path, base);
+    try {
+      await writeWebFile(path, base, content);
+    } catch (error) {
+      // Firefox holds a site to 10 GB until it has persistent storage: ask for
+      // it when a write runs out of room, and write once more if it is granted.
+      if ((error as DOMException | null)?.name !== 'QuotaExceededError') throw error;
+      if (!(await requestPersistence())) throw error;
+      await writeWebFile(path, base, content);
+    }
   },
   async removeFile(path: string, base: BaseDir) {
     await removeOpfsEntry(this.resolvePath(path, base).fp);
