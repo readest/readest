@@ -3130,5 +3130,10 @@
   "AI Credits": "AI கிரெடிட்கள்",
   "{{percentage}}% of Weekly AI Credits Used.": "வாராந்திர AI கிரெடிட்களில் {{percentage}}% பயன்படுத்தப்பட்டது.",
   "{{days}}d": "{{days}}நா",
-  "{{days}}d {{hours}}h": "{{days}}நா {{hours}}ம"
+  "{{days}}d {{hours}}h": "{{days}}நா {{hours}}ம",
+  "Hide Embedded Translation": "உட்பொதிந்த மொழிபெயர்ப்பை மறை",
+  "Translations in bilingual EPUBs": "இருமொழி EPUB-களில் உள்ள மொழிபெயர்ப்புகள்",
+  "Show / Hide Embedded Translation": "உட்பொதிந்த மொழிபெயர்ப்பைக் காட்டு / மறை",
+  "Increase Translation Opacity": "மொழிபெயர்ப்பின் ஒளிபுகாமையை அதிகரி",
+  "Decrease Translation Opacity": "மொழிபெயர்ப்பின் ஒளிபுகாமையைக் குறை"
 }

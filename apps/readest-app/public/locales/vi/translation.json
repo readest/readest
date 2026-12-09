@@ -3049,5 +3049,10 @@
   "AI Credits": "Tín dụng AI",
   "{{percentage}}% of Weekly AI Credits Used.": "Đã dùng {{percentage}}% tín dụng AI hằng tuần.",
   "{{days}}d": "{{days}} ngày",
-  "{{days}}d {{hours}}h": "{{days}} ngày {{hours}} giờ"
+  "{{days}}d {{hours}}h": "{{days}} ngày {{hours}} giờ",
+  "Hide Embedded Translation": "Ẩn bản dịch nhúng sẵn",
+  "Translations in bilingual EPUBs": "Bản dịch trong EPUB song ngữ",
+  "Show / Hide Embedded Translation": "Hiện / ẩn bản dịch nhúng sẵn",
+  "Increase Translation Opacity": "Tăng độ đục của bản dịch",
+  "Decrease Translation Opacity": "Giảm độ đục của bản dịch"
 }

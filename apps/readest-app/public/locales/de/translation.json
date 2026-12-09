@@ -3130,5 +3130,10 @@
   "AI Credits": "KI-Credits",
   "{{percentage}}% of Weekly AI Credits Used.": "{{percentage}} % der wöchentlichen KI-Credits verbraucht.",
   "{{days}}d": "{{days}} Tg.",
-  "{{days}}d {{hours}}h": "{{days}} Tg. {{hours}} Std."
+  "{{days}}d {{hours}}h": "{{days}} Tg. {{hours}} Std.",
+  "Hide Embedded Translation": "Eingebettete Übersetzung ausblenden",
+  "Translations in bilingual EPUBs": "Übersetzungen in zweisprachigen EPUBs",
+  "Show / Hide Embedded Translation": "Eingebettete Übersetzung ein-/ausblenden",
+  "Increase Translation Opacity": "Deckkraft der Übersetzung erhöhen",
+  "Decrease Translation Opacity": "Deckkraft der Übersetzung verringern"
 }

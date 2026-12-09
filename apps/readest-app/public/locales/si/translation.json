@@ -3130,5 +3130,10 @@
   "AI Credits": "AI ක්‍රෙඩිට්",
   "{{percentage}}% of Weekly AI Credits Used.": "සතිපතා AI ක්‍රෙඩිට්වලින් {{percentage}}% භාවිත කර ඇත.",
   "{{days}}d": "{{days}}දි",
-  "{{days}}d {{hours}}h": "{{days}}දි {{hours}}පැ"
+  "{{days}}d {{hours}}h": "{{days}}දි {{hours}}පැ",
+  "Hide Embedded Translation": "කාවැද්දූ පරිවර්තනය සඟවන්න",
+  "Translations in bilingual EPUBs": "ද්විභාෂා EPUB වල පරිවර්තන",
+  "Show / Hide Embedded Translation": "කාවැද්දූ පරිවර්තනය පෙන්වන්න / සඟවන්න",
+  "Increase Translation Opacity": "පරිවර්තනයේ පාරාන්ධතාව වැඩි කරන්න",
+  "Decrease Translation Opacity": "පරිවර්තනයේ පාරාන්ධතාව අඩු කරන්න"
 }

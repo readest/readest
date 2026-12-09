@@ -3130,5 +3130,10 @@
   "AI Credits": "AI კრედიტები",
   "{{percentage}}% of Weekly AI Credits Used.": "კვირის AI კრედიტების {{percentage}}% გამოყენებულია.",
   "{{days}}d": "{{days}}დღ",
-  "{{days}}d {{hours}}h": "{{days}}დღ {{hours}}სთ"
+  "{{days}}d {{hours}}h": "{{days}}დღ {{hours}}სთ",
+  "Hide Embedded Translation": "ჩაშენებული თარგმანის დამალვა",
+  "Translations in bilingual EPUBs": "თარგმანები ორენოვან EPUB-ებში",
+  "Show / Hide Embedded Translation": "ჩაშენებული თარგმანის ჩვენება / დამალვა",
+  "Increase Translation Opacity": "თარგმანის გაუმჭვირვალობის გაზრდა",
+  "Decrease Translation Opacity": "თარგმანის გაუმჭვირვალობის შემცირება"
 }

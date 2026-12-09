@@ -3292,5 +3292,10 @@
   "AI Credits": "Kredyty AI",
   "{{percentage}}% of Weekly AI Credits Used.": "Wykorzystano {{percentage}}% tygodniowych kredytów AI.",
   "{{days}}d": "{{days}} d.",
-  "{{days}}d {{hours}}h": "{{days}} d. {{hours}} godz."
+  "{{days}}d {{hours}}h": "{{days}} d. {{hours}} godz.",
+  "Hide Embedded Translation": "Ukryj osadzone tłumaczenie",
+  "Translations in bilingual EPUBs": "Tłumaczenia w dwujęzycznych EPUB",
+  "Show / Hide Embedded Translation": "Pokaż / ukryj osadzone tłumaczenie",
+  "Increase Translation Opacity": "Zwiększ nieprzezroczystość tłumaczenia",
+  "Decrease Translation Opacity": "Zmniejsz nieprzezroczystość tłumaczenia"
 }

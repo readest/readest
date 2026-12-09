@@ -3130,5 +3130,10 @@
   "AI Credits": "Πιστώσεις ΤΝ",
   "{{percentage}}% of Weekly AI Credits Used.": "Χρησιμοποιήθηκε το {{percentage}}% των εβδομαδιαίων πιστώσεων ΤΝ.",
   "{{days}}d": "{{days}}ημ",
-  "{{days}}d {{hours}}h": "{{days}}ημ {{hours}}ώ"
+  "{{days}}d {{hours}}h": "{{days}}ημ {{hours}}ώ",
+  "Hide Embedded Translation": "Απόκρυψη ενσωματωμένης μετάφρασης",
+  "Translations in bilingual EPUBs": "Μεταφράσεις σε δίγλωσσα EPUB",
+  "Show / Hide Embedded Translation": "Εμφάνιση / απόκρυψη ενσωματωμένης μετάφρασης",
+  "Increase Translation Opacity": "Αύξηση αδιαφάνειας μετάφρασης",
+  "Decrease Translation Opacity": "Μείωση αδιαφάνειας μετάφρασης"
 }

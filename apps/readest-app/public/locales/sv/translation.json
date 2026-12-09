@@ -3130,5 +3130,10 @@
   "AI Credits": "AI-krediter",
   "{{percentage}}% of Weekly AI Credits Used.": "{{percentage}} % av veckans AI-krediter har använts.",
   "{{days}}d": "{{days}} d",
-  "{{days}}d {{hours}}h": "{{days}} d {{hours}} tim"
+  "{{days}}d {{hours}}h": "{{days}} d {{hours}} tim",
+  "Hide Embedded Translation": "Dölj inbäddad översättning",
+  "Translations in bilingual EPUBs": "Översättningar i tvåspråkiga EPUB-filer",
+  "Show / Hide Embedded Translation": "Visa / dölj inbäddad översättning",
+  "Increase Translation Opacity": "Öka översättningens opacitet",
+  "Decrease Translation Opacity": "Minska översättningens opacitet"
 }
