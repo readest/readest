@@ -507,9 +507,15 @@ export class TesseractOcrEngine {
       });
       return worker.recognize(image, {}, output);
     };
-    const { data } = await recognize().catch(async (error: unknown) => {
+    const run = recognize().catch(async (error: unknown) => {
       await this.#worker.discard();
       throw error;
+    });
+    // A terminated worker never settles its job, so a cancelled page stops waiting for it.
+    const { data } = await new Promise<Awaited<typeof run>>((resolve, reject) => {
+      const abort = () => reject(signal!.reason);
+      signal?.addEventListener('abort', abort, { once: true });
+      run.then(resolve, reject).finally(() => signal?.removeEventListener('abort', abort));
     });
     signal?.throwIfAborted();
     this.#worker.throwIfTerminated();
