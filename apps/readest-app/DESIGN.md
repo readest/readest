@@ -854,7 +854,9 @@ prefixes.
 
 - Tab order matches visual order. If you use `flex-row-reverse` for visual layout,
   consider `tabIndex` to fix order.
-- Modal focus trap: `<Dialog>` handles this.
+- Modal focus trap: `<Dialog>` and `<ModalPortal>` (a layer with its scrim) handle
+  this: focus moves in as it opens, Tab stays inside, and focus goes back as it
+  closes. A portal layer needs no Tab handling of its own.
 - Esc to dismiss: `<Dialog>` and `<Popup>` handle this.
 - Arrow keys for grouped controls (radio-like tab strips, sortable lists). dnd-kit's
   `KeyboardSensor` is wired for sortable lists.

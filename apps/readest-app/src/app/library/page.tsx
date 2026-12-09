@@ -2044,6 +2044,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const bookDetailProps = {
     onClose: () => setShowDetailsBook(null),
     onTogglePin: canPinDetails ? handleToggleDetailsPin : undefined,
+    // Pinned with none picked, the shelf's first book is shown: editing it picks it.
+    onEditMetadata: setShowDetailsBook,
     handleBookUpload,
     handleBookDownload,
     handleBookDelete: handleBookDelete('both'),
