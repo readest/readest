@@ -39,6 +39,7 @@ import {
   ttsSessionManager,
   TTS_STOP_AT_CHAPTER_END,
 } from '@/services/tts/TTSSessionManager';
+import type { FoliateView } from '@/types/view';
 import { getAnnotationOverlayColor } from '../utils/annotatorUtil';
 import {
   followedContent,
@@ -109,6 +110,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // Set when Read Aloud moves the view itself: the next follow jumps (see
   // followInScrolledView).
   const jumpNextFollowRef = useRef(false);
+  // The voice moved on from the PDF page shown while the app was hidden.
+  const missedPageTurnRef = useRef(false);
   const pageFollowTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const previousSectionLabelRef = useRef<string | undefined>(undefined);
   const ttsControllerRef = useRef<TTSController | null>(null);
@@ -140,6 +143,16 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     setSupportsLyrics(controller?.supportsLyrics() ?? false);
     setSupportsNarrationTimeSkip(controller?.supportsNarrationTimeSkip() ?? false);
   }, []);
+
+  // PDF.js draws a page on animation frames, which stop while the app is hidden
+  // (the screen is off), and a page turn waits for the drawing: following there
+  // would hold the voice up until the app is shown again. Scrolling doesn't wait.
+  const missPageTurnWhileHidden = (view: FoliateView) => {
+    if (!document.hidden || view.renderer.scrolled) return false;
+    if (getBookData(bookKey)?.book?.format !== 'PDF') return false;
+    missedPageTurnRef.current = true;
+    return true;
+  };
 
   // Broadcast playback transitions on the app-wide bus so consumers that
   // can't read the hook-local isPlaying flag (RSVP, paragraph mode) can react.
@@ -556,6 +569,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         if (hlContents.some(({ doc }) => (doc.getSelection()?.toString().length ?? 0) > 0)) {
           return;
         }
+        if (missPageTurnWhileHidden(view)) return;
         sectionChangingTimestampRef.current = Date.now();
         followingTTSLocationRef.current = true;
         jumpNextFollowRef.current = true;
@@ -815,6 +829,20 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     view.renderer.goTo?.(resolved);
   };
 
+  // Turn to the voice's page once the app is shown again.
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.hidden || !missedPageTurnRef.current) return;
+      missedPageTurnRef.current = false;
+      if (!followingTTSLocationRef.current) return;
+      sectionChangingTimestampRef.current = Date.now();
+      handleBackToCurrentTTSLocation();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookKey]);
+
   const viewSettings = getViewSettings(bookKey);
   const bookData = getBookData(bookKey);
   const ttsTime = useMemo(() => {
@@ -888,6 +916,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       const view = getView(bookKey);
       const sections = view?.book.sections;
       if (!sections || sectionIndex < 0 || sectionIndex >= sections.length) return;
+      if (missPageTurnWhileHidden(view)) return;
       sectionChangingTimestampRef.current = Date.now();
       jumpNextFollowRef.current = true;
       const resolved = view.resolveNavigation(sectionIndex);

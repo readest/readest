@@ -85,7 +85,7 @@ const mockViewSettings = {
 
 const mockBookData = {
   isFixedLayout: false,
-  book: { primaryLanguage: 'en', title: 'T', author: 'A', coverImageUrl: '' },
+  book: { format: 'EPUB', primaryLanguage: 'en', title: 'T', author: 'A', coverImageUrl: '' },
 };
 
 vi.mock('@/store/readerStore', () => {
@@ -2066,6 +2066,67 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
           expect(mockView.renderer.containerPosition).toBe(3000);
         });
       });
+    });
+  });
+
+  // A PDF page turn waits for PDF.js to draw the page, and it draws on animation
+  // frames, which stop while the app is hidden: the voice would wait too.
+  describe('while the app is hidden', () => {
+    let hidden: boolean;
+
+    const moveOn = async (handler: (e: Event) => void) => {
+      const onSectionChange = vi.mocked(TTSController).mock.calls.at(-1)![4] as (
+        index: number,
+      ) => Promise<void>;
+      mockView.resolveCFI.mockReturnValue({ index: 1, anchor: () => new Range() });
+      await act(async () => {
+        await onSectionChange(0);
+        handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/8!/4/2)' } }));
+      });
+    };
+
+    const show = async () => {
+      hidden = false;
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    };
+
+    beforeEach(() => {
+      hidden = true;
+      vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+      mockBookData.book.format = 'PDF';
+      mockView.goTo.mockClear();
+      mockView.renderer.goTo.mockClear();
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      mockBookData.book.format = 'EPUB';
+      mockView.renderer.scrolled = false;
+      mockViewSettings.ttsLocation = null;
+    });
+
+    it('turns a PDF to the voice’s page only once the app is shown', async () => {
+      await moveOn(await setupAndCaptureHighlightHandler());
+      expect(mockView.goTo).not.toHaveBeenCalled();
+      expect(mockView.renderer.goTo).not.toHaveBeenCalled();
+
+      await show();
+      expect(mockView.resolveNavigation).toHaveBeenLastCalledWith('epubcfi(/6/8!/4/2)');
+      expect(mockView.renderer.goTo).toHaveBeenCalledTimes(1);
+
+      // Nothing was missed since.
+      await show();
+      expect(mockView.renderer.goTo).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['a scrolled PDF', 'an EPUB'])('keeps following in %s', async (name) => {
+      if (name === 'an EPUB') mockBookData.book.format = 'EPUB';
+      else mockView.renderer.scrolled = true;
+      await moveOn(await setupAndCaptureHighlightHandler());
+      expect(mockView.renderer.goTo).toHaveBeenCalledTimes(1);
+      expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/8!/4/2)');
     });
   });
 
