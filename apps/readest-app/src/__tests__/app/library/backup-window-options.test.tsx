@@ -7,12 +7,16 @@ const mocks = vi.hoisted(() => ({
   saveBackupFile: vi.fn(),
   restoreFromBackupZip: vi.fn(),
   selectFiles: vi.fn(),
+  flushSettingsPublish: vi.fn(async () => {}),
 }));
 
 vi.mock('@/hooks/useScreenWakeLock', () => ({ useScreenWakeLock: mocks.useScreenWakeLock }));
 vi.mock('@/services/backupService', () => ({
   saveBackupFile: mocks.saveBackupFile,
   restoreFromBackupZip: mocks.restoreFromBackupZip,
+}));
+vi.mock('@/services/sync/replicaSettingsSync', () => ({
+  flushSettingsPublish: mocks.flushSettingsPublish,
 }));
 vi.mock('@/hooks/useFileSelector', () => ({
   useFileSelector: () => ({ selectFiles: mocks.selectFiles }),
@@ -34,6 +38,7 @@ const appService = {
   isIOSApp: false,
   openFile: vi.fn(async () => new File([], 'backup.zip')),
   loadLibraryBooks: vi.fn(async () => []),
+  loadSettings: vi.fn(),
 };
 
 vi.mock('@/context/EnvContext', () => ({
@@ -59,6 +64,8 @@ vi.mock('@/components/Dialog', () => ({
 }));
 
 import { BackupWindow, setBackupDialogVisible } from '@/app/library/components/BackupWindow';
+import { useSettingsStore } from '@/store/settingsStore';
+import type { SystemSettings } from '@/types/settings';
 
 /**
  * #7752: the backup can leave out the library or the settings. Both are
@@ -147,6 +154,7 @@ describe('BackupWindow backup options (#7752)', () => {
   });
 
   it('reports a settings-only restore without book counts', async () => {
+    appService.loadSettings.mockResolvedValue({ globalViewSettings: {} } as SystemSettings);
     mocks.selectFiles.mockResolvedValue({ files: [{ path: '/backup.zip' }] });
     mocks.restoreFromBackupZip.mockResolvedValue({
       booksAdded: 0,
@@ -160,5 +168,128 @@ describe('BackupWindow backup options (#7752)', () => {
     });
     expect(await screen.findByText('Settings have been restored.')).toBeTruthy();
     expect(screen.queryByText(/books added/)).toBeNull();
+  });
+
+  it('puts the restored settings into the running app', async () => {
+    // The restore writes settings.json; without a reload the app keeps the old
+    // settings in memory and its next save writes them back over the restore.
+    const restored = {
+      globalViewSettings: { serifFont: 'Noto Serif' },
+    } as unknown as SystemSettings;
+    useSettingsStore.setState({ settings: {} as SystemSettings });
+    appService.loadSettings.mockResolvedValue(restored);
+    mocks.selectFiles.mockResolvedValue({ files: [{ path: '/backup.zip' }] });
+    mocks.restoreFromBackupZip.mockResolvedValue({
+      booksAdded: 0,
+      booksUpdated: 0,
+      libraryRestored: false,
+      settingsRestored: true,
+    });
+    await open();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Restore from Backup' }));
+    });
+    expect(await screen.findByText('Settings have been restored.')).toBeTruthy();
+    expect(useSettingsStore.getState().settings).toBe(restored);
+  });
+});
+
+describe('BackupWindow restored UI language', () => {
+  const restoreUILanguage = async (current: string, restored: string) => {
+    const applyUILanguage = vi.fn();
+    useSettingsStore.setState({
+      settings: { globalViewSettings: { uiLanguage: current } } as unknown as SystemSettings,
+      applyUILanguage,
+    });
+    appService.loadSettings.mockResolvedValue({
+      globalViewSettings: { uiLanguage: restored },
+    } as unknown as SystemSettings);
+    mocks.selectFiles.mockResolvedValue({ files: [{ path: '/backup.zip' }] });
+    mocks.restoreFromBackupZip.mockResolvedValue({
+      booksAdded: 0,
+      booksUpdated: 0,
+      libraryRestored: false,
+      settingsRestored: true,
+    });
+    await open();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Restore from Backup' }));
+    });
+    expect(await screen.findByText('Settings have been restored.')).toBeTruthy();
+    return applyUILanguage;
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('switches the app to the restored UI language', async () => {
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {});
+    const applyUILanguage = await restoreUILanguage('en', 'es');
+    expect(applyUILanguage).toHaveBeenCalledWith('es');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('leaves the UI language alone when the backup has the same one', async () => {
+    const applyUILanguage = await restoreUILanguage('en', 'en');
+    expect(applyUILanguage).not.toHaveBeenCalled();
+  });
+
+  it('reloads when the restored UI language flips the text direction', async () => {
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {});
+    const applyUILanguage = await restoreUILanguage('en', 'ar');
+    expect(applyUILanguage).toHaveBeenCalledWith('ar');
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('pushes the restored settings to the cloud before that reload', async () => {
+    const order: string[] = [];
+    mocks.flushSettingsPublish.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      order.push('pushed');
+    });
+    vi.spyOn(window.location, 'reload').mockImplementation(() => {
+      order.push('reload');
+    });
+    await restoreUILanguage('en', 'ar');
+    await vi.waitFor(() => expect(order).toContain('reload'));
+    expect(order).toEqual(['pushed', 'reload']);
+  });
+});
+
+describe('BackupWindow restored e-ink mode', () => {
+  const restoreEink = async (current: boolean, restored: boolean) => {
+    document.documentElement.setAttribute('data-eink', String(current));
+    document.body.classList.toggle('no-transitions', current);
+    useSettingsStore.setState({
+      settings: { globalViewSettings: { isEink: current } } as unknown as SystemSettings,
+    });
+    appService.loadSettings.mockResolvedValue({
+      globalViewSettings: { isEink: restored },
+    } as unknown as SystemSettings);
+    mocks.selectFiles.mockResolvedValue({ files: [{ path: '/backup.zip' }] });
+    mocks.restoreFromBackupZip.mockResolvedValue({
+      booksAdded: 0,
+      booksUpdated: 0,
+      libraryRestored: false,
+      settingsRestored: true,
+    });
+    await open();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Restore from Backup' }));
+    });
+    expect(await screen.findByText('Settings have been restored.')).toBeTruthy();
+  };
+
+  it('turns on e-ink mode restored from the backup', async () => {
+    await restoreEink(false, true);
+    expect(document.documentElement.getAttribute('data-eink')).toBe('true');
+    expect(document.body.classList.contains('no-transitions')).toBe(true);
+  });
+
+  it('turns off e-ink mode when the backup has it off', async () => {
+    await restoreEink(true, false);
+    expect(document.documentElement.getAttribute('data-eink')).toBe('false');
+    expect(document.body.classList.contains('no-transitions')).toBe(false);
   });
 });
