@@ -16,15 +16,16 @@ export const isBookDetailsPinned = (settings: SystemSettings) =>
 
 /**
  * A tap on a book opens it. With Book Details pinned (#7908), a tap shows the
- * book there instead and a second tap on it opens it.
+ * book there instead and a second tap on it opens it. A key always opens it:
+ * the focus that reached the book already shows it (useBookFocus).
  */
 export const useBookTap = (openBook: (book: Book) => void, showDetails: (book: Book) => void) => {
   const { settings } = useSettingsStore();
   const lastTapRef = useRef<{ hash: string; time: number } | null>(null);
 
   return useCallback(
-    (book: Book) => {
-      if (!isBookDetailsPinned(settings)) {
+    (book: Book, byKey?: boolean) => {
+      if (byKey || !isBookDetailsPinned(settings)) {
         openBook(book);
         return;
       }
@@ -40,4 +41,23 @@ export const useBookTap = (openBook: (book: Book) => void, showDetails: (book: B
     },
     [settings, openBook, showDetails],
   );
+};
+
+/**
+ * With Book Details pinned, a book that Tab or an arrow key moves to shows
+ * there. A click shows it through the tap. Focus coming back from the panel
+ * leaves it, so Shift+Tab out of an edit doesn't drop the edit.
+ */
+export const useBookFocus = (showDetails: (book: Book) => void) => {
+  const { settings } = useSettingsStore();
+  return (event: React.FocusEvent<HTMLElement>, book: Book) => {
+    const from = event.relatedTarget as Element | null;
+    if (
+      event.target === event.currentTarget &&
+      event.currentTarget.matches(':focus-visible') &&
+      !from?.closest('aside') &&
+      isBookDetailsPinned(settings)
+    )
+      showDetails(book);
+  };
 };
