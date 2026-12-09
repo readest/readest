@@ -9,6 +9,7 @@ import { tauriHandleClose, tauriHandleToggleFullScreen, tauriQuitApp } from '@/u
 import { eventDispatcher } from '@/utils/event';
 import { useEnv } from '@/context/EnvContext';
 import { saveViewSettings } from '@/helpers/settings';
+import { ViewSettings } from '@/types/book';
 import {
   DEFAULT_BOOK_FONT,
   FONT_SIZE_STEP,
@@ -514,26 +515,40 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
     eventDispatcher.dispatch('autoscroll-toggle', { bookKey: sideBarBookKey });
   };
 
-  // Saved like Settings > Language > Translated Text, which shows the same values.
-  const toggleEmbeddedTranslation = () => {
-    const viewSettings = getViewSettings(sideBarBookKey ?? '');
-    if (!sideBarBookKey || !viewSettings) return false;
-    const hide = !viewSettings.hideEmbeddedTranslation;
-    saveViewSettings(envConfig, sideBarBookKey, 'hideEmbeddedTranslation', hide);
+  // Saved like Settings > Language > Translated Text, which shows the same values,
+  // one save at a time: in parallel read a global save updates this book only
+  // after writing the other book's settings, and a held key presses again meanwhile.
+  const translationSaveRef = useRef<Promise<unknown>>(Promise.resolve());
+  const queueTranslationSave = (save: (bookKey: string, viewSettings: ViewSettings) => unknown) => {
+    const bookKey = sideBarBookKey;
+    if (!bookKey || !getViewSettings(bookKey)) return false;
+    translationSaveRef.current = translationSaveRef.current
+      .then(() => {
+        const viewSettings = getViewSettings(bookKey);
+        return viewSettings && save(bookKey, viewSettings);
+      })
+      .catch(console.error);
     return true;
   };
 
-  const stepTranslationOpacity = (direction: 1 | -1) => {
-    const viewSettings = getViewSettings(sideBarBookKey ?? '');
-    if (!sideBarBookKey || !viewSettings) return false;
-    const current = viewSettings.translationOpacity ?? 1;
-    const next = current + direction * TRANSLATION_OPACITY_STEP;
-    const opacity = Math.round(Math.max(MIN_TRANSLATION_OPACITY, Math.min(1, next)) * 100) / 100;
-    if (opacity !== current) {
-      saveViewSettings(envConfig, sideBarBookKey, 'translationOpacity', opacity);
-    }
-    return true;
-  };
+  const toggleEmbeddedTranslation = () =>
+    queueTranslationSave((bookKey, viewSettings) =>
+      saveViewSettings(
+        envConfig,
+        bookKey,
+        'hideEmbeddedTranslation',
+        !viewSettings.hideEmbeddedTranslation,
+      ),
+    );
+
+  const stepTranslationOpacity = (direction: 1 | -1) =>
+    queueTranslationSave((bookKey, viewSettings) => {
+      const current = viewSettings.translationOpacity ?? 1;
+      const next = current + direction * TRANSLATION_OPACITY_STEP;
+      const opacity = Math.round(Math.max(MIN_TRANSLATION_OPACITY, Math.min(1, next)) * 100) / 100;
+      if (opacity === current) return;
+      return saveViewSettings(envConfig, bookKey, 'translationOpacity', opacity);
+    });
 
   const handlePinchZoom = (event: CustomEvent) => {
     const zoomLevel = event.detail?.zoomLevel;
