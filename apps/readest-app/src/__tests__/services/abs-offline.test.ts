@@ -247,6 +247,31 @@ describe('downloadAbsForOffline — ebook-only item', () => {
     expect(renameMock).toHaveBeenCalledWith(`/books/${managed}.part`, `/books/${managed}`);
     expect(files.size).toBe(0);
   });
+
+  it('creates the book folder, which a book whose cover never downloaded lacks', async () => {
+    const { service } = makeAppService();
+    getItemExpandedMock.mockResolvedValue({
+      id: 'item1',
+      mediaType: 'book',
+      media: { metadata: { title: 'Alice' }, ebookFile: { ino: '9', ebookFormat: 'epub' } },
+    });
+    const folders: string[] = [];
+    vi.mocked(service.createDir).mockImplementation(async (path: string) => {
+      folders.push(`/books/${path}/`);
+    });
+    // The native downloader writes its part file into the destination's
+    // folder and creates no folders.
+    downloadFileMock.mockImplementation(async ({ dst }: { dst: string }) => {
+      if (!folders.some((folder) => dst.startsWith(folder))) {
+        throw new Error('No such file or directory (os error 2)');
+      }
+      return {};
+    });
+
+    await expect(
+      downloadAbsForOffline(service, makeBook({ absMediaType: 'ebook' })),
+    ).resolves.toBeUndefined();
+  });
 });
 
 describe('downloadAbsForOffline — ebook of an item with audio (#8483)', () => {

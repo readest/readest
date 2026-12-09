@@ -87,7 +87,9 @@ export const downloadAbsForOffline = async (
       }));
   if (files.length === 0) throw new Error('Nothing to download');
 
-  if (!ebook) await appService.createDir(getAbsOfflineDir(book.hash), 'Books', true);
+  // The book's folder exists only once its cover was saved, and the native
+  // downloader creates no folders.
+  await appService.createDir(ebook ? book.hash : getAbsOfflineDir(book.hash), 'Books', true);
 
   const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
   let doneBytes = 0;
