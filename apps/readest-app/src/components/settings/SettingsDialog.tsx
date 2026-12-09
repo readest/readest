@@ -346,19 +346,35 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
     }
 
     // scroll to item after panel renders
+    let observer: MutationObserver | null = null;
     const timeoutId = setTimeout(() => {
       const element = panelRef.current?.querySelector(
         `[data-setting-id="${activeSettingsItemId}"]`,
       );
-      if (element) {
-        element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        element.classList.add('settings-highlight');
-        setTimeout(() => element.classList.remove('settings-highlight'), 2000);
+      const scroller = element?.closest('[data-overlayscrollbars-contents]');
+      const reveal = () => {
+        if (scroller && !scroller.hasAttribute('data-overlayscrollbars-viewport')) return false;
+        observer?.disconnect();
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          element.classList.add('settings-highlight');
+          setTimeout(() => element.classList.remove('settings-highlight'), 2000);
+        }
+        setActiveSettingsItemId(null);
+        return true;
+      };
+      // OverlayScrollbars initializes deferred, so on open the scroller cannot scroll yet: wait
+      // until it becomes the viewport.
+      if (!reveal() && scroller) {
+        observer = new MutationObserver(reveal);
+        observer.observe(scroller, { attributeFilter: ['data-overlayscrollbars-viewport'] });
       }
-      setActiveSettingsItemId(null);
     }, 100);
 
-    return () => clearTimeout(timeoutId);
+    return () => {
+      clearTimeout(timeoutId);
+      observer?.disconnect();
+    };
   }, [activeSettingsItemId, activePanel, setActiveSettingsItemId]);
 
   useEffect(() => {
