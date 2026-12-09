@@ -95,6 +95,8 @@ device (no CEF reference), **–** out of scope (section 4).
 | Reading progress on a book | P2 | ✓ | library-progress (`after` reader-turns-eink) |
 | Settings tabs | P1 | ✓ | kindle-library |
 | Advanced Settings, About, Reading Statistics | P2 | ✓ | kindle-library-book |
+| Backup & Restore: Create Backup | P2 | ✓ | library-backup (pick.js answers Save As with a path): the two zips hold the same entries, the books, covers and configs byte for byte. Restore from Backup not run |
+| Save As, folder import and questions through Lite's own dialogs | P2 | L | picker.js draws Save As, the folder picker and message boxes; run by hand on 2026-12-09: Create Backup saved through Save As, From Directory imported a folder's books (those under the dialog's 20 KB minimum left out, as in Readest), a Yes/No question answered Yes |
 
 ### Reading
 
