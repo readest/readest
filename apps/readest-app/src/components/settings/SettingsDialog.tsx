@@ -15,6 +15,7 @@ import { MdArrowBackIosNew, MdChevronRight, MdClose } from 'react-icons/md';
 import { FiSearch } from 'react-icons/fi';
 import { getDirFromUILanguage } from '@/utils/rtl';
 import { getCommandPaletteShortcut } from '@/services/environment';
+import { getSettingsItemPanel } from '@/services/commandRegistry';
 import FontPanel from './FontPanel';
 import LayoutPanel from './LayoutPanel';
 import ThemePanel from './ThemePanel';
@@ -338,26 +339,10 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   useEffect(() => {
     if (!activeSettingsItemId) return;
 
-    // parse panel from item id (format: settings.panel.itemName)
-    const parts = activeSettingsItemId.split('.');
-    if (parts.length >= 2) {
-      const panelMap: Record<string, SettingsPanelType> = {
-        font: 'Font',
-        layout: 'Layout',
-        theme: 'Theme',
-        control: 'Control',
-        tts: 'TTS',
-        language: 'Language',
-        ai: 'AI',
-        integrations: 'Integrations',
-        custom: 'Custom',
-      };
-      const panelKey = parts[1]?.toLowerCase();
-      const targetPanel = panelMap[panelKey || ''];
-      if (targetPanel && targetPanel !== activePanel) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- panel switch based on external navigation is intended
-        setActivePanel(targetPanel);
-      }
+    const targetPanel = getSettingsItemPanel(activeSettingsItemId);
+    if (targetPanel && targetPanel !== activePanel) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- panel switch based on external navigation is intended
+      setActivePanel(targetPanel);
     }
 
     // scroll to item after panel renders
