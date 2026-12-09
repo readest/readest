@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { DropdownProvider } from '@/context/DropdownContext';
+import { useLibraryStore } from '@/store/libraryStore';
+import type { Book } from '@/types/book';
 import type { BookStats, StatBook } from '@/types/statistics';
 import { eventDispatcher } from '@/utils/event';
 
@@ -78,42 +81,70 @@ beforeEach(() => {
   sync.user = null;
   sync.pullStats.mockReset().mockResolvedValue(undefined);
   sync.mergeBookStats.mockReset();
+  useLibraryStore.setState({ library: [], libraryLoaded: false });
 });
 afterEach(() => cleanup());
 
-const pickerRows = () =>
-  screen.getAllByRole('button').filter((b) => b.closest('[data-merge-picker]'));
+// The library holds the newer Dune file and Emma; the older Dune file is gone.
+const setLibrary = (hashes: string[]) =>
+  useLibraryStore.setState({
+    library: hashes.map((hash) => ({ hash }) as Book),
+    libraryLoaded: true,
+  });
+
+const mergeDialog = () => screen.getByRole('dialog', { name: 'Merge Statistics' });
+const mergeButton = () =>
+  within(mergeDialog()).getByRole('button', { name: 'Merge' }) as HTMLButtonElement;
 
 describe('Statistics by Book: Merge', () => {
   const openBooksPage = async () => {
     const { default: ReadingStatsDialog, setReadingStatsDialogVisible } = await import(
       '@/components/stats/ReadingStatsDialog'
     );
-    render(<ReadingStatsDialog />);
+    render(
+      <DropdownProvider>
+        <ReadingStatsDialog />
+      </DropdownProvider>,
+    );
     await act(async () => setReadingStatsDialogVisible(true));
     fireEvent.click(await screen.findByRole('button', { name: 'Statistics by Book' }));
     await screen.findAllByText('Dune');
   };
+  // Each entry's actions are in its own menu, not icons on every row.
+  const openMenu = (row: number, item: string) => {
+    fireEvent.click(screen.getAllByRole('button', { name: 'More actions' })[row]!);
+    fireEvent.click(screen.getByRole('menuitem', { name: item }));
+  };
 
-  it('merges an entry into another, offering same-title entries first', async () => {
+  it('merges entries into the one whose menu it is opened from, same title first', async () => {
     const fake = fakeDb(LIBRARY());
+    setLibrary(['emma', 'new']);
     await openBooksPage();
-    const [, oldRow] = screen.getAllByRole('button', { name: 'Merge statistics of Dune' });
-    fireEvent.click(oldRow!);
+    // the duplicate whose file is no longer in the library says so
+    expect(screen.getByText(/^10m · .+ · Not in Library$/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Merge statistics of Dune' })).toBeNull();
+    openMenu(1, 'Merge Statistics');
+    // the row's menu closed behind the dialog
+    expect(screen.queryByRole('menuitem')).toBeNull();
 
-    expect(screen.getByText('Merge “Dune” into:')).toBeTruthy();
-    // the other Dune comes before Emma, which was read more recently
-    expect(pickerRows().map((b) => b.textContent)).toEqual([
-      expect.stringMatching(/^Dune3h 20m/),
-      expect.stringMatching(/^Emma1m/),
-      'Cancel',
-    ]);
-    fireEvent.click(pickerRows()[0]!);
-    const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText('Merge “Dune” into “Dune”?')).toBeTruthy();
-    expect(within(alert).getByText(/on this device/)).toBeTruthy();
-    fireEvent.click(within(alert).getByRole('button', { name: 'Merge' }));
+    const dialog = mergeDialog();
+    // the entry kept, then the ones that can merge into it
+    expect(within(dialog).getByText(/^3h 20m · /)).toBeTruthy();
+    expect(
+      within(dialog)
+        .getAllByRole('checkbox')
+        .map((c) => c.closest('label')!.textContent),
+    ).toEqual([expect.stringMatching(/^Dune10m · /), expect.stringMatching(/^Emma1m · /)]);
+    expect(within(dialog).getByText('Same Title')).toBeTruthy();
+    expect(within(dialog).getByText('Other Books')).toBeTruthy();
+    expect(mergeButton().disabled).toBe(true);
+    // named by the whole row, so copies of one title can be told apart
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /^Dune.+Not in Library$/ }));
+    expect(within(dialog).getByText(/^Its reading time moves .+ on this device\./)).toBeTruthy();
+    fireEvent.click(mergeButton());
 
+    // no second confirmation: the dialog was it
+    expect(screen.queryByRole('alert')).toBeNull();
     await waitFor(() => expect(screen.getAllByText('Dune')).toHaveLength(1));
     expect(sync.mergeBookStats).toHaveBeenCalledWith(
       fake,
@@ -122,10 +153,12 @@ describe('Statistics by Book: Merge', () => {
       { bookMd5: 'new', title: 'Dune', authors: 'Author' },
     );
     expect(screen.getByText(/^3h 30m · /)).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Merge Statistics' })).toBeNull();
   });
 
-  it('merges several selected entries into the one picked from them (#7812)', async () => {
+  it('merges several selected entries into the one picked to keep (#7812)', async () => {
     const fake = fakeDb([...LIBRARY(), entry('oldest', 'Dune', 300, 500)]);
+    setLibrary(['emma', 'old']);
     await openBooksPage();
     fireEvent.click(screen.getByRole('button', { name: 'Select' }));
     const merge = screen.getByRole('button', { name: 'Merge' });
@@ -134,22 +167,17 @@ describe('Statistics by Book: Merge', () => {
     // merging needs two entries
     expect((merge as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(dune3!);
-    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Dune' })[0]!);
+    fireEvent.click(screen.getAllByRole('checkbox', { name: /^Dune/ })[0]!);
     fireEvent.click(merge);
 
-    expect(screen.getByText('Merge 3 entries into:')).toBeTruthy();
-    // only the selected entries are offered, Emma is not
-    expect(pickerRows().map((b) => b.textContent)).toEqual([
-      expect.stringMatching(/^Dune3h 20m/),
-      expect.stringMatching(/^Dune10m/),
-      expect.stringMatching(/^Dune5m/),
-      'Cancel',
-    ]);
-    fireEvent.click(pickerRows()[0]!);
-    const alert = await screen.findByRole('alert');
-    // counts the three entries ticked, as the picker did, not the two others
-    expect(within(alert).getByText('Merge 3 entries into “Dune”?')).toBeTruthy();
-    fireEvent.click(within(alert).getByRole('button', { name: 'Merge' }));
+    // only the selected entries are offered, Emma is not; the one still in
+    // the library is kept unless another is picked
+    const radios = within(mergeDialog()).getAllByRole('radio') as HTMLInputElement[];
+    expect(radios.map((r) => r.checked)).toEqual([false, true, false]);
+    expect(within(mergeDialog()).queryByText('Emma')).toBeNull();
+    expect(within(mergeDialog()).getByText(/^Their reading time moves/)).toBeTruthy();
+    fireEvent.click(radios[0]!);
+    fireEvent.click(mergeButton());
 
     await waitFor(() => expect(screen.getAllByText('Dune')).toHaveLength(1));
     expect(sync.mergeBookStats).toHaveBeenCalledTimes(1);
@@ -166,35 +194,52 @@ describe('Statistics by Book: Merge', () => {
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
-  it('cancels back to the list', async () => {
+  it('keeps the entry in the library once the library has loaded, unless one was picked', async () => {
     fakeDb(LIBRARY());
     await openBooksPage();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Merge statistics of Dune' })[0]!);
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByText('Merge “Dune” into:')).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'Merge statistics of Dune' })).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    for (const box of screen.getAllByRole('checkbox', { name: /^Dune/ })) fireEvent.click(box);
+    fireEvent.click(screen.getByRole('button', { name: 'Merge' }));
+    const checked = () =>
+      (within(mergeDialog()).getAllByRole('radio') as HTMLInputElement[]).map((r) => r.checked);
+    // the library hasn't loaded: the entry read last
+    expect(checked()).toEqual([true, false]);
+    act(() => setLibrary(['emma', 'old']));
+    expect(checked()).toEqual([false, true]);
+    fireEvent.click(within(mergeDialog()).getAllByRole('radio')[0]!);
+    act(() => setLibrary(['emma', 'old', 'other']));
+    expect(checked()).toEqual([true, false]);
   });
 
-  it('keeps both entries and says so when the merge fails', async () => {
+  it('cancels back to the list without merging', async () => {
+    fakeDb(LIBRARY());
+    await openBooksPage();
+    openMenu(1, 'Merge Statistics');
+    fireEvent.click(within(mergeDialog()).getByRole('checkbox', { name: /^Dune/ }));
+    fireEvent.click(within(mergeDialog()).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Merge Statistics' })).toBeNull();
+    expect(sync.mergeBookStats).not.toHaveBeenCalled();
+    expect(screen.getAllByText('Dune')).toHaveLength(2);
+  });
+
+  it('keeps both entries and the dialog open when the merge fails', async () => {
     fakeDb(LIBRARY());
     sync.mergeBookStats.mockRejectedValue(new Error('offline'));
     const toast = vi.spyOn(eventDispatcher, 'dispatch');
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await openBooksPage();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Merge statistics of Dune' })[1]!);
-    fireEvent.click(pickerRows()[0]!);
-    fireEvent.click(
-      within(await screen.findByRole('alert')).getByRole('button', { name: 'Merge' }),
-    );
+    openMenu(2, 'Merge Statistics');
+    fireEvent.click(within(mergeDialog()).getByRole('checkbox', { name: /^Dune/ }));
+    fireEvent.click(mergeButton());
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith('toast', {
         type: 'error',
         message: 'Failed to merge reading statistics',
       }),
     );
-    // still picking, to retry or cancel; both entries are as they were
-    expect(screen.getByText('Merge “Dune” into:')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    // still open, to retry or cancel; both entries are as they were
+    await waitFor(() => expect(mergeButton().disabled).toBe(false));
+    fireEvent.click(within(mergeDialog()).getByRole('button', { name: 'Cancel' }));
     expect(screen.getAllByText('Dune')).toHaveLength(2);
   });
 });
@@ -206,21 +251,21 @@ describe('Book Details: Merge', () => {
     render(<BookStatsSection book={{ hash, title: 'Dune', author: 'Frank Herbert' }} />);
   };
 
-  it('merges another entry into this book', async () => {
+  it('merges other entries into this book', async () => {
     sync.user = { id: 'u' };
     await renderSection(LIBRARY());
     fireEvent.click(await screen.findByRole('button', { name: 'Merge Statistics' }));
 
-    expect(await screen.findByText('Merge another entry into this book:')).toBeTruthy();
-    expect(pickerRows().map((b) => b.textContent)).toEqual([
-      expect.stringMatching(/^Dune10m/),
-      expect.stringMatching(/^Emma1m/),
-      'Cancel',
-    ]);
-    fireEvent.click(pickerRows()[0]!);
-    const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText(/on all your devices/)).toBeTruthy();
-    fireEvent.click(within(alert).getByRole('button', { name: 'Merge' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Merge Statistics' });
+    expect(within(dialog).getByText(/^3h 20m · /)).toBeTruthy();
+    expect(
+      within(dialog)
+        .getAllByRole('checkbox')
+        .map((c) => c.closest('label')!.textContent),
+    ).toEqual([expect.stringMatching(/^Dune10m · /), expect.stringMatching(/^Emma1m · /)]);
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /^Dune/ }));
+    expect(within(dialog).getByText(/on all your devices/)).toBeTruthy();
+    fireEvent.click(mergeButton());
 
     expect(await screen.findByText('3h 30m')).toBeTruthy();
     const [, client, sources, target] = sync.mergeBookStats.mock.calls[0]!;
@@ -234,10 +279,11 @@ describe('Book Details: Merge', () => {
     await renderSection([entry('old', 'Dune', 600, 1000)], 'reimported');
     expect(await screen.findByText('No reading statistics yet')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Merge Statistics' }));
-    fireEvent.click((await screen.findAllByRole('button', { name: /^Dune/ }))[0]!);
-    fireEvent.click(
-      within(await screen.findByRole('alert')).getByRole('button', { name: 'Merge' }),
-    );
+    const dialog = await screen.findByRole('dialog', { name: 'Merge Statistics' });
+    // the book kept has nothing of its own yet
+    expect(within(dialog).getByText('No reading statistics yet')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /^Dune/ }));
+    fireEvent.click(mergeButton());
 
     expect(await screen.findByText('10m')).toBeTruthy();
     expect(sync.mergeBookStats.mock.calls[0]![3]).toEqual({
@@ -250,6 +296,8 @@ describe('Book Details: Merge', () => {
   it('says when there is nothing to merge', async () => {
     await renderSection([entry('new', 'Dune', 600, 1000)]);
     fireEvent.click(await screen.findByRole('button', { name: 'Merge Statistics' }));
-    expect(await screen.findByText('No other books have reading statistics')).toBeTruthy();
+    const dialog = await screen.findByRole('dialog', { name: 'Merge Statistics' });
+    expect(within(dialog).getByText('No other books have reading statistics')).toBeTruthy();
+    expect(mergeButton().disabled).toBe(true);
   });
 });
