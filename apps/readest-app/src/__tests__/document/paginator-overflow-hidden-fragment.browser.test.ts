@@ -153,3 +153,70 @@ describe('Paginator over-tall overflow:hidden box (browser)', () => {
     expect(doc.defaultView!.getComputedStyle(cover).overflow).toBe('hidden');
   });
 });
+
+// A vertical book in a landscape spread pages across: its pages break along
+// the horizontal axis, so a hidden quote wider than a page stays one box
+// spanning several pages, and the text after it is laid over it.
+describe('Paginator over-wide overflow:hidden box in a vertical spread (browser)', () => {
+  let paginator: Renderer | null = null;
+
+  beforeAll(async () => {
+    await import('foliate-js/paginator.js');
+  }, 30000);
+
+  afterEach(async () => {
+    if (paginator) {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      try {
+        paginator.destroy();
+      } catch {
+        /* iframe body may already be torn down */
+      }
+      paginator.remove();
+      paginator = null;
+    }
+  });
+
+  const LINE = '吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。';
+
+  it('breaks the quote across pages so the text after it follows it', async () => {
+    const quote = Array.from({ length: 14 }, (_, i) => `<p>${i}. ${LINE.repeat(2)}</p>`).join('');
+    const html = `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ja">
+  <head><style>
+    html { writing-mode: vertical-rl; }
+    body { font: 20px/1.6 serif; }
+    blockquote { margin: 1em 2em; overflow: hidden; }
+  </style></head>
+  <body><p>${LINE}</p><blockquote>${quote}<p id="tail">${LINE}</p></blockquote><p id="after">${LINE}</p></body>
+</html>`;
+    const src = URL.createObjectURL(new Blob([html], { type: 'application/xhtml+xml' }));
+    const section = { load: () => src, unload: () => {}, size: html.length };
+
+    paginator = document.createElement('foliate-paginator') as Renderer;
+    Object.assign(paginator.style, {
+      width: '1000px',
+      height: '600px',
+      position: 'absolute',
+      left: '0',
+      top: '0',
+    });
+    document.body.appendChild(paginator);
+    paginator.setAttribute('margin-left', '24px');
+    paginator.setAttribute('margin-right', '24px');
+    paginator.setAttribute('max-column-count', '2');
+    paginator.open({ dir: 'rtl', sections: [section] } as unknown as BookDoc);
+    const stabilized = waitForStabilized(paginator);
+    await paginator.goTo({ index: 0 });
+    await stabilized;
+    await new Promise((r) => setTimeout(r, 300));
+    expect(paginator.columnCount).toBe(2);
+
+    const doc = paginator.getContents()[0]!.doc;
+    // In vertical-rl the text after the quote sits to its left, clear of it.
+    const tail = doc.getElementById('tail')!.getBoundingClientRect();
+    const after = doc.getElementById('after')!.getBoundingClientRect();
+    expect(after.right).toBeLessThanOrEqual(tail.left);
+    expect(doc.querySelector('blockquote')!.getClientRects().length).toBeGreaterThan(1);
+  });
+});
