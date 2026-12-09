@@ -1,3 +1,5 @@
+import type React from 'react';
+import { useRef } from 'react';
 import { DragKey, useDrag } from '@/hooks/useDrag';
 
 interface PanelResizeOptions {
@@ -6,7 +8,7 @@ interface PanelResizeOptions {
   maxWidth: number;
   getWidth: () => string;
   onResize: (width: string) => void;
-  /** After a drag or an arrow-key step: the time to save the width. */
+  /** After a drag let go of, or an arrow-key step: the time to save the width. */
   onResizeEnd?: () => void;
 }
 
@@ -50,11 +52,22 @@ export const usePanelResize = ({
     onResizeEnd?.();
   };
 
-  const { handleDragStart: handleResizeStart, handleDragKeyDown: handleResizeKeyDown } = useDrag(
+  // A drag the system cancels (an edge swipe, a call) decides nothing: back to where it began.
+  const startWidth = useRef('');
+  const handleDragEnd = ({ canceled }: { canceled: boolean }) => {
+    if (canceled) onResize(startWidth.current);
+    else onResizeEnd?.();
+  };
+
+  const { handleDragStart, handleDragKeyDown: handleResizeKeyDown } = useDrag(
     handleDragMove,
     handleDragKeyDown,
-    onResizeEnd && (() => onResizeEnd()),
+    handleDragEnd,
   );
+  const handleResizeStart = (e: React.MouseEvent | React.TouchEvent) => {
+    startWidth.current = getWidth();
+    handleDragStart(e);
+  };
 
   return { handleResizeStart, handleResizeKeyDown };
 };

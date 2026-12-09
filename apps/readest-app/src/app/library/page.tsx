@@ -64,7 +64,7 @@ import { useLibraryFileSync } from './hooks/useLibraryFileSync';
 import { useBookTransferActions } from './hooks/useBookTransferActions';
 import { useAbsOfflineDownload } from './hooks/useAbsOfflineDownload';
 import { useAutoImportFolders } from './hooks/useAutoImportFolders';
-import { canPinBookDetails, isBookDetailsPinned } from './hooks/useBookTap';
+import { isBookDetailsPinned, useCanPinBookDetails } from './hooks/useBookTap';
 import { useInboxDrainer } from '@/hooks/useInboxDrainer';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useTransferStore } from '@/store/transferStore';
@@ -369,6 +369,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const isInitiating = useRef(false);
 
   const iconSize = useResponsiveSize(18);
+  const canPinDetails = useCanPinBookDetails();
   const viewSettings = settings.globalViewSettings;
   const demoBooks = useDemoBooks();
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -2032,7 +2033,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
   const showBookshelf = libraryLoaded || libraryBooks.length > 0;
 
-  const isDetailsPinned = isBookDetailsPinned(settings);
+  const isDetailsPinned = !!settings.libraryBookDetailsPinned && canPinDetails;
   const handleToggleDetailsPin = (keep?: Book) => {
     // As the Notebook does: unpinned, the details would float over the shelf.
     // An edit in progress stays, as the dialog.
@@ -2042,7 +2043,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
   const bookDetailProps = {
     onClose: () => setShowDetailsBook(null),
-    onTogglePin: canPinBookDetails() ? handleToggleDetailsPin : undefined,
+    onTogglePin: canPinDetails ? handleToggleDetailsPin : undefined,
     handleBookUpload,
     handleBookDownload,
     handleBookDelete: handleBookDelete('both'),

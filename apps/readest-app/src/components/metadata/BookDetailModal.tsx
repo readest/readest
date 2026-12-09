@@ -267,7 +267,10 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
     if (!activeDeleteAction) return;
 
     const config = deleteConfigs[activeDeleteAction];
-    handleClose();
+    // Pinned, the details stay: a book deleted from the shelf gives way to the
+    // shelf's first (BookDetails), and one still on it keeps its metadata.
+    if (isPinned) setActiveDeleteAction(null);
+    else handleClose();
 
     // The standard "Cloud & Device" delete escalates to a full purge when the
     // user opts in via the confirmation toggle. The cloud-only / device-only
@@ -275,7 +278,12 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
     if (activeDeleteAction === 'both' && purgeData && handleBookPurge) {
       handleBookPurge(book);
     } else if (config.handler) {
-      config.handler(book);
+      await config.handler(book);
+      // A removed local copy takes Export and Share with it.
+      if (isPinned) {
+        const appService = await envConfig.getAppService();
+        setFileSize(await appService.getBookFileSize(book));
+      }
     }
   };
 

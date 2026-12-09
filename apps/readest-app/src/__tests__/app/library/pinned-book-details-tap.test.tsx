@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 
 import type { Book } from '@/types/book';
 
@@ -194,5 +194,24 @@ describe.each([
 
     expect(openBook).toHaveBeenCalledExactlyOnceWith(book);
     expect(showDetails).not.toHaveBeenCalled();
+  });
+});
+
+describe('the pin width while the window resizes (#7908)', () => {
+  it('tells the library when the window crosses the width Book Details pins at', async () => {
+    const { useCanPinBookDetails } = await import('@/app/library/hooks/useBookTap');
+    const resize = (width: number) =>
+      act(() => {
+        Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+        window.dispatchEvent(new Event('resize'));
+      });
+    resize(1280);
+    const { result } = renderHook(() => useCanPinBookDetails());
+    expect(result.current).toBe(true);
+
+    resize(800);
+    expect(result.current).toBe(false);
+    resize(1280);
+    expect(result.current).toBe(true);
   });
 });

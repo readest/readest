@@ -239,7 +239,7 @@ describe('pinned Book Details sidebar (#7908)', () => {
     expect(screen.queryByText('Book A')).toBeNull();
   });
 
-  it('clears the details once the book is deleted', async () => {
+  it('deletes the book and leaves the panel to the shelf', async () => {
     const { props } = renderSidebar(bookA);
     await screen.findByText('Book A');
 
@@ -247,7 +247,28 @@ describe('pinned Book Details sidebar (#7908)', () => {
     fireEvent.click(screen.getByTestId('delete-confirm'));
 
     expect(props.handleBookDelete).toHaveBeenCalledExactlyOnceWith(bookA);
-    expect(props.onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('delete-confirm')).toBeNull();
+    // once off the shelf, the shelf's first book takes its place (above)
+  });
+
+  it('keeps a book its local copy is removed from, with its metadata', async () => {
+    const handleBookDeleteLocalCopy = vi.fn(async () => {
+      appSvc.getBookFileSize.mockResolvedValue(null as unknown as number);
+    });
+    renderSidebar(bookA, { handleBookDeleteLocalCopy });
+    await screen.findByTitle('Edit Metadata');
+    const sizeReads = appSvc.getBookFileSize.mock.calls.length;
+
+    fireEvent.click(document.querySelector('button[aria-label="Delete Book Options"]')!);
+    fireEvent.click(screen.getByText('Remove from Device Only'));
+    fireEvent.click(screen.getByTestId('delete-confirm'));
+
+    expect(handleBookDeleteLocalCopy).toHaveBeenCalledExactlyOnceWith(bookA);
+    // still shown, still editable, and the file size read again
+    await waitFor(() => expect(appSvc.getBookFileSize.mock.calls.length).toBe(sizeReads + 1));
+    expect(screen.getByText('Book A')).toBeTruthy();
+    expect(screen.getByTitle('Edit Metadata')).toBeTruthy();
+    appSvc.getBookFileSize.mockResolvedValue(1024);
   });
 });
 
@@ -322,6 +343,36 @@ describe('resizing the pinned Book Details (#7908)', () => {
       expect.anything(),
       'libraryBookDetailsWidth',
       400,
+    );
+  });
+
+  // A touch the system takes away (an edge swipe, a call) decides nothing.
+  it('goes back to its width, unsaved, when a touch resize is cancelled', () => {
+    const touch = (type: string, x: number) =>
+      Object.assign(new Event(type, { bubbles: true }), {
+        touches: type === 'touchmove' ? [{ clientX: x, clientY: 100 }] : [],
+        changedTouches: [{ clientX: x, clientY: 100 }],
+      });
+    render(<BookDetailSidebar panelRef={vi.fn()} />);
+    const edge = screen.getByRole('slider', { name: 'Resize Book Details' });
+
+    fireEvent.touchStart(edge, { touches: [{ clientX: 800, clientY: 100 }] });
+    act(() => void window.dispatchEvent(touch('touchmove', 700)));
+    expect(edge.getAttribute('aria-valuenow')).toBe('580');
+    act(() => void window.dispatchEvent(touch('touchcancel', 700)));
+
+    expect(edge.getAttribute('aria-valuenow')).toBe('480');
+    expect(saveSysSettings).not.toHaveBeenCalled();
+
+    // a resize let go of is kept
+    fireEvent.touchStart(edge, { touches: [{ clientX: 800, clientY: 100 }] });
+    act(() => void window.dispatchEvent(touch('touchmove', 700)));
+    act(() => void window.dispatchEvent(touch('touchend', 700)));
+    expect(edge.getAttribute('aria-valuenow')).toBe('580');
+    expect(saveSysSettings).toHaveBeenLastCalledWith(
+      expect.anything(),
+      'libraryBookDetailsWidth',
+      580,
     );
   });
 });

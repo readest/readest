@@ -43,7 +43,7 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
           aria-label={pinLabel}
           onClick={onTogglePin}
           className={clsx(
-            'btn btn-ghost btn-circle z-10 h-6 min-h-6 w-6',
+            'btn btn-ghost btn-circle touch-target z-10 h-6 min-h-6 w-6',
             isPinned ? 'bg-base-300' : 'bg-base-300/65',
             'eink:bg-transparent',
           )}
@@ -59,7 +59,7 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
           type='button'
           aria-label={_('Close')}
           onClick={onClose}
-          className='bg-base-300/65 eink:bg-transparent btn btn-ghost btn-circle z-10 ms-auto h-6 min-h-6 w-6'
+          className='bg-base-300/65 eink:bg-transparent btn btn-ghost btn-circle touch-target z-10 ms-auto h-6 min-h-6 w-6'
         >
           <MdClose />
         </button>

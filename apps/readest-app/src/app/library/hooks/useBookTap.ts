@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useSyncExternalStore } from 'react';
 import { Book } from '@/types/book';
 import { SystemSettings } from '@/types/settings';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -10,6 +10,17 @@ const DOUBLE_TAP_MS = 500;
 /** Book Details pins beside the shelf only on a window wide enough for both. */
 export const canPinBookDetails = () =>
   window.innerWidth >= MIN_BOOK_DETAILS_WIDTH + MIN_SHELF_WIDTH;
+
+/** canPinBookDetails for rendering: the library mounts or drops the panel as the window crosses the width. */
+export const useCanPinBookDetails = () =>
+  useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener('resize', onChange);
+      return () => window.removeEventListener('resize', onChange);
+    },
+    canPinBookDetails,
+    () => false,
+  );
 
 export const isBookDetailsPinned = (settings: SystemSettings) =>
   !!settings.libraryBookDetailsPinned && canPinBookDetails();
