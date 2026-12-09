@@ -8,6 +8,7 @@ import {
   RiBookReadLine,
   RiBook3Line,
   RiBookmark3Line,
+  RiBookMarkedLine,
   RiFileList3Line,
   RiMarkdownLine,
   RiDiscordLine,
@@ -56,6 +57,7 @@ import KOSyncForm from './integrations/KOSyncForm';
 import ReadwiseForm from './integrations/ReadwiseForm';
 import HardcoverForm from './integrations/HardcoverForm';
 import PageboundForm from './integrations/PageboundForm';
+import NeoDBForm from './integrations/NeoDBForm';
 import NotionForm from './integrations/NotionForm';
 import ObsidianForm from './integrations/ObsidianForm';
 import SendToReadestForm from './integrations/SendToReadestForm';
@@ -100,6 +102,7 @@ type SubPage =
   | 'readwise'
   | 'hardcover'
   | 'pagebound'
+  | 'neodb'
   | 'notion'
   | 'obsidian'
   | 'opds'
@@ -244,6 +247,7 @@ const IntegrationsPanel: React.FC = () => {
       requestedSubPage === 'readwise' ||
       requestedSubPage === 'hardcover' ||
       requestedSubPage === 'pagebound' ||
+      requestedSubPage === 'neodb' ||
       requestedSubPage === 'notion' ||
       requestedSubPage === 'opds' ||
       requestedSubPage === 'audiobookshelf' ||
@@ -486,6 +490,12 @@ const IntegrationsPanel: React.FC = () => {
         <PageboundForm onBack={() => setSubPage(null)} />
       </div>
     );
+  if (subPage === 'neodb')
+    return (
+      <div className='my-4 w-full'>
+        <NeoDBForm onBack={() => setSubPage(null)} />
+      </div>
+    );
   if (subPage === 'notion')
     return (
       <div className='my-4 w-full'>
@@ -555,6 +565,10 @@ const IntegrationsPanel: React.FC = () => {
   const pageboundStatus =
     settings.pagebound?.enabled && settings.pagebound.refreshToken
       ? _('Connected')
+      : _('Not connected');
+  const neodbStatus =
+    settings.neodb?.enabled && settings.neodb.accessToken
+      ? _('Connected as {{user}}', { user: settings.neodb.username })
       : _('Not connected');
   const notionStatus =
     settings.notion?.enabled && settings.notion.accessToken && settings.notion.databaseId
@@ -751,6 +765,12 @@ const IntegrationsPanel: React.FC = () => {
                 onClick={() => setSubPage('pagebound')}
               />
             )}
+            <IntegrationRow
+              icon={RiBookMarkedLine}
+              title={_('NeoDB')}
+              status={neodbStatus}
+              onClick={() => setSubPage('neodb')}
+            />
             <IntegrationRow
               icon={RiFileList3Line}
               title={_('Notion')}
