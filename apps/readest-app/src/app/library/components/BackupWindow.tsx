@@ -16,6 +16,7 @@ import { restoreFromBackupZip, saveBackupFile } from '@/services/backupService';
 import { toDateKey } from '@/services/statistics/readingStats';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { flushSettingsPublish } from '@/services/sync/replicaSettingsSync';
 import { broadcastGlobalSettings } from '@/utils/settingsSync';
 import { getDirFromLanguage } from '@/utils/rtl';
 import Dialog from '@/components/Dialog';
@@ -201,7 +202,12 @@ export const BackupWindow: React.FC<BackupWindowProps> = ({ onPullLibrary }) => 
       });
       setStatus('completed');
       onPullLibrary(true);
-      if (reloadForDirection) window.location.reload();
+      if (reloadForDirection) {
+        // Let the restored settings reach the cloud first: after the reload
+        // they are on disk already, so they would never be published.
+        await flushSettingsPublish().catch(() => {});
+        window.location.reload();
+      }
     } catch (error) {
       console.error('Restore failed:', error);
       setErrorMessage(_('Restore failed: {{error}}', { error: String(error) }));
