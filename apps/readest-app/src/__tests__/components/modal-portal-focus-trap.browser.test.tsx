@@ -6,6 +6,7 @@
  * order only exists in a real browser, hence a browser test.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 
@@ -172,6 +173,49 @@ describe('a ModalPortal layer keeps Tab inside (#8564)', () => {
     rerender(opener);
 
     expect(document.activeElement?.textContent).toBe('Delete Statistics');
+  });
+
+  it('gives focus back to the opener when a field inside focuses itself', async () => {
+    // AppLockDialog's PIN field sets autoFocus, which React applies before effects run.
+    const opener = <button type='button'>Lock</button>;
+    const { rerender } = render(opener);
+    screen.getByRole('button', { name: 'Lock' }).focus();
+    rerender(
+      <>
+        {opener}
+        <ModalPortal>
+          <input aria-label='PIN' autoFocus />
+        </ModalPortal>
+      </>,
+    );
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'PIN' }));
+
+    rerender(opener);
+
+    expect(document.activeElement?.textContent).toBe('Lock');
+  });
+
+  it('shows where focus is when it opens from the keyboard', async () => {
+    const Opener = () => {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type='button' onClick={() => setOpen(true)}>
+            Delete Statistics
+          </button>
+          {open && confirmation}
+        </>
+      );
+    };
+    render(<Opener />);
+    screen.getByRole('button', { name: 'Delete Statistics' }).focus();
+
+    await userEvent.keyboard('{Enter}');
+
+    const layer = document.activeElement as HTMLElement;
+    expect(inLayer(layer)).toBe(true);
+    expect(layer.matches(':focus-visible')).toBe(true);
+    expect(getComputedStyle(layer).boxShadow).not.toBe('none');
   });
 
   it('leaves focus alone in a layer with no scrim, such as a menu', async () => {

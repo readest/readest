@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { ReactNode, useEffect, useRef } from 'react';
+import React, { ReactNode, useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { focusEnd, hasTabStopAhead } from '@/utils/tabFocus';
 
@@ -17,6 +17,9 @@ interface ModalPortalProps {
 // Invariants are enforced by src/__tests__/styles/zIndexScale.test.ts.
 const ModalPortal: React.FC<ModalPortalProps> = ({ children, showOverlay = true }) => {
   const layerRef = useRef<HTMLDivElement>(null);
+  // Read while rendering: a field inside with autoFocus (AppLockDialog's PIN)
+  // takes focus as the layer commits, before any effect could read it.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
 
   // A layer with a scrim is modal: as Dialog does, it takes focus as it opens,
   // keeps Tab inside, and gives focus back as it closes (#8564). The page
@@ -25,8 +28,7 @@ const ModalPortal: React.FC<ModalPortalProps> = ({ children, showOverlay = true 
   useEffect(() => {
     const layer = layerRef.current;
     if (!showOverlay || !layer) return;
-    const opener = document.activeElement as HTMLElement | null;
-    if (!layer.contains(opener)) layer.focus();
+    if (!layer.contains(document.activeElement)) layer.focus();
 
     let tabFromInside: 'forward' | 'back' | null = null;
     // On the document, capturing: fields inside stop their own keydown
@@ -59,7 +61,7 @@ const ModalPortal: React.FC<ModalPortalProps> = ({ children, showOverlay = true 
       const active = document.activeElement;
       if (!active || active === document.body || layer.contains(active)) opener?.focus();
     };
-  }, [showOverlay]);
+  }, [showOverlay, opener]);
 
   return ReactDOM.createPortal(
     <div
@@ -67,7 +69,9 @@ const ModalPortal: React.FC<ModalPortalProps> = ({ children, showOverlay = true 
       data-capture-blocking-overlay='true'
       tabIndex={showOverlay ? -1 : undefined}
       className={clsx(
-        'fixed inset-0 isolate z-[120] flex items-center justify-center outline-none',
+        'fixed inset-0 isolate z-[120] flex items-center justify-center',
+        // Focused as it opens, so Enter can't land on an action (Upload All).
+        'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-base-content/15',
         showOverlay && 'bg-black/50',
       )}
       style={{ transform: 'translateZ(0)' }}
