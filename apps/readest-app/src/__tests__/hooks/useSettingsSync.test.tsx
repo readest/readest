@@ -25,6 +25,22 @@ vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig }) }));
 import { DEFAULT_SYSTEM_SETTINGS } from '@/services/constants';
 import { useSettingsSync } from '@/hooks/useSettingsSync';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useABSServerStore } from '@/store/absServerStore';
+import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
+import { useCustomFontStore } from '@/store/customFontStore';
+import { useCustomOPDSStore } from '@/store/customOPDSStore';
+import { useCustomTextureStore } from '@/store/customTextureStore';
+
+const { loadCustomDictionaries, settings: defaultDictionarySettings } =
+  useCustomDictionaryStore.getState();
+// Each store reloads its own copy of a list from the settings.
+const reloads = {
+  dictionaries: vi.fn(async () => true),
+  fonts: vi.fn(async () => {}),
+  textures: vi.fn(async () => {}),
+  opds: vi.fn(async () => {}),
+  abs: vi.fn(async () => {}),
+};
 
 // What this reader window loaded when it opened.
 const readerWindow = {
@@ -76,6 +92,12 @@ describe('useSettingsSync (#8532)', () => {
     loadSettings.mockReset().mockResolvedValue(onDisk);
     saveSettings.mockReset().mockResolvedValue();
     useSettingsStore.setState({ settings: readerWindow });
+    for (const reload of Object.values(reloads)) reload.mockClear();
+    useCustomDictionaryStore.setState({ loadCustomDictionaries: reloads.dictionaries });
+    useCustomFontStore.setState({ loadCustomFonts: reloads.fonts });
+    useCustomTextureStore.setState({ loadCustomTextures: reloads.textures });
+    useCustomOPDSStore.setState({ loadCustomOPDSCatalogs: reloads.opds });
+    useABSServerStore.setState({ loadABSServers: reloads.abs });
   });
 
   test("adopts another window's top-level settings from settings.json", async () => {
@@ -152,6 +174,58 @@ describe('useSettingsSync (#8532)', () => {
     await waitFor(() => expect(useSettingsStore.getState().settings.webdav.enabled).toBe(true));
     await waitFor(() => expect(loadSettings).toHaveBeenCalledTimes(2));
     expect(useSettingsStore.getState().settings.libraryColumns).toBe(5);
+  });
+
+  // These stores write their own copy of a list back whole when they save
+  // (#8548): a copy loaded before the other window's change would revert it.
+  test('reloads each store whose list another window changed, and only those', async () => {
+    loadSettings.mockResolvedValue({
+      ...readerWindow,
+      customFonts: [{ id: 'font' }],
+      customTextures: [{ id: 'texture' }],
+      opdsCatalogs: [{ id: 'catalog' }],
+      absServers: [{ id: 'server' }],
+    } as unknown as SystemSettings);
+    renderHook(() => useSettingsSync());
+    await receive();
+
+    await waitFor(() => expect(reloads.abs).toHaveBeenCalledTimes(1));
+    expect(reloads.fonts).toHaveBeenCalledTimes(1);
+    expect(reloads.textures).toHaveBeenCalledTimes(1);
+    expect(reloads.opds).toHaveBeenCalledTimes(1);
+    expect(reloads.dictionaries).not.toHaveBeenCalled();
+
+    loadSettings.mockResolvedValue(useSettingsStore.getState().settings);
+    await receive();
+    await waitFor(() => expect(loadSettings).toHaveBeenCalledTimes(2));
+    expect(reloads.fonts).toHaveBeenCalledTimes(1);
+  });
+
+  test("a dictionary save from this window keeps the other window's dictionary order", async () => {
+    const order = defaultDictionarySettings.providerOrder;
+    const reordered = [...order].reverse();
+    useSettingsStore.setState({
+      settings: {
+        ...readerWindow,
+        customDictionaries: [],
+        dictionarySettings: { ...defaultDictionarySettings, providerOrder: order },
+      },
+    });
+    useCustomDictionaryStore.setState({ loadCustomDictionaries });
+    await useCustomDictionaryStore.getState().loadCustomDictionaries(envConfig as never);
+    loadSettings.mockResolvedValue({
+      ...useSettingsStore.getState().settings,
+      dictionarySettings: { ...defaultDictionarySettings, providerOrder: reordered },
+    });
+    renderHook(() => useSettingsSync());
+    await receive();
+    await waitFor(() => expect(loadSettings).toHaveBeenCalled());
+    // The adoption awaits only promises here; a timer runs after all of them.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    await useCustomDictionaryStore.getState().saveCustomDictionaries(envConfig as never);
+
+    expect(saveSettings.mock.calls.at(-1)![0].dictionarySettings.providerOrder).toEqual(reordered);
   });
 
   test('ignores a broadcast before this window has loaded its settings', async () => {

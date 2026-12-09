@@ -1,6 +1,12 @@
 import { useEffect } from 'react';
 import { useEnv } from '@/context/EnvContext';
+import { useABSServerStore } from '@/store/absServerStore';
+import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
+import { useCustomFontStore } from '@/store/customFontStore';
+import { useCustomOPDSStore } from '@/store/customOPDSStore';
+import { useCustomTextureStore } from '@/store/customTextureStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import type { SystemSettings } from '@/types/settings';
 import { mergeSyncedGlobalSettings, subscribeSettingsSync } from '@/utils/settingsSync';
 
 /**
@@ -27,7 +33,23 @@ export const useSettingsSync = () => {
           const appService = await envConfig.getAppService();
           const fromDisk = await appService.loadSettings();
           const { settings, setSettings } = useSettingsStore.getState();
-          setSettings(mergeSyncedGlobalSettings(settings, fromDisk, payload));
+          const merged = mergeSyncedGlobalSettings(settings, fromDisk, payload);
+          setSettings(merged);
+          // These stores save their own copy of a list back whole: reload the
+          // ones whose list changed (#8548). The merge keeps unchanged lists.
+          const changed = (key: keyof SystemSettings) => merged[key] !== settings[key];
+          if (changed('customDictionaries') || changed('dictionarySettings')) {
+            await useCustomDictionaryStore.getState().loadCustomDictionaries(envConfig);
+          }
+          if (changed('customFonts'))
+            await useCustomFontStore.getState().loadCustomFonts(envConfig);
+          if (changed('customTextures')) {
+            await useCustomTextureStore.getState().loadCustomTextures(envConfig);
+          }
+          if (changed('opdsCatalogs')) {
+            await useCustomOPDSStore.getState().loadCustomOPDSCatalogs(envConfig);
+          }
+          if (changed('absServers')) await useABSServerStore.getState().loadABSServers(envConfig);
         })
         .catch((err) => console.warn('Failed to adopt settings saved by another window', err));
     });
