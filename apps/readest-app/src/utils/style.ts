@@ -1157,8 +1157,13 @@ export const liftDarkTextColors = (root: Element) => {
 };
 
 const getTranslatedTextStyles = (viewSettings: ViewSettings) => {
-  const { translationFont, translationFontStyle, translationFontSize, translationColor } =
-    viewSettings;
+  const {
+    translationFont,
+    translationFontStyle,
+    translationFontSize,
+    translationColor,
+    translationOpacity,
+  } = viewSettings;
   return [
     translationFont && `font-family: var(--${translationFont}) !important;`,
     translationFontStyle?.includes('italic') && 'font-style: italic !important;',
@@ -1167,6 +1172,7 @@ const getTranslatedTextStyles = (viewSettings: ViewSettings) => {
       translationFontSize !== 1 &&
       `font-size: ${translationFontSize}em !important;`,
     translationColor && `color: ${translationColor} !important;`,
+    translationOpacity < 1 && `opacity: ${translationOpacity} !important;`,
   ]
     .filter(Boolean)
     .join('\n    ');
@@ -1190,6 +1196,12 @@ const getTranslationStyles = (viewSettings: ViewSettings) => `
     ${viewSettings.showTranslateSource ? 'margin: 0.5em 0 !important;' : ''}
     ${getTranslatedTextStyles(viewSettings)}
   }
+  /* Translations a bilingual EPUB carries, as Immersive Translate exports
+     them: the wrapper holds a <br> and then the translated text. */
+  .immersive-translate-target-inner {
+    ${getTranslatedTextStyles(viewSettings)}
+  }
+  ${viewSettings.hideEmbeddedTranslation ? '.immersive-translate-target-wrapper { display: none !important; }' : ''}
   .translation-target-toc {
     display: block !important;
     overflow: hidden;

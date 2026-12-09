@@ -573,8 +573,8 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
 
   loadCustomDictionaries: async (envConfig) => {
     try {
-      const { settings } = useSettingsStore.getState();
-      const persisted = settings?.customDictionaries ?? [];
+      const saved = useSettingsStore.getState().settings?.customDictionaries;
+      const persisted = saved ?? [];
       const appService = await envConfig.getAppService();
       const pluginDictionaries = persisted.filter(
         (dict) => !dict.deletedAt && dict.kind === 'plugin',
@@ -617,6 +617,14 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
           }
         }),
       );
+
+      // An import adds to the store and the saved list while the file checks
+      // run: check the list it saved instead of putting back the old one. A
+      // preference save rewrites the list with the same entries; that's no change.
+      const latest = useSettingsStore.getState().settings?.customDictionaries;
+      if (latest !== saved && JSON.stringify(latest) !== JSON.stringify(saved)) {
+        return await get().loadCustomDictionaries(envConfig);
+      }
 
       // Self-healing reconciliation: drop providerOrder / providerEnabled
       // entries whose customDictionaries row is tombstoned. Without this,

@@ -1,0 +1,263 @@
+// @vitest-environment happy-dom
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import type { SystemSettings } from '@/types/settings';
+import type { SettingsSyncPayload } from '@/utils/settingsSync';
+
+let onBroadcast: ((event: { payload: SettingsSyncPayload }) => void) | undefined;
+vi.mock('@tauri-apps/api/event', () => ({
+  emit: vi.fn().mockResolvedValue(undefined),
+  listen: vi.fn(async (_event: string, handler: typeof onBroadcast) => {
+    onBroadcast = handler;
+    return () => {};
+  }),
+}));
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: vi.fn(() => ({ label: 'reader-1' })),
+}));
+vi.mock('@/services/environment', () => ({ isTauriAppPlatform: vi.fn(() => true) }));
+
+const loadSettings = vi.fn<() => Promise<SystemSettings>>();
+const saveSettings = vi.fn<(settings: SystemSettings) => Promise<void>>();
+const envConfig = { getAppService: async () => ({ loadSettings, saveSettings }) };
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig }) }));
+
+import { DEFAULT_SYSTEM_SETTINGS } from '@/services/constants';
+import { useSettingsSync } from '@/hooks/useSettingsSync';
+import { useSettingsStore } from '@/store/settingsStore';
+import { useABSServerStore } from '@/store/absServerStore';
+import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
+import { useCustomFontStore } from '@/store/customFontStore';
+import { useCustomOPDSStore } from '@/store/customOPDSStore';
+import { useCustomTextureStore } from '@/store/customTextureStore';
+import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
+import { useCustomTTSStore } from '@/store/customTTSStore';
+
+const { loadCustomDictionaries, settings: defaultDictionarySettings } =
+  useCustomDictionaryStore.getState();
+// Each store reloads its own copy of a list from the settings.
+const reloads = {
+  dictionaries: vi.fn(async () => true),
+  fonts: vi.fn(async () => {}),
+  textures: vi.fn(async () => {}),
+  opds: vi.fn(async () => {}),
+  abs: vi.fn(async () => {}),
+  translators: vi.fn(async () => {}),
+  tts: vi.fn(async () => {}),
+};
+
+// What this reader window loaded when it opened.
+const readerWindow = {
+  ...DEFAULT_SYSTEM_SETTINGS,
+  libraryColumns: 3,
+  openBookInNewWindow: true,
+  dictionarySettings: { providerOrder: ['builtin'] },
+  kosync: { serverUrl: '', username: '' },
+  opdsCatalogs: [],
+  lastOpenBooks: ['book-in-this-window'],
+  alwaysOnTop: false,
+  lastSyncedAtNotes: 100,
+  readwise: { ...DEFAULT_SYSTEM_SETTINGS.readwise, accessToken: '', lastSyncedAt: 100 },
+  webdav: { ...DEFAULT_SYSTEM_SETTINGS.webdav, enabled: false, serverUrl: '', lastSyncedAt: 100 },
+  globalViewSettings: { defaultFontSize: 16 },
+  globalReadSettings: { sideBarWidth: '15%' },
+} as unknown as SystemSettings;
+
+// settings.json after the library window saved its changes.
+const onDisk = {
+  ...readerWindow,
+  libraryColumns: 5,
+  openBookInNewWindow: false,
+  dictionarySettings: { providerOrder: ['wiktionary', 'builtin'] },
+  kosync: { serverUrl: 'https://sync.example.com', username: 'reader' },
+  opdsCatalogs: [{ id: 'catalog', name: 'Catalog', url: 'https://opds.example.com' }],
+  lastOpenBooks: ['book-in-another-window'],
+  alwaysOnTop: true,
+  lastSyncedAtNotes: 200,
+  readwise: { ...DEFAULT_SYSTEM_SETTINGS.readwise, accessToken: 'token', lastSyncedAt: 200 },
+  webdav: {
+    ...DEFAULT_SYSTEM_SETTINGS.webdav,
+    enabled: true,
+    serverUrl: 'https://dav.example.com',
+    lastSyncedAt: 200,
+  },
+} as unknown as SystemSettings;
+
+const receive = async (payload: Partial<SettingsSyncPayload> = {}) => {
+  await waitFor(() => expect(onBroadcast).toBeDefined());
+  await act(async () => {
+    onBroadcast!({ payload: { sourceLabel: 'main', ...payload } as SettingsSyncPayload });
+  });
+};
+
+describe('useSettingsSync (#8532)', () => {
+  beforeEach(() => {
+    onBroadcast = undefined;
+    loadSettings.mockReset().mockResolvedValue(onDisk);
+    saveSettings.mockReset().mockResolvedValue();
+    useSettingsStore.setState({ settings: readerWindow });
+    for (const reload of Object.values(reloads)) reload.mockClear();
+    useCustomDictionaryStore.setState({ loadCustomDictionaries: reloads.dictionaries });
+    useCustomFontStore.setState({ loadCustomFonts: reloads.fonts });
+    useCustomTextureStore.setState({ loadCustomTextures: reloads.textures });
+    useCustomOPDSStore.setState({ loadCustomOPDSCatalogs: reloads.opds });
+    useABSServerStore.setState({ loadABSServers: reloads.abs });
+    useCustomTranslatorStore.setState({ loadCustomTranslators: reloads.translators });
+    useCustomTTSStore.setState({ loadCustomTTSServices: reloads.tts });
+  });
+
+  test("adopts another window's top-level settings from settings.json", async () => {
+    renderHook(() => useSettingsSync());
+    await receive();
+
+    await waitFor(() => expect(useSettingsStore.getState().settings.libraryColumns).toBe(5));
+    const { settings } = useSettingsStore.getState();
+    expect(settings.openBookInNewWindow).toBe(false);
+    expect(settings.dictionarySettings).toEqual(onDisk.dictionarySettings);
+    expect(settings.kosync).toEqual(onDisk.kosync);
+    expect(settings.opdsCatalogs).toEqual(onDisk.opdsCatalogs);
+    expect(settings.readwise.accessToken).toBe('token');
+    expect(settings.webdav.serverUrl).toBe('https://dav.example.com');
+  });
+
+  test("a later save from this window keeps the other window's change", async () => {
+    renderHook(() => useSettingsSync());
+    await receive();
+    await waitFor(() => expect(useSettingsStore.getState().settings.libraryColumns).toBe(5));
+
+    const { settings, saveSettings: save } = useSettingsStore.getState();
+    await save(envConfig as never, {
+      ...settings,
+      globalViewSettings: { ...settings.globalViewSettings, defaultFontSize: 20 },
+    });
+
+    expect(saveSettings.mock.calls.at(-1)![0]).toMatchObject({
+      libraryColumns: 5,
+      globalViewSettings: { defaultFontSize: 20 },
+    });
+  });
+
+  test('keeps what belongs to this window: open books, always on top and sync cursors', async () => {
+    renderHook(() => useSettingsSync());
+    await receive();
+    await waitFor(() => expect(useSettingsStore.getState().settings.libraryColumns).toBe(5));
+
+    const { settings } = useSettingsStore.getState();
+    expect(settings.lastOpenBooks).toEqual(['book-in-this-window']);
+    expect(settings.alwaysOnTop).toBe(false);
+    expect(settings.lastSyncedAtNotes).toBe(100);
+    expect(settings.readwise.lastSyncedAt).toBe(100);
+    expect(settings.webdav.lastSyncedAt).toBe(100);
+  });
+
+  test('changes the cloud sync provider only on a provider switch', async () => {
+    renderHook(() => useSettingsSync());
+    await receive();
+    await waitFor(() => expect(useSettingsStore.getState().settings.libraryColumns).toBe(5));
+    expect(useSettingsStore.getState().settings.webdav.enabled).toBe(false);
+
+    await receive({
+      cloudSyncProviders: { webdav: { enabled: true }, googleDrive: { enabled: false } },
+    });
+    await waitFor(() => expect(useSettingsStore.getState().settings.webdav.enabled).toBe(true));
+  });
+
+  // Opening the Settings dialog saves about 20 times in a few milliseconds.
+  test('re-reads settings.json once for a burst of saves, never skipping a provider switch', async () => {
+    renderHook(() => useSettingsSync());
+    await waitFor(() => expect(onBroadcast).toBeDefined());
+    await act(async () => {
+      for (let i = 0; i < 5; i++) onBroadcast!({ payload: { sourceLabel: 'main' } });
+      onBroadcast!({
+        payload: {
+          sourceLabel: 'main',
+          cloudSyncProviders: { webdav: { enabled: true }, googleDrive: { enabled: false } },
+        },
+      });
+      for (let i = 0; i < 5; i++) onBroadcast!({ payload: { sourceLabel: 'main' } });
+    });
+
+    await waitFor(() => expect(useSettingsStore.getState().settings.webdav.enabled).toBe(true));
+    await waitFor(() => expect(loadSettings).toHaveBeenCalledTimes(2));
+    expect(useSettingsStore.getState().settings.libraryColumns).toBe(5);
+  });
+
+  // These stores write their own copy of a list back whole when they save
+  // (#8548): a copy loaded before the other window's change would revert it.
+  test('reloads each store whose list another window changed, and only those', async () => {
+    loadSettings.mockResolvedValue({
+      ...readerWindow,
+      customFonts: [{ id: 'font' }],
+      customTextures: [{ id: 'texture' }],
+      opdsCatalogs: [{ id: 'catalog' }],
+      absServers: [{ id: 'server' }],
+      customTranslators: [{ id: 'translator' }],
+      translationPrompts: [{ id: 'prompt' }],
+      customTTSServices: [{ id: 'voice' }],
+    } as unknown as SystemSettings);
+    renderHook(() => useSettingsSync());
+    await receive();
+
+    await waitFor(() => expect(loadSettings).toHaveBeenCalledTimes(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    const { dictionaries, ...others } = reloads;
+    for (const reload of Object.values(others)) expect(reload).toHaveBeenCalledTimes(1);
+    expect(dictionaries).not.toHaveBeenCalled();
+
+    loadSettings.mockResolvedValue(useSettingsStore.getState().settings);
+    await receive();
+    await waitFor(() => expect(loadSettings).toHaveBeenCalledTimes(2));
+    expect(reloads.fonts).toHaveBeenCalledTimes(1);
+  });
+
+  // The font, texture and dictionary reloads read files; a catalog added
+  // meanwhile would be saved over the adopted list by the stale OPDS store.
+  test('reloads the stores that only copy a list before the ones that read files', async () => {
+    reloads.fonts.mockImplementationOnce(() => new Promise<void>(() => {}));
+    loadSettings.mockResolvedValue({
+      ...readerWindow,
+      customFonts: [{ id: 'font' }],
+      opdsCatalogs: [{ id: 'catalog' }],
+    } as unknown as SystemSettings);
+    renderHook(() => useSettingsSync());
+    await receive();
+
+    await waitFor(() => expect(reloads.fonts).toHaveBeenCalled());
+    expect(reloads.opds).toHaveBeenCalled();
+  });
+
+  test("a dictionary save from this window keeps the other window's dictionary order", async () => {
+    const order = defaultDictionarySettings.providerOrder;
+    const reordered = [...order].reverse();
+    useSettingsStore.setState({
+      settings: {
+        ...readerWindow,
+        customDictionaries: [],
+        dictionarySettings: { ...defaultDictionarySettings, providerOrder: order },
+      },
+    });
+    useCustomDictionaryStore.setState({ loadCustomDictionaries });
+    await useCustomDictionaryStore.getState().loadCustomDictionaries(envConfig as never);
+    loadSettings.mockResolvedValue({
+      ...useSettingsStore.getState().settings,
+      dictionarySettings: { ...defaultDictionarySettings, providerOrder: reordered },
+    });
+    renderHook(() => useSettingsSync());
+    await receive();
+    await waitFor(() => expect(loadSettings).toHaveBeenCalled());
+    // The adoption awaits only promises here; a timer runs after all of them.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    await useCustomDictionaryStore.getState().saveCustomDictionaries(envConfig as never);
+
+    expect(saveSettings.mock.calls.at(-1)![0].dictionarySettings.providerOrder).toEqual(reordered);
+  });
+
+  test('ignores a broadcast before this window has loaded its settings', async () => {
+    useSettingsStore.setState({ settings: {} as SystemSettings });
+    renderHook(() => useSettingsSync());
+    await receive();
+
+    expect(useSettingsStore.getState().settings).toEqual({});
+  });
+});

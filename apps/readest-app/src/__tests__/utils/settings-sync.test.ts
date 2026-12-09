@@ -14,6 +14,14 @@ vi.mock('@tauri-apps/api/window', () => ({
 vi.mock('@/services/environment', () => ({ isTauriAppPlatform: vi.fn(() => true) }));
 
 import { emit } from '@tauri-apps/api/event';
+import {
+  DEFAULT_GOOGLE_DRIVE_SETTINGS,
+  DEFAULT_KOSYNC_SETTINGS,
+  DEFAULT_ONEDRIVE_SETTINGS,
+  DEFAULT_READWISE_SETTINGS,
+  DEFAULT_SYSTEM_SETTINGS,
+  DEFAULT_WEBDAV_SETTINGS,
+} from '@/services/constants';
 import { hlcPack } from '@/libs/crdt';
 import { createBookshelf } from '@/services/bookshelves/definitions';
 import { readBookshelves } from '@/services/bookshelves/state';
@@ -25,6 +33,7 @@ import {
 
 const makeLocal = (overrides: Partial<SystemSettings> = {}): SystemSettings =>
   ({
+    ...DEFAULT_SYSTEM_SETTINGS,
     localBooksDir: '/device-local/books',
     customRootDir: '/device-local/root',
     lastOpenBooks: ['book-only-open-in-this-window'],
@@ -39,18 +48,17 @@ describe('mergeSyncedGlobalSettings cloud sync provider flags', () => {
   test('adopts enabled flags and providerSelectedAt, preserving credentials and cursors', () => {
     const local = makeLocal({
       webdav: {
+        ...DEFAULT_WEBDAV_SETTINGS,
         enabled: false,
         serverUrl: 'https://dav',
         password: 'secret',
         deviceId: 'd1',
         lastSyncedAt: 42,
       },
-      googleDrive: { enabled: true, accountLabel: 'a@b' },
-      onedrive: { enabled: false, accountLabel: 'c@d' },
-    } as Partial<SystemSettings>);
-    const merged = mergeSyncedGlobalSettings(local, {
-      globalViewSettings: local.globalViewSettings,
-      globalReadSettings: local.globalReadSettings,
+      googleDrive: { ...DEFAULT_GOOGLE_DRIVE_SETTINGS, enabled: true, accountLabel: 'a@b' },
+      onedrive: { ...DEFAULT_ONEDRIVE_SETTINGS, enabled: false, accountLabel: 'c@d' },
+    });
+    const merged = mergeSyncedGlobalSettings(local, local, {
       cloudSyncProviders: {
         webdav: { enabled: true, providerSelectedAt: 999 },
         googleDrive: { enabled: false },
@@ -69,29 +77,28 @@ describe('mergeSyncedGlobalSettings cloud sync provider flags', () => {
     expect(merged.onedrive.accountLabel).toBe('c@d');
   });
 
-  test('a payload without provider flags leaves the slices untouched', () => {
+  test('a routine save keeps the provider selection and adopts the connection', () => {
     const local = makeLocal({
-      webdav: { enabled: true, password: 'secret' },
-      onedrive: { enabled: true, accountLabel: 'c@d' },
-    } as Partial<SystemSettings>);
-    const merged = mergeSyncedGlobalSettings(local, {
-      globalViewSettings: local.globalViewSettings,
-      globalReadSettings: local.globalReadSettings,
+      webdav: { ...DEFAULT_WEBDAV_SETTINGS, enabled: true, password: 'old' },
+      onedrive: { ...DEFAULT_ONEDRIVE_SETTINGS, enabled: true, accountLabel: 'c@d' },
     });
+    const fromDisk = makeLocal({
+      webdav: { ...DEFAULT_WEBDAV_SETTINGS, enabled: false, password: 'new' },
+      onedrive: { ...DEFAULT_ONEDRIVE_SETTINGS, enabled: false, accountLabel: 'c@d' },
+    });
+    const merged = mergeSyncedGlobalSettings(local, fromDisk, {});
     expect(merged.webdav.enabled).toBe(true);
-    expect(merged.webdav.password).toBe('secret');
+    expect(merged.webdav.password).toBe('new');
     expect(merged.onedrive.enabled).toBe(true);
     expect(merged.onedrive.accountLabel).toBe('c@d');
   });
 
-  test('an absent onedrive flag in the payload leaves the local slice untouched', () => {
+  test('an absent onedrive flag in the payload leaves the local selection untouched', () => {
     const local = makeLocal({
-      webdav: { enabled: false },
-      onedrive: { enabled: true, accountLabel: 'c@d' },
-    } as Partial<SystemSettings>);
-    const merged = mergeSyncedGlobalSettings(local, {
-      globalViewSettings: local.globalViewSettings,
-      globalReadSettings: local.globalReadSettings,
+      webdav: { ...DEFAULT_WEBDAV_SETTINGS, enabled: false },
+      onedrive: { ...DEFAULT_ONEDRIVE_SETTINGS, enabled: true, accountLabel: 'c@d' },
+    });
+    const merged = mergeSyncedGlobalSettings(local, local, {
       cloudSyncProviders: {
         webdav: { enabled: true },
         googleDrive: { enabled: false },
@@ -103,50 +110,89 @@ describe('mergeSyncedGlobalSettings cloud sync provider flags', () => {
 });
 
 describe('mergeSyncedGlobalSettings', () => {
-  test('adopts the broadcasting window global view settings', () => {
+  test('adopts the global view and read settings the other window saved', () => {
     const local = makeLocal();
-    const merged = mergeSyncedGlobalSettings(local, {
-      globalViewSettings: { disableClick: true, disableSwipe: true } as ViewSettings,
-      globalReadSettings: { sideBarWidth: '15%' } as ReadSettings,
-    });
+    const merged = mergeSyncedGlobalSettings(
+      local,
+      makeLocal({
+        globalViewSettings: { disableClick: true, disableSwipe: true } as ViewSettings,
+        globalReadSettings: { sideBarWidth: '30%' } as ReadSettings,
+      }),
+      {},
+    );
 
     expect(merged.globalViewSettings.disableClick).toBe(true);
     expect(merged.globalViewSettings.disableSwipe).toBe(true);
-  });
-
-  test('adopts the broadcasting window global read settings', () => {
-    const local = makeLocal();
-    const merged = mergeSyncedGlobalSettings(local, {
-      globalViewSettings: local.globalViewSettings,
-      globalReadSettings: { sideBarWidth: '30%' } as ReadSettings,
-    });
-
     expect(merged.globalReadSettings.sideBarWidth).toBe('30%');
   });
 
-  test('preserves device/window-local fields from the local copy', () => {
-    const local = makeLocal();
-    const merged = mergeSyncedGlobalSettings(local, {
-      globalViewSettings: { disableClick: true } as ViewSettings,
-      globalReadSettings: { sideBarWidth: '30%' } as ReadSettings,
-    });
+  test('adopts top-level settings the other window saved (#8532)', () => {
+    const merged = mergeSyncedGlobalSettings(
+      makeLocal({ libraryColumns: 3, openBookInNewWindow: true }),
+      makeLocal({ libraryColumns: 5, openBookInNewWindow: false }),
+      {},
+    );
 
-    expect(merged.localBooksDir).toBe('/device-local/books');
-    expect(merged.customRootDir).toBe('/device-local/root');
+    expect(merged.libraryColumns).toBe(5);
+    expect(merged.openBookInNewWindow).toBe(false);
+  });
+
+  test('keeps the fields that belong to this window', () => {
+    const local = makeLocal({
+      alwaysOnTop: true,
+      lastSyncedAtReplicas: { settings: 'local-cursor' },
+      readwise: { ...DEFAULT_READWISE_SETTINGS, accessToken: 'old', lastSyncedAt: 7 },
+    });
+    const merged = mergeSyncedGlobalSettings(
+      local,
+      makeLocal({
+        lastOpenBooks: ['book-open-in-another-window'],
+        screenBrightness: 0.9,
+        lastSyncedAtBooks: 9999,
+        alwaysOnTop: false,
+        lastSyncedAtReplicas: { settings: 'other-cursor' },
+        readwise: { ...DEFAULT_READWISE_SETTINGS, accessToken: 'new', lastSyncedAt: 9 },
+      }),
+      {},
+    );
+
     expect(merged.lastOpenBooks).toEqual(['book-only-open-in-this-window']);
     expect(merged.screenBrightness).toBe(0.42);
     expect(merged.lastSyncedAtBooks).toBe(1234);
+    expect(merged.alwaysOnTop).toBe(true);
+    expect(merged.lastSyncedAtReplicas).toEqual({ settings: 'local-cursor' });
+    expect(merged.readwise).toMatchObject({ accessToken: 'new', lastSyncedAt: 7 });
   });
 
-  test('returns a new object without mutating the local settings', () => {
-    const local = makeLocal();
-    const merged = mergeSyncedGlobalSettings(local, {
-      globalViewSettings: { disableClick: true } as ViewSettings,
-      globalReadSettings: { sideBarWidth: '30%' } as ReadSettings,
+  // Effects keyed on a slice re-run on a new reference: a new customFonts
+  // list starts a cloud library sync pass.
+  test("keeps this window's objects where the saved copy has the same content", () => {
+    const local = makeLocal({
+      customFonts: [{ id: 'font', name: 'Font' }] as SystemSettings['customFonts'],
     });
+    const sameOnDisk = JSON.parse(
+      JSON.stringify({ ...local, libraryColumns: 5 }),
+    ) as SystemSettings;
+    const merged = mergeSyncedGlobalSettings(local, sameOnDisk, {});
+    expect(merged.libraryColumns).toBe(5);
+    expect(merged.customFonts).toBe(local.customFonts);
+    expect(merged.globalViewSettings).toBe(local.globalViewSettings);
+    expect(merged.kosync).toBe(local.kosync);
+
+    const newFont = [{ id: 'other', name: 'Other' }] as SystemSettings['customFonts'];
+    const changed = mergeSyncedGlobalSettings(local, { ...sameOnDisk, customFonts: newFont }, {});
+    expect(changed.customFonts).toEqual(newFont);
+  });
+
+  test('returns a new object without mutating either copy', () => {
+    const local = makeLocal();
+    const fromDisk = makeLocal({ libraryColumns: 5 });
+    const merged = mergeSyncedGlobalSettings(local, fromDisk, {});
 
     expect(merged).not.toBe(local);
-    expect(local.globalViewSettings.disableClick).toBe(false);
+    expect(merged).not.toBe(fromDisk);
+    expect(local.libraryColumns).not.toBe(5);
+    expect(fromDisk.lastOpenBooks).toEqual(['book-only-open-in-this-window']);
   });
 });
 
@@ -172,43 +218,42 @@ const shelfState = (name: string, at: number): SystemSettings['bookshelves'] => 
 const shelfNames = (settings: SystemSettings) => readBookshelves(settings).map((s) => s.name);
 
 describe('mergeSyncedGlobalSettings bookshelves', () => {
-  test('keeps the newer of the local and broadcast shelf rows', () => {
+  test('keeps the newer of the local and saved shelf rows', () => {
     const local = makeLocal({ bookshelves: shelfState('Local edit', 2000) });
-    const stale = mergeSyncedGlobalSettings(local, {
-      globalViewSettings: local.globalViewSettings,
-      globalReadSettings: local.globalReadSettings,
-      bookshelves: shelfState('Older window', 1000),
-    });
+    const stale = mergeSyncedGlobalSettings(
+      local,
+      makeLocal({ bookshelves: shelfState('Older window', 1000) }),
+      {},
+    );
     expect(shelfNames(stale)).toContain('Local edit');
 
-    const fresh = mergeSyncedGlobalSettings(local, {
-      globalViewSettings: local.globalViewSettings,
-      globalReadSettings: local.globalReadSettings,
-      bookshelves: shelfState('Newer window', 3000),
-    });
+    const fresh = mergeSyncedGlobalSettings(
+      local,
+      makeLocal({ bookshelves: shelfState('Newer window', 3000) }),
+      {},
+    );
     expect(shelfNames(fresh)).toContain('Newer window');
   });
 
-  test('a payload without bookshelves leaves the local rows untouched', () => {
+  test('a saved copy without bookshelves keeps the local rows', () => {
     const local = makeLocal({ bookshelves: shelfState('Local edit', 2000) });
-    const merged = mergeSyncedGlobalSettings(local, {
-      globalViewSettings: local.globalViewSettings,
-      globalReadSettings: local.globalReadSettings,
-    });
-    expect(merged.bookshelves).toBe(local.bookshelves);
+    const merged = mergeSyncedGlobalSettings(local, makeLocal(), {});
     expect(shelfNames(merged)).toContain('Local edit');
   });
 });
 
-describe('broadcastGlobalSettings bookshelves', () => {
+describe('broadcastGlobalSettings', () => {
   beforeEach(() => vi.mocked(emit).mockClear());
 
-  test('carries the shelf rows so other windows adopt the edit', async () => {
-    const settings = makeLocal({ bookshelves: shelfState('Shared edit', 2000) });
+  test('carries no settings: other windows read settings.json', async () => {
+    const settings = makeLocal({
+      bookshelves: shelfState('Shared edit', 2000),
+      kosync: { ...DEFAULT_KOSYNC_SETTINGS, password: 'hunter2' },
+    });
 
     await broadcastGlobalSettings(settings);
 
     const payload = vi.mocked(emit).mock.calls[0]![1] as SettingsSyncPayload;
-    expect(payload.bookshelves).toEqual(settings.bookshelves);
+    expect(payload).toEqual({ sourceLabel: 'main' });
   });
 });

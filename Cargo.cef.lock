@@ -9034,7 +9034,7 @@ checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
 [[package]]
 name = "tauri"
 version = "2.11.5"
-source = "git+https://github.com/readest/tauri?branch=feat/cef#c970d1f4b9b050aedccf49d7b68054825753585b"
+source = "git+https://github.com/readest/tauri?branch=feat/cef#7b947bf90ebada3e6254425ed3bac45d5f859734"
 dependencies = [
  "anyhow",
  "bytes",
@@ -9082,7 +9082,7 @@ dependencies = [
 [[package]]
 name = "tauri-build"
 version = "2.6.3"
-source = "git+https://github.com/readest/tauri?branch=feat/cef#c970d1f4b9b050aedccf49d7b68054825753585b"
+source = "git+https://github.com/readest/tauri?branch=feat/cef#7b947bf90ebada3e6254425ed3bac45d5f859734"
 dependencies = [
  "anyhow",
  "cargo_toml",
@@ -9102,7 +9102,7 @@ dependencies = [
 [[package]]
 name = "tauri-codegen"
 version = "2.6.3"
-source = "git+https://github.com/readest/tauri?branch=feat/cef#c970d1f4b9b050aedccf49d7b68054825753585b"
+source = "git+https://github.com/readest/tauri?branch=feat/cef#7b947bf90ebada3e6254425ed3bac45d5f859734"
 dependencies = [
  "base64 0.22.1",
  "brotli",
@@ -9128,7 +9128,7 @@ dependencies = [
 [[package]]
 name = "tauri-macros"
 version = "2.6.3"
-source = "git+https://github.com/readest/tauri?branch=feat/cef#c970d1f4b9b050aedccf49d7b68054825753585b"
+source = "git+https://github.com/readest/tauri?branch=feat/cef#7b947bf90ebada3e6254425ed3bac45d5f859734"
 dependencies = [
  "heck 0.5.0",
  "proc-macro2",
@@ -9141,7 +9141,7 @@ dependencies = [
 [[package]]
 name = "tauri-plugin"
 version = "2.6.3"
-source = "git+https://github.com/readest/tauri?branch=feat/cef#c970d1f4b9b050aedccf49d7b68054825753585b"
+source = "git+https://github.com/readest/tauri?branch=feat/cef#7b947bf90ebada3e6254425ed3bac45d5f859734"
 dependencies = [
  "anyhow",
  "glob",
@@ -9662,7 +9662,7 @@ dependencies = [
 [[package]]
 name = "tauri-runtime"
 version = "2.11.3"
-source = "git+https://github.com/readest/tauri?branch=feat/cef#c970d1f4b9b050aedccf49d7b68054825753585b"
+source = "git+https://github.com/readest/tauri?branch=feat/cef#7b947bf90ebada3e6254425ed3bac45d5f859734"
 dependencies = [
  "cookie",
  "dpi",
@@ -9683,7 +9683,7 @@ dependencies = [
 [[package]]
 name = "tauri-runtime-cef"
 version = "0.1.0"
-source = "git+https://github.com/readest/tauri?branch=feat/cef#c970d1f4b9b050aedccf49d7b68054825753585b"
+source = "git+https://github.com/readest/tauri?branch=feat/cef#7b947bf90ebada3e6254425ed3bac45d5f859734"
 dependencies = [
  "base64 0.22.1",
  "cef",
@@ -9720,7 +9720,7 @@ dependencies = [
 [[package]]
 name = "tauri-utils"
 version = "2.9.3"
-source = "git+https://github.com/readest/tauri?branch=feat/cef#c970d1f4b9b050aedccf49d7b68054825753585b"
+source = "git+https://github.com/readest/tauri?branch=feat/cef#7b947bf90ebada3e6254425ed3bac45d5f859734"
 dependencies = [
  "anyhow",
  "brotli",

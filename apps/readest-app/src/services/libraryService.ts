@@ -54,9 +54,17 @@ export async function saveLibraryBooks(
   // This stops a stale or partially-loaded in-memory library (e.g. the
   // cold-start "Open with" race) from wiping library.json. Deliberate removals
   // must go through `{ replace: true }`.
+  // A tombstone on disk also survives a row last changed before the delete:
+  // a desktop reader window saves the library it loaded when it opened, and
+  // that copy undid deletes made in the library window since (#8531). An
+  // un-delete (re-import, upload, restore) stamps `updatedAt` after it.
   const existing = await safeLoadJSON<Book[]>(fs, getLibraryFilename(), 'Books', []);
   const merged = new Map<string, Book>();
   for (const book of existing) merged.set(book.hash, book);
-  for (const book of incoming) merged.set(book.hash, book); // incoming wins per hash
+  for (const book of incoming) {
+    const onDisk = merged.get(book.hash);
+    if (onDisk?.deletedAt && !book.deletedAt && book.updatedAt < onDisk.deletedAt) continue;
+    merged.set(book.hash, book); // incoming wins per hash
+  }
   await safeSaveJSON(fs, getLibraryFilename(), 'Books', Array.from(merged.values()));
 }
