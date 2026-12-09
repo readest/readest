@@ -3211,5 +3211,6 @@
   "Same Title": "Mesmo título",
   "Other Books": "Outros livros",
   "Pick entries to merge into this one, such as the same book read from another file.": "Escolha as entradas para mesclar nesta, como o mesmo livro lido de outro arquivo.",
-  "Pick the entry to keep. The others merge into it.": "Escolha a entrada que fica. As outras são mescladas nela."
+  "Pick the entry to keep. The others merge into it.": "Escolha a entrada que fica. As outras são mescladas nela.",
+  "Failed to retrieve metadata": "Não foi possível recuperar os metadados"
 }

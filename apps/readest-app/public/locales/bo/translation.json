@@ -3053,5 +3053,6 @@
   "Same Title": "མཚན་བྱང་གཅིག་མཚུངས།",
   "Other Books": "དཔེ་དེབ་གཞན།",
   "Pick entries to merge into this one, such as the same book read from another file.": "འདིའི་ནང་མཉམ་སྡེབ་བྱ་རྒྱུའི་ཚན་པ་འདེམས། དཔེར་ན་ཡིག་ཆ་གཞན་ནས་ཀློག་པའི་དཔེ་དེབ་གཅིག་པ།",
-  "Pick the entry to keep. The others merge into it.": "ཉར་རྒྱུའི་ཚན་པ་འདེམས། གཞན་རྣམས་དེའི་ནང་མཉམ་སྡེབ་བྱེད།"
+  "Pick the entry to keep. The others merge into it.": "ཉར་རྒྱུའི་ཚན་པ་འདེམས། གཞན་རྣམས་དེའི་ནང་མཉམ་སྡེབ་བྱེད།",
+  "Failed to retrieve metadata": "གཞི་གྲངས་ལེན་མ་ཐུབ།"
 }

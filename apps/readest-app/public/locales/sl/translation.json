@@ -3290,5 +3290,6 @@
   "Same Title": "Enak naslov",
   "Other Books": "Druge knjige",
   "Pick entries to merge into this one, such as the same book read from another file.": "Izberite vnose, ki jih želite združiti v tega, na primer isto knjigo, prebrano iz druge datoteke.",
-  "Pick the entry to keep. The others merge into it.": "Izberite vnos, ki ostane. Drugi se združijo vanj."
+  "Pick the entry to keep. The others merge into it.": "Izberite vnos, ki ostane. Drugi se združijo vanj.",
+  "Failed to retrieve metadata": "Metapodatkov ni bilo mogoče pridobiti"
 }

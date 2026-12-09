@@ -3132,5 +3132,6 @@
   "Same Title": "Ίδιος τίτλος",
   "Other Books": "Άλλα βιβλία",
   "Pick entries to merge into this one, such as the same book read from another file.": "Επιλέξτε καταχωρίσεις για συγχώνευση σε αυτήν, όπως το ίδιο βιβλίο από άλλο αρχείο.",
-  "Pick the entry to keep. The others merge into it.": "Επιλέξτε την καταχώριση που θα μείνει. Οι υπόλοιπες συγχωνεύονται σε αυτήν."
+  "Pick the entry to keep. The others merge into it.": "Επιλέξτε την καταχώριση που θα μείνει. Οι υπόλοιπες συγχωνεύονται σε αυτήν.",
+  "Failed to retrieve metadata": "Δεν ήταν δυνατή η ανάκτηση των μεταδεδομένων"
 }

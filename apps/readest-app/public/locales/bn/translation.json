@@ -3132,5 +3132,6 @@
   "Same Title": "একই শিরোনাম",
   "Other Books": "অন্যান্য বই",
   "Pick entries to merge into this one, such as the same book read from another file.": "এটিতে একত্র করার জন্য এন্ট্রি বেছে নিন, যেমন অন্য ফাইল থেকে পড়া একই বই।",
-  "Pick the entry to keep. The others merge into it.": "যে এন্ট্রি রাখবেন সেটি বেছে নিন। বাকিগুলো এতে একত্র হবে।"
+  "Pick the entry to keep. The others merge into it.": "যে এন্ট্রি রাখবেন সেটি বেছে নিন। বাকিগুলো এতে একত্র হবে।",
+  "Failed to retrieve metadata": "মেটাডেটা আনা যায়নি"
 }

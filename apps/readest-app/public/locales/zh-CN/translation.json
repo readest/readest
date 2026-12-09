@@ -3053,5 +3053,6 @@
   "Same Title": "相同书名",
   "Other Books": "其他书籍",
   "Pick entries to merge into this one, such as the same book read from another file.": "选择要合并到此条目的条目，例如从另一个文件读过的同一本书。",
-  "Pick the entry to keep. The others merge into it.": "选择要保留的条目，其他条目会合并到其中。"
+  "Pick the entry to keep. The others merge into it.": "选择要保留的条目，其他条目会合并到其中。",
+  "Failed to retrieve metadata": "无法获取元数据"
 }

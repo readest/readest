@@ -3053,5 +3053,6 @@
   "Same Title": "Judul sama",
   "Other Books": "Buku lain",
   "Pick entries to merge into this one, such as the same book read from another file.": "Pilih entri yang akan digabungkan ke entri ini, misalnya buku yang sama yang dibaca dari file lain.",
-  "Pick the entry to keep. The others merge into it.": "Pilih entri yang dipertahankan. Entri lainnya digabungkan ke sana."
+  "Pick the entry to keep. The others merge into it.": "Pilih entri yang dipertahankan. Entri lainnya digabungkan ke sana.",
+  "Failed to retrieve metadata": "Gagal mengambil metadata"
 }

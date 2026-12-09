@@ -3448,5 +3448,6 @@
   "Same Title": "العنوان نفسه",
   "Other Books": "كتب أخرى",
   "Pick entries to merge into this one, such as the same book read from another file.": "اختر الإدخالات لدمجها في هذا الإدخال، مثل الكتاب نفسه مقروءًا من ملف آخر.",
-  "Pick the entry to keep. The others merge into it.": "اختر الإدخال الذي سيبقى. تُدمج الإدخالات الأخرى فيه."
+  "Pick the entry to keep. The others merge into it.": "اختر الإدخال الذي سيبقى. تُدمج الإدخالات الأخرى فيه.",
+  "Failed to retrieve metadata": "تعذّر استرجاع البيانات الوصفية"
 }

@@ -3132,5 +3132,6 @@
   "Same Title": "Azonos cím",
   "Other Books": "Más könyvek",
   "Pick entries to merge into this one, such as the same book read from another file.": "Válaszd ki az ebbe egyesítendő bejegyzéseket, például ugyanazt a könyvet egy másik fájlból olvasva.",
-  "Pick the entry to keep. The others merge into it.": "Válaszd ki a megtartandó bejegyzést. A többi ebbe egyesül."
+  "Pick the entry to keep. The others merge into it.": "Válaszd ki a megtartandó bejegyzést. A többi ebbe egyesül.",
+  "Failed to retrieve metadata": "Nem sikerült lekérni a metaadatokat"
 }

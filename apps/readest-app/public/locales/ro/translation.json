@@ -3211,5 +3211,6 @@
   "Same Title": "Același titlu",
   "Other Books": "Alte cărți",
   "Pick entries to merge into this one, such as the same book read from another file.": "Alege intrările de combinat în aceasta, de exemplu aceeași carte citită dintr-un alt fișier.",
-  "Pick the entry to keep. The others merge into it.": "Alege intrarea care rămâne. Celelalte se combină în ea."
+  "Pick the entry to keep. The others merge into it.": "Alege intrarea care rămâne. Celelalte se combină în ea.",
+  "Failed to retrieve metadata": "Metadatele nu au putut fi preluate"
 }
