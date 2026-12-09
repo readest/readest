@@ -3186,5 +3186,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "ეს წიგნი NeoDB-ზე ვერ მოიძებნა. ასარჩევად გამოიყენეთ „წიგნის დაკავშირება“.",
   "Unable to register Readest with this server. Check the server address.": "Readest-ის რეგისტრაცია ამ სერვერზე ვერ მოხერხდა. შეამოწმეთ სერვერის მისამართი.",
   "The sign-in didn’t finish. Start it again from Settings.": "შესვლა არ დასრულდა. დაიწყეთ ხელახლა პარამეტრებიდან.",
-  "Sign-in did not complete in time": "შესვლა დროულად არ დასრულდა"
+  "Sign-in did not complete in time": "შესვლა დროულად არ დასრულდა",
+  "Updating X-Ray…": "X-Ray-ის განახლება მიმდინარეობს…"
 }

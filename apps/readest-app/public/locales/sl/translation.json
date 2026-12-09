@@ -3344,5 +3344,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "Te knjige ni mogoče najti v NeoDB. Izberite jo z možnostjo »Poveži knjigo«.",
   "Unable to register Readest with this server. Check the server address.": "Readesta ni mogoče registrirati na tem strežniku. Preverite naslov strežnika.",
   "The sign-in didn’t finish. Start it again from Settings.": "Prijava se ni dokončala. Znova jo začnite v Nastavitvah.",
-  "Sign-in did not complete in time": "Prijava se ni dokončala pravočasno"
+  "Sign-in did not complete in time": "Prijava se ni dokončala pravočasno",
+  "Updating X-Ray…": "Posodabljanje X-Ray…"
 }

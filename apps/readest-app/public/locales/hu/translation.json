@@ -3186,5 +3186,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "Ez a könyv nem található a NeoDB-n. Válassza ki a „Könyv összekapcsolása” funkcióval.",
   "Unable to register Readest with this server. Check the server address.": "Nem sikerült regisztrálni a Readestet ezen a szerveren. Ellenőrizze a szerver címét.",
   "The sign-in didn’t finish. Start it again from Settings.": "A bejelentkezés nem fejeződött be. Kezdje újra a Beállításokban.",
-  "Sign-in did not complete in time": "A bejelentkezés nem fejeződött be időben"
+  "Sign-in did not complete in time": "A bejelentkezés nem fejeződött be időben",
+  "Updating X-Ray…": "X-Ray frissítése folyamatban…"
 }

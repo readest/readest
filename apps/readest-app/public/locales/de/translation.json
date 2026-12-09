@@ -3186,5 +3186,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "Dieses Buch wurde auf NeoDB nicht gefunden. Wähle es über „Buch verknüpfen“ aus.",
   "Unable to register Readest with this server. Check the server address.": "Readest konnte sich nicht bei diesem Server registrieren. Prüfe die Serveradresse.",
   "The sign-in didn’t finish. Start it again from Settings.": "Die Anmeldung wurde nicht abgeschlossen. Starte sie in den Einstellungen erneut.",
-  "Sign-in did not complete in time": "Die Anmeldung wurde nicht rechtzeitig abgeschlossen"
+  "Sign-in did not complete in time": "Die Anmeldung wurde nicht rechtzeitig abgeschlossen",
+  "Updating X-Ray…": "X-Ray wird aktualisiert…"
 }

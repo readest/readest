@@ -3186,5 +3186,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "Bu kitap NeoDB'de bulunamadı. Seçmek için \"Kitabı Bağla\"yı kullanın.",
   "Unable to register Readest with this server. Check the server address.": "Readest bu sunucuya kaydedilemedi. Sunucu adresini kontrol edin.",
   "The sign-in didn’t finish. Start it again from Settings.": "Oturum açma tamamlanmadı. Ayarlar'dan yeniden başlatın.",
-  "Sign-in did not complete in time": "Oturum açma zamanında tamamlanmadı"
+  "Sign-in did not complete in time": "Oturum açma zamanında tamamlanmadı",
+  "Updating X-Ray…": "X-Ray güncelleniyor…"
 }

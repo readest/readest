@@ -3265,5 +3265,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "הספר הזה לא נמצא ב-NeoDB. השתמש ב\"קישור ספר\" כדי לבחור אותו.",
   "Unable to register Readest with this server. Check the server address.": "לא ניתן לרשום את Readest בשרת הזה. בדוק את כתובת השרת.",
   "The sign-in didn’t finish. Start it again from Settings.": "ההתחברות לא הושלמה. התחל אותה מחדש מההגדרות.",
-  "Sign-in did not complete in time": "ההתחברות לא הושלמה בזמן"
+  "Sign-in did not complete in time": "ההתחברות לא הושלמה בזמן",
+  "Updating X-Ray…": "מעדכן את X-Ray…"
 }

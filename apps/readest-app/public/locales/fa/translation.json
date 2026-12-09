@@ -3186,5 +3186,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "این کتاب در NeoDB پیدا نشد. با «پیوند کتاب» آن را انتخاب کنید.",
   "Unable to register Readest with this server. Check the server address.": "ثبت Readest در این سرور ممکن نیست. نشانی سرور را بررسی کنید.",
   "The sign-in didn’t finish. Start it again from Settings.": "ورود کامل نشد. آن را از تنظیمات دوباره شروع کنید.",
-  "Sign-in did not complete in time": "ورود به‌موقع کامل نشد"
+  "Sign-in did not complete in time": "ورود به‌موقع کامل نشد",
+  "Updating X-Ray…": "در حال به‌روزرسانی X-Ray…"
 }

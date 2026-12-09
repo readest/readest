@@ -3186,5 +3186,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "Dit boek is niet gevonden op NeoDB. Kies het met 'Boek koppelen'.",
   "Unable to register Readest with this server. Check the server address.": "Kan Readest niet registreren bij deze server. Controleer het serveradres.",
   "The sign-in didn’t finish. Start it again from Settings.": "Het aanmelden is niet voltooid. Begin opnieuw via Instellingen.",
-  "Sign-in did not complete in time": "Het aanmelden is niet op tijd voltooid"
+  "Sign-in did not complete in time": "Het aanmelden is niet op tijd voltooid",
+  "Updating X-Ray…": "X-Ray wordt bijgewerkt…"
 }

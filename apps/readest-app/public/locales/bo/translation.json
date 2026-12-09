@@ -3107,5 +3107,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "NeoDB ནང་དེབ་འདི་རྙེད་མ་བྱུང་། «དེབ་སྦྲེལ་མཐུད།» བཀོལ་ནས་འདེམས་རོགས།",
   "Unable to register Readest with this server. Check the server address.": "ཞབས་ཞུ་འཕྲུལ་ཆས་འདིར་ Readest ཐོ་འགོད་བྱེད་མ་ཐུབ། ཞབས་ཞུ་འཕྲུལ་ཆས་ཀྱི་ཁ་བྱང་ཞིབ་བཤེར་གནང་།",
   "The sign-in didn’t finish. Start it again from Settings.": "ནང་འཛུལ་མཇུག་མ་རྫོགས། སྒྲིག་སྟངས་ནས་ཡང་བསྐྱར་འགོ་འཛུགས་གནང་།",
-  "Sign-in did not complete in time": "ནང་འཛུལ་དུས་ཐོག་ཏུ་མཇུག་མ་རྫོགས།"
+  "Sign-in did not complete in time": "ནང་འཛུལ་དུས་ཐོག་ཏུ་མཇུག་མ་རྫོགས།",
+  "Updating X-Ray…": "X-Ray གསར་བཅོས་བྱེད་བཞིན་པ…"
 }

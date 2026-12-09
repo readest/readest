@@ -3107,5 +3107,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "Buku ini tidak ditemukan di NeoDB. Gunakan Tautkan Buku untuk memilihnya.",
   "Unable to register Readest with this server. Check the server address.": "Tidak dapat mendaftarkan Readest di server ini. Periksa alamat server.",
   "The sign-in didn’t finish. Start it again from Settings.": "Proses masuk tidak selesai. Mulai lagi dari Pengaturan.",
-  "Sign-in did not complete in time": "Proses masuk tidak selesai tepat waktu"
+  "Sign-in did not complete in time": "Proses masuk tidak selesai tepat waktu",
+  "Updating X-Ray…": "Memperbarui X-Ray…"
 }

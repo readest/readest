@@ -3107,5 +3107,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "在 NeoDB 上找不到這本書。請使用「連結書籍」選擇。",
   "Unable to register Readest with this server. Check the server address.": "無法在此伺服器上註冊 Readest。請檢查伺服器位址。",
   "The sign-in didn’t finish. Start it again from Settings.": "登入未完成。請在設定中重新開始。",
-  "Sign-in did not complete in time": "登入未在時限內完成"
+  "Sign-in did not complete in time": "登入未在時限內完成",
+  "Updating X-Ray…": "正在更新 X-Ray…"
 }

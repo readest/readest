@@ -91,6 +91,7 @@ vi.mock('@/store/readerStore', () => {
 });
 vi.mock('@/store/readerProgressStore', () => ({
   useBookProgress: () => undefined,
+  useBookProgressValue: () => undefined,
   getBookProgress: () => null,
 }));
 vi.mock('@/store/notebookStore', () => ({

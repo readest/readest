@@ -3186,5 +3186,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "NeoDB-তে এই বইটি পাওয়া যায়নি। বেছে নিতে \"বই লিংক করুন\" ব্যবহার করুন।",
   "Unable to register Readest with this server. Check the server address.": "এই সার্ভারে Readest নিবন্ধন করা যায়নি। সার্ভারের ঠিকানা যাচাই করুন।",
   "The sign-in didn’t finish. Start it again from Settings.": "সাইন ইন সম্পূর্ণ হয়নি। সেটিংস থেকে আবার শুরু করুন।",
-  "Sign-in did not complete in time": "সাইন ইন সময়মতো সম্পূর্ণ হয়নি"
+  "Sign-in did not complete in time": "সাইন ইন সময়মতো সম্পূর্ণ হয়নি",
+  "Updating X-Ray…": "X-Ray আপডেট হচ্ছে…"
 }

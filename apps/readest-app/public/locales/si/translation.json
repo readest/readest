@@ -3186,5 +3186,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "මෙම පොත NeoDB හි සොයාගත නොහැක. එය තේරීමට \"පොත සම්බන්ධ කරන්න\" භාවිත කරන්න.",
   "Unable to register Readest with this server. Check the server address.": "මෙම සේවාදායකයේ Readest ලියාපදිංචි කළ නොහැක. සේවාදායක ලිපිනය පරීක්ෂා කරන්න.",
   "The sign-in didn’t finish. Start it again from Settings.": "පුරනය අවසන් නොවීය. සැකසුම් වෙතින් නැවත ආරම්භ කරන්න.",
-  "Sign-in did not complete in time": "පුරනය නියමිත වේලාවට අවසන් නොවීය"
+  "Sign-in did not complete in time": "පුරනය නියමිත වේලාවට අවසන් නොවීය",
+  "Updating X-Ray…": "X-Ray යාවත්කාලීන වෙමින්…"
 }
