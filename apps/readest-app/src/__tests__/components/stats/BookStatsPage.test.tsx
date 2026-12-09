@@ -15,7 +15,7 @@ const sync = vi.hoisted(() => ({
   mergeBookStats: vi.fn(),
 }));
 // The books with statistics on this device, and a read that fails.
-const store = vi.hoisted(() => ({ left: [] as unknown[], failEvents: false }));
+const store = vi.hoisted(() => ({ left: [] as unknown[], failEvents: false, failTotals: false }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => env }));
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string, p?: Record<string, unknown>) =>
@@ -61,6 +61,7 @@ const EMMA: BookStats = {
 const fakeDb = () => {
   store.left = [DUNE, EMMA];
   store.failEvents = false;
+  store.failTotals = false;
   const books = () => store.left as BookStats[];
   sync.deleteBookStats.mockImplementation(async (_db, _client, gone: { bookMd5: string }[]) => {
     store.left = books().filter((b) => !gone.some((d) => d.bookMd5 === b.md5));
@@ -72,7 +73,10 @@ const fakeDb = () => {
     getReadingSpeedTotals: async () => [],
     getReadingSpeedQuarters: async () => [],
     getBookReadingSpeeds: async () => [],
-    getReadingTotals: async () => ({ seconds: 0, books: books().length, pages: 0 }),
+    getReadingTotals: async () => {
+      if (store.failTotals) throw new Error('disk I/O error');
+      return { seconds: 0, books: books().length, pages: 0 };
+    },
     getBookStats: async (md5?: string) => books().filter((b) => !md5 || b.md5 === md5),
     getBookEvents: async (md5: string) => {
       if (store.failEvents) throw new Error('disk I/O error');
@@ -145,6 +149,21 @@ describe('A book’s statistics page', () => {
     // and goes back from there
     fireEvent.click(screen.getByRole('button', { name: 'Statistics by Book' }));
     expect(await screen.findByRole('button', { name: /^Dune/ })).toBeTruthy();
+  });
+
+  it('shows a merge on the page even when the dialog’s totals can’t be read again', async () => {
+    await openDunePage();
+    sync.mergeBookStats.mockImplementation(async () => {
+      store.left = [{ ...DUNE, seconds: 420 }];
+      store.failTotals = true;
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Merge Statistics' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Merge Statistics' });
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /^Emma/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Merge' }));
+
+    expect(await screen.findByText('7m')).toBeTruthy();
   });
 
   it('shows statistics the first pull brings from other devices', async () => {

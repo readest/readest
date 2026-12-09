@@ -178,6 +178,8 @@ const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, reloadKey, onBa
           onClose={() => setOthers(null)}
           onDone={() => {
             setOthers(null);
+            // Read here too: the dialog's reload doesn't reach the page when its totals fail.
+            load().catch((err) => console.error('Failed to load book statistics:', err));
             onChange();
           }}
         />
