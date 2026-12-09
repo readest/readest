@@ -4349,6 +4349,7 @@ dependencies = [
  "tauri-runtime-blitz",
  "ureq",
  "url",
+ "walkdir",
  "zip",
 ]
 

@@ -31,6 +31,14 @@ mod mobi_parser;
 #[path = "../../../readest-app/src-tauri/src/parser_common.rs"]
 #[rustfmt::skip]
 mod parser_common;
+// readest-app's Backup and Restore (a library zip written and read on the Rust side) and its
+// folder import's scan.
+#[path = "../../../readest-app/src-tauri/src/backup_zip.rs"]
+#[rustfmt::skip]
+mod backup_zip;
+#[path = "../../../readest-app/src-tauri/src/dir_scanner.rs"]
+#[rustfmt::skip]
+mod dir_scanner;
 
 /// The path check cover_thumbnail.rs takes from readest-app's transfer_file.rs.
 mod transfer_file {
@@ -184,6 +192,9 @@ fn main() {
             mobi_parser::parse_mobi_metadata,
             mobi_parser::extract_mobi_cover_full,
             comic_parser::get_comic_page_sizes,
+            dir_scanner::read_dir,
+            backup_zip::write_backup_zip,
+            backup_zip::extract_backup_zip,
             cover_thumbnail::optimize_cover_thumbnails
         ])
         .setup(|app| {

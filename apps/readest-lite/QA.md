@@ -185,8 +185,7 @@ Readest's HTTP client (tauriFetch). The harness is offline, so each scenario ser
 ## 4. Out of scope
 
 Built on commands Lite doesn't have (`parity/commands-missing.json`): Read Aloud (no TTS plugin),
-system clipboard (Copy), share sheet, save dialogs (export annotations, Save As), backup and
-restore, import from a folder, LocalSend (BookDrop), the in-app browser
+system clipboard (Copy), share sheet, LocalSend (BookDrop), the in-app browser
 and clipping, OAuth sign-in (so Google Drive and OneDrive sync), the updater, audiobooks,
 widgets. For each, Lite must fail quietly: no `js error`, no stuck spinner. Which of them Lite
 gets is the owner's decision; the owner chose `plugin:http` (2026-11-30), so what goes through it
@@ -366,7 +365,8 @@ a dropped entry Lite doesn't answer). In order:
   `parse_mobi_metadata`, `get_comic_page_sizes`) with the real parser_common.rs. In the format
   and reading scenarios Lite calls them as often as Readest does, each answered, and no scenario's
   differences changed from 2026-12-07's.
-- D. `read_dir`, `plugin:dialog|save` and `|message` (in the picker), then the backup pair.
+- D. Done: `read_dir`, `plugin:dialog|save` and `|message` (drawn by picker.js: Save As is the
+  file browser with a name field, a message a box with its buttons), the backup pair.
 - E. `plugin:opener` (links, web dictionaries, payments) and `reveal_item_in_dir`; `plugin:process`
   (quit, restart); `plugin:clipboard-manager`; `plugin:device-info|get_battery_info` (the Kindle's
   own battery path too).
