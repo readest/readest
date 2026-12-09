@@ -46,6 +46,17 @@ describe('PlansFaq', () => {
     expect(tiers).toContain(`${WEEKLY_AI_CREDITS.pro} AI credits`);
   });
 
+  // X-Ray and the Context Dictionary ask an AI model (getLLMTranslators); a
+  // DeepL key only translates, and with it they ask Readest Cloud AI.
+  it('says that a DeepL key does not run X-Ray or the Context Dictionary', () => {
+    render(<PlansFaq />);
+    const answer = itemOf('What does Full Customization unlock?').textContent!;
+    const sentences = answer.split(/(?<=\.) /).filter((s) => s.includes('X-Ray'));
+    expect(sentences).toEqual([
+      'An AI model of your own also runs the Context Dictionary and X-Ray; a DeepL key only translates.',
+    ]);
+  });
+
   it('opens the question clicked and leaves the others closed', () => {
     render(<PlansFaq />);
     fireEvent.click(screen.getByText('What happens if I cancel?'));
