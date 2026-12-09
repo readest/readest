@@ -16,7 +16,6 @@ const stub = (body: () => BodyInit) => {
   const fetch = vi.fn(async () => new Response(body()));
   vi.stubGlobal('fetch', fetch);
   vi.stubGlobal('caches', {
-    has: async () => false,
     match: async (url: string) => kept.has(url) && new Response(kept.get(url)),
     open: async () => ({
       put: async (url: string, response: Response) =>
