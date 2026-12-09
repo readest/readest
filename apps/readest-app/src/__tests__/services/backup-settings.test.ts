@@ -10,6 +10,11 @@ import {
 import { createBookshelf } from '@/services/bookshelves/definitions';
 import { readBookshelves } from '@/services/bookshelves/state';
 import { hlcPack } from '@/libs/crdt';
+import {
+  DEFAULT_BOOKORBIT_SETTINGS,
+  DEFAULT_GRIMMORY_SETTINGS,
+  DEFAULT_S3_SETTINGS,
+} from '@/services/constants';
 import { SystemSettings } from '@/types/settings';
 
 /**
@@ -231,7 +236,7 @@ describe('sanitizeSettingsForBackup - blacklist', () => {
     expect(out.keepLogin).toBe(true);
     expect(out.libraryViewMode).toBe('grid');
     expect(out.libraryColumns).toBe(4);
-    expect(out.kosync.serverUrl).toBe('https://kosync.example');
+    expect(out.kosync.strategy).toBe('prompt');
     expect(out.kosync.deviceName).toBe('My Phone');
     expect(out.globalReadSettings.customThemes).toEqual([{ name: 'mytheme' }]);
     expect(out.globalViewSettings.userStylesheet).toBe('body { color: red }');
@@ -266,8 +271,8 @@ describe('sanitizeSettingsForBackup - credentials', () => {
     expect(rec(out.notion)['accessToken']).toBeUndefined();
     expect(rec(out.aiSettings)['aiGatewayApiKey']).toBeUndefined();
     expect(rec(out.aiSettings)['openrouterApiKey']).toBeUndefined();
-    // non-credential aiSettings fields (e.g. base URL) survive
-    expect(rec(out.aiSettings)['openrouterBaseUrl']).toBe('https://openrouter.ai/api/v1');
+    // non-credential aiSettings fields survive
+    expect(rec(out.aiSettings)['ollamaBaseUrl']).toBe('http://localhost');
     expect(out.opdsCatalogs[0]!.username).toBeUndefined();
     expect(out.opdsCatalogs[0]!.password).toBeUndefined();
     expect(out.customTranslators![0]!.apiKey).toBeUndefined();
@@ -289,7 +294,40 @@ describe('sanitizeSettingsForBackup - credentials', () => {
     });
     expect(rec(out.grimmory)['password']).toBeUndefined();
     expect(rec(out.grimmory)['customHeaders']).toBeUndefined();
-    expect(out.grimmory.serverUrl).toBe('https://grimmory.example');
+  });
+
+  it('strips each server address with the credentials sent to it', () => {
+    const settings = makeSettings();
+    const out = sanitizeSettingsForBackup({
+      ...settings,
+      kosync: { ...settings.kosync, customHeaders: { 'X-Secret': 'k' } },
+      bookorbit: {
+        ...settings.bookorbit,
+        serverUrl: 'https://orbit.example',
+        apiKey: 'bo-key',
+        customHeaders: { 'X-Secret': 'b' },
+      },
+      grimmory: { ...settings.grimmory, serverUrl: 'https://grimmory.example' },
+      readwise: { ...settings.readwise, baseUrl: 'https://rw.example' },
+      s3: {
+        ...settings.s3,
+        endpoint: 'https://s3.example',
+        region: 'eu-west-1',
+        bucket: 'books',
+        accessKeyId: 'ak',
+        secretAccessKey: 'sk',
+      },
+    });
+    expect(rec(out.kosync)['serverUrl']).toBeUndefined();
+    expect(rec(out.kosync)['customHeaders']).toBeUndefined();
+    expect(rec(out.bookorbit)['serverUrl']).toBeUndefined();
+    expect(rec(out.bookorbit)['customHeaders']).toBeUndefined();
+    expect(rec(out.grimmory)['serverUrl']).toBeUndefined();
+    expect(rec(out.readwise)['baseUrl']).toBeUndefined();
+    expect(rec(out.s3)['endpoint']).toBeUndefined();
+    expect(rec(out.s3)['region']).toBeUndefined();
+    expect(rec(out.s3)['bucket']).toBeUndefined();
+    expect(rec(out.aiSettings)['openrouterBaseUrl']).toBeUndefined();
   });
 
   it('keeps non-credential OPDS catalog fields when stripping credentials', () => {
@@ -333,6 +371,116 @@ describe('mergeRestoredSettings', () => {
     expect(merged.libraryColumns).toBe(4);
   });
 
+  it("keeps this device's servers with its credentials when the backup has none", () => {
+    const device = makeSettings({
+      kosync: { ...makeSettings().kosync, customHeaders: { 'X-Secret': 'device' } },
+      bookorbit: {
+        ...DEFAULT_BOOKORBIT_SETTINGS,
+        serverUrl: 'https://orbit.device',
+        username: 'me',
+        userkey: 'key',
+        apiKey: 'device-key',
+      },
+      grimmory: {
+        ...DEFAULT_GRIMMORY_SETTINGS,
+        serverUrl: 'https://grimmory.device',
+        username: 'me',
+        password: 'pass',
+      },
+      readwise: { enabled: true, accessToken: 'rw-token', lastSyncedAt: 0 },
+      s3: {
+        ...DEFAULT_S3_SETTINGS,
+        endpoint: 'https://s3.device',
+        region: 'auto',
+        bucket: 'mine',
+        accessKeyId: 'ak',
+        secretAccessKey: 'sk',
+      },
+    });
+    const other = makeSettings({
+      kosync: {
+        ...makeSettings().kosync,
+        serverUrl: 'https://kosync.other',
+        customHeaders: { 'X-Secret': 'other' },
+      },
+      bookorbit: { ...DEFAULT_BOOKORBIT_SETTINGS, serverUrl: 'https://orbit.other' },
+      grimmory: { ...DEFAULT_GRIMMORY_SETTINGS, serverUrl: 'https://grimmory.other' },
+      readwise: { enabled: true, accessToken: 'x', lastSyncedAt: 0, baseUrl: 'https://rw.other' },
+      s3: {
+        ...DEFAULT_S3_SETTINGS,
+        endpoint: 'https://s3.other',
+        region: 'us-east-1',
+        bucket: 'theirs',
+      },
+      aiSettings: { ...makeSettings().aiSettings, openrouterBaseUrl: 'https://llm.other/v1' },
+    });
+    const merged = mergeRestoredSettings(device, sanitizeSettingsForBackup(other));
+    // The next sync would otherwise send this device's credentials to the backup's server.
+    expect(merged.kosync).toMatchObject({
+      serverUrl: 'https://kosync.example',
+      userkey: 'kkey',
+      customHeaders: { 'X-Secret': 'device' },
+    });
+    expect(merged.bookorbit).toMatchObject({
+      serverUrl: 'https://orbit.device',
+      apiKey: 'device-key',
+    });
+    expect(merged.grimmory).toMatchObject({
+      serverUrl: 'https://grimmory.device',
+      password: 'pass',
+    });
+    expect(merged.readwise.baseUrl).toBeUndefined();
+    expect(merged.s3).toMatchObject({
+      endpoint: 'https://s3.device',
+      region: 'auto',
+      bucket: 'mine',
+    });
+    expect(merged.aiSettings.openrouterBaseUrl).toBe('https://openrouter.ai/api/v1');
+  });
+
+  it('restores a server with its own credentials and none of this device’s', () => {
+    const device = makeSettings({
+      bookorbit: {
+        ...DEFAULT_BOOKORBIT_SETTINGS,
+        serverUrl: 'https://orbit.device',
+        username: 'me',
+        userkey: 'key',
+        apiKey: 'device-key',
+        customHeaders: { 'X-Secret': 'device' },
+      },
+      readwise: {
+        enabled: true,
+        accessToken: 'device-token',
+        lastSyncedAt: 0,
+        baseUrl: 'https://rw.device',
+      },
+    });
+    // From a setup that signs in with a password and uses the official Readwise.
+    const backup = sanitizeSettingsForBackup(
+      makeSettings({
+        bookorbit: {
+          ...DEFAULT_BOOKORBIT_SETTINGS,
+          serverUrl: 'https://orbit.other',
+          username: 'other',
+          userkey: 'other-key',
+          password: 'other-pass',
+        },
+        readwise: { enabled: true, accessToken: 'other-token', lastSyncedAt: 0 },
+      }),
+      { includeCredentials: true },
+    );
+    const merged = mergeRestoredSettings(device, backup);
+    expect(merged.bookorbit).toMatchObject({
+      serverUrl: 'https://orbit.other',
+      userkey: 'other-key',
+    });
+    expect(merged.bookorbit.apiKey).toBeUndefined();
+    expect(merged.bookorbit.customHeaders).toBeUndefined();
+    // And the backup's token never goes to this device's Readwise server.
+    expect(merged.readwise.accessToken).toBe('other-token');
+    expect(merged.readwise.baseUrl).toBeUndefined();
+  });
+
   it('preserves device-specific fields absent from the backup', () => {
     const current = makeSettings({
       localBooksDir: '/device/Books',
@@ -365,8 +513,9 @@ describe('mergeRestoredSettings', () => {
       }),
     );
     const merged = mergeRestoredSettings(current, backup);
-    // serverUrl/deviceName come from the backup, deviceId stays the device's own
-    expect(merged.kosync.serverUrl).toBe('https://new-kosync.example');
+    // deviceName comes from the backup; deviceId, and the server that goes with
+    // the device's credentials, stay the device's own
+    expect(merged.kosync.serverUrl).toBe('https://kosync.example');
     expect(merged.kosync.deviceName).toBe('Restored Name');
     expect(merged.kosync.deviceId).toBe('kosync-device-id');
   });

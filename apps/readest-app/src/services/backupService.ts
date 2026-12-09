@@ -108,6 +108,37 @@ export const BACKUP_SETTINGS_BLACKLIST = [
 ] as const;
 
 /**
+ * Each server address with the credentials sent to it. A backup leaves out
+ * the address with the credentials, and restoring one with credentials
+ * replaces the whole group, so this device's credentials never go to a
+ * server from the backup. Custom headers can carry access secrets (e.g.
+ * CF-Access-Client-Secret).
+ */
+const BACKUP_SETTINGS_SERVER_CREDENTIALS = [
+  [
+    'kosync.serverUrl',
+    'kosync.username',
+    'kosync.userkey',
+    'kosync.password',
+    'kosync.customHeaders',
+  ],
+  [
+    'bookorbit.serverUrl',
+    'bookorbit.username',
+    'bookorbit.userkey',
+    'bookorbit.password',
+    'bookorbit.apiKey',
+    'bookorbit.customHeaders',
+  ],
+  ['grimmory.serverUrl', 'grimmory.username', 'grimmory.password', 'grimmory.customHeaders'],
+  ['readwise.baseUrl', 'readwise.accessToken'],
+  // S3 access keys are strong, long-lived cloud credentials — strip them from
+  // unencrypted backup zips unless the user opts into including credentials.
+  ['s3.endpoint', 's3.region', 's3.bucket', 's3.accessKeyId', 's3.secretAccessKey'],
+  ['aiSettings.openrouterBaseUrl', 'aiSettings.openrouterApiKey'],
+] as const;
+
+/**
  * Credential dot-paths stripped from backups unless `includeCredentials`
  * is set. OPDS catalog, Audiobookshelf server, custom translator and custom
  * TTS credentials live inside the `opdsCatalogs` / `absServers` /
@@ -115,33 +146,21 @@ export const BACKUP_SETTINGS_BLACKLIST = [
  * `sanitizeSettingsForBackup`.
  */
 export const BACKUP_SETTINGS_CREDENTIAL_FIELDS = [
-  'kosync.username',
-  'kosync.userkey',
-  'kosync.password',
-  'bookorbit.username',
-  'bookorbit.userkey',
-  'bookorbit.password',
-  'bookorbit.apiKey',
-  'grimmory.username',
-  'grimmory.password',
-  // Custom headers can carry access secrets (e.g. CF-Access-Client-Secret).
-  'grimmory.customHeaders',
-  'readwise.accessToken',
+  ...BACKUP_SETTINGS_SERVER_CREDENTIALS.flat(),
   'hardcover.accessToken',
   'hardcover.oauth',
   'pagebound.refreshToken',
   'pagebound.apiToken',
   'notion.accessToken',
-  // S3 access keys are strong, long-lived cloud credentials — strip them from
-  // unencrypted backup zips unless the user opts into including credentials.
-  's3.accessKeyId',
-  's3.secretAccessKey',
   'aiSettings.aiGatewayApiKey',
-  'aiSettings.openrouterApiKey',
 ] as const;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Read a dot-path value from a deep object; undefined when the path is absent. */
+const getPath = (obj: Record<string, unknown>, path: string): unknown =>
+  path.split('.').reduce<unknown>((cur, part) => (isPlainObject(cur) ? cur[part] : undefined), obj);
 
 /** Delete a dot-path key from a deep object; no-op when the path is absent. */
 const deletePath = (obj: Record<string, unknown>, path: string): void => {
@@ -242,10 +261,14 @@ export function mergeRestoredSettings(
   current: SystemSettings,
   backup: Partial<SystemSettings>,
 ): SystemSettings {
-  const merged = deepMerge(
-    current as unknown as Record<string, unknown>,
-    backup as unknown as Record<string, unknown>,
-  ) as unknown as SystemSettings;
+  const base = structuredClone(current) as unknown as Record<string, unknown>;
+  const source = backup as unknown as Record<string, unknown>;
+  for (const group of BACKUP_SETTINGS_SERVER_CREDENTIALS) {
+    if (group.some((path) => getPath(source, path) !== undefined)) {
+      for (const path of group) deletePath(base, path);
+    }
+  }
+  const merged = deepMerge(base, source) as unknown as SystemSettings;
   if (current.bookshelves || backup.bookshelves)
     merged.bookshelves = mergeBookshelfStates(current.bookshelves, backup.bookshelves);
   return merged;
