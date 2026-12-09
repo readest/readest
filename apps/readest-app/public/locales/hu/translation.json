@@ -3159,5 +3159,12 @@
   "Disconnected from NeoDB": "Leválasztva a NeoDB szolgáltatásról",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Csatlakozva a(z) {{server}} kiszolgálóhoz mint {{user}}. Utoljára szinkronizálva: {{time}}.",
   "Connect your NeoDB account to sync reading progress and notes": "Csatlakoztassa NeoDB fiókját az olvasási haladás és jegyzetek szinkronizálásához",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "A NeoDB elutasította a hozzáférési tokent",
+  "NeoDB is still importing this book. Try again in a minute.": "A NeoDB még importálja ezt a könyvet. Próbálja újra egy perc múlva.",
+  "NeoDB can’t import books from this site.": "A NeoDB nem tud könyveket importálni erről az oldalról.",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "Ez a könyv nem található a NeoDB-n. Válassza ki a „Könyv összekapcsolása” funkcióval.",
+  "Unable to register Readest with this server. Check the server address.": "Nem sikerült regisztrálni a Readestet ezen a szerveren. Ellenőrizze a szerver címét.",
+  "The sign-in didn’t finish. Start it again from Settings.": "A bejelentkezés nem fejeződött be. Kezdje újra a Beállításokban.",
+  "Sign-in did not complete in time": "A bejelentkezés nem fejeződött be időben"
 }

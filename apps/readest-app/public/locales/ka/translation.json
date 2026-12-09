@@ -3159,5 +3159,12 @@
   "Disconnected from NeoDB": "გათიშულია NeoDB-ისგან",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "დაკავშირებულია {{server}}-თან როგორც {{user}}. ბოლო სინქრონიზაცია {{time}}.",
   "Connect your NeoDB account to sync reading progress and notes": "დააკავშირეთ თქვენი NeoDB ანგარიში კითხვის პროგრესისა და შენიშვნების სასინქრონებლად",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "NeoDB-მ უარყო წვდომის ტოკენი",
+  "NeoDB is still importing this book. Try again in a minute.": "NeoDB ჯერ კიდევ აიმპორტებს ამ წიგნს. სცადეთ ხელახლა ერთ წუთში.",
+  "NeoDB can’t import books from this site.": "NeoDB-ს არ შეუძლია წიგნების იმპორტი ამ საიტიდან.",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "ეს წიგნი NeoDB-ზე ვერ მოიძებნა. ასარჩევად გამოიყენეთ „წიგნის დაკავშირება“.",
+  "Unable to register Readest with this server. Check the server address.": "Readest-ის რეგისტრაცია ამ სერვერზე ვერ მოხერხდა. შეამოწმეთ სერვერის მისამართი.",
+  "The sign-in didn’t finish. Start it again from Settings.": "შესვლა არ დასრულდა. დაიწყეთ ხელახლა პარამეტრებიდან.",
+  "Sign-in did not complete in time": "შესვლა დროულად არ დასრულდა"
 }

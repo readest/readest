@@ -3080,5 +3080,12 @@
   "Disconnected from NeoDB": "Terputus dari NeoDB",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Terhubung ke {{server}} sebagai {{user}}. Sinkronisasi terakhir {{time}}.",
   "Connect your NeoDB account to sync reading progress and notes": "Hubungkan akun NeoDB Anda untuk menyinkronkan progres membaca dan catatan",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "NeoDB menolak token akses",
+  "NeoDB is still importing this book. Try again in a minute.": "NeoDB masih mengimpor buku ini. Coba lagi dalam satu menit.",
+  "NeoDB can’t import books from this site.": "NeoDB tidak dapat mengimpor buku dari situs ini.",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "Buku ini tidak ditemukan di NeoDB. Gunakan Tautkan Buku untuk memilihnya.",
+  "Unable to register Readest with this server. Check the server address.": "Tidak dapat mendaftarkan Readest di server ini. Periksa alamat server.",
+  "The sign-in didn’t finish. Start it again from Settings.": "Proses masuk tidak selesai. Mulai lagi dari Pengaturan.",
+  "Sign-in did not complete in time": "Proses masuk tidak selesai tepat waktu"
 }

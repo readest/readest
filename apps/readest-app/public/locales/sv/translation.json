@@ -3159,5 +3159,12 @@
   "Disconnected from NeoDB": "Frånkopplad från NeoDB",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Ansluten till {{server}} som {{user}}. Senast synkroniserad {{time}}.",
   "Connect your NeoDB account to sync reading progress and notes": "Anslut ditt NeoDB-konto för att synkronisera läsframsteg och anteckningar",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "NeoDB avvisade åtkomsttoken",
+  "NeoDB is still importing this book. Try again in a minute.": "NeoDB importerar fortfarande den här boken. Försök igen om en minut.",
+  "NeoDB can’t import books from this site.": "NeoDB kan inte importera böcker från den här webbplatsen.",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "Boken hittades inte på NeoDB. Välj den med ”Länka bok”.",
+  "Unable to register Readest with this server. Check the server address.": "Det gick inte att registrera Readest på den här servern. Kontrollera serveradressen.",
+  "The sign-in didn’t finish. Start it again from Settings.": "Inloggningen slutfördes inte. Starta den igen från Inställningar.",
+  "Sign-in did not complete in time": "Inloggningen slutfördes inte i tid"
 }

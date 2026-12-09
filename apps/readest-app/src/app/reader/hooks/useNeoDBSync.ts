@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useEnv } from '@/context/EnvContext';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBookConfig, useBookDataStore } from '@/store/bookDataStore';
@@ -20,6 +20,18 @@ const recordPush = (bookTitle: string, kind: FlowKind, count: number, error?: st
 
 const autoSyncOn = () => useSettingsStore.getState().settings.neodb?.autoSync === true;
 
+// Note syncs of one book run one at a time, across the panes showing it:
+// overlapping ones would each post what the other is posting.
+const notesQueues = new Map<string, Promise<void>>();
+const queueNotes = (bookId: string, sync: () => Promise<void>) => {
+  const queued = (notesQueues.get(bookId) ?? Promise.resolve()).then(sync);
+  notesQueues.set(bookId, queued);
+  void queued.finally(() => {
+    if (notesQueues.get(bookId) === queued) notesQueues.delete(bookId);
+  });
+  return queued;
+};
+
 const getClient = () => {
   const { neodb } = useSettingsStore.getState().settings;
   return neodb?.enabled && neodb.accessToken ? new NeoDBClient(neodb) : null;
@@ -34,8 +46,6 @@ export const useNeoDBSync = (bookKey: string) => {
   const saveConfig = useBookDataStore((s) => s.saveConfig);
   const progress = useBookProgress(bookKey);
   const config = useBookConfig(bookKey);
-  // Overlapping note syncs would each post what the other is posting.
-  const notesQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   const markSynced = useCallback(async () => {
     const { settings, setSettings, saveSettings } = useSettingsStore.getState();
@@ -45,14 +55,19 @@ export const useNeoDBSync = (bookKey: string) => {
   }, [envConfig]);
 
   // Remember the matched book so later syncs skip the search and the book menu
-  // shows it; never overwrite a link the user picked meanwhile.
+  // shows it. A notes sync also records the notes it posted; a progress push
+  // only fills in a missing link, so it never writes back a stale record. A
+  // book the user linked meanwhile stays: the check and the in-memory update
+  // come before any await.
   const rememberLink = useCallback(
-    async (link: NeoDBBookLink) => {
+    async (link: NeoDBBookLink, withNotes = false) => {
       const current = getConfig(bookKey);
-      if (!current || current.neodb?.server === link.server) return;
+      if (!current) return;
+      const linked = current.neodb?.server === link.server ? current.neodb : undefined;
+      if (linked && (linked.uuid !== link.uuid || !withNotes)) return;
+      setConfig(bookKey, { neodb: link });
       const { settings } = useSettingsStore.getState();
       await saveConfig(envConfig, bookKey, { ...current, neodb: link }, settings);
-      setConfig(bookKey, { neodb: link });
     },
     [bookKey, envConfig, getConfig, saveConfig, setConfig],
   );
@@ -86,8 +101,8 @@ export const useNeoDBSync = (bookKey: string) => {
               error instanceof NeoDBAuthError
                 ? _('Authentication failed. Reconnect in Settings.')
                 : kind === 'progress'
-                  ? _('NeoDB progress sync failed: {{error}}', { error: message })
-                  : _('NeoDB notes sync failed: {{error}}', { error: message }),
+                  ? _('NeoDB progress sync failed: {{error}}', { error: _(message) })
+                  : _('NeoDB notes sync failed: {{error}}', { error: _(message) }),
             type: 'error',
           });
         }
@@ -109,14 +124,14 @@ export const useNeoDBSync = (bookKey: string) => {
   );
 
   const pushNotes = useCallback(
-    (silent: boolean) => {
-      const queued = notesQueueRef.current.then(() =>
+    (silent: boolean) =>
+      queueNotes(bookKey.split('-')[0]!, () =>
         run('notes', silent, async (client) => {
           const book = getBookData(bookKey)!.book!;
           const result = await client.syncNotes(book, getConfig(bookKey)!);
           const changed = result.posted + result.updated + result.deleted;
           recordPush(book.title, 'notes', changed);
-          await rememberLink(result.link);
+          await rememberLink(result.link, true);
           return changed === 0
             ? _('No new NeoDB note changes to sync.')
             : _('NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted', {
@@ -125,10 +140,7 @@ export const useNeoDBSync = (bookKey: string) => {
                 deleted: result.deleted,
               });
         }),
-      );
-      notesQueueRef.current = queued;
-      return queued;
-    },
+      ),
     [_, bookKey, getBookData, getConfig, rememberLink, run],
   );
 

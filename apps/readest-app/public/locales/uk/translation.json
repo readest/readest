@@ -3317,5 +3317,12 @@
   "Disconnected from NeoDB": "Від'єднано від NeoDB",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Підключено до {{server}} як {{user}}. Остання синхронізація {{time}}.",
   "Connect your NeoDB account to sync reading progress and notes": "Підключіть свій обліковий запис NeoDB для синхронізації прогресу читання та нотаток",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "NeoDB відхилив токен доступу",
+  "NeoDB is still importing this book. Try again in a minute.": "NeoDB ще імпортує цю книгу. Спробуйте ще раз за хвилину.",
+  "NeoDB can’t import books from this site.": "NeoDB не може імпортувати книги з цього сайту.",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "Не вдалося знайти цю книгу в NeoDB. Виберіть її через «Пов'язати книгу».",
+  "Unable to register Readest with this server. Check the server address.": "Не вдалося зареєструвати Readest на цьому сервері. Перевірте адресу сервера.",
+  "The sign-in didn’t finish. Start it again from Settings.": "Вхід не завершено. Почніть його знову в налаштуваннях.",
+  "Sign-in did not complete in time": "Вхід не завершено вчасно"
 }

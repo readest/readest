@@ -3238,5 +3238,12 @@
   "Disconnected from NeoDB": "Deconectat de la NeoDB",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Conectat la {{server}} ca {{user}}. Ultima sincronizare {{time}}.",
   "Connect your NeoDB account to sync reading progress and notes": "Conectați contul NeoDB pentru a sincroniza progresul lecturii și notele",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "NeoDB a respins tokenul de acces",
+  "NeoDB is still importing this book. Try again in a minute.": "NeoDB încă importă această carte. Încearcă din nou peste un minut.",
+  "NeoDB can’t import books from this site.": "NeoDB nu poate importa cărți de pe acest site.",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "Cartea nu a fost găsită pe NeoDB. Folosește „Asociază cartea” pentru a o alege.",
+  "Unable to register Readest with this server. Check the server address.": "Readest nu a putut fi înregistrat pe acest server. Verifică adresa serverului.",
+  "The sign-in didn’t finish. Start it again from Settings.": "Conectarea nu s-a încheiat. Reia-o din Setări.",
+  "Sign-in did not complete in time": "Conectarea nu s-a încheiat la timp"
 }

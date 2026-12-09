@@ -3159,5 +3159,12 @@
   "Disconnected from NeoDB": "قطع اتصال از NeoDB",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "متصل به {{server}} به عنوان {{user}}. آخرین همگام‌سازی {{time}}.",
   "Connect your NeoDB account to sync reading progress and notes": "حساب NeoDB خود را برای همگام‌سازی پیشرفت مطالعه و یادداشت‌ها متصل کنید",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "NeoDB توکن دسترسی را رد کرد",
+  "NeoDB is still importing this book. Try again in a minute.": "NeoDB هنوز در حال وارد کردن این کتاب است. یک دقیقه دیگر دوباره امتحان کنید.",
+  "NeoDB can’t import books from this site.": "NeoDB نمی‌تواند کتاب‌ها را از این سایت وارد کند.",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "این کتاب در NeoDB پیدا نشد. با «پیوند کتاب» آن را انتخاب کنید.",
+  "Unable to register Readest with this server. Check the server address.": "ثبت Readest در این سرور ممکن نیست. نشانی سرور را بررسی کنید.",
+  "The sign-in didn’t finish. Start it again from Settings.": "ورود کامل نشد. آن را از تنظیمات دوباره شروع کنید.",
+  "Sign-in did not complete in time": "ورود به‌موقع کامل نشد"
 }

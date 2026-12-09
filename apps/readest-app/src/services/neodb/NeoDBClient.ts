@@ -3,6 +3,7 @@ import { isTauriAppPlatform } from '@/services/environment';
 import type { FetchFn } from '@/services/sync/providers/oauth/tokenEndpoint';
 import type { Book, BookConfig, BookNote, NeoDBBookLink } from '@/types/book';
 import type { NeoDBSettings } from '@/types/settings';
+import { stubTranslation as _ } from '@/utils/misc';
 
 // NeoDB is federated: every server runs the same API (https://neodb.net), and
 // a catalog uuid only means something on the server that issued it.
@@ -83,8 +84,27 @@ const normalizeTitle = (title: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 
-// "J. R. R. Tolkien" and "J.R.R. Tolkien" are the same author.
-const compactName = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const nameWords = (name: string) =>
+  name
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+// Whether `name` is a whole run of the book's author words: "Mary Shelley" is in
+// "Percy Shelley, Mary Shelley" and "J.R.R. Tolkien" in "JRR Tolkien", but
+// "Ann" is not in "Joanne Smith".
+const hasAuthor = (bookAuthorWords: string[], name: string) => {
+  const target = nameWords(name).join('');
+  if (!target) return false;
+  for (let start = 0; start < bookAuthorWords.length; start++) {
+    let run = '';
+    for (let end = start; end < bookAuthorWords.length && run.length < target.length; end++) {
+      run += bookAuthorWords[end];
+      if (run === target) return true;
+    }
+  }
+  return false;
+};
 
 const toCandidate = (item: CatalogItem): NeoDBBookCandidate => ({
   uuid: item.uuid,
@@ -96,9 +116,7 @@ const toCandidate = (item: CatalogItem): NeoDBBookCandidate => ({
 });
 
 // A highlight goes to NeoDB as a note quoting the passage, followed by the
-// reader's own note. The quote is how a later sync, from any device, finds it.
-const quoteKey = (text: string) => text.replace(/\s+/g, ' ').trim();
-
+// reader's own note.
 const noteContent = (note: BookNote) => {
   const quote = note
     .text!.trim()
@@ -107,15 +125,6 @@ const noteContent = (note: BookNote) => {
     .join('\n');
   const thought = note.note?.trim();
   return thought ? `${quote}\n\n${thought}` : quote;
-};
-
-const remoteQuoteKey = (content: string) => {
-  const quoted: string[] = [];
-  for (const line of content.split('\n')) {
-    if (!line.startsWith('>')) break;
-    quoted.push(line.replace(/^> ?/, ''));
-  }
-  return quoted.length > 0 ? quoteKey(quoted.join('\n')) : null;
 };
 
 const sameContent = (a: string, b: string) =>
@@ -156,7 +165,7 @@ export class NeoDBClient {
   }
 
   private async check(res: Response) {
-    if (res.status === 401) throw new NeoDBAuthError('NeoDB rejected the access token');
+    if (res.status === 401) throw new NeoDBAuthError(_('NeoDB rejected the access token'));
     const data = await readJson(res);
     if (!res.ok) {
       const message = typeof data?.['message'] === 'string' ? `: ${data['message']}` : '';
@@ -195,9 +204,9 @@ export class NeoDBClient {
   private async fetchByUrl(url: string): Promise<CatalogItem[]> {
     const res = await this.fetchApi(`/api/catalog/fetch?${new URLSearchParams({ url })}`);
     if (res.status === 202) {
-      throw new Error('NeoDB is still importing this book. Try again in a minute.');
+      throw new Error(_('NeoDB is still importing this book. Try again in a minute.'));
     }
-    if (res.status === 422) throw new Error('NeoDB can’t import books from this site.');
+    if (res.status === 422) throw new Error(_('NeoDB can’t import books from this site.'));
     const item = (await this.check(res)) as CatalogItem;
     return item.category === 'book' ? [item] : [];
   }
@@ -211,9 +220,9 @@ export class NeoDBClient {
     return (await this.search(text)).map(toCandidate);
   }
 
-  // An ISBN the server confirms is taken as is. Otherwise the title has to
-  // match, and an author too when NeoDB lists any: a wrong match would post the
-  // reader's notes on someone else's book.
+  // An ISBN the server confirms is taken as is. Otherwise the title and an
+  // author have to match: a wrong match would post the reader's notes on
+  // someone else's book, so an entry with no author is left to Link Book.
   private async resolveLink(book: Book, config: BookConfig): Promise<NeoDBBookLink> {
     if (config.neodb?.server === this.server) return config.neodb;
     const toLink = (item: CatalogItem) => ({
@@ -230,18 +239,19 @@ export class NeoDBClient {
     }
 
     const title = normalizeTitle(book.title);
-    const author = compactName(book.author ?? '');
+    const authorWords = nameWords(book.author ?? '');
     const queries = new Set([`${book.title} ${book.author ?? ''}`.trim(), book.title]);
     for (const query of queries) {
       const hit = (await this.search(query)).find(
         (item) =>
           normalizeTitle(item.title) === title &&
-          (!item.author?.length ||
-            item.author.some((name) => compactName(name) && author.includes(compactName(name)))),
+          !!item.author?.some((name) => hasAuthor(authorWords, name)),
       );
       if (hit) return toLink(hit);
     }
-    throw new NeoDBUnmatchedError('Unable to find this book on NeoDB. Use Link Book to choose it.');
+    throw new NeoDBUnmatchedError(
+      _('Unable to find this book on NeoDB. Use Link Book to choose it.'),
+    );
   }
 
   private async getMark(uuid: string): Promise<Mark | null> {
@@ -306,11 +316,12 @@ export class NeoDBClient {
   }
 
   private async postNote(uuid: string, content: string) {
-    await this.request(`/api/me/note/item/${encodeURIComponent(uuid)}/`, 'POST', {
-      title: '',
-      content,
-      visibility: await this.defaultVisibility(),
-    });
+    const note = await this.request<RemoteNote>(
+      `/api/me/note/item/${encodeURIComponent(uuid)}/`,
+      'POST',
+      { title: '', content, visibility: await this.defaultVisibility() },
+    );
+    return note.uuid;
   }
 
   private deleteNote(noteUuid: string) {
@@ -319,46 +330,49 @@ export class NeoDBClient {
 
   /**
    * Mirrors the book's highlights and their notes to NeoDB notes: new ones are
-   * posted, changed ones replaced and deleted ones removed. Notes the reader
-   * wrote on NeoDB itself quote no highlight and are left alone.
+   * posted, changed ones replaced and deleted ones removed. Only notes this
+   * sync posted, kept by uuid in the link, are ever replaced or removed: a
+   * note written on NeoDB or by another app stays, whatever it quotes.
    */
   async syncNotes(book: Book, config: BookConfig): Promise<NeoDBNotesResult> {
     const link = await this.resolveLink(book, config);
-    const remote = new Map<string, RemoteNote>();
-    for (const note of await this.listNotes(link.uuid)) {
-      const key = remoteQuoteKey(note.content);
-      if (key && !remote.has(key)) remote.set(key, note);
-    }
+    const remote = new Map((await this.listNotes(link.uuid)).map((note) => [note.uuid, note]));
+    const posted: Record<string, string> = { ...link.notes };
+    const taken = new Set(Object.values(posted));
+    const result = { posted: 0, updated: 0, deleted: 0 };
 
     const highlights = (config.booknotes ?? []).filter(
       (note) => (note.type === 'annotation' || note.type === 'excerpt') && note.text?.trim(),
     );
-    const live = new Map<string, BookNote>();
     for (const note of highlights) {
-      const key = quoteKey(note.text!);
-      if (!note.deletedAt && !live.has(key)) live.set(key, note);
-    }
-
-    const result = { link, posted: 0, updated: 0, deleted: 0 };
-    for (const [key, note] of live) {
+      const mine = posted[note.id] ? remote.get(posted[note.id]!) : undefined;
+      if (note.deletedAt) {
+        if (mine) {
+          await this.deleteNote(mine.uuid);
+          result.deleted++;
+        }
+        delete posted[note.id];
+        continue;
+      }
       const content = noteContent(note);
-      const existing = remote.get(key);
-      if (existing && sameContent(existing.content, content)) continue;
+      if (mine && sameContent(mine.content, content)) continue;
+      // Another device posted it before its record reached this one.
+      const twin = mine
+        ? undefined
+        : [...remote.values()].find((r) => !taken.has(r.uuid) && sameContent(r.content, content));
+      if (twin) {
+        posted[note.id] = twin.uuid;
+        taken.add(twin.uuid);
+        continue;
+      }
       // The web app can't send PUT (NeoDB's CORS allows GET, POST and DELETE),
       // so a changed note is replaced on every platform alike.
-      if (existing) await this.deleteNote(existing.uuid);
-      await this.postNote(link.uuid, content);
-      if (existing) result.updated++;
+      if (mine) await this.deleteNote(mine.uuid);
+      posted[note.id] = await this.postNote(link.uuid, content);
+      taken.add(posted[note.id]!);
+      if (mine) result.updated++;
       else result.posted++;
     }
-    for (const note of highlights) {
-      const key = quoteKey(note.text!);
-      const existing = remote.get(key);
-      if (!note.deletedAt || !existing || live.has(key)) continue;
-      await this.deleteNote(existing.uuid);
-      remote.delete(key);
-      result.deleted++;
-    }
-    return result;
+    return { link: { ...link, notes: posted }, ...result };
   }
 }

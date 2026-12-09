@@ -53,7 +53,7 @@ const NeoDBLinkDialog = ({ bookKey, onClose }: NeoDBLinkDialogProps) => {
       if (seq === searchSeq.current) setResults(found);
     } catch (cause) {
       if (seq === searchSeq.current) {
-        setError(cause instanceof Error ? cause.message : String(cause));
+        setError(_(cause instanceof Error ? cause.message : String(cause)));
       }
     } finally {
       if (seq === searchSeq.current) setSearching(false);
@@ -81,17 +81,20 @@ const NeoDBLinkDialog = ({ bookKey, onClose }: NeoDBLinkDialogProps) => {
       eventDispatcher.dispatch('toast', { type: 'info', message });
       onClose();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(_(cause instanceof Error ? cause.message : String(cause)));
     } finally {
       setBusy(false);
     }
   };
 
-  const linkTo = (candidate: NeoDBBookCandidate) =>
-    persist(
-      { server, uuid: candidate.uuid, title: candidate.title },
+  const linkTo = (candidate: NeoDBBookCandidate) => {
+    // Picking the linked book again keeps the record of the notes posted to it.
+    const notes = linked?.uuid === candidate.uuid ? linked.notes : undefined;
+    return persist(
+      { server, uuid: candidate.uuid, title: candidate.title, ...(notes && { notes }) },
       _('Linked to “{{title}}”', { title: candidate.title }),
     );
+  };
 
   const unlink = () =>
     persist(undefined, _('NeoDB link removed. The next sync will match the book again.'));
@@ -194,6 +197,7 @@ const NeoDBLinkDialog = ({ bookKey, onClose }: NeoDBLinkDialogProps) => {
                     className={clsx(
                       'hover:bg-base-200/60 flex w-full items-center gap-3 px-4 py-3 text-start',
                       'focus-visible:bg-base-200/60 focus-visible:outline-hidden',
+                      'focus-visible:ring-base-content/15 focus-visible:ring-2 focus-visible:ring-inset',
                       'disabled:cursor-not-allowed disabled:opacity-60',
                     )}
                     aria-pressed={isLinked}

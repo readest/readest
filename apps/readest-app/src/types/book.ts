@@ -735,6 +735,8 @@ export interface NeoDBBookLink {
   server: string;
   uuid: string;
   title: string;
+  /** The NeoDB note posted for each highlight, by highlight id: the only notes a sync may change. */
+  notes?: Record<string, string>;
 }
 
 export interface BookConfig {

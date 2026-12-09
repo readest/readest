@@ -3159,5 +3159,12 @@
   "Disconnected from NeoDB": "Αποσυνδέθηκε από το NeoDB",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Συνδέθηκε στο {{server}} ως {{user}}. Τελευταίος συγχρονισμός {{time}}.",
   "Connect your NeoDB account to sync reading progress and notes": "Συνδέστε τον λογαριασμό σας NeoDB για συγχρονισμό προόδου ανάγνωσης και σημειώσεων",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "Το NeoDB απέρριψε το διακριτικό πρόσβασης",
+  "NeoDB is still importing this book. Try again in a minute.": "Το NeoDB εισάγει ακόμη αυτό το βιβλίο. Δοκιμάστε ξανά σε ένα λεπτό.",
+  "NeoDB can’t import books from this site.": "Το NeoDB δεν μπορεί να εισαγάγει βιβλία από αυτόν τον ιστότοπο.",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "Δεν βρέθηκε αυτό το βιβλίο στο NeoDB. Χρησιμοποιήστε τη «Σύνδεση βιβλίου» για να το επιλέξετε.",
+  "Unable to register Readest with this server. Check the server address.": "Δεν είναι δυνατή η εγγραφή του Readest σε αυτόν τον διακομιστή. Ελέγξτε τη διεύθυνση του διακομιστή.",
+  "The sign-in didn’t finish. Start it again from Settings.": "Η σύνδεση δεν ολοκληρώθηκε. Ξεκινήστε την ξανά από τις Ρυθμίσεις.",
+  "Sign-in did not complete in time": "Η σύνδεση δεν ολοκληρώθηκε εγκαίρως"
 }

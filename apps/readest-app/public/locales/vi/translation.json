@@ -3080,5 +3080,12 @@
   "Disconnected from NeoDB": "Đã ngắt kết nối khỏi NeoDB",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Đã kết nối với {{server}} với tư cách {{user}}. Đồng bộ lần cuối {{time}}.",
   "Connect your NeoDB account to sync reading progress and notes": "Kết nối tài khoản NeoDB của bạn để đồng bộ tiến trình đọc và ghi chú",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "NeoDB đã từ chối mã xác thực",
+  "NeoDB is still importing this book. Try again in a minute.": "NeoDB vẫn đang nhập cuốn sách này. Hãy thử lại sau một phút.",
+  "NeoDB can’t import books from this site.": "NeoDB không thể nhập sách từ trang này.",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "Không tìm thấy cuốn sách này trên NeoDB. Dùng Liên Kết Sách để chọn.",
+  "Unable to register Readest with this server. Check the server address.": "Không thể đăng ký Readest với máy chủ này. Hãy kiểm tra địa chỉ máy chủ.",
+  "The sign-in didn’t finish. Start it again from Settings.": "Đăng nhập chưa hoàn tất. Hãy bắt đầu lại từ Cài đặt.",
+  "Sign-in did not complete in time": "Đăng nhập không hoàn tất kịp thời"
 }

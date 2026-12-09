@@ -216,18 +216,43 @@ describe('NeoDBClient.pushProgress', () => {
       LINK,
     );
 
-    // Many NeoDB entries list no author at all; the title alone decides then.
+    // An entry that lists no author can't confirm the match: Link Book picks it.
     route(
       on('GET', '/api/catalog/search', () =>
         searchResult(item('pp-uuid', 'Pride and Prejudice', { author: [] })),
+      ),
+    );
+
+    await expect(newClient().pushProgress(book(), cfg({ progress: [1, 10] }))).rejects.toThrow(
+      NeoDBUnmatchedError,
+    );
+
+    // A name inside another name is not that author.
+    route(
+      on('GET', '/api/catalog/search', () =>
+        searchResult(item('pp-uuid', 'Pride and Prejudice', { author: ['Ann'] })),
+      ),
+    );
+
+    await expect(
+      newClient().pushProgress(book({ author: 'Joanne Smith' }), cfg({ progress: [1, 10] })),
+    ).rejects.toThrow(NeoDBUnmatchedError);
+
+    // One of the book's authors is enough, written with or without initials' dots.
+    route(
+      on('GET', '/api/catalog/search', () =>
+        searchResult(item('pp-uuid', 'Pride and Prejudice', { author: ['J.R.R. Tolkien'] })),
       ),
       on('GET', '/api/me/shelf/item/pp-uuid', () => json({ shelf_type: 'progress' })),
       on('POST', '/api/me/shelf/item/pp-uuid/progress', () => json({})),
     );
 
-    await expect(newClient().pushProgress(book(), cfg({ progress: [1, 10] }))).resolves.toEqual(
-      LINK,
-    );
+    await expect(
+      newClient().pushProgress(
+        book({ author: 'Christopher Tolkien, JRR Tolkien' }),
+        cfg({ progress: [1, 10] }),
+      ),
+    ).resolves.toEqual(LINK);
   });
 
   test('uses the saved link without searching, unless it came from another server', async () => {
@@ -324,10 +349,18 @@ describe('NeoDBClient.syncNotes', () => {
 
   const NOTES = '/api/me/note/item/pp-uuid/';
 
-  test('posts a new highlight as a note with the account visibility', async () => {
+  // NeoDB answers each post with the note it made: n1, n2, …
+  const posting = () => {
+    let next = 0;
+    return on('POST', NOTES, () => json(remoteNote(`n${++next}`, '')));
+  };
+
+  const deletes = () => fetchMock.mock.calls.filter(([, init]) => methodOf(init) === 'DELETE');
+
+  test('posts a new highlight as a note with the account visibility, and keeps its uuid', async () => {
     route(
       on('GET', NOTES, () => noteList()),
-      on('POST', NOTES, () => json(remoteNote('n1', ''))),
+      posting(),
     );
 
     const result = await newClient().syncNotes(
@@ -343,10 +376,15 @@ describe('NeoDBClient.syncNotes', () => {
       content: '> It is a truth\n> universally acknowledged\n\nFamous line',
       visibility: 1,
     });
-    expect(result).toEqual({ link: LINK, posted: 1, updated: 0, deleted: 0 });
+    expect(result).toEqual({
+      link: { ...LINK, notes: { a: 'n1' } },
+      posted: 1,
+      updated: 0,
+      deleted: 0,
+    });
   });
 
-  test('skips a highlight already on NeoDB, from this or another device', async () => {
+  test('takes over the same note posted from another device instead of posting it twice', async () => {
     route(on('GET', NOTES, () => noteList(remoteNote('n1', '> It is a truth'))));
 
     const result = await newClient().syncNotes(
@@ -355,7 +393,12 @@ describe('NeoDBClient.syncNotes', () => {
     );
 
     expect(calls('POST', NOTES)).toHaveLength(0);
-    expect(result).toMatchObject({ posted: 0, updated: 0, deleted: 0 });
+    expect(result).toEqual({
+      link: { ...LINK, notes: { a: 'n1' } },
+      posted: 0,
+      updated: 0,
+      deleted: 0,
+    });
   });
 
   test('replaces the note of a highlight whose note changed', async () => {
@@ -367,12 +410,66 @@ describe('NeoDBClient.syncNotes', () => {
 
     const result = await newClient().syncNotes(
       book(),
-      cfg({ neodb: LINK, booknotes: [highlight('a', 'It is a truth', 'new thought')] }),
+      cfg({
+        neodb: { ...LINK, notes: { a: 'n1' } },
+        booknotes: [highlight('a', 'It is a truth', 'new thought')],
+      }),
     );
 
     expect(calls('DELETE', '/api/me/note/n1')).toHaveLength(1);
     expect(sent('POST', NOTES).content).toBe('> It is a truth\n\nnew thought');
-    expect(result).toMatchObject({ posted: 0, updated: 1, deleted: 0 });
+    expect(result).toEqual({
+      link: { ...LINK, notes: { a: 'n2' } },
+      posted: 0,
+      updated: 1,
+      deleted: 0,
+    });
+  });
+
+  test('never replaces or deletes a note it did not post, even one quoting the same passage', async () => {
+    // Written on NeoDB, or by another app in the same quote form.
+    route(
+      on('GET', NOTES, () =>
+        noteList(remoteNote('k1', '> It is a truth\n\nTheir thought\n\nChapter 1')),
+      ),
+      posting(),
+    );
+
+    const result = await newClient().syncNotes(
+      book(),
+      cfg({
+        neodb: LINK,
+        booknotes: [
+          highlight('a', 'It is a truth', 'My thought'),
+          highlight('b', 'It is a truth', '', { deletedAt: 5 }),
+        ],
+      }),
+    );
+
+    expect(deletes()).toHaveLength(0);
+    expect(sent('POST', NOTES).content).toBe('> It is a truth\n\nMy thought');
+    expect(result).toMatchObject({ posted: 1, updated: 0, deleted: 0 });
+  });
+
+  test('keeps two highlights of the same passage as two notes', async () => {
+    route(
+      on('GET', NOTES, () => noteList()),
+      posting(),
+    );
+
+    const result = await newClient().syncNotes(
+      book(),
+      cfg({
+        neodb: LINK,
+        booknotes: [highlight('a', 'Again', 'first'), highlight('b', 'Again', 'second')],
+      }),
+    );
+
+    expect(calls('POST', NOTES).map(([, init]) => JSON.parse(String(init.body)).content)).toEqual([
+      '> Again\n\nfirst',
+      '> Again\n\nsecond',
+    ]);
+    expect(result.link.notes).toEqual({ a: 'n1', b: 'n2' });
   });
 
   test('deletes the note of a highlight deleted in Readest, and leaves other notes alone', async () => {
@@ -390,20 +487,24 @@ describe('NeoDBClient.syncNotes', () => {
     const result = await newClient().syncNotes(
       book(),
       cfg({
-        neodb: LINK,
+        neodb: { ...LINK, notes: { a: 'n1', b: 'kept' } },
         booknotes: [
           highlight('a', 'It is a truth', '', { deletedAt: 5 }),
           highlight('b', 'Still here'),
-          // The same passage highlighted again: its note stays.
+          // The same passage highlighted again and deleted: the other highlight's note stays.
           highlight('c', 'Still here', '', { deletedAt: 5 }),
         ],
       }),
     );
 
+    expect(deletes()).toHaveLength(1);
     expect(calls('DELETE', '/api/me/note/n1')).toHaveLength(1);
-    expect(calls('DELETE', '/api/me/note/mine')).toHaveLength(0);
-    expect(calls('DELETE', '/api/me/note/kept')).toHaveLength(0);
-    expect(result).toMatchObject({ posted: 0, updated: 0, deleted: 1 });
+    expect(result).toEqual({
+      link: { ...LINK, notes: { b: 'kept' } },
+      posted: 0,
+      updated: 0,
+      deleted: 1,
+    });
   });
 
   test('reads every page of notes, and sends bookmarks and handwriting nowhere', async () => {

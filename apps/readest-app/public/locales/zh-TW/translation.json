@@ -3080,5 +3080,12 @@
   "Disconnected from NeoDB": "已中斷與 NeoDB 的連線",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "已以 {{user}} 身分連線至 {{server}}。上次同步 {{time}}。",
   "Connect your NeoDB account to sync reading progress and notes": "連結您的 NeoDB 帳戶以同步閱讀進度和筆記",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "NeoDB 拒絕了存取權杖",
+  "NeoDB is still importing this book. Try again in a minute.": "NeoDB 仍在匯入這本書。請一分鐘後再試。",
+  "NeoDB can’t import books from this site.": "NeoDB 無法從此網站匯入書籍。",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "在 NeoDB 上找不到這本書。請使用「連結書籍」選擇。",
+  "Unable to register Readest with this server. Check the server address.": "無法在此伺服器上註冊 Readest。請檢查伺服器位址。",
+  "The sign-in didn’t finish. Start it again from Settings.": "登入未完成。請在設定中重新開始。",
+  "Sign-in did not complete in time": "登入未在時限內完成"
 }

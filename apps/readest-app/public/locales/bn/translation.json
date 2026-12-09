@@ -3159,5 +3159,12 @@
   "Disconnected from NeoDB": "NeoDB থেকে সংযোগ বিচ্ছিন্ন",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "{{server}}-এর সাথে {{user}} হিসাবে সংযুক্ত। সর্বশেষ সিঙ্ক {{time}}।",
   "Connect your NeoDB account to sync reading progress and notes": "পড়ার অগ্রগতি এবং নোট সিঙ্ক করতে আপনার NeoDB অ্যাকাউন্ট সংযুক্ত করুন",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "NeoDB অ্যাক্সেস টোকেন প্রত্যাখ্যান করেছে",
+  "NeoDB is still importing this book. Try again in a minute.": "NeoDB এখনও এই বইটি ইমপোর্ট করছে। এক মিনিট পরে আবার চেষ্টা করুন।",
+  "NeoDB can’t import books from this site.": "NeoDB এই সাইট থেকে বই ইমপোর্ট করতে পারে না।",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "NeoDB-তে এই বইটি পাওয়া যায়নি। বেছে নিতে \"বই লিংক করুন\" ব্যবহার করুন।",
+  "Unable to register Readest with this server. Check the server address.": "এই সার্ভারে Readest নিবন্ধন করা যায়নি। সার্ভারের ঠিকানা যাচাই করুন।",
+  "The sign-in didn’t finish. Start it again from Settings.": "সাইন ইন সম্পূর্ণ হয়নি। সেটিংস থেকে আবার শুরু করুন।",
+  "Sign-in did not complete in time": "সাইন ইন সময়মতো সম্পূর্ণ হয়নি"
 }

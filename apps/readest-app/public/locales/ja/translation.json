@@ -3080,5 +3080,12 @@
   "Disconnected from NeoDB": "NeoDBから切断されました",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "{{server}} に {{user}} として接続済み。最終同期 {{time}}。",
   "Connect your NeoDB account to sync reading progress and notes": "NeoDBアカウントを接続して、読書の進捗やメモを同期しましょう",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "NeoDB がアクセストークンを拒否しました",
+  "NeoDB is still importing this book. Try again in a minute.": "NeoDB はこの本をまだ取り込み中です。1分後にもう一度お試しください。",
+  "NeoDB can’t import books from this site.": "NeoDB はこのサイトから本を取り込めません。",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "NeoDB でこの本が見つかりません。「本をリンク」で選択してください。",
+  "Unable to register Readest with this server. Check the server address.": "このサーバーに Readest を登録できません。サーバーアドレスを確認してください。",
+  "The sign-in didn’t finish. Start it again from Settings.": "サインインが完了しませんでした。設定からもう一度始めてください。",
+  "Sign-in did not complete in time": "サインインが時間内に完了しませんでした"
 }

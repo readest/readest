@@ -43,7 +43,7 @@ export default function NeoDBCallback() {
         console.error('[NeoDB] web sign-in failed', error);
         eventDispatcher.dispatch('toast', {
           message: _('Unable to sign in to NeoDB: {{error}}', {
-            error: error instanceof Error ? error.message : String(error),
+            error: _(error instanceof Error ? error.message : String(error)),
           }),
           type: 'error',
         });

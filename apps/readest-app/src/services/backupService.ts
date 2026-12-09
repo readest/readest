@@ -134,6 +134,10 @@ export const BACKUP_SETTINGS_CREDENTIAL_FIELDS = [
   'pagebound.apiToken',
   'neodb.accessToken',
   'neodb.client',
+  // The server and account go with the token: a restored server must never
+  // receive this device's token.
+  'neodb.server',
+  'neodb.username',
   'notion.accessToken',
   // S3 access keys are strong, long-lived cloud credentials — strip them from
   // unencrypted backup zips unless the user opts into including credentials.

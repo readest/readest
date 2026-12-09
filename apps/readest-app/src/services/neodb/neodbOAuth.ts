@@ -9,6 +9,7 @@ import {
   type FetchFn,
 } from '@/services/sync/providers/oauth/tokenEndpoint';
 import type { NeoDBSettings } from '@/types/settings';
+import { stubTranslation as _ } from '@/utils/misc';
 import { platformFetch } from './NeoDBClient';
 
 // NeoDB signs apps in the Mastodon way: each server is its own OAuth provider,
@@ -45,7 +46,8 @@ export const registerNeoDBApp = async (
     client_secret?: string;
   } | null;
   if (!res.ok || !data?.client_id || !data.client_secret) {
-    throw new Error(`Unable to register Readest with ${new URL(server).host} (HTTP ${res.status})`);
+    console.warn(`NeoDB app registration on ${server} failed: HTTP ${res.status}`);
+    throw new Error(_('Unable to register Readest with this server. Check the server address.'));
   }
   return { clientId: data.client_id, clientSecret: data.client_secret };
 };
@@ -109,7 +111,9 @@ export const completeNeoDBWebSignIn = async (search: string, fetchFn: FetchFn = 
   const params = new URLSearchParams(search);
   const error = params.get('error');
   if (error) throw new Error(error);
-  if (!pending) throw new Error('No NeoDB sign-in is in progress');
+  // A lost, forged or code-less return: nothing to tell the reader but to retry.
+  const unfinished = () => new Error(_('The sign-in didn’t finish. Start it again from Settings.'));
+  if (!pending) throw unfinished();
   const { server, client, state, returnPath } = JSON.parse(pending) as {
     server: string;
     client: NeoDBClientCredentials;
@@ -117,8 +121,7 @@ export const completeNeoDBWebSignIn = async (search: string, fetchFn: FetchFn = 
     returnPath: string;
   };
   const code = params.get('code');
-  if (params.get('state') !== state) throw new Error('NeoDB sign-in state mismatch');
-  if (!code) throw new Error('NeoDB returned no authorization code');
+  if (params.get('state') !== state || !code) throw unfinished();
   const { accessToken } = await requestTokens(
     tokenEndpoint(server),
     new URLSearchParams({

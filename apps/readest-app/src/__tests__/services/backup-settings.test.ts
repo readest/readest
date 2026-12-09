@@ -333,6 +333,30 @@ describe('mergeRestoredSettings', () => {
     expect(merged.libraryColumns).toBe(4);
   });
 
+  it('keeps a NeoDB token with the server that issued it', () => {
+    const device = {
+      enabled: true,
+      server: 'https://neodb.social',
+      accessToken: 'device-token',
+      username: 'me',
+      client: { clientId: 'cid', clientSecret: 'secret' },
+      lastSyncedAt: 0,
+    };
+    const current = makeSettings({ neodb: device });
+    const backup = sanitizeSettingsForBackup(
+      makeSettings({
+        neodb: { ...device, server: 'https://eggplant.place', accessToken: 'x', username: 'other' },
+      }),
+    );
+    const merged = mergeRestoredSettings(current, backup);
+    // A restored server would otherwise receive this device's token on the next sync.
+    expect(merged.neodb).toMatchObject({
+      server: 'https://neodb.social',
+      accessToken: 'device-token',
+      username: 'me',
+    });
+  });
+
   it('preserves device-specific fields absent from the backup', () => {
     const current = makeSettings({
       localBooksDir: '/device/Books',

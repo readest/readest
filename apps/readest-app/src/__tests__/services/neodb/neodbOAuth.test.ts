@@ -77,7 +77,7 @@ describe('web sign-in', () => {
     ).searchParams.get('state');
 
     await expect(completeNeoDBWebSignIn('?code=CODE&state=forged', fetchMock)).rejects.toThrow(
-      /state/i,
+      'The sign-in didn’t finish. Start it again from Settings.',
     );
     // The pending sign-in was spent by the forged return.
     await expect(completeNeoDBWebSignIn(`?code=CODE&state=${state}`, fetchMock)).rejects.toThrow();

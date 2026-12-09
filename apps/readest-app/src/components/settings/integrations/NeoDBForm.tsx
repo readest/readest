@@ -10,8 +10,7 @@ import { NeoDBClient, normalizeNeoDBServer } from '@/services/neodb';
 import { beginNeoDBWebSignIn, revokeNeoDBToken, signInToNeoDB } from '@/services/neodb/neodbOAuth';
 import type { NeoDBSettings } from '@/types/settings';
 import SubPageHeader from '../SubPageHeader';
-import { SectionTitle, SettingLabel } from '../primitives';
-import { Toggle } from '@/components/primitives/toggle';
+import { BoxedList, SectionTitle, SettingsSwitchRow } from '../primitives';
 
 interface NeoDBFormProps {
   onBack: () => void;
@@ -29,8 +28,10 @@ const NeoDBForm: React.FC<NeoDBFormProps> = ({ onBack }) => {
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState<'oauth' | 'token' | null>(null);
 
+  // Read at save time: an OAuth consent can take minutes, and other settings
+  // may change meanwhile.
   const save = async (next: NeoDBSettings) => {
-    const newSettings = { ...settings, neodb: next };
+    const newSettings = { ...useSettingsStore.getState().settings, neodb: next };
     setSettings(newSettings);
     await saveSettings(envConfig, newSettings);
   };
@@ -38,7 +39,7 @@ const NeoDBForm: React.FC<NeoDBFormProps> = ({ onBack }) => {
   const fail = (error: unknown) =>
     eventDispatcher.dispatch('toast', {
       message: _('Unable to sign in to NeoDB: {{error}}', {
-        error: error instanceof Error ? error.message : String(error),
+        error: _(error instanceof Error ? error.message : String(error)),
       }),
       type: 'error',
     });
@@ -112,24 +113,18 @@ const NeoDBForm: React.FC<NeoDBFormProps> = ({ onBack }) => {
 
       {isConfigured ? (
         <div className='space-y-5'>
-          <div className='card eink-bordered border-base-200 bg-base-100 overflow-hidden border'>
-            <div className='divide-base-200 divide-y'>
-              <label className='flex min-h-14 items-center justify-between px-4'>
-                <SettingLabel>{_('Sync Enabled')}</SettingLabel>
-                <Toggle
-                  checked={neodb.enabled}
-                  onChange={() => save({ ...neodb, enabled: !neodb.enabled })}
-                />
-              </label>
-              <label className='flex min-h-14 items-center justify-between px-4'>
-                <SettingLabel>{_('Auto Sync')}</SettingLabel>
-                <Toggle
-                  checked={neodb.autoSync === true}
-                  onChange={() => save({ ...neodb, autoSync: neodb.autoSync !== true })}
-                />
-              </label>
-            </div>
-          </div>
+          <BoxedList>
+            <SettingsSwitchRow
+              label={_('Sync Enabled')}
+              checked={neodb.enabled}
+              onChange={() => save({ ...neodb, enabled: !neodb.enabled })}
+            />
+            <SettingsSwitchRow
+              label={_('Auto Sync')}
+              checked={neodb.autoSync === true}
+              onChange={() => save({ ...neodb, autoSync: neodb.autoSync !== true })}
+            />
+          </BoxedList>
 
           <div className='flex justify-end'>
             <button
@@ -166,7 +161,7 @@ const NeoDBForm: React.FC<NeoDBFormProps> = ({ onBack }) => {
                 inputMode='url'
                 autoCapitalize='off'
                 autoCorrect='off'
-                className='input eink-bordered h-11 w-full text-sm focus:outline-hidden'
+                className='input eink-bordered settings-content h-11 w-full focus:outline-hidden'
                 spellCheck='false'
                 placeholder='neodb.social'
                 value={serverInput}
@@ -203,7 +198,7 @@ const NeoDBForm: React.FC<NeoDBFormProps> = ({ onBack }) => {
             <SectionTitle as='label' htmlFor='neodb-token' className='block'>
               {_('Access Token')}
             </SectionTitle>
-            <p className='text-base-content/70 text-sm'>
+            <p className='text-base-content/70 text-[0.85em]'>
               {_('Get your access token at')}{' '}
               <a href={developerUrl} target='_blank' rel='noopener noreferrer' className='link'>
                 {developerUrl.replace(/^https?:\/\//, '')}
@@ -214,7 +209,7 @@ const NeoDBForm: React.FC<NeoDBFormProps> = ({ onBack }) => {
                 id='neodb-token'
                 type='password'
                 autoComplete='off'
-                className='input eink-bordered h-10 min-w-0 flex-1 text-sm focus:outline-hidden'
+                className='input eink-bordered settings-content h-10 min-w-0 flex-1 focus:outline-hidden'
                 spellCheck='false'
                 value={token}
                 onChange={(e) => setToken(e.target.value)}

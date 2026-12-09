@@ -88,6 +88,28 @@ describe('runDesktopDeepLinkOAuth', () => {
     expect(form.get('client_secret')).toBe('secret');
   });
 
+  test('ignores another link on a shared scheme until its own redirect arrives', async () => {
+    const config = { ...CONFIG, redirectUri: 'readest://neodb-auth', redirectScheme: 'readest' };
+    let onUrl!: (url: string) => void;
+    const deps = baseDeps({
+      subscribeRedirects: vi.fn(async (cb) => {
+        onUrl = cb;
+        return () => {};
+      }),
+      openDefaultBrowser: vi.fn(async (url) => {
+        const state = new URL(url).searchParams.get('state');
+        queueMicrotask(() => {
+          onUrl('readest://book/abc');
+          onUrl(`readest://neodb-auth?code=CODE&state=${state}`);
+        });
+      }),
+    });
+
+    const tokens = await runDesktopDeepLinkOAuth(config, exchangeFetch(), deps);
+
+    expect(tokens.accessToken).toBe('AT');
+  });
+
   test('fires the cold-browser fallback with the consent URL, then rejects at the deadline', async () => {
     const spawnFreshBrowser = vi.fn(async (_url: string) => {});
     const deps = baseDeps({
@@ -113,7 +135,7 @@ describe('runDesktopDeepLinkOAuth', () => {
       connectDeadlineMs: 20,
     });
     await expect(runDesktopDeepLinkOAuth(CONFIG, exchangeFetch(), deps)).rejects.toThrow(
-      /did not complete in time/,
+      'Sign-in did not complete in time',
     );
   });
 });

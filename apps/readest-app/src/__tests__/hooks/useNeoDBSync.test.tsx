@@ -28,6 +28,8 @@ const h = vi.hoisted(() => {
     },
     config: { progress: [5, 100], neodb: undefined } as Record<string, unknown>,
     saveConfig: vi.fn(async () => {}),
+    setConfig: vi.fn(),
+    dispatch: vi.fn(),
     pushProgress: vi.fn(),
     syncNotes: vi.fn(),
     recordFlow: vi.fn(),
@@ -36,13 +38,17 @@ const h = vi.hoisted(() => {
 });
 
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
-vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
+// Marks what went through translation: ‹key› plus its parameters.
+vi.mock('@/hooks/useTranslation', () => ({
+  useTranslation: () => (s: string, params?: Record<string, unknown>) =>
+    params ? `‹${s}›${JSON.stringify(params)}` : `‹${s}›`,
+}));
 vi.mock('@/store/settingsStore', () => ({ useSettingsStore: h.makeStore(h.store) }));
 vi.mock('@/store/bookDataStore', () => ({
   useBookDataStore: h.makeStore({
     getConfig: () => h.config,
     getBookData: () => ({ book: { hash: 'h1', title: 'Book' } }),
-    setConfig: vi.fn(),
+    setConfig: h.setConfig,
     saveConfig: h.saveConfig,
   }),
   useBookConfig: () => h.config,
@@ -69,14 +75,14 @@ vi.mock('@/utils/event', () => ({
       h.listeners.set(name, set);
     },
     off: (name: string, fn: (e: CustomEvent) => void) => h.listeners.get(name)?.delete(fn),
-    dispatch: () => {},
+    dispatch: h.dispatch,
   },
 }));
 
 import { useNeoDBSync } from '@/app/reader/hooks/useNeoDBSync';
 
-const fire = (name: string) =>
-  h.listeners.get(name)?.forEach((fn) => fn(new CustomEvent(name, { detail: { bookKey: 'b' } })));
+const fire = (name: string, bookKey = 'b') =>
+  h.listeners.get(name)?.forEach((fn) => fn(new CustomEvent(name, { detail: { bookKey } })));
 
 const LINK = { server: 'https://neodb.social', uuid: 'u', title: 'T' };
 const NOTES_RESULT = { link: LINK, posted: 1, updated: 0, deleted: 0 };
@@ -85,7 +91,10 @@ beforeEach(() => {
   h.pushProgress.mockReset();
   h.syncNotes.mockReset();
   h.recordFlow.mockReset();
-  h.saveConfig.mockClear();
+  h.saveConfig.mockReset();
+  h.saveConfig.mockResolvedValue(undefined);
+  h.setConfig.mockReset();
+  h.dispatch.mockReset();
   h.config = { progress: [5, 100], neodb: undefined };
 });
 afterEach(() => cleanup());
@@ -135,5 +144,75 @@ test('a book NeoDB cannot match is not reported as a broken sync', async () => {
   await act(async () => fire('neodb-push-progress'));
   expect(h.recordFlow).toHaveBeenCalledWith(
     expect.objectContaining({ connector: 'neodb', kind: 'progress', error: 'HTTP 500' }),
+  );
+});
+
+test('two panes on one book share its note queue', async () => {
+  let finish!: (result: typeof NOTES_RESULT) => void;
+  h.syncNotes.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+  h.syncNotes.mockResolvedValue(NOTES_RESULT);
+  renderHook(() => useNeoDBSync('h1-left'));
+  renderHook(() => useNeoDBSync('h1-right'));
+
+  await act(async () => {
+    fire('neodb-push-notes', 'h1-left');
+    fire('neodb-push-notes', 'h1-right');
+  });
+  expect(h.syncNotes).toHaveBeenCalledTimes(1);
+
+  await act(async () => finish(NOTES_RESULT));
+  expect(h.syncNotes).toHaveBeenCalledTimes(2);
+});
+
+test('keeps the notes it posted with the link, but not over a book linked meanwhile', async () => {
+  const withNotes = { ...LINK, notes: { a: 'n1' } };
+  h.syncNotes.mockResolvedValue({ ...NOTES_RESULT, link: withNotes });
+  h.config = { ...h.config, neodb: LINK };
+  renderHook(() => useNeoDBSync('b'));
+
+  await act(async () => fire('neodb-push-notes'));
+  expect(h.saveConfig).toHaveBeenCalledWith(
+    {},
+    'b',
+    expect.objectContaining({ neodb: withNotes }),
+    h.store.settings,
+  );
+
+  // A progress push returns the link it read at its start: its note record may be stale.
+  h.saveConfig.mockClear();
+  h.config = { ...h.config, neodb: withNotes };
+  h.pushProgress.mockResolvedValue({ ...LINK, notes: {} });
+  await act(async () => fire('neodb-push-progress'));
+  expect(h.saveConfig).not.toHaveBeenCalled();
+
+  h.config = { ...h.config, neodb: { ...LINK, uuid: 'picked' } };
+  await act(async () => fire('neodb-push-notes'));
+  expect(h.saveConfig).not.toHaveBeenCalled();
+});
+
+test('puts the link in the book config before saving it, so a book linked meanwhile wins', async () => {
+  let saved!: () => void;
+  h.saveConfig.mockImplementationOnce(() => new Promise<void>((resolve) => (saved = resolve)));
+  h.pushProgress.mockResolvedValue(LINK);
+  renderHook(() => useNeoDBSync('b'));
+
+  await act(async () => fire('neodb-push-progress'));
+  expect(h.setConfig).toHaveBeenCalledWith('b', { neodb: LINK });
+
+  await act(async () => saved());
+});
+
+test('shows why a sync failed in the reader’s language', async () => {
+  h.pushProgress.mockRejectedValue(new h.UnmatchedError('Unable to find this book on NeoDB.'));
+  renderHook(() => useNeoDBSync('b'));
+
+  await act(async () => fire('neodb-push-progress'));
+  expect(h.dispatch).toHaveBeenCalledWith(
+    'toast',
+    expect.objectContaining({
+      message: `‹NeoDB progress sync failed: {{error}}›${JSON.stringify({
+        error: '‹Unable to find this book on NeoDB.›',
+      })}`,
+    }),
   );
 });

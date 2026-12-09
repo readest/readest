@@ -3159,5 +3159,12 @@
   "Disconnected from NeoDB": "Verbinding met NeoDB verbroken",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Verbonden met {{server}} als {{user}}. Laatst gesynchroniseerd {{time}}.",
   "Connect your NeoDB account to sync reading progress and notes": "Verbind uw NeoDB-account om leesvoortgang en notities te synchroniseren",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "NeoDB heeft het toegangstoken geweigerd",
+  "NeoDB is still importing this book. Try again in a minute.": "NeoDB importeert dit boek nog. Probeer het over een minuut opnieuw.",
+  "NeoDB can’t import books from this site.": "NeoDB kan geen boeken van deze site importeren.",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "Dit boek is niet gevonden op NeoDB. Kies het met 'Boek koppelen'.",
+  "Unable to register Readest with this server. Check the server address.": "Kan Readest niet registreren bij deze server. Controleer het serveradres.",
+  "The sign-in didn’t finish. Start it again from Settings.": "Het aanmelden is niet voltooid. Begin opnieuw via Instellingen.",
+  "Sign-in did not complete in time": "Het aanmelden is niet op tijd voltooid"
 }

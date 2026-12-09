@@ -3159,5 +3159,12 @@
   "Disconnected from NeoDB": "NeoDB இலிருந்து துண்டிக்கப்பட்டது",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "{{server}} உடன் {{user}} ஆக இணைக்கப்பட்டது. கடைசி ஒத்திசைவு {{time}}.",
   "Connect your NeoDB account to sync reading progress and notes": "வாசிப்பு முன்னேற்றம் மற்றும் குறிப்புகளை ஒத்திசைக்க உங்கள் NeoDB கணக்கை இணைக்கவும்",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "NeoDB அணுகல் டோக்கனை நிராகரித்தது",
+  "NeoDB is still importing this book. Try again in a minute.": "NeoDB இன்னும் இந்தப் புத்தகத்தை இறக்குமதி செய்கிறது. ஒரு நிமிடத்தில் மீண்டும் முயலவும்.",
+  "NeoDB can’t import books from this site.": "இந்தத் தளத்திலிருந்து NeoDB புத்தகங்களை இறக்குமதி செய்ய முடியாது.",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "இந்தப் புத்தகம் NeoDB-இல் கிடைக்கவில்லை. தேர்ந்தெடுக்க \"புத்தகத்தை இணை\" பயன்படுத்தவும்.",
+  "Unable to register Readest with this server. Check the server address.": "இந்தச் சேவையகத்தில் Readest-ஐப் பதிவு செய்ய முடியவில்லை. சேவையக முகவரியைச் சரிபார்க்கவும்.",
+  "The sign-in didn’t finish. Start it again from Settings.": "உள்நுழைவு முடிவடையவில்லை. அமைப்புகளிலிருந்து மீண்டும் தொடங்கவும்.",
+  "Sign-in did not complete in time": "உள்நுழைவு நேரத்திற்குள் முடிவடையவில்லை"
 }

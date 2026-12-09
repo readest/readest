@@ -3080,5 +3080,12 @@
   "Disconnected from NeoDB": "NeoDB에서 연결 해제됨",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "{{server}}에 {{user}}(으)로 연결됨. 마지막 동기화 {{time}}.",
   "Connect your NeoDB account to sync reading progress and notes": "독서 진행 상황과 메모를 동기화하려면 NeoDB 계정을 연결하세요",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "NeoDB가 액세스 토큰을 거부했습니다",
+  "NeoDB is still importing this book. Try again in a minute.": "NeoDB가 아직 이 책을 가져오는 중입니다. 1분 후에 다시 시도하세요.",
+  "NeoDB can’t import books from this site.": "NeoDB는 이 사이트에서 책을 가져올 수 없습니다.",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "NeoDB에서 이 책을 찾을 수 없습니다. '책 연결'로 선택하세요.",
+  "Unable to register Readest with this server. Check the server address.": "이 서버에 Readest를 등록할 수 없습니다. 서버 주소를 확인하세요.",
+  "The sign-in didn’t finish. Start it again from Settings.": "로그인이 완료되지 않았습니다. 설정에서 다시 시작하세요.",
+  "Sign-in did not complete in time": "로그인이 제시간에 완료되지 않았습니다"
 }

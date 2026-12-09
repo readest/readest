@@ -3159,5 +3159,12 @@
   "Disconnected from NeoDB": "NeoDB-dan uzildi",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "{{server}}ga {{user}} sifatida ulangan. Oxirgi sinxronlash {{time}}.",
   "Connect your NeoDB account to sync reading progress and notes": "Oʻqish jarayoni va eslatmalarni sinxronlash uchun NeoDB hisobingizni ulang",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "NeoDB kirish tokenini rad etdi",
+  "NeoDB is still importing this book. Try again in a minute.": "NeoDB bu kitobni hali import qilmoqda. Bir daqiqadan soʻng qayta urinib koʻring.",
+  "NeoDB can’t import books from this site.": "NeoDB bu saytdan kitoblarni import qila olmaydi.",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "Bu kitob NeoDB’da topilmadi. Uni tanlash uchun “Kitobni bogʻlash”dan foydalaning.",
+  "Unable to register Readest with this server. Check the server address.": "Readest’ni bu serverda roʻyxatdan oʻtkazib boʻlmadi. Server manzilini tekshiring.",
+  "The sign-in didn’t finish. Start it again from Settings.": "Kirish yakunlanmadi. Uni Sozlamalardan qaytadan boshlang.",
+  "Sign-in did not complete in time": "Kirish oʻz vaqtida yakunlanmadi"
 }

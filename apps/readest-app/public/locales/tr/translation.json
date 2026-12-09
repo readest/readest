@@ -3159,5 +3159,12 @@
   "Disconnected from NeoDB": "NeoDB bağlantısı kesildi",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "{{server}} sunucusuna {{user}} olarak bağlı. Son senkronizasyon {{time}}.",
   "Connect your NeoDB account to sync reading progress and notes": "Okuma ilerlemenizi ve notlarınızı senkronize etmek için NeoDB hesabınızı bağlayın",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "NeoDB erişim kodunu reddetti",
+  "NeoDB is still importing this book. Try again in a minute.": "NeoDB bu kitabı hâlâ içe aktarıyor. Bir dakika sonra yeniden deneyin.",
+  "NeoDB can’t import books from this site.": "NeoDB bu siteden kitap içe aktaramıyor.",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "Bu kitap NeoDB'de bulunamadı. Seçmek için \"Kitabı Bağla\"yı kullanın.",
+  "Unable to register Readest with this server. Check the server address.": "Readest bu sunucuya kaydedilemedi. Sunucu adresini kontrol edin.",
+  "The sign-in didn’t finish. Start it again from Settings.": "Oturum açma tamamlanmadı. Ayarlar'dan yeniden başlatın.",
+  "Sign-in did not complete in time": "Oturum açma zamanında tamamlanmadı"
 }

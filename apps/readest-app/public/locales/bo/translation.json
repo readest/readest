@@ -3080,5 +3080,12 @@
   "Disconnected from NeoDB": "NeoDB ནས་འབྲེལ་མཐུད་ཆད་སོང་།",
   "Connected to {{server}} as {{user}}. Last synced {{time}}.": "{{server}} ལ་ {{user}} ཡི་མིང་འོག་མཐུད་ཟིན། མཐའ་མའི་མཉམ་སྒྲིག་ {{time}}།",
   "Connect your NeoDB account to sync reading progress and notes": "ཀློག་འགྲོས་དང་མཆན་ཟླ་སྒྲིག་བྱེད་པར་ཁྱེད་ཀྱི NeoDB ཐོ་ཁུངས་འབྲེལ་མཐུད་བྱོས།",
-  "NeoDB": "NeoDB"
+  "NeoDB": "NeoDB",
+  "NeoDB rejected the access token": "NeoDB ཡིས་འཛུལ་སྤྱོད་ལག་ཁྱེར་ངོས་ལེན་མ་བྱས།",
+  "NeoDB is still importing this book. Try again in a minute.": "NeoDB ཡིས་དེབ་འདི་ད་དུང་ནང་འདྲེན་བྱེད་བཞིན་ཡོད། སྐར་མ་གཅིག་རྗེས་ཡང་བསྐྱར་ཚོད་ལྟ་གནང་།",
+  "NeoDB can’t import books from this site.": "NeoDB ཡིས་དྲ་ཚིགས་འདི་ནས་དཔེ་དེབ་ནང་འདྲེན་བྱེད་མི་ཐུབ།",
+  "Unable to find this book on NeoDB. Use Link Book to choose it.": "NeoDB ནང་དེབ་འདི་རྙེད་མ་བྱུང་། «དེབ་སྦྲེལ་མཐུད།» བཀོལ་ནས་འདེམས་རོགས།",
+  "Unable to register Readest with this server. Check the server address.": "ཞབས་ཞུ་འཕྲུལ་ཆས་འདིར་ Readest ཐོ་འགོད་བྱེད་མ་ཐུབ། ཞབས་ཞུ་འཕྲུལ་ཆས་ཀྱི་ཁ་བྱང་ཞིབ་བཤེར་གནང་།",
+  "The sign-in didn’t finish. Start it again from Settings.": "ནང་འཛུལ་མཇུག་མ་རྫོགས། སྒྲིག་སྟངས་ནས་ཡང་བསྐྱར་འགོ་འཛུགས་གནང་།",
+  "Sign-in did not complete in time": "ནང་འཛུལ་དུས་ཐོག་ཏུ་མཇུག་མ་རྫོགས།"
 }
