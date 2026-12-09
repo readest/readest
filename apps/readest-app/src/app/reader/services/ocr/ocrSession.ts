@@ -116,6 +116,8 @@ export class OcrSession {
   readonly #pages = new Map<number, CachedOcrPage>();
   readonly #pending = new Map<number, PendingOcrPage>();
   readonly #documents = new Map<number, Document>();
+  // Removes the session's page listeners once it ends.
+  readonly #releaseListeners = new Set<() => void>();
   #engine: OcrEngine | null = null;
   #engineTermination: Promise<void> = Promise.resolve();
   #queue: OcrQueueTask[] = [];
@@ -253,6 +255,7 @@ export class OcrSession {
     this.#terminated = true;
     this.#enabled = false;
     this.#generation += 1;
+    for (const release of this.#releaseListeners) release();
     for (const doc of this.#documents.values()) removeOcrTextLayer(doc);
     this.#documents.clear();
     this.#pages.clear();
@@ -269,25 +272,30 @@ export class OcrSession {
       return;
     }
     this.#documents.set(pageIndex, doc);
-    doc.defaultView?.addEventListener(
-      'pagehide',
-      () => {
-        if (this.#documents.get(pageIndex) === doc) {
-          this.#documents.delete(pageIndex);
-          const pendingPage = this.#pending.get(pageIndex);
-          if (pendingPage) {
-            this.#pending.delete(pageIndex);
-            this.#cancelQueuedTask(pendingPage.task);
-          }
+    const view = doc.defaultView;
+    if (!view) return;
+    const release = () => {
+      view.removeEventListener('pagehide', onPageHide);
+      this.#releaseListeners.delete(release);
+    };
+    const onPageHide = () => {
+      release();
+      if (this.#documents.get(pageIndex) === doc) {
+        this.#documents.delete(pageIndex);
+        const pendingPage = this.#pending.get(pageIndex);
+        if (pendingPage) {
+          this.#pending.delete(pageIndex);
+          this.#cancelQueuedTask(pendingPage.task);
         }
-        const cachedPage = this.#pages.get(pageIndex);
-        if (cachedPage?.document === doc) {
-          if (typeof cachedPage.image.source === 'string') cachedPage.document = undefined;
-          else this.#pages.delete(pageIndex);
-        }
-      },
-      { once: true },
-    );
+      }
+      const cachedPage = this.#pages.get(pageIndex);
+      if (cachedPage?.document === doc) {
+        if (typeof cachedPage.image.source === 'string') cachedPage.document = undefined;
+        else this.#pages.delete(pageIndex);
+      }
+    };
+    view.addEventListener('pagehide', onPageHide);
+    this.#releaseListeners.add(release);
   }
 
   #recognize(
