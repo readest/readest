@@ -428,6 +428,28 @@ describe('Tesseract manga OCR', () => {
     expect(worker.recognize).not.toHaveBeenCalled();
   });
 
+  it('stops waiting for a page when it is cancelled while Tesseract reads it', async () => {
+    installCanvas();
+    const source = document.createElement('canvas');
+    source.width = page.width;
+    source.height = page.height;
+    const worker = makeWorker();
+    // A terminated tesseract.js worker never settles the job it was running.
+    vi.mocked(worker.recognize).mockReturnValue(new Promise(() => undefined));
+    const engine = new TesseractOcrEngine(
+      { textLanguage: 'en' },
+      vi.fn(async () => worker),
+    );
+    const controller = new AbortController();
+
+    const reading = engine.recognize(source, page, controller.signal);
+    await vi.waitFor(() => expect(worker.recognize).toHaveBeenCalled());
+    controller.abort();
+    await engine.terminate();
+
+    await expect(reading).rejects.toThrow();
+  });
+
   it('falls back to whole-page Tesseract for the rest of the session after detector failure', async () => {
     const source = document.createElement('canvas');
     source.width = page.width;
