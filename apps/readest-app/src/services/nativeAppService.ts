@@ -91,6 +91,10 @@ const OS_TYPE = osType();
 
 // Temp folder the iOS file picks are copied into (see `stagePickedFiles`).
 const PICKED_FILES_DIR = 'picked-files';
+// Removes the copies an earlier launch left there. Callers that ask for the
+// app service while it starts each run `init` on an instance of their own, so
+// it runs once per launch, and picks are copied only after it.
+let stalePicksRemoval: Promise<void> | undefined;
 
 const safeDecodePath = (input: string) => {
   try {
@@ -717,8 +721,9 @@ export class NativeAppService extends BaseAppService {
       }
     }
     if (this.isIOSApp) {
-      // No import from an earlier launch is still reading these.
-      await this.fs.removeDir(PICKED_FILES_DIR, 'Temp', true).catch(() => {});
+      // No import from an earlier launch is still reading these. The launch
+      // doesn't wait for the removal; `stagePickedFiles` does.
+      stalePicksRemoval ??= this.fs.removeDir(PICKED_FILES_DIR, 'Temp', true).catch(() => {});
       this.isOnlineCatalogsAccessible = this.distChannel !== 'appstore';
       try {
         const res = await getStorefrontRegionCode();
@@ -928,6 +933,7 @@ export class NativeAppService extends BaseAppService {
    * A pick that can't be copied is handed on as it was.
    */
   private async stagePickedFiles(uris: string[]): Promise<string[]> {
+    await stalePicksRemoval;
     let dirPath: string;
     try {
       const dir = `${PICKED_FILES_DIR}/${crypto.randomUUID()}`;

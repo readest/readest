@@ -371,7 +371,7 @@ describe('NativeAppService.selectFiles on iOS keeps the picks past the Inbox', (
 
   beforeEach(() => {
     copyFileMock.mockReset().mockResolvedValue(undefined);
-    removeMock.mockClear();
+    removeMock.mockReset().mockResolvedValue(undefined);
   });
 
   test('copies every pick out of the Inbox and hands on the copies', async () => {
@@ -417,5 +417,54 @@ describe('NativeAppService.selectFiles on iOS keeps the picks past the Inbox', (
       'picked-files',
       expect.objectContaining({ recursive: true }),
     );
+  });
+
+  test('does not hold up the launch for that cleanup', async () => {
+    const service = await loadServiceWithOS('ios');
+    removeMock.mockImplementation((path: string) =>
+      path === 'picked-files' ? new Promise(() => {}) : Promise.resolve(),
+    );
+
+    const launched = service.init().then(() => 'launched');
+    const heldUp = new Promise((resolve) => setTimeout(() => resolve('held up'), 1000));
+    expect(await Promise.race([launched, heldUp])).toBe('launched');
+  });
+
+  test('copies the picks only once that cleanup is done', async () => {
+    const service = await loadServiceWithOS('ios');
+    let finishCleanup!: () => void;
+    removeMock.mockImplementation((path: string) =>
+      path === 'picked-files'
+        ? new Promise<void>((resolve) => {
+            finishCleanup = resolve;
+          })
+        : Promise.resolve(),
+    );
+    await service.init();
+    openDialogMock.mockResolvedValueOnce([`${inbox}/Book.epub`]);
+
+    const selecting = service.selectFiles('Select Books', []);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(copyFileMock).not.toHaveBeenCalled();
+
+    finishCleanup();
+    await selecting;
+    expect(copyFileMock).toHaveBeenCalledTimes(1);
+  });
+
+  // Callers that ask for the app service while it starts each get an
+  // instance of their own, and each runs init.
+  test("leaves this launch's picks alone when another instance starts", async () => {
+    const first = await loadServiceWithOS('ios');
+    const { NativeAppService } = await import('@/services/nativeAppService');
+    const second = new NativeAppService();
+    await first.init();
+    openDialogMock.mockResolvedValueOnce([`${inbox}/Book.epub`]);
+    await first.selectFiles('Select Books', []);
+    removeMock.mockClear();
+
+    await second.init();
+
+    expect(removeMock).not.toHaveBeenCalledWith('picked-files', expect.anything());
   });
 });
