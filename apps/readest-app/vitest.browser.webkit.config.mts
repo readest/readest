@@ -24,6 +24,8 @@ export default defineConfig({
       'src/__tests__/app/reader/translation-scrolled-position.browser.test.ts',
       // WebKit doesn't focus a pressed button, so the field blurs to nothing (#8494)
       'src/__tests__/app/library/library-search-history-tap.browser.test.tsx',
+      // WebKit places a highlight's underline by the text's style, not the highlight's
+      'src/__tests__/app/reader/utils/xrayNames.browser.test.ts',
     ],
     browser: { ...base.test?.browser, instances: [{ browser: 'webkit' }] },
   },

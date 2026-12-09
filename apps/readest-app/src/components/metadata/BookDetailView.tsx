@@ -115,6 +115,35 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
     );
   };
 
+  // The author line reads as it always has, and a click on a name in it opens that
+  // author's books, as the name's chip does. The chips are the keyboard path and the
+  // full-size target; a name here is inline text, so Tab skips it and it is as tall as
+  // its line.
+  const renderAuthorLine = (line: string) => {
+    if (!onMetadataValueClick) return line;
+    const parts: React.ReactNode[] = [];
+    let end = 0;
+    for (const name of authors) {
+      const start = line.indexOf(name, end);
+      if (start < 0) continue;
+      parts.push(
+        line.slice(end, start),
+        <span
+          key={start}
+          role='button'
+          tabIndex={-1}
+          className='cursor-pointer hover:underline'
+          onClick={() => onMetadataValueClick('author', name)}
+        >
+          {name}
+        </span>,
+      );
+      end = start + name.length;
+    }
+    parts.push(line.slice(end));
+    return parts;
+  };
+
   // Clickable chips' hit areas reach 4px past them (renderMetadataChip): their rows get
   // 8px between them, and 4px below the last, inside the section's overflow-hidden box.
   const renderMetadataChips = (type: MetadataValueType, values: string[]) => (
@@ -166,7 +195,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
               {formatTitle(book.title).replace(/\u00A0/g, ' ') || _('Untitled')}
             </p>
             <p className='text-neutral-content line-clamp-1'>
-              {formatAuthors(book.author, book.primaryLanguage) || _('Unknown')}
+              {renderAuthorLine(formatAuthors(book.author, book.primaryLanguage) || _('Unknown'))}
             </p>
           </div>
           <div className='flex flex-nowrap items-center gap-3 sm:gap-x-4'>
