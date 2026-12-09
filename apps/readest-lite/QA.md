@@ -164,9 +164,9 @@ device (no CEF reference), **–** out of scope (section 4).
 | Restart on the same home | P1 | ✓ | sync-restart (behavior.py) |
 | A highlight, a note and a bookmark made in one app reach the other | P1 | ✓ | behavior.py notes (sync-notes, sync-notes-see): each app makes them on its own account and the other opens the book there. The rows each pushed are the same, CrossPoint offsets included (Lite's were 4-6 code points ahead in a CRLF chapter before 2026-12-09) |
 | Custom CSS reaches the other (the settings replica) | P1 | ✓ | behavior.py settings |
-| A book deleted in one app is deleted in the other | P1 | ✓ | behavior.py library |
-| A book imported in Lite reaches the other | P1 | ✗ | behavior.py library: the row syncs, the file doesn't (no `upload_file`, section 4), so Readest doesn't list the book. Readest's import reaches Lite |
-| A font imported in one app reaches the other | P2 | ◐ | behavior.py fonts (pick.js answers Import Font's file picker): Readest's font reaches Lite, which downloads it when its card is tapped (synced fonts download on demand) and uses it. Lite's doesn't reach Readest: the row syncs, the file doesn't (section 4), and Readest lists no font |
+| A book deleted in one app is deleted in the other | P1 | ✓ | behavior.py library. Once (2026-12-09, in a four-case run with lite-r14) Lite's Delete removed the book and pushed its tombstone but sent no request to delete its cloud files, though its queued delete finished; three runs of the case alone sent it. Not explained |
+| A book imported in Lite reaches the other | P1 | ✓ | behavior.py library: Lite uploads the book and its cover (`upload_file`, since 2026-12-09) and Readest lists it, as Lite lists Readest's |
+| A font imported in one app reaches the other | P2 | ✓ | behavior.py fonts (pick.js answers Import Font's file picker): each app's font reaches the other, which downloads it when its card is tapped (synced fonts download on demand) and uses it. Lite's file reaches Readest Cloud through `upload_file` since 2026-12-09 |
 | Reading statistics, vocabulary, OPDS catalogs, dictionaries, background images, the other replicas | P2 | ○ | No case yet. Background images: Settings search doesn't open the Theme panel (a readest-app bug), and drags scroll the panel differently in the two harnesses |
 | Sign in with email in the UI | P2 | ◐ | No scenario: it needs a real account online. Checked by hand with a test account, on the host (Kindle size, `online: ["readest.com"]`) and on the Kindle in a scratch home (2026-12-05, 03b4e58fc): the form's `FormData` sends the email and password, the password shows as bullets, and the server signs in. Before, the form sent no email ("missing email or phone"). The account was at its device limit: the host stopped at "Device limit reached"; on the Kindle the device check timed out and Readest skips it on an error, so it signed in. W2 (the harness signs in by token today) |
 
@@ -186,9 +186,7 @@ Readest's HTTP client (tauriFetch). The harness is offline, so each scenario ser
 
 Built on commands Lite doesn't have (`parity/commands-missing.json`): Read Aloud (no TTS plugin),
 system clipboard (Copy), share sheet, save dialogs (export annotations, Save As), backup and
-restore, import from a folder, upload to Readest Cloud (a book's file, and an imported font's:
-their rows sync without a file, and other devices don't list them; background images and
-dictionaries upload the same way, not run), LocalSend (BookDrop), the in-app browser
+restore, import from a folder, LocalSend (BookDrop), the in-app browser
 and clipping, OAuth sign-in (so Google Drive and OneDrive sync), the updater, audiobooks,
 widgets. For each, Lite must fail quietly: no `js error`, no stuck spinner. Which of them Lite
 gets is the owner's decision; the owner chose `plugin:http` (2026-11-30), so what goes through it
@@ -362,7 +360,8 @@ a dropped entry Lite doesn't answer). In order:
 - A. Done: `get_environment_variable`, `get_webview_version` (None on Linux),
   `spawn_fresh_browser` and `set_web_browser_status` (no-ops on Linux and with no browser window),
   `allow_paths_in_scopes`.
-- B. `upload_file`: books, fonts, images and dictionaries reach Readest Cloud; file sync pushes.
+- B. Done: `upload_file`: books and fonts reach Readest Cloud (behavior.py library and fonts);
+  background images and dictionaries upload the same way, not run.
 - C. readest-app's EPUB, MOBI and comic parsers (`parse_epub_*`, `extract_*_cover_full`,
   `parse_mobi_metadata`, `get_comic_page_sizes`) with the real parser_common.rs.
 - D. `read_dir`, `plugin:dialog|save` and `|message` (in the picker), then the backup pair.
