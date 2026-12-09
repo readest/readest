@@ -15,7 +15,6 @@ import { useAutoFocus } from '@/hooks/useAutoFocus';
 import { useSettingsStore } from '@/store/settingsStore';
 import { isAbsBookOrphaned, useABSServerStore } from '@/store/absServerStore';
 import { useLibraryStore } from '@/store/libraryStore';
-import { selectActiveBookDownloadProgress, useTransferStore } from '@/store/transferStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useMedianPageDurationsSecs } from '@/hooks/useMedianPageDurationSecs';
 import { useBookshelfDate } from '@/hooks/useBookshelfDate';
@@ -248,13 +247,19 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   const autofocusRef = useAutoFocus<HTMLDivElement>();
   useSpatialNavigation(autofocusRef);
 
-  const { setCurrentBookshelf, setLibrary, updateBooks } = useLibraryStore();
-  const { setSelectedBooks, getSelectedBooks, toggleSelectedBook } = useLibraryStore();
+  // Field selectors: the store also takes every cover thumbnail and sync
+  // progress step, and a whole-store read redrew every card on each (#8489).
+  const setCurrentBookshelf = useLibraryStore((s) => s.setCurrentBookshelf);
+  const setLibrary = useLibraryStore((s) => s.setLibrary);
+  const updateBooks = useLibraryStore((s) => s.updateBooks);
+  const setSelectedBooks = useLibraryStore((s) => s.setSelectedBooks);
+  const getSelectedBooks = useLibraryStore((s) => s.getSelectedBooks);
+  const toggleSelectedBook = useLibraryStore((s) => s.toggleSelectedBook);
   // The raw Set from the store: its identity only changes when the selection
   // does, so memos keyed on it stay stable across unrelated re-renders
   // (getSelectedBooks() allocates a fresh array per call).
-  const { selectedBooks: selectedBookSet } = useLibraryStore();
-  const { getGroupName } = useLibraryStore();
+  const selectedBookSet = useLibraryStore((s) => s.selectedBooks);
+  const getGroupName = useLibraryStore((s) => s.getGroupName);
 
   const uiLanguage = localStorage?.getItem('i18nextLng') || '';
 
@@ -1144,18 +1149,6 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     ],
   );
 
-  // Cover transfer overlay progress for every book on screen, from both
-  // sources: queued downloads live in the transfer store, direct ones in
-  // `booksTransferProgress`. Merged on read so neither has to reconcile
-  // against the other's lifecycle, and so the recent strip and the grid
-  // cannot disagree about the same book. Selecting `transfers` keeps the
-  // subscription off the store's unrelated UI fields.
-  const transfers = useTransferStore((state) => state.transfers);
-  const transferProgress = useMemo(
-    () => ({ ...selectActiveBookDownloadProgress(transfers), ...booksTransferProgress }),
-    [transfers, booksTransferProgress],
-  );
-
   // Reserve enough trailing space for the fixed select-mode action bar so the
   // last book scrolls clear of it (#5175). `selectModeActionsHeight` already
   // includes the bar's safe-area padding and is 0 whenever the bar is hidden,
@@ -1198,7 +1191,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           handleShowDetailsBook={handleShowDetailsBook}
           handleLibraryNavigation={(group) => handleLibraryNavigation(group, shelf.id)}
           handleUpdateReadingStatus={handleUpdateReadingStatus}
-          transferProgress={'hash' in item ? (transferProgress[item.hash] ?? null) : null}
+          transferProgress={'hash' in item ? (booksTransferProgress[item.hash] ?? null) : null}
           showTimeRemaining={
             resolveBookshelfMetadataSort(shelf).by === 'timeRemaining' ||
             resolveBookshelfMetadataSort(shelf).thenBy === 'timeRemaining'
@@ -1219,7 +1212,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       handleShowDetailsBook,
       handleLibraryNavigation,
       handleUpdateReadingStatus,
-      transferProgress,
+      booksTransferProgress,
       showSeriesIndex,
       dragDisabled,
     ],

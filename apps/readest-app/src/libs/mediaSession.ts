@@ -15,6 +15,9 @@ export interface PlaybackState {
   position?: number; // in milliseconds
   duration?: number; // in milliseconds
   canHighlightPassage?: boolean;
+  // Android: Play and Pause may act on the native playout player directly,
+  // for a WebView frozen in the background (#8141). Omitted = unchanged.
+  nativePlayout?: boolean;
 }
 
 export interface MediaSessionState {

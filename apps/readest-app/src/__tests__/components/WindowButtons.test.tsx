@@ -155,7 +155,7 @@ describe('WindowButtons', () => {
       expect(startDragging).not.toHaveBeenCalled();
     });
 
-    it('drops a pending search-field press when the window loses focus', async () => {
+    it('does not drag the window from the search field while the window is unfocused', async () => {
       hasWindowBar = true;
       render(<SearchFieldHarness />);
       const input = screen.getByRole('textbox', { name: 'Search' });
@@ -169,6 +169,59 @@ describe('WindowButtons', () => {
       });
 
       expect(startDragging).not.toHaveBeenCalled();
+    });
+
+    // Some Linux window managers blur and refocus the window on every press (#8479).
+    it('focuses the search field when the window blurs and refocuses during the click', async () => {
+      hasWindowBar = true;
+      render(<SearchFieldHarness />);
+      const input = screen.getByRole('textbox', { name: 'Search' });
+
+      await act(async () => {
+        fireEvent.mouseDown(input, { buttons: 1, detail: 1, screenX: 100, screenY: 10 });
+        fireEvent.blur(window);
+        fireEvent.focus(window);
+        fireEvent.mouseUp(window, { screenX: 100, screenY: 10 });
+        await flush();
+      });
+
+      expect(document.activeElement).toBe(input);
+    });
+
+    it('drags the window when the window blurs and refocuses during the press', async () => {
+      hasWindowBar = true;
+      render(<SearchFieldHarness />);
+      const input = screen.getByRole('textbox', { name: 'Search' });
+
+      await act(async () => {
+        fireEvent.mouseDown(input, { buttons: 1, detail: 1, screenX: 100, screenY: 10 });
+        fireEvent.blur(window);
+        fireEvent.focus(window);
+        fireEvent.mouseMove(window, { buttons: 1, screenX: 112, screenY: 10 });
+        await flush();
+      });
+
+      expect(startDragging).toHaveBeenCalledOnce();
+    });
+
+    it('drops a pending search-field press when a new press starts', async () => {
+      hasWindowBar = true;
+      render(<SearchFieldHarness />);
+      const input = screen.getByRole('textbox', { name: 'Search' });
+
+      await act(async () => {
+        fireEvent.mouseDown(input, { buttons: 1, detail: 1, screenX: 100, screenY: 10 });
+        // Alt+Tab away mid-press, then a click back into the window.
+        fireEvent.blur(window);
+        fireEvent.focus(window);
+        fireEvent.mouseDown(document.body, { buttons: 1, detail: 1, screenX: 300, screenY: 200 });
+        fireEvent.mouseMove(window, { buttons: 1, screenX: 340, screenY: 200 });
+        fireEvent.mouseUp(window, { screenX: 340, screenY: 200 });
+        await flush();
+      });
+
+      expect(startDragging).not.toHaveBeenCalled();
+      expect(document.activeElement).not.toBe(input);
     });
 
     it('drags the window from an unfocused search field once the pointer moves', async () => {

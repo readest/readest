@@ -51,6 +51,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
 import { useThemeStore } from '@/store/themeStore';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useShallow } from 'zustand/react/shallow';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
@@ -118,7 +119,7 @@ import { MigrateDataWindow } from './components/MigrateDataWindow';
 import { BackupWindow } from './components/BackupWindow';
 import { CacheManagerWindow } from './components/CacheManagerWindow';
 import { useDragDropImport } from './hooks/useDragDropImport';
-import { useTransferQueue } from '@/hooks/useTransferQueue';
+import { useTransferManager } from '@/hooks/useTransferQueue';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { Toast } from '@/components/Toast';
 import { createBookGroups, findGroupById, getBreadcrumbs } from './utils/libraryUtils';
@@ -241,7 +242,27 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     checkPendingLaunchLink,
     setCheckOpenWithBooks,
     setCheckLastOpenBooks,
-  } = useLibraryStore();
+  } = useLibraryStore(
+    // Only the fields read here: a whole-store read re-rendered the page, and
+    // so every card on the shelf, on each cover thumbnail (#8489).
+    useShallow((s) => ({
+      library: s.library,
+      libraryLoaded: s.libraryLoaded,
+      isSyncing: s.isSyncing,
+      isPullingLibrary: s.isPullingLibrary,
+      syncProgress: s.syncProgress,
+      updateBook: s.updateBook,
+      updateBooks: s.updateBooks,
+      setLibrary: s.setLibrary,
+      getGroupId: s.getGroupId,
+      getGroupName: s.getGroupName,
+      checkOpenWithBooks: s.checkOpenWithBooks,
+      checkLastOpenBooks: s.checkLastOpenBooks,
+      checkPendingLaunchLink: s.checkPendingLaunchLink,
+      setCheckOpenWithBooks: s.setCheckOpenWithBooks,
+      setCheckLastOpenBooks: s.setCheckLastOpenBooks,
+    })),
+  );
   const _ = useTranslation();
   const { selectFiles } = useFileSelector(appService, _);
   const { safeAreaInsets: insets, isRoundedWindow } = useThemeStore();
@@ -387,7 +408,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   useOpenDeviceLink();
   useClipUrlIngress();
   useWebBrowserDownloads();
-  useTransferQueue(libraryLoaded);
+  useTransferManager(libraryLoaded);
 
   const { pullLibrary, pushLibrary } = useBooksSync();
   // Library-scoped auto-sync for the active third-party cloud provider (WebDAV /

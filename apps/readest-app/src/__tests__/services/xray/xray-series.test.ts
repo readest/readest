@@ -11,8 +11,10 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('@/utils/access', () => ({
+  getAccessToken: async () => 'token',
   getSignedInToken: () => 'token',
   isCustomTranslatorAllowed: () => true,
+  isSelfHosted: () => false,
 }));
 vi.mock('@/services/translators/custom/openaiCompatible', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/translators/custom/openaiCompatible')>()),

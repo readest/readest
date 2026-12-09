@@ -253,6 +253,45 @@ describe('POST /api/sync/vocabulary', () => {
     expect(res.status).toBe(500);
   });
 
+  // The lookup of stored rows lists the batch's ids in one URL. A batch of long
+  // "words" (passages) made it longer than the server accepts, so every push
+  // from that device failed before saving anything.
+  it('looks up long ids in requests short enough for the server, and merges every chunk', async () => {
+    const long = (n: number) => {
+      const key = `${n}${'あ'.repeat(300)}`;
+      return row({ id: `en:${key}`, word_key: key, word: key, modified_at: 9 });
+    };
+    const rows = [long(1), long(2), long(3), long(4)];
+    // Each lookup answers with the stored copy of its first id.
+    const stored = (r: VocabularyRow) => ({
+      ...r,
+      occurrences: [{ sentence: 'Old.', at: 1 }],
+      modified_at: 1,
+    });
+    responses.push({ data: [stored(rows[0]!)], error: null });
+    responses.push({ data: [stored(rows[2]!)], error: null });
+    responses.push({ data: [], error: null });
+    responses.push({ data: [], error: null });
+
+    const res = await post({ rows });
+    expect(res.status).toBe(200);
+
+    const lookups = queries.filter((q) => q.some((c) => c.method === 'in'));
+    expect(lookups.length).toBeGreaterThan(1);
+    for (const q of lookups) {
+      const ids = q.find((c) => c.method === 'in')!.args[1] as string[];
+      // As postgrest-js writes it: quoted values in one search parameter.
+      const param = new URLSearchParams({ id: `in.(${ids.map((id) => `"${id}"`).join(',')})` });
+      expect(param.toString().length).toBeLessThan(8 * 1024);
+    }
+    expect(lookups.flatMap((q) => q.find((c) => c.method === 'in')!.args[1] as string[])).toEqual(
+      rows.map((r) => r.id),
+    );
+    const upsert = queries.find((q) => q.some((c) => c.method === 'upsert'))!;
+    const written = upsert.find((c) => c.method === 'upsert')!.args[0] as VocabularyRow[];
+    expect(written.map((r) => r.occurrences.length)).toEqual([1, 0, 1, 0]);
+  });
+
   it('keeps database error details out of a failed push', async () => {
     responses.push({ data: null, error: { message: 'relation "secret" does not exist' } });
     const res = await post({ rows: [row()] });

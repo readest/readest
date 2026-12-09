@@ -33,10 +33,13 @@ import {
   getLLMTranslators,
   useCustomTranslatorStore,
 } from '@/store/customTranslatorStore';
-import { isCustomTranslatorAllowed } from '@/utils/access';
+import { isCustomTranslatorAllowed, isSelfHosted } from '@/utils/access';
 import { eventDispatcher } from '@/utils/event';
 import { evictProvider, isSystemDictionaryEnabled } from '@/services/dictionaries/registry';
-import { getContextTranslator } from '@/services/dictionaries/providers/contextProvider';
+import {
+  getContextTranslator,
+  isAIAvailable,
+} from '@/services/dictionaries/providers/contextProvider';
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import {
   getLookupApps,
@@ -303,14 +306,15 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The context dictionary asks one of the user's OpenAI-compatible custom
-  // translators (#5544), which are a premium feature. Subscribing to the
-  // translators re-renders the row when one is added or removed.
+  // The Context Dictionary and X-Ray ask one of the user's OpenAI-compatible
+  // custom translators (#5544) where their plan allows it, otherwise Readest
+  // Cloud's AI. Subscribing to the translators re-renders the rows when one is
+  // added or removed.
   const { token } = useAuth();
   useCustomTranslatorStore((s) => s.translators);
-  const hasPremium = isCustomTranslatorAllowed(token);
   const llmTranslators = getLLMTranslators();
-  const contextTranslator = hasPremium ? getContextTranslator() : undefined;
+  const contextTranslator = isCustomTranslatorAllowed(token) ? getContextTranslator() : undefined;
+  const aiAvailable = isAIAvailable(token);
   const prompts = useCustomTranslatorStore((s) => s.prompts).filter((p) => !p.deletedAt);
   const contextPromptId =
     settings.contextPromptId === 'custom' || prompts.some((p) => p.id === settings.contextPromptId)
@@ -481,12 +485,12 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
           id,
           label: builtinLabel(id, _),
           kind: 'builtin',
-          badge: hasPremium ? undefined : _('Premium'),
-          disabled: !contextTranslator,
-          reason:
-            hasPremium && !contextTranslator
+          disabled: !aiAvailable,
+          reason: aiAvailable
+            ? undefined
+            : isSelfHosted()
               ? _('Add an OpenAI-compatible translator in Custom Translators to use it.')
-              : undefined,
+              : _('Sign in to use it.'),
         });
         continue;
       }
@@ -911,24 +915,32 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
         </BoxedList>
       )}
 
-      {contextTranslator && (
+      {aiAvailable && (
         <BoxedList
           className='mt-4'
           title={_('Context Dictionary')}
-          description={`${_(
-            'Explains the selected text as it is used in the passage, in your translation target language.',
-          )} ${_(
+          description={`${
+            contextTranslator
+              ? _(
+                  'Explains the selected text as it is used in the passage, in your translation target language.',
+                )
+              : _(
+                  'Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.',
+                )
+          } ${_(
             'Turn it on above to ask with every lookup, or add the Context Dictionary tool to the selection toolbar to ask only when you tap it.',
           )}`}
         >
-          <SettingsRow label={_('AI Translator')}>
-            <SettingsSelect
-              value={contextTranslator.id}
-              onChange={handleContextTranslatorChange}
-              options={llmTranslators.map((t) => ({ value: t.id, label: t.name }))}
-              ariaLabel={_('AI Translator')}
-            />
-          </SettingsRow>
+          {contextTranslator && (
+            <SettingsRow label={_('AI Translator')}>
+              <SettingsSelect
+                value={contextTranslator.id}
+                onChange={handleContextTranslatorChange}
+                options={llmTranslators.map((t) => ({ value: t.id, label: t.name }))}
+                ariaLabel={_('AI Translator')}
+              />
+            </SettingsRow>
+          )}
           <SettingsRow label={_('Prompt')}>
             <SettingsSelect
               value={contextPromptId}
@@ -993,13 +1005,19 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
         </BoxedList>
       )}
 
-      {contextTranslator && (
+      {aiAvailable && (
         <BoxedList
           className='mt-4'
           title={_('X-Ray')}
-          description={`${_(
-            'Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.',
-          )} ${_(
+          description={`${
+            contextTranslator
+              ? _(
+                  'Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.',
+                )
+              : _(
+                  'Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.',
+                )
+          } ${_(
             'Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.',
           )}`}
         >

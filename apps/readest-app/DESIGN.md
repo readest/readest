@@ -889,6 +889,8 @@ What this means for new components:
 | Modal / Popup                        | (auto)                  | `modal-box` and `.popup-container` are handled in globals.css |
 | Active tab / selected segment        | `eink-bordered`         | Outline the active item instead of a grey fill                |
 | Grey plate behind an icon button     | `eink:bg-transparent`   | The icon (filled vs outline pin, ×) carries the state         |
+| Colored button (`btn-warning`, `btn-error`, …) | add `eink-contrast` | Only `btn-primary` and `btn-outline` are inked globally; other colors read grey |
+| Tint on an `eink-bordered` element   | `not-eink:bg-base-content/10` | E-ink paints an unprefixed `bg-base-content*` solid ink over `eink-bordered`'s paper |
 
 Verification checklist before shipping a new UI:
 

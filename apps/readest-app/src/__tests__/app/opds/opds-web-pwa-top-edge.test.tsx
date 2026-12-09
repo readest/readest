@@ -26,7 +26,7 @@ vi.mock('@/context/EnvContext', () => ({
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
 vi.mock('@/hooks/useTheme', () => ({ useTheme: () => {} }));
-vi.mock('@/hooks/useTransferQueue', () => ({ useTransferQueue: () => {} }));
+vi.mock('@/hooks/useTransferQueue', () => ({ useTransferManager: () => {} }));
 vi.mock('@/hooks/useKeyDownActions', () => ({ useKeyDownActions: () => {} }));
 vi.mock('@/hooks/useQuotaStats', () => ({ useQuotaStats: () => ({ userProfilePlan: 'free' }) }));
 vi.mock('@/hooks/useLibrary', () => ({ useLibrary: () => ({ libraryLoaded: false }) }));

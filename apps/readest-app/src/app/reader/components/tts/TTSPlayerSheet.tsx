@@ -19,7 +19,7 @@ import {
   MdTextDecrease,
   MdTextIncrease,
 } from 'react-icons/md';
-import { PiHighlighterFill } from 'react-icons/pi';
+import { PiPencilSimpleLine } from 'react-icons/pi';
 import { RiForward30Line, RiReplay15Line, RiVoiceAiFill } from 'react-icons/ri';
 import { TbArrowBarToRight } from 'react-icons/tb';
 import { useAppRouter } from '@/hooks/useAppRouter';
@@ -859,7 +859,7 @@ const TTSPlayerSheet = ({
                 onClick={onHighlight}
                 className='not-eink:bg-base-200 eink-bordered flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl'
               >
-                <PiHighlighterFill size={iconSize18} />
+                <PiPencilSimpleLine size={iconSize18} />
                 <span className='text-base-content/60 max-w-full truncate px-1 text-xs'>
                   {_('Highlight')}
                 </span>

@@ -57,6 +57,11 @@ export interface PlaybackSource extends EventTarget {
   readonly terminated: boolean;
   readonly isViewAttached: boolean;
   readonly supportsPassageHighlight?: boolean;
+  /**
+   * The audio plays in the native-tts plugin's playout player, which Android's
+   * media service can then pause and resume while this page is frozen.
+   */
+  readonly nativePlayout?: boolean;
   stopAtChapterEnd: boolean;
   start(): Promise<void>;
   pause(): Promise<void>;

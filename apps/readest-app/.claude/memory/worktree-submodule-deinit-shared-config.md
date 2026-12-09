@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: bcb43d5a-9a9c-4808-a1cf-2d27d85db81e
-  modified: 2026-11-20T09:07:41.219Z
+  modified: 2026-12-07T03:50:43.171Z
 ---
 
 To move a `pnpm worktree:new` worktree to current main (e.g. to build main's APK
@@ -31,6 +31,11 @@ Restore each with `git config submodule.<path>.url <url from .gitmodules>` (they
 url only, no `active`). Script fix not made yet; reported to the owner 2026-11-20.
 
 **How to apply:** after any `pnpm worktree:rm`, run `git submodule status` in the main
-checkout and restore any `-` entries. Never `--init --recursive` or `deinit` inside a worktree; if a
+checkout and restore any `-` entries. Quickest (2026-12-06, 3 worktrees): before removing, save
+`git config --get-regexp '^submodule\.' > <scratch>/before.txt` in the main checkout; after,
+`while read -r k v; do git config "$k" >/dev/null || git config "$k" "$v"; done < before.txt`
+(25 entries came back, all submodules initialized). Without a saved config (2026-12-07), this
+restored all six: `git submodule status | awk '/^-/{print $2}' | while read -r p; do git submodule init -- "$p"; done`
+(zsh won't word-split `for p in $paths`). Never `--init --recursive` or `deinit` inside a worktree; if a
 stray submodule checkout dirties `git status`, `git -C <path> checkout <pin>` it
 instead. See [[ios-worktree-device-build-gotchas]], [[feedback-stash-shared-across-worktrees]].

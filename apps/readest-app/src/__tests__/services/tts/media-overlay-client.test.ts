@@ -375,6 +375,8 @@ describe('MediaOverlayClient capabilities', () => {
 
     expect((await iter.next()).value?.code).toBe('boundary');
     expect(audio().src).toBe('https://server/audio.mp3');
+    // The page plays this file, so only the page can pause and resume it.
+    expect(client.getCapabilities().nativePlayout).toBeUndefined();
     await client.shutdown();
   });
 

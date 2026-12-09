@@ -493,6 +493,7 @@ export class TTSMediaBridge {
         position: Math.round(position * 1000),
         duration: Math.round(info.duration * 1000),
         canHighlightPassage: this.#canHighlightPassage(ctrl),
+        nativePlayout: this.#nativePlayout(ctrl),
       });
     } else if ('setPositionState' in mediaSession) {
       try {
@@ -516,7 +517,9 @@ export class TTSMediaBridge {
     const mediaSession = this.#mediaSession;
     this.#skipping = true;
     if (mediaSession instanceof TauriMediaSession) {
-      void mediaSession.updatePlaybackState({ playing: true });
+      // The hold swallows the pushes that say where the skip landed, and the
+      // native player still holds the sentence skipped from (#8141).
+      void mediaSession.updatePlaybackState({ playing: true, nativePlayout: false });
     } else if (mediaSession) {
       mediaSession.playbackState = 'playing';
     }
@@ -538,6 +541,14 @@ export class TTSMediaBridge {
     return ctrl.isViewAttached && ctrl.supportsPassageHighlight === true && !ctrl.terminated;
   }
 
+  // Android's media service pauses and resumes the native player itself, so
+  // a WebView frozen in the background still answers a headset (#8141). Only
+  // while playing, or paused in place: the other paused states restart the
+  // sentence, which only the page can do.
+  #nativePlayout(ctrl: PlaybackSource): boolean | undefined {
+    return ctrl.nativePlayout && (ctrl.state === 'playing' || ctrl.state === 'paused');
+  }
+
   async #updatePlaybackState(): Promise<void> {
     const mediaSession = this.#mediaSession;
     const ctrl = this.#controller;
@@ -553,6 +564,7 @@ export class TTSMediaBridge {
       await mediaSession.updatePlaybackState({
         playing: ctrl.state === 'playing',
         canHighlightPassage: this.#canHighlightPassage(ctrl),
+        nativePlayout: this.#nativePlayout(ctrl),
       });
     } else {
       const playing = ctrl.state === 'playing';

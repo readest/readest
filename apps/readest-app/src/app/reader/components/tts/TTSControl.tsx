@@ -58,6 +58,11 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
     savedSkip >= 1
       ? savedSkip
       : undefined;
+  // A paired audiobook knows only the chapter playing, so it has no passage to
+  // highlight (#6060). Both players offer Highlight on the same terms (#8498).
+  const handleHighlight = tts.getController()?.supportsPassageHighlight
+    ? tts.handleHighlight
+    : undefined;
   const miniPlayerMounted = tts.showIndicator && !showPlayerSheet;
   const buffering = !tts.ttsClientsInited || tts.buffering;
   const miniPlayerVisible = useMiniPlayerAutoHide(
@@ -150,6 +155,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
           onSeekRelative={tts.handleSeekRelative}
           onStop={handleStop}
           onExpand={handleExpand}
+          onHighlight={handleHighlight}
           onGetPlaybackInfo={tts.handleGetPlaybackInfo}
           onPointerHoverChange={setMiniPlayerHovered}
         />
@@ -170,9 +176,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
           onTogglePlay={tts.handleTogglePlay}
           onBackward={tts.handleBackward}
           onForward={tts.handleForward}
-          onHighlight={
-            tts.getController()?.supportsPassageHighlight ? tts.handleHighlight : undefined
-          }
+          onHighlight={handleHighlight}
           loopState={tts.loopState}
           onToggleLoop={tts.handleToggleLoop}
           onGetLyricLoopRange={tts.handleGetLyricLoopRange}

@@ -87,14 +87,11 @@ const BookItem: React.FC<BookItemProps> = ({
 
   const CELL_ASPECT_RATIO = 28 / 41;
   const fitCoverInGrid = mode === 'grid' && (coverFit === 'fit' || masonry) && coverAspect !== null;
-  // A masonry tile grows with its cover instead of fitting a fixed cell.
-  const shouldShrinkWidth = fitCoverInGrid && !masonry && coverAspect! < CELL_ASPECT_RATIO;
-  const bookitemMainStyle = fitCoverInGrid
-    ? {
-        aspectRatio: coverAspect!,
-        ...(shouldShrinkWidth ? { width: `${(coverAspect! / CELL_ASPECT_RATIO) * 100}%` } : {}),
-      }
-    : undefined;
+  // Grid (Fit) keeps a fixed cell whatever the cover, with the cover's box in its
+  // bottom-start corner. Rows that changed height as their covers loaded moved the
+  // shelf under the finger (#8485). A masonry tile grows with its cover instead.
+  const fitInCell = mode === 'grid' && coverFit === 'fit' && !masonry;
+  const bookitemMainStyle = fitCoverInGrid ? { aspectRatio: coverAspect! } : undefined;
 
   const seriesText = formatSeries(book.metadata?.series, book.metadata?.seriesIndex);
   // Synced rows may carry untrimmed or duplicate tags; show each tag once.
@@ -145,67 +142,72 @@ const BookItem: React.FC<BookItemProps> = ({
       )}
       onClick={(e) => e.stopPropagation()}
     >
-      <div
-        title={coverOnly ? book.title : undefined}
-        className={clsx(
-          'bookitem-main relative flex justify-center overflow-hidden rounded-sm',
-          !fitCoverInGrid && 'aspect-28/41',
-          coverFit === 'crop' && 'shadow-md',
-          mode === 'grid' && 'items-end',
-          mode === 'list' && 'w-20 shrink-0 items-center',
-        )}
-        style={bookitemMainStyle}
-      >
-        <BookCover
-          mode={mode}
-          book={book}
-          coverFit={coverFit}
-          showSpine={showSpine}
-          imageClassName={clsx('shadow-md', showSpine ? 'rounded-none' : 'rounded-sm')}
-          onAspectRatioChange={setCoverAspect}
-        />
-        {isTransferring && (
-          // E-ink cannot render a translucent wash — it dithers over the cover
-          // art — and has no shadows. A solid panel over the whole cover left
-          // it empty until the book had downloaded, so there the cover stays
-          // in view and only the progress sits on a small solid chip with a
-          // 1px base-content border. Elsewhere the chip makes no box at all.
-          <div
-            className='absolute inset-0 flex items-center justify-center bg-black/40 eink:bg-transparent'
-            role='progressbar'
-            aria-label={_('Downloading {{title}}', { title: book.title })}
-            aria-valuenow={isIndeterminate ? undefined : Math.round(transferProgress)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            <span className='eink-bordered contents eink:flex eink:rounded-sm eink:px-2 eink:py-1'>
-              {isIndeterminate ? (
-                <span className='loading loading-spinner loading-sm text-white eink:text-base-content' />
-              ) : (
-                <span className='eink:text-base-content text-sm font-semibold text-white not-eink:drop-shadow-xs'>
-                  {Math.round(transferProgress)}%
-                </span>
-              )}
+      {/* The fixed cell in Grid (Fit); no box of its own elsewhere. */}
+      <div className={fitInCell ? 'relative aspect-28/41' : 'contents'}>
+        <div
+          title={coverOnly ? book.title : undefined}
+          className={clsx(
+            'bookitem-main flex justify-center overflow-hidden rounded-sm',
+            fitInCell ? 'absolute bottom-0 start-0' : 'relative',
+            !fitCoverInGrid && 'aspect-28/41',
+            fitInCell && (fitCoverInGrid && coverAspect! < CELL_ASPECT_RATIO ? 'h-full' : 'w-full'),
+            coverFit === 'crop' && 'shadow-md',
+            mode === 'grid' && 'items-end',
+            mode === 'list' && 'w-20 shrink-0 items-center',
+          )}
+          style={bookitemMainStyle}
+        >
+          <BookCover
+            mode={mode}
+            book={book}
+            coverFit={coverFit}
+            showSpine={showSpine}
+            imageClassName={clsx('shadow-md', showSpine ? 'rounded-none' : 'rounded-sm')}
+            onAspectRatioChange={setCoverAspect}
+          />
+          {isTransferring && (
+            // E-ink cannot render a translucent wash — it dithers over the cover
+            // art — and has no shadows. A solid panel over the whole cover left
+            // it empty until the book had downloaded, so there the cover stays
+            // in view and only the progress sits on a small solid chip with a
+            // 1px base-content border. Elsewhere the chip makes no box at all.
+            <div
+              className='absolute inset-0 flex items-center justify-center bg-black/40 eink:bg-transparent'
+              role='progressbar'
+              aria-label={_('Downloading {{title}}', { title: book.title })}
+              aria-valuenow={isIndeterminate ? undefined : Math.round(transferProgress)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <span className='eink-bordered contents eink:flex eink:rounded-sm eink:px-2 eink:py-1'>
+                {isIndeterminate ? (
+                  <span className='loading loading-spinner loading-sm text-white eink:text-base-content' />
+                ) : (
+                  <span className='eink:text-base-content text-sm font-semibold text-white not-eink:drop-shadow-xs'>
+                    {Math.round(transferProgress)}%
+                  </span>
+                )}
+              </span>
+            </div>
+          )}
+          {seriesIndex !== undefined && (
+            <span className='eink-bordered bg-base-100/90 text-base-content absolute end-1 top-1 rounded-sm px-1 text-[10px] font-semibold leading-4 shadow-sm'>
+              #{seriesIndex}
             </span>
-          </div>
-        )}
-        {seriesIndex !== undefined && (
-          <span className='eink-bordered bg-base-100/90 text-base-content absolute end-1 top-1 rounded-sm px-1 text-[10px] font-semibold leading-4 shadow-sm'>
-            #{seriesIndex}
-          </span>
-        )}
-        {bookSelected && (
-          <div className='absolute inset-0 bg-black opacity-30 transition-opacity duration-300'></div>
-        )}
-        {isSelectMode && (
-          <div className='absolute bottom-1 end-1'>
-            {bookSelected ? (
-              <MdCheckCircle className='fill-blue-500' />
-            ) : (
-              <MdCheckCircleOutline className='fill-gray-300 drop-shadow-xs' />
-            )}
-          </div>
-        )}
+          )}
+          {bookSelected && (
+            <div className='absolute inset-0 bg-black opacity-30 transition-opacity duration-300'></div>
+          )}
+          {isSelectMode && (
+            <div className='absolute bottom-1 end-1'>
+              {bookSelected ? (
+                <MdCheckCircle className='fill-blue-500' />
+              ) : (
+                <MdCheckCircleOutline className='fill-gray-300 drop-shadow-xs' />
+              )}
+            </div>
+          )}
+        </div>
       </div>
       {!coverOnly && (
         <div

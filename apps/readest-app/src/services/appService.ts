@@ -465,36 +465,24 @@ export abstract class BaseAppService implements AppService {
     // deletes keep it, as they keep the book's progress and notes.
     if (deleteAction === 'purge') {
       try {
-        const [{ deleteXRay }, { stopXRayUpdate }] = await Promise.all([
-          import('@/services/xray/store'),
-          import('@/services/xray/xrayService'),
-        ]);
-        // A book closed while its X-Ray updates keeps updating; a book key
-        // starts with the book's hash.
-        stopXRayUpdate(book.hash);
-        await deleteXRay(this, book.hash);
+        // A book closed while its X-Ray updates keeps updating, here or in
+        // its own reader window.
+        const { purgeBookXRay } = await import('@/services/xray/xrayService');
+        await purgeBookXRay(this, book.hash);
       } catch (err) {
         console.warn('Failed to delete the X-Ray of a purged book', err);
       }
-      // Not awaited: a Reedy index run holds reedy.db through its whole chunk
-      // insert, over a minute on a long book, and the purge must not wait.
-      void import('@/services/reedy/db/ReedyDb')
-        .then(({ deleteReedyBookData }) => deleteReedyBookData(this, book.hash))
-        .catch((err) => console.warn('Failed to delete Reedy AI data for a purged book', err));
+      try {
+        const { purgeBookIndexes } = await import('@/services/ai/bookIndexJobs');
+        await purgeBookIndexes(this, book.hash);
+      } catch (err) {
+        console.warn('Failed to delete legacy AI index data for a purged book', err);
+      }
       try {
         const { aiStore } = await import('@/services/ai/storage/aiStore');
-        try {
-          await aiStore.clearBook(book.hash);
-        } catch (err) {
-          console.warn('Failed to delete legacy AI index data for a purged book', err);
-        }
-        try {
-          await aiStore.clearBookConversations(book.hash);
-        } catch (err) {
-          console.warn('Failed to delete legacy AI conversations for a purged book', err);
-        }
+        await aiStore.clearBookConversations(book.hash);
       } catch (err) {
-        console.warn('Failed to load AI store for a purged book', err);
+        console.warn('Failed to delete legacy AI conversations for a purged book', err);
       }
       try {
         const { useAIChatStore } = await import('@/store/aiChatStore');

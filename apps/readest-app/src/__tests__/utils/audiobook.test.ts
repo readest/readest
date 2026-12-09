@@ -4,6 +4,7 @@ import {
   canPairAudiobook,
   isAudiobook,
   buildAbsEbookUrl,
+  makeAbsCompanionEbookPath,
   makeAbsFilePath,
   parseAbsFilePath,
   splitLibraryOpenIds,
@@ -15,6 +16,18 @@ describe('audiobook helpers', () => {
     const path = makeAbsFilePath('server-1', 'item-abc');
     expect(path).toBe('abs://server-1/item-abc');
     expect(parseAbsFilePath(path)).toEqual({ serverId: 'server-1', itemId: 'item-abc' });
+  });
+
+  it('builds and parses the path of the ebook in an item with audio (#8483)', () => {
+    const path = makeAbsCompanionEbookPath('server-1', 'item-abc');
+    expect(path).toBe('abs-ebook://server-1/item-abc');
+    expect(parseAbsFilePath(path)).toEqual({
+      serverId: 'server-1',
+      itemId: 'item-abc',
+      companion: true,
+    });
+    expect(parseAbsFilePath(makeAbsFilePath('server-1', 'item-abc'))?.companion).toBeFalsy();
+    expect(parseAbsFilePath('abs-ebook://only-server')).toBeNull();
   });
 
   it('builds an authenticated ABS ebook URL', () => {
