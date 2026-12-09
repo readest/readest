@@ -179,7 +179,9 @@ known = json.load(open(f'{here}/commands-missing.json'))
 def matches(key, cmd):  # a key ending in * matches every command it begins
     return cmd.startswith(key[:-1]) if key.endswith('*') else cmd == key
 unlisted = [c for c in missing if not any(matches(k, c) for k in known)]
-stale = [k for k in known if not any(matches(k, c) for c in missing)]
+# An unbuilt plugin's commands aren't counted as missing, so its listed ones can't be told stale.
+stale = [k for k in known if not any(matches(k, c) for c in missing)
+         and not any(k.startswith(f'plugin:{p}|') for p in unbuilt)]
 
 print(f'commands: Readest answers {sum(map(readest, called))} of the {len(called)} its bundle names on Linux; '
       f'Lite misses {len(missing)}, {len(missing) - len(unlisted)} of them listed in commands-missing.json')
