@@ -419,6 +419,28 @@ const colorPanelItems = [
     section: 'Highlight',
   },
   {
+    id: 'settings.color.readingRuler',
+    labelKey: _('Reading Ruler'),
+    keywords: ['reading', 'ruler', 'line', 'guide', 'focus'],
+    section: 'Reading',
+  },
+  {
+    id: 'settings.color.codeHighlighting',
+    labelKey: _('Code Highlighting'),
+    keywords: ['code', 'highlighting', 'syntax', 'programming'],
+    section: 'Code',
+  },
+  {
+    id: 'settings.color.dialogueHighlight',
+    labelKey: _('Dialogue Highlighting'),
+    keywords: ['dialogue', 'dialog', 'speech', 'quote', 'highlight', 'theme'],
+    section: 'Theme',
+  },
+];
+
+// tts panel items
+const ttsPanelItems = [
+  {
     id: 'settings.tts.ttsHighlightStyle',
     labelKey: _('TTS Highlighting'),
     keywords: ['tts', 'highlight', 'style', 'speech', 'read', 'aloud'],
@@ -447,24 +469,6 @@ const colorPanelItems = [
     labelKey: _('TTS Player Style'),
     keywords: ['tts', 'player', 'mini', 'style', 'cover', 'full', 'minimal'],
     section: 'TTS',
-  },
-  {
-    id: 'settings.color.readingRuler',
-    labelKey: _('Reading Ruler'),
-    keywords: ['reading', 'ruler', 'line', 'guide', 'focus'],
-    section: 'Reading',
-  },
-  {
-    id: 'settings.color.codeHighlighting',
-    labelKey: _('Code Highlighting'),
-    keywords: ['code', 'highlighting', 'syntax', 'programming'],
-    section: 'Code',
-  },
-  {
-    id: 'settings.color.dialogueHighlight',
-    labelKey: _('Dialogue Highlighting'),
-    keywords: ['dialogue', 'dialog', 'speech', 'quote', 'highlight', 'theme'],
-    section: 'Theme',
   },
 ];
 
@@ -812,6 +816,24 @@ const actionItems = [
   },
 ];
 
+// The panel a settings item's id names (`settings.<panel>.<item>`): Settings opens a search
+// result there and scrolls to it. The Theme panel's items are `settings.color.*`.
+const ID_PANELS: Record<string, SettingsPanelType> = {
+  font: 'Font',
+  layout: 'Layout',
+  theme: 'Theme',
+  color: 'Theme',
+  control: 'Control',
+  tts: 'TTS',
+  language: 'Language',
+  ai: 'AI',
+  integrations: 'Integrations',
+  custom: 'Custom',
+};
+
+export const getSettingsItemPanel = (itemId: string): SettingsPanelType | undefined =>
+  ID_PANELS[itemId.split('.')[1]?.toLowerCase() ?? ''];
+
 export interface CommandRegistryOptions {
   _: TranslationFunc;
   openSettingsPanel: (panel: SettingsPanelType, itemId?: string) => void;
@@ -879,6 +901,11 @@ export const buildCommandRegistry = (options: CommandRegistryOptions): CommandIt
     for (const def of aiPanelItems) {
       items.push(createSettingsItem(def, 'AI'));
     }
+  }
+
+  // add tts panel items
+  for (const def of ttsPanelItems) {
+    items.push(createSettingsItem(def, 'TTS'));
   }
 
   // add custom panel items

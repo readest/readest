@@ -12,12 +12,14 @@ interface ThemeModeSelectorProps {
   onThemeModeChange: (mode: ThemeMode) => void;
   /** When true, shows Ambient Mode (driven by the light sensor) as a fourth segment. */
   hasAmbientLightSensor?: boolean;
+  'data-setting-id'?: string;
 }
 
 const ThemeModeSelector: React.FC<ThemeModeSelectorProps> = ({
   themeMode,
   onThemeModeChange,
   hasAmbientLightSensor = false,
+  'data-setting-id': dataSettingId,
 }) => {
   const _ = useTranslation();
   const { spinDirection, shaking, toggle, toggleWithShake, deactivate } = useAtmosphereStore();
@@ -97,7 +99,7 @@ const ThemeModeSelector: React.FC<ThemeModeSelectorProps> = ({
   }
 
   return (
-    <div className='flex items-center justify-between px-4'>
+    <div className='flex items-center justify-between px-4' data-setting-id={dataSettingId}>
       <SettingLabel>{_('Theme Mode')}</SettingLabel>
       {/* Segmented control: adjacent, equally sized radio segments share
           a single track. No `gap` between them, so there is no dead space to
