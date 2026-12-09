@@ -8,17 +8,24 @@ import type { BookStats, PageStatEvent } from '@/types/statistics';
 
 const env = vi.hoisted(() => ({ appService: {}, envConfig: {} }));
 const db = vi.hoisted(() => ({ open: vi.fn() }));
-const sync = vi.hoisted(() => ({ deleteBookStats: vi.fn(), mergeBookStats: vi.fn() }));
+const sync = vi.hoisted(() => ({
+  user: null as object | null,
+  pullStats: vi.fn(),
+  deleteBookStats: vi.fn(),
+  mergeBookStats: vi.fn(),
+}));
+// The books with statistics on this device, and a read that fails.
+const store = vi.hoisted(() => ({ left: [] as unknown[], failEvents: false }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => env }));
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string, p?: Record<string, unknown>) =>
     p ? s.replace(/\{\{(\w+)\}\}/g, (_m, k: string) => String(p[k] ?? '')) : s,
 }));
 vi.mock('@/services/statistics/statisticsDb', () => ({ StatisticsDb: db }));
-vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: sync.user }) }));
 vi.mock('@/services/sync/syncCategories', () => ({ isSyncCategoryEnabled: () => true }));
 vi.mock('@/services/statistics/statsSync', () => ({
-  pullStats: vi.fn(),
+  pullStats: sync.pullStats,
   deleteBookStats: sync.deleteBookStats,
   mergeBookStats: sync.mergeBookStats,
 }));
@@ -52,9 +59,11 @@ const EMMA: BookStats = {
 };
 
 const fakeDb = () => {
-  let left = [DUNE, EMMA];
-  sync.deleteBookStats.mockImplementation(async (_db, _client, books: { bookMd5: string }[]) => {
-    left = left.filter((b) => !books.some((d) => d.bookMd5 === b.md5));
+  store.left = [DUNE, EMMA];
+  store.failEvents = false;
+  const books = () => store.left as BookStats[];
+  sync.deleteBookStats.mockImplementation(async (_db, _client, gone: { bookMd5: string }[]) => {
+    store.left = books().filter((b) => !gone.some((d) => d.bookMd5 === b.md5));
   });
   db.open.mockResolvedValue({
     getQuarterHourDurations: async () => [],
@@ -63,14 +72,18 @@ const fakeDb = () => {
     getReadingSpeedTotals: async () => [],
     getReadingSpeedQuarters: async () => [],
     getBookReadingSpeeds: async () => [],
-    getReadingTotals: async () => ({ seconds: 0, books: left.length, pages: 0 }),
-    getBookStats: async (md5?: string) => left.filter((b) => !md5 || b.md5 === md5),
-    getBookEvents: async (md5: string) =>
-      left.some((b) => b.md5 === md5) && md5 === 'dune' ? DUNE_EVENTS : [],
+    getReadingTotals: async () => ({ seconds: 0, books: books().length, pages: 0 }),
+    getBookStats: async (md5?: string) => books().filter((b) => !md5 || b.md5 === md5),
+    getBookEvents: async (md5: string) => {
+      if (store.failEvents) throw new Error('disk I/O error');
+      return books().some((b) => b.md5 === md5) && md5 === 'dune' ? DUNE_EVENTS : [];
+    },
   });
 };
 
 beforeEach(() => {
+  sync.user = null;
+  sync.pullStats.mockReset().mockResolvedValue(undefined);
   sync.deleteBookStats.mockReset();
   sync.mergeBookStats.mockReset();
   fakeDb();
@@ -110,6 +123,48 @@ describe('A book’s statistics page', () => {
     await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^Dune/));
   });
 
+  it('moves focus to the book’s heading as the page opens', async () => {
+    const show = await renderDialog();
+    await act(async () => show(true));
+    fireEvent.click(await screen.findByRole('button', { name: 'Statistics by Book' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Dune/ }));
+
+    // at once, while the figures are still read
+    const heading = document.activeElement as HTMLElement;
+    expect(heading.hasAttribute('data-subpage-heading')).toBe(true);
+    expect(heading.textContent).toContain('Dune');
+  });
+
+  it('says so when the book’s statistics can’t be read', async () => {
+    store.failEvents = true;
+    const show = await renderDialog();
+    await act(async () => show(true, { bookMd5: 'dune', title: 'Dune', authors: 'Frank Herbert' }));
+
+    expect(await screen.findByText('Failed to load reading statistics')).toBeTruthy();
+    expect(screen.queryByText('No reading statistics yet')).toBeNull();
+    // and goes back from there
+    fireEvent.click(screen.getByRole('button', { name: 'Statistics by Book' }));
+    expect(await screen.findByRole('button', { name: /^Dune/ })).toBeTruthy();
+  });
+
+  it('shows statistics the first pull brings from other devices', async () => {
+    sync.user = { id: 'reader' };
+    store.left = [EMMA];
+    let pulled = () => {};
+    sync.pullStats.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => (pulled = () => ((store.left = [DUNE, EMMA]), resolve()))),
+    );
+    const show = await renderDialog();
+    await act(async () => show(true, { bookMd5: 'dune', title: 'Dune', authors: 'Frank Herbert' }));
+    expect(await screen.findByText('No reading statistics yet')).toBeTruthy();
+
+    await act(async () => pulled());
+
+    expect(await screen.findByText('1.5 min/page')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Delete Statistics' })).toBeTruthy();
+  });
+
   it('deletes the book’s statistics and goes back to the list', async () => {
     await openDunePage();
 
@@ -120,6 +175,10 @@ describe('A book’s statistics page', () => {
 
     expect(await screen.findByRole('button', { name: /^Emma/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Dune/ })).toBeNull();
+    // with no row to return to, focus is on the list's heading
+    const heading = document.activeElement as HTMLElement;
+    expect(heading.hasAttribute('data-subpage-heading')).toBe(true);
+    expect(heading.textContent).toContain('Statistics by Book');
     expect(sync.deleteBookStats.mock.calls[0]![2]).toEqual([
       { bookMd5: 'dune', title: 'Dune', authors: 'Frank Herbert' },
     ]);

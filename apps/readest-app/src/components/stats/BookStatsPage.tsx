@@ -18,6 +18,8 @@ interface BookStatsPageProps {
   db: StatisticsDb;
   /** The book, with its library title and authors when it has no statistics yet. */
   book: StatBook;
+  /** Changes when the dialog reads its statistics again (after a pull, a merge or a deletion). */
+  reloadKey: unknown;
   onBack: () => void;
   /** The book's statistics changed: the dialog's totals are read again. */
   onChange: () => void;
@@ -38,9 +40,10 @@ const ACTION_ICON = 'bg-base-200 flex h-9 w-9 shrink-0 items-center justify-cent
  * A book's page in Reading Statistics (#7908): its figures, the days it was
  * read, and merging other entries into it or deleting its statistics.
  */
-const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, onBack, onChange }) => {
+const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, reloadKey, onBack, onChange }) => {
   const _ = useTranslation();
   const [figures, setFigures] = useState<BookFigures | null>(null);
+  const [failed, setFailed] = useState(false);
   // the other entries, while those to merge into this book are picked
   const [others, setOthers] = useState<BookStats[] | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -61,13 +64,40 @@ const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, onBack, onChang
   }, [db, book.bookMd5]);
 
   useEffect(() => {
-    load().catch((err) => console.error('Failed to load book statistics:', err));
-  }, [load]);
+    load()
+      .then(() => setFailed(false))
+      .catch((err) => {
+        console.error('Failed to load book statistics:', err);
+        setFailed(true);
+      });
+  }, [load, reloadKey]);
 
-  if (!figures) return null;
-  const { stats, daily, pace } = figures;
   // Keep the statistics' own title and authors; a book never read has only the library's.
-  const target = stats ? toStatBook(stats) : book;
+  const target = figures?.stats ? toStatBook(figures.stats) : book;
+  // The heading is there from the start: the dialog moves focus to it as the page opens.
+  const heading = (
+    <div tabIndex={-1} data-subpage-heading className='outline-hidden'>
+      <SubPageHeader
+        parentLabel={_('Statistics by Book')}
+        currentLabel={target.title}
+        cutCurrentLabel
+        description={target.authors}
+        onBack={onBack}
+      />
+    </div>
+  );
+  if (failed) {
+    return (
+      <>
+        {heading}
+        <p className='text-base-content/70 py-10 text-center'>
+          {_('Failed to load reading statistics')}
+        </p>
+      </>
+    );
+  }
+  if (!figures) return heading;
+  const { stats, daily, pace } = figures;
   const locale = getLocale();
   const value = (text: string) => <span className='tabular-nums'>{text}</span>;
 
@@ -78,15 +108,7 @@ const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, onBack, onChang
 
   return (
     <>
-      <div tabIndex={-1} data-subpage-heading className='outline-hidden'>
-        <SubPageHeader
-          parentLabel={_('Statistics by Book')}
-          currentLabel={target.title}
-          cutCurrentLabel
-          description={target.authors}
-          onBack={onBack}
-        />
-      </div>
+      {heading}
       <div className='flex flex-col gap-6'>
         {stats ? (
           <BoxedList>
@@ -156,7 +178,6 @@ const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, onBack, onChang
           onClose={() => setOthers(null)}
           onDone={() => {
             setOthers(null);
-            void load();
             onChange();
           }}
         />

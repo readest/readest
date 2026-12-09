@@ -125,17 +125,20 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
   const shownPage = useRef(page);
 
   // Move focus only on navigation, not when the dialog first renders: into a
-  // sub-page's heading, or back to the row that opened it. Statistics by Book
-  // focuses a book's row itself, once it has listed the books again.
+  // sub-page's heading, or back to the row that opened it. Back from a book's
+  // page, Statistics by Book moves it from its heading to the book's row once
+  // it has listed the books again, if the book is still listed.
   useEffect(() => {
     const previous = shownPage.current;
     if (previous === page) return;
     shownPage.current = page;
     setSelecting(false);
-    if (typeof previous === 'object' && previous) return;
+    const fromBook = typeof previous === 'object' && !!previous;
     const deeper = depthOf(page) > depthOf(previous);
     const target = contentRef.current?.querySelector<HTMLElement>(
-      deeper ? '[data-subpage-heading]' : `[data-setting-id="${PAGE_ENTRY[previous as 'books']}"]`,
+      deeper || fromBook
+        ? '[data-subpage-heading]'
+        : `[data-setting-id="${PAGE_ENTRY[previous as 'books']}"]`,
     );
     target?.focus();
     if (deeper) target?.scrollIntoView?.({ block: 'start' });
@@ -251,6 +254,7 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
           key={page.book.bookMd5}
           db={stats.db}
           book={page.book}
+          reloadKey={stats}
           onBack={() => onPage('books')}
           onChange={reload}
         />
