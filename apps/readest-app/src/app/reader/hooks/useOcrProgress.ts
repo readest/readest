@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useCallback, useEffect, useId, useRef } from 'react';
 
 import type { OcrEngineProgress } from '@/app/reader/services/ocr/ocrPluginEngine';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -24,7 +24,19 @@ export const useOcrProgress = (enabled: boolean, language: string) => {
     };
   }, [enabled, language, toastId]);
 
+  // A page turned to before its text came drops the toast of the page left behind.
+  const onPageShown = useCallback(
+    (pageIndex: number) => {
+      if (doneRef.current || pageRef.current === undefined || pageRef.current === pageIndex) return;
+      pageRef.current = undefined;
+      progressRef.current = -1;
+      void eventDispatcher.dispatch('toast-dismiss', { id: toastId });
+    },
+    [toastId],
+  );
+
   return {
+    onPageShown,
     dismiss: () => {
       doneRef.current = true;
       void eventDispatcher.dispatch('toast-dismiss', { id: toastId });
