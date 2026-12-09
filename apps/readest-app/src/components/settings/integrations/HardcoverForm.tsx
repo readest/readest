@@ -9,8 +9,7 @@ import { navigateToHardcoverConnect } from '@/utils/nav';
 import { isHardcoverConnected } from '@/services/hardcover';
 import { revokeHardcoverTokens } from '@/services/hardcover/hardcoverOAuth';
 import SubPageHeader from '../SubPageHeader';
-import { Toggle } from '@/components/primitives/toggle';
-import { SettingLabel } from '../primitives';
+import { BoxedList, SettingsSwitchRow } from '../primitives';
 
 interface HardcoverFormProps {
   onBack: () => void;
@@ -73,24 +72,18 @@ const HardcoverForm: React.FC<HardcoverFormProps> = ({ onBack }) => {
 
       {isConfigured ? (
         <div className='space-y-5'>
-          <div className='card eink-bordered border-base-200 bg-base-100 overflow-hidden border'>
-            <div className='divide-base-200 divide-y'>
-              <label className='flex min-h-14 items-center justify-between px-4'>
-                <SettingLabel>{_('Sync Enabled')}</SettingLabel>
-                <Toggle
-                  checked={settings.hardcover?.enabled ?? false}
-                  onChange={handleToggleEnabled}
-                />
-              </label>
-              <label className='flex min-h-14 items-center justify-between px-4'>
-                <SettingLabel>{_('Auto Sync')}</SettingLabel>
-                <Toggle
-                  checked={settings.hardcover?.autoSync === true}
-                  onChange={handleToggleAutoSync}
-                />
-              </label>
-            </div>
-          </div>
+          <BoxedList>
+            <SettingsSwitchRow
+              label={_('Sync Enabled')}
+              checked={settings.hardcover?.enabled ?? false}
+              onChange={handleToggleEnabled}
+            />
+            <SettingsSwitchRow
+              label={_('Auto Sync')}
+              checked={settings.hardcover?.autoSync === true}
+              onChange={handleToggleAutoSync}
+            />
+          </BoxedList>
 
           <div className='flex justify-end'>
             <button
