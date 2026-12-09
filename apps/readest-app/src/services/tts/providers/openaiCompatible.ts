@@ -222,10 +222,12 @@ interface FishEvent {
   alignment?: { segments?: { text: string; start: number; end: number }[] } | null;
 }
 
+const straightApostrophes = (text: string) => text.replace(/[‘’ʼ]/g, "'");
+
 // Fish streams Server-Sent Events, each with a Base64 piece of the MP3 and,
 // for the text chunk it belongs to (`chunk_seq`), every word timed so far, in
 // seconds from that chunk's start (`chunk_audio_offset_sec`).
-const decodeFishStream = async (res: Response): Promise<SpeechSynthesisResult> => {
+const decodeFishStream = async (res: Response, text: string): Promise<SpeechSynthesisResult> => {
   let binary = '';
   const words = new Map<number, TTSWordBoundary[]>();
   for (const line of (await res.text()).split('\n')) {
@@ -247,7 +249,17 @@ const decodeFishStream = async (res: Response): Promise<SpeechSynthesisResult> =
   }
   if (!binary) throw new Error('Fish Audio returned no audio');
   const audio = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  return { audio: audio.buffer, boundaries: [...words.values()].flat() };
+  // Fish writes a curly apostrophe straight (`can’t` as `can't`), so each word
+  // is found in the text sent and spelled as there, to match the book.
+  const sent = straightApostrophes(text);
+  let cursor = 0;
+  const boundaries = [...words.values()].flat().map((word) => {
+    const at = sent.indexOf(straightApostrophes(word.text), cursor);
+    if (at < 0) return word;
+    cursor = at + word.text.length;
+    return { ...word, text: text.slice(at, cursor) };
+  });
+  return { audio: audio.buffer, boundaries };
 };
 
 const abortError = () => new DOMException('Aborted', 'AbortError');
@@ -393,6 +405,9 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
             }),
             ...(service.instructions ? { instructions: service.instructions } : {}),
           };
+      // Fish takes text in square brackets as a direction for the voice
+      // (`[whispers]`), but in a book it is text to read.
+      const text = req.text.replace(/[[\]]/g, ' ');
       const res = await getAIFetch()(speechEndpoint(service), {
         method: 'POST',
         headers: {
@@ -401,13 +416,7 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
           // Fish's own route names its model without the `fish-audio/` prefix.
           ...(isFish && { model: service.model.replace(/^fish-audio\//, '') }),
         },
-        body: JSON.stringify(
-          isFish
-            ? // Fish takes text in square brackets as a direction for the voice
-              // (`[whispers]`), but in a book it is text to read.
-              { text: req.text.replace(/[[\]]/g, ' '), reference_id: voice, format: 'mp3' }
-            : body,
-        ),
+        body: JSON.stringify(isFish ? { text, reference_id: voice, format: 'mp3' } : body),
         signal: controller.signal,
       });
       if (!res.ok) {
@@ -419,7 +428,7 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
         }
         throw new Error(message);
       }
-      if (isFish) return await decodeFishStream(res);
+      if (isFish) return await decodeFishStream(res, text);
       const audio = isMiMo ? await decodeMiMoAudio(res) : unwrapNestedWav(await res.arrayBuffer());
       return { audio, boundaries: [] };
     } finally {

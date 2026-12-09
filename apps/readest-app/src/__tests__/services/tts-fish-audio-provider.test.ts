@@ -122,6 +122,31 @@ describe('Fish Audio in Custom TTS', () => {
     ]);
   });
 
+  it("times a word with the book's curly apostrophe, which Fish writes straight", async () => {
+    fetchMock.mockResolvedValue(
+      sse([
+        {
+          audio_base64: b64([1]),
+          chunk_seq: 0,
+          alignment: {
+            segments: [
+              { text: 'I', start: 0, end: 0.1 },
+              { text: "can't", start: 0.1, end: 0.4 },
+              { text: 'say', start: 0.4, end: 0.6 },
+              { text: "Anne's", start: 0.6, end: 1 },
+              { text: 'name', start: 1, end: 1.3 },
+            ],
+          },
+        },
+      ]),
+    );
+    const { boundaries } = await provider.synthesize(
+      req('voice-1', 'I can’t say Anne’s name.'),
+      new AbortController().signal,
+    );
+    expect(boundaries.map((b) => b.text)).toEqual(['I', 'can’t', 'say', 'Anne’s', 'name']);
+  });
+
   it('reads the text in square brackets instead of taking it as a voice direction', async () => {
     fetchMock.mockResolvedValue(sse([{ audio_base64: b64([1]), chunk_seq: 0 }]));
     await provider.synthesize(
