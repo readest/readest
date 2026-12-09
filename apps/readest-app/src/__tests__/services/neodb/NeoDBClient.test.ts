@@ -426,6 +426,31 @@ describe('NeoDBClient.syncNotes', () => {
     });
   });
 
+  test('takes over another device’s note for an edited highlight instead of posting the edit twice', async () => {
+    route(
+      on('GET', NOTES, () =>
+        noteList(
+          remoteNote('n1', '> It is a truth\n\nold thought'),
+          remoteNote('n2', '> It is a truth\n\nnew thought'),
+        ),
+      ),
+      on('DELETE', '/api/me/note/n1', () => json({ message: 'OK' })),
+    );
+
+    const result = await newClient().syncNotes(
+      book(),
+      cfg({
+        neodb: { ...LINK, notes: { a: 'n1' } },
+        booknotes: [highlight('a', 'It is a truth', 'new thought')],
+      }),
+    );
+
+    expect(calls('POST', NOTES)).toHaveLength(0);
+    expect(deletes().map(([url]) => new URL(url).pathname)).toEqual(['/api/me/note/n1']);
+    expect(result.link.notes).toEqual({ a: 'n2' });
+    expect(result.updated).toBe(1);
+  });
+
   test('never replaces or deletes a note it did not post, even one quoting the same passage', async () => {
     // Written on NeoDB, or by another app in the same quote form.
     route(

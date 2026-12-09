@@ -362,11 +362,16 @@ export class NeoDBClient {
         }
         const content = noteContent(note);
         if (mine && sameContent(mine.content, content)) continue;
-        // Another device posted it before its record reached this one.
-        const twin = mine
-          ? undefined
-          : [...remote.values()].find((r) => !taken.has(r.uuid) && sameContent(r.content, content));
+        // Another device posted it, or this edit of it: the record of which
+        // note is whose stays on each device.
+        const twin = [...remote.values()].find(
+          (r) => !taken.has(r.uuid) && sameContent(r.content, content),
+        );
         if (twin) {
+          if (mine) {
+            await this.deleteNote(mine.uuid);
+            result.updated++;
+          }
           posted[note.id] = twin.uuid;
           taken.add(twin.uuid);
           continue;

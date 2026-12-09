@@ -255,6 +255,9 @@ export function mergeRestoredSettings(
   ) as unknown as SystemSettings;
   if (current.bookshelves || backup.bookshelves)
     merged.bookshelves = mergeBookshelfStates(current.bookshelves, backup.bookshelves);
+  // A NeoDB connection is restored whole: app credentials left from this
+  // device must never go with another server's token.
+  if (backup.neodb?.server) merged.neodb = backup.neodb;
   return merged;
 }
 

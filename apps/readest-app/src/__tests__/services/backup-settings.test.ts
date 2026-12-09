@@ -357,6 +357,39 @@ describe('mergeRestoredSettings', () => {
     });
   });
 
+  it('restores a NeoDB connection whole, never with this device’s app credentials', () => {
+    const current = makeSettings({
+      neodb: {
+        enabled: true,
+        server: 'https://neodb.social',
+        accessToken: 'device-token',
+        username: 'me',
+        client: { clientId: 'cid', clientSecret: 'secret' },
+        lastSyncedAt: 0,
+      },
+    });
+    // A backup with credentials, from a device that pasted its token: no app.
+    const backup = sanitizeSettingsForBackup(
+      makeSettings({
+        neodb: {
+          enabled: true,
+          server: 'https://eggplant.place',
+          accessToken: 'pasted-token',
+          username: 'other',
+          lastSyncedAt: 0,
+        },
+      }),
+      { includeCredentials: true },
+    );
+    const merged = mergeRestoredSettings(current, backup);
+    // Disconnect would otherwise send this device's app secret to the restored server.
+    expect(merged.neodb).toMatchObject({
+      server: 'https://eggplant.place',
+      accessToken: 'pasted-token',
+    });
+    expect(merged.neodb?.client).toBeUndefined();
+  });
+
   it('preserves device-specific fields absent from the backup', () => {
     const current = makeSettings({
       localBooksDir: '/device/Books',
