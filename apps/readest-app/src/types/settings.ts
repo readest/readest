@@ -624,9 +624,11 @@ export interface SystemSettings {
   libraryRecentShelfEnabled: boolean;
   /**
    * Book Details sits pinned beside the library shelf: a tap shows a book
-   * there and a double tap opens it (#7908). Ignored on a phone-width window.
+   * there and a double tap opens it (#7908). Ignored on a window under 840px.
    */
   libraryBookDetailsPinned: boolean;
+  /** Width of the pinned Book Details beside the shelf, in px. */
+  libraryBookDetailsWidth: number;
   /**
    * Library page background texture, configured independently from the reader
    * background (issue #4743). When any of these is undefined the library

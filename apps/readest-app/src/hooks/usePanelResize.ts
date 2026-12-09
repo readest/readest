@@ -6,6 +6,8 @@ interface PanelResizeOptions {
   maxWidth: number;
   getWidth: () => string;
   onResize: (width: string) => void;
+  /** After a drag or an arrow-key step: the time to save the width. */
+  onResizeEnd?: () => void;
 }
 
 export const usePanelResize = ({
@@ -14,6 +16,7 @@ export const usePanelResize = ({
   maxWidth,
   getWidth,
   onResize,
+  onResizeEnd,
 }: PanelResizeOptions) => {
   const toPercent = (fraction: number) => `${Math.round(fraction * 10000) / 100}%`;
 
@@ -44,11 +47,13 @@ export const usePanelResize = ({
       newWidth = Math.max(minWidth, currentWidth - data.step);
     }
     onResize(toPercent(newWidth));
+    onResizeEnd?.();
   };
 
   const { handleDragStart: handleResizeStart, handleDragKeyDown: handleResizeKeyDown } = useDrag(
     handleDragMove,
     handleDragKeyDown,
+    onResizeEnd && (() => onResizeEnd()),
   );
 
   return { handleResizeStart, handleResizeKeyDown };

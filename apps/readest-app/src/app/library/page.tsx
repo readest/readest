@@ -109,7 +109,7 @@ import ReadingStatsDialog from '@/components/stats/ReadingStatsDialog';
 import { VocabularyDialog } from '@/components/vocabulary/VocabularyDialog';
 import { KeyboardShortcutsHelp } from '@/components/KeyboardShortcutsHelp';
 import LocalSendManager from '@/components/localsend/LocalSendManager';
-import { BookDetailModal, BookDetailSidebar, type MetadataValueType } from '@/components/metadata';
+import { BookDetails, BookDetailSidebar, type MetadataValueType } from '@/components/metadata';
 import { getDirFromUILanguage } from '@/utils/rtl';
 import { UpdaterWindow } from '@/components/UpdaterWindow';
 import { CatalogDialog } from './components/OPDSDialog';
@@ -267,7 +267,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   );
   const _ = useTranslation();
   const { selectFiles } = useFileSelector(appService, _);
-  const { safeAreaInsets: insets, isRoundedWindow } = useThemeStore();
+  const {
+    safeAreaInsets: insets,
+    isRoundedWindow,
+    systemUIVisible,
+    statusBarHeight,
+  } = useThemeStore();
   const { clearBookData } = useBookDataStore();
   const { settings, setSettings, saveSettings } = useSettingsStore();
   const { isSettingsDialogOpen, setSettingsDialogOpen } = useSettingsStore();
@@ -330,6 +335,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const librarySearchTargetRef = useRef(librarySearchTarget);
   const librarySearchConfigRef = useRef(librarySearchConfig);
   const [showDetailsBook, setShowDetailsBook] = useState<Book | null>(null);
+  const [detailsPanel, setDetailsPanel] = useState<HTMLDivElement | null>(null);
   const [failedImportsModal, setFailedImportsModal] = useState<FailedImport[] | null>(null);
   // "Import from folder" dialog state. Held as a small object rather
   // than a boolean because we need a default starting directory to seed
@@ -2027,9 +2033,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const showBookshelf = libraryLoaded || libraryBooks.length > 0;
 
   const isDetailsPinned = isBookDetailsPinned(settings);
-  const handleToggleDetailsPin = () => {
+  const handleToggleDetailsPin = (keep?: Book) => {
     // As the Notebook does: unpinned, the details would float over the shelf.
-    if (isDetailsPinned) setShowDetailsBook(null);
+    // An edit in progress stays, as the dialog.
+    if (isDetailsPinned) setShowDetailsBook(keep ?? null);
     saveSysSettings(envConfig, 'libraryBookDetailsPinned', !isDetailsPinned);
   };
 
@@ -2068,59 +2075,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         appService?.hasRoundedWindow && isRoundedWindow && 'window-border rounded-window',
       )}
     >
-      <div
-        className={clsx('top-0 z-40 w-full', isWebPwa ? ['sticky', libraryBgClass] : 'relative')}
-        role='banner'
-        tabIndex={-1}
-        aria-label={_('Library Header')}
-      >
-        <LibraryHeader
-          isSelectMode={isSelectMode}
-          isSelectAll={isSelectAll}
-          onPullLibrary={pullLibrary}
-          onImportBooksFromFiles={handleImportBooksFromFiles}
-          onImportPastedText={() => setShowImportPastedText(true)}
-          onImportBooksFromDirectory={
-            appService?.canReadExternalDir ? handleImportBooksFromDirectory : undefined
-          }
-          onImportFromWebBrowser={isTauriAppPlatform() ? () => setShowWebSources(true) : undefined}
-          onImportBookFromNovelUrl={
-            isTauriAppPlatform() ? () => setShowImportNovel(true) : undefined
-          }
-          onOpenCatalogManager={handleShowOPDSDialog}
-          onOpenFeeds={handleShowFeeds}
-          onToggleSelectMode={() => handleSetSelectMode(!isSelectMode)}
-          onSelectAll={handleSelectAll}
-          onDeselectAll={handleDeselectAll}
-          searchQuery={librarySearchQuery}
-          searchTarget={librarySearchTarget}
-          searchConfig={librarySearchConfig}
-          onSearchConfigChange={handleSearchConfigChange}
-          onSearchQueryChange={handleSearchQueryChange}
-          onSearchQueryApply={handleSearchQueryApply}
-          onSearchTargetChange={handleSearchTargetChange}
-        />
-        <progress
-          aria-label={_('Library Search Progress')}
-          aria-hidden={librarySearchProgress != null ? 'false' : 'true'}
-          className={clsx(
-            'progress progress-success absolute bottom-0 left-0 right-0 h-1 translate-y-[2px] transition-opacity duration-200 sm:translate-y-[4px]',
-            librarySearchProgress != null ? 'opacity-100' : 'opacity-0',
-          )}
-          value={librarySearchProgress ?? 0}
-          max={100}
-        />
-        <progress
-          aria-label={_('Library Sync Progress')}
-          aria-hidden={isSyncing ? 'false' : 'true'}
-          className={clsx(
-            'progress progress-success absolute bottom-0 left-0 right-0 h-1 translate-y-[2px] transition-opacity duration-200 sm:translate-y-[4px]',
-            isSyncing ? 'opacity-100' : 'opacity-0',
-          )}
-          value={syncProgress * 100}
-          max='100'
-        />
-      </div>
       {(loading || isSyncing || isPullingLibrary) && (
         <div
           className={clsx(
@@ -2134,6 +2088,64 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       )}
       <div className='flex min-h-0 grow'>
         <div className='flex min-h-0 min-w-0 grow flex-col'>
+          <div
+            className={clsx(
+              'top-0 z-40 w-full',
+              isWebPwa ? ['sticky', libraryBgClass] : 'relative',
+            )}
+            role='banner'
+            tabIndex={-1}
+            aria-label={_('Library Header')}
+          >
+            <LibraryHeader
+              isSelectMode={isSelectMode}
+              isSelectAll={isSelectAll}
+              onPullLibrary={pullLibrary}
+              onImportBooksFromFiles={handleImportBooksFromFiles}
+              onImportPastedText={() => setShowImportPastedText(true)}
+              onImportBooksFromDirectory={
+                appService?.canReadExternalDir ? handleImportBooksFromDirectory : undefined
+              }
+              onImportFromWebBrowser={
+                isTauriAppPlatform() ? () => setShowWebSources(true) : undefined
+              }
+              onImportBookFromNovelUrl={
+                isTauriAppPlatform() ? () => setShowImportNovel(true) : undefined
+              }
+              onOpenCatalogManager={handleShowOPDSDialog}
+              onOpenFeeds={handleShowFeeds}
+              onToggleSelectMode={() => handleSetSelectMode(!isSelectMode)}
+              onSelectAll={handleSelectAll}
+              onDeselectAll={handleDeselectAll}
+              searchQuery={librarySearchQuery}
+              searchTarget={librarySearchTarget}
+              searchConfig={librarySearchConfig}
+              onSearchConfigChange={handleSearchConfigChange}
+              onSearchQueryChange={handleSearchQueryChange}
+              onSearchQueryApply={handleSearchQueryApply}
+              onSearchTargetChange={handleSearchTargetChange}
+            />
+            <progress
+              aria-label={_('Library Search Progress')}
+              aria-hidden={librarySearchProgress != null ? 'false' : 'true'}
+              className={clsx(
+                'progress progress-success absolute bottom-0 left-0 right-0 h-1 translate-y-[2px] transition-opacity duration-200 sm:translate-y-[4px]',
+                librarySearchProgress != null ? 'opacity-100' : 'opacity-0',
+              )}
+              value={librarySearchProgress ?? 0}
+              max={100}
+            />
+            <progress
+              aria-label={_('Library Sync Progress')}
+              aria-hidden={isSyncing ? 'false' : 'true'}
+              className={clsx(
+                'progress progress-success absolute bottom-0 left-0 right-0 h-1 translate-y-[2px] transition-opacity duration-200 sm:translate-y-[4px]',
+                isSyncing ? 'opacity-100' : 'opacity-0',
+              )}
+              value={syncProgress * 100}
+              max='100'
+            />
+          </div>
           {currentGroupPath && (
             <div
               className={`transition-all duration-300 ease-in-out ${
@@ -2223,15 +2235,17 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           )}
         </div>
         {isDetailsPinned && (
-          <aside
-            aria-label={_('Book Details')}
-            className='bg-base-100 border-base-300 eink:border-base-content flex w-[clamp(400px,40%,480px)] shrink-0 flex-col border-s'
+          <BookDetailSidebar
+            panelRef={setDetailsPanel}
             style={{
+              // Full height beside the header: clear the status bar as the header does.
+              paddingTop: appService?.hasSafeAreaInset
+                ? `max(${insets.top}px, ${systemUIVisible ? statusBarHeight : 0}px)`
+                : 0,
+              paddingBottom: insets.bottom,
               [detailsEdge === 'right' ? 'paddingRight' : 'paddingLeft']: insets[detailsEdge],
             }}
-          >
-            <BookDetailSidebar book={showDetailsBook} {...bookDetailProps} />
-          </aside>
+          />
         )}
       </div>
       {importMenuAnchor && (
@@ -2252,9 +2266,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         />
       )}
       <NowPlayingBar isSelectMode={isSelectMode} />
-      {showDetailsBook && !isDetailsPinned && (
-        <BookDetailModal isOpen book={showDetailsBook} {...bookDetailProps} />
-      )}
+      <BookDetails
+        book={showDetailsBook}
+        isPinned={isDetailsPinned}
+        panel={detailsPanel}
+        {...bookDetailProps}
+      />
       {isTransferQueueOpen && (
         <ModalPortal>
           <TransferQueuePanel />

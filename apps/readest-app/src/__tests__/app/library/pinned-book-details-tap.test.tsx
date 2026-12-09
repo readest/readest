@@ -185,8 +185,8 @@ describe.each([
     expect(showDetails).not.toHaveBeenCalled();
   });
 
-  it('opens the book on a single tap on a phone-width window, where nothing pins', () => {
-    setWindowWidth(400);
+  it('opens the book on a single tap on a window too narrow for the shelf header beside the details', () => {
+    setWindowWidth(800);
     const showDetails = vi.fn();
     renderShelf(showDetails);
 

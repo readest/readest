@@ -2,12 +2,14 @@ import { useCallback, useRef } from 'react';
 import { Book } from '@/types/book';
 import { SystemSettings } from '@/types/settings';
 import { useSettingsStore } from '@/store/settingsStore';
+import { MIN_BOOK_DETAILS_WIDTH, MIN_SHELF_WIDTH } from '@/components/metadata/BookDetailSidebar';
 
 // The first tap already shows the details, so a generous window costs nothing.
 const DOUBLE_TAP_MS = 500;
 
-/** Book Details pins beside the shelf only on a window wide enough for both, as the Notebook does. */
-export const canPinBookDetails = () => window.innerWidth >= 640;
+/** Book Details pins beside the shelf only on a window wide enough for both. */
+export const canPinBookDetails = () =>
+  window.innerWidth >= MIN_BOOK_DETAILS_WIDTH + MIN_SHELF_WIDTH;
 
 export const isBookDetailsPinned = (settings: SystemSettings) =>
   !!settings.libraryBookDetailsPinned && canPinBookDetails();

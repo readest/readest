@@ -1,8 +1,9 @@
 import clsx from 'clsx';
-import React from 'react';
+import React, { useRef } from 'react';
 import { MdClose, MdOutlinePushPin, MdPushPin } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
+import WindowButtons from '@/components/WindowButtons';
 
 interface BookDetailHeaderProps {
   title: string;
@@ -19,11 +20,22 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
   onClose,
 }) => {
   const _ = useTranslation();
+  const headerRef = useRef<HTMLDivElement>(null);
   const iconSize15 = useResponsiveSize(15);
   const pinLabel = isPinned ? _('Unpin Book Details') : _('Pin Book Details');
 
   return (
-    <div className='relative flex h-11 w-full items-center'>
+    <div ref={headerRef} className='relative flex h-11 w-full items-center'>
+      {/* Pinned, it runs the window's full height beside the library header and
+          moves the window as the header does: mounted without buttons for that. */}
+      {isPinned && (
+        <WindowButtons
+          headerRef={headerRef}
+          showMinimize={false}
+          showMaximize={false}
+          showClose={false}
+        />
+      )}
       {onTogglePin && (
         <button
           type='button'

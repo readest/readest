@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { Book } from '@/types/book';
 import { getBookWithUpdatedMetadata } from '@/utils/book';
@@ -27,8 +28,13 @@ export interface BookDetailModalProps {
   onClose: () => void;
   /** Render in the library's pinned sidebar instead of a dialog (#7908). */
   isPinned?: boolean;
-  /** Offers the pin in the title bar; left out where Book Details can't pin. */
-  onTogglePin?: () => void;
+  /** The sidebar's panel the pinned details render into. */
+  panel?: HTMLElement | null;
+  /**
+   * Offers the pin in the title bar; left out where Book Details can't pin.
+   * Gets the book being edited, which unpinning keeps on screen.
+   */
+  onTogglePin?: (keep?: Book) => void;
   handleBookDownload?: (book: Book, options?: { redownload?: boolean; queued?: boolean }) => void;
   handleBookUpload?: (book: Book) => void;
   handleBookDelete?: (book: Book) => void;
@@ -61,6 +67,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   isOpen,
   onClose,
   isPinned = false,
+  panel,
   onTogglePin,
   handleBookDownload,
   handleBookUpload,
@@ -329,8 +336,8 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   const currentDeleteConfig = activeDeleteAction ? deleteConfigs[activeDeleteAction] : null;
 
   const title = editMode ? _('Edit Metadata') : _('Book Details');
-  // Pinning remounts the details, so an edit in progress would be lost.
-  const togglePin = editMode ? undefined : onTogglePin;
+  // Unpinned, an edit in progress stays on screen: it moves into the dialog.
+  const togglePin = onTogglePin && (() => onTogglePin(editMode ? book : undefined));
 
   const content = (
     <div className='flex w-full select-text items-start justify-center'>
@@ -424,13 +431,15 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   );
 
   if (isPinned) {
-    return (
+    if (!panel) return null;
+    return createPortal(
       <>
         <BookDetailPanel title={title} onTogglePin={togglePin}>
           {content}
         </BookDetailPanel>
         {overlays}
-      </>
+      </>,
+      panel,
     );
   }
 

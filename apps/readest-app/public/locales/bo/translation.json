@@ -3062,5 +3062,6 @@
   "Reading Days": "ཀློག་པའི་ཉིན་མོ།",
   "Unpin Book Details": "དཔེ་དེབ་ཀྱི་གནས་ཚུལ་བཤོལ་བ།",
   "Pin Book Details": "དཔེ་དེབ་ཀྱི་གནས་ཚུལ་བཀར་བ།",
-  "Select a book to see its details": "གནས་ཚུལ་ལྟ་བར་དཔེ་དེབ་ཅིག་འདེམས་རོགས།"
+  "Select a book to see its details": "གནས་ཚུལ་ལྟ་བར་དཔེ་དེབ་ཅིག་འདེམས་རོགས།",
+  "Resize Book Details": "དཔེ་དེབ་ཀྱི་གནས་ཚུལ་རྒྱས་པ་གཅོད་སྒྲིག"
 }

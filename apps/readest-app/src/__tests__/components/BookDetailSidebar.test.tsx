@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, render, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 
 import { Book } from '@/types/book';
 import BookDetailModal from '@/components/metadata/BookDetailModal';
+import BookDetails from '@/components/metadata/BookDetails';
 import BookDetailSidebar from '@/components/metadata/BookDetailSidebar';
+import { saveSysSettings } from '@/helpers/settings';
 import { DropdownProvider } from '@/context/DropdownContext';
 import { useLibraryStore } from '@/store/libraryStore';
 
@@ -43,6 +45,7 @@ vi.mock('@/store/settingsStore', () => ({
       metadataOthersCollapsed: true,
       metadataDescriptionCollapsed: true,
       metadataStatsCollapsed: true,
+      libraryBookDetailsWidth: 480,
     },
   }),
 }));
@@ -93,7 +96,16 @@ vi.mock('@/components/DeleteConfirmAlert', () => ({
 vi.mock('@/components/metadata/SourceSelector', () => ({ __esModule: true, default: () => null }));
 vi.mock('@/components/Spinner', () => ({ __esModule: true, default: () => null }));
 
-afterEach(() => cleanup());
+// The sidebar's panel the pinned details render into.
+let panel: HTMLDivElement;
+beforeEach(() => {
+  panel = document.createElement('div');
+  document.body.appendChild(panel);
+});
+afterEach(() => {
+  cleanup();
+  panel.remove();
+});
 
 const makeBook = (hash: string, title: string): Book =>
   ({
@@ -111,12 +123,12 @@ const makeBook = (hash: string, title: string): Book =>
 const bookA = makeBook('aaa', 'Book A');
 const bookB = makeBook('bbb', 'Book B');
 
-// The shelf the sidebar's books come from.
-beforeEach(() => useLibraryStore.setState({ library: [bookA, bookB] }));
+// The library the sidebar's books come from, and the shelf it is showing.
+beforeEach(() => useLibraryStore.setState({ library: [bookA, bookB], currentBookshelf: [] }));
 
 const renderSidebar = (
   book: Book | null,
-  props: Partial<React.ComponentProps<typeof BookDetailSidebar>> = {},
+  props: Partial<React.ComponentProps<typeof BookDetails>> = {},
 ) => {
   const allProps = {
     onClose: vi.fn(),
@@ -128,20 +140,20 @@ const renderSidebar = (
   };
   const ui = (b: Book | null) => (
     <DropdownProvider>
-      <BookDetailSidebar book={b} {...allProps} />
+      <BookDetails book={b} isPinned panel={panel} {...allProps} />
     </DropdownProvider>
   );
   const result = render(ui(book));
   return { ...result, props: allProps, showBook: (b: Book | null) => result.rerender(ui(b)) };
 };
 
-const openDelete = (container: HTMLElement) => {
-  fireEvent.click(container.querySelector('button[aria-label="Delete Book Options"]')!);
+const openDelete = () => {
+  fireEvent.click(document.querySelector('button[aria-label="Delete Book Options"]')!);
   fireEvent.click(screen.getByText('Remove from Cloud & Device'));
 };
 
 describe('pinned Book Details sidebar (#7908)', () => {
-  it('asks for a book while none is shown and unpins from its header', () => {
+  it('asks for a book while the shelf is empty and unpins from its header', () => {
     const { props } = renderSidebar(null);
 
     expect(screen.getByText('Book Details')).toBeTruthy();
@@ -149,6 +161,25 @@ describe('pinned Book Details sidebar (#7908)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Unpin Book Details' }));
     expect(props.onTogglePin).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the shelf's first book while no book is picked", async () => {
+    useLibraryStore.setState({ currentBookshelf: [bookB, bookA] });
+    renderSidebar(null);
+
+    expect(await screen.findByText('Book B')).toBeTruthy();
+    expect(screen.queryByText('Select a book to see its details')).toBeNull();
+  });
+
+  it('follows the shelf to its first book while no book is picked', async () => {
+    useLibraryStore.setState({ currentBookshelf: [bookB, bookA] });
+    renderSidebar(null);
+    await screen.findByText('Book B');
+
+    act(() => useLibraryStore.setState({ currentBookshelf: [bookA] }));
+
+    expect(await screen.findByText('Book A')).toBeTruthy();
+    expect(screen.queryByText('Book B')).toBeNull();
   });
 
   it('shows the book beside the shelf rather than in a dialog', async () => {
@@ -160,8 +191,8 @@ describe('pinned Book Details sidebar (#7908)', () => {
   });
 
   it('drops a delete confirmation when another book is shown', async () => {
-    const { container, props, showBook } = renderSidebar(bookA);
-    openDelete(container);
+    const { props, showBook } = renderSidebar(bookA);
+    openDelete();
     expect(screen.getByTestId('delete-confirm')).toBeTruthy();
 
     showBook(bookB);
@@ -192,25 +223,106 @@ describe('pinned Book Details sidebar (#7908)', () => {
     expect(screen.getByText('Book A')).toBeTruthy();
   });
 
-  it('lets go of a book deleted from the shelf', async () => {
+  it("goes back to the shelf's first book when the shown one is deleted from the shelf", async () => {
+    useLibraryStore.setState({ currentBookshelf: [bookA, bookB] });
     renderSidebar(bookA);
     await screen.findByText('Book A');
 
-    act(() => useLibraryStore.setState({ library: [{ ...bookA, deletedAt: 1 }, bookB] }));
+    act(() =>
+      useLibraryStore.setState({
+        library: [{ ...bookA, deletedAt: 1 }, bookB],
+        currentBookshelf: [bookB],
+      }),
+    );
 
-    expect(screen.getByText('Select a book to see its details')).toBeTruthy();
+    expect(await screen.findByText('Book B')).toBeTruthy();
     expect(screen.queryByText('Book A')).toBeNull();
   });
 
   it('clears the details once the book is deleted', async () => {
-    const { container, props } = renderSidebar(bookA);
+    const { props } = renderSidebar(bookA);
     await screen.findByText('Book A');
 
-    openDelete(container);
+    openDelete();
     fireEvent.click(screen.getByTestId('delete-confirm'));
 
     expect(props.handleBookDelete).toHaveBeenCalledExactlyOnceWith(bookA);
     expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('pinning Book Details while editing (#7908)', () => {
+  // As the library page does: unpinning hides the details unless an edit is kept.
+  const Harness = () => {
+    const [pinned, setPinned] = useState(false);
+    const [book, setBook] = useState<Book | null>(bookA);
+    return (
+      <DropdownProvider>
+        <BookDetails
+          book={book}
+          isPinned={pinned}
+          panel={panel}
+          onClose={() => setBook(null)}
+          onTogglePin={(keep) => {
+            if (pinned) setBook(keep ?? null);
+            setPinned(!pinned);
+          }}
+          handleBookMetadataUpdate={vi.fn()}
+        />
+      </DropdownProvider>
+    );
+  };
+
+  it('keeps an edit in progress when pinned and unpinned', async () => {
+    render(<Harness />);
+    fireEvent.click(await screen.findByTitle('Edit Metadata'));
+    fireEvent.change(screen.getByDisplayValue('Book A'), { target: { value: 'Book A, revised' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pin Book Details' }));
+
+    expect(screen.queryByTestId('dialog')).toBeNull();
+    expect(panel.querySelector('input[value="Book A, revised"]')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unpin Book Details' }));
+
+    expect(screen.getByTestId('dialog')).toBeTruthy();
+    expect(screen.getByDisplayValue('Book A, revised')).toBeTruthy();
+  });
+
+  it('unpins the details view without keeping the book on screen', async () => {
+    const onTogglePin = vi.fn();
+    renderSidebar(bookA, { onTogglePin });
+    await screen.findByText('Book A');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unpin Book Details' }));
+
+    expect(onTogglePin).toHaveBeenCalledOnce();
+    expect(onTogglePin.mock.calls[0]![0]).toBeUndefined();
+  });
+});
+
+describe('resizing the pinned Book Details (#7908)', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
+    vi.mocked(saveSysSettings).mockClear();
+  });
+
+  it('resizes from its edge between its minimum and the room the shelf header needs', () => {
+    render(<BookDetailSidebar panelRef={vi.fn()} />);
+    const edge = screen.getByRole('slider', { name: 'Resize Book Details' });
+    expect(edge.getAttribute('aria-valuenow')).toBe('480');
+
+    for (let i = 0; i < 30; i++) fireEvent.keyDown(edge, { key: 'ArrowLeft' });
+    // 1280px window less the 440px the shelf keeps for its header.
+    expect(edge.getAttribute('aria-valuenow')).toBe('840');
+
+    for (let i = 0; i < 30; i++) fireEvent.keyDown(edge, { key: 'ArrowRight' });
+    expect(edge.getAttribute('aria-valuenow')).toBe('400');
+    expect(saveSysSettings).toHaveBeenLastCalledWith(
+      expect.anything(),
+      'libraryBookDetailsWidth',
+      400,
+    );
   });
 });
 
