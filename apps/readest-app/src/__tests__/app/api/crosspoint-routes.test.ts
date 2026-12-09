@@ -1744,6 +1744,19 @@ describe('vocabulary', () => {
     ]);
   });
 
+  // Dated later than a delete, it would bring the word back on every send.
+  it('dates a lookup from a clock set in the future to when it arrives', async () => {
+    results['books.select'] = { data: [libraryBook], error: null };
+    await send({ lookups: [{ ...lookup, timestamp: 4070908800 }] });
+    const now = Date.parse(NOW);
+    expect(saved()).toEqual([
+      expect.objectContaining({
+        created_at: now,
+        occurrences: [expect.objectContaining({ at: now })],
+      }),
+    ]);
+  });
+
   it('skips lookups it can’t file and saves the rest', async () => {
     results['books.select'] = { data: [libraryBook], error: null };
     await send({ lookups: [{ ...lookup, word: '…' }, { title: TITLE }, 'junk', null, lookup] });

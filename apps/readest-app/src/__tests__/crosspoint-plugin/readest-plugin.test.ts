@@ -597,6 +597,8 @@ describe('Readest CrossPoint plugin', () => {
     const keepInBrowser = (id: string, access_token: string) =>
       localStorage.setItem(BROWSER_KEY, JSON.stringify({ id, access_token }));
     const signedIn = { username: EMAIL, keyId: 'reader-key-id', revoke: [] };
+    // The last lookup sent, and the account it went to.
+    const sentTo = (id: string, username = EMAIL) => ({ username, id });
 
     it('has this browser approve a code once, then sends the reader’s lookups', async () => {
       let approved = false;
@@ -622,7 +624,7 @@ describe('Readest CrossPoint plugin', () => {
       expect(files()[ACCOUNT_FILE]).toEqual({
         ...signedIn,
         revoke: ['new-key-id'],
-        vocabularySent: 'a2',
+        vocabularySent: { username: EMAIL, id: 'a2' },
       });
       expect(JSON.parse(localStorage.getItem(BROWSER_KEY)!)).toEqual({
         id: 'new-key-id',
@@ -640,13 +642,13 @@ describe('Readest CrossPoint plugin', () => {
         record('a2', 'Jabberwock'),
         record('a3', 'Bandersnatch'),
       );
-      await mount({ ...signedIn, revoke: ['browser-key-id'], vocabularySent: 'a1' });
+      await mount({ ...signedIn, revoke: ['browser-key-id'], vocabularySent: sentTo('a1') });
       await vi.waitFor(() => expect(vocabularyText()).toBe('Sent 2 lookups to Readest.'));
       expect(sent()).toEqual([
         { auth: 'Bearer browser-key', lookups: [lookup('Jabberwock'), lookup('Bandersnatch')] },
       ]);
       expect(relayCalls('POST', '/code', SIGN_IN)).toEqual([]);
-      expect(files()[ACCOUNT_FILE]).toMatchObject({ vocabularySent: 'a3' });
+      expect(files()[ACCOUNT_FILE]).toMatchObject({ vocabularySent: sentTo('a3') });
 
       field('vocabulary').click();
       await vi.waitFor(() => expect(vocabularyText()).toBe('No new lookups to send.'));
@@ -657,9 +659,61 @@ describe('Readest CrossPoint plugin', () => {
       readest();
       keepInBrowser('browser-key-id', 'browser-key');
       vocabularyFile = lines(record('b1', 'Curiouser'));
-      await mount({ ...signedIn, revoke: ['browser-key-id'], vocabularySent: 'a3' });
+      await mount({ ...signedIn, revoke: ['browser-key-id'], vocabularySent: sentTo('a3') });
       await vi.waitFor(() => expect(vocabularyText()).toBe('Sent 1 lookup to Readest.'));
       expect(sent()).toEqual([{ auth: 'Bearer browser-key', lookups: [lookup('Curiouser')] }]);
+    });
+
+    // A browser signed in to Readest as someone else may approve the code.
+    it('refuses a code approved for another account than the reader’s', async () => {
+      let approved = false;
+      const other = { ...KEY, username: 'other@example.com' };
+      readest({ token: () => (approved ? json(200, other) : PENDING) });
+      vocabularyFile = lines(record('a1', 'Curiouser'));
+      await mount(signedIn);
+      field('vocabulary').click();
+      await vi.waitFor(() => expect(vocabularyText()).toBe('Waiting for approval…'));
+      approved = true;
+      await vi.waitFor(() =>
+        expect(vocabularyText()).toBe(
+          `Failed to send lookups: the code was approved as other@example.com, but this reader is signed in as ${EMAIL}.`,
+        ),
+      );
+      expect(sent()).toEqual([]);
+      expect(relayCalls('DELETE')).toEqual([['DELETE', `${API}/keys/new-key-id`, {}, '']]);
+      expect(localStorage.getItem(BROWSER_KEY)).toBeNull();
+      expect(files()[ACCOUNT_FILE]).toBeUndefined();
+    });
+
+    it('remembers what it sent across signing out and in to the same account', async () => {
+      readest();
+      keepInBrowser('browser-key-id', 'browser-key');
+      vocabularyFile = lines(record('a1', 'Curiouser'), record('a2', 'Jabberwock'));
+      await mount({ ...signedIn, revoke: ['browser-key-id'], vocabularySent: sentTo('a1') });
+      await vi.waitFor(() => expect(vocabularyText()).toBe('Sent 1 lookup to Readest.'));
+      field('signout').click();
+      await vi.waitFor(() => expect(statusText()).toBe('Signed out.'));
+      expect(files()[ACCOUNT_FILE]).toEqual({ vocabularySent: sentTo('a2') });
+
+      vocabularyFile += lines(record('a3', 'Bandersnatch'));
+      await signIn();
+      await vi.waitFor(() => expect(vocabularyText()).toBe('Sent 1 lookup to Readest.'));
+      expect(sent().map(({ lookups }) => lookups)).toEqual([
+        [lookup('Jabberwock')],
+        [lookup('Bandersnatch')],
+      ]);
+      expect(files()[ACCOUNT_FILE]).toMatchObject({ vocabularySent: sentTo('a3') });
+    });
+
+    it('sends every lookup to another account', async () => {
+      readest();
+      vocabularyFile = lines(record('a1', 'Curiouser'), record('a2', 'Jabberwock'));
+      await mount({ vocabularySent: sentTo('a2', 'other@example.com') });
+      await signIn();
+      await vi.waitFor(() => expect(vocabularyText()).toBe('Sent 2 lookups to Readest.'));
+      expect(sent()).toEqual([
+        { auth: 'Bearer device-key', lookups: [lookup('Curiouser'), lookup('Jabberwock')] },
+      ]);
     });
 
     it('keeps the key it signed in with and sends right away', async () => {
@@ -718,7 +772,7 @@ describe('Readest CrossPoint plugin', () => {
       expect(first.length).toBeGreaterThan(1);
       expect(first.length).toBeLessThan(60);
       expect(files()[ACCOUNT_FILE]).toMatchObject({
-        vocabularySent: `r${first.length - 1}`,
+        vocabularySent: sentTo(`r${first.length - 1}`),
       });
     });
 

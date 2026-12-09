@@ -126,8 +126,9 @@ page opens, it sends the words looked up since the last send, and **Send
 vocabulary** sends them when you ask.
 
 The card can't read the reader's key, so the browser keeps a key of its own.
-The first time a browser sends, it shows a code to approve, as Sign in does; a
-browser you signed in with already has one. Signing in again or out revokes
+The first time a browser sends, it shows a code to approve, as Sign in does,
+with the Readest account the reader is signed in to; a browser you signed in
+with already has one. Signing in again or out revokes
 these keys too.
 
 Each word is added to Readest's Vocabulary as a lookup in Readest is: under the

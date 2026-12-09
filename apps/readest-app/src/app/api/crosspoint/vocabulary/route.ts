@@ -73,10 +73,11 @@ export async function POST(request: Request) {
     }
     const book = books.get(bookKey);
     const lang = book ? bookLanguage(book) : 'und';
-    // Unix seconds, or null when the reader's clock wasn't set.
+    // Unix seconds, or null when the reader's clock wasn't set. Never later
+    // than now: a lookup dated after a delete brings the word back.
     const at =
       typeof timestamp === 'number' && Number.isSafeInteger(timestamp) && timestamp > 0
-        ? timestamp * 1000
+        ? Math.min(timestamp * 1000, Date.now())
         : Date.now();
     const row = entryToRow({
       id: entryId(lang, key),

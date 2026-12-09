@@ -191,9 +191,11 @@ CrossPoint.registerPlugin(async (container, api) => {
     // Signed out while the code was being approved.
     if (current !== attempt) return dropKey(key);
     const replaced = replacedKeys();
+    // Kept for the account it names, so signing in again sends only new lookups.
+    const { vocabularySent } = account;
     // Recorded before the key is handed out, so a failure below can't leave a
     // key that nothing revokes.
-    await saveAccount({ revoke: [...replaced, key.id] });
+    await saveAccount({ revoke: [...replaced, key.id], vocabularySent });
     await writeJson(TOKEN_PATH, { access_token: key.access_token });
     const settings = await readSettings();
     if ($('[name="kosync"]').checked) {
@@ -214,6 +216,7 @@ CrossPoint.registerPlugin(async (container, api) => {
       username: key.username,
       keyId: key.id,
       revoke: await revokeKeys(replaced),
+      vocabularySent,
     });
     keepKey(key);
     status(`Signed in as ${key.username}.`);
@@ -242,7 +245,8 @@ CrossPoint.registerPlugin(async (container, api) => {
       try {
         // Revoked first: a key left anywhere on the card is then useless.
         const failed = await revokeKeys(replacedKeys());
-        await saveAccount(failed.length ? { revoke: failed } : {});
+        const { vocabularySent } = account;
+        await saveAccount(failed.length ? { revoke: failed, vocabularySent } : { vocabularySent });
         forgetKey();
         // Signed out from here on: a reload shows Sign in even if the cleanup
         // below fails, so the buttons say so too.
@@ -260,8 +264,8 @@ CrossPoint.registerPlugin(async (container, api) => {
     });
   };
 
-  // The lookups the reader saved after the last one sent, all of them when the
-  // file no longer holds that one. Null when it saved none.
+  // The lookups the reader saved after the last one sent to this account, all
+  // of them when the file no longer holds that one. Null when it saved none.
   const newLookups = async () => {
     const res = await fetch(`/download?path=${encodeURIComponent(VOCABULARY_PATH)}`);
     if (res.status === 404) return null;
@@ -273,7 +277,9 @@ CrossPoint.registerPlugin(async (container, api) => {
         if (lookup?.id) lookups.push(lookup);
       } catch {}
     }
-    return lookups.slice(lookups.findIndex((lookup) => lookup.id === account.vocabularySent) + 1);
+    const { username, id } = account.vocabularySent ?? {};
+    const last = username === account.username ? id : undefined;
+    return lookups.slice(lookups.findIndex((lookup) => lookup.id === last) + 1);
   };
   // What Readest uses: the definition and the reader's layout stay on the card.
   const lookupFields = ({ word, title, author, timestamp }) => ({ word, title, author, timestamp });
@@ -294,7 +300,7 @@ CrossPoint.registerPlugin(async (container, api) => {
         throw new Error('Readest refused this browser’s key. Send again to approve a new one.');
       }
       if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
-      const vocabularySent = batch[batch.length - 1].id;
+      const vocabularySent = { username: account.username, id: batch[batch.length - 1].id };
       // Not after a sign-out: the account file is the next account's then.
       await exclusive(() => current === attempt && saveAccount({ ...account, vocabularySent }));
     };
@@ -318,6 +324,13 @@ CrossPoint.registerPlugin(async (container, api) => {
     if (current !== attempt) {
       await dropKey(key);
       return false;
+    }
+    // Approved in a browser signed in to Readest as someone else.
+    if (key.username !== account.username) {
+      await dropKey(key);
+      throw new Error(
+        `the code was approved as ${key.username}, but this reader is signed in as ${account.username}.`,
+      );
     }
     await saveAccount({ ...account, revoke: [...(account.revoke ?? []), key.id] });
     keepKey(key);
