@@ -70,6 +70,17 @@ describe('CustomTTSServiceEditor', () => {
     expect(screen.queryByLabelText('Instructions')).toBeNull();
   });
 
+  it('offers no format or instructions for ElevenLabs, which takes neither', () => {
+    const eleven = {
+      ...service,
+      baseUrl: 'https://api.elevenlabs.io/v1',
+      model: 'eleven_multilingual_v2',
+    };
+    render(<CustomTTSServiceEditor service={eleven} onBack={vi.fn()} />);
+    expect(screen.queryByLabelText('Format')).toBeNull();
+    expect(screen.queryByLabelText('Instructions')).toBeNull();
+  });
+
   it('names the URL it tried when the test fails', async () => {
     fetchMock.mockImplementation(async () => new Response('Not found', { status: 404 }));
     render(<CustomTTSServiceEditor service={service} onBack={vi.fn()} />);
@@ -96,6 +107,20 @@ describe('CustomTTSServiceEditor', () => {
     fireEvent.click(screen.getByText('Test'));
     expect((await screen.findByText(/HTTP 404/)).textContent).toContain(
       'https://api.fish.audio/v1/tts/stream/with-timestamp',
+    );
+  });
+
+  it('names the ElevenLabs timestamped URL when its test fails', async () => {
+    fetchMock.mockImplementation(async () => new Response('Not found', { status: 404 }));
+    const eleven = {
+      ...service,
+      baseUrl: 'https://api.elevenlabs.io/v1',
+      model: 'eleven_multilingual_v2',
+    };
+    render(<CustomTTSServiceEditor service={eleven} onBack={vi.fn()} />);
+    fireEvent.click(screen.getByText('Test'));
+    expect((await screen.findByText(/HTTP 404/)).textContent).toContain(
+      'https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/with-timestamps',
     );
   });
 });

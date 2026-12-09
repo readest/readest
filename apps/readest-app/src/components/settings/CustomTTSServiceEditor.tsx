@@ -4,6 +4,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useCustomTTSStore } from '@/store/customTTSStore';
 import {
+  isElevenLabsService,
   isFishService,
   isMiMoService,
   OpenAICompatibleSpeechProvider,
@@ -209,7 +210,7 @@ const CustomTTSServiceEditor: React.FC<CustomTTSServiceEditorProps> = ({ service
             placeholder='Kore, Puck, Zephyr'
           />
         </Field>
-        {!isFishService(draft) && (
+        {!isFishService(draft) && !isElevenLabsService(draft) && (
           <Field id='tts-instructions' label={_('Instructions')}>
             <textarea
               id='tts-instructions'
@@ -221,7 +222,7 @@ const CustomTTSServiceEditor: React.FC<CustomTTSServiceEditorProps> = ({ service
             />
           </Field>
         )}
-        {!isMiMoService(draft) && !isFishService(draft) && (
+        {!isMiMoService(draft) && !isFishService(draft) && !isElevenLabsService(draft) && (
           <SettingsRow label={_('Format')}>
             <SettingsSelect
               value={draft.responseFormat ?? 'mp3'}
