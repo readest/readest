@@ -29,7 +29,7 @@ const TABBABLE =
   'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), ' +
   'textarea:not(:disabled), iframe, summary, [contenteditable], [tabindex]';
 
-const getTabbables = (root: HTMLElement) =>
+export const getTabbables = (root: HTMLElement) =>
   Array.from(root.querySelectorAll<HTMLElement>(TABBABLE)).filter(
     (el) =>
       el.tabIndex >= 0 &&
@@ -37,7 +37,7 @@ const getTabbables = (root: HTMLElement) =>
       getComputedStyle(el).visibility !== 'hidden',
   );
 
-const isSameRadioGroup = (a: Element, b: Element) =>
+export const isSameRadioGroup = (a: Element, b: Element) =>
   a instanceof HTMLInputElement &&
   b instanceof HTMLInputElement &&
   a.type === 'radio' &&

@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
+import { getTabbables, isSameRadioGroup } from '@/components/Dialog';
 import ModalPortal from '@/components/ModalPortal';
 import { BoxedList, SettingsRow } from '@/components/settings/primitives';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
@@ -42,12 +43,49 @@ const BookStatsMergeDialog: React.FC<BookStatsMergeDialogProps> = ({
   const { describe, inLibrary } = useBookStatsEntries();
   const titleId = useId();
   const [checked, setChecked] = useState<Set<string>>(new Set());
-  // Keep the entry whose file is in the library, else the one read last.
-  const [kept, setKept] = useState(() => (books.find((b) => inLibrary(b.md5)) ?? books[0])?.md5);
+  const [picked, setPicked] = useState<string>();
+  // The entry picked, else the one whose file is in the library once that has
+  // loaded, else the one read last.
+  const kept = picked ?? (books.find((b) => inLibrary(b.md5)) ?? books[0])?.md5;
   const [merging, setMerging] = useState(false);
   const ref = useKeyDownActions({ onCancel: onClose });
+  // What opened the dialog; a menu item leaves with its menu, so its toggle.
+  const [opener] = useState(() => {
+    const active = document.activeElement as HTMLElement | null;
+    const menu = active?.closest('.dropdown-container');
+    return menu?.querySelector<HTMLElement>('.dropdown-toggle') ?? active;
+  });
 
-  useEffect(() => ref.current?.focus(), [ref]);
+  // The dialogs beneath leave a portal's focus to it: keep Tab inside, and
+  // give focus back to what opened the dialog when it closes.
+  useEffect(() => {
+    const box = ref.current;
+    if (!box) return undefined;
+    box.focus();
+    const keepTabInside = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const active = event.target as Element;
+      const ahead = event.shiftKey
+        ? Node.DOCUMENT_POSITION_PRECEDING
+        : Node.DOCUMENT_POSITION_FOLLOWING;
+      const tabbables = getTabbables(box);
+      // The rest of a radio group isn't a Tab stop: Tab leaves the group.
+      const hasNext = tabbables.some(
+        (el) =>
+          el !== active &&
+          !isSameRadioGroup(el, active) &&
+          active.compareDocumentPosition(el) & ahead,
+      );
+      if (hasNext) return;
+      event.preventDefault();
+      tabbables[event.shiftKey ? tabbables.length - 1 : 0]?.focus();
+    };
+    box.addEventListener('keydown', keepTabInside);
+    return () => {
+      box.removeEventListener('keydown', keepTabInside);
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [ref, opener]);
 
   const target = keep?.book ?? toStatBook(books.find((b) => b.md5 === kept)!);
   const sources = books.filter((b) => (keep ? checked.has(b.md5) : b.md5 !== kept)).map(toStatBook);
@@ -99,7 +137,6 @@ const BookStatsMergeDialog: React.FC<BookStatsMergeDialogProps> = ({
       <input
         type='checkbox'
         className='checkbox checkbox-sm'
-        aria-label={book.title}
         checked={checked.has(book.md5)}
         onChange={() =>
           setChecked((prev) => {
@@ -142,9 +179,8 @@ const BookStatsMergeDialog: React.FC<BookStatsMergeDialogProps> = ({
               type='radio'
               name={titleId}
               className='radio radio-sm'
-              aria-label={book.title}
               checked={kept === book.md5}
-              onChange={() => setKept(book.md5)}
+              onChange={() => setPicked(book.md5)}
             />,
           ),
         )}

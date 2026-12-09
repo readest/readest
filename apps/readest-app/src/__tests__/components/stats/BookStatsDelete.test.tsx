@@ -121,8 +121,8 @@ describe('Statistics by Book', () => {
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
     const deleteSelected = screen.getByRole('button', { name: 'Delete' });
     expect((deleteSelected as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Dune (copy 1)' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Dune (copy 2)' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Dune \(copy 1\)/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Dune \(copy 2\)/ }));
     expect(screen.getByText('2 selected')).toBeTruthy();
 
     fireEvent.click(deleteSelected);

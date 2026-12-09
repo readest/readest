@@ -155,7 +155,6 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
               <input
                 type='checkbox'
                 className='checkbox checkbox-sm'
-                aria-label={book.title}
                 checked={checked.has(book.md5)}
                 onChange={() => toggle(book.md5)}
               />
@@ -195,6 +194,7 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
                 >
                   <MenuItem
                     label={_('Merge Statistics')}
+                    transient
                     Icon={MdCallMerge}
                     onClick={() =>
                       setMerging({ books: books.filter((b) => b !== book), keep: book })
@@ -202,6 +202,7 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
                   />
                   <MenuItem
                     label={_('Delete Statistics')}
+                    transient
                     Icon={MdOutlineDelete}
                     iconClassName='text-error'
                     onClick={() => setDeleting([toStatBook(book)])}
