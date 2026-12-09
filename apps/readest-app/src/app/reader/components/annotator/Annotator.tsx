@@ -290,7 +290,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     },
     [],
   );
-  const selectionIsOcr = !!selection && isOcrRange(selection.range);
+  // A selection across pages is recognised text if any of its parts is.
+  const selectionIsOcr =
+    !!selection && (selection.segments ?? [selection]).some(({ range }) => isOcrRange(range));
   const [contentEpoch, setContentEpoch] = useState(0);
   const [showAnnotPopup, setShowAnnotPopup] = useState(false);
   const [showDictionaryPopup, setShowDictionaryPopup] = useState(false);
