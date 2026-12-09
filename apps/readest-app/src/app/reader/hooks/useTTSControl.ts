@@ -385,6 +385,9 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         controller.setSkipInlineAnnotations(
           getViewSettings(bookKey)?.ttsSkipInlineAnnotations ?? false,
         );
+        controller.setSkipEmbeddedTranslation(
+          getViewSettings(bookKey)?.hideEmbeddedTranslation ?? false,
+        );
         await controller.attachView(view, {
           bookKey,
           preprocessCallback: preprocessSSMLForTTS,
@@ -951,6 +954,12 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     );
   }, [viewSettings?.ttsSkipInlineAnnotations]);
 
+  useEffect(() => {
+    ttsControllerRef.current?.setSkipEmbeddedTranslation(
+      viewSettings?.hideEmbeddedTranslation ?? false,
+    );
+  }, [viewSettings?.hideEmbeddedTranslation]);
+
   // handleStop (defined before handleTTSSpeak/handleTTSStop which reference it)
   const handleStop = useCallback(
     async (bookKey: string) => {
@@ -1077,6 +1086,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           handleSectionChange,
         );
         ttsController.setSkipInlineAnnotations(viewSettings.ttsSkipInlineAnnotations ?? false);
+        ttsController.setSkipEmbeddedTranslation(viewSettings.hideEmbeddedTranslation ?? false);
         ttsController.setCustomTTSServices(getEnabledCustomTTSServices);
         // The constructor takes the view directly (attachView, which also binds
         // this, only runs on the background-session reattach path), so set the

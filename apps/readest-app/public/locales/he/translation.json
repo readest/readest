@@ -3211,5 +3211,10 @@
   "AI Credits": "קרדיטים של בינה מלאכותית",
   "{{percentage}}% of Weekly AI Credits Used.": "נוצלו {{percentage}}% מהקרדיטים השבועיים של הבינה המלאכותית.",
   "{{days}}d": "{{days}} י׳",
-  "{{days}}d {{hours}}h": "{{days}} י׳ {{hours}} ש׳"
+  "{{days}}d {{hours}}h": "{{days}} י׳ {{hours}} ש׳",
+  "Hide Embedded Translation": "הסתר תרגום מוטמע",
+  "Translations in bilingual EPUBs": "תרגומים בקובצי EPUB דו־לשוניים",
+  "Show / Hide Embedded Translation": "הצג / הסתר תרגום מוטמע",
+  "Increase Translation Opacity": "הגבר את אטימות התרגום",
+  "Decrease Translation Opacity": "הפחת את אטימות התרגום"
 }

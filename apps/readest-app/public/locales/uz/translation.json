@@ -3130,5 +3130,10 @@
   "AI Credits": "SI kreditlari",
   "{{percentage}}% of Weekly AI Credits Used.": "Haftalik SI kreditlarining {{percentage}}% ishlatildi.",
   "{{days}}d": "{{days}} kun",
-  "{{days}}d {{hours}}h": "{{days}} kun {{hours}} soat"
+  "{{days}}d {{hours}}h": "{{days}} kun {{hours}} soat",
+  "Hide Embedded Translation": "Ichki tarjimani yashirish",
+  "Translations in bilingual EPUBs": "Ikki tilli EPUB'lardagi tarjimalar",
+  "Show / Hide Embedded Translation": "Ichki tarjimani ko‘rsatish / yashirish",
+  "Increase Translation Opacity": "Tarjima noshaffofligini oshirish",
+  "Decrease Translation Opacity": "Tarjima noshaffofligini kamaytirish"
 }

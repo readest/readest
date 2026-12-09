@@ -301,6 +301,8 @@ export interface RevivedBook {
   book: Book;
   /** The book's metadata as stored in the backup. */
   backup: Book;
+  /** When the local copy was deleted: the tombstone the restore replaces. */
+  deletedAt: number;
 }
 
 /**
@@ -313,7 +315,11 @@ export interface RevivedBook {
  * `updatedAt` is bumped so the restore out-ranks the cloud's deletion
  * tombstone in the next sync's last-writer-wins merge. A single uniform
  * offset is applied to every revived book, so their relative `updatedAt`
- * order — and thus the library's "Updated" sort — is preserved exactly.
+ * order — and thus the library's "Updated" sort — is preserved. A book whose
+ * tombstone is newer than that (a delete that left `updatedAt` alone, such as
+ * an Audiobookshelf server removal) is lifted just above it instead, as the
+ * library save keeps a tombstone over an older row (#8531); a larger shared
+ * offset would future-date the other books.
  * `syncedAt` is cleared so the next push re-uploads them and corrects the
  * cloud rows. Mutates the `book` of each entry in place.
  */
@@ -326,8 +332,8 @@ export function reviveRestoredBooks(revived: RevivedBook[], now: number = Date.n
   // offset >= 1 guarantees every book out-ranks its (un-bumped) cloud copy
   // while a single shared offset keeps their relative order intact.
   const offset = Math.max(1, now - maxUpdatedAt);
-  for (const { book, backup } of revived) {
-    book.updatedAt += offset;
+  for (const { book, backup, deletedAt } of revived) {
+    book.updatedAt = Math.max(book.updatedAt + offset, deletedAt + 1);
     book.syncedAt = null;
     book.downloadedAt = backup.downloadedAt ?? book.downloadedAt ?? now;
     book.coverDownloadedAt = backup.coverDownloadedAt ?? book.coverDownloadedAt ?? now;
@@ -653,9 +659,12 @@ async function restoreLibraryEntries(
       // Merge book metadata (timestamps, deletedAt reconciliation). A book
       // deleted locally but present in the backup is "revived" — collect it
       // so its download state and updatedAt can be fixed up after the loop.
-      const wasRevived = !!existingBook.deletedAt && !backupBook.deletedAt;
+      // Read the tombstone first: the merge clears it.
+      const tombstone = backupBook.deletedAt ? null : existingBook.deletedAt;
       Object.assign(existingBook, mergeBookMetadata(existingBook, backupBook));
-      if (wasRevived) revivedBooks.push({ book: existingBook, backup: backupBook });
+      if (tombstone) {
+        revivedBooks.push({ book: existingBook, backup: backupBook, deletedAt: tombstone });
+      }
       booksUpdated++;
     } else {
       // Add new book: extract all files

@@ -3130,5 +3130,10 @@
   "AI Credits": "Yapay Zekâ Kredileri",
   "{{percentage}}% of Weekly AI Credits Used.": "Haftalık yapay zekâ kredilerinin %{{percentage}} kadarı kullanıldı.",
   "{{days}}d": "{{days}} g",
-  "{{days}}d {{hours}}h": "{{days}} g {{hours}} sa"
+  "{{days}}d {{hours}}h": "{{days}} g {{hours}} sa",
+  "Hide Embedded Translation": "Gömülü çeviriyi gizle",
+  "Translations in bilingual EPUBs": "İki dilli EPUB'lardaki çeviriler",
+  "Show / Hide Embedded Translation": "Gömülü çeviriyi göster / gizle",
+  "Increase Translation Opacity": "Çeviri opaklığını artır",
+  "Decrease Translation Opacity": "Çeviri opaklığını azalt"
 }

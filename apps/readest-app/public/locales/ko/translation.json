@@ -3049,5 +3049,10 @@
   "AI Credits": "AI 크레딧",
   "{{percentage}}% of Weekly AI Credits Used.": "주간 AI 크레딧의 {{percentage}}%를 사용했습니다.",
   "{{days}}d": "{{days}}일",
-  "{{days}}d {{hours}}h": "{{days}}일 {{hours}}시간"
+  "{{days}}d {{hours}}h": "{{days}}일 {{hours}}시간",
+  "Hide Embedded Translation": "포함된 번역 숨기기",
+  "Translations in bilingual EPUBs": "이중 언어 EPUB의 번역",
+  "Show / Hide Embedded Translation": "포함된 번역 표시/숨기기",
+  "Increase Translation Opacity": "번역 불투명도 높이기",
+  "Decrease Translation Opacity": "번역 불투명도 낮추기"
 }

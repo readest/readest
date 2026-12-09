@@ -3130,5 +3130,10 @@
   "AI Credits": "AI ক্রেডিট",
   "{{percentage}}% of Weekly AI Credits Used.": "সাপ্তাহিক AI ক্রেডিটের {{percentage}}% ব্যবহৃত হয়েছে।",
   "{{days}}d": "{{days}}দি",
-  "{{days}}d {{hours}}h": "{{days}}দি {{hours}}ঘ"
+  "{{days}}d {{hours}}h": "{{days}}দি {{hours}}ঘ",
+  "Hide Embedded Translation": "এমবেডেড অনুবাদ লুকান",
+  "Translations in bilingual EPUBs": "দ্বিভাষিক EPUB-এর অনুবাদ",
+  "Show / Hide Embedded Translation": "এমবেডেড অনুবাদ দেখান / লুকান",
+  "Increase Translation Opacity": "অনুবাদের অস্বচ্ছতা বাড়ান",
+  "Decrease Translation Opacity": "অনুবাদের অস্বচ্ছতা কমান"
 }

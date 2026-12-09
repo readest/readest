@@ -709,3 +709,32 @@ describe('sentence segmentation', () => {
     }
   });
 });
+
+// Bilingual EPUBs as Immersive Translate exports them: each paragraph ends
+// with its translation. Hide Embedded Translation hides those (#8535).
+describe('embedded translations', () => {
+  const doc = () =>
+    createHTMLDoc(
+      '<p>In a 2009 address, President Obama issued this challenge.' +
+        '<span class="notranslate immersive-translate-target-wrapper" lang="zh-CN"><br>' +
+        '<span class="notranslate immersive-translate-target-translation-block-wrapper">' +
+        '<span class="notranslate immersive-translate-target-inner">在2009年的一次讲话中，奥巴马总统提出了这一挑战。</span>' +
+        '</span></span></p>' +
+        '<p>Critical thinking matters.</p>',
+    );
+  const spoken = (filter: (node: Node) => number) =>
+    [...getSentences(doc(), textWalker, filter, 'sentence')].map(({ range }) =>
+      range.toString().trim(),
+    );
+
+  it('reads them by default', () => {
+    expect(spoken(createTTSNodeFilter()).join(' ')).toContain('奥巴马');
+  });
+
+  it('skips them while they are hidden, and reads the rest', () => {
+    expect(spoken(createTTSNodeFilter({ skipEmbeddedTranslation: true }))).toEqual([
+      'In a 2009 address, President Obama issued this challenge.',
+      'Critical thinking matters.',
+    ]);
+  });
+});

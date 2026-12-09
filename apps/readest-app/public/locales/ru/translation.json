@@ -3292,5 +3292,10 @@
   "AI Credits": "Кредиты ИИ",
   "{{percentage}}% of Weekly AI Credits Used.": "Использовано {{percentage}}% еженедельных кредитов ИИ.",
   "{{days}}d": "{{days}} д",
-  "{{days}}d {{hours}}h": "{{days}} д {{hours}} ч"
+  "{{days}}d {{hours}}h": "{{days}} д {{hours}} ч",
+  "Hide Embedded Translation": "Скрыть встроенный перевод",
+  "Translations in bilingual EPUBs": "Переводы в двуязычных EPUB",
+  "Show / Hide Embedded Translation": "Показать / скрыть встроенный перевод",
+  "Increase Translation Opacity": "Увеличить непрозрачность перевода",
+  "Decrease Translation Opacity": "Уменьшить непрозрачность перевода"
 }

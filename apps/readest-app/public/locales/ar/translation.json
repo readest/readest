@@ -3454,5 +3454,10 @@
   "AI Credits": "أرصدة الذكاء الاصطناعي",
   "{{percentage}}% of Weekly AI Credits Used.": "لقد استُهلك {{percentage}}% من أرصدة الذكاء الاصطناعي الأسبوعية.",
   "{{days}}d": "{{days}} ي",
-  "{{days}}d {{hours}}h": "{{days}} ي {{hours}} س"
+  "{{days}}d {{hours}}h": "{{days}} ي {{hours}} س",
+  "Hide Embedded Translation": "إخفاء الترجمة المضمَّنة",
+  "Translations in bilingual EPUBs": "الترجمات في ملفات EPUB ثنائية اللغة",
+  "Show / Hide Embedded Translation": "إظهار / إخفاء الترجمة المضمَّنة",
+  "Increase Translation Opacity": "زيادة عتامة الترجمة",
+  "Decrease Translation Opacity": "تقليل عتامة الترجمة"
 }

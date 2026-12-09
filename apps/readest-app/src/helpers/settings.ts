@@ -4,7 +4,7 @@ import { EnvConfigType } from '@/services/environment';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { getStyles } from '@/utils/style';
+import { applyTranslationStyle, getStyles } from '@/utils/style';
 
 /**
  * Resolve the effective background texture for the library page (issue #4743).
@@ -76,6 +76,8 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
       if (applyStyles) {
         const view = getView(bookKey);
         view?.renderer.setStyles?.(getStyles(viewSettings));
+        // Paragraph Mode shows its paragraph in the app's document, under these.
+        applyTranslationStyle(viewSettings);
       }
       const config = getConfig(bookKey);
       if (viewState?.isPrimary && config) {

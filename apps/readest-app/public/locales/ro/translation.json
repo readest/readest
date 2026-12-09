@@ -3211,5 +3211,10 @@
   "AI Credits": "Credite AI",
   "{{percentage}}% of Weekly AI Credits Used.": "S-a folosit {{percentage}}% din creditele AI săptămânale.",
   "{{days}}d": "{{days}} z",
-  "{{days}}d {{hours}}h": "{{days}} z {{hours}} h"
+  "{{days}}d {{hours}}h": "{{days}} z {{hours}} h",
+  "Hide Embedded Translation": "Ascunde traducerea încorporată",
+  "Translations in bilingual EPUBs": "Traduceri din EPUB-uri bilingve",
+  "Show / Hide Embedded Translation": "Afișează / ascunde traducerea încorporată",
+  "Increase Translation Opacity": "Mărește opacitatea traducerii",
+  "Decrease Translation Opacity": "Micșorează opacitatea traducerii"
 }

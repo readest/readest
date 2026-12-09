@@ -3130,5 +3130,10 @@
   "AI Credits": "AI क्रेडिट",
   "{{percentage}}% of Weekly AI Credits Used.": "साप्ताहिक AI क्रेडिट का {{percentage}}% इस्तेमाल हुआ।",
   "{{days}}d": "{{days}}दि",
-  "{{days}}d {{hours}}h": "{{days}}दि {{hours}}घं"
+  "{{days}}d {{hours}}h": "{{days}}दि {{hours}}घं",
+  "Hide Embedded Translation": "एम्बेडेड अनुवाद छिपाएँ",
+  "Translations in bilingual EPUBs": "द्विभाषी EPUB में मौजूद अनुवाद",
+  "Show / Hide Embedded Translation": "एम्बेडेड अनुवाद दिखाएँ / छिपाएँ",
+  "Increase Translation Opacity": "अनुवाद की अपारदर्शिता बढ़ाएँ",
+  "Decrease Translation Opacity": "अनुवाद की अपारदर्शिता घटाएँ"
 }

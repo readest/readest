@@ -257,6 +257,10 @@ export class TTSController extends EventTarget {
   #ttsDocSheet = 0;
   #ttsGranularity: TTSGranularity = 'sentence';
   #skipInlineAnnotations = false;
+  #skipEmbeddedTranslation = false;
+  // The filter the current section's text instance was built with. The
+  // timeline walks the same document and must split it the same way.
+  #ttsNodeFilter = createTTSNodeFilter();
 
   // Word-level highlight state for the currently spoken chunk. Armed by a
   // successful dispatchSpeakMark, populated by prepareSpeakWords when a TTS
@@ -532,7 +536,7 @@ export class TTSController extends EventTarget {
       newTts = new TTS(
         doc,
         textWalker,
-        createTTSNodeFilter(),
+        this.#ttsNodeFilter,
         this.#getHighlighter(),
         this.#ttsGranularity,
       );
@@ -898,6 +902,17 @@ export class TTSController extends EventTarget {
     this.#timelineSectionIndex = -1;
   }
 
+  // Hide Embedded Translation. It changes which sentences a section has, so a
+  // section being read keeps its sentences: the change applies from the next
+  // section on, and on the next start.
+  setSkipEmbeddedTranslation(enabled: boolean) {
+    this.#skipEmbeddedTranslation = enabled;
+  }
+
+  #createNodeFilter() {
+    return createTTSNodeFilter({ skipEmbeddedTranslation: this.#skipEmbeddedTranslation });
+  }
+
   // The reader's visible section can intentionally diverge from the section
   // queued by Read Aloud (for example while paused at a chapter boundary).
   // Expose the session cursor so player surfaces never have to infer it from
@@ -1028,13 +1043,8 @@ export class TTSController extends EventTarget {
     }
     this.#ttsGranularity = granularity;
 
-    this.#tts = new TTS(
-      doc,
-      textWalker,
-      createTTSNodeFilter(),
-      this.#getHighlighter(),
-      granularity,
-    );
+    this.#ttsNodeFilter = this.#createNodeFilter();
+    this.#tts = new TTS(doc, textWalker, this.#ttsNodeFilter, this.#getHighlighter(), granularity);
     this.view.tts = this.#tts;
     this.#ttsTextSectionIndex = sectionIndex;
     console.log(`[TTS] Initialized TTS for section ${sectionIndex}`);
@@ -1093,7 +1103,7 @@ export class TTSController extends EventTarget {
       for (const entry of getSentences(
         doc,
         textWalker,
-        createTTSNodeFilter(),
+        this.#ttsNodeFilter,
         this.#ttsGranularity,
       )) {
         const text = entry.range.toString();
@@ -1184,7 +1194,7 @@ export class TTSController extends EventTarget {
           const doc = await this.#createSectionDoc(section);
           const { TTS, getSentences } = await import('foliate-js/tts.js');
           const { textWalker } = await import('foliate-js/text-walker.js');
-          const nodeFilter = createTTSNodeFilter();
+          const nodeFilter = this.#createNodeFilter();
           let granularity: TTSGranularity = this.view.language.isCJK ? 'sentence' : 'word';
           const supported = client.getGranularities();
           if (!supported.includes(granularity)) granularity = supported[0]!;
@@ -1878,7 +1888,13 @@ export class TTSController extends EventTarget {
       const doc = await this.#createSectionDoc(section);
       const { TTS } = await import('foliate-js/tts.js');
       const { textWalker } = await import('foliate-js/text-walker.js');
-      const tts = new TTS(doc, textWalker, createTTSNodeFilter(), () => {}, this.#ttsGranularity);
+      const tts = new TTS(
+        doc,
+        textWalker,
+        this.#createNodeFilter(),
+        () => {},
+        this.#ttsGranularity,
+      );
       const voiceId = this.ttsClient.getVoiceId();
       const ssmls: string[] = [];
       let seconds = 0;

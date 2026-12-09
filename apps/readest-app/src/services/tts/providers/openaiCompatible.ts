@@ -1,11 +1,13 @@
 // The user's own speech services (OpenAI, Kokoro-FastAPI, SiliconFlow,
-// LocalAI, Xiaomi MiMo, ...) as one SpeechProvider. OpenAI-compatible
-// services use POST {baseUrl}/audio/speech; Xiaomi MiMo uses chat completions
-// with their key, straight from the device. Every configured service lives
-// behind this one provider; a voice id is `<service id>:<voice>`, so a request
-// routes to the service the picked voice belongs to. These APIs return no word
-// timings, so highlighting stays at sentence granularity.
+// LocalAI, Xiaomi MiMo, Fish Audio, ElevenLabs, ...) as one SpeechProvider.
+// OpenAI-compatible services use POST {baseUrl}/audio/speech; Xiaomi MiMo uses
+// chat completions, and Fish Audio and ElevenLabs their own timestamped
+// routes, with their key, straight from the device. Every configured service
+// lives behind this one provider; a voice id is `<service id>:<voice>`, so a
+// request routes to the service the picked voice belongs to. Only Fish and
+// ElevenLabs return word timings; the others highlight sentences.
 
+import type { TTSWordBoundary } from '@/libs/edgeTTS';
 import { getAIFetch } from '@/services/ai/utils/httpFetch';
 import type { CustomTTSService } from '@/types/customTTS';
 import { MULTILINGUAL_LANG, type TTSVoice, type TTSVoicesGroup } from '../types';
@@ -53,6 +55,36 @@ export const isMiMoService = (service: Pick<CustomTTSService, 'baseUrl'>): boole
   }
 };
 
+// Fish Audio's own voices, offered when none are typed: its OpenAI route
+// refuses OpenAI's names, and it has no /audio/voices. Its models speak any
+// language in any voice.
+const FISH_VOICES: ListedVoice[] = [
+  { name: '933563129e564b19a115bedd57b7406a', label: 'Sarah' },
+  { name: 'bf322df2096a46f18c579d0baa36f41d', label: 'Adrian' },
+  { name: '536d3a5e000945adb7038665781a4aca', label: 'Ethan' },
+  { name: 'b347db033a6549378b48d00acb0d06cd', label: 'Selene' },
+].map((voice) => ({ ...voice, lang: MULTILINGUAL_LANG }));
+
+// Fish's OpenAI route returns audio only; its own route also times each word,
+// so any service on its host uses that one.
+export const isFishService = (service: Pick<CustomTTSService, 'baseUrl'>): boolean => {
+  try {
+    return /(^|\.)fish\.audio$/.test(new URL(service.baseUrl).hostname);
+  } catch {
+    return false;
+  }
+};
+
+// ElevenLabs has no OpenAI route; its own one times every character, so any
+// service on its host (or a regional one) uses that.
+export const isElevenLabsService = (service: Pick<CustomTTSService, 'baseUrl'>): boolean => {
+  try {
+    return /(^|\.)elevenlabs\.io$/.test(new URL(service.baseUrl).hostname);
+  } catch {
+    return false;
+  }
+};
+
 // Statuses that no later request can get past (bad key, wrong URL or model).
 const FATAL_STATUSES = new Set([401, 403, 404]);
 // Statuses worth retrying; any other 4xx is about this sentence.
@@ -64,14 +96,29 @@ export const customVoiceId = (serviceId: string, voice: string) => `${serviceId}
 const endpoint = (service: CustomTTSService, path: string) =>
   `${service.baseUrl.replace(/(\/audio\/(speech|voices))?\/*$/, '')}${path}`;
 
-// MiMo's endpoint is known, so the path typed into its base URL is ignored.
-export const speechEndpoint = (service: CustomTTSService) =>
-  isMiMoService(service)
-    ? new URL('/v1/chat/completions', service.baseUrl).href
-    : endpoint(service, '/audio/speech');
+// MiMo's, Fish's and ElevenLabs' endpoints are known, so the path typed into
+// their base URL is ignored. ElevenLabs names the voice in the path.
+export const speechEndpoint = (service: CustomTTSService, voice = '{voice_id}') => {
+  if (isMiMoService(service)) return new URL('/v1/chat/completions', service.baseUrl).href;
+  if (isFishService(service)) return new URL('/v1/tts/stream/with-timestamp', service.baseUrl).href;
+  if (isElevenLabsService(service)) {
+    return `${new URL(service.baseUrl).origin}/v1/text-to-speech/${voice}/with-timestamps`;
+  }
+  return endpoint(service, '/audio/speech');
+};
 
+const voicesEndpoint = (service: CustomTTSService) =>
+  isElevenLabsService(service)
+    ? `${new URL(service.baseUrl).origin}/v1/voices`
+    : endpoint(service, '/audio/voices');
+
+// ElevenLabs refuses its key as a bearer token.
 const authHeaders = (service: CustomTTSService): Record<string, string> =>
-  service.apiKey ? { Authorization: `Bearer ${service.apiKey}` } : {};
+  !service.apiKey
+    ? {}
+    : isElevenLabsService(service)
+      ? { 'xi-api-key': service.apiKey }
+      : { Authorization: `Bearer ${service.apiKey}` };
 
 interface ListedVoice {
   /** The voice sent to the service. */
@@ -106,14 +153,15 @@ const voiceLang = ({ name, lang }: ListedVoice): string =>
   lang ?? (/^[a-z][fm]_/.test(name) ? KOKORO_LANGS[name[0]!] : undefined) ?? MULTILINGUAL_LANG;
 
 // `{ voices: [...] }` of names (Kokoro-FastAPI) or of `{ id, name, lang }`
-// objects (`language` also read). An object's id is spoken with, its name shown.
+// objects (`language` also read; ElevenLabs' id is `voice_id`). An object's id
+// is spoken with, its name shown.
 const parseVoiceList = (body: unknown): ListedVoice[] => {
   const list = (body as { voices?: unknown } | null)?.voices;
   if (!Array.isArray(list)) return [];
   return list.flatMap((item: unknown) => {
     if (typeof item === 'string') return [{ name: item }];
-    const { id, name, lang, language } = (item ?? {}) as Record<string, unknown>;
-    const voice = typeof id === 'string' ? id : typeof name === 'string' ? name : null;
+    const { id, voice_id, name, lang, language } = (item ?? {}) as Record<string, unknown>;
+    const voice = [id, voice_id, name].find((v): v is string => typeof v === 'string');
     if (!voice) return [];
     const stated = typeof lang === 'string' ? lang : typeof language === 'string' ? language : '';
     const label = typeof name === 'string' && name.trim() ? name.trim() : undefined;
@@ -122,6 +170,19 @@ const parseVoiceList = (body: unknown): ListedVoice[] => {
 };
 
 const STANDARD_VOICES: ListedVoice[] = OPENAI_TTS_VOICES.map((name) => ({ name }));
+
+// ElevenLabs knows none of OpenAI's names; its premade voices speak for any
+// account, so they stand in when its list can't be read (a key without access
+// to voices, offline).
+const ELEVENLABS_VOICES: ListedVoice[] = [
+  { name: 'EXAVITQu4vr4xnSDxMaL', label: 'Sarah - Mature, Reassuring, Confident' },
+  { name: 'JBFqnCBsd6RMkjVDRZzb', label: 'George - Warm, Captivating Storyteller' },
+  { name: 'Xb7hH8MSUJpSbSDYk0k2', label: 'Alice - Clear, Engaging Educator' },
+  { name: 'nPczCjzI2devNBz1zQrb', label: 'Brian - Deep, Resonant and Comforting' },
+];
+
+const standardVoices = (service: CustomTTSService) =>
+  isElevenLabsService(service) ? ELEVENLABS_VOICES : STANDARD_VOICES;
 
 // GET {baseUrl}/audio/voices. OpenAI itself has no such endpoint, so a service
 // without one (404, 405) or that answers without a list gets its standard
@@ -133,13 +194,13 @@ const requestVoiceList = async (service: CustomTTSService): Promise<ListedVoice[
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), VOICE_LIST_TIMEOUT_MS);
   try {
-    const res = await getAIFetch()(endpoint(service, '/audio/voices'), {
+    const res = await getAIFetch()(voicesEndpoint(service), {
       headers: authHeaders(service),
       signal: controller.signal,
     });
-    if (!res.ok) return res.status === 404 || res.status === 405 ? STANDARD_VOICES : null;
+    if (!res.ok) return res.status === 404 || res.status === 405 ? standardVoices(service) : null;
     const voices = parseVoiceList(await res.json());
-    return voices.length ? voices : STANDARD_VOICES;
+    return voices.length ? voices : standardVoices(service);
   } catch {
     return null;
   } finally {
@@ -186,6 +247,98 @@ const decodeMiMoAudio = async (res: Response): Promise<ArrayBuffer> => {
   const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
   if (!bytes.length) throw new Error('MiMo returned no audio data');
   return bytes.buffer;
+};
+
+const TICKS_PER_SECOND = 10_000_000;
+
+interface FishEvent {
+  audio_base64?: string;
+  chunk_seq?: number;
+  chunk_audio_offset_sec?: number;
+  alignment?: { segments?: { text: string; start: number; end: number }[] } | null;
+}
+
+const straightApostrophes = (text: string) => text.replace(/[‘’ʼ]/g, "'");
+
+// Fish streams Server-Sent Events, each with a Base64 piece of the MP3 and,
+// for the text chunk it belongs to (`chunk_seq`), every word timed so far, in
+// seconds from that chunk's start (`chunk_audio_offset_sec`).
+const decodeFishStream = async (res: Response, text: string): Promise<SpeechSynthesisResult> => {
+  let binary = '';
+  const words = new Map<number, TTSWordBoundary[]>();
+  for (const line of (await res.text()).split('\n')) {
+    if (!line.startsWith('data:')) continue;
+    const event = JSON.parse(line.slice(5)) as FishEvent;
+    if (event.audio_base64) binary += atob(event.audio_base64);
+    const segments = event.alignment?.segments;
+    if (!segments) continue;
+    const at = event.chunk_audio_offset_sec ?? 0;
+    // A later snapshot of a chunk holds all of its words: it replaces the last.
+    words.set(
+      event.chunk_seq ?? 0,
+      segments.map(({ text, start, end }) => ({
+        text,
+        offset: Math.round((at + start) * TICKS_PER_SECOND),
+        duration: Math.round((end - start) * TICKS_PER_SECOND),
+      })),
+    );
+  }
+  if (!binary) throw new Error('Fish Audio returned no audio');
+  const audio = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  // Fish writes a curly apostrophe straight (`can’t` as `can't`), so each word
+  // is found in the text sent and spelled as there, to match the book.
+  const sent = straightApostrophes(text);
+  let cursor = 0;
+  const boundaries = [...words.values()].flat().map((word) => {
+    const at = sent.indexOf(straightApostrophes(word.text), cursor);
+    if (at < 0) return word;
+    cursor = at + word.text.length;
+    return { ...word, text: text.slice(at, cursor) };
+  });
+  return { audio: audio.buffer, boundaries };
+};
+
+interface ElevenLabsTimedSpeech {
+  audio_base64?: string;
+  alignment?: {
+    characters: string[];
+    character_start_times_seconds: number[];
+    character_end_times_seconds: number[];
+  } | null;
+}
+
+// ElevenLabs answers with the whole MP3 in Base64 and the start and end of
+// each character of the text, in seconds. A word runs from its first
+// character's start to its last one's end; Intl.Segmenter finds the words,
+// also in text written without spaces.
+const decodeElevenLabs = async (res: Response, text: string): Promise<SpeechSynthesisResult> => {
+  const { audio_base64, alignment } = (await res.json()) as ElevenLabsTimedSpeech;
+  const binary = atob(audio_base64 ?? '');
+  if (!binary) throw new Error('ElevenLabs returned no audio');
+  const audio = Uint8Array.from(binary, (c) => c.charCodeAt(0)).buffer;
+  if (!alignment || !('Segmenter' in Intl)) return { audio, boundaries: [] };
+  const { characters, character_start_times_seconds: starts } = alignment;
+  const ends = alignment.character_end_times_seconds;
+  // The character each UTF-16 unit of the text belongs to.
+  const owner = characters.flatMap((c, i) => Array<number>(c.length).fill(i));
+  // Words are spelled as in the text sent when ElevenLabs' copy lines up with
+  // it, in case it writes a curly apostrophe straight, as Fish does.
+  const spoken = characters.join('');
+  const source = spoken.length === text.length ? text : spoken;
+  const words = new Intl.Segmenter(undefined, { granularity: 'word' }).segment(source);
+  const boundaries = [...words].flatMap(({ segment, index, isWordLike }) => {
+    if (!isWordLike) return [];
+    const first = owner[index]!;
+    const last = owner[index + segment.length - 1]!;
+    return [
+      {
+        text: segment,
+        offset: Math.round(starts[first]! * TICKS_PER_SECOND),
+        duration: Math.round((ends[last]! - starts[first]!) * TICKS_PER_SECOND),
+      },
+    ];
+  });
+  return { audio, boundaries };
 };
 
 const abortError = () => new DOMException('Aborted', 'AbortError');
@@ -246,13 +399,14 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
     const typed = service.voices?.split(',').flatMap((name) => name.trim() || []);
     if (typed?.length) return typed.map((name) => ({ name }));
     if (isMiMoService(service)) return MIMO_VOICES;
+    if (isFishService(service)) return FISH_VOICES;
     const key = `${service.id} ${service.baseUrl}`;
     const known = this.#lists.get(key);
     if (known) return known;
     const listed = await requestVoiceList(service);
     if (listed) saveVoices(service, listed);
     const voices = listed ?? savedVoices(service);
-    if (!voices) return STANDARD_VOICES;
+    if (!voices) return standardVoices(service);
     this.#lists.set(key, voices);
     return voices;
   }
@@ -305,6 +459,8 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
     if (signal.aborted) throw abortError();
     const { service, voice } = resolved;
     const isMiMo = isMiMoService(service);
+    const isFish = isFishService(service);
+    const isElevenLabs = isElevenLabsService(service);
     // Follow the caller's signal only while the request is in flight: tauriFetch
     // rejects unhandled when a finished request is aborted.
     const controller = new AbortController();
@@ -329,10 +485,24 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
             }),
             ...(service.instructions ? { instructions: service.instructions } : {}),
           };
-      const res = await getAIFetch()(speechEndpoint(service), {
+      // Fish and ElevenLabs (v3) take text in square brackets as a direction
+      // for the voice (`[whispers]`), but in a book it is text to read.
+      const text = req.text.replace(/[[\]]/g, ' ');
+      const res = await getAIFetch()(speechEndpoint(service, encodeURIComponent(voice)), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders(service) },
-        body: JSON.stringify(body),
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders(service),
+          // Fish's own route names its model without the `fish-audio/` prefix.
+          ...(isFish && { model: service.model.replace(/^fish-audio\//, '') }),
+        },
+        body: JSON.stringify(
+          isFish
+            ? { text, reference_id: voice, format: 'mp3' }
+            : isElevenLabs
+              ? { text, model_id: service.model }
+              : body,
+        ),
         signal: controller.signal,
       });
       if (!res.ok) {
@@ -344,6 +514,8 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
         }
         throw new Error(message);
       }
+      if (isFish) return await decodeFishStream(res, text);
+      if (isElevenLabs) return await decodeElevenLabs(res, text);
       const audio = isMiMo ? await decodeMiMoAudio(res) : unwrapNestedWav(await res.arrayBuffer());
       return { audio, boundaries: [] };
     } finally {

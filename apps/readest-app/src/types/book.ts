@@ -505,6 +505,10 @@ export interface TranslatorConfig {
   translationFontSize: number;
   /** Translated text color as a hex string; '' follows the book. */
   translationColor: string;
+  /** Translated text opacity, from MIN_TRANSLATION_OPACITY to 1. */
+  translationOpacity: number;
+  /** Hide the translations a bilingual book carries (Immersive Translate exports). */
+  hideEmbeddedTranslation: boolean;
 }
 
 export type TranslationFont = '' | 'serif' | 'sans-serif' | 'monospace';

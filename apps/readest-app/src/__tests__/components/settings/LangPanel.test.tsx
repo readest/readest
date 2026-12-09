@@ -239,6 +239,25 @@ describe('LangPanel — Translated Text style', () => {
     expect(saved).toContainEqual(['translationFontStyle', 'italic']);
     expect(saved).toContainEqual(['translationFontSize', 1.15]);
   });
+
+  // #8535: opacity dims every translation; the switch hides the ones a
+  // bilingual EPUB carries.
+  it('saves the opacity and the embedded translation switch', () => {
+    render(<LangPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
+    expect(vi.mocked(saveViewSettings)).not.toHaveBeenCalled();
+
+    const opacity = screen.getByLabelText('Opacity') as HTMLInputElement;
+    expect(opacity.value).toBe('1');
+    expect(opacity.min).toBe('0.1');
+    fireEvent.change(opacity, { target: { value: '0.6' } });
+    const hide = screen.getByText('Hide Embedded Translation').closest('label')!;
+    fireEvent.click(hide.querySelector('input[type="checkbox"]')!);
+
+    const saved = vi.mocked(saveViewSettings).mock.calls.map(([, , key, value]) => [key, value]);
+    expect(saved).toContainEqual(['translationOpacity', 0.6]);
+    expect(saved).toContainEqual(['hideEmbeddedTranslation', true]);
+    expect(screen.getByText('60%')).toBeTruthy();
+  });
 });
 
 describe('LangPanel — UI language', () => {

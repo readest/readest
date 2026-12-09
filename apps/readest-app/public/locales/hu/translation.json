@@ -3130,5 +3130,10 @@
   "AI Credits": "MI-kreditek",
   "{{percentage}}% of Weekly AI Credits Used.": "A heti MI-kreditek {{percentage}}%-a elhasználva.",
   "{{days}}d": "{{days}} n",
-  "{{days}}d {{hours}}h": "{{days}} n {{hours}} ó"
+  "{{days}}d {{hours}}h": "{{days}} n {{hours}} ó",
+  "Hide Embedded Translation": "Beágyazott fordítás elrejtése",
+  "Translations in bilingual EPUBs": "Kétnyelvű EPUB-ok fordításai",
+  "Show / Hide Embedded Translation": "Beágyazott fordítás megjelenítése / elrejtése",
+  "Increase Translation Opacity": "Fordítás átlátszatlanságának növelése",
+  "Decrease Translation Opacity": "Fordítás átlátszatlanságának csökkentése"
 }
