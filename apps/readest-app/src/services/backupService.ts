@@ -108,34 +108,43 @@ export const BACKUP_SETTINGS_BLACKLIST = [
 ] as const;
 
 /**
- * Each server address with the credentials sent to it. A backup leaves out
- * the address with the credentials, and restoring one with credentials
- * replaces the whole group, so this device's credentials never go to a
- * server from the backup. Custom headers can carry access secrets (e.g.
- * CF-Access-Client-Secret).
+ * Each server's connection (address, custom headers, which can carry access
+ * secrets such as CF-Access-Client-Secret) with the credentials sent to it.
+ * A backup without credentials leaves out the connection too. On restore, a
+ * backup that has the credentials replaces the device's whole group; one
+ * without them, which before this list existed still kept the address,
+ * leaves it alone. Either way this device's credentials never go to a
+ * server from the backup.
  */
 const BACKUP_SETTINGS_SERVER_CREDENTIALS = [
-  [
-    'kosync.serverUrl',
-    'kosync.username',
-    'kosync.userkey',
-    'kosync.password',
-    'kosync.customHeaders',
-  ],
-  [
-    'bookorbit.serverUrl',
-    'bookorbit.username',
-    'bookorbit.userkey',
-    'bookorbit.password',
-    'bookorbit.apiKey',
-    'bookorbit.customHeaders',
-  ],
-  ['grimmory.serverUrl', 'grimmory.username', 'grimmory.password', 'grimmory.customHeaders'],
-  ['readwise.baseUrl', 'readwise.accessToken'],
+  {
+    connection: ['kosync.serverUrl', 'kosync.customHeaders'],
+    credentials: ['kosync.username', 'kosync.userkey', 'kosync.password'],
+  },
+  {
+    connection: ['bookorbit.serverUrl', 'bookorbit.customHeaders'],
+    credentials: [
+      'bookorbit.username',
+      'bookorbit.userkey',
+      'bookorbit.password',
+      'bookorbit.apiKey',
+    ],
+  },
+  {
+    connection: ['grimmory.serverUrl', 'grimmory.customHeaders'],
+    credentials: ['grimmory.username', 'grimmory.password'],
+  },
+  { connection: ['readwise.baseUrl'], credentials: ['readwise.accessToken'] },
   // S3 access keys are strong, long-lived cloud credentials — strip them from
   // unencrypted backup zips unless the user opts into including credentials.
-  ['s3.endpoint', 's3.region', 's3.bucket', 's3.accessKeyId', 's3.secretAccessKey'],
-  ['aiSettings.openrouterBaseUrl', 'aiSettings.openrouterApiKey'],
+  {
+    connection: ['s3.endpoint', 's3.region', 's3.bucket'],
+    credentials: ['s3.accessKeyId', 's3.secretAccessKey'],
+  },
+  {
+    connection: ['aiSettings.openrouterBaseUrl'],
+    credentials: ['aiSettings.openrouterApiKey'],
+  },
 ] as const;
 
 /**
@@ -146,7 +155,10 @@ const BACKUP_SETTINGS_SERVER_CREDENTIALS = [
  * `sanitizeSettingsForBackup`.
  */
 export const BACKUP_SETTINGS_CREDENTIAL_FIELDS = [
-  ...BACKUP_SETTINGS_SERVER_CREDENTIALS.flat(),
+  ...BACKUP_SETTINGS_SERVER_CREDENTIALS.flatMap((group) => [
+    ...group.connection,
+    ...group.credentials,
+  ]),
   'hardcover.accessToken',
   'hardcover.oauth',
   'pagebound.refreshToken',
@@ -262,11 +274,10 @@ export function mergeRestoredSettings(
   backup: Partial<SystemSettings>,
 ): SystemSettings {
   const base = structuredClone(current) as unknown as Record<string, unknown>;
-  const source = backup as unknown as Record<string, unknown>;
-  for (const group of BACKUP_SETTINGS_SERVER_CREDENTIALS) {
-    if (group.some((path) => getPath(source, path) !== undefined)) {
-      for (const path of group) deletePath(base, path);
-    }
+  const source = structuredClone(backup) as unknown as Record<string, unknown>;
+  for (const { connection, credentials } of BACKUP_SETTINGS_SERVER_CREDENTIALS) {
+    const restored = credentials.some((path) => getPath(source, path) !== undefined);
+    for (const path of [...connection, ...credentials]) deletePath(restored ? base : source, path);
   }
   const merged = deepMerge(base, source) as unknown as SystemSettings;
   if (current.bookshelves || backup.bookshelves)

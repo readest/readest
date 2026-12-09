@@ -481,6 +481,69 @@ describe('mergeRestoredSettings', () => {
     expect(merged.readwise.baseUrl).toBeUndefined();
   });
 
+  it('keeps every connection of this device when restoring a backup made before addresses were stripped', () => {
+    const device = makeSettings({
+      bookorbit: {
+        ...DEFAULT_BOOKORBIT_SETTINGS,
+        serverUrl: 'https://orbit.device',
+        username: 'me',
+        userkey: 'key',
+        password: 'pass',
+        apiKey: 'device-key',
+      },
+      s3: {
+        ...DEFAULT_S3_SETTINGS,
+        endpoint: 'https://s3.device',
+        bucket: 'mine',
+        accessKeyId: 'ak',
+        secretAccessKey: 'sk',
+      },
+    });
+    // What the old sanitizer wrote by default: its credential list stripped,
+    // every address left in, including connections that were never set up.
+    const legacy = rec(
+      structuredClone(
+        makeSettings({
+          kosync: { ...makeSettings().kosync, serverUrl: 'https://kosync.other' },
+          bookorbit: { ...DEFAULT_BOOKORBIT_SETTINGS, serverUrl: 'https://orbit.device' },
+          s3: DEFAULT_S3_SETTINGS,
+        }),
+      ),
+    );
+    for (const path of [
+      'kosync.username',
+      'kosync.userkey',
+      'kosync.password',
+      'bookorbit.username',
+      'bookorbit.userkey',
+      'bookorbit.password',
+      'bookorbit.apiKey',
+      'grimmory.username',
+      'grimmory.password',
+      'grimmory.customHeaders',
+      'readwise.accessToken',
+      's3.accessKeyId',
+      's3.secretAccessKey',
+      'aiSettings.openrouterApiKey',
+    ]) {
+      const [group, field] = path.split('.') as [string, string];
+      if (legacy[group]) delete rec(legacy[group])[field];
+    }
+    const merged = mergeRestoredSettings(device, legacy as Partial<SystemSettings>);
+    expect(merged.kosync).toMatchObject({ serverUrl: 'https://kosync.example', userkey: 'kkey' });
+    expect(merged.bookorbit).toMatchObject({
+      serverUrl: 'https://orbit.device',
+      password: 'pass',
+      apiKey: 'device-key',
+    });
+    expect(merged.s3).toMatchObject({
+      endpoint: 'https://s3.device',
+      bucket: 'mine',
+      accessKeyId: 'ak',
+    });
+    expect(merged.aiSettings.openrouterApiKey).toBe('or-secret-key');
+  });
+
   it('preserves device-specific fields absent from the backup', () => {
     const current = makeSettings({
       localBooksDir: '/device/Books',
