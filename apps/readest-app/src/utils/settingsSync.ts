@@ -9,22 +9,21 @@ import {
 import type { SystemSettings } from '@/types/settings';
 
 /**
- * Cross-window global-settings sync.
+ * Cross-window settings sync.
  *
  * On desktop the app runs multiple windows (one library + one per open book),
- * and each keeps its own in-memory settings loaded once at window open. Global
- * settings persist to a single shared `settings.json`, and every window writes
- * the whole object on save. A window that loaded before the user customized a
- * global setting therefore clobbers that change with its own stale (often
- * default) value the next time it saves — e.g. a reader window reverting
- * "Click to Paginate" back to the default on close (issue #4580).
+ * and each keeps its own in-memory settings loaded once at window open. Settings
+ * persist to a single shared `settings.json`, and every window writes the whole
+ * object on save. A window that loaded before the user changed a setting
+ * elsewhere would therefore write its stale value back the next time it saves:
+ * a reader window reverting "Click to Paginate" on close (#4580), or the library
+ * column count after a reader window saved a font size (#8532).
  *
- * To keep windows consistent, the persisting window broadcasts its global
- * setting blobs and every other window adopts them, so a later save no longer
- * carries stale globals. Only `globalViewSettings` / `globalReadSettings` —
- * the truly-global objects edited in the Settings dialog — are synced; every
- * device/window-local field (filesystem paths, `lastOpenBooks`, sync cursors,
- * screen brightness, ...) is left untouched on the receiving window.
+ * So every settings save tells the other windows, and each of them re-reads
+ * `settings.json` and adopts it. The event itself carries no settings, so no
+ * credentials ride window events. A window keeps its own copy of what belongs
+ * to it alone (`WINDOW_LOCAL_FIELDS`, the sync cursors) and of the cloud sync
+ * provider selection, which only a provider switch changes.
  */
 export const SETTINGS_SYNC_EVENT = 'global-settings-window-sync';
 
@@ -56,11 +55,8 @@ export interface CloudSyncProviderFlags {
 }
 
 export interface SettingsSyncPayload {
-  bookshelves?: SystemSettings['bookshelves'];
   /** Label of the window that persisted the change, so receivers ignore their own echo. */
   sourceLabel: string;
-  globalViewSettings: SystemSettings['globalViewSettings'];
-  globalReadSettings: SystemSettings['globalReadSettings'];
   /**
    * Present only on provider-switch broadcasts (see
    * `persistCloudProviderEnabled`), NOT on routine saves — so a stale
@@ -77,42 +73,65 @@ export interface SettingsSyncPayload {
 }
 
 /**
- * Merge the global setting blobs broadcast by another window into this window's
- * settings, preserving every device/window-local field on the local copy.
+ * What a window keeps from its own copy when it adopts another window's save:
+ * the books open in it, its always-on-top state, and the sync cursors it
+ * advances on its own.
+ */
+const WINDOW_LOCAL_FIELDS = [
+  'lastOpenBooks',
+  'screenBrightness',
+  'alwaysOnTop',
+  'lastSyncedAtBooks',
+  'lastSyncedAtConfigs',
+  'lastSyncedAtNotes',
+  'lastSyncedAtReplicas',
+] as const satisfies readonly (keyof SystemSettings)[];
+
+/** `fromDisk` with `fields` taken from this window's copy. */
+const keepLocal = <T extends object>(fromDisk: T, local: T, fields: readonly (keyof T)[]): T => {
+  const kept = { ...fromDisk };
+  for (const field of fields) kept[field] = local[field];
+  return kept;
+};
+
+/**
+ * Adopt the settings another window saved (`fromDisk`, this window's re-read
+ * of `settings.json`), keeping what belongs to this window from `local`.
  */
 export const mergeSyncedGlobalSettings = (
   local: SystemSettings,
-  payload: Pick<
-    SettingsSyncPayload,
-    | 'globalViewSettings'
-    | 'globalReadSettings'
-    | 'cloudSyncProviders'
-    | 'bookshelves'
-    | 'forgottenConnection'
-  >,
+  fromDisk: SystemSettings,
+  payload: Pick<SettingsSyncPayload, 'cloudSyncProviders' | 'forgottenConnection'>,
 ): SystemSettings => {
-  let merged: SystemSettings = {
-    ...local,
-    globalViewSettings: payload.globalViewSettings,
-    globalReadSettings: payload.globalReadSettings,
-  };
-  if (payload.bookshelves)
-    merged.bookshelves = mergeBookshelfStates(local.bookshelves, payload.bookshelves);
+  let merged = keepLocal(fromDisk, local, WINDOW_LOCAL_FIELDS);
+  merged.readwise = keepLocal(fromDisk.readwise, local.readwise, ['lastSyncedAt']);
+  merged.hardcover = keepLocal(fromDisk.hardcover, local.hardcover, ['lastSyncedAt']);
+  merged.pagebound = keepLocal(fromDisk.pagebound, local.pagebound, ['lastSyncedAt']);
+  merged.notion = keepLocal(fromDisk.notion, local.notion, ['lastSyncedAt']);
+  // The provider selection changes only with a provider switch (below).
+  const providerFields = ['enabled', 'providerSelectedAt', 'lastSyncedAt'] as const;
+  merged.webdav = keepLocal(fromDisk.webdav, local.webdav, providerFields);
+  merged.googleDrive = keepLocal(fromDisk.googleDrive, local.googleDrive, providerFields);
+  merged.s3 = keepLocal(fromDisk.s3, local.s3, providerFields);
+  merged.onedrive = keepLocal(fromDisk.onedrive, local.onedrive, providerFields);
+  merged.icloud = keepLocal(fromDisk.icloud, local.icloud, providerFields);
+  merged.readestCloud = local.readestCloud;
+  merged.bookshelves = mergeBookshelfStates(local.bookshelves, fromDisk.bookshelves);
   if (payload.cloudSyncProviders) {
-    merged.webdav = { ...local.webdav, ...payload.cloudSyncProviders.webdav };
-    merged.googleDrive = { ...local.googleDrive, ...payload.cloudSyncProviders.googleDrive };
+    merged.webdav = { ...merged.webdav, ...payload.cloudSyncProviders.webdav };
+    merged.googleDrive = { ...merged.googleDrive, ...payload.cloudSyncProviders.googleDrive };
     if (payload.cloudSyncProviders.s3) {
-      merged.s3 = { ...local.s3, ...payload.cloudSyncProviders.s3 };
+      merged.s3 = { ...merged.s3, ...payload.cloudSyncProviders.s3 };
     }
     if (payload.cloudSyncProviders.onedrive) {
-      merged.onedrive = { ...local.onedrive, ...payload.cloudSyncProviders.onedrive };
+      merged.onedrive = { ...merged.onedrive, ...payload.cloudSyncProviders.onedrive };
     }
     if (payload.cloudSyncProviders.icloud) {
-      merged.icloud = { ...local.icloud, ...payload.cloudSyncProviders.icloud };
+      merged.icloud = { ...merged.icloud, ...payload.cloudSyncProviders.icloud };
     }
     if (payload.cloudSyncProviders.readestCloud) {
       merged.readestCloud = {
-        ...local.readestCloud,
+        ...merged.readestCloud,
         ...payload.cloudSyncProviders.readestCloud,
       };
     }
@@ -120,25 +139,26 @@ export const mergeSyncedGlobalSettings = (
   if (payload.forgottenConnection) {
     merged = withConnectionForgotten(merged, payload.forgottenConnection);
   }
-  return merged;
+  // Keep this window's objects where nothing changed: effects keyed on one
+  // re-run on a new reference (a new customFonts list starts a cloud sync).
+  const unchanged = (Object.keys(merged) as (keyof SystemSettings)[]).filter(
+    (key) => JSON.stringify(merged[key]) === JSON.stringify(local[key]),
+  );
+  return keepLocal(merged, local, unchanged);
 };
 
 /**
- * Broadcast this window's global settings to all other windows after a
- * settings write. Fire-and-forget and a no-op off Tauri.
+ * Tell all other windows this window saved settings, so they re-read
+ * `settings.json`. Fire-and-forget and a no-op off Tauri.
  */
 export const broadcastGlobalSettings = async (
   settings: SystemSettings,
   opts: { includeCloudSyncProviders?: boolean; forgottenConnection?: ForgettableConnection } = {},
 ): Promise<void> => {
   if (!isTauriAppPlatform()) return;
-  if (!settings.globalViewSettings || !settings.globalReadSettings) return;
   try {
     const payload: SettingsSyncPayload = {
       sourceLabel: getCurrentWindow().label,
-      bookshelves: settings.bookshelves,
-      globalViewSettings: settings.globalViewSettings,
-      globalReadSettings: settings.globalReadSettings,
       forgottenConnection: opts.forgottenConnection,
     };
     if (opts.includeCloudSyncProviders) {
@@ -178,7 +198,7 @@ export const broadcastGlobalSettings = async (
 };
 
 /**
- * Subscribe to global-settings broadcasts from other windows. The callback is
+ * Subscribe to settings broadcasts from other windows. The callback is
  * invoked only for events emitted by a different window. Returns an unlisten
  * function (a no-op resolver off Tauri).
  */
