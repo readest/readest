@@ -11,6 +11,8 @@ tauri-runtime-blitz = { path = "../crates/tauri-runtime-blitz", default-features
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
+# The client tauri-runtime-blitz fetches with (`http_agent`): transfer.rs sends uploads through it.
+ureq = "3.5"
 # For readest-app's range_file.rs.
 log = "0.4"
 percent-encoding = "2"

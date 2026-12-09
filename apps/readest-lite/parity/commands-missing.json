@@ -35,7 +35,6 @@
   "plugin:native-bridge|update_reading_widget": "Home screen widgets.",
   "plugin:native-bridge|on_device_llm_status": "Apple Intelligence's on-device model for the custom translator, offered on iOS only (isOnDeviceLLMSupported): never called elsewhere.",
   "plugin:native-bridge|on_device_llm_cancel": "Apple Intelligence's on-device model for the custom translator, offered on iOS only (isOnDeviceLLMSupported): never called elsewhere.",
-  "upload_file": "Uploads books and covers to Readest Cloud (utils/transfer.ts): books added in Lite don't reach the cloud.",
   "read_dir": "Lists a folder's books for import (nativeAppService.ts).",
   "reveal_item_in_dir": "Show in folder, from a book's menu (BookshelfItem.tsx).",
   "write_backup_zip": "Backup (backupService.ts).",
