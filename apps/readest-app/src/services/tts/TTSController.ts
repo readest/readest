@@ -2708,6 +2708,10 @@ export class TTSController extends EventTarget {
     return this.ttsClient.getCapabilities().textHighlight !== false;
   }
 
+  get nativePlayout(): boolean {
+    return this.ttsClient.getCapabilities().nativePlayout === true;
+  }
+
   getSpokenSentence(): { cfi: string; text: string } | null {
     return this.#getSpokenText('sentence');
   }

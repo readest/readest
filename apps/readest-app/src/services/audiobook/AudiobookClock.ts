@@ -6,6 +6,8 @@ export interface AudiobookClock {
   currentTime: number; // in-track seconds (get/set where supported; use load+seek otherwise)
   playbackRate: number;
   readonly paused: boolean;
+  /** Plays in the native-tts plugin's playout player rather than the WebView. */
+  readonly nativePlayout?: boolean;
   /** Point the clock at a track URL and position; resolves when seekable. */
   load(url: string, startAt: number): Promise<void>;
   play(): Promise<void>;

@@ -59,6 +59,32 @@ class MediaSessionActivationStateTest {
         assertFalse(MediaSessionActivationState.canHighlightCurrentPassage())
     }
 
+    /**
+     * Play and Pause act on the native playout player only for the session
+     * that said its audio plays there (#8141): a new book starts without it,
+     * and the book it replaced cannot turn it back on.
+     */
+    @Test
+    fun remembersNativePlayoutForTheLiveSessionOnly() {
+        MediaSessionActivationState.requestActivation("old-session")
+        MediaSessionActivationState.updateNativePlayout("old-session", true)
+        assertTrue(MediaSessionActivationState.controlsNativePlayout())
+
+        MediaSessionActivationState.requestActivation("new-session")
+        assertFalse(MediaSessionActivationState.controlsNativePlayout())
+        MediaSessionActivationState.updateNativePlayout("old-session", true)
+        assertFalse(MediaSessionActivationState.controlsNativePlayout())
+
+        MediaSessionActivationState.updateNativePlayout("new-session", true)
+        assertTrue(MediaSessionActivationState.controlsNativePlayout())
+        MediaSessionActivationState.updateNativePlayout("new-session", false)
+        assertFalse(MediaSessionActivationState.controlsNativePlayout())
+
+        MediaSessionActivationState.updateNativePlayout("new-session", true)
+        MediaSessionActivationState.requestDeactivation("new-session")
+        assertFalse(MediaSessionActivationState.controlsNativePlayout())
+    }
+
     @Test
     fun replacedSessionStaysRejectedAfterDeactivation() {
         MediaSessionActivationState.requestActivation("old-session")

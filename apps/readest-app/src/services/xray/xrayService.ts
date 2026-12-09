@@ -1,8 +1,13 @@
 import * as CFI from 'foliate-js/epubcfi.js';
+import { emit, listen } from '@tauri-apps/api/event';
 import { create } from 'zustand';
-import { getContextTranslator } from '@/services/dictionaries/providers/contextProvider';
+import {
+  getAITranslator,
+  isAIAvailable,
+  isAICallsUsedUp,
+} from '@/services/dictionaries/providers/contextProvider';
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
-import environmentConfig from '@/services/environment';
+import environmentConfig, { isTauriAppPlatform } from '@/services/environment';
 import { prepareOnDevice } from '@/services/translators/custom/onDevice';
 import { resolveTargetLang } from '@/services/translators/utils';
 import { useBookDataStore } from '@/store/bookDataStore';
@@ -11,13 +16,15 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { getBookProgress } from '@/store/readerProgressStore';
 import { useReaderStore } from '@/store/readerStore';
 import type { Book } from '@/types/book';
-import { getSignedInToken, isCustomTranslatorAllowed } from '@/utils/access';
+import type { AppService } from '@/types/system';
+import type { CustomTranslator } from '@/types/translation';
 import { getSeriesIndex } from '@/utils/book';
-import { getTargetLang } from '@/utils/misc';
+import { getTargetLang, stubTranslation as _ } from '@/utils/misc';
 import type { XRayPassage } from './bookText';
 import type { XRayMention, XRayMentions } from './mentions';
 import {
   checkpointXRay,
+  deleteXRay,
   getXRay,
   getXRayEnd,
   getXRayGeneration,
@@ -27,6 +34,7 @@ import {
 } from './store';
 import { seriesXRay, withSeries } from './series';
 import type { XRay } from './snapshot';
+import { estimateTokens } from './tokens';
 
 /**
  * Book text in one request, in estimated tokens: enough for names and events to
@@ -70,9 +78,8 @@ export const useXRayStore = create<XRayState>(() => ({
 export const setXRayLookup = (word: string) =>
   useXRayStore.setState(({ lookup }) => ({ lookup: { word, id: (lookup?.id ?? 0) + 1 } }));
 
-/** The X-Ray asks the Context Dictionary's AI translator, on the same terms. */
-export const isXRayAvailable = () =>
-  isCustomTranslatorAllowed(getSignedInToken()) && !!getContextTranslator();
+/** The X-Ray asks the Context Dictionary's AI, on the same terms. */
+export const isXRayAvailable = isAIAvailable;
 
 const bookHashOf = (bookKey: string) => bookKey.split('-')[0]!;
 
@@ -222,11 +229,62 @@ export const openMention = async (bookKey: string, mention: XRayMention) => {
 };
 
 const controllers = new Map<string, AbortController>();
+// Updates a purge reached, a stopped one too: nothing to sync after.
+const purged = new WeakSet<AbortController>();
 
 const STOPPED = 'stopped';
+const PURGED_EVENT = 'book-xray-purged';
 
 export const stopXRayUpdate = (bookKey: string) =>
   controllers.get(bookHashOf(bookKey))?.abort(STOPPED);
+
+/** Stops the book's update here, then drops its X-Ray once that has saved its last batch. */
+const dropXRay = async (appService: AppService, bookHash: string) => {
+  const controller = controllers.get(bookHash);
+  if (controller) {
+    purged.add(controller);
+    controller.abort(STOPPED);
+  }
+  const unlock = await lock(bookHash);
+  try {
+    await deleteXRay(appService, bookHash);
+  } finally {
+    unlock();
+  }
+  bump(bookHash);
+};
+
+/**
+ * Drops the X-Ray of a purged book. On desktop the book may be updating in a
+ * reader window of its own, with its own copy of this module, so every other
+ * window is told to stop and drop it too (#8500).
+ */
+export const purgeBookXRay = async (appService: AppService, bookHash: string) => {
+  try {
+    await dropXRay(appService, bookHash);
+  } finally {
+    if (appService.hasWindow) {
+      void emit(PURGED_EVENT, bookHash).catch((err) =>
+        console.warn('Failed to send an X-Ray purge to other windows', err),
+      );
+    }
+  }
+};
+
+// Every window drops it, not only one with an update running: an update may
+// have saved a last batch after the purge's delete and ended before this came.
+// The Tauri static export also loads this module in Node, where there is no
+// window.
+if (isTauriAppPlatform() && typeof window !== 'undefined') {
+  void listen<string>(PURGED_EVENT, ({ payload: bookHash }) => {
+    void environmentConfig
+      .getAppService()
+      .then((appService) => dropXRay(appService, bookHash))
+      .catch((err) =>
+        console.warn('Failed to drop the X-Ray of a book purged in another window', err),
+      );
+  });
+}
 
 /** Syncs the X-Ray of a book; true when that took in something. */
 const syncXRayOf = async (bookHash: string): Promise<boolean> => {
@@ -303,13 +361,12 @@ export const updateXRay = async (
   { wholeBatches = false }: { wholeBatches?: boolean } = {},
 ): Promise<void> => {
   const bookHash = bookHashOf(bookKey);
-  const translator = getContextTranslator();
   // Zero, from a cleared field, leaves the limit to the provider.
   const maxOutputTokens =
     useCustomDictionaryStore.getState().settings.xrayMaxOutputTokens || undefined;
   const location = getBookProgress(bookKey)?.location;
   const { book, bookDoc } = useBookDataStore.getState().getBookData(bookKey) ?? {};
-  if (!isXRayAvailable() || !translator || !location || !book || !bookDoc) return;
+  if (!isXRayAvailable() || !location || !book || !bookDoc) return;
   if (controllers.has(bookHash)) return;
 
   // Taken once: the switch may change while this runs.
@@ -321,11 +378,17 @@ export const updateXRay = async (
     useXRayStore.setState(({ updates }) => ({ updates: { ...updates, [bookHash]: update } }));
   let error: string | undefined;
   let behind: XRayBehind | undefined;
+  let asked: CustomTranslator | undefined;
   let unlock: (() => void) | undefined;
   let saves = 0;
   // Batches are saved in reading order, one after another.
   let saved: Promise<void> = Promise.resolve();
   try {
+    // Asked once the update is registered: Clear can stop it while a session refreshes.
+    const translator = await getAITranslator('xray');
+    if (!translator) throw new Error(_('Sign in to use it.'));
+    asked = translator;
+    signal.throwIfAborted();
     // After a sync of the book begun before, such as on opening it.
     unlock = await lock(bookHash);
     const appService = await environmentConfig.getAppService();
@@ -344,17 +407,13 @@ export const updateXRay = async (
       sourceLang: book.primaryLanguage || 'AUTO',
       targetLang,
     };
-    const [
-      { readPassages },
-      { extractXRay, estimateTokens, MIN_TOKENS },
-      { position, names },
-      earlier,
-    ] = await Promise.all([
-      import('./bookText'),
-      import('./extract'),
-      getXRayEnd(appService, bookHash),
-      getSeriesXRay(bookKey),
-    ]);
+    const [{ readPassages }, { extractXRay, MIN_TOKENS }, { position, names }, earlier] =
+      await Promise.all([
+        import('./bookText'),
+        import('./extract'),
+        getXRayEnd(appService, bookHash),
+        getSeriesXRay(bookKey),
+      ]);
     const shorten = (tooLong: number) => {
       // The last batch before the page can be short: one of half a batch or
       // less that breaks is no sign that a batch is too long.
@@ -459,7 +518,13 @@ export const updateXRay = async (
     await saved;
     if (saves) await checkpointXRay(appService);
   } catch (err) {
-    if (signal.reason !== STOPPED) error = err instanceof Error ? err.message : String(err);
+    if (signal.reason !== STOPPED) {
+      error = isAICallsUsedUp(asked, err)
+        ? _("You have used this week's AI credits.")
+        : err instanceof Error
+          ? err.message
+          : String(err);
+    }
   } finally {
     // What was asked before a failure, such as a section that won't load, is
     // still saved: before a sync or Clear of the book can run.
@@ -468,5 +533,5 @@ export const updateXRay = async (
     controllers.delete(bookHash);
     setUpdate({ running: false, error, behind });
   }
-  if (saves) void syncBookXRay(bookKey);
+  if (saves && !purged.has(controller)) void syncBookXRay(bookKey);
 };

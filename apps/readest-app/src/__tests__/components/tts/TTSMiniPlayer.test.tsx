@@ -319,6 +319,56 @@ describe('TTSMiniPlayer', () => {
     expect(props.onExpand).toHaveBeenCalled();
   });
 
+  // #8498: saving a highlight from the minimal card took opening the sheet,
+  // tapping its Highlight tile and closing it again.
+  test('minimal style puts Highlight in the settings glyph slot when a passage can be highlighted', () => {
+    viewSettingsOverride = { ttsPlayerStyle: 'minimal' };
+    const onHighlight = vi.fn();
+    const props = makeProps({ onHighlight });
+    render(<TTSMiniPlayer {...props} />);
+    expect(screen.queryByLabelText('Playback settings')).toBeNull();
+    const play = screen.getByLabelText('Pause');
+    const items = Array.from(play.parentElement?.children ?? []);
+    // Same slot, same box: the row keeps seven items and its mirrored ends.
+    expect(items).toHaveLength(7);
+    const highlight = screen.getByLabelText('Highlight');
+    expect(items[0]).toBe(highlight);
+    expect(highlight.className).toContain('w-14');
+    fireEvent.click(highlight);
+    expect(onHighlight).toHaveBeenCalledOnce();
+    expect(props.onExpand).not.toHaveBeenCalled();
+  });
+
+  test('full style has no Highlight button', () => {
+    render(<TTSMiniPlayer {...makeProps({ onHighlight: vi.fn() })} />);
+    expect(screen.queryByLabelText('Highlight')).toBeNull();
+  });
+
+  // With the settings glyph gone, the time box is the one way into the sheet.
+  // Before the playback info is ready it has no time to show.
+  test('the time box shows an expand chevron while it has no time, once Highlight replaced settings', () => {
+    viewSettingsOverride = { ttsPlayerStyle: 'minimal' };
+    const blank = {
+      hasTimeline: false,
+      chapterRemainingSec: null,
+      onGetPlaybackInfo: vi.fn().mockReturnValue(null),
+    };
+    const { rerender } = render(
+      <TTSMiniPlayer {...makeProps({ ...blank, onHighlight: vi.fn() })} />,
+    );
+    const box = screen.getByLabelText('Open Read Aloud player');
+    expect(box.textContent).toBe('');
+    expect(box.querySelectorAll('svg')).toHaveLength(1);
+
+    // A time to show: the box is the time alone, as before.
+    rerender(<TTSMiniPlayer {...makeProps({ onHighlight: vi.fn() })} />);
+    expect(screen.getByLabelText('Open Read Aloud player').querySelector('svg')).toBeNull();
+
+    // The settings glyph still there: the blank box is unchanged.
+    rerender(<TTSMiniPlayer {...makeProps(blank)} />);
+    expect(screen.getByLabelText('Open Read Aloud player').querySelector('svg')).toBeNull();
+  });
+
   test('rides above the bottom bar while it is up for this book', () => {
     readerState.hoveredBookKey = 'b1';
     render(<TTSMiniPlayer {...makeProps()} />);

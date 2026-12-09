@@ -209,7 +209,7 @@ const PageJumpInput: React.FC<PageJumpInputProps> = ({
       className={clsx(
         'relative flex items-center rounded-md text-nowrap tabular-nums transition-colors',
         editing
-          ? 'eink-bordered bg-base-content/10'
+          ? 'eink-bordered not-eink:bg-base-content/10'
           : 'hover:bg-base-content/10 cursor-pointer bg-transparent',
         className,
       )}

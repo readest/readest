@@ -32,8 +32,15 @@ export const useBooksSync = () => {
   const _ = useTranslation();
   const { user } = useAuth();
   const { envConfig, appService } = useEnv();
-  const { library, isSyncing, libraryLoaded } = useLibraryStore();
-  const { setLibrary, setIsSyncing, setIsPullingLibrary, setSyncProgress } = useLibraryStore();
+  // Field selectors: the library page runs this hook, and a whole-store read
+  // re-rendered the page on each cover thumbnail and sync step (#8489).
+  const library = useLibraryStore((s) => s.library);
+  const isSyncing = useLibraryStore((s) => s.isSyncing);
+  const libraryLoaded = useLibraryStore((s) => s.libraryLoaded);
+  const setLibrary = useLibraryStore((s) => s.setLibrary);
+  const setIsSyncing = useLibraryStore((s) => s.setIsSyncing);
+  const setIsPullingLibrary = useLibraryStore((s) => s.setIsPullingLibrary);
+  const setSyncProgress = useLibraryStore((s) => s.setSyncProgress);
   const { useSyncInited, syncedBooks, syncBooks, lastSyncedAtBooks } = useSync();
   const isPullingRef = useRef(false);
   // A library change that lands while a sync is in flight must not be lost.

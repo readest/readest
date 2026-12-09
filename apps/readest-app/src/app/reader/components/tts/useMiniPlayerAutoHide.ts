@@ -40,6 +40,9 @@ const BUFFERING_SHOW_DELAY_MS = 500;
  * would otherwise arm the very countdown that hides it mid-interaction. A
  * pointer inside holds the card up and cancels any countdown in flight; the
  * five seconds start fresh once it leaves.
+ *
+ * In Paragraph Mode the reader toolbar never shows over the overlay; the
+ * paragraph bar is the chrome there, so it summons the card the same way.
  */
 export const useMiniPlayerAutoHide = (
   bookKey: string,
@@ -48,11 +51,12 @@ export const useMiniPlayerAutoHide = (
   buffering = false,
   pointerInside = false,
 ) => {
-  const { hoveredBookKey } = useReaderStore();
+  const { hoveredBookKey, paragraphBar } = useReaderStore();
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
-    if (!mounted || playerStyle === 'minimal' || hoveredBookKey === bookKey || pointerInside) {
+    const chromeShown = hoveredBookKey === bookKey || paragraphBar?.bookKey === bookKey;
+    if (!mounted || playerStyle === 'minimal' || chromeShown || pointerInside) {
       setVisible(true);
       return;
     }
@@ -62,7 +66,7 @@ export const useMiniPlayerAutoHide = (
     }
     const timeout = setTimeout(() => setVisible(false), LINGER_MS);
     return () => clearTimeout(timeout);
-  }, [mounted, playerStyle, hoveredBookKey, bookKey, buffering, pointerInside]);
+  }, [mounted, playerStyle, hoveredBookKey, paragraphBar, bookKey, buffering, pointerInside]);
 
   return visible;
 };

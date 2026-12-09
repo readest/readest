@@ -155,6 +155,50 @@ describe('ABSClient', () => {
     expect(fetchMock.mock.calls[1]![0]).toBe('http://abs.local:13378/api/items/ebook1?expanded=1');
   });
 
+  it('expands book items whose joined seriesName is ambiguous', async () => {
+    // ABS lists "Neverland" (no sequence) + "Barrie Classics" #2 as one
+    // string; only the expanded item tells them apart.
+    const neverland = [
+      { id: 's1', name: 'Neverland', sequence: null },
+      { id: 's2', name: 'Barrie Classics', sequence: '2' },
+    ];
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          total: 2,
+          results: [
+            {
+              id: 'multi',
+              mediaType: 'book',
+              media: {
+                metadata: { seriesName: 'Neverland, Barrie Classics #2' },
+                numAudioFiles: 1,
+              },
+            },
+            {
+              id: 'single',
+              mediaType: 'book',
+              media: { metadata: { seriesName: 'Saga #1' }, numAudioFiles: 1 },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          id: 'multi',
+          mediaType: 'book',
+          media: { metadata: { series: neverland }, numAudioFiles: 1 },
+        }),
+      );
+
+    const items = await client.getLibraryItems('l1');
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1]![0]).toBe('http://abs.local:13378/api/items/multi?expanded=1');
+    expect(items[0]!.media.metadata.series).toEqual(neverland);
+    expect(items[1]!.media.metadata.seriesName).toBe('Saga #1');
+  });
+
   it('bounds expanded-item requests for large libraries', async () => {
     let active = 0;
     let maxActive = 0;
@@ -183,6 +227,24 @@ describe('ABSClient', () => {
 
     expect(items).toHaveLength(9);
     expect(maxActive).toBeLessThanOrEqual(8);
+  });
+
+  it('accepts the plain "OK" Audiobookshelf answers a progress write with', async () => {
+    // Express's res.sendStatus(200): the body is the status text, not JSON.
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response('OK', {
+          status: 200,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        }),
+      ),
+    );
+    const payload = { currentTime: 1, timeListened: 1, duration: 10 };
+    await expect(client.syncSession('sess-1', payload)).resolves.toBeUndefined();
+    await expect(client.closeSession('sess-1', payload)).resolves.toBeUndefined();
+    await expect(
+      client.patchProgress('item1', { ebookLocation: null, ebookProgress: 0.5 }),
+    ).resolves.toBeUndefined();
   });
 
   it('openPlaybackSession posts to the book play path when no episodeId is given', async () => {

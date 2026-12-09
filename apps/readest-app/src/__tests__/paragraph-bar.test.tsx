@@ -9,8 +9,9 @@ vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ appService: { hasSafeAreaInset: false } }),
 }));
 
+const readerState = vi.hoisted(() => ({ hoveredBookKey: '', setParagraphBar: () => {} }));
 vi.mock('@/store/readerStore', () => ({
-  useReaderStore: () => ({ hoveredBookKey: '' }),
+  useReaderStore: () => readerState,
 }));
 
 vi.mock('@/hooks/useResponsiveSize', () => ({

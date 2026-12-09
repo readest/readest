@@ -48,7 +48,7 @@ const Alert: React.FC<{
         // defeating `justify-end`. We want a plain flex-column surface.
         className={clsx(
           'flex flex-col gap-3',
-          'bg-base-300 rounded-lg p-4 shadow-2xl',
+          'eink-bordered bg-base-300 rounded-lg p-4 shadow-2xl',
           'w-full max-w-md sm:max-w-lg md:max-w-xl',
         )}
       >
@@ -62,7 +62,7 @@ const Alert: React.FC<{
               xmlns='http://www.w3.org/2000/svg'
               fill='none'
               viewBox='0 0 24 24'
-              className='stroke-info h-6 w-6 shrink-0'
+              className='stroke-info eink:stroke-base-content h-6 w-6 shrink-0'
             >
               <path
                 strokeLinecap='round'
@@ -79,11 +79,21 @@ const Alert: React.FC<{
         </div>
         {children}
         <div className='buttons flex items-center justify-end gap-2'>
-          <button className='btn btn-sm btn-neutral' onClick={onCancel}>
+          {/* On e-ink a grey Cancel plate ghosts; pair a bare Cancel with an
+              ink confirm instead, whatever color the confirm has elsewhere. */}
+          <button
+            className='btn btn-sm btn-neutral eink:border-transparent eink:bg-transparent'
+            onClick={onCancel}
+          >
             {_('Cancel')}
           </button>
           <button
-            className={clsx('btn btn-sm', confirmButtonClassName, { 'btn-disabled': isProcessing })}
+            className={clsx('btn btn-sm', confirmButtonClassName, {
+              // Ink only while it can be pressed: `eink-contrast` would paint
+              // over the disabled look the button wears while onConfirm runs.
+              'eink-contrast': !isProcessing,
+              'btn-disabled': isProcessing,
+            })}
             onClick={() => {
               setIsProcessing(true);
               onConfirm();
