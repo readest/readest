@@ -5,6 +5,8 @@ import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { useCustomFontStore } from '@/store/customFontStore';
 import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import { useCustomTextureStore } from '@/store/customTextureStore';
+import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
+import { useCustomTTSStore } from '@/store/customTTSStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import type { SystemSettings } from '@/types/settings';
 import { mergeSyncedGlobalSettings, subscribeSettingsSync } from '@/utils/settingsSync';
@@ -38,6 +40,18 @@ export const useSettingsSync = () => {
           // These stores save their own copy of a list back whole: reload the
           // ones whose list changed (#8548). The merge keeps unchanged lists.
           const changed = (key: keyof SystemSettings) => merged[key] !== settings[key];
+          // First the stores that only copy their list, so none is left stale
+          // while the font, texture and dictionary reloads read files.
+          if (changed('opdsCatalogs')) {
+            await useCustomOPDSStore.getState().loadCustomOPDSCatalogs(envConfig);
+          }
+          if (changed('absServers')) await useABSServerStore.getState().loadABSServers(envConfig);
+          if (changed('customTranslators') || changed('translationPrompts')) {
+            await useCustomTranslatorStore.getState().loadCustomTranslators(envConfig);
+          }
+          if (changed('customTTSServices')) {
+            await useCustomTTSStore.getState().loadCustomTTSServices(envConfig);
+          }
           if (changed('customDictionaries') || changed('dictionarySettings')) {
             await useCustomDictionaryStore.getState().loadCustomDictionaries(envConfig);
           }
@@ -46,10 +60,6 @@ export const useSettingsSync = () => {
           if (changed('customTextures')) {
             await useCustomTextureStore.getState().loadCustomTextures(envConfig);
           }
-          if (changed('opdsCatalogs')) {
-            await useCustomOPDSStore.getState().loadCustomOPDSCatalogs(envConfig);
-          }
-          if (changed('absServers')) await useABSServerStore.getState().loadABSServers(envConfig);
         })
         .catch((err) => console.warn('Failed to adopt settings saved by another window', err));
     });

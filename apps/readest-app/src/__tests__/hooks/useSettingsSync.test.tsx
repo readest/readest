@@ -30,6 +30,8 @@ import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { useCustomFontStore } from '@/store/customFontStore';
 import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import { useCustomTextureStore } from '@/store/customTextureStore';
+import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
+import { useCustomTTSStore } from '@/store/customTTSStore';
 
 const { loadCustomDictionaries, settings: defaultDictionarySettings } =
   useCustomDictionaryStore.getState();
@@ -40,6 +42,8 @@ const reloads = {
   textures: vi.fn(async () => {}),
   opds: vi.fn(async () => {}),
   abs: vi.fn(async () => {}),
+  translators: vi.fn(async () => {}),
+  tts: vi.fn(async () => {}),
 };
 
 // What this reader window loaded when it opened.
@@ -98,6 +102,8 @@ describe('useSettingsSync (#8532)', () => {
     useCustomTextureStore.setState({ loadCustomTextures: reloads.textures });
     useCustomOPDSStore.setState({ loadCustomOPDSCatalogs: reloads.opds });
     useABSServerStore.setState({ loadABSServers: reloads.abs });
+    useCustomTranslatorStore.setState({ loadCustomTranslators: reloads.translators });
+    useCustomTTSStore.setState({ loadCustomTTSServices: reloads.tts });
   });
 
   test("adopts another window's top-level settings from settings.json", async () => {
@@ -185,20 +191,39 @@ describe('useSettingsSync (#8532)', () => {
       customTextures: [{ id: 'texture' }],
       opdsCatalogs: [{ id: 'catalog' }],
       absServers: [{ id: 'server' }],
+      customTranslators: [{ id: 'translator' }],
+      translationPrompts: [{ id: 'prompt' }],
+      customTTSServices: [{ id: 'voice' }],
     } as unknown as SystemSettings);
     renderHook(() => useSettingsSync());
     await receive();
 
-    await waitFor(() => expect(reloads.abs).toHaveBeenCalledTimes(1));
-    expect(reloads.fonts).toHaveBeenCalledTimes(1);
-    expect(reloads.textures).toHaveBeenCalledTimes(1);
-    expect(reloads.opds).toHaveBeenCalledTimes(1);
-    expect(reloads.dictionaries).not.toHaveBeenCalled();
+    await waitFor(() => expect(loadSettings).toHaveBeenCalledTimes(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    const { dictionaries, ...others } = reloads;
+    for (const reload of Object.values(others)) expect(reload).toHaveBeenCalledTimes(1);
+    expect(dictionaries).not.toHaveBeenCalled();
 
     loadSettings.mockResolvedValue(useSettingsStore.getState().settings);
     await receive();
     await waitFor(() => expect(loadSettings).toHaveBeenCalledTimes(2));
     expect(reloads.fonts).toHaveBeenCalledTimes(1);
+  });
+
+  // The font, texture and dictionary reloads read files; a catalog added
+  // meanwhile would be saved over the adopted list by the stale OPDS store.
+  test('reloads the stores that only copy a list before the ones that read files', async () => {
+    reloads.fonts.mockImplementationOnce(() => new Promise<void>(() => {}));
+    loadSettings.mockResolvedValue({
+      ...readerWindow,
+      customFonts: [{ id: 'font' }],
+      opdsCatalogs: [{ id: 'catalog' }],
+    } as unknown as SystemSettings);
+    renderHook(() => useSettingsSync());
+    await receive();
+
+    await waitFor(() => expect(reloads.fonts).toHaveBeenCalled());
+    expect(reloads.opds).toHaveBeenCalled();
   });
 
   test("a dictionary save from this window keeps the other window's dictionary order", async () => {
