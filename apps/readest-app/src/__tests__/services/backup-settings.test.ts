@@ -390,21 +390,26 @@ describe('mergeRestoredSettings', () => {
     expect(merged.neodb?.client).toBeUndefined();
   });
 
-  it('keeps this device’s last sync time when restoring the same NeoDB connection', () => {
+  it('keeps this device’s last sync time when restoring the same NeoDB account, not its app', () => {
     const device = {
       enabled: true,
       server: 'https://neodb.social',
       accessToken: 'device-token',
       username: 'me',
+      client: { clientId: 'cid', clientSecret: 'secret' },
       lastSyncedAt: 1234,
     };
     const current = makeSettings({ neodb: device });
+    // The same account, from a device that pasted its token: no app.
+    const { client: _client, ...pasted } = device;
     const backup = sanitizeSettingsForBackup(
-      makeSettings({ neodb: { ...device, accessToken: 'newer-token', lastSyncedAt: 99 } }),
+      makeSettings({ neodb: { ...pasted, accessToken: 'pasted-token', lastSyncedAt: 99 } }),
       { includeCredentials: true },
     );
     const merged = mergeRestoredSettings(current, backup);
-    expect(merged.neodb).toMatchObject({ accessToken: 'newer-token', lastSyncedAt: 1234 });
+    expect(merged.neodb).toMatchObject({ accessToken: 'pasted-token', lastSyncedAt: 1234 });
+    // Disconnect would otherwise revoke the pasted token with this device's app.
+    expect(merged.neodb?.client).toBeUndefined();
   });
 
   it('preserves device-specific fields absent from the backup', () => {

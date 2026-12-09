@@ -255,12 +255,15 @@ export function mergeRestoredSettings(
   ) as unknown as SystemSettings;
   if (current.bookshelves || backup.bookshelves)
     merged.bookshelves = mergeBookshelfStates(current.bookshelves, backup.bookshelves);
-  // Another NeoDB connection is restored whole: app credentials left from
-  // this device must never go with another server's token.
+  // A NeoDB connection is restored whole, so the token always goes with the
+  // app that issued it; only this device's last sync time stays, for the same
+  // account.
   const restored = backup.neodb;
-  const { server, username } = current.neodb ?? {};
-  if (restored?.server && (restored.server !== server || restored.username !== username))
-    merged.neodb = restored;
+  if (restored?.server) {
+    const { server, username, lastSyncedAt } = current.neodb ?? {};
+    const same = restored.server === server && restored.username === username;
+    merged.neodb = same ? { ...restored, lastSyncedAt } : restored;
+  }
   return merged;
 }
 
