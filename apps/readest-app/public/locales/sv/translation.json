@@ -3142,5 +3142,22 @@
   "Unpin Book Details": "Lossa bokdetaljer",
   "Pin Book Details": "Fäst bokdetaljer",
   "Select a book to see its details": "Välj en bok för att se dess detaljer",
-  "Resize Book Details": "Ändra storlek på bokdetaljer"
+  "Resize Book Details": "Ändra storlek på bokdetaljer",
+  "Unable to sign in to NeoDB: {{error}}": "Det gick inte att logga in på NeoDB: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "NeoDB-länken har tagits bort. Nästa synkronisering matchar boken igen.",
+  "Link NeoDB Book": "Länka NeoDB-bok",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "Välj den NeoDB-bok som motsvarar ”{{book}}”. Läsframsteg och anteckningar synkroniseras till den.",
+  "Search NeoDB, or paste a link": "Sök på NeoDB eller klistra in en länk",
+  "NeoDB Sync": "NeoDB-synkronisering",
+  "Configure NeoDB in Settings first.": "Konfigurera först NeoDB i inställningarna.",
+  "NeoDB progress sync failed: {{error}}": "Synkronisering av NeoDB-framsteg misslyckades: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "Synkronisering av NeoDB-anteckningar misslyckades: {{error}}",
+  "Reading progress synced to NeoDB": "Läsframsteg synkroniserat med NeoDB",
+  "No new NeoDB note changes to sync.": "Inga nya ändringar av NeoDB-anteckningar att synkronisera.",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB synkroniserat: {{posted}} nya, {{updated}} uppdaterade, {{deleted}} borttagna",
+  "Enter a valid server address": "Ange en giltig serveradress",
+  "Disconnected from NeoDB": "Frånkopplad från NeoDB",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Ansluten till {{server}} som {{user}}. Senast synkroniserad {{time}}.",
+  "Connect your NeoDB account to sync reading progress and notes": "Anslut ditt NeoDB-konto för att synkronisera läsframsteg och anteckningar",
+  "NeoDB": "NeoDB"
 }

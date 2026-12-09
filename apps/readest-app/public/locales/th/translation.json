@@ -3063,5 +3063,22 @@
   "Unpin Book Details": "ยกเลิกการตรึงรายละเอียดหนังสือ",
   "Pin Book Details": "ตรึงรายละเอียดหนังสือ",
   "Select a book to see its details": "เลือกหนังสือเพื่อดูรายละเอียด",
-  "Resize Book Details": "ปรับขนาดรายละเอียดหนังสือ"
+  "Resize Book Details": "ปรับขนาดรายละเอียดหนังสือ",
+  "Unable to sign in to NeoDB: {{error}}": "ไม่สามารถลงชื่อเข้าใช้ NeoDB: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "ลบการเชื่อมโยง NeoDB แล้ว การซิงค์ครั้งถัดไปจะจับคู่หนังสืออีกครั้ง",
+  "Link NeoDB Book": "เชื่อมโยงหนังสือ NeoDB",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "เลือกหนังสือ NeoDB ที่ตรงกับ “{{book}}” ความคืบหน้าการอ่านและบันทึกจะซิงค์ไปยังหนังสือนั้น",
+  "Search NeoDB, or paste a link": "ค้นหาใน NeoDB หรือวางลิงก์",
+  "NeoDB Sync": "การซิงค์ NeoDB",
+  "Configure NeoDB in Settings first.": "กำหนดค่า NeoDB ในการตั้งค่าก่อน",
+  "NeoDB progress sync failed: {{error}}": "การซิงค์ความคืบหน้า NeoDB ล้มเหลว: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "การซิงค์บันทึก NeoDB ล้มเหลว: {{error}}",
+  "Reading progress synced to NeoDB": "ความคืบหน้าการอ่านซิงค์กับ NeoDB แล้ว",
+  "No new NeoDB note changes to sync.": "ไม่มีการเปลี่ยนแปลงบันทึก NeoDB ใหม่ที่จะซิงค์",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "ซิงค์ NeoDB แล้ว: {{posted}} รายการใหม่, {{updated}} อัปเดต, {{deleted}} ลบแล้ว",
+  "Enter a valid server address": "ป้อนที่อยู่เซิร์ฟเวอร์ที่ถูกต้อง",
+  "Disconnected from NeoDB": "ตัดการเชื่อมต่อจาก NeoDB แล้ว",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "เชื่อมต่อกับ {{server}} ในชื่อ {{user}} แล้ว ซิงค์ล่าสุด {{time}}",
+  "Connect your NeoDB account to sync reading progress and notes": "เชื่อมต่อบัญชี NeoDB ของคุณเพื่อซิงค์ความคืบหน้าการอ่านและบันทึก",
+  "NeoDB": "NeoDB"
 }

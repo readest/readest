@@ -3063,5 +3063,22 @@
   "Unpin Book Details": "Nyahpin Butiran Buku",
   "Pin Book Details": "Pin Butiran Buku",
   "Select a book to see its details": "Pilih buku untuk melihat butirannya",
-  "Resize Book Details": "Ubah Saiz Butiran Buku"
+  "Resize Book Details": "Ubah Saiz Butiran Buku",
+  "Unable to sign in to NeoDB: {{error}}": "Tidak dapat log masuk ke NeoDB: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "Pautan NeoDB dialih keluar. Penyegerakan seterusnya akan memadankan buku semula.",
+  "Link NeoDB Book": "Pautkan Buku NeoDB",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "Pilih buku NeoDB yang sepadan dengan “{{book}}”. Kemajuan bacaan dan nota akan disegerakkan ke buku itu.",
+  "Search NeoDB, or paste a link": "Cari di NeoDB atau tampal pautan",
+  "NeoDB Sync": "Penyegerakan NeoDB",
+  "Configure NeoDB in Settings first.": "Konfigurasikan NeoDB dalam Tetapan terlebih dahulu.",
+  "NeoDB progress sync failed: {{error}}": "Penyegerakan kemajuan NeoDB gagal: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "Penyegerakan nota NeoDB gagal: {{error}}",
+  "Reading progress synced to NeoDB": "Kemajuan bacaan disegerakkan ke NeoDB",
+  "No new NeoDB note changes to sync.": "Tiada perubahan nota NeoDB baharu untuk disegerakkan.",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB disegerakkan: {{posted}} baharu, {{updated}} dikemas kini, {{deleted}} dipadam",
+  "Enter a valid server address": "Masukkan alamat pelayan yang sah",
+  "Disconnected from NeoDB": "Diputuskan dari NeoDB",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Disambungkan ke {{server}} sebagai {{user}}. Penyegerakan terakhir {{time}}.",
+  "Connect your NeoDB account to sync reading progress and notes": "Sambungkan akaun NeoDB anda untuk menyegerakkan kemajuan bacaan dan nota",
+  "NeoDB": "NeoDB"
 }

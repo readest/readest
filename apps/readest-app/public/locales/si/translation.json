@@ -3142,5 +3142,22 @@
   "Unpin Book Details": "පොතේ විස්තර ගලවන්න",
   "Pin Book Details": "පොතේ විස්තර අමුණන්න",
   "Select a book to see its details": "විස්තර බැලීමට පොතක් තෝරන්න",
-  "Resize Book Details": "පොතේ විස්තරවල ප්‍රමාණය වෙනස් කරන්න"
+  "Resize Book Details": "පොතේ විස්තරවල ප්‍රමාණය වෙනස් කරන්න",
+  "Unable to sign in to NeoDB: {{error}}": "NeoDB වෙත පුරනය විය නොහැක: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "NeoDB සම්බන්ධය ඉවත් කරන ලදී. ඊළඟ සමමුහුර්තකරණයේදී පොත නැවත ගැළපේ.",
+  "Link NeoDB Book": "NeoDB පොත සම්බන්ධ කරන්න",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "“{{book}}” ට ගැළපෙන NeoDB පොත තෝරන්න. කියවීමේ ප්‍රගතිය සහ සටහන් ඒ සමඟ සමමුහුර්ත වේ.",
+  "Search NeoDB, or paste a link": "NeoDB හි සොයන්න හෝ සබැඳියක් අලවන්න",
+  "NeoDB Sync": "NeoDB සමමුහුර්තකරණය",
+  "Configure NeoDB in Settings first.": "පළමුව සැකසීම් තුළ NeoDB වින්‍යාස කරන්න.",
+  "NeoDB progress sync failed: {{error}}": "NeoDB ප්‍රගති සමමුහුර්තකරණය අසාර්ථකයි: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "NeoDB සටහන් සමමුහුර්තකරණය අසාර්ථකයි: {{error}}",
+  "Reading progress synced to NeoDB": "කියවීමේ ප්‍රගතිය NeoDB වෙත සමමුහුර්ත විය",
+  "No new NeoDB note changes to sync.": "සමමුහුර්ත කිරීමට නව NeoDB සටහන් වෙනස්කම් නැත.",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB සමමුහුර්ත විය: {{posted}} නව, {{updated}} යාවත්කාලීන, {{deleted}} මකා දැමූ",
+  "Enter a valid server address": "වලංගු සේවාදායක ලිපිනයක් ඇතුළු කරන්න",
+  "Disconnected from NeoDB": "NeoDB වෙතින් විසන්ධි විය",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "{{server}} වෙත {{user}} ලෙස සම්බන්ධිතයි. අවසන් සමමුහුර්ත කිරීම {{time}}.",
+  "Connect your NeoDB account to sync reading progress and notes": "කියවීමේ ප්‍රගතිය සහ සටහන් සමමුහුර්ත කිරීමට ඔබේ NeoDB ගිණුම සම්බන්ධ කරන්න",
+  "NeoDB": "NeoDB"
 }

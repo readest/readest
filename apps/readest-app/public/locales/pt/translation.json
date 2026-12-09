@@ -3221,5 +3221,22 @@
   "Unpin Book Details": "Desafixar detalhes do livro",
   "Pin Book Details": "Fixar detalhes do livro",
   "Select a book to see its details": "Selecione um livro para ver os seus detalhes",
-  "Resize Book Details": "Redimensionar Detalhes do Livro"
+  "Resize Book Details": "Redimensionar Detalhes do Livro",
+  "Unable to sign in to NeoDB: {{error}}": "Não foi possível iniciar sessão no NeoDB: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "Associação ao NeoDB removida. A próxima sincronização voltará a corresponder o livro.",
+  "Link NeoDB Book": "Associar livro do NeoDB",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "Escolha o livro do NeoDB que corresponde a “{{book}}”. O progresso de leitura e as notas serão sincronizados com ele.",
+  "Search NeoDB, or paste a link": "Pesquisar no NeoDB ou colar uma ligação",
+  "NeoDB Sync": "Sincronização do NeoDB",
+  "Configure NeoDB in Settings first.": "Configure o NeoDB nas configurações primeiro.",
+  "NeoDB progress sync failed: {{error}}": "Falha na sincronização de progresso do NeoDB: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "Falha na sincronização de notas do NeoDB: {{error}}",
+  "Reading progress synced to NeoDB": "Progresso de leitura sincronizado com o NeoDB",
+  "No new NeoDB note changes to sync.": "Não há novas alterações de notas do NeoDB para sincronizar.",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB sincronizado: {{posted}} novos, {{updated}} atualizados, {{deleted}} eliminados",
+  "Enter a valid server address": "Introduza um endereço de servidor válido",
+  "Disconnected from NeoDB": "Desconectado do NeoDB",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Ligado a {{server}} como {{user}}. Última sincronização {{time}}.",
+  "Connect your NeoDB account to sync reading progress and notes": "Conecte sua conta NeoDB para sincronizar o progresso de leitura e notas",
+  "NeoDB": "NeoDB"
 }

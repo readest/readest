@@ -3142,5 +3142,22 @@
   "Unpin Book Details": "წიგნის დეტალების ჩამაგრების მოხსნა",
   "Pin Book Details": "წიგნის დეტალების ჩამაგრება",
   "Select a book to see its details": "აირჩიეთ წიგნი მისი დეტალების სანახავად",
-  "Resize Book Details": "წიგნის დეტალების ზომის შეცვლა"
+  "Resize Book Details": "წიგნის დეტალების ზომის შეცვლა",
+  "Unable to sign in to NeoDB: {{error}}": "NeoDB-ში შესვლა ვერ მოხერხდა: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "NeoDB კავშირი წაიშალა. შემდეგი სინქრონიზაცია წიგნს ხელახლა შეუსაბამებს.",
+  "Link NeoDB Book": "NeoDB წიგნის დაკავშირება",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "აირჩიეთ NeoDB წიგნი, რომელიც შეესაბამება „{{book}}“-ს. კითხვის პროგრესი და შენიშვნები მასთან დასინქრონდება.",
+  "Search NeoDB, or paste a link": "ძებნა NeoDB-ში ან ბმულის ჩასმა",
+  "NeoDB Sync": "NeoDB სინქრონიზაცია",
+  "Configure NeoDB in Settings first.": "ჯერ დააკონფიგურირეთ NeoDB პარამეტრებში.",
+  "NeoDB progress sync failed: {{error}}": "NeoDB-ის პროგრესის სინქრონიზაცია ვერ მოხერხდა: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "NeoDB-ის შენიშვნების სინქრონიზაცია ვერ მოხერხდა: {{error}}",
+  "Reading progress synced to NeoDB": "კითხვის პროგრესი დასინქრონდა NeoDB-თან",
+  "No new NeoDB note changes to sync.": "NeoDB-ის შენიშვნების ახალი ცვლილებები სასინქრონებლად არ არის.",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB დასინქრონდა: {{posted}} ახალი, {{updated}} განახლებული, {{deleted}} წაშლილი",
+  "Enter a valid server address": "შეიყვანეთ სწორი სერვერის მისამართი",
+  "Disconnected from NeoDB": "გათიშულია NeoDB-ისგან",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "დაკავშირებულია {{server}}-თან როგორც {{user}}. ბოლო სინქრონიზაცია {{time}}.",
+  "Connect your NeoDB account to sync reading progress and notes": "დააკავშირეთ თქვენი NeoDB ანგარიში კითხვის პროგრესისა და შენიშვნების სასინქრონებლად",
+  "NeoDB": "NeoDB"
 }

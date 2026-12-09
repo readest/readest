@@ -3142,5 +3142,22 @@
   "Unpin Book Details": "Boekdetails losmaken",
   "Pin Book Details": "Boekdetails vastmaken",
   "Select a book to see its details": "Selecteer een boek om de details te zien",
-  "Resize Book Details": "Formaat Boekdetails Aanpassen"
+  "Resize Book Details": "Formaat Boekdetails Aanpassen",
+  "Unable to sign in to NeoDB: {{error}}": "Kan niet aanmelden bij NeoDB: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "NeoDB-koppeling verwijderd. De volgende synchronisatie zoekt het boek opnieuw.",
+  "Link NeoDB Book": "NeoDB-boek koppelen",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "Kies het NeoDB-boek dat overeenkomt met “{{book}}”. Leesvoortgang en notities worden ermee gesynchroniseerd.",
+  "Search NeoDB, or paste a link": "Zoeken op NeoDB of een link plakken",
+  "NeoDB Sync": "NeoDB-synchronisatie",
+  "Configure NeoDB in Settings first.": "Configureer eerst NeoDB in de instellingen.",
+  "NeoDB progress sync failed: {{error}}": "Synchronisatie van NeoDB-voortgang mislukt: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "Synchronisatie van NeoDB-notities mislukt: {{error}}",
+  "Reading progress synced to NeoDB": "Leesvoortgang gesynchroniseerd met NeoDB",
+  "No new NeoDB note changes to sync.": "Geen nieuwe NeoDB-notitiewijzigingen om te synchroniseren.",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB gesynchroniseerd: {{posted}} nieuw, {{updated}} bijgewerkt, {{deleted}} verwijderd",
+  "Enter a valid server address": "Voer een geldig serveradres in",
+  "Disconnected from NeoDB": "Verbinding met NeoDB verbroken",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Verbonden met {{server}} als {{user}}. Laatst gesynchroniseerd {{time}}.",
+  "Connect your NeoDB account to sync reading progress and notes": "Verbind uw NeoDB-account om leesvoortgang en notities te synchroniseren",
+  "NeoDB": "NeoDB"
 }

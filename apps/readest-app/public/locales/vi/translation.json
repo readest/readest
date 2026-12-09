@@ -3063,5 +3063,22 @@
   "Unpin Book Details": "Bỏ ghim chi tiết sách",
   "Pin Book Details": "Ghim chi tiết sách",
   "Select a book to see its details": "Chọn một cuốn sách để xem chi tiết",
-  "Resize Book Details": "Thay Đổi Kích Thước Chi Tiết Sách"
+  "Resize Book Details": "Thay Đổi Kích Thước Chi Tiết Sách",
+  "Unable to sign in to NeoDB: {{error}}": "Không thể đăng nhập NeoDB: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "Đã gỡ liên kết NeoDB. Lần đồng bộ tiếp theo sẽ tự khớp lại sách.",
+  "Link NeoDB Book": "Liên Kết Sách NeoDB",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "Chọn sách NeoDB tương ứng với “{{book}}”. Tiến độ đọc và ghi chú sẽ được đồng bộ với sách đó.",
+  "Search NeoDB, or paste a link": "Tìm trên NeoDB hoặc dán liên kết",
+  "NeoDB Sync": "Đồng bộ NeoDB",
+  "Configure NeoDB in Settings first.": "Cấu hình NeoDB trong Cài đặt trước.",
+  "NeoDB progress sync failed: {{error}}": "Đồng bộ tiến trình NeoDB thất bại: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "Đồng bộ ghi chú NeoDB thất bại: {{error}}",
+  "Reading progress synced to NeoDB": "Tiến trình đọc đã đồng bộ với NeoDB",
+  "No new NeoDB note changes to sync.": "Không có thay đổi ghi chú NeoDB mới để đồng bộ.",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "Đồng bộ NeoDB: {{posted}} mới, {{updated}} đã cập nhật, {{deleted}} đã xóa",
+  "Enter a valid server address": "Nhập địa chỉ máy chủ hợp lệ",
+  "Disconnected from NeoDB": "Đã ngắt kết nối khỏi NeoDB",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Đã kết nối với {{server}} với tư cách {{user}}. Đồng bộ lần cuối {{time}}.",
+  "Connect your NeoDB account to sync reading progress and notes": "Kết nối tài khoản NeoDB của bạn để đồng bộ tiến trình đọc và ghi chú",
+  "NeoDB": "NeoDB"
 }

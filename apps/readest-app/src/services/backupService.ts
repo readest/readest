@@ -80,6 +80,7 @@ export const BACKUP_SETTINGS_BLACKLIST = [
   'readwise.lastSyncedAt',
   'hardcover.lastSyncedAt',
   'pagebound.lastSyncedAt',
+  'neodb.lastSyncedAt',
   'notion.lastSyncedAt',
   'googleDrive.deviceId',
   'googleDrive.lastSyncedAt',
@@ -131,6 +132,8 @@ export const BACKUP_SETTINGS_CREDENTIAL_FIELDS = [
   'hardcover.oauth',
   'pagebound.refreshToken',
   'pagebound.apiToken',
+  'neodb.accessToken',
+  'neodb.client',
   'notion.accessToken',
   // S3 access keys are strong, long-lived cloud credentials — strip them from
   // unencrypted backup zips unless the user opts into including credentials.

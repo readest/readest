@@ -3142,5 +3142,22 @@
   "Unpin Book Details": "বইয়ের বিস্তারিত আনপিন করুন",
   "Pin Book Details": "বইয়ের বিস্তারিত পিন করুন",
   "Select a book to see its details": "বিস্তারিত দেখতে একটি বই নির্বাচন করুন",
-  "Resize Book Details": "বইয়ের বিস্তারিতের আকার পরিবর্তন"
+  "Resize Book Details": "বইয়ের বিস্তারিতের আকার পরিবর্তন",
+  "Unable to sign in to NeoDB: {{error}}": "NeoDB-এ সাইন ইন করা যায়নি: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "NeoDB লিংক সরানো হয়েছে। পরবর্তী সিঙ্কে বইটি আবার মেলানো হবে।",
+  "Link NeoDB Book": "NeoDB বই লিংক করুন",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "“{{book}}”-এর সাথে মেলে এমন NeoDB বইটি বেছে নিন। পড়ার অগ্রগতি ও নোট সেটির সাথে সিঙ্ক হবে।",
+  "Search NeoDB, or paste a link": "NeoDB-এ খুঁজুন বা একটি লিঙ্ক পেস্ট করুন",
+  "NeoDB Sync": "NeoDB সিঙ্ক",
+  "Configure NeoDB in Settings first.": "প্রথমে সেটিংসে NeoDB কনফিগার করুন।",
+  "NeoDB progress sync failed: {{error}}": "NeoDB অগ্রগতি সিঙ্ক ব্যর্থ: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "NeoDB নোট সিঙ্ক ব্যর্থ: {{error}}",
+  "Reading progress synced to NeoDB": "পড়ার অগ্রগতি NeoDB-এ সিঙ্ক হয়েছে",
+  "No new NeoDB note changes to sync.": "সিঙ্ক করার জন্য নতুন কোনো NeoDB নোট পরিবর্তন নেই।",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB সিঙ্ক সম্পন্ন: {{posted}} নতুন, {{updated}} আপডেট, {{deleted}} মুছে ফেলা",
+  "Enter a valid server address": "একটি বৈধ সার্ভার ঠিকানা লিখুন",
+  "Disconnected from NeoDB": "NeoDB থেকে সংযোগ বিচ্ছিন্ন",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "{{server}}-এর সাথে {{user}} হিসাবে সংযুক্ত। সর্বশেষ সিঙ্ক {{time}}।",
+  "Connect your NeoDB account to sync reading progress and notes": "পড়ার অগ্রগতি এবং নোট সিঙ্ক করতে আপনার NeoDB অ্যাকাউন্ট সংযুক্ত করুন",
+  "NeoDB": "NeoDB"
 }

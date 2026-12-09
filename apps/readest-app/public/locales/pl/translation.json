@@ -3300,5 +3300,22 @@
   "Unpin Book Details": "Odczep szczegóły książki",
   "Pin Book Details": "Przypnij szczegóły książki",
   "Select a book to see its details": "Wybierz książkę, aby zobaczyć jej szczegóły",
-  "Resize Book Details": "Zmień rozmiar szczegółów książki"
+  "Resize Book Details": "Zmień rozmiar szczegółów książki",
+  "Unable to sign in to NeoDB: {{error}}": "Nie można zalogować się do NeoDB: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "Usunięto połączenie z NeoDB. Następna synchronizacja ponownie dopasuje książkę.",
+  "Link NeoDB Book": "Połącz książkę z NeoDB",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "Wybierz książkę w NeoDB odpowiadającą „{{book}}”. Postęp czytania i notatki będą z nią synchronizowane.",
+  "Search NeoDB, or paste a link": "Szukaj w NeoDB lub wklej link",
+  "NeoDB Sync": "Synchronizacja NeoDB",
+  "Configure NeoDB in Settings first.": "Najpierw skonfiguruj NeoDB w ustawieniach.",
+  "NeoDB progress sync failed: {{error}}": "Synchronizacja postępu NeoDB nie powiodła się: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "Synchronizacja notatek NeoDB nie powiodła się: {{error}}",
+  "Reading progress synced to NeoDB": "Postęp czytania zsynchronizowany z NeoDB",
+  "No new NeoDB note changes to sync.": "Brak nowych zmian notatek NeoDB do zsynchronizowania.",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB zsynchronizowano: {{posted}} nowych, {{updated}} zaktualizowanych, {{deleted}} usuniętych",
+  "Enter a valid server address": "Wprowadź prawidłowy adres serwera",
+  "Disconnected from NeoDB": "Rozłączono z NeoDB",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Połączono z {{server}} jako {{user}}. Ostatnia synchronizacja {{time}}.",
+  "Connect your NeoDB account to sync reading progress and notes": "Połącz swoje konto NeoDB, aby synchronizować postęp czytania i notatki",
+  "NeoDB": "NeoDB"
 }

@@ -3142,5 +3142,22 @@
   "Unpin Book Details": "برداشتن سنجاق جزئیات کتاب",
   "Pin Book Details": "سنجاق کردن جزئیات کتاب",
   "Select a book to see its details": "یک کتاب را انتخاب کنید تا جزئیات آن را ببینید",
-  "Resize Book Details": "تغییر اندازه جزئیات کتاب"
+  "Resize Book Details": "تغییر اندازه جزئیات کتاب",
+  "Unable to sign in to NeoDB: {{error}}": "ورود به NeoDB ممکن نیست: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "پیوند NeoDB حذف شد. همگام‌سازی بعدی دوباره کتاب را تطبیق می‌دهد.",
+  "Link NeoDB Book": "پیوند کتاب NeoDB",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "کتاب NeoDB مطابق با «{{book}}» را انتخاب کنید. پیشرفت مطالعه و یادداشت‌ها با آن همگام‌سازی می‌شوند.",
+  "Search NeoDB, or paste a link": "جستجو در NeoDB یا چسباندن پیوند",
+  "NeoDB Sync": "همگام‌سازی NeoDB",
+  "Configure NeoDB in Settings first.": "ابتدا NeoDB را در تنظیمات پیکربندی کنید.",
+  "NeoDB progress sync failed: {{error}}": "همگام‌سازی پیشرفت NeoDB ناموفق: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "همگام‌سازی یادداشت‌های NeoDB ناموفق: {{error}}",
+  "Reading progress synced to NeoDB": "پیشرفت مطالعه با NeoDB همگام‌سازی شد",
+  "No new NeoDB note changes to sync.": "تغییرات جدیدی در یادداشت‌های NeoDB برای همگام‌سازی وجود ندارد.",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB همگام‌سازی شد: {{posted}} جدید، {{updated}} به‌روزرسانی، {{deleted}} حذف",
+  "Enter a valid server address": "یک نشانی سرور معتبر وارد کنید",
+  "Disconnected from NeoDB": "قطع اتصال از NeoDB",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "متصل به {{server}} به عنوان {{user}}. آخرین همگام‌سازی {{time}}.",
+  "Connect your NeoDB account to sync reading progress and notes": "حساب NeoDB خود را برای همگام‌سازی پیشرفت مطالعه و یادداشت‌ها متصل کنید",
+  "NeoDB": "NeoDB"
 }

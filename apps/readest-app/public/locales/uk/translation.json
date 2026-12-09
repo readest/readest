@@ -3300,5 +3300,22 @@
   "Unpin Book Details": "Відкріпити деталі книги",
   "Pin Book Details": "Закріпити деталі книги",
   "Select a book to see its details": "Виберіть книгу, щоб переглянути її деталі",
-  "Resize Book Details": "Змінити розмір панелі деталей книги"
+  "Resize Book Details": "Змінити розмір панелі деталей книги",
+  "Unable to sign in to NeoDB: {{error}}": "Не вдалося увійти в NeoDB: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "Зв'язок із NeoDB видалено. Наступна синхронізація знову зіставить книгу.",
+  "Link NeoDB Book": "Пов'язати книгу NeoDB",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "Виберіть книгу NeoDB, яка відповідає «{{book}}». Прогрес читання та нотатки синхронізуватимуться з нею.",
+  "Search NeoDB, or paste a link": "Пошук у NeoDB або вставте посилання",
+  "NeoDB Sync": "Синхронізація NeoDB",
+  "Configure NeoDB in Settings first.": "Спочатку налаштуйте NeoDB у параметрах.",
+  "NeoDB progress sync failed: {{error}}": "Помилка синхронізації прогресу NeoDB: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "Помилка синхронізації нотаток NeoDB: {{error}}",
+  "Reading progress synced to NeoDB": "Прогрес читання синхронізовано з NeoDB",
+  "No new NeoDB note changes to sync.": "Немає нових змін нотаток NeoDB для синхронізації.",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB синхронізовано: {{posted}} нових, {{updated}} оновлених, {{deleted}} видалених",
+  "Enter a valid server address": "Введіть дійсну адресу сервера",
+  "Disconnected from NeoDB": "Від'єднано від NeoDB",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Підключено до {{server}} як {{user}}. Остання синхронізація {{time}}.",
+  "Connect your NeoDB account to sync reading progress and notes": "Підключіть свій обліковий запис NeoDB для синхронізації прогресу читання та нотаток",
+  "NeoDB": "NeoDB"
 }

@@ -3300,5 +3300,22 @@
   "Unpin Book Details": "Odpni podrobnosti o knjigi",
   "Pin Book Details": "Pripni podrobnosti o knjigi",
   "Select a book to see its details": "Izberite knjigo za ogled njenih podrobnosti",
-  "Resize Book Details": "Spremeni velikost podrobnosti o knjigi"
+  "Resize Book Details": "Spremeni velikost podrobnosti o knjigi",
+  "Unable to sign in to NeoDB: {{error}}": "Prijava v NeoDB ni uspela: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "Povezava s NeoDB je odstranjena. Naslednja sinhronizacija bo knjigo znova poiskala.",
+  "Link NeoDB Book": "Poveži knjigo NeoDB",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "Izberite knjigo NeoDB, ki ustreza »{{book}}«. Napredek branja in zapiski se bodo sinhronizirali z njo.",
+  "Search NeoDB, or paste a link": "Išči v NeoDB ali prilepi povezavo",
+  "NeoDB Sync": "Sinhronizacija NeoDB",
+  "Configure NeoDB in Settings first.": "Najprej nastavite NeoDB v nastavitvah.",
+  "NeoDB progress sync failed: {{error}}": "Sinhronizacija napredka NeoDB ni uspela: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "Sinhronizacija zapiskov NeoDB ni uspela: {{error}}",
+  "Reading progress synced to NeoDB": "Napredek branja sinhroniziran s NeoDB",
+  "No new NeoDB note changes to sync.": "Ni novih sprememb zapiskov NeoDB za sinhronizacijo.",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB sinhronizirano: {{posted}} novih, {{updated}} posodobljenih, {{deleted}} izbrisanih",
+  "Enter a valid server address": "Vnesite veljaven naslov strežnika",
+  "Disconnected from NeoDB": "Prekinjeno s NeoDB",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Povezano s {{server}} kot {{user}}. Zadnja sinhronizacija {{time}}.",
+  "Connect your NeoDB account to sync reading progress and notes": "Povežite svoj račun NeoDB za sinhronizacijo napredka branja in zapiskov",
+  "NeoDB": "NeoDB"
 }

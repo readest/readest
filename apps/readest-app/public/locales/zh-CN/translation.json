@@ -3063,5 +3063,22 @@
   "Unpin Book Details": "取消固定书籍详情",
   "Pin Book Details": "固定书籍详情",
   "Select a book to see its details": "选择一本书以查看详情",
-  "Resize Book Details": "调整书籍详情大小"
+  "Resize Book Details": "调整书籍详情大小",
+  "Unable to sign in to NeoDB: {{error}}": "无法登录 NeoDB：{{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "已取消 NeoDB 关联，下次同步时将重新匹配图书。",
+  "Link NeoDB Book": "关联 NeoDB 图书",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "选择与《{{book}}》对应的 NeoDB 图书，阅读进度和笔记将同步到该图书。",
+  "Search NeoDB, or paste a link": "搜索 NeoDB，或粘贴链接",
+  "NeoDB Sync": "NeoDB 同步",
+  "Configure NeoDB in Settings first.": "请先在设置中配置 NeoDB。",
+  "NeoDB progress sync failed: {{error}}": "NeoDB 进度同步失败：{{error}}",
+  "NeoDB notes sync failed: {{error}}": "NeoDB 笔记同步失败：{{error}}",
+  "Reading progress synced to NeoDB": "阅读进度已同步到 NeoDB",
+  "No new NeoDB note changes to sync.": "没有新的 NeoDB 笔记更改需要同步。",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB 已同步：{{posted}} 个新增、{{updated}} 个更新、{{deleted}} 个删除",
+  "Enter a valid server address": "请输入有效的服务器地址",
+  "Disconnected from NeoDB": "已断开与 NeoDB 的连接",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "已以 {{user}} 身份连接到 {{server}}。上次同步 {{time}}。",
+  "Connect your NeoDB account to sync reading progress and notes": "连接您的 NeoDB 账户以同步阅读进度和笔记",
+  "NeoDB": "NeoDB"
 }

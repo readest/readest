@@ -68,6 +68,26 @@ describe('runDesktopDeepLinkOAuth', () => {
     expect(deps.spawnFreshBrowser).not.toHaveBeenCalled();
   });
 
+  test('passes a client secret from the config to the token exchange', async () => {
+    let onUrl!: (url: string) => void;
+    const deps = baseDeps({
+      subscribeRedirects: vi.fn(async (cb) => {
+        onUrl = cb;
+        return () => {};
+      }),
+      openDefaultBrowser: vi.fn(async (url) => {
+        const state = new URL(url).searchParams.get('state');
+        queueMicrotask(() => onUrl(`${REDIRECT}?code=CODE&state=${state}`));
+      }),
+    });
+    const fetchFn = vi.fn(async (_url: string, _init: RequestInit) => tokenJson());
+
+    await runDesktopDeepLinkOAuth({ ...CONFIG, clientSecret: 'secret' }, fetchFn, deps);
+
+    const form = new URLSearchParams(fetchFn.mock.calls[0]?.[1].body as string);
+    expect(form.get('client_secret')).toBe('secret');
+  });
+
   test('fires the cold-browser fallback with the consent URL, then rejects at the deadline', async () => {
     const spawnFreshBrowser = vi.fn(async (_url: string) => {});
     const deps = baseDeps({

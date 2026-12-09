@@ -3221,5 +3221,22 @@
   "Unpin Book Details": "Anulează fixarea detaliilor cărții",
   "Pin Book Details": "Fixează detaliile cărții",
   "Select a book to see its details": "Selectează o carte pentru a vedea detaliile ei",
-  "Resize Book Details": "Redimensionează detaliile cărții"
+  "Resize Book Details": "Redimensionează detaliile cărții",
+  "Unable to sign in to NeoDB: {{error}}": "Nu te poți conecta la NeoDB: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "Asocierea cu NeoDB a fost eliminată. Următoarea sincronizare va potrivi din nou cartea.",
+  "Link NeoDB Book": "Asociază o carte NeoDB",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "Alege cartea NeoDB care corespunde cu „{{book}}”. Progresul lecturii și notele se vor sincroniza cu ea.",
+  "Search NeoDB, or paste a link": "Caută pe NeoDB sau lipește un link",
+  "NeoDB Sync": "Sincronizare NeoDB",
+  "Configure NeoDB in Settings first.": "Configurați mai întâi NeoDB în setări.",
+  "NeoDB progress sync failed: {{error}}": "Sincronizarea progresului NeoDB a eșuat: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "Sincronizarea notelor NeoDB a eșuat: {{error}}",
+  "Reading progress synced to NeoDB": "Progresul lecturii sincronizat cu NeoDB",
+  "No new NeoDB note changes to sync.": "Nu există modificări noi ale notelor NeoDB de sincronizat.",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB sincronizat: {{posted}} noi, {{updated}} actualizate, {{deleted}} șterse",
+  "Enter a valid server address": "Introduceți o adresă de server validă",
+  "Disconnected from NeoDB": "Deconectat de la NeoDB",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Conectat la {{server}} ca {{user}}. Ultima sincronizare {{time}}.",
+  "Connect your NeoDB account to sync reading progress and notes": "Conectați contul NeoDB pentru a sincroniza progresul lecturii și notele",
+  "NeoDB": "NeoDB"
 }

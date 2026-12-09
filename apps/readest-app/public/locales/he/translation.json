@@ -3221,5 +3221,22 @@
   "Unpin Book Details": "בטל הצמדת פרטי ספר",
   "Pin Book Details": "הצמד פרטי ספר",
   "Select a book to see its details": "בחר ספר כדי לראות את פרטיו",
-  "Resize Book Details": "שנה גודל פרטי ספר"
+  "Resize Book Details": "שנה גודל פרטי ספר",
+  "Unable to sign in to NeoDB: {{error}}": "לא ניתן להתחבר ל-NeoDB: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "הקישור ל-NeoDB הוסר. הסנכרון הבא יתאים את הספר מחדש.",
+  "Link NeoDB Book": "קישור ספר ב-NeoDB",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "בחרו את הספר ב-NeoDB שמתאים ל-„{{book}}“. התקדמות הקריאה וההערות יסונכרנו אליו.",
+  "Search NeoDB, or paste a link": "חיפוש ב-NeoDB או הדבקת קישור",
+  "NeoDB Sync": "סנכרון NeoDB",
+  "Configure NeoDB in Settings first.": "הגדר תחילה את NeoDB בהגדרות.",
+  "NeoDB progress sync failed: {{error}}": "סנכרון התקדמות NeoDB נכשל: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "סנכרון הערות NeoDB נכשל: {{error}}",
+  "Reading progress synced to NeoDB": "התקדמות הקריאה סונכרנה ל-NeoDB",
+  "No new NeoDB note changes to sync.": "אין שינויים חדשים בהערות NeoDB לסנכרון.",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB סונכרן: {{posted}} חדשים, {{updated}} עודכנו, {{deleted}} נמחקו",
+  "Enter a valid server address": "הזן כתובת שרת תקינה",
+  "Disconnected from NeoDB": "מנותק מ-NeoDB",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "מחובר ל-{{server}} בתור {{user}}. סנכרון אחרון {{time}}.",
+  "Connect your NeoDB account to sync reading progress and notes": "חבר את חשבון ה-NeoDB שלך לסנכרון התקדמות קריאה והערות",
+  "NeoDB": "NeoDB"
 }

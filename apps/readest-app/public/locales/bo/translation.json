@@ -3063,5 +3063,22 @@
   "Unpin Book Details": "དཔེ་དེབ་ཀྱི་གནས་ཚུལ་བཤོལ་བ།",
   "Pin Book Details": "དཔེ་དེབ་ཀྱི་གནས་ཚུལ་བཀར་བ།",
   "Select a book to see its details": "གནས་ཚུལ་ལྟ་བར་དཔེ་དེབ་ཅིག་འདེམས་རོགས།",
-  "Resize Book Details": "དཔེ་དེབ་ཀྱི་གནས་ཚུལ་རྒྱས་པ་གཅོད་སྒྲིག"
+  "Resize Book Details": "དཔེ་དེབ་ཀྱི་གནས་ཚུལ་རྒྱས་པ་གཅོད་སྒྲིག",
+  "Unable to sign in to NeoDB: {{error}}": "NeoDB ལ་ནང་འཛུལ་བྱེད་མ་ཐུབ། {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "NeoDB སྦྲེལ་མཐུད་བསུབས་ཟིན། ཟླ་སྒྲིག་རྗེས་མའི་སྐབས་དེབ་བསྐྱར་དུ་མཐུན་སྒྲིག་བྱེད།",
+  "Link NeoDB Book": "NeoDB དེབ་སྦྲེལ་མཐུད།",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "“{{book}}” དང་མཐུན་པའི་ NeoDB དེབ་འདེམས་རོགས། ཀློག་པའི་འཕེལ་རིམ་དང་མཆན་རྣམས་དེ་དང་ཟླ་སྒྲིག་བྱེད།",
+  "Search NeoDB, or paste a link": "NeoDB ནང་འཚོལ་བཤེར། ཡང་ན་འབྲེལ་ཐག་སྦྱོར།",
+  "NeoDB Sync": "NeoDB ཟླ་སྒྲིག",
+  "Configure NeoDB in Settings first.": "སྔོན་ལ་སྒྲིག་འགོད་ནང་ NeoDB རིགས་སྒྲིག་བྱོས།",
+  "NeoDB progress sync failed: {{error}}": "NeoDB ཀློག་འགྲོས་ཟླ་སྒྲིག་མི་ཚོགས: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "NeoDB མཆན་ཟླ་སྒྲིག་མི་ཚོགས: {{error}}",
+  "Reading progress synced to NeoDB": "ཀློག་འགྲོས་ NeoDB ལ་ཟླ་སྒྲིག་བྱས་ཟིན།",
+  "No new NeoDB note changes to sync.": "ཟླ་སྒྲིག་བྱེད་པའི་ NeoDB མཆན་གསར་པ་མེད།",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB ཟླ་སྒྲིག་བྱས་ཟིན: {{posted}} གསར་པ, {{updated}} གསར་བཅོས, {{deleted}} བསུབས་ཟིན",
+  "Enter a valid server address": "ཞབས་ཞུ་འཕྲུལ་ཆས་ཀྱི་ཁ་བྱང་ཚད་ལྡན་ཞིག་འཇུག",
+  "Disconnected from NeoDB": "NeoDB ནས་འབྲེལ་མཐུད་ཆད་སོང་།",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "{{server}} ལ་ {{user}} ཡི་མིང་འོག་མཐུད་ཟིན། མཐའ་མའི་མཉམ་སྒྲིག་ {{time}}།",
+  "Connect your NeoDB account to sync reading progress and notes": "ཀློག་འགྲོས་དང་མཆན་ཟླ་སྒྲིག་བྱེད་པར་ཁྱེད་ཀྱི NeoDB ཐོ་ཁུངས་འབྲེལ་མཐུད་བྱོས།",
+  "NeoDB": "NeoDB"
 }

@@ -3142,5 +3142,22 @@
   "Unpin Book Details": "पुस्तक विवरण अनपिन करें",
   "Pin Book Details": "पुस्तक विवरण पिन करें",
   "Select a book to see its details": "विवरण देखने के लिए एक पुस्तक चुनें",
-  "Resize Book Details": "पुस्तक विवरण का आकार बदलें"
+  "Resize Book Details": "पुस्तक विवरण का आकार बदलें",
+  "Unable to sign in to NeoDB: {{error}}": "NeoDB में साइन इन नहीं हो सका: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "NeoDB लिंक हटा दिया गया। अगला सिंक पुस्तक को फिर से मिलाएगा।",
+  "Link NeoDB Book": "NeoDB पुस्तक लिंक करें",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "“{{book}}” से मेल खाने वाली NeoDB पुस्तक चुनें। पढ़ने की प्रगति और नोट्स उसी से सिंक होंगे।",
+  "Search NeoDB, or paste a link": "NeoDB में खोजें या लिंक चिपकाएँ",
+  "NeoDB Sync": "NeoDB सिंक",
+  "Configure NeoDB in Settings first.": "पहले सेटिंग्स में NeoDB कॉन्फ़िगर करें।",
+  "NeoDB progress sync failed: {{error}}": "NeoDB प्रगति सिंक विफल: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "NeoDB नोट्स सिंक विफल: {{error}}",
+  "Reading progress synced to NeoDB": "पढ़ने की प्रगति NeoDB से सिंक हो गई",
+  "No new NeoDB note changes to sync.": "सिंक करने के लिए कोई नया NeoDB नोट परिवर्तन नहीं है।",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB सिंक हुआ: {{posted}} नए, {{updated}} अपडेटेड, {{deleted}} हटाए गए",
+  "Enter a valid server address": "एक मान्य सर्वर पता दर्ज करें",
+  "Disconnected from NeoDB": "NeoDB से डिस्कनेक्ट हो गया",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "{{server}} से {{user}} के रूप में कनेक्ट किया गया। अंतिम सिंक {{time}}।",
+  "Connect your NeoDB account to sync reading progress and notes": "पढ़ने की प्रगति और नोट्स सिंक करने के लिए अपना NeoDB खाता कनेक्ट करें",
+  "NeoDB": "NeoDB"
 }

@@ -3142,5 +3142,22 @@
   "Unpin Book Details": "Αποκαθήλωση λεπτομερειών βιβλίου",
   "Pin Book Details": "Καθήλωση λεπτομερειών βιβλίου",
   "Select a book to see its details": "Επιλέξτε ένα βιβλίο για να δείτε τις λεπτομέρειές του",
-  "Resize Book Details": "Αλλαγή μεγέθους λεπτομερειών βιβλίου"
+  "Resize Book Details": "Αλλαγή μεγέθους λεπτομερειών βιβλίου",
+  "Unable to sign in to NeoDB: {{error}}": "Δεν είναι δυνατή η σύνδεση στο NeoDB: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "Η σύνδεση με το NeoDB αφαιρέθηκε. Ο επόμενος συγχρονισμός θα αντιστοιχίσει ξανά το βιβλίο.",
+  "Link NeoDB Book": "Σύνδεση βιβλίου NeoDB",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "Επιλέξτε το βιβλίο NeoDB που αντιστοιχεί στο «{{book}}». Η πρόοδος ανάγνωσης και οι σημειώσεις θα συγχρονίζονται με αυτό.",
+  "Search NeoDB, or paste a link": "Αναζήτηση στο NeoDB ή επικόλληση συνδέσμου",
+  "NeoDB Sync": "Συγχρονισμός NeoDB",
+  "Configure NeoDB in Settings first.": "Ρυθμίστε πρώτα το NeoDB στις Ρυθμίσεις.",
+  "NeoDB progress sync failed: {{error}}": "Αποτυχία συγχρονισμού προόδου NeoDB: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "Αποτυχία συγχρονισμού σημειώσεων NeoDB: {{error}}",
+  "Reading progress synced to NeoDB": "Η πρόοδος ανάγνωσης συγχρονίστηκε στο NeoDB",
+  "No new NeoDB note changes to sync.": "Δεν υπάρχουν νέες αλλαγές σημειώσεων NeoDB για συγχρονισμό.",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB συγχρονίστηκε: {{posted}} νέα, {{updated}} ενημερωμένα, {{deleted}} διαγραμμένα",
+  "Enter a valid server address": "Εισαγάγετε μια έγκυρη διεύθυνση διακομιστή",
+  "Disconnected from NeoDB": "Αποσυνδέθηκε από το NeoDB",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "Συνδέθηκε στο {{server}} ως {{user}}. Τελευταίος συγχρονισμός {{time}}.",
+  "Connect your NeoDB account to sync reading progress and notes": "Συνδέστε τον λογαριασμό σας NeoDB για συγχρονισμό προόδου ανάγνωσης και σημειώσεων",
+  "NeoDB": "NeoDB"
 }

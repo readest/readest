@@ -3063,5 +3063,22 @@
   "Unpin Book Details": "書籍の詳細のピン留めを解除",
   "Pin Book Details": "書籍の詳細をピン留め",
   "Select a book to see its details": "本を選択すると詳細が表示されます",
-  "Resize Book Details": "書籍の詳細のサイズ変更"
+  "Resize Book Details": "書籍の詳細のサイズ変更",
+  "Unable to sign in to NeoDB: {{error}}": "NeoDB にサインインできません：{{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "NeoDBのリンクを解除しました。次回の同期で本を再度照合します。",
+  "Link NeoDB Book": "NeoDBの本をリンク",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "「{{book}}」に該当するNeoDBの本を選択してください。読書進捗とメモはその本に同期されます。",
+  "Search NeoDB, or paste a link": "NeoDBを検索、またはリンクを貼り付け",
+  "NeoDB Sync": "NeoDB同期",
+  "Configure NeoDB in Settings first.": "まず設定でNeoDBを構成してください。",
+  "NeoDB progress sync failed: {{error}}": "NeoDB進捗の同期に失敗: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "NeoDBメモの同期に失敗: {{error}}",
+  "Reading progress synced to NeoDB": "読書の進捗がNeoDBに同期されました",
+  "No new NeoDB note changes to sync.": "同期するNeoDBメモの新しい変更はありません。",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB同期完了: {{posted}}件追加、{{updated}}件更新、{{deleted}}件削除",
+  "Enter a valid server address": "有効なサーバーアドレスを入力してください",
+  "Disconnected from NeoDB": "NeoDBから切断されました",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "{{server}} に {{user}} として接続済み。最終同期 {{time}}。",
+  "Connect your NeoDB account to sync reading progress and notes": "NeoDBアカウントを接続して、読書の進捗やメモを同期しましょう",
+  "NeoDB": "NeoDB"
 }

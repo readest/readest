@@ -3142,5 +3142,22 @@
   "Unpin Book Details": "Kitob tafsilotlarini mahkamlashdan boʻshatish",
   "Pin Book Details": "Kitob tafsilotlarini mahkamlash",
   "Select a book to see its details": "Tafsilotlarini koʻrish uchun kitobni tanlang",
-  "Resize Book Details": "Kitob tafsilotlari oʻlchamini oʻzgartirish"
+  "Resize Book Details": "Kitob tafsilotlari oʻlchamini oʻzgartirish",
+  "Unable to sign in to NeoDB: {{error}}": "NeoDB’ga kirib bo‘lmadi: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "NeoDB bogʻlanishi olib tashlandi. Keyingi sinxronlash kitobni qayta moslaydi.",
+  "Link NeoDB Book": "NeoDB kitobini bogʻlash",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "“{{book}}” ga mos keladigan NeoDB kitobini tanlang. Oʻqish jarayoni va eslatmalar u bilan sinxronlanadi.",
+  "Search NeoDB, or paste a link": "NeoDB’da qidirish yoki havolani joylash",
+  "NeoDB Sync": "NeoDB sinxronlash",
+  "Configure NeoDB in Settings first.": "Avval Sozlamalarda NeoDB-ni sozlang.",
+  "NeoDB progress sync failed: {{error}}": "NeoDB jarayonni sinxronlashda xato: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "NeoDB eslatmalarni sinxronlashda xato: {{error}}",
+  "Reading progress synced to NeoDB": "Oʻqish jarayoni NeoDB-ga sinxronlandi",
+  "No new NeoDB note changes to sync.": "Sinxronlashga yangi NeoDB eslatma oʻzgarishlari yoʻq.",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "NeoDB sinxronlandi: {{posted}} ta yangi, {{updated}} ta yangilandi, {{deleted}} ta oʻchirildi",
+  "Enter a valid server address": "Yaroqli server manzilini kiriting",
+  "Disconnected from NeoDB": "NeoDB-dan uzildi",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "{{server}}ga {{user}} sifatida ulangan. Oxirgi sinxronlash {{time}}.",
+  "Connect your NeoDB account to sync reading progress and notes": "Oʻqish jarayoni va eslatmalarni sinxronlash uchun NeoDB hisobingizni ulang",
+  "NeoDB": "NeoDB"
 }

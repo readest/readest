@@ -3458,5 +3458,22 @@
   "Unpin Book Details": "إلغاء تثبيت تفاصيل الكتاب",
   "Pin Book Details": "تثبيت تفاصيل الكتاب",
   "Select a book to see its details": "اختر كتابًا لعرض تفاصيله",
-  "Resize Book Details": "تغيير حجم تفاصيل الكتاب"
+  "Resize Book Details": "تغيير حجم تفاصيل الكتاب",
+  "Unable to sign in to NeoDB: {{error}}": "تعذّر تسجيل الدخول إلى NeoDB: {{error}}",
+  "NeoDB link removed. The next sync will match the book again.": "تمت إزالة رابط NeoDB. ستعيد المزامنة التالية مطابقة الكتاب.",
+  "Link NeoDB Book": "ربط كتاب NeoDB",
+  "Pick the NeoDB book that matches “{{book}}”. Reading progress and notes will sync to it.": "اختر كتاب NeoDB المطابق لـ «{{book}}». ستتم مزامنة تقدم القراءة والملاحظات معه.",
+  "Search NeoDB, or paste a link": "البحث في NeoDB أو لصق رابط",
+  "NeoDB Sync": "مزامنة NeoDB",
+  "Configure NeoDB in Settings first.": "قم بإعداد NeoDB في الإعدادات أولاً.",
+  "NeoDB progress sync failed: {{error}}": "فشلت مزامنة تقدم NeoDB: {{error}}",
+  "NeoDB notes sync failed: {{error}}": "فشلت مزامنة ملاحظات NeoDB: {{error}}",
+  "Reading progress synced to NeoDB": "تمت مزامنة تقدم القراءة إلى NeoDB",
+  "No new NeoDB note changes to sync.": "لا توجد تغييرات جديدة في ملاحظات NeoDB للمزامنة.",
+  "NeoDB synced: {{posted}} new, {{updated}} updated, {{deleted}} deleted": "تمت مزامنة NeoDB: {{posted}} جديد، {{updated}} محدث، {{deleted}} محذوف",
+  "Enter a valid server address": "أدخل عنوان خادم صالحًا",
+  "Disconnected from NeoDB": "تم قطع الاتصال بـ NeoDB",
+  "Connected to {{server}} as {{user}}. Last synced {{time}}.": "متصل بـ {{server}} باسم {{user}}. آخر مزامنة {{time}}.",
+  "Connect your NeoDB account to sync reading progress and notes": "اربط حسابك على NeoDB لمزامنة تقدم القراءة والملاحظات",
+  "NeoDB": "NeoDB"
 }
