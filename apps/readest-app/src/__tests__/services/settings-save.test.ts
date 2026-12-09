@@ -231,4 +231,34 @@ describe('saveSettings', () => {
 
     expect((await loading).replicaDeviceId).toBe('saved during the read');
   });
+
+  // The re-read checks for new saves once; anything it awaits after that check
+  // is a gap where a save can start and be missing from the result.
+  it('includes a save this window started after reading, before returning', async () => {
+    const { fs, files } = makeFs();
+    files.set(SETTINGS_FILENAME, JSON.stringify(settingsWith('before')));
+    const readFile = fs.readFile.bind(fs);
+    const getPrefix = fs.getPrefix.bind(fs);
+    let read = false;
+    let saving: Promise<void> | undefined;
+    fs.readFile = (async (path: string, ...rest: unknown[]) => {
+      const content = await (readFile as (...args: unknown[]) => Promise<string>)(path, ...rest);
+      if (path === SETTINGS_FILENAME) read = true;
+      return content;
+    }) as FileSystem['readFile'];
+    fs.getPrefix = (async (...args: Parameters<FileSystem['getPrefix']>) => {
+      if (read && !saving) saving = saveSettings(fs, settingsWith('saved after the read'));
+      return getPrefix(...args);
+    }) as FileSystem['getPrefix'];
+
+    const loaded = await loadSettings({
+      fs,
+      isMobile: false,
+      isEink: false,
+      isAppDataSandbox: false,
+    });
+    await saving;
+
+    expect(loaded.replicaDeviceId).toBe(saving ? 'saved after the read' : 'before');
+  });
 });

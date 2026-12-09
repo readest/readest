@@ -177,7 +177,8 @@ export async function loadSettings(ctx: Context): Promise<SystemSettings> {
     ...settings.aiSettings,
   };
 
-  settings.localBooksDir = await ctx.fs.getPrefix('Books');
+  // No await from the re-read to the return, so no save can start unseen.
+  settings.localBooksDir = defaultSettings.localBooksDir;
 
   // Coerce stale `'wikipedia'` quick-action to `'dictionary'`. The Wikipedia
   // annotation tool was removed; Wikipedia is now reachable as a tab inside
