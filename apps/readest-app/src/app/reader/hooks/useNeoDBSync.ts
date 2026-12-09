@@ -55,16 +55,19 @@ export const useNeoDBSync = (bookKey: string) => {
   }, [envConfig]);
 
   // Remember the matched book so later syncs skip the search and the book menu
-  // shows it. A notes sync also records the notes it posted; a progress push
-  // only fills in a missing link, so it never writes back a stale record. A
-  // book the user linked, relinked or unlinked during the sync stays as they
-  // left it: the check and the in-memory update come before any await.
+  // shows it. A notes sync also records the notes it posted, on its book even
+  // if a progress push linked it meanwhile; a progress push only fills in a
+  // missing link, so it never writes back a stale record. Another book picked,
+  // or an unlink, during the sync stays as the user left it: the check and the
+  // in-memory update come before any await.
   const rememberLink = useCallback(
     async (startedWith: NeoDBBookLink | undefined, link: NeoDBBookLink, withNotes = false) => {
       const current = getConfig(bookKey);
       if (!current) return;
       const { server, uuid } = current.neodb ?? {};
-      if (server !== startedWith?.server || uuid !== startedWith?.uuid) return;
+      const unchanged = server === startedWith?.server && uuid === startedWith?.uuid;
+      const sameBook = server === link.server && uuid === link.uuid;
+      if (!unchanged && !(withNotes && sameBook)) return;
       if (!withNotes && server === link.server) return;
       setConfig(bookKey, { neodb: link });
       const { settings } = useSettingsStore.getState();

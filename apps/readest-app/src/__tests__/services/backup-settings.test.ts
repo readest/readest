@@ -390,6 +390,23 @@ describe('mergeRestoredSettings', () => {
     expect(merged.neodb?.client).toBeUndefined();
   });
 
+  it('keeps this device’s last sync time when restoring the same NeoDB connection', () => {
+    const device = {
+      enabled: true,
+      server: 'https://neodb.social',
+      accessToken: 'device-token',
+      username: 'me',
+      lastSyncedAt: 1234,
+    };
+    const current = makeSettings({ neodb: device });
+    const backup = sanitizeSettingsForBackup(
+      makeSettings({ neodb: { ...device, accessToken: 'newer-token', lastSyncedAt: 99 } }),
+      { includeCredentials: true },
+    );
+    const merged = mergeRestoredSettings(current, backup);
+    expect(merged.neodb).toMatchObject({ accessToken: 'newer-token', lastSyncedAt: 1234 });
+  });
+
   it('preserves device-specific fields absent from the backup', () => {
     const current = makeSettings({
       localBooksDir: '/device/Books',

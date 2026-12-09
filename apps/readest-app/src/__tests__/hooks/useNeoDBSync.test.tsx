@@ -209,6 +209,33 @@ test('leaves a book linked, relinked or unlinked during a sync as the reader lef
   }
 });
 
+test('keeps the notes it posted when a progress push links the same book first', async () => {
+  h.setConfig.mockImplementation((_key: string, partial: Record<string, unknown>) => {
+    h.config = { ...h.config, ...partial };
+  });
+  let finishNotes!: (value: unknown) => void;
+  h.syncNotes.mockReturnValueOnce(new Promise((resolve) => (finishNotes = resolve)));
+  h.pushProgress.mockResolvedValue(LINK);
+  renderHook(() => useNeoDBSync('b'));
+
+  // Both start with no link; progress matches the book first.
+  await act(async () => {
+    fire('neodb-push-notes');
+    fire('neodb-push-progress');
+  });
+  expect(h.config['neodb']).toEqual(LINK);
+
+  const withNotes = { ...LINK, notes: { a: 'n1' } };
+  await act(async () => finishNotes({ ...NOTES_RESULT, link: withNotes }));
+  expect(h.config['neodb']).toEqual(withNotes);
+  expect(h.saveConfig).toHaveBeenLastCalledWith(
+    {},
+    'b',
+    expect.objectContaining({ neodb: withNotes }),
+    h.store.settings,
+  );
+});
+
 test('keeps the notes a sync posted before it failed, and reports the failure', async () => {
   const failure = new Error('HTTP 502');
   h.syncNotes.mockResolvedValue({
