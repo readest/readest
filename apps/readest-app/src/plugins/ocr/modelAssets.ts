@@ -18,8 +18,6 @@ export interface ModelLoadOptions {
 }
 
 const MODEL_CACHE = 'readest-ocr-models';
-// The web app's service worker keeps every file it fetches in this cache.
-const SERVICE_WORKER_CACHE = 'offline-cache';
 
 const findModel = async (url: string): Promise<Response | undefined> => {
   try {
@@ -43,7 +41,8 @@ const fetchModel = async (url: string, signal?: AbortSignal): Promise<Response> 
   const cache = globalThis.caches ? 'no-store' : 'force-cache';
   const response = await fetch(url, { cache, credentials: 'omit', signal });
   if (!response.ok) throw new Error(`Model download failed with HTTP ${response.status}`);
-  if (globalThis.caches && !(await caches.has(SERVICE_WORKER_CACHE).catch(() => true))) {
+  // The service worker leaves a no-store request alone, so the model is kept here.
+  if (globalThis.caches) {
     keepModel(url, response.clone()).catch((error) => console.warn('Model was not kept', error));
   }
   return response;
