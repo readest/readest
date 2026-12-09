@@ -171,6 +171,19 @@ const parseVoiceList = (body: unknown): ListedVoice[] => {
 
 const STANDARD_VOICES: ListedVoice[] = OPENAI_TTS_VOICES.map((name) => ({ name }));
 
+// ElevenLabs knows none of OpenAI's names; its premade voices speak for any
+// account, so they stand in when its list can't be read (a key without access
+// to voices, offline).
+const ELEVENLABS_VOICES: ListedVoice[] = [
+  { name: 'EXAVITQu4vr4xnSDxMaL', label: 'Sarah - Mature, Reassuring, Confident' },
+  { name: 'JBFqnCBsd6RMkjVDRZzb', label: 'George - Warm, Captivating Storyteller' },
+  { name: 'Xb7hH8MSUJpSbSDYk0k2', label: 'Alice - Clear, Engaging Educator' },
+  { name: 'nPczCjzI2devNBz1zQrb', label: 'Brian - Deep, Resonant and Comforting' },
+];
+
+const standardVoices = (service: CustomTTSService) =>
+  isElevenLabsService(service) ? ELEVENLABS_VOICES : STANDARD_VOICES;
+
 // GET {baseUrl}/audio/voices. OpenAI itself has no such endpoint, so a service
 // without one (404, 405) or that answers without a list gets its standard
 // voices. Null when the request failed (timed out, unreachable, busy, rate
@@ -185,9 +198,9 @@ const requestVoiceList = async (service: CustomTTSService): Promise<ListedVoice[
       headers: authHeaders(service),
       signal: controller.signal,
     });
-    if (!res.ok) return res.status === 404 || res.status === 405 ? STANDARD_VOICES : null;
+    if (!res.ok) return res.status === 404 || res.status === 405 ? standardVoices(service) : null;
     const voices = parseVoiceList(await res.json());
-    return voices.length ? voices : STANDARD_VOICES;
+    return voices.length ? voices : standardVoices(service);
   } catch {
     return null;
   } finally {
@@ -298,7 +311,7 @@ interface ElevenLabsTimedSpeech {
 // each character of the text, in seconds. A word runs from its first
 // character's start to its last one's end; Intl.Segmenter finds the words,
 // also in text written without spaces.
-const decodeElevenLabs = async (res: Response): Promise<SpeechSynthesisResult> => {
+const decodeElevenLabs = async (res: Response, text: string): Promise<SpeechSynthesisResult> => {
   const { audio_base64, alignment } = (await res.json()) as ElevenLabsTimedSpeech;
   const binary = atob(audio_base64 ?? '');
   if (!binary) throw new Error('ElevenLabs returned no audio');
@@ -308,7 +321,11 @@ const decodeElevenLabs = async (res: Response): Promise<SpeechSynthesisResult> =
   const ends = alignment.character_end_times_seconds;
   // The character each UTF-16 unit of the text belongs to.
   const owner = characters.flatMap((c, i) => Array<number>(c.length).fill(i));
-  const words = new Intl.Segmenter(undefined, { granularity: 'word' }).segment(characters.join(''));
+  // Words are spelled as in the text sent when ElevenLabs' copy lines up with
+  // it, in case it writes a curly apostrophe straight, as Fish does.
+  const spoken = characters.join('');
+  const source = spoken.length === text.length ? text : spoken;
+  const words = new Intl.Segmenter(undefined, { granularity: 'word' }).segment(source);
   const boundaries = [...words].flatMap(({ segment, index, isWordLike }) => {
     if (!isWordLike) return [];
     const first = owner[index]!;
@@ -389,7 +406,7 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
     const listed = await requestVoiceList(service);
     if (listed) saveVoices(service, listed);
     const voices = listed ?? savedVoices(service);
-    if (!voices) return STANDARD_VOICES;
+    if (!voices) return standardVoices(service);
     this.#lists.set(key, voices);
     return voices;
   }
@@ -498,7 +515,7 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
         throw new Error(message);
       }
       if (isFish) return await decodeFishStream(res, text);
-      if (isElevenLabs) return await decodeElevenLabs(res);
+      if (isElevenLabs) return await decodeElevenLabs(res, text);
       const audio = isMiMo ? await decodeMiMoAudio(res) : unwrapNestedWav(await res.arrayBuffer());
       return { audio, boundaries: [] };
     } finally {

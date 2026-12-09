@@ -50,6 +50,7 @@ describe('ElevenLabs in Custom TTS', () => {
 
   beforeEach(() => {
     fetchMock.mockReset();
+    localStorage.clear();
     current = service();
     provider = new OpenAICompatibleSpeechProvider(
       () => [current],
@@ -80,6 +81,18 @@ describe('ElevenLabs in Custom TTS', () => {
     ]);
   });
 
+  it('offers premade voices, not OpenAI’s names, when the list can’t be read', async () => {
+    // A key without access to voices.
+    fetchMock.mockResolvedValue(new Response('missing_permissions', { status: 401 }));
+    const voices = await provider.getAllVoices();
+    expect(voices.map((v) => [v.id, v.name])).toEqual([
+      ['el:EXAVITQu4vr4xnSDxMaL', 'Sarah - Mature, Reassuring, Confident'],
+      ['el:JBFqnCBsd6RMkjVDRZzb', 'George - Warm, Captivating Storyteller'],
+      ['el:Xb7hH8MSUJpSbSDYk0k2', 'Alice - Clear, Engaging Educator'],
+      ['el:nPczCjzI2devNBz1zQrb', 'Brian - Deep, Resonant and Comforting'],
+    ]);
+  });
+
   it('asks the voice’s timestamped route with the key in xi-api-key', async () => {
     current.baseUrl = 'https://api.elevenlabs.io';
     fetchMock.mockResolvedValue(evenly('Hi.'));
@@ -102,6 +115,15 @@ describe('ElevenLabs in Custom TTS', () => {
       { text: 'there', offset: 7_000_000, duration: 5_000_000 },
       { text: 'captain', offset: 13_000_000, duration: 7_000_000 },
     ]);
+  });
+
+  it('spells each word as the book does if ElevenLabs writes an apostrophe straight', async () => {
+    fetchMock.mockResolvedValue(evenly("I can't go."));
+    const { boundaries } = await provider.synthesize(
+      req('I can’t go.'),
+      new AbortController().signal,
+    );
+    expect(boundaries.map((b) => b.text)).toEqual(['I', 'can’t', 'go']);
   });
 
   it('finds the words of text written without spaces', async () => {
