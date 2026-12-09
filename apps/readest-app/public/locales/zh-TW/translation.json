@@ -3054,5 +3054,10 @@
   "Other Books": "其他書籍",
   "Pick entries to merge into this one, such as the same book read from another file.": "選擇要合併到此項目的項目，例如從另一個檔案讀過的同一本書。",
   "Pick the entry to keep. The others merge into it.": "選擇要保留的項目，其他項目會合併到其中。",
-  "Failed to retrieve metadata": "無法擷取中繼資料"
+  "Failed to retrieve metadata": "無法擷取中繼資料",
+  "More Statistics": "更多統計",
+  "Average Pace": "平均速度",
+  "{{minutes}} min/page": "{{minutes}} 分鐘/頁",
+  "Days Read": "閱讀天數",
+  "Reading Days": "閱讀日"
 }

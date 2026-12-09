@@ -3133,5 +3133,10 @@
   "Other Books": "Andere Bücher",
   "Pick entries to merge into this one, such as the same book read from another file.": "Wähle Einträge, die in diesen zusammengeführt werden, etwa dasselbe Buch aus einer anderen Datei.",
   "Pick the entry to keep. The others merge into it.": "Wähle den Eintrag, der bleibt. Die anderen werden darin zusammengeführt.",
-  "Failed to retrieve metadata": "Metadaten konnten nicht abgerufen werden"
+  "Failed to retrieve metadata": "Metadaten konnten nicht abgerufen werden",
+  "More Statistics": "Weitere Statistiken",
+  "Average Pace": "Durchschnittliches Tempo",
+  "{{minutes}} min/page": "{{minutes}} Min./Seite",
+  "Days Read": "Lesetage",
+  "Reading Days": "Lesetage"
 }
