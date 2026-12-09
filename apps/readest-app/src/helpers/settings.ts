@@ -100,10 +100,15 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
     };
     setSettings(nextSettings);
 
-    for (const bookKey of bookKeys) {
-      await applyViewSettings(bookKey);
-    }
-    await saveSettings(envConfig, nextSettings);
+    // Start the save with the change, not after the open books' config writes:
+    // a window re-reads settings.json when another window saves (#8532), and
+    // must find this change there.
+    await Promise.all([
+      saveSettings(envConfig, nextSettings),
+      (async () => {
+        for (const bookKey of bookKeys) await applyViewSettings(bookKey);
+      })(),
+    ]);
   } else if (bookKey) {
     await applyViewSettings(bookKey);
   }
