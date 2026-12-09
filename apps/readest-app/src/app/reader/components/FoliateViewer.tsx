@@ -255,6 +255,7 @@ const FoliateViewer: React.FC<{
   const navSpinnerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const librarySearchHighlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ocrProgress = useOcrProgress(ocrEnabled, ocrLanguage);
+  const onOcrPageShown = ocrProgress.onPageShown;
   const ocrErrorPageRef = useRef<number | null>(null);
   const [scrollMargins, setScrollMargins] = useState({ top: 0, bottom: 0 });
   const docLoaded = useRef(false);
@@ -456,6 +457,7 @@ const FoliateViewer: React.FC<{
     if (ocrEnabledRef.current) {
       const current = getOnDeviceTextDocuments()[0];
       if (current?.doc && typeof current.index === 'number') {
+        onOcrPageShown(current.index);
         void processOcrDocument(current.doc, current.index);
       }
     }
@@ -483,6 +485,7 @@ const FoliateViewer: React.FC<{
   }, [
     bookKey,
     getOnDeviceTextDocuments,
+    onOcrPageShown,
     processOcrDocument,
     setProgress,
     cancelRelocateScheduled,

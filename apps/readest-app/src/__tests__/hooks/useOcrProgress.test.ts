@@ -78,3 +78,15 @@ it('dismisses only its owned toast when disabled or unmounted', async () => {
   unmount();
   expect(dispatch.mock.calls.filter(([event]) => event === 'toast-dismiss')).toHaveLength(3);
 });
+
+it('drops the progress of a page turned away from before its text came', () => {
+  const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+  const { result } = renderHook(() => useOcrProgress(true, 'en'));
+  result.current.onProgress({ status: 'recognizing text', progress: 0.4, pageIndex: 4 });
+  const id = (dispatch.mock.calls[0]?.[1] as { id?: string }).id;
+
+  result.current.onPageShown(4);
+  expect(dispatch).not.toHaveBeenCalledWith('toast-dismiss', { id });
+  result.current.onPageShown(5);
+  expect(dispatch).toHaveBeenCalledWith('toast-dismiss', { id });
+});
