@@ -27,6 +27,8 @@ export const Toast = () => {
   const [toastTimeout, setToastTimeout] = useState(5000);
   const [messageClass, setMessageClass] = useState('');
   const [isVisible, setIsVisible] = useState(false);
+  // Counts the toasts shown, so one repeated while it fades shows and times out again.
+  const [toastCount, setToastCount] = useState(0);
   const toastIdRef = useRef<string | undefined>(undefined);
   const toastDismissTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastClearTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -92,7 +94,7 @@ export const Toast = () => {
         setIsVisible(true);
       }, 0);
     }
-  }, [toastMessage]);
+  }, [toastMessage, toastCount]);
 
   useEffect(() => {
     if (toastDismissTimeout.current) clearTimeout(toastDismissTimeout.current);
@@ -107,7 +109,7 @@ export const Toast = () => {
       };
     }
     return;
-  }, [toastMessage, toastTimeout]);
+  }, [toastMessage, toastTimeout, toastCount]);
 
   const handleShowToast = async (event: CustomEvent) => {
     const {
@@ -125,6 +127,7 @@ export const Toast = () => {
       toastClearTimeout.current = null;
     }
     toastIdRef.current = typeof id === 'string' ? id : undefined;
+    setToastCount((count) => count + 1);
     setToastMessage(message);
     setToastType(type);
     setToastPlacement(placement === 'top' ? 'top' : null);
