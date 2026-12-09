@@ -362,8 +362,10 @@ a dropped entry Lite doesn't answer). In order:
   `allow_paths_in_scopes`.
 - B. Done: `upload_file`: books and fonts reach Readest Cloud (behavior.py library and fonts);
   background images and dictionaries upload the same way, not run.
-- C. readest-app's EPUB, MOBI and comic parsers (`parse_epub_*`, `extract_*_cover_full`,
-  `parse_mobi_metadata`, `get_comic_page_sizes`) with the real parser_common.rs.
+- C. Done: readest-app's EPUB, MOBI and comic parsers (`parse_epub_*`, `extract_*_cover_full`,
+  `parse_mobi_metadata`, `get_comic_page_sizes`) with the real parser_common.rs. In the format
+  and reading scenarios Lite calls them as often as Readest does, each answered, and no scenario's
+  differences changed from 2026-12-07's.
 - D. `read_dir`, `plugin:dialog|save` and `|message` (in the picker), then the backup pair.
 - E. `plugin:opener` (links, web dictionaries, payments) and `reveal_item_in_dir`; `plugin:process`
   (quit, restart); `plugin:clipboard-manager`; `plugin:device-info|get_battery_info` (the Kindle's

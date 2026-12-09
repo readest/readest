@@ -15,13 +15,22 @@ mod picker;
 mod range_file;
 mod transfer;
 
-/// The sizes cover_thumbnail.rs takes from readest-app's parser_common.rs.
-mod parser_common {
-    use image::imageops::FilterType;
-    pub const COVER_MAX_LONG_EDGE: u32 = 512;
-    pub const COVER_JPEG_QUALITY: u8 = 85;
-    pub const COVER_RESIZE_FILTER: FilterType = FilterType::Triangle;
-}
+// readest-app's native parsers, as its desktop build runs them: an EPUB's or a MOBI's metadata and
+// cover at import, an EPUB's package and navigation when it opens, a comic's page sizes for
+// spreads. Without them readest-app parses in JS (QuickJS here), slower and with more memory.
+#[path = "../../../readest-app/src-tauri/src/comic_parser.rs"]
+#[rustfmt::skip]
+mod comic_parser;
+#[path = "../../../readest-app/src-tauri/src/epub_parser.rs"]
+#[rustfmt::skip]
+mod epub_parser;
+#[path = "../../../readest-app/src-tauri/src/mobi_parser.rs"]
+#[rustfmt::skip]
+mod mobi_parser;
+// The parsers' shared hashing and cover sizing, and the sizes cover_thumbnail.rs takes.
+#[path = "../../../readest-app/src-tauri/src/parser_common.rs"]
+#[rustfmt::skip]
+mod parser_common;
 
 /// The path check cover_thumbnail.rs takes from readest-app's transfer_file.rs.
 mod transfer_file {
@@ -169,6 +178,12 @@ fn main() {
             allow_paths_in_scopes,
             transfer::download_file,
             transfer::upload_file,
+            epub_parser::parse_epub_metadata,
+            epub_parser::parse_epub_full,
+            epub_parser::extract_epub_cover_full,
+            mobi_parser::parse_mobi_metadata,
+            mobi_parser::extract_mobi_cover_full,
+            comic_parser::get_comic_page_sizes,
             cover_thumbnail::optimize_cover_thumbnails
         ])
         .setup(|app| {
