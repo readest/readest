@@ -42,6 +42,8 @@ type PDFBook = {
 
 let book: PDFBook;
 let frame: HTMLIFrameElement | null = null;
+let hidden = true;
+let frameRequested = false;
 const { requestAnimationFrame } = window;
 
 const settles = (promise: Promise<unknown>) =>
@@ -52,8 +54,14 @@ const settles = (promise: Promise<unknown>) =>
 
 beforeEach(async () => {
   book = (await makePDF(makeTextPDF())) as unknown as PDFBook;
-  Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
-  window.requestAnimationFrame = () => 0;
+  hidden = true;
+  frameRequested = false;
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+  // No frame ever runs, as on a hidden page.
+  window.requestAnimationFrame = () => {
+    frameRequested = true;
+    return 0;
+  };
 });
 
 afterEach(() => {
@@ -64,18 +72,38 @@ afterEach(() => {
   book.destroy();
 });
 
+// The page's iframe, as fixed-layout makes it from the section's blob URL.
+const openPage = async () => {
+  const { src, onZoom } = await book.sections[0]!.load();
+  frame = document.createElement('iframe');
+  await new Promise((resolve) => {
+    frame!.addEventListener('load', resolve, { once: true });
+    frame!.src = src;
+    document.body.append(frame!);
+  });
+  return { doc: frame.contentDocument!, onZoom };
+};
+
 describe('PDF pages while the app is hidden (#8533)', () => {
   it('draws a page and its text layer', async () => {
-    const { src, onZoom } = await book.sections[0]!.load();
-    frame = document.createElement('iframe');
-    await new Promise((resolve) => {
-      frame!.addEventListener('load', resolve, { once: true });
-      frame!.src = src;
-      document.body.append(frame!);
-    });
-    const doc = frame.contentDocument!;
+    const { doc, onZoom } = await openPage();
 
     expect(await settles(onZoom({ doc, scale: 1 }))).toBe('done');
+    expect(doc.querySelector('.textLayer')?.textContent).toContain(TEXT);
+  });
+
+  // A page turn that starts on screen asks for a frame; the screen can go off
+  // before the frame runs.
+  it('finishes a page that was waiting for a frame when the app hid', async () => {
+    hidden = false;
+    const { doc, onZoom } = await openPage();
+    const rendering = onZoom({ doc, scale: 1 });
+    await expect.poll(() => frameRequested).toBe(true);
+
+    hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    expect(await settles(rendering)).toBe('done');
     expect(doc.querySelector('.textLayer')?.textContent).toContain(TEXT);
   });
 
