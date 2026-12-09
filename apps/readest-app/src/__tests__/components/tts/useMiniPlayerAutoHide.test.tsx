@@ -2,11 +2,13 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The hook reads only hoveredBookKey off the reader store; mock the store so
-// the test can drive toolbar visibility without mounting the reader.
+// The hook reads only hoveredBookKey and paragraphBar off the reader store;
+// mock the store so the test can drive toolbar and Paragraph Mode bar
+// visibility without mounting the reader.
 let hoveredBookKey: string | null = null;
+let paragraphBar: { bookKey: string; height: number } | null = null;
 vi.mock('@/store/readerStore', () => ({
-  useReaderStore: () => ({ hoveredBookKey }),
+  useReaderStore: () => ({ hoveredBookKey, paragraphBar }),
 }));
 
 const { useMiniPlayerAutoHide } = await import('@/app/reader/components/tts/useMiniPlayerAutoHide');
@@ -21,6 +23,7 @@ describe('useMiniPlayerAutoHide', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     setHovered(null);
+    paragraphBar = null;
   });
 
   afterEach(() => {
@@ -37,6 +40,39 @@ describe('useMiniPlayerAutoHide', () => {
     });
     expect(result.current).toBe(true);
 
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(result.current).toBe(false);
+  });
+
+  it('brings the full player back with the Paragraph Mode bar, then hides 5s after it', () => {
+    // The paragraph bar is Paragraph Mode's toolbar: the reader toolbar never
+    // shows over the overlay, so without this the card is gone for good.
+    const { result, rerender } = renderHook(() => useMiniPlayerAutoHide(BOOK, 'full', true));
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(result.current).toBe(false);
+
+    paragraphBar = { bookKey: 'book-2', height: 80 };
+    rerender();
+    expect(result.current).toBe(false);
+
+    paragraphBar = { bookKey: BOOK, height: 80 };
+    rerender();
+    expect(result.current).toBe(true);
+    act(() => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(result.current).toBe(true);
+
+    paragraphBar = null;
+    rerender();
+    act(() => {
+      vi.advanceTimersByTime(4999);
+    });
+    expect(result.current).toBe(true);
     act(() => {
       vi.advanceTimersByTime(1);
     });
