@@ -199,3 +199,40 @@ it('shows every X-Ray section in a narrow Notebook', async () => {
     expect(rect.right, section.textContent!).toBeLessThanOrEqual(right);
   }
 });
+
+// An entry's description and facts are what a reader opens it for. They read
+// at the Notebook's size, as its name does: 14px, where 12px was hard to read
+// in Chinese, and 16px on a phone, where the Notebook's text is larger.
+it.each([
+  [1024, 14],
+  [390, 16],
+])("reads an entry's description and facts at the Notebook's size, %ipx wide", async (width, px) => {
+  await page.viewport(width, 768);
+  const xray = new XRay();
+  xray.add({
+    entities: [
+      {
+        name: '四阿哥',
+        type: 'character',
+        aliases: [],
+        description: '清朝皇子，住在阿哥所。',
+        facts: [{ key: '身份', value: '皇子' }],
+        quotes: [],
+      },
+    ],
+    relationships: [],
+    events: [],
+  });
+  h.xray = xray;
+  // The Notebook's own text size.
+  render(
+    <div className='flex flex-col text-base sm:text-sm' style={{ width: 280, height: 600 }}>
+      <XRayView bookKey='hash-1' />
+    </div>,
+  );
+  const name = await screen.findByText('四阿哥');
+  await act(async () => name.click());
+  const size = (text: string) => parseFloat(getComputedStyle(screen.getByText(text)).fontSize);
+  expect(size('清朝皇子，住在阿哥所。'), 'the description').toBe(px);
+  expect(size('身份: 皇子'), 'a fact').toBe(px);
+});

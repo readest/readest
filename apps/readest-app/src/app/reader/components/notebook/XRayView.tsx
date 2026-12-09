@@ -47,7 +47,7 @@ const EntityCard: React.FC<{
       <summary className='flex cursor-pointer list-none items-start justify-between gap-2 [&::-webkit-details-marker]:hidden'>
         <span className='min-w-0 [overflow-wrap:anywhere]'>
           <span className='font-semibold'>{entity.name}</span>
-          {entity.description && <span className='mt-0.5 block text-xs'>{entity.description}</span>}
+          {entity.description && <span className='mt-0.5 block'>{entity.description}</span>}
         </span>
         <LuChevronDown
           aria-hidden='true'
@@ -55,7 +55,7 @@ const EntityCard: React.FC<{
         />
       </summary>
       {isOpen && (
-        <div className='mt-2 space-y-2 text-xs [overflow-wrap:anywhere]'>
+        <div className='mt-2 space-y-2 [overflow-wrap:anywhere]'>
           {entity.aliases.length > 0 && (
             <p>
               {_('Also known as')}: {entity.aliases.join(', ')}
