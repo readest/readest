@@ -4,7 +4,7 @@ export const MAX_OCCURRENCES = 20;
 
 // Anything that isn't a letter, mark or number at either end: quotes,
 // brackets, commas, CJK punctuation.
-const EDGE_PUNCT = /^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu;
+export const EDGE_PUNCT = /^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu;
 
 export const normalizeWordKey = (word: string): string =>
   word.replace(/[’‘]/g, "'").replace(EDGE_PUNCT, '').toLowerCase();
