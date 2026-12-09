@@ -1,5 +1,4 @@
 import React, { useEffect, useId, useState } from 'react';
-import { getTabbables, isSameRadioGroup } from '@/components/Dialog';
 import ModalPortal from '@/components/ModalPortal';
 import { BoxedList, SettingsRow } from '@/components/settings/primitives';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
@@ -56,33 +55,13 @@ const BookStatsMergeDialog: React.FC<BookStatsMergeDialogProps> = ({
     return menu?.querySelector<HTMLElement>('.dropdown-toggle') ?? active;
   });
 
-  // The dialogs beneath leave a portal's focus to it: keep Tab inside, and
-  // give focus back to what opened the dialog when it closes.
+  // ModalPortal keeps Tab inside (#8564). Focus goes to the box, and back to
+  // what opened the dialog when it closes.
   useEffect(() => {
     const box = ref.current;
     if (!box) return undefined;
     box.focus();
-    const keepTabInside = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab') return;
-      const active = event.target as Element;
-      const ahead = event.shiftKey
-        ? Node.DOCUMENT_POSITION_PRECEDING
-        : Node.DOCUMENT_POSITION_FOLLOWING;
-      const tabbables = getTabbables(box);
-      // The rest of a radio group isn't a Tab stop: Tab leaves the group.
-      const hasNext = tabbables.some(
-        (el) =>
-          el !== active &&
-          !isSameRadioGroup(el, active) &&
-          active.compareDocumentPosition(el) & ahead,
-      );
-      if (hasNext) return;
-      event.preventDefault();
-      tabbables[event.shiftKey ? tabbables.length - 1 : 0]?.focus();
-    };
-    box.addEventListener('keydown', keepTabInside);
     return () => {
-      box.removeEventListener('keydown', keepTabInside);
       if (opener?.isConnected) opener.focus();
     };
   }, [ref, opener]);
