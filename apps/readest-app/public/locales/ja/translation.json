@@ -3063,5 +3063,6 @@
   "Unpin Book Details": "書籍の詳細のピン留めを解除",
   "Pin Book Details": "書籍の詳細をピン留め",
   "Select a book to see its details": "本を選択すると詳細が表示されます",
-  "Resize Book Details": "書籍の詳細のサイズ変更"
+  "Resize Book Details": "書籍の詳細のサイズ変更",
+  "Updating X-Ray…": "X-Rayを更新中…"
 }

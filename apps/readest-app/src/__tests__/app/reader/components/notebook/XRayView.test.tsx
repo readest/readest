@@ -223,6 +223,23 @@ describe('XRayView', () => {
     expect(h.stopXRayUpdate).toHaveBeenCalledWith('hash-1');
   });
 
+  // With the menu closed, a screen reader still hears that an update runs.
+  it('says in the header while an update runs', async () => {
+    await renderHeader();
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
+    act(() => useXRayStore.setState({ updates: { hash: { running: true } } }));
+    expect(status.textContent).toBe('Updating X-Ray…');
+  });
+
+  // As the app's other menus do; Android's Back key comes in the same way.
+  it('closes the header menu on Escape', async () => {
+    await renderHeader();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Update X-Ray' }), { key: 'Escape' });
+    expect(screen.queryByRole('menuitem')).toBeNull();
+  });
+
   it('still says at the end of the tab when an update fell behind or failed', async () => {
     await renderView();
     const status = screen.getByRole('status');
