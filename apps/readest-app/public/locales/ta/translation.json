@@ -3132,5 +3132,6 @@
   "Same Title": "அதே தலைப்பு",
   "Other Books": "பிற புத்தகங்கள்",
   "Pick entries to merge into this one, such as the same book read from another file.": "இதில் இணைக்க வேண்டிய பதிவுகளைத் தேர்ந்தெடுக்கவும், எ.கா. வேறு கோப்பிலிருந்து படித்த அதே புத்தகம்.",
-  "Pick the entry to keep. The others merge into it.": "வைத்திருக்க வேண்டிய பதிவைத் தேர்ந்தெடுக்கவும். மற்றவை அதில் இணைக்கப்படும்."
+  "Pick the entry to keep. The others merge into it.": "வைத்திருக்க வேண்டிய பதிவைத் தேர்ந்தெடுக்கவும். மற்றவை அதில் இணைக்கப்படும்.",
+  "Failed to retrieve metadata": "மெட்டாடேட்டாவைப் பெற முடியவில்லை"
 }

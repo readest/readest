@@ -3132,5 +3132,6 @@
   "Same Title": "Bir xil nom",
   "Other Books": "Boshqa kitoblar",
   "Pick entries to merge into this one, such as the same book read from another file.": "Bunga birlashtiriladigan yozuvlarni tanlang, masalan boshqa fayldan oʻqilgan oʻsha kitob.",
-  "Pick the entry to keep. The others merge into it.": "Qoladigan yozuvni tanlang. Qolganlari unga birlashtiriladi."
+  "Pick the entry to keep. The others merge into it.": "Qoladigan yozuvni tanlang. Qolganlari unga birlashtiriladi.",
+  "Failed to retrieve metadata": "Metamaʼlumotlarni olib boʻlmadi"
 }

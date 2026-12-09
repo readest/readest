@@ -3053,5 +3053,6 @@
   "Same Title": "Cùng tiêu đề",
   "Other Books": "Sách khác",
   "Pick entries to merge into this one, such as the same book read from another file.": "Chọn các mục để gộp vào mục này, chẳng hạn cùng một cuốn sách đọc từ tệp khác.",
-  "Pick the entry to keep. The others merge into it.": "Chọn mục cần giữ. Các mục khác sẽ được gộp vào đó."
+  "Pick the entry to keep. The others merge into it.": "Chọn mục cần giữ. Các mục khác sẽ được gộp vào đó.",
+  "Failed to retrieve metadata": "Không thể lấy siêu dữ liệu"
 }

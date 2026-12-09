@@ -3132,5 +3132,6 @@
   "Same Title": "Samma titel",
   "Other Books": "Andra böcker",
   "Pick entries to merge into this one, such as the same book read from another file.": "Välj poster att slå ihop med den här, till exempel samma bok läst från en annan fil.",
-  "Pick the entry to keep. The others merge into it.": "Välj posten som ska behållas. De andra slås ihop med den."
+  "Pick the entry to keep. The others merge into it.": "Välj posten som ska behållas. De andra slås ihop med den.",
+  "Failed to retrieve metadata": "Det gick inte att hämta metadata"
 }

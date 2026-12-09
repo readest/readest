@@ -3290,5 +3290,6 @@
   "Same Title": "Ten sam tytuł",
   "Other Books": "Inne książki",
   "Pick entries to merge into this one, such as the same book read from another file.": "Wybierz wpisy do scalenia z tym, np. tę samą książkę czytaną z innego pliku.",
-  "Pick the entry to keep. The others merge into it.": "Wybierz wpis, który zostanie. Pozostałe zostaną z nim scalone."
+  "Pick the entry to keep. The others merge into it.": "Wybierz wpis, który zostanie. Pozostałe zostaną z nim scalone.",
+  "Failed to retrieve metadata": "Nie udało się pobrać metadanych"
 }

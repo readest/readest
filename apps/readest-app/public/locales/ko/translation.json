@@ -3053,5 +3053,6 @@
   "Same Title": "같은 제목",
   "Other Books": "다른 책",
   "Pick entries to merge into this one, such as the same book read from another file.": "이 항목에 병합할 항목을 고르세요. 예를 들어 다른 파일로 읽은 같은 책입니다.",
-  "Pick the entry to keep. The others merge into it.": "남길 항목을 고르세요. 나머지는 여기에 병합됩니다."
+  "Pick the entry to keep. The others merge into it.": "남길 항목을 고르세요. 나머지는 여기에 병합됩니다.",
+  "Failed to retrieve metadata": "메타데이터를 가져오지 못했습니다"
 }

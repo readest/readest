@@ -3290,5 +3290,6 @@
   "Same Title": "То же название",
   "Other Books": "Другие книги",
   "Pick entries to merge into this one, such as the same book read from another file.": "Выберите записи, которые нужно объединить с этой, например ту же книгу, прочитанную из другого файла.",
-  "Pick the entry to keep. The others merge into it.": "Выберите запись, которая останется. Остальные будут объединены с ней."
+  "Pick the entry to keep. The others merge into it.": "Выберите запись, которая останется. Остальные будут объединены с ней.",
+  "Failed to retrieve metadata": "Не удалось получить метаданные"
 }

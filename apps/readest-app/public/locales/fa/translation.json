@@ -3132,5 +3132,6 @@
   "Same Title": "همان عنوان",
   "Other Books": "کتاب‌های دیگر",
   "Pick entries to merge into this one, such as the same book read from another file.": "ورودی‌هایی را برای ادغام در این مورد انتخاب کنید، مثلاً همان کتاب که از فایل دیگری خوانده شده است.",
-  "Pick the entry to keep. The others merge into it.": "ورودی‌ای را که می‌ماند انتخاب کنید. بقیه در آن ادغام می‌شوند."
+  "Pick the entry to keep. The others merge into it.": "ورودی‌ای را که می‌ماند انتخاب کنید. بقیه در آن ادغام می‌شوند.",
+  "Failed to retrieve metadata": "دریافت فراداده ناموفق بود"
 }

@@ -3132,5 +3132,6 @@
   "Same Title": "वही शीर्षक",
   "Other Books": "अन्य किताबें",
   "Pick entries to merge into this one, such as the same book read from another file.": "इसमें मिलाने के लिए प्रविष्टियाँ चुनें, जैसे किसी दूसरी फ़ाइल से पढ़ी गई वही किताब।",
-  "Pick the entry to keep. The others merge into it.": "रखने के लिए प्रविष्टि चुनें। बाकी उसमें मिल जाएँगी।"
+  "Pick the entry to keep. The others merge into it.": "रखने के लिए प्रविष्टि चुनें। बाकी उसमें मिल जाएँगी।",
+  "Failed to retrieve metadata": "मेटाडेटा प्राप्त नहीं हो सका"
 }
