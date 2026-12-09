@@ -270,13 +270,29 @@ describe('pinned Book Details sidebar (#7908)', () => {
     expect(screen.getByTitle('Edit Metadata')).toBeTruthy();
     appSvc.getBookFileSize.mockResolvedValue(1024);
   });
+
+  it('reads the file again after a download, for Export and Share', async () => {
+    appSvc.getBookFileSize.mockResolvedValue(null as unknown as number);
+    const handleBookDownload = vi.fn(async () => {
+      appSvc.getBookFileSize.mockResolvedValue(1024);
+    });
+    renderSidebar({ ...bookA, uploadedAt: 1 }, { handleBookDownload });
+    fireEvent.click(await screen.findByTitle('Download from Cloud'));
+    const sizeReads = appSvc.getBookFileSize.mock.calls.length;
+
+    expect(handleBookDownload).toHaveBeenCalledOnce();
+    await waitFor(() => expect(appSvc.getBookFileSize.mock.calls.length).toBe(sizeReads + 1));
+    expect(screen.getByText('Book A')).toBeTruthy();
+    appSvc.getBookFileSize.mockResolvedValue(1024);
+  });
 });
 
 describe('pinning Book Details while editing (#7908)', () => {
-  // As the library page does: unpinning hides the details unless an edit is kept.
-  const Harness = () => {
-    const [pinned, setPinned] = useState(false);
-    const [book, setBook] = useState<Book | null>(bookA);
+  // As the library page does: unpinning hides the details unless an edit is
+  // kept, and an edit picks the book it began on.
+  const Harness = ({ initial = { pinned: false, book: bookA as Book | null } }) => {
+    const [pinned, setPinned] = useState(initial.pinned);
+    const [book, setBook] = useState<Book | null>(initial.book);
     return (
       <DropdownProvider>
         <BookDetails
@@ -288,11 +304,28 @@ describe('pinning Book Details while editing (#7908)', () => {
             if (pinned) setBook(keep ?? null);
             setPinned(!pinned);
           }}
+          onEditMetadata={setBook}
           handleBookMetadataUpdate={vi.fn()}
         />
+        {/* the window narrows past the width Book Details pins at */}
+        <button type='button' onClick={() => setPinned(false)}>
+          Narrow the window
+        </button>
       </DropdownProvider>
     );
   };
+
+  it("keeps an edit of the shelf's first book when the window gets too narrow to pin", async () => {
+    useLibraryStore.setState({ library: [bookA, bookB], currentBookshelf: [bookA, bookB] });
+    render(<Harness initial={{ pinned: true, book: null }} />);
+    fireEvent.click(await screen.findByTitle('Edit Metadata'));
+    fireEvent.change(screen.getByDisplayValue('Book A'), { target: { value: 'Book A, revised' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Narrow the window' }));
+
+    expect(screen.getByTestId('dialog')).toBeTruthy();
+    expect(screen.getByDisplayValue('Book A, revised')).toBeTruthy();
+  });
 
   it('keeps an edit in progress when pinned and unpinned', async () => {
     render(<Harness />);
