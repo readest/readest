@@ -137,8 +137,13 @@ const picks = (scenario.pick ?? []).map((paths) => paths.map((p) => {
   fs.copyFileSync(p, to);
   return to;
 }));
+// `save`: what Save As returns, in the same folder, as run_lite.py has it.
+const saves = (scenario.save ?? []).map((name) => path.resolve(`${out}/home/Drop/Readest/${name}`));
+if (saves.length) fs.mkdirSync(`${out}/home/Drop/Readest`, { recursive: true });
 await page.addInitScript({
-  content: fs.readFileSync(path.join(here, 'pick.js'), 'utf8') + `\n__parityPick(${JSON.stringify(picks)});\n`,
+  content:
+    fs.readFileSync(path.join(here, 'pick.js'), 'utf8') +
+    `\n__parityPick(${JSON.stringify(picks)}, ${JSON.stringify(saves)});\n`,
 });
 if (process.env.PARITY_BACKEND) {
   // PARITY_ACCOUNT: the other app's account (lite), to see what that app synced.

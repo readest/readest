@@ -82,10 +82,15 @@ picks = []
 for paths in scenario.get('pick', []):
     os.makedirs(f'{home}/Drop/Readest', exist_ok=True)
     picks.append([os.path.abspath(shutil.copy(p, f'{home}/Drop/Readest/')) for p in paths])
+# `save`: what Save As returns, a file name per saving, in the same folder (under a `Readest`
+# folder, which both apps may write to without a dialog widening their scope).
+saves = [os.path.abspath(f'{home}/Drop/Readest/{name}') for name in scenario.get('save', [])]
+if saves:
+    os.makedirs(f'{home}/Drop/Readest', exist_ok=True)
 open(init, 'w').write(backend_js + open(f'{here}/ipc-log.js').read() + open(f'{here}/pick.js').read()
                      + open(f'{here}/capture.js').read()
                      + open(f'{here}/text-steps.js').read() + open(f'{here}/books-drop.js').read() + probe + hooks
-                     + f'\n__parityPick({json.dumps(picks)});\n__parityTexts({json.dumps(texts)});\n'
+                     + f'\n__parityPick({json.dumps(picks)}, {json.dumps(saves)});\n__parityTexts({json.dumps(texts)});\n'
                      + f'__parityDropBooks({json.dumps(books)});\n')
 
 env = {k: v for k, v in os.environ.items() if k != 'DBUS_SESSION_BUS_ADDRESS'
