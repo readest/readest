@@ -102,7 +102,8 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
       <button
         key={value}
         type='button'
-        className={`${className} hover:bg-base-200`}
+        // The hit area reaches 4px past the outline, above and below, for DESIGN.md's 32px minimum.
+        className={`${className} relative before:absolute before:inset-x-0 before:-inset-y-1 hover:bg-base-200`}
         onClick={() => onMetadataValueClick(type, value.trim())}
       >
         {value}
@@ -113,6 +114,19 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
       </span>
     );
   };
+
+  // Clickable chips' hit areas reach 4px past them (renderMetadataChip): their rows get
+  // 8px between them, and 4px below the last, inside the section's overflow-hidden box.
+  const renderMetadataChips = (type: MetadataValueType, values: string[]) => (
+    <div
+      className={clsx(
+        'mt-1 flex flex-wrap gap-x-1',
+        onMetadataValueClick && values.length ? 'gap-y-2 pb-1' : 'gap-y-1',
+      )}
+    >
+      {values.length ? values.map((value) => renderMetadataChip(type, value)) : _('Unknown')}
+    </div>
+  );
 
   // Export and Share both read the book file off disk; `fileSize` is only
   // non-null when getBookFileSize could actually open the local copy.
@@ -421,11 +435,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                   <span className='font-bold'>
                     {authors.length > 1 ? _('Authors') : _('Author')}
                   </span>
-                  <div className='mt-1 flex flex-wrap gap-1'>
-                    {authors.length
-                      ? authors.map((author) => renderMetadataChip('author', author))
-                      : _('Unknown')}
-                  </div>
+                  {renderMetadataChips('author', authors)}
                 </div>
                 <div className='col-span-2 overflow-hidden sm:col-span-3'>
                   <div className='flex items-center gap-1'>
@@ -441,19 +451,11 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                       </button>
                     )}
                   </div>
-                  <div className='mt-1 flex flex-wrap gap-1'>
-                    {visibleSubjects.length
-                      ? visibleSubjects.map((subject) => renderMetadataChip('subject', subject))
-                      : _('Unknown')}
-                  </div>
+                  {renderMetadataChips('subject', visibleSubjects)}
                 </div>
                 <div className='col-span-2 overflow-hidden sm:col-span-3'>
                   <span className='font-bold'>{_('Tags')}</span>
-                  <div className='mt-1 flex flex-wrap gap-1'>
-                    {book.tags?.length
-                      ? book.tags.map((tag) => renderMetadataChip('tag', tag))
-                      : _('Unknown')}
-                  </div>
+                  {renderMetadataChips('tag', book.tags ?? [])}
                 </div>
               </div>
             </div>
