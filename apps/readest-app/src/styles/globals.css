@@ -1854,3 +1854,21 @@
 [data-native-turn-frozen] foliate-view {
   visibility: hidden;
 }
+
+/* Plans FAQ: slide an answer open where the browser can animate to an `auto`
+   height. Elsewhere, with reduced motion and on e-ink, it opens at once. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-eink='true']) .faq-item {
+    interpolate-size: allow-keywords;
+  }
+  html:not([data-eink='true']) .faq-item::details-content {
+    block-size: 0;
+    overflow-y: clip;
+    transition:
+      block-size 0.25s ease,
+      content-visibility 0.25s allow-discrete;
+  }
+  html:not([data-eink='true']) .faq-item[open]::details-content {
+    block-size: auto;
+  }
+}

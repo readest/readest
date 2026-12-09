@@ -137,7 +137,7 @@ describe('Readest Cloud AI', () => {
     }
     expect(h.start).not.toHaveBeenCalled();
     await post({ model: 'dictionary', messages: MESSAGES, stream: true });
-    expect(h.start).toHaveBeenCalledWith('user-1', 'dictionary', expect.any(Number), 10, 0);
+    expect(h.start).toHaveBeenCalledWith('user-1', 'dictionary', expect.any(Number), 5, 0);
     expect(sent().model).toBe('readest-xray');
   });
 
@@ -186,10 +186,10 @@ describe('Readest Cloud AI', () => {
   });
 
   it.each([
-    ['free', 10],
-    ['plus', 100],
-    ['pro', 500],
-    ['purchase', 10],
+    ['free', 5],
+    ['plus', 50],
+    ['pro', 200],
+    ['purchase', 5],
   ])('charges a %s reader against %i credits a week', async (plan, credits) => {
     h.plan = plan;
     await post({ model: 'xray', messages: MESSAGES, stream: true });

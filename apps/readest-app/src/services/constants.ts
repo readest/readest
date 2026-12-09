@@ -1122,10 +1122,10 @@ export const DEFAULT_DAILY_TTS_QUOTA: UserDailyTTSQuota = {
 // is 10,000 tokens, an output token counting as 5. A one-time purchase gets
 // Free's: AI costs every month, which a one-time payment doesn't fund.
 export const WEEKLY_AI_CREDITS: UserQuota = {
-  free: 10,
-  plus: 100,
-  pro: 500,
-  purchase: 10,
+  free: 5,
+  plus: 50,
+  pro: 200,
+  purchase: 5,
 };
 
 // Readest Voice previews: one sample of at most this many characters, open to
