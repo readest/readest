@@ -3049,5 +3049,10 @@
   "AI Credits": "AI 額度",
   "{{percentage}}% of Weekly AI Credits Used.": "已使用每週 AI 額度的 {{percentage}}%。",
   "{{days}}d": "{{days}} 天",
-  "{{days}}d {{hours}}h": "{{days}} 天 {{hours}} 小時"
+  "{{days}}d {{hours}}h": "{{days}} 天 {{hours}} 小時",
+  "Hide Embedded Translation": "隱藏內嵌譯文",
+  "Translations in bilingual EPUBs": "雙語 EPUB 中的譯文",
+  "Show / Hide Embedded Translation": "顯示 / 隱藏內嵌譯文",
+  "Increase Translation Opacity": "提高譯文不透明度",
+  "Decrease Translation Opacity": "降低譯文不透明度"
 }

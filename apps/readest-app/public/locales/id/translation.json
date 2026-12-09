@@ -3049,5 +3049,10 @@
   "AI Credits": "Kredit AI",
   "{{percentage}}% of Weekly AI Credits Used.": "{{percentage}}% kredit AI mingguan telah digunakan.",
   "{{days}}d": "{{days}} h",
-  "{{days}}d {{hours}}h": "{{days}} h {{hours}} j"
+  "{{days}}d {{hours}}h": "{{days}} h {{hours}} j",
+  "Hide Embedded Translation": "Sembunyikan terjemahan tersemat",
+  "Translations in bilingual EPUBs": "Terjemahan dalam EPUB dwibahasa",
+  "Show / Hide Embedded Translation": "Tampilkan / sembunyikan terjemahan tersemat",
+  "Increase Translation Opacity": "Tingkatkan opasitas terjemahan",
+  "Decrease Translation Opacity": "Kurangi opasitas terjemahan"
 }

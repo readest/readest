@@ -595,6 +595,8 @@ export const DEFAULT_TRANSLATOR_CONFIG: TranslatorConfig = {
   translationFontStyle: 'normal',
   translationFontSize: 1,
   translationColor: '',
+  translationOpacity: 1,
+  hideEmbeddedTranslation: false,
 };
 
 export const DEFAULT_NOTE_EXPORT_CONFIG: NoteExportConfig = {
@@ -1073,6 +1075,10 @@ export const ZOOM_STEP = 10;
 export const MAX_FONT_SIZE = 120;
 export const MIN_FONT_SIZE = 8;
 export const FONT_SIZE_STEP = 1;
+
+// Settings > Language > Translated Text > Opacity, and its shortcuts.
+export const MIN_TRANSLATION_OPACITY = 0.1;
+export const TRANSLATION_OPACITY_STEP = 0.1;
 
 export const MAX_CONTRAST = 300;
 export const MIN_CONTRAST = 50;

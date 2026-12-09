@@ -3049,5 +3049,10 @@
   "AI Credits": "AI クレジット",
   "{{percentage}}% of Weekly AI Credits Used.": "週間 AI クレジットの {{percentage}}% を使用しました。",
   "{{days}}d": "{{days}}日",
-  "{{days}}d {{hours}}h": "{{days}}日{{hours}}時間"
+  "{{days}}d {{hours}}h": "{{days}}日{{hours}}時間",
+  "Hide Embedded Translation": "埋め込まれた翻訳を非表示",
+  "Translations in bilingual EPUBs": "対訳 EPUB に含まれる翻訳",
+  "Show / Hide Embedded Translation": "埋め込まれた翻訳の表示／非表示",
+  "Increase Translation Opacity": "翻訳の不透明度を上げる",
+  "Decrease Translation Opacity": "翻訳の不透明度を下げる"
 }

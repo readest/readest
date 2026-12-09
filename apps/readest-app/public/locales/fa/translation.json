@@ -3130,5 +3130,10 @@
   "AI Credits": "اعتبارهای هوش مصنوعی",
   "{{percentage}}% of Weekly AI Credits Used.": "{{percentage}}٪ از اعتبارهای هفتگی هوش مصنوعی مصرف شده است.",
   "{{days}}d": "{{days}} ر",
-  "{{days}}d {{hours}}h": "{{days}} ر {{hours}} س"
+  "{{days}}d {{hours}}h": "{{days}} ر {{hours}} س",
+  "Hide Embedded Translation": "پنهان کردن ترجمهٔ جاسازی‌شده",
+  "Translations in bilingual EPUBs": "ترجمه‌های درون EPUBهای دوزبانه",
+  "Show / Hide Embedded Translation": "نمایش / پنهان کردن ترجمهٔ جاسازی‌شده",
+  "Increase Translation Opacity": "افزایش کدری ترجمه",
+  "Decrease Translation Opacity": "کاهش کدری ترجمه"
 }

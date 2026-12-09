@@ -3130,5 +3130,10 @@
   "AI Credits": "AI-credits",
   "{{percentage}}% of Weekly AI Credits Used.": "{{percentage}}% van de wekelijkse AI-credits gebruikt.",
   "{{days}}d": "{{days}} d",
-  "{{days}}d {{hours}}h": "{{days}} d {{hours}} u"
+  "{{days}}d {{hours}}h": "{{days}} d {{hours}} u",
+  "Hide Embedded Translation": "Ingesloten vertaling verbergen",
+  "Translations in bilingual EPUBs": "Vertalingen in tweetalige EPUB's",
+  "Show / Hide Embedded Translation": "Ingesloten vertaling tonen / verbergen",
+  "Increase Translation Opacity": "Ondoorzichtigheid van vertaling verhogen",
+  "Decrease Translation Opacity": "Ondoorzichtigheid van vertaling verlagen"
 }

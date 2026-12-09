@@ -48,6 +48,8 @@ const currentViewSettings = {
   vertical: false,
   rtl: false,
   paragraphMode: { enabled: false },
+  translationOpacity: 1,
+  hideEmbeddedTranslation: false,
 };
 
 // The other book in Parallel Read, which the sidebar isn't showing (#8213).
@@ -175,6 +177,8 @@ vi.mock('@/services/constants', () => ({
   MIN_FONT_SIZE: 8,
   FONT_SIZE_STEP: 1,
   DEFAULT_BOOK_FONT: { defaultFontSize: 16 },
+  MIN_TRANSLATION_OPACITY: 0.1,
+  TRANSLATION_OPACITY_STEP: 0.1,
 }));
 
 vi.mock('@/app/reader/hooks/useBooksManager', () => ({
@@ -536,6 +540,65 @@ describe('useBookShortcuts', () => {
       expect(mockView.history.back).not.toHaveBeenCalled();
       expect(event.defaultPrevented).toBe(false);
     });
+  });
+});
+
+// Bilingual EPUBs carry their own translations (#8535): Shift+T shows or hides
+// them, and Alt/Opt+Shift+Up/Down step the opacity of all translated text.
+describe('translated text shortcuts', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    currentViewSettings.translationOpacity = 1;
+    currentViewSettings.hideEmbeddedTranslation = false;
+  });
+
+  afterEach(cleanup);
+
+  it('toggles the embedded translation', () => {
+    render(<Harness />);
+    expect(shortcutState.actions?.['onToggleEmbeddedTranslation']?.()).toBe(true);
+    expect(mockSaveViewSettings).toHaveBeenCalledWith(
+      { appPlatform: 'web' },
+      'book-1',
+      'hideEmbeddedTranslation',
+      true,
+    );
+
+    currentViewSettings.hideEmbeddedTranslation = true;
+    shortcutState.actions?.['onToggleEmbeddedTranslation']?.();
+    expect(mockSaveViewSettings).toHaveBeenLastCalledWith(
+      { appPlatform: 'web' },
+      'book-1',
+      'hideEmbeddedTranslation',
+      false,
+    );
+  });
+
+  it('steps the opacity down and up by 10%', () => {
+    currentViewSettings.translationOpacity = 0.3;
+    render(<Harness />);
+    shortcutState.actions?.['onDecreaseTranslationOpacity']?.();
+    expect(mockSaveViewSettings).toHaveBeenLastCalledWith(
+      { appPlatform: 'web' },
+      'book-1',
+      'translationOpacity',
+      0.2,
+    );
+    shortcutState.actions?.['onIncreaseTranslationOpacity']?.();
+    expect(mockSaveViewSettings).toHaveBeenLastCalledWith(
+      { appPlatform: 'web' },
+      'book-1',
+      'translationOpacity',
+      0.4,
+    );
+  });
+
+  it('keeps the opacity between 10% and 100%', () => {
+    render(<Harness />);
+    shortcutState.actions?.['onIncreaseTranslationOpacity']?.();
+    currentViewSettings.translationOpacity = 0.1;
+    shortcutState.actions?.['onDecreaseTranslationOpacity']?.();
+    expect(mockSaveViewSettings).not.toHaveBeenCalled();
   });
 });
 

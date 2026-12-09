@@ -3049,5 +3049,10 @@
   "AI Credits": "เครดิต AI",
   "{{percentage}}% of Weekly AI Credits Used.": "ใช้เครดิต AI รายสัปดาห์ไปแล้ว {{percentage}}%",
   "{{days}}d": "{{days}} วัน",
-  "{{days}}d {{hours}}h": "{{days}} วัน {{hours}} ชม."
+  "{{days}}d {{hours}}h": "{{days}} วัน {{hours}} ชม.",
+  "Hide Embedded Translation": "ซ่อนคำแปลที่ฝังอยู่",
+  "Translations in bilingual EPUBs": "คำแปลใน EPUB สองภาษา",
+  "Show / Hide Embedded Translation": "แสดง / ซ่อนคำแปลที่ฝังอยู่",
+  "Increase Translation Opacity": "เพิ่มความทึบของคำแปล",
+  "Decrease Translation Opacity": "ลดความทึบของคำแปล"
 }

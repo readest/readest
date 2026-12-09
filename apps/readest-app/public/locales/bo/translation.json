@@ -3049,5 +3049,10 @@
   "AI Credits": "AI ཀྲེ་ཌིཊ།",
   "{{percentage}}% of Weekly AI Credits Used.": "གཟའ་འཁོར་རེའི་ AI ཀྲེ་ཌིཊ་ཀྱི་ {{percentage}}% བེད་སྤྱད་ཟིན།",
   "{{days}}d": "{{days}}ཉིན",
-  "{{days}}d {{hours}}h": "{{days}}ཉིན {{hours}}ཆུ"
+  "{{days}}d {{hours}}h": "{{days}}ཉིན {{hours}}ཆུ",
+  "Hide Embedded Translation": "ནང་འཇུག་ཡིག་སྒྱུར་སྦས་པ།",
+  "Translations in bilingual EPUBs": "སྐད་གཉིས་ཅན་གྱི་ EPUB ནང་གི་ཡིག་སྒྱུར།",
+  "Show / Hide Embedded Translation": "ནང་འཇུག་ཡིག་སྒྱུར་སྟོན་པ། / སྦས་པ།",
+  "Increase Translation Opacity": "ཡིག་སྒྱུར་གྱི་མི་གསལ་ཚད་སྣོན་པ།",
+  "Decrease Translation Opacity": "ཡིག་སྒྱུར་གྱི་མི་གསལ་ཚད་ཉུང་དུ་གཏོང་བ།"
 }

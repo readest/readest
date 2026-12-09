@@ -3292,5 +3292,10 @@
   "AI Credits": "Krediti UI",
   "{{percentage}}% of Weekly AI Credits Used.": "Porabljenih {{percentage}} % tedenskih kreditov UI.",
   "{{days}}d": "{{days}} d",
-  "{{days}}d {{hours}}h": "{{days}} d {{hours}} h"
+  "{{days}}d {{hours}}h": "{{days}} d {{hours}} h",
+  "Hide Embedded Translation": "Skrij vdelani prevod",
+  "Translations in bilingual EPUBs": "Prevodi v dvojezičnih EPUB-ih",
+  "Show / Hide Embedded Translation": "Pokaži / skrij vdelani prevod",
+  "Increase Translation Opacity": "Povečaj neprosojnost prevoda",
+  "Decrease Translation Opacity": "Zmanjšaj neprosojnost prevoda"
 }

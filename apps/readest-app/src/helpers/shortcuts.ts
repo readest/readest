@@ -103,6 +103,21 @@ const DEFAULT_SHORTCUTS = {
     description: _('Speed Reading Mode'),
     section: 'General',
   },
+  onToggleEmbeddedTranslation: {
+    keys: ['shift+t'],
+    description: _('Show / Hide Embedded Translation'),
+    section: 'General',
+  },
+  onIncreaseTranslationOpacity: {
+    keys: ['opt+shift+ArrowUp', 'alt+shift+ArrowUp'],
+    description: _('Increase Translation Opacity'),
+    section: 'General',
+  },
+  onDecreaseTranslationOpacity: {
+    keys: ['opt+shift+ArrowDown', 'alt+shift+ArrowDown'],
+    description: _('Decrease Translation Opacity'),
+    section: 'General',
+  },
   onToggleToolbar: {
     keys: ['Enter'],
     description: _('Toggle Toolbar'),

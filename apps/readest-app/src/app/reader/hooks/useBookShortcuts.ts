@@ -15,7 +15,9 @@ import {
   MAX_FONT_SIZE,
   MAX_ZOOM_LEVEL,
   MIN_FONT_SIZE,
+  MIN_TRANSLATION_OPACITY,
   MIN_ZOOM_LEVEL,
+  TRANSLATION_OPACITY_STEP,
   ZOOM_STEP,
 } from '@/services/constants';
 import { getParagraphActionForKey } from '@/utils/paragraphPresentation';
@@ -512,6 +514,27 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
     eventDispatcher.dispatch('autoscroll-toggle', { bookKey: sideBarBookKey });
   };
 
+  // Saved like Settings > Language > Translated Text, which shows the same values.
+  const toggleEmbeddedTranslation = () => {
+    const viewSettings = getViewSettings(sideBarBookKey ?? '');
+    if (!sideBarBookKey || !viewSettings) return false;
+    const hide = !viewSettings.hideEmbeddedTranslation;
+    saveViewSettings(envConfig, sideBarBookKey, 'hideEmbeddedTranslation', hide);
+    return true;
+  };
+
+  const stepTranslationOpacity = (direction: 1 | -1) => {
+    const viewSettings = getViewSettings(sideBarBookKey ?? '');
+    if (!sideBarBookKey || !viewSettings) return false;
+    const current = viewSettings.translationOpacity ?? 1;
+    const next = current + direction * TRANSLATION_OPACITY_STEP;
+    const opacity = Math.round(Math.max(MIN_TRANSLATION_OPACITY, Math.min(1, next)) * 100) / 100;
+    if (opacity !== current) {
+      saveViewSettings(envConfig, sideBarBookKey, 'translationOpacity', opacity);
+    }
+    return true;
+  };
+
   const handlePinchZoom = (event: CustomEvent) => {
     const zoomLevel = event.detail?.zoomLevel;
     if (zoomLevel != null) {
@@ -615,6 +638,9 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
       onZoomIn: zoomIn,
       onZoomOut: zoomOut,
       onResetZoom: resetZoom,
+      onToggleEmbeddedTranslation: toggleEmbeddedTranslation,
+      onIncreaseTranslationOpacity: () => stepTranslationOpacity(1),
+      onDecreaseTranslationOpacity: () => stepTranslationOpacity(-1),
     },
     [sideBarBookKey, bookKeys],
   );
