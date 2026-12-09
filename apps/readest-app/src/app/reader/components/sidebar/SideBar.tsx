@@ -341,7 +341,7 @@ const SideBar = ({}) => {
             />
           </div>
           {!isShortWindow && (
-            <div className='border-base-300/50 border-b px-3'>
+            <div className='border-base-300/50 eink:border-base-content border-b px-3'>
               <BookCard book={book} />
             </div>
           )}

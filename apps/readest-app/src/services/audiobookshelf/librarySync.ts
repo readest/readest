@@ -11,7 +11,12 @@ import type { BookMetadata } from '@/libs/document';
 import type { ABSLibraryItem, ABSMediaProgress, ABSServer } from '@/types/audiobookshelf';
 import type { AppService } from '@/types/system';
 import type { Book } from '@/types/book';
-import { buildAbsBookMetadata, makeAbsFilePath, parseAbsFilePath } from '@/utils/audiobook';
+import {
+  buildAbsBookMetadata,
+  makeAbsCompanionEbookPath,
+  makeAbsFilePath,
+  parseAbsFilePath,
+} from '@/utils/audiobook';
 import { getCoverFilename, getSeriesIndex } from '@/utils/book';
 import { md5 } from '@/utils/md5';
 import { stubTranslation as _, uniqueId } from '@/utils/misc';
@@ -29,6 +34,10 @@ const isAudiobookItem = (item: ABSLibraryItem): boolean =>
 /** True for book-type items with a primary ebook and no audio tracks. */
 const isEbookItem = (item: ABSLibraryItem): boolean =>
   item.mediaType === 'book' && audioTrackCount(item) === 0 && !!item.media.ebookFile;
+
+/** True when a book-type item also carries a primary ebook (`ebookFormat` on list items, `ebookFile` on expanded ones). */
+const hasEbook = (item: ABSLibraryItem): boolean =>
+  !!(item.media.ebookFormat || item.media.ebookFile);
 
 /** True for podcast show items. */
 const isPodcastItem = (item: ABSLibraryItem): boolean => item.mediaType === 'podcast';
@@ -144,12 +153,25 @@ export const reconcileAbsBooks = (input: {
   const upserts: Book[] = [];
   const seenFilePaths = new Set<string>();
 
-  for (const item of items) {
-    const podcast = isPodcastItem(item);
-    const ebook = isEbookItem(item);
-    if (!podcast && !isAudiobookItem(item) && !ebook) continue;
+  // An item with audio and an ebook shows as two books: the audiobook, and
+  // its ebook under a path of its own, to open in the reader (#8483).
+  const rows = items.flatMap((item) => {
+    const audio = isAudiobookItem(item);
+    if (!isPodcastItem(item) && !audio && !isEbookItem(item)) return [];
+    const ebookPath = makeAbsCompanionEbookPath(server.id, item.id);
+    // Once the item loses its audio the ebook stays where its notes and
+    // position are saved, rather than taking the audiobook's place.
+    const companion = existingByFilePath.get(ebookPath);
+    if (!audio && companion && !companion.deletedAt) {
+      return [{ item, filePath: ebookPath, ebook: true }];
+    }
+    const row = { item, filePath: makeAbsFilePath(server.id, item.id), ebook: isEbookItem(item) };
+    if (!audio || !hasEbook(item)) return [row];
+    return [row, { item, filePath: ebookPath, ebook: true }];
+  });
 
-    const filePath = makeAbsFilePath(server.id, item.id);
+  for (const { item, filePath, ebook } of rows) {
+    const podcast = isPodcastItem(item);
     seenFilePaths.add(filePath);
 
     const serverTitle = item.media.metadata.title || _('Untitled');

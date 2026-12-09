@@ -48,7 +48,7 @@ const PILL_BASE =
 // Per-variant fills. 'plain' inherits text color (currentColor) so it reads on
 // any book theme the RSVP overlay paints.
 const STATUS_FILL: Record<NonNullable<TTSFollowIndicatorProps['variant']>, string> = {
-  base: 'bg-base-content/10 text-base-content',
+  base: 'not-eink:bg-base-content/10 text-base-content',
   plain: 'bg-gray-500/15',
 };
 const ACTION_FILL: Record<NonNullable<TTSFollowIndicatorProps['variant']>, string> = {

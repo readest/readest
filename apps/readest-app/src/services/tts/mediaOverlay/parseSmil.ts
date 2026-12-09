@@ -71,15 +71,39 @@ const resolveHref = (href: string, base: string): { path: string; fragment: stri
   }
 };
 
+// A recording's pars name the same few files over and over: resolve each file
+// once per SMIL document. Only plain fragments take the shortcut, so the result
+// is the one URL parsing gives.
+const PLAIN_FRAGMENT_RE = /^[\w.:-]*$/;
+const hrefResolver = (base: string) => {
+  const paths = new Map<string, string | null>();
+  return (href: string): { path: string; fragment: string } | null => {
+    const hash = href.indexOf('#');
+    const fragment = hash < 0 ? '' : href.slice(hash + 1);
+    const file = hash < 0 ? href : href.slice(0, hash);
+    if (!PLAIN_FRAGMENT_RE.test(fragment) || file.trim() !== file) return resolveHref(href, base);
+    let path = paths.get(file);
+    if (path === undefined) {
+      path = resolveHref(file, base)?.path ?? null;
+      paths.set(file, path);
+    }
+    return path === null ? null : { path, fragment };
+  };
+};
+
 // SMIL documents normally declare the SMIL namespace as their default, but some
 // omit it; matching on localName covers both, as foliate's childGetter does.
 const childByName = (el: Element, name: string): Element | undefined =>
   [...el.children].find((child) => child.localName === name);
 
-const collectPars = (parent: Element, base: string, out: SmilPar[]): void => {
+const collectPars = (
+  parent: Element,
+  resolve: ReturnType<typeof hrefResolver>,
+  out: SmilPar[],
+): void => {
   for (const child of parent.children) {
     if (child.localName === 'seq') {
-      collectPars(child, base, out);
+      collectPars(child, resolve, out);
       continue;
     }
     if (child.localName !== 'par') continue;
@@ -91,8 +115,8 @@ const collectPars = (parent: Element, base: string, out: SmilPar[]): void => {
     const audioSrc = audio.getAttribute('src');
     if (!audioSrc) continue;
 
-    const text = resolveHref(textSrc, base);
-    const audioTarget = resolveHref(audioSrc, base);
+    const text = resolve(textSrc);
+    const audioTarget = resolve(audioSrc);
     // A par with no fragment can't be located in the document, so it can't be
     // highlighted or navigated to.
     if (!text?.fragment || !audioTarget?.path) continue;
@@ -111,21 +135,44 @@ const collectPars = (parent: Element, base: string, out: SmilPar[]): void => {
   }
 };
 
+/** A SMIL document, or null when it isn't well-formed XML. */
+export const parseSmilDocument = (xml: string): Document | null => {
+  try {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    return doc.getElementsByTagName('parsererror').length > 0 ? null : doc;
+  } catch {
+    return null;
+  }
+};
+
+/** The narration units of a parsed SMIL document; see parseSmil. */
+export const smilPars = (doc: Document, smilHref: string): SmilPar[] => {
+  const root = doc.documentElement;
+  if (!root) return [];
+  const pars: SmilPar[] = [];
+  collectPars(childByName(root, 'body') ?? root, hrefResolver(smilHref), pars);
+  return pars;
+};
+
 // Ordered narration units for one section. `smilHref` is the SMIL file's zip
 // path, which every href inside it resolves against.
 export const parseSmil = (xml: string, smilHref: string): SmilPar[] => {
-  let doc: Document;
-  try {
-    doc = new DOMParser().parseFromString(xml, 'application/xml');
-  } catch {
-    return [];
+  const doc = parseSmilDocument(xml);
+  return doc ? smilPars(doc, smilHref) : [];
+};
+
+// How far into each audio file the SMIL's clips reach, keyed by zip path. Unlike
+// parseSmil it counts every clip, including audio with no text to show, so a
+// file's whole recorded length is covered.
+export const smilAudioEnds = (doc: Document, smilHref: string): Map<string, number> => {
+  const ends = new Map<string, number>();
+  const resolve = hrefResolver(smilHref);
+  for (const audio of doc.getElementsByTagNameNS('*', 'audio')) {
+    const src = audio.getAttribute('src');
+    const path = src ? resolve(src)?.path : undefined;
+    const clipEnd = parseSmilClock(audio.getAttribute('clipEnd'));
+    if (!path || clipEnd === undefined) continue;
+    ends.set(path, Math.max(ends.get(path) ?? 0, clipEnd));
   }
-  if (doc.getElementsByTagName('parsererror').length > 0) return [];
-
-  const root = doc.documentElement;
-  if (!root) return [];
-
-  const pars: SmilPar[] = [];
-  collectPars(childByName(root, 'body') ?? root, smilHref, pars);
-  return pars;
+  return ends;
 };

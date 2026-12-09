@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { downloadAbsForOffline, loadAbsOfflineManifest } from '@/services/audiobookshelf/offline';
 import { useABSServerStore } from '@/store/absServerStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { getAbsOfflineDir, makeAbsFilePath } from '@/utils/audiobook';
+import { getAbsOfflineDir, makeAbsCompanionEbookPath, makeAbsFilePath } from '@/utils/audiobook';
 import { getLocalBookFilename } from '@/utils/book';
 import type { ABSLibraryItem, ABSServer } from '@/types/audiobookshelf';
 import type { Book } from '@/types/book';
@@ -246,6 +246,56 @@ describe('downloadAbsForOffline — ebook-only item', () => {
     });
     expect(renameMock).toHaveBeenCalledWith(`/books/${managed}.part`, `/books/${managed}`);
     expect(files.size).toBe(0);
+  });
+
+  it('creates the book folder, which a book whose cover never downloaded lacks', async () => {
+    const { service } = makeAppService();
+    getItemExpandedMock.mockResolvedValue({
+      id: 'item1',
+      mediaType: 'book',
+      media: { metadata: { title: 'Alice' }, ebookFile: { ino: '9', ebookFormat: 'epub' } },
+    });
+    const folders: string[] = [];
+    vi.mocked(service.createDir).mockImplementation(async (path: string) => {
+      folders.push(`/books/${path}/`);
+    });
+    // The native downloader writes its part file into the destination's
+    // folder and creates no folders.
+    downloadFileMock.mockImplementation(async ({ dst }: { dst: string }) => {
+      if (!folders.some((folder) => dst.startsWith(folder))) {
+        throw new Error('No such file or directory (os error 2)');
+      }
+      return {};
+    });
+
+    await expect(
+      downloadAbsForOffline(service, makeBook({ absMediaType: 'ebook' })),
+    ).resolves.toBeUndefined();
+  });
+});
+
+describe('downloadAbsForOffline — ebook of an item with audio (#8483)', () => {
+  it("downloads the item's ebook, not its audio tracks", async () => {
+    const { service } = makeAppService();
+    getItemExpandedMock.mockResolvedValue({
+      id: 'item1',
+      mediaType: 'book',
+      media: {
+        metadata: { title: 'Alice' },
+        tracks: [{ index: 1, startOffset: 0, duration: 60, contentUrl: '/s/item/item1/1.mp3' }],
+        ebookFile: { ino: '9', ebookFormat: 'epub', metadata: { size: 1000 } },
+      },
+    });
+    const book = makeBook({
+      filePath: makeAbsCompanionEbookPath('srv1', 'item1'),
+      absMediaType: 'ebook',
+      metadata: { absMediaType: 'ebook' } as never,
+    });
+
+    await downloadAbsForOffline(service, book);
+
+    expect(downloadFileMock).toHaveBeenCalledTimes(1);
+    expect(downloadFileMock.mock.calls[0]![0].url).toBe('http://abs.local/api/items/item1/ebook');
   });
 });
 
