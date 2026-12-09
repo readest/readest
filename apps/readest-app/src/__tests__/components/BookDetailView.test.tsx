@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { render, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 import { Book } from '@/types/book';
 import type { BookMetadata } from '@/libs/document';
@@ -285,11 +285,13 @@ describe('BookDetailView authors', () => {
       primaryLanguage: language,
       metadata: { title: 'Test Book', author: creators(...names), language },
     });
+  // The Author(s) section, below the header's author line.
+  const authorSection = () => screen.getByText(/^Authors?$/).parentElement!;
   // The chips of the row holding the first author's chip.
   const chipsFor = (book: Book, first: string) => {
     const onMetadataValueClick = vi.fn();
     renderView({ book, metadata: book.metadata!, onMetadataValueClick });
-    const row = screen.getByRole('button', { name: first }).parentElement!;
+    const row = within(authorSection()).getByRole('button', { name: first }).parentElement!;
     return { onMetadataValueClick, names: [...row.children].map((chip) => chip.textContent) };
   };
   const authorGroups = (book: Book) =>
@@ -320,9 +322,75 @@ describe('BookDetailView authors', () => {
     const book = authorBook(['Terry Pratchett', 'Neil Gaiman'], 'en');
     const { onMetadataValueClick } = chipsFor(book, 'Terry Pratchett');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Neil Gaiman' }));
+    fireEvent.click(within(authorSection()).getByRole('button', { name: 'Neil Gaiman' }));
 
     expect(onMetadataValueClick).toHaveBeenCalledExactlyOnceWith('author', 'Neil Gaiman');
+  });
+});
+
+// The author line under the title reads as it always has, and each name in it
+// opens that author's books, as the name's chip does.
+describe('BookDetailView author line', () => {
+  const creators = (...names: string[]) =>
+    names.map((name) => ({ name })) as unknown as BookMetadata['author'];
+  const germanBook = (author?: string) => {
+    const names = creators('Anna Seghers', 'Bertolt Brecht', 'Erich Kästner');
+    return makeBook({
+      author: author ?? formatAuthors(names, 'de'),
+      primaryLanguage: 'de',
+      metadata: { title: 'Test Book', author: names, language: 'de' },
+    });
+  };
+  const authorLine = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>('.title-author p:nth-child(2)')!;
+  const linksIn = (line: HTMLElement) =>
+    within(line)
+      .queryAllByRole('button')
+      .map((link) => link.textContent);
+
+  it('keeps the text and makes each name a link', () => {
+    const book = germanBook();
+    const { container } = renderView({
+      book,
+      metadata: book.metadata!,
+      onMetadataValueClick: vi.fn(),
+    });
+
+    const line = authorLine(container);
+    expect(line.textContent).toBe('Anna Seghers, Bertolt Brecht und Erich Kästner');
+    expect(linksIn(line)).toEqual(['Anna Seghers', 'Bertolt Brecht', 'Erich Kästner']);
+  });
+
+  it("keeps a reader's own author text", () => {
+    const book = germanBook('Seghers & Brecht');
+    const { container } = renderView({
+      book,
+      metadata: book.metadata!,
+      onMetadataValueClick: vi.fn(),
+    });
+
+    const line = authorLine(container);
+    expect(line.textContent).toBe('Seghers & Brecht');
+    expect(linksIn(line)).toEqual(['Seghers', 'Brecht']);
+  });
+
+  it("opens the author's books on a click", () => {
+    const book = germanBook();
+    const onMetadataValueClick = vi.fn();
+    const { container } = renderView({ book, metadata: book.metadata!, onMetadataValueClick });
+
+    fireEvent.click(within(authorLine(container)).getByRole('button', { name: 'Bertolt Brecht' }));
+
+    expect(onMetadataValueClick).toHaveBeenCalledExactlyOnceWith('author', 'Bertolt Brecht');
+  });
+
+  it('stays plain text where no author can be opened', () => {
+    const book = germanBook();
+    const { container } = renderView({ book, metadata: book.metadata! });
+
+    const line = authorLine(container);
+    expect(line.textContent).toBe('Anna Seghers, Bertolt Brecht und Erich Kästner');
+    expect(linksIn(line)).toEqual([]);
   });
 });
 
