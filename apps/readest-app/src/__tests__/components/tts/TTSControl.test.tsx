@@ -287,4 +287,21 @@ describe('TTSControl', () => {
     rerender(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
     expect(screen.getByText('Back to Read Aloud')).toBeTruthy();
   });
+
+  test('keeps the pill when Paragraph Mode closes while it fades out', () => {
+    vi.useFakeTimers();
+    try {
+      Object.assign(ttsState, { showBackToCurrentTTSLocation: true });
+      const { rerender } = render(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+      for (const enabled of [true, false]) {
+        viewSettings['paragraphMode'] = { enabled };
+        rerender(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+        act(() => vi.advanceTimersByTime(100));
+      }
+      act(() => vi.advanceTimersByTime(1000));
+      expect(screen.getByText('Back to Read Aloud')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

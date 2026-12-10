@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useThemeStore } from '@/store/themeStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -25,7 +25,6 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
 
   const [showPlayerSheet, setShowPlayerSheet] = useState(false);
   const [miniPlayerHovered, setMiniPlayerHovered] = useState(false);
-  const backButtonTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [shouldMountBackButton, setShouldMountBackButton] = useState(false);
   const [isBackButtonVisible, setIsBackButtonVisible] = useState(false);
 
@@ -91,13 +90,10 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
       return () => clearTimeout(fadeInTimeout);
     } else {
       setIsBackButtonVisible(false);
-      if (backButtonTimeoutRef.current) {
-        clearTimeout(backButtonTimeoutRef.current);
-      }
-      backButtonTimeoutRef.current = setTimeout(() => {
+      const unmountTimeout = setTimeout(() => {
         setShouldMountBackButton(false);
       }, 300);
-      return;
+      return () => clearTimeout(unmountTimeout);
     }
   }, [showBackButton]);
 
