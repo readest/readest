@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { SystemSettings } from '@/types/settings';
+import { AppService } from '@/types/system';
 import { Book, BookConfig, BookFormat, BookNote } from '@/types/book';
 import { EnvConfigType } from '@/services/environment';
 import { BookDoc } from '@/libs/document';
@@ -32,18 +33,34 @@ import { useLibraryStore } from './libraryStore';
 // happens via flushPendingLibrarySave() on hook unmount + window blur.
 const LIBRARY_SAVE_THROTTLE_MS = 30_000;
 let librarySaveTimeoutId: ReturnType<typeof setTimeout> | null = null;
-let librarySaveAppService: { saveLibraryBooks: (books: Book[]) => Promise<void> } | null = null;
-const scheduleLibrarySave = (appService: {
-  saveLibraryBooks: (books: Book[]) => Promise<void>;
-}) => {
+type LibrarySaver = Pick<AppService, 'saveLibraryBooks'>;
+let librarySaveAppService: LibrarySaver | null = null;
+// The books read since the last save. One deleted meanwhile in another window
+// or tab stays deleted, and is dropped from this one's copy of the library, so
+// no later save brings it back either.
+let readSinceLibrarySave = new Set<string>();
+const saveLibraryAfterReading = (appService: LibrarySaver) => {
+  const hashes = readSinceLibrarySave;
+  readSinceLibrarySave = new Set();
+  return appService.saveLibraryBooks(useLibraryStore.getState().library, {
+    reading: {
+      hashes,
+      onDeleted: (hash) => {
+        const { library, setLibrary } = useLibraryStore.getState();
+        setLibrary(library.filter((book) => book.hash !== hash));
+      },
+    },
+  });
+};
+const scheduleLibrarySave = (appService: LibrarySaver, hash: string) => {
   librarySaveAppService = appService;
+  readSinceLibrarySave.add(hash);
   if (librarySaveTimeoutId != null) return;
   librarySaveTimeoutId = setTimeout(() => {
     librarySaveTimeoutId = null;
     const svc = librarySaveAppService;
     if (!svc) return;
-    const { library } = useLibraryStore.getState();
-    svc.saveLibraryBooks(library).catch((err) => {
+    saveLibraryAfterReading(svc).catch((err) => {
       console.warn('Throttled library save failed:', err);
     });
   }, LIBRARY_SAVE_THROTTLE_MS);
@@ -52,8 +69,7 @@ export const flushPendingLibrarySave = async () => {
   if (librarySaveTimeoutId == null || !librarySaveAppService) return;
   clearTimeout(librarySaveTimeoutId);
   librarySaveTimeoutId = null;
-  const { library } = useLibraryStore.getState();
-  await librarySaveAppService.saveLibraryBooks(library);
+  await saveLibraryAfterReading(librarySaveAppService);
 };
 
 export interface BookData {
@@ -181,7 +197,7 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
     // Library JSON write: throttled (see scheduleLibrarySave docs) so a
     // burst of saveConfig calls during reading doesn't fire IPC on every
     // page turn.
-    scheduleLibrarySave(appService);
+    scheduleLibrarySave(appService, hash);
   },
   updateBooknotes: (key: string, booknotes: BookNote[]) => {
     let updatedConfig: BookConfig | undefined;

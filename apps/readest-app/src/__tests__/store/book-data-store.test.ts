@@ -441,6 +441,31 @@ describe('bookDataStore', () => {
       expect(saveLibraryBooks).toHaveBeenCalledOnce();
     });
 
+    // Deleted in another window or tab while it was open here: going to the
+    // library from this reader would show it again, and save it back.
+    test('lets go of a book the library save finds deleted', async () => {
+      const saveBookConfig = vi.fn().mockResolvedValue(undefined);
+      const saveLibraryBooks: AppService['saveLibraryBooks'] = vi.fn(async (_books, options) => {
+        if (options?.reading?.hashes.has('h1')) options.reading.onDeleted('h1');
+      });
+      const envConfig = makeEnvConfig({ saveBookConfig, saveLibraryBooks });
+      useLibraryStore
+        .getState()
+        .setLibrary([makeLibraryBook({ hash: 'h1' }), makeLibraryBook({ hash: 'h2' })]);
+      const data = makeBookData('h1', { progress: [42, 100] });
+      useBookDataStore.setState({ booksData: { h1: data } });
+
+      await useBookDataStore.getState().saveConfig(envConfig, 'h1', data.config!, FAKE_SETTINGS);
+      await flushPendingLibrarySave();
+
+      expect(useLibraryStore.getState().library.map((b) => b.hash)).toEqual(['h2']);
+      // Only the books read since the last save are marked as read.
+      await useBookDataStore.getState().saveConfig(envConfig, 'h2', data.config!, FAKE_SETTINGS);
+      await flushPendingLibrarySave();
+      const options = vi.mocked(saveLibraryBooks).mock.calls[1]![1];
+      expect([...options!.reading!.hashes]).toEqual(['h2']);
+    });
+
     test('does nothing for unknown book hash', async () => {
       const saveBookConfig = vi.fn().mockResolvedValue(undefined);
       const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);

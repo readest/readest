@@ -57,13 +57,20 @@ export async function saveLibraryBooks(
   // A tombstone on disk also survives a row last changed before the delete:
   // a desktop reader window saves the library it loaded when it opened, and
   // that copy undid deletes made in the library window since (#8531). An
-  // un-delete (re-import, upload, restore) stamps `updatedAt` after it.
+  // un-delete (re-import, upload, restore) stamps `updatedAt` after it. So does
+  // reading the book, which is no un-delete: `options.reading` names those.
   const existing = await safeLoadJSON<Book[]>(fs, getLibraryFilename(), 'Books', []);
   const merged = new Map<string, Book>();
   for (const book of existing) merged.set(book.hash, book);
   for (const book of incoming) {
     const onDisk = merged.get(book.hash);
-    if (onDisk?.deletedAt && !book.deletedAt && book.updatedAt < onDisk.deletedAt) continue;
+    if (onDisk?.deletedAt && !book.deletedAt) {
+      if (options?.reading?.hashes.has(book.hash)) {
+        options.reading.onDeleted(book.hash);
+        continue;
+      }
+      if (book.updatedAt < onDisk.deletedAt) continue;
+    }
     merged.set(book.hash, book); // incoming wins per hash
   }
   await safeSaveJSON(fs, getLibraryFilename(), 'Books', Array.from(merged.values()));
