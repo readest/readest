@@ -379,6 +379,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
             author: bookData.book.author,
             coverImageUrl: bookData.book.coverImageUrl || null,
             metadataMode: getViewSettings(bookKey)?.ttsMediaMetadata ?? 'sentence',
+            nameBookWithAuthor: true,
             getSectionLabel: () => getProgress(bookKey)?.sectionLabel,
           });
         }
@@ -1118,6 +1119,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           author: bookData.book.author,
           coverImageUrl: bookData.book.coverImageUrl || null,
           metadataMode: viewSettings.ttsMediaMetadata ?? 'sentence',
+          nameBookWithAuthor: true,
           getSectionLabel: () => getProgress(bookKey)?.sectionLabel,
         });
         // Reflect a standing "End of Chapter" preference (or an already-armed

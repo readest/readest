@@ -88,9 +88,31 @@ describe('buildTTSMediaMetadata', () => {
       expect(result.title).toBe(baseOptions.sectionLabel);
     });
 
-    it('uses author as artist', () => {
+    // Android's media controls, the iOS lock screen and desktop Now Playing
+    // show only the title and artist lines; the album alone never names the book.
+    it('names the book and author on the artist line for Read Aloud', () => {
+      const result = buildTTSMediaMetadata({
+        ...baseOptions,
+        ttsMediaMetadata: 'chapter',
+        nameBookWithAuthor: true,
+      });
+      expect(result.artist).toBe('Alice in Wonderland · Lewis Carroll');
+    });
+
+    // Audiobooks always use chapter mode and don't ask for the book.
+    it('keeps the author alone on the artist line otherwise', () => {
       const result = buildTTSMediaMetadata({ ...baseOptions, ttsMediaMetadata: 'chapter' });
       expect(result.artist).toBe(baseOptions.author);
+    });
+
+    it('names the book alone when there is no author', () => {
+      const result = buildTTSMediaMetadata({
+        ...baseOptions,
+        author: '',
+        ttsMediaMetadata: 'chapter',
+        nameBookWithAuthor: true,
+      });
+      expect(result.artist).toBe(baseOptions.title);
     });
 
     it('uses book title as album', () => {
@@ -98,13 +120,19 @@ describe('buildTTSMediaMetadata', () => {
       expect(result.album).toBe(baseOptions.title);
     });
 
-    it('falls back to book title when section label is empty', () => {
+    // No chapter label, or a title page labelled with the book's own title.
+    it.each([
+      '',
+      baseOptions.title,
+    ])('does not name the book twice when the title line has it (section label "%s")', (sectionLabel) => {
       const result = buildTTSMediaMetadata({
         ...baseOptions,
-        sectionLabel: '',
+        sectionLabel,
         ttsMediaMetadata: 'chapter',
+        nameBookWithAuthor: true,
       });
       expect(result.title).toBe(baseOptions.title);
+      expect(result.artist).toBe(baseOptions.author);
     });
 
     it('updates when section label differs from previous', () => {

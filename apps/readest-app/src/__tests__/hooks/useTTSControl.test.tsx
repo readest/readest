@@ -2402,7 +2402,7 @@ describe('useTTSControl background session lifecycle', () => {
     expect(mockSessionManager.claim).toHaveBeenCalledWith(
       'book-1',
       ttsControllerInstances[0],
-      expect.objectContaining({ bookKey: 'book-1', title: 'T' }),
+      expect.objectContaining({ bookKey: 'book-1', title: 'T', nameBookWithAuthor: true }),
     );
   });
 
@@ -2538,7 +2538,7 @@ describe('useTTSControl background session lifecycle', () => {
     expect(ttsControllerInstances).toHaveLength(0); // no new controller
     expect(mockSessionManager.adopt).toHaveBeenCalledWith(
       'book-1',
-      expect.objectContaining({ bookKey: 'book-1' }),
+      expect.objectContaining({ bookKey: 'book-1', nameBookWithAuthor: true }),
     );
     expect(liveController.attachView).toHaveBeenCalledWith(
       mockView,
