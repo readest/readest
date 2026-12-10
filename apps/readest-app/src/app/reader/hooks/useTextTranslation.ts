@@ -9,6 +9,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
 import { walkTextNodes } from '@/utils/walk';
 import { debounce } from '@/utils/debounce';
+import { isSameLang } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
 import { getDirFromLanguage } from '@/utils/rtl';
 import { getTranslators } from '@/services/translators';
@@ -212,10 +213,15 @@ export function useTextTranslation(
   // readerProgressStore only.
   const progress = useBookProgress(bookKey);
 
-  const enabled = useRef(viewSettings?.translationEnabled);
   const provider = viewSettings?.translationProvider;
   const book = useBookDataStore((s) => s.getBookData(bookKey)?.book);
   const targetLang = resolveTargetLang(viewSettings?.translateTargetLang, book);
+  // A book is not translated into its own language: Translate To can be changed
+  // to it while translation is on, and back.
+  const translationEnabled =
+    !!viewSettings?.translationEnabled &&
+    !isSameLang(book?.primaryLanguage, targetLang || getLocale());
+  const enabled = useRef(translationEnabled);
   const promptId = viewSettings?.translationPromptId;
   const showTranslateSourceRef = useRef(viewSettings?.showTranslateSource);
 
@@ -588,7 +594,7 @@ export function useTextTranslation(
     };
     if (!viewSettings) return;
 
-    const enabledChanged = enabled.current !== viewSettings.translationEnabled;
+    const enabledChanged = enabled.current !== translationEnabled;
     const providerChanged = previous.provider !== provider;
     const targetLangChanged = previous.targetLang !== targetLang;
     const promptChanged = previous.promptId !== promptId;
@@ -596,7 +602,7 @@ export function useTextTranslation(
       showTranslateSourceRef.current !== viewSettings.showTranslateSource;
 
     if (enabledChanged) {
-      enabled.current = viewSettings.translationEnabled;
+      enabled.current = translationEnabled;
     }
 
     if (showTranslateSourceChanged) {
@@ -608,13 +614,22 @@ export function useTextTranslation(
     if (translationChanged) updateTranslation();
 
     if (enabledChanged) {
-      toggleTranslationVisibility(viewSettings.translationEnabled);
+      toggleTranslationVisibility(translationEnabled);
       if (enabled.current) observeTextNodes();
     } else if (translationChanged && enabled.current && view) {
       recreateTranslationObserver();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookKey, viewSettings, provider, targetLang, promptId, translate, translatorPreservesMarkup]);
+  }, [
+    bookKey,
+    viewSettings,
+    translationEnabled,
+    provider,
+    targetLang,
+    promptId,
+    translate,
+    translatorPreservesMarkup,
+  ]);
 
   const onSectionLoad = useEffectEvent(() => {
     if (!enabled.current) return;
