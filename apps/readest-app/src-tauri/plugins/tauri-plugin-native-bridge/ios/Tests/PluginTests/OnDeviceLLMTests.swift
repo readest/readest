@@ -162,6 +162,19 @@ final class OnDeviceLLMTests: XCTestCase {
     }
   }
 
+  func testXRayReplyIsAskedAgainAsTextWhenGuidedGenerationFails() throws {
+    guard #available(iOS 27.0, *) else { throw XCTSkip("custom models need iOS 27") }
+    // Prose fits no X-Ray shape, so guided generation fails on it, as on a
+    // passage the default guardrails block.
+    StubScript.shared.set("xray") { "Anna met Boris." }
+    let result = try run(
+      id: "xray",
+      args: .init(
+        requestId: "r-xray", instructions: "", prompt: "p", temperature: nil, maxTokens: nil,
+        format: "xray"))
+    XCTAssertEqual(result, .success("Anna met Boris."))
+  }
+
   func testStatusReportsWindowAndLanguagesOnlyWhenAvailable() throws {
     guard #available(iOS 26.0, *) else { throw XCTSkip("Foundation Models need iOS 26") }
     let status = OnDeviceLLM.status()
