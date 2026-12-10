@@ -76,6 +76,8 @@ do \$\$ begin
   assert (select count(*) from pg_constraint
           where conrelid = 'public.payments'::regclass and contype = 'f') = 1,
     'running 038 again leaves one foreign key';
+  assert (select convalidated from pg_constraint where conname = 'payments_user_id_fkey'),
+    'the rows already there are checked against auth.users';
   begin
     insert into public.payments (user_id, provider, status) values ('$U3', 'stripe', 'completed');
     assert false, 'a payment for an account that does not exist is refused';
