@@ -2891,7 +2891,8 @@ export class TTSController extends EventTarget {
     // Word mode during playback: between a sentence's mark and its first word
     // boundary only the sentence tint shows; re-drawing the full sentence here
     // is exactly the flash word mode suppresses at setMark. Paused/stopped
-    // states keep the sentence re-draw (navigation UX).
+    // states keep the sentence re-draw (navigation UX), and so does a sentence
+    // the voice reported no words for: prepareSpeakWords drew it in full.
     if (
       this.state === 'playing' &&
       this.ttsClient.getCapabilities().wordBoundaries &&
@@ -2899,7 +2900,8 @@ export class TTSController extends EventTarget {
     ) {
       const range = this.#getTts()?.getLastRange();
       if (range) this.#drawSentenceTint(range);
-      return;
+      const wordless = this.#speakWordBaseRange && !this.#wordHighlightActive;
+      if (!wordless) return;
     }
     const range = this.#getTts()?.getLastRange();
     if (range) this.#getHighlighter()(range.cloneRange());
