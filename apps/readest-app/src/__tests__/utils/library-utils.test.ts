@@ -1423,6 +1423,28 @@ describe('author sort - first author', () => {
     expect(getBookSortValue(book, LibrarySortByType.Author)).toBe('Gaiman, Neil');
   });
 
+  // Names in several scripts are read in the UI language; the join was stored in English.
+  it('should follow a UI language change', () => {
+    const book = createMockBook({
+      author: 'Thomas Mann und Hermann Hesse',
+      primaryLanguage: 'de',
+      metadata: {
+        author: [
+          { name: { en: 'Thomas Mann', ja: 'トーマス・マン' } },
+          { name: { en: 'Hermann Hesse', ja: 'ヘルマン・ヘッセ' } },
+        ] as unknown as BookMetadata['author'],
+      },
+    });
+    try {
+      localStorage.setItem('i18nextLng', 'ja');
+      getBookSortValue(book, LibrarySortByType.Author);
+      localStorage.setItem('i18nextLng', 'en');
+      expect(getBookSortValue(book, LibrarySortByType.Author)).toBe('Mann, Thomas');
+    } finally {
+      localStorage.removeItem('i18nextLng');
+    }
+  });
+
   it("should sort a series group under its first book's first author", () => {
     const group: BooksGroup = {
       id: 'long-earth',

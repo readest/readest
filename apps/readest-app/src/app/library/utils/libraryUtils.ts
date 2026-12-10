@@ -21,7 +21,7 @@ import { getBookshelfField, textList } from '@/services/bookshelves/fields';
 import { code6392to6391, normalizedLangCode } from '@/utils/lang';
 import { md5Fingerprint } from '@/utils/md5';
 import type { TranslationFunc } from '@/hooks/useTranslation';
-import { stubTranslation as _ } from '@/utils/misc';
+import { getUserLang, stubTranslation as _ } from '@/utils/misc';
 import { SIZE_PER_LOC, SIZE_PER_TIME_UNIT } from '@/services/constants';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
@@ -836,7 +836,10 @@ const authorSortValues = new WeakMap<Book, { inputs: unknown[]; value: string }>
 
 /** A book sorts under its first author, last name first: "Pratchett, Terry" (#8585). */
 const getAuthorSortValue = (book: Book): string => {
-  const inputs = [book.author, book.metadata?.author, book.primaryLanguage, book.format];
+  const { author, metadata, primaryLanguage, format } = book;
+  // The UI language picks a creator's name when it has one per script.
+  const uiLang = typeof metadata?.author === 'object' ? getUserLang() : '';
+  const inputs = [author, metadata?.author, primaryLanguage, format, uiLang];
   const cached = authorSortValues.get(book);
   if (cached?.inputs.every((input, i) => input === inputs[i])) return cached.value;
   const first = getBookAuthors(book)[0] ?? '';
