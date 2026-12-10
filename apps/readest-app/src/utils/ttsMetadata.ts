@@ -8,6 +8,7 @@ interface BuildTTSMediaMetadataOptions {
   author: string;
   ttsMediaMetadata: TTSMediaMetadataMode;
   previousSectionLabel?: string;
+  nameBookWithAuthor?: boolean;
 }
 
 interface TTSMediaMetadataResult {
@@ -28,17 +29,19 @@ export function buildTTSMediaMetadata(
     author,
     ttsMediaMetadata,
     previousSectionLabel,
+    nameBookWithAuthor,
   } = options;
 
   if (ttsMediaMetadata === 'chapter') {
     const shouldUpdate =
       previousSectionLabel === undefined || previousSectionLabel !== sectionLabel;
+    const titleNamesBook = !sectionLabel || sectionLabel === title;
     return {
       title: sectionLabel || title,
-      // Android's media controls, the iOS lock screen and desktop Now Playing
-      // show only the title and artist lines, so the book rides on the artist
-      // line; the album alone never names it there.
-      artist: sectionLabel ? [title, author].filter(Boolean).join(' · ') : author,
+      artist:
+        nameBookWithAuthor && !titleNamesBook
+          ? [title, author].filter(Boolean).join(' · ')
+          : author,
       album: title,
       shouldUpdate,
     };
