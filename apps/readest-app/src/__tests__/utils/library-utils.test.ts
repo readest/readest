@@ -6,6 +6,7 @@ import {
   createWithinGroupSorter,
   createGroupSorter,
   getGroupSortValue,
+  getBookSortValue,
   compareSortValues,
   createBookSorter,
   ensureLibrarySortByType,
@@ -1378,6 +1379,64 @@ describe('createBookSorter - independent sort orders', () => {
     const sorted = [...authors].sort(sorter);
 
     expect(sorted.map((book) => book.title)).toEqual(['Foundation', 'Hale Book', 'Discworld']);
+  });
+});
+
+// #8585: a book with several authors sorts under its first author's last name,
+// not the last word of the joined author string.
+describe('author sort - first author', () => {
+  const creators = (...names: string[]) =>
+    names.map((name) => ({ name })) as unknown as BookMetadata['author'];
+
+  it('should sort a co-authored book under its first author', () => {
+    const books = [
+      createMockBook({ title: 'Good Omens', author: 'Terry Pratchett and Neil Gaiman' }),
+      createMockBook({ title: 'Dune', author: 'Frank Herbert' }),
+      createMockBook({ title: 'Coraline', author: 'Neil Gaiman' }),
+    ];
+    const sorted = [...books].sort(createBookSorter(LibrarySortByType.Author, 'en'));
+
+    expect(sorted.map((book) => book.title)).toEqual(['Coraline', 'Dune', 'Good Omens']);
+  });
+
+  it("should read the first author from the book's creators", () => {
+    const german = createMockBook({
+      author: 'Terry Pratchett und Neil Gaiman',
+      primaryLanguage: 'de',
+      metadata: { author: creators('Terry Pratchett', 'Neil Gaiman') },
+    });
+    const lastNameFirst = createMockBook({
+      author: 'Pratchett, Terry and Gaiman, Neil',
+      primaryLanguage: 'en',
+      metadata: { author: creators('Pratchett, Terry', 'Gaiman, Neil') },
+    });
+
+    expect(getBookSortValue(german, LibrarySortByType.Author)).toBe('Pratchett, Terry');
+    expect(getBookSortValue(lastNameFirst, LibrarySortByType.Author)).toBe('Pratchett, Terry');
+  });
+
+  it('should follow an author edited in place', () => {
+    const book = createMockBook({ author: 'Terry Pratchett and Neil Gaiman' });
+    expect(getBookSortValue(book, LibrarySortByType.Author)).toBe('Pratchett, Terry');
+
+    book.author = 'Neil Gaiman and Terry Pratchett';
+    expect(getBookSortValue(book, LibrarySortByType.Author)).toBe('Gaiman, Neil');
+  });
+
+  it("should sort a series group under its first book's first author", () => {
+    const group: BooksGroup = {
+      id: 'long-earth',
+      name: 'The Long Earth',
+      displayName: 'The Long Earth',
+      updatedAt: Date.now(),
+      books: [
+        createMockBook({ author: 'Terry Pratchett and Stephen Baxter', primaryLanguage: 'en' }),
+      ],
+    };
+
+    expect(getGroupSortValue(group, LibrarySortByType.Author, LibraryGroupByType.Series)).toBe(
+      'Pratchett, Terry',
+    );
   });
 });
 
