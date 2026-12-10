@@ -42,7 +42,7 @@ describe('address inputs', () => {
     expect(findInputs(src).map(isAddress)).toEqual([true, true, true, true, false, false]);
   });
 
-  it('are left-to-right', () => {
+  it('are left-to-right, on the right in an RTL UI', () => {
     const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter(
       (file) => file.endsWith('.tsx') && !file.startsWith('__tests__'),
     );
@@ -52,7 +52,9 @@ describe('address inputs', () => {
         .map((input) => ({ file, input })),
     );
     expect(inputs.length).toBeGreaterThan(15);
-    const wrong = inputs.filter(({ input }) => !input.includes("dir='ltr'"));
+    const wrong = inputs.filter(
+      ({ input }) => !input.includes("dir='ltr'") || !input.includes('rtl:text-right'),
+    );
     expect(wrong.map(({ file, input }) => `${file}: ${input.replace(/\s+/g, ' ')}`)).toEqual([]);
   });
 });

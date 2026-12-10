@@ -7,10 +7,11 @@ const h = vi.hoisted(() => ({
   view: Object.assign(new EventTarget(), {
     history: Object.assign(new EventTarget(), { canGoBack: true, canGoForward: false }),
   }),
+  labels: {} as Record<string, string>,
 }));
 
 vi.mock('@/hooks/useTranslation', () => ({
-  useTranslation: () => (s: string) => s,
+  useTranslation: () => (s: string) => h.labels[s] ?? s,
 }));
 
 vi.mock('@/store/readerStore', () => ({
@@ -18,23 +19,27 @@ vi.mock('@/store/readerStore', () => ({
     select({ getView: () => h.view, viewStates: { book1: {} }, hoveredBookKey: '' }),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  h.labels = {};
+});
 
 const LONG = 'A Forest of Bamboo: The Trouble with Nietzsche and the Will to Power';
 
 // An iPhone-wide reader with the control laid out as in the app.
-const renderAt = (dir: 'ltr' | 'rtl', from: string) => {
+const renderAt = (dir: 'ltr' | 'rtl', from: string, width = 390) => {
   render(
-    <div dir={dir} data-testid='reader' style={{ position: 'relative', width: 390, height: 800 }}>
+    <div dir={dir} data-testid='reader' style={{ position: 'relative', width, height: 800 }}>
       <JumpReturn bookKey='book1' gridInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />
     </div>,
   );
   act(() => {
     h.view.dispatchEvent(new CustomEvent('reader-jump', { detail: { from, to: 'Chapter 6' } }));
   });
+  const label = h.labels['Go Back'] ?? 'Go Back';
   return {
     reader: screen.getByTestId('reader').getBoundingClientRect(),
-    back: screen.getByRole('button', { name: /^Go Back/ }).getBoundingClientRect(),
+    back: screen.getByRole('button', { name: new RegExp(`^${label}`) }).getBoundingClientRect(),
     close: screen.getByRole('button', { name: 'Close' }).getBoundingClientRect(),
   };
 };
@@ -67,6 +72,16 @@ describe('JumpReturn with a long chapter title', () => {
     expect(line.scrollWidth).toBeGreaterThan(line.clientWidth);
     expect(first.left).toBeGreaterThanOrEqual(box.left - 0.5);
     expect(first.right).toBeLessThanOrEqual(box.right + 0.5);
+  });
+
+  // Go Forward in Tamil, with several books open side by side.
+  it.each(['ltr', 'rtl'] as const)('keeps a long label off Close in a narrow cell (%s)', (dir) => {
+    h.labels = { 'Go Back': 'முன்னோக்கி செல்லவும்' };
+    const { back, close } = renderAt(dir, LONG, 200);
+    const label = screen.getByText(/^முன்னோக்கி/).getBoundingClientRect();
+    expect(label.left).toBeGreaterThanOrEqual(back.left);
+    expect(label.right).toBeLessThanOrEqual(back.right);
+    expect(back.height).toBe(close.height);
   });
 
   it('shows a short title in full', () => {
