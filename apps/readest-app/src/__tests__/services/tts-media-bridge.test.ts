@@ -473,7 +473,8 @@ describe('TTSMediaBridge', () => {
     await new Promise((r) => setTimeout(r, 0));
     const chapter = fake.metadata as FakeMediaMetadata;
     expect(chapter.title).toBe('Chapter I');
-    expect(chapter.artist).toBe('Carroll');
+    expect(chapter.artist).toBe('Alice · Carroll');
+    expect(chapter.album).toBe('Alice');
   });
 
   test('bind reports an active CarPlay state', async () => {

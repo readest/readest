@@ -88,9 +88,20 @@ describe('buildTTSMediaMetadata', () => {
       expect(result.title).toBe(baseOptions.sectionLabel);
     });
 
-    it('uses author as artist', () => {
+    // Android's media controls, the iOS lock screen and desktop Now Playing
+    // show only the title and artist lines; the album alone never names the book.
+    it('names the book and author on the artist line', () => {
       const result = buildTTSMediaMetadata({ ...baseOptions, ttsMediaMetadata: 'chapter' });
-      expect(result.artist).toBe(baseOptions.author);
+      expect(result.artist).toBe('Alice in Wonderland · Lewis Carroll');
+    });
+
+    it('names the book alone when there is no author', () => {
+      const result = buildTTSMediaMetadata({
+        ...baseOptions,
+        author: '',
+        ttsMediaMetadata: 'chapter',
+      });
+      expect(result.artist).toBe(baseOptions.title);
     });
 
     it('uses book title as album', () => {
@@ -105,6 +116,8 @@ describe('buildTTSMediaMetadata', () => {
         ttsMediaMetadata: 'chapter',
       });
       expect(result.title).toBe(baseOptions.title);
+      // The title line already names the book; don't repeat it.
+      expect(result.artist).toBe(baseOptions.author);
     });
 
     it('updates when section label differs from previous', () => {

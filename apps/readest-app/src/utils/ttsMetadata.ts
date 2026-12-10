@@ -35,7 +35,10 @@ export function buildTTSMediaMetadata(
       previousSectionLabel === undefined || previousSectionLabel !== sectionLabel;
     return {
       title: sectionLabel || title,
-      artist: author,
+      // Android's media controls, the iOS lock screen and desktop Now Playing
+      // show only the title and artist lines, so the book rides on the artist
+      // line; the album alone never names it there.
+      artist: sectionLabel ? [title, author].filter(Boolean).join(' · ') : author,
       album: title,
       shouldUpdate,
     };
