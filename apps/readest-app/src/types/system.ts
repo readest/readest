@@ -96,7 +96,7 @@ export interface SaveLibraryBooksOptions {
    * rows, which says nothing about a delete made in another window or tab
    * since: one deleted on disk stays deleted, and is reported.
    */
-  reading?: { hashes: ReadonlySet<string>; onDeleted: (hash: string) => void };
+  reading?: { hashes: ReadonlySet<string>; onDeleted: (tombstone: Book) => void };
 }
 
 export interface AppService {

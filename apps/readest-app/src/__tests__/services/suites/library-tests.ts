@@ -236,7 +236,9 @@ export function libraryTests(getService: () => AppService) {
       const loaded = await service.loadLibraryBooks();
       expect(loaded.find((b) => b.hash === 'a')!.deletedAt).toBe(5000);
       expect(loaded.find((b) => b.hash === 'b')!.progress).toEqual([20, 100]);
-      expect(onDeleted.mock.calls).toEqual([['a']]);
+      expect(onDeleted.mock.calls).toEqual([
+        [expect.objectContaining({ hash: 'a', deletedAt: 5000 })],
+      ]);
     });
 
     it('should un-delete when the incoming row was changed after the delete', async () => {

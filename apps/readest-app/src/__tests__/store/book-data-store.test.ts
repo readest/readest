@@ -446,7 +446,9 @@ describe('bookDataStore', () => {
     test('lets go of a book the library save finds deleted', async () => {
       const saveBookConfig = vi.fn().mockResolvedValue(undefined);
       const saveLibraryBooks: AppService['saveLibraryBooks'] = vi.fn(async (_books, options) => {
-        if (options?.reading?.hashes.has('h1')) options.reading.onDeleted('h1');
+        if (options?.reading?.hashes.has('h1')) {
+          options.reading.onDeleted(makeLibraryBook({ hash: 'h1', deletedAt: 5000 }));
+        }
       });
       const envConfig = makeEnvConfig({ saveBookConfig, saveLibraryBooks });
       useLibraryStore
@@ -464,6 +466,37 @@ describe('bookDataStore', () => {
       await flushPendingLibrarySave();
       const options = vi.mocked(saveLibraryBooks).mock.calls[1]![1];
       expect([...options!.reading!.hashes]).toEqual(['h2']);
+    });
+
+    // Importing the book again picks up the config a delete kept. Purging clears
+    // the progress of the row, and removes the config.
+    test.each([
+      ['still saves what is read or marked in a book deleted elsewhere', [1, 100], 1],
+      ['writes nothing back for a book purged elsewhere', null, 0],
+    ] as const)('%s', async (_name, progress, saves) => {
+      const saveBookConfig = vi.fn().mockResolvedValue(undefined);
+      const saveLibraryBooks: AppService['saveLibraryBooks'] = vi.fn(async (_books, options) => {
+        options?.reading?.onDeleted({
+          ...makeLibraryBook({ hash: 'h1', deletedAt: 5000 }),
+          progress: progress as Book['progress'],
+        });
+      });
+      const envConfig = makeEnvConfig({ saveBookConfig, saveLibraryBooks });
+      useLibraryStore.getState().setLibrary([makeLibraryBook({ hash: 'h1' })]);
+      const { saveConfig } = useBookDataStore.getState();
+      await saveConfig(envConfig, 'h1', makeBookData('h1').config!, FAKE_SETTINGS);
+      await flushPendingLibrarySave();
+      saveBookConfig.mockClear();
+
+      const booknotes = [makeBookNote()];
+      await saveConfig(envConfig, 'h1', { updatedAt: 1000, booknotes }, FAKE_SETTINGS);
+      await flushPendingLibrarySave();
+
+      expect(
+        saveBookConfig.mock.calls.map(([book, config]) => [book.hash, config.booknotes]),
+      ).toEqual(Array(saves).fill(['h1', booknotes]));
+      expect(useLibraryStore.getState().library).toEqual([]);
+      expect(saveLibraryBooks).toHaveBeenCalledOnce();
     });
 
     test('marks a book as read for every save that can hold its new row', async () => {

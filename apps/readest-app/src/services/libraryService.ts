@@ -66,7 +66,7 @@ export async function saveLibraryBooks(
     const onDisk = merged.get(book.hash);
     if (onDisk?.deletedAt && !book.deletedAt) {
       if (options?.reading?.hashes.has(book.hash)) {
-        options.reading.onDeleted(book.hash);
+        options.reading.onDeleted(onDisk);
         continue;
       }
       if (book.updatedAt < onDisk.deletedAt) continue;

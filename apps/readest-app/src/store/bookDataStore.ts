@@ -39,15 +39,19 @@ let librarySaveAppService: LibrarySaver | null = null;
 // or tab stays deleted, and is dropped from this one's copy of the library, so
 // no later save brings it back either.
 let readSinceLibrarySave = new Set<string>();
+// The tombstones of those. Purging clears the progress of the row and removes
+// the config; any other delete keeps the config for when the book comes back.
+const deletedWhileReading = new Map<string, Book>();
 const saveLibraryAfterReading = (appService: LibrarySaver) => {
   const hashes = readSinceLibrarySave;
   readSinceLibrarySave = new Set();
   return appService.saveLibraryBooks(useLibraryStore.getState().library, {
     reading: {
       hashes,
-      onDeleted: (hash) => {
+      onDeleted: (tombstone) => {
         const { library, setLibrary } = useLibraryStore.getState();
-        setLibrary(library.filter((book) => book.hash !== hash));
+        setLibrary(library.filter((book) => book.hash !== tombstone.hash));
+        deletedWhileReading.set(tombstone.hash, tombstone);
       },
     },
   });
@@ -167,7 +171,13 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
     const { library, hashIndex, setLibrary } = useLibraryStore.getState();
     const hash = bookKey.split('-')[0]!;
     const idx = hashIndex.get(hash);
-    if (idx === undefined) return;
+    if (idx === undefined) {
+      const deleted = deletedWhileReading.get(hash);
+      if (deleted && deleted.progress !== null) {
+        await appService.saveBookConfig(deleted, { ...config, updatedAt: Date.now() }, settings);
+      }
+      return;
+    }
 
     // Immutably move the book to the front of the library with updated
     // progress and timestamps. We do NOT mutate the existing book object or
