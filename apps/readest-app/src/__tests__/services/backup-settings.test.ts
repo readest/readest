@@ -830,6 +830,14 @@ describe('mergeRestoredSettings', () => {
       }
     });
 
+    // Saving a catalog from its own page stores an empty set of headers.
+    it('takes the headers of a catalog this device does not sign in to', () => {
+      const catalog = { id: 'cat-1', name: 'Books', url: 'https://example.com/opds' };
+      const device = makeSettings({ opdsCatalogs: [{ ...catalog, customHeaders: {} }] });
+      const opdsCatalogs = [{ ...catalog, customHeaders: { 'X-Id': 'theirs' } }];
+      expect(mergeRestoredSettings(device, { opdsCatalogs }).opdsCatalogs).toEqual(opdsCatalogs);
+    });
+
     it('never gives a sign-in to another address', () => {
       const other = makeSettings({
         opdsCatalogs: [{ id: 'cat-1', name: 'Moved', url: 'https://other.example/opds' }],

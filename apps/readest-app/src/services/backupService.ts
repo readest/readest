@@ -20,6 +20,7 @@ import {
   writeVocabularyFile,
 } from '@/services/vocabulary/persistence';
 import { useVocabularyStore } from '@/store/vocabularyStore';
+import { hasCustomHeaders } from '@/utils/customHeaders';
 
 /** Book file extensions for identifying book files in backup directories. */
 const BOOK_EXTS = new Set(Object.values(EXTS));
@@ -321,7 +322,9 @@ export function mergeRestoredSettings(
     source[list] = entries.map((entry) => {
       if (credentials.some((key) => entry[key])) return entry;
       const signedIn = own.filter(
-        (o) => o[address] === entry[address] && signIn.some((key) => o[key]),
+        (o) =>
+          o[address] === entry[address] &&
+          (credentials.some((key) => o[key]) || hasCustomHeaders(o.customHeaders)),
       );
       const match =
         signedIn.find((o) => o.id === entry.id) ?? (entry[address] ? signedIn[0] : undefined);
