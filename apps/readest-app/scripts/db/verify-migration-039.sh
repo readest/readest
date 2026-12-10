@@ -26,12 +26,38 @@ if [ -z "$PGBIN" ] || [ ! -x "$PGBIN/initdb" ]; then
 fi
 
 D=$(mktemp -d "${TMPDIR:-/tmp}/readest-pg15.XXXXXX")
+OUT="$D.out"
 PORT=${PGPORT_VERIFY:-54329}
-cleanup() { "$PGBIN/pg_ctl" -D "$D" stop -m fast >/dev/null 2>&1 || true; rm -rf "$D"; }
+cleanup() { "$PGBIN/pg_ctl" -D "$D" stop -m fast >/dev/null 2>&1 || true; rm -rf "$D" "$OUT"; }
 trap cleanup EXIT
 "$PGBIN/initdb" -D "$D" -U postgres -A trust >/dev/null
 "$PGBIN/pg_ctl" -D "$D" -o "-p $PORT -c listen_addresses=127.0.0.1 -c unix_socket_directories=''" -l "$D/log" start -w >/dev/null
 PSQL="$PGBIN/psql -h 127.0.0.1 -p $PORT -U postgres -d postgres -v ON_ERROR_STOP=1 -q -X"
+
+# The concurrency checks order their transactions with a latch, not a sleep:
+# `hold` runs SQL in a transaction that stays open until `release`, and
+# `blocked` waits until the second statement is queued on the first one's lock.
+# A check whose second statement never waits fails instead of passing untested.
+hold() { # name, sql
+  PGAPPNAME="$1" $PSQL -c "begin; $2; do \$\$ begin
+    while not exists (select 1 from verify.latch where name = '$1') loop perform pg_sleep(0.02); end loop;
+  end \$\$; commit;" >/dev/null &
+  HOLDER=$!
+  until_true "exists (select 1 from pg_stat_activity where application_name = '$1' and wait_event = 'PgSleep')" \
+    "$1 to hold its transaction open"
+}
+release() { $PSQL -c "insert into verify.latch values ('$1')"; }
+blocked() { # waiter, holder
+  until_true "exists (select 1 from pg_stat_activity w join pg_stat_activity h on h.pid = any (pg_blocking_pids(w.pid))
+    where w.application_name = '$1' and h.application_name = '$2')" "$1 to wait on $2's lock"
+}
+until_true() { # sql, what
+  for _ in $(seq 500); do
+    [ "$($PSQL -At -c "select $1")" = t ] && return 0
+    sleep 0.02
+  done
+  echo "FAIL: timed out waiting for $2" >&2; exit 1
+}
 
 U1=00000000-0000-0000-0000-000000000001
 U2=00000000-0000-0000-0000-000000000002
@@ -53,6 +79,8 @@ grant usage on schema auth to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 insert into auth.users values ('$U1'), ('$U2'), ('$U3'), ('$U4');
+create schema verify;
+create table verify.latch (name text primary key);
 create table public.book_notes (
   user_id uuid not null references auth.users (id) on delete cascade,
   book_hash text not null,
@@ -205,10 +233,13 @@ SQL
 
 # A revoke that commits while a join waits on the invite wins: the join reads
 # the invite again after the lock and refuses.
-$PSQL -c "begin; update public.reading_group_invites set revoked_at = now() where id = '$I_RACE'; select pg_sleep(1); commit;" >/dev/null &
-sleep 0.3
-got=$($PSQL -At -c "set role service_role; select public.accept_reading_group_invite('$I_RACE', '$U1', null, 'Ana', 50, 50)" | tail -1)
-wait
+hold revoke "update public.reading_group_invites set revoked_at = now() where id = '$I_RACE'"
+PGAPPNAME=join $PSQL -At -c "set role service_role; select public.accept_reading_group_invite('$I_RACE', '$U1', null, 'Ana', 50, 50)" >"$OUT" &
+WAITER=$!
+blocked join revoke
+release revoke
+wait "$HOLDER"; wait "$WAITER"
+got=$(tail -1 "$OUT")
 if [ "$got" != "revoked" ]; then
   echo "FAIL: a join that waited on a revoke returned '$got'" >&2; exit 1
 fi
@@ -222,12 +253,20 @@ $PSQL <<SQL
 insert into public.reading_groups (id, name, owner_id) values ('$G4', 'Slow', '$U4');
 insert into public.reading_group_members (group_id, user_id, role, display_name) values ('$G4', '$U4', 'owner', 'Duda');
 insert into public.reading_group_invites (id, group_id, token_hash, token, email, created_by, expires_at)
-  values ('$I_SLOW', '$G4', 'e', 'e', null, '$U4', now() + interval '1 second');
+  values ('$I_SLOW', '$G4', 'e', 'e', null, '$U4', now() + interval '2 seconds');
 SQL
-$PSQL -c "begin; select 1 from public.reading_groups where id = '$G4' for update; select pg_sleep(2); commit;" >/dev/null &
-sleep 0.3
-got=$($PSQL -At -c "set role service_role; select public.accept_reading_group_invite('$I_SLOW', '$U1', null, 'Ana', 50, 50)" | tail -1)
-wait
+hold group-lock "select 1 from public.reading_groups where id = '$G4' for update"
+PGAPPNAME=late-join $PSQL -At -c "set role service_role; select public.accept_reading_group_invite('$I_SLOW', '$U1', null, 'Ana', 50, 50)" >"$OUT" &
+WAITER=$!
+blocked late-join group-lock
+if [ "$($PSQL -At -c "select expires_at > clock_timestamp() from public.reading_group_invites where id = '$I_SLOW'")" != t ]; then
+  echo "FAIL: the invite expired before the join waited, so the check proves nothing" >&2; exit 1
+fi
+until_true "(select expires_at <= clock_timestamp() from public.reading_group_invites where id = '$I_SLOW')" \
+  "the invite to expire"
+release group-lock
+wait "$HOLDER"; wait "$WAITER"
+got=$(tail -1 "$OUT")
 if [ "$got" != "expired" ]; then
   echo "FAIL: a link that expired while the join waited returned '$got'" >&2; exit 1
 fi
@@ -249,10 +288,12 @@ do \$\$ begin
   raise notice 'ok 10: a new copy keeps the stored copy''s lock';
 end \$\$;
 SQL
-$PSQL -c "begin; update public.book_notes set private = true, private_updated_at = now() where book_hash = 'hA' and id = 'c2'; select pg_sleep(1); commit;" >/dev/null &
-sleep 0.3
-$PSQL -c "set role service_role; insert into public.book_notes (user_id, book_hash, meta_hash, id, type, cfi, private) values ('$U1', 'hB', 'm1', 'c2', 'annotation', 'epubcfi(/6/4)', false)"
-wait
+hold hide "update public.book_notes set private = true, private_updated_at = now() where book_hash = 'hA' and id = 'c2'"
+PGAPPNAME=copy $PSQL -c "set role service_role; insert into public.book_notes (user_id, book_hash, meta_hash, id, type, cfi, private) values ('$U1', 'hB', 'm1', 'c2', 'annotation', 'epubcfi(/6/4)', false)" &
+WAITER=$!
+blocked copy hide
+release hide
+wait "$HOLDER"; wait "$WAITER"
 got=$($PSQL -At -c "select private from public.book_notes where book_hash = 'hB' and id = 'c2'")
 if [ "$got" != "t" ]; then
   echo "FAIL: a copy inserted while a hide committed is shared (private=$got)" >&2; exit 1
@@ -274,10 +315,12 @@ do \$\$ begin
   raise notice 'ok 12: a lock reaches the note''s other copies';
 end \$\$;
 SQL
-$PSQL -c "begin; insert into public.book_notes (user_id, book_hash, meta_hash, id, type, cfi) values ('$U1', 'hB', 'm1', 'c4', 'annotation', 'epubcfi(/6/4)'); select pg_sleep(1); commit;" >/dev/null &
-sleep 0.3
-$PSQL -c "set role service_role; update public.book_notes set private = true, private_updated_at = now() where book_hash = 'hA' and id = 'c4'"
-wait
+hold copy-first "insert into public.book_notes (user_id, book_hash, meta_hash, id, type, cfi) values ('$U1', 'hB', 'm1', 'c4', 'annotation', 'epubcfi(/6/4)')"
+PGAPPNAME=late-hide $PSQL -c "set role service_role; update public.book_notes set private = true, private_updated_at = now() where book_hash = 'hA' and id = 'c4'" &
+WAITER=$!
+blocked late-hide copy-first
+release copy-first
+wait "$HOLDER"; wait "$WAITER"
 got=$($PSQL -At -c "select private from public.book_notes where book_hash = 'hB' and id = 'c4'")
 if [ "$got" != "t" ]; then
   echo "FAIL: a copy inserted before a hide committed stayed shared (private=$got)" >&2; exit 1
