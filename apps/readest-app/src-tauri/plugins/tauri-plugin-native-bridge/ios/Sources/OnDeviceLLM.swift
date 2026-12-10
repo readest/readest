@@ -11,6 +11,8 @@ struct OnDeviceLLMGenerateArgs: Decodable {
   let prompt: String
   let temperature: Double?
   let maxTokens: Int?
+  /// A shape to generate the reply in: `xray`, or nil for text.
+  var format: String? = nil
 }
 
 struct OnDeviceLLMCancelArgs: Decodable {
@@ -21,9 +23,67 @@ struct OnDeviceLLMFailure: Error, Equatable {
   let message: String
 }
 
+#if canImport(FoundationModels)
+  // The reply X-Ray asks for (XRAY_PROMPT in extract.ts). Generated in this
+  // shape, the small model's JSON stays whole, where in text it broke on the
+  // quotation marks of the passages it quotes. The entity types are
+  // XRAY_ENTITY_TYPES.
+  @available(iOS 26.0, *)
+  @Generable
+  struct XRayReply {
+    var entities: [XRayEntity]
+    var relationships: [XRayRelationship]
+    var events: [XRayEvent]
+  }
+
+  @available(iOS 26.0, *)
+  @Generable
+  struct XRayEntity {
+    var name: String
+    @Guide(
+      .anyOf(["character", "location", "organization", "artifact", "term", "event", "concept"]))
+    var type: String
+    var aliases: [String]
+    var description: String
+    var facts: [XRayFact]
+    var quotes: [XRayQuote]
+  }
+
+  @available(iOS 26.0, *)
+  @Generable
+  struct XRayFact {
+    var key: String
+    var value: String
+  }
+
+  @available(iOS 26.0, *)
+  @Generable
+  struct XRayRelationship {
+    var source: String
+    var target: String
+    var type: String
+    var quotes: [XRayQuote]
+  }
+
+  @available(iOS 26.0, *)
+  @Generable
+  struct XRayEvent {
+    var summary: String
+    var quotes: [XRayQuote]
+  }
+
+  @available(iOS 26.0, *)
+  @Generable
+  struct XRayQuote {
+    var passage: Int
+    var text: String
+  }
+#endif
+
 /// Apple's on-device model (Foundation Models, iOS 26+) as an offline LLM for
-/// translation and the context dictionary (#7429). The app targets iOS 15, so
-/// every use sits behind an availability check and the framework links weakly.
+/// translation, the context dictionary (#7429) and X-Ray. The app targets iOS
+/// 15, so every use sits behind an availability check and the framework links
+/// weakly.
 enum OnDeviceLLM {
   private static let lock = NSLock()
   private static var tasks: [String: Task<Void, Never>] = [:]
@@ -114,14 +174,11 @@ enum OnDeviceLLM {
       tasks[args.requestId] = Task {
         defer { finish(args.requestId) }
         do {
-          // A fresh session per request: a session takes one request at a
-          // time, and its 4096-token window would fill across lookups.
-          let session = makeSession(args.instructions)
           let options = GenerationOptions(
             temperature: args.temperature, maximumResponseTokens: args.maxTokens)
-          let response = try await session.respond(to: args.prompt, options: options)
+          let text = try await respond(args, options: options, makeSession: makeSession)
           try Task.checkCancellation()
-          completion(.success(response.content))
+          completion(.success(text))
         } catch {
           let message =
             Task.isCancelled || error is CancellationError
@@ -129,6 +186,34 @@ enum OnDeviceLLM {
           completion(.failure(OnDeviceLLMFailure(message: message)))
         }
       }
+    }
+  #endif
+
+  #if canImport(FoundationModels)
+    /// The reply, in the shape `args.format` names or as text. A fresh session
+    /// per request: a session takes one request at a time, and its 4096-token
+    /// window would fill across lookups.
+    @available(iOS 26.0, *)
+    private static func respond(
+      _ args: OnDeviceLLMGenerateArgs, options: GenerationOptions,
+      makeSession: (String) -> LanguageModelSession
+    ) async throws -> String {
+      if args.format == "xray" {
+        do {
+          let response = try await makeSession(args.instructions).respond(
+            to: args.prompt, generating: XRayReply.self, options: options)
+          return response.rawContent.jsonString
+        } catch {
+          if Task.isCancelled || error is CancellationError || isContextOverflow(error) {
+            throw error
+          }
+          // Guided generation keeps the default guardrails, which block book
+          // text that the permissive ones let through to a text reply: such a
+          // passage, or any other failure, is asked again as text.
+        }
+      }
+      let session = makeSession(args.instructions)
+      return try await session.respond(to: args.prompt, options: options).content
     }
   #endif
 
