@@ -674,7 +674,7 @@ const WebDAVBrowsePane: React.FC<WebDAVBrowsePaneProps> = ({ settings, onUpdateS
                         : undefined
                     }
                     className={clsx(
-                      'group flex w-full items-center gap-3 px-4 py-3 text-left',
+                      'group flex w-full items-center gap-3 px-4 py-3 text-start',
                       'transition-colors duration-150',
                       rowClickable ? 'hover:bg-base-200/60 cursor-pointer' : 'cursor-default',
                       // Selected-row tint, kept subtle so the action
