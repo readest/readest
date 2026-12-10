@@ -698,7 +698,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         // glide the view there, so turn to it.
         const page = glideToPageRef.current;
         const view = getView(bookKey);
-        if (state === 'forward-paused' && page >= 0 && view) {
+        if (state === 'forward-paused' && page >= 0 && view && followingTTSLocationRef.current) {
           glideToPageRef.current = -1;
           jumpNextFollowRef.current = true;
           view.renderer.goTo?.(view.resolveNavigation(page));
@@ -941,12 +941,13 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // Section change callback
   const handleSectionChange = useCallback(
     async (sectionIndex: number) => {
+      glideToPageRef.current = -1;
+      glidedToPageRef.current = -1;
       if (!followingTTSLocationRef.current || isTypingNote()) return;
       const view = getView(bookKey);
       const sections = view?.book.sections;
       if (!sections || sectionIndex < 0 || sectionIndex >= sections.length) return;
       sectionChangingTimestampRef.current = Date.now();
-      glidedToPageRef.current = -1;
       // Reading on into the page after the one followed, already loaded (the
       // scrolled strip loads pages screens ahead): the voice can start there at
       // once, and its first mark glides the view to it. A page that isn't laid
@@ -963,7 +964,6 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         glideToPageRef.current = sectionIndex;
         return;
       }
-      glideToPageRef.current = -1;
       jumpNextFollowRef.current = true;
       const resolved = view.resolveNavigation(sectionIndex);
       // Await so TTSController's `await onSectionChange` doesn't proceed to

@@ -1881,6 +1881,26 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
           expect(mockView.renderer.goTo).not.toHaveBeenCalled();
         });
+
+        // The reader scrolled away meanwhile: a later step while paused
+        // leaves the view with them.
+        it('stays with the reader who scrolled away while paused', async () => {
+          mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          await readOn();
+          await setState('paused');
+          await act(async () => {
+            window.dispatchEvent(
+              new MessageEvent('message', {
+                data: { type: 'iframe-touchstart', bookKey: 'book-1' },
+              }),
+            );
+            mockView.renderer.containerPosition = 200;
+            rendererEvents.dispatchEvent(new Event('scroll'));
+          });
+          await setState('forward-paused');
+
+          expect(mockView.renderer.goTo).not.toHaveBeenCalled();
+        });
       });
     });
 
