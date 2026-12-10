@@ -1783,8 +1783,30 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
           mockView.book.sections = [{ id: 0 }];
         });
 
-        const readOn = async () => {
+        // The controller's playback state, as it reports it.
+        const setState = async (state: string) => {
+          const controller = ttsControllerInstances.at(-1) as unknown as {
+            addEventListener: ReturnType<typeof vi.fn>;
+          };
+          const onState = controller.addEventListener.mock.calls.findLast(
+            ([name]) => name === 'tts-state-change',
+          )![1] as (e: Event) => void;
+          await act(async () => {
+            onState(new CustomEvent('tts-state-change', { detail: { state } }));
+          });
+        };
+        // On the next page at 300: 500 - 150 + 450 = 800, on screen.
+        const speakOnNextPage = async (handler: (e: Event) => void) => {
+          mockView.resolveCFI.mockReturnValue({ index: 1, anchor: () => textAt(300, 20) });
+          await act(async () => {
+            handler(
+              new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/6!/4/2)' } }),
+            );
+          });
+        };
+        const readOn = async (state = 'playing') => {
           const handler = await setupAndCaptureHighlightHandler();
+          await setState(state);
           const onSectionChange = vi.mocked(TTSController).mock.calls.at(-1)![4] as (
             index: number,
           ) => Promise<void>;
@@ -1793,23 +1815,17 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
           await act(async () => {
             await onSectionChange(1);
           });
-          // On the next page at 300: 500 - 150 + 450 = 800, on screen.
-          mockView.resolveCFI.mockReturnValue({ index: 1, anchor: () => textAt(300, 20) });
-          await act(async () => {
-            handler(
-              new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/6!/4/2)' } }),
-            );
-          });
+          return handler;
         };
+        // Three lines (3 x 20px at 1.5x) above the voice.
+        const landing = 1000 + 800 - 500 - 90;
 
         it('glides the view to it with Paging Animation on', async () => {
           mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
-          await readOn();
+          await speakOnNextPage(await readOn());
 
           expect(mockView.renderer.goTo).not.toHaveBeenCalled();
           expect(mockView.goTo).not.toHaveBeenCalled();
-          // Three lines (3 x 20px at 1.5x) above the voice.
-          const landing = 1000 + 800 - 500 - 90;
           vi.advanceTimersByTime(100);
           expect(mockView.renderer.containerPosition).toBeGreaterThan(1000);
           expect(mockView.renderer.containerPosition).toBeLessThan(landing);
@@ -1817,10 +1833,43 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
           expect(mockView.renderer.containerPosition).toBe(landing);
         });
 
+        // foliate names the page as shown once the view has stood still for a
+        // moment: a mark before that is on the page the view is on.
+        it('stays where the glide landed until the page is named as shown', async () => {
+          mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          const handler = await readOn();
+          await speakOnNextPage(handler);
+          vi.advanceTimersByTime(400);
+          await speakOnNextPage(handler);
+
+          expect(mockView.goTo).not.toHaveBeenCalled();
+          expect(mockView.renderer.containerPosition).toBe(landing);
+        });
+
         it('jumps to it with Paging Animation off', async () => {
           await readOn();
 
           expect(mockView.renderer.goTo).toHaveBeenCalled();
+        });
+
+        // Next pressed while paused: nothing is spoken there to glide on.
+        it('jumps to it when stepped to while paused', async () => {
+          mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          await readOn('paused');
+
+          expect(mockView.renderer.goTo).toHaveBeenCalled();
+        });
+
+        // End of Chapter parks playback on the page it moved on to.
+        it('turns to it when playback parks there', async () => {
+          mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          mockView.resolveNavigation.mockReturnValue('next-page');
+          await readOn();
+          expect(mockView.renderer.goTo).not.toHaveBeenCalled();
+          await setState('forward-paused');
+
+          expect(mockView.resolveNavigation).toHaveBeenLastCalledWith(1);
+          expect(mockView.renderer.goTo).toHaveBeenCalledWith('next-page');
         });
       });
     });

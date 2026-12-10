@@ -110,9 +110,11 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // Set when Read Aloud moves the view itself: the next follow jumps (see
   // followInScrolledView).
   const jumpNextFollowRef = useRef(false);
-  // Set when the voice moves on to a page already loaded: the view glides to
-  // it instead of jumping.
-  const glideToPageRef = useRef(false);
+  // The page the voice moved on to, already loaded: its first mark there
+  // glides the view to it instead of jumping.
+  const glideToPageRef = useRef(-1);
+  // The page the view last glided to, until foliate names it as shown.
+  const glidedToPageRef = useRef(-1);
   const pageFollowTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const previousSectionLabelRef = useRef<string | undefined>(undefined);
   const ttsControllerRef = useRef<TTSController | null>(null);
@@ -564,14 +566,22 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         if (hlContents.some(({ doc }) => (doc.getSelection()?.toString().length ?? 0) > 0)) {
           return;
         }
-        // On the way to the voice's page already
-        if (isFollowGliding(view)) return;
-        const ttsContent = glideToPageRef.current
-          ? hlContents.find((x) => x.index === ttsSectionIndex)
-          : undefined;
+        // On the way to the voice's page, or there already: foliate names a
+        // page as shown once the view has stood still for a moment.
+        if (
+          isFollowGliding(view) ||
+          (ttsSectionIndex === glidedToPageRef.current && isAtFollowPosition(view))
+        ) {
+          return;
+        }
+        const ttsContent =
+          glideToPageRef.current === ttsSectionIndex
+            ? hlContents.find((x) => x.index === ttsSectionIndex)
+            : undefined;
         const pageRange = ttsContent && anchor(ttsContent.doc);
         if (pageRange && isRendered(pageRange)) {
-          glideToPageRef.current = false;
+          glideToPageRef.current = -1;
+          glidedToPageRef.current = ttsSectionIndex;
           sectionChangingTimestampRef.current = Date.now();
           followingTTSLocationRef.current = true;
           followInScrolledView(view, pageRange, viewSettings, false, true);
@@ -684,6 +694,15 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         setIsPlaying(false);
         setIsPaused(true);
         playbackStateRef.current = 'paused';
+        // Parked on the page it moved on to (End of Chapter): no mark will
+        // glide the view there, so turn to it.
+        const page = glideToPageRef.current;
+        const view = getView(bookKey);
+        if (page >= 0 && view) {
+          glideToPageRef.current = -1;
+          jumpNextFollowRef.current = true;
+          view.renderer.goTo?.(view.resolveNavigation(page));
+        }
       }
     };
 
@@ -927,22 +946,24 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       const sections = view?.book.sections;
       if (!sections || sectionIndex < 0 || sectionIndex >= sections.length) return;
       sectionChangingTimestampRef.current = Date.now();
+      glidedToPageRef.current = -1;
       // Reading on into the page after the one followed, already loaded (the
       // scrolled strip loads pages screens ahead): the voice can start there at
       // once, and its first mark glides the view to it. A page that isn't laid
-      // out by then is jumped to.
+      // out by then, or a step while paused, is jumped to.
       const contents = view.renderer.getContents();
       if (
+        playbackStateRef.current === 'playing' &&
         showsPagesAround(view) &&
         view.renderer.hasAttribute('animated') &&
         !document.hidden &&
         contents.some((x) => x.index === sectionIndex) &&
         followedContent(view, contents, sectionIndex - 1)?.index === sectionIndex - 1
       ) {
-        glideToPageRef.current = true;
+        glideToPageRef.current = sectionIndex;
         return;
       }
-      glideToPageRef.current = false;
+      glideToPageRef.current = -1;
       jumpNextFollowRef.current = true;
       const resolved = view.resolveNavigation(sectionIndex);
       // Await so TTSController's `await onSectionChange` doesn't proceed to
