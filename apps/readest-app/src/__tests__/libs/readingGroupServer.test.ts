@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   GroupError,
@@ -17,6 +17,7 @@ import {
   removeMember,
   revokeInvite,
 } from '@/libs/readingGroupServer';
+import { GROUP_MAX_PER_USER } from '@/services/constants';
 
 // An in-memory stand-in for the PostgREST builder, covering the calls the
 // reading group server makes. It knows the tables' keys and cascades so a
@@ -36,6 +37,8 @@ let tables: Record<string, Row[]>;
 let users: Record<string, Record<string, unknown>>;
 let nextId: number;
 let queries: number;
+// The most ids one in() filter listed: PostgREST puts them in the URL.
+let longestIn: number;
 
 const parseOr = (expr: string): Filter => {
   const parts = expr.split(',').map((p) => {
@@ -156,6 +159,7 @@ const builder = (table: string) => {
       return b;
     },
     in(col: string, vs: unknown[]) {
+      longestIn = Math.max(longestIn, vs.length);
       filters.push((r) => vs.includes(r[col]));
       return b;
     },
@@ -348,6 +352,11 @@ beforeEach(() => {
   users = { ana: { full_name: 'Ana Souza' } };
   nextId = 1;
   queries = 0;
+  longestIn = 0;
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe('reading groups', () => {
@@ -537,6 +546,36 @@ describe('reading groups', () => {
       });
     }
     await expectGroupError(acceptInvite(db, bia, invite.token), 409, 'group_limit');
+  });
+
+  it('links an invite to the instance that made it', async () => {
+    const { id } = await createGroup(db, ana, 'Clube');
+    vi.stubEnv('API_BASE_URL', undefined);
+    vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', undefined);
+    expect((await createInvite(db, ana.id, id)).url).toMatch(
+      /^https:\/\/web\.readest\.com\/g\/[A-Za-z0-9]{22}$/,
+    );
+    // Self-hosted Docker sets API_BASE_URL to the instance's SITE_URL.
+    vi.stubEnv('API_BASE_URL', 'https://books.example.org');
+    expect((await createInvite(db, ana.id, id)).url).toMatch(
+      /^https:\/\/books\.example\.org\/g\/[A-Za-z0-9]{22}$/,
+    );
+  });
+
+  it('lists only the newest pending invites one could still join', async () => {
+    // More groups invite Bia than she can be in. Their ids go in the URLs of
+    // the lookups that name the groups, which the gateway caps.
+    const groups: string[] = [];
+    for (let i = 0; i < GROUP_MAX_PER_USER + 10; i++) {
+      const owner = { id: `owner${i}`, email: `owner${i}@example.com` };
+      const { id } = await createGroup(db, owner, `Clube ${i}`);
+      await createInvite(db, owner.id, id, bia.email);
+      groups.push(id);
+    }
+    longestIn = 0;
+    const pending = await listPendingInvites(db, bia);
+    expect(pending.map((i) => i.groupId)).toEqual(groups.slice(10).reverse());
+    expect(longestIn).toBeLessThanOrEqual(GROUP_MAX_PER_USER);
   });
 
   it('uses up an email invite accepted by someone already in the group', async () => {

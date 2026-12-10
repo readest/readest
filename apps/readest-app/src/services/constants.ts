@@ -1053,7 +1053,6 @@ export const SHARE_CFI_MAX_LENGTH = 512;
 
 // Reading groups: members of a group see each other's notes in the books the
 // group reads. Invite links are bearer tokens, so they expire.
-export const GROUP_INVITE_BASE_URL = `${READEST_WEB_BASE_URL}/g`;
 export const GROUP_INVITE_EXPIRATION_DAYS = 7;
 export const GROUP_NAME_MAX_LENGTH = 100;
 export const GROUP_MAX_PER_USER = 50;

@@ -14,7 +14,6 @@ import type {
   ReadingGroupRole,
 } from '@/types/readingGroup';
 import {
-  GROUP_INVITE_BASE_URL,
   GROUP_INVITE_EXPIRATION_DAYS,
   GROUP_MAX_BOOKS,
   GROUP_MAX_MEMBERS,
@@ -22,6 +21,7 @@ import {
   GROUP_MAX_PER_USER,
   GROUP_NAME_MAX_LENGTH,
 } from '@/services/constants';
+import { getBaseUrl } from '@/services/environment';
 
 // Every function here runs with the service role, which bypasses RLS: each one
 // checks the caller's membership itself before it reads or writes a group.
@@ -84,7 +84,9 @@ const MAX_SHARED_NOTES = 5000;
 const DISPLAY_NAME_MAX_LENGTH = 60;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export const inviteUrl = (token: string) => `${GROUP_INVITE_BASE_URL}/${token}`;
+// On this instance: the invite lives in its database. Self-hosted Docker sets
+// API_BASE_URL to SITE_URL; otherwise it's web.readest.com.
+export const inviteUrl = (token: string) => `${getBaseUrl()}/g/${token}`;
 
 export const trimText = (value: unknown, max: number): string | null => {
   if (typeof value !== 'string') return null;
@@ -623,7 +625,10 @@ export const listPendingInvites = async (
       .is('revoked_at', null)
       .is('accepted_at', null)
       .gt('expires_at', new Date().toISOString())
-      .order('created_at', { ascending: false }),
+      .order('created_at', { ascending: false })
+      // No one can join more groups than this, and the lookups below list the
+      // group ids in their URLs, which the self-hosted gateway caps at 8 KB.
+      .limit(GROUP_MAX_PER_USER),
     'list pending invites',
   ) ?? []) as InviteRow[];
   if (!invites.length) return [];
