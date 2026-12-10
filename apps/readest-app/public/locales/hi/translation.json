@@ -3186,5 +3186,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "NeoDB पर यह पुस्तक नहीं मिली। इसे चुनने के लिए \"पुस्तक लिंक करें\" का उपयोग करें।",
   "Unable to register Readest with this server. Check the server address.": "इस सर्वर पर Readest पंजीकृत नहीं हो सका। सर्वर पता जाँचें।",
   "The sign-in didn’t finish. Start it again from Settings.": "साइन इन पूरा नहीं हुआ। सेटिंग्स से इसे फिर से शुरू करें।",
-  "Sign-in did not complete in time": "साइन इन समय पर पूरा नहीं हुआ"
+  "Sign-in did not complete in time": "साइन इन समय पर पूरा नहीं हुआ",
+  "Updating X-Ray…": "X-Ray अपडेट हो रहा है…"
 }

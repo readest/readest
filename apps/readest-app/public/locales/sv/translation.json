@@ -3186,5 +3186,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "Boken hittades inte på NeoDB. Välj den med ”Länka bok”.",
   "Unable to register Readest with this server. Check the server address.": "Det gick inte att registrera Readest på den här servern. Kontrollera serveradressen.",
   "The sign-in didn’t finish. Start it again from Settings.": "Inloggningen slutfördes inte. Starta den igen från Inställningar.",
-  "Sign-in did not complete in time": "Inloggningen slutfördes inte i tid"
+  "Sign-in did not complete in time": "Inloggningen slutfördes inte i tid",
+  "Updating X-Ray…": "Uppdaterar X-Ray…"
 }

@@ -3107,5 +3107,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "NeoDB でこの本が見つかりません。「本をリンク」で選択してください。",
   "Unable to register Readest with this server. Check the server address.": "このサーバーに Readest を登録できません。サーバーアドレスを確認してください。",
   "The sign-in didn’t finish. Start it again from Settings.": "サインインが完了しませんでした。設定からもう一度始めてください。",
-  "Sign-in did not complete in time": "サインインが時間内に完了しませんでした"
+  "Sign-in did not complete in time": "サインインが時間内に完了しませんでした",
+  "Updating X-Ray…": "X-Rayを更新中…"
 }

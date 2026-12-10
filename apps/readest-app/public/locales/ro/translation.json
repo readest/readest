@@ -3265,5 +3265,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "Cartea nu a fost găsită pe NeoDB. Folosește „Asociază cartea” pentru a o alege.",
   "Unable to register Readest with this server. Check the server address.": "Readest nu a putut fi înregistrat pe acest server. Verifică adresa serverului.",
   "The sign-in didn’t finish. Start it again from Settings.": "Conectarea nu s-a încheiat. Reia-o din Setări.",
-  "Sign-in did not complete in time": "Conectarea nu s-a încheiat la timp"
+  "Sign-in did not complete in time": "Conectarea nu s-a încheiat la timp",
+  "Updating X-Ray…": "Se actualizează X-Ray…"
 }

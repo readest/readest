@@ -3344,5 +3344,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "Не удалось найти эту книгу в NeoDB. Выберите её через «Связать книгу».",
   "Unable to register Readest with this server. Check the server address.": "Не удалось зарегистрировать Readest на этом сервере. Проверьте адрес сервера.",
   "The sign-in didn’t finish. Start it again from Settings.": "Вход не завершён. Начните его заново в настройках.",
-  "Sign-in did not complete in time": "Вход не завершён вовремя"
+  "Sign-in did not complete in time": "Вход не завершён вовремя",
+  "Updating X-Ray…": "Обновление X-Ray…"
 }

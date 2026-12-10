@@ -3186,5 +3186,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "Δεν βρέθηκε αυτό το βιβλίο στο NeoDB. Χρησιμοποιήστε τη «Σύνδεση βιβλίου» για να το επιλέξετε.",
   "Unable to register Readest with this server. Check the server address.": "Δεν είναι δυνατή η εγγραφή του Readest σε αυτόν τον διακομιστή. Ελέγξτε τη διεύθυνση του διακομιστή.",
   "The sign-in didn’t finish. Start it again from Settings.": "Η σύνδεση δεν ολοκληρώθηκε. Ξεκινήστε την ξανά από τις Ρυθμίσεις.",
-  "Sign-in did not complete in time": "Η σύνδεση δεν ολοκληρώθηκε εγκαίρως"
+  "Sign-in did not complete in time": "Η σύνδεση δεν ολοκληρώθηκε εγκαίρως",
+  "Updating X-Ray…": "Ενημέρωση X-Ray σε εξέλιξη…"
 }

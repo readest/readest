@@ -3186,5 +3186,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "இந்தப் புத்தகம் NeoDB-இல் கிடைக்கவில்லை. தேர்ந்தெடுக்க \"புத்தகத்தை இணை\" பயன்படுத்தவும்.",
   "Unable to register Readest with this server. Check the server address.": "இந்தச் சேவையகத்தில் Readest-ஐப் பதிவு செய்ய முடியவில்லை. சேவையக முகவரியைச் சரிபார்க்கவும்.",
   "The sign-in didn’t finish. Start it again from Settings.": "உள்நுழைவு முடிவடையவில்லை. அமைப்புகளிலிருந்து மீண்டும் தொடங்கவும்.",
-  "Sign-in did not complete in time": "உள்நுழைவு நேரத்திற்குள் முடிவடையவில்லை"
+  "Sign-in did not complete in time": "உள்நுழைவு நேரத்திற்குள் முடிவடையவில்லை",
+  "Updating X-Ray…": "X-Ray புதுப்பிக்கப்படுகிறது…"
 }

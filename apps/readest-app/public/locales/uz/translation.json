@@ -3186,5 +3186,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "Bu kitob NeoDB’da topilmadi. Uni tanlash uchun “Kitobni bogʻlash”dan foydalaning.",
   "Unable to register Readest with this server. Check the server address.": "Readest’ni bu serverda roʻyxatdan oʻtkazib boʻlmadi. Server manzilini tekshiring.",
   "The sign-in didn’t finish. Start it again from Settings.": "Kirish yakunlanmadi. Uni Sozlamalardan qaytadan boshlang.",
-  "Sign-in did not complete in time": "Kirish oʻz vaqtida yakunlanmadi"
+  "Sign-in did not complete in time": "Kirish oʻz vaqtida yakunlanmadi",
+  "Updating X-Ray…": "X-Ray yangilanmoqda…"
 }

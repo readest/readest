@@ -3265,5 +3265,6 @@
   "Unable to find this book on NeoDB. Use Link Book to choose it.": "Não foi possível encontrar este livro no NeoDB. Use \"Vincular livro\" para escolhê-lo.",
   "Unable to register Readest with this server. Check the server address.": "Não foi possível registrar o Readest neste servidor. Verifique o endereço do servidor.",
   "The sign-in didn’t finish. Start it again from Settings.": "O login não foi concluído. Comece de novo em Configurações.",
-  "Sign-in did not complete in time": "O login não foi concluído a tempo"
+  "Sign-in did not complete in time": "O login não foi concluído a tempo",
+  "Updating X-Ray…": "Atualizando o X-Ray…"
 }
