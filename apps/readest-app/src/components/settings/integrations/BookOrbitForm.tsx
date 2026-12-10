@@ -293,7 +293,7 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
               <input
                 type='text'
                 placeholder={osName ? `Readest (${osName})` : 'Readest'}
-                className='input h-9 max-w-[60%] rounded-md border-0! bg-transparent! pe-3! ps-2! text-end text-sm hover:bg-transparent! focus:border-0! focus:bg-transparent! focus:shadow-none! focus:outline-hidden! focus:ring-0!'
+                className='input settings-content h-9 max-w-[60%] rounded-md border-0! bg-transparent! pe-3! ps-2! text-end hover:bg-transparent! focus:border-0! focus:bg-transparent! focus:shadow-none! focus:outline-hidden! focus:ring-0!'
                 value={deviceName}
                 onChange={handleDeviceNameChange}
               />
