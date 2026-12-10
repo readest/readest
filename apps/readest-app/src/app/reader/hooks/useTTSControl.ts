@@ -47,6 +47,7 @@ import {
   isFollowGliding,
   isRendered,
   placesScrolledFollow,
+  showsPagesAround,
 } from '../utils/followRange';
 
 interface UseTTSControlProps {
@@ -109,6 +110,9 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // Set when Read Aloud moves the view itself: the next follow jumps (see
   // followInScrolledView).
   const jumpNextFollowRef = useRef(false);
+  // Set when the voice moves on to a page already loaded: the view glides to
+  // it instead of jumping.
+  const glideToPageRef = useRef(false);
   const pageFollowTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const previousSectionLabelRef = useRef<string | undefined>(undefined);
   const ttsControllerRef = useRef<TTSController | null>(null);
@@ -560,6 +564,19 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         if (hlContents.some(({ doc }) => (doc.getSelection()?.toString().length ?? 0) > 0)) {
           return;
         }
+        // On the way to the voice's page already
+        if (isFollowGliding(view)) return;
+        const ttsContent = glideToPageRef.current
+          ? hlContents.find((x) => x.index === ttsSectionIndex)
+          : undefined;
+        const pageRange = ttsContent && anchor(ttsContent.doc);
+        if (pageRange && isRendered(pageRange)) {
+          glideToPageRef.current = false;
+          sectionChangingTimestampRef.current = Date.now();
+          followingTTSLocationRef.current = true;
+          followInScrolledView(view, pageRange, viewSettings, false, true);
+          return;
+        }
         sectionChangingTimestampRef.current = Date.now();
         followingTTSLocationRef.current = true;
         jumpNextFollowRef.current = true;
@@ -910,6 +927,22 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       const sections = view?.book.sections;
       if (!sections || sectionIndex < 0 || sectionIndex >= sections.length) return;
       sectionChangingTimestampRef.current = Date.now();
+      // Reading on into the page after the one followed, already loaded (the
+      // scrolled strip loads pages screens ahead): the voice can start there at
+      // once, and its first mark glides the view to it. A page that isn't laid
+      // out by then is jumped to.
+      const contents = view.renderer.getContents();
+      if (
+        showsPagesAround(view) &&
+        view.renderer.hasAttribute('animated') &&
+        !document.hidden &&
+        contents.some((x) => x.index === sectionIndex) &&
+        followedContent(view, contents, sectionIndex - 1)?.index === sectionIndex - 1
+      ) {
+        glideToPageRef.current = true;
+        return;
+      }
+      glideToPageRef.current = false;
       jumpNextFollowRef.current = true;
       const resolved = view.resolveNavigation(sectionIndex);
       // Await so TTSController's `await onSectionChange` doesn't proceed to

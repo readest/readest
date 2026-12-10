@@ -186,6 +186,8 @@ export const followInScrolledView = (
   range: Range,
   viewSettings: ViewSettings,
   jump = false,
+  // Place the text even though it is in view: the page the voice moved on to
+  force = false,
 ) => {
   const rect = range.getBoundingClientRect();
   const { start, end, sideProp } = view.renderer;
@@ -205,7 +207,7 @@ export const followInScrolledView = (
   const outOfView =
     rangeBottom > end + ahead - footerScrollOverlap - scrollingOverlap ||
     rangeTop < start + ahead + headerScrollOverlap + scrollingOverlap;
-  if (!outOfView) return;
+  if (!outOfView && !force) return;
   if (!placesScrolledFollow(view)) {
     view.renderer.scrollToAnchor?.(range);
     return;

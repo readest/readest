@@ -1758,6 +1758,71 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
           expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/6!/4/2)');
         });
       });
+
+      // The scrolled strip loads pages screens ahead, so the page the voice
+      // reads on into is usually laid out already.
+      describe('reading on into the next page, already loaded', () => {
+        beforeEach(() => {
+          vi.useFakeTimers({
+            toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'],
+          });
+          const nextPage = document.implementation.createHTMLDocument('');
+          mockView.renderer.getContents = () => [
+            { index: 0, doc: document as unknown as Document },
+            { index: 1, doc: nextPage },
+          ];
+          mockView.renderer.primaryIndex = 0;
+          mockView.book.sections = [{ id: 0 }, { id: 1 }];
+        });
+
+        afterEach(() => {
+          // Let a glide still under way finish: the renderer is shared.
+          vi.advanceTimersByTime(1000);
+          vi.useRealTimers();
+          mockView.renderer.hasAttribute = vi.fn().mockReturnValue(false);
+          mockView.book.sections = [{ id: 0 }];
+        });
+
+        const readOn = async () => {
+          const handler = await setupAndCaptureHighlightHandler();
+          const onSectionChange = vi.mocked(TTSController).mock.calls.at(-1)![4] as (
+            index: number,
+          ) => Promise<void>;
+          mockView.renderer.goTo.mockClear();
+          mockView.goTo.mockClear();
+          await act(async () => {
+            await onSectionChange(1);
+          });
+          // On the next page at 300: 500 - 150 + 450 = 800, on screen.
+          mockView.resolveCFI.mockReturnValue({ index: 1, anchor: () => textAt(300, 20) });
+          await act(async () => {
+            handler(
+              new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/6!/4/2)' } }),
+            );
+          });
+        };
+
+        it('glides the view to it with Paging Animation on', async () => {
+          mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          await readOn();
+
+          expect(mockView.renderer.goTo).not.toHaveBeenCalled();
+          expect(mockView.goTo).not.toHaveBeenCalled();
+          // Three lines (3 x 20px at 1.5x) above the voice.
+          const landing = 1000 + 800 - 500 - 90;
+          vi.advanceTimersByTime(100);
+          expect(mockView.renderer.containerPosition).toBeGreaterThan(1000);
+          expect(mockView.renderer.containerPosition).toBeLessThan(landing);
+          vi.advanceTimersByTime(300);
+          expect(mockView.renderer.containerPosition).toBe(landing);
+        });
+
+        it('jumps to it with Paging Animation off', async () => {
+          await readOn();
+
+          expect(mockView.renderer.goTo).toHaveBeenCalled();
+        });
+      });
     });
 
     // With Paging Animation on, the follow glides to the text instead of
