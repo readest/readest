@@ -22,9 +22,13 @@ vi.mock('@/store/themeStore', () => ({
 
 // The renderer's own events: the view scrolling.
 const rendererEvents = new EventTarget();
+// The view's own events: a page getting a new overlayer.
+const viewEvents = new EventTarget();
 
 const mockView = {
   isConnected: true,
+  addEventListener: viewEvents.addEventListener.bind(viewEvents),
+  removeEventListener: viewEvents.removeEventListener.bind(viewEvents),
   book: {
     primaryLanguage: 'en',
     sections: [{ id: 0 }],
@@ -969,6 +973,78 @@ describe('useTTSControl handleStop resilience (#4676)', () => {
 
     expect(unbindSpy).toHaveBeenCalled();
     unbindSpy.mockRestore();
+  });
+});
+
+// A PDF page drawn again in place (a resize, rotation or zoom) gets a new
+// overlayer with no relocate, which left Read Aloud's highlight off the page
+// until the next sentence (#8582).
+describe('useTTSControl when a page gets a new overlayer', () => {
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  const startSession = async () => {
+    render(<Harness />);
+    await act(async () => {
+      const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await p;
+    });
+    await act(async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    return ttsControllerInstances[0] as {
+      reapplyCurrentHighlight: ReturnType<typeof vi.fn>;
+      drawLoopRange: ReturnType<typeof vi.fn>;
+    };
+  };
+
+  // foliate emits create-overlay before the renderer holds the new overlayer,
+  // and attaches it right after.
+  const replaceOverlayer = async (onAttach: () => void) => {
+    await act(async () => {
+      viewEvents.dispatchEvent(new CustomEvent('create-overlay', { detail: { index: 0 } }));
+      onAttach();
+      for (let i = 0; i < 3; i++) await Promise.resolve();
+    });
+  };
+
+  it('redraws the A-B tint and the spoken highlight on the attached overlayer', async () => {
+    const controller = await startSession();
+    let attached = false;
+    const drawn: string[] = [];
+    controller.drawLoopRange.mockImplementation(() => drawn.push(`loop, attached: ${attached}`));
+    controller.reapplyCurrentHighlight.mockImplementation(() =>
+      drawn.push(`highlight, attached: ${attached}`),
+    );
+
+    await replaceOverlayer(() => {
+      attached = true;
+    });
+
+    expect(drawn).toEqual(['loop, attached: true', 'highlight, attached: true']);
+  });
+
+  it('draws nothing once Read Aloud has stopped', async () => {
+    const controller = await startSession();
+    await act(async () => {
+      await eventDispatcher.dispatch('tts-stop', { bookKey: 'book-1' });
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    controller.drawLoopRange.mockClear();
+    controller.reapplyCurrentHighlight.mockClear();
+
+    await replaceOverlayer(() => {});
+
+    expect(controller.drawLoopRange).not.toHaveBeenCalled();
+    expect(controller.reapplyCurrentHighlight).not.toHaveBeenCalled();
   });
 });
 
