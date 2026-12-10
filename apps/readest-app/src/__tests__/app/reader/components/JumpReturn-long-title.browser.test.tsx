@@ -50,9 +50,30 @@ describe('JumpReturn with a long chapter title', () => {
     expect(back.height).toBe(close.height);
   });
 
+  // An Arabic UI over an English book, and the reverse.
+  it.each([
+    ['rtl', LONG],
+    ['ltr', 'غابة من الخيزران: المشكلة مع نيتشه وإرادة القوة في زمن التحولات الكبرى'],
+  ] as const)('cuts a title in the other script at its end (%s)', (dir, title) => {
+    renderAt(dir, title);
+    const line = screen.getByText((text) => text.includes(title));
+    const text = line.firstChild as Text;
+    const start = text.data.indexOf(title);
+    const range = document.createRange();
+    range.setStart(text, start);
+    range.setEnd(text, start + 1);
+    const first = range.getBoundingClientRect();
+    const box = line.getBoundingClientRect();
+    expect(line.scrollWidth).toBeGreaterThan(line.clientWidth);
+    expect(first.left).toBeGreaterThanOrEqual(box.left - 0.5);
+    expect(first.right).toBeLessThanOrEqual(box.right + 0.5);
+  });
+
   it('shows a short title in full', () => {
     renderAt('ltr', 'Chapter 1');
-    const title = screen.getByText('Go Back · Chapter 1');
-    expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
+    const button = screen.getByRole('button', { name: 'Go Back · Chapter 1' });
+    for (const part of button.children) {
+      expect(part.scrollWidth).toBeLessThanOrEqual(part.clientWidth);
+    }
   });
 });

@@ -80,7 +80,7 @@ const Quota: React.FC<QuotaProps> = ({ quotas, showProgress, className, labelCla
                 <span className='truncate' title={quota.tooltip}>
                   {quota.name}
                 </span>
-                <div className='text-right text-sm'>
+                <div dir='ltr' className='text-right text-sm'>
                   {quota.used} / {quota.total} {quota.unit}
                 </div>
               </div>

@@ -160,7 +160,8 @@ const WebSourcesDialog: React.FC<WebSourcesDialogProps> = ({ isOpen, onClose, on
           <input
             type='url'
             aria-label={_('Web URL')}
-            className='input eink-bordered placeholder:text-base-content/35 w-full'
+            dir='ltr'
+            className='input eink-bordered placeholder:text-base-content/35 w-full rtl:text-right'
             placeholder='https://example.com'
             value={url}
             disabled={opening}

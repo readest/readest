@@ -168,7 +168,8 @@ const ABSForm: React.FC<ABSFormProps> = ({ onBack }) => {
                   id='abs-server-url'
                   type='text'
                   placeholder='http://audiobookshelf.local:13378'
-                  className='input eink-bordered settings-content h-11 w-full focus:outline-hidden'
+                  dir='ltr'
+                  className='input eink-bordered settings-content h-11 w-full focus:outline-hidden rtl:text-right'
                   spellCheck='false'
                   value={url}
                   onChange={(e) => {
@@ -411,7 +412,8 @@ const ABSServerDetail: React.FC<ABSServerDetailProps> = ({
         <input
           type='text'
           disabled
-          className='input eink-bordered settings-content h-11 w-full opacity-70'
+          dir='ltr'
+          className='input eink-bordered settings-content h-11 w-full opacity-70 rtl:text-right'
           value={server.url}
         />
       </div>

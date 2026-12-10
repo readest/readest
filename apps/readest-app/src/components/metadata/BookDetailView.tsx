@@ -191,10 +191,19 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
         {coverSrc && <BookCoverViewer src={coverSrc} onClose={closeCoverViewer} />}
         <div className='title-author flex h-32 flex-col justify-between'>
           <div>
-            <p className='text-base-content mb-2 line-clamp-2 break-words text-lg font-bold'>
+            {/* A title or name takes its own direction, so the ellipsis comes at its end in
+                either UI direction. match-parent keeps it next to the cover, where Blink
+                draws the ellipsis past the line: -me-5 pe-5 leaves room for it. */}
+            <p
+              dir='auto'
+              className='text-base-content -me-5 mb-2 line-clamp-2 break-words pe-5 text-lg font-bold [text-align:-webkit-match-parent] [text-align:match-parent]'
+            >
               {formatTitle(book.title).replace(/\u00A0/g, ' ') || _('Untitled')}
             </p>
-            <p className='text-neutral-content line-clamp-1'>
+            <p
+              dir='auto'
+              className='text-neutral-content -me-5 line-clamp-1 pe-5 [text-align:-webkit-match-parent] [text-align:match-parent]'
+            >
               {renderAuthorLine(formatAuthors(book.author, book.primaryLanguage) || _('Unknown'))}
             </p>
           </div>
