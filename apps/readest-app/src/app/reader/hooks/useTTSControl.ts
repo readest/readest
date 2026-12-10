@@ -759,6 +759,23 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progress]);
 
+  // A page drawn again in place, as a PDF page is on a resize, rotation or
+  // zoom, gets a new overlayer with no relocate, so the effect above doesn't
+  // redraw the voice's marks on it (#8582). foliate emits create-overlay just
+  // before it attaches that overlayer: draw once it is attached.
+  useEffect(() => {
+    const view = getView(bookKey);
+    if (!ttsController || !view) return;
+    const redraw = () =>
+      queueMicrotask(() => {
+        ttsController.drawLoopRange();
+        ttsController.reapplyCurrentHighlight();
+      });
+    view.addEventListener('create-overlay', redraw);
+    return () => view.removeEventListener('create-overlay', redraw);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ttsController, bookKey]);
+
   // Location tracking — keep followingTTSLocationRef in sync with showBackToCurrentTTSLocation
   useEffect(() => {
     if (showBackToCurrentTTSLocation) {
