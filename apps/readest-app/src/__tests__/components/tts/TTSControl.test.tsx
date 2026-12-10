@@ -13,10 +13,11 @@ vi.mock('@/store/themeStore', () => ({
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({
     hoveredBookKey: '',
-    getViewSettings: () => ({ isEink: false, rtl: false }),
+    getViewSettings: () => ({ isEink: false, rtl: false, ...viewSettings }),
   }),
 }));
 
+const viewSettings: Record<string, unknown> = {};
 const ttsState: Record<string, unknown> = {};
 vi.mock('@/app/reader/hooks/useTTSControl', () => ({
   useTTSControl: () => ttsState,
@@ -155,6 +156,7 @@ describe('TTSControl', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    delete viewSettings['paragraphMode'];
   });
 
   test('mounts the mini player while a session is active', () => {
@@ -270,6 +272,19 @@ describe('TTSControl', () => {
   test('shows the back-to-TTS-location pill when reading has drifted', () => {
     Object.assign(ttsState, { showBackToCurrentTTSLocation: true });
     render(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+    expect(screen.getByText('Back to Read Aloud')).toBeTruthy();
+  });
+
+  // The page behind the overlay can fall behind a voice the overlay follows. Its
+  // own pill, "Following audio" or "Resume audio", is in the same place.
+  test('leaves the back-to-TTS-location pill to Paragraph Mode', () => {
+    Object.assign(ttsState, { showBackToCurrentTTSLocation: true });
+    viewSettings['paragraphMode'] = { enabled: true };
+    const { rerender } = render(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+    expect(screen.queryByText('Back to Read Aloud')).toBeNull();
+
+    viewSettings['paragraphMode'] = { enabled: false };
+    rerender(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
     expect(screen.getByText('Back to Read Aloud')).toBeTruthy();
   });
 });

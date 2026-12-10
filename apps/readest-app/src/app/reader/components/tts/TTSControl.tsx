@@ -78,8 +78,12 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
     if (!miniPlayerMounted) setMiniPlayerHovered(false);
   }, [miniPlayerMounted]);
 
+  // Paragraph Mode covers the page and follows the voice by itself, with its own
+  // pill in this one's place. The page behind it can fall behind.
+  const showBackButton = tts.showBackToCurrentTTSLocation && !viewSettings?.paragraphMode?.enabled;
+
   useEffect(() => {
-    if (tts.showBackToCurrentTTSLocation) {
+    if (showBackButton) {
       setShouldMountBackButton(true);
       const fadeInTimeout = setTimeout(() => {
         setIsBackButtonVisible(true);
@@ -95,7 +99,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
       }, 300);
       return;
     }
-  }, [tts.showBackToCurrentTTSLocation]);
+  }, [showBackButton]);
 
   // The full player opens whenever the mini player shows, even while the
   // clients initialize: it fills in its voices once they are ready.
