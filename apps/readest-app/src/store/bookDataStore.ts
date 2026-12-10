@@ -171,10 +171,12 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
     const { library, hashIndex, setLibrary } = useLibraryStore.getState();
     const hash = bookKey.split('-')[0]!;
     const idx = hashIndex.get(hash);
+    const now = Date.now();
     if (idx === undefined) {
       const deleted = deletedWhileReading.get(hash);
       if (deleted && deleted.progress !== null) {
-        await appService.saveBookConfig(deleted, { ...config, updatedAt: Date.now() }, settings);
+        get().setConfig(bookKey, { updatedAt: now });
+        await appService.saveBookConfig(deleted, { ...config, updatedAt: now }, settings);
       }
       return;
     }
@@ -183,7 +185,6 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
     // progress and timestamps. We do NOT mutate the existing book object or
     // the existing library array — Zustand subscribers see fresh references
     // and the visibleLibrary cache stays in sync via setLibrary's full update.
-    const now = Date.now();
     const original = library[idx]!;
     const updatedBook: Book = {
       ...original,

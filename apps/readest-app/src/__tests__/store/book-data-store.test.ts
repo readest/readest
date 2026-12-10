@@ -489,12 +489,16 @@ describe('bookDataStore', () => {
       saveBookConfig.mockClear();
 
       const booknotes = [makeBookNote()];
+      useBookDataStore.setState({ booksData: { h1: makeBookData('h1') } });
       await saveConfig(envConfig, 'h1', { updatedAt: 1000, booknotes }, FAKE_SETTINGS);
       await flushPendingLibrarySave();
 
       expect(
         saveBookConfig.mock.calls.map(([book, config]) => [book.hash, config.booknotes]),
       ).toEqual(Array(saves).fill(['h1', booknotes]));
+      // Progress sync sends the stamp of the config in the store.
+      const { updatedAt } = useBookDataStore.getState().getConfig('h1')!;
+      expect(updatedAt).toBe(saveBookConfig.mock.calls[0]?.[1].updatedAt ?? 1000);
       expect(useLibraryStore.getState().library).toEqual([]);
       expect(saveLibraryBooks).toHaveBeenCalledOnce();
     });
