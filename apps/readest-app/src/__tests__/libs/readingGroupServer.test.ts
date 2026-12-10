@@ -578,6 +578,20 @@ describe('reading groups', () => {
     expect(longestIn).toBeLessThanOrEqual(GROUP_MAX_PER_USER);
   });
 
+  it("lists one invite per group she isn't in, past repeated invites", async () => {
+    const clube = await setUpGroup(); // Bia is in Ana's group.
+    const outro = await createGroup(db, caio, 'Outro');
+    await createInvite(db, caio.id, outro.id, bia.email);
+    const dan = { id: 'dan', email: 'dan@example.com' };
+    const terceiro = await createGroup(db, dan, 'Terceiro');
+    for (let i = 0; i < GROUP_MAX_PER_USER + 10; i++) {
+      await createInvite(db, ana.id, clube, bia.email);
+      await createInvite(db, dan.id, terceiro.id, bia.email);
+    }
+    const pending = await listPendingInvites(db, bia);
+    expect(pending.map((i) => i.groupName)).toEqual(['Terceiro', 'Outro']);
+  });
+
   it('uses up an email invite accepted by someone already in the group', async () => {
     const id = await setUpGroup();
     const invite = await createInvite(db, ana.id, id, bia.email);

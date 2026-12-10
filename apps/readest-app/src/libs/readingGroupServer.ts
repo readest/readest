@@ -617,30 +617,45 @@ export const listPendingInvites = async (
 ): Promise<PendingGroupInvite[]> => {
   const email = normalizeEmail(caller.email);
   if (!email) return [];
-  const invites = (check(
-    await db
-      .from('reading_group_invites')
-      .select('id, group_id, token, email, created_by, expires_at, created_at')
-      .eq('email', email)
-      .is('revoked_at', null)
-      .is('accepted_at', null)
-      .gt('expires_at', new Date().toISOString())
-      .order('created_at', { ascending: false })
-      // No one can join more groups than this, and the lookups below list the
-      // group ids in their URLs, which the self-hosted gateway caps at 8 KB.
-      .limit(GROUP_MAX_PER_USER),
-    'list pending invites',
-  ) ?? []) as InviteRow[];
-  if (!invites.length) return [];
+  const mine = new Set(
+    (
+      (check(
+        await db.from('reading_group_members').select('group_id').eq('user_id', caller.id),
+        'list memberships',
+      ) ?? []) as { group_id: string }[]
+    ).map((m) => m.group_id),
+  );
+  // The newest invite of each group the caller isn't in, for as many groups as
+  // anyone can be in: the lookups below list the group ids in their URLs, which
+  // the self-hosted gateway caps at 8 KB. An owner can invite the same email
+  // again and again, so this reads on until it has that many groups.
+  const invites = new Map<string, InviteRow>();
+  for (let from = 0; invites.size < GROUP_MAX_PER_USER; from += DB_PAGE) {
+    const page = (check(
+      await db
+        .from('reading_group_invites')
+        .select('id, group_id, token, email, created_by, expires_at, created_at')
+        .eq('email', email)
+        .is('revoked_at', null)
+        .is('accepted_at', null)
+        .gt('expires_at', new Date().toISOString())
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, from + DB_PAGE - 1),
+      'list pending invites',
+    ) ?? []) as InviteRow[];
+    for (const i of page) {
+      if (invites.size < GROUP_MAX_PER_USER && !mine.has(i.group_id) && !invites.has(i.group_id)) {
+        invites.set(i.group_id, i);
+      }
+    }
+    if (page.length < DB_PAGE) break;
+  }
+  if (!invites.size) return [];
 
-  const groupIds = [...new Set(invites.map((i) => i.group_id))];
-  const [groupsRes, mineRes, ownersRes] = await Promise.all([
+  const groupIds = [...invites.keys()];
+  const [groupsRes, ownersRes] = await Promise.all([
     db.from('reading_groups').select('id, name').in('id', groupIds),
-    db
-      .from('reading_group_members')
-      .select('group_id')
-      .eq('user_id', caller.id)
-      .in('group_id', groupIds),
     db
       .from('reading_group_members')
       .select('group_id, display_name')
@@ -648,16 +663,12 @@ export const listPendingInvites = async (
       .in('group_id', groupIds),
   ]);
   const groups = (check(groupsRes, 'list groups') ?? []) as { id: string; name: string }[];
-  const mine = new Set(
-    ((check(mineRes, 'list memberships') ?? []) as { group_id: string }[]).map((m) => m.group_id),
-  );
   const owners = (check(ownersRes, 'list owners') ?? []) as {
     group_id: string;
     display_name: string;
   }[];
 
-  return invites
-    .filter((i) => !mine.has(i.group_id))
+  return [...invites.values()]
     .map((i) => ({
       token: i.token,
       groupId: i.group_id,
