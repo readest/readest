@@ -52,9 +52,8 @@ const saveLibraryAfterReading = (appService: LibrarySaver) => {
     },
   });
 };
-const scheduleLibrarySave = (appService: LibrarySaver, hash: string) => {
+const scheduleLibrarySave = (appService: LibrarySaver) => {
   librarySaveAppService = appService;
-  readSinceLibrarySave.add(hash);
   if (librarySaveTimeoutId != null) return;
   librarySaveTimeoutId = setTimeout(() => {
     librarySaveTimeoutId = null;
@@ -183,6 +182,9 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
       downloadedAt: original.downloadedAt || now,
     };
     const newLibrary = [updatedBook, ...library.slice(0, idx), ...library.slice(idx + 1)];
+    // Before the stamped row is in the library, where a save another open book
+    // scheduled can pick it up.
+    readSinceLibrarySave.add(hash);
     setLibrary(newLibrary);
 
     // Refresh updatedAt immutably via the store rather than mutating the
@@ -197,7 +199,7 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
     // Library JSON write: throttled (see scheduleLibrarySave docs) so a
     // burst of saveConfig calls during reading doesn't fire IPC on every
     // page turn.
-    scheduleLibrarySave(appService, hash);
+    scheduleLibrarySave(appService);
   },
   updateBooknotes: (key: string, booknotes: BookNote[]) => {
     let updatedConfig: BookConfig | undefined;

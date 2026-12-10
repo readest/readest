@@ -466,6 +466,34 @@ describe('bookDataStore', () => {
       expect([...options!.reading!.hashes]).toEqual(['h2']);
     });
 
+    test('marks a book as read before another book can save its row', async () => {
+      let configSaved = () => {};
+      const saveBookConfig = vi
+        .fn()
+        .mockResolvedValueOnce(undefined)
+        .mockReturnValueOnce(new Promise<void>((resolve) => (configSaved = resolve)));
+      const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+      const envConfig = makeEnvConfig({ saveBookConfig, saveLibraryBooks });
+      useLibraryStore
+        .getState()
+        .setLibrary([makeLibraryBook({ hash: 'h1' }), makeLibraryBook({ hash: 'h2' })]);
+      const { saveConfig } = useBookDataStore.getState();
+      const config = makeBookData('h1').config!;
+
+      await saveConfig(envConfig, 'h2', config, FAKE_SETTINGS);
+      const reading = saveConfig(envConfig, 'h1', config, FAKE_SETTINGS);
+      await vi.waitFor(() => expect(saveBookConfig).toHaveBeenCalledTimes(2));
+      // The save h2 scheduled runs while the config of h1 is still being written.
+      await flushPendingLibrarySave();
+      configSaved();
+      await reading;
+
+      const [books, options] = saveLibraryBooks.mock.calls[0]!;
+      expect(books[0].hash).toBe('h1');
+      expect([...options.reading.hashes]).toEqual(['h2', 'h1']);
+      await flushPendingLibrarySave();
+    });
+
     test('does nothing for unknown book hash', async () => {
       const saveBookConfig = vi.fn().mockResolvedValue(undefined);
       const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
