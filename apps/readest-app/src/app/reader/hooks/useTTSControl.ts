@@ -569,8 +569,9 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         // On the way to the voice's page, or there already: foliate names a
         // page as shown once the view has stood still for a moment.
         if (
-          isFollowGliding(view) ||
-          (ttsSectionIndex === glidedToPageRef.current && isAtFollowPosition(view))
+          !preview &&
+          (isFollowGliding(view) ||
+            (ttsSectionIndex === glidedToPageRef.current && isAtFollowPosition(view)))
         ) {
           return;
         }

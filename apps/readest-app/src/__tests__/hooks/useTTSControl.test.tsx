@@ -1869,6 +1869,24 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
           expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/6!/4/2)');
         });
 
+        // Dragging the scrubber shows where it lands, even mid-glide.
+        it('shows a seek preview on another page while gliding', async () => {
+          mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          const handler = await readOn();
+          await speakOnNextPage(handler);
+          vi.advanceTimersByTime(100);
+          mockView.resolveCFI.mockReturnValue({ index: 2, anchor: () => textAt(300, 20) });
+          await act(async () => {
+            handler(
+              new CustomEvent('tts-highlight-mark', {
+                detail: { cfi: 'epubcfi(/6/8!/4/2)', preview: true },
+              }),
+            );
+          });
+
+          expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/8!/4/2)');
+        });
+
         it('jumps to it with Paging Animation off', async () => {
           await readOn();
 
