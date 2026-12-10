@@ -1,12 +1,13 @@
 /// <reference types="@vitest/browser-playwright" />
 import { act, cleanup, render } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cdp, page } from 'vitest/browser';
 import { create, type StoreApi } from 'zustand';
 import HeaderBar from '@/app/reader/components/HeaderBar';
 import { AnnotationHoverProvider } from '@/app/reader/components/AnnotationHoverProvider';
 import type { FoliateView } from '@/types/view';
 import FooterBar from '@/app/reader/components/footerbar/FooterBar';
+import { getDirFromUILanguage } from '@/utils/rtl';
 import '@/styles/globals.css';
 
 let mobile = false;
@@ -197,6 +198,14 @@ const move = async (x: number, y: number) => {
   await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, buttons: 0 });
 };
 
+let originalDir: string | null;
+let originalUiLanguage: string | null;
+
+beforeEach(() => {
+  originalDir = document.documentElement.getAttribute('dir');
+  originalUiLanguage = localStorage.getItem('i18nextLng');
+});
+
 afterEach(() => {
   cleanup();
   annotationView?.close();
@@ -209,6 +218,10 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-eink');
   document.documentElement.removeAttribute('data-theme');
   document.documentElement.classList.remove('ui-rtl');
+  if (originalDir === null) document.documentElement.removeAttribute('dir');
+  else document.documentElement.setAttribute('dir', originalDir);
+  if (originalUiLanguage === null) localStorage.removeItem('i18nextLng');
+  else localStorage.setItem('i18nextLng', originalUiLanguage);
 });
 
 it('follows the real Foliate overlayer cursor and restores bottom-edge hover', async () => {
@@ -251,7 +264,13 @@ it.each([
   document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
   document.documentElement.setAttribute('data-eink', String(eink));
   document.documentElement.classList.toggle('ui-rtl', rtl);
+  document.documentElement.dir = rtl ? 'rtl' : 'ltr';
+  localStorage.setItem('i18nextLng', rtl ? 'ar' : 'en');
   const container = await mount();
+  expect(getDirFromUILanguage() === 'rtl').toBe(rtl);
+  expect(getComputedStyle(container.querySelector('.header-bar')!).direction).toBe(
+    rtl ? 'rtl' : 'ltr',
+  );
   const strips = [...container.querySelectorAll<HTMLElement>('[role="none"]')];
   await move(250, 230);
   await expect
