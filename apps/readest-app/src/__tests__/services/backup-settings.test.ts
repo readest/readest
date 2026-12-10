@@ -691,6 +691,142 @@ describe('mergeRestoredSettings', () => {
 
   // Bookshelves are LWW rows, not a scalar blob: a restore merges them by stamp
   // and never rolls back a newer local shelf edit.
+  describe('from a backup without credentials', () => {
+    const switchedOn = () => ({
+      ...makeSettings(),
+      bookorbit: { ...DEFAULT_BOOKORBIT_SETTINGS, enabled: true, username: 'me', userkey: 'key' },
+      grimmory: { ...DEFAULT_GRIMMORY_SETTINGS, enabled: true, username: 'me', password: 'pass' },
+      hardcover: { enabled: true, accessToken: 'hc-token', lastSyncedAt: 0 },
+      pagebound: {
+        enabled: true,
+        email: 'me@example.com',
+        refreshToken: 'pb-refresh',
+        apiToken: 'pb-api',
+        lastSyncedAt: 0,
+      },
+      s3: { ...DEFAULT_S3_SETTINGS, enabled: true, accessKeyId: 'ak', secretAccessKey: 'sk' },
+    });
+    const ACCOUNTS = [
+      'kosync',
+      'bookorbit',
+      'grimmory',
+      'readwise',
+      'hardcover',
+      'pagebound',
+      'notion',
+      's3',
+    ] as const;
+    const enabledOf = (settings: SystemSettings) =>
+      Object.fromEntries(ACCOUNTS.map((key) => [key, settings[key].enabled]));
+    const each = (value: boolean) => Object.fromEntries(ACCOUNTS.map((key) => [key, value]));
+    const signedOut = () => {
+      const settings = rec(switchedOn());
+      for (const key of ACCOUNTS) settings[key] = { ...rec(settings[key]), enabled: false };
+      return settings as unknown as SystemSettings;
+    };
+
+    it('switches on no account the device is not signed in to', () => {
+      const backup = sanitizeSettingsForBackup(switchedOn());
+      expect(enabledOf(mergeRestoredSettings(signedOut(), backup))).toEqual(each(false));
+    });
+
+    it('switches off no account the device is signed in to', () => {
+      const backup = sanitizeSettingsForBackup(signedOut());
+      expect(enabledOf(mergeRestoredSettings(switchedOn(), backup))).toEqual(each(true));
+    });
+
+    it('keeps an account the backup was made without', () => {
+      const backup = sanitizeSettingsForBackup(
+        makeSettings({
+          kosync: {
+            ...makeSettings().kosync,
+            enabled: false,
+            username: '',
+            userkey: '',
+            password: '',
+          },
+        }),
+        { includeCredentials: true },
+      );
+      expect(mergeRestoredSettings(makeSettings(), backup).kosync).toMatchObject({
+        enabled: true,
+        username: 'kuser',
+        userkey: 'kkey',
+      });
+    });
+
+    it('keeps the sign-in of each listed server the device has', () => {
+      const signIn = {
+        username: 'opds-user',
+        password: 'opds-pass',
+        customHeaders: { 'X-Access': 'opds-header' },
+      };
+      const device = makeSettings({
+        opdsCatalogs: [{ id: 'cat-1', name: 'Mine', url: 'https://example.com/opds', ...signIn }],
+        absServers: [
+          {
+            id: 'abs-1',
+            name: 'ABS',
+            url: 'https://abs.example',
+            accessToken: 'a',
+            refreshToken: 'r',
+          },
+        ],
+      });
+      // Set up on another device, so under other ids.
+      const other = makeSettings({
+        opdsCatalogs: [{ id: 'cat-2', name: 'Theirs', url: 'https://example.com/opds' }],
+        absServers: [{ id: 'abs-2', name: 'ABS', url: 'https://abs.example' }],
+      });
+      const merged = mergeRestoredSettings(device, sanitizeSettingsForBackup(other));
+      expect(merged.opdsCatalogs).toEqual([
+        {
+          id: 'cat-2',
+          name: 'Theirs',
+          url: 'https://example.com/opds',
+          ...signIn,
+        },
+      ]);
+      expect(merged.absServers[0]).toMatchObject({
+        id: 'abs-2',
+        accessToken: 'a',
+        refreshToken: 'r',
+      });
+      expect(merged.customTranslators![0]!.apiKey).toBe('tr-secret');
+      expect(merged.customTTSServices![0]!.apiKey).toBe('tts-secret');
+    });
+
+    it('never gives a sign-in to another address', () => {
+      const other = makeSettings({
+        opdsCatalogs: [{ id: 'cat-1', name: 'Moved', url: 'https://other.example/opds' }],
+      });
+      const translator = makeSettings().customTranslators![0]!;
+      other.customTranslators = [{ ...translator, baseUrl: 'https://llm.other/v1' }];
+      const merged = mergeRestoredSettings(makeSettings(), sanitizeSettingsForBackup(other));
+      expect(merged.opdsCatalogs[0]!.username).toBeUndefined();
+      expect(merged.opdsCatalogs[0]!.password).toBeUndefined();
+      expect(merged.customTranslators![0]!.apiKey).toBeUndefined();
+    });
+
+    it('tells translators without an address apart by id', () => {
+      const deepl = {
+        id: 'deepl-1',
+        type: 'deepl',
+        name: 'DeepL',
+        addedAt: 1,
+        updatedAt: 1,
+      } as const;
+      const device = makeSettings({ customTranslators: [{ ...deepl, apiKey: 'deepl-key' }] });
+      const restore = (id: string) =>
+        mergeRestoredSettings(
+          device,
+          sanitizeSettingsForBackup(makeSettings({ customTranslators: [{ ...deepl, id }] })),
+        ).customTranslators![0]!.apiKey;
+      expect(restore('deepl-1')).toBe('deepl-key');
+      expect(restore('deepl-2')).toBeUndefined();
+    });
+  });
+
   describe('bookshelf rows', () => {
     const shelfState = (
       id: string,

@@ -115,15 +115,16 @@ export const BACKUP_SETTINGS_BLACKLIST = [
  * backup that has the credentials replaces the device's whole group; one
  * without them, which before this list existed still kept the address,
  * leaves it alone. Either way this device's credentials never go to a
- * server from the backup.
+ * server from the backup. Whether the account is switched on goes with its
+ * credentials: on without them it reads as connected and can't sync.
  */
 const BACKUP_SETTINGS_SERVER_CREDENTIALS = [
   {
-    connection: ['kosync.serverUrl', 'kosync.customHeaders'],
+    connection: ['kosync.enabled', 'kosync.serverUrl', 'kosync.customHeaders'],
     credentials: ['kosync.username', 'kosync.userkey', 'kosync.password'],
   },
   {
-    connection: ['bookorbit.serverUrl', 'bookorbit.customHeaders'],
+    connection: ['bookorbit.enabled', 'bookorbit.serverUrl', 'bookorbit.customHeaders'],
     credentials: [
       'bookorbit.username',
       'bookorbit.userkey',
@@ -132,14 +133,26 @@ const BACKUP_SETTINGS_SERVER_CREDENTIALS = [
     ],
   },
   {
-    connection: ['grimmory.serverUrl', 'grimmory.customHeaders'],
+    connection: ['grimmory.enabled', 'grimmory.serverUrl', 'grimmory.customHeaders'],
     credentials: ['grimmory.username', 'grimmory.password'],
   },
-  { connection: ['readwise.baseUrl'], credentials: ['readwise.accessToken'] },
+  {
+    connection: ['readwise.enabled', 'readwise.baseUrl'],
+    credentials: ['readwise.accessToken'],
+  },
+  {
+    connection: ['hardcover.enabled'],
+    credentials: ['hardcover.accessToken', 'hardcover.oauth'],
+  },
+  {
+    connection: ['pagebound.enabled', 'pagebound.email'],
+    credentials: ['pagebound.refreshToken', 'pagebound.apiToken'],
+  },
+  { connection: ['notion.enabled'], credentials: ['notion.accessToken'] },
   // S3 access keys are strong, long-lived cloud credentials — strip them from
   // unencrypted backup zips unless the user opts into including credentials.
   {
-    connection: ['s3.endpoint', 's3.region', 's3.bucket'],
+    connection: ['s3.enabled', 's3.endpoint', 's3.region', 's3.bucket'],
     credentials: ['s3.accessKeyId', 's3.secretAccessKey'],
   },
   {
@@ -148,7 +161,7 @@ const BACKUP_SETTINGS_SERVER_CREDENTIALS = [
   },
   // The app (client) is registered on the server, so it goes with the token.
   {
-    connection: ['neodb.server', 'neodb.username'],
+    connection: ['neodb.enabled', 'neodb.server', 'neodb.username'],
     credentials: ['neodb.accessToken', 'neodb.client'],
   },
 ] as const;
@@ -165,12 +178,23 @@ export const BACKUP_SETTINGS_CREDENTIAL_FIELDS = [
     ...group.connection,
     ...group.credentials,
   ]),
-  'hardcover.accessToken',
-  'hardcover.oauth',
-  'pagebound.refreshToken',
-  'pagebound.apiToken',
-  'notion.accessToken',
   'aiSettings.aiGatewayApiKey',
+] as const;
+
+/**
+ * Lists whose entries hold the credentials sent to their own address. An entry
+ * restored without credentials keeps the ones this device has for the same
+ * address, or for the same entry when it has no address (DeepL).
+ */
+const BACKUP_SETTINGS_LIST_CREDENTIALS = [
+  { list: 'opdsCatalogs', address: 'url', credentials: ['username', 'password'] },
+  {
+    list: 'absServers',
+    address: 'url',
+    credentials: ['username', 'password', 'accessToken', 'refreshToken'],
+  },
+  { list: 'customTranslators', address: 'baseUrl', credentials: ['apiKey'] },
+  { list: 'customTTSServices', address: 'baseUrl', credentials: ['apiKey'] },
 ] as const;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
@@ -214,7 +238,6 @@ export function sanitizeSettingsForBackup(
     for (const path of BACKUP_SETTINGS_CREDENTIAL_FIELDS) {
       deletePath(clone, path);
     }
-    if (clone.notion) clone.notion.enabled = false;
     if (Array.isArray(clone.opdsCatalogs)) {
       clone.opdsCatalogs = clone.opdsCatalogs.map((catalog) => {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -282,8 +305,30 @@ export function mergeRestoredSettings(
   const base = structuredClone(current) as unknown as Record<string, unknown>;
   const source = structuredClone(backup) as unknown as Record<string, unknown>;
   for (const { connection, credentials } of BACKUP_SETTINGS_SERVER_CREDENTIALS) {
-    const restored = credentials.some((path) => getPath(source, path) !== undefined);
+    // Blank ones belong to an account the backup was made without.
+    const restored = credentials.some((path) => getPath(source, path));
     for (const path of [...connection, ...credentials]) deletePath(restored ? base : source, path);
+  }
+  for (const { list, address, credentials } of BACKUP_SETTINGS_LIST_CREDENTIALS) {
+    const entries = source[list];
+    const own = base[list];
+    if (!Array.isArray(entries) || !Array.isArray(own)) continue;
+    source[list] = entries.map((entry) => {
+      if (credentials.some((key) => entry[key])) return entry;
+      const signedIn = own.filter(
+        (o) => o[address] === entry[address] && credentials.some((key) => o[key]),
+      );
+      const match =
+        signedIn.find((o) => o.id === entry.id) ?? (entry[address] ? signedIn[0] : undefined);
+      if (!match) return entry;
+      // An OPDS catalog's custom headers can be part of its sign-in.
+      const { customHeaders } = match;
+      return {
+        ...(customHeaders && { customHeaders }),
+        ...entry,
+        ...Object.fromEntries(credentials.map((key) => [key, match[key]])),
+      };
+    });
   }
   const merged = deepMerge(base, source) as unknown as SystemSettings;
   if (current.bookshelves || backup.bookshelves)
