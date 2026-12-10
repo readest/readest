@@ -316,21 +316,17 @@ export function mergeRestoredSettings(
     const entries = source[list];
     const own = base[list];
     if (!Array.isArray(entries) || !Array.isArray(own)) continue;
+    // An OPDS catalog's custom headers can be its sign-in, or part of it.
+    const signIn = [...credentials, 'customHeaders'];
     source[list] = entries.map((entry) => {
       if (credentials.some((key) => entry[key])) return entry;
       const signedIn = own.filter(
-        (o) => o[address] === entry[address] && credentials.some((key) => o[key]),
+        (o) => o[address] === entry[address] && signIn.some((key) => o[key]),
       );
       const match =
         signedIn.find((o) => o.id === entry.id) ?? (entry[address] ? signedIn[0] : undefined);
       if (!match) return entry;
-      // An OPDS catalog's custom headers can be part of its sign-in.
-      const { customHeaders } = match;
-      return {
-        ...(customHeaders && { customHeaders }),
-        ...entry,
-        ...Object.fromEntries(credentials.map((key) => [key, match[key]])),
-      };
+      return { ...entry, ...Object.fromEntries(signIn.map((key) => [key, match[key]])) };
     });
   }
   const merged = deepMerge(base, source) as unknown as SystemSettings;

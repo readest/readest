@@ -810,6 +810,26 @@ describe('mergeRestoredSettings', () => {
       expect(merged.customTTSServices![0]!.apiKey).toBe('tts-secret');
     });
 
+    // Headers alone can be the sign-in. Backups of earlier versions hold them
+    // even when made without credentials.
+    it.each([
+      [
+        'a password and headers',
+        { username: 'me', password: 'pw', customHeaders: { 'X-Id': 'mine' } },
+      ],
+      ['a password only', { username: 'me', password: 'pw' }],
+      ['headers only', { customHeaders: { 'X-Id': 'mine' } }],
+    ])('keeps the headers of a catalog this device signs in to with %s', (_name, signIn) => {
+      const catalog = { id: 'cat-1', name: 'Books', url: 'https://example.com/opds' };
+      const device = makeSettings({ opdsCatalogs: [{ ...catalog, ...signIn }] });
+      for (const headers of [{}, { customHeaders: { 'X-Id': 'theirs' } }]) {
+        const backup = { opdsCatalogs: [{ ...catalog, ...headers }] };
+        expect(mergeRestoredSettings(device, backup).opdsCatalogs).toEqual([
+          { ...catalog, ...signIn },
+        ]);
+      }
+    });
+
     it('never gives a sign-in to another address', () => {
       const other = makeSettings({
         opdsCatalogs: [{ id: 'cat-1', name: 'Moved', url: 'https://other.example/opds' }],
