@@ -74,6 +74,17 @@ describe('JumpReturn with a long chapter title', () => {
     expect(first.right).toBeLessThanOrEqual(box.right + 0.5);
   });
 
+  // A fraction of a pixel less and the label ends in an ellipsis: "Go Bac…".
+  it.each(['ltr', 'rtl'] as const)('cuts the title only, not the label (%s)', (dir) => {
+    const labelWidth = (title: string) => {
+      renderAt(dir, title);
+      const { width } = screen.getByText(/^Go Back/).getBoundingClientRect();
+      cleanup();
+      return width;
+    };
+    expect(labelWidth(LONG)).toBe(labelWidth('Chapter 1'));
+  });
+
   // Go Forward in Tamil, with several books open side by side.
   it.each(['ltr', 'rtl'] as const)('keeps a long label off Close in a narrow cell (%s)', (dir) => {
     h.labels = { 'Go Back': 'முன்னோக்கி செல்லவும்' };
