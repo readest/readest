@@ -1073,6 +1073,7 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
     delete (Range.prototype as Partial<Range>).getClientRects;
   });
 
+  let rendered: ReturnType<typeof render>;
   const VISIBLE_RECT = { x: 40, y: 120, width: 300, height: 24 } as DOMRect;
   // Text the book hides but still reads aloud (#7153): a display:none long
   // description has no box, screen-reader text sits off the left edge.
@@ -1086,7 +1087,7 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
     eventName: 'tts-highlight-mark' | 'tts-highlight-word' = 'tts-highlight-mark',
     ui: ReactElement = <Harness />,
   ) => {
-    render(ui);
+    rendered = render(ui);
 
     await act(async () => {
       const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
@@ -1844,6 +1845,28 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
           expect(mockView.goTo).not.toHaveBeenCalled();
           expect(mockView.renderer.containerPosition).toBe(landing);
+        });
+
+        // Turning the phone lays the pages out again before foliate puts the
+        // view back on its page: the voice's page is off the view's page while
+        // the view is still where the glide landed.
+        it('turns back to the voice after the page is named as shown', async () => {
+          mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          const handler = await readOn();
+          await speakOnNextPage(handler);
+          vi.advanceTimersByTime(400);
+          mockView.renderer.primaryIndex = 1;
+          await act(async () => {
+            mockProgress = {
+              ...mockProgress,
+              location: { start: { cfi: 'a' }, end: { cfi: 'b' } },
+            };
+            rendered.rerender(<Harness />);
+          });
+          mockView.renderer.primaryIndex = 0;
+          await speakOnNextPage(handler);
+
+          expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/6!/4/2)');
         });
 
         it('jumps to it with Paging Animation off', async () => {

@@ -743,6 +743,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     if (!ttsController) return;
     // A page turn can render a section afresh, without the A-B tint.
     ttsController.drawLoopRange();
+    // foliate has named the page shown: the glide's landing is no longer held.
+    glidedToPageRef.current = -1;
 
     const viewSettings = getViewSettings(bookKey);
     const ttsLocation = viewSettings?.ttsLocation;
