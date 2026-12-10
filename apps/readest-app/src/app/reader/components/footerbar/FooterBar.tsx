@@ -10,6 +10,7 @@ import React, {
 import { useEnv } from '@/context/EnvContext';
 import { useSpatialNavigation } from '@/app/reader/hooks/useSpatialNavigation';
 import { useWindowFocusRestore } from '@/app/reader/hooks/useWindowFocusRestore';
+import { useAnnotationHover } from '@/app/reader/components/AnnotationHoverProvider';
 import { getBookProgress, useReaderProgressStore } from '@/store/readerProgressStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSidebarStore } from '@/store/sidebarStore';
@@ -59,8 +60,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
   const actionTab = hoveredBookKey === bookKey ? bottomBarTab : '';
   const isVisible = hoveredBookKey === bookKey;
 
-  const docs = view?.renderer.getContents() ?? [];
-  const pointerInDoc = docs.some(({ doc }) => doc?.body?.style.cursor === 'pointer');
+  const pointerInDoc = useAnnotationHover();
   const isWindowFocusRestore = useWindowFocusRestore();
 
   // A hidden footer keeps the position it last showed and catches up in the

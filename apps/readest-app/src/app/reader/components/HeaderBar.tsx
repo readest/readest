@@ -18,6 +18,7 @@ import { useTrafficLight } from '@/hooks/useTrafficLight';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useSpatialNavigation } from '@/app/reader/hooks/useSpatialNavigation';
 import { useWindowFocusRestore } from '@/app/reader/hooks/useWindowFocusRestore';
+import { useAnnotationHover } from '@/app/reader/components/AnnotationHoverProvider';
 import { getHighlightColorHex } from '../utils/annotatorUtil';
 import { annotationToolQuickActions } from './annotator/AnnotationTools';
 import { AnnotationToolType } from '@/types/annotator';
@@ -78,7 +79,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   // on that edge: the sidebar, or the notebook in an RTL UI.
   const uiRtl = getDirFromUILanguage() === 'rtl';
   const isTopLeftPanelVisible = uiRtl ? isNotebookVisible : isSideBarVisible;
-  const { getView, getViewSettings, setHoveredBookKey } = useReaderStore();
+  const { getViewSettings, setHoveredBookKey } = useReaderStore();
   const viewSettings = getViewSettings(bookKey);
   const bookData = useBookData(bookKey);
   // Readest Cloud's per-book stamps. Includes the PUSH stamps so this agrees
@@ -101,11 +102,9 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isMetaHashDialogOpen, setIsMetaHashDialogOpen] = useState(false);
   const [headerWidth, setHeaderWidth] = useState(0);
-  const view = getView(bookKey);
   const iconSize18 = useResponsiveSize(18);
 
-  const docs = view?.renderer.getContents() ?? [];
-  const pointerInDoc = docs.some(({ doc }) => doc?.body?.style.cursor === 'pointer');
+  const pointerInDoc = useAnnotationHover();
   const isWindowFocusRestore = useWindowFocusRestore();
 
   const enableAnnotationQuickActions = viewSettings?.enableAnnotationQuickActions;

@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => {
   const view = Object.assign(new EventTarget(), {
-    renderer: { columnCount: 1 },
+    renderer: { columnCount: 1, getContents: vi.fn<() => { doc: Document }[]>(() => []) },
     history: new EventTarget(),
   });
   const viewSettings = {

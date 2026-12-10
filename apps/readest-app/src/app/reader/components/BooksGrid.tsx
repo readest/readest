@@ -38,6 +38,7 @@ import HandwritingOverlay from './handwriting/HandwritingOverlay';
 import JumpReturn from './JumpReturn';
 import SectionInfo from './SectionInfo';
 import HeaderBar from './HeaderBar';
+import { AnnotationHoverProvider } from './AnnotationHoverProvider';
 import PageNavigationButtons from './PageNavigationButtons';
 import FooterBar from './footerbar/FooterBar';
 import ProgressBar from './ProgressBar';
@@ -124,6 +125,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
   onCloseBook,
   onGoToLibrary,
 }) => {
+  const { appService } = useEnv();
   // Per-field selectors — see store/readerProgressStore.ts header for the
   // "destructure-subscribes-the-whole-store" rationale.
   const getConfig = useBookDataStore((s) => s.getConfig);
@@ -219,7 +221,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
       ? `calc(100% - ${gridInsets.bottom + viewInsets.bottom * 1.5}px)`
       : 'calc(100%)';
 
-  return (
+  const content = (
     <div
       id={`gridcell-${bookKey}`}
       // Layered page turns (slide/curl) snapshot this element, so the page
@@ -367,6 +369,15 @@ const BookCellInner: React.FC<BookCellProps> = ({
       />
       <ReadingStatsTracker bookKey={bookKey} />
     </div>
+  );
+
+  return (
+    <AnnotationHoverProvider
+      view={viewState.view ?? null}
+      enabled={!appService?.isMobile && windowWidth >= 640}
+    >
+      {content}
+    </AnnotationHoverProvider>
   );
 };
 
