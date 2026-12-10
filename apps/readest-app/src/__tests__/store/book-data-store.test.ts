@@ -466,7 +466,7 @@ describe('bookDataStore', () => {
       expect([...options!.reading!.hashes]).toEqual(['h2']);
     });
 
-    test('marks a book as read before another book can save its row', async () => {
+    test('marks a book as read for every save that can hold its new row', async () => {
       let configSaved = () => {};
       const saveBookConfig = vi
         .fn()
@@ -491,7 +491,9 @@ describe('bookDataStore', () => {
       const [books, options] = saveLibraryBooks.mock.calls[0]!;
       expect(books[0].hash).toBe('h1');
       expect([...options.reading.hashes]).toEqual(['h2', 'h1']);
+      // A delete can reach the disk between that save and the one h1 schedules.
       await flushPendingLibrarySave();
+      expect([...saveLibraryBooks.mock.calls[1]![1].reading.hashes]).toEqual(['h1']);
     });
 
     test('does nothing for unknown book hash', async () => {

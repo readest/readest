@@ -196,6 +196,8 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
     // settings + booknotes) and is the source of truth used by sync to
     // reconstruct the shelf if library.json is missing or stale.
     await appService.saveBookConfig(updatedBook, configToSave, settings);
+    // Marked again: another book's save may have used the mark up meanwhile.
+    readSinceLibrarySave.add(hash);
     // Library JSON write: throttled (see scheduleLibrarySave docs) so a
     // burst of saveConfig calls during reading doesn't fire IPC on every
     // page turn.
