@@ -1,4 +1,4 @@
--- Migration 038: reading groups.
+-- Migration 039: reading groups.
 --
 -- A reading group is a set of accounts reading the same books together. Each
 -- member sees the highlights and notes the others make in a book the group

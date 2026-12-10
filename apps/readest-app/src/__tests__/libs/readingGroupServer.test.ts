@@ -199,8 +199,8 @@ const builder = (table: string) => {
   return b;
 };
 
-// The two functions of migration 038, answering as the SQL does.
-// scripts/db/verify-migration-038.sh runs the SQL itself against PostgreSQL,
+// The two functions of migration 039, answering as the SQL does.
+// scripts/db/verify-migration-039.sh runs the SQL itself against PostgreSQL,
 // including the locking these can't show.
 const rpcs: Record<string, (a: Row) => unknown> = {
   accept_reading_group_invite: (a) => {

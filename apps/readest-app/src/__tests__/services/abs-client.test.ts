@@ -229,6 +229,24 @@ describe('ABSClient', () => {
     expect(maxActive).toBeLessThanOrEqual(8);
   });
 
+  it('accepts the plain "OK" Audiobookshelf answers a progress write with', async () => {
+    // Express's res.sendStatus(200): the body is the status text, not JSON.
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response('OK', {
+          status: 200,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        }),
+      ),
+    );
+    const payload = { currentTime: 1, timeListened: 1, duration: 10 };
+    await expect(client.syncSession('sess-1', payload)).resolves.toBeUndefined();
+    await expect(client.closeSession('sess-1', payload)).resolves.toBeUndefined();
+    await expect(
+      client.patchProgress('item1', { ebookLocation: null, ebookProgress: 0.5 }),
+    ).resolves.toBeUndefined();
+  });
+
   it('openPlaybackSession posts to the book play path when no episodeId is given', async () => {
     fetchMock.mockResolvedValueOnce(
       jsonResponse(200, { id: 'sess1', currentTime: 12, audioTracks: [] }),

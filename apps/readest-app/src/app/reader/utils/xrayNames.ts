@@ -8,6 +8,15 @@ const STYLE_ID = 'readest-xray-names';
 
 const marked = new WeakMap<Document, Range[]>();
 
+// WebKit places a highlight's underline by the text's own style and ignores
+// the highlight's offset, which left the dots on the bottom stroke of Chinese
+// names. There the section's text takes the offset while names are marked,
+// which lowers the book's own underlines as much; Chromium needs no help. 20%
+// is 0.2em of each element's own font: an em would be the root's, inherited.
+const offsetsByText = (win: Window) =>
+  /AppleWebKit\//.test(win.navigator.userAgent) &&
+  !/Chrome\/|Chromium\//.test(win.navigator.userAgent);
+
 /** Underlines `names` in a section's text; none clears them. */
 export const markXRayNames = (doc: Document, names: readonly string[]) => {
   const win = doc.defaultView as (Window & typeof globalThis) | null;
@@ -33,13 +42,16 @@ export const markXRayNames = (doc: Document, names: readonly string[]) => {
   marked.set(doc, ranges);
   if (!ranges.length) {
     highlights.delete(HIGHLIGHT);
+    doc.getElementById(STYLE_ID)?.remove();
     return;
   }
   highlights.set(HIGHLIGHT, new win.Highlight(...ranges));
   if (!doc.getElementById(STYLE_ID)) {
     const style = doc.createElement('style');
     style.id = STYLE_ID;
-    style.textContent = `::highlight(${HIGHLIGHT}) { text-decoration: underline dotted; text-underline-offset: 0.2em; }`;
+    style.textContent =
+      `::highlight(${HIGHLIGHT}) { text-decoration: underline dotted; text-underline-offset: 0.2em; }` +
+      (offsetsByText(win) ? ' :root { text-underline-offset: 20%; }' : '');
     doc.head.append(style);
   }
 };

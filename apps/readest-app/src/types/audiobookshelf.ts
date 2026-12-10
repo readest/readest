@@ -99,6 +99,8 @@ export interface ABSLibraryItem {
     chapters?: ABSChapter[];
     episodes?: ABSEpisode[];
     tags?: string[] | null;
+    /** Primary ebook's format, on minified book items from the library list endpoint. */
+    ebookFormat?: string | null;
     /** Primary ebook file, present for ebook-backed book items. */
     ebookFile?: {
       ino?: string;

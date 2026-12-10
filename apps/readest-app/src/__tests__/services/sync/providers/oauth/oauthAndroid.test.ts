@@ -51,6 +51,13 @@ describe('runAndroidOAuth', () => {
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
+  test('passes a client secret from the config to the token exchange', async () => {
+    const fetchFn = vi.fn(async (_url: string, _init: RequestInit) => tokenJson());
+    await runAndroidOAuth({ ...CONFIG, clientSecret: 'secret' }, fetchFn);
+    const form = new URLSearchParams(fetchFn.mock.calls[0]?.[1].body as string);
+    expect(form.get('client_secret')).toBe('secret');
+  });
+
   test('propagates a CSRF state mismatch from the redirect', async () => {
     vi.mocked(authWithCustomTab).mockResolvedValueOnce({
       redirectUrl: 'com.googleusercontent.apps.cid:/oauthredirect?code=CODE&state=ATTACKER',

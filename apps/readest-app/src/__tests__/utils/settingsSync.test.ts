@@ -30,22 +30,16 @@ import {
 } from '@/utils/settingsSync';
 
 const local = {
-  webdav: { enabled: false, password: 'secret' },
-  googleDrive: { enabled: false },
+  ...DEFAULT_SYSTEM_SETTINGS,
+  webdav: { ...DEFAULT_WEBDAV_SETTINGS, enabled: false, password: 'secret' },
   readestCloud: { enabled: true },
   globalViewSettings: {},
   globalReadSettings: {},
 } as unknown as SystemSettings;
 
-const globals = {
-  globalViewSettings: {} as SystemSettings['globalViewSettings'],
-  globalReadSettings: {} as SystemSettings['globalReadSettings'],
-};
-
 describe('mergeSyncedGlobalSettings: readestCloud', () => {
   test('adopts a broadcast Readest Cloud switch-off', () => {
-    const merged = mergeSyncedGlobalSettings(local, {
-      ...globals,
+    const merged = mergeSyncedGlobalSettings(local, local, {
       cloudSyncProviders: {
         webdav: { enabled: true },
         googleDrive: { enabled: false },
@@ -59,8 +53,7 @@ describe('mergeSyncedGlobalSettings: readestCloud', () => {
   });
 
   test('a payload without readestCloud leaves the local value untouched', () => {
-    const merged = mergeSyncedGlobalSettings(local, {
-      ...globals,
+    const merged = mergeSyncedGlobalSettings(local, local, {
       cloudSyncProviders: {
         webdav: { enabled: true },
         googleDrive: { enabled: false },
@@ -68,12 +61,17 @@ describe('mergeSyncedGlobalSettings: readestCloud', () => {
     });
     expect(merged.readestCloud?.enabled).toBe(true);
   });
+
+  test('a routine save never changes Readest Cloud', () => {
+    const fromDisk = { ...local, readestCloud: { enabled: false, disabledAt: 1 } };
+    const merged = mergeSyncedGlobalSettings(local, fromDisk, {});
+    expect(merged.readestCloud).toEqual({ enabled: true });
+  });
 });
 
 describe('mergeSyncedGlobalSettings: icloud', () => {
   test('applies broadcast icloud provider flags', () => {
-    const merged = mergeSyncedGlobalSettings(local, {
-      ...globals,
+    const merged = mergeSyncedGlobalSettings(local, local, {
       cloudSyncProviders: {
         webdav: { enabled: false },
         googleDrive: { enabled: false },
@@ -86,8 +84,7 @@ describe('mergeSyncedGlobalSettings: icloud', () => {
 
   test('a payload without icloud leaves the local value untouched', () => {
     const withICloud = { ...local, icloud: { enabled: true } } as SystemSettings;
-    const merged = mergeSyncedGlobalSettings(withICloud, {
-      ...globals,
+    const merged = mergeSyncedGlobalSettings(withICloud, withICloud, {
       cloudSyncProviders: {
         webdav: { enabled: false },
         googleDrive: { enabled: false },
@@ -205,8 +202,7 @@ describe('a forgotten WebDAV / S3 connection reaches other windows (#7799)', () 
       },
     } as SystemSettings;
 
-    const merged = mergeSyncedGlobalSettings(receiver, {
-      ...globals,
+    const merged = mergeSyncedGlobalSettings(receiver, receiver, {
       forgottenConnection: 'webdav',
     });
 

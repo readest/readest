@@ -4,7 +4,7 @@ export const MAX_OCCURRENCES = 20;
 
 // Anything that isn't a letter, mark or number at either end: quotes,
 // brackets, commas, CJK punctuation.
-const EDGE_PUNCT = /^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu;
+export const EDGE_PUNCT = /^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu;
 
 export const normalizeWordKey = (word: string): string =>
   word.replace(/[’‘]/g, "'").replace(EDGE_PUNCT, '').toLowerCase();
@@ -45,11 +45,12 @@ export const extractSentence = (before: string, word: string, after: string): st
 };
 
 // The same sentence in the same book is one occurrence; its CFI can shift
-// (Word Lens hint markup), so it isn't part of the identity.
+// (Word Lens hint markup), so it isn't part of the identity. A book with no
+// hash (a CrossPoint lookup from outside the library) goes by its title.
 // NUL is ignored: the server saves sentences without it (Postgres can't store
 // it), and the saved copy must match the local one it came from.
 const occurrenceKey = (o: VocabularyOccurrence) =>
-  `${o.bookHash ?? ''}|${o.sentence.replace(/\u0000/g, '')}`;
+  `${o.bookHash ?? o.bookTitle ?? ''}|${o.sentence.replace(/\u0000/g, '')}`;
 
 const normalizeOccurrences = (list: VocabularyOccurrence[]): VocabularyOccurrence[] => {
   const seen = new Set<string>();

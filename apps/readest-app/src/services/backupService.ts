@@ -80,6 +80,7 @@ export const BACKUP_SETTINGS_BLACKLIST = [
   'readwise.lastSyncedAt',
   'hardcover.lastSyncedAt',
   'pagebound.lastSyncedAt',
+  'neodb.lastSyncedAt',
   'notion.lastSyncedAt',
   'googleDrive.deviceId',
   'googleDrive.lastSyncedAt',
@@ -108,6 +109,51 @@ export const BACKUP_SETTINGS_BLACKLIST = [
 ] as const;
 
 /**
+ * Each server's connection (address, custom headers, which can carry access
+ * secrets such as CF-Access-Client-Secret) with the credentials sent to it.
+ * A backup without credentials leaves out the connection too. On restore, a
+ * backup that has the credentials replaces the device's whole group; one
+ * without them, which before this list existed still kept the address,
+ * leaves it alone. Either way this device's credentials never go to a
+ * server from the backup.
+ */
+const BACKUP_SETTINGS_SERVER_CREDENTIALS = [
+  {
+    connection: ['kosync.serverUrl', 'kosync.customHeaders'],
+    credentials: ['kosync.username', 'kosync.userkey', 'kosync.password'],
+  },
+  {
+    connection: ['bookorbit.serverUrl', 'bookorbit.customHeaders'],
+    credentials: [
+      'bookorbit.username',
+      'bookorbit.userkey',
+      'bookorbit.password',
+      'bookorbit.apiKey',
+    ],
+  },
+  {
+    connection: ['grimmory.serverUrl', 'grimmory.customHeaders'],
+    credentials: ['grimmory.username', 'grimmory.password'],
+  },
+  { connection: ['readwise.baseUrl'], credentials: ['readwise.accessToken'] },
+  // S3 access keys are strong, long-lived cloud credentials — strip them from
+  // unencrypted backup zips unless the user opts into including credentials.
+  {
+    connection: ['s3.endpoint', 's3.region', 's3.bucket'],
+    credentials: ['s3.accessKeyId', 's3.secretAccessKey'],
+  },
+  {
+    connection: ['aiSettings.openrouterBaseUrl'],
+    credentials: ['aiSettings.openrouterApiKey'],
+  },
+  // The app (client) is registered on the server, so it goes with the token.
+  {
+    connection: ['neodb.server', 'neodb.username'],
+    credentials: ['neodb.accessToken', 'neodb.client'],
+  },
+] as const;
+
+/**
  * Credential dot-paths stripped from backups unless `includeCredentials`
  * is set. OPDS catalog, Audiobookshelf server, custom translator and custom
  * TTS credentials live inside the `opdsCatalogs` / `absServers` /
@@ -115,33 +161,24 @@ export const BACKUP_SETTINGS_BLACKLIST = [
  * `sanitizeSettingsForBackup`.
  */
 export const BACKUP_SETTINGS_CREDENTIAL_FIELDS = [
-  'kosync.username',
-  'kosync.userkey',
-  'kosync.password',
-  'bookorbit.username',
-  'bookorbit.userkey',
-  'bookorbit.password',
-  'bookorbit.apiKey',
-  'grimmory.username',
-  'grimmory.password',
-  // Custom headers can carry access secrets (e.g. CF-Access-Client-Secret).
-  'grimmory.customHeaders',
-  'readwise.accessToken',
+  ...BACKUP_SETTINGS_SERVER_CREDENTIALS.flatMap((group) => [
+    ...group.connection,
+    ...group.credentials,
+  ]),
   'hardcover.accessToken',
   'hardcover.oauth',
   'pagebound.refreshToken',
   'pagebound.apiToken',
   'notion.accessToken',
-  // S3 access keys are strong, long-lived cloud credentials — strip them from
-  // unencrypted backup zips unless the user opts into including credentials.
-  's3.accessKeyId',
-  's3.secretAccessKey',
   'aiSettings.aiGatewayApiKey',
-  'aiSettings.openrouterApiKey',
 ] as const;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Read a dot-path value from a deep object; undefined when the path is absent. */
+const getPath = (obj: Record<string, unknown>, path: string): unknown =>
+  path.split('.').reduce<unknown>((cur, part) => (isPlainObject(cur) ? cur[part] : undefined), obj);
 
 /** Delete a dot-path key from a deep object; no-op when the path is absent. */
 const deletePath = (obj: Record<string, unknown>, path: string): void => {
@@ -242,10 +279,13 @@ export function mergeRestoredSettings(
   current: SystemSettings,
   backup: Partial<SystemSettings>,
 ): SystemSettings {
-  const merged = deepMerge(
-    current as unknown as Record<string, unknown>,
-    backup as unknown as Record<string, unknown>,
-  ) as unknown as SystemSettings;
+  const base = structuredClone(current) as unknown as Record<string, unknown>;
+  const source = structuredClone(backup) as unknown as Record<string, unknown>;
+  for (const { connection, credentials } of BACKUP_SETTINGS_SERVER_CREDENTIALS) {
+    const restored = credentials.some((path) => getPath(source, path) !== undefined);
+    for (const path of [...connection, ...credentials]) deletePath(restored ? base : source, path);
+  }
+  const merged = deepMerge(base, source) as unknown as SystemSettings;
   if (current.bookshelves || backup.bookshelves)
     merged.bookshelves = mergeBookshelfStates(current.bookshelves, backup.bookshelves);
   return merged;
@@ -301,6 +341,8 @@ export interface RevivedBook {
   book: Book;
   /** The book's metadata as stored in the backup. */
   backup: Book;
+  /** When the local copy was deleted: the tombstone the restore replaces. */
+  deletedAt: number;
 }
 
 /**
@@ -313,7 +355,11 @@ export interface RevivedBook {
  * `updatedAt` is bumped so the restore out-ranks the cloud's deletion
  * tombstone in the next sync's last-writer-wins merge. A single uniform
  * offset is applied to every revived book, so their relative `updatedAt`
- * order — and thus the library's "Updated" sort — is preserved exactly.
+ * order — and thus the library's "Updated" sort — is preserved. A book whose
+ * tombstone is newer than that (a delete that left `updatedAt` alone, such as
+ * an Audiobookshelf server removal) is lifted just above it instead, as the
+ * library save keeps a tombstone over an older row (#8531); a larger shared
+ * offset would future-date the other books.
  * `syncedAt` is cleared so the next push re-uploads them and corrects the
  * cloud rows. Mutates the `book` of each entry in place.
  */
@@ -326,8 +372,8 @@ export function reviveRestoredBooks(revived: RevivedBook[], now: number = Date.n
   // offset >= 1 guarantees every book out-ranks its (un-bumped) cloud copy
   // while a single shared offset keeps their relative order intact.
   const offset = Math.max(1, now - maxUpdatedAt);
-  for (const { book, backup } of revived) {
-    book.updatedAt += offset;
+  for (const { book, backup, deletedAt } of revived) {
+    book.updatedAt = Math.max(book.updatedAt + offset, deletedAt + 1);
     book.syncedAt = null;
     book.downloadedAt = backup.downloadedAt ?? book.downloadedAt ?? now;
     book.coverDownloadedAt = backup.coverDownloadedAt ?? book.coverDownloadedAt ?? now;
@@ -653,9 +699,12 @@ async function restoreLibraryEntries(
       // Merge book metadata (timestamps, deletedAt reconciliation). A book
       // deleted locally but present in the backup is "revived" — collect it
       // so its download state and updatedAt can be fixed up after the loop.
-      const wasRevived = !!existingBook.deletedAt && !backupBook.deletedAt;
+      // Read the tombstone first: the merge clears it.
+      const tombstone = backupBook.deletedAt ? null : existingBook.deletedAt;
       Object.assign(existingBook, mergeBookMetadata(existingBook, backupBook));
-      if (wasRevived) revivedBooks.push({ book: existingBook, backup: backupBook });
+      if (tombstone) {
+        revivedBooks.push({ book: existingBook, backup: backupBook, deletedAt: tombstone });
+      }
       booksUpdated++;
     } else {
       // Add new book: extract all files

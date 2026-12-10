@@ -22,9 +22,13 @@ vi.mock('@/store/themeStore', () => ({
 
 // The renderer's own events: the view scrolling.
 const rendererEvents = new EventTarget();
+// The view's own events: a page getting a new overlayer.
+const viewEvents = new EventTarget();
 
 const mockView = {
   isConnected: true,
+  addEventListener: viewEvents.addEventListener.bind(viewEvents),
+  removeEventListener: viewEvents.removeEventListener.bind(viewEvents),
   book: {
     primaryLanguage: 'en',
     sections: [{ id: 0 }],
@@ -74,6 +78,7 @@ const mockViewSettings = {
   ttsParagraphGap: 0.3,
   ttsHighlightOptions: { style: 'highlight', color: '#ffff00' },
   ttsSkipInlineAnnotations: false,
+  hideEmbeddedTranslation: false,
   isEink: false,
   ttsMediaMetadata: 'sentence',
   translationEnabled: false,
@@ -177,6 +182,7 @@ vi.mock('@/services/tts', () => ({
       updateHighlightOptions: vi.fn(),
       setHighlightGranularity: vi.fn(),
       setSkipInlineAnnotations: vi.fn(),
+      setSkipEmbeddedTranslation: vi.fn(),
       setCustomTTSServices: vi.fn(),
       setLang: vi.fn(),
       setRate: vi.fn(),
@@ -447,6 +453,37 @@ describe('useTTSControl concurrent tts-speak events', () => {
       // cleanly (otherwise the act() would never settle).
       while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
       await Promise.all([p1, p2]);
+    });
+  });
+});
+
+describe('useTTSControl with embedded translations hidden', () => {
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+    mockViewSettings.hideEmbeddedTranslation = true;
+  });
+  afterEach(() => {
+    cleanup();
+    mockViewSettings.hideEmbeddedTranslation = false;
+  });
+
+  // Hide Embedded Translation (#8535): Read Aloud skips what the page hides.
+  it('tells the new controller to skip them', async () => {
+    render(<Harness />);
+
+    await act(async () => {
+      const started = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+
+      expect(ttsControllerInstances).toHaveLength(1);
+      expect(
+        (ttsControllerInstances[0] as { setSkipEmbeddedTranslation: ReturnType<typeof vi.fn> })
+          .setSkipEmbeddedTranslation,
+      ).toHaveBeenCalledWith(true);
+
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await started;
     });
   });
 });
@@ -936,6 +973,78 @@ describe('useTTSControl handleStop resilience (#4676)', () => {
 
     expect(unbindSpy).toHaveBeenCalled();
     unbindSpy.mockRestore();
+  });
+});
+
+// A PDF page drawn again in place (a resize, rotation or zoom) gets a new
+// overlayer with no relocate, which left Read Aloud's highlight off the page
+// until the next sentence (#8582).
+describe('useTTSControl when a page gets a new overlayer', () => {
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  const startSession = async () => {
+    render(<Harness />);
+    await act(async () => {
+      const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await p;
+    });
+    await act(async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    return ttsControllerInstances[0] as {
+      reapplyCurrentHighlight: ReturnType<typeof vi.fn>;
+      drawLoopRange: ReturnType<typeof vi.fn>;
+    };
+  };
+
+  // foliate emits create-overlay before the renderer holds the new overlayer,
+  // and attaches it right after.
+  const replaceOverlayer = async (onAttach: () => void) => {
+    await act(async () => {
+      viewEvents.dispatchEvent(new CustomEvent('create-overlay', { detail: { index: 0 } }));
+      onAttach();
+      for (let i = 0; i < 3; i++) await Promise.resolve();
+    });
+  };
+
+  it('redraws the A-B tint and the spoken highlight on the attached overlayer', async () => {
+    const controller = await startSession();
+    let attached = false;
+    const drawn: string[] = [];
+    controller.drawLoopRange.mockImplementation(() => drawn.push(`loop, attached: ${attached}`));
+    controller.reapplyCurrentHighlight.mockImplementation(() =>
+      drawn.push(`highlight, attached: ${attached}`),
+    );
+
+    await replaceOverlayer(() => {
+      attached = true;
+    });
+
+    expect(drawn).toEqual(['loop, attached: true', 'highlight, attached: true']);
+  });
+
+  it('draws nothing once Read Aloud has stopped', async () => {
+    const controller = await startSession();
+    await act(async () => {
+      await eventDispatcher.dispatch('tts-stop', { bookKey: 'book-1' });
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    controller.drawLoopRange.mockClear();
+    controller.reapplyCurrentHighlight.mockClear();
+
+    await replaceOverlayer(() => {});
+
+    expect(controller.drawLoopRange).not.toHaveBeenCalled();
+    expect(controller.reapplyCurrentHighlight).not.toHaveBeenCalled();
   });
 });
 
@@ -2293,7 +2402,7 @@ describe('useTTSControl background session lifecycle', () => {
     expect(mockSessionManager.claim).toHaveBeenCalledWith(
       'book-1',
       ttsControllerInstances[0],
-      expect.objectContaining({ bookKey: 'book-1', title: 'T' }),
+      expect.objectContaining({ bookKey: 'book-1', title: 'T', nameBookWithAuthor: true }),
     );
   });
 
@@ -2393,6 +2502,7 @@ describe('useTTSControl background session lifecycle', () => {
     updateHighlightOptions: vi.fn(),
     setHighlightGranularity: vi.fn(),
     setSkipInlineAnnotations: vi.fn(),
+    setSkipEmbeddedTranslation: vi.fn(),
     setCustomTTSServices: vi.fn(),
     drawLoopRange: vi.fn(),
     getVoiceId: vi.fn().mockReturnValue(''),
@@ -2428,7 +2538,7 @@ describe('useTTSControl background session lifecycle', () => {
     expect(ttsControllerInstances).toHaveLength(0); // no new controller
     expect(mockSessionManager.adopt).toHaveBeenCalledWith(
       'book-1',
-      expect.objectContaining({ bookKey: 'book-1' }),
+      expect.objectContaining({ bookKey: 'book-1', nameBookWithAuthor: true }),
     );
     expect(liveController.attachView).toHaveBeenCalledWith(
       mockView,

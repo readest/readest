@@ -56,6 +56,7 @@ const fakeDb = (books: BookStats[]) => {
       pages: 0,
     })),
     getBookStats: vi.fn(async (md5?: string) => left.filter((b) => !md5 || b.md5 === md5)),
+    getBookEvents: async () => [],
   };
   db.open.mockResolvedValue(fake);
   return fake;
@@ -77,6 +78,12 @@ const openBooksPage = async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Statistics by Book' }));
 };
 
+// An entry's actions are on its own page.
+const deleteFromPage = async (row: number) => {
+  fireEvent.click(screen.getAllByRole('button', { name: /^Dune/ })[row]!);
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete Statistics' }));
+};
+
 describe('Statistics by Book', () => {
   it('lists every book with its reading time and deletes one on this device when signed out', async () => {
     const fake = fakeDb([entry('a', 'Dune', 12_000), entry('b', 'Dune (old copy)', 600)]);
@@ -84,7 +91,7 @@ describe('Statistics by Book', () => {
     expect(await screen.findByText('Dune')).toBeTruthy();
     expect(screen.getByText(/^3h 20m · /)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete statistics of Dune (old copy)' }));
+    await deleteFromPage(1);
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText(/removed from this device/)).toBeTruthy();
     fireEvent.click(within(alert).getByRole('button', { name: 'Delete' }));
@@ -93,7 +100,8 @@ describe('Statistics by Book', () => {
     expect(sync.deleteBookStats).toHaveBeenCalledWith(fake, null, [
       { bookMd5: 'b', title: 'Dune (old copy)', authors: 'Author' },
     ]);
-    expect(screen.getByText('Dune')).toBeTruthy();
+    // back on the list, read again
+    expect(await screen.findByText('Dune')).toBeTruthy();
     // the totals on the main page are read again
     expect(fake.getReadingTotals.mock.calls.length).toBeGreaterThan(1);
   });
@@ -106,12 +114,12 @@ describe('Statistics by Book', () => {
     ]);
     await openBooksPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Select' }));
-    // the per-entry actions give way to checkboxes
-    expect(screen.queryByRole('button', { name: 'Delete statistics of Dune' })).toBeNull();
+    // the rows give way to checkboxes
+    expect(screen.queryByRole('button', { name: /^Dune/ })).toBeNull();
     const deleteSelected = screen.getByRole('button', { name: 'Delete' });
     expect((deleteSelected as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Dune (copy 1)' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Dune (copy 2)' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Dune \(copy 1\)/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Dune \(copy 2\)/ }));
     expect(screen.getByText('2 selected')).toBeTruthy();
 
     fireEvent.click(deleteSelected);
@@ -128,7 +136,7 @@ describe('Statistics by Book', () => {
     expect(screen.queryByText('Dune (copy 2)')).toBeNull();
     // back to the list, out of selection
     expect(screen.queryByRole('checkbox')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Delete statistics of Dune' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Dune/ })).toHaveLength(1);
   });
 
   it('selects every book at once and leaves selection with Cancel', async () => {
@@ -151,7 +159,8 @@ describe('Statistics by Book', () => {
     sync.user = { id: 'u' };
     fakeDb([entry('a', 'Dune', 600)]);
     await openBooksPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete statistics of Dune' }));
+    await screen.findByText('Dune');
+    await deleteFromPage(0);
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText(/removed from all your devices/)).toBeTruthy();
     fireEvent.click(within(alert).getByRole('button', { name: 'Delete' }));
@@ -165,7 +174,8 @@ describe('Statistics by Book', () => {
     const toast = vi.spyOn(eventDispatcher, 'dispatch');
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await openBooksPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete statistics of Dune' }));
+    await screen.findByText('Dune');
+    await deleteFromPage(0);
     fireEvent.click(
       within(await screen.findByRole('alert')).getByRole('button', { name: 'Delete' }),
     );
@@ -211,31 +221,11 @@ describe('Statistics by Book', () => {
 });
 
 describe('Book Details: Reading Statistics', () => {
-  const renderSection = async (books: BookStats[]) => {
-    fakeDb(books);
+  it('shows the book’s reading time and pages', async () => {
+    fakeDb([entry('a', 'Dune', 12_000), entry('b', 'Other', 60)]);
     const { default: BookStatsSection } = await import('@/components/stats/BookStatsSection');
     render(<BookStatsSection book={{ hash: 'a', title: 'Dune', author: 'Author' }} />);
-  };
-
-  it('shows the book’s reading time and pages, and deletes them', async () => {
-    await renderSection([entry('a', 'Dune', 12_000), entry('b', 'Other', 60)]);
     expect(await screen.findByText('3h 20m')).toBeTruthy();
     expect(screen.getByText('12')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Statistics' }));
-    fireEvent.click(
-      within(await screen.findByRole('alert')).getByRole('button', { name: 'Delete' }),
-    );
-
-    expect(await screen.findByText('No reading statistics yet')).toBeTruthy();
-    expect(sync.deleteBookStats.mock.calls[0]![2]).toEqual([
-      { bookMd5: 'a', title: 'Dune', authors: 'Author' },
-    ]);
-  });
-
-  it('offers nothing to delete for a book with no statistics', async () => {
-    await renderSection([entry('b', 'Other', 60)]);
-    expect(await screen.findByText('No reading statistics yet')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Delete Statistics' })).toBeNull();
   });
 });

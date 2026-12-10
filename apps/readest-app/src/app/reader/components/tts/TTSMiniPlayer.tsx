@@ -151,7 +151,8 @@ const TTSMiniPlayer = ({
   const _ = useTranslation();
   const { appService } = useEnv();
   const isIPhoneDuo = useThemeStore((s) => s.isIPhoneDuo);
-  const { hoveredBookKey, setHoveredBookKey, getViewSettings, bottomBarTab } = useReaderStore();
+  const { hoveredBookKey, setHoveredBookKey, getViewSettings, bottomBarTab, paragraphBar } =
+    useReaderStore();
   const progress = useBookProgress(bookKey);
   const playback = usePlaybackInfo({ bookKey, isEink, onGetPlaybackInfo });
   const timerLabel = useCountdownLabel(timeoutTimestamp);
@@ -212,8 +213,15 @@ const TTSMiniPlayer = ({
     return () => observer.disconnect();
   }, [barVisible, bottomBarTab, bookKey, safeAreaMargin]);
 
+  const paragraphBarOffset =
+    paragraphBar?.bookKey === bookKey ? Math.max(0, paragraphBar.height - safeAreaMargin) : 0;
   const bottomOffset = viewSettings
-    ? getTTSMiniPlayerBottomOffset(viewSettings, { barVisible, usesMobileBar, panelTopOffset })
+    ? getTTSMiniPlayerBottomOffset(viewSettings, {
+        barVisible,
+        usesMobileBar,
+        panelTopOffset,
+        paragraphBarOffset,
+      })
     : 16;
   const playerStyle = viewSettings?.ttsPlayerStyle ?? 'full';
 
@@ -263,7 +271,11 @@ const TTSMiniPlayer = ({
       role='status'
       aria-label={`${_('Reading aloud')}: ${book?.title ?? ''}`}
       className={clsx(
-        'absolute z-40 inset-x-4 sm:inset-x-0 sm:mx-auto sm:w-full sm:max-w-md',
+        // The Paragraph Mode overlay covers the window, sidebar included, and
+        // centers its paragraph and bar there (#4474); center the card on the
+        // window too, not on the book cell a pinned sidebar pushes aside.
+        viewSettings?.paragraphMode?.enabled ? 'fixed' : 'absolute',
+        'z-40 inset-x-4 sm:inset-x-0 sm:mx-auto sm:w-full sm:max-w-md',
         'transition-[bottom,opacity] duration-300',
         visible ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0',
       )}

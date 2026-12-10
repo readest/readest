@@ -379,11 +379,15 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
             author: bookData.book.author,
             coverImageUrl: bookData.book.coverImageUrl || null,
             metadataMode: getViewSettings(bookKey)?.ttsMediaMetadata ?? 'sentence',
+            nameBookWithAuthor: true,
             getSectionLabel: () => getProgress(bookKey)?.sectionLabel,
           });
         }
         controller.setSkipInlineAnnotations(
           getViewSettings(bookKey)?.ttsSkipInlineAnnotations ?? false,
+        );
+        controller.setSkipEmbeddedTranslation(
+          getViewSettings(bookKey)?.hideEmbeddedTranslation ?? false,
         );
         await controller.attachView(view, {
           bookKey,
@@ -756,6 +760,23 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progress]);
 
+  // A page drawn again in place, as a PDF page is on a resize, rotation or
+  // zoom, gets a new overlayer with no relocate, so the effect above doesn't
+  // redraw the voice's marks on it (#8582). foliate emits create-overlay just
+  // before it attaches that overlayer: draw once it is attached.
+  useEffect(() => {
+    const view = getView(bookKey);
+    if (!ttsController || !view) return;
+    const redraw = () =>
+      queueMicrotask(() => {
+        ttsController.drawLoopRange();
+        ttsController.reapplyCurrentHighlight();
+      });
+    view.addEventListener('create-overlay', redraw);
+    return () => view.removeEventListener('create-overlay', redraw);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ttsController, bookKey]);
+
   // Location tracking — keep followingTTSLocationRef in sync with showBackToCurrentTTSLocation
   useEffect(() => {
     if (showBackToCurrentTTSLocation) {
@@ -951,6 +972,12 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     );
   }, [viewSettings?.ttsSkipInlineAnnotations]);
 
+  useEffect(() => {
+    ttsControllerRef.current?.setSkipEmbeddedTranslation(
+      viewSettings?.hideEmbeddedTranslation ?? false,
+    );
+  }, [viewSettings?.hideEmbeddedTranslation]);
+
   // handleStop (defined before handleTTSSpeak/handleTTSStop which reference it)
   const handleStop = useCallback(
     async (bookKey: string) => {
@@ -1077,6 +1104,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           handleSectionChange,
         );
         ttsController.setSkipInlineAnnotations(viewSettings.ttsSkipInlineAnnotations ?? false);
+        ttsController.setSkipEmbeddedTranslation(viewSettings.hideEmbeddedTranslation ?? false);
         ttsController.setCustomTTSServices(getEnabledCustomTTSServices);
         // The constructor takes the view directly (attachView, which also binds
         // this, only runs on the background-session reattach path), so set the
@@ -1091,6 +1119,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           author: bookData.book.author,
           coverImageUrl: bookData.book.coverImageUrl || null,
           metadataMode: viewSettings.ttsMediaMetadata ?? 'sentence',
+          nameBookWithAuthor: true,
           getSectionLabel: () => getProgress(bookKey)?.sectionLabel,
         });
         // Reflect a standing "End of Chapter" preference (or an already-armed

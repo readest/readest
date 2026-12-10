@@ -143,7 +143,7 @@ describe('Android Auto declarations (#3919)', () => {
       'MediaPlaybackService.requestActivation(args.sessionId, args.bookHash)',
     );
     expect(nativeTTSPlugin).toContain(
-      'MediaPlaybackService.pushMetadata(args.sessionId, title, artist, artworkBitmap)',
+      'MediaPlaybackService.pushMetadata(args.sessionId, title, artist, album, artworkBitmap)',
     );
     expect(mediaPlaybackService).toContain('MediaSessionActivationState.acceptsUpdate(sessionId)');
     expect(mediaPlaybackService).toContain('service.resetArtworkForBook(bookHash)');

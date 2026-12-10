@@ -1,11 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MdCallMerge, MdOutlineDelete } from 'react-icons/md';
-import { BoxedList, SettingsRow } from '@/components/settings/primitives';
+import { BoxedList, NavigationRow, SettingsRow } from '@/components/settings/primitives';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { StatisticsDb } from '@/services/statistics/statisticsDb';
-import type { BookStats } from '@/types/statistics';
-import BookStatsAlert, { type BookStatsAction } from './BookStatsAlert';
-import BookStatsPicker, { describeBookStats, toStatBook } from './BookStatsPicker';
+import type { BookStats, StatBook } from '@/types/statistics';
+import BookStatsDeleteAlert from './BookStatsDeleteAlert';
+import BookStatsMergeDialog from './BookStatsMergeDialog';
+import { toStatBook, useBookStatsEntries } from './bookStatsEntries';
 
 interface BookStatsListProps {
   db: StatisticsDb;
@@ -17,29 +18,36 @@ interface BookStatsListProps {
   selecting: boolean;
   /** Called once a merge or deletion of the checked entries is done. */
   onSelectingDone: () => void;
+  /** Opens a book's own page, where it can be merged or deleted. */
+  onOpen: (book: BookStats) => void;
+  /** The book whose page was just left: its row takes focus once listed. */
+  returnTo?: string;
 }
 
-/** Every book in the statistics, most recently read first; each can be merged or deleted (#7494). */
+/**
+ * Every book in the statistics, most recently read first. Each opens its own
+ * page; several can be checked and merged or deleted at once (#7812).
+ */
 const BookStatsList: React.FC<BookStatsListProps> = ({
   db,
   reloadKey,
   onChange,
   selecting,
   onSelectingDone,
+  onOpen,
+  returnTo,
 }) => {
   const _ = useTranslation();
   const [books, setBooks] = useState<BookStats[] | null>(null);
   const [failed, setFailed] = useState(false);
-  // the entries being merged into another, while their target is picked
+  const { describe } = useBookStatsEntries();
+  // the checked entries offered to merge
   const [merging, setMerging] = useState<BookStats[] | null>(null);
-  const [action, setAction] = useState<BookStatsAction | null>(null);
+  const [deleting, setDeleting] = useState<StatBook[] | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
 
-  // Entering or leaving selection starts over, closing a merge being picked.
-  useEffect(() => {
-    setChecked(new Set());
-    setMerging(null);
-  }, [selecting]);
+  // Entering or leaving selection starts over.
+  useEffect(() => setChecked(new Set()), [selecting]);
 
   const load = useCallback(() => {
     db.getBookStats()
@@ -55,6 +63,19 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
 
   useEffect(load, [load, reloadKey]);
 
+  // The page left is known as the list mounts; its row takes focus once listed.
+  const listRef = useRef<HTMLDivElement>(null);
+  const [focusOnLoad, setFocusOnLoad] = useState(returnTo);
+  useEffect(() => {
+    if (!books || !focusOnLoad) return;
+    setFocusOnLoad(undefined);
+    const row = listRef.current?.querySelector<HTMLElement>(
+      `[data-setting-id="stats.book.${focusOnLoad}"]`,
+    );
+    row?.focus();
+    row?.scrollIntoView?.({ block: 'center' });
+  }, [books, focusOnLoad]);
+
   if (failed) {
     return (
       <p className='text-base-content/70 py-10 text-center'>
@@ -69,46 +90,32 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
     );
   }
 
-  const alert = action && (
-    <BookStatsAlert
-      db={db}
-      action={action}
-      onClose={() => setAction(null)}
-      onDone={() => {
-        setMerging(null);
-        onSelectingDone();
-        load();
-        onChange();
-      }}
-    />
-  );
-
-  if (merging) {
-    // One entry merges into any other; checked entries merge into one of them.
-    const [first] = merging;
-    return (
-      <>
-        <BookStatsPicker
-          prompt={
-            merging.length === 1
-              ? _('Merge “{{title}}” into:', { title: first!.title })
-              : _('Merge {{count}} entries into:', { count: merging.length })
-          }
-          books={merging.length === 1 ? books.filter((b) => b !== first) : merging}
-          title={first!.title}
-          onPick={(target) =>
-            setAction({
-              type: 'merge',
-              sources: merging.filter((b) => b !== target).map(toStatBook),
-              target: toStatBook(target),
-            })
-          }
-          onCancel={() => setMerging(null)}
+  const done = () => {
+    setMerging(null);
+    onSelectingDone();
+    load();
+    onChange();
+  };
+  const dialogs = (
+    <>
+      {merging && (
+        <BookStatsMergeDialog
+          db={db}
+          books={merging}
+          onClose={() => setMerging(null)}
+          onDone={done}
         />
-        {alert}
-      </>
-    );
-  }
+      )}
+      {deleting && (
+        <BookStatsDeleteAlert
+          db={db}
+          books={deleting}
+          onClose={() => setDeleting(null)}
+          onDone={done}
+        />
+      )}
+    </>
+  );
 
   if (selecting) {
     const picked = books.filter((b) => checked.has(b.md5));
@@ -144,11 +151,11 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
             </button>
             <button
               type='button'
-              className='btn btn-ghost btn-sm text-error gap-1 px-2'
+              className='btn btn-ghost btn-sm gap-1 px-2'
               disabled={picked.length === 0}
-              onClick={() => setAction({ type: 'delete', books: picked.map(toStatBook) })}
+              onClick={() => setDeleting(picked.map(toStatBook))}
             >
-              <MdOutlineDelete className='h-5 w-5' />
+              <MdOutlineDelete className='text-error h-5 w-5' />
               {_('Delete')}
             </button>
           </div>
@@ -159,53 +166,39 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
               key={book.md5}
               asLabel
               label={book.title}
-              description={describeBookStats(book, _)}
+              description={describe(book)}
+              className='py-2'
             >
               <input
                 type='checkbox'
                 className='checkbox checkbox-sm'
-                aria-label={book.title}
                 checked={checked.has(book.md5)}
                 onChange={() => toggle(book.md5)}
               />
             </SettingsRow>
           ))}
         </BoxedList>
-        {alert}
+        {dialogs}
       </>
     );
   }
 
   return (
-    <>
+    <div ref={listRef}>
       <BoxedList>
         {books.map((book) => (
-          <SettingsRow key={book.md5} label={book.title} description={describeBookStats(book, _)}>
-            <div className='flex shrink-0 items-center'>
-              <button
-                type='button'
-                className='btn btn-ghost btn-sm px-1'
-                title={_('Merge Statistics')}
-                aria-label={_('Merge statistics of {{title}}', { title: book.title })}
-                onClick={() => setMerging([book])}
-              >
-                <MdCallMerge className='h-5 w-5' />
-              </button>
-              <button
-                type='button'
-                className='btn btn-ghost btn-sm px-1'
-                title={_('Delete Statistics')}
-                aria-label={_('Delete statistics of {{title}}', { title: book.title })}
-                onClick={() => setAction({ type: 'delete', books: [toStatBook(book)] })}
-              >
-                <MdOutlineDelete className='text-error h-5 w-5' />
-              </button>
-            </div>
-          </SettingsRow>
+          <NavigationRow
+            key={book.md5}
+            title={book.title}
+            status={describe(book)}
+            onClick={() => onOpen(book)}
+            data-setting-id={`stats.book.${book.md5}`}
+            className='py-2! text-start'
+          />
         ))}
       </BoxedList>
-      {alert}
-    </>
+      {dialogs}
+    </div>
   );
 };
 

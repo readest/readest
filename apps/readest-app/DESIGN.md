@@ -660,7 +660,7 @@ with the card's own border and double-stack with adjacent rows.
 
 ```tsx
 <div className='hover:bg-base-200/60 focus-within:bg-base-200/60 flex max-w-[60%] items-center rounded-md'>
-  <select className='select h-9 min-w-0 cursor-pointer truncate border-0! bg-transparent! bg-none! pe-6! ps-2! text-end text-sm focus:border-0! focus:shadow-none! focus:outline-hidden! focus:ring-0! open:outline-hidden!'>
+  <select className='select settings-content h-9 min-w-0 cursor-pointer truncate border-0! bg-transparent! bg-none! pe-6! ps-2! text-end focus:border-0! focus:shadow-none! focus:outline-hidden! focus:ring-0! open:outline-hidden!'>
     {/* options */}
   </select>
   <MdArrowDropDown
@@ -697,7 +697,7 @@ hover/focus bg directly on it. Suppress daisyui's own focus chrome the
 same way:
 
 ```tsx
-<input className='input hover:bg-base-200/60! focus:bg-base-200/60! h-9 max-w-[60%] rounded-md border-0! bg-transparent! pe-0! ps-2! text-end text-sm focus:border-0! focus:shadow-none! focus:outline-hidden! focus:ring-0!' />
+<input className='input settings-content hover:bg-base-200/60! focus:bg-base-200/60! h-9 max-w-[60%] rounded-md border-0! bg-transparent! pe-0! ps-2! text-end focus:border-0! focus:shadow-none! focus:outline-hidden! focus:ring-0!' />
 ```
 
 > **Why no ring here when §2.7 says "focus needs a visible ring"?** §2.7 is
@@ -854,7 +854,9 @@ prefixes.
 
 - Tab order matches visual order. If you use `flex-row-reverse` for visual layout,
   consider `tabIndex` to fix order.
-- Modal focus trap: `<Dialog>` handles this.
+- Modal focus trap: `<Dialog>` and `<ModalPortal>` (a layer with its scrim) handle
+  this: focus moves in as it opens, Tab stays inside, and focus goes back as it
+  closes. A portal layer needs no Tab handling of its own.
 - Esc to dismiss: `<Dialog>` and `<Popup>` handle this.
 - Arrow keys for grouped controls (radio-like tab strips, sortable lists). dnd-kit's
   `KeyboardSensor` is wired for sortable lists.
@@ -889,6 +891,8 @@ What this means for new components:
 | Modal / Popup                        | (auto)                  | `modal-box` and `.popup-container` are handled in globals.css |
 | Active tab / selected segment        | `eink-bordered`         | Outline the active item instead of a grey fill                |
 | Grey plate behind an icon button     | `eink:bg-transparent`   | The icon (filled vs outline pin, ×) carries the state         |
+| Colored button (`btn-warning`, `btn-error`, …) | add `eink-contrast` | Only `btn-primary` and `btn-outline` are inked globally; other colors read grey |
+| Tint on an `eink-bordered` element   | `not-eink:bg-base-content/10` | E-ink paints an unprefixed `bg-base-content*` solid ink over `eink-bordered`'s paper |
 
 Verification checklist before shipping a new UI:
 

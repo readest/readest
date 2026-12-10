@@ -21,9 +21,15 @@ vi.mock('@/services/sync/passphraseGate', () => ({
   ensurePassphraseUnlocked: () => ensurePassphraseMock(),
 }));
 
+const managerFlushMock = vi.fn(async () => {});
+vi.mock('@/services/sync/replicaSync', () => ({
+  getReplicaSync: () => ({ manager: { flush: managerFlushMock } }),
+}));
+
 import {
   __resetSettingsSyncForTests,
   applyRemoteSettings,
+  flushSettingsPublish,
   initSettingsSync,
   publishConnectionForget,
   publishSettingsIfChanged,
@@ -1247,5 +1253,32 @@ describe('Forget a WebDAV / S3 connection (#7799)', () => {
     });
 
     expect(useSettingsStore.getState().settings[kind]).toMatchObject(connections[kind].forgotten);
+  });
+});
+
+describe('flushSettingsPublish', () => {
+  test('pushes a settings change still being published, for a caller about to reload', async () => {
+    await publishSettingsIfChanged(makeSettings());
+    const order: string[] = [];
+    let releasePublish!: () => void;
+    const publishHeld = new Promise<void>((resolve) => (releasePublish = resolve));
+    publishMock.mockImplementation(async () => {
+      await publishHeld;
+      order.push('queued');
+    });
+    managerFlushMock.mockImplementation(async () => {
+      order.push('pushed');
+    });
+    const next = makeSettings({
+      globalReadSettings: {
+        ...baseHighlight,
+        userHighlightColors: [{ name: 'mint', color: '#a8e6cf' }],
+      } as unknown as SystemSettings['globalReadSettings'],
+    });
+    void publishSettingsIfChanged(next);
+    const flushed = flushSettingsPublish();
+    setTimeout(releasePublish, 10);
+    await flushed;
+    expect(order).toEqual(['queued', 'pushed']);
   });
 });

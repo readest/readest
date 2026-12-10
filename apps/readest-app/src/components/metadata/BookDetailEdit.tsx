@@ -238,8 +238,10 @@ const BookDetailEdit: React.FC<BookDetailEditProps> = ({
           onClose={() => setCoverSearchOpen(false)}
         />
       )}
-      <div className='flex items-start gap-4'>
-        <div className='cover-field flex w-[30%] max-w-32 shrink-0 flex-col gap-2'>
+      {/* The cover column and the Title, Subtitle and Author box end level:
+          the shorter one stretches, its buttons or rows spread out. */}
+      <div className='flex gap-4'>
+        <div className='cover-field flex w-[30%] max-w-32 shrink-0 flex-col justify-between gap-2'>
           <button
             className='aspect-[28/41] w-full shadow-md'
             onClick={!isCoverLocked ? handleSelectLocalImage : undefined}
@@ -306,7 +308,11 @@ const BookDetailEdit: React.FC<BookDetailEditProps> = ({
             </button>
           </div>
         </div>
-        <BoxedList className='min-w-0 flex-1'>
+        <BoxedList
+          className='flex min-w-0 flex-1 flex-col'
+          cardClassName='flex-1'
+          innerClassName='flex flex-1 flex-col *:flex-1 *:justify-center'
+        >
           {titleAuthorFields.map((props) => (
             <FormField key={props.field} {...props} {...fieldProps} />
           ))}

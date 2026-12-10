@@ -38,6 +38,19 @@ describe('getPlanDetails', () => {
     expect(getPlanDetails(planCode, []).limits?.['Number of Devices']).toBe(devices);
   });
 
+  it.each([
+    ['free', 5],
+    ['plus', 50],
+    ['pro', 200],
+  ] as const)('lists the weekly AI credits for the %s plan after the translations', (planCode, credits) => {
+    const limits = getPlanDetails(planCode, []).limits!;
+    expect(limits['AI Credits (per week)']).toBe(credits);
+    const keys = Object.keys(limits);
+    expect(keys.indexOf('AI Credits (per week)')).toBe(
+      keys.indexOf('AI Translations (per day)') + 1,
+    );
+  });
+
   describe('free plan', () => {
     it('should return free plan details with no available plans', () => {
       const result = getPlanDetails('free', []);

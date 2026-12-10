@@ -25,9 +25,11 @@ it.each([390, 768, 1024])('can close a full-screen mobile notebook at %ipx', asy
     />,
   );
 
+  // A back button at the start, as on a partial-height sheet, which leaves the
+  // end of the header to the tab's own actions.
   const close = screen.getByRole('button', { name: 'Close' });
   const rect = close.getBoundingClientRect();
-  expect(rect.right).toBe(width - 12);
+  expect(rect.left).toBe(12);
   expect(rect.width).toBeGreaterThanOrEqual(44);
   expect(rect.height).toBeGreaterThanOrEqual(44);
   await page.getByRole('button', { name: 'Close', exact: true }).click();
@@ -85,12 +87,10 @@ it.each([
   expect(gear.left).toBeGreaterThan(title.right);
   expect(gear.top).toBeGreaterThanOrEqual(0);
   expect(gear.bottom).toBeLessThanOrEqual(44);
+  // The gear has the end of the header to itself; a full-screen Notebook
+  // closes from the start.
+  expect(gear.right).toBe(width - 12);
   if (full) {
-    // Close stays in the corner, the gear beside it.
-    const close = screen.getByRole('button', { name: 'Close' }).getBoundingClientRect();
-    expect(close.right).toBe(width - 12);
-    expect(gear.right).toBeLessThanOrEqual(close.left);
-  } else {
-    expect(gear.right).toBe(width - 12);
+    expect(screen.getByRole('button', { name: 'Close' }).getBoundingClientRect().left).toBe(12);
   }
 });

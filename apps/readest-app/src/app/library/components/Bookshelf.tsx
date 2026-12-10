@@ -3,7 +3,7 @@ import LibraryImportButton from './LibraryImportButton';
 import clsx from 'clsx';
 import { MdManageSearch } from 'react-icons/md';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PiPlus } from 'react-icons/pi';
 import { useOverlayScrollbars } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
@@ -53,6 +53,7 @@ import {
 import { updateBookshelf } from '@/services/bookshelves/persistence';
 import { saveBookshelfGroupChanges } from '@/services/bookshelves/groupChanges';
 import {
+  bookshelfCellId,
   bookshelfItemId,
   bookshelfOrderScope,
   groupDroppedBook,
@@ -81,6 +82,7 @@ import Spinner from '@/components/Spinner';
 import ModalPortal from '@/components/ModalPortal';
 import BookshelfItem from './BookshelfItem';
 import { BookshelfDragDrop, BookshelfDragItem, type BookshelfDrop } from './BookshelfDragDrop';
+import { useBookshelfSelectionBox } from '../hooks/useBookshelfSelectionBox';
 import SelectModeActions from './SelectModeActions';
 import ShareBookDialog from './ShareBookDialog';
 import { createCollectionPack, READEST_PACK_MIME } from '@/services/pack/packService';
@@ -495,21 +497,41 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     setCurrentBookshelf(currentShelfBooks);
   }, [currentShelfBooks, setCurrentBookshelf]);
 
+  // The item last clicked in select mode, where a Shift+click range starts (#6632).
+  const selectionAnchor = useRef<{ shelfId: string; itemId: string } | null>(null);
+  const liveSections = useRef(sections);
+  useLayoutEffect(() => {
+    liveSections.current = sections;
+  });
   const toggleSelection = useCallback(
-    (id: string, group?: BooksGroup) => {
-      if (group) {
-        // Read the live selection: memoized cards keep the `toggleSelection`
-        // closure from when select mode was entered, so a captured
-        // `selectedBookSet` would replace the selection with a stale snapshot.
-        const selected = useLibraryStore.getState().selectedBooks;
-        const allSelected = group.books.every((book) => selected.has(book.hash));
+    (item: Book | BooksGroup, shelfId: string, extend = false) => {
+      // Read the live selection and shelves: memoized cards keep the
+      // `toggleSelection` closure from when select mode was entered, so a
+      // captured `selectedBookSet` would replace the selection with a stale snapshot.
+      const selected = useLibraryStore.getState().selectedBooks;
+      const items =
+        liveSections.current.find((section) => section.definition.id === shelfId)?.items ?? [];
+      const indexOf = (itemId: string) => items.findIndex((i) => bookshelfItemId(i) === itemId);
+      const anchor = selectionAnchor.current;
+      const from = extend && anchor?.shelfId === shelfId ? indexOf(anchor.itemId) : -1;
+      const to = indexOf(bookshelfItemId(item));
+      if (from >= 0 && to >= 0) {
         const next = new Set(selected);
-        for (const book of group.books) {
+        for (const ranged of items.slice(Math.min(from, to), Math.max(from, to) + 1))
+          for (const book of 'books' in ranged ? ranged.books : [ranged]) next.add(book.hash);
+        setSelectedBooks([...next]);
+        return;
+      }
+      selectionAnchor.current = { shelfId, itemId: bookshelfItemId(item) };
+      if ('books' in item) {
+        const allSelected = item.books.every((book) => selected.has(book.hash));
+        const next = new Set(selected);
+        for (const book of item.books) {
           if (allSelected) next.delete(book.hash);
           else next.add(book.hash);
         }
         setSelectedBooks([...next]);
-      } else toggleSelectedBook(id);
+      } else toggleSelectedBook(item.hash);
     },
     [toggleSelectedBook, setSelectedBooks],
   );
@@ -854,6 +876,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       }
     } else {
       selectAllAppliedRef.current = false;
+      selectionAnchor.current = null;
       setSelectedBooks([]);
       setShowSelectModeActions(false);
     }
@@ -895,6 +918,29 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   // OverlayScrollbars + Virtuoso integration: Virtuoso manages its own
   // scroller; OverlayScrollbars wraps it for overlay scrollbar rendering.
   const [scroller, setScroller] = useState<HTMLElement | null>(null);
+  // Box selection in select mode (#6632) reads the books behind each shelf cell.
+  const cellBooks = useMemo(
+    () =>
+      new Map(
+        isSelectMode
+          ? sections.flatMap(({ definition, items }) =>
+              items.map(
+                (item) =>
+                  [
+                    bookshelfCellId(definition, item),
+                    ('books' in item ? item.books : [item]).map((book) => book.hash),
+                  ] as const,
+              ),
+            )
+          : [],
+      ),
+    [isSelectMode, sections],
+  );
+  const selectionBox = useBookshelfSelectionBox(
+    isSelectMode,
+    scroller,
+    (cellId) => cellBooks.get(cellId) ?? [],
+  );
   const [initialize, osInstance] = useOverlayScrollbars({
     defer: true,
     options: { scrollbars: { autoHide: 'scroll' } },
@@ -1182,7 +1228,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
                 selectedBookSet.has(item.id)
           }
           setLoading={setLoading}
-          toggleSelection={(id) => toggleSelection(id, 'books' in item ? item : undefined)}
+          toggleSelection={(_id, extend) => toggleSelection(item, shelf.id, extend)}
           handleGroupBooks={groupSelectedBooks}
           handleBookUpload={handleBookUpload}
           handleBookDownload={handleBookDownload}
@@ -1292,7 +1338,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
         // purpose: OS decorates this subtree with its own DOM, and letting
         // React swap children inside it caused NotFoundError crashes on
         // WebKit when a search was cleared.
-        <div className='relative min-h-0 flex-1'>
+        <div className='relative min-h-0 flex-1' onPointerDown={selectionBox.onPointerDown}>
           <BookshelfDragDrop
             sections={sections}
             groupBy={globalGroupBy}
@@ -1319,6 +1365,15 @@ const Bookshelf: React.FC<BookshelfProps> = ({
               onScrollerRef={handleScrollerRef}
             />
           </BookshelfDragDrop>
+          {isSelectMode && (
+            <div
+              ref={selectionBox.boxRef}
+              hidden
+              aria-hidden='true'
+              data-testid='bookshelf-selection-box'
+              className='not-eink:bg-blue-500/15 eink:border-base-content pointer-events-none absolute z-10 rounded-sm border border-blue-500'
+            />
+          )}
         </div>
       )}
       {loading && (

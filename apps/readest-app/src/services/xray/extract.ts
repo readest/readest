@@ -254,6 +254,7 @@ const ask = async (
       abortSignal: controller.signal,
       // Local models often break the JSON without it, closing a string with a curly quote.
       json: true,
+      format: 'xray',
       onText: (text) => {
         received = text;
       },

@@ -14,6 +14,8 @@ vi.mock('@/services/settingsService', () => ({
   saveSettings: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('@/utils/settingsSync', () => ({ broadcastGlobalSettings: vi.fn() }));
+
 vi.mock('@/services/libraryService', () => ({
   loadLibraryBooks: vi.fn().mockResolvedValue([{ title: 'Book1' }]),
   saveLibraryBooks: vi.fn().mockResolvedValue(undefined),
@@ -155,6 +157,7 @@ vi.mock('@/utils/permission', async (importOriginal) => {
 
 import { BaseAppService } from '@/services/appService';
 import * as Settings from '@/services/settingsService';
+import { broadcastGlobalSettings } from '@/utils/settingsSync';
 import * as BookSvc from '@/services/bookService';
 import * as CloudSvc from '@/services/cloudService';
 import * as LibrarySvc from '@/services/libraryService';
@@ -648,6 +651,26 @@ describe('BaseAppService', () => {
       const settings = { localBooksDir: 'dir' } as Parameters<typeof service.saveSettings>[0];
       await service.saveSettings(settings);
       expect(Settings.saveSettings).toHaveBeenCalledWith(mockFs, settings);
+    });
+
+    // Other windows re-read settings.json on this, so a window that loaded
+    // earlier doesn't write its stale copy back over the save (#8532).
+    test('saveSettings tells the other windows once the write is done', async () => {
+      let finishWrite!: () => void;
+      vi.mocked(Settings.saveSettings).mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          finishWrite = resolve;
+        }),
+      );
+      const settings = { localBooksDir: 'dir' } as Parameters<typeof service.saveSettings>[0];
+
+      const saving = service.saveSettings(settings);
+      await Promise.resolve();
+      expect(broadcastGlobalSettings).not.toHaveBeenCalled();
+      finishWrite();
+      await saving;
+
+      expect(broadcastGlobalSettings).toHaveBeenCalledWith(settings);
     });
 
     test('getDefaultViewSettings passes the desktop-app flag for spread defaults', () => {

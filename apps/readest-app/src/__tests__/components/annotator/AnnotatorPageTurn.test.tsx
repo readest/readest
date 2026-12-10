@@ -183,6 +183,12 @@ vi.mock('@/app/reader/hooks/usePageboundSync', () => ({
     useBookProgress(key);
   },
 }));
+vi.mock('@/app/reader/hooks/useNeoDBSync', () => ({
+  useNeoDBSync: (key: string) => {
+    h.followers++;
+    useBookProgress(key);
+  },
+}));
 vi.mock('@/app/reader/hooks/useNotionSync', () => ({ useNotionSync: () => {} }));
 vi.mock('@/app/reader/hooks/useXRayNames', () => ({
   useXRayNames: (_key: string, _view: unknown, location?: string, contentEpoch = 0) => {
