@@ -202,7 +202,6 @@ describe('sanitizeSettingsForBackup - blacklist', () => {
     expect(rec(out['readwise'])['lastSyncedAt']).toBeUndefined();
     expect(rec(out['hardcover'])['lastSyncedAt']).toBeUndefined();
     expect(rec(out['notion'])['lastSyncedAt']).toBeUndefined();
-    expect(rec(out['notion'])['databaseId']).toBe('notion-database-id');
     expect(rec(out['googleDrive'])['lastSyncedAt']).toBeUndefined();
   });
 
@@ -355,6 +354,7 @@ describe('sanitizeSettingsForBackup - credentials', () => {
     expect(out['localBooksDir']).toBeUndefined();
     expect(out['replicaDeviceId']).toBeUndefined();
     expect(rec(out['notion'])['lastSyncedAt']).toBeUndefined();
+    expect(rec(out['notion'])['databaseId']).toBe('notion-database-id');
   });
 
   it('every credential path is a string', () => {
@@ -733,6 +733,20 @@ describe('mergeRestoredSettings', () => {
     it('switches off no account the device is signed in to', () => {
       const backup = sanitizeSettingsForBackup(signedOut());
       expect(enabledOf(mergeRestoredSettings(switchedOn(), backup))).toEqual(each(true));
+    });
+
+    it("keeps this device's Notion database with its sign-in", () => {
+      const restore = (databaseId: string, includeCredentials: boolean) => {
+        const other = switchedOn();
+        other.notion = { ...other.notion, databaseId };
+        const device = switchedOn();
+        device.notion = { ...device.notion, databaseId: 'mine' };
+        const backup = sanitizeSettingsForBackup(other, { includeCredentials });
+        return mergeRestoredSettings(device, backup).notion.databaseId;
+      };
+      expect(restore('theirs', false)).toBe('mine');
+      expect(restore('', false)).toBe('mine');
+      expect(restore('theirs', true)).toBe('theirs');
     });
 
     it('keeps an account the backup was made without', () => {

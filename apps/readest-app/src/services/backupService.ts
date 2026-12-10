@@ -148,7 +148,10 @@ const BACKUP_SETTINGS_SERVER_CREDENTIALS = [
     connection: ['pagebound.enabled', 'pagebound.email'],
     credentials: ['pagebound.refreshToken', 'pagebound.apiToken'],
   },
-  { connection: ['notion.enabled'], credentials: ['notion.accessToken'] },
+  {
+    connection: ['notion.enabled', 'notion.databaseId'],
+    credentials: ['notion.accessToken'],
+  },
   // S3 access keys are strong, long-lived cloud credentials — strip them from
   // unencrypted backup zips unless the user opts into including credentials.
   {
