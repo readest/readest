@@ -1871,6 +1871,16 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
           expect(mockView.resolveNavigation).toHaveBeenLastCalledWith(1);
           expect(mockView.renderer.goTo).toHaveBeenCalledWith('next-page');
         });
+
+        // Pausing before the voice's first mark there leaves the view to the
+        // reader: playing on glides to the page.
+        it('stays put when paused before reaching it', async () => {
+          mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          await readOn();
+          await setState('paused');
+
+          expect(mockView.renderer.goTo).not.toHaveBeenCalled();
+        });
       });
     });
 

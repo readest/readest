@@ -698,7 +698,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         // glide the view there, so turn to it.
         const page = glideToPageRef.current;
         const view = getView(bookKey);
-        if (page >= 0 && view) {
+        if (state === 'forward-paused' && page >= 0 && view) {
           glideToPageRef.current = -1;
           jumpNextFollowRef.current = true;
           view.renderer.goTo?.(view.resolveNavigation(page));
