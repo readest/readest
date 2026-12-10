@@ -613,6 +613,23 @@ describe('FootnotePopup jump to location', () => {
     // A tap on a highlight opens the toolbar from its click, and on touch
     // devices the caret it drops lands after that; the debounced report of it
     // used to close the toolbar the tap had just opened.
+    // A click in the note moves focus into its frame, where the popup's own key
+    // handling can't hear.
+    it('closes on Escape typed inside the note, and on no other key', async () => {
+      const { doc, dispatch } = await loadPopupDoc();
+
+      await act(async () => {
+        fireEvent.keyDown(doc.body, { key: 'Enter' });
+      });
+      expect(screen.getByTestId('popup').dataset['open']).toBe('true');
+
+      await act(async () => {
+        fireEvent.keyDown(doc.body, { key: 'Escape' });
+      });
+      expect(screen.getByTestId('popup').dataset['open']).toBe('false');
+      expect(dispatch).toHaveBeenCalledWith('footnote-selection', { key: BOOK_KEY, closed: true });
+    });
+
     it('does not report a clear for a caret when no selection was reported', async () => {
       const { doc, cleared } = await loadPopupDoc();
 
