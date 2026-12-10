@@ -154,10 +154,16 @@ const expectCutAtEnd = (text: string) => {
   expect(line.scrollHeight).toBeGreaterThan(line.clientHeight);
   expect(getComputedStyle(line).direction).toBe('ltr');
   // Blink draws it after the text, which ends at the line's right edge here, and
-  // clips it at the box.
+  // clips it at the box. Measured by text node: a name the line is cut in has the
+  // ellipsis in its own box.
   const range = document.createRange();
-  range.selectNodeContents(line);
-  expect(line.getBoundingClientRect().right - range.getBoundingClientRect().right).toBeGreaterThan(
+  const texts = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  let textRight = 0;
+  while (texts.nextNode()) {
+    range.selectNodeContents(texts.currentNode);
+    textRight = Math.max(textRight, range.getBoundingClientRect().right);
+  }
+  expect(line.getBoundingClientRect().right - textRight).toBeGreaterThan(
     parseFloat(getComputedStyle(line).fontSize),
   );
   expect(line.closest('.title-author')!.parentElement!.scrollWidth).toBeLessThanOrEqual(
