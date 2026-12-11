@@ -979,7 +979,7 @@ const IntegrationRow: React.FC<IntegrationRowProps> = ({ icon: Icon, title, stat
       type='button'
       onClick={onClick}
       className={clsx(
-        'group flex w-full items-center gap-3 px-4 py-3 text-left',
+        'group flex w-full items-center gap-3 px-4 py-3 text-start',
         'transition-colors duration-150',
         'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset',
       )}
@@ -1043,7 +1043,7 @@ const CloudProviderRow: React.FC<CloudProviderRowProps> = ({
         type='button'
         onClick={onOpen}
         className={clsx(
-          'flex min-w-0 flex-1 items-center gap-3 text-left',
+          'flex min-w-0 flex-1 items-center gap-3 text-start',
           'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset',
         )}
       >
@@ -1108,7 +1108,7 @@ const IntegrationToggleRow: React.FC<IntegrationToggleRowProps> = ({
   onChange,
 }) => {
   return (
-    <label className='flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left'>
+    <label className='flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-start'>
       <span
         className={clsx(
           'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',

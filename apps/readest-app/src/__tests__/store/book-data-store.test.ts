@@ -441,6 +441,98 @@ describe('bookDataStore', () => {
       expect(saveLibraryBooks).toHaveBeenCalledOnce();
     });
 
+    // Deleted in another window or tab while it was open here: going to the
+    // library from this reader would show it again, and save it back.
+    test('lets go of a book the library save finds deleted', async () => {
+      const saveBookConfig = vi.fn().mockResolvedValue(undefined);
+      const saveLibraryBooks: AppService['saveLibraryBooks'] = vi.fn(async (_books, options) => {
+        if (options?.reading?.hashes.has('h1')) {
+          options.reading.onDeleted(makeLibraryBook({ hash: 'h1', deletedAt: 5000 }));
+        }
+      });
+      const envConfig = makeEnvConfig({ saveBookConfig, saveLibraryBooks });
+      useLibraryStore
+        .getState()
+        .setLibrary([makeLibraryBook({ hash: 'h1' }), makeLibraryBook({ hash: 'h2' })]);
+      const data = makeBookData('h1', { progress: [42, 100] });
+      useBookDataStore.setState({ booksData: { h1: data } });
+
+      await useBookDataStore.getState().saveConfig(envConfig, 'h1', data.config!, FAKE_SETTINGS);
+      await flushPendingLibrarySave();
+
+      expect(useLibraryStore.getState().library.map((b) => b.hash)).toEqual(['h2']);
+      // Only the books read since the last save are marked as read.
+      await useBookDataStore.getState().saveConfig(envConfig, 'h2', data.config!, FAKE_SETTINGS);
+      await flushPendingLibrarySave();
+      const options = vi.mocked(saveLibraryBooks).mock.calls[1]![1];
+      expect([...options!.reading!.hashes]).toEqual(['h2']);
+    });
+
+    // Importing the book again picks up the config a delete kept. Purging clears
+    // the progress of the row, and removes the config.
+    test.each([
+      ['still saves what is read or marked in a book deleted elsewhere', [1, 100], 1],
+      ['writes nothing back for a book purged elsewhere', null, 0],
+    ] as const)('%s', async (_name, progress, saves) => {
+      const saveBookConfig = vi.fn().mockResolvedValue(undefined);
+      const saveLibraryBooks: AppService['saveLibraryBooks'] = vi.fn(async (_books, options) => {
+        options?.reading?.onDeleted({
+          ...makeLibraryBook({ hash: 'h1', deletedAt: 5000 }),
+          progress: progress as Book['progress'],
+        });
+      });
+      const envConfig = makeEnvConfig({ saveBookConfig, saveLibraryBooks });
+      useLibraryStore.getState().setLibrary([makeLibraryBook({ hash: 'h1' })]);
+      const { saveConfig } = useBookDataStore.getState();
+      await saveConfig(envConfig, 'h1', makeBookData('h1').config!, FAKE_SETTINGS);
+      await flushPendingLibrarySave();
+      saveBookConfig.mockClear();
+
+      const booknotes = [makeBookNote()];
+      useBookDataStore.setState({ booksData: { h1: makeBookData('h1') } });
+      await saveConfig(envConfig, 'h1', { updatedAt: 1000, booknotes }, FAKE_SETTINGS);
+      await flushPendingLibrarySave();
+
+      expect(
+        saveBookConfig.mock.calls.map(([book, config]) => [book.hash, config.booknotes]),
+      ).toEqual(Array(saves).fill(['h1', booknotes]));
+      // Progress sync sends the stamp of the config in the store.
+      const { updatedAt } = useBookDataStore.getState().getConfig('h1')!;
+      expect(updatedAt).toBe(saveBookConfig.mock.calls[0]?.[1].updatedAt ?? 1000);
+      expect(useLibraryStore.getState().library).toEqual([]);
+      expect(saveLibraryBooks).toHaveBeenCalledOnce();
+    });
+
+    test('marks a book as read for every save that can hold its new row', async () => {
+      let configSaved = () => {};
+      const saveBookConfig = vi
+        .fn()
+        .mockResolvedValueOnce(undefined)
+        .mockReturnValueOnce(new Promise<void>((resolve) => (configSaved = resolve)));
+      const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+      const envConfig = makeEnvConfig({ saveBookConfig, saveLibraryBooks });
+      useLibraryStore
+        .getState()
+        .setLibrary([makeLibraryBook({ hash: 'h1' }), makeLibraryBook({ hash: 'h2' })]);
+      const { saveConfig } = useBookDataStore.getState();
+      const config = makeBookData('h1').config!;
+
+      await saveConfig(envConfig, 'h2', config, FAKE_SETTINGS);
+      const reading = saveConfig(envConfig, 'h1', config, FAKE_SETTINGS);
+      await vi.waitFor(() => expect(saveBookConfig).toHaveBeenCalledTimes(2));
+      // The save h2 scheduled runs while the config of h1 is still being written.
+      await flushPendingLibrarySave();
+      configSaved();
+      await reading;
+
+      const [books, options] = saveLibraryBooks.mock.calls[0]!;
+      expect(books[0].hash).toBe('h1');
+      expect([...options.reading.hashes]).toEqual(['h2', 'h1']);
+      // A delete can reach the disk between that save and the one h1 schedules.
+      await flushPendingLibrarySave();
+      expect([...saveLibraryBooks.mock.calls[1]![1].reading.hashes]).toEqual(['h1']);
+    });
+
     test('does nothing for unknown book hash', async () => {
       const saveBookConfig = vi.fn().mockResolvedValue(undefined);
       const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);

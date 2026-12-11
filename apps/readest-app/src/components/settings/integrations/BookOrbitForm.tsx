@@ -364,7 +364,8 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
                 id='bookorbit-server-url'
                 type='text'
                 placeholder='https://books.example.com'
-                className='input eink-bordered settings-content h-11 w-full focus:outline-hidden'
+                dir='ltr'
+                className='input eink-bordered settings-content h-11 w-full focus:outline-hidden rtl:text-right'
                 spellCheck='false'
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}

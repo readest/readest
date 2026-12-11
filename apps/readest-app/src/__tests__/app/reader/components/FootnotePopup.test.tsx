@@ -610,6 +610,23 @@ describe('FootnotePopup jump to location', () => {
       vi.unstubAllGlobals();
     });
 
+    // A click in the note moves focus into its frame, where the popup's own key
+    // handling can't hear.
+    it('closes on Escape typed inside the note, not on other keys', async () => {
+      const { doc, dispatch } = await loadPopupDoc();
+
+      await act(async () => {
+        for (const key of ['Enter', 'Tab', 'a', 'ArrowRight']) fireEvent.keyDown(doc.body, { key });
+      });
+      expect(screen.getByTestId('popup').dataset['open']).toBe('true');
+
+      await act(async () => {
+        fireEvent.keyDown(doc.body, { key: 'Escape' });
+      });
+      expect(screen.getByTestId('popup').dataset['open']).toBe('false');
+      expect(dispatch).toHaveBeenCalledWith('footnote-selection', { key: BOOK_KEY, closed: true });
+    });
+
     // A tap on a highlight opens the toolbar from its click, and on touch
     // devices the caret it drops lands after that; the debounced report of it
     // used to close the toolbar the tap had just opened.
