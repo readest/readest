@@ -43,6 +43,7 @@ import { getAnnotationOverlayColor } from '../utils/annotatorUtil';
 import {
   followedContent,
   followInScrolledView,
+  glideToPage,
   isAtFollowPosition,
   isFollowGliding,
   isRendered,
@@ -110,11 +111,6 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // Set when Read Aloud moves the view itself: the next follow jumps (see
   // followInScrolledView).
   const jumpNextFollowRef = useRef(false);
-  // The page the voice moved on to, already loaded: its first mark there
-  // glides the view to it instead of jumping.
-  const glideToPageRef = useRef(-1);
-  // The page the view last glided to, until foliate names it as shown.
-  const glidedToPageRef = useRef(-1);
   const pageFollowTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const previousSectionLabelRef = useRef<string | undefined>(undefined);
   const ttsControllerRef = useRef<TTSController | null>(null);
@@ -566,44 +562,12 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         if (hlContents.some(({ doc }) => (doc.getSelection()?.toString().length ?? 0) > 0)) {
           return;
         }
-        // On the way to the voice's page, or there already: foliate names a
-        // page as shown once the view has stood still for a moment. Follow
-        // within that page meanwhile.
-        if (
-          !preview &&
-          ttsSectionIndex === glidedToPageRef.current &&
-          (isFollowGliding(view) || isAtFollowPosition(view))
-        ) {
-          const shown = hlContents.find((x) => x.index === ttsSectionIndex);
-          const range = shown && anchor(shown.doc);
-          if (range && isRendered(range)) followInScrolledView(view, range, viewSettings);
-          return;
-        }
-        // The controller tells of a pause after the mark it sends with it.
-        const ttsContent =
-          !preview &&
-          glideToPageRef.current === ttsSectionIndex &&
-          ttsControllerRef.current?.state === 'playing'
-            ? hlContents.find((x) => x.index === ttsSectionIndex)
-            : undefined;
-        const pageRange = ttsContent && anchor(ttsContent.doc);
-        if (pageRange && isRendered(pageRange)) {
-          glideToPageRef.current = -1;
-          glidedToPageRef.current = ttsSectionIndex;
-          sectionChangingTimestampRef.current = Date.now();
-          followingTTSLocationRef.current = true;
-          followInScrolledView(view, pageRange, viewSettings, false, true);
-          return;
-        }
-        if (!preview) glideToPageRef.current = -1;
         sectionChangingTimestampRef.current = Date.now();
         followingTTSLocationRef.current = true;
         jumpNextFollowRef.current = true;
         view.goTo?.(cfi);
         return;
       }
-      // The view shows the voice's page already: nothing is left to turn to.
-      if (glideToPageRef.current === ttsSectionIndex) glideToPageRef.current = -1;
 
       // A drag preview is an explicit "show me there" gesture: it navigates
       // even when auto-follow was suppressed by the user paging away.
@@ -705,22 +669,6 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         setIsPlaying(false);
         setIsPaused(true);
         playbackStateRef.current = 'paused';
-        // Parked on the page it moved on to (End of Chapter): no mark will
-        // glide the view there, so turn to it.
-        const page = glideToPageRef.current;
-        const view = getView(bookKey);
-        if (
-          state === 'forward-paused' &&
-          page >= 0 &&
-          page === ttsController.getSectionIndex() &&
-          view &&
-          followingTTSLocationRef.current &&
-          !isTypingNote()
-        ) {
-          glideToPageRef.current = -1;
-          jumpNextFollowRef.current = true;
-          view.renderer.goTo?.(view.resolveNavigation(page));
-        }
       }
     };
 
@@ -761,11 +709,6 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     if (!ttsController) return;
     // A page turn can render a section afresh, without the A-B tint.
     ttsController.drawLoopRange();
-    // foliate has named the page shown: the glide's landing is no longer held.
-    // foliate names a page once the view stands still, so one named during the
-    // glide was named before it.
-    const view = getView(bookKey);
-    if (!view || !isFollowGliding(view)) glidedToPageRef.current = -1;
 
     const viewSettings = getViewSettings(bookKey);
     const ttsLocation = viewSettings?.ttsLocation;
@@ -778,6 +721,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     // chapter at once, undoing the scroll: it has been left behind (#8310).
     // Read Aloud's own follow isn't that: at a chapter's top, the lines it
     // keeps above the voice are the previous chapter's end.
+    const view = getView(bookKey);
     const ttsSectionIndex = ttsController.getSectionIndex();
     const inOtherSection =
       !!view?.renderer.scrolled &&
@@ -966,30 +910,25 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // Section change callback
   const handleSectionChange = useCallback(
     async (sectionIndex: number) => {
-      // The page the view last glided to, though foliate may not name it yet.
-      const glidedToPage = glidedToPageRef.current;
-      glideToPageRef.current = -1;
-      glidedToPageRef.current = -1;
       if (!followingTTSLocationRef.current || isTypingNote()) return;
       const view = getView(bookKey);
       const sections = view?.book.sections;
       if (!sections || sectionIndex < 0 || sectionIndex >= sections.length) return;
       sectionChangingTimestampRef.current = Date.now();
-      // Reading on into the page after the one followed, already loaded (the
-      // scrolled strip loads pages screens ahead): the voice can start there at
-      // once, and its first mark glides the view to it. A page that isn't laid
-      // out by then, or a step while paused, is jumped to.
-      const contents = view.renderer.getContents();
+      // Reading on into the next page of a scrolled strip, which loads pages
+      // screens ahead: glide there, or on from a page with little or nothing to
+      // read that the view is still gliding to. The first words are followed
+      // from where the glide leaves the view, so it is one move.
+      const page = view.renderer.getContents().find((x) => x.index === sectionIndex);
       if (
-        playbackStateRef.current === 'playing' &&
+        page &&
         showsPagesAround(view) &&
+        (sectionIndex === view.renderer.primaryIndex + 1 || isFollowGliding(view)) &&
         view.renderer.hasAttribute('animated') &&
-        !document.hidden &&
-        contents.some((x) => x.index === sectionIndex) &&
-        (glidedToPage === sectionIndex - 1 ||
-          followedContent(view, contents, sectionIndex - 1)?.index === sectionIndex - 1)
+        !document.hidden
       ) {
-        glideToPageRef.current = sectionIndex;
+        jumpNextFollowRef.current = false;
+        glideToPage(view, page.doc);
         return;
       }
       jumpNextFollowRef.current = true;
