@@ -22,6 +22,22 @@ vi.mock('@/store/themeStore', () => ({
 
 // The renderer's own events: the view scrolling.
 const rendererEvents = new EventTarget();
+// What watches the view's size: jsdom has no ResizeObserver.
+const resizeObservers = new Set<() => void>();
+vi.stubGlobal(
+  'ResizeObserver',
+  class {
+    constructor(private callback: () => void) {}
+    // A ResizeObserver reports the size once when it starts watching.
+    observe() {
+      resizeObservers.add(this.callback);
+      this.callback();
+    }
+    disconnect() {
+      resizeObservers.delete(this.callback);
+    }
+  },
+);
 // The view's own events: a page getting a new overlayer.
 const viewEvents = new EventTarget();
 
@@ -1651,6 +1667,105 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
         expect(mockView.renderer.containerPosition).toBe(1000 + 966 - 500 - 60);
         expect(hookApi!.showBackToCurrentTTSLocation).toBe(false);
+      });
+    });
+
+    // Turning the phone or resizing the window keeps the view's top edge where
+    // it was on its page. That can leave the voice off screen, and in a PDF put
+    // a page the voice isn't on under the view's middle: the location reported
+    // then read as the reader leaving the voice.
+    describe('when the view changes size', () => {
+      const startPlaying = async () => {
+        await setupAndCaptureHighlightHandler('tts-highlight-word', <ApiHarness />);
+        const controller = ttsControllerInstances[0] as {
+          getCurrentPlaybackCfi: ReturnType<typeof vi.fn>;
+        };
+        controller.getCurrentPlaybackCfi.mockReturnValue('epubcfi(/6/4!/4/2)');
+        // The resize left the voice below the bottom.
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(966, 20) });
+      };
+      const resizeView = () =>
+        act(async () => {
+          resizeObservers.forEach((callback) => callback());
+        });
+
+      it('follows the voice back on screen', async () => {
+        await startPlaying();
+
+        await resizeView();
+
+        expect(mockView.renderer.containerPosition).toBe(1000 + 966 - 500 - 60);
+      });
+
+      it('follows the voice on a page after the one named as shown', async () => {
+        await startPlaying();
+        const shown = document.implementation.createHTMLDocument();
+        mockView.renderer.getContents = () => [
+          { index: 0, doc: shown },
+          { index: 1, doc: document as unknown as Document },
+        ];
+        mockView.resolveCFI.mockReturnValue({
+          index: 1,
+          anchor: (doc: Document) => (doc === document ? textAt(966, 20) : null),
+        });
+
+        await resizeView();
+
+        expect(mockView.renderer.containerPosition).toBe(1000 + 966 - 500 - 60);
+      });
+
+      it('stays where the reader scrolled', async () => {
+        await startPlaying();
+        await act(async () => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: { type: 'iframe-touchstart', bookKey: 'book-1' },
+            }),
+          );
+          rendererEvents.dispatchEvent(new Event('scroll'));
+        });
+
+        await resizeView();
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+      });
+
+      it('holds the view while text is selected', async () => {
+        await startPlaying();
+        document.getSelection()?.selectAllChildren(before);
+        try {
+          await resizeView();
+        } finally {
+          document.getSelection()?.removeAllRanges();
+        }
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+      });
+
+      it('holds the view while a note is being typed', async () => {
+        await startPlaying();
+        const editor = document.createElement('textarea');
+        editor.setAttribute('data-note-editor', '');
+        document.body.appendChild(editor);
+        editor.focus();
+        try {
+          await resizeView();
+        } finally {
+          editor.remove();
+        }
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+      });
+
+      // A paged view turns to the voice's page with its next sentence.
+      it('leaves a paged view alone', async () => {
+        await startPlaying();
+        mockView.renderer.scrolled = false;
+
+        await resizeView();
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+        expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
       });
     });
 
