@@ -1794,6 +1794,202 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
           expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/6!/4/2)');
         });
       });
+
+      // The scrolled strip loads pages screens ahead, so the page the voice
+      // reads on into is usually laid out already.
+      describe('reading on into the next page', () => {
+        // Pages 1500px long, one after another, in a view 476px high.
+        const PAGE = 1500;
+        const VIEW = 476;
+        const { renderer } = mockView;
+
+        const pageDoc = (index: number) =>
+          ({
+            getSelection: () => null,
+            defaultView: {
+              frameElement: {
+                offsetHeight: PAGE,
+                getBoundingClientRect: () => ({
+                  y: 50 + index * PAGE - renderer.containerPosition,
+                  height: PAGE,
+                }),
+              },
+            },
+          }) as unknown as Document;
+
+        beforeEach(() => {
+          vi.useFakeTimers({
+            toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'],
+          });
+          Object.defineProperties(renderer, {
+            start: { get: () => renderer.containerPosition, configurable: true },
+            end: { get: () => renderer.containerPosition + VIEW, configurable: true },
+            viewSize: { value: 3 * PAGE, configurable: true },
+          });
+          renderer.containerPosition = 1000;
+          renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          renderer.getContents = () => [0, 1, 2].map((index) => ({ index, doc: pageDoc(index) }));
+          mockView.book.sections = [{ id: 0 }, { id: 1 }, { id: 2 }];
+        });
+
+        afterEach(() => {
+          // Let a glide still under way finish: the renderer is shared.
+          vi.advanceTimersByTime(1000);
+          vi.useRealTimers();
+          vi.restoreAllMocks();
+          Object.defineProperties(renderer, {
+            start: { value: 0, writable: true, configurable: true },
+            end: { value: 0, writable: true, configurable: true },
+          });
+          Reflect.deleteProperty(renderer, 'viewSize');
+          renderer.hasAttribute = vi.fn().mockReturnValue(false);
+          mockView.book.sections = [{ id: 0 }];
+        });
+
+        const readOnTo = async (index: number) => {
+          const onSectionChange = vi.mocked(TTSController).mock.calls.at(-1)![4] as (
+            index: number,
+          ) => Promise<void>;
+          await act(async () => {
+            await onSectionChange(index);
+          });
+        };
+        // `top`: how far down its page the text is.
+        const speakOn = async (handler: (e: Event) => void, index: number, top: number) => {
+          const range = textAt(top, 20);
+          Object.defineProperty(range, 'startContainer', {
+            value: { nodeType: Node.TEXT_NODE, parentElement: para, ownerDocument: pageDoc(index) },
+          });
+          mockView.resolveCFI.mockReturnValue({ index, anchor: () => range });
+          await act(async () => {
+            handler(
+              new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/6!/4/2)' } }),
+            );
+          });
+        };
+        const expectNoJump = () => {
+          expect(renderer.goTo).not.toHaveBeenCalled();
+          expect(mockView.goTo).not.toHaveBeenCalled();
+        };
+
+        it("glides to the page's top", async () => {
+          await setupAndCaptureHighlightHandler();
+          await readOnTo(1);
+
+          expect(renderer.containerPosition).toBe(1000);
+          vi.advanceTimersByTime(100);
+          expect(renderer.containerPosition).toBeGreaterThan(1000);
+          expect(renderer.containerPosition).toBeLessThan(PAGE);
+          vi.advanceTimersByTime(300);
+          expect(renderer.containerPosition).toBe(PAGE);
+          expectNoJump();
+        });
+
+        // A page that opens with a figure, say: the jump shows it too.
+        it("stays at the page's top for text on screen there", async () => {
+          const handler = await setupAndCaptureHighlightHandler();
+          await readOnTo(1);
+          vi.advanceTimersByTime(50);
+          await speakOn(handler, 1, 300);
+          vi.advanceTimersByTime(400);
+
+          expect(renderer.containerPosition).toBe(PAGE);
+          expectNoJump();
+        });
+
+        it('heads for the first words when they are out of view there', async () => {
+          const handler = await setupAndCaptureHighlightHandler();
+          await readOnTo(1);
+          vi.advanceTimersByTime(50);
+          await speakOn(handler, 1, 900);
+          vi.advanceTimersByTime(400);
+
+          // Three lines (3 x 20px) above the words.
+          expect(renderer.containerPosition).toBe(PAGE + 900 - 60);
+          expectNoJump();
+        });
+
+        // foliate names the page only once the view has stood still for a
+        // moment: the renderer still names the page before as shown.
+        it('follows within the page before it is named as shown', async () => {
+          const handler = await setupAndCaptureHighlightHandler();
+          await readOnTo(1);
+          vi.advanceTimersByTime(400);
+          await speakOn(handler, 1, 900);
+          vi.advanceTimersByTime(400);
+
+          expect(renderer.containerPosition).toBe(PAGE + 900 - 60);
+          expectNoJump();
+        });
+
+        // A page with nothing to read, or a word or two.
+        it('glides on to the page after one it is still gliding to', async () => {
+          await setupAndCaptureHighlightHandler();
+          await readOnTo(1);
+          vi.advanceTimersByTime(50);
+          await readOnTo(2);
+          vi.advanceTimersByTime(400);
+
+          expect(renderer.containerPosition).toBe(2 * PAGE);
+          expectNoJump();
+        });
+
+        it('jumps when the voice steps back a page during a glide', async () => {
+          await setupAndCaptureHighlightHandler();
+          renderer.primaryIndex = 1;
+          await readOnTo(2);
+          vi.advanceTimersByTime(50);
+          await readOnTo(0);
+
+          expect(renderer.goTo).toHaveBeenCalled();
+        });
+
+        // Aimed past the end of the book, the view would stop short at speed.
+        it('eases into the end of the book when the last page is short', async () => {
+          Object.defineProperty(renderer, 'viewSize', { value: PAGE + 300 });
+          await setupAndCaptureHighlightHandler();
+          await readOnTo(1);
+          vi.advanceTimersByTime(400);
+
+          expect(renderer.containerPosition).toBe(PAGE + 300 - VIEW);
+        });
+
+        // The layout changed right after the glide, as on a rotation.
+        it('turns back to the page once the view is moved off it', async () => {
+          const handler = await setupAndCaptureHighlightHandler();
+          await readOnTo(1);
+          vi.advanceTimersByTime(400);
+          renderer.containerPosition = 700;
+          await speakOn(handler, 1, 300);
+
+          expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/6!/4/2)');
+        });
+
+        it.each([
+          ['Paging Animation is off', () => renderer.hasAttribute.mockReturnValue(false)],
+          [
+            "the page isn't loaded",
+            () => {
+              renderer.getContents = () => [{ index: 0, doc: pageDoc(0) }];
+            },
+          ],
+          ['the window is hidden', () => vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)],
+          // Stepping back lands at the end of the page before, not at its top.
+          [
+            'the voice steps back a page',
+            () => {
+              renderer.primaryIndex = 2;
+            },
+          ],
+        ] as const)('jumps when %s', async (_, arrange) => {
+          await setupAndCaptureHighlightHandler();
+          arrange();
+          await readOnTo(1);
+
+          expect(renderer.goTo).toHaveBeenCalled();
+          expect(renderer.containerPosition).toBe(1000);
+        });
+      });
     });
 
     // With Paging Animation on, the follow glides to the text instead of
