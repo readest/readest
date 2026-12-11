@@ -1,3 +1,4 @@
+import os from 'os';
 import path from 'path';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
@@ -45,9 +46,11 @@ export default defineConfig({
     },
   },
   test: {
-    // Match PR CI's budget: more workers can push CPU-heavy tests past 5s
-    // on shared machines (#7239). Override with --maxWorkers when needed.
-    maxWorkers: 4,
+    // CI keeps 4 workers: more can push CPU-heavy tests past 5s on shared
+    // machines (#7239). A local run uses three quarters of the cores, which
+    // takes the full suite from 267 s to 153 s on 16 cores. Override with
+    // --maxWorkers when needed.
+    maxWorkers: process.env['CI'] ? 4 : Math.max(4, Math.floor((os.availableParallelism() * 3) / 4)),
     // Worker threads start a test file faster than forked processes: the
     // full suite ran in 296 s against 324 s with forks.
     pool: 'threads',
