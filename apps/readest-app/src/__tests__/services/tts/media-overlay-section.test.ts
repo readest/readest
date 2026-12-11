@@ -328,3 +328,185 @@ describe('loadMediaOverlaySection', () => {
     );
   });
 });
+
+// What the media notification, the transcript and Highlight Current Sentence
+// show: a clip can time a single word, and a word is not a sentence (#8589).
+describe('sentences of a narrated section', () => {
+  const spans = (texts: string[]) =>
+    texts.map((text, i) => `<span id="c${i}">${text}</span>`).join(' ');
+  const clips = (count: number) =>
+    smil(Array.from({ length: count }, (_, i) => par(`c${i}`, i, i + 1)).join(''));
+  const load = async (html: string, count: number) =>
+    (await loadMediaOverlaySection(makeBook(clips(count)), 0, makeDoc(html), 'en'))!;
+
+  test('joins word-timed clips into the sentence they make up', async () => {
+    const words = 'The fox ran home. Mr. Hale saw it.'.split(' ');
+    const section = await load(`<p>${spans(words)}</p>`, words.length);
+
+    expect(section.pars).toHaveLength(8);
+    expect(section.sentences.map(({ text }) => text)).toEqual([
+      'The fox ran home.',
+      'Mr. Hale saw it.',
+    ]);
+    expect(section.sentences.map(({ firstPar }) => firstPar)).toEqual([0, 4]);
+    expect(section.pars.map((_, i) => section.sentenceIndexOf(i))).toEqual([
+      0, 0, 0, 0, 1, 1, 1, 1,
+    ]);
+  });
+
+  test('keeps the punctuation left outside word-timed spans', async () => {
+    const section = await load(
+      '<p>“<span id="c0">Wait</span> <span id="c1">here</span>!” <span id="c2">She</span> <span id="c3">left</span>.</p>',
+      4,
+    );
+
+    expect(section.sentences.map(({ text }) => text)).toEqual(['“Wait here!”', 'She left.']);
+  });
+
+  test('ignores the line breaks of the source between words', async () => {
+    const section = await load(
+      '<p>\n  <span id="c0">Dawn</span>\n  <span id="c1">broke</span>\n  <span id="c2">late.</span>\n</p>',
+      3,
+    );
+
+    expect(section.sentences.map(({ text }) => text)).toEqual(['Dawn broke late.']);
+  });
+
+  test('ends a sentence at a footnote marker, and leaves the marker out', async () => {
+    const section = await load(
+      '<p><span id="c0">Dawn</span> <span id="c1">broke.</span><sup><a href="#n1">1</a></sup> <span id="c2">Rain</span> <span id="c3">fell.</span></p>',
+      4,
+    );
+
+    expect(section.sentences.map(({ text }) => text)).toEqual(['Dawn broke.', 'Rain fell.']);
+
+    const timedMarker = await load(
+      '<p><span id="c0">Dawn</span> <span id="c1">broke.</span><sup><span id="c2">1</span></sup> <span id="c3">Rain</span> <span id="c4">fell.</span></p>',
+      5,
+    );
+    expect(timedMarker.sentences.map(({ text }) => text)).toEqual(['Dawn broke.', 'Rain fell.']);
+  });
+
+  test('keeps the words on both sides of a line break apart', async () => {
+    const section = await load(
+      '<h1><span id="c0">Chapter</span> <span id="c1">One</span><br/><span id="c2">The</span> <span id="c3">Start</span></h1>',
+      4,
+    );
+
+    expect(section.sentences.map(({ text }) => text)).toEqual(['Chapter One The Start']);
+  });
+
+  test('keeps a word the recording has no clip for', async () => {
+    const section = await load(
+      '<p><span id="c0">In</span> 1865 <span id="c1">rain</span> <span id="c2">fell.</span></p>',
+      3,
+    );
+
+    expect(section.sentences.map(({ text }) => text)).toEqual(['In 1865 rain fell.']);
+  });
+
+  // A synthesized voice skips notes. This recording reads one.
+  test('joins the words of a narrated note', async () => {
+    const section = await load(
+      '<p><span id="c0">Dawn</span> <span id="c1">broke.</span></p><aside epub:type="footnote"><p><span id="c2">A</span> <span id="c3">note.</span></p></aside>',
+      4,
+    );
+
+    expect(section.sentences.map(({ text }) => text)).toEqual(['Dawn broke.', 'A note.']);
+  });
+
+  // A synthesized voice reads kana ruby in place of its base.
+  test('keeps the ruby base a sentence opens with', async () => {
+    const section = await load(
+      '<p lang="ja"><span id="c0"><ruby>雨<rt>あめ</rt></ruby></span><span id="c1">が</span><span id="c2">降る。</span><span id="c3">寒い</span><span id="c4">朝。</span></p>',
+      5,
+    );
+
+    expect(section.sentences.map(({ text }) => text)).toEqual(['雨あめが降る。', '寒い朝。']);
+  });
+
+  // A note stored at the chapter's end can be narrated between body sentences.
+  test('follows playback order when the recording steps around the text', async () => {
+    const doc = makeDoc(
+      '<p><span id="c0">Dawn</span> <span id="c1">broke.</span> <span id="c2">Rain</span> <span id="c3">fell.</span></p><p><span id="n0">A</span> <span id="n1">note.</span></p>',
+    );
+    const order = ['c0', 'c1', 'n0', 'n1', 'c2', 'c3'];
+    const book = makeBook(smil(order.map((id, i) => par(id, i, i + 1)).join('')));
+    const section = (await loadMediaOverlaySection(book, 0, doc, 'en'))!;
+
+    expect(section.sentences.map(({ text }) => text)).toEqual([
+      'Dawn broke.',
+      'A note.',
+      'Rain fell.',
+    ]);
+  });
+
+  test('never joins words of two paragraphs', async () => {
+    const section = await load(
+      '<h1><span id="c0">Chapter</span> <span id="c1">One</span></h1><p><span id="c2">Dawn</span> <span id="c3">broke</span></p>',
+      4,
+    );
+
+    expect(section.sentences.map(({ text }) => text)).toEqual(['Chapter One', 'Dawn broke']);
+  });
+
+  test('joins clips around an abbreviation', async () => {
+    const phrases = await load(`<p>${spans(['Mr. Hale walked over', 'to the window.'])}</p>`, 2);
+    expect(phrases.sentences.map(({ text }) => text)).toEqual([
+      'Mr. Hale walked over to the window.',
+    ]);
+
+    const words = 'The fox ran home at dawn. Mr. Hale!'.split(' ');
+    const section = await load(`<p>${spans(words)}</p>`, words.length);
+    expect(section.sentences.map(({ text }) => text)).toEqual([
+      'The fox ran home at dawn.',
+      'Mr. Hale!',
+    ]);
+  });
+
+  // "No." is also an abbreviation, which segmentation joins to what follows.
+  test('leaves sentence-timed clips as the publisher cut them', async () => {
+    const texts = ['No.', 'I am fine.', 'Thank you.'];
+    const section = await load(`<p>${spans(texts)}</p>`, 3);
+
+    expect(section.sentences.map(({ text }) => text)).toEqual(texts);
+    expect(section.sentences.map(({ range }) => range)).toEqual(section.pars.map((p) => p.range));
+
+    const marker = await load(
+      '<p><span id="c0">No.<sup>1</sup></span> <span id="c1">I am fine.</span></p>',
+      2,
+    );
+    expect(marker.sentences).toHaveLength(2);
+
+    // Clips of several sentences are no sign of a recording timed by word.
+    const long = Array.from({ length: 5 }, () => 'One clip. Two sentences.');
+    const mixed = await load(`<p>${spans([...texts.slice(0, 2), ...long])}</p>`, 7);
+    expect(mixed.sentences).toHaveLength(7);
+  });
+
+  // Few Chinese clips have a space in them, so that can't tell words apart.
+  test('leaves sentence-timed Chinese clips as the publisher cut them', async () => {
+    const texts = ['雨停了。', '他选了 A.', '然后走了。'];
+    const html = texts.map((text, i) => `<span id="c${i}">${text}</span>`).join('');
+    const section = await load(`<p lang="zh">${html}</p>`, 3);
+
+    expect(section.sentences.map(({ text }) => text)).toEqual(texts);
+  });
+
+  test('leaves a clip that holds several sentences whole', async () => {
+    const texts = ['One clip. Two sentences.', 'Then one more.'];
+    const section = await load(`<p>${spans(texts)}</p>`, 2);
+
+    expect(section.sentences.map(({ text }) => text)).toEqual(texts);
+  });
+
+  test('falls back to the clips where the engine cannot segment sentences', async () => {
+    vi.stubGlobal('Intl', Object.create(Intl, { Segmenter: { value: undefined } }));
+    try {
+      const section = await load(`<p>${spans(['Two', 'words.'])}</p>`, 2);
+      expect(section.sentences.map(({ text }) => text)).toEqual(['Two', 'words.']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

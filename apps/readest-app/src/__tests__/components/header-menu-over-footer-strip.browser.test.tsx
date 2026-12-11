@@ -59,6 +59,8 @@ vi.mock('@/store/readerStore', () => ({
     hoveredBookKey: 'book-1',
     getView: () => ({
       renderer: { page: 1, pages: 4, getContents: () => [] },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
       getSectionFractions: () => [],
     }),
     getViewSettings: () => viewSettings,
