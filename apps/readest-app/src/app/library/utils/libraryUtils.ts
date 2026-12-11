@@ -21,7 +21,7 @@ import { getBookshelfField, textList } from '@/services/bookshelves/fields';
 import { code6392to6391, normalizedLangCode } from '@/utils/lang';
 import { md5Fingerprint } from '@/utils/md5';
 import type { TranslationFunc } from '@/hooks/useTranslation';
-import { stubTranslation as _ } from '@/utils/misc';
+import { getUserLang, stubTranslation as _ } from '@/utils/misc';
 import { SIZE_PER_LOC, SIZE_PER_TIME_UNIT } from '@/services/constants';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
@@ -612,11 +612,11 @@ const compareBookByKey = (
       const bTitle = getTitleSortValue(b);
       return compareTitles(aTitle, bTitle, uiLanguage);
     }
-    case LibrarySortByType.Author: {
-      const aAuthors = formatAuthors(a.author, a?.primaryLanguage || 'en', true);
-      const bAuthors = formatAuthors(b.author, b?.primaryLanguage || 'en', true);
-      return aAuthors.localeCompare(bAuthors, uiLanguage || navigator.language);
-    }
+    case LibrarySortByType.Author:
+      return getAuthorSortValue(a).localeCompare(
+        getAuthorSortValue(b),
+        uiLanguage || navigator.language,
+      );
     case LibrarySortByType.Updated:
       return new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
     case LibrarySortByType.Created:
@@ -818,7 +818,7 @@ export const parseAuthors = (
  * part of the name ("Le Guin, Ursula Kroeber", #8237). A PDF's Author, a
  * comic's Writer or an Audiobookshelf author is free text that may list several.
  */
-const getBookAuthors = (book: Book): string[] => {
+export const getBookAuthors = (book: Book): string[] => {
   const creators = book.metadata?.author;
   if (!creators || formatAuthors(creators, book.primaryLanguage) !== book.author) {
     return parseAuthors(book.author, book.primaryLanguage);
@@ -829,6 +829,24 @@ const getBookAuthors = (book: Book): string[] => {
   return getContributorNames(creators).flatMap((name) =>
     parseAuthors(name, book.primaryLanguage, onePerson),
   );
+};
+
+// A sort compares each book many times, and a book can be edited in place.
+const authorSortValues = new WeakMap<Book, { inputs: unknown[]; value: string }>();
+
+/** A book sorts under its first author, last name first: "Pratchett, Terry" (#8585). */
+const getAuthorSortValue = (book: Book): string => {
+  const { author, metadata, primaryLanguage, format } = book;
+  // The UI language picks a creator's name when it has one per script.
+  const uiLang = typeof metadata?.author === 'object' ? getUserLang() : '';
+  const inputs = [author, metadata?.author, primaryLanguage, format, uiLang];
+  const cached = authorSortValues.get(book);
+  if (cached?.inputs.every((input, i) => input === inputs[i])) return cached.value;
+  const first = getBookAuthors(book)[0] ?? '';
+  const lang = book.primaryLanguage || 'en';
+  const value = isLastNameFirst(first, lang, true) ? first : formatAuthors(first, lang, true);
+  authorSortValues.set(book, { inputs, value });
+  return value;
 };
 
 /**
@@ -1108,7 +1126,7 @@ export const getBookSortValue = (book: Book, sortBy: LibrarySortByType): number 
       return getTitleSortValue(book);
 
     case LibrarySortByType.Author:
-      return formatAuthors(book.author, book?.primaryLanguage || 'en', true);
+      return getAuthorSortValue(book);
 
     case LibrarySortByType.Updated:
       return book.updatedAt;
@@ -1178,8 +1196,7 @@ export const getGroupSortValue = (
       }
       if (groupBy === LibraryGroupByType.Series) {
         // Series group: use the first book's author for sorting
-        const firstBook = books[0]!;
-        return formatAuthors(firstBook.author, firstBook.primaryLanguage || 'en', true);
+        return getAuthorSortValue(books[0]!);
       }
       // Custom/other groups: fall back to group name
       return name;

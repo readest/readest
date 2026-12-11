@@ -1,10 +1,6 @@
-import clsx from 'clsx';
-import React, { useCallback, useEffect, useState } from 'react';
-import { MdCallMerge, MdMoreHoriz, MdOutlineDelete } from 'react-icons/md';
-import Dropdown from '@/components/Dropdown';
-import Menu from '@/components/Menu';
-import MenuItem from '@/components/MenuItem';
-import { BoxedList, SettingsRow } from '@/components/settings/primitives';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { MdCallMerge, MdOutlineDelete } from 'react-icons/md';
+import { BoxedList, NavigationRow, SettingsRow } from '@/components/settings/primitives';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { StatisticsDb } from '@/services/statistics/statisticsDb';
 import type { BookStats, StatBook } from '@/types/statistics';
@@ -22,22 +18,31 @@ interface BookStatsListProps {
   selecting: boolean;
   /** Called once a merge or deletion of the checked entries is done. */
   onSelectingDone: () => void;
+  /** Opens a book's own page, where it can be merged or deleted. */
+  onOpen: (book: BookStats) => void;
+  /** The book whose page was just left: its row takes focus once listed. */
+  returnTo?: string;
 }
 
-/** Every book in the statistics, most recently read first; each can be merged or deleted (#7494). */
+/**
+ * Every book in the statistics, most recently read first. Each opens its own
+ * page; several can be checked and merged or deleted at once (#7812).
+ */
 const BookStatsList: React.FC<BookStatsListProps> = ({
   db,
   reloadKey,
   onChange,
   selecting,
   onSelectingDone,
+  onOpen,
+  returnTo,
 }) => {
   const _ = useTranslation();
   const [books, setBooks] = useState<BookStats[] | null>(null);
   const [failed, setFailed] = useState(false);
   const { describe } = useBookStatsEntries();
-  // the entries offered to merge, and the one they merge into unless one is picked
-  const [merging, setMerging] = useState<{ books: BookStats[]; keep?: BookStats } | null>(null);
+  // the checked entries offered to merge
+  const [merging, setMerging] = useState<BookStats[] | null>(null);
   const [deleting, setDeleting] = useState<StatBook[] | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
 
@@ -57,6 +62,19 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
   }, [db]);
 
   useEffect(load, [load, reloadKey]);
+
+  // The page left is known as the list mounts; its row takes focus once listed.
+  const listRef = useRef<HTMLDivElement>(null);
+  const [focusOnLoad, setFocusOnLoad] = useState(returnTo);
+  useEffect(() => {
+    if (!books || !focusOnLoad) return;
+    setFocusOnLoad(undefined);
+    const row = listRef.current?.querySelector<HTMLElement>(
+      `[data-setting-id="stats.book.${focusOnLoad}"]`,
+    );
+    row?.focus();
+    row?.scrollIntoView?.({ block: 'center' });
+  }, [books, focusOnLoad]);
 
   if (failed) {
     return (
@@ -83,8 +101,7 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
       {merging && (
         <BookStatsMergeDialog
           db={db}
-          books={merging.books}
-          keep={merging.keep && { book: toStatBook(merging.keep), stats: merging.keep }}
+          books={merging}
           onClose={() => setMerging(null)}
           onDone={done}
         />
@@ -127,7 +144,7 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
               type='button'
               className='btn btn-ghost btn-sm gap-1 px-2'
               disabled={picked.length < 2}
-              onClick={() => setMerging({ books: picked })}
+              onClick={() => setMerging(picked)}
             >
               <MdCallMerge className='h-5 w-5' />
               {_('Merge')}
@@ -167,54 +184,21 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
   }
 
   return (
-    <>
+    <div ref={listRef}>
       <BoxedList>
-        {books.map((book, i) => {
-          // The last rows' menus open upward: below them, the dialog's edge clips them.
-          const up = i >= 2 && i >= books.length - 2;
-          return (
-            <SettingsRow
-              key={book.md5}
-              label={book.title}
-              description={describe(book)}
-              className='py-2'
-            >
-              <Dropdown
-                label={_('More actions')}
-                className={clsx('dropdown-end', up ? 'dropdown-top' : 'dropdown-bottom')}
-                buttonClassName='btn btn-ghost btn-sm btn-circle -me-2'
-                toggleButton={<MdMoreHoriz className='h-5 w-5' />}
-              >
-                <Menu
-                  className={clsx(
-                    'dropdown-content bg-base-100 rounded-box z-[1] w-56 border p-1 shadow-sm',
-                    // the menu hangs from below the toggle; upward, it clears it
-                    up && 'mb-9',
-                  )}
-                >
-                  <MenuItem
-                    label={_('Merge Statistics')}
-                    transient
-                    Icon={MdCallMerge}
-                    onClick={() =>
-                      setMerging({ books: books.filter((b) => b !== book), keep: book })
-                    }
-                  />
-                  <MenuItem
-                    label={_('Delete Statistics')}
-                    transient
-                    Icon={MdOutlineDelete}
-                    iconClassName='text-error'
-                    onClick={() => setDeleting([toStatBook(book)])}
-                  />
-                </Menu>
-              </Dropdown>
-            </SettingsRow>
-          );
-        })}
+        {books.map((book) => (
+          <NavigationRow
+            key={book.md5}
+            title={book.title}
+            status={describe(book)}
+            onClick={() => onOpen(book)}
+            data-setting-id={`stats.book.${book.md5}`}
+            className='py-2! text-start'
+          />
+        ))}
       </BoxedList>
       {dialogs}
-    </>
+    </div>
   );
 };
 

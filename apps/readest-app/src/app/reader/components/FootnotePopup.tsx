@@ -594,6 +594,10 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
             ...(ruby ? { wordLens: true } : { xray: true }),
           });
         });
+        // A click in the note leaves focus in its frame, out of the popup's reach.
+        doc.addEventListener('keydown', (ev: KeyboardEvent) => {
+          if (ev.key === 'Escape') handleDismissPopup();
+        });
         if (appService?.isMobile) {
           // Same as the main view: the selection handles suffice on mobile.
           doc.addEventListener('contextmenu', (ev: Event) => ev.preventDefault());

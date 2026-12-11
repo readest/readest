@@ -24,7 +24,7 @@ interface SettingsState {
    * panel renders nested sub-pages (e.g. Integrations → KOSync / Readwise /
    * Hardcover / OPDS), this string tells the panel which one to drill into.
    * Cleared by the panel after consumption. Format is panel-specific —
-   * Integrations recognises 'kosync' | 'readwise' | 'hardcover' | 'opds'.
+   * Integrations recognises 'kosync' | 'readwise' | 'hardcover' | 'neodb' | 'opds'.
    */
   requestedSubPage: string | null;
   setSettings: (settings: SystemSettings) => void;

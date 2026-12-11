@@ -8,8 +8,7 @@ import { eventDispatcher } from '@/utils/event';
 import { ReadwiseClient } from '@/services/readwise';
 import { READWISE_API_BASE_URL } from '@/services/constants';
 import SubPageHeader from '../SubPageHeader';
-import { SectionTitle, SettingLabel, Tips } from '../primitives';
-import { Toggle } from '@/components/primitives/toggle';
+import { BoxedList, SectionTitle, SettingsRow, SettingsSwitchRow, Tips } from '../primitives';
 
 interface ReadwiseFormProps {
   onBack: () => void;
@@ -137,35 +136,28 @@ const ReadwiseForm: React.FC<ReadwiseFormProps> = ({ onBack }) => {
 
       {isConfigured ? (
         <div className='space-y-5'>
-          <div className='card eink-bordered border-base-200 bg-base-100 overflow-hidden border'>
-            <div className='divide-base-200 divide-y'>
-              <label className='flex min-h-14 items-center justify-between px-4'>
-                <SettingLabel>{_('Sync Enabled')}</SettingLabel>
-                <Toggle
-                  checked={settings.readwise?.enabled ?? false}
-                  onChange={handleToggleEnabled}
-                />
-              </label>
-              <label className='flex min-h-14 items-center justify-between px-4'>
-                <SettingLabel>{_('Include Book Cover')}</SettingLabel>
-                <Toggle
-                  checked={settings.readwise?.includeCoverImage ?? true}
-                  onChange={handleToggleCoverImage}
-                />
-              </label>
-              {configuredBaseUrl && (
-                <div className='flex min-h-14 items-center justify-between gap-3 px-4'>
-                  <SettingLabel>{_('Custom URL')}</SettingLabel>
-                  <span
-                    className='text-base-content/60 min-w-0 truncate text-end text-sm'
-                    title={configuredBaseUrl}
-                  >
-                    {configuredBaseUrl}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
+          <BoxedList>
+            <SettingsSwitchRow
+              label={_('Sync Enabled')}
+              checked={settings.readwise?.enabled ?? false}
+              onChange={handleToggleEnabled}
+            />
+            <SettingsSwitchRow
+              label={_('Include Book Cover')}
+              checked={settings.readwise?.includeCoverImage ?? true}
+              onChange={handleToggleCoverImage}
+            />
+            {configuredBaseUrl && (
+              <SettingsRow label={_('Custom URL')}>
+                <span
+                  className='text-base-content/60 min-w-0 truncate text-end text-sm'
+                  title={configuredBaseUrl}
+                >
+                  {configuredBaseUrl}
+                </span>
+              </SettingsRow>
+            )}
+          </BoxedList>
 
           <div className='flex justify-end'>
             <button
@@ -193,7 +185,7 @@ const ReadwiseForm: React.FC<ReadwiseFormProps> = ({ onBack }) => {
               id='readwise-token'
               type='password'
               placeholder={_('Paste your Readwise access token')}
-              className='input eink-bordered h-11 w-full text-sm focus:outline-hidden'
+              className='input eink-bordered settings-content h-11 w-full focus:outline-hidden'
               spellCheck='false'
               value={accessToken}
               onChange={(e) => setAccessToken(e.target.value)}
@@ -223,7 +215,8 @@ const ReadwiseForm: React.FC<ReadwiseFormProps> = ({ onBack }) => {
                   type='url'
                   inputMode='url'
                   placeholder={READWISE_API_BASE_URL}
-                  className='input eink-bordered h-11 w-full text-sm focus:outline-hidden'
+                  dir='ltr'
+                  className='input eink-bordered settings-content h-11 w-full focus:outline-hidden rtl:text-right'
                   spellCheck='false'
                   autoCapitalize='off'
                   value={baseUrl}

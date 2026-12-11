@@ -3,6 +3,7 @@ import { getAIFetch } from '@/services/ai/utils/httpFetch';
 import { getPromptTemplate } from '@/store/customTranslatorStore';
 import { md5Fingerprint } from '@/utils/md5';
 import type { CustomTranslator } from '@/types/translation';
+import type { OnDeviceLLMFormat } from '@/utils/bridge';
 import { ErrorCodes, TranslationContext, TranslationProvider } from '../types';
 import { renderPrompt } from './prompts';
 import { CUSTOM_TRANSLATOR_PREFIX } from './constants';
@@ -115,6 +116,8 @@ export const generateChatText = async (
     abortSignal: AbortSignal;
     /** Asks for a JSON object (`response_format`) where the server allows it. */
     json?: boolean;
+    /** The shape Apple Intelligence generates its reply in (guided generation). */
+    format?: OnDeviceLLMFormat;
     /** When provided, request SSE and publish the accumulated answer. */
     onText?: (text: string) => void | Promise<void>;
     /** Called with the type of each part streamed back. */
@@ -123,7 +126,7 @@ export const generateChatText = async (
 ): Promise<string> => {
   if (config.type === 'apple-intelligence') return generateOnDeviceText(config, options);
   const [{ generateText, streamText }] = await loadSDK();
-  const { json, onText, onProgress, ...settings } = options;
+  const { json, format: _format, onText, onProgress, ...settings } = options;
   const run = async (thinkingOff: boolean, jsonMode: boolean) => {
     const model = await createChatModel(config, {
       ...(thinkingOff && thinkingOffParams(config.baseUrl ?? '')),

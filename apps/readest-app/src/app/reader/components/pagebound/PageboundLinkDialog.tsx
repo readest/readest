@@ -197,6 +197,7 @@ const PageboundLinkDialog = ({ bookKey, onClose }: PageboundLinkDialogProps) => 
                     className={clsx(
                       'hover:bg-base-200/60 flex w-full items-center gap-3 px-4 py-3 text-start',
                       'focus-visible:bg-base-200/60 focus-visible:outline-hidden',
+                      'focus-visible:ring-base-content/15 focus-visible:ring-2 focus-visible:ring-inset',
                       'disabled:cursor-not-allowed disabled:opacity-60',
                     )}
                     aria-pressed={isLinked}

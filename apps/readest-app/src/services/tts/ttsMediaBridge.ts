@@ -28,6 +28,10 @@ export interface TTSMediaBridgeMeta {
   author: string;
   coverImageUrl: string | null;
   metadataMode: TTSMediaMetadataMode;
+  // In chapter mode, put "Book · Author" on the artist line: Android's media
+  // controls show only the title and artist, never the album. Read Aloud sets
+  // it; audiobooks keep the author alone there.
+  nameBookWithAuthor?: boolean;
   // False when this session's audio plays through a WebView media element, so
   // the native media session leaves audio focus alone — see
   // MediaSessionState.ownsAudioFocus. Defaults to true: TTS (WebAudio or the
@@ -427,6 +431,7 @@ export class TTSMediaBridge {
       author: meta.author,
       ttsMediaMetadata: meta.metadataMode,
       previousSectionLabel: this.#previousSectionLabel,
+      nameBookWithAuthor: meta.nameBookWithAuthor,
     });
     if (meta.metadataMode === 'chapter') {
       this.#previousSectionLabel = this.#lastSectionLabel;

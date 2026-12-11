@@ -269,7 +269,7 @@ const CommandResultItem: React.FC<CommandResultItemProps> = ({
   return (
     <button
       className={clsx(
-        'flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors',
+        'flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-start transition-colors',
         isSelected ? 'bg-primary/10 text-primary' : 'hover:bg-base-200',
       )}
       onClick={onClick}
@@ -296,14 +296,14 @@ const CommandResultItem: React.FC<CommandResultItemProps> = ({
             {matchContext &&
               matchContext !== item.section &&
               matchContext !== item.panelLabel &&
-              matchContext !== item.panel && <span className='ml-2 italic'>({matchContext})</span>}
+              matchContext !== item.panel && <span className='ms-2 italic'>({matchContext})</span>}
           </div>
         )}
       </div>
       {item.shortcut && item.shortcut.length > 0 && (
-        <div className='text-base-content/40 ml-auto shrink-0 text-xs'>
+        <div className='text-base-content/40 ms-auto shrink-0 text-xs'>
           {item.shortcut.map((key, i) => (
-            <kbd key={i} className='kbd kbd-xs ml-1'>
+            <kbd key={i} className='kbd kbd-xs ms-1'>
               {key}
             </kbd>
           ))}

@@ -1,6 +1,7 @@
 /**
  * Layout of the Edit Metadata form's field rows: labels beside the cover on a
- * phone, the lock's touch target, and focus on e-ink.
+ * phone, the cover column level with the title box, the lock's touch target,
+ * and focus on e-ink.
  */
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -31,10 +32,10 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-eink');
 });
 
-const show = (props: Partial<React.ComponentProps<typeof BookDetailEdit>> = {}) =>
+const show = (props: Partial<React.ComponentProps<typeof BookDetailEdit>> = {}, width = 342) =>
   render(
     // The dialog's content box on a 390px phone: 24px padding each side.
-    <div className='settings-content' style={{ width: 342 }}>
+    <div className='settings-content' style={{ width }}>
       <BookDetailEdit
         book={{ title: 'Book', author: 'Author' } as Book}
         metadata={{ title: 'Book', subtitle: 'Sub', author: 'Author', language: 'en' }}
@@ -77,6 +78,20 @@ it('keeps the labels beside the cover whole on a phone once a source fills them'
     .filter((label) => label.getBoundingClientRect().width + 0.5 < naturalWidth(label))
     .map((label) => label.textContent);
   expect(cut).toEqual([]);
+});
+
+// The cover and its four buttons sit beside the Title, Subtitle and Author
+// box. Both end level wherever the form shows: a phone's dialog, the pinned
+// panel at its 400px minimum, the desktop dialog (or the panel's default
+// 480px), and a widened panel.
+it.each([342, 352, 432, 652])('levels the cover column with the title box at %ipx', (width) => {
+  const container = show({}, width);
+  const cover = container.querySelector('.cover-field')!.getBoundingClientRect();
+  const box = container.querySelector('.cover-field + * .card')!.getBoundingClientRect();
+  expect([Math.round(box.top), Math.round(box.bottom)]).toEqual([
+    Math.round(cover.top),
+    Math.round(cover.bottom),
+  ]);
 });
 
 it('gives every field lock at least a 32px target', () => {

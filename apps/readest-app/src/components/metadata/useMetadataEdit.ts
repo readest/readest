@@ -10,8 +10,11 @@ import {
 import { MetadataSource } from './SourceSelector';
 import { searchMetadata } from '@/libs/metadata';
 import { formatAuthors, formatTitle, getPrimaryLanguage } from '@/utils/book';
+import { eventDispatcher } from '@/utils/event';
+import { useTranslation } from '@/hooks/useTranslation';
 
 export const useMetadataEdit = (metadata: BookMetadata | null, tags: string[]) => {
+  const _ = useTranslation();
   const [editedMeta, setEditedMeta] = useState<BookMetadata>({} as BookMetadata);
   const [editedTags, setEditedTags] = useState<string[]>(tags);
   const [fieldSources, setFieldSources] = useState<Record<string, string>>({});
@@ -220,6 +223,14 @@ export const useMetadataEdit = (metadata: BookMetadata | null, tags: string[]) =
       setShowSourceSelection(true);
     } catch (error) {
       console.error('Failed to retrieve metadata:', error);
+      // The search runs on Readest's server, for signed-in accounts only.
+      eventDispatcher.dispatch('toast', {
+        type: 'error',
+        message:
+          error instanceof Error && error.message === 'Not authenticated'
+            ? _('Please log in to continue')
+            : _('Failed to retrieve metadata'),
+      });
     } finally {
       setSearchLoading(false);
     }
