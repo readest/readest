@@ -1934,6 +1934,16 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
           expectNoJump();
         });
 
+        it('jumps when the voice steps back a page during a glide', async () => {
+          await setupAndCaptureHighlightHandler();
+          renderer.primaryIndex = 1;
+          await readOnTo(2);
+          vi.advanceTimersByTime(50);
+          await readOnTo(0);
+
+          expect(renderer.goTo).toHaveBeenCalled();
+        });
+
         // Aimed past the end of the book, the view would stop short at speed.
         it('eases into the end of the book when the last page is short', async () => {
           Object.defineProperty(renderer, 'viewSize', { value: PAGE + 300 });

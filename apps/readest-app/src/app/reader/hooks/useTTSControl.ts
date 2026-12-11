@@ -920,10 +920,11 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       // read that the view is still gliding to. The first words are followed
       // from where the glide leaves the view, so it is one move.
       const page = view.renderer.getContents().find((x) => x.index === sectionIndex);
+      const pagesAhead = sectionIndex - view.renderer.primaryIndex;
       if (
         page &&
         showsPagesAround(view) &&
-        (sectionIndex === view.renderer.primaryIndex + 1 || isFollowGliding(view)) &&
+        (pagesAhead === 1 || (pagesAhead > 1 && isFollowGliding(view))) &&
         view.renderer.hasAttribute('animated') &&
         !document.hidden
       ) {
