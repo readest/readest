@@ -567,16 +567,21 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           return;
         }
         // On the way to the voice's page, or there already: foliate names a
-        // page as shown once the view has stood still for a moment.
+        // page as shown once the view has stood still for a moment. Follow
+        // within that page meanwhile.
         if (
           !preview &&
           ttsSectionIndex === glidedToPageRef.current &&
           (isFollowGliding(view) || isAtFollowPosition(view))
         ) {
+          const shown = hlContents.find((x) => x.index === ttsSectionIndex);
+          const range = shown && anchor(shown.doc);
+          if (range && isRendered(range)) followInScrolledView(view, range, viewSettings);
           return;
         }
         // The controller tells of a pause after the mark it sends with it.
         const ttsContent =
+          !preview &&
           glideToPageRef.current === ttsSectionIndex &&
           ttsControllerRef.current?.state === 'playing'
             ? hlContents.find((x) => x.index === ttsSectionIndex)
@@ -590,7 +595,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           followInScrolledView(view, pageRange, viewSettings, false, true);
           return;
         }
-        glideToPageRef.current = -1;
+        if (!preview) glideToPageRef.current = -1;
         sectionChangingTimestampRef.current = Date.now();
         followingTTSLocationRef.current = true;
         jumpNextFollowRef.current = true;
@@ -704,7 +709,14 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         // glide the view there, so turn to it.
         const page = glideToPageRef.current;
         const view = getView(bookKey);
-        if (state === 'forward-paused' && page >= 0 && view && followingTTSLocationRef.current) {
+        if (
+          state === 'forward-paused' &&
+          page >= 0 &&
+          page === ttsController.getSectionIndex() &&
+          view &&
+          followingTTSLocationRef.current &&
+          !isTypingNote()
+        ) {
           glideToPageRef.current = -1;
           jumpNextFollowRef.current = true;
           view.renderer.goTo?.(view.resolveNavigation(page));

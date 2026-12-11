@@ -1815,6 +1815,10 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
           ) => Promise<void>;
           mockView.renderer.goTo.mockClear();
           mockView.goTo.mockClear();
+          const controller = ttsControllerInstances.at(-1) as unknown as {
+            getSectionIndex: ReturnType<typeof vi.fn>;
+          };
+          controller.getSectionIndex.mockReturnValue(1);
           await act(async () => {
             await onSectionChange(1);
           });
@@ -1875,6 +1879,27 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
           expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/6!/4/2)');
           expect(mockView.renderer.goTo).not.toHaveBeenCalled();
+        });
+
+        // Before foliate names the page the view glided to, a step to text
+        // below the screen still brings it into view.
+        it('follows a step on it before the page is named as shown', async () => {
+          mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          const handler = await readOn();
+          await speakOnNextPage(handler);
+          vi.advanceTimersByTime(400);
+          const controller = ttsControllerInstances.at(-1) as unknown as { state: string };
+          controller.state = 'forward-paused';
+          mockView.resolveCFI.mockReturnValue({ index: 1, anchor: () => textAt(900, 20) });
+          await act(async () => {
+            handler(
+              new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/6!/4/8)' } }),
+            );
+          });
+          vi.advanceTimersByTime(400);
+
+          expect(mockView.goTo).not.toHaveBeenCalled();
+          expect(mockView.renderer.containerPosition).toBeGreaterThan(landing);
         });
 
         // A report of the page left behind can still be on its way as the
@@ -1998,6 +2023,54 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
           expect(mockView.resolveNavigation).toHaveBeenLastCalledWith(1);
           expect(mockView.renderer.goTo).toHaveBeenCalledWith('next-page');
+        });
+
+        it('stays put when playback parks there while a note is typed', async () => {
+          mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          await readOn();
+          const editor = document.createElement('textarea');
+          editor.setAttribute('data-note-editor', '');
+          document.body.appendChild(editor);
+          editor.focus();
+          await setState('forward-paused');
+          editor.remove();
+
+          expect(mockView.renderer.goTo).not.toHaveBeenCalled();
+        });
+
+        // Dragging the scrubber onto the page shows it at once, and playing on
+        // still glides there.
+        it('shows a seek preview on it at once, then glides there on playing', async () => {
+          mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          const handler = await readOn();
+          mockView.resolveCFI.mockReturnValue({ index: 1, anchor: () => textAt(300, 20) });
+          await act(async () => {
+            handler(
+              new CustomEvent('tts-highlight-mark', {
+                detail: { cfi: 'epubcfi(/6/6!/4/4)', preview: true },
+              }),
+            );
+          });
+          expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/6!/4/4)');
+          await speakOnNextPage(handler);
+          vi.advanceTimersByTime(400);
+
+          expect(mockView.goTo).toHaveBeenCalledTimes(1);
+          expect(mockView.renderer.containerPosition).toBe(landing);
+        });
+
+        // Stopping before the voice's first mark there leaves the page
+        // pending: a later session parking elsewhere doesn't turn to it.
+        it('stays put when playback parks on another page', async () => {
+          mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          await readOn();
+          const controller = ttsControllerInstances.at(-1) as unknown as {
+            getSectionIndex: ReturnType<typeof vi.fn>;
+          };
+          controller.getSectionIndex.mockReturnValue(0);
+          await setState('forward-paused');
+
+          expect(mockView.renderer.goTo).not.toHaveBeenCalled();
         });
 
         // Pausing before the voice's first mark there leaves the view to the
