@@ -1,7 +1,7 @@
 import { mergeBookshelfStates } from '@/services/bookshelves/state';
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { isTauriAppPlatform } from '@/services/environment';
+import { isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
 import {
   withConnectionForgotten,
   type ForgettableConnection,
@@ -17,7 +17,8 @@ import type { SystemSettings } from '@/types/settings';
  * object on save. A window that loaded before the user changed a setting
  * elsewhere would therefore write its stale value back the next time it saves:
  * a reader window reverting "Click to Paginate" on close (#4580), or the library
- * column count after a reader window saved a font size (#8532).
+ * column count after a reader window saved a font size (#8532). Tabs of the web
+ * app are windows here too, with a BroadcastChannel in place of Tauri's events.
  *
  * So every settings save tells the other windows, and each of them re-reads
  * `settings.json` and adopts it. The event itself carries no settings, so no
@@ -26,6 +27,14 @@ import type { SystemSettings } from '@/types/settings';
  * provider selection, which only a provider switch changes.
  */
 export const SETTINGS_SYNC_EVENT = 'global-settings-window-sync';
+
+let tabChannel: BroadcastChannel | undefined;
+/** Reaches the other tabs of the web app; a tab's one channel never echoes to it. */
+const getTabChannel = () => {
+  if (!isWebAppPlatform() || typeof BroadcastChannel === 'undefined') return undefined;
+  tabChannel ??= new BroadcastChannel(SETTINGS_SYNC_EVENT);
+  return tabChannel;
+};
 
 /**
  * Minimal cloud-sync provider selection payload. ONLY the enabled flags
@@ -55,8 +64,8 @@ export interface CloudSyncProviderFlags {
 }
 
 export interface SettingsSyncPayload {
-  /** Label of the window that persisted the change, so receivers ignore their own echo. */
-  sourceLabel: string;
+  /** The desktop window that persisted the change, so receivers ignore their own echo. */
+  sourceLabel?: string;
   /**
    * Present only on provider-switch broadcasts (see
    * `persistCloudProviderEnabled`), NOT on routine saves — so a stale
@@ -150,16 +159,18 @@ export const mergeSyncedGlobalSettings = (
 
 /**
  * Tell all other windows this window saved settings, so they re-read
- * `settings.json`. Fire-and-forget and a no-op off Tauri.
+ * `settings.json`. Fire-and-forget.
  */
 export const broadcastGlobalSettings = async (
   settings: SystemSettings,
   opts: { includeCloudSyncProviders?: boolean; forgottenConnection?: ForgettableConnection } = {},
 ): Promise<void> => {
-  if (!isTauriAppPlatform()) return;
+  const isTauri = isTauriAppPlatform();
+  const tabs = isTauri ? undefined : getTabChannel();
+  if (!isTauri && !tabs) return;
   try {
     const payload: SettingsSyncPayload = {
-      sourceLabel: getCurrentWindow().label,
+      sourceLabel: isTauri ? getCurrentWindow().label : undefined,
       forgottenConnection: opts.forgottenConnection,
     };
     if (opts.includeCloudSyncProviders) {
@@ -192,7 +203,8 @@ export const broadcastGlobalSettings = async (
         };
       }
     }
-    await emit(SETTINGS_SYNC_EVENT, payload);
+    if (tabs) tabs.postMessage(payload);
+    else await emit(SETTINGS_SYNC_EVENT, payload);
   } catch (err) {
     console.warn('Failed to broadcast settings to other windows', err);
   }
@@ -201,12 +213,17 @@ export const broadcastGlobalSettings = async (
 /**
  * Subscribe to settings broadcasts from other windows. The callback is
  * invoked only for events emitted by a different window. Returns an unlisten
- * function (a no-op resolver off Tauri).
+ * function.
  */
 export const subscribeSettingsSync = async (
   onReceive: (payload: SettingsSyncPayload) => void,
 ): Promise<UnlistenFn> => {
-  if (!isTauriAppPlatform()) return () => {};
+  if (!isTauriAppPlatform()) {
+    const tabs = getTabChannel();
+    const onMessage = ({ data }: MessageEvent<SettingsSyncPayload>) => onReceive(data);
+    tabs?.addEventListener('message', onMessage);
+    return () => tabs?.removeEventListener('message', onMessage);
+  }
   const currentLabel = getCurrentWindow().label;
   return listen<SettingsSyncPayload>(SETTINGS_SYNC_EVENT, ({ payload }) => {
     if (!payload || payload.sourceLabel === currentLabel) return;
