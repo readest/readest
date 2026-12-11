@@ -285,6 +285,32 @@ describe('narration selection', () => {
     expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
   });
 
+  // Readers who keep the audiobook elsewhere strip the audio from a read-aloud
+  // EPUB and leave its text and SMIL (#8598).
+  test('a book whose narration audio was stripped is synthesized, and offers no narrator', async () => {
+    const view = makeView([false, true, true]);
+    const getSize = vi.fn(() => 0);
+    Object.assign(view.book, { getSize });
+    const controller = new TTSController(null, view);
+    await controller.init();
+
+    expect(controller.narrationAvailable).toBe(false);
+    expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+    expect(getSize).toHaveBeenCalledWith('OEBPS/ch.mp3');
+    const voices = await controller.getVoices('en');
+    expect(voices.some((group) => group.engine === 'media-overlay')).toBe(false);
+  });
+
+  test('a book that lost only some of its narration audio keeps its narrator', async () => {
+    const view = makeView([true, true]);
+    const getSize = vi.fn().mockReturnValueOnce(0).mockReturnValue(4096);
+    Object.assign(view.book, { getSize });
+    const controller = new TTSController(null, view);
+    await controller.init();
+
+    expect(controller.narrationActive).toBe(true);
+  });
+
   test('a paired audiobook is offered as narration without EPUB media overlays', async () => {
     const view = makePairedView();
     const appService = {
