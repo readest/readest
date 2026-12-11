@@ -1313,6 +1313,10 @@ export class TTSController extends EventTarget {
     return this.narrationActive ? this.#mediaOverlaySection : null;
   }
 
+  #lyricOfTimelineIndex(index: number): number {
+    return this.#narratedSection?.sentenceIndexOf(index) ?? index;
+  }
+
   #timelineIndexOfLyric(index: number): number {
     const narration = this.#narratedSection;
     return narration ? (narration.sentences[index]?.firstPar ?? -1) : index;
@@ -1343,7 +1347,7 @@ export class TTSController extends EventTarget {
       const range = this.#getTts()?.getLastRange();
       index = range ? timeline.indexOfRange(range) : -1;
     }
-    return this.#narratedSection?.sentenceIndexOf(index) ?? index;
+    return this.#lyricOfTimelineIndex(index);
   }
 
   // Playing, but nothing audible for a while: synthesis, network, decode, or
@@ -2371,7 +2375,8 @@ export class TTSController extends EventTarget {
     };
     const first = start.sectionIndex < section ? 0 : lineOf(start.cfi);
     const last = end.sectionIndex > section ? timeline.length - 1 : lineOf(end.cfi);
-    return first >= 0 && last >= 0 ? { start: first, end: last } : null;
+    if (first < 0 || last < 0) return null;
+    return { start: this.#lyricOfTimelineIndex(first), end: this.#lyricOfTimelineIndex(last) };
   }
 
   #cfiOf(range: Range): string | null {

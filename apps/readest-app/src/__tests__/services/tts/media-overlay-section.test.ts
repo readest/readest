@@ -471,6 +471,17 @@ describe('sentences of a narrated section', () => {
 
     expect(section.sentences.map(({ text }) => text)).toEqual(texts);
     expect(section.sentences.map(({ range }) => range)).toEqual(section.pars.map((p) => p.range));
+
+    const marker = await load(
+      '<p><span id="c0">No.<sup>1</sup></span> <span id="c1">I am fine.</span></p>',
+      2,
+    );
+    expect(marker.sentences).toHaveLength(2);
+
+    // Clips of several sentences are no sign of a recording timed by word.
+    const long = Array.from({ length: 5 }, () => 'One clip. Two sentences.');
+    const mixed = await load(`<p>${spans([...texts.slice(0, 2), ...long])}</p>`, 7);
+    expect(mixed.sentences).toHaveLength(7);
   });
 
   // Few Chinese clips have a space in them, so that can't tell words apart.

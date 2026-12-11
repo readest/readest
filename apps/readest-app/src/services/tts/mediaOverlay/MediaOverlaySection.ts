@@ -224,8 +224,8 @@ const sentenceText = (range: Range, filter: TextFilter): string => {
 
 const countLetters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, '').length;
 
-// Whether every clip ends where one of the plain sentences of `text` does.
-const areSentences = (clips: NarrationPar[], text: string, segmenter: Intl.Segmenter): boolean => {
+// Whether each clip's text ends where one of the plain sentences of `text` does.
+const areSentences = (clips: string[], text: string, segmenter: Intl.Segmenter): boolean => {
   const ends = new Set<number>();
   let end = 0;
   for (const { segment } of segmenter.segment(text)) {
@@ -234,7 +234,7 @@ const areSentences = (clips: NarrationPar[], text: string, segmenter: Intl.Segme
   }
   end = 0;
   return clips.every((clip) => {
-    end += countLetters(clip.text);
+    end += countLetters(clip);
     return ends.has(end);
   });
 };
@@ -256,7 +256,8 @@ const joinClips = (
     const reaches = (index: number) => !!ranges[index] && startsBeforeEndOf(ranges[index], range);
     return reaches(at) && !reaches(at + 1) ? at : -1;
   });
-  const isWordTimed = pars.length > 3 * new Set(sentenceOf).size;
+  const inSentence = sentenceOf.filter((index) => index >= 0);
+  const isWordTimed = inSentence.length > 3 * new Set(inSentence).size;
 
   const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
   const sentences: NarrationSentence[] = [];
@@ -276,7 +277,8 @@ const joinClips = (
       const text = sentenceText(range, filter);
       // "No. I am fine." is one range, as "No." may abbreviate a number. A
       // recording timed by sentence has two clips there, and they stay apart.
-      if (isWordTimed || !areSentences(clips, text, segmenter)) {
+      const clipText = (clip: NarrationPar) => sentenceText(clip.range, filter);
+      if (isWordTimed || !areSentences(clips.map(clipText), text, segmenter)) {
         sentences.push({ firstPar: first, range, text });
         continue;
       }

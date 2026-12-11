@@ -1010,6 +1010,33 @@ describe('word-timed narration', () => {
     expect((await controller.getLyrics())!.lines[0]).toBe('The fox ran');
   });
 
+  test('the A-B span marks the transcript lines its clips are in', async () => {
+    const controller = await makeController();
+    await controller.ensureTimeline();
+    // A CFI per word, so that A and B sort and resolve.
+    vi.mocked(controller.view.getCFI).mockImplementation(
+      (_index, range) => `epubcfi(/6/2!/4/${2 * WORDS.indexOf(range!.toString()) + 2})`,
+    );
+    vi.mocked(controller.view.resolveCFI).mockImplementation((cfi) => ({
+      index: 0,
+      anchor: (doc: Document) => {
+        const range = doc.createRange();
+        range.selectNodeContents(
+          doc.getElementById(`w${Number(cfi.match(/(\d+)\)$/)![1]) / 2 - 1}`)!,
+        );
+        return range;
+      },
+    }));
+
+    speakWord(controller, 5);
+    controller.toggleLoopPoint();
+    expect(controller.getLyricLoopRange()).toEqual({ start: 1, end: 1 });
+
+    speakWord(controller, 2);
+    controller.toggleLoopPoint();
+    expect(controller.getLyricLoopRange()).toEqual({ start: 0, end: 1 });
+  });
+
   test('the page highlight and the scrubber stay on the word', async () => {
     const controller = await makeController();
     const timeline = await controller.ensureTimeline();
