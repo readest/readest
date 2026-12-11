@@ -84,7 +84,7 @@ describe('loadOverlayRecording', () => {
 
   // What Chromium answers; it plays `audio/mp4` only "maybe", whatever is inside.
   const chromium = (type: string) =>
-    ['audio/mp4; codecs="mp4a.40.2"', 'audio/mpeg'].includes(type)
+    ['audio/mp4; codecs="mp4a.40.2"', 'audio/mp4; codecs="flac"', 'audio/mpeg'].includes(type)
       ? 'probably'
       : type === 'audio/mp4'
         ? 'maybe'
@@ -92,9 +92,11 @@ describe('loadOverlayRecording', () => {
   it.each([
     ['aac', 'audio/mp4', true],
     ['mp3', 'audio/mpeg', true],
+    ['flac', 'audio/mp4', true],
     ['alac', 'audio/mp4', false],
     ['ac3', 'audio/mp4', false],
     ['eac3', 'audio/mp4', false],
+    ['dts', 'audio/mp4', false],
     ['wmav2', 'audio/x-ms-wma', false],
   ])('streams only what this app can decode: %s in %s', async (codec, mimeType, streams) => {
     vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation(chromium);
