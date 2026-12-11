@@ -787,6 +787,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // put a page the voice isn't on under the view's middle: the location foliate
   // reports once the view settles read as the reader leaving the voice. Follow
   // it again first. This observer runs after foliate's, which keeps the top edge.
+  // Vertical text and pages scrolled sideways wait for the next sentence.
   useEffect(() => {
     const view = getView(bookKey);
     if (!ttsController || !view) return;
@@ -794,15 +795,15 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     const observer = new ResizeObserver(() => {
       const viewSettings = getViewSettings(bookKey);
       const cfi = ttsController.getCurrentPlaybackCfi();
-      if (!renderer.scrolled || !followingTTSLocationRef.current || !cfi || !viewSettings) return;
+      if (!placesScrolledFollow(view) || !followingTTSLocationRef.current) return;
+      if (!cfi || !viewSettings) return;
       const contents = renderer.getContents();
       if (contents.some(({ doc }) => (doc.getSelection()?.toString().length ?? 0) > 0)) return;
       if (isTypingNote()) return;
       const { anchor, index } = view.resolveCFI(cfi);
       // At a chapter's top, the chapter named as shown can be the one before,
       // and text is measured from that one: go to the voice, as its mark does.
-      const isFixedLayout = view.book.rendition?.layout === 'pre-paginated';
-      if (!isFixedLayout && index !== renderer.primaryIndex) {
+      if (!showsPagesAround(view) && index !== renderer.primaryIndex) {
         sectionChangingTimestampRef.current = Date.now();
         jumpNextFollowRef.current = true;
         view.goTo?.(cfi);

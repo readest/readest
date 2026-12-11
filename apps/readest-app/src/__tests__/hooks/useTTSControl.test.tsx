@@ -1735,6 +1735,18 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
         expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/4!/4/2)');
       });
 
+      // Vertical text is measured from its right edge, and foliate places it:
+      // text on screen would jump to that edge on every step of a resize.
+      it('leaves vertical text alone', async () => {
+        mockView.renderer.sideProp = 'width';
+        await startPlaying();
+
+        await resizeView();
+
+        expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
+        expect(mockView.goTo).not.toHaveBeenCalled();
+      });
+
       // Pages scrolled sideways turn to the voice with its next sentence.
       it('leaves pages scrolled sideways alone', async () => {
         mockView.book.rendition = { layout: 'pre-paginated' };
