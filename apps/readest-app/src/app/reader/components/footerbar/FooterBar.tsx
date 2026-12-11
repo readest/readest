@@ -8,9 +8,9 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 import { useEnv } from '@/context/EnvContext';
+import { useAnnotationHovered } from '@/app/reader/hooks/useAnnotationHovered';
 import { useSpatialNavigation } from '@/app/reader/hooks/useSpatialNavigation';
 import { useWindowFocusRestore } from '@/app/reader/hooks/useWindowFocusRestore';
-import { useAnnotationHover } from '@/app/reader/components/AnnotationHoverProvider';
 import { getBookProgress, useReaderProgressStore } from '@/store/readerProgressStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSidebarStore } from '@/store/sidebarStore';
@@ -60,7 +60,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
   const actionTab = hoveredBookKey === bookKey ? bottomBarTab : '';
   const isVisible = hoveredBookKey === bookKey;
 
-  const pointerInDoc = useAnnotationHover();
+  const annotationHovered = useAnnotationHovered(view);
   const isWindowFocusRestore = useWindowFocusRestore();
 
   // A hidden footer keeps the position it last showed and catches up in the
@@ -307,7 +307,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
         className={clsx(
           'absolute bottom-0 start-0 z-10 flex h-[52px] w-full',
           needHorizontalScroll && [HORIZONTAL_SCROLLBAR_LIFT, 'sm:h-7!'],
-          isMobile || pointerInDoc ? 'pointer-events-none' : '',
+          isMobile || annotationHovered ? 'pointer-events-none' : '',
         )}
         onMouseEnter={() => !isMobile && setHoveredBookKey(bookKey)}
         onTouchStart={() => !isMobile && setHoveredBookKey(bookKey)}
