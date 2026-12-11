@@ -142,6 +142,12 @@ const BACKUP_SETTINGS_SERVER_CREDENTIALS = [
     connection: ['s3.endpoint', 's3.region', 's3.bucket'],
     credentials: ['s3.accessKeyId', 's3.secretAccessKey'],
   },
+  // Switched on without its sign-in, WebDAV would take over the library sync
+  // from Readest Cloud and sync nothing, so `enabled` goes with them.
+  {
+    connection: ['webdav.enabled', 'webdav.serverUrl', 'webdav.rootPath'],
+    credentials: ['webdav.username', 'webdav.password'],
+  },
   {
     connection: ['aiSettings.openrouterBaseUrl'],
     credentials: ['aiSettings.openrouterApiKey'],
@@ -217,8 +223,12 @@ export function sanitizeSettingsForBackup(
     if (clone.notion) clone.notion.enabled = false;
     if (Array.isArray(clone.opdsCatalogs)) {
       clone.opdsCatalogs = clone.opdsCatalogs.map((catalog) => {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const { username: _username, password: _password, ...rest } = catalog;
+        const {
+          username: _username,
+          password: _password,
+          customHeaders: _customHeaders,
+          ...rest
+        } = catalog;
         return rest;
       });
     }

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import { useReducer, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // --- Dependency mocks (must be set up before importing the hook) ---
@@ -1466,6 +1466,42 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
       expect(mockView.renderer.containerPosition).toBe(1000);
       expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
+    });
+
+    // The lines kept above a chapter's first sentence are the end of the
+    // chapter before, which foliate then names as the one shown. That reads
+    // like the reader scrolling back into it (#8310), but the follow did it.
+    it('keeps following a chapter whose top it scrolled to', async () => {
+      let relocate = () => {};
+      const RelocatingHarness = () => {
+        const [, rerender] = useReducer((n: number) => n + 1, 0);
+        relocate = rerender;
+        return <ApiHarness />;
+      };
+      const handler = await setupAndCaptureHighlightHandler(
+        'tts-highlight-mark',
+        <RelocatingHarness />,
+      );
+      const controller = ttsControllerInstances[0] as unknown as {
+        isSoundingSentenceOnScreen: ReturnType<typeof vi.fn>;
+        getSectionIndex: ReturnType<typeof vi.fn>;
+      };
+      controller.isSoundingSentenceOnScreen.mockReturnValue(true);
+      controller.getSectionIndex.mockReturnValue(0);
+      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(490, 40) });
+
+      await act(async () => {
+        handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+      });
+      expect(mockView.renderer.containerPosition).toBe(1000 + 490 - 500 - 60);
+
+      mockView.renderer.primaryIndex = -1;
+      await act(async () => {
+        mockProgress = { ...mockProgress, location: { start: { cfi: 'a' }, end: { cfi: 'b' } } };
+        relocate();
+      });
+
+      expect(hookApi!.showBackToCurrentTTSLocation).toBe(false);
     });
 
     it('leaves vertical text to foliate, which scrolls it sideways', async () => {

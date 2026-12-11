@@ -57,6 +57,7 @@ function makeSettings(overrides: Partial<SystemSettings> = {}): SystemSettings {
         url: 'https://example.com/opds',
         username: 'opds-user',
         password: 'opds-pass',
+        customHeaders: { 'CF-Access-Client-Secret': 'opds-header-secret' },
       },
     ],
     customTranslators: [
@@ -190,7 +191,10 @@ describe('sanitizeSettingsForBackup - blacklist', () => {
     // them onto a second device would duplicate WebDAV sync identity.
     expect(rec(out['webdav'])['deviceId']).toBeUndefined();
     expect(rec(out['webdav'])['lastSyncedAt']).toBeUndefined();
-    expect(rec(out['webdav'])['serverUrl']).toBe('https://dav.example');
+    // The server travels with its sign-in, when the backup has them.
+    const full = sanitizeSettingsForBackup(makeSettings(), { includeCredentials: true });
+    expect(rec(full.webdav)['deviceId']).toBeUndefined();
+    expect(rec(full.webdav)['serverUrl']).toBe('https://dav.example');
   });
 
   it('strips sync cursors', () => {
@@ -328,6 +332,21 @@ describe('sanitizeSettingsForBackup - credentials', () => {
     expect(rec(out.s3)['region']).toBeUndefined();
     expect(rec(out.s3)['bucket']).toBeUndefined();
     expect(rec(out.aiSettings)['openrouterBaseUrl']).toBeUndefined();
+  });
+
+  it('strips the WebDAV server with its sign-in, and whether it is switched on', () => {
+    const webdav = rec(sanitizeSettingsForBackup(makeSettings()).webdav);
+    expect(webdav['username']).toBeUndefined();
+    expect(webdav['password']).toBeUndefined();
+    expect(webdav['serverUrl']).toBeUndefined();
+    expect(webdav['rootPath']).toBeUndefined();
+    // Switched on without a sign-in, it would take over from Readest Cloud and sync nothing.
+    expect(webdav['enabled']).toBeUndefined();
+  });
+
+  it('strips OPDS custom headers, which can hold access secrets', () => {
+    const out = sanitizeSettingsForBackup(makeSettings());
+    expect(out.opdsCatalogs[0]!.customHeaders).toBeUndefined();
   });
 
   it('keeps non-credential OPDS catalog fields when stripping credentials', () => {
@@ -515,6 +534,46 @@ describe('mergeRestoredSettings', () => {
       bucket: 'mine',
     });
     expect(merged.aiSettings.openrouterBaseUrl).toBe('https://openrouter.ai/api/v1');
+  });
+
+  it("keeps this device's WebDAV server and sign-in when the backup has none", () => {
+    const device = makeSettings();
+    const other = makeSettings({
+      webdav: {
+        ...device.webdav,
+        enabled: false,
+        serverUrl: 'https://dav.other',
+        rootPath: '/other',
+      },
+    });
+    const merged = mergeRestoredSettings(device, sanitizeSettingsForBackup(other));
+    expect(merged.webdav).toMatchObject({
+      enabled: true,
+      serverUrl: 'https://dav.example',
+      username: 'wuser',
+      password: 'wpass',
+      rootPath: '/',
+    });
+  });
+
+  it('restores a WebDAV server with its sign-in from a backup that has them', () => {
+    const other = makeSettings({
+      webdav: {
+        ...makeSettings().webdav,
+        serverUrl: 'https://dav.other',
+        username: 'other',
+        password: 'other-pass',
+        rootPath: '/other',
+      },
+    });
+    const backup = sanitizeSettingsForBackup(other, { includeCredentials: true });
+    expect(mergeRestoredSettings(makeSettings(), backup).webdav).toMatchObject({
+      enabled: true,
+      serverUrl: 'https://dav.other',
+      username: 'other',
+      password: 'other-pass',
+      rootPath: '/other',
+    });
   });
 
   it('restores a server with its own credentials and none of this device’s', () => {

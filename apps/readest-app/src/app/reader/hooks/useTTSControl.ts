@@ -776,9 +776,12 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     // voice can still show below it, or read as shown when measured against
     // that chapter, but following from there turns back to the voice's
     // chapter at once, undoing the scroll: it has been left behind (#8310).
+    // Read Aloud's own follow isn't that: at a chapter's top, the lines it
+    // keeps above the voice are the previous chapter's end.
     const ttsSectionIndex = ttsController.getSectionIndex();
     const inOtherSection =
       !!view?.renderer.scrolled &&
+      !isAtFollowPosition(view) &&
       view.book.rendition?.layout !== 'pre-paginated' &&
       ttsSectionIndex !== null &&
       ttsSectionIndex !== view.renderer.primaryIndex;
