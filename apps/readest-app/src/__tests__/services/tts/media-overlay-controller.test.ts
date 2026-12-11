@@ -285,6 +285,53 @@ describe('narration selection', () => {
     expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
   });
 
+  // Readers who keep the audiobook elsewhere strip the audio from a read-aloud
+  // EPUB and leave its text and SMIL (#8598).
+  test('a book whose narration audio was stripped is synthesized, and offers no narrator', async () => {
+    const view = makeView([false, true, true]);
+    const getSize = vi.fn(() => 0);
+    Object.assign(view.book, { getSize });
+    const controller = new TTSController(null, view);
+    await controller.init();
+
+    expect(controller.narrationAvailable).toBe(false);
+    expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+    expect(getSize).toHaveBeenCalledWith('OEBPS/ch.mp3');
+    const voices = await controller.getVoices('en');
+    expect(voices.some((group) => group.engine === 'media-overlay')).toBe(false);
+  });
+
+  test('a book that lost only some of its narration audio keeps its narrator', async () => {
+    const view = makeView([true, true]);
+    view.book.sections![1]!.mediaOverlay!.href = 'OEBPS/ch2.smil';
+    Object.assign(view.book, {
+      loadText: async (href: string) =>
+        href === 'OEBPS/ch2.smil' ? SMIL.replaceAll('ch.mp3', 'ch2.mp3') : SMIL,
+      getSize: (href: string) => (href === 'OEBPS/ch2.mp3' ? 4096 : 0),
+    });
+    const controller = new TTSController(null, view);
+    await controller.init();
+
+    expect(controller.narrationActive).toBe(true);
+  });
+
+  test('a book whose narration never finishes loading is synthesized', async () => {
+    vi.useFakeTimers();
+    try {
+      const view = makeView([true]);
+      Object.assign(view.book, { loadText: () => new Promise(() => {}) });
+      const controller = new TTSController(null, view);
+      let ready = false;
+      void controller.init().then(() => (ready = true));
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(ready).toBe(true);
+      expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('a paired audiobook is offered as narration without EPUB media overlays', async () => {
     const view = makePairedView();
     const appService = {
