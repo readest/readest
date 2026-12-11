@@ -1,4 +1,5 @@
 import type { BookDoc } from '@/libs/document';
+import { parseSmilDocument, smilAudioEnds } from './parseSmil';
 
 export { parseSmil, parseSmilClock, type SmilPar } from './parseSmil';
 export {
@@ -22,6 +23,23 @@ export const hasMediaOverlays = (book: BookDoc | null | undefined): boolean =>
   !!book?.loadText &&
   !!book.loadBlob &&
   !!book.sections?.some((section) => section.mediaOverlay?.href);
+
+// Whether the book also holds audio for its Media Overlays. Readers who keep
+// the audiobook elsewhere strip the audio from a read-aloud EPUB and leave its
+// text and SMIL (#8598): there is no recording to play in that one. Reads SMIL
+// files only until one names audio the book has, normally the first.
+export const hasEmbeddedNarration = async (book: BookDoc | null | undefined): Promise<boolean> => {
+  if (!book || !hasMediaOverlays(book)) return false;
+  for (const section of book.sections) {
+    const href = section.mediaOverlay?.href;
+    if (!href) continue;
+    const xml = await book.loadText!(href).catch(() => null);
+    const doc = xml ? parseSmilDocument(xml) : null;
+    const files = doc ? [...smilAudioEnds(doc, href).keys()] : [];
+    if (files.some((file) => book.getSize?.(file) !== 0)) return true;
+  }
+  return false;
+};
 
 // Nearest section at or after (direction 1) / at or before (direction -1)
 // `from` that has a Media Overlay. Sections without one carry no narration, so

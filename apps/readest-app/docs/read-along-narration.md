@@ -139,6 +139,9 @@ Readest as usual.
    list. The choice is remembered per book; picking the narrator again returns
    to the recording.
 
+An EPUB whose audio was stripped, leaving its text and SMIL, has no recording
+to play: it offers no narrator, and Read Aloud uses a synthetic voice (#8598).
+
 Two behaviours worth knowing:
 
 - **The highlight follows the recording exactly.** Media Overlays time whole
@@ -352,7 +355,8 @@ reader's own highlight style.
 A book that carries embedded narration shows a headphones badge on its library
 cover.
 `Book.hasNarration` is set at import time (`importBook` in
-`src/services/bookService.ts`) because the library list never opens the file. It
+`src/services/bookService.ts`) when the file holds audio its overlays name
+(`hasEmbeddedNarration`), because the library list never opens the file. It
 is derived from the file on every import, like `format`, so it needs none of the
 field-level LWW timestamps that user-editable book fields carry.
 

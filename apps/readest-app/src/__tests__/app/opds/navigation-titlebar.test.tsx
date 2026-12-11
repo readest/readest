@@ -40,6 +40,9 @@ vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
     startDragging,
     toggleMaximize: vi.fn().mockResolvedValue(undefined),
+    isMaximized: async () => false,
+    isFullscreen: async () => false,
+    onResized: async () => () => {},
   }),
 }));
 

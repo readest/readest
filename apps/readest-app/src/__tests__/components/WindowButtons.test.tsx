@@ -9,6 +9,8 @@ const startDragging = vi.fn().mockResolvedValue(undefined);
 const startPointerWindowMove = vi.fn().mockResolvedValue(undefined);
 let hasWindowBar = false;
 let pointerWindowControls = false;
+let windowState = { maximized: false, fullscreen: false };
+let onWindowResized: (() => void) | undefined;
 
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ appService: { hasWindowBar } }),
@@ -31,6 +33,14 @@ vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
     startDragging,
     toggleMaximize: vi.fn().mockResolvedValue(undefined),
+    isMaximized: async () => windowState.maximized,
+    isFullscreen: async () => windowState.fullscreen,
+    onResized: async (handler: () => void) => {
+      onWindowResized = handler;
+      return () => {
+        onWindowResized = undefined;
+      };
+    },
   }),
 }));
 
@@ -66,6 +76,7 @@ describe('WindowButtons', () => {
     vi.clearAllMocks();
     hasWindowBar = false;
     pointerWindowControls = false;
+    windowState = { maximized: false, fullscreen: false };
   });
 
   it('does not register desktop title-bar gestures when the platform has no window bar', async () => {
@@ -113,6 +124,32 @@ describe('WindowButtons', () => {
 
     expect(startPointerWindowMove).toHaveBeenCalledOnce();
     expect(startDragging).not.toHaveBeenCalled();
+  });
+
+  it('shows on the maximize button whether it will maximize or restore (#8637)', async () => {
+    hasWindowBar = true;
+    render(<WindowButtonsHarness />);
+    const icon = () => screen.getByRole('button', { name: 'Maximize or Restore' }).innerHTML;
+    const setWindowState = async (state: typeof windowState) => {
+      windowState = state;
+      await act(async () => {
+        onWindowResized?.();
+        await flush();
+      });
+    };
+    await act(flush);
+    const maximizeIcon = icon();
+
+    await setWindowState({ maximized: true, fullscreen: false });
+    const restoreIcon = icon();
+    expect(restoreIcon).not.toBe(maximizeIcon);
+
+    // The button also leaves fullscreen, so it restores there too.
+    await setWindowState({ maximized: false, fullscreen: true });
+    expect(icon()).toBe(restoreIcon);
+
+    await setWindowState({ maximized: false, fullscreen: false });
+    expect(icon()).toBe(maximizeIcon);
   });
 
   describe('search field in the title bar', () => {
