@@ -22,6 +22,7 @@
 , gst_all_1
 , fetchurl
 , runCommand
+, libglvnd
 ,
 }:
 let
@@ -131,6 +132,16 @@ rustPlatform.buildRustPackage (finalAttrs: {
   # The shared X11 list includes dlopen dependencies that autoPatchelf cannot
   # discover; put them on the RUNPATH so they are available at run time.
   runtimeDependencies = linuxDependencies.x11;
+
+  # runtimeDependencies only reaches the RUNPATH of the readest binary itself.
+  # ANGLE dlopens libGL.so.1 from CEF's own libraries, whose RUNPATH does not
+  # include it, so without a search path the GPU process has no OpenGL and
+  # Chromium falls back to software compositing.
+  preFixup = ''
+    gappsWrapperArgs+=(
+      --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath [ libglvnd ]}"
+    )
+  '';
 
   postPatch = ''
     substituteInPlace src-tauri/tauri.conf.json \

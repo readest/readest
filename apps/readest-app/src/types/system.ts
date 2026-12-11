@@ -91,6 +91,12 @@ export interface SaveLibraryBooksOptions {
    * Use when subsequent state changes depend on this write having completed.
    */
   throwOnFailure?: boolean;
+  /**
+   * Books this save only records reading for. Every page turn stamps their
+   * rows, which says nothing about a delete made in another window or tab
+   * since: one deleted on disk stays deleted, and is reported.
+   */
+  reading?: { hashes: ReadonlySet<string>; onDeleted: (tombstone: Book) => void };
 }
 
 export interface AppService {

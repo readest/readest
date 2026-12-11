@@ -77,6 +77,9 @@ import { GET as authGET } from '@/app/api/crosspoint/users/auth/route';
 import { GET as progressGET } from '@/app/api/crosspoint/syncs/progress/[document]/route';
 import { PUT as progressPUT } from '@/app/api/crosspoint/syncs/progress/route';
 import { DELETE as keyDELETE } from '@/app/api/crosspoint/keys/[id]/route';
+import { POST as vocabularyPOST } from '@/app/api/crosspoint/vocabulary/route';
+import { getPrimaryLanguage } from '@/utils/book';
+import { vocabularyLang } from '@/services/vocabulary/entry';
 import {
   GET as clippingsGET,
   PUT as clippingsPUT,
@@ -1553,5 +1556,241 @@ describe('a document named by its file name', () => {
     }
     expect(wrote('book_configs')).toBe(false);
     expect(wrote('stat_pages')).toBe(false);
+  });
+});
+
+// Lookups the reader saved in /Vocabulary.txt (Save Vocabulary Lookups), sent
+// by the plugin's web card: the firmware has no event for them.
+describe('vocabulary', () => {
+  const BOOK = '0123456789abcdef0123456789abcdef';
+  const TITLE = "Alice's Adventures in Wonderland";
+  // Renamed in Readest; source_title keeps the file's own title.
+  const libraryBook = {
+    book_hash: BOOK,
+    title: 'Alice in Wonderland',
+    source_title: TITLE,
+    author: 'Lewis Carroll',
+    format: 'EPUB',
+    metadata: JSON.stringify({ title: TITLE, language: 'en-GB' }),
+  };
+  // One line of /Vocabulary.txt as the card sends it: the definition and the
+  // reader's layout fields stay on the reader.
+  const lookup = {
+    word: 'Curiouser',
+    title: TITLE,
+    author: 'Lewis Carroll',
+    timestamp: 1790000000,
+  };
+  const send = (body: unknown, headers = deviceHeaders()) =>
+    vocabularyPOST(post('/vocabulary', body, headers));
+  const saved = () =>
+    calls.find(([table, method]) => table === 'vocabulary' && method === 'upsert')?.[2] as
+      | Record<string, unknown>[]
+      | undefined;
+
+  it('adds each lookup to the Vocabulary as a lookup in Readest would be', async () => {
+    results['books.select'] = { data: [libraryBook], error: null };
+    results['vocabulary.upsert'] = { data: [{}, {}], error: null };
+    const res = await send({
+      lookups: [lookup, { ...lookup, word: ' Jabberwock ', timestamp: 1790000600 }],
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ words: 2 });
+    // The library book's title, as Readest's own lookups in it show.
+    const book = { bookHash: BOOK, bookTitle: 'Alice in Wonderland', bookAuthor: 'Lewis Carroll' };
+    const row = (word: string, at: number) => ({
+      user_id: USER,
+      id: `en:${word.toLowerCase()}`,
+      lang: 'en',
+      word_key: word.toLowerCase(),
+      word,
+      state: 'none',
+      hint: null,
+      // The reader saves no sentence, so the looked-up text stands in for
+      // it, as it does in Readest when no sentence is found.
+      occurrences: [{ sentence: word, ...book, at }],
+      created_at: at,
+      // A lookup never changes a word's mark from another device.
+      modified_at: 0,
+      deleted_at: null,
+      updated_at: NOW,
+    });
+    expect(saved()).toEqual([row('Curiouser', 1790000000000), row('Jabberwock', 1790000600000)]);
+    // The book is found once, the way a rewritten copy is: by its title.
+    expect(calls.filter(([table, method]) => table === 'books' && method === 'or')).toEqual([
+      ['books', 'or', `source_title.ilike.${TITLE},title.ilike.${TITLE}`],
+    ]);
+  });
+
+  it('drops the punctuation the reader saves around a word, as its lookup did', async () => {
+    results['books.select'] = { data: [libraryBook], error: null };
+    // The reader saves the word as printed, with what touches it on the page.
+    await send({
+      lookups: [
+        { ...lookup, word: '‘Curiouser,' },
+        { ...lookup, word: "Alice's" },
+      ],
+    });
+    const words = saved()?.map(({ id, word, occurrences }) => [
+      id,
+      word,
+      (occurrences as { sentence: string }[])[0]!.sentence,
+    ]);
+    expect(words).toEqual([
+      ['en:curiouser', 'Curiouser', 'Curiouser'],
+      ["en:alice's", "Alice's", "Alice's"],
+    ]);
+  });
+
+  it('keeps the mark, hint and sentences of a word already in the Vocabulary', async () => {
+    results['books.select'] = { data: [libraryBook], error: null };
+    const earlier = { sentence: 'Curiouser and curiouser!', bookHash: BOOK, at: 1780000000000 };
+    results['vocabulary.select'] = {
+      data: [
+        {
+          id: 'en:curiouser',
+          lang: 'en',
+          word_key: 'curiouser',
+          word: 'curiouser',
+          state: 'learning',
+          hint: 'more curious',
+          occurrences: [earlier],
+          created_at: 1780000000000,
+          modified_at: 1785000000000,
+          deleted_at: null,
+        },
+      ],
+      error: null,
+    };
+    await send({ lookups: [lookup] });
+    expect(calls).toContainEqual(['vocabulary', 'in', 'id', ['en:curiouser']]);
+    expect(saved()).toEqual([
+      expect.objectContaining({
+        word: 'curiouser',
+        state: 'learning',
+        hint: 'more curious',
+        created_at: 1780000000000,
+        modified_at: 1785000000000,
+        occurrences: [
+          {
+            sentence: 'Curiouser',
+            bookHash: BOOK,
+            bookTitle: 'Alice in Wonderland',
+            bookAuthor: 'Lewis Carroll',
+            at: 1790000000000,
+          },
+          earlier,
+        ],
+      }),
+    ]);
+  });
+
+  it('files a lookup in a book Readest doesn’t have under no language', async () => {
+    results['books.select'] = { data: [{ ...libraryBook, source_title: 'Other' }], error: null };
+    await send({ lookups: [lookup] });
+    expect(saved()).toEqual([
+      expect.objectContaining({
+        id: 'und:curiouser',
+        lang: 'und',
+        occurrences: [
+          {
+            sentence: 'Curiouser',
+            bookTitle: TITLE,
+            bookAuthor: 'Lewis Carroll',
+            at: 1790000000000,
+          },
+        ],
+      }),
+    ]);
+  });
+
+  // Readest files a lookup under its book's primary language, so a word looked
+  // up on the reader and in Readest is one word.
+  it('files a word under the language Readest gives the book', async () => {
+    const cases: [unknown, string][] = [
+      ['en-GB', 'en'],
+      ['ENG', 'en'],
+      ['zho', 'zh'],
+      ['zh-Hant', 'zh'],
+      ['haw', 'haw'],
+      [['fr', 'en'], 'fr'],
+      ['und', 'en'],
+      ['xx', 'en'],
+      ['', 'en'],
+      [undefined, 'en'],
+      [42, 'en'],
+    ];
+    for (const [language, lang] of cases) {
+      calls = [];
+      results['books.select'] = {
+        data: [{ ...libraryBook, metadata: JSON.stringify({ language }) }],
+        error: null,
+      };
+      await send({ lookups: [lookup] });
+      expect(saved()?.[0]).toMatchObject({ id: `${lang}:curiouser`, lang });
+      expect(vocabularyLang(getPrimaryLanguage(language as string))).toBe(lang);
+    }
+  });
+
+  it('dates a lookup made before the reader’s clock was set to when it arrives', async () => {
+    results['books.select'] = { data: [libraryBook], error: null };
+    await send({ lookups: [{ ...lookup, timestamp: null }] });
+    const now = Date.parse(NOW);
+    expect(saved()).toEqual([
+      expect.objectContaining({
+        created_at: now,
+        occurrences: [expect.objectContaining({ at: now })],
+      }),
+    ]);
+  });
+
+  // Dated later than a delete, it would bring the word back on every send.
+  it('dates a lookup from a clock set in the future to when it arrives', async () => {
+    results['books.select'] = { data: [libraryBook], error: null };
+    await send({ lookups: [{ ...lookup, timestamp: 4070908800 }] });
+    const now = Date.parse(NOW);
+    expect(saved()).toEqual([
+      expect.objectContaining({
+        created_at: now,
+        occurrences: [expect.objectContaining({ at: now })],
+      }),
+    ]);
+  });
+
+  it('skips lookups it can’t file and saves the rest', async () => {
+    results['books.select'] = { data: [libraryBook], error: null };
+    await send({ lookups: [{ ...lookup, word: '…' }, { title: TITLE }, 'junk', null, lookup] });
+    expect(saved()).toEqual([expect.objectContaining({ id: 'en:curiouser' })]);
+
+    calls = [];
+    const res = await send({ lookups: [] });
+    expect(await res.json()).toEqual({ words: 0 });
+    expect(wrote('vocabulary')).toBe(false);
+  });
+
+  it('rejects readers without a valid key and malformed requests without writing', async () => {
+    results['crosspoint_devices.select'] = { data: [], error: null };
+    expect((await send({ lookups: [lookup] })).status).toBe(401);
+
+    results['crosspoint_devices.select'] = { data: [{ user_id: USER }], error: null };
+    expect((await send('nope')).status).toBe(400);
+    expect((await send({ lookups: lookup })).status).toBe(400);
+    expect((await send({ lookups: Array(101).fill(lookup) })).status).toBe(413);
+    expect(wrote('vocabulary')).toBe(false);
+  });
+
+  it('reports database failures', async () => {
+    results['books.select'] = { data: null, error: boom };
+    expect((await send({ lookups: [lookup] })).status).toBe(500);
+    expect(wrote('vocabulary')).toBe(false);
+
+    results['books.select'] = { data: [libraryBook], error: null };
+    results['vocabulary.select'] = { data: null, error: boom };
+    expect((await send({ lookups: [lookup] })).status).toBe(500);
+    expect(wrote('vocabulary')).toBe(false);
+
+    results['vocabulary.select'] = { data: [], error: null };
+    results['vocabulary.upsert'] = { data: null, error: boom };
+    expect((await send({ lookups: [lookup] })).status).toBe(500);
   });
 });

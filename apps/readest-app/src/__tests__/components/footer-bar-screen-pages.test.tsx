@@ -24,6 +24,8 @@ vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: { isMobile
 vi.mock('@/store/readerStore', () => {
   const view = {
     renderer: { page: 1, getContents: () => [] },
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
     getSectionFractions: () => [0, 0.25, 0.5, 1],
     goToFraction,
     goTo,

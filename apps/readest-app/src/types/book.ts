@@ -729,6 +729,16 @@ export interface PageboundBookLink {
   title: string;
 }
 
+/** The NeoDB edition this file syncs to; device-local like `hardcover`. */
+export interface NeoDBBookLink {
+  /** Catalog items are per server, so a link only holds on the server it came from. */
+  server: string;
+  uuid: string;
+  title: string;
+  /** The NeoDB note posted for each highlight, by highlight id: the only notes a sync may change. */
+  notes?: Record<string, string>;
+}
+
 export interface BookConfig {
   schemaVersion?: number;
   bookHash?: string;
@@ -750,6 +760,7 @@ export interface BookConfig {
   audiobook?: PairedAudiobook;
   hardcover?: HardcoverBookLink;
   pagebound?: PageboundBookLink;
+  neodb?: NeoDBBookLink;
   /**
    * Downloaded read-aloud packs each sync destination holds, by destination
    * id. Both syncs carry it and merge it as a union, never by updatedAt, so

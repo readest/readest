@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { render, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 import { Book } from '@/types/book';
+import type { BookMetadata } from '@/libs/document';
+import { LibraryGroupByType } from '@/types/settings';
+import { formatAuthors } from '@/utils/book';
+import { createBookGroups } from '@/app/library/utils/libraryUtils';
 import BookDetailView from '@/components/metadata/BookDetailView';
 import { DropdownProvider } from '@/context/DropdownContext';
 
@@ -264,6 +268,129 @@ describe('BookDetailView tags and subjects', () => {
     expect(onMetadataValueClick).toHaveBeenCalledWith('subject', 'History');
     fireEvent.click(getByText('Favorite'));
     expect(onMetadataValueClick).toHaveBeenCalledWith('tag', 'Favorite');
+  });
+});
+
+// Each author is a chip, as subjects and tags are, and a click opens that
+// author's books. The chips are the names Group by Author files the book
+// under, so a click always finds its group: separate creators joined in the
+// book's language, and a one-person "Last, First" creator kept whole.
+describe('BookDetailView authors', () => {
+  const creators = (...names: string[]) =>
+    names.map((name) => ({ name })) as unknown as BookMetadata['author'];
+  const authorBook = (names: string[], language: string, format = 'EPUB') =>
+    makeBook({
+      format: format as Book['format'],
+      author: formatAuthors(creators(...names), language),
+      primaryLanguage: language,
+      metadata: { title: 'Test Book', author: creators(...names), language },
+    });
+  // The Author(s) section, below the header's author line.
+  const authorSection = () => screen.getByText(/^Authors?$/).parentElement!;
+  // The chips of the row holding the first author's chip.
+  const chipsFor = (book: Book, first: string) => {
+    const onMetadataValueClick = vi.fn();
+    renderView({ book, metadata: book.metadata!, onMetadataValueClick });
+    const row = within(authorSection()).getByRole('button', { name: first }).parentElement!;
+    return { onMetadataValueClick, names: [...row.children].map((chip) => chip.textContent) };
+  };
+  const authorGroups = (book: Book) =>
+    createBookGroups([book], LibraryGroupByType.Author).flatMap((item) =>
+      'books' in item ? [item.name] : [],
+    );
+
+  it('shows each creator of a German book as its own chip', () => {
+    const book = authorBook(['Anna Seghers', 'Bertolt Brecht', 'Erich Kästner'], 'de');
+    expect(book.author).toBe('Anna Seghers, Bertolt Brecht und Erich Kästner');
+
+    const { names } = chipsFor(book, 'Anna Seghers');
+
+    expect(names).toEqual(['Anna Seghers', 'Bertolt Brecht', 'Erich Kästner']);
+    expect(names).toEqual(authorGroups(book));
+  });
+
+  it('keeps a last-name-first creator whole', () => {
+    const book = authorBook(['Le Guin, Ursula K.'], 'en');
+
+    const { names } = chipsFor(book, 'Le Guin, Ursula K.');
+
+    expect(names).toEqual(['Le Guin, Ursula K.']);
+    expect(names).toEqual(authorGroups(book));
+  });
+
+  it("opens the clicked author's books", () => {
+    const book = authorBook(['Terry Pratchett', 'Neil Gaiman'], 'en');
+    const { onMetadataValueClick } = chipsFor(book, 'Terry Pratchett');
+
+    fireEvent.click(within(authorSection()).getByRole('button', { name: 'Neil Gaiman' }));
+
+    expect(onMetadataValueClick).toHaveBeenCalledExactlyOnceWith('author', 'Neil Gaiman');
+  });
+});
+
+// The author line under the title reads as it always has, and each name in it
+// opens that author's books, as the name's chip does.
+describe('BookDetailView author line', () => {
+  const creators = (...names: string[]) =>
+    names.map((name) => ({ name })) as unknown as BookMetadata['author'];
+  const germanBook = (author?: string) => {
+    const names = creators('Anna Seghers', 'Bertolt Brecht', 'Erich Kästner');
+    return makeBook({
+      author: author ?? formatAuthors(names, 'de'),
+      primaryLanguage: 'de',
+      metadata: { title: 'Test Book', author: names, language: 'de' },
+    });
+  };
+  const authorLine = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>('.title-author p:nth-child(2)')!;
+  const linksIn = (line: HTMLElement) =>
+    within(line)
+      .queryAllByRole('button')
+      .map((link) => link.textContent);
+
+  it('keeps the text and makes each name a link', () => {
+    const book = germanBook();
+    const { container } = renderView({
+      book,
+      metadata: book.metadata!,
+      onMetadataValueClick: vi.fn(),
+    });
+
+    const line = authorLine(container);
+    expect(line.textContent).toBe('Anna Seghers, Bertolt Brecht und Erich Kästner');
+    expect(linksIn(line)).toEqual(['Anna Seghers', 'Bertolt Brecht', 'Erich Kästner']);
+  });
+
+  it("keeps a reader's own author text", () => {
+    const book = germanBook('Seghers & Brecht');
+    const { container } = renderView({
+      book,
+      metadata: book.metadata!,
+      onMetadataValueClick: vi.fn(),
+    });
+
+    const line = authorLine(container);
+    expect(line.textContent).toBe('Seghers & Brecht');
+    expect(linksIn(line)).toEqual(['Seghers', 'Brecht']);
+  });
+
+  it("opens the author's books on a click", () => {
+    const book = germanBook();
+    const onMetadataValueClick = vi.fn();
+    const { container } = renderView({ book, metadata: book.metadata!, onMetadataValueClick });
+
+    fireEvent.click(within(authorLine(container)).getByRole('button', { name: 'Bertolt Brecht' }));
+
+    expect(onMetadataValueClick).toHaveBeenCalledExactlyOnceWith('author', 'Bertolt Brecht');
+  });
+
+  it('stays plain text where no author can be opened', () => {
+    const book = germanBook();
+    const { container } = renderView({ book, metadata: book.metadata! });
+
+    const line = authorLine(container);
+    expect(line.textContent).toBe('Anna Seghers, Bertolt Brecht und Erich Kästner');
+    expect(linksIn(line)).toEqual([]);
   });
 });
 

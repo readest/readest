@@ -43,10 +43,12 @@ import { getAnnotationOverlayColor } from '../utils/annotatorUtil';
 import {
   followedContent,
   followInScrolledView,
+  glideToPage,
   isAtFollowPosition,
   isFollowGliding,
   isRendered,
   placesScrolledFollow,
+  showsPagesAround,
 } from '../utils/followRange';
 
 interface UseTTSControlProps {
@@ -379,6 +381,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
             author: bookData.book.author,
             coverImageUrl: bookData.book.coverImageUrl || null,
             metadataMode: getViewSettings(bookKey)?.ttsMediaMetadata ?? 'sentence',
+            nameBookWithAuthor: true,
             getSectionLabel: () => getProgress(bookKey)?.sectionLabel,
           });
         }
@@ -716,10 +719,13 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     // voice can still show below it, or read as shown when measured against
     // that chapter, but following from there turns back to the voice's
     // chapter at once, undoing the scroll: it has been left behind (#8310).
+    // Read Aloud's own follow isn't that: at a chapter's top, the lines it
+    // keeps above the voice are the previous chapter's end.
     const view = getView(bookKey);
     const ttsSectionIndex = ttsController.getSectionIndex();
     const inOtherSection =
       !!view?.renderer.scrolled &&
+      !isAtFollowPosition(view) &&
       view.book.rendition?.layout !== 'pre-paginated' &&
       ttsSectionIndex !== null &&
       ttsSectionIndex !== view.renderer.primaryIndex;
@@ -758,6 +764,23 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progress]);
+
+  // A page drawn again in place, as a PDF page is on a resize, rotation or
+  // zoom, gets a new overlayer with no relocate, so the effect above doesn't
+  // redraw the voice's marks on it (#8582). foliate emits create-overlay just
+  // before it attaches that overlayer: draw once it is attached.
+  useEffect(() => {
+    const view = getView(bookKey);
+    if (!ttsController || !view) return;
+    const redraw = () =>
+      queueMicrotask(() => {
+        ttsController.drawLoopRange();
+        ttsController.reapplyCurrentHighlight();
+      });
+    view.addEventListener('create-overlay', redraw);
+    return () => view.removeEventListener('create-overlay', redraw);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ttsController, bookKey]);
 
   // Location tracking — keep followingTTSLocationRef in sync with showBackToCurrentTTSLocation
   useEffect(() => {
@@ -892,6 +915,23 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       const sections = view?.book.sections;
       if (!sections || sectionIndex < 0 || sectionIndex >= sections.length) return;
       sectionChangingTimestampRef.current = Date.now();
+      // Reading on into the next page of a scrolled strip, which loads pages
+      // screens ahead: glide there, or on from a page with little or nothing to
+      // read that the view is still gliding to. The first words are followed
+      // from where the glide leaves the view, so it is one move.
+      const page = view.renderer.getContents().find((x) => x.index === sectionIndex);
+      const pagesAhead = sectionIndex - view.renderer.primaryIndex;
+      if (
+        page &&
+        showsPagesAround(view) &&
+        (pagesAhead === 1 || (pagesAhead > 1 && isFollowGliding(view))) &&
+        view.renderer.hasAttribute('animated') &&
+        !document.hidden
+      ) {
+        jumpNextFollowRef.current = false;
+        glideToPage(view, page.doc);
+        return;
+      }
       jumpNextFollowRef.current = true;
       const resolved = view.resolveNavigation(sectionIndex);
       // Await so TTSController's `await onSectionChange` doesn't proceed to
@@ -1101,6 +1141,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           author: bookData.book.author,
           coverImageUrl: bookData.book.coverImageUrl || null,
           metadataMode: viewSettings.ttsMediaMetadata ?? 'sentence',
+          nameBookWithAuthor: true,
           getSectionLabel: () => getProgress(bookKey)?.sectionLabel,
         });
         // Reflect a standing "End of Chapter" preference (or an already-armed

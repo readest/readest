@@ -781,7 +781,7 @@ export class TTSController extends EventTarget {
     if (this.#usesPairedAudiobook(view.book) && this.#pairedAudiobook) {
       return loadPairedAudiobookSection(view.book, this.#pairedAudiobook, sectionIndex, doc, lang);
     }
-    return loadMediaOverlaySection(view.book, sectionIndex, doc, lang);
+    return loadMediaOverlaySection(view.book, sectionIndex, doc, lang, this.#createNodeFilter());
   }
 
   #getPrimaryContent() {
@@ -1307,15 +1307,32 @@ export class TTSController extends EventTarget {
     return capabilities.mediaClock && capabilities.textHighlight !== false;
   }
 
+  // The recording being read. Its timeline holds clips, which can be single
+  // words, so the lyric view maps its lines (sentences) to and from them.
+  get #narratedSection(): MediaOverlaySection | null {
+    return this.narrationActive ? this.#mediaOverlaySection : null;
+  }
+
+  #lyricOfTimelineIndex(index: number): number {
+    return this.#narratedSection?.sentenceIndexOf(index) ?? index;
+  }
+
+  #timelineIndexOfLyric(index: number): number {
+    const narration = this.#narratedSection;
+    return narration ? (narration.sentences[index]?.firstPar ?? -1) : index;
+  }
+
   // The sentences of the section now playing, as display lines. Section-scoped
   // exactly like the scrubber: one chapter is one lyric sheet.
   async getLyrics(): Promise<{ sectionIndex: number; sheet: number; lines: string[] } | null> {
     if (!this.supportsLyrics()) return null;
     const timeline = await this.ensureTimeline();
     if (!timeline || timeline.length === 0) return null;
+    const narration = this.#narratedSection;
     const lines: string[] = [];
-    for (let i = 0; i < timeline.length; i++) {
-      lines.push(normalizeLyricText(timeline.sentenceAt(i)?.text ?? ''));
+    for (let i = 0; i < (narration?.sentences.length ?? timeline.length); i++) {
+      const sentence = narration ? narration.sentences[i] : timeline.sentenceAt(i);
+      lines.push(normalizeLyricText(sentence?.text ?? ''));
     }
     return { sectionIndex: this.#ttsSectionIndex, sheet: this.#ttsDocSheet, lines };
   }
@@ -1325,9 +1342,12 @@ export class TTSController extends EventTarget {
   getCurrentLyricIndex(): number {
     const timeline = this.#sectionTimeline;
     if (!timeline || this.#timelineSectionIndex !== this.#ttsSectionIndex) return -1;
-    if (this.#currentSentenceIndex >= 0) return this.#currentSentenceIndex;
-    const range = this.#getTts()?.getLastRange();
-    return range ? timeline.indexOfRange(range) : -1;
+    let index = this.#currentSentenceIndex;
+    if (index < 0) {
+      const range = this.#getTts()?.getLastRange();
+      index = range ? timeline.indexOfRange(range) : -1;
+    }
+    return this.#lyricOfTimelineIndex(index);
   }
 
   // Playing, but nothing audible for a while: synthesis, network, decode, or
@@ -1343,10 +1363,11 @@ export class TTSController extends EventTarget {
   // Start speaking at a lyric line. Unlike the scrubber's seek this always
   // plays — its only caller is the play button on the line under the reader's
   // finger, and that button means "read from here".
-  async seekToLyric(index: number): Promise<void> {
+  async seekToLyric(line: number): Promise<void> {
     this.clearSeekPreview();
     await this.initViewTTS();
     const timeline = await this.ensureTimeline();
+    const index = this.#timelineIndexOfLyric(line);
     const sentence = timeline?.sentenceAt(index);
     if (!sentence) return;
     // Same handover rule as seekToTime: a live session hands over to the
@@ -1358,10 +1379,10 @@ export class TTSController extends EventTarget {
   // Where a lyric line sits in the book, for the page readout on the seek row.
   // Resolved through the same CFI -> location machinery the footer uses, so the
   // number the reader sees while dragging matches the one they left behind.
-  async getLyricPage(index: number): Promise<PageInfo | null> {
+  async getLyricPage(line: number): Promise<PageInfo | null> {
     const timeline = this.#sectionTimeline;
     if (!timeline || this.#timelineSectionIndex !== this.#ttsSectionIndex) return null;
-    const sentence = timeline.sentenceAt(index);
+    const sentence = timeline.sentenceAt(this.#timelineIndexOfLyric(line));
     if (!sentence) return null;
     try {
       const cfi = this.view.getCFI(this.#ttsSectionIndex, sentence.range);
@@ -2354,7 +2375,8 @@ export class TTSController extends EventTarget {
     };
     const first = start.sectionIndex < section ? 0 : lineOf(start.cfi);
     const last = end.sectionIndex > section ? timeline.length - 1 : lineOf(end.cfi);
-    return first >= 0 && last >= 0 ? { start: first, end: last } : null;
+    if (first < 0 || last < 0) return null;
+    return { start: this.#lyricOfTimelineIndex(first), end: this.#lyricOfTimelineIndex(last) };
   }
 
   #cfiOf(range: Range): string | null {
@@ -2740,14 +2762,17 @@ export class TTSController extends EventTarget {
     if (!this.supportsPassageHighlight || this.#ttsSectionIndex < 0) return null;
     // While the next section opens, the range is still the outgoing one's.
     if (this.#ttsTextSectionIndex !== this.#ttsSectionIndex) return null;
-    let range = this.#getTts()?.getLastRange();
+    const tts = this.#getTts();
+    const sentence =
+      unit === 'sentence' && tts && 'getLastSentence' in tts ? tts.getLastSentence() : undefined;
+    let range = sentence?.range ?? tts?.getLastRange();
     if (range && unit === 'paragraph') range = paragraphRangeOf(range) ?? range;
     if (!range) return null;
     try {
       const cfi = this.view.getCFI(this.#ttsSectionIndex, range);
       const text = range.toString().trim();
       if (!cfi || !text) return null;
-      return { cfi, text };
+      return { cfi, text: sentence?.text ?? text };
     } catch {
       return null;
     }
@@ -2796,7 +2821,13 @@ export class TTSController extends EventTarget {
   ): { sectionIndex: number; sentenceIndex: number } | null {
     let located: { sectionIndex: number; sentenceIndex: number } | null = null;
     this.#resetSpeakWords();
-    this.dispatchEvent(new CustomEvent('tts-speak-mark', { detail: mark || { text: '' } }));
+    // A recording can mark single words, but the notification names the sentence.
+    const sentence = mark && this.#narratedSection?.sentenceByMark(mark.name);
+    this.dispatchEvent(
+      new CustomEvent('tts-speak-mark', {
+        detail: sentence ? { ...mark, text: sentence.text } : mark || { text: '' },
+      }),
+    );
     if (mark && mark.name !== '-1') {
       try {
         // When the active client highlights word-by-word, suppress the
@@ -2891,7 +2922,8 @@ export class TTSController extends EventTarget {
     // Word mode during playback: between a sentence's mark and its first word
     // boundary only the sentence tint shows; re-drawing the full sentence here
     // is exactly the flash word mode suppresses at setMark. Paused/stopped
-    // states keep the sentence re-draw (navigation UX).
+    // states keep the sentence re-draw (navigation UX), and so does a sentence
+    // the voice reported no words for: prepareSpeakWords drew it in full.
     if (
       this.state === 'playing' &&
       this.ttsClient.getCapabilities().wordBoundaries &&
@@ -2899,7 +2931,8 @@ export class TTSController extends EventTarget {
     ) {
       const range = this.#getTts()?.getLastRange();
       if (range) this.#drawSentenceTint(range);
-      return;
+      const wordless = this.#speakWordBaseRange && !this.#wordHighlightActive;
+      if (!wordless) return;
     }
     const range = this.#getTts()?.getLastRange();
     if (range) this.#getHighlighter()(range.cloneRange());

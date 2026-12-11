@@ -4,12 +4,10 @@ import { createSupabaseClient } from '@/utils/supabase';
 import { validateUserAndToken } from '@/utils/access';
 import { throttleSync } from '@/libs/syncThrottle';
 import { runMiddleware, corsAllMethods } from '@/utils/cors';
-import { mergeEntries } from '@/services/vocabulary/entry';
+import { saveVocabularyRows } from '@/libs/vocabulary';
 import {
   MAX_PULL_ROWS,
   MAX_PUSH_ROWS,
-  entryToRow,
-  rowToEntry,
   stripNul,
   validateRow,
   type VocabularyRow,
@@ -20,34 +18,6 @@ import {
 // (updated_at, id), so a page cut inside a run of rows sharing one timestamp
 // can't skip any. The push merges each row with the stored one (state and hint
 // from the newer edit, sentences unioned) instead of overwriting it.
-
-// Postgres program_limit_exceeded: here, an index row over the btree maximum.
-const ROW_TOO_LARGE = '54000';
-
-// The stored-row lookup lists ids in its URL. A batch of long "words" (whole
-// passages) made that URL longer than the server accepts, so each request's
-// list stays under this many URL-encoded characters (self-hosted Kong refuses
-// request lines over 8 KB). A longer single id still goes alone.
-const LOOKUP_URL_CHARS = 6000;
-
-const lookupChunks = (ids: string[]): string[][] => {
-  const chunks: string[][] = [];
-  let chunk: string[] = [];
-  let size = 0;
-  for (const id of new Set(ids)) {
-    // The quoted id and its comma, encoded as postgrest-js sends them.
-    const len = new URLSearchParams({ v: `"${id}",` }).toString().length - 2;
-    if (chunk.length && size + len > LOOKUP_URL_CHARS) {
-      chunks.push(chunk);
-      chunk = [];
-      size = 0;
-    }
-    chunk.push(id);
-    size += len;
-  }
-  if (chunk.length) chunks.push(chunk);
-  return chunks;
-};
 
 const errorResponse = (status: number, message: string) =>
   NextResponse.json({ error: message }, { status });
@@ -110,54 +80,12 @@ export async function POST(req: NextRequest) {
   }
   if (!incoming.length) return NextResponse.json({ rows: [], rejected }, { status: 200 });
 
-  const supabase = createSupabaseClient(token);
-  const stored = new Map<string, VocabularyRow>();
-  for (const ids of lookupChunks(incoming.map((r) => r.id))) {
-    const { data: existing, error: readError } = await supabase
-      .from('vocabulary')
-      .select('*')
-      .eq('user_id', user.id)
-      .in('id', ids);
-    if (readError) {
-      console.error('read vocabulary failed', readError);
-      return errorResponse(500, 'Failed to read vocabulary');
-    }
-    for (const r of (existing as VocabularyRow[] | null) ?? []) stored.set(r.id, r);
-  }
-
-  const updatedAt = new Date().toISOString();
-  const merged = new Map<string, VocabularyRow & { user_id: string; updated_at: string }>();
-  for (const r of incoming) {
-    const prior = merged.get(r.id) ?? stored.get(r.id);
-    const entry = prior ? mergeEntries(rowToEntry(prior), rowToEntry(r)) : rowToEntry(r);
-    merged.set(r.id, { ...entryToRow(entry), user_id: user.id, updated_at: updatedAt });
-  }
-
-  const toSave = [...merged.values()];
-  const upsert = (rows: typeof toSave) =>
-    supabase.from('vocabulary').upsert(rows, { onConflict: 'user_id,id' }).select('*');
-  let { data, error } = await upsert(toSave);
-  // An id too long for the table's indexes (54000: a whole passage saved as a
-  // word) fails the whole statement. Save the rows one at a time and report the
-  // ones Postgres refuses, so the device stops resending them. Any other error
-  // still fails the push, so the device keeps its words.
-  if (error?.code === ROW_TOO_LARGE) {
-    data = [];
-    error = null;
-    for (const row of toSave) {
-      const one = await upsert([row]);
-      if (one.error?.code === ROW_TOO_LARGE) rejected.push(row.id);
-      else if (one.error) {
-        error = one.error;
-        break;
-      } else data.push(...(one.data ?? []));
-    }
-  }
-  if (error) {
-    console.error('upsert vocabulary failed', error);
-    return errorResponse(500, 'Failed to save vocabulary');
-  }
-  return NextResponse.json({ rows: data ?? [], rejected }, { status: 200 });
+  const saved = await saveVocabularyRows(createSupabaseClient(token), user.id, incoming);
+  if (saved.error) return errorResponse(500, saved.error);
+  return NextResponse.json(
+    { rows: saved.rows, rejected: [...rejected, ...saved.rejected] },
+    { status: 200 },
+  );
 }
 
 const handler = async (req: NextApiRequest, res: NextApiResponse) => {

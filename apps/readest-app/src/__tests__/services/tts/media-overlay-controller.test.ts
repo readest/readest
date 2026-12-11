@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { getSentences } from 'foliate-js/tts.js';
+import { textWalker } from 'foliate-js/text-walker.js';
 
 import { TTSController } from '@/services/tts/TTSController';
 import type { TTSClient, TTSMessageEvent } from '@/services/tts/TTSClient';
@@ -895,6 +897,154 @@ describe('narration mark source and timeline', () => {
     await controller.initViewTTS(0);
 
     expect(controller.view.tts!.start()).toBe('<speak>text-source</speak>');
+  });
+});
+
+// A recording can be timed word by word. Its clips still drive playback and the
+// page highlight, but the transcript and Highlight Current Sentence are about
+// sentences (#8589).
+describe('word-timed narration', () => {
+  const WORDS = 'The fox ran home. Mr. Hale saw it.'.split(' ');
+
+  beforeEach(async () => {
+    const tts = await vi.importActual<typeof import('foliate-js/tts.js')>('foliate-js/tts.js');
+    const walker = await vi.importActual<typeof import('foliate-js/text-walker.js')>(
+      'foliate-js/text-walker.js',
+    );
+    vi.mocked(getSentences).mockImplementation(tts.getSentences);
+    vi.mocked(textWalker).mockImplementation(walker.textWalker);
+  });
+
+  afterEach(() => {
+    vi.mocked(getSentences).mockImplementation(function* () {});
+    vi.mocked(textWalker).mockReset();
+  });
+
+  const spans = WORDS.map((word, i) => `<span id="w${i}">${word}</span>`);
+  const makeController = async (html = `<p>${spans.join(' ')}</p>`, hideTranslation = false) => {
+    const view = makeView([true], [makeDoc(html)]);
+    view.book.loadText = vi.fn(
+      async () =>
+        `<smil xmlns="http://www.w3.org/ns/SMIL"><body>${WORDS.map((_, i) => par(`w${i}`, i, i + 1)).join('')}</body></smil>`,
+    );
+    const controller = new TTSController(null, view);
+    controller.setSkipEmbeddedTranslation(hideTranslation);
+    await controller.init();
+    await controller.initViewTTS(0);
+    return controller;
+  };
+  const speakWord = (controller: TTSController, index: number) =>
+    controller.dispatchSpeakMark({
+      offset: 0,
+      name: String(index),
+      text: WORDS[index]!,
+      language: 'en',
+    });
+
+  test('the transcript lists sentences and follows the one being read', async () => {
+    const controller = await makeController();
+
+    expect((await controller.getLyrics())!.lines).toEqual([
+      'The fox ran home.',
+      'Mr. Hale saw it.',
+    ]);
+    const active = WORDS.map((_, i) => {
+      speakWord(controller, i);
+      return controller.getCurrentLyricIndex();
+    });
+    expect(active).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
+  });
+
+  // The media notification's title. The controller announces a paragraph's first
+  // mark, and a paused step, itself; those flashed the bare word.
+  test('every announced mark carries its sentence', async () => {
+    const controller = await makeController();
+    const titles: string[] = [];
+    controller.addEventListener('tts-speak-mark', (e) => {
+      titles.push((e as CustomEvent<{ text: string }>).detail.text);
+    });
+
+    speakWord(controller, 0);
+    speakWord(controller, 5);
+    expect(titles).toEqual(['The fox ran home.', 'Mr. Hale saw it.']);
+
+    titles.length = 0;
+    controller.state = 'paused';
+    await controller.backward(true);
+    expect(titles.filter(Boolean)).toEqual(['Mr. Hale saw it.']);
+  });
+
+  test('a transcript line plays from its first word', async () => {
+    const controller = await makeController();
+    const from = vi.spyOn(controller.view.tts!, 'from');
+
+    await controller.seekToLyric(1);
+
+    expect((from.mock.calls[0]![0] as Range).toString()).toBe('Mr.');
+  });
+
+  test('Highlight Current Sentence saves the sentence, not the word', async () => {
+    const controller = await makeController();
+    speakWord(controller, 5);
+
+    expect(controller.getSpokenSentence()?.text).toBe('Mr. Hale saw it.');
+    const range = vi.mocked(controller.view.getCFI).mock.calls.at(-1)![1] as Range;
+    expect(range.toString().trim()).toBe('Mr. Hale saw it.');
+  });
+
+  test('Highlight Current Sentence leaves a footnote number out', async () => {
+    const controller = await makeController(
+      `<p>${spans.slice(0, 4).join(' ')}<sup><a href="#n">1</a></sup> ${spans.slice(4).join(' ')}</p>`,
+    );
+    speakWord(controller, 1);
+
+    expect(controller.getSpokenSentence()?.text).toBe('The fox ran home.');
+  });
+
+  test('a translation hidden in the book is not part of the sentence', async () => {
+    const controller = await makeController(
+      `<h1>${spans.slice(0, 3).join(' ')}<span class="immersive-translate-target-wrapper"> El zorro</span></h1><p>${spans.slice(3).join(' ')}</p>`,
+      true,
+    );
+
+    expect((await controller.getLyrics())!.lines[0]).toBe('The fox ran');
+  });
+
+  test('the A-B span marks the transcript lines its clips are in', async () => {
+    const controller = await makeController();
+    await controller.ensureTimeline();
+    // A CFI per word, so that A and B sort and resolve.
+    vi.mocked(controller.view.getCFI).mockImplementation(
+      (_index, range) => `epubcfi(/6/2!/4/${2 * WORDS.indexOf(range!.toString()) + 2})`,
+    );
+    vi.mocked(controller.view.resolveCFI).mockImplementation((cfi) => ({
+      index: 0,
+      anchor: (doc: Document) => {
+        const range = doc.createRange();
+        range.selectNodeContents(
+          doc.getElementById(`w${Number(cfi.match(/(\d+)\)$/)![1]) / 2 - 1}`)!,
+        );
+        return range;
+      },
+    }));
+
+    speakWord(controller, 5);
+    controller.toggleLoopPoint();
+    expect(controller.getLyricLoopRange()).toEqual({ start: 1, end: 1 });
+
+    speakWord(controller, 2);
+    controller.toggleLoopPoint();
+    expect(controller.getLyricLoopRange()).toEqual({ start: 0, end: 1 });
+  });
+
+  test('the page highlight and the scrubber stay on the word', async () => {
+    const controller = await makeController();
+    const timeline = await controller.ensureTimeline();
+    speakWord(controller, 5);
+
+    expect(timeline!.length).toBe(WORDS.length);
+    expect(controller.view.tts!.getLastRange()!.toString()).toBe('Hale');
+    expect(controller.getPlaybackInfo()?.position).toBe(5);
   });
 });
 

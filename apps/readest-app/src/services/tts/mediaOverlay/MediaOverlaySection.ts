@@ -7,6 +7,8 @@
 // text-to-audio alignment is needed anywhere.
 
 import type { BookDoc } from '@/libs/document';
+import { normalizeLyricText } from '@/utils/ttsLyrics';
+import { createTTSNodeFilter } from '../nodeFilter';
 import type { TimelineSentence } from '../SectionTimeline';
 import { parseSmil } from './parseSmil';
 
@@ -23,6 +25,16 @@ export interface NarrationPar {
   audioHref: string;
   clipBegin: number;
   clipEnd: number;
+}
+
+// What Read Aloud shows and saves as the sentence being read. Clips can time
+// single words or phrases; those are joined into the sentence they make up. A
+// clip of a sentence or more stands for itself.
+export interface NarrationSentence {
+  // Ordinal of its first clip.
+  firstPar: number;
+  range: Range;
+  text: string;
 }
 
 export type NarrationTextTiming = 'exact' | 'approximate';
@@ -142,9 +154,9 @@ const mediaRangeOf = (doc: Document, el: Element): Range | null => {
   return range;
 };
 
-// The par's text only feeds the SSML mark bookkeeping (it is never spoken or
-// shown), but parseSSMLMarks drops a mark with no letter or digit, which would
-// skip the clip. Carry the image's description when it has one.
+// The par's text is never spoken, but parseSSMLMarks drops a mark with no
+// letter or digit, which would skip the clip. Carry the image's description
+// when it has one.
 const describeMedia = (el: Element): string => {
   const media = el.matches(MEDIA_SELECTOR) ? el : el.querySelector(MEDIA_SELECTOR)!;
   const label = (
@@ -159,15 +171,143 @@ const describeMedia = (el: Element): string => {
 const escapeXML = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+const clipAsSentence = (par: NarrationPar, firstPar: number): NarrationSentence => ({
+  firstPar,
+  range: par.range,
+  text: par.text,
+});
+
+const startsBeforeEndOf = (a: Range, b: Range) =>
+  a.compareBoundaryPoints(Range.END_TO_START, b) < 0;
+
+type TextFilter = (node: Node) => number;
+
+// `filter` is for synthesized voices, which skip notes. Keep a note the
+// recording reads, one holding an element of `clipIds`, but not its marker: the
+// number would run two sentences into one ("broke.1 Rain").
+const keepNarratedNotes =
+  (filter: TextFilter, clipIds: Set<string>): TextFilter =>
+  (node) => {
+    const verdict = filter(node);
+    if (verdict !== NodeFilter.FILTER_REJECT || node.nodeType !== Node.ELEMENT_NODE) return verdict;
+    const el = node as Element;
+    if (el.matches('a, sup')) return verdict;
+    const isRead = [el, ...el.querySelectorAll('[id]')].some(({ id }) => clipIds.has(id));
+    return isRead ? NodeFilter.FILTER_SKIP : verdict;
+  };
+
+// A sentence as a line of text: without the note markers inside its range, and
+// with a space where only a line break parts two words. Read in place, as DOM
+// edits are slow in a document with a live range per clip.
+const sentenceText = (range: Range, filter: TextFilter): string => {
+  const { startContainer, startOffset, endContainer, endOffset } = range;
+  const walker = document.createTreeWalker(
+    range.commonAncestorContainer,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    (node) => {
+      if (node.nodeType !== Node.ELEMENT_NODE || (node as Element).localName === 'br') {
+        return NodeFilter.FILTER_ACCEPT;
+      }
+      return (node as Element).closest('ruby') ? NodeFilter.FILTER_SKIP : filter(node);
+    },
+  );
+  walker.currentNode = startContainer;
+  let text = '';
+  for (let node: Node | null = startContainer; node; node = walker.nextNode()) {
+    const value = node.nodeValue ?? ' ';
+    const start = node === startContainer ? startOffset : 0;
+    text += value.slice(start, node === endContainer ? endOffset : undefined);
+    if (node === endContainer) break;
+  }
+  return normalizeLyricText(text);
+};
+
+const countLetters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, '').length;
+
+// Whether each clip's text ends where one of the plain sentences of `text` does.
+const areSentences = (clips: string[], text: string, segmenter: Intl.Segmenter): boolean => {
+  const ends = new Set<number>();
+  let end = 0;
+  for (const { segment } of segmenter.segment(text)) {
+    end += countLetters(segment);
+    ends.add(end);
+  }
+  end = 0;
+  return clips.every((clip) => {
+    end += countLetters(clip);
+    return ends.has(end);
+  });
+};
+
+// Join the clips that fall inside one of `ranges`, the section's sentences in
+// document order.
+const joinClips = (
+  pars: NarrationPar[],
+  ranges: Range[],
+  filter: TextFilter,
+): NarrationSentence[] => {
+  // The one sentence each clip is part of, or -1 when it reaches into several
+  // or into none (text that segmentation skips).
+  let at = 0;
+  const sentenceOf = pars.map(({ range }) => {
+    // Playback order can step back in the text (see MediaOverlayTTS.from).
+    if (at > 0 && startsBeforeEndOf(range, ranges[at - 1]!)) at = 0;
+    while (at < ranges.length && !startsBeforeEndOf(range, ranges[at]!)) at++;
+    const reaches = (index: number) => !!ranges[index] && startsBeforeEndOf(ranges[index], range);
+    return reaches(at) && !reaches(at + 1) ? at : -1;
+  });
+  const inSentence = sentenceOf.filter((index) => index >= 0);
+  const isWordTimed = inSentence.length > 3 * new Set(inSentence).size;
+
+  const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+  const sentences: NarrationSentence[] = [];
+  for (let first = 0, end = 0; first < pars.length; first = end) {
+    const index = sentenceOf[first]!;
+    end = first + 1;
+    while (index >= 0 && sentenceOf[end] === index) end++;
+    const clips = pars.slice(first, end);
+    if (clips.length > 1) {
+      const range = ranges[index]!.cloneRange();
+      // Segmentation reads a kana ruby without its base, so a sentence opening
+      // with one starts after the base the clip includes.
+      const { startContainer, startOffset } = clips[0]!.range;
+      if (range.comparePoint(startContainer, startOffset) < 0) {
+        range.setStart(startContainer, startOffset);
+      }
+      const text = sentenceText(range, filter);
+      // "No. I am fine." is one range, as "No." may abbreviate a number. A
+      // recording timed by sentence has two clips there, and they stay apart.
+      const clipText = (clip: NarrationPar) => sentenceText(clip.range, filter);
+      if (isWordTimed || !areSentences(clips.map(clipText), text, segmenter)) {
+        sentences.push({ firstPar: first, range, text });
+        continue;
+      }
+    }
+    sentences.push(...clips.map((par, i) => clipAsSentence(par, first + i)));
+  }
+  return sentences;
+};
+
 export class MediaOverlaySection {
   readonly pars: NarrationPar[];
+  readonly sentences: NarrationSentence[];
   readonly blocks: NarrationPar[][] = [];
   readonly textTiming: NarrationTextTiming;
   #lang: string;
   #byMark: Map<string, NarrationPar>;
+  #sentenceIndexes: number[];
 
-  constructor(pars: NarrationPar[], lang: string, textTiming: NarrationTextTiming = 'exact') {
+  constructor(
+    pars: NarrationPar[],
+    lang: string,
+    textTiming: NarrationTextTiming = 'exact',
+    sentences = pars.map(clipAsSentence),
+  ) {
     this.pars = pars;
+    this.sentences = sentences;
+    this.#sentenceIndexes = sentences.flatMap(({ firstPar }, i) =>
+      new Array<number>((sentences[i + 1]?.firstPar ?? pars.length) - firstPar).fill(i),
+    );
     this.#lang = lang || 'en';
     this.textTiming = textTiming;
     this.#byMark = new Map(pars.map((par) => [par.markName, par]));
@@ -182,6 +322,15 @@ export class MediaOverlaySection {
 
   parByMark(markName: string): NarrationPar | undefined {
     return this.#byMark.get(markName);
+  }
+
+  // Ordinal of the sentence a par is part of, or -1 for no par.
+  sentenceIndexOf(parIndex: number): number {
+    return this.#sentenceIndexes[parIndex] ?? -1;
+  }
+
+  sentenceByMark(markName: string): NarrationSentence | undefined {
+    return this.sentences[this.sentenceIndexOf(Number(markName))];
   }
 
   // The pars a `speak()` call covers: from `markName` to the end of its block,
@@ -209,7 +358,8 @@ export class MediaOverlaySection {
   }
 
   // Exact durations, so the scrubber and chapter time are the recording's own
-  // rather than an estimate.
+  // rather than an estimate. One entry per par, not per sentence: seeking and
+  // the clock work on clips.
   timelineSentences(): TimelineSentence[] {
     return this.pars.map((par) => ({
       blockIndex: par.blockIndex,
@@ -226,6 +376,7 @@ export const loadMediaOverlaySection = async (
   sectionIndex: number,
   doc: Document,
   lang: string,
+  nodeFilter: TextFilter = createTTSNodeFilter(),
 ): Promise<MediaOverlaySection | null> => {
   const overlay = book.sections?.[sectionIndex]?.mediaOverlay;
   if (!overlay?.href || !book.loadText) return null;
@@ -240,6 +391,7 @@ export const loadMediaOverlaySection = async (
   if (!xml) return null;
 
   const pars: NarrationPar[] = [];
+  const clipIds = new Set<string>();
   let blockIndex = -1;
   let lastBlockEl: Element | null = null;
   for (const smilPar of parseSmil(xml, overlay.href)) {
@@ -250,6 +402,7 @@ export const loadMediaOverlaySection = async (
     if (!range) continue;
     const text = textRange ? range.toString().trim() : describeMedia(el);
 
+    clipIds.add(smilPar.textId);
     const blockEl = blockAncestor(el);
     if (blockEl !== lastBlockEl) {
       blockIndex += 1;
@@ -267,5 +420,20 @@ export const loadMediaOverlaySection = async (
   }
 
   if (!pars.length) return null;
-  return new MediaOverlaySection(pars, lang);
+  let sentences: NarrationSentence[] | undefined;
+  try {
+    // The sentences a synthesized voice would read.
+    const { getSentences } = await import('foliate-js/tts.js');
+    const { textWalker } = await import('foliate-js/text-walker.js');
+    const filter = keepNarratedNotes(nodeFilter, clipIds);
+    const ranges = Array.from(
+      getSentences(doc, textWalker, filter, 'sentence'),
+      ({ range }) => range,
+    );
+    sentences = joinClips(pars, ranges, filter);
+  } catch (e) {
+    // No Intl.Segmenter, or a language tag it rejects: the recording still plays.
+    console.warn('[TTS] could not group narration into sentences', e);
+  }
+  return new MediaOverlaySection(pars, lang, 'exact', sentences);
 };

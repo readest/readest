@@ -994,6 +994,17 @@ describe('TTSController', () => {
       expect(String(getCFICalls[0]![1])).toBe('Hello brave world');
     });
 
+    test('reapplyCurrentHighlight keeps the sentence of a voice that reports no words', async () => {
+      await armWithSentence(makeSentenceRange());
+      controller.state = 'playing';
+      controller.prepareSpeakWords([]);
+      getOverlayer().add.mockClear();
+
+      controller.reapplyCurrentHighlight();
+
+      expect(addedKeys()).toEqual(['tts-sentence', 'tts-highlight']);
+    });
+
     test('dispatchSpeakWord emits tts-highlight-word for word-level page following', async () => {
       await armWithSentence(makeSentenceRange());
       controller.prepareSpeakWords(['Hello', 'brave', 'world']);

@@ -47,6 +47,30 @@ export interface RedirectResult {
  *   the `state` fails the CSRF check, or no `code` is present — each with a
  *   message naming which check failed.
  */
+const normalizeRootPath = (pathname: string) => (pathname === '/' ? '' : pathname);
+
+/**
+ * Whether `redirectUrl` goes to `expectedRedirectUri`: same scheme, authority
+ * and path. Microsoft may return `scheme://host/` for a registered
+ * `scheme://host`, so only that empty-path/root-path distinction is normalized.
+ */
+export const isRedirectTarget = (redirectUrl: string, expectedRedirectUri: string): boolean => {
+  let url: URL;
+  try {
+    url = new URL(redirectUrl);
+  } catch {
+    return false;
+  }
+  const expected = new URL(expectedRedirectUri);
+  return (
+    url.protocol === expected.protocol &&
+    url.username === expected.username &&
+    url.password === expected.password &&
+    url.host === expected.host &&
+    normalizeRootPath(url.pathname) === normalizeRootPath(expected.pathname)
+  );
+};
+
 export const parseRedirect = (
   redirectUrl: string,
   expectedState: string,
@@ -55,20 +79,11 @@ export const parseRedirect = (
   const url = new URL(redirectUrl);
   const expected = new URL(expectedRedirectUri);
 
-  const normalizeRootPath = (pathname: string) => (pathname === '/' ? '' : pathname);
   const describeTarget = (target: URL) =>
     `${target.protocol}${target.host ? `//${target.host}` : ''}${target.pathname}`;
 
   // Target guard: compare every routing component before reading parameters.
-  // Microsoft may return `scheme://host/` for a registered `scheme://host`, so
-  // only that empty-path/root-path distinction is normalized.
-  if (
-    url.protocol !== expected.protocol ||
-    url.username !== expected.username ||
-    url.password !== expected.password ||
-    url.host !== expected.host ||
-    normalizeRootPath(url.pathname) !== normalizeRootPath(expected.pathname)
-  ) {
+  if (!isRedirectTarget(redirectUrl, expectedRedirectUri)) {
     throw new Error(
       `OAuth redirect target mismatch: expected "${describeTarget(expected)}", ` +
         `got "${describeTarget(url)}"`,

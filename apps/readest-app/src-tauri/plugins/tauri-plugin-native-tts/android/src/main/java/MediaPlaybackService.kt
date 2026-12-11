@@ -404,6 +404,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 
         var currentTitle: String = "Read Aloud"
         var currentArtist: String = "Reading your content"
+        var currentAlbum: String = ""
         var currentArtwork: Bitmap? = null
 
         // Stable content:// URI for the current cover (served via FileProvider).
@@ -567,10 +568,11 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         // instance is not a service *start*, so it is exempt. The statics are
         // refreshed regardless so a not-yet-created service picks them up when
         // it activates.
-        fun pushMetadata(sessionId: String?, title: String, artist: String, artwork: Bitmap?) {
+        fun pushMetadata(sessionId: String?, title: String, artist: String, album: String, artwork: Bitmap?) {
             if (!MediaSessionActivationState.acceptsUpdate(sessionId)) return
             currentTitle = title
             currentArtist = artist
+            currentAlbum = album
             if (artwork != null) currentArtwork = artwork
             val service = instance ?: return
             Handler(Looper.getMainLooper()).post { service.applyMetadata() }
@@ -746,6 +748,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         currentBookHash = hash
         currentTitle = book.title
         currentArtist = book.author
+        currentAlbum = book.title
         ownsAudioFocus = true
         MediaSessionActivationState.requestActivation("android-auto-cold:$hash")
         activateSession()
@@ -1354,6 +1357,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         val builder = MediaMetadataCompat.Builder()
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist)
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, currentAlbum)
             .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, currentArtwork)
             .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, currentDurationMs)
         currentArtworkUri?.let {

@@ -816,12 +816,17 @@ export interface OnDeviceLLMStatusResponse {
   languages?: string[];
 }
 
+/** A reply shape the on-device model generates in, declared in OnDeviceLLM.swift. */
+export type OnDeviceLLMFormat = 'xray';
+
 export interface OnDeviceLLMGenerateRequest {
   requestId: string;
   instructions: string;
   prompt: string;
   temperature?: number;
   maxTokens?: number;
+  /** Generate the reply in this shape (guided generation). */
+  format?: OnDeviceLLMFormat;
 }
 
 export async function getOnDeviceLLMStatus(): Promise<OnDeviceLLMStatusResponse> {

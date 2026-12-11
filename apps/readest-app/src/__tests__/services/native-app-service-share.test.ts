@@ -10,6 +10,7 @@ const saveDialogMock = vi.fn().mockResolvedValue('/tmp/exported.md');
 const shareFileMock = vi.fn().mockResolvedValue(undefined);
 const copyURIToPathMock = vi.fn().mockResolvedValue({ success: true });
 const removeMock = vi.fn().mockResolvedValue(undefined);
+const copyFileMock = vi.fn().mockResolvedValue(undefined);
 const basenameMock = vi.fn((p: string) => Promise.resolve(p.split('/').pop() ?? p));
 
 vi.mock('@tauri-apps/plugin-os', () => ({
@@ -25,7 +26,7 @@ vi.mock('@tauri-apps/plugin-fs', () => ({
   writeFile: (...args: unknown[]) => writeFileMock(...args),
   readDir: vi.fn().mockResolvedValue([]),
   remove: (...args: unknown[]) => removeMock(...args),
-  copyFile: vi.fn().mockResolvedValue(undefined),
+  copyFile: (...args: unknown[]) => copyFileMock(...args),
   stat: vi.fn().mockResolvedValue({ size: 0 }),
   BaseDirectory: {},
 }));
@@ -152,7 +153,9 @@ describe('NativeAppService.saveFile share gating', () => {
     const [selected] = await service.selectFiles('Select Books', ['epub']);
     const file = await service.openFile(selected!, 'None');
 
-    expect(copyURIToPathMock).toHaveBeenCalledWith(expect.objectContaining({ uri }));
+    // The pick is handed on as its staged copy (#6297), named as encoded.
+    expect(selected!.endsWith(`/${encodedName}`)).toBe(true);
+    expect(copyURIToPathMock).toHaveBeenCalledWith(expect.objectContaining({ uri: selected }));
     expect(file.name).toBe(expected);
   });
 
@@ -356,5 +359,112 @@ describe('NativeAppService.saveFile share gating', () => {
     expect(writeFileMock).not.toHaveBeenCalled();
     expect(writeTextFileMock).not.toHaveBeenCalled();
     expect(saveDialogMock).not.toHaveBeenCalled();
+  });
+});
+
+// iOS deletes each copy the picker leaves in the app's Inbox about a minute
+// after making it, so a long import failed on every book it reached later
+// (#6297). The picks are copied into a folder of the app's own first.
+describe('NativeAppService.selectFiles on iOS keeps the picks past the Inbox', () => {
+  const inbox =
+    'file:///private/var/mobile/Containers/Data/Application/ABC/tmp/com.bilingify.readest-Inbox';
+
+  beforeEach(() => {
+    copyFileMock.mockReset().mockResolvedValue(undefined);
+    removeMock.mockReset().mockResolvedValue(undefined);
+  });
+
+  test('copies every pick out of the Inbox and hands on the copies', async () => {
+    const service = await loadServiceWithOS('ios');
+    const names = [
+      ['My%20Book.epub', 'My Book.epub'],
+      ['100%25.epub', '100%.epub'],
+      ['Report%2520Final.epub', 'Report%20Final.epub'],
+      ['%E4%B8%AD%E6%96%87.epub', '中文.epub'],
+    ] as const;
+    openDialogMock.mockResolvedValueOnce(names.map(([encoded]) => `${inbox}/${encoded}`));
+
+    const selected = await service.selectFiles('Select Books', []);
+
+    expect(selected).toHaveLength(names.length);
+    names.forEach(([encoded, name], i) => {
+      const call = copyFileMock.mock.calls.find(([src]) => src === `${inbox}/${encoded}`);
+      expect(call, `no copy of ${encoded}`).toBeDefined();
+      const dst = call![1] as string;
+      expect(dst).toMatch(/^\/tmp\/picked-files\/[0-9a-f-]{36}\//);
+      expect(dst.split('/').pop()).toBe(name);
+      // The native copy decodes the URI once; it must name the copy, and
+      // the book keeps its name.
+      expect(selected[i]).not.toContain('Inbox');
+      expect(decodeURIComponent(selected[i]!.slice('file://'.length))).toBe(dst);
+    });
+  });
+
+  test('hands on a pick it could not copy as it was', async () => {
+    const service = await loadServiceWithOS('ios');
+    const uri = `${inbox}/Gone.epub`;
+    openDialogMock.mockResolvedValueOnce([uri]);
+    copyFileMock.mockRejectedValueOnce(new Error('No such file or directory'));
+
+    expect(await service.selectFiles('Select Books', [])).toEqual([uri]);
+  });
+
+  test('clears copies an earlier launch left behind', async () => {
+    const service = await loadServiceWithOS('ios');
+    await service.init();
+
+    expect(removeMock).toHaveBeenCalledWith(
+      'picked-files',
+      expect.objectContaining({ recursive: true }),
+    );
+  });
+
+  test('does not hold up the launch for that cleanup', async () => {
+    const service = await loadServiceWithOS('ios');
+    removeMock.mockImplementation((path: string) =>
+      path === 'picked-files' ? new Promise(() => {}) : Promise.resolve(),
+    );
+
+    const launched = service.init().then(() => 'launched');
+    const heldUp = new Promise((resolve) => setTimeout(() => resolve('held up'), 1000));
+    expect(await Promise.race([launched, heldUp])).toBe('launched');
+  });
+
+  test('copies the picks only once that cleanup is done', async () => {
+    const service = await loadServiceWithOS('ios');
+    let finishCleanup!: () => void;
+    removeMock.mockImplementation((path: string) =>
+      path === 'picked-files'
+        ? new Promise<void>((resolve) => {
+            finishCleanup = resolve;
+          })
+        : Promise.resolve(),
+    );
+    await service.init();
+    openDialogMock.mockResolvedValueOnce([`${inbox}/Book.epub`]);
+
+    const selecting = service.selectFiles('Select Books', []);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(copyFileMock).not.toHaveBeenCalled();
+
+    finishCleanup();
+    await selecting;
+    expect(copyFileMock).toHaveBeenCalledTimes(1);
+  });
+
+  // Callers that ask for the app service while it starts each get an
+  // instance of their own, and each runs init.
+  test("leaves this launch's picks alone when another instance starts", async () => {
+    const first = await loadServiceWithOS('ios');
+    const { NativeAppService } = await import('@/services/nativeAppService');
+    const second = new NativeAppService();
+    await first.init();
+    openDialogMock.mockResolvedValueOnce([`${inbox}/Book.epub`]);
+    await first.selectFiles('Select Books', []);
+    removeMock.mockClear();
+
+    await second.init();
+
+    expect(removeMock).not.toHaveBeenCalledWith('picked-files', expect.anything());
   });
 });

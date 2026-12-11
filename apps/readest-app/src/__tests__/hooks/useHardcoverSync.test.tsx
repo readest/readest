@@ -494,4 +494,25 @@ describe('useHardcoverSync client sharing', () => {
     expect(h.syncBookNotesMock).toHaveBeenCalledTimes(2);
     expect(maxActive).toBe(1);
   });
+
+  test('runs notes pushes of one book open in both Parallel Read panes one at a time', async () => {
+    h.config = noteConfig();
+    let active = 0;
+    let maxActive = 0;
+    h.syncBookNotesMock.mockImplementation(async () => {
+      maxActive = Math.max(maxActive, ++active);
+      await Promise.resolve();
+      await Promise.resolve();
+      active--;
+      return { inserted: 0, updated: 0, skipped: 1, link: h.resolvedLink };
+    });
+    const left = renderHook(() => useHardcoverSync('h1-view1'));
+    const right = renderHook(() => useHardcoverSync('h1-view2'));
+
+    await act(async () => {
+      await Promise.all([left.result.current.pushNotes(), right.result.current.pushNotes()]);
+    });
+    expect(h.syncBookNotesMock).toHaveBeenCalledTimes(2);
+    expect(maxActive).toBe(1);
+  });
 });

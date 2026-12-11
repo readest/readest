@@ -466,14 +466,25 @@ describe('TTSMediaBridge', () => {
     expect(sentence.artist).toBe('Chapter I');
 
     await bridge.bind(controller as unknown as TTSController, {
-      ...meta({ metadataMode: 'chapter' as const }),
+      ...meta({ metadataMode: 'chapter' as const, nameBookWithAuthor: true }),
       getSectionLabel: () => 'Chapter I',
     });
     controller.emitMark('The queen without love walked on.', '0');
     await new Promise((r) => setTimeout(r, 0));
     const chapter = fake.metadata as FakeMediaMetadata;
     expect(chapter.title).toBe('Chapter I');
-    expect(chapter.artist).toBe('Carroll');
+    expect(chapter.artist).toBe('Alice · Carroll');
+    expect(chapter.album).toBe('Alice');
+
+    // An audiobook binds in chapter mode without asking for the book.
+    bridge.unbind();
+    await bridge.bind(controller as unknown as TTSController, {
+      ...meta({ metadataMode: 'chapter' as const }),
+      getSectionLabel: () => 'Chapter I',
+    });
+    controller.emitMark('', '0');
+    await new Promise((r) => setTimeout(r, 0));
+    expect((fake.metadata as FakeMediaMetadata).artist).toBe('Carroll');
   });
 
   test('bind reports an active CarPlay state', async () => {
