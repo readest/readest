@@ -8,6 +8,7 @@ interface BuildTTSMediaMetadataOptions {
   author: string;
   ttsMediaMetadata: TTSMediaMetadataMode;
   previousSectionLabel?: string;
+  nameBookWithAuthor?: boolean;
 }
 
 interface TTSMediaMetadataResult {
@@ -28,14 +29,19 @@ export function buildTTSMediaMetadata(
     author,
     ttsMediaMetadata,
     previousSectionLabel,
+    nameBookWithAuthor,
   } = options;
 
   if (ttsMediaMetadata === 'chapter') {
     const shouldUpdate =
       previousSectionLabel === undefined || previousSectionLabel !== sectionLabel;
+    const titleNamesBook = !sectionLabel || sectionLabel === title;
     return {
       title: sectionLabel || title,
-      artist: author,
+      artist:
+        nameBookWithAuthor && !titleNamesBook
+          ? [title, author].filter(Boolean).join(' · ')
+          : author,
       album: title,
       shouldUpdate,
     };
