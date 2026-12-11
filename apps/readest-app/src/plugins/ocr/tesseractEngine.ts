@@ -10,7 +10,6 @@ import type {
 
 import { ComicTextDetector, type ComicTextBlock } from './comicTextDetector';
 import { LazyModel } from './lazyModel';
-import { pageCacheKey, readCachedPage, storePage } from './pageCache';
 import { loadModelAsset } from './modelAssets';
 import {
   drawMangaTextCrop,
@@ -34,8 +33,6 @@ const MINIMUM_OCR_LONG_EDGE = 1800;
 const MAXIMUM_OCR_SCALE = 3;
 const MAXIMUM_OCR_PIXELS = 3_000_000;
 const MINIMUM_LINE_CONFIDENCE = 35;
-// Changes when pages are read another way, so none keeps older text.
-const REVISION = 5;
 // Languages written from the right, by their ISO 639-1 or Tesseract code.
 const RIGHT_TO_LEFT = new Set(
   'ar ara fa fas per he heb iw ur urd yi yid ps pus sd snd dv div ug uig syr'.split(' '),
@@ -234,7 +231,6 @@ export class TesseractOcrEngine {
   readonly #languages: string[];
   readonly #mangaMode: boolean;
   readonly #textLanguage?: string;
-  readonly #cacheOptions: string;
   readonly #onProgress?: (progress: OcrEngineProgress) => void;
   readonly #createWorker: TesseractWorkerFactory;
   readonly #createMangaDetector: MangaTextDetectorFactory;
@@ -266,12 +262,6 @@ export class TesseractOcrEngine {
     this.#mangaMode = options.mangaMode ?? false;
     this.#textLanguage = options.textLanguage;
     this.#lineReader = readerFor(this.#textLanguage, ...this.#languages);
-    this.#cacheOptions = JSON.stringify([
-      this.#languages,
-      this.#mangaMode,
-      REVISION,
-      this.#textLanguage,
-    ]);
     this.#onProgress = options.onProgress;
     this.#createWorker = workerFactory;
     this.#createMangaDetector = mangaDetectorFactory;
@@ -282,11 +272,6 @@ export class TesseractOcrEngine {
 
   async recognize(image: ImageLike, page: OcrImagePage, signal?: AbortSignal): Promise<OcrPage> {
     signal?.throwIfAborted();
-    // A page read before, in this book or after the book was opened again.
-    const key = await pageCacheKey(image, page, this.#cacheOptions);
-    const cached = key && (await readCachedPage(key));
-    signal?.throwIfAborted();
-    if (cached) return { ...cached, pageIndex: page.pageIndex };
     // Tesseract reads the lines of a whole page well; PP-OCR's readers read better where they exist.
     const result = await (this.#mangaMode || this.#lineReader
       ? this.#recognizeLines(image, page, signal)
@@ -295,9 +280,8 @@ export class TesseractOcrEngine {
           signal,
         ));
     // A page read without the detector or reader, or only in part, is read again once they load.
-    if (result.incomplete || this.#mangaDetectorUnavailable || this.#lineRecognizerUnavailable)
+    if (this.#mangaDetectorUnavailable || this.#lineRecognizerUnavailable)
       return { ...result, incomplete: true };
-    if (key && !this.#terminated) void storePage(key, result);
     return result;
   }
 

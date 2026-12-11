@@ -1,4 +1,4 @@
-// Every OCR model, at one pinned revision. Its NOTICE names the source of each.
+// The detector and line readers share a pinned revision. Its NOTICE names the source of each.
 export const MODELS_URL =
   'https://huggingface.co/WhiteHades/manga-ocr-browser/resolve/bc261c022e06abc9ebeb9fb9b1503cb82b6e6c2b';
 
