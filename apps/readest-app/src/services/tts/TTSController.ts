@@ -603,7 +603,7 @@ export class TTSController extends EventTarget {
   async init() {
     const availableClients: TTSClient[] = [];
     this.#availableClients = availableClients;
-    const embeddedNarration = hasEmbeddedNarration(this.view?.book);
+    const embeddedNarration = withinEngineTimeout(hasEmbeddedNarration(this.view?.book), false);
     // Started together: each can take seconds (Edge synthesizes a probe
     // sentence, system TTS waits for its voices), and play waits on them all.
     // Results are still taken in priority order.

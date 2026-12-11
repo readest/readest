@@ -923,6 +923,8 @@ export async function importBook(
       existingBook.metadataUpdatedAt = existingBook.updatedAt;
       existingBook.downloadedAt = Date.now();
     }
+    // The native parsers read no Media Overlays, so their imports can't tell.
+    if (existingBook && !nativeHash) existingBook.hasNarration = book.hasNarration;
 
     // Idempotent create (recursive): a plain createDir defaults to
     // non-recursive and throws if the dir already exists, and the check-then-
