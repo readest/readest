@@ -77,12 +77,15 @@ const layOutOverlays = (overlays: SectionOverlay[], starts: number[]): OverlayTi
   }
   const offsets = new Map<string, number>();
   let duration = 0;
+  let offset = -Infinity;
   let expected = 0;
   const files = [...ends.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   for (const file of files) {
     const distance = (start: number) => Math.abs(start - expected);
-    const nearest = starts.reduce((a, b) => (distance(b) < distance(a) ? b : a), Infinity);
-    const offset = distance(nearest) <= START_TOLERANCE_SEC ? nearest : expected;
+    // A very short file ends close to its own start, which the next can't reuse.
+    const later = starts.filter((start) => start > offset);
+    const nearest = later.reduce((a, b) => (distance(b) < distance(a) ? b : a), Infinity);
+    offset = distance(nearest) <= START_TOLERANCE_SEC ? nearest : expected;
     offsets.set(file, offset);
     duration += ends.get(file)!;
     expected = offset + ends.get(file)!;

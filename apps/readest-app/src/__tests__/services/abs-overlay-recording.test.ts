@@ -27,7 +27,14 @@ const companion = {
   metadata: { absMediaType: 'ebook' },
 } as unknown as Book;
 
-const track = { index: 1, startOffset: 0, duration: 30, contentUrl: '/file/1', codec: 'aac' };
+const track = {
+  index: 1,
+  startOffset: 0,
+  duration: 30,
+  contentUrl: '/file/1',
+  mimeType: 'audio/mp4',
+  codec: 'aac',
+};
 const item = (duration = 30) => ({
   id: 'item1',
   mediaType: 'book',
@@ -75,8 +82,32 @@ describe('loadOverlayRecording', () => {
     expect(await load()).toBeNull();
   });
 
-  it('leaves out an audiobook this app cannot decode, as AAC on most Linux builds', async () => {
-    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('');
+  // What Chromium answers; it plays `audio/mp4` only "maybe", whatever is inside.
+  const chromium = (type: string) =>
+    ['audio/mp4; codecs="mp4a.40.2"', 'audio/mpeg'].includes(type)
+      ? 'probably'
+      : type === 'audio/mp4'
+        ? 'maybe'
+        : '';
+  it.each([
+    ['aac', 'audio/mp4', true],
+    ['mp3', 'audio/mpeg', true],
+    ['alac', 'audio/mp4', false],
+    ['ac3', 'audio/mp4', false],
+    ['eac3', 'audio/mp4', false],
+    ['wmav2', 'audio/x-ms-wma', false],
+  ])('streams only what this app can decode: %s in %s', async (codec, mimeType, streams) => {
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation(chromium);
+    const playable = item();
+    playable.media.tracks = [{ ...track, codec, mimeType }];
+    getItemExpanded.mockResolvedValue(playable);
+    expect(!!(await load())).toBe(streams);
+  });
+
+  it('leaves out AAC where the app has no decoder for it, as on most Linux builds', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation((type) =>
+      type === 'audio/mp4' ? 'maybe' : '',
+    );
     expect(await load()).toBeNull();
   });
 

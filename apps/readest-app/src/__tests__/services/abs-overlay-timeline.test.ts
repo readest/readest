@@ -73,6 +73,20 @@ describe('buildOverlayTimeline', () => {
     expect(buildOverlayTimeline(overlays, [0, 10, 20, 30])!.duration).toBeCloseTo(40.8);
   });
 
+  it('never starts two files at the same mark, however short the first one is', () => {
+    const chapter = (n: number, seconds: number) => ({
+      sectionIndex: n,
+      href: `OEBPS/Smil/ch${n}.smil`,
+      xml: smil(par(`ch${n}.xhtml#s1`, `part${n}.mp3`, 0, seconds)),
+    });
+    const overlays = [chapter(1, 0.25), chapter(2, 10)];
+    const starts = (marks: number[]) =>
+      buildOverlayTimeline(overlays, marks)!.clips.map((clip) => clip.start);
+
+    expect(starts([0])).toEqual([0, 0.25]);
+    expect(starts([0, 0.3])).toEqual([0, 0.3]);
+  });
+
   it('tells where each audio file starts', () => {
     expect([...twoChapters().offsets]).toEqual([
       ['OEBPS/Audio/part9.mp3', 0],

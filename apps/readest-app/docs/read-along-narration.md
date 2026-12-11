@@ -228,10 +228,14 @@ the item's audiobook** while it highlights the text the SMIL times.
 Aloud starts: the item's tracks and where each SMIL audio file starts in them.
 `loadMediaOverlaySection` then moves each clip to its place in the audiobook,
 so the whole book plays from one `MultiTrackNarrationClock`, as an
-Audiobookshelf pairing does, with no reload between chapters. A synthetic voice
-reads instead when the audiobook's length doesn't match, the server can't be
-reached, or the app can't decode the audio (AAC on standard Linux builds). An
-audiobook downloaded for offline listening is not used.
+Audiobookshelf pairing does, with no reload between chapters. An audiobook
+downloaded for offline listening is not used.
+
+A synthetic voice reads instead when, as Read Aloud starts, the audiobook's
+length doesn't match, the server can't be reached or doesn't answer within 15 s,
+or the app can't decode a codec the server names for its tracks (AAC on standard
+Linux builds, ALAC and Dolby in Chromium). Once the audiobook plays, a failure
+stops Read Aloud, as with any other recording.
 
 ### How it works
 

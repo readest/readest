@@ -12,10 +12,23 @@ import { isAbsEbook, parseAbsFilePath } from '@/utils/audiobook';
 import { createAbsClient } from './createClient';
 import { audiobookStarts, loadOverlayTimeline, matchesAudiobook } from './overlayTimeline';
 
-// Linux builds without AAC play no M4B; a synthesized voice still reads there.
-const canDecode = (item: ABSLibraryItem): boolean =>
-  !item.media.tracks?.some((track) => track.codec === 'aac') ||
-  new Audio().canPlayType('audio/mp4; codecs="mp4a.40.2"') !== '';
+// Codecs an M4B can hold that not every app decodes (AAC on most Linux builds,
+// ALAC and Dolby in Chromium), as canPlayType wants them: for a bare `audio/mp4`
+// it says "maybe" whatever is inside.
+const MP4_CODECS: Record<string, string> = {
+  aac: 'mp4a.40.2',
+  alac: 'alac',
+  ac3: 'ac-3',
+  eac3: 'ec-3',
+};
+
+const canDecode = (item: ABSLibraryItem): boolean => {
+  const audio = new Audio();
+  return (item.media.tracks ?? []).every(({ codec, mimeType }) => {
+    const mp4Codec = MP4_CODECS[codec ?? ''];
+    return audio.canPlayType(mp4Codec ? `audio/mp4; codecs="${mp4Codec}"` : mimeType) !== '';
+  });
+};
 
 /**
  * The item's audiobook as the recording of its companion ebook's Media
