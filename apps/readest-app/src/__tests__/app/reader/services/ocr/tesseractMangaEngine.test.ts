@@ -182,44 +182,6 @@ describe('Tesseract manga OCR', () => {
     await engine.terminate();
   });
 
-  it('reads a page once, also after the book is opened again', async () => {
-    installCanvas();
-    const stored = new Map<string, string>();
-    const cache = {
-      match: async (key: string) => (stored.has(key) ? new Response(stored.get(key)) : undefined),
-      put: async (key: string, response: Response) => void stored.set(key, await response.text()),
-      keys: async () => [...stored.keys()],
-      delete: async (key: string) => stored.delete(key),
-    };
-    vi.stubGlobal('caches', {
-      keys: async () => [],
-      open: async () => cache,
-      delete: vi.fn(),
-    });
-    const source = document.createElement('canvas');
-    source.width = page.width;
-    source.height = page.height;
-    const detector = {
-      detect: vi.fn(async () => []),
-      terminate: vi.fn(async () => undefined),
-    };
-    const open = () =>
-      new TesseractOcrEngine({ mangaMode: true, textLanguage: 'ja' }, vi.fn(), () => detector);
-    const first = await open().recognize(source, page);
-    await vi.waitFor(() => expect(stored.size).toBe(1));
-    const again = await open().recognize(source, { ...page, pageIndex: 7 });
-    expect(detector.detect).toHaveBeenCalledOnce();
-    expect(again).toEqual({ ...first, pageIndex: 7 });
-    // Another language reads it again.
-    await new TesseractOcrEngine(
-      { mangaMode: true, textLanguage: 'en' },
-      vi.fn(),
-      () => detector,
-    ).recognize(source, page);
-    expect(detector.detect).toHaveBeenCalledTimes(2);
-    vi.unstubAllGlobals();
-  });
-
   it('uses vertical Tesseract crops when Japanese recognition is unavailable', async () => {
     installCanvas();
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);

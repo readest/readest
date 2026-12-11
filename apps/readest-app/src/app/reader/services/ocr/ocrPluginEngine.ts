@@ -4,6 +4,13 @@ import type { OcrPage } from '@/services/plugins/ocr';
 import { createPluginRuntime } from '@/services/plugins/runtime';
 import type { OcrEngine, OcrImageSource } from './ocrSession';
 
+// Earlier builds saved recognized pages on disk. Keep only the downloaded models.
+try {
+  void globalThis.caches?.delete('readest-ocr-pages-1').catch(() => {});
+} catch {
+  // Cache Storage can be unavailable in private browsing.
+}
+
 export interface OcrEngineProgress {
   status: string;
   progress: number;
