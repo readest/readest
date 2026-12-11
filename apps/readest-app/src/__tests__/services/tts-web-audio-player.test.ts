@@ -335,6 +335,18 @@ describe('WebAudioPlayer pause/resume and interruption', () => {
     expect(ctx.resumeCalls).toBe(before);
   });
 
+  test('a new session after a pause plays', async () => {
+    const { ctx, player } = setup();
+    await player.ensureContext();
+    player.startSession(() => {});
+    await player.pauseContext();
+    // Speaking again while paused, e.g. from a line of the lyrics view.
+    player.startSession(() => {});
+    await player.ensureContext();
+    expect(player.isUserPaused()).toBe(false);
+    expect(ctx.state).toBe('running');
+  });
+
   test('resumeContext throws when the context refuses to run again', async () => {
     const { ctx, player } = setup();
     await player.ensureContext();

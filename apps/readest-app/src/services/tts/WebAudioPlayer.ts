@@ -261,6 +261,9 @@ export class WebAudioPlayer implements TTSAudioPlayer {
       endedEmitted: false,
       waiters: [],
     };
+    // A new session is meant to be heard: a pause left from the previous one
+    // must not keep the context suspended.
+    this.#userPaused = false;
     console.log(`[TTS] session ${generation} start`);
     return generation;
   }
