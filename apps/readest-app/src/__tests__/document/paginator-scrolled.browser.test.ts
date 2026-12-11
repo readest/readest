@@ -551,6 +551,33 @@ describe('Paginator scrolled mode (browser)', () => {
   // reset the timer on every frame and reading progress never updated until
   // the scrolling stopped. A continuous scroll burst must emit periodic
   // 'scroll' relocates while it is still in progress.
+  // Reading forward in scrolled mode used to keep every section already read
+  // mounted. Over a long Auto Scroll session the WebContent process grew past
+  // WebKit's memory threshold and its 30s memory check ran a full GC on the
+  // main thread, so scrolling hitched every 30s.
+  it('should release sections left far behind while scrolling forward', async () => {
+    paginator = createPaginator();
+    paginator.open(book);
+    paginator.setAttribute('flow', 'scrolled');
+
+    const firstLinear = book.sections!.findIndex((s) => s.linear !== 'no');
+    const stabilized = waitForStabilized(paginator);
+    await paginator.goTo({ index: firstLinear, anchor: 0 });
+    await stabilized;
+    await waitForFillComplete(paginator);
+
+    const container = paginator.shadowRoot!.getElementById('container')!;
+    const loadedIndices = () => paginator.getContents().map((c) => c.index as number);
+    const start = Date.now();
+    while (Date.now() - start < 20000 && loadedIndices().includes(firstLinear)) {
+      container.scrollTop += paginator.size;
+      container.dispatchEvent(new Event('scroll'));
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(paginator.primaryIndex).toBeGreaterThan(firstLinear);
+    expect(loadedIndices()).not.toContain(firstLinear);
+  }, 30000);
+
   it('should emit periodic relocates while a continuous scroll never pauses', async () => {
     paginator = createPaginator();
     paginator.open(book);
