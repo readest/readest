@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 
 import { renderStrokes } from '@/services/handwriting/renderer';
 import type { PageRect } from '@/services/handwriting/coords';
-import type { InkLayer } from '../../hooks/useHandwriting';
+import { InkSheets, type InkLayer } from '../../utils/inkSheets';
 
 interface HandwritingCanvasProps {
   /** Ink to draw, each layer normalized to its own rect in viewport coordinates. */
@@ -16,10 +16,12 @@ interface HandwritingCanvasProps {
 }
 
 /**
- * Renders committed + in-progress ink on a canvas positioned over the
- * reader viewport. Purely a rendering + input-capture surface: all state
- * lives in useHandwriting/HandwritingService, so this re-renders on prop
- * changes only, never on its own timers.
+ * Renders the in-progress stroke on a canvas positioned over the reader
+ * viewport, and committed ink on sheets inside the page it belongs to; the
+ * canvas takes only what reaches past the page, into an outer margin. Purely
+ * a rendering + input-capture surface: all state lives in
+ * useHandwriting/HandwritingService, so this re-renders on prop changes only,
+ * never on its own timers.
  */
 const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
   layers,
@@ -30,9 +32,16 @@ const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
   detach,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sheetsRef = useRef(new InkSheets());
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
 
   useEffect(() => {
+    const sheets = sheetsRef.current;
+    return () => sheets.clear();
+  }, []);
+
+  useEffect(() => {
+    sheetsRef.current.paint(layers, cellRect, dpr);
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
@@ -40,7 +49,20 @@ const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
     canvas.height = Math.max(1, Math.round(cellRect.height * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cellRect.width, cellRect.height);
-    for (const { strokes, rect } of layers) {
+    // On whole device pixels, where the page's own clip lands.
+    const snap = (n: number) => Math.round(n * dpr) / dpr;
+    for (const { strokes, rect, hosts } of layers) {
+      ctx.save();
+      for (const { visible } of hosts ?? []) {
+        const left = snap(visible.left) - cellRect.left;
+        const top = snap(visible.top) - cellRect.top;
+        const right = snap(visible.left + visible.width) - cellRect.left;
+        const bottom = snap(visible.top + visible.height) - cellRect.top;
+        ctx.beginPath();
+        ctx.rect(0, 0, cellRect.width, cellRect.height);
+        ctx.rect(left, top, right - left, bottom - top);
+        ctx.clip('evenodd');
+      }
       renderStrokes(
         ctx,
         strokes,
@@ -52,6 +74,7 @@ const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
         },
         false,
       );
+      ctx.restore();
     }
   }, [layers, cellRect, dpr]);
 

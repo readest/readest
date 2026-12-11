@@ -11,27 +11,15 @@ import { HandwritingService, nextInkSession } from '@/services/handwriting/handw
 import { inkSignature, loadInkEditor, withInkNotes } from '@/services/handwriting/persistence';
 import { fixedPageKey, sectionPageKey } from '@/services/handwriting/pageKey';
 import { createInkAnchoring } from '../utils/inkAnchoring';
+import { inkHostOf, toRect, type InkLayer } from '../utils/inkSheets';
 import { boundsOf } from '@/services/handwriting/anchor';
 import type { PageRect } from '@/services/handwriting/coords';
-import type { InkStroke, InkTool } from '@/services/handwriting/model';
+import type { InkTool } from '@/services/handwriting/model';
 import type { ReadSettings } from '@/types/settings';
 import type { FoliateView } from '@/types/view';
 
-/** Strokes normalized to one rect; the canvas draws each layer against its rect. */
-export interface InkLayer {
-  strokes: InkStroke[];
-  rect: PageRect;
-}
-
 const EMPTY_RECT: PageRect = { left: 0, top: 0, width: 0, height: 0 };
 const SAVE_DELAY_MS = 1000;
-
-const toRect = (r: DOMRect): PageRect => ({
-  left: r.left,
-  top: r.top,
-  width: r.width,
-  height: r.height,
-});
 
 /** The text an ink annotation marks, for its sidebar entry. */
 const describeInk = (view: FoliateView, cfi: string): string => {
@@ -258,30 +246,39 @@ export function useHandwriting(bookKey: string) {
   }, [cellEl, measure, isFixedLayout, getView, bookKey, location, sectionIndex]);
 
   /**
-   * In scrolled mode every loaded page or section on screen shows its ink,
-   * placed from its own frame or text.
+   * Every loaded page or section shows its ink, placed from its own frame or
+   * text, with the element it is painted in so the two move as one.
    */
-  const scrolledLayers = (): InkLayer[] => {
+  const committedLayers = (): InkLayer[] => {
     const view = getView(bookKey);
     const editor = editorRef.current;
     if (!view || !editor || !cellRect.width) return [];
+    if (isFixedLayout && !scrolled) {
+      // A spread keeps its ink under one key, across both of its pages.
+      const strokes = editor.strokes(pageKey);
+      const rect = strokes.length ? measureFixedPage(view) : null;
+      if (!rect) return [];
+      return [{ strokes: [...strokes], rect, hosts: pageFrames(view).flatMap(inkHostOf) }];
+    }
     return view.renderer.getContents().flatMap(({ doc, index }): InkLayer[] => {
       if (index === undefined) return [];
       if (isFixedLayout) {
         const frame = doc?.defaultView?.frameElement;
         const strokes = editor.strokes(fixedPageKey(index));
         if (!frame || !strokes.length) return [];
-        return [{ strokes: [...strokes], rect: toRect(frame.getBoundingClientRect()) }];
+        const rect = toRect(frame.getBoundingClientRect());
+        return [{ strokes: [...strokes], rect, hosts: inkHostOf(frame) }];
       }
       const strokes = editor.strokes(sectionPageKey(index));
+      const frame = doc?.defaultView?.frameElement;
       const anchoring = strokes.length ? createInkAnchoring(view, index, cellRect) : null;
-      if (!anchoring) return [];
+      if (!anchoring || !frame) return [];
       const placed = strokes.flatMap((stroke) =>
         stroke.anchor
           ? (anchoring.place(stroke) ?? []).map((points) => ({ ...stroke, points }))
           : [],
       );
-      return [{ strokes: placed, rect: cellRect }];
+      return [{ strokes: placed, rect: cellRect, hosts: inkHostOf(frame) }];
     });
   };
 
@@ -439,9 +436,10 @@ export function useHandwriting(bookKey: string) {
     [saveReadSettings],
   );
 
-  const layers: InkLayer[] = scrolled
-    ? [...scrolledLayers(), { strokes: serviceRef.current?.liveStrokes() ?? [], rect: pageRect }]
-    : [{ strokes: serviceRef.current?.strokesForRender() ?? [], rect: pageRect }];
+  const layers: InkLayer[] = [
+    ...committedLayers(),
+    { strokes: serviceRef.current?.liveStrokes() ?? [], rect: pageRect },
+  ];
 
   return {
     layers,
