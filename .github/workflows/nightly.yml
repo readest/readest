@@ -312,7 +312,9 @@ jobs:
         # the job-level timeout: job timeouts report `cancelled`, which the
         # assemble-manifest guard treats as run cancellation and skips promoting
         # latest.json for ALL platforms (#4906).
-        timeout-minutes: 45
+        # The universal macOS build compiles the app twice, which takes about
+        # 45 minutes on a slow runner with no Rust cache.
+        timeout-minutes: ${{ matrix.config.release == 'macos' && 75 || 45 }}
         env:
           TAURI_CEF_CARGO: '1'
           # See release.yml.
