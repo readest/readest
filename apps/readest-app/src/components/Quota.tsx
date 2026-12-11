@@ -66,7 +66,7 @@ const Quota: React.FC<QuotaProps> = ({ quotas, showProgress, className, labelCla
             >
               {showProgress && (
                 <div
-                  className={`absolute left-0 top-0 h-full ${bgColor}`}
+                  className={`absolute start-0 top-0 h-full ${bgColor}`}
                   style={{ width: `${usagePercentage}%` }}
                 ></div>
               )}
