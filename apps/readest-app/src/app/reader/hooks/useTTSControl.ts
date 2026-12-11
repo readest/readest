@@ -570,8 +570,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         // page as shown once the view has stood still for a moment.
         if (
           !preview &&
-          (isFollowGliding(view) ||
-            (ttsSectionIndex === glidedToPageRef.current && isAtFollowPosition(view)))
+          ttsSectionIndex === glidedToPageRef.current &&
+          (isFollowGliding(view) || isAtFollowPosition(view))
         ) {
           return;
         }

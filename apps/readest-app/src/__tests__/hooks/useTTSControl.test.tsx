@@ -1834,6 +1834,34 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
           expect(mockView.renderer.containerPosition).toBe(landing);
         });
 
+        // In landscape a page runs several screens: the view can still be
+        // gliding down the last page when the voice moves on.
+        it('glides the view to it while still gliding on the page before', async () => {
+          mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          const handler = await setupAndCaptureHighlightHandler();
+          await setState('playing');
+          mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(950, 40) });
+          await act(async () => {
+            handler(
+              new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }),
+            );
+          });
+          vi.advanceTimersByTime(50);
+          const onSectionChange = vi.mocked(TTSController).mock.calls.at(-1)![4] as (
+            index: number,
+          ) => Promise<void>;
+          await act(async () => {
+            await onSectionChange(1);
+          });
+          const gliding = mockView.renderer.containerPosition;
+          await speakOnNextPage(handler);
+          vi.advanceTimersByTime(400);
+          expect(mockView.renderer.goTo).not.toHaveBeenCalled();
+          expect(mockView.goTo).not.toHaveBeenCalled();
+          // Three lines above the voice, from where the glide had got to.
+          expect(mockView.renderer.containerPosition).toBeCloseTo(gliding + 800 - 500 - 90);
+        });
+
         // foliate names the page as shown once the view has stood still for a
         // moment: a mark before that is on the page the view is on.
         it('stays where the glide landed until the page is named as shown', async () => {
