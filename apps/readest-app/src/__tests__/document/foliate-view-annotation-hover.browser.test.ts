@@ -47,6 +47,9 @@ beforeEach(async () => {
     }),
   );
   view.addEventListener('hover-annotation', hoverChanged);
+  // The view skips moves within 200 ms of the last one it tested, and takes the
+  // page's start for one. A fast load gets here sooner than that.
+  await vi.waitUntil(() => performance.now() >= 200);
 });
 
 afterEach(() => {
