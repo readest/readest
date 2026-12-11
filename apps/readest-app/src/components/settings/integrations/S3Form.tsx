@@ -187,7 +187,8 @@ const S3Form: React.FC = () => {
           id='s3-endpoint'
           type='text'
           placeholder='https://<account-id>.r2.cloudflarestorage.com'
-          className='input eink-bordered settings-content h-11 w-full focus:outline-hidden'
+          dir='ltr'
+          className='input eink-bordered settings-content h-11 w-full focus:outline-hidden rtl:text-right'
           spellCheck='false'
           value={endpoint}
           onChange={(e) => setEndpoint(e.target.value)}

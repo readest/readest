@@ -161,7 +161,8 @@ const NeoDBForm: React.FC<NeoDBFormProps> = ({ onBack }) => {
                 inputMode='url'
                 autoCapitalize='off'
                 autoCorrect='off'
-                className='input eink-bordered settings-content h-11 w-full focus:outline-hidden'
+                dir='ltr'
+                className='input eink-bordered settings-content h-11 w-full focus:outline-hidden rtl:text-right'
                 spellCheck='false'
                 placeholder='neodb.social'
                 value={serverInput}

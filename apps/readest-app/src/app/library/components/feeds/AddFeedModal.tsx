@@ -68,7 +68,8 @@ const AddFeedModal: React.FC<AddFeedModalProps> = ({ isOpen, onClose, onSubmit }
         <input
           type='url'
           autoFocus
-          className='input eink-bordered placeholder:text-base-content/35 w-full'
+          dir='ltr'
+          className='input eink-bordered placeholder:text-base-content/35 w-full rtl:text-right'
           placeholder='https://example.com/feed.xml'
           value={url}
           disabled={submitting}

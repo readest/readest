@@ -57,6 +57,7 @@ function makeSettings(overrides: Partial<SystemSettings> = {}): SystemSettings {
         url: 'https://example.com/opds',
         username: 'opds-user',
         password: 'opds-pass',
+        customHeaders: { 'CF-Access-Client-Secret': 'opds-header-secret' },
       },
     ],
     customTranslators: [
@@ -190,7 +191,10 @@ describe('sanitizeSettingsForBackup - blacklist', () => {
     // them onto a second device would duplicate WebDAV sync identity.
     expect(rec(out['webdav'])['deviceId']).toBeUndefined();
     expect(rec(out['webdav'])['lastSyncedAt']).toBeUndefined();
-    expect(rec(out['webdav'])['serverUrl']).toBe('https://dav.example');
+    // The server travels with its sign-in, when the backup has them.
+    const full = sanitizeSettingsForBackup(makeSettings(), { includeCredentials: true });
+    expect(rec(full.webdav)['deviceId']).toBeUndefined();
+    expect(rec(full.webdav)['serverUrl']).toBe('https://dav.example');
   });
 
   it('strips sync cursors', () => {
@@ -202,7 +206,6 @@ describe('sanitizeSettingsForBackup - blacklist', () => {
     expect(rec(out['readwise'])['lastSyncedAt']).toBeUndefined();
     expect(rec(out['hardcover'])['lastSyncedAt']).toBeUndefined();
     expect(rec(out['notion'])['lastSyncedAt']).toBeUndefined();
-    expect(rec(out['notion'])['databaseId']).toBe('notion-database-id');
     expect(rec(out['googleDrive'])['lastSyncedAt']).toBeUndefined();
   });
 
@@ -330,6 +333,21 @@ describe('sanitizeSettingsForBackup - credentials', () => {
     expect(rec(out.aiSettings)['openrouterBaseUrl']).toBeUndefined();
   });
 
+  it('strips the WebDAV server with its sign-in, and whether it is switched on', () => {
+    const webdav = rec(sanitizeSettingsForBackup(makeSettings()).webdav);
+    expect(webdav['username']).toBeUndefined();
+    expect(webdav['password']).toBeUndefined();
+    expect(webdav['serverUrl']).toBeUndefined();
+    expect(webdav['rootPath']).toBeUndefined();
+    // Switched on without a sign-in, it would take over from Readest Cloud and sync nothing.
+    expect(webdav['enabled']).toBeUndefined();
+  });
+
+  it('strips OPDS custom headers, which can hold access secrets', () => {
+    const out = sanitizeSettingsForBackup(makeSettings());
+    expect(out.opdsCatalogs[0]!.customHeaders).toBeUndefined();
+  });
+
   it('keeps non-credential OPDS catalog fields when stripping credentials', () => {
     const out = sanitizeSettingsForBackup(makeSettings());
     expect(out.opdsCatalogs[0]!.id).toBe('cat-1');
@@ -355,6 +373,7 @@ describe('sanitizeSettingsForBackup - credentials', () => {
     expect(out['localBooksDir']).toBeUndefined();
     expect(out['replicaDeviceId']).toBeUndefined();
     expect(rec(out['notion'])['lastSyncedAt']).toBeUndefined();
+    expect(rec(out['notion'])['databaseId']).toBe('notion-database-id');
   });
 
   it('every credential path is a string', () => {
@@ -515,6 +534,46 @@ describe('mergeRestoredSettings', () => {
       bucket: 'mine',
     });
     expect(merged.aiSettings.openrouterBaseUrl).toBe('https://openrouter.ai/api/v1');
+  });
+
+  it("keeps this device's WebDAV server and sign-in when the backup has none", () => {
+    const device = makeSettings();
+    const other = makeSettings({
+      webdav: {
+        ...device.webdav,
+        enabled: false,
+        serverUrl: 'https://dav.other',
+        rootPath: '/other',
+      },
+    });
+    const merged = mergeRestoredSettings(device, sanitizeSettingsForBackup(other));
+    expect(merged.webdav).toMatchObject({
+      enabled: true,
+      serverUrl: 'https://dav.example',
+      username: 'wuser',
+      password: 'wpass',
+      rootPath: '/',
+    });
+  });
+
+  it('restores a WebDAV server with its sign-in from a backup that has them', () => {
+    const other = makeSettings({
+      webdav: {
+        ...makeSettings().webdav,
+        serverUrl: 'https://dav.other',
+        username: 'other',
+        password: 'other-pass',
+        rootPath: '/other',
+      },
+    });
+    const backup = sanitizeSettingsForBackup(other, { includeCredentials: true });
+    expect(mergeRestoredSettings(makeSettings(), backup).webdav).toMatchObject({
+      enabled: true,
+      serverUrl: 'https://dav.other',
+      username: 'other',
+      password: 'other-pass',
+      rootPath: '/other',
+    });
   });
 
   it('restores a server with its own credentials and none of this device’s', () => {
@@ -691,6 +750,184 @@ describe('mergeRestoredSettings', () => {
 
   // Bookshelves are LWW rows, not a scalar blob: a restore merges them by stamp
   // and never rolls back a newer local shelf edit.
+  describe('from a backup without credentials', () => {
+    const switchedOn = () => ({
+      ...makeSettings(),
+      bookorbit: { ...DEFAULT_BOOKORBIT_SETTINGS, enabled: true, username: 'me', userkey: 'key' },
+      grimmory: { ...DEFAULT_GRIMMORY_SETTINGS, enabled: true, username: 'me', password: 'pass' },
+      hardcover: { enabled: true, accessToken: 'hc-token', lastSyncedAt: 0 },
+      pagebound: {
+        enabled: true,
+        email: 'me@example.com',
+        refreshToken: 'pb-refresh',
+        apiToken: 'pb-api',
+        lastSyncedAt: 0,
+      },
+      s3: { ...DEFAULT_S3_SETTINGS, enabled: true, accessKeyId: 'ak', secretAccessKey: 'sk' },
+    });
+    const ACCOUNTS = [
+      'kosync',
+      'bookorbit',
+      'grimmory',
+      'readwise',
+      'hardcover',
+      'pagebound',
+      'notion',
+      's3',
+    ] as const;
+    const enabledOf = (settings: SystemSettings) =>
+      Object.fromEntries(ACCOUNTS.map((key) => [key, settings[key].enabled]));
+    const each = (value: boolean) => Object.fromEntries(ACCOUNTS.map((key) => [key, value]));
+    const signedOut = () => {
+      const settings = rec(switchedOn());
+      for (const key of ACCOUNTS) settings[key] = { ...rec(settings[key]), enabled: false };
+      return settings as unknown as SystemSettings;
+    };
+
+    it('switches on no account the device is not signed in to', () => {
+      const backup = sanitizeSettingsForBackup(switchedOn());
+      expect(enabledOf(mergeRestoredSettings(signedOut(), backup))).toEqual(each(false));
+    });
+
+    it('switches off no account the device is signed in to', () => {
+      const backup = sanitizeSettingsForBackup(signedOut());
+      expect(enabledOf(mergeRestoredSettings(switchedOn(), backup))).toEqual(each(true));
+    });
+
+    it("keeps this device's Notion database with its sign-in", () => {
+      const restore = (databaseId: string, includeCredentials: boolean) => {
+        const other = switchedOn();
+        other.notion = { ...other.notion, databaseId };
+        const device = switchedOn();
+        device.notion = { ...device.notion, databaseId: 'mine' };
+        const backup = sanitizeSettingsForBackup(other, { includeCredentials });
+        return mergeRestoredSettings(device, backup).notion.databaseId;
+      };
+      expect(restore('theirs', false)).toBe('mine');
+      expect(restore('', false)).toBe('mine');
+      expect(restore('theirs', true)).toBe('theirs');
+    });
+
+    it('keeps an account the backup was made without', () => {
+      const backup = sanitizeSettingsForBackup(
+        makeSettings({
+          kosync: {
+            ...makeSettings().kosync,
+            enabled: false,
+            username: '',
+            userkey: '',
+            password: '',
+          },
+        }),
+        { includeCredentials: true },
+      );
+      expect(mergeRestoredSettings(makeSettings(), backup).kosync).toMatchObject({
+        enabled: true,
+        username: 'kuser',
+        userkey: 'kkey',
+      });
+    });
+
+    it('keeps the sign-in of each listed server the device has', () => {
+      const signIn = {
+        username: 'opds-user',
+        password: 'opds-pass',
+        customHeaders: { 'X-Access': 'opds-header' },
+      };
+      const device = makeSettings({
+        opdsCatalogs: [{ id: 'cat-1', name: 'Mine', url: 'https://example.com/opds', ...signIn }],
+        absServers: [
+          {
+            id: 'abs-1',
+            name: 'ABS',
+            url: 'https://abs.example',
+            accessToken: 'a',
+            refreshToken: 'r',
+          },
+        ],
+      });
+      // Set up on another device, so under other ids.
+      const other = makeSettings({
+        opdsCatalogs: [{ id: 'cat-2', name: 'Theirs', url: 'https://example.com/opds' }],
+        absServers: [{ id: 'abs-2', name: 'ABS', url: 'https://abs.example' }],
+      });
+      const merged = mergeRestoredSettings(device, sanitizeSettingsForBackup(other));
+      expect(merged.opdsCatalogs).toEqual([
+        {
+          id: 'cat-2',
+          name: 'Theirs',
+          url: 'https://example.com/opds',
+          ...signIn,
+        },
+      ]);
+      expect(merged.absServers[0]).toMatchObject({
+        id: 'abs-2',
+        accessToken: 'a',
+        refreshToken: 'r',
+      });
+      expect(merged.customTranslators![0]!.apiKey).toBe('tr-secret');
+      expect(merged.customTTSServices![0]!.apiKey).toBe('tts-secret');
+    });
+
+    // Headers alone can be the sign-in. Backups of earlier versions hold them
+    // even when made without credentials.
+    it.each([
+      [
+        'a password and headers',
+        { username: 'me', password: 'pw', customHeaders: { 'X-Id': 'mine' } },
+      ],
+      ['a password only', { username: 'me', password: 'pw' }],
+      ['headers only', { customHeaders: { 'X-Id': 'mine' } }],
+    ])('keeps the headers of a catalog this device signs in to with %s', (_name, signIn) => {
+      const catalog = { id: 'cat-1', name: 'Books', url: 'https://example.com/opds' };
+      const device = makeSettings({ opdsCatalogs: [{ ...catalog, ...signIn }] });
+      for (const headers of [{}, { customHeaders: { 'X-Id': 'theirs' } }]) {
+        const backup = { opdsCatalogs: [{ ...catalog, ...headers }] };
+        expect(mergeRestoredSettings(device, backup).opdsCatalogs).toEqual([
+          { ...catalog, ...signIn },
+        ]);
+      }
+    });
+
+    // Saving a catalog from its own page stores an empty set of headers.
+    it('takes the headers of a catalog this device does not sign in to', () => {
+      const catalog = { id: 'cat-1', name: 'Books', url: 'https://example.com/opds' };
+      const device = makeSettings({ opdsCatalogs: [{ ...catalog, customHeaders: {} }] });
+      const opdsCatalogs = [{ ...catalog, customHeaders: { 'X-Id': 'theirs' } }];
+      expect(mergeRestoredSettings(device, { opdsCatalogs }).opdsCatalogs).toEqual(opdsCatalogs);
+    });
+
+    it('never gives a sign-in to another address', () => {
+      const other = makeSettings({
+        opdsCatalogs: [{ id: 'cat-1', name: 'Moved', url: 'https://other.example/opds' }],
+      });
+      const translator = makeSettings().customTranslators![0]!;
+      other.customTranslators = [{ ...translator, baseUrl: 'https://llm.other/v1' }];
+      const merged = mergeRestoredSettings(makeSettings(), sanitizeSettingsForBackup(other));
+      expect(merged.opdsCatalogs[0]!.username).toBeUndefined();
+      expect(merged.opdsCatalogs[0]!.password).toBeUndefined();
+      expect(merged.customTranslators![0]!.apiKey).toBeUndefined();
+    });
+
+    it('tells translators without an address apart by id', () => {
+      const deepl = {
+        id: 'deepl-1',
+        type: 'deepl',
+        name: 'DeepL',
+        addedAt: 1,
+        updatedAt: 1,
+      } as const;
+      const device = makeSettings({ customTranslators: [{ ...deepl, apiKey: 'deepl-key' }] });
+      const restore = (id: string) =>
+        mergeRestoredSettings(
+          device,
+          sanitizeSettingsForBackup(makeSettings({ customTranslators: [{ ...deepl, id }] })),
+        ).customTranslators![0]!.apiKey;
+      expect(restore('deepl-1')).toBe('deepl-key');
+      expect(restore('deepl-2')).toBeUndefined();
+    });
+  });
+
   describe('bookshelf rows', () => {
     const shelfState = (
       id: string,

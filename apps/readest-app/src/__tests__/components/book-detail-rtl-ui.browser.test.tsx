@@ -2,6 +2,7 @@
  * Book details in an RTL UI: the file size ("520.41 kB", formatted en-US) and
  * the identifier are left-to-right text inside right-to-left cells. The size
  * was reordered to "kB 520.41", and a long identifier was cut from its start.
+ * So were an English title and author line.
  */
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -87,7 +88,10 @@ afterEach(() => {
 
 const IDENTIFIER = 'urn:uuid:0c6b3a7e5c334d6a9f5e2a1b4c8d9e0f0c6b3a7e5c334d6a9f5e';
 
-const renderView = () =>
+const renderView = (
+  props: Partial<Pick<Book, 'title' | 'author'>> = {},
+  onMetadataValueClick?: () => void,
+) =>
   render(
     <DropdownProvider>
       <BookDetailView
@@ -99,6 +103,7 @@ const renderView = () =>
             format: 'EPUB',
             createdAt: Date.now(),
             updatedAt: Date.now(),
+            ...props,
           } as Book
         }
         metadata={{ identifier: IDENTIFIER } as BookMetadata}
@@ -106,6 +111,7 @@ const renderView = () =>
         onDelete={vi.fn()}
         onDeleteCloudBackup={vi.fn()}
         onDeleteLocalCopy={vi.fn()}
+        onMetadataValueClick={onMetadataValueClick}
       />
     </DropdownProvider>,
   );
@@ -137,4 +143,55 @@ it('shows the start of a long identifier', () => {
   const first = charRect(identifier, 'u');
   expect(first.left).toBeGreaterThanOrEqual(box.left - 1);
   expect(first.right).toBeLessThanOrEqual(box.right + 1);
+});
+
+// The ellipsis goes to the end of the line's direction: in an RTL line it covered
+// the first letters of an English name ("…b Zimmer, Alice Brown und").
+const expectCutAtEnd = (text: string) => {
+  const line = [...document.querySelectorAll<HTMLElement>('.title-author p')].find((el) =>
+    el.textContent!.startsWith(text),
+  )!;
+  expect(line.scrollHeight).toBeGreaterThan(line.clientHeight);
+  expect(getComputedStyle(line).direction).toBe('ltr');
+  // Blink draws it after the text, which ends at the line's right edge here, and
+  // clips it at the box. Measured by text node: a name the line is cut in has the
+  // ellipsis in its own box.
+  const range = document.createRange();
+  const texts = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  let textRight = 0;
+  while (texts.nextNode()) {
+    range.selectNodeContents(texts.currentNode);
+    textRight = Math.max(textRight, range.getBoundingClientRect().right);
+  }
+  expect(line.getBoundingClientRect().right - textRight).toBeGreaterThan(
+    parseFloat(getComputedStyle(line).fontSize),
+  );
+  expect(line.closest('.title-author')!.parentElement!.scrollWidth).toBeLessThanOrEqual(
+    line.closest('.title-author')!.parentElement!.clientWidth,
+  );
+};
+
+// In the library the names are links, each in its own span; in the reader they aren't.
+it.each([true, false])('cuts a long author line at its end (names are links: %s)', (links) => {
+  const author = 'Bob Zimmer, Alice Brown, Carl Young, Dora Winter, Emil Vogel, Frida Unger';
+  renderView({ author }, links ? vi.fn() : undefined);
+  expectCutAtEnd('Bob');
+});
+
+it('cuts a long title at its end', () => {
+  const title = 'Emma, or The Very Long Story of a Young Lady of Highbury and Her Many Matches';
+  renderView({ title: title.repeat(2) });
+  expectCutAtEnd('Emma');
+});
+
+it('keeps a short title and author next to the cover', () => {
+  renderView({ title: 'Emma', author: 'Bob' });
+  for (const line of document.querySelectorAll('.title-author p')) {
+    const range = document.createRange();
+    range.selectNodeContents(line);
+    expect(range.getBoundingClientRect().right).toBeCloseTo(
+      line.parentElement!.getBoundingClientRect().right,
+      0,
+    );
+  }
 });
