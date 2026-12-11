@@ -16,6 +16,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useTrafficLightStore } from '@/store/trafficLightStore';
 import { useTrafficLight } from '@/hooks/useTrafficLight';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
+import { useAnnotationHovered } from '@/app/reader/hooks/useAnnotationHovered';
 import { useSpatialNavigation } from '@/app/reader/hooks/useSpatialNavigation';
 import { useWindowFocusRestore } from '@/app/reader/hooks/useWindowFocusRestore';
 import { getHighlightColorHex } from '../utils/annotatorUtil';
@@ -104,8 +105,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const view = getView(bookKey);
   const iconSize18 = useResponsiveSize(18);
 
-  const docs = view?.renderer.getContents() ?? [];
-  const pointerInDoc = docs.some(({ doc }) => doc?.body?.style.cursor === 'pointer');
+  const annotationHovered = useAnnotationHovered(view);
   const isWindowFocusRestore = useWindowFocusRestore();
 
   const enableAnnotationQuickActions = viewSettings?.enableAnnotationQuickActions;
@@ -218,7 +218,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
         tabIndex={-1}
         className={clsx(
           'absolute top-0 z-10 w-full',
-          isMobile || pointerInDoc ? 'pointer-events-none' : 'pointer-events-auto',
+          isMobile || annotationHovered ? 'pointer-events-none' : 'pointer-events-auto',
         )}
         style={{ height: `${triggerHeight}px` }}
         onClick={() => setHoveredBookKey(bookKey)}

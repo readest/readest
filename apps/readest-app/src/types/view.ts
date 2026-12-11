@@ -93,7 +93,6 @@ export interface Renderer extends HTMLElement {
     },
   ) => void;
   hideLoupe?: () => void;
-  destroyLoupe?: () => void;
   pinchZoom?: (ratio: number) => void;
   // Fixed layout: horizontal pan as a fraction of the page's horizontal overflow.
   panX?: number | null;
@@ -157,6 +156,8 @@ export interface FoliateView extends HTMLElement {
   clearSearch: () => void;
   select: (target: string | number | { fraction: number }) => void;
   deselect: () => void;
+  // Whether the mouse is over a highlight; `hover-annotation` tells when it changes.
+  annotationHovered: boolean;
   initTTS: (
     granularity?: TTSGranularity,
     nodeFilter?: (node: Node) => number,
