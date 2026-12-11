@@ -38,14 +38,15 @@ export const showsPagesAround = (view: FoliateView) =>
 // The loaded section the view follows the voice on: the one foliate names as
 // shown, or a page the reader has scrolled past, which can still be on screen:
 // the voice is followed there, not turned back to its top. A page ahead is
-// turned to.
+// turned to, unless Read Aloud has just taken the view there: foliate names the
+// page only once the view has stood still for a moment.
 export const followedContent = <T extends { index?: number }>(
   view: FoliateView,
   contents: T[],
   ttsIndex: number,
 ) =>
   (showsPagesAround(view) &&
-    ttsIndex < view.renderer.primaryIndex &&
+    (ttsIndex < view.renderer.primaryIndex || isFollowGliding(view) || isAtFollowPosition(view)) &&
     contents.find((x) => x.index === ttsIndex)) ||
   contents.find((x) => x.index === view.renderer.primaryIndex) ||
   contents[0];
@@ -171,6 +172,18 @@ const scrollFollowTo = (renderer: Renderer, aim: number, jump: boolean) => {
   }, SCROLLED_FOLLOW_GLIDE_MS + 100);
   frame = requestAnimationFrame(tick);
   glides.set(renderer, { target, stop });
+};
+
+// Glide to the top of a loaded page in the scrolled strip, where foliate's goTo
+// jumps to, or as near as the end of the book lets it.
+export const glideToPage = ({ renderer }: FoliateView, doc: Document) => {
+  const { y } = doc.defaultView!.frameElement!.getBoundingClientRect();
+  const top = renderer.start + y - renderer.getBoundingClientRect().y;
+  scrollFollowTo(
+    renderer,
+    Math.min(top, renderer.viewSize - (renderer.end - renderer.start)),
+    false,
+  );
 };
 
 // Scroll once the text reaches an edge of the view. Measured, not compared
