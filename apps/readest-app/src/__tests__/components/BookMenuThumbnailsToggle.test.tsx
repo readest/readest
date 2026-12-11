@@ -10,6 +10,8 @@ import { useSidebarStore } from '@/store/sidebarStore';
 const saveViewSettings = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 
 vi.mock('@/helpers/settings', () => ({ saveViewSettings }));
+// Signed out: the book menu's Reading Groups entry needs an account.
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) => key }));
 vi.mock('@/app/reader/hooks/useBooksManager', () => ({

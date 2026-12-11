@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  copyExcerpt,
+  withBackfilledPages,
   decideAnnotationDraw,
   getHandlePositionsFromRange,
   drawAnnotationOverlay,
@@ -41,6 +43,11 @@ describe('decideAnnotationDraw', () => {
   it('returns none when there is no style and it is not a note overlay', () => {
     expect(decideAnnotationDraw('epubcfi(/6/4!/4)', undefined)).toBe('none');
     expect(decideAnnotationDraw(undefined, undefined)).toBe('none');
+  });
+
+  it("returns group for another reading-group member's highlight, whatever its style", () => {
+    expect(decideAnnotationDraw('group-note:user-1:note-1', 'highlight')).toBe('group');
+    expect(decideAnnotationDraw('group-note:user-1:note-1', undefined)).toBe('group');
   });
 
   it('returns global for a copy of a global annotation, whatever its style', () => {
@@ -107,6 +114,58 @@ describe('drawAnnotationOverlay for a global copy', () => {
     expect(g.style.getPropertyValue('stroke')).toBe('var(--color-base-content)');
     expect(g.getAttribute('stroke-opacity')).toBe('1');
     expect(g.getAttribute('stroke-dasharray')).toBe('2 2');
+  });
+});
+
+describe("drawAnnotationOverlay for a group member's highlight", () => {
+  const render = (eink = false) => {
+    const calls: Array<{ func: unknown; opts?: Record<string, unknown> }> = [];
+    const range = document.createRange();
+    range.selectNodeContents(document.body);
+    drawAnnotationOverlay(
+      {
+        draw: (func, opts) => calls.push({ func, opts }),
+        annotation: {
+          ...makeNote({ style: 'highlight', color: 'green' }),
+          value: 'group-note:user-1:note-1',
+        },
+        doc: document,
+        range,
+      },
+      {
+        settings: {
+          globalReadSettings: { customHighlightColors: {} },
+        } as unknown as SystemSettings,
+        viewSettings: {
+          isEink: eink,
+          isColorEink: false,
+          vertical: false,
+          defaultFontSize: 16,
+          lineHeight: 1.5,
+        } as ViewSettings,
+        isDarkMode: false,
+        isMobile: false,
+      },
+    );
+    expect(calls).toHaveLength(1);
+    const { func, opts } = calls[0]!;
+    const rects = [{ left: 10, top: 0, right: 50, bottom: 20, width: 40, height: 20 }];
+    return (func as (r: unknown, o: unknown) => SVGGElement)(rects, opts);
+  };
+
+  it("draws a dashed underline in the member's color, not a filled highlight", () => {
+    const g = render();
+    // The green highlight color (#4ade80), as the DOM reports it.
+    expect(g.style.getPropertyValue('stroke')).toBe('rgb(74, 222, 128)');
+    expect(g.getAttribute('stroke-width')).toBe('2');
+    expect(g.getAttribute('stroke-dasharray')).toBe('6 3');
+  });
+
+  it('stays apart from a global copy on black-and-white e-ink by its stroke', () => {
+    const g = render(true);
+    expect(g.style.getPropertyValue('stroke')).toBe('var(--color-base-content)');
+    expect(g.getAttribute('stroke-width')).toBe('2');
+    expect(g.getAttribute('stroke-dasharray')).toBe('6 3');
   });
 });
 
@@ -427,5 +486,67 @@ describe('annotation handle coordinate spaces', () => {
     } finally {
       grid.remove();
     }
+  });
+});
+
+describe('copyExcerpt', () => {
+  const fields = { cfi: 'epubcfi(/6/4)', text: 'again', page: 3 };
+
+  it('keeps a replaced excerpt hidden from the group', () => {
+    const existing = {
+      id: 'e1',
+      type: 'excerpt',
+      cfi: fields.cfi,
+      note: '',
+      text: 'first',
+      createdAt: 1,
+      updatedAt: 2,
+      private: true,
+      privateUpdatedAt: 2,
+    } as BookNote;
+    expect(copyExcerpt(existing, fields, 100)).toMatchObject({
+      id: 'e1',
+      text: 'again',
+      createdAt: 1,
+      updatedAt: 100,
+      private: true,
+      privateUpdatedAt: 2,
+    });
+  });
+
+  it('makes a new excerpt shared', () => {
+    const excerpt = copyExcerpt(null, fields, 100);
+    expect(excerpt).toMatchObject({ type: 'excerpt', createdAt: 100, updatedAt: 100 });
+    expect('private' in excerpt).toBe(false);
+  });
+});
+
+describe('withBackfilledPages', () => {
+  it('adds the computed pages to the notes as they are now', () => {
+    const note = (id: string, extra: Partial<BookNote> = {}) =>
+      ({
+        id,
+        type: 'annotation',
+        cfi: 'c',
+        note: '',
+        createdAt: 1,
+        updatedAt: 1,
+        ...extra,
+      }) as BookNote;
+    // Hidden from the group while the pages were computed.
+    const current = [note('a', { private: true, updatedAt: 5 }), note('b', { page: 9 }), note('c')];
+    expect(
+      withBackfilledPages(
+        current,
+        new Map([
+          ['a', 4],
+          ['b', 2],
+        ]),
+      ),
+    ).toEqual([
+      note('a', { private: true, updatedAt: 5, page: 4 }),
+      note('b', { page: 9 }),
+      note('c'),
+    ]);
   });
 });

@@ -65,6 +65,9 @@ export interface DBBookNote {
   ink?: InkStroke[] | null;
   /** Where a CrossPoint reader anchors the highlight; null until one is known. */
   crosspoint?: CrossPointAnchor | null;
+  /** Kept out of the author's reading groups; null for notes that predate them. */
+  private?: boolean | null;
+  private_updated_at?: string | null;
 
   created_at?: string;
   updated_at?: string;

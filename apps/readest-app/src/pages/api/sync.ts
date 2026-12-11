@@ -133,6 +133,7 @@ export function keepOmittedNoteColumns(client: DBBookNote, server: DBBookNote): 
     global: client.global === undefined ? server.global : client.global,
     ink: client.ink === undefined ? server.ink : client.ink,
     crosspoint: client.crosspoint === undefined ? keptAnchor : client.crosspoint,
+    private: client.private === undefined ? server.private : client.private,
   };
 }
 
@@ -928,6 +929,20 @@ export async function POST(req: NextRequest) {
           if (otherCopy && !outranksCopy(dbRec, otherCopy)) {
             batchAuthoritativeRecords.push(otherCopy);
             continue;
+          }
+          // The new copy is as hidden from the groups as the stored one unless
+          // it carries a newer change of that, like the trigger on updates
+          // (038): an older client sends no flag, a device that never pulled
+          // the lock sends a stale one.
+          if (otherCopy && table === 'book_notes') {
+            const note = dbRec as DBBookNote;
+            const stored = otherCopy as BookDataRecord & DBBookNote;
+            const changedAt = (n: DBBookNote) =>
+              n.private_updated_at ? new Date(n.private_updated_at).getTime() : -Infinity;
+            if (!note.private_updated_at || changedAt(note) <= changedAt(stored)) {
+              note.private = stored.private ?? null;
+              note.private_updated_at = stored.private_updated_at ?? null;
+            }
           }
           const packOnly =
             table === 'book_configs' &&

@@ -60,6 +60,50 @@ describe('transformBookNoteToDB with handwriting', () => {
   });
 });
 
+describe('transformBookNoteFromDB with the reading-group private flag', () => {
+  const row = (isPrivate: boolean | null) => ({
+    ...transformBookNoteToDB(
+      {
+        id: 'n1',
+        type: 'annotation',
+        cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:5)',
+        note: '',
+        createdAt: 1,
+        updatedAt: 2,
+      },
+      'user1',
+    ),
+    private: isPrivate,
+  });
+
+  it('pulls a note shared again as shared, over a local private copy', () => {
+    const local = { private: true };
+    expect({ ...local, ...transformBookNoteFromDB(row(false)) }.private).toBe(false);
+    expect(transformBookNoteFromDB(row(true)).private).toBe(true);
+  });
+
+  it('pulls a stored NULL as shared, clearing a local lock', () => {
+    const local = { private: true };
+    expect({ ...local, ...transformBookNoteFromDB(row(null)) }.private).toBe(false);
+  });
+
+  it('leaves the local flag alone when the server has no such column', () => {
+    const { private: _p, ...withoutColumn } = row(true);
+    expect('private' in transformBookNoteFromDB(withoutColumn)).toBe(false);
+  });
+
+  it('carries when the flag last changed, both ways', () => {
+    const note = transformBookNoteFromDB({
+      ...row(true),
+      private_updated_at: '2026-01-02T00:00:00.000Z',
+    });
+    expect(note.privateUpdatedAt).toBe(Date.UTC(2026, 0, 2));
+    const db = transformBookNoteToDB({ ...note, bookHash: 'h' }, 'user1');
+    expect(db.private_updated_at).toBe('2026-01-02T00:00:00.000Z');
+    expect('privateUpdatedAt' in transformBookNoteFromDB(row(true))).toBe(false);
+  });
+});
+
 describe('transformBookNoteToDB with a CrossPoint anchor', () => {
   const highlight: BookNote = {
     bookHash: 'abc123',

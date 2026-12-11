@@ -152,6 +152,11 @@ const nextConfig = {
         source: '/s/:token',
         destination: '/s?token=:token',
       },
+      {
+        // Reading group invites join from the account page, after sign-in.
+        source: '/g/:token',
+        destination: '/user?invite=:token',
+      },
     ];
   },
   async headers() {

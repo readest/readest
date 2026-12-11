@@ -178,6 +178,30 @@ describe('a note with no row under this copy but one under another', () => {
     expect(db.writes).toEqual([]);
   });
 
+  it('stays hidden from reading groups when an older client sends it', async () => {
+    db.rows.set('n1', stored('n1', { private: true }));
+    await push([secondCopy({ note: 'written here' })]);
+    expect(db.writes).toEqual([expect.objectContaining({ book_hash: 'h2', private: true })]);
+  });
+
+  it('stays hidden when a device that never saw the lock sends it as shared', async () => {
+    const lockedAt = new Date(STORED_AT - 500).toISOString();
+    db.rows.set('n1', stored('n1', { private: true, private_updated_at: lockedAt }));
+    await push([secondCopy({ note: 'written here', private: false })]);
+    expect(db.writes).toEqual([
+      expect.objectContaining({ book_hash: 'h2', private: true, private_updated_at: lockedAt }),
+    ]);
+  });
+
+  it('is shared when it was shared again after the lock', async () => {
+    db.rows.set(
+      'n1',
+      stored('n1', { private: true, private_updated_at: new Date(1).toISOString() }),
+    );
+    await push([secondCopy({ private: false, privateUpdatedAt: STORED_AT })]);
+    expect(db.writes).toEqual([expect.objectContaining({ book_hash: 'h2', private: false })]);
+  });
+
   it('goes in when it was edited on this copy', async () => {
     db.rows.set('n1', stored('n1'));
     await push([secondCopy({ note: 'written here' })]);
