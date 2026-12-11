@@ -1698,6 +1698,7 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
       });
 
       it('follows the voice on a page after the one named as shown', async () => {
+        mockView.book.rendition = { layout: 'pre-paginated' };
         await startPlaying();
         const shown = document.implementation.createHTMLDocument();
         mockView.renderer.getContents = () => [
@@ -1712,6 +1713,43 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
         await resizeView();
 
         expect(mockView.renderer.containerPosition).toBe(1000 + 966 - 500 - 60);
+      });
+
+      // The lines kept above a chapter's first sentence are the chapter before's,
+      // the one foliate then measures from: 8000px into it, text near the voice's
+      // own chapter's top read as far above the view, which went back a chapter.
+      it('goes to the voice in the chapter after the one named as shown', async () => {
+        await startPlaying();
+        mockView.renderer.start = 8000;
+        mockView.renderer.end = 8476;
+        const shown = document.implementation.createHTMLDocument();
+        mockView.renderer.getContents = () => [
+          { index: 0, doc: shown },
+          { index: 1, doc: document as unknown as Document },
+        ];
+        mockView.resolveCFI.mockReturnValue({ index: 1, anchor: () => textAt(50, 20) });
+
+        await resizeView();
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+        expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/4!/4/2)');
+      });
+
+      // Pages scrolled sideways turn to the voice with its next sentence.
+      it('leaves pages scrolled sideways alone', async () => {
+        mockView.book.rendition = { layout: 'pre-paginated' };
+        mockView.renderer.sideProp = 'width';
+        await startPlaying();
+        mockView.renderer.getContents = () => [
+          { index: 0, doc: document.implementation.createHTMLDocument() },
+          { index: 1, doc: document as unknown as Document },
+        ];
+        mockView.resolveCFI.mockReturnValue({ index: 1, anchor: () => textAt(966, 20) });
+
+        await resizeView();
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+        expect(mockView.goTo).not.toHaveBeenCalled();
       });
 
       it('stays where the reader scrolled', async () => {

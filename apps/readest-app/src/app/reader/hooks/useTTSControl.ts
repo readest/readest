@@ -798,8 +798,17 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       const contents = renderer.getContents();
       if (contents.some(({ doc }) => (doc.getSelection()?.toString().length ?? 0) > 0)) return;
       if (isTypingNote()) return;
-      // The voice's own page: the one named as shown can be another.
       const { anchor, index } = view.resolveCFI(cfi);
+      // At a chapter's top, the chapter named as shown can be the one before,
+      // and text is measured from that one: go to the voice, as its mark does.
+      const isFixedLayout = view.book.rendition?.layout === 'pre-paginated';
+      if (!isFixedLayout && index !== renderer.primaryIndex) {
+        sectionChangingTimestampRef.current = Date.now();
+        jumpNextFollowRef.current = true;
+        view.goTo?.(cfi);
+        return;
+      }
+      // The voice's own page: the one named as shown can be another.
       const doc = contents.find((x) => x.index === index)?.doc;
       const range = doc && anchor(doc);
       if (range && isRendered(range)) followInScrolledView(view, range, viewSettings, true);
