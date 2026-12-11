@@ -14,7 +14,7 @@ import { createInkAnchoring } from '../utils/inkAnchoring';
 import { inkHostOf, toRect, type InkLayer } from '../utils/inkSheets';
 import { boundsOf } from '@/services/handwriting/anchor';
 import type { PageRect } from '@/services/handwriting/coords';
-import type { InkTool } from '@/services/handwriting/model';
+import type { InkStroke, InkTool } from '@/services/handwriting/model';
 import type { ReadSettings } from '@/types/settings';
 import type { FoliateView } from '@/types/view';
 
@@ -249,6 +249,7 @@ export function useHandwriting(bookKey: string) {
    * Every loaded page or section shows its ink, placed from its own frame or
    * text, with the element it is painted in so the two move as one.
    */
+  const placedRef = useRef(new Map<Element, { key: unknown[]; strokes: InkStroke[] }>());
   const committedLayers = (): InkLayer[] => {
     const view = getView(bookKey);
     const editor = editorRef.current;
@@ -260,26 +261,59 @@ export function useHandwriting(bookKey: string) {
       if (!rect) return [];
       return [{ strokes: [...strokes], rect, hosts: pageFrames(view).flatMap(inkHostOf) }];
     }
-    return view.renderer.getContents().flatMap(({ doc, index }): InkLayer[] => {
-      if (index === undefined) return [];
-      if (isFixedLayout) {
-        const frame = doc?.defaultView?.frameElement;
-        const strokes = editor.strokes(fixedPageKey(index));
-        if (!frame || !strokes.length) return [];
-        const rect = toRect(frame.getBoundingClientRect());
-        return [{ strokes: [...strokes], rect, hosts: inkHostOf(frame) }];
-      }
-      const strokes = editor.strokes(sectionPageKey(index));
+    const contents = view.renderer.getContents();
+    const frames = new Set<Element>();
+    const layers = contents.flatMap(({ doc, index }, i): InkLayer[] => {
       const frame = doc?.defaultView?.frameElement;
-      const anchoring = strokes.length ? createInkAnchoring(view, index, cellRect) : null;
-      if (!anchoring || !frame) return [];
-      const placed = strokes.flatMap((stroke) =>
-        stroke.anchor
-          ? (anchoring.place(stroke) ?? []).map((points) => ({ ...stroke, points }))
-          : [],
-      );
-      return [{ strokes: placed, rect: cellRect, hosts: inkHostOf(frame) }];
+      if (index === undefined || !frame) return [];
+      const strokes = editor.strokes(isFixedLayout ? fixedPageKey(index) : sectionPageKey(index));
+      if (!strokes.length) return [];
+      frames.add(frame);
+      const hosts = inkHostOf(frame);
+      if (isFixedLayout) {
+        return [{ strokes: [...strokes], rect: toRect(frame.getBoundingClientRect()), hosts }];
+      }
+      // A huge section is rendered as chunks, each a document of its own with
+      // the text of a part of it: its ink lands in the one holding its text.
+      // Ink with no text goes in the one being read, listed first.
+      const first = contents.findIndex((c) => c.index === index) === i;
+      const placed = placeIn(view, index, doc, frame, strokes, first);
+      return [{ strokes: placed, rect: cellRect, hosts }];
     });
+    for (const frame of placedRef.current.keys()) {
+      if (!frames.has(frame)) placedRef.current.delete(frame);
+    }
+    return layers;
+  };
+
+  /**
+   * A section's ink where its text is now. Resolving every stroke takes a
+   * while, and a render for the stroke being drawn moves none of them: the
+   * placement is kept until the ink or the layout changes.
+   */
+  const placeIn = (
+    view: FoliateView,
+    index: number,
+    doc: Document,
+    frame: Element,
+    strokes: readonly InkStroke[],
+    unanchored: boolean,
+  ): InkStroke[] => {
+    const { left, top, width, height } = frame.getBoundingClientRect();
+    const key = [strokes, cellRect, location, layoutTick, scrolled, left, top, width, height];
+    const kept = placedRef.current.get(frame);
+    if (kept?.key.every((value, i) => value === key[i])) return kept.strokes;
+    const anchoring = createInkAnchoring(view, index, cellRect, doc);
+    if (!anchoring) return [];
+    // Ink with no text to pin it to stays where it was drawn on the page; a
+    // scrolled view has no such place.
+    const fallback = unanchored && !scrolled;
+    const placed = strokes.flatMap((stroke) => {
+      const at = stroke.anchor ? anchoring.place(stroke) : fallback ? [stroke.points] : null;
+      return (at ?? []).map((points) => ({ ...stroke, points }));
+    });
+    placedRef.current.set(frame, { key, strokes: placed });
+    return placed;
   };
 
   useEffect(() => {

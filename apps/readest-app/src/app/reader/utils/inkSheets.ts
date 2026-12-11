@@ -8,6 +8,8 @@ export interface InkHost {
   rect: PageRect;
   /** The part of it on screen; ink past this (in an outer margin) isn't painted in it. */
   visible: PageRect;
+  /** Whether it clips what it holds: a section does, a fixed-layout page doesn't. */
+  clips: boolean;
 }
 
 /** Strokes normalized to one rect, in viewport coordinates. */
@@ -64,7 +66,18 @@ export const inkHostOf = (frame: Element): InkHost[] => {
   if (!element) return [];
   const rect = toRect(element.getBoundingClientRect());
   const clip = element.parentElement?.getBoundingClientRect();
-  return [{ element, rect, visible: clip ? intersect(rect, toRect(clip)) : rect }];
+  const visible = clip ? intersect(rect, toRect(clip)) : rect;
+  return [{ element, rect, visible, clips: getComputedStyle(element).overflow === 'hidden' }];
+};
+
+/**
+ * The whole device pixels a host's sheets cover inside `start`..`end`. A
+ * section's clip lands on the nearest ones, and its sheets reach past it; a
+ * page doesn't clip, and its sheets stop at the last whole pixel inside it.
+ */
+export const sheetEdges = (clips: boolean, dpr: number) => {
+  const [toStart, toEnd] = clips ? [Math.round, Math.round] : [Math.ceil, Math.floor];
+  return (start: number, end: number) => [toStart(start * dpr) / dpr, toEnd(end * dpr) / dpr];
 };
 
 /**
@@ -119,14 +132,13 @@ export class InkSheets {
   }
 
   private paintHost(
-    { element, rect: host }: InkHost,
+    { element, rect: host, clips }: InkHost,
     strokes: InkStroke[],
     rect: PageRect,
     cell: PageRect,
     dpr: number,
   ) {
-    const style = getComputedStyle(element);
-    const width = parseFloat(style.width);
+    const width = parseFloat(getComputedStyle(element).width);
     if (!width || !host.width || !cell.width || !cell.height) return;
     // A pinch scales the page, and the sheets in it, until the zoom commits.
     const scale = host.width / width;
@@ -144,6 +156,12 @@ export class InkSheets {
     const placed = strokes.map((stroke) => {
       const xs = stroke.points.map((p) => page.left + p[0] * page.width);
       const ys = stroke.points.map((p) => page.top + p[1] * page.height);
+      // Every point, so a relayout that moves only some of them repaints.
+      const at = xs.reduce(
+        (hash, x, i) =>
+          (Math.imul(hash, 31) + Math.round(x * 10) * 7 + Math.round(ys[i]! * 10)) | 0,
+        0,
+      );
       const pen = stroke.width * page.width;
       const bounds = {
         left: Math.min(...xs) - pen,
@@ -156,7 +174,7 @@ export class InkSheets {
       return {
         stroke,
         bounds,
-        key: [stroke.id, stroke.color, stroke.points.length, ...key].join(),
+        key: [stroke.id, stroke.color, stroke.points.length, at, ...key].join(),
       };
     });
 
@@ -164,7 +182,6 @@ export class InkSheets {
     // Sheets lie on whole device pixels, so neighbours share an edge. A section
     // clips them to itself, so they cover its edges; a fixed-layout page doesn't
     // and would scroll to what stuck out, so there they stay within.
-    const clips = style.overflow === 'hidden';
     const [toStart, toEnd] = clips ? [Math.floor, Math.ceil] : [Math.ceil, Math.floor];
     const grid = this.gridOf(element, [...layout, dpr].join(), host, dpr, toStart);
     const edge = (i: number, step: number, start: number, end: number) =>

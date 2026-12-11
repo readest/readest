@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 
 import { renderStrokes } from '@/services/handwriting/renderer';
 import type { PageRect } from '@/services/handwriting/coords';
-import { InkSheets, type InkLayer } from '../../utils/inkSheets';
+import { InkSheets, sheetEdges, type InkLayer } from '../../utils/inkSheets';
 
 interface HandwritingCanvasProps {
   /** Ink to draw, each layer normalized to its own rect in viewport coordinates. */
@@ -49,18 +49,19 @@ const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
     canvas.height = Math.max(1, Math.round(cellRect.height * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cellRect.width, cellRect.height);
-    // On whole device pixels, where the page's own clip lands.
-    const snap = (n: number) => Math.round(n * dpr) / dpr;
     for (const { strokes, rect, hosts } of layers) {
+      // A page off screen keeps its ink: none of it goes in the margins
+      // beside the page on screen.
+      if (hosts && !hosts.some(({ visible }) => visible.width && visible.height)) continue;
       ctx.save();
-      for (const { visible } of hosts ?? []) {
-        const left = snap(visible.left) - cellRect.left;
-        const top = snap(visible.top) - cellRect.top;
-        const right = snap(visible.left + visible.width) - cellRect.left;
-        const bottom = snap(visible.top + visible.height) - cellRect.top;
+      for (const { visible, clips } of hosts ?? []) {
+        // Leave out what the sheets in the page paint, to the device pixel.
+        const edges = sheetEdges(clips, dpr);
+        const [left, right] = edges(visible.left, visible.left + visible.width);
+        const [top, bottom] = edges(visible.top, visible.top + visible.height);
         ctx.beginPath();
         ctx.rect(0, 0, cellRect.width, cellRect.height);
-        ctx.rect(left, top, right - left, bottom - top);
+        ctx.rect(left! - cellRect.left, top! - cellRect.top, right! - left!, bottom! - top!);
         ctx.clip('evenodd');
       }
       renderStrokes(

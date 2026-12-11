@@ -68,25 +68,31 @@ const CELL = { left: 0, top: 0, width: 400, height: 600 };
 const DRAWN_AT = 200;
 const INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
-const paragraphs = (chapter: number) =>
+const paragraphs = (chapter: number, count = 40) =>
   `<html><head><style>p{margin:0 0 1em}</style></head><body>` +
   Array.from(
-    { length: 40 },
+    { length: count },
     (_, i) =>
       `<p id="p${i}">Chapter ${chapter}, paragraph ${i}. ${'lorem ipsum dolor '.repeat(12)}</p>`,
   ).join('') +
   '</body></html>';
 
-const makeBook = () => ({
+const makeBook = ({ count = 40, chunked = false } = {}) => ({
   dir: 'ltr',
-  sections: [0, 1, 2].map((chapter) => ({
-    id: `ch${chapter}`,
-    linear: 'yes',
-    size: 1000,
-    load: async () => URL.createObjectURL(new Blob([paragraphs(chapter)], { type: 'text/html' })),
-    unload: () => {},
-    createDocument: async () => new DOMParser().parseFromString(paragraphs(chapter), 'text/html'),
-  })),
+  sections: [0, 1, 2].map((chapter) => {
+    const html = paragraphs(chapter, count);
+    return {
+      id: `ch${chapter}`,
+      linear: 'yes',
+      // Past the paginator's 512 KB threshold it renders the section as chunks,
+      // each in a frame of its own.
+      size: chunked && chapter === 0 ? 600 * 1024 : 1000,
+      ...(chunked && chapter === 0 ? { loadContent: async () => html } : {}),
+      load: async () => URL.createObjectURL(new Blob([html], { type: 'text/html' })),
+      unload: () => {},
+      createDocument: async () => new DOMParser().parseFromString(html, 'text/html'),
+    };
+  }),
 });
 
 const frames = (n: number) =>
@@ -104,10 +110,10 @@ const canvases = (root: ParentNode = document): HTMLCanvasElement[] =>
   ]);
 
 /** The left and top of the red ink on screen, in window coordinates. */
-const inkOnScreen = () => {
+const inkOnScreen = (inPages = true) => {
   let left = Infinity;
   let top = Infinity;
-  for (const canvas of canvases()) {
+  for (const canvas of inPages ? canvases() : [...document.querySelectorAll('canvas')]) {
     const { width, height } = canvas;
     const box = canvas.getBoundingClientRect();
     if (!width || !height || !box.width) continue;
@@ -127,9 +133,13 @@ const inkOnScreen = () => {
 const contentOf = (renderer: Renderer, index: number) =>
   renderer.getContents().find((c) => c.index === index)!;
 
+/** The document holding a paragraph: in a huge section, its chunk. */
+const docOf = (renderer: Renderer, index: number, id: string) =>
+  renderer.getContents().find((c) => c.index === index && c.doc.getElementById(id))!.doc;
+
 /** Where a paragraph is on screen now. */
 const wordsOf = (renderer: Renderer, index: number, id: string) => {
-  const { doc } = contentOf(renderer, index);
+  const doc = docOf(renderer, index, id);
   const frame = doc.defaultView!.frameElement!.getBoundingClientRect();
   const range = doc.createRange();
   range.selectNodeContents(doc.getElementById(id)!);
@@ -139,6 +149,8 @@ const wordsOf = (renderer: Renderer, index: number, id: string) => {
 
 describe('ink while the page moves (#8635)', () => {
   let renderer: Renderer;
+  /** How many times ink was resolved against its text. */
+  let resolved = 0;
 
   beforeAll(async () => {
     await import('foliate-js/paginator.js');
@@ -149,6 +161,7 @@ describe('ink while the page moves (#8635)', () => {
     clearBookProgress('book-1');
     h.book.config = { booknotes: [] };
     h.viewSettings.scrolled = false;
+    h.readerState.viewStates['book-1'].drawingEnabled = false;
     await frames(2);
     renderer.destroy();
     renderer.remove();
@@ -159,13 +172,25 @@ describe('ink while the page moves (#8635)', () => {
   const dragBy = (dx: number) =>
     (renderer as unknown as { scrollBy: (dx: number, dy: number) => void }).scrollBy(dx, 0);
 
-  /** Opens the book and draws a circle over the first line of each `drawnOn` paragraph. */
+  /**
+   * Opens the book and draws a circle over the first line of each `drawnOn`
+   * paragraph, `at` px right of its start (DRAWN_AT by default).
+   */
   const open = async ({
     scrolled = false,
     drawnOn,
+    book = makeBook(),
+    attributes = {},
+    at = { index: 0, anchor: 0 },
+    unanchored = false,
   }: {
     scrolled?: boolean;
-    drawnOn: [section: number, id: string][];
+    drawnOn: [section: number, id: string, at?: number][];
+    book?: ReturnType<typeof makeBook>;
+    attributes?: Record<string, string>;
+    at?: { index: number; anchor: number };
+    /** Store the ink as if there were no text to pin it to. */
+    unanchored?: boolean;
   }) => {
     h.viewSettings.scrolled = scrolled;
     const cell = document.createElement('div');
@@ -186,8 +211,9 @@ describe('ink while the page moves (#8635)', () => {
     cell.append(view);
     renderer.setAttribute('animated', '');
     if (scrolled) renderer.setAttribute('flow', 'scrolled');
-    renderer.open(makeBook() as unknown as Parameters<Renderer['open']>[0]);
-    await renderer.goTo({ index: 0, anchor: 0 });
+    for (const [name, value] of Object.entries(attributes)) renderer.setAttribute(name, value);
+    renderer.open(book as unknown as Parameters<Renderer['open']>[0]);
+    await renderer.goTo(at);
     await sleep(600);
 
     // A CFI stand-in: the anchor names its section and paragraph text.
@@ -199,27 +225,32 @@ describe('ink while the page moves (#8635)', () => {
         return `epubcfi(/6/${2 * index + 2}!/4/${ranges.length})`;
       },
       resolveCFI: (cfi: string) => {
+        resolved++;
         const { index, range } = ranges[Number(/(\d+)\)$/.exec(cfi)![1]) - 1]!;
         return { index, anchor: () => range };
       },
     });
-    const ink = drawnOn.map(([index, id], i) => {
+    const ink = drawnOn.map(([index, id, x = DRAWN_AT], i) => {
       const { left, top } = wordsOf(renderer, index, id);
       const circle = Array.from({ length: 25 }, (_, k): InkPoint => {
         const angle = (k / 24) * 2 * Math.PI;
         return [
-          (left + DRAWN_AT + 36 + 36 * Math.cos(angle)) / CELL.width,
+          (left + x + 36 + 36 * Math.cos(angle)) / CELL.width,
           (top + 12 + 18 * Math.sin(angle)) / CELL.height,
         ];
       });
-      const pinned = createInkAnchoring(view, index, CELL)!.pin(circle)!;
-      return { id: `s${i}`, color: '#ff0000', width: 0.01, ...pinned };
+      const stroke = { id: `s${i}`, color: '#ff0000', width: 0.01 };
+      if (unanchored) return { ...stroke, points: circle, cfi: `epubcfi(/6/${2 * index + 2}!)` };
+      const pinned = createInkAnchoring(view, index, CELL, docOf(renderer, index, id))!.pin(
+        circle,
+      )!;
+      return { ...stroke, ...pinned, cfi: pinned.anchor };
     });
     h.book.config = {
-      booknotes: ink.map((stroke, i) => ({
+      booknotes: ink.map(({ cfi, ...stroke }, i) => ({
         id: `ink-${i}`,
         type: 'ink',
-        cfi: stroke.anchor,
+        cfi,
         ink: [stroke],
         updatedAt: 1,
       })) as unknown as BookNote[],
@@ -229,10 +260,11 @@ describe('ink while the page moves (#8635)', () => {
       location: 'here',
       section: { current: 0, total: 3 },
     } as unknown as BookProgress);
-    render(<HandwritingOverlay bookKey='book-1' gridInsets={INSETS} />, {
+    const rendered = render(<HandwritingOverlay bookKey='book-1' gridInsets={INSETS} />, {
       container: cell.appendChild(document.createElement('div')),
     });
     await sleep(200);
+    return rendered;
   };
 
   it('moves with the words in the same frame as the finger', async () => {
@@ -288,5 +320,94 @@ describe('ink while the page moves (#8635)', () => {
 
     expect(wordsOf(renderer, 0, 'p1').top - words.top).toBeCloseTo(-40, 0);
     expect(inkOnScreen().top - ink.top, 'how far the ink moved').toBeCloseTo(-40, 0);
+  });
+
+  it('keeps ink with no text to pin it to where it was drawn', async () => {
+    await open({ drawnOn: [[0, 'p1']], unanchored: true });
+    const words = wordsOf(renderer, 0, 'p1');
+    expect(Math.abs(inkOnScreen().left - words.left - DRAWN_AT), 'ink off its place').toBeLessThan(
+      3,
+    );
+  });
+
+  it('brings in the next chunk of a huge section with its ink on it', async () => {
+    await open({
+      book: makeBook({ count: 12, chunked: true }),
+      drawnOn: [
+        [0, 'p1'],
+        [0, 'p5'],
+      ],
+    });
+    const chunks = renderer.getContents().filter(({ index }) => index === 0);
+    expect(chunks.length, 'chunks of the section rendered').toBeGreaterThan(1);
+    expect(inkOnScreen(false).left, 'ink painted again over the reader').toBe(Infinity);
+    // To the last page before the next chunk.
+    await renderer.next();
+    await sleep(300);
+    const words = wordsOf(renderer, 0, 'p5');
+    expect(words.left, 'the drawing is on the next chunk, the next page').toBeGreaterThan(
+      CELL.width,
+    );
+    expect(words.left).toBeLessThan(2 * CELL.width);
+
+    dragBy(words.left - 40);
+
+    const { left } = wordsOf(renderer, 0, 'p5');
+    expect(Math.abs(inkOnScreen().left - left - DRAWN_AT), 'ink off its words').toBeLessThan(3);
+  });
+
+  it("keeps the next section's ink out of the margin beside the page", async () => {
+    await open({
+      book: makeBook({ count: 4 }),
+      attributes: { 'max-inline-size': '240px', 'max-column-count': '1', gap: '0%' },
+      at: { index: 0, anchor: 1 },
+      drawnOn: [[1, 'p0', 0]],
+    });
+    const page = contentOf(
+      renderer,
+      0,
+    ).doc.defaultView!.frameElement!.parentElement!.parentElement!.getBoundingClientRect();
+    const next = wordsOf(renderer, 1, 'p0');
+    expect(next.left, 'the next section starts past the page').toBeGreaterThanOrEqual(page.right);
+    expect(next.left, 'in the margin').toBeLessThan(CELL.width);
+    expect(inkOnScreen(false).left, 'its ink painted in the margin').toBe(Infinity);
+  });
+
+  it('leaves the ink where it is while a stroke is drawn', async () => {
+    const { rerender } = await open({
+      drawnOn: [
+        [0, 'p1'],
+        [0, 'p2'],
+      ],
+    });
+    // Drawing turns on in a reader already open.
+    h.readerState.viewStates['book-1'].drawingEnabled = true;
+    rerender(<HandwritingOverlay bookKey='book-1' gridInsets={INSETS} />);
+    await sleep(100);
+    const canvas = document.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    const pen = (type: string, x: number) =>
+      canvas.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          pointerId: 7,
+          pointerType: 'pen',
+          clientX: x,
+          clientY: 400,
+          pressure: 0.5,
+          buttons: type === 'pointerup' ? 0 : 1,
+        }),
+      );
+    pen('pointerdown', 40);
+    await frames(2);
+    const before = resolved;
+    for (let x = 50; x < 200; x += 10) {
+      pen('pointermove', x);
+      await frames(1);
+    }
+    expect(inkOnScreen(false).left, 'the stroke being drawn').toBeLessThan(60);
+    expect(resolved - before, 'ink placed again while drawing').toBe(0);
+    pen('pointerup', 200);
+    await frames(2);
   });
 });
