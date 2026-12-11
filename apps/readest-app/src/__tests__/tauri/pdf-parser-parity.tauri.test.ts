@@ -36,6 +36,7 @@ const fields = (metadata: BookMetadata): unknown => {
     description: pdf.description,
     language: pdf.language,
     publisher: pdf.publisher,
+    published: pdf.published,
     subject: pdf.subject,
     identifier: pdf.identifier,
     source: pdf.source,

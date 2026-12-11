@@ -21,9 +21,7 @@ const makeService = (options?: { color?: string; widthFraction?: number }) =>
 
 describe('handwriting pen options', () => {
   it('defaults to the documented pen', () => {
-    const service = makeService();
-    const strokes = service.strokesForRender();
-    expect(strokes).toEqual([]);
+    expect(makeService().liveStrokes()).toEqual([]);
     expect(DEFAULT_HANDWRITING_COLOR).toBe('#1a1a1a');
     expect(DEFAULT_HANDWRITING_WIDTH).toBe(0.006);
   });
@@ -51,8 +49,7 @@ describe('handwriting pen options', () => {
   it('applies a new pen to strokes drawn after the change', () => {
     const editor = new HandwritingEditor();
     const service = new HandwritingService(editor, 'pdf:1', rect, { color: '#1f6feb' });
-    const live = service.strokesForRender();
-    expect(live).toEqual([]);
+    expect(service.liveStrokes()).toEqual([]);
 
     service.setOptions({ color: '#c2410c', widthFraction: 0.008 });
     // setOptions repaints; committed strokes keep their original pen.
@@ -71,7 +68,7 @@ describe('handwriting pen options', () => {
 
     service.setOptions({ color: '#15803d', widthFraction: 0.014 });
 
-    const strokes = service.strokesForRender();
+    const strokes = editor.strokes('pdf:1');
     expect(strokes).toHaveLength(1);
     expect(strokes[0]?.color).toBe('#1a1a1a');
     expect(strokes[0]?.width).toBe(0.004);
