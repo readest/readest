@@ -44,10 +44,12 @@ import { getAnnotationOverlayColor } from '../utils/annotatorUtil';
 import {
   followedContent,
   followInScrolledView,
+  glideToPage,
   isAtFollowPosition,
   isFollowGliding,
   isRendered,
   placesScrolledFollow,
+  showsPagesAround,
 } from '../utils/followRange';
 
 interface UseTTSControlProps {
@@ -914,6 +916,23 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       const sections = view?.book.sections;
       if (!sections || sectionIndex < 0 || sectionIndex >= sections.length) return;
       sectionChangingTimestampRef.current = Date.now();
+      // Reading on into the next page of a scrolled strip, which loads pages
+      // screens ahead: glide there, or on from a page with little or nothing to
+      // read that the view is still gliding to. The first words are followed
+      // from where the glide leaves the view, so it is one move.
+      const page = view.renderer.getContents().find((x) => x.index === sectionIndex);
+      const pagesAhead = sectionIndex - view.renderer.primaryIndex;
+      if (
+        page &&
+        showsPagesAround(view) &&
+        (pagesAhead === 1 || (pagesAhead > 1 && isFollowGliding(view))) &&
+        view.renderer.hasAttribute('animated') &&
+        !document.hidden
+      ) {
+        jumpNextFollowRef.current = false;
+        glideToPage(view, page.doc);
+        return;
+      }
       jumpNextFollowRef.current = true;
       const resolved = view.resolveNavigation(sectionIndex);
       // Await so TTSController's `await onSectionChange` doesn't proceed to
