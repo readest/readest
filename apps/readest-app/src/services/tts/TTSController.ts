@@ -1989,7 +1989,7 @@ export class TTSController extends EventTarget {
     return ssml;
   }
 
-  async #waitForPlaybackAfterCatchUp(signal: AbortSignal): Promise<boolean> {
+  async #waitForPlayback(signal: AbortSignal): Promise<boolean> {
     // Keep the utterance pending so Resume can keep both audio and highlights
     // going. Stop or another navigation cancels the pending utterance.
     while (!signal.aborted && this.state === 'paused') {
@@ -2044,7 +2044,7 @@ export class TTSController extends EventTarget {
           if (catchUp && catchUp !== 'past-section') {
             ssml = (await this.#preprocessSSML(this.#getTts()?.from(catchUp))) ?? ssml;
           }
-          if (!(await this.#waitForPlaybackAfterCatchUp(signal))) return;
+          if (!(await this.#waitForPlayback(signal))) return;
           if (catchUp === 'past-section') {
             resolve();
             if (this.stopAtChapterEnd && !this.#adjacentChunkAnchor(1)) {
@@ -2102,6 +2102,9 @@ export class TTSController extends EventTarget {
           await this.preloadSSML(ssml, signal);
         }
         if (signal.aborted) return;
+        // Paused while the utterance loaded: the engine had nothing to pause
+        // yet, so it would start over the paused controls.
+        if (!(await this.#waitForPlayback(signal))) return;
         // Only the native client surfaces an offline engine failure as a
         // terminal 'error' code (Edge/Web throw, which the catch below handles).
         const canSkipOnError = this.ttsClient === this.ttsNativeClient;

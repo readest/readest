@@ -228,9 +228,18 @@ export class WebAudioPlayer implements TTSAudioPlayer {
       this.#ctx.onstatechange = () => this.#handleStateChange();
     }
     if (this.#ctx.state !== 'running' && !this.#userPaused) {
-      await this.#ctx.resume();
+      await this.#resume(this.#ctx);
     }
     return this.#ctx;
+  }
+
+  // A pause while the context wakes finds it not running and leaves it be
+  // (pauseContext): suspend it once awake. False when it was paused meanwhile.
+  async #resume(ctx: TTSAudioContext): Promise<boolean> {
+    await ctx.resume();
+    if (!this.#userPaused) return true;
+    await ctx.suspend();
+    return false;
   }
 
   async decode(data: ArrayBuffer): Promise<TTSAudioBuffer> {
@@ -360,7 +369,7 @@ export class WebAudioPlayer implements TTSAudioPlayer {
     this.#userPaused = false;
     const ctx = this.#ctx;
     if (!ctx) return;
-    await ctx.resume();
+    if (!(await this.#resume(ctx))) return;
     if (ctx.state !== 'running') {
       // iOS can refuse to leave 'interrupted' (e.g. right after a phone
       // call); fail loudly so the controller stops visibly instead of
@@ -454,7 +463,7 @@ export class WebAudioPlayer implements TTSAudioPlayer {
     // playback: try to keep going. If the OS refuses, the next user action
     // surfaces the failure through resumeContext().
     console.log(`[TTS] audio context ${ctx.state}; attempting auto-resume`);
-    ctx.resume().catch((err) => {
+    this.#resume(ctx).catch((err) => {
       console.warn('[TTS] audio context auto-resume failed', err);
       this.#session?.onEvent({
         type: 'context-error',
