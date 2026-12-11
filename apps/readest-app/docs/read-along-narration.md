@@ -147,6 +147,10 @@ Two behaviours worth knowing:
   read-alongs, and what Storyteller produces at its finest granularity) gives
   true word-by-word highlighting for free. Readest does not interpolate word
   positions inside a clip, so the highlight can never drift out of sync.
+- **The transcript, the media notification and Highlight Current Sentence use
+  sentences.** Clips that time words or phrases are joined into the sentence
+  they make up, the one a synthesized voice would read (#8589). A clip that
+  holds a sentence or more is left as the publisher cut it.
 - **Paired audiobooks do not highlight text.** A separate audiobook has no
   sentence or word timings, so highlighting a whole mapped chapter would be
   misleading. Readest instead maps the current page proportionally into that
@@ -164,7 +168,8 @@ Two behaviours worth knowing:
   text span.
 - **Sentence-by-sentence and A-B repeat step by par.** Both modes stop or
   loop at mark boundaries, and a recording's marks are whatever the publisher
-  timed, so word-level SMIL pauses after every word. Paired audiobooks, whose
+  timed, so word-level SMIL pauses after every word. Previous and next sentence
+  step by par too. Paired audiobooks, whose
   marks are whole chapters, hide both controls.
 - **Unnarrated sections are skipped.** Publishers routinely leave front matter,
   indexes and notes out of the recording. Playback steps over those sections
@@ -218,7 +223,7 @@ Embedded Media Overlay support lives in `src/services/tts/mediaOverlay/`:
 | File | Role |
 | --- | --- |
 | `parseSmil.ts` | Pure SMIL parsing: `parseSmilClock` (SMIL clock values) and `parseSmil` (walks `<body>`/`<seq>`/`<par>` in document order, resolving hrefs against the SMIL file). |
-| `MediaOverlaySection.ts` | Per-section index: resolves each par's text fragment to a DOM `Range` in the section document, groups pars into blocks by nearest block-level ancestor, and builds the SSML the controller consumes. |
+| `MediaOverlaySection.ts` | Per-section index: resolves each par's text fragment to a DOM `Range` in the section document, groups pars into blocks by nearest block-level ancestor, joins word- and phrase-level pars into `sentences`, and builds the SSML the controller consumes. |
 | `MediaOverlayTTS.ts` | Stands in for foliate's `TTS`. Same navigation surface (`start`/`resume`/`next`/`prev`/`nextMark`/`prevMark`/`from`/`setMark`/`getLastRange`), but marks come from the par list. |
 | `MediaOverlayClient.ts` | `implements TTSClient`. Plays clips off one `HTMLMediaElement`, emitting a `boundary` as each par becomes audible. |
 
