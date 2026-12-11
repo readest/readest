@@ -575,8 +575,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         ) {
           return;
         }
+        // The controller tells of a pause after the mark it sends with it.
         const ttsContent =
-          glideToPageRef.current === ttsSectionIndex
+          glideToPageRef.current === ttsSectionIndex &&
+          ttsControllerRef.current?.state === 'playing'
             ? hlContents.find((x) => x.index === ttsSectionIndex)
             : undefined;
         const pageRange = ttsContent && anchor(ttsContent.doc);
@@ -588,12 +590,15 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           followInScrolledView(view, pageRange, viewSettings, false, true);
           return;
         }
+        glideToPageRef.current = -1;
         sectionChangingTimestampRef.current = Date.now();
         followingTTSLocationRef.current = true;
         jumpNextFollowRef.current = true;
         view.goTo?.(cfi);
         return;
       }
+      // The view shows the voice's page already: nothing is left to turn to.
+      if (glideToPageRef.current === ttsSectionIndex) glideToPageRef.current = -1;
 
       // A drag preview is an explicit "show me there" gesture: it navigates
       // even when auto-follow was suppressed by the user paging away.
@@ -745,7 +750,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     // A page turn can render a section afresh, without the A-B tint.
     ttsController.drawLoopRange();
     // foliate has named the page shown: the glide's landing is no longer held.
-    glidedToPageRef.current = -1;
+    // foliate names a page once the view stands still, so one named during the
+    // glide was named before it.
+    const view = getView(bookKey);
+    if (!view || !isFollowGliding(view)) glidedToPageRef.current = -1;
 
     const viewSettings = getViewSettings(bookKey);
     const ttsLocation = viewSettings?.ttsLocation;
@@ -756,7 +764,6 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     // voice can still show below it, or read as shown when measured against
     // that chapter, but following from there turns back to the voice's
     // chapter at once, undoing the scroll: it has been left behind (#8310).
-    const view = getView(bookKey);
     const ttsSectionIndex = ttsController.getSectionIndex();
     const inOtherSection =
       !!view?.renderer.scrolled &&
@@ -944,6 +951,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // Section change callback
   const handleSectionChange = useCallback(
     async (sectionIndex: number) => {
+      // The page the view last glided to, though foliate may not name it yet.
+      const glidedToPage = glidedToPageRef.current;
       glideToPageRef.current = -1;
       glidedToPageRef.current = -1;
       if (!followingTTSLocationRef.current || isTypingNote()) return;
@@ -962,7 +971,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         view.renderer.hasAttribute('animated') &&
         !document.hidden &&
         contents.some((x) => x.index === sectionIndex) &&
-        followedContent(view, contents, sectionIndex - 1)?.index === sectionIndex - 1
+        (glidedToPage === sectionIndex - 1 ||
+          followedContent(view, contents, sectionIndex - 1)?.index === sectionIndex - 1)
       ) {
         glideToPageRef.current = sectionIndex;
         return;

@@ -1788,7 +1788,9 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
         const setState = async (state: string) => {
           const controller = ttsControllerInstances.at(-1) as unknown as {
             addEventListener: ReturnType<typeof vi.fn>;
+            state: string;
           };
+          controller.state = state;
           const onState = controller.addEventListener.mock.calls.findLast(
             ([name]) => name === 'tts-state-change',
           )![1] as (e: Event) => void;
@@ -1860,6 +1862,63 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
           expect(mockView.goTo).not.toHaveBeenCalled();
           // Three lines above the voice, from where the glide had got to.
           expect(mockView.renderer.containerPosition).toBeCloseTo(gliding + 800 - 500 - 90);
+        });
+
+        // The controller tells of a pause only after the mark it sends with it.
+        it('jumps to it when stepped to after pausing on the way', async () => {
+          mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          const handler = await readOn();
+          const controller = ttsControllerInstances.at(-1) as unknown as { state: string };
+          controller.state = 'forward-paused';
+          await speakOnNextPage(handler);
+          await setState('forward-paused');
+
+          expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/6!/4/2)');
+          expect(mockView.renderer.goTo).not.toHaveBeenCalled();
+        });
+
+        // A report of the page left behind can still be on its way as the
+        // glide starts.
+        it('stays where the glide landed after a report from before it', async () => {
+          mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          const handler = await readOn();
+          await speakOnNextPage(handler);
+          vi.advanceTimersByTime(50);
+          await act(async () => {
+            mockProgress = {
+              ...mockProgress,
+              location: { start: { cfi: 'a' }, end: { cfi: 'b' } },
+            };
+            rendered.rerender(<Harness />);
+          });
+          vi.advanceTimersByTime(400);
+          await speakOnNextPage(handler);
+
+          expect(mockView.goTo).not.toHaveBeenCalled();
+          expect(mockView.renderer.containerPosition).toBe(landing);
+        });
+
+        // A page read before foliate names it: the view is on its way there.
+        it('glides on to the page after one read before it was named', async () => {
+          mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          const pageThree = document.implementation.createHTMLDocument('');
+          mockView.renderer.getContents = () => [
+            { index: 0, doc: document as unknown as Document },
+            { index: 1, doc: document.implementation.createHTMLDocument('') },
+            { index: 2, doc: pageThree },
+          ];
+          mockView.book.sections = [{ id: 0 }, { id: 1 }, { id: 2 }];
+          const handler = await readOn();
+          await speakOnNextPage(handler);
+          vi.advanceTimersByTime(100);
+          const onSectionChange = vi.mocked(TTSController).mock.calls.at(-1)![4] as (
+            index: number,
+          ) => Promise<void>;
+          await act(async () => {
+            await onSectionChange(2);
+          });
+
+          expect(mockView.renderer.goTo).not.toHaveBeenCalled();
         });
 
         // foliate names the page as shown once the view has stood still for a
@@ -1943,6 +2002,18 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
         // Pausing before the voice's first mark there leaves the view to the
         // reader: playing on glides to the page.
+        // The reader can bring the page into view before the voice's first
+        // mark there: that mark finds it shown, and nothing is left to turn to.
+        it('stays on a step within it when it was shown before its first mark', async () => {
+          mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          const handler = await readOn();
+          mockView.renderer.primaryIndex = 1;
+          await speakOnNextPage(handler);
+          await setState('forward-paused');
+
+          expect(mockView.renderer.goTo).not.toHaveBeenCalled();
+        });
+
         it('stays put when paused before reaching it', async () => {
           mockView.renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
           await readOn();
