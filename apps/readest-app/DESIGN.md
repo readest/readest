@@ -160,15 +160,19 @@ be flipped to the logical equivalent.
   phone footer's tabs and panels follow the UI like any other chrome.
 - **Left-to-right strings.** A number with an en-US unit or an identifier
   reads backwards in RTL text. `formatBytes` wraps its result in an LTR
-  isolate; a block of such text takes `dir='ltr'`.
+  isolate; a block of such text takes `dir='ltr'`, and so does a field for an
+  address or a path (`src/__tests__/components/url-inputs-ltr.test.ts` enforces
+  it): its last slash moved to the front. Add `rtl:text-right` to the field.
 - **Names on one cut-off line.** A title or name the user or a catalog
   supplies, shown with `truncate` or `whitespace-nowrap`, takes `dir='auto'`,
   so an English name in an Arabic UI is cut at its end, not its start. If
   its box can be wider than the text (a block line, not a flex item sized to
   its text), also add `[text-align:-webkit-match-parent] [text-align:match-parent]`
   so a short name still lines up with the UI. Blink and WebKit take the
-  prefixed keyword, Gecko the plain one. Wrapped (`line-clamp`) text keeps
-  its start visible and needs neither, unless a parent sets `nowrap`.
+  prefixed keyword, Gecko the plain one. Clamped (`line-clamp`) text takes both
+  as well, or its ellipsis covers the first letters of the last line, and
+  `-me-5 pe-5`: Blink draws the ellipsis past the end of an aligned line, where
+  `overflow: hidden` clips it.
 - **Physical edges and gestures.** A control tied to a screen edge or a swipe
   axis (the brightness and auto-scroll overlays) keeps `dir='ltr'` with a
   comment saying why.

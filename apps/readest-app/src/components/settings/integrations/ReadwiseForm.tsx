@@ -215,7 +215,8 @@ const ReadwiseForm: React.FC<ReadwiseFormProps> = ({ onBack }) => {
                   type='url'
                   inputMode='url'
                   placeholder={READWISE_API_BASE_URL}
-                  className='input eink-bordered settings-content h-11 w-full focus:outline-hidden'
+                  dir='ltr'
+                  className='input eink-bordered settings-content h-11 w-full focus:outline-hidden rtl:text-right'
                   spellCheck='false'
                   autoCapitalize='off'
                   value={baseUrl}
