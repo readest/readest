@@ -65,6 +65,151 @@ function SyncAnnotations:generateNoteId(book_hash, note_type, pos0, pos1)
     return sha2.md5(raw):sub(1, 7)
 end
 
+-- PDF (paged) positions are tables ({page, x, y, ...}) rather than xpointers.
+-- Serialize them to a stable string so a native PDF highlight gets the same
+-- generated note id on every push.
+local function pagedPosKey(pos)
+    return string.format("page:%d:%.2f:%.2f", pos.page, pos.x or 0, pos.y or 0)
+end
+
+local function isPagedPos(pos)
+    return type(pos) == "table" and type(pos.page) == "number"
+end
+
+-- The id a local item is (or was) pushed under: its stored id, else the one
+-- derived from its positions. Nil for items that aren't syncable notes.
+function SyncAnnotations:getLocalNoteId(item, book_hash)
+    if item.id then return item.id end
+    if item.drawer then
+        if isPagedPos(item.pos0) then
+            local pos1 = isPagedPos(item.pos1) and item.pos1 or item.pos0
+            return self:generateNoteId(book_hash, "annotation", pagedPosKey(item.pos0), pagedPosKey(pos1))
+        elseif item.pos0 and type(item.pos0) ~= "table" then
+            local pos1 = item.pos1
+            if type(pos1) == "table" then pos1 = nil end
+            return self:generateNoteId(book_hash, "annotation", tostring(item.pos0), pos1 and tostring(pos1))
+        end
+    elseif type(item.page) == "string" then
+        return self:generateNoteId(book_hash, "bookmark", item.page)
+    elseif type(item.page) == "number" then
+        return self:generateNoteId(book_hash, "bookmark", "page:" .. item.page)
+    end
+    return nil
+end
+
+-- 1-based page of a Readest PDF note. Readest's fixed-layout cfis start with
+-- the page's section step /6/{2 * page}, which is exact; the note's page field
+-- is the fallback.
+function SyncAnnotations:getNotePage(note)
+    local step = type(note.cfi) == "string" and note.cfi:match("^epubcfi%(/6/(%d+)")
+    if step then
+        local page = math.floor(tonumber(step) / 2)
+        if page >= 1 then return page end
+    end
+    local page = tonumber(note.page)
+    if page and page >= 1 then return math.floor(page) end
+    return nil
+end
+
+-- Characters MuPDF and pdf.js space or hyphenate differently: whitespace, soft
+-- hyphen (U+00AD), hyphen-minus, hyphen (U+2010) and non-breaking hyphen
+-- (U+2011). Text is compared without them, as the Readest side does.
+local IGNORED_CHARS = {
+    ["\194\173"] = true,
+    ["-"] = true,
+    ["\226\128\144"] = true,
+    ["\226\128\145"] = true,
+}
+-- Unicode whitespace beyond ASCII, the set JavaScript's \s covers (the app
+-- side ignores the same): no-break space, ogham space, U+2000..U+200A,
+-- line/paragraph separators, narrow no-break space, medium mathematical
+-- space, ideographic space and the BOM.
+IGNORED_CHARS["\194\160"] = true
+IGNORED_CHARS["\225\154\128"] = true
+for cp = 0x80, 0x8A do IGNORED_CHARS["\226\128" .. string.char(cp)] = true end
+IGNORED_CHARS["\226\128\168"] = true
+IGNORED_CHARS["\226\128\169"] = true
+IGNORED_CHARS["\226\128\175"] = true
+IGNORED_CHARS["\226\129\159"] = true
+IGNORED_CHARS["\227\128\128"] = true
+IGNORED_CHARS["\239\187\191"] = true
+
+local function forEachNormalizedChar(text, fn)
+    for char in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        if not char:match("^%s$") and not IGNORED_CHARS[char] then
+            fn(char:lower())
+        end
+    end
+end
+
+-- Find `text` on a PDF page and return KOReader positions for it: the centers
+-- of the first and last matching word boxes, in native page coordinates (what
+-- a highlight's pos0/pos1 hold), and the matched words' boxes merged per line,
+-- also native (what a highlight's pboxes hold, whatever the reflow mode).
+-- Nil when the page doesn't contain the text.
+function SyncAnnotations:locatePageText(document, page, text)
+    if not text or text == "" then return nil end
+    local needle = {}
+    forEachNormalizedChar(text, function(char) needle[#needle + 1] = char end)
+    if #needle == 0 then return nil end
+    needle = table.concat(needle)
+
+    local lines = document:getTextBoxes(page)
+    if type(lines) ~= "table" then return nil end
+    local haystack = {}
+    local words = {} -- every text word in reading order, with its line index
+    local owners = {} -- byte offset in haystack -> index into words
+    local length = 0
+    for line_index, line in ipairs(lines) do
+        for _, word in ipairs(line) do
+            if type(word) == "table" and type(word.word) == "string" then
+                words[#words + 1] = { box = word, line = line_index }
+                local word_index = #words
+                forEachNormalizedChar(word.word, function(char)
+                    haystack[#haystack + 1] = char
+                    for i = 1, #char do owners[length + i] = word_index end
+                    length = length + #char
+                end)
+            end
+        end
+    end
+    local start = table.concat(haystack):find(needle, 1, true)
+    if not start then return nil end
+    local first = owners[start]
+    local last = owners[start + #needle - 1]
+    if not first or not last then return nil end
+
+    local pboxes = {}
+    local current_line, box
+    for i = first, last do
+        local w = words[i]
+        if w.line ~= current_line then
+            current_line = w.line
+            box = { x0 = w.box.x0, y0 = w.box.y0, x1 = w.box.x1, y1 = w.box.y1 }
+            pboxes[#pboxes + 1] = box
+        else
+            box.x0 = math.min(box.x0, w.box.x0)
+            box.y0 = math.min(box.y0, w.box.y0)
+            box.x1 = math.max(box.x1, w.box.x1)
+            box.y1 = math.max(box.y1, w.box.y1)
+        end
+    end
+    for i, b in ipairs(pboxes) do
+        pboxes[i] = { x = b.x0, y = b.y0, w = b.x1 - b.x0, h = b.y1 - b.y0 }
+    end
+
+    local function center(word)
+        return {
+            page = page,
+            x = (word.x0 + word.x1) / 2,
+            y = (word.y0 + word.y1) / 2,
+            zoom = 1,
+            rotation = 0,
+        }
+    end
+    return center(words[first].box), center(words[last].box), pboxes
+end
+
 -- Build the Readest note payload for a single KOReader annotation item, or nil
 -- if the item isn't a syncable highlight/bookmark. Shared by the push walk
 -- (getAnnotations) and the deletion path (recordDeletion) so a note's id is
@@ -73,6 +218,44 @@ function SyncAnnotations:buildNoteDescriptor(item, book_hash, meta_hash)
     local note_text = item.note
     if note_text == "" then note_text = nil end
 
+    local style = "highlight"
+    if item.drawer == "underscore" then
+        style = "underline"
+    elseif item.drawer == "strikeout" then
+        style = "squiggly"
+    end
+
+    -- PDF (paged) notes: positions are page coordinates, which Readest can't
+    -- use, so send the 1-based page and the text. Readest finds that text in
+    -- its own rendering of the page and derives the cfi from it.
+    if item.drawer and isPagedPos(item.pos0) then
+        return {
+            bookHash = book_hash,
+            metaHash = meta_hash,
+            id = self:getLocalNoteId(item, book_hash),
+            type = "annotation",
+            text = item.text or "",
+            note = note_text,
+            style = style,
+            color = KO_TO_READEST_COLOR[item.color or "yellow"],
+            page = item.pos0.page,
+            createdAt = self:parseDatetimeToMs(item.datetime),
+            updatedAt = self:parseDatetimeToMs(item.datetime_updated or item.datetime),
+        }
+    elseif not item.drawer and type(item.page) == "number" then
+        return {
+            bookHash = book_hash,
+            metaHash = meta_hash,
+            id = self:getLocalNoteId(item, book_hash),
+            type = "bookmark",
+            text = item.text or "",
+            note = note_text,
+            page = item.page,
+            createdAt = self:parseDatetimeToMs(item.datetime),
+            updatedAt = self:parseDatetimeToMs(item.datetime_updated or item.datetime),
+        }
+    end
+
     local pos0 = item.pos0
     local pos1 = item.pos1
     if type(pos0) == "table" then pos0 = nil end
@@ -80,13 +263,6 @@ function SyncAnnotations:buildNoteDescriptor(item, book_hash, meta_hash)
 
     if item.drawer and pos0 then
         -- Annotation (highlight/underline/strikeout): has drawer and pos0/pos1
-        local style = "highlight"
-        if item.drawer == "underscore" then
-            style = "underline"
-        elseif item.drawer == "strikeout" then
-            style = "squiggly"
-        end
-
         local id = item.id or self:generateNoteId(book_hash, "annotation", tostring(pos0), pos1 and tostring(pos1))
         return {
             bookHash = book_hash,
@@ -161,7 +337,12 @@ function SyncAnnotations:removeDeletedAnnotations(annotation_mgr, notes, book_ha
         if item.id then
             index_by_id[item.id] = i
         end
-        if item.drawer then
+        if item.drawer and isPagedPos(item.pos0) or type(item.page) == "number" then
+            -- PDF notes are matched by id only: their positions never reach
+            -- the server.
+            local id = self:getLocalNoteId(item, book_hash)
+            if id then index_by_id[id] = i end
+        elseif item.drawer then
             local pos0 = item.pos0
             local pos1 = item.pos1
             if type(pos0) == "table" then pos0 = nil end
@@ -336,17 +517,68 @@ function SyncAnnotations:push(ui, settings, client, interactive, full_sync)
     )
 end
 
+-- Build a KOReader item for a note pulled into a PDF, or nil when it can't be
+-- placed. Readest anchors PDF notes by a pdf.js cfi that KOReader can't
+-- resolve, so the page comes from the cfi's section step and a highlight is
+-- placed by finding its text on that page. `existing_page_bookmarks` (page ->
+-- true) keeps a page from getting a second bookmark.
+function SyncAnnotations:buildPagedItem(ui, note, existing_page_bookmarks)
+    local document = ui.document
+    local page = self:getNotePage(note)
+    if not page then return nil end
+    if document.getPageCount and page > document:getPageCount() then return nil end
+
+    local created = self:parseISODatetime(note.created_at)
+    local updated = self:parseISODatetime(note.updated_at) or created
+    local chapter = ui.toc and ui.toc:getTocTitleByPage(page) or nil
+    if chapter == "" then chapter = nil end
+    local note_text = note.note
+    if note_text == "" then note_text = nil end
+
+    local item = {
+        id = note.id,
+        page = page,
+        pageno = page,
+        text = note.text or "",
+        note = note_text,
+        chapter = chapter,
+        datetime = os.date("%Y-%m-%d %H:%M:%S", created),
+        datetime_updated = os.date("%Y-%m-%d %H:%M:%S", updated),
+    }
+
+    if note.type == "bookmark" then
+        if existing_page_bookmarks[page] then return nil end
+        existing_page_bookmarks[page] = true
+        return item
+    elseif note.type ~= "annotation" then
+        return nil
+    end
+
+    local pos0, pos1, pboxes = self:locatePageText(document, page, note.text)
+    if not pos0 then
+        logger.dbg("ReadestSync: PDF annotation text not found on page", page, note.id)
+        return nil
+    end
+    local drawer = "lighten"
+    if note.style == "underline" then
+        drawer = "underscore"
+    elseif note.style == "squiggly" then
+        drawer = "strikeout"
+    end
+    item.pos0 = pos0
+    item.pos1 = pos1
+    -- Native boxes from the matched words, not getPageBoxesFromPositions,
+    -- which returns reflowed boxes when reflow is on. Rendering recomputes its
+    -- boxes per mode; pboxes are used as native (boundary edits, PDF export).
+    item.pboxes = pboxes
+    item.drawer = drawer
+    item.color = READEST_TO_KO_COLOR[note.color] or "yellow"
+    return item
+end
+
 function SyncAnnotations:pull(ui, settings, client, book_hash, meta_hash, dialog, interactive, full_sync)
     local document = ui.document
-    if document.info.has_pages then
-        if interactive then
-            UIManager:show(InfoMessage:new{
-                text = _("Annotation sync is not supported for PDF documents"),
-                timeout = 3,
-            })
-        end
-        return
-    end
+    local paged = document.info.has_pages
 
     if interactive then
         UIManager:show(InfoMessage:new{
@@ -410,12 +642,17 @@ function SyncAnnotations:pull(ui, settings, client, book_hash, meta_hash, dialog
             local existing_ids = {}
             local existing_annotations = {}
             local existing_bookmarks = {}
+            local existing_page_bookmarks = {}
             for _, item in ipairs(annotation_mgr.annotations) do
                 -- Use stored id if available
                 if item.id then
                     existing_ids[item.id] = true
                 end
-                if item.drawer then
+                if item.drawer and isPagedPos(item.pos0) or type(item.page) == "number" then
+                    local id = self:getLocalNoteId(item, book_hash)
+                    if id then existing_ids[id] = true end
+                    if not item.drawer then existing_page_bookmarks[item.page] = true end
+                elseif item.drawer then
                     local pos0 = item.pos0
                     local pos1 = item.pos1
                     if type(pos0) == "table" then pos0 = nil end
@@ -441,6 +678,19 @@ function SyncAnnotations:pull(ui, settings, client, book_hash, meta_hash, dialog
             local added = 0
             for _, note in ipairs(data) do
                 if note.deleted_at or pending_deletions[note.id] then
+                    goto continue
+                end
+
+                if paged then
+                    if not (note.id and existing_ids[note.id]) then
+                        local paged_item = self:buildPagedItem(ui, note, existing_page_bookmarks)
+                        if paged_item then
+                            local index = annotation_mgr:addItem(paged_item)
+                            ui:handleEvent(Event:new("AnnotationsModified", { paged_item, index_modified = index }))
+                            logger.dbg("ReadestSync: Added PDF annotation from sync:", paged_item)
+                            added = added + 1
+                        end
+                    end
                     goto continue
                 end
 
