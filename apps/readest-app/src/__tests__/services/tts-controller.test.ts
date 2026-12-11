@@ -2226,6 +2226,80 @@ describe('TTSController', () => {
       expect(controller.state).toBe('forward-paused');
     });
 
+    // A system voice plays out a sentence paused in its last second, so the
+    // first utterance ends after the Pause.
+    const pauseNearSentenceEnd = async () => {
+      let finishSentence!: () => void;
+      const sentenceEnd = new Promise<void>((resolve) => (finishSentence = resolve));
+      let count = 0;
+      controller.ttsClient.speak = vi.fn().mockImplementation(async function* (
+        _ssml: string,
+        _signal: AbortSignal,
+        preload?: boolean,
+      ): AsyncGenerator<TTSMessageEvent> {
+        if (preload || count++ > 0) return;
+        yield { code: 'boundary', mark: '0' };
+        await sentenceEnd;
+        yield { code: 'end' };
+      });
+      await controller.speak('<speak>hello</speak>');
+      await flush();
+      await controller.pause();
+      finishSentence();
+      await flush();
+      expect(controller.state).toBe('paused');
+      expect(spoken()).toHaveLength(1);
+    };
+
+    test('a sentence that ends while paused is followed by the next one on Play', async () => {
+      await pauseNearSentenceEnd();
+
+      await controller.resume();
+      await flush();
+
+      expect(spoken()).toHaveLength(2);
+    });
+
+    test('sentence-by-sentence, Play after a sentence ended while paused reads the next', async () => {
+      controller.pauseAfterSentence = true;
+      await pauseNearSentenceEnd();
+
+      await controller.resume();
+      await flush();
+
+      expect(tts['nextMark']).toHaveBeenCalledTimes(1);
+      expect(spoken()).toHaveLength(2);
+    });
+
+    test.each([
+      ['', false],
+      [', sentence-by-sentence too', true],
+    ])('Play after B ended while paused goes back to A%s', async (_, pauseAfterSentence) => {
+      controller.pauseAfterSentence = pauseAfterSentence;
+      readingAt(CFI_A);
+      controller.toggleLoopPoint();
+      readingAt(CFI_B);
+      controller.toggleLoopPoint();
+      await pauseNearSentenceEnd();
+
+      await controller.resume();
+      await flush();
+
+      expect(mockView.resolveCFI).toHaveBeenCalledWith(CFI_A);
+      expect(spoken()).toHaveLength(2);
+    });
+
+    test('Next Sentence after a sentence ended while paused moves on once, still paused', async () => {
+      await pauseNearSentenceEnd();
+
+      await controller.forward(true);
+      await flush();
+
+      expect(tts['nextMark']).toHaveBeenCalledTimes(1);
+      expect(spoken()).toHaveLength(1);
+      expect(controller.state).toBe('forward-paused');
+    });
+
     test('the A-B range is tinted in the book until the loop is cleared', () => {
       const content = (
         mockView.renderer.getContents() as { doc: Document; overlayer: Mocked }[]
