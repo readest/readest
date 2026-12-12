@@ -71,6 +71,10 @@ export class OcrPluginEngine implements OcrEngine {
       return engine.recognize(source, page, signal);
     }
     const image = typeof source === 'string' ? source : await createImageBitmap(source);
+    // A stalled worker would block every subsequent page. Closing the runtime
+    // rejects this request and lets the next page start a fresh worker.
+    const watch = () => setTimeout(() => this.#runtime.close(), 120_000);
+    let timeout = watch();
     try {
       signal?.throwIfAborted();
       if (this.#terminated) throw new DOMException('OCR engine closed', 'AbortError');
@@ -81,15 +85,19 @@ export class OcrPluginEngine implements OcrEngine {
         {
           signal,
           transfer: typeof image === 'string' ? [] : [image],
-          onProgress: ({ stage, completed, total }) =>
+          onProgress: ({ stage, completed, total }) => {
+            clearTimeout(timeout);
+            timeout = watch();
             onProgress?.({
               status: stage,
               progress: total ? completed / total : 0,
               pageIndex: page.pageIndex,
-            }),
+            });
+          },
         },
       );
     } finally {
+      clearTimeout(timeout);
       if (typeof image !== 'string') image.close();
     }
   }
