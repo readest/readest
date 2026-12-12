@@ -17,6 +17,7 @@ import {
   writeLastSyncedEbookLocation,
 } from '@/services/audiobookshelf/ebookProgress';
 import {
+  audiobookStarts,
   findPageClip,
   isClipOnPage,
   isOutsideNarration,
@@ -114,10 +115,8 @@ export const useABSProgressSync = (bookKey: string) => {
       overlayAudio.current ??= (async () => {
         const bookDoc = getBookData(bookKey)?.bookDoc;
         if (!bookDoc?.sections?.some((section) => section.mediaOverlay?.href)) return null;
-        const [timeline, item] = await Promise.all([
-          loadOverlayTimeline(bookDoc),
-          target.client.getItemExpanded(target.itemId),
-        ]);
+        const item = await target.client.getItemExpanded(target.itemId);
+        const timeline = await loadOverlayTimeline(bookDoc, audiobookStarts(item));
         const duration = item.media.duration;
         if (!timeline || !duration || !matchesAudiobook(timeline, duration)) return null;
         overlayMatched.current = true;
