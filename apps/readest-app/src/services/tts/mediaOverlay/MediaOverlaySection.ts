@@ -7,6 +7,7 @@
 // text-to-audio alignment is needed anywhere.
 
 import type { BookDoc } from '@/libs/document';
+import type { PairedAudiobookAbsSource } from '@/types/book';
 import { normalizeLyricText } from '@/utils/ttsLyrics';
 import { createTTSNodeFilter } from '../nodeFilter';
 import type { TimelineSentence } from '../SectionTimeline';
@@ -38,6 +39,16 @@ export interface NarrationSentence {
 }
 
 export type NarrationTextTiming = 'exact' | 'approximate';
+
+// One streamed recording that plays in place of the audio files a book's Media
+// Overlays name, for a book that came without them (#8598).
+export interface OverlayRecording {
+  href: string;
+  // Where each of those files starts in it, in seconds.
+  offsets: Map<string, number>;
+  source: PairedAudiobookAbsSource;
+  narrator?: string;
+}
 
 const SSML_NS = 'http://www.w3.org/2001/10/synthesis';
 
@@ -377,6 +388,7 @@ export const loadMediaOverlaySection = async (
   doc: Document,
   lang: string,
   nodeFilter: TextFilter = createTTSNodeFilter(),
+  recording: OverlayRecording | null = null,
 ): Promise<MediaOverlaySection | null> => {
   const overlay = book.sections?.[sectionIndex]?.mediaOverlay;
   if (!overlay?.href || !book.loadText) return null;
@@ -408,14 +420,15 @@ export const loadMediaOverlaySection = async (
       blockIndex += 1;
       lastBlockEl = blockEl;
     }
+    const offset = recording?.offsets.get(smilPar.audioHref) ?? 0;
     pars.push({
       markName: String(pars.length),
       blockIndex,
       range,
       text,
-      audioHref: smilPar.audioHref,
-      clipBegin: smilPar.clipBegin,
-      clipEnd: smilPar.clipEnd,
+      audioHref: recording?.href ?? smilPar.audioHref,
+      clipBegin: offset + smilPar.clipBegin,
+      clipEnd: offset + smilPar.clipEnd,
     });
   }
 
