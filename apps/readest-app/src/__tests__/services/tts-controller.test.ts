@@ -1360,6 +1360,40 @@ describe('TTSController', () => {
     });
   });
 
+  // Vertical text scrolls sideways, and foliate counts its start and end from
+  // the section's right edge, while a rect counts from the left (#8639).
+  describe('isSoundingSentenceOnScreen in vertical text', () => {
+    const sentenceAt = (x: number) =>
+      ({
+        startContainer: document.body,
+        getClientRects: () => [{ x, y: 40, width: 30, height: 300 }],
+      }) as unknown as Range;
+
+    beforeEach(() => {
+      // A 1648px wide section, shown from 1077px to 2277px from its right
+      // edge: near its end, with the next section filling the rest.
+      Object.assign(mockView.renderer, {
+        scrolled: true,
+        sideProp: 'width',
+        start: 1077,
+        end: 2277,
+        viewSize: 1648,
+      });
+    });
+
+    test("counts a sentence near the view's right edge as on screen", () => {
+      // 1648 - 561 = 1087px from the right edge, 10px inside the view.
+      mockView.tts = { getLastRange: () => sentenceAt(531) } as unknown as FoliateView['tts'];
+      expect(controller.isSoundingSentenceOnScreen()).toBe(true);
+    });
+
+    test('counts a sentence scrolled past on the right as off screen', () => {
+      // 118px to 148px from the right edge, before the view's start.
+      mockView.tts = { getLastRange: () => sentenceAt(1500) } as unknown as FoliateView['tts'];
+      expect(controller.isSoundingSentenceOnScreen()).toBe(false);
+    });
+  });
+
   describe('getSpokenSentence', () => {
     test('returns the trimmed text and cfi of the current sentence', async () => {
       await controller.initViewTTS(0);

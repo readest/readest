@@ -65,7 +65,7 @@ import {
   type NarratedAudioChapter,
 } from './pairedAudiobook';
 import { SKIP_BACKWARD_SEC, SKIP_FORWARD_SEC } from '@/services/playback/playbackSource';
-import { pagePlacement, showsPagesAround } from '@/app/reader/utils/followRange';
+import { pagePlacement, showsPagesAround, spanAlongScroll } from '@/app/reader/utils/followRange';
 import { DEFAULT_PARAGRAPH_GAP_SEC } from './gap';
 import {
   stripInlineReadingAnnotations,
@@ -3000,15 +3000,12 @@ export class TTSController extends EventTarget {
     const range = this.#getCurrentPlaybackRange();
     if (!range) return false;
     try {
-      const { renderer } = this.view;
-      const axis = renderer.sideProp === 'height' ? 'y' : 'x';
-      const sizeProp = renderer.sideProp === 'height' ? 'height' : 'width';
-      const { start, end } = renderer;
+      const { start, end } = this.view.renderer;
       // A fixed-layout page measures its text from the page, not the book's start.
-      const { offset, scale } = pagePlacement(this.view, range);
+      const placement = pagePlacement(this.view, range);
       return [...range.getClientRects()].some((rect) => {
-        const from = offset + rect[axis] * scale;
-        return from < end && from + rect[sizeProp] * scale > start;
+        const { from, to } = spanAlongScroll(this.view, rect, placement);
+        return from < end && to > start;
       });
     } catch {
       return false;
