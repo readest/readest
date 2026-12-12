@@ -51,8 +51,12 @@ export class OcrPluginEngine implements OcrEngine {
   ): Promise<OcrPage> {
     signal?.throwIfAborted();
     if (this.#terminated) throw new DOMException('OCR engine closed', 'AbortError');
-    // Older WebKit can run OCR but cannot prepare 2D canvases in a worker.
-    if (!this.#workerCanvas) {
+    // WebKit can expose 2D worker canvases yet read a transferred PDF page
+    // as blank. Prepare that page from its original canvas instead.
+    const ua = globalThis.navigator?.userAgent ?? '';
+    const webkitPdf =
+      typeof source !== 'string' && /AppleWebKit\//.test(ua) && !/Chrome\/|Chromium\//.test(ua);
+    if (!this.#workerCanvas || webkitPdf) {
       this.#fallback ??= import('@/plugins/ocr/tesseractEngine').then(
         ({ TesseractOcrEngine }) =>
           new TesseractOcrEngine({
