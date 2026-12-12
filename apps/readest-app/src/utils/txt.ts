@@ -611,7 +611,10 @@ export class TxtToEpubConverter {
         const chunks = paragraphs.slice(i, i + fallbackParagraphsPerChapter);
         const formattedSegment = this.formatSegment(chunks.join('\n'));
         const title = `${chapterOffset + chapters.length + 1}`;
-        const content = `<h2>${title}</h2><p>${formattedSegment}</p>`;
+        // `title` is only a TOC placeholder: a TXT without any chapter heading
+        // has no real titles, and writing the index into the body put a stray
+        // "1" at the top of the book that read-aloud then spoke.
+        const content = `<p>${formattedSegment}</p>`;
         chapters.push({ title, content, isVolume: false, detected: false });
       }
       return chapters;
