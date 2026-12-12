@@ -153,13 +153,16 @@ fn propagate_sentry_dsn() {
     let app_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("..");
     let env_local = app_dir.join(".env.local");
     let env_file = app_dir.join(".env");
-    println!("cargo:rerun-if-changed={}", env_local.display());
-    println!("cargo:rerun-if-changed={}", env_file.display());
 
     if env::var("PROFILE").as_deref() != Ok("release") {
         println!("cargo:rustc-env=SENTRY_DSN=");
         return;
     }
+    // Only a release build reads the dotenv files. Cargo counts a watched file
+    // that does not exist as changed, so watching the usually absent
+    // `.env.local` in a debug build recompiled the crate on every build.
+    println!("cargo:rerun-if-changed={}", env_local.display());
+    println!("cargo:rerun-if-changed={}", env_file.display());
 
     let dsn = env::var("SENTRY_DSN")
         .ok()
