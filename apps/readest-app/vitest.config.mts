@@ -46,11 +46,11 @@ export default defineConfig({
     },
   },
   test: {
-    // CI keeps 4 workers: more can push CPU-heavy tests past 5s on shared
-    // machines (#7239). A local run uses three quarters of the cores, which
-    // takes the full suite from 267 s to 153 s on 16 cores. Override with
-    // --maxWorkers when needed.
-    maxWorkers: process.env['CI'] ? 4 : Math.max(4, Math.floor((os.availableParallelism() * 3) / 4)),
+    // Keep CI's shared-runner budget. Locally, leave a quarter of the CPUs
+    // free and cap parallel jsdom instances at the largest tested pool.
+    maxWorkers: process.env['CI']
+      ? 4
+      : Math.max(1, Math.min(12, Math.floor(os.availableParallelism() * 0.75))),
     // Worker threads start a test file faster than forked processes: the
     // full suite ran in 296 s against 324 s with forks.
     pool: 'threads',
