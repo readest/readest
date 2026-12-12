@@ -18,6 +18,14 @@ export function fsTests(getService: () => AppService) {
       expect(new Uint8Array(content as ArrayBuffer)).toEqual(new Uint8Array([1, 2, 3, 4]));
     });
 
+    it('should write and read a picked file', async () => {
+      const service = getService();
+      const file = new File([new Uint8Array([5, 6, 7, 8])], 'book.epub');
+      await service.writeFile('picked.bin', 'Data', file);
+      const content = await service.readFile('picked.bin', 'Data', 'binary');
+      expect(new Uint8Array(content as ArrayBuffer)).toEqual(new Uint8Array([5, 6, 7, 8]));
+    });
+
     it('should read binary files as text', async () => {
       const service = getService();
       await service.writeFile('test.json', 'Data', new TextEncoder().encode('{"a":1}').buffer);

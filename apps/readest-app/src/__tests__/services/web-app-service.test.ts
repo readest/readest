@@ -104,9 +104,21 @@ describe('WebAppService', () => {
     ['folder/Report%20Final.pdf', undefined, 'Report%20Final.pdf'],
     ['folder/book.pdf', 'Original%20Name.pdf', 'Original%20Name.pdf'],
   ])('openFile returns the resolved basename for %s', async (path, name, expected) => {
-    vi.spyOn(service.fs, 'readFile').mockResolvedValue(new ArrayBuffer(0));
-    const file = await service.fs.openFile(path!, 'None', name);
-    expect(file.name).toBe(expected);
+    // One stored file, handed back the way IndexedDB answers a request.
+    const answer = <T>(result: T) => {
+      const request = { result } as { result: T; onsuccess?: () => void };
+      queueMicrotask(() => request.onsuccess?.());
+      return request;
+    };
+    const content = new Blob([]);
+    const db = { transaction: () => ({ objectStore: () => ({ get: () => answer({ content }) }) }) };
+    vi.stubGlobal('indexedDB', { open: () => answer(db) });
+    try {
+      const file = await service.fs.openFile(path!, 'None', name);
+      expect(file.name).toBe(expected);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   describe('class properties', () => {

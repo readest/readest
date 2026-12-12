@@ -6,7 +6,6 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
 import { debounce } from '@/utils/debounce';
 import { findTocItemBS } from '@/services/nav';
-import { NotionClient, NotionSyncStore } from '@/services/notion';
 import { recordFlow } from '@/services/sync/dataFlow/log';
 import { BookNote } from '@/types/book';
 
@@ -78,7 +77,11 @@ export const useNotionSync = (bookKey: string) => {
       if (!bookData?.book || !config?.booknotes) return false;
       if (config.booknotes.length === 0) return true;
 
-      const appService = await envConfig.getAppService();
+      // The client brings the note template engine; load it when a sync runs.
+      const [appService, { NotionClient, NotionSyncStore }] = await Promise.all([
+        envConfig.getAppService(),
+        import('@/services/notion'),
+      ]);
       const syncStore = new NotionSyncStore(appService);
       try {
         const client = new NotionClient(settings.notion, syncStore);

@@ -1,3 +1,4 @@
+import { useBookCoverUrl } from '@/hooks/useBookCoverUrl';
 import clsx from 'clsx';
 import { type ChangeEvent, useEffect, useMemo, useState } from 'react';
 import {
@@ -250,6 +251,7 @@ const TTSPlayerSheet = ({
   const iconSize32 = useResponsiveSize(32);
 
   const book = useBookData(bookKey)?.book;
+  const coverUrl = useBookCoverUrl(isOpen ? book?.coverImageUrl : null);
   const voiceLanguages = useMemo(() => {
     const languages = getBookLanguages(book).filter((lang) => !isSameLang(lang, ttsLang));
     return languages.length ? [ttsLang, ...languages] : [];
@@ -273,7 +275,7 @@ const TTSPlayerSheet = ({
   }, [_, activeSectionIndex, downloads.chapters, progress?.sectionLabel]);
   const isEink = viewSettings?.isEink ?? false;
   const pauseAfterSentence = viewSettings?.ttsPauseAfterSentence ?? false;
-  const coverImage = book?.coverImageUrl && !coverFailed ? book.coverImageUrl : null;
+  const coverImage = coverFailed ? null : coverUrl;
   const resize = usePlayerResize();
   // Storage is best-effort (it throws when the browser blocks it): the size
   // still works for this session, it just isn't remembered.

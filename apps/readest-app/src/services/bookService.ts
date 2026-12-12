@@ -1,3 +1,4 @@
+import { webBookCoverSource } from './webBookCovers';
 import { SystemSettings } from '@/types/settings';
 import { FileSystem, AppPlatform, BaseDir, OsPlatform } from '@/types/system';
 import {
@@ -323,9 +324,7 @@ export async function getCachedImageUrl(ctx: CoverContext, pathOrUrl: string): P
 }
 
 export async function generateCoverImageUrl(ctx: CoverContext, book: Book): Promise<string> {
-  return ctx.appPlatform === 'web'
-    ? await getCoverImageBlobUrl(ctx, book)
-    : getCoverImageUrl(ctx, book);
+  return ctx.appPlatform === 'web' ? webBookCoverSource(book.hash) : getCoverImageUrl(ctx, book);
 }
 
 function imageToArrayBuffer(

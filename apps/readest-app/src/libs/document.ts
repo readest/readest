@@ -1,6 +1,6 @@
 import { BookFormat } from '@/types/book';
 import { Collection, Contributor, Identifier, LanguageMap } from '@/utils/book';
-import { configureZip } from '@/utils/zip';
+import { configureZip, createZipBlobReader } from '@/utils/zip';
 import { getOSPlatform } from '@/utils/misc';
 import { installPDFImageShrink } from '@/libs/pdfImageShrink';
 import { stripDuplicateMarker } from '@/utils/path';
@@ -295,8 +295,8 @@ type Entry = import('@zip.js/zip.js').Entry;
 
 async function openZipEntries(file: File): Promise<Entry[]> {
   await configureZip();
-  const { ZipReader, BlobReader } = await import('@zip.js/zip.js');
-  const reader = new ZipReader(new BlobReader(file));
+  const { ZipReader } = await import('@zip.js/zip.js');
+  const reader = new ZipReader(await createZipBlobReader(file));
   return reader.getEntries();
 }
 
@@ -864,17 +864,6 @@ export const getFileExtFromMimeType = (mimeType?: string): string => {
     }
   }
   return '';
-};
-
-export const getMimeTypeFromFileExt = (ext: string): string => {
-  ext = ext.toLowerCase();
-  for (const format in EXTS) {
-    if (EXTS[format as BookFormat] === ext) {
-      const mimeTypes = MIMETYPES[format as BookFormat];
-      return mimeTypes[0] || 'application/octet-stream';
-    }
-  }
-  return 'application/octet-stream';
 };
 
 export const convertBlobUrlToDataUrl = async (blobUrl: string): Promise<string> => {

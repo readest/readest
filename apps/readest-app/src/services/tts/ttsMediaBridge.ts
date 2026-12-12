@@ -1,3 +1,4 @@
+import { getBookCoverUrl, resolveBookCoverUrl } from '@/services/webBookCovers';
 // Session-scoped media-session ownership for TTS.
 //
 // The lock screen is the primary surface for background TTS: metadata,
@@ -315,7 +316,10 @@ export class TTSMediaBridge {
   ): Promise<void> {
     let artwork = '';
     try {
-      artwork = await fetchImageAsBase64(meta.coverImageUrl || '/icon.png');
+      const coverUrl =
+        getBookCoverUrl(meta.coverImageUrl) ??
+        (meta.coverImageUrl ? await resolveBookCoverUrl(meta.coverImageUrl) : null);
+      artwork = await fetchImageAsBase64(coverUrl || '/icon.png');
     } catch {
       try {
         artwork = await fetchImageAsBase64('/icon.png');

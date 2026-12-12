@@ -9,7 +9,11 @@ import {
   resolveSearchResultCfis,
   searchLibraryBooks,
 } from '@/services/librarySearchService';
-import { buildSearchIndexNodes, writeSearchIndexNodes } from '@/services/librarySearchIndex';
+import {
+  buildSearchIndexNodes,
+  writeSearchIndexNodes,
+  writeSearchIndexSections,
+} from '@/services/librarySearchIndex';
 import { BOOK_NAV_VERSION, type BookNav } from '@/services/nav';
 import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
 import { migrate } from '@/services/database/migrate';
@@ -365,6 +369,27 @@ describe('searchLibraryBooks', () => {
     );
   });
 
+  it('stores a section again over its old row', async () => {
+    const db = await NodeDatabaseService.open(':memory:');
+    await migrate(db, getMigrations('library-search'));
+    await writeSearchIndexSections(db, [
+      { idx: 0, label: 'One', text: 'first' },
+      { idx: 1, label: 'Two', text: 'old' },
+    ]);
+
+    await writeSearchIndexSections(db, [
+      { idx: 1, label: 'Two', text: 'new' },
+      { idx: 2, label: 'Three', text: 'third' },
+    ]);
+
+    const rows = await db.select('SELECT idx, text FROM search_sections ORDER BY idx');
+    expect(rows).toEqual([
+      { idx: 0, text: 'first' },
+      { idx: 1, text: 'new' },
+      { idx: 2, text: 'third' },
+    ]);
+  });
+
   it('checkpoints the wal into search.db after index population', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'library-search-db-'));
     try {
@@ -611,10 +636,12 @@ describe('searchLibraryBooks', () => {
         return {
           ...db,
           execute: (sql, params) => {
-            if (sql.startsWith('INSERT INTO search_sections')) {
-              written.sections.push(params![0] as number);
+            // Sections and nodes are written several rows per statement, 4 and
+            // 7 values a row.
+            if (sql.startsWith('INSERT OR REPLACE INTO search_sections')) {
+              for (let i = 0; i < params!.length; i += 4)
+                written.sections.push(params![i] as number);
             }
-            // Nodes are written several rows per statement, 7 values a row.
             if (sql.startsWith('INSERT INTO search_nodes')) written.nodes += params!.length / 7;
             return db.execute(sql, params);
           },

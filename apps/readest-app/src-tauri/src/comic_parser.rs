@@ -14,8 +14,10 @@ use std::io::{Read, Seek};
 use imagesize::ImageError;
 use zip::ZipArchive;
 
-// A page is read a step at a time until its size parses: a JPEG keeps the size
-// behind its metadata segments, often tens of kilobytes in.
+// A page is read in growing steps until its size parses. PNG, GIF and WebP
+// give it within the first 64 bytes; a JPEG keeps it behind its metadata
+// segments, often tens of kilobytes in.
+const HEAD_FIRST: u64 = 64;
 const HEAD_STEP: u64 = 16 * 1024;
 const HEAD_LIMIT: u64 = 256 * 1024;
 
@@ -58,12 +60,10 @@ fn page_sizes<R: Read + Seek>(zip: &mut ZipArchive<R>) -> HashMap<String, [usize
 fn read_image_size(reader: impl Read) -> Option<[usize; 2]> {
     let mut reader = reader.take(HEAD_LIMIT);
     let mut head = Vec::new();
+    let mut step = HEAD_FIRST;
     loop {
-        let read = reader
-            .by_ref()
-            .take(HEAD_STEP)
-            .read_to_end(&mut head)
-            .ok()?;
+        let read = reader.by_ref().take(step).read_to_end(&mut head).ok()?;
+        step = (step * 16).min(HEAD_STEP);
         match imagesize::blob_size(&head) {
             Ok(size) => return Some([size.width, size.height]),
             // The header runs past what has been read: read on, if there is more.

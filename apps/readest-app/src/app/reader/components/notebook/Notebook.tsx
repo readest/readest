@@ -27,13 +27,13 @@ import {
   flushNotebookDocument,
   useNotebookDocumentCoordinator,
 } from '../../hooks/useNotebookDocumentCoordinator';
-import AIAssistant from './AIAssistant';
 import DictionaryView from './DictionaryView';
 import NotebookHeader from './Header';
 import NotebookEditor from './NotebookEditor';
 import NotebookTabNavigation from './NotebookTabNavigation';
 
 const XRayView = dynamic(() => import('./XRayView'), { ssr: false });
+const AIAssistant = dynamic(() => import('./AIAssistant'), { ssr: false });
 
 const MIN_NOTEBOOK_WIDTH = 0.15;
 const MAX_NOTEBOOK_WIDTH = 0.45;

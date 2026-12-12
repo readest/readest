@@ -66,8 +66,18 @@ export async function pushStats(stats: StatisticsDb, client: PushClient): Promis
  * skips rows that share an `updated_at`.
  */
 export async function pullStats(stats: StatisticsDb, client: PullClient): Promise<void> {
+  // Totals an earlier pull left waiting, then this pull's, once at its end.
+  await stats.refreshPendingTotals();
+  try {
+    await pullPages(stats, client);
+  } finally {
+    await stats.refreshPendingTotals();
+  }
+}
+
+async function pullPages(stats: StatisticsDb, client: PullClient): Promise<void> {
+  let since = await stats.getCursor('pull');
   for (;;) {
-    const since = await stats.getCursor('pull');
     const res = await client.pullChanges(since, 'stats', undefined, undefined, PULL_PAGE);
     const wireBooks = (res.statBooks ?? []) as StatBookRecord[];
     const wirePages = (res.statPages ?? []) as StatPageRecord[];
@@ -92,13 +102,17 @@ export async function pullStats(stats: StatisticsDb, client: PullClient): Promis
         totalPages: p.total_pages,
         speed: readPageSpeed(p.ext),
       }));
-    await stats.applyRemoteEvents(books, events);
-    // Advance the cursor to the newest page-event updated_at_ms. Stop when a
-    // page yields no further page-event progress (covers the empty-pages and
-    // the all-books-no-pages cases, and guards against a stalled cursor).
+    // Advance the cursor to the newest page-event updated_at_ms, in the same
+    // commit as the page. Stop when a page yields no further page-event
+    // progress (covers the empty-pages and the all-books-no-pages cases, and
+    // guards against a stalled cursor).
     const newest = wirePages.reduce((m, p) => Math.max(m, p.updated_at_ms ?? 0), since);
+    await stats.applyRemoteEvents(books, events, {
+      deferTotals: true,
+      pullCursor: newest > since ? newest : undefined,
+    });
     if (newest <= since) break;
-    await stats.setCursor('pull', newest);
+    since = newest;
   }
 }
 

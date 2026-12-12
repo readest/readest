@@ -432,39 +432,27 @@ export const createBookFilter = (queryTerm: string | null) => {
     !item.deletedAt && matchesFieldedQuery(fielded, (field) => getBookFieldValues(item, field));
 };
 
-const createPlainBookFilter = (queryTerm: string | null) => (item: Book) => {
-  if (!queryTerm) return true;
-  if (item.deletedAt) return false;
-  let searchTerm: RegExp;
+const createPlainBookFilter = (queryTerm: string | null) => {
+  if (!queryTerm) return () => true;
+  // Built once per query rather than once per book. A query that is not a
+  // valid pattern searches as plain text.
+  let matches: (text: string) => boolean;
   try {
-    searchTerm = new RegExp(queryTerm, 'i');
+    const pattern = new RegExp(queryTerm, 'i');
+    matches = (text) => pattern.test(text);
   } catch {
     const lowerQuery = queryTerm.toLowerCase();
-    const title = formatTitle(item.title).toLowerCase();
-    const authors = formatAuthors(item.author).toLowerCase();
-
-    return (
-      title.includes(lowerQuery) ||
-      authors.includes(lowerQuery) ||
-      item.format.toLowerCase().includes(lowerQuery) ||
-      (item.groupName && item.groupName.toLowerCase().includes(lowerQuery)) ||
-      (item.metadata?.description &&
-        item.metadata.description.toLowerCase().includes(lowerQuery)) ||
-      getBookValuesText(item).toLowerCase().includes(lowerQuery) ||
-      getCalibreColumnsText(item).toLowerCase().includes(lowerQuery)
-    );
+    matches = (text) => text.toLowerCase().includes(lowerQuery);
   }
-  const title = formatTitle(item.title);
-  const authors = formatAuthors(item.author);
-  return (
-    searchTerm.test(title) ||
-    searchTerm.test(authors) ||
-    searchTerm.test(item.format) ||
-    (item.groupName && searchTerm.test(item.groupName)) ||
-    (item.metadata?.description && searchTerm.test(item.metadata?.description)) ||
-    searchTerm.test(getBookValuesText(item)) ||
-    searchTerm.test(getCalibreColumnsText(item))
-  );
+  return (item: Book): boolean =>
+    !item.deletedAt &&
+    (matches(formatTitle(item.title)) ||
+      matches(formatAuthors(item.author)) ||
+      matches(item.format) ||
+      (!!item.groupName && matches(item.groupName)) ||
+      (!!item.metadata?.description && matches(item.metadata.description)) ||
+      matches(getBookValuesText(item)) ||
+      matches(getCalibreColumnsText(item)));
 };
 
 /**

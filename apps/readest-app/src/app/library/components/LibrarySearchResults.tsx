@@ -1,3 +1,4 @@
+import { useBookCoverUrl } from '@/hooks/useBookCoverUrl';
 import clsx from 'clsx';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 
@@ -83,28 +84,31 @@ const Excerpt = ({ excerpt }: { excerpt: SearchExcerpt }) => (
 
 // Small cover thumbnail with a lettered placeholder underneath; the image
 // hides itself on error so the placeholder shows through.
-const ResultCover = ({ book }: { book: Book }) => (
-  <span
-    aria-hidden='true'
-    className='bg-base-200 eink-bordered relative flex h-10 w-7 shrink-0 items-center justify-center overflow-hidden rounded-sm'
-  >
-    <span className='text-base-content/50 text-[10px] font-semibold'>
-      {(book.title ?? '').trim().charAt(0)}
+const ResultCover = ({ book }: { book: Book }) => {
+  const coverUrl = useBookCoverUrl(book.coverImageUrl);
+  return (
+    <span
+      aria-hidden='true'
+      className='bg-base-200 eink-bordered relative flex h-10 w-7 shrink-0 items-center justify-center overflow-hidden rounded-sm'
+    >
+      <span className='text-base-content/50 text-[10px] font-semibold'>
+        {(book.title ?? '').trim().charAt(0)}
+      </span>
+      {coverUrl && (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={coverUrl}
+          alt=''
+          loading='lazy'
+          className='absolute inset-0 h-full w-full object-cover'
+          onError={(event) => {
+            event.currentTarget.style.display = 'none';
+          }}
+        />
+      )}
     </span>
-    {book.coverImageUrl && (
-      /* eslint-disable-next-line @next/next/no-img-element */
-      <img
-        src={book.coverImageUrl}
-        alt=''
-        loading='lazy'
-        className='absolute inset-0 h-full w-full object-cover'
-        onError={(event) => {
-          event.currentTarget.style.display = 'none';
-        }}
-      />
-    )}
-  </span>
-);
+  );
+};
 
 const ResultGroupMatches = memo(
   ({

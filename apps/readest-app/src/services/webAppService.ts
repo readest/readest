@@ -9,6 +9,7 @@ import { removeEntryWhenUnlocked } from '@/utils/opfs';
 import { detectViewTransitionGroup, detectViewTransitionsAPI } from '@/utils/viewTransition';
 import { isPWA } from './environment';
 import { BaseAppService } from './appService';
+import { invalidateWebBookCoverPath } from './webBookCovers';
 import {
   DATA_SUBDIR,
   LOCAL_BOOKS_SUBDIR,
@@ -41,8 +42,14 @@ const resolvePath = (path: string, base: BaseDir): ResolvedPath => {
 const dbName = 'AppFileSystem';
 const dbVersion = 1;
 
-async function openIndexedDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+// One connection serves every file operation; opening one per call costs a
+// round trip each time. It is dropped when the browser closes it or another
+// tab asks to upgrade or delete the database.
+let connection: Promise<IDBDatabase> | null = null;
+
+function openIndexedDB(): Promise<IDBDatabase> {
+  if (connection) return connection;
+  const opening = new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(dbName, dbVersion);
 
     request.onupgradeneeded = () => {
@@ -52,7 +59,35 @@ async function openIndexedDB(): Promise<IDBDatabase> {
       }
     };
 
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      const forget = () => {
+        if (connection === opening) connection = null;
+      };
+      db.onversionchange = () => {
+        forget();
+        db.close();
+      };
+      db.onclose = forget;
+      resolve(db);
+    };
+    request.onerror = () => {
+      if (connection === opening) connection = null;
+      reject(request.error);
+    };
+  });
+  connection = opening;
+  return opening;
+}
+
+async function readStoredContent(path: string): Promise<unknown> {
+  const db = await openIndexedDB();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction('files', 'readonly').objectStore('files').get(path);
+    request.onsuccess = () => {
+      if (request.result) resolve(request.result.content);
+      else reject(new Error(`File not found: ${path}`));
+    };
     request.onerror = () => reject(request.error);
   });
 }
@@ -74,8 +109,10 @@ const indexedDBFileSystem: FileSystem = {
   },
   async getBlobURL(path: string, base: BaseDir) {
     try {
-      const content = await this.readFile(path, base, 'binary');
-      return URL.createObjectURL(new Blob([content]));
+      const content = await readStoredContent(this.resolvePath(path, base).fp);
+      return URL.createObjectURL(
+        content instanceof Blob ? content : new Blob([content as BlobPart]),
+      );
     } catch {
       return path;
     }
@@ -93,8 +130,9 @@ const indexedDBFileSystem: FileSystem = {
         fetcher,
       ).open();
     } else {
-      const content = await this.readFile(path, base, 'binary');
-      return new File([content], filename || getPathFilename(path));
+      // A stored Blob is handed over as is, so the bytes stay on disk until read.
+      const content = await readStoredContent(this.resolvePath(path, base).fp);
+      return new File([content as BlobPart], filename || getPathFilename(path));
     }
   },
   async copyFile(srcPath: string, srcBase: BaseDir, dstPath: string, dstBase: BaseDir) {
@@ -129,12 +167,14 @@ const indexedDBFileSystem: FileSystem = {
       const store = transaction.objectStore('files');
       const request = store.get(fp);
 
-      request.onsuccess = async () => {
+      request.onsuccess = () => {
         if (request.result) {
           const content = request.result.content;
+          // Files are stored as Blobs, whose read can fail (a stored file the
+          // browser can no longer read): reject rather than never settle.
           if (mode === 'text') {
             if (content instanceof Blob) {
-              resolve(await content.text());
+              content.text().then(resolve, reject);
             } else if (content instanceof ArrayBuffer) {
               resolve(new TextDecoder().decode(content));
             } else {
@@ -142,8 +182,7 @@ const indexedDBFileSystem: FileSystem = {
             }
           } else {
             if (content instanceof Blob) {
-              const arrayBuffer = await content.arrayBuffer();
-              resolve(arrayBuffer);
+              content.arrayBuffer().then(resolve, reject);
             } else if (content instanceof ArrayBuffer) {
               resolve(content);
             } else if (typeof content === 'string') {
@@ -164,16 +203,25 @@ const indexedDBFileSystem: FileSystem = {
     const { fp } = this.resolvePath(path, base);
     const db = await openIndexedDB();
 
-    if (content instanceof File) {
-      content = await content.arrayBuffer();
-    }
+    // IndexedDB can return a Blob handle for size lookups without copying its bytes.
+    // A browser File is stored as a slice, which IndexedDB copies without reading
+    // it into memory; File subclasses supply their contents through arrayBuffer().
+    const storedContent =
+      typeof content === 'string'
+        ? content
+        : content instanceof File && content.constructor === File
+          ? content.slice()
+          : new Blob([content instanceof File ? await content.arrayBuffer() : content]);
     return new Promise<void>((resolve, reject) => {
       const transaction = db.transaction('files', 'readwrite');
       const store = transaction.objectStore('files');
 
-      store.put({ path: fp, content });
+      store.put({ path: fp, content: storedContent });
 
-      transaction.oncomplete = () => resolve();
+      transaction.oncomplete = () => {
+        invalidateWebBookCoverPath(fp);
+        resolve();
+      };
       transaction.onerror = () => reject(transaction.error);
     });
   },
@@ -187,7 +235,10 @@ const indexedDBFileSystem: FileSystem = {
 
       store.delete(fp);
 
-      transaction.oncomplete = () => resolve();
+      transaction.oncomplete = () => {
+        invalidateWebBookCoverPath(fp);
+        resolve();
+      };
       transaction.onerror = () => reject(transaction.error);
     });
   },
@@ -201,18 +252,21 @@ const indexedDBFileSystem: FileSystem = {
     return new Promise<void>((resolve, reject) => {
       const transaction = db.transaction('files', 'readwrite');
       const store = transaction.objectStore('files');
-      const request = store.getAll();
+      // Stop at the first nonmatching key, including when the prefix has a
+      // trailing slash or a suffix begins with U+FFFF.
+      const request = store.openKeyCursor(IDBKeyRange.lowerBound(fp));
 
       request.onsuccess = () => {
-        const files = request.result as { path: string }[];
-        files.forEach((file) => {
-          if (file.path.startsWith(fp)) {
-            store.delete(file.path);
-          }
-        });
+        const cursor = request.result;
+        if (!cursor || typeof cursor.key !== 'string' || !cursor.key.startsWith(fp)) return;
+        store.delete(cursor.key);
+        cursor.continue();
       };
 
-      transaction.oncomplete = () => resolve();
+      transaction.oncomplete = () => {
+        invalidateWebBookCoverPath(fp, true);
+        resolve();
+      };
       transaction.onerror = () => reject(transaction.error);
     });
   },
@@ -258,48 +312,31 @@ const indexedDBFileSystem: FileSystem = {
     return new Promise<boolean>((resolve, reject) => {
       const transaction = db.transaction('files', 'readonly');
       const store = transaction.objectStore('files');
-      const request = store.get(fp);
+      const request = store.getKey(fp);
 
-      request.onsuccess = () => resolve(!!request.result);
+      request.onsuccess = () => resolve(request.result !== undefined);
       request.onerror = () => reject(request.error);
     });
   },
   async stats(path: string, base: BaseDir) {
     const { fp } = this.resolvePath(path, base);
-    const db = await openIndexedDB();
-
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction('files', 'readonly');
-      const store = transaction.objectStore('files');
-      const request = store.get(fp);
-
-      request.onsuccess = () => {
-        const result = request.result;
-        if (result) {
-          const content = result.content;
-          const size =
-            content instanceof Blob
-              ? content.size
-              : typeof content === 'string'
-                ? content.length
-                : content instanceof ArrayBuffer
-                  ? content.byteLength
-                  : 0;
-          resolve({
-            isFile: true,
-            isDirectory: false,
-            size,
-            mtime: null,
-            atime: null,
-            birthtime: null,
-          });
-        } else {
-          reject(new Error(`File not found: ${fp}`));
-        }
-      };
-
-      request.onerror = () => reject(request.error);
-    });
+    const content = await readStoredContent(fp);
+    const size =
+      content instanceof Blob
+        ? content.size
+        : typeof content === 'string'
+          ? content.length
+          : content instanceof ArrayBuffer
+            ? content.byteLength
+            : 0;
+    return {
+      isFile: true,
+      isDirectory: false,
+      size,
+      mtime: null,
+      atime: null,
+      birthtime: null,
+    };
   },
 };
 
@@ -400,8 +437,8 @@ const writeWebFile = async (path: string, base: BaseDir, content: string | Array
       throw error;
     }
   });
-  // A copy saved before OPFS would otherwise linger in IndexedDB.
-  await indexedDBFileSystem.removeFile(path, base);
+  // A failed cleanup must not report a failed save once the OPFS copy is readable.
+  await indexedDBFileSystem.removeFile(path, base).catch(() => {});
 };
 
 // Imports save several books at once: a request already open is shared.
@@ -420,6 +457,12 @@ const requestPersistence = async () => {
 
 const webFileSystem: FileSystem = {
   ...indexedDBFileSystem,
+  async getBlobURL(path: string, base: BaseDir) {
+    const entry = await getOpfsEntry(this.resolvePath(path, base).fp);
+    // The file is handed over as is, so its bytes stay on disk until shown.
+    if (entry?.kind === 'file') return URL.createObjectURL(await entry.getFile());
+    return indexedDBFileSystem.getBlobURL.call(this, path, base);
+  },
   async openFile(path: string, base: BaseDir, filename?: string, fetcher?: typeof fetch) {
     const entry = isValidURL(path) ? null : await getOpfsEntry(this.resolvePath(path, base).fp);
     if (entry?.kind === 'file') {
@@ -487,6 +530,63 @@ const webFileSystem: FileSystem = {
     return { isFile, isDirectory: !isFile, size, mtime: null, atime: null, birthtime: null };
   },
 };
+
+/**
+ * Blob URLs for several books' covers: those in OPFS straight from their files,
+ * the rest read in one IndexedDB transaction. A cover that can't be read gives
+ * its path, as getBlobURL does.
+ */
+export async function readWebBookCovers(hashes: string[]): Promise<string[]> {
+  const paths = hashes.map((hash) => `${LOCAL_BOOKS_SUBDIR}/${hash}/cover.png`);
+  const urls = [...paths];
+  const root = await getOpfsRoot();
+  const books = root
+    ? await getOpfsDir(root, splitPath(`${LOCAL_BOOKS_SUBDIR}/x`).segments).catch(() => null)
+    : null;
+  const missing: number[] = [];
+  await Promise.all(
+    hashes.map(async (hash, index) => {
+      try {
+        if (!books) throw new Error('No OPFS');
+        const dir = await books.getDirectoryHandle(hash);
+        urls[index] = URL.createObjectURL(await (await dir.getFileHandle('cover.png')).getFile());
+      } catch {
+        missing.push(index);
+      }
+    }),
+  );
+  if (!missing.length) return urls;
+  let db: IDBDatabase;
+  try {
+    db = await openIndexedDB();
+  } catch {
+    return urls;
+  }
+  return new Promise((resolve) => {
+    let transaction: IDBTransaction;
+    try {
+      transaction = db.transaction('files', 'readonly');
+    } catch {
+      resolve(urls);
+      return;
+    }
+    const store = transaction.objectStore('files');
+    for (const index of missing) {
+      const request = store.get(paths[index]!);
+      request.onsuccess = () => {
+        const content = request.result?.content;
+        if (request.result) {
+          urls[index] = URL.createObjectURL(
+            content instanceof Blob ? content : new Blob([content as BlobPart]),
+          );
+        }
+      };
+      request.onerror = (event) => event.preventDefault();
+    }
+    transaction.oncomplete = () => resolve(urls);
+    transaction.onabort = () => resolve(urls);
+  });
+}
 
 export class WebAppService extends BaseAppService {
   fs = webFileSystem;

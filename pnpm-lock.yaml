@@ -74,6 +74,8 @@ packageExtensionsChecksum: sha256-KW6oyz4ULWfVWl38hBK30iAj42IWIDG0bl1fvGhvNrw=
 patchedDependencies:
   '@ai-sdk/provider-utils@4.0.57': d133f4100de3ea1efe5738900131161d41615fb3e9747933a01106420c5997e5
   '@assistant-ui/react@0.11.58': ebf0d45258276e4fea3fb9728bc087d5c74382e910b180b7492ffd33a8609d73
+  '@readest/turso-database-wasm-common@0.8.4-readest.0': 158b917cb41f71b9e4f75ee0045a6aa7f1c290b0e2572cb7fb8fc5b3d430f369
+  '@readest/turso-database-wasm@0.8.4-readest.0': 7df7bd555ee1b7117b17f6336fca80634d72c9ea957b3613095e80edd99ec76c
   '@vercel/og@1.0.3': 0e67e00049808bfeccc71fed5880e3ba4217b58633428be0d6d1e39b10543a25
   '@vitest/browser-playwright@4.1.12': ba80dfa02a2f596312c409dc49a59fee424d13d3b6dc65816dc633db49230d91
   deepmerge@4.3.1: 3a78b283db9691f1d71631db26faf16bad45184cf2146bd7760f87d7754fe9d1
@@ -194,10 +196,10 @@ importers:
         version: 0.8.4-readest.0
       '@readest/turso-database-wasm':
         specifier: 0.8.4-readest.0
-        version: 0.8.4-readest.0
+        version: 0.8.4-readest.0(patch_hash=7df7bd555ee1b7117b17f6336fca80634d72c9ea957b3613095e80edd99ec76c)
       '@readest/turso-database-wasm-common':
         specifier: 0.8.4-readest.0
-        version: 0.8.4-readest.0
+        version: 0.8.4-readest.0(patch_hash=158b917cb41f71b9e4f75ee0045a6aa7f1c290b0e2572cb7fb8fc5b3d430f369)
       '@serwist/next':
         specifier: ^9.5.6
         version: 9.5.11(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.60.0)(@types/node@22.19.19)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)(typescript@7.0.2)(webpack@5.106.2(lightningcss@1.32.0)(postcss@8.5.25))
@@ -11246,17 +11248,17 @@ snapshots:
 
   '@readest/turso-database-common@0.8.4-readest.0': {}
 
-  '@readest/turso-database-wasm-common@0.8.4-readest.0':
+  '@readest/turso-database-wasm-common@0.8.4-readest.0(patch_hash=158b917cb41f71b9e4f75ee0045a6aa7f1c290b0e2572cb7fb8fc5b3d430f369)':
     dependencies:
       '@emnapi/core': 1.8.1
       '@emnapi/runtime': 1.8.1
       '@napi-rs/wasm-runtime': 1.0.7
       '@readest/turso-database-common': 0.8.4-readest.0
 
-  '@readest/turso-database-wasm@0.8.4-readest.0':
+  '@readest/turso-database-wasm@0.8.4-readest.0(patch_hash=7df7bd555ee1b7117b17f6336fca80634d72c9ea957b3613095e80edd99ec76c)':
     dependencies:
       '@readest/turso-database-common': 0.8.4-readest.0
-      '@readest/turso-database-wasm-common': 0.8.4-readest.0
+      '@readest/turso-database-wasm-common': 0.8.4-readest.0(patch_hash=158b917cb41f71b9e4f75ee0045a6aa7f1c290b0e2572cb7fb8fc5b3d430f369)
 
   '@resvg/resvg-wasm@2.4.1': {}
 

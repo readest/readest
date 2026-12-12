@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import BookshelvesDialog from './components/BookshelvesDialog';
 
 import clsx from 'clsx';
@@ -112,8 +113,6 @@ import LocalSendManager from '@/components/localsend/LocalSendManager';
 import { BookDetails, BookDetailSidebar, type MetadataValueType } from '@/components/metadata';
 import { getDirFromUILanguage } from '@/utils/rtl';
 import { UpdaterWindow } from '@/components/UpdaterWindow';
-import { CatalogDialog } from './components/OPDSDialog';
-import { FeedsView } from './components/feeds/FeedsView';
 import AddFeedModal from './components/feeds/AddFeedModal';
 import { fetchAndParseFeed } from '@/services/rss/feedClient';
 import { createFeedBook, ensureFeedBookCover } from '@/services/rss/feedBook';
@@ -130,10 +129,8 @@ import LibraryHeader from './components/LibraryHeader';
 import Bookshelf from './components/Bookshelf';
 import ImportMenuPopup from './components/ImportMenuPopup';
 import GroupHeader from './components/GroupHeader';
-import FailedImportsDialog, { FailedImport } from './components/FailedImportsDialog';
-import ImportFromFolderDialog, {
-  ImportFromFolderResult,
-} from './components/ImportFromFolderDialog';
+import type { FailedImport } from './components/FailedImportsDialog';
+import type { ImportFromFolderResult } from './components/ImportFromFolderDialog';
 import WebSourcesDialog from './components/WebSourcesDialog';
 import ImportNovelDialog from './components/ImportNovelDialog';
 import ImportPastedTextDialog from './components/ImportPastedTextDialog';
@@ -145,9 +142,27 @@ import useShortcuts from '@/hooks/useShortcuts';
 import { useReplicaPull } from '@/hooks/useReplicaPull';
 import { useCustomFonts } from '@/hooks/useCustomFonts';
 import DropIndicator from '@/components/DropIndicator';
-import SettingsDialog from '@/components/settings/SettingsDialog';
 import ModalPortal from '@/components/ModalPortal';
 import TransferQueuePanel from './components/TransferQueuePanel';
+
+// Dialogs that mount only when opened load with their first use, so their
+// code stays out of the library's startup bundle.
+const SettingsDialog = dynamic(() => import('@/components/settings/SettingsDialog'), {
+  ssr: false,
+});
+const CatalogDialog = dynamic(
+  () => import('./components/OPDSDialog').then((m) => m.CatalogDialog),
+  { ssr: false },
+);
+const FeedsView = dynamic(() => import('./components/feeds/FeedsView').then((m) => m.FeedsView), {
+  ssr: false,
+});
+const FailedImportsDialog = dynamic(() => import('./components/FailedImportsDialog'), {
+  ssr: false,
+});
+const ImportFromFolderDialog = dynamic(() => import('./components/ImportFromFolderDialog'), {
+  ssr: false,
+});
 
 /** Skip tiny non-book artifacts during folder auto-scan (matches the manual import dialog default). */
 const AUTO_IMPORT_MIN_SIZE_BYTES = 20 * 1024;
