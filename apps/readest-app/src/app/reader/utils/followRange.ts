@@ -77,6 +77,27 @@ export const pagePlacement = (view: FoliateView, range: Range) => {
   };
 };
 
+// Vertical text in a scrolled view scrolls sideways, and foliate counts its
+// start and end from the section's right edge (#8639).
+const scrollsVerticalText = ({ renderer, book }: FoliateView) =>
+  renderer.scrolled && renderer.sideProp === 'width' && book.rendition?.layout !== 'pre-paginated';
+
+// Where a rect of the text lies along the scroll axis, counted as the renderer
+// counts its start and end, given where the text's page is placed. A rect
+// counts from the left.
+export const spanAlongScroll = (
+  view: FoliateView,
+  rect: { x: number; y: number; width: number; height: number },
+  { offset, scale }: { offset: number; scale: number },
+) => {
+  const { sideProp, viewSize } = view.renderer;
+  if (scrollsVerticalText(view)) {
+    return { from: viewSize - rect.x - rect.width, to: viewSize - rect.x };
+  }
+  const from = offset + rect[sideProp === 'height' ? 'y' : 'x'] * scale;
+  return { from, to: from + rect[sideProp] * scale };
+};
+
 // The follow glides, easing out as foliate's animated scrolls do, only when
 // page turns animate: Paging Animation on, never on e-ink (the renderer's
 // `animated` attribute), and not when the system asks for reduced motion.
@@ -201,17 +222,28 @@ export const followInScrolledView = (
   jump = false,
 ) => {
   const rect = range.getBoundingClientRect();
-  const { start, end, sideProp } = view.renderer;
+  const { start, end } = view.renderer;
   // Mid-glide, text is judged where the glide leaves the view, as the jump did.
   // Read Aloud's own move ends the glide: text is judged where the view is.
   const glide = jump ? undefined : glides.get(view.renderer);
   const ahead = glide ? glide.target - view.renderer.containerPosition : 0;
-  const { offset, scale, pageEnd } = pagePlacement(view, range);
-  const rangeTop = offset + rect[sideProp === 'height' ? 'y' : 'x'] * scale;
-  const rangeBottom = rangeTop + rect[sideProp === 'height' ? 'height' : 'width'] * scale;
+  const placement = pagePlacement(view, range);
+  const { scale, pageEnd } = placement;
+  const { from: rangeTop, to: rangeBottom } = spanAlongScroll(view, rect, placement);
 
-  const headerScrollOverlap = viewSettings.showHeader ? viewSettings.marginTopPx : 0;
-  const footerScrollOverlap = viewSettings.showFooter ? viewSettings.marginBottomPx : 0;
+  // Vertical text passes under the header's strip at the right edge and the
+  // footer's at the left, each as wide as its margin.
+  const vertical = scrollsVerticalText(view);
+  const headerScrollOverlap = viewSettings.showHeader
+    ? vertical
+      ? viewSettings.marginRightPx
+      : viewSettings.marginTopPx
+    : 0;
+  const footerScrollOverlap = viewSettings.showFooter
+    ? vertical
+      ? viewSettings.marginLeftPx
+      : viewSettings.marginBottomPx
+    : 0;
   // Overlap only applies to fixed-layout scrolling (see viewPagination).
   const scrollingOverlap =
     view.book.rendition?.layout === 'pre-paginated' ? viewSettings.scrollingOverlap : 0;

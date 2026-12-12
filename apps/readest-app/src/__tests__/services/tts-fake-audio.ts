@@ -74,6 +74,8 @@ export class FakeAudioContext implements TTSAudioContext {
   sampleRate: number;
   // Overridable resume behavior for interruption-refusal tests.
   resumeImpl: (() => void) | null = null;
+  // Holds resume() pending until it settles, as a real context waking takes time.
+  resumeGate: Promise<void> | null = null;
   decodeImpl: (data: ArrayBuffer) => Promise<TTSAudioBuffer> = async (data) =>
     new FakeAudioBuffer(new Float32Array(data.byteLength), this.sampleRate);
 
@@ -84,6 +86,7 @@ export class FakeAudioContext implements TTSAudioContext {
 
   async resume(): Promise<void> {
     this.resumeCalls++;
+    if (this.resumeGate) await this.resumeGate;
     if (this.resumeImpl) {
       this.resumeImpl();
     } else {
