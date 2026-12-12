@@ -801,6 +801,10 @@ export class MediaOverlayClient implements TTSClient {
   }
 
   async resume(): Promise<boolean> {
+    // A position is queued for the next utterance (a picked line paused while
+    // it loaded): that utterance seeks there and plays. Playing now would sound
+    // where the element was first.
+    if (this.#nextChunkPosition !== null) return true;
     await this.#audio?.play().catch(() => undefined);
     return true;
   }
