@@ -212,6 +212,10 @@ tauri-runtime-cef = { version = "0.1", optional = true }
 # src/linux_single_instance.rs.
 zbus = { version = "5", optional = true }
 
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+rusqlite = { version = "0.32.1", features = ["bundled", "functions"] }
+tauri-plugin-notification = "2"
+
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 tauri-plugin-dialog = "2"
 

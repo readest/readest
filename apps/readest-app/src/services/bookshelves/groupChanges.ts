@@ -3,6 +3,7 @@ import type { BookshelfDefinition, BookshelfState } from '@/types/bookshelf';
 import type { EnvConfigType } from '@/services/environment';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { diffStageCalibreFileAction, supportsCalibreFolder } from '@/services/calibreLocal';
 import { pickFresherGroup } from '@/utils/book';
 import { saveBookshelfDraft } from './persistence';
 import { readBookshelves } from './state';
@@ -203,6 +204,22 @@ const saveMembership = async (
     }
     saved = true;
     committed(updates);
+    const settings = useSettingsStore.getState().settings;
+    const directory = settings.calibreLibraryFolder;
+    if (settings.calibreLibraryEnabled && directory && supportsCalibreFolder(appService)) {
+      const before = new Map(library.map((book) => [book.hash, book]));
+      for (const book of updates) {
+        const old = before.get(book.hash);
+        if (changes.has(book.hash) && old) {
+          diffStageCalibreFileAction(
+            directory,
+            old,
+            'folder',
+            book.groupName ?? book.groupId ?? null,
+          );
+        }
+      }
+    }
     if (snapshot === useLibraryStore.getState().library) return updates;
     library = useLibraryStore.getState().library;
   }

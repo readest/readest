@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Book } from '@/types/book';
 
 const setLibrary = vi.fn();
@@ -10,7 +10,9 @@ vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) =
 vi.mock('@/hooks/useKeyDownActions', () => ({ useKeyDownActions: () => ({ current: null }) }));
 vi.mock('@/hooks/useResponsiveSize', () => ({ useResponsiveSize: (size: number) => size }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: { saveLibraryBooks } }) }));
-vi.mock('@/store/libraryStore', () => ({ useLibraryStore: () => ({ setLibrary }) }));
+vi.mock('@/store/libraryStore', () => ({
+  useLibraryStore: { getState: () => ({ library: books, setLibrary }) },
+}));
 
 import TaggingModal from '@/app/library/components/TaggingModal';
 
@@ -63,19 +65,19 @@ describe('TaggingModal', () => {
     expect(tag('Horror').getAttribute('aria-checked')).toBe('false');
   });
 
-  it('changes the tags of the selected books on confirm', () => {
+  it('changes the tags of the selected books on confirm', async () => {
     renderModal();
     fireEvent.click(tag('Classic'));
     fireEvent.click(tag('Horror'));
     expect(tag('Classic').getAttribute('aria-checked')).toBe('false');
     fireEvent.click(confirm());
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
 
     expect(savedBooks().map((b) => b.tags)).toEqual([['Sci-Fi', 'Horror'], ['Horror'], ['Horror']]);
     expect(saveLibraryBooks).toHaveBeenCalledWith(savedBooks());
-    expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
-  it('creates a new tag checked for the selection', () => {
+  it('creates a new tag checked for the selection', async () => {
     renderModal();
     fireEvent.click(screen.getByText('Create New Tag'));
     fireEvent.change(screen.getByPlaceholderText('Tag name'), { target: { value: ' Favorites ' } });
@@ -83,6 +85,7 @@ describe('TaggingModal', () => {
 
     expect(tag('Favorites').getAttribute('aria-checked')).toBe('true');
     fireEvent.click(confirm());
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
     expect(savedBooks().map((b) => b.tags)).toEqual([
       ['Classic', 'Sci-Fi', 'Favorites'],
       ['Classic', 'Favorites'],
@@ -90,21 +93,23 @@ describe('TaggingModal', () => {
     ]);
   });
 
-  it('offers no way to delete a tag from the whole library', () => {
+  it('offers no way to delete a tag from the whole library', async () => {
     books.push(book('d', ['Classic']));
     renderModal();
     expect(screen.queryByLabelText('Delete Tag')).toBeNull();
     fireEvent.click(tag('Classic'));
     fireEvent.click(confirm());
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
     // Unchecking only reaches the selection; unselected books keep the tag.
     expect(savedBooks()[3]).toBe(books[3]);
     expect(savedBooks()[3]!.tags).toEqual(['Classic']);
   });
 
-  it('removes all tags from the selected books', () => {
+  it('removes all tags from the selected books', async () => {
     renderModal();
     fireEvent.click(screen.getByText('Remove All Tags'));
     fireEvent.click(confirm());
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
     expect(savedBooks().map((b) => b.tags)).toEqual([[], [], ['Horror']]);
   });
 

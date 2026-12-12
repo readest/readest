@@ -84,6 +84,7 @@ export interface ImportFromFolderResult {
    * `false` whenever `readInPlace` is off. Defaults to `false`.
    */
   autoImport: boolean;
+  calibre?: boolean;
 }
 
 interface ImportFromFolderDialogProps {
@@ -120,6 +121,7 @@ interface ImportFromFolderDialogProps {
    * folder shows the box already ticked. Defaults to `false`.
    */
   initialAutoImport?: boolean;
+  activeCalibreDirectory?: string;
   /**
    * Predicate the dialog uses to decide whether the currently-displayed
    * folder is already registered as an external library folder. When
@@ -179,6 +181,7 @@ const ImportFromFolderDialog: React.FC<ImportFromFolderDialogProps> = ({
   initialMinSizeKB,
   initialReadInPlace = false,
   initialAutoImport = false,
+  activeCalibreDirectory,
   isRegisteredExternalRoot,
   watchedFolders = [],
   onUnwatchFolder,
@@ -226,6 +229,7 @@ const ImportFromFolderDialog: React.FC<ImportFromFolderDialogProps> = ({
   // books in place, so it is only offered (and only takes effect) when the
   // folder is read in place; `effectiveAutoImport` enforces that.
   const [autoImport, setAutoImport] = useState<boolean>(initialAutoImport);
+  const [calibreChoice, setCalibreChoice] = useState<boolean | null>(null);
   const [picking, setPicking] = useState(false);
   // Which screen the dialog shows: the import form, or the sub-page listing
   // the folders already opted into auto-import.
@@ -278,6 +282,10 @@ const ImportFromFolderDialog: React.FC<ImportFromFolderDialogProps> = ({
     });
   };
 
+  const isCurrentCalibre = !!activeCalibreDirectory && isCurrentDirectory(activeCalibreDirectory);
+  const showCalibre = activeCalibreDirectory !== undefined && effectiveAutoImport;
+  const calibre = showCalibre && (calibreChoice ?? isCurrentCalibre);
+
   const handlePickDirectory = async () => {
     if (picking) return;
     setPicking(true);
@@ -285,6 +293,7 @@ const ImportFromFolderDialog: React.FC<ImportFromFolderDialogProps> = ({
       const picked = await onPickDirectory();
       if (picked) {
         setDirectory(picked);
+        if (!isCurrentDirectory(picked)) setCalibreChoice(null);
         // Keep an explicit read-in-place choice made in this dialog:
         // picking a folder must not silently drop it (#7519). An explicit
         // OFF is the exception when the picked folder is registered: it
@@ -322,6 +331,7 @@ const ImportFromFolderDialog: React.FC<ImportFromFolderDialogProps> = ({
       flatten: folderMode === 'flatten',
       readInPlace,
       autoImport: effectiveAutoImport,
+      ...(activeCalibreDirectory !== undefined ? { calibre } : {}),
     });
   };
 
@@ -512,6 +522,32 @@ const ImportFromFolderDialog: React.FC<ImportFromFolderDialogProps> = ({
                     'When new books are added to this folder, import them automatically the next time Readest opens or returns to the foreground.',
                   )}
                 </span>
+              </span>
+            </label>
+          )}
+          {showCalibre && (
+            <label className='ms-6 flex cursor-pointer items-start gap-2 rounded-md px-1 py-1 text-sm hover:bg-base-200/50'>
+              <input
+                type='checkbox'
+                className='checkbox checkbox-sm mt-0.5'
+                aria-label={_('Calibre-like library')}
+                checked={calibre}
+                onChange={(e) => setCalibreChoice(e.target.checked)}
+              />
+              <span className='select-none'>
+                <span className='block'>{_('Calibre-like library')}</span>
+                <span className='text-base-content/60 block text-xs'>
+                  {_(
+                    'Designates a Folder with Calibre files such as metadata. This could refresh when Readest is opened or returns. Only select this with a Calibre import. Requires Read books in place and Auto-import.',
+                  )}
+                </span>
+                {calibre && activeCalibreDirectory && !isCurrentCalibre && (
+                  <span className='text-warning block text-xs'>
+                    {_(
+                      'Warning! You already have a Calibre link. The new folder will become the current Calibre library.',
+                    )}
+                  </span>
+                )}
               </span>
             </label>
           )}

@@ -5,15 +5,11 @@ import { MdCheck, MdLabelOff, MdLabelOutline, MdNewLabel, MdRemove } from 'react
 import { Book } from '@/types/book';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
-import { useLibraryStore } from '@/store/libraryStore';
+import { saveBookTagEdits } from '@/services/bookMetadataEdit';
+import { eventDispatcher } from '@/utils/event';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
-import {
-  TagSelectionState,
-  applyBookTagEdits,
-  getLibraryTags,
-  getTagSelectionState,
-} from '../utils/libraryUtils';
+import { TagSelectionState, getLibraryTags, getTagSelectionState } from '../utils/libraryUtils';
 
 interface TaggingModalProps {
   libraryBooks: Book[];
@@ -33,8 +29,9 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
   onConfirm,
 }) => {
   const _ = useTranslation();
-  const { appService } = useEnv();
-  const { setLibrary } = useLibraryStore();
+  const { appService, envConfig } = useEnv();
+  const busy = useRef(false);
+  const [saving, setSaving] = useState(false);
 
   const [libraryTags] = useState(() => getLibraryTags(libraryBooks));
   const [initialStates] = useState(() => {
@@ -78,19 +75,43 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
     setShowInput(false);
   };
 
-  const handleConfirm = () => {
-    if (!hasChanges) return;
-    const changed = visibleTags.filter((tag) => stateOf(tag) !== initialStateOf(tag));
-    const updatedBooks = applyBookTagEdits(libraryBooks, bookHashes, {
-      add: changed.filter((tag) => stateOf(tag) === 'all'),
-      remove: changed.filter((tag) => stateOf(tag) === 'none'),
-    });
-    setLibrary(updatedBooks);
-    appService?.saveLibraryBooks(updatedBooks);
-    onConfirm();
+  const handleCancel = () => {
+    if (!busy.current) onCancel();
+  };
+  const handleConfirm = async () => {
+    if (busy.current || !hasChanges || !appService) return;
+    busy.current = true;
+    setSaving(true);
+    try {
+      const changed = visibleTags.filter((tag) => stateOf(tag) !== initialStateOf(tag));
+      const { applied, cancelled, failed } = await saveBookTagEdits(
+        envConfig,
+        appService,
+        bookHashes,
+        {
+          add: changed.filter((tag) => stateOf(tag) === 'all'),
+          remove: changed.filter((tag) => stateOf(tag) === 'none'),
+        },
+      );
+      if (failed)
+        eventDispatcher.dispatch('toast', {
+          type: 'error',
+          message: _('Failed to save book metadata'),
+        });
+      if (applied || (!cancelled && !failed)) onConfirm();
+    } catch (error) {
+      console.warn('Could not save selected tags', error);
+      eventDispatcher.dispatch('toast', {
+        type: 'error',
+        message: _('Failed to save book metadata'),
+      });
+    } finally {
+      busy.current = false;
+      setSaving(false);
+    }
   };
 
-  const divRef = useKeyDownActions({ onCancel, onConfirm: handleConfirm });
+  const divRef = useKeyDownActions({ onCancel: handleCancel, onConfirm: handleConfirm });
 
   useEffect(() => {
     if (showInput) editorRef.current?.focus();
@@ -194,12 +215,12 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
 
         {/* Footer actions */}
         <div className='mt-6 flex justify-end gap-x-8 p-2'>
-          <button onClick={onCancel} className='flex items-center'>
+          <button onClick={handleCancel} disabled={saving} className='flex items-center'>
             {_('Cancel')}
           </button>
           <button
             onClick={handleConfirm}
-            disabled={!hasChanges}
+            disabled={!hasChanges || saving}
             className={clsx(
               'flex items-center text-blue-500',
               !hasChanges && 'btn-disabled opacity-50',

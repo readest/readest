@@ -193,3 +193,35 @@ describe('Import-from-Folder dialog: read-in-place toggle (#5680)', () => {
     );
   });
 });
+
+describe('Calibre-like library', () => {
+  const name = 'Calibre-like library';
+  const warning =
+    'Warning! You already have a Calibre link. The new folder will become the current Calibre library.';
+  const checkbox = () => screen.getByRole<HTMLInputElement>('checkbox', { name });
+
+  it('is opt-in and requires in-place auto-import', () => {
+    const { props } = setup({ activeCalibreDirectory: '' });
+    expect(screen.queryByText(name)).toBeNull();
+    fireEvent.click(screen.getByText('Auto-import new books from this folder'));
+    expect(checkbox().checked).toBe(false);
+    fireEvent.click(checkbox());
+    fireEvent.click(screen.getByText('OK'));
+    expect(props.onConfirm).toHaveBeenCalledWith(expect.objectContaining({ calibre: true }));
+  });
+
+  it('restores the current link and warns only when choosing a replacement', async () => {
+    setup({
+      activeCalibreDirectory: REGISTERED,
+      initialAutoImport: true,
+      initialReadInPlace: true,
+      onPickDirectory: vi.fn().mockResolvedValue('/Users/me/Other Books'),
+    });
+    expect(checkbox().checked).toBe(true);
+    expect(screen.queryByText(warning)).toBeNull();
+    fireEvent.click(screen.getByLabelText('Choose a folder'));
+    await waitFor(() => expect(checkbox().checked).toBe(false));
+    fireEvent.click(checkbox());
+    expect(screen.getByText(warning)).toBeTruthy();
+  });
+});

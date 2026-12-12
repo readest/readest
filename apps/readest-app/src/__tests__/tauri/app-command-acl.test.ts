@@ -38,6 +38,15 @@ const registeredCommands = Array.from(
     .map((entry) => entry.split('::').at(-1)),
 ).filter((command): command is string => command !== undefined);
 
+const calibreMainOnlyCommands = [
+  'authorize_calibre_library',
+  'revoke_calibre_library',
+  'write_calibre_tags',
+  'delete_calibre_book',
+  'add_calibre_book',
+  'move_calibre_book',
+];
+
 // A command registered in Rust but missing from the manifest or the default
 // capability is rejected at runtime with "not allowed. Command not found"
 // (#6253's set_window_title shipped that way).
@@ -51,11 +60,25 @@ describe('every registered app command is declared and granted', () => {
     expect(missing).toEqual([]);
   });
 
-  it('grants each command to local app windows', () => {
-    const granted = readCapabilityPermissions('default.json');
-    const missing = registeredCommands.filter(
-      (command) => !granted.includes(`allow-${command.replaceAll('_', '-')}`),
+  it('grants each command to the intended local app windows', () => {
+    const defaultPermissions = readCapabilityPermissions('default.json');
+    const calibrePermissions = readCapabilityPermissions('calibre-write.json');
+    const calibreCapability = JSON.parse(
+      readFileSync(resolve(process.cwd(), 'src-tauri/capabilities/calibre-write.json'), 'utf-8'),
+    ) as { windows: string[] };
+    expect(calibreCapability.windows).toEqual(['main']);
+
+    const scopedPermissions = calibreMainOnlyCommands.map(
+      (command) => `allow-${command.replaceAll('_', '-')}`,
     );
+    expect(calibrePermissions.toSorted()).toEqual(scopedPermissions.toSorted());
+    expect(
+      defaultPermissions.filter((permission) => scopedPermissions.includes(permission)),
+    ).toEqual([]);
+    const missing = registeredCommands.filter((command) => {
+      const permission = `allow-${command.replaceAll('_', '-')}`;
+      return !defaultPermissions.includes(permission) && !scopedPermissions.includes(permission);
+    });
     expect(missing).toEqual([]);
   });
 });
