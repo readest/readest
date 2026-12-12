@@ -6,7 +6,7 @@ import { TTSController } from '@/services/tts/TTSController';
 import type { TTSClient, TTSMessageEvent } from '@/services/tts/TTSClient';
 import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
 import { useABSServerStore } from '@/store/absServerStore';
-import type { PairedAudiobook } from '@/types/book';
+import type { PairedAudiobook, PairedAudiobookAbsSource } from '@/types/book';
 import type { AppService } from '@/types/system';
 import type { FoliateView } from '@/types/view';
 
@@ -299,6 +299,70 @@ describe('narration selection', () => {
     expect(getSize).toHaveBeenCalledWith('OEBPS/ch.mp3');
     const voices = await controller.getVoices('en');
     expect(voices.some((group) => group.engine === 'media-overlay')).toBe(false);
+  });
+
+  test('streams the audiobook in place of stripped audio, with the text highlighted', async () => {
+    useABSServerStore.setState({
+      servers: [{ id: 'srv1', name: 'Home', url: 'http://abs.local/', accessToken: 'tok-1' }],
+    });
+    const view = makeView([false, true]);
+    Object.assign(view.book, { getSize: () => 0 });
+    const controller = new TTSController(null, view);
+    const attachSource = vi.spyOn(controller.ttsMediaOverlayClient, 'attachSource');
+    const setSection = vi.spyOn(controller.ttsMediaOverlayClient, 'setSection');
+    controller.loadOverlayRecording = async () => ({
+      href: 'abs://srv1/item1',
+      offsets: new Map([['OEBPS/ch.mp3', 20]]),
+      narrator: 'Server Narrator',
+      source: ABS_PAIRED_AUDIOBOOK.source as PairedAudiobookAbsSource,
+    });
+    await controller.init();
+    await controller.initViewTTS(1);
+
+    expect(controller.narrationActive).toBe(true);
+    expect((await controller.getVoices('en'))[0]!.voices[0]!.name).toBe('Server Narrator');
+    expect(controller.ttsClient.getCapabilities().textHighlight).toBe(true);
+    await expect(
+      attachSource.mock.calls.at(-1)![0]!.resolveTracks!('abs://srv1/item1'),
+    ).resolves.toMatchObject([
+      { url: 'http://abs.local/api/items/item1/file/1?token=tok-1', startOffset: 0 },
+      { url: 'http://abs.local/api/items/item1/file/2?token=tok-1', startOffset: 20 },
+    ]);
+    // The clips, timed from the start of their own file, at their place in the audiobook.
+    const pars = setSection.mock.calls.at(-1)![0]!.pars;
+    expect(pars.map((p) => [p.audioHref, p.clipBegin, p.clipEnd])).toEqual([
+      ['abs://srv1/item1', 20, 23],
+      ['abs://srv1/item1', 23, 27],
+    ]);
+    useABSServerStore.setState({ servers: [] });
+  });
+
+  test('a server that never answers leaves the book to a synthesized voice', async () => {
+    vi.useFakeTimers();
+    try {
+      const view = makeView([true]);
+      Object.assign(view.book, { getSize: () => 0 });
+      const controller = new TTSController(null, view);
+      controller.loadOverlayRecording = () => new Promise(() => {});
+      let ready = false;
+      void controller.init().then(() => (ready = true));
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(ready).toBe(true);
+      expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a book with its own audio never asks for another recording', async () => {
+    const controller = new TTSController(null, makeView([true]));
+    const load = vi.fn(async () => null);
+    controller.loadOverlayRecording = load;
+    await controller.init();
+
+    expect(controller.narrationActive).toBe(true);
+    expect(load).not.toHaveBeenCalled();
   });
 
   test('a book that lost only some of its narration audio keeps its narrator', async () => {

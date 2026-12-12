@@ -40,6 +40,8 @@ export interface ABSTrack {
   duration: number; // seconds
   contentUrl: string; // server-relative, e.g. /api/items/<id>/file/<ino>
   mimeType: string;
+  /** As ffprobe names it, e.g. `aac` or `mp3`. */
+  codec?: string;
   /** The audio file's name, e.g. `20686-01.mp3`. */
   title?: string;
   /** The audio file on the server; `size` in bytes. */
