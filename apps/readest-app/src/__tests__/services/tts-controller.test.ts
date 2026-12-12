@@ -2257,7 +2257,7 @@ describe('TTSController', () => {
       await controller.resume();
       await flush();
 
-      expect(spoken()).toHaveLength(2);
+      expect(spoken()).toEqual(['<speak>hello</speak>', '<speak>next</speak>']);
     });
 
     test('sentence-by-sentence, Play after a sentence ended while paused reads the next', async () => {
