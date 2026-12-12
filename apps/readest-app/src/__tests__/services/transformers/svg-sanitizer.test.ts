@@ -41,4 +41,29 @@ describe('SVG content document sanitization', () => {
   it('fails closed for malformed SVG', () => {
     expect(sanitizeSvg('<svg><script>')).toBe('');
   });
+
+  it('keeps a namespace-prefixed root and its prefixed children', () => {
+    const svg = `<s:svg xmlns:s="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+      <s:rect width="40" height="40"/>
+      <s:text x="4" y="20">Chapter</s:text>
+    </s:svg>`;
+    const doc = new DOMParser().parseFromString(sanitizeSvg(svg), 'image/svg+xml');
+    expect(doc.querySelector('parsererror')).toBeNull();
+    expect(doc.documentElement.localName).toBe('svg');
+    expect(doc.documentElement.getAttribute('viewBox')).toBe('0 0 40 40');
+    expect(doc.querySelector('rect')?.getAttribute('width')).toBe('40');
+    expect(doc.querySelector('text')?.textContent).toBe('Chapter');
+  });
+
+  it('still removes executable content under a namespace prefix', () => {
+    const svg = `<s:svg xmlns:s="http://www.w3.org/2000/svg" onload="alert(1)">
+      <s:script>alert(1)</s:script>
+      <s:foreignObject><s:iframe xmlns:s="http://www.w3.org/1999/xhtml" srcdoc="evil"/></s:foreignObject>
+      <s:a href="javascript:alert(1)"><s:text x="1" y="2">Chapter</s:text></s:a>
+    </s:svg>`;
+    const doc = new DOMParser().parseFromString(sanitizeSvg(svg), 'image/svg+xml');
+    expect(doc.querySelector('script, iframe, foreignObject, [onload]')).toBeNull();
+    expect(doc.querySelector('a')?.hasAttribute('href')).toBe(false);
+    expect(doc.querySelector('text')?.textContent).toBe('Chapter');
+  });
 });
