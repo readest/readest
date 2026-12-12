@@ -281,6 +281,7 @@ const FoliateViewer: React.FC<{
     language: ocrLanguage || bookDoc.metadata.language,
     mangaFallback: bookFormat === 'CBZ' || (bookFormat === 'PDF' && bookDoc.dir === 'rtl'),
     mangaMode: bookFormat === 'CBZ',
+    renderPdfPage: bookFormat === 'PDF' ? bookDoc.getPageThumbnail : undefined,
     getDocuments: getOnDeviceTextDocuments,
     onProgress: ocrProgress.onProgress,
     onError: (error, pageIndex) => {

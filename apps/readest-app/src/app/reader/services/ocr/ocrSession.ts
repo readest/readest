@@ -1,4 +1,5 @@
 import type { OcrPage } from '@/services/plugins/ocr';
+import type { BookDoc } from '@/libs/document';
 import {
   mountOcrTextLayer,
   OCR_TEXT_LAYER_SELECTOR,
@@ -22,6 +23,7 @@ export interface OcrEngine {
 
 interface OcrSessionOptions {
   createEngine: () => OcrEngine;
+  renderPdfPage?: BookDoc['getPageThumbnail'];
   onError?: (error: unknown, pageIndex: number) => void;
   onPageRecognized?: (page: OcrPage) => void;
 }
@@ -111,6 +113,7 @@ const getPageImage = (doc: Document): PageImage | null => {
 
 export class OcrSession {
   readonly #createEngine: () => OcrEngine;
+  readonly #renderPdfPage?: BookDoc['getPageThumbnail'];
   readonly #onError?: (error: unknown, pageIndex: number) => void;
   readonly #onPageRecognized?: (page: OcrPage) => void;
   readonly #pages = new Map<number, CachedOcrPage>();
@@ -128,8 +131,9 @@ export class OcrSession {
   #terminated = false;
   #currentPageIndex: number | null = null;
 
-  constructor({ createEngine, onError, onPageRecognized }: OcrSessionOptions) {
+  constructor({ createEngine, renderPdfPage, onError, onPageRecognized }: OcrSessionOptions) {
     this.#createEngine = createEngine;
+    this.#renderPdfPage = renderPdfPage;
     this.#onError = onError;
     this.#onPageRecognized = onPageRecognized;
   }
@@ -298,6 +302,23 @@ export class OcrSession {
     this.#releaseListeners.add(release);
   }
 
+  async #readImage(image: PageImage, pageIndex: number, signal: AbortSignal) {
+    const { source, width, height } = image;
+    // Below 600 px even the recognizer's 3x enlargement cannot reach 1800 px.
+    // Render the scan again from the PDF, without changing the visible page.
+    const scan =
+      typeof source !== 'string' && Math.max(width, height) < 600
+        ? await this.#renderPdfPage?.(pageIndex, 1600).catch(() => null)
+        : null;
+    signal.throwIfAborted();
+    const url = scan && URL.createObjectURL(scan);
+    try {
+      return await this.#getEngine().recognize(url || source, { pageIndex, width, height }, signal);
+    } finally {
+      if (url) URL.revokeObjectURL(url);
+    }
+  }
+
   #recognize(
     document: Document,
     image: PageImage,
@@ -319,11 +340,7 @@ export class OcrSession {
         await this.#engineTermination;
         if (this.#terminated || !this.#enabled || generation !== this.#generation) return null;
         if (this.#pending.get(pageIndex)?.task !== task) return null;
-        const page = await this.#getEngine().recognize(
-          image.source,
-          { pageIndex, width: image.width, height: image.height },
-          task.controller.signal,
-        );
+        const page = await this.#readImage(image, pageIndex, task.controller.signal);
         task.controller.signal.throwIfAborted();
         if (this.#terminated || !this.#enabled || generation !== this.#generation) return null;
         const currentDocument = this.#documents.get(pageIndex);
