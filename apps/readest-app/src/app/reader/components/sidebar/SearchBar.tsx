@@ -487,6 +487,10 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
           value={searchTerm}
           spellCheck={false}
           onChange={handleInputChange}
+          // Enter searches now instead of after the typing pause.
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleSearchTermChange.flush();
+          }}
           placeholder={
             searchMode === 'regex'
               ? _('Search with regex')

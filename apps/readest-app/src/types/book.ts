@@ -133,6 +133,7 @@ export interface Book {
   // metadataUpdatedAt.
   groupUpdatedAt?: number | null;
   tags?: string[];
+  /** Cover URL or a local web cover reference. Resolve with useBookCoverUrl before rendering. */
   coverImageUrl?: string | null;
   // Partial MD5 of the local cover.png. Content-addressed cover-change signal:
   // a peer re-downloads the cover iff its synced value differs from the local

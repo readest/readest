@@ -1,3 +1,4 @@
+import { useBookCoverUrl } from '@/hooks/useBookCoverUrl';
 import clsx from 'clsx';
 import { useLayoutEffect, useState } from 'react';
 import {
@@ -179,6 +180,7 @@ const TTSMiniPlayer = ({
   // extracted, file pruned). Showing the browser's broken-image glyph in the
   // card is worse than showing no cover at all.
   const [coverFailed, setCoverFailed] = useState(false);
+  const coverUrl = useBookCoverUrl(book?.coverImageUrl);
 
   const [panelTopOffset, setPanelTopOffset] = useState(0);
   useLayoutEffect(() => {
@@ -335,10 +337,10 @@ const TTSMiniPlayer = ({
               aria-label={_('Open Read Aloud player')}
               className='flex min-w-0 flex-1 cursor-pointer items-center gap-2'
             >
-              {book?.coverImageUrl && !coverFailed ? (
+              {coverUrl && !coverFailed ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={book.coverImageUrl}
+                  src={coverUrl}
                   alt=''
                   className='h-10 w-10 shrink-0 rounded-lg object-cover'
                   onError={() => setCoverFailed(true)}

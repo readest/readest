@@ -11,7 +11,7 @@ import { nextThemeMode } from '@/utils/ambientLight';
 import { setAboutDialogVisible } from '@/components/AboutWindow';
 import { saveSysSettings } from '@/helpers/settings';
 import { optInTelemetry, optOutTelemetry } from '@/utils/telemetry';
-import { SettingsPanelType } from '@/components/settings/SettingsDialog';
+import type { SettingsPanelType } from '@/components/settings/SettingsDialog';
 import {
   CommandItem,
   buildCommandRegistry,

@@ -34,6 +34,9 @@ export const saveBookMetadataEdit = async (
         metadata.coverImageBlobUrl || metadata.coverImageUrl,
         metadata.coverImageFile,
       );
+      if (isWebAppPlatform() && metadata.coverImageBlobUrl) {
+        updatedBook.coverImageUrl = await appService.generateCoverImageUrl(updatedBook);
+      }
       // Cover-change sync (issue #4544): recompute the cover's content hash.
       // If it actually changed, bump coverHash + coverUpdatedAt so peers
       // re-download it (the book row already syncs via metadataUpdatedAt).

@@ -48,6 +48,36 @@ describe('statsSync', () => {
     expect(await stats.getCursor('pull')).toBe(1_750_000_000_000);
   });
 
+  it('refreshes totals a cut-short pull left waiting', async () => {
+    const d = await NodeDatabaseService.open(':memory:');
+    await migrate(d, getMigrations('statistics'));
+    const ev = (n: number) => ({
+      book_hash: 'm',
+      page: n,
+      start_time: n,
+      duration: 3,
+      total_pages: 9,
+      updated_at_ms: n,
+    });
+    // The process dies after the first page's events are saved, before the
+    // pull's end: a new session over the same database refreshes the totals.
+    await StatisticsDb.from(d).applyRemoteEvents(
+      [{ bookMd5: 'm', title: 'T', authors: 'A' }],
+      [{ bookMd5: 'm', page: 1, startTime: 1, duration: 3, totalPages: 9 }],
+      { deferTotals: true },
+    );
+    const stats = StatisticsDb.from(d);
+    expect((await stats.getBookByMd5('m'))!.total_read_time).toBe(0);
+    const client = {
+      pullChanges: vi
+        .fn()
+        .mockResolvedValueOnce({ statBooks: [], statPages: [ev(2)] })
+        .mockRejectedValueOnce(new Error('offline')),
+    };
+    await expect(pullStats(stats, client as never)).rejects.toThrow('offline');
+    expect((await stats.getBookByMd5('m'))!.total_read_time).toBe(6);
+  });
+
   it('chunks a large push backlog into bounded requests, advancing the cursor per chunk', async () => {
     const stats = await db();
     const id = await stats.upsertBook({ bookMd5: 'm', title: 'T', authors: 'A' });

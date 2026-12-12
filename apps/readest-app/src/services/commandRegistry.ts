@@ -1,5 +1,5 @@
 import { Fzf, FzfResultItem, byLengthAsc } from 'fzf';
-import { SettingsPanelType } from '@/components/settings/SettingsDialog';
+import type { SettingsPanelType } from '@/components/settings/SettingsDialog';
 import { RiFontSize, RiDashboardLine, RiTranslate2, RiShareLine } from 'react-icons/ri';
 import { VscSymbolColor } from 'react-icons/vsc';
 import { LiaHandPointerSolid } from 'react-icons/lia';

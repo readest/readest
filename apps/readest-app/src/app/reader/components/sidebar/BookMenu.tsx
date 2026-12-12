@@ -1,7 +1,9 @@
+import { useBookCoverUrl } from '@/hooks/useBookCoverUrl';
 import clsx from 'clsx';
 import React from 'react';
 
 import { MdCheck } from 'react-icons/md';
+import type { Book } from '@/types/book';
 import { useEnv } from '@/context/EnvContext';
 import { useBookDataStore, useBookData, useBookConfig } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
@@ -21,6 +23,22 @@ import useBooksManager from '../../hooks/useBooksManager';
 import { openBookDetails } from '../../utils/bookDetails';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
+
+const MenuCover = ({ book }: { book: Book }) => {
+  const coverUrl = useBookCoverUrl(book.coverImageUrl);
+  return (
+    <img
+      src={coverUrl ?? undefined}
+      alt={book.title}
+      width={56}
+      height={80}
+      className='aspect-auto max-h-8 max-w-4 rounded-xs shadow-md'
+      onError={(e) => {
+        (e.target as HTMLImageElement).style.display = 'none';
+      }}
+    />
+  );
+};
 
 interface BookMenuProps {
   menuClassName?: string;
@@ -233,18 +251,7 @@ const BookMenu: React.FC<BookMenuProps> = ({
             .map((book) => (
               <MenuItem
                 key={book.hash}
-                Icon={
-                  <img
-                    src={book.coverImageUrl!}
-                    alt={book.title}
-                    width={56}
-                    height={80}
-                    className='aspect-auto max-h-8 max-w-4 rounded-xs shadow-md'
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).style.display = 'none';
-                    }}
-                  />
-                }
+                Icon={<MenuCover book={book} />}
                 label={book.title}
                 labelClass='max-w-36'
                 onClick={() => handleParallelView(book.hash)}

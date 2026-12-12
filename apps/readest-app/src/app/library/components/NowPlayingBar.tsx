@@ -1,3 +1,4 @@
+import { useBookCoverUrl } from '@/hooks/useBookCoverUrl';
 import clsx from 'clsx';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -125,8 +126,6 @@ const NowPlayingBar = ({ isSelectMode }: NowPlayingBarProps) => {
     return () => clearInterval(interval);
   }, [visible]);
 
-  if (!visible) return null;
-
   // An audiobook session never runs through the reader's initViewState, so
   // bookDataStore has no entry for it - fall back to the library record
   // (harmless for a TTS session, whose bookDataStore entry already exists).
@@ -134,11 +133,14 @@ const NowPlayingBar = ({ isSelectMode }: NowPlayingBarProps) => {
   // array gets a fresh reference on every progress-cache tick (~15s while an
   // audiobook plays), and this component has no reason to re-render off
   // that - it already re-renders from its own session/playback state.
-  const book =
-    getBookData(session.bookKey)?.book ??
-    useLibraryStore.getState().getBookByHash(session.bookHash);
+  const book = visible
+    ? (getBookData(session.bookKey)?.book ??
+      useLibraryStore.getState().getBookByHash(session.bookHash))
+    : undefined;
+  const coverImageUrl = useBookCoverUrl(book?.coverImageUrl);
+  if (!visible) return null;
+
   const title = book?.title ?? '';
-  const coverImageUrl = book?.coverImageUrl;
   const isAudiobookSession = !!asAudiobookController(session.controller);
 
   const handleToggle = () => {

@@ -1,0 +1,206 @@
+diff --git a/dist/index.js b/dist/index.js
+index 74b17249fe62ae53e1d3fdc49255cc20ea370806..ef3922a3584185dd3e529679b957c735e92fa0d1 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -17,20 +17,38 @@ function panicWorker(name) {
+     throw new Error(`method ${name} must be invoked only from the main thread`);
+ }
+ function mainImports(worker, completeOpfs) {
++    // Writes issued in the same task go to the worker as one message, which
++    // writes contiguous ones with one call: each OPFS write call has a fixed
++    // cost, and a commit writes one page per call otherwise.
++    let queued = null;
++    const flushWrites = () => {
++        const batch = queued;
++        if (batch == null)
++            return;
++        queued = null;
++        writeBatchAtWorker(worker, batch.ops)
++            .then(results => {
++            batch.completions.forEach((c, i) => completeOpfs(c, results[i]));
++        }, err => {
++            console.error('write_async', err);
++            batch.completions.forEach(c => completeOpfs(c, -1));
++        });
++    };
+     return {
+         is_web_worker() {
+             return false;
+         },
+         write_async(handle, ptr, len, offset, c) {
+-            writeFileAtWorker(worker, handle, ptr, len, offset)
+-                .then(result => {
+-                completeOpfs(c, result);
+-            }, err => {
+-                console.error('write_async', err);
+-                completeOpfs(c, -1);
+-            });
++            if (queued == null) {
++                queued = { ops: [], completions: [] };
++                queueMicrotask(flushWrites);
++            }
++            queued.ops.push({ handle, ptr, len, offset });
++            queued.completions.push(c);
+         },
+         sync_async(handle, c) {
++            // Worker messages run in order, so queued writes land first.
++            flushWrites();
+             syncFileAtWorker(worker, handle)
+                 .then(result => {
+                 completeOpfs(c, result);
+@@ -40,6 +58,7 @@ function mainImports(worker, completeOpfs) {
+             });
+         },
+         read_async(handle, ptr, len, offset, c) {
++            flushWrites();
+             readFileAtWorker(worker, handle, ptr, len, offset)
+                 .then(result => {
+                 completeOpfs(c, result);
+@@ -49,6 +68,7 @@ function mainImports(worker, completeOpfs) {
+             });
+         },
+         truncate_async(handle, len, c) {
++            flushWrites();
+             truncateFileAtWorker(worker, handle, len)
+                 .then(result => {
+                 completeOpfs(c, result);
+@@ -246,36 +266,43 @@ class OpfsDirectory {
+     }
+ }
+ let workerRequestId = 0;
+-function waitForWorkerResponse(worker, id, timeoutMs = 30_000) {
+-    let waitResolve, waitReject;
+-    let settled = false;
+-    const callback = msg => {
+-        if (msg.data.__turso__ && msg.data.id == id) {
+-            settled = true;
+-            clearTimeout(stallTimer);
++// One listener per worker, with pending requests keyed by id: a listener per
++// request made every reply visit every pending request, so a commit with
++// thousands of page writes in flight cost quadratic time.
++const pendingByWorker = new WeakMap();
++function pendingRequests(worker) {
++    let pending = pendingByWorker.get(worker);
++    if (pending == null) {
++        pending = new Map();
++        pendingByWorker.set(worker, pending);
++        worker.addEventListener("message", msg => {
++            if (!msg.data.__turso__)
++                return;
++            const request = pending.get(msg.data.id);
++            if (request == null)
++                return;
++            pending.delete(msg.data.id);
++            clearTimeout(request.stallTimer);
+             if (msg.data.error != null) {
+-                waitReject(msg.data.error);
++                request.reject(msg.data.error);
+             }
+             else {
+-                waitResolve(msg.data.result);
++                request.resolve(msg.data.result);
+             }
+-            cleanup();
+-        }
+-    };
+-    const cleanup = () => worker.removeEventListener("message", callback);
+-    const stallTimer = setTimeout(() => {
+-        if (!settled) {
+-            settled = true;
+-            cleanup();
+-            waitReject(new Error(`[turso:worker] request id=${id} timed out after ${timeoutMs}ms`));
+-        }
+-    }, timeoutMs);
+-    worker.addEventListener("message", callback);
+-    const result = new Promise((resolve, reject) => {
+-        waitResolve = resolve;
+-        waitReject = reject;
++        });
++    }
++    return pending;
++}
++function waitForWorkerResponse(worker, id, timeoutMs = 30_000) {
++    const pending = pendingRequests(worker);
++    return new Promise((resolve, reject) => {
++        const stallTimer = setTimeout(() => {
++            if (pending.delete(id)) {
++                reject(new Error(`[turso:worker] request id=${id} timed out after ${timeoutMs}ms`));
++            }
++        }, timeoutMs);
++        pending.set(id, { resolve, reject, stallTimer });
+     });
+-    return result;
+ }
+ function readFileAtWorker(worker, handle, ptr, len, offset) {
+     workerRequestId += 1;
+@@ -291,6 +318,54 @@ function writeFileAtWorker(worker, handle, ptr, len, offset) {
+     worker.postMessage({ __turso__: "write_async", handle: handle, ptr: ptr, len: len, offset: offset, id: currentId });
+     return promise;
+ }
++function writeBatchAtWorker(worker, ops) {
++    workerRequestId += 1;
++    const currentId = workerRequestId;
++    const promise = waitForWorkerResponse(worker, currentId);
++    worker.postMessage({ __turso__: "write_batch", ops: ops, id: currentId });
++    return promise;
++}
++// Largest single write when joining contiguous ones.
++const MAX_JOINED_WRITE = 4 * 1024 * 1024;
++/**
++ * Write each run of contiguous writes to one file with one call. Results are
++ * the bytes written per write, in order, as separate calls would return.
++ */
++function writeBatch(opfs, memory, ops) {
++    const results = new Array(ops.length);
++    let start = 0;
++    while (start < ops.length) {
++        const first = ops[start];
++        let end = start + 1;
++        let next = Number(first.offset) + first.len;
++        while (end < ops.length &&
++            ops[end].handle === first.handle &&
++            Number(ops[end].offset) === next &&
++            next + ops[end].len - Number(first.offset) <= MAX_JOINED_WRITE) {
++            next += ops[end].len;
++            end++;
++        }
++        if (end - start === 1) {
++            results[start] = opfs.write(first.handle, getUint8ArrayFromMemory(memory, first.ptr, first.len), first.offset);
++        }
++        else {
++            const joined = new Uint8Array(next - Number(first.offset));
++            let at = 0;
++            for (let i = start; i < end; i++) {
++                joined.set(getUint8ArrayFromMemory(memory, ops[i].ptr, ops[i].len), at);
++                at += ops[i].len;
++            }
++            let written = opfs.write(first.handle, joined, first.offset);
++            for (let i = start; i < end; i++) {
++                const n = Math.max(0, Math.min(ops[i].len, written));
++                results[i] = n;
++                written -= n;
++            }
++        }
++        start = end;
++    }
++    return results;
++}
+ function syncFileAtWorker(worker, handle) {
+     workerRequestId += 1;
+     const currentId = workerRequestId;
+@@ -382,6 +457,15 @@ function setupWebWorker() {
+             let result = opfs.write(e.data.handle, getUint8ArrayFromMemory(memory, e.data.ptr, e.data.len), e.data.offset);
+             self.postMessage({ __turso__: true, id: e.data.id, result: result });
+         }
++        else if (e.data.__turso__ == 'write_batch') {
++            try {
++                let result = writeBatch(opfs, memory, e.data.ops);
++                self.postMessage({ __turso__: true, id: e.data.id, result: result });
++            }
++            catch (error) {
++                self.postMessage({ __turso__: true, id: e.data.id, error: error });
++            }
++        }
+         else if (e.data.__turso__ == 'sync_async') {
+             let result = opfs.sync(e.data.handle);
+             self.postMessage({ __turso__: true, id: e.data.id, result: result });

@@ -2,8 +2,16 @@ import { create } from 'zustand';
 import { Book, BookGroupType, ReadingStatus } from '@/types/book';
 import { EnvConfigType, isTauriAppPlatform } from '@/services/environment';
 import { BOOK_UNGROUPED_NAME } from '@/services/constants';
+import { evictWebBookCover } from '@/services/webBookCovers';
 import { md5Fingerprint } from '@/utils/md5';
 import { isMainAppWindow } from '@/utils/window';
+
+function keepLiveBook(book: Book): boolean {
+  if (!book.deletedAt) return true;
+  // Some delete actions keep cover.png on disk for a later reimport.
+  evictWebBookCover(book.hash);
+  return false;
+}
 
 interface LibraryState {
   library: Book[]; // might contain deleted books
@@ -107,8 +115,9 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   setCheckPendingLaunchLink: (check) => set({ checkPendingLaunchLink: check }),
   setLibrary: (books) => {
     const coverThumbnails = new Map(get().coverThumbnails);
+    const visibleLibrary = books.filter(keepLiveBook);
     const liveCoverHashes = new Map(
-      books.filter((book) => !book.deletedAt).map((book) => [book.hash, book.coverHash ?? null]),
+      visibleLibrary.map((book) => [book.hash, book.coverHash ?? null]),
     );
     for (const [hash, thumbnail] of coverThumbnails) {
       if (liveCoverHashes.get(hash) !== thumbnail.coverHash) coverThumbnails.delete(hash);
@@ -117,7 +126,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       library: books,
       libraryLoaded: true,
       hashIndex: buildHashIndex(books),
-      visibleLibrary: books.filter((b) => !b.deletedAt),
+      visibleLibrary,
       coverThumbnails,
     });
     get().refreshGroups();
@@ -176,7 +185,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     set({
       library: newLibrary,
       hashIndex: buildHashIndex(newLibrary),
-      visibleLibrary: newLibrary.filter((b) => !b.deletedAt),
+      visibleLibrary: newLibrary.filter(keepLiveBook),
     });
     await appService.saveLibraryBooks(newLibrary);
   },
@@ -200,7 +209,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
         library,
         libraryLoaded: true,
         hashIndex: buildHashIndex(library),
-        visibleLibrary: library.filter((b) => !b.deletedAt),
+        visibleLibrary: library.filter(keepLiveBook),
       });
     }
 
@@ -208,7 +217,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     set({
       library: newLibrary,
       hashIndex: buildHashIndex(newLibrary),
-      visibleLibrary: newLibrary.filter((b) => !b.deletedAt),
+      visibleLibrary: newLibrary.filter(keepLiveBook),
     });
     refreshGroups();
 

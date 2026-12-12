@@ -1,5 +1,4 @@
 import { ViewSettings } from '@/types/book';
-import hljs from 'highlight.js/lib/common';
 
 export const CODE_LANGUAGES = [
   'auto-detect',
@@ -69,23 +68,26 @@ export const manageSyntaxHighlighting = (doc: Document, viewSettings: ViewSettin
   style.textContent = getHighlightJsStyles();
   doc.head.appendChild(style);
 
-  // Find all <pre> elements in available content
-  const codeBlocks = doc.querySelectorAll('pre');
+  // highlight.js loads with the first book that turns highlighting on. A later
+  // call replaces the style element, so a superseded load leaves the page alone.
+  void import('highlight.js/lib/common').then(({ default: hljs }) => {
+    if (!style.isConnected) return;
 
-  // https://github.com/highlightjs/highlight.js/wiki/security
-  // I believe this is valid in this use case to ignore this warning.
-  hljs.configure({ ignoreUnescapedHTML: true });
+    // https://github.com/highlightjs/highlight.js/wiki/security
+    // I believe this is valid in this use case to ignore this warning.
+    hljs.configure({ ignoreUnescapedHTML: true });
 
-  codeBlocks.forEach((block) => {
-    // remove any previously applied classes by hljs
-    block.textContent = block.textContent || '';
-    block.className = block.className.replace(/language-\S+/g, '');
-    block.classList.remove('hljs');
-    block.removeAttribute('data-highlighted');
-    if (codeLanguage && codeLanguage !== 'auto-detect') {
-      block.classList.add(`language-${codeLanguage}`);
-    }
-    hljs.highlightElement(block as HTMLElement);
+    doc.querySelectorAll('pre').forEach((block) => {
+      // remove any previously applied classes by hljs
+      block.textContent = block.textContent || '';
+      block.className = block.className.replace(/language-\S+/g, '');
+      block.classList.remove('hljs');
+      block.removeAttribute('data-highlighted');
+      if (codeLanguage && codeLanguage !== 'auto-detect') {
+        block.classList.add(`language-${codeLanguage}`);
+      }
+      hljs.highlightElement(block as HTMLElement);
+    });
   });
 };
 

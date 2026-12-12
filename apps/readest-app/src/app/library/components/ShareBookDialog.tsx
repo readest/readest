@@ -1,5 +1,6 @@
 'use client';
 
+import { useBookCoverUrl } from '@/hooks/useBookCoverUrl';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   IoCheckmarkCircle,
@@ -40,6 +41,7 @@ const ShareBookDialog: React.FC<ShareBookDialogProps> = ({ isOpen, book, cfi, on
   const _ = useTranslation();
   const { appService } = useEnv();
   const settings = useSettingsStore((state) => state.settings);
+  const coverUrl = useBookCoverUrl(isOpen ? book?.coverImageUrl : null);
 
   const [expirationDays, setExpirationDays] = useState<number>(SHARE_DEFAULT_EXPIRATION_DAYS);
   // Off by default — sharing the current page reveals where the user is in
@@ -264,10 +266,10 @@ const ShareBookDialog: React.FC<ShareBookDialogProps> = ({ isOpen, book, cfi, on
             physical book rather than a bordered thumbnail. Author + format
             collapse into a single muted line for cleaner hierarchy. */}
         <div className='flex items-center gap-4'>
-          {book.coverImageUrl ? (
+          {coverUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={book.coverImageUrl}
+              src={coverUrl}
               alt=''
               className='h-28 w-20 shrink-0 rounded-lg object-cover shadow-md'
               loading='lazy'

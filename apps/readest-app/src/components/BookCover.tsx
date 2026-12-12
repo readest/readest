@@ -1,3 +1,4 @@
+import { useBookCoverUrl } from '@/hooks/useBookCoverUrl';
 import clsx from 'clsx';
 import Image from 'next/image';
 import {
@@ -65,10 +66,13 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
       reportedThumbnail ?? getInitializedAppService()?.getCoverThumbnailUrl(book) ?? null;
     const usableThumbnail = matchingThumbnail === failedThumbnailUrl ? null : matchingThumbnail;
     const metadataCoverImageUrl = book.metadata?.coverImageUrl || null;
-    const coverImageUrl = metadataCoverImageUrl || usableThumbnail || book.coverImageUrl || null;
     const shelfHideCovers = useContext(HideBookCoversContext);
     const defaultShelfCovers = useDefaultBookshelfCovers();
     const hideCovers = shelfHideCovers ?? defaultShelfCovers.hideCovers;
+    const coverImageUrl = useBookCoverUrl(
+      metadataCoverImageUrl || usableThumbnail || book.coverImageUrl,
+      !hideCovers,
+    );
     const displayCoverUrl = hideCovers ? null : coverImageUrl;
     const shelfPlainCovers = useContext(PlainPlaceholderCoversContext);
     // Hidden covers and the plain option share the neutral title panel.

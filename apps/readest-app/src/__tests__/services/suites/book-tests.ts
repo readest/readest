@@ -27,6 +27,18 @@ export function bookTests(
   });
 
   describe('Book import', () => {
+    it('should write and read a picked file', async () => {
+      const service = getService();
+      const source = await getBookFile('sample-alice.epub');
+      const bytes =
+        typeof source === 'string'
+          ? await service.readFile(source, 'None', 'binary')
+          : await source.arrayBuffer();
+      const file = new File([bytes], 'alice.epub');
+      await service.writeFile(file.name, 'Books', file);
+      expect(await service.readFile(file.name, 'Books', 'binary')).toEqual(bytes);
+    });
+
     it('should import an EPUB book with correct metadata', async () => {
       const service = getService();
       const file = await getBookFile('sample-alice.epub');

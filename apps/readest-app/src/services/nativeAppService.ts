@@ -10,7 +10,6 @@ import {
   copyFile,
   stat,
   BaseDirectory,
-  WriteFileOptions,
   DirEntry,
 } from '@tauri-apps/plugin-fs';
 import { invoke, convertFileSrc } from '@tauri-apps/api/core';
@@ -467,12 +466,19 @@ export const nativeFileSystem: FileSystem = {
       } catch (error) {
         console.warn('Native copy failed, falling back to stream copy:', error);
       }
-      const writeOptions = {
-        write: true,
-        create: true,
-        baseDir: baseDir ? baseDir : undefined,
-      } as WriteFileOptions;
-      return await writeFile(fp, content.stream(), writeOptions);
+      // The stream overload sends each typed array inside a JSON object,
+      // which WebKit can serialize as a map. Send the bytes as the IPC body.
+      const options = baseDir ? { baseDir } : undefined;
+      let append = false;
+      await content.stream().pipeTo(
+        new WritableStream<Uint8Array>({
+          async write(chunk) {
+            await writeFile(fp, chunk, { ...options, append });
+            append = true;
+          },
+        }),
+      );
+      if (!append) await writeFile(fp, new Uint8Array(), options);
     } else {
       return await writeFile(fp, new Uint8Array(content), baseDir ? { baseDir } : undefined);
     }

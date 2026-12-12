@@ -17,7 +17,7 @@ import { useLongPress } from '@/hooks/useLongPress';
 import { eventDispatcher } from '@/utils/event';
 import { isCfiInLocation } from '@/utils/cfi';
 import { buildAnnotationUrl } from '@/utils/deeplink';
-import { buildAnnotationCopyMarkdown } from '@/utils/note';
+import { buildAnnotationCopyMarkdown } from '@/utils/annotationMarkdown';
 import { writeTextToClipboard } from '@/utils/clipboard';
 import { nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { DEFAULT_NOTE_EXPORT_CONFIG } from '@/services/constants';

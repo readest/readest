@@ -2,6 +2,7 @@ import type { Book } from '@/types/book';
 import type { DatabaseRow, DatabaseService } from '@/types/database';
 import type { AppService } from '@/types/system';
 import { foldValue } from '@/utils/containsSearch';
+import { insertRows } from '@/services/database/insertRows';
 
 /**
  * Per-book search index/cache: `<Books>/<hash>/search.db`, beside cover.png.
@@ -96,6 +97,31 @@ export const isSearchIndexFresh = (
   meta.version === SEARCH_INDEX_VERSION &&
   (fileSize == null || meta.fileSize === fileSize);
 
+// DELETE+INSERT rather than UPDATE: Tantivy-era wasm builds have a known
+// UPDATE regression (see reedy migration notes), and rebuilds always replace.
+// Index writes run one transaction at a time, across every search.db: two
+// searches can hold separate handles on one connection (a native load of an
+// open path returns that connection), and a BEGIN inside another one fails.
+// Searches index one book at a time, so this costs them nothing.
+let transactions: Promise<void> = Promise.resolve();
+
+// One commit for many rows: each commit syncs the file, and on the web every
+// commit also waits on the OPFS worker.
+const inTransaction = (db: DatabaseService, work: () => Promise<void>): Promise<void> => {
+  const run = transactions.then(async () => {
+    await db.execute('BEGIN');
+    try {
+      await work();
+      await db.execute('COMMIT');
+    } catch (error) {
+      await db.execute('ROLLBACK').catch(() => {});
+      throw error;
+    }
+  });
+  transactions = run.catch(() => {});
+  return run;
+};
+
 export interface StoredSearchIndex {
   sections: Set<number>;
   nodes: number;
@@ -123,33 +149,36 @@ export const beginSearchIndex = async (
     );
     return { sections: new Set(rows.map(({ idx }) => idx)), nodes: Number(nodes?.count ?? 0) };
   }
-  await db.execute('DELETE FROM search_sections');
-  await db.execute('DELETE FROM search_nodes');
-  await db.execute('DELETE FROM search_meta');
-  await db.execute(
-    'INSERT INTO search_meta (id, updated_at, version, total_sections, complete, nav_hash) VALUES (1, ?, ?, ?, 0, ?)',
-    [fileSize, SEARCH_INDEX_VERSION, totalSections, navHash],
-  );
+  await inTransaction(db, async () => {
+    await db.execute('DELETE FROM search_sections');
+    await db.execute('DELETE FROM search_nodes');
+    await db.execute('DELETE FROM search_meta');
+    await db.execute(
+      'INSERT INTO search_meta (id, updated_at, version, total_sections, complete, nav_hash) VALUES (1, ?, ?, ?, 0, ?)',
+      [fileSize, SEARCH_INDEX_VERSION, totalSections, navHash],
+    );
+  });
   return { sections: new Set(), nodes: 0 };
 };
 
-// DELETE+INSERT rather than UPDATE: Tantivy-era wasm builds have a known
-// UPDATE regression (see reedy migration notes), and rebuilds always replace.
-export const writeSearchIndexSection = async (
+export const writeSearchIndexSections = (
   db: DatabaseService,
-  idx: number,
-  label: string,
-  text: string,
-): Promise<void> => {
-  const folded = foldForPrefilter(text);
-  await db.execute('DELETE FROM search_sections WHERE idx = ?', [idx]);
-  await db.execute('INSERT INTO search_sections (idx, label, text, folded) VALUES (?, ?, ?, ?)', [
-    idx,
-    label,
-    text,
-    folded === text ? null : folded,
-  ]);
-};
+  sections: SearchIndexSection[],
+): Promise<void> =>
+  inTransaction(db, () =>
+    insertRows(
+      db,
+      'search_sections (idx, label, text, folded)',
+      sections.map(({ idx, label, text }) => {
+        const folded = foldForPrefilter(text);
+        return [idx, label, text, folded === text ? null : folded];
+      }),
+      '',
+      // A section stored again (its stored copy couldn't be read, or another
+      // search stored it first) replaces the old row.
+      'INSERT OR REPLACE',
+    ),
+  );
 
 // Turso is WAL-only (PRAGMA journal_mode = DELETE is ignored) and implements
 // no auto-checkpoint (see statisticsDb), so without an explicit checkpoint
@@ -257,21 +286,16 @@ export const buildSearchIndexNodes = (
   return nodes;
 };
 
-// Rows per INSERT: each statement is a round trip, which a 6,020-entry TOC
-// paid one entry at a time (#8398). 100 rows bind 700 parameters, under
-// SQLite's historical limit of 999.
-const NODES_PER_INSERT = 100;
-
-export const writeSearchIndexNodes = async (
+export const writeSearchIndexNodes = (
   db: DatabaseService,
   nodes: SearchIndexNode[],
-): Promise<void> => {
-  await db.execute('DELETE FROM search_nodes');
-  for (let start = 0; start < nodes.length; start += NODES_PER_INSERT) {
-    const chunk = nodes.slice(start, start + NODES_PER_INSERT);
-    await db.execute(
-      `INSERT INTO search_nodes (node_id, parent_id, ord, depth, label, section_start, section_end) VALUES ${chunk.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ')}`,
-      chunk.flatMap((node) => [
+): Promise<void> =>
+  inTransaction(db, async () => {
+    await db.execute('DELETE FROM search_nodes');
+    await insertRows(
+      db,
+      'search_nodes (node_id, parent_id, ord, depth, label, section_start, section_end)',
+      nodes.map((node) => [
         node.nodeId,
         node.parentId,
         node.ord,
@@ -281,8 +305,7 @@ export const writeSearchIndexNodes = async (
         node.sectionEnd,
       ]),
     );
-  }
-};
+  });
 
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${char}`);
 

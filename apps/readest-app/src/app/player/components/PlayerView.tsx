@@ -1,3 +1,4 @@
+import { useBookCoverUrl } from '@/hooks/useBookCoverUrl';
 import clsx from 'clsx';
 import { useEffect, useState } from 'react';
 import {
@@ -77,6 +78,7 @@ const PlayerView = ({
     progressByEpisodeId: Map<string, ABSMediaProgress>;
   } | null>(null);
   const [coverFailed, setCoverFailed] = useState(false);
+  const coverUrl = useBookCoverUrl(book.coverImageUrl);
   const [isPlaying, setIsPlaying] = useState(controller.state === 'playing');
   const [currentChapter, setCurrentChapter] = useState<ABSChapter | null>(
     controller.getCurrentChapter(),
@@ -258,10 +260,10 @@ const PlayerView = ({
     <div className='bg-base-100 flex h-full w-full flex-col overflow-hidden'>
       <PlayerHeader title={headingTitle} subtitle={headingSubtitle} onGoBack={onGoBack} />
       <div className='flex w-full flex-1 flex-col items-center gap-4 overflow-y-auto px-4 pb-6 pt-2'>
-        {book.coverImageUrl && !coverFailed ? (
+        {coverUrl && !coverFailed ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={book.coverImageUrl}
+            src={coverUrl}
             alt=''
             className='not-eink:shadow-lg eink-bordered mt-4 h-56 w-56 rounded-2xl object-cover'
             onError={() => setCoverFailed(true)}

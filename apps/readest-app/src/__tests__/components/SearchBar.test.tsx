@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SearchBar from '@/app/reader/components/sidebar/SearchBar';
@@ -291,6 +291,22 @@ describe('SearchBar', () => {
     await settle();
 
     expect(mocks.searchLibraryBooks).toHaveBeenCalledTimes(3);
+  });
+
+  it('searches on Enter without waiting for the typing pause', async () => {
+    const bar = await renderBar();
+    const input = bar.container.querySelector('input.search-input')!;
+    fireEvent.change(input, { target: { value: 'rabbit' } });
+    await act(async () => {
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(mocks.searchLibraryBooks).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      'rabbit',
+      expect.anything(),
+    );
   });
 
   it('does not reuse a completed search that had no reader view', async () => {
