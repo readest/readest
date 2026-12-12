@@ -496,6 +496,11 @@ describe('scene-break dividers do not pollute the TOC (issue #4063)', () => {
     const chapters = converter.extractChapters(paragraphs, zhMetadata, option);
 
     expect(chapters.length).toBe(3);
+    // The chunk index is a TOC placeholder, not a heading: it used to be
+    // written into the body, so a heading-less book began with a stray "1"
+    // that read-aloud spoke.
+    expect(chapters.every((chapter) => !/<h2>\d+<\/h2>/.test(chapter.content))).toBe(true);
+    expect(chapters[0]!.content.startsWith('<p>')).toBe(true);
   });
 
   it('merges divider-split scene breaks in the chunked file path', async () => {
