@@ -230,6 +230,7 @@
     "allow-tts-write-pack",
     "allow-extract-backup-zip",
     "allow-parse-epub-metadata",
+    "allow-notify-calibre-corruption",
     "allow-extract-epub-cover-full",
     "allow-parse-epub-full",
     "allow-get-comic-page-sizes",

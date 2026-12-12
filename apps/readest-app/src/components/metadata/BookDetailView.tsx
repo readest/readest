@@ -52,6 +52,7 @@ interface BookDetailViewProps {
   onEdit?: () => void;
   onRefreshMetadata?: () => void;
   onRefreshCover?: () => void;
+  onMoveCalibreFile?: () => void;
   onDelete?: () => void;
   onDeleteCloudBackup?: () => void;
   onDeleteLocalCopy?: () => void;
@@ -74,6 +75,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
   onEdit,
   onRefreshMetadata,
   onRefreshCover,
+  onMoveCalibreFile,
   onDelete,
   onDeleteCloudBackup,
   onDeleteLocalCopy,
@@ -318,6 +320,14 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                     label={_('Refresh Cover')}
                     disabled={!hasLocalFile}
                     onClick={onRefreshCover}
+                  />
+                )}
+                {onMoveCalibreFile && (
+                  <MenuItem
+                    noIcon
+                    transient
+                    label={_('Move in Calibre library')}
+                    onClick={onMoveCalibreFile}
                   />
                 )}
                 {onShare && (

@@ -13,7 +13,16 @@ import { useMetadataEdit } from './useMetadataEdit';
 import { DeleteAction } from '@/types/system';
 import { eventDispatcher } from '@/utils/event';
 import { isAbsOfflineCapable } from '@/utils/audiobook';
+import { isStoragePermissionError, requestStoragePermission } from '@/utils/permission';
 import { isWebAppPlatform } from '@/services/environment';
+import {
+  CalibreSaveCancelled,
+  linkedCalibreUuid,
+  moveLinkedCalibreBook,
+  supportsCalibreFolder,
+} from '@/services/calibreLocal';
+import { useLibraryStore } from '@/store/libraryStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import DeleteConfirmAlert from '@/components/DeleteConfirmAlert';
 import Dialog from '@/components/Dialog';
 import BookDetailView, { type MetadataValueType } from './BookDetailView';
@@ -86,6 +95,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
   const { user } = useAuth();
+  const { settings } = useSettingsStore();
   const { safeAreaInsets } = useThemeStore();
   const [activeDeleteAction, setActiveDeleteAction] = useState<DeleteMenuAction | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -98,6 +108,13 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   // cover/title/author immediately (otherwise it shows the stale prop).
   const [displayBook, setDisplayBook] = useState<Book>(book);
   const bookHashRef = useRef(book.hash);
+  const editingCalibreBook = useRef<Book | null>(null);
+  const linkedCalibre =
+    !!appService &&
+    supportsCalibreFolder(appService) &&
+    settings.calibreLibraryEnabled &&
+    !!settings.calibreLibraryFolder &&
+    !!linkedCalibreUuid(settings.calibreLibraryFolder, book);
 
   // Initialize metadata edit hook
   const {
@@ -146,7 +163,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
         if (!details && book.downloadedAt) {
           details = await appService.fetchBookDetails(book);
         }
-        setBookMeta(details);
+        if (editingCalibreBook.current?.hash !== book.hash) setBookMeta(details);
         const size = await appService.getBookFileSize(book);
         setFileSize(size);
       } finally {
@@ -159,10 +176,11 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   useEffect(() => {
     bookHashRef.current = book.hash;
     setDisplayBook(book);
-    setBookTags(book.tags ?? []);
+    if (editingCalibreBook.current?.hash !== book.hash) setBookTags(book.tags ?? []);
   }, [book]);
 
   const handleClose = () => {
+    editingCalibreBook.current = null;
     setBookMeta(null);
     setEditMode(false);
     setActiveDeleteAction(null);
@@ -176,6 +194,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   };
 
   const handleEditMetadata = () => {
+    editingCalibreBook.current = linkedCalibre ? book : null;
     setEditMode(true);
     onEditMetadata?.(book);
   };
@@ -188,22 +207,54 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   };
 
   const handleCancelEdit = () => {
+    if (editingCalibreBook.current?.hash === book.hash) {
+      setBookTags(book.tags ?? []);
+      if (book.metadata) setBookMeta(book.metadata);
+    }
+    editingCalibreBook.current = null;
     resetToOriginal();
     setEditMode(false);
   };
 
-  const handleSaveMetadata = () => {
-    if (editedMeta && handleBookMetadataUpdate) {
-      // The edit field keeps empty segments while typing; drop them and
-      // dedupe on save.
-      const savedTags = [...new Set(editedTags.map((tag) => tag.trim()).filter(Boolean))];
-      setBookMeta({ ...editedMeta });
-      setBookTags(savedTags);
-      // Capture the updated book before handleBookMetadataUpdate clears the
-      // temporary cover fields on editedMeta, so the view refreshes its cover.
-      setDisplayBook(getBookWithUpdatedMetadata(displayBook, editedMeta, savedTags));
-      handleBookMetadataUpdate(book, editedMeta, savedTags);
+  const handleSaveMetadata = async () => {
+    if (!editedMeta || !handleBookMetadataUpdate || (linkedCalibre && isLoading)) return;
+    // Keep the original open if writing Calibre tags is refused or conflicts.
+    const savedTags = [...new Set(editedTags.map((tag) => tag.trim()).filter(Boolean))];
+    const nextDisplayBook = getBookWithUpdatedMetadata(displayBook, editedMeta, savedTags);
+    const nextMetadata = { ...editedMeta };
+    if (linkedCalibre) setIsLoading(true);
+    try {
+      if (!linkedCalibre) {
+        editingCalibreBook.current = null;
+        setBookMeta(nextMetadata);
+        setBookTags(savedTags);
+        setDisplayBook(nextDisplayBook);
+        setEditMode(false);
+        await handleBookMetadataUpdate(book, editedMeta, savedTags);
+        return;
+      }
+      const sourceBook =
+        editingCalibreBook.current?.hash === book.hash ? editingCalibreBook.current : book;
+      await handleBookMetadataUpdate(sourceBook, editedMeta, savedTags);
+      if (bookHashRef.current !== book.hash) return;
+      editingCalibreBook.current = null;
+      setBookMeta(nextMetadata);
+      const { library, hashIndex } = useLibraryStore.getState();
+      const savedIndex = hashIndex.get(book.hash);
+      const syncedTags =
+        book.calibreUuid && savedIndex !== undefined ? library[savedIndex]?.tags : undefined;
+      setBookTags(syncedTags ?? savedTags);
+      setDisplayBook(syncedTags ? { ...nextDisplayBook, tags: syncedTags } : nextDisplayBook);
       setEditMode(false);
+    } catch (error) {
+      if (error instanceof CalibreSaveCancelled) return;
+      console.error('Failed to save book metadata:', error);
+      eventDispatcher.dispatch('toast', {
+        type: 'error',
+        message: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      if (linkedCalibre) setIsLoading(false);
     }
   };
 
@@ -302,6 +353,64 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   const handleDeleteCloudBackup = () => handleDeleteAction('cloud');
   const handleDeleteLocalCopy = () => handleDeleteAction('local');
 
+  const handleMoveCalibreFile = async () => {
+    const directory = settings.calibreLibraryFolder;
+    if (!appService || !linkedCalibre || !directory || !book.filePath || isLoading) return;
+    setIsLoading(true);
+    try {
+      const folder = await appService.selectDirectory('write');
+      if (!folder) return;
+      const move = () =>
+        moveLinkedCalibreBook(directory, book, folder, () => {
+          const current = useSettingsStore.getState().settings;
+          return !!current.calibreLibraryEnabled && current.calibreLibraryFolder === directory;
+        });
+      let path;
+      try {
+        path = await move();
+      } catch (error) {
+        if (
+          !appService.isAndroidApp ||
+          !isStoragePermissionError(error) ||
+          !(await requestStoragePermission())
+        ) {
+          throw error;
+        }
+        path = await move();
+      }
+      if (!path) return;
+      const normalize = (file: string) => file.replace(/\\/g, '/');
+      const parent = (file: string) => normalize(file).split('/').slice(0, -1).join('/') + '/';
+      const previousParent = parent(book.filePath);
+      const nextParent = parent(path);
+      const movedPath = (file: string) => {
+        const value = normalize(file);
+        return value.startsWith(previousParent)
+          ? nextParent + value.slice(previousParent.length)
+          : file;
+      };
+      const { library, updateBooks } = useLibraryStore.getState();
+      await updateBooks(
+        envConfig,
+        library
+          .filter((entry) => entry.calibreUuid === book.calibreUuid)
+          .map((entry) => ({
+            ...entry,
+            filePath: entry.filePath && movedPath(entry.filePath),
+            altFilePaths: entry.altFilePaths?.map(movedPath),
+          })),
+      );
+      if (bookHashRef.current === book.hash)
+        setDisplayBook((previous) => ({ ...previous, filePath: path }));
+    } catch (error) {
+      eventDispatcher.dispatch('toast', {
+        message: error instanceof Error ? error.message : _('Could not move the Calibre book'),
+        type: 'error',
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
   const handleShare = () => {
     // Close this modal first, then hand off to the share dialog hosted by
     // Bookshelf (it owns the login gate + ShareBookDialog). Mirrors how the
@@ -395,6 +504,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
           onDeleteLocalCopy={handleBookDeleteLocalCopy ? handleDeleteLocalCopy : undefined}
           onDownload={handleBookDownload ? handleRedownload : undefined}
           onUpload={handleBookUpload ? handleReupload : undefined}
+          onMoveCalibreFile={linkedCalibre && !isLoading ? handleMoveCalibreFile : undefined}
           onShare={handleShare}
           onExport={handleBookExport}
           onDownloadOffline={

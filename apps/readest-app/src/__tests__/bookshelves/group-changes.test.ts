@@ -503,7 +503,6 @@ describe('saving group membership and shelf order together', () => {
 
   it('returns earlier recovered membership with the error when the next intent cannot be saved', async () => {
     const books = await pendingMoves();
-    const keys = groupJournalKeys();
     let persisted: Book[] = [];
     const unavailable = new Error('second move unavailable');
     save.mockImplementation(async (updates) => {
@@ -519,7 +518,10 @@ describe('saving group membership and shelf order together', () => {
     const partial = (failure as Error & { library: Book[] }).library;
     expect(partial.map((book) => book.groupName)).toEqual(['B', 'A/B']);
     expect(persisted).toEqual(partial);
-    expect(groupJournalKeys()).toEqual([keys[1]]);
+    expect(groupJournalKeys()).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem(groupJournalKeys()[0]!)!).books[0]).toMatchObject({
+      groupName: 'C',
+    });
     expect(useLibraryStore.getState().library).toEqual([]);
     // A subsequent routine save must not overwrite the completed first move.
     await save(partial);

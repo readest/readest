@@ -564,6 +564,8 @@ export interface SystemSettings {
    * {@link autoImportFolders}.
    */
   autoImportFolderFormats?: Record<string, string[]>;
+  calibreLibraryEnabled?: boolean;
+  calibreLibraryFolder?: string;
 
   keepLogin: boolean;
   alwaysOnTop: boolean;

@@ -20,6 +20,28 @@ import {
   toWatchedFolderImports,
 } from '@/services/bookService';
 import { debounce } from '@/utils/debounce';
+import {
+  calibreEntry,
+  CalibreLibraryChanged,
+  forgetCalibreIdentity,
+  calibreMeta_CalibreToReadest,
+  shouldRefreshCalibreBookFile,
+  revokeCalibreWriteConsent,
+  supportsCalibreFolder,
+  acquireCalibreObject,
+  diffCheckCalibreToReadest,
+  deleteLinkedCalibreBook,
+  type CalibreEntry,
+} from '@/services/calibreLocal';
+import { confirmedCalibreRemovals } from '@/services/calibreIncomingDelete';
+import {
+  calibreWriteEpoch,
+  pendingCalibreTagEdits,
+  resolveCalibreChanges,
+  runCalibreSync,
+  diffStageLocalCalibre,
+  withCalibreMetadataLock,
+} from '@/services/calibreStagedChanges';
 import { createSerialRunner, runWithConcurrency } from '@/utils/concurrency';
 import { createThrottledCheckpoint } from '@/utils/checkpoint';
 import { DEFAULT_NEARBY_WORDS } from '@/utils/searchConfig';
@@ -27,6 +49,7 @@ import { addLibrarySearchHistory } from './utils/searchHistory';
 import type { LibrarySearchTarget } from '@/types/book';
 import { navigateToLibrary, navigateToReader } from '@/utils/nav';
 import { splitLibraryOpenIds } from '@/utils/audiobook';
+import { activeCalibreAddFolder, addReadestBookToCalibre } from '@/services/calibreAdd';
 import { listFormater, markBookDeleted } from '@/utils/book';
 import { getImportErrorMessage } from '@/services/errors';
 import { ingestFile } from '@/services/ingestService';
@@ -319,6 +342,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // common reader → library return path), treat the page as loaded
   // immediately. This prevents `showBookshelf` from briefly being false on
   // remount, which used to flash a placeholder before `initLibrary` finished.
+  const [calibreBootFolder, setCalibreBootFolder] = useState<string>();
+  const calibreFileRevisions = useRef(new Map<string, string>());
   const [libraryLoaded, setLibraryLoaded] = useState(() => libraryBooks.length > 0);
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [isSelectAll, setIsSelectAll] = useState(false);
@@ -980,20 +1005,32 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demoBooks, libraryLoaded]);
 
+  type FolderImportOptions = {
+    silent?: boolean;
+    skipped?: string[];
+    localCalibre?: boolean;
+    offerCalibreFolder?: string;
+  };
   const importBooks = (
     files: SelectedFile[],
     groupId?: string,
-    options: { silent?: boolean; skipped?: string[] } = {},
+    options: FolderImportOptions = {},
   ): Promise<{ failedPaths: string[]; importedCount: number }> =>
     // Whole runs are serialized (see enqueueImportRun); the lookup index is
     // built inside the run so a queued run sees everything the previous one
     // imported.
-    enqueueImportRun(() => importBooksRun(files, groupId, options));
+    enqueueImportRun(async () => {
+      try {
+        return await importBooksRun(files, groupId, options);
+      } finally {
+        setLoading(false);
+      }
+    });
 
   const importBooksRun = async (
     files: SelectedFile[],
     groupId?: string,
-    options: { silent?: boolean; skipped?: string[] } = {},
+    options: FolderImportOptions = {},
   ): Promise<{ failedPaths: string[]; importedCount: number }> => {
     setLoading(true);
     const { library } = useLibraryStore.getState();
@@ -1007,6 +1044,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     // casing must hash to the same key, so the in-place fast path in
     // importBook can recognize a re-import of the same file.
     const lookupIndex = buildBookLookupIndex(library, appService?.osPlatform);
+    const startingHashes = options.offerCalibreFolder
+      ? new Set(library.map((book) => book.hash))
+      : undefined;
     const failedImports: FailedImport[] = [];
     // Files the picker or drop skipped for their format are reported with this
     // run's own failures, one row each so the dialog's count matches. A toast
@@ -1094,7 +1134,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         // `externalLibraryFolders` and incorrectly fall back to copy
         // mode. Pulling the latest snapshot from zustand fixes this.
         const liveSettings = useSettingsStore.getState().settings;
-        const book = await ingestFile(
+        let book = await ingestFile(
           {
             file,
             books: library,
@@ -1102,9 +1142,32 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             groupId: resolvedGroupId,
             groupName: resolvedGroupName,
           },
-          { appService, settings: liveSettings, isLoggedIn: !!user, appBooksPrefix },
+          {
+            appService,
+            settings: liveSettings,
+            isLoggedIn: !!user && !options.localCalibre,
+            appBooksPrefix,
+          },
         );
         if (!book) return null;
+        const folder = options.offerCalibreFolder;
+        if (folder && effectiveFiles.length === 1 && !startingHashes?.has(book.hash)) {
+          try {
+            book = await addReadestBookToCalibre(appService, folder, book, () =>
+              appService.ask(
+                _('Also copy “{{title}}” into the linked Calibre library at {{folder}}?', {
+                  title: book!.title,
+                  folder,
+                }),
+              ),
+            );
+          } catch (error) {
+            eventDispatcher.dispatch('toast', {
+              type: 'error',
+              message: error instanceof Error ? error.message : String(error),
+            });
+          }
+        }
         successfulImports.push(book.title);
         return book;
       } catch (error) {
@@ -1134,7 +1197,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     // A true worker pool (not the old barrier batches of 4): a slow file no
     // longer stalls three finished siblings, and each completed book streams
     // into the store immediately so the shelf renders incrementally.
-    await runWithConcurrency(effectiveFiles, IMPORT_CONCURRENCY, async (selectedFile) => {
+    const concurrency = options.localCalibre && appService?.isAndroidApp ? 1 : IMPORT_CONCURRENCY;
+    await runWithConcurrency(effectiveFiles, concurrency, async (selectedFile) => {
       const book = await processFile(selectedFile);
       if (book) {
         await updateBooks(envConfig, [book], { skipSave: true });
@@ -1147,7 +1211,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       await checkpoint.flush();
     }
 
-    pushLibrary();
+    if (!options.localCalibre) pushLibrary();
 
     if (!options.silent && failedImports.length > 1) {
       setFailedImportsModal(failedImports);
@@ -1175,8 +1239,201 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       });
     }
 
-    setLoading(false);
     return { failedPaths, importedCount: successfulImports.length };
+  };
+
+  const pushCalibreToReadest = async (
+    directory: string,
+    { rows, knownBookUuids }: Awaited<ReturnType<typeof acquireCalibreObject>>,
+    flatten: boolean,
+    snapshotEpoch: number,
+    interactive = false,
+  ) => {
+    if (!appService) return;
+    const normalize = (path: string) => normalizeFilePathForIndex(path, appService.osPlatform);
+    const root = normalize(directory);
+    const containsPath = (path: string) => normalize(path).startsWith(`${root}/`);
+    const local: CalibreEntry[] = useLibraryStore
+      .getState()
+      .library.flatMap((book) =>
+        book.calibreUuid && book.filePath && containsPath(book.filePath)
+          ? [[book.calibreUuid, book.filePath, book.format]]
+          : [],
+      );
+    const readable: { row: (typeof rows)[number]; entry: CalibreEntry; revision: string }[] = [];
+    const previousFileRevisions = calibreFileRevisions.current;
+    const nextFileRevisions = new Map<string, string>();
+    const unresolvedPaths: string[] = [];
+    for (const row of rows) {
+      const entry = calibreEntry(row, directory);
+      const file = await appService.stats(entry[1], 'None').catch(() => undefined);
+      if (file?.isFile && file.size === row.size) {
+        const revision = JSON.stringify([
+          file.size,
+          file.mtime?.getTime(),
+          file.birthtime?.getTime(),
+        ]);
+        readable.push({ row, entry, revision });
+      } else {
+        unresolvedPaths.push(entry[1]);
+      }
+    }
+    const catalog = rows.map((row) => calibreEntry(row, directory));
+    const { append } = diffCheckCalibreToReadest(local, catalog, unresolvedPaths);
+    // Format-level diffs cannot establish that the Calibre book itself was deleted.
+    const addPaths = new Set(append.map((entry) => normalize(entry[1])));
+    const knownPaths = collectKnownSourcePaths(
+      useLibraryStore.getState().library,
+      appService.osPlatform,
+    );
+    const entries = readable
+      .filter(
+        ({ entry }) => addPaths.has(normalize(entry[1])) && !knownPaths.has(normalize(entry[1])),
+      )
+      .map(({ row, entry }) => ({ fullPath: entry[1], size: row.size }));
+    if (entries.length > 0) {
+      const target = flatten && interactive ? searchParams?.get('group') || '' : undefined;
+      await importBooks(toWatchedFolderImports(directory, entries, flatten), target, {
+        silent: !interactive,
+        localCalibre: true,
+      });
+    }
+    return withCalibreMetadataLock(async () => {
+      if (snapshotEpoch !== calibreWriteEpoch()) return;
+      const books = useLibraryStore.getState().library;
+      const byPath = new Map(
+        books.filter((b) => b.filePath).map((b) => [normalize(b.filePath!), b]),
+      );
+      const byUuid = new Map(
+        books
+          .filter((b) => b.calibreUuid && b.filePath && containsPath(b.filePath))
+          .map((b) => [`${b.calibreUuid}:${b.format}`, b]),
+      );
+      const pendingTags = pendingCalibreTagEdits(directory);
+      const outcomes = await runWithConcurrency(
+        readable,
+        appService.isAndroidApp ? 1 : IMPORT_CONCURRENCY,
+        async ({ row, entry: [uuid, filePath, format], revision }) => {
+          const book = byUuid.get(`${uuid}:${format}`) ?? byPath.get(normalize(filePath));
+          if (!book || book.deletedAt || book.format !== format) return [];
+          // Never let an automatic scan settle a pending conflict on the user's behalf.
+          if (pendingTags.has(uuid)) {
+            return book.calibreUuid === uuid &&
+              normalize(book.filePath ?? '') !== normalize(filePath)
+              ? [{ book, updated: { ...book, filePath }, uuid }]
+              : [];
+          }
+          const entry: CalibreEntry = [uuid, filePath, format];
+          let updated = calibreMeta_CalibreToReadest(book, row, entry, normalize);
+          const pathKey = normalize(filePath);
+          const needsFileRefresh = shouldRefreshCalibreBookFile(
+            book,
+            updated ?? book,
+            previousFileRevisions.get(pathKey),
+            revision,
+          );
+          if (needsFileRefresh) {
+            const refreshed = {
+              ...book,
+              filePath,
+              metadata: book.metadata && { ...book.metadata },
+            };
+            try {
+              if (await appService.refreshBookMetadata(refreshed)) {
+                const catalogBook = updated ?? book;
+                const catalog = catalogBook.metadata;
+                updated = {
+                  ...catalogBook,
+                  metaHash: refreshed.metaHash,
+                  pageCount: refreshed.pageCount,
+                  primaryLanguage: refreshed.primaryLanguage,
+                  metadata: {
+                    ...catalog,
+                    ...refreshed.metadata!,
+                    title: catalogBook.title,
+                    author: catalogBook.author,
+                    description: catalog?.description,
+                    isbn: catalog?.isbn,
+                    language: catalog?.language ?? '',
+                    published: catalog?.published,
+                    publisher: catalog?.publisher,
+                    series: catalog?.series,
+                    seriesIndex: catalog?.seriesIndex,
+                  },
+                };
+                nextFileRevisions.set(pathKey, revision);
+              }
+            } catch (error) {
+              console.warn('Could not refresh the changed Calibre book file', error);
+            }
+          } else {
+            nextFileRevisions.set(pathKey, revision);
+          }
+          return updated ? [{ book, updated, uuid }] : [];
+        },
+      );
+      const updates = outcomes.flatMap((outcome) => {
+        if ('result' in outcome) return outcome.result;
+        console.warn('Could not apply a Calibre catalog record', outcome.error);
+        return [];
+      });
+      const isCurrentScan = () => {
+        const settings = useSettingsStore.getState().settings;
+        return (
+          snapshotEpoch === calibreWriteEpoch() &&
+          settings.calibreLibraryEnabled &&
+          settings.calibreLibraryFolder === directory
+        );
+      };
+      if (!isCurrentScan()) return;
+      const staged = diffStageLocalCalibre(
+        updates.flatMap(({ book, updated, uuid }) =>
+          updated.calibreMetadataBaseline !== book.calibreMetadataBaseline
+            ? [
+                {
+                  directory,
+                  uuid,
+                  source: 'calibre' as const,
+                  field: 'metadata' as const,
+                  localBefore: JSON.stringify([
+                    book.title,
+                    book.author,
+                    book.tags,
+                    book.metadata?.series,
+                    book.metadata?.seriesIndex,
+                  ]),
+                  calibreBefore: book.calibreMetadataBaseline ?? null,
+                  value: updated.calibreMetadataBaseline ?? null,
+                },
+              ]
+            : [],
+        ),
+      );
+      await updateBooks(
+        envConfig,
+        updates.map(({ updated }) => updated),
+      );
+      resolveCalibreChanges(staged);
+      const { removed } = await confirmedCalibreRemovals(
+        appService,
+        directory,
+        useLibraryStore.getState().library,
+        knownBookUuids,
+        pendingCalibreTagEdits(directory),
+        normalize,
+      );
+      if (!isCurrentScan()) return;
+      if (removed.size) {
+        const { library, setLibrary } = useLibraryStore.getState();
+        // Keep per-book config and annotations on disk, and do not publish a cloud tombstone.
+        const remaining = library.filter((book) => !removed.has(book));
+        if (remaining.length !== library.length) {
+          setLibrary(remaining);
+          await appService.saveLibraryBooks(remaining);
+        }
+      }
+      calibreFileRevisions.current = nextFileRevisions;
+    });
   };
 
   /**
@@ -1186,6 +1443,61 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
    * toast), and `importBooks` runs only when genuinely-new files exist (its
    * success toast then fires).
    */
+  const refreshActiveCalibre = async () => {
+    if (!appService || !supportsCalibreFolder(appService)) return;
+    const { calibreLibraryEnabled, calibreLibraryFolder, autoImportFolderFormats } =
+      useSettingsStore.getState().settings;
+    if (!calibreLibraryEnabled || !calibreLibraryFolder) return;
+    return runCalibreSync(calibreLibraryFolder, async () => {
+      await appService.allowPathsInScopes?.([calibreLibraryFolder], true);
+      // Catalog and book files can land separately, including same-size book replacements.
+      // Check the paths again on every regular scan, even if metadata.db has not changed.
+      const snapshotEpoch = calibreWriteEpoch();
+      const rows = await acquireCalibreObject(
+        appService,
+        calibreLibraryFolder,
+        getWatchedFolderExtensions(calibreLibraryFolder, autoImportFolderFormats),
+        AUTO_IMPORT_MIN_SIZE_BYTES,
+      );
+      const current = useSettingsStore.getState().settings;
+      if (current.calibreLibraryEnabled && current.calibreLibraryFolder === calibreLibraryFolder) {
+        await pushCalibreToReadest(
+          calibreLibraryFolder,
+          rows,
+          isFlattenedAutoImportFolder(calibreLibraryFolder),
+          snapshotEpoch,
+          false,
+        );
+      }
+    });
+  };
+
+  const linkedCalibreFolder =
+    appService && supportsCalibreFolder(appService) && settings.calibreLibraryEnabled
+      ? settings.calibreLibraryFolder
+      : undefined;
+  const refreshCalibreRef = useRef(refreshActiveCalibre);
+  refreshCalibreRef.current = refreshActiveCalibre;
+  useEffect(() => {
+    if (!libraryLoaded || !linkedCalibreFolder) return;
+    let active = true;
+    void refreshCalibreRef
+      .current()
+      .catch((error) => {
+        if (error instanceof CalibreLibraryChanged) {
+          eventDispatcher.dispatch('toast', { type: 'error', message: _(error.message) });
+        } else {
+          console.warn('Could not sync Calibre before opening the library', error);
+        }
+      })
+      .finally(() => {
+        if (active) setCalibreBootFolder(linkedCalibreFolder);
+      });
+    return () => {
+      active = false;
+    };
+  }, [libraryLoaded, linkedCalibreFolder]);
+
   const autoImportFromWatchedFolders = async (folders: string[]) => {
     if (!appService || loading) return;
     const { library } = useLibraryStore.getState();
@@ -1206,6 +1518,16 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         if (!autoImportGrantedFoldersRef.current.has(folder)) {
           await appService.allowPathsInScopes?.([folder], true);
           autoImportGrantedFoldersRef.current.add(folder);
+        }
+        const { calibreLibraryEnabled, calibreLibraryFolder: calibreFolder } =
+          useSettingsStore.getState().settings;
+        if (
+          calibreLibraryEnabled &&
+          calibreFolder &&
+          normalizeRoot(calibreFolder) === normalizeRoot(folder)
+        ) {
+          await refreshActiveCalibre();
+          continue;
         }
         const items = await appService.readDirectory(folder, 'None', watchedExts);
         const entries = items
@@ -1289,12 +1611,40 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       };
 
       try {
+        let cloudPurged = false;
+        const purgeCloudBeforeLocalDelete = async () => {
+          if (deleteAction !== 'purge' || !user || cloudPurged) return;
+          await purgeCloudBookData(book.hash);
+          cloudPurged = true;
+        };
+        const linkedFolder = () => {
+          const s = useSettingsStore.getState().settings;
+          return s.calibreLibraryEnabled ? s.calibreLibraryFolder : undefined;
+        };
+        const calibreFolder = linkedFolder();
+        if (
+          (deleteAction === 'both' || deleteAction === 'purge') &&
+          calibreFolder &&
+          appService &&
+          supportsCalibreFolder(appService)
+        ) {
+          const proceed = await deleteLinkedCalibreBook(
+            appService,
+            calibreFolder,
+            book,
+            () =>
+              appService.ask(
+                _('Move “{{title}}” and all its formats to Calibre trash?', { title: book.title }),
+              ),
+            () => linkedFolder() === calibreFolder,
+            purgeCloudBeforeLocalDelete,
+          );
+          if (!proceed) return false;
+        }
         // Purge also erases the book's synced progress and notes, or the next
         // open pulls them straight back (#6532). It runs first: if the network
         // step fails, nothing irreversible has happened locally yet.
-        if (deleteAction === 'purge' && user) {
-          await purgeCloudBookData(book.hash);
-        }
+        await purgeCloudBeforeLocalDelete();
 
         // Handle local deletion immediately. Purge mirrors 'both' (tombstone +
         // queued cloud delete) but hands 'purge' to deleteBook, which also wipes
@@ -1427,7 +1777,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
   // Picked books, with the names the picker skipped for their format.
   const importPickedBooks = (files: SelectedFile[], skipped: string[] = []) => {
-    if (files.length > 0) importBooks(files, getImportTargetGroupId(), { skipped });
+    if (files.length > 0)
+      importBooks(files, getImportTargetGroupId(), {
+        skipped,
+        offerCalibreFolder:
+          files.length === 1 && appService ? activeCalibreAddFolder(appService) : undefined,
+      });
     else toastSkippedBooks(_, skipped);
   };
 
@@ -1761,10 +2116,16 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       : without(existingFlatten);
     const nextSettings = {
       ...liveSettings,
+      ...(!enabled && normalizeRoot(liveSettings.calibreLibraryFolder ?? '') === target
+        ? { calibreLibraryEnabled: false, calibreLibraryFolder: undefined }
+        : {}),
       autoImportFolders: next,
       autoImportFlattenFolders: nextFlatten,
       autoImportFolderFormats: formats,
     };
+    if (!enabled && liveSettings.calibreLibraryEnabled && !nextSettings.calibreLibraryEnabled) {
+      await revokeCalibreWriteConsent();
+    }
     setSettings(nextSettings);
     try {
       await saveSettings(envConfig, nextSettings);
@@ -1809,6 +2170,64 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     // a fs_scope error from readDirectory below.
     if (!validatePickedDirectory(result.directory)) return;
 
+    const activeCalibre = useSettingsStore.getState().settings.calibreLibraryFolder;
+    const snapshotEpoch = calibreWriteEpoch();
+    let calibreRows: Awaited<ReturnType<typeof acquireCalibreObject>> | undefined;
+    if (
+      result.calibre &&
+      result.readInPlace &&
+      result.autoImport &&
+      supportsCalibreFolder(appService)
+    ) {
+      try {
+        await appService.allowPathsInScopes?.([result.directory], true);
+        calibreRows = await acquireCalibreObject(
+          appService,
+          result.directory,
+          result.extensions,
+          result.minSizeKB * 1024,
+        );
+      } catch (error) {
+        eventDispatcher.dispatch('toast', {
+          type: 'error',
+          message: _(
+            error instanceof CalibreLibraryChanged
+              ? error.message
+              : 'Could not open metadata.db. Select the root of a Calibre library and try again.',
+          ),
+        });
+        return;
+      }
+    }
+    if (
+      calibreRows ||
+      (result.calibre === false &&
+        activeCalibre &&
+        normalizeRoot(activeCalibre) === normalizeRoot(result.directory))
+    ) {
+      if (
+        activeCalibre &&
+        (!calibreRows || normalizeRoot(activeCalibre) !== normalizeRoot(result.directory))
+      ) {
+        await revokeCalibreWriteConsent();
+      }
+      if (
+        calibreRows &&
+        activeCalibre &&
+        normalizeRoot(activeCalibre) !== normalizeRoot(result.directory)
+      ) {
+        await setAutoImportFolder(activeCalibre, false, false);
+      }
+      const next = {
+        ...useSettingsStore.getState().settings,
+        calibreLibraryEnabled: !!calibreRows,
+        calibreLibraryFolder: calibreRows ? result.directory : undefined,
+      };
+      setSettings(next);
+      await saveSettings(envConfig, next);
+      if (!calibreRows && activeCalibre) forgetCalibreIdentity(activeCalibre);
+    }
+
     // The user can opt the chosen folder into "in place" via the
     // dialog toggle; the same effect happens automatically when the
     // folder is already a registered external library folder (the
@@ -1835,6 +2254,16 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       result.flatten,
       result.extensions,
     );
+    if (calibreRows) {
+      await pushCalibreToReadest(
+        result.directory,
+        calibreRows,
+        result.flatten,
+        snapshotEpoch,
+        true,
+      );
+      return;
+    }
 
     // Re-grant scopes for the directory before scanning. This matters
     // when `result.directory` came from somewhere the dialog plugin
@@ -2026,7 +2455,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     !insets ||
     checkOpenWithBooks ||
     checkLastOpenBooks ||
-    checkPendingLaunchLink
+    checkPendingLaunchLink ||
+    (!!linkedCalibreFolder && calibreBootFolder !== linkedCalibreFolder)
   ) {
     return <div className={clsx('full-height bg-base-200', isWebPwa && 'fixed inset-0')} />;
   }
@@ -2104,6 +2534,11 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
               isSelectMode={isSelectMode}
               isSelectAll={isSelectAll}
               onPullLibrary={pullLibrary}
+              onRefreshCalibre={
+                appService && supportsCalibreFolder(appService) && settings.calibreLibraryEnabled
+                  ? refreshActiveCalibre
+                  : undefined
+              }
               onImportBooksFromFiles={handleImportBooksFromFiles}
               onImportPastedText={() => setShowImportPastedText(true)}
               onImportBooksFromDirectory={
@@ -2311,6 +2746,11 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           initialMinSizeKB={importFromFolderState.initialMinSizeKB}
           initialReadInPlace={importFromFolderState.initialReadInPlace}
           initialAutoImport={importFromFolderState.initialAutoImport}
+          activeCalibreDirectory={
+            supportsCalibreFolder(appService)
+              ? ((settings.calibreLibraryEnabled ? settings.calibreLibraryFolder : '') ?? '')
+              : undefined
+          }
           isRegisteredExternalRoot={isRegisteredExternalRoot}
           watchedFolders={watchedFolders}
           onUnwatchFolder={(path) => void setAutoImportFolder(path, false, false)}

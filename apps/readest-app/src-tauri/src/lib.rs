@@ -36,6 +36,16 @@ mod backup_zip;
 #[cfg(target_os = "macos")]
 mod browser_cookies_macos;
 mod browser_fetch;
+#[cfg(not(target_os = "ios"))]
+mod calibre_access;
+#[cfg(not(target_os = "ios"))]
+mod calibre_add;
+#[cfg(not(target_os = "ios"))]
+mod calibre_delete;
+#[cfg(not(target_os = "ios"))]
+mod calibre_scope;
+#[cfg(not(target_os = "ios"))]
+mod calibre_tags;
 #[cfg(all(target_os = "linux", any(feature = "cef", test)))]
 mod cef_local_network;
 mod clip_url;
@@ -662,6 +672,11 @@ pub fn run() {
             .on_page_load(cef_local_network::allow_for_app_page)
     };
 
+    #[cfg(not(target_os = "ios"))]
+    let builder = builder
+        .manage(calibre_access::CalibreAccess::default())
+        .plugin(tauri_plugin_notification::init());
+
     let builder = builder
         .plugin(
             tauri_plugin_log::Builder::new()
@@ -686,6 +701,20 @@ pub fn run() {
             #[cfg(desktop)]
             is_updater_disabled,
             allow_paths_in_scopes,
+            #[cfg(not(target_os = "ios"))]
+            calibre_access::authorize_calibre_library,
+            #[cfg(not(target_os = "ios"))]
+            calibre_access::revoke_calibre_library,
+            #[cfg(not(target_os = "ios"))]
+            calibre_tags::write_calibre_tags,
+            #[cfg(not(target_os = "ios"))]
+            calibre_delete::delete_calibre_book,
+            #[cfg(not(target_os = "ios"))]
+            calibre_delete::move_calibre_book,
+            #[cfg(not(target_os = "ios"))]
+            calibre_add::add_calibre_book,
+            #[cfg(not(target_os = "ios"))]
+            calibre_tags::notify_calibre_corruption,
             cover_thumbnail::optimize_cover_thumbnails,
             #[cfg(target_os = "windows")]
             windows::get_explorer_thumbnails_enabled,

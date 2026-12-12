@@ -1,7 +1,18 @@
 import { Book } from '@/types/book';
+import type { AppService } from '@/types/system';
+import { applyBookTagEdits, type BookTagEdits } from '@/app/library/utils/libraryUtils';
 import { BookMetadata } from '@/libs/document';
 import { EnvConfigType, isWebAppPlatform } from '@/services/environment';
 import { useLibraryStore } from '@/store/libraryStore';
+import {
+  CalibreSaveCancelled,
+  linkedCalibreUuid,
+  ReadestMetadataToStage,
+  pushReadestToCalibre,
+  supportsCalibreFolder,
+} from '@/services/calibreLocal';
+import { resolveCalibreChanges, withCalibreMetadataLock } from '@/services/calibreStagedChanges';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { getBookWithUpdatedMetadata } from '@/utils/book';
 
@@ -11,12 +22,31 @@ import { getBookWithUpdatedMetadata } from '@/utils/book';
  * is fresher than the snapshot a reader took when it opened, and also
  * refreshes that snapshot so an open reader shows the edit.
  */
+const isActiveCalibreFolder = (directory: string) => {
+  const { calibreLibraryEnabled, calibreLibraryFolder } = useSettingsStore.getState().settings;
+  return !!calibreLibraryEnabled && calibreLibraryFolder === directory;
+};
+
 export const saveBookMetadataEdit = async (
   envConfig: EnvConfigType,
   book: Book,
   metadata: BookMetadata,
   tags: string[],
   isLoggedIn: boolean,
+) => {
+  const { calibreLibraryEnabled, calibreLibraryFolder } = useSettingsStore.getState().settings;
+  const folder = calibreLibraryEnabled && calibreLibraryFolder ? calibreLibraryFolder : undefined;
+  const save = () => persistBookMetadataEdit(envConfig, book, metadata, tags, isLoggedIn, folder);
+  return folder ? withCalibreMetadataLock(save, true) : save();
+};
+
+const persistBookMetadataEdit = async (
+  envConfig: EnvConfigType,
+  book: Book,
+  metadata: BookMetadata,
+  tags: string[],
+  isLoggedIn: boolean,
+  calibreLibraryFolder?: string,
 ) => {
   const appService = await envConfig.getAppService();
   const { library, hashIndex, updateBook } = useLibraryStore.getState();
@@ -27,6 +57,17 @@ export const saveBookMetadataEdit = async (
   // object (which React holds as the previous snapshot) makes the comparator
   // see no change and the library cover only refreshes after a full reload.
   const updatedBook = getBookWithUpdatedMetadata(current, metadata, tags);
+  const staged = calibreLibraryFolder
+    ? await pushReadestToCalibre(
+        appService,
+        calibreLibraryFolder,
+        current,
+        updatedBook,
+        book,
+        undefined,
+        () => isActiveCalibreFolder(calibreLibraryFolder),
+      )
+    : undefined;
   if (metadata.coverImageBlobUrl || metadata.coverImageUrl || metadata.coverImageFile) {
     try {
       await appService.updateCoverImage(
@@ -75,6 +116,16 @@ export const saveBookMetadataEdit = async (
   metadata.coverImageBlobUrl = undefined;
   metadata.coverImageFile = undefined;
   await updateBook(envConfig, updatedBook);
+  if (calibreLibraryFolder && supportsCalibreFolder(appService)) {
+    ReadestMetadataToStage(calibreLibraryFolder, current, updatedBook);
+  }
+  if (staged)
+    resolveCalibreChanges(staged, false, {
+      tags: updatedBook.tags,
+      catalogMetadata: JSON.stringify(
+        JSON.parse(updatedBook.calibreMetadataBaseline || '[]')[5] ?? {},
+      ),
+    });
 
   useBookDataStore.setState((state) => {
     const bookData = state.booksData[book.hash];
@@ -86,6 +137,71 @@ export const saveBookMetadataEdit = async (
       },
     };
   });
+};
+
+// The bulk editor represents explicit adds/removes, not a replacement for tags
+// that may have arrived after its dialog was opened.
+export const saveBookTagEdits = async (
+  envConfig: EnvConfigType,
+  appService: AppService,
+  selectedHashes: string[],
+  edits: BookTagEdits,
+) => {
+  const activeFolder = () => {
+    const { calibreLibraryEnabled, calibreLibraryFolder } = useSettingsStore.getState().settings;
+    return calibreLibraryEnabled && supportsCalibreFolder(appService) ? calibreLibraryFolder : null;
+  };
+  const folder = activeFolder();
+  const run = async () => {
+    let cancelled = false;
+    let applied = false;
+    let failed = false;
+    if (!folder) {
+      const { library, setLibrary } = useLibraryStore.getState();
+      const updated = applyBookTagEdits(library, selectedHashes, edits);
+      setLibrary(updated);
+      await appService.saveLibraryBooks(updated);
+      return { applied: true, cancelled, failed };
+    }
+
+    for (const hash of new Set(selectedHashes)) {
+      const findBook = () => {
+        const { library, hashIndex } = useLibraryStore.getState();
+        return library[hashIndex.get(hash) ?? -1];
+      };
+      const current = findBook();
+      if (!current) continue;
+      const updated = applyBookTagEdits([current], [hash], edits)[0]!;
+      if (current === updated) continue;
+      try {
+        if (activeFolder() !== folder) throw new CalibreSaveCancelled();
+        const staged = linkedCalibreUuid(folder, current)
+          ? await pushReadestToCalibre(appService, folder, current, updated, current, edits, () =>
+              isActiveCalibreFolder(folder),
+            )
+          : undefined;
+        const latest = findBook();
+        if (!latest || latest.deletedAt) continue;
+        await useLibraryStore.getState().updateBook(envConfig, {
+          ...latest,
+          tags: updated.tags,
+          calibreMetadataBaseline: updated.calibreMetadataBaseline,
+          metadataUpdatedAt: Date.now(),
+        });
+        if (staged) resolveCalibreChanges(staged, false, { tags: updated.tags });
+        applied = true;
+      } catch (error) {
+        if (error instanceof CalibreSaveCancelled) {
+          cancelled = true;
+        } else {
+          failed = true;
+          console.warn('Could not save Calibre tags for a selected book', error);
+        }
+      }
+    }
+    return { applied, cancelled, failed };
+  };
+  return folder ? withCalibreMetadataLock(run, true) : run();
 };
 
 /**
