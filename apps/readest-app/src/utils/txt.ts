@@ -135,6 +135,15 @@ const CJK_VOLUME_HEADING = new RegExp(
   `第[ 　]*[${CJK_NUMBER_CHARS}][ 　${CJK_NUMBER_CHARS}]*(卷|本|册|冊|部)`,
 );
 
+// A TXT file that lost its line breaks can put two headings on one line
+// (第004章第005章). The chapter regexps anchor headings to a line start, so the
+// second one would be swallowed as the first one's title. Break the line before
+// it during extraction instead.
+const CONCATENATED_HEADING_BREAK = new RegExp(
+  String.raw`([章节節回讲講篇话話卷本册冊部封])[ \t　]*(?=第[ 　${CJK_NUMBER_CHARS}]+[章节節回讲講篇话話卷本册冊部封])`,
+  'g',
+);
+
 // A byte order mark names the encoding outright, so it is read before any
 // guessing. UTF-16 text that is mostly ASCII is also valid UTF-8 once the BOM
 // is skipped (every other byte is NUL), so the UTF-8 checks would claim it.
@@ -590,7 +599,7 @@ export class TxtToEpubConverter {
       previousSegment = sanitizedSegment;
       sanitizedSegment = sanitizedSegment.replace(/<!--.*?-->/gs, '');
     } while (sanitizedSegment !== previousSegment);
-    const trimmedSegment = sanitizedSegment.trim();
+    const trimmedSegment = this.breakConcatenatedHeadings(sanitizedSegment.trim());
     if (!trimmedSegment) return [];
 
     const chapterRegexps = this.createChapterRegexps(language);
@@ -670,7 +679,7 @@ export class TxtToEpubConverter {
       previousSegment = sanitizedSegment;
       sanitizedSegment = sanitizedSegment.replace(/<!--.*?-->/gs, '');
     } while (sanitizedSegment !== previousSegment);
-    const trimmedSegment = sanitizedSegment.trim();
+    const trimmedSegment = this.breakConcatenatedHeadings(sanitizedSegment.trim());
     if (!trimmedSegment) return 0;
 
     const chapterRegexps = this.createChapterRegexps(language);
@@ -697,6 +706,10 @@ export class TxtToEpubConverter {
 
   private createSegmentRegex(linesBetweenSegments: number): RegExp {
     return new RegExp(`(?:\\r?\\n){${linesBetweenSegments},}|-{8,}\r?\n`);
+  }
+
+  private breakConcatenatedHeadings(text: string): string {
+    return text.replace(CONCATENATED_HEADING_BREAK, '$1\n');
   }
 
   private formatSegment(segment: string): string {
@@ -756,12 +769,17 @@ export class TxtToEpubConverter {
       // ends — never a bare noun directly after the unit. See issue #4658.
       const volumeUnit = String.raw`[卷本册冊部封](?:[：:、 　\(\)][：:、 　\(\)0-9]*[^\n-]{0,36})?`;
       const numberedHeading = String.raw`${cjkNumber}(?:${chapterUnit}|${volumeUnit})(?!\S)`;
+      // Some TXT exports drop the 第 prefix partway through (441章节 标题)
+      // while the rest of the book keeps 第N章. They must share this one
+      // alternation: a separate fallback tier would recognize only one half and
+      // leave the other half as one oversized part that isGoodMatches rejects.
+      const bareNumberedHeading = String.raw`[0-9]{1,4}[ 　]*(?:${chapterUnit})(?!\S)`;
       const prefaceHeading = String.raw`(?:楔子|前言|简介|引言|序言|序章|总论|概论|后记|番外篇|番外|外传)(?:[：: 　][^\n-]{0,36})?(?!\S)`;
       const englishHeading = String.raw`chapter[\s.]*[0-9]+(?:[：:. 　]+[^\n-]{0,50})?(?!\S)`;
       chapterRegexps.push(
         new RegExp(
           String.raw`(?:^|\n)\s*(` +
-            [numberedHeading, prefaceHeading, englishHeading].join('|') +
+            [numberedHeading, bareNumberedHeading, prefaceHeading, englishHeading].join('|') +
             ')',
           'gui',
         ),

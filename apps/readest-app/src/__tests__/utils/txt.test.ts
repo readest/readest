@@ -453,6 +453,16 @@ describe('extractChaptersFromSegment — Chinese (zh)', () => {
     expect(chapters[1]!.title).toContain('第二章');
   });
 
+  it('should split headings that run together on one line', () => {
+    const chapters = extractChapters('第004章第005章\n这是正文', 'zh');
+    expect(chapters.map((c) => c.title)).toEqual(['第004章', '第005章']);
+  });
+
+  it('should keep bare numbered headings alongside 第N章 headings', () => {
+    const chapters = extractChapters('第001章 开始\n正文\n441章节 后来\n正文', 'zh');
+    expect(chapters.map((c) => c.title)).toEqual(['第001章 开始', '441章节 后来']);
+  });
+
   it('should handle chapter heading with leading whitespace', () => {
     const chapters = extractChapters('前文内容\n  第一章 标题\n正文内容', 'zh');
     const chapter = chapters.find((c) => c.title.includes('第一章'));
