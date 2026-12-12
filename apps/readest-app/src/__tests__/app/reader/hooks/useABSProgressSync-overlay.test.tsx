@@ -43,6 +43,7 @@ const h = vi.hoisted(() => {
 
 const timeline: OverlayTimeline = {
   duration: 20,
+  offsets: new Map(),
   clips: [
     { sectionIndex: 1, textHref: 'OEBPS/ch1.xhtml', textId: 'a1', start: 0 },
     { sectionIndex: 2, textHref: 'OEBPS/ch2.xhtml', textId: 's1', start: 12 },

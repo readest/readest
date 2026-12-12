@@ -1,6 +1,6 @@
 import { FoliateView, ViewTTS } from '@/types/view';
 import { AppService } from '@/types/system';
-import type { PageInfo, PairedAudiobook } from '@/types/book';
+import type { PageInfo, PairedAudiobook, PairedAudiobookAbsSource } from '@/types/book';
 import { SectionItem } from '@/libs/document';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { transformTTSSectionDocument } from './transformDoc';
@@ -54,6 +54,7 @@ import {
   MediaOverlaySection,
   MediaOverlayTTS,
   MEDIA_OVERLAY_VOICE_ID,
+  type OverlayRecording,
   paragraphRangeOf,
 } from './mediaOverlay';
 import {
@@ -64,7 +65,7 @@ import {
   type NarratedAudioChapter,
 } from './pairedAudiobook';
 import { SKIP_BACKWARD_SEC, SKIP_FORWARD_SEC } from '@/services/playback/playbackSource';
-import { pagePlacement, showsPagesAround } from '@/app/reader/utils/followRange';
+import { pagePlacement, showsPagesAround, spanAlongScroll } from '@/app/reader/utils/followRange';
 import { DEFAULT_PARAGRAPH_GAP_SEC } from './gap';
 import {
   stripInlineReadingAnnotations,
@@ -302,6 +303,10 @@ export class TTSController extends EventTarget {
   #useNarration = true;
   // Whether the book has a recording of its own to play, found by init().
   #embeddedNarration = false;
+  // Finds a recording to stream for a book that came without its own audio.
+  // Supplied by the reader, like setCustomTTSServices; asked by init().
+  loadOverlayRecording: (() => Promise<OverlayRecording | null>) | null = null;
+  #overlayRecording: OverlayRecording | null = null;
   #pairedAudiobook: PairedAudiobook | null = null;
 
   ttsLang: string = '';
@@ -604,6 +609,12 @@ export class TTSController extends EventTarget {
     const availableClients: TTSClient[] = [];
     this.#availableClients = availableClients;
     const embeddedNarration = withinEngineTimeout(hasEmbeddedNarration(this.view?.book), false);
+    const overlayRecording = withinEngineTimeout(
+      embeddedNarration.then((embedded) =>
+        embedded ? null : (this.loadOverlayRecording?.() ?? null),
+      ),
+      null,
+    );
     // Started together: each can take seconds (Edge synthesizes a probe
     // sentence, system TTS waits for its voices), and play waits on them all.
     // Results are still taken in priority order.
@@ -658,6 +669,7 @@ export class TTSController extends EventTarget {
     // voice for this book) is what overrides it. Deliberately last, so it wins
     // over the globally remembered preferred client.
     this.#embeddedNarration = await embeddedNarration;
+    this.#overlayRecording = await overlayRecording;
     if (this.narrationAvailable) {
       this.#attachNarrationSource(this.view.book);
       if (this.useNarration && (await this.ttsMediaOverlayClient.init())) {
@@ -668,7 +680,10 @@ export class TTSController extends EventTarget {
 
   get narrationAvailable(): boolean {
     return (
-      this.#attached && (this.#pairedAudiobookAvailable(this.view?.book) || this.#embeddedNarration)
+      this.#attached &&
+      (this.#pairedAudiobookAvailable(this.view?.book) ||
+        this.#embeddedNarration ||
+        !!this.#overlayRecording)
     );
   }
 
@@ -712,23 +727,10 @@ export class TTSController extends EventTarget {
       const narrator = this.#pairedAudiobook.narrator;
       const source = this.#pairedAudiobook.source;
       if (source?.kind === 'audiobookshelf') {
-        // Streamed from the server: the tracks resolve to URLs carrying the
-        // live token, and there is no blob to fall back to. Loaded on demand
-        // so the server store (and its settings graph) stays out of this
-        // module's imports for every other book.
         this.ttsMediaOverlayClient.attachSource({
           ...(narrator ? { narrator } : {}),
           textHighlight: false,
-          resolveTracks: async () => {
-            const [{ absNarrationTracks }, { getMediaProxyBase }] = await Promise.all([
-              import('@/services/audiobook/absPairing'),
-              import('@/services/audiobook/mediaProxy'),
-            ]);
-            return absNarrationTracks(source, await getMediaProxyBase());
-          },
-          loadBlob: async () => {
-            throw new Error('Audiobookshelf server not found');
-          },
+          ...this.#absStream(source),
         });
         return;
       }
@@ -765,7 +767,34 @@ export class TTSController extends EventTarget {
       });
       return;
     }
+    if (this.#overlayRecording) {
+      const { source, narrator = book.media?.narrator } = this.#overlayRecording;
+      this.ttsMediaOverlayClient.attachSource({
+        ...(narrator ? { narrator } : {}),
+        ...this.#absStream(source),
+      });
+      return;
+    }
     this.ttsMediaOverlayClient.attachBook(book);
+  }
+
+  // Streamed from the server: the tracks resolve to URLs carrying the live
+  // token, and there is no blob to fall back to. Loaded on demand so the
+  // server store (and its settings graph) stays out of this module's imports
+  // for every other book.
+  #absStream(source: PairedAudiobookAbsSource) {
+    return {
+      resolveTracks: async () => {
+        const [{ absNarrationTracks }, { getMediaProxyBase }] = await Promise.all([
+          import('@/services/audiobook/absPairing'),
+          import('@/services/audiobook/mediaProxy'),
+        ]);
+        return absNarrationTracks(source, await getMediaProxyBase());
+      },
+      loadBlob: async () => {
+        throw new Error('Audiobookshelf server not found');
+      },
+    };
   }
 
   #findNarratedSection(book: FoliateView['book'], from: number, direction: 1 | -1): number {
@@ -784,7 +813,14 @@ export class TTSController extends EventTarget {
     if (this.#usesPairedAudiobook(view.book) && this.#pairedAudiobook) {
       return loadPairedAudiobookSection(view.book, this.#pairedAudiobook, sectionIndex, doc, lang);
     }
-    return loadMediaOverlaySection(view.book, sectionIndex, doc, lang, this.#createNodeFilter());
+    return loadMediaOverlaySection(
+      view.book,
+      sectionIndex,
+      doc,
+      lang,
+      this.#createNodeFilter(),
+      this.#overlayRecording,
+    );
   }
 
   #getPrimaryContent() {
@@ -1989,7 +2025,7 @@ export class TTSController extends EventTarget {
     return ssml;
   }
 
-  async #waitForPlaybackAfterCatchUp(signal: AbortSignal): Promise<boolean> {
+  async #waitForPlayback(signal: AbortSignal): Promise<boolean> {
     // Keep the utterance pending so Resume can keep both audio and highlights
     // going. Stop or another navigation cancels the pending utterance.
     while (!signal.aborted && this.state === 'paused') {
@@ -2044,7 +2080,7 @@ export class TTSController extends EventTarget {
           if (catchUp && catchUp !== 'past-section') {
             ssml = (await this.#preprocessSSML(this.#getTts()?.from(catchUp))) ?? ssml;
           }
-          if (!(await this.#waitForPlaybackAfterCatchUp(signal))) return;
+          if (!(await this.#waitForPlayback(signal))) return;
           if (catchUp === 'past-section') {
             resolve();
             if (this.stopAtChapterEnd && !this.#adjacentChunkAnchor(1)) {
@@ -2102,6 +2138,9 @@ export class TTSController extends EventTarget {
           await this.preloadSSML(ssml, signal);
         }
         if (signal.aborted) return;
+        // Paused while the utterance loaded: the engine had nothing to pause
+        // yet, so it would start over the paused controls.
+        if (!(await this.#waitForPlayback(signal))) return;
         // Only the native client surfaces an offline engine failure as a
         // terminal 'error' code (Edge/Web throw, which the catch below handles).
         const canSkipOnError = this.ttsClient === this.ttsNativeClient;
@@ -2115,7 +2154,7 @@ export class TTSController extends EventTarget {
         // mark), or else at the next sentence's boundary.
         let sentenceMark: string | undefined;
         let sentenceRange: Range | undefined;
-        let stepAfter: { range?: Range; advance: boolean } | null = null;
+        let stepAfter: { range?: Range; advance: boolean; endedPaused?: boolean } | null = null;
         let preloadedNext = false;
         const preloadNext = () => {
           if (preloadedNext || oneTime || signal.aborted) return;
@@ -2136,7 +2175,9 @@ export class TTSController extends EventTarget {
             return;
           }
           lastCode = code;
-          if (oneTime || this.state !== 'playing') continue;
+          // A system voice plays out a sentence paused near its end.
+          const endedPaused = code === 'end' && (this.state as TTSState) === 'paused';
+          if (oneTime || (this.state !== 'playing' && !endedPaused)) continue;
           // Once this paragraph is audible: stepping through the next ones is
           // synchronous DOM work that would otherwise sit in the pause before it.
           clearTimeout(preloadTimer);
@@ -2144,7 +2185,7 @@ export class TTSController extends EventTarget {
           if (code === 'end') {
             const range = this.#getTts()?.getLastRange();
             if (this.#stopsAfter(range)) {
-              stepAfter = { range, advance: true };
+              stepAfter = { range, advance: true, endedPaused };
               break;
             }
           } else if (code === 'boundary' && mark !== sentenceMark) {
@@ -2157,10 +2198,13 @@ export class TTSController extends EventTarget {
           }
         }
 
+        // The next utterance after one that ended while paused waits for Play.
+        if (lastCode === 'end' && !oneTime && !(await this.#waitForPlayback(signal))) return;
         if (stepAfter) {
           this.#consecutiveSpeakErrors = 0;
           resolve();
-          await this.#afterSentence(stepAfter.range, stepAfter.advance, signal);
+          const { range, advance, endedPaused } = stepAfter;
+          await this.#afterSentence(range, advance, signal, endedPaused);
         } else if (lastCode === 'end' && this.state === 'playing' && !oneTime) {
           this.#consecutiveSpeakErrors = 0;
           resolve();
@@ -2241,9 +2285,15 @@ export class TTSController extends EventTarget {
   // What follows a sentence once a step mode is on: back to A after B,
   // otherwise the next sentence, parked on in sentence-by-sentence mode.
   // `advance` is false when the cursor is already on the next sentence (a mode
-  // switched on mid-paragraph is caught at that sentence's boundary).
-  async #afterSentence(range: Range | undefined, advance: boolean, signal: AbortSignal) {
-    const pause = this.pauseAfterSentence;
+  // switched on mid-paragraph is caught at that sentence's boundary). A sentence
+  // that ended while paused has had its pause.
+  async #afterSentence(
+    range: Range | undefined,
+    advance: boolean,
+    signal: AbortSignal,
+    endedPaused = false,
+  ) {
+    const pause = this.pauseAfterSentence && !endedPaused;
     if (pause) {
       await this.stop();
       this.state = 'forward-paused';
@@ -2964,15 +3014,12 @@ export class TTSController extends EventTarget {
     const range = this.#getCurrentPlaybackRange();
     if (!range) return false;
     try {
-      const { renderer } = this.view;
-      const axis = renderer.sideProp === 'height' ? 'y' : 'x';
-      const sizeProp = renderer.sideProp === 'height' ? 'height' : 'width';
-      const { start, end } = renderer;
+      const { start, end } = this.view.renderer;
       // A fixed-layout page measures its text from the page, not the book's start.
-      const { offset, scale } = pagePlacement(this.view, range);
+      const placement = pagePlacement(this.view, range);
       return [...range.getClientRects()].some((rect) => {
-        const from = offset + rect[axis] * scale;
-        return from < end && from + rect[sizeProp] * scale > start;
+        const { from, to } = spanAlongScroll(this.view, rect, placement);
+        return from < end && to > start;
       });
     } catch {
       return false;
