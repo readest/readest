@@ -403,7 +403,6 @@
   "Lock All": "قفل کردن همه",
   "Reset": "بازنشانی",
   "Edit Metadata": "ویرایش فراداده",
-  "Locked": "قفل شده",
   "Select Metadata Source": "انتخاب منبع فراداده",
   "Keep manual input": "حفظ ورودی دستی",
   "Google Books": "کتاب‌های گوگل",
@@ -3187,5 +3186,12 @@
   "Unable to register Readest with this server. Check the server address.": "ثبت Readest در این سرور ممکن نیست. نشانی سرور را بررسی کنید.",
   "The sign-in didn’t finish. Start it again from Settings.": "ورود کامل نشد. آن را از تنظیمات دوباره شروع کنید.",
   "Sign-in did not complete in time": "ورود به‌موقع کامل نشد",
-  "Updating X-Ray…": "در حال به‌روزرسانی X-Ray…"
+  "Updating X-Ray…": "در حال به‌روزرسانی X-Ray…",
+  "Text recognition failed on page {{page}}": "تشخیص متن در صفحه {{page}} ناموفق بود",
+  "Text recognition failed": "تشخیص متن ناموفق بود",
+  "Recognize Text": "تشخیص متن",
+  "Text Language": "زبان متن",
+  "Recognizing text: {{progress}}%": "در حال تشخیص متن: {{progress}}%",
+  "Preparing text recognition...": "در حال آماده‌سازی تشخیص متن...",
+  "Text recognition continues in the background.": "تشخیص متن در پس‌زمینه ادامه می‌یابد."
 }

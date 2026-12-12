@@ -428,7 +428,6 @@
   "Added": "சேர்க்கப்பட்டது",
   "File Size": "கோப்பு அளவு",
   "No description available": "விளக்கம் கிடைக்கவில்லை",
-  "Locked": "பூட்டப்பட்டது",
   "Select Metadata Source": "Metadata மூலத்தைத் தேர்வுசெய்யவும்",
   "Keep manual input": "கைமுறை உள்ளீட்டைத் தக்கவைக்கவும்",
   "A new version of Readest is available!": "Readest இன் புதிய பதிப்பு கிடைக்கிறது!",
@@ -3187,5 +3186,12 @@
   "Unable to register Readest with this server. Check the server address.": "இந்தச் சேவையகத்தில் Readest-ஐப் பதிவு செய்ய முடியவில்லை. சேவையக முகவரியைச் சரிபார்க்கவும்.",
   "The sign-in didn’t finish. Start it again from Settings.": "உள்நுழைவு முடிவடையவில்லை. அமைப்புகளிலிருந்து மீண்டும் தொடங்கவும்.",
   "Sign-in did not complete in time": "உள்நுழைவு நேரத்திற்குள் முடிவடையவில்லை",
-  "Updating X-Ray…": "X-Ray புதுப்பிக்கப்படுகிறது…"
+  "Updating X-Ray…": "X-Ray புதுப்பிக்கப்படுகிறது…",
+  "Text recognition failed on page {{page}}": "பக்கம் {{page}} இல் உரை அறிதல் தோல்வியடைந்தது",
+  "Text recognition failed": "உரை அறிதல் தோல்வியடைந்தது",
+  "Recognize Text": "உரை அறிதல்",
+  "Text Language": "உரையின் மொழி",
+  "Recognizing text: {{progress}}%": "உரை அறியப்படுகிறது: {{progress}}%",
+  "Preparing text recognition...": "உரை அறிதலுக்குத் தயாராகிறது...",
+  "Text recognition continues in the background.": "உரை அறிதல் பின்னணியில் தொடர்கிறது."
 }

@@ -400,7 +400,6 @@
   "Lock All": "Khóa tất cả",
   "Reset": "Đặt lại",
   "Edit Metadata": "Chỉnh sửa siêu dữ liệu",
-  "Locked": "Đã khóa",
   "Select Metadata Source": "Chọn nguồn siêu dữ liệu",
   "Keep manual input": "Giữ nhập liệu thủ công",
   "Google Books": "Google Books",
@@ -3108,5 +3107,12 @@
   "Unable to register Readest with this server. Check the server address.": "Không thể đăng ký Readest với máy chủ này. Hãy kiểm tra địa chỉ máy chủ.",
   "The sign-in didn’t finish. Start it again from Settings.": "Đăng nhập chưa hoàn tất. Hãy bắt đầu lại từ Cài đặt.",
   "Sign-in did not complete in time": "Đăng nhập không hoàn tất kịp thời",
-  "Updating X-Ray…": "Đang cập nhật X-Ray…"
+  "Updating X-Ray…": "Đang cập nhật X-Ray…",
+  "Text recognition failed on page {{page}}": "Không thể nhận dạng văn bản ở trang {{page}}",
+  "Text recognition failed": "Không thể nhận dạng văn bản",
+  "Recognize Text": "Nhận dạng văn bản",
+  "Text Language": "Ngôn ngữ văn bản",
+  "Recognizing text: {{progress}}%": "Đang nhận dạng văn bản: {{progress}}%",
+  "Preparing text recognition...": "Đang chuẩn bị nhận dạng văn bản...",
+  "Text recognition continues in the background.": "Quá trình nhận dạng văn bản tiếp tục chạy trong nền."
 }

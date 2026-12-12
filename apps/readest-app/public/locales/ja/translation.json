@@ -400,7 +400,6 @@
   "Lock All": "すべてロック",
   "Reset": "リセット",
   "Edit Metadata": "メタデータを編集",
-  "Locked": "ロック中",
   "Select Metadata Source": "メタデータソースを選択",
   "Keep manual input": "手動入力を保持",
   "Google Books": "Google Books",
@@ -3108,5 +3107,12 @@
   "Unable to register Readest with this server. Check the server address.": "このサーバーに Readest を登録できません。サーバーアドレスを確認してください。",
   "The sign-in didn’t finish. Start it again from Settings.": "サインインが完了しませんでした。設定からもう一度始めてください。",
   "Sign-in did not complete in time": "サインインが時間内に完了しませんでした",
-  "Updating X-Ray…": "X-Rayを更新中…"
+  "Updating X-Ray…": "X-Rayを更新中…",
+  "Text recognition failed on page {{page}}": "{{page}} ページの文字認識に失敗しました",
+  "Text recognition failed": "文字認識に失敗しました",
+  "Recognize Text": "文字認識",
+  "Text Language": "テキストの言語",
+  "Recognizing text: {{progress}}%": "文字を認識中: {{progress}}%",
+  "Preparing text recognition...": "文字認識を準備中...",
+  "Text recognition continues in the background.": "文字認識はバックグラウンドで続行されます。"
 }

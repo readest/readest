@@ -400,7 +400,6 @@
   "Lock All": "ཚང་མ་བཀག་པ།",
   "Reset": "བསྐྱར་སྒྲིག",
   "Edit Metadata": "གཞི་གྲངས་རྩོམ་སྒྲིག",
-  "Locked": "བཀག་ཟིན།",
   "Select Metadata Source": "གཞི་གྲངས་ཀྱི་འབྱུང་ཁུངས་འདེམས་པ།",
   "Keep manual input": "ལག་བཟོས་ནང་འཇུག་བྱས་པ་ཉར་བ།",
   "Google Books": "Google དཔེ་མཛོད།",
@@ -3108,5 +3107,12 @@
   "Unable to register Readest with this server. Check the server address.": "ཞབས་ཞུ་འཕྲུལ་ཆས་འདིར་ Readest ཐོ་འགོད་བྱེད་མ་ཐུབ། ཞབས་ཞུ་འཕྲུལ་ཆས་ཀྱི་ཁ་བྱང་ཞིབ་བཤེར་གནང་།",
   "The sign-in didn’t finish. Start it again from Settings.": "ནང་འཛུལ་མཇུག་མ་རྫོགས། སྒྲིག་སྟངས་ནས་ཡང་བསྐྱར་འགོ་འཛུགས་གནང་།",
   "Sign-in did not complete in time": "ནང་འཛུལ་དུས་ཐོག་ཏུ་མཇུག་མ་རྫོགས།",
-  "Updating X-Ray…": "X-Ray གསར་བཅོས་བྱེད་བཞིན་པ…"
+  "Updating X-Ray…": "X-Ray གསར་བཅོས་བྱེད་བཞིན་པ…",
+  "Text recognition failed on page {{page}}": "ཤོག་ངོས་ {{page}} ཐོག་གི་ཡི་གེ་ངོས་འཛིན་ཕམ་པ།",
+  "Text recognition failed": "ཡི་གེ་ངོས་འཛིན་ཕམ་པ།",
+  "Recognize Text": "ཡི་གེ་ངོས་འཛིན།",
+  "Text Language": "ཡི་གེའི་སྐད་ཡིག",
+  "Recognizing text: {{progress}}%": "ཡི་གེ་ངོས་འཛིན་བྱེད་བཞིན་པ། {{progress}}%",
+  "Preparing text recognition...": "ཡི་གེ་ངོས་འཛིན་གྲ་སྒྲིག་བྱེད་བཞིན་པ།...",
+  "Text recognition continues in the background.": "ཡི་གེ་ངོས་འཛིན་རྒྱབ་ལྗོངས་སུ་མུ་མཐུད་བྱེད་བཞིན་ཡོད།"
 }

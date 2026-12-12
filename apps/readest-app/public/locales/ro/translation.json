@@ -817,7 +817,6 @@
   "Added": "Adăugat",
   "File Size": "Dimensiune fișier",
   "No description available": "Nicio descriere disponibilă",
-  "Locked": "Blocat",
   "Select Metadata Source": "Selectați sursa metadatelor",
   "Keep manual input": "Păstrați introducerea manuală",
   "Please enter a model ID": "Vă rugăm să introduceți un ID de model",
@@ -3266,5 +3265,12 @@
   "Unable to register Readest with this server. Check the server address.": "Readest nu a putut fi înregistrat pe acest server. Verifică adresa serverului.",
   "The sign-in didn’t finish. Start it again from Settings.": "Conectarea nu s-a încheiat. Reia-o din Setări.",
   "Sign-in did not complete in time": "Conectarea nu s-a încheiat la timp",
-  "Updating X-Ray…": "Se actualizează X-Ray…"
+  "Updating X-Ray…": "Se actualizează X-Ray…",
+  "Text recognition failed on page {{page}}": "Recunoașterea textului a eșuat la pagina {{page}}",
+  "Text recognition failed": "Recunoașterea textului a eșuat",
+  "Recognize Text": "Recunoașterea textului",
+  "Text Language": "Limba textului",
+  "Recognizing text: {{progress}}%": "Se recunoaște textul: {{progress}}%",
+  "Preparing text recognition...": "Se pregătește recunoașterea textului...",
+  "Text recognition continues in the background.": "Recunoașterea textului continuă în fundal."
 }

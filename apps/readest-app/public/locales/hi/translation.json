@@ -403,7 +403,6 @@
   "Lock All": "सभी लॉक करें",
   "Reset": "रीसेट",
   "Edit Metadata": "मेटाडेटा संपादित करें",
-  "Locked": "लॉक है",
   "Select Metadata Source": "मेटाडेटा स्रोत चुनें",
   "Keep manual input": "मैन्युअल इनपुट रखें",
   "Google Books": "गूगल बुक्स",
@@ -3187,5 +3186,12 @@
   "Unable to register Readest with this server. Check the server address.": "इस सर्वर पर Readest पंजीकृत नहीं हो सका। सर्वर पता जाँचें।",
   "The sign-in didn’t finish. Start it again from Settings.": "साइन इन पूरा नहीं हुआ। सेटिंग्स से इसे फिर से शुरू करें।",
   "Sign-in did not complete in time": "साइन इन समय पर पूरा नहीं हुआ",
-  "Updating X-Ray…": "X-Ray अपडेट हो रहा है…"
+  "Updating X-Ray…": "X-Ray अपडेट हो रहा है…",
+  "Text recognition failed on page {{page}}": "पृष्ठ {{page}} पर टेक्स्ट पहचान विफल रही",
+  "Text recognition failed": "टेक्स्ट पहचान विफल रही",
+  "Recognize Text": "टेक्स्ट पहचान",
+  "Text Language": "टेक्स्ट की भाषा",
+  "Recognizing text: {{progress}}%": "टेक्स्ट पहचाना जा रहा है: {{progress}}%",
+  "Preparing text recognition...": "टेक्स्ट पहचान की तैयारी हो रही है...",
+  "Text recognition continues in the background.": "टेक्स्ट पहचान बैकग्राउंड में जारी रहेगी।"
 }

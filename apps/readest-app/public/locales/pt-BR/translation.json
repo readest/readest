@@ -939,7 +939,6 @@
   "Added": "Adicionado",
   "File Size": "Tamanho do arquivo",
   "No description available": "Nenhuma descrição disponível",
-  "Locked": "Bloqueado",
   "Select Metadata Source": "Selecionar fonte de metadados",
   "Keep manual input": "Manter entrada manual",
   "Please enter a model ID": "Insira um ID de modelo",
@@ -3266,5 +3265,12 @@
   "Unable to register Readest with this server. Check the server address.": "Não foi possível registrar o Readest neste servidor. Verifique o endereço do servidor.",
   "The sign-in didn’t finish. Start it again from Settings.": "O login não foi concluído. Comece de novo em Configurações.",
   "Sign-in did not complete in time": "O login não foi concluído a tempo",
-  "Updating X-Ray…": "Atualizando o X-Ray…"
+  "Updating X-Ray…": "Atualizando o X-Ray…",
+  "Text recognition failed on page {{page}}": "Falha no reconhecimento de texto na página {{page}}",
+  "Text recognition failed": "Falha no reconhecimento de texto",
+  "Recognize Text": "Reconhecimento de texto",
+  "Text Language": "Idioma do texto",
+  "Recognizing text: {{progress}}%": "Reconhecendo texto: {{progress}}%",
+  "Preparing text recognition...": "Preparando o reconhecimento de texto...",
+  "Text recognition continues in the background.": "O reconhecimento de texto continua em segundo plano."
 }

@@ -80,6 +80,19 @@ describe('RSVPController', () => {
       expect(controller.currentState.words[1]!.text).toBe('world');
     });
 
+    test('reads the new text of a page whose recognized text was replaced', () => {
+      const doc = document.implementation.createHTMLDocument();
+      doc.body.innerHTML = '<div>ancienne</div>';
+      const controller = new RSVPController(createMockView(0, [doc]), 'test-book-ocr');
+      controller.start();
+      controller.stop();
+
+      doc.body.innerHTML = '<div>nouvelle</div>';
+      controller.start();
+
+      expect(controller.currentState.words.map((word) => word.text)).toEqual(['nouvelle']);
+    });
+
     test('sets active state after start', () => {
       const doc = makeDoc('one two three');
       const view = createMockView(0, [doc]);

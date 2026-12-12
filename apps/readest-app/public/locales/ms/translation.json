@@ -447,7 +447,6 @@
   "Added": "Ditambah",
   "File Size": "Saiz Fail",
   "No description available": "Tiada penerangan tersedia",
-  "Locked": "Dikunci",
   "Select Metadata Source": "Pilih Sumber Metadata",
   "Keep manual input": "Kekalkan input manual",
   "Background Image": "Imej Latar Belakang",
@@ -3108,5 +3107,12 @@
   "Unable to register Readest with this server. Check the server address.": "Tidak dapat mendaftarkan Readest dengan pelayan ini. Semak alamat pelayan.",
   "The sign-in didn’t finish. Start it again from Settings.": "Log masuk tidak selesai. Mulakan semula dari Tetapan.",
   "Sign-in did not complete in time": "Log masuk tidak selesai dalam masa",
-  "Updating X-Ray…": "Sedang mengemas kini X-Ray…"
+  "Updating X-Ray…": "Sedang mengemas kini X-Ray…",
+  "Text recognition failed on page {{page}}": "Pengecaman teks gagal pada halaman {{page}}",
+  "Text recognition failed": "Pengecaman teks gagal",
+  "Recognize Text": "Pengecaman Teks",
+  "Text Language": "Bahasa Teks",
+  "Recognizing text: {{progress}}%": "Mengecam teks: {{progress}}%",
+  "Preparing text recognition...": "Menyediakan pengecaman teks...",
+  "Text recognition continues in the background.": "Pengecaman teks diteruskan di latar belakang."
 }

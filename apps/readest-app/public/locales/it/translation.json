@@ -406,7 +406,6 @@
   "Lock All": "Blocca tutto",
   "Reset": "Ripristina",
   "Edit Metadata": "Modifica metadati",
-  "Locked": "Bloccato",
   "Select Metadata Source": "Seleziona fonte metadati",
   "Keep manual input": "Mantieni input manuale",
   "Google Books": "Google Books",
@@ -3266,5 +3265,12 @@
   "Unable to register Readest with this server. Check the server address.": "Impossibile registrare Readest su questo server. Controlla l'indirizzo del server.",
   "The sign-in didn’t finish. Start it again from Settings.": "L'accesso non è stato completato. Riavvialo dalle Impostazioni.",
   "Sign-in did not complete in time": "L'accesso non è stato completato in tempo",
-  "Updating X-Ray…": "Aggiornamento di X-Ray…"
+  "Updating X-Ray…": "Aggiornamento di X-Ray…",
+  "Text recognition failed on page {{page}}": "Riconoscimento del testo non riuscito a pagina {{page}}",
+  "Text recognition failed": "Riconoscimento del testo non riuscito",
+  "Recognize Text": "Riconoscimento del testo",
+  "Text Language": "Lingua del testo",
+  "Recognizing text: {{progress}}%": "Riconoscimento del testo: {{progress}}%",
+  "Preparing text recognition...": "Preparazione del riconoscimento del testo...",
+  "Text recognition continues in the background.": "Il riconoscimento del testo continua in background."
 }

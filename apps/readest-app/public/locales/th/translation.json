@@ -400,7 +400,6 @@
   "Lock All": "ล็อคทั้งหมด",
   "Reset": "รีเซ็ต",
   "Edit Metadata": "แก้ไขข้อมูลเมตา",
-  "Locked": "ล็อคแล้ว",
   "Select Metadata Source": "เลือกแหล่งข้อมูลเมตา",
   "Keep manual input": "เก็บข้อมูลที่ป้อนด้วยตนเอง",
   "Google Books": "Google Books",
@@ -3108,5 +3107,12 @@
   "Unable to register Readest with this server. Check the server address.": "ไม่สามารถลงทะเบียน Readest กับเซิร์ฟเวอร์นี้ได้ ตรวจสอบที่อยู่เซิร์ฟเวอร์",
   "The sign-in didn’t finish. Start it again from Settings.": "การลงชื่อเข้าใช้ไม่เสร็จสมบูรณ์ เริ่มใหม่จากการตั้งค่า",
   "Sign-in did not complete in time": "การลงชื่อเข้าใช้ไม่เสร็จภายในเวลาที่กำหนด",
-  "Updating X-Ray…": "กำลังอัปเดต X-Ray…"
+  "Updating X-Ray…": "กำลังอัปเดต X-Ray…",
+  "Text recognition failed on page {{page}}": "การรู้จำข้อความในหน้า {{page}} ล้มเหลว",
+  "Text recognition failed": "การรู้จำข้อความล้มเหลว",
+  "Recognize Text": "การรู้จำข้อความ",
+  "Text Language": "ภาษาของข้อความ",
+  "Recognizing text: {{progress}}%": "กำลังรู้จำข้อความ: {{progress}}%",
+  "Preparing text recognition...": "กำลังเตรียมการรู้จำข้อความ...",
+  "Text recognition continues in the background.": "การรู้จำข้อความจะดำเนินต่อในเบื้องหลัง"
 }

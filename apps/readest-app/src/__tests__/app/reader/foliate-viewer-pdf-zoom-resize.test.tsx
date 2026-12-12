@@ -33,6 +33,7 @@ const { readerState, bookDataState, themeState, rendererState } = vi.hoisted(() 
         zoomLevel: 150,
       } as Record<string, unknown>,
       setProgress: vi.fn(),
+      viewStates: {},
       getViewState: () => ({ isPrimary: true }),
       getViewSettings: () => readerState.viewSettings,
       setView: () => {},

@@ -428,7 +428,6 @@
   "Added": "එක් කරන ලදී",
   "File Size": "ගොනු ප්‍රමාණය",
   "No description available": "විස්තරයක් ලබා ගත නොහැක",
-  "Locked": "අගුළු දමන ලදී",
   "Select Metadata Source": "Metadata මූලාශ්‍රය තෝරන්න",
   "Keep manual input": "අතින් ඇතුල් කළ දේ තබාගන්න",
   "A new version of Readest is available!": "Readest හි නව සංස්කරණයක් ලබා ගත හැක!",
@@ -3187,5 +3186,12 @@
   "Unable to register Readest with this server. Check the server address.": "මෙම සේවාදායකයේ Readest ලියාපදිංචි කළ නොහැක. සේවාදායක ලිපිනය පරීක්ෂා කරන්න.",
   "The sign-in didn’t finish. Start it again from Settings.": "පුරනය අවසන් නොවීය. සැකසුම් වෙතින් නැවත ආරම්භ කරන්න.",
   "Sign-in did not complete in time": "පුරනය නියමිත වේලාවට අවසන් නොවීය",
-  "Updating X-Ray…": "X-Ray යාවත්කාලීන වෙමින්…"
+  "Updating X-Ray…": "X-Ray යාවත්කාලීන වෙමින්…",
+  "Text recognition failed on page {{page}}": "පිටුව {{page}} හි පෙළ හඳුනාගැනීම අසාර්ථක විය",
+  "Text recognition failed": "පෙළ හඳුනාගැනීම අසාර්ථක විය",
+  "Recognize Text": "පෙළ හඳුනාගැනීම",
+  "Text Language": "පෙළේ භාෂාව",
+  "Recognizing text: {{progress}}%": "පෙළ හඳුනාගනිමින්: {{progress}}%",
+  "Preparing text recognition...": "පෙළ හඳුනාගැනීම සූදානම් කරමින්...",
+  "Text recognition continues in the background.": "පෙළ හඳුනාගැනීම පසුබිමේ දිගටම සිදු වේ."
 }

@@ -400,7 +400,6 @@
   "Lock All": "全部鎖定",
   "Reset": "重設",
   "Edit Metadata": "編輯中繼資料",
-  "Locked": "已鎖定",
   "Select Metadata Source": "選擇中繼資料來源",
   "Keep manual input": "保留手動輸入",
   "Google Books": "Google 圖書",
@@ -3108,5 +3107,12 @@
   "Unable to register Readest with this server. Check the server address.": "無法在此伺服器上註冊 Readest。請檢查伺服器位址。",
   "The sign-in didn’t finish. Start it again from Settings.": "登入未完成。請在設定中重新開始。",
   "Sign-in did not complete in time": "登入未在時限內完成",
-  "Updating X-Ray…": "正在更新 X-Ray…"
+  "Updating X-Ray…": "正在更新 X-Ray…",
+  "Text recognition failed on page {{page}}": "第 {{page}} 頁文字辨識失敗",
+  "Text recognition failed": "文字辨識失敗",
+  "Recognize Text": "文字辨識",
+  "Text Language": "文字語言",
+  "Recognizing text: {{progress}}%": "正在辨識文字：{{progress}}%",
+  "Preparing text recognition...": "正在準備文字辨識...",
+  "Text recognition continues in the background.": "文字辨識將在背景繼續。"
 }

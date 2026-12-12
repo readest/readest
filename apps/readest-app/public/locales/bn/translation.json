@@ -428,7 +428,6 @@
   "Added": "যোগ করা হয়েছে",
   "File Size": "ফাইল সাইজ",
   "No description available": "কোন বিবরণ উপলব্ধ নয়",
-  "Locked": "লক করা",
   "Select Metadata Source": "মেটাডেটা সোর্স নির্বাচন",
   "Keep manual input": "ম্যানুয়াল ইনপুট রাখুন",
   "A new version of Readest is available!": "রিডেস্টের একটি নতুন সংস্করণ উপলব্ধ!",
@@ -3187,5 +3186,12 @@
   "Unable to register Readest with this server. Check the server address.": "এই সার্ভারে Readest নিবন্ধন করা যায়নি। সার্ভারের ঠিকানা যাচাই করুন।",
   "The sign-in didn’t finish. Start it again from Settings.": "সাইন ইন সম্পূর্ণ হয়নি। সেটিংস থেকে আবার শুরু করুন।",
   "Sign-in did not complete in time": "সাইন ইন সময়মতো সম্পূর্ণ হয়নি",
-  "Updating X-Ray…": "X-Ray আপডেট হচ্ছে…"
+  "Updating X-Ray…": "X-Ray আপডেট হচ্ছে…",
+  "Text recognition failed on page {{page}}": "পৃষ্ঠা {{page}}-এ টেক্সট শনাক্তকরণ ব্যর্থ হয়েছে",
+  "Text recognition failed": "টেক্সট শনাক্তকরণ ব্যর্থ হয়েছে",
+  "Recognize Text": "টেক্সট শনাক্তকরণ",
+  "Text Language": "টেক্সটের ভাষা",
+  "Recognizing text: {{progress}}%": "টেক্সট শনাক্ত করা হচ্ছে: {{progress}}%",
+  "Preparing text recognition...": "টেক্সট শনাক্তকরণ প্রস্তুত করা হচ্ছে...",
+  "Text recognition continues in the background.": "টেক্সট শনাক্তকরণ ব্যাকগ্রাউন্ডে চলতে থাকবে।"
 }

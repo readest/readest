@@ -403,7 +403,6 @@
   "Lock All": "Alles vergrendelen",
   "Reset": "Herstellen",
   "Edit Metadata": "Metadata bewerken",
-  "Locked": "Vergrendeld",
   "Select Metadata Source": "Selecteer metadata bron",
   "Keep manual input": "Handmatige invoer behouden",
   "Google Books": "Google Books",
@@ -3187,5 +3186,12 @@
   "Unable to register Readest with this server. Check the server address.": "Kan Readest niet registreren bij deze server. Controleer het serveradres.",
   "The sign-in didn’t finish. Start it again from Settings.": "Het aanmelden is niet voltooid. Begin opnieuw via Instellingen.",
   "Sign-in did not complete in time": "Het aanmelden is niet op tijd voltooid",
-  "Updating X-Ray…": "X-Ray wordt bijgewerkt…"
+  "Updating X-Ray…": "X-Ray wordt bijgewerkt…",
+  "Text recognition failed on page {{page}}": "Tekstherkenning mislukt op pagina {{page}}",
+  "Text recognition failed": "Tekstherkenning mislukt",
+  "Recognize Text": "Tekstherkenning",
+  "Text Language": "Taal van de tekst",
+  "Recognizing text: {{progress}}%": "Tekst herkennen: {{progress}}%",
+  "Preparing text recognition...": "Tekstherkenning voorbereiden...",
+  "Text recognition continues in the background.": "Tekstherkenning gaat door op de achtergrond."
 }

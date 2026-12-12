@@ -415,7 +415,6 @@
   "Lock All": "قفل الكل",
   "Reset": "إعادة تعيين",
   "Edit Metadata": "تحرير البيانات الوصفية",
-  "Locked": "مقفل",
   "Select Metadata Source": "اختر مصدر البيانات الوصفية",
   "Keep manual input": "الاحتفاظ بالإدخال اليدوي",
   "Google Books": "كتب جوجل",
@@ -3503,5 +3502,12 @@
   "Unable to register Readest with this server. Check the server address.": "تعذّر تسجيل Readest على هذا الخادم. تحقّق من عنوان الخادم.",
   "The sign-in didn’t finish. Start it again from Settings.": "لم يكتمل تسجيل الدخول. ابدأه من جديد من الإعدادات.",
   "Sign-in did not complete in time": "لم يكتمل تسجيل الدخول في الوقت المحدد",
-  "Updating X-Ray…": "جارٍ تحديث X-Ray…"
+  "Updating X-Ray…": "جارٍ تحديث X-Ray…",
+  "Text recognition failed on page {{page}}": "فشل التعرف على النص في الصفحة {{page}}",
+  "Text recognition failed": "فشل التعرف على النص",
+  "Recognize Text": "التعرف على النص",
+  "Text Language": "لغة النص",
+  "Recognizing text: {{progress}}%": "جارٍ التعرف على النص: {{progress}}%",
+  "Preparing text recognition...": "جاري تحضير التعرف على النص...",
+  "Text recognition continues in the background.": "يستمر التعرف على النص في الخلفية."
 }

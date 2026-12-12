@@ -85,7 +85,13 @@ export class RSVPController extends EventTarget {
   private countdown: number | null = null;
   // When the current run of playback began, for the warm-up ramp.
   private playbackStartTime: number | null = null;
-  private cachedWords: { docIndex: number; doc: Document; words: RsvpWord[] } | null = null;
+  private cachedWords: {
+    docIndex: number;
+    doc: Document;
+    // The node of the first word: recognized text read again replaces it.
+    node?: Node;
+    words: RsvpWord[];
+  } | null = null;
 
   // Slice 3a (#3235): externally-driven sync (e.g. TTS drives RSVP word display).
   // #lastSyncIndex is a monotonic cursor so forward word-by-word sync scans from
@@ -1295,13 +1301,16 @@ export class RSVPController extends EventTarget {
     if (
       this.cachedWords &&
       this.cachedWords.docIndex === docIndex &&
-      this.cachedWords.doc === doc
+      this.cachedWords.doc === doc &&
+      this.cachedWords.node?.isConnected !== false
     ) {
       return this.cachedWords.words;
     }
 
     const words = this.extractWordsFromElement(doc.body, doc, docIndex);
-    this.cachedWords = { docIndex, doc, words };
+    // A scanned page gets its text once it's recognized.
+    const node = words[0]?.range?.startContainer;
+    if (words.length) this.cachedWords = { docIndex, doc, node, words };
     return words;
   }
 

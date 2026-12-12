@@ -400,7 +400,6 @@
   "Lock All": "모두 잠금",
   "Reset": "초기화",
   "Edit Metadata": "메타데이터 편집",
-  "Locked": "잠김",
   "Select Metadata Source": "메타데이터 소스 선택",
   "Keep manual input": "수동 입력 유지",
   "Google Books": "구글 북스",
@@ -3108,5 +3107,12 @@
   "Unable to register Readest with this server. Check the server address.": "이 서버에 Readest를 등록할 수 없습니다. 서버 주소를 확인하세요.",
   "The sign-in didn’t finish. Start it again from Settings.": "로그인이 완료되지 않았습니다. 설정에서 다시 시작하세요.",
   "Sign-in did not complete in time": "로그인이 제시간에 완료되지 않았습니다",
-  "Updating X-Ray…": "X-Ray 업데이트 중…"
+  "Updating X-Ray…": "X-Ray 업데이트 중…",
+  "Text recognition failed on page {{page}}": "{{page}} 페이지의 텍스트 인식에 실패했습니다",
+  "Text recognition failed": "텍스트 인식에 실패했습니다",
+  "Recognize Text": "텍스트 인식",
+  "Text Language": "텍스트 언어",
+  "Recognizing text: {{progress}}%": "텍스트 인식 중: {{progress}}%",
+  "Preparing text recognition...": "텍스트 인식 준비 중...",
+  "Text recognition continues in the background.": "텍스트 인식이 백그라운드에서 계속됩니다."
 }

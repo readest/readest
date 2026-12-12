@@ -403,7 +403,6 @@
   "Lock All": "Κλείδωμα όλων",
   "Reset": "Επαναφορά",
   "Edit Metadata": "Επεξεργασία μεταδεδομένων",
-  "Locked": "Κλειδωμένο",
   "Select Metadata Source": "Επιλέξτε πηγή μεταδεδομένων",
   "Keep manual input": "Διατήρηση χειροκίνητης εισαγωγής",
   "Google Books": "Google Books",
@@ -3187,5 +3186,12 @@
   "Unable to register Readest with this server. Check the server address.": "Δεν είναι δυνατή η εγγραφή του Readest σε αυτόν τον διακομιστή. Ελέγξτε τη διεύθυνση του διακομιστή.",
   "The sign-in didn’t finish. Start it again from Settings.": "Η σύνδεση δεν ολοκληρώθηκε. Ξεκινήστε την ξανά από τις Ρυθμίσεις.",
   "Sign-in did not complete in time": "Η σύνδεση δεν ολοκληρώθηκε εγκαίρως",
-  "Updating X-Ray…": "Ενημέρωση X-Ray σε εξέλιξη…"
+  "Updating X-Ray…": "Ενημέρωση X-Ray σε εξέλιξη…",
+  "Text recognition failed on page {{page}}": "Η αναγνώριση κειμένου απέτυχε στη σελίδα {{page}}",
+  "Text recognition failed": "Η αναγνώριση κειμένου απέτυχε",
+  "Recognize Text": "Αναγνώριση κειμένου",
+  "Text Language": "Γλώσσα κειμένου",
+  "Recognizing text: {{progress}}%": "Αναγνώριση κειμένου: {{progress}}%",
+  "Preparing text recognition...": "Προετοιμασία αναγνώρισης κειμένου...",
+  "Text recognition continues in the background.": "Η αναγνώριση κειμένου συνεχίζεται στο παρασκήνιο."
 }

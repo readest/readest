@@ -825,7 +825,6 @@
   "Added": "Hozzáadva",
   "File Size": "Fájlméret",
   "No description available": "Nincs elérhető leírás",
-  "Locked": "Zárolva",
   "Select Metadata Source": "Metaadatforrás kiválasztása",
   "Keep manual input": "Kézi bevitel megtartása",
   "Please enter a model ID": "Kérjük, adja meg a modell azonosítót",
@@ -3187,5 +3186,12 @@
   "Unable to register Readest with this server. Check the server address.": "Nem sikerült regisztrálni a Readestet ezen a szerveren. Ellenőrizze a szerver címét.",
   "The sign-in didn’t finish. Start it again from Settings.": "A bejelentkezés nem fejeződött be. Kezdje újra a Beállításokban.",
   "Sign-in did not complete in time": "A bejelentkezés nem fejeződött be időben",
-  "Updating X-Ray…": "X-Ray frissítése folyamatban…"
+  "Updating X-Ray…": "X-Ray frissítése folyamatban…",
+  "Text recognition failed on page {{page}}": "A szövegfelismerés nem sikerült ezen az oldalon: {{page}}",
+  "Text recognition failed": "A szövegfelismerés nem sikerült",
+  "Recognize Text": "Szövegfelismerés",
+  "Text Language": "Szöveg nyelve",
+  "Recognizing text: {{progress}}%": "Szöveg felismerése: {{progress}}%",
+  "Preparing text recognition...": "Szövegfelismerés előkészítése...",
+  "Text recognition continues in the background.": "A szövegfelismerés a háttérben folytatódik."
 }

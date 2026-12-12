@@ -407,7 +407,6 @@
   "Lock All": "Tümünü kilitle",
   "Reset": "Sıfırla",
   "Edit Metadata": "Meta verileri düzenle",
-  "Locked": "Kilitli",
   "Select Metadata Source": "Meta veri kaynağını seç",
   "Keep manual input": "Manuel girişi koru",
   "Google Books": "Google Books",
@@ -3187,5 +3186,12 @@
   "Unable to register Readest with this server. Check the server address.": "Readest bu sunucuya kaydedilemedi. Sunucu adresini kontrol edin.",
   "The sign-in didn’t finish. Start it again from Settings.": "Oturum açma tamamlanmadı. Ayarlar'dan yeniden başlatın.",
   "Sign-in did not complete in time": "Oturum açma zamanında tamamlanmadı",
-  "Updating X-Ray…": "X-Ray güncelleniyor…"
+  "Updating X-Ray…": "X-Ray güncelleniyor…",
+  "Text recognition failed on page {{page}}": "{{page}}. sayfada metin tanıma başarısız oldu",
+  "Text recognition failed": "Metin tanıma başarısız oldu",
+  "Recognize Text": "Metin Tanıma",
+  "Text Language": "Metin Dili",
+  "Recognizing text: {{progress}}%": "Metin tanınıyor: %{{progress}}",
+  "Preparing text recognition...": "Metin tanıma hazırlanıyor...",
+  "Text recognition continues in the background.": "Metin tanıma arka planda devam ediyor."
 }

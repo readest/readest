@@ -401,7 +401,6 @@
   "Lock All": "全部锁定",
   "Reset": "重置",
   "Edit Metadata": "编辑元数据",
-  "Locked": "已锁定",
   "Select Metadata Source": "选择元数据来源",
   "Keep manual input": "保留手动输入",
   "Google Books": "谷歌图书",
@@ -3108,5 +3107,12 @@
   "Unable to register Readest with this server. Check the server address.": "无法在此服务器上注册 Readest。请检查服务器地址。",
   "The sign-in didn’t finish. Start it again from Settings.": "登录未完成。请在设置中重新开始。",
   "Sign-in did not complete in time": "登录未在规定时间内完成",
-  "Updating X-Ray…": "正在更新 X-Ray…"
+  "Updating X-Ray…": "正在更新 X-Ray…",
+  "Text recognition failed on page {{page}}": "第 {{page}} 页文字识别失败",
+  "Text recognition failed": "文字识别失败",
+  "Recognize Text": "文字识别",
+  "Text Language": "文本语言",
+  "Recognizing text: {{progress}}%": "正在识别文字：{{progress}}%",
+  "Preparing text recognition...": "正在准备文字识别...",
+  "Text recognition continues in the background.": "文字识别将在后台继续。"
 }

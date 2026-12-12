@@ -1285,7 +1285,6 @@
   "Pages": "გვერდები",
   "File Path": "ფაილის მისამართი",
   "No description available": "აღწერა მიუწვდომელია",
-  "Locked": "დაბლოკილია",
   "Select Metadata Source": "აირჩიეთ მეტამონაცემების წყარო",
   "Keep manual input": "ხელით შეყვანილის შენარჩუნება",
   "Passphrase must be at least 8 characters": "საიდუმლო ფრაზა უნდა შეიცავდეს მინიმუმ 8 სიმბოლოს",
@@ -3187,5 +3186,12 @@
   "Unable to register Readest with this server. Check the server address.": "Readest-ის რეგისტრაცია ამ სერვერზე ვერ მოხერხდა. შეამოწმეთ სერვერის მისამართი.",
   "The sign-in didn’t finish. Start it again from Settings.": "შესვლა არ დასრულდა. დაიწყეთ ხელახლა პარამეტრებიდან.",
   "Sign-in did not complete in time": "შესვლა დროულად არ დასრულდა",
-  "Updating X-Ray…": "X-Ray-ის განახლება მიმდინარეობს…"
+  "Updating X-Ray…": "X-Ray-ის განახლება მიმდინარეობს…",
+  "Text recognition failed on page {{page}}": "ტექსტის ამოცნობა ვერ მოხერხდა გვერდზე {{page}}",
+  "Text recognition failed": "ტექსტის ამოცნობა ვერ მოხერხდა",
+  "Recognize Text": "ტექსტის ამოცნობა",
+  "Text Language": "ტექსტის ენა",
+  "Recognizing text: {{progress}}%": "მიმდინარეობს ტექსტის ამოცნობა: {{progress}}%",
+  "Preparing text recognition...": "მიმდინარეობს ტექსტის ამოცნობის მომზადება...",
+  "Text recognition continues in the background.": "ტექსტის ამოცნობა ფონურ რეჟიმში გრძელდება."
 }
