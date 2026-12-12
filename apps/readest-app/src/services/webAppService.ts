@@ -427,10 +427,20 @@ const writeWebFile = async (path: string, base: BaseDir, content: string | Array
     );
     const handle = await dir.getFileHandle(name, { create: true });
     try {
-      // A File streams from disk, and a RemoteFile has its bytes only in stream().
-      // The writable replaces the old file only once it closes.
-      const source = content instanceof File ? content.stream() : new Blob([content]).stream();
-      await source.pipeTo(await handle.createWritable());
+      // File subclasses such as RemoteFile supply their bytes through their own stream.
+      if (content instanceof File && content.constructor !== File) {
+        await content.stream().pipeTo(await handle.createWritable());
+      } else {
+        // The browser can copy a local File directly without piping chunks through JS.
+        const writable = await handle.createWritable();
+        try {
+          await writable.write(content);
+          await writable.close();
+        } catch (error) {
+          await writable.abort().catch(() => {});
+          throw error;
+        }
+      }
     } catch (error) {
       // An empty new file would pass exists() and hide a copy in IndexedDB.
       if (!existed) await removeEntryWhenUnlocked(dir, name);
@@ -598,14 +608,9 @@ export class WebAppService extends BaseAppService {
   override hasSafeAreaInset = isPWA();
 
   override async init() {
-    await this.loadSettings();
+    const settings = await this.loadSettings();
     await this.prepareBooksDir();
-    await this.runMigrations();
-  }
-
-  override async runMigrations() {
     try {
-      const settings = await this.loadSettings();
       const lastMigrationVersion = settings.migrationVersion || 0;
 
       await super.runMigrations(lastMigrationVersion, settings);

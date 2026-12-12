@@ -245,6 +245,8 @@ const isMobileWebView = () =>
   (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
 
 async function configurePDFWorker() {
+  // Load PDF.js alongside the Foliate adapter. The adapter uses the same module.
+  await import('@pdfjs/pdf.min.mjs');
   // PDF.js 6 uses transferToFixedLength inside its worker, but WebKit 16 does
   // not provide it. PDF.js swallows the resulting worker error and renders an
   // empty operator list, leaving both the cover and every page blank (#6015).
@@ -254,7 +256,6 @@ async function configurePDFWorker() {
   const shrinkImages = isMobileWebView();
   if (!needsTransferPolyfill && !shrinkImages) return;
 
-  await import('@pdfjs/pdf.min.mjs');
   const { pdfjsLib } = globalThis as typeof globalThis & { pdfjsLib: PDFJSGlobal };
   const workerURL = new URL('/vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
   const prelude = [
@@ -391,8 +392,7 @@ export class DocumentLoader {
     this.widePages = options.widePages;
   }
 
-  private async isZip(): Promise<boolean> {
-    const arr = new Uint8Array(await this.file.slice(0, 4).arrayBuffer());
+  private async isZip(arr: Uint8Array): Promise<boolean> {
     // Standard local file header signature is PK\x03\x04, but some non-conformant
     // EPUB writers emit malformed bytes (e.g., PK\x03\x02) on the first entry.
     // The archive is still readable via the central directory, so don't gate on
@@ -432,8 +432,7 @@ export class DocumentLoader {
     return false;
   }
 
-  private async isPDF(): Promise<boolean> {
-    const arr = new Uint8Array(await this.file.slice(0, 5).arrayBuffer());
+  private isPDF(arr: Uint8Array): boolean {
     return (
       arr[0] === 0x25 && arr[1] === 0x50 && arr[2] === 0x44 && arr[3] === 0x46 && arr[4] === 0x2d
     );
@@ -692,7 +691,16 @@ export class DocumentLoader {
         const { file: epubFile } = await new TxtToEpubConverter().convert({ file: this.file });
         return await new DocumentLoader(epubFile).open();
       }
-      if (await this.isZip()) {
+      // A PDF signature rules out the damaged ZIP fallback and its 64 KiB tail read.
+      const header = new Uint8Array(await this.file.slice(0, 5).arrayBuffer());
+      if (this.isPDF(header)) {
+        const [{ makePDF }] = await Promise.all([
+          import('foliate-js/pdf.js'),
+          configurePDFWorker(),
+        ]);
+        book = await makePDF(this.file);
+        format = 'PDF';
+      } else if (await this.isZip(header)) {
         // EPUB-only fast path: ask Rust to pre-read OPF/nav/ncx + sizes.
         // CBZ/FBZ skip this -- they have no OPF and Rust has no parser
         // for them. We probe `isEPUBLike()` (= isZip but not CBZ/FBZ)
@@ -766,11 +774,6 @@ export class DocumentLoader {
           });
           format = 'EPUB';
         }
-      } else if (await this.isPDF()) {
-        await configurePDFWorker();
-        const { makePDF } = await import('foliate-js/pdf.js');
-        book = await makePDF(this.file);
-        format = 'PDF';
       } else if (await (await import('foliate-js/mobi.js')).isMOBI(this.file)) {
         const fflate = await import('foliate-js/vendor/fflate.js');
         const { MOBI } = await import('foliate-js/mobi.js');

@@ -201,29 +201,25 @@ export async function loadSettings(ctx: Context): Promise<SystemSettings> {
 
   if (settings.bookshelves) settings.bookshelves = mergeBookshelfStates(settings.bookshelves);
 
+  // One save writes both the backup and the main file. Finish all first-run
+  // changes before saving so a reader never sees a partial set of device IDs.
+  let changed = false;
   if (!settings.kosync.deviceId) {
-    settings.kosync.deviceId = uuidv4();
-    await saveSettings(ctx.fs, settings);
+    settings.kosync = { ...settings.kosync, deviceId: uuidv4() };
+    changed = true;
   }
-
   if (!settings.bookorbit.deviceId) {
-    settings.bookorbit.deviceId = uuidv4();
-    await saveSettings(ctx.fs, settings);
+    settings.bookorbit = { ...settings.bookorbit, deviceId: uuidv4() };
+    changed = true;
   }
-
   if (!settings.replicaDeviceId) {
     settings.replicaDeviceId = uuidv4();
-    await saveSettings(ctx.fs, settings);
+    changed = true;
   }
 
   // iOS device-to-device migration copies settings.json, sync IDs included (#7558).
-  if (ctx.isIOSApp && (await ensureDeviceIdentity(settings))) {
-    await saveSettings(ctx.fs, settings);
-  }
-
-  if (migrateBookshelfSettings(settings)) {
-    await saveSettings(ctx.fs, settings);
-  }
+  if (ctx.isIOSApp && (await ensureDeviceIdentity(settings))) changed = true;
+  if (migrateBookshelfSettings(settings) || changed) await saveSettings(ctx.fs, settings);
 
   return settings;
 }

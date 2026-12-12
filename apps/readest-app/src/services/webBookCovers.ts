@@ -53,6 +53,11 @@ export async function resolveBookCoverUrl(source?: string | null): Promise<strin
         if (url.startsWith('blob:')) URL.revokeObjectURL(url);
         return null;
       }
+      // A storage miss returns the file path. A later mount can retry the read.
+      if (!url.startsWith('blob:')) {
+        covers.delete(hash);
+        return null;
+      }
       entry.url = url;
       return url;
     })
@@ -87,7 +92,9 @@ export function evictWebBookCover(hash: string): boolean {
 }
 
 function invalidateCover(hash: string) {
-  if (evictWebBookCover(hash)) changes.dispatchEvent(new Event(hash));
+  // A mounted card may still be waiting for a cover that failed to load.
+  evictWebBookCover(hash);
+  changes.dispatchEvent(new Event(hash));
 }
 
 export function invalidateWebBookCoverPath(path: string, recursive = false) {
