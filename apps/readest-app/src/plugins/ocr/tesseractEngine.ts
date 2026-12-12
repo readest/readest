@@ -203,27 +203,23 @@ const drawPage = (
   return canvas;
 };
 
-const prepareCanvas = (image: OcrCanvas, page: OcrImagePage): PreparedMangaImage => {
-  const size = getOcrSize(image.width, image.height);
-  const unchanged = size.width === image.width && size.height === image.height;
-  return {
-    image: unchanged ? image : drawPage(image, size),
-    page: { ...page, ...size },
-  };
-};
-
 const prepareMangaImage = async (
-  image: ImageLike,
+  image: OcrCanvas | ImageBitmap | string,
   page: OcrImagePage,
   loadImage: MangaImageLoader,
 ): Promise<PreparedMangaImage> => {
-  if (isOcrCanvas(image)) return prepareCanvas(image, page);
-  const loaded = await loadImage(String(image));
+  const loaded = typeof image === 'string' ? await loadImage(image) : image;
+  const source = 'image' in loaded ? loaded.image : loaded;
   try {
     const size = getOcrSize(loaded.width, loaded.height);
-    return { image: drawPage(loaded.image, size), page: { ...page, ...size } };
+    const unchanged = size.width === loaded.width && size.height === loaded.height;
+    // Draw a transferred bitmap directly at OCR size, even for a zoomed scan.
+    return {
+      image: unchanged && isOcrCanvas(source) ? source : drawPage(source, size),
+      page: { ...page, ...size },
+    };
   } finally {
-    if ('close' in loaded.image) loaded.image.close();
+    if ('close' in source) source.close();
   }
 };
 
@@ -270,15 +266,17 @@ export class TesseractOcrEngine {
     this.#loadLanguageAsset = languageAssetLoader;
   }
 
-  async recognize(image: ImageLike, page: OcrImagePage, signal?: AbortSignal): Promise<OcrPage> {
+  async recognize(
+    image: OcrCanvas | ImageBitmap | string,
+    page: OcrImagePage,
+    signal?: AbortSignal,
+  ): Promise<OcrPage> {
     signal?.throwIfAborted();
-    // Tesseract reads the lines of a whole page well; PP-OCR's readers read better where they exist.
-    const result = await (this.#mangaMode || this.#lineReader
-      ? this.#recognizeLines(image, page, signal)
-      : this.#recognizeWholePage(
-          await prepareMangaImage(image, page, this.#loadMangaImage),
-          signal,
-        ));
+    const prepared = await prepareMangaImage(image, page, this.#loadMangaImage);
+    signal?.throwIfAborted();
+    if (this.#terminated) throw new Error('OCR engine has been terminated');
+    if (!this.#mangaMode && !this.#lineReader) return this.#recognizeWholePage(prepared, signal);
+    const result = await this.#recognizeLines(prepared, signal);
     // A page read without the detector or reader, or only in part, is read again once they load.
     if (this.#mangaDetectorUnavailable || this.#lineRecognizerUnavailable)
       return { ...result, incomplete: true };
@@ -295,14 +293,7 @@ export class TesseractOcrEngine {
   }
 
   /** Finds the lines of the page and reads each, or reads the whole page if it can't. */
-  async #recognizeLines(
-    image: ImageLike,
-    page: OcrImagePage,
-    signal?: AbortSignal,
-  ): Promise<OcrPage> {
-    const prepared = await prepareMangaImage(image, page, this.#loadMangaImage);
-    signal?.throwIfAborted();
-    if (this.#terminated) throw new Error('OCR engine has been terminated');
+  async #recognizeLines(prepared: PreparedMangaImage, signal?: AbortSignal): Promise<OcrPage> {
     if (this.#mangaDetectorUnavailable) return this.#recognizeWholePage(prepared, signal);
     this.#prepareRecognizer();
     this.#onProgress?.({ status: 'detecting text', progress: 0 });
