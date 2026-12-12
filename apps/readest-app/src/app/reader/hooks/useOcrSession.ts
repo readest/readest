@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { OcrSession } from '@/app/reader/services/ocr/ocrSession';
+import type { BookDoc } from '@/libs/document';
 import type { OcrPage } from '@/services/plugins/ocr';
 import type { OcrEngineProgress } from '@/app/reader/services/ocr/ocrPluginEngine';
 import { getOcrTextLanguage, getTesseractLanguages } from '@/plugins/ocr/tesseractLanguages';
@@ -10,6 +11,7 @@ interface UseOcrSessionOptions {
   language?: string | readonly string[];
   mangaFallback?: boolean;
   mangaMode?: boolean;
+  renderPdfPage?: BookDoc['getPageThumbnail'];
   getDocuments?: () => readonly { doc?: Document; index?: number }[];
   onProgress?: (progress: OcrEngineProgress) => void;
   onError?: (error: unknown, pageIndex: number) => void;
@@ -21,6 +23,7 @@ export const useOcrSession = ({
   language,
   mangaFallback = false,
   mangaMode = false,
+  renderPdfPage,
   getDocuments,
   onProgress,
   onError,
@@ -103,6 +106,7 @@ export const useOcrSession = ({
       .then(([{ OcrSession }, { OcrPluginEngine }]) => {
         if (closed) return;
         session = new OcrSession({
+          renderPdfPage,
           createEngine: () =>
             new OcrPluginEngine({
               languages,
@@ -132,7 +136,7 @@ export const useOcrSession = ({
       sessionRef.current = null;
       void session?.terminate();
     };
-  }, [languages, mangaMode, needed, processKnownDocuments, textLanguage]);
+  }, [languages, mangaMode, needed, processKnownDocuments, renderPdfPage, textLanguage]);
 
   useEffect(() => {
     const session = sessionRef.current;
