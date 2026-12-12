@@ -316,6 +316,12 @@ export interface BookTagEdits {
   remove: string[];
 }
 
+export const applyBookTagDelta = (current: string[], edits: BookTagEdits): string[] => {
+  const kept = current.filter((tag) => !edits.remove.includes(tag.trim()));
+  const added = edits.add.filter((tag) => !kept.some((k) => k.trim() === tag));
+  return kept.length === current.length && added.length === 0 ? current : [...kept, ...added];
+};
+
 // Returns a new array where only the books whose tags actually change are new
 // objects. Tags merge with the metadata group on its own clock, so a changed
 // book stamps metadataUpdatedAt like a metadata edit does, leaving updatedAt
@@ -329,10 +335,8 @@ export const applyBookTagEdits = (
   books.map((book) => {
     if (book.deletedAt || !selectedHashes.includes(book.hash)) return book;
     const current = book.tags ?? [];
-    const kept = current.filter((tag) => !edits.remove.includes(tag.trim()));
-    const added = edits.add.filter((tag) => !kept.some((k) => k.trim() === tag));
-    if (kept.length === current.length && added.length === 0) return book;
-    return { ...book, tags: [...kept, ...added], metadataUpdatedAt: now };
+    const tags = applyBookTagDelta(current, edits);
+    return tags === current ? book : { ...book, tags, metadataUpdatedAt: now };
   });
 
 const getBookValuesText = (book: Book): string =>

@@ -11,10 +11,25 @@ vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string) => s,
 }));
 
+const { moveLinkedCalibreBook, requestStoragePermission } = vi.hoisted(() => ({
+  moveLinkedCalibreBook: vi.fn(),
+  requestStoragePermission: vi.fn(),
+}));
+vi.mock('@/services/calibreLocal', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/calibreLocal')>()),
+  moveLinkedCalibreBook,
+}));
+vi.mock('@/utils/permission', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/permission')>()),
+  requestStoragePermission,
+}));
+
 const fileMetadata = { title: 'Title from file', author: 'File Author', language: 'en' };
 
 const appSvc = {
   appPlatform: 'web',
+  isAndroidApp: false,
+  selectDirectory: vi.fn(async () => '/Calibre/New Author'),
   getBookFileSize: vi.fn(async () => 1024),
   fetchBookDetails: vi.fn(async () => null),
   refreshBookMetadata: vi.fn(async (book: Book) => {
@@ -41,15 +56,18 @@ vi.mock('@/store/themeStore', () => ({
   useThemeStore: () => ({ safeAreaInsets: { top: 0, bottom: 0, left: 0, right: 0 } }),
 }));
 
-vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: () => ({
+const linkedLibrary = { calibreLibraryEnabled: false, calibreLibraryFolder: '/Calibre' };
+vi.mock('@/store/settingsStore', () => {
+  const getState = () => ({
     settings: {
+      ...linkedLibrary,
       metadataSeriesCollapsed: true,
       metadataOthersCollapsed: true,
       metadataDescriptionCollapsed: true,
     },
-  }),
-}));
+  });
+  return { useSettingsStore: Object.assign(getState, { getState }) };
+});
 
 vi.mock('@/hooks/useFileSelector', () => ({
   useFileSelector: () => ({ selectFiles: vi.fn() }),
@@ -132,6 +150,46 @@ const makeBook = (): Book =>
     },
   }) as Book;
 
+it('retries the same Calibre move once after Android storage permission is granted', async () => {
+  appSvc.appPlatform = 'tauri';
+  appSvc.isAndroidApp = true;
+  linkedLibrary.calibreLibraryEnabled = true;
+  moveLinkedCalibreBook
+    .mockRejectedValueOnce('Permission denied (os error 13)')
+    .mockResolvedValueOnce('/Calibre/New Author/Old Title (1)/book.epub');
+  requestStoragePermission.mockResolvedValueOnce(true);
+  const book = {
+    ...makeBook(),
+    calibreUuid: 'calibre-book',
+    filePath: '/Calibre/Old Author/Old Title (1)/book.epub',
+  };
+  try {
+    render(
+      <DropdownProvider>
+        <BookDetailModal book={book} isOpen onClose={vi.fn()} />
+      </DropdownProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'More Actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move in Calibre library' }));
+    await waitFor(() => expect(moveLinkedCalibreBook).toHaveBeenCalledTimes(2));
+    expect(requestStoragePermission).toHaveBeenCalledTimes(1);
+    expect(appSvc.selectDirectory).toHaveBeenCalledExactlyOnceWith('write');
+    for (const [directory, chosenBook, destination, isStillLinked] of moveLinkedCalibreBook.mock
+      .calls) {
+      expect([directory, chosenBook, destination]).toEqual([
+        '/Calibre',
+        book,
+        '/Calibre/New Author',
+      ]);
+      expect(isStillLinked()).toBe(true);
+    }
+  } finally {
+    appSvc.appPlatform = 'web';
+    appSvc.isAndroidApp = false;
+    linkedLibrary.calibreLibraryEnabled = false;
+  }
+});
+
 it('refreshes metadata from the current book file and saves it through the edit path', async () => {
   const book = { ...makeBook(), tags: ['keep'] };
   const onUpdate = vi.fn();
@@ -197,7 +255,7 @@ describe('Refresh Cover (#8299)', () => {
     );
 
   const clickRefreshCover = async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'More Actions' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'More Actions' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Refresh Cover' }));
   };
 
@@ -227,7 +285,9 @@ describe('Refresh Cover (#8299)', () => {
       ),
     );
     expect(appSvc.extractBookCover).toHaveBeenCalledWith(book);
-    expect(screen.getByTestId('cover').getAttribute('src')).toBe('blob:file-cover');
+    await waitFor(() =>
+      expect(screen.getByTestId('cover').getAttribute('src')).toBe('blob:file-cover'),
+    );
   });
 
   it('hands the embedded cover over as a cached file on Tauri', async () => {
@@ -290,7 +350,9 @@ describe('Refresh Cover (#8299)', () => {
     expect(onUpdate).toHaveBeenCalledTimes(3);
     expect(onUpdate.mock.calls[2]![1].coverImageUrl).toBeUndefined();
     // Nor show the cover from before the refresh.
-    expect(screen.getByTestId('cover').getAttribute('src')).toBe('blob:file-cover');
+    await waitFor(() =>
+      expect(screen.getByTestId('cover').getAttribute('src')).toBe('blob:file-cover'),
+    );
   });
 
   it('offers Refresh Cover only once the book has metadata to save it with', async () => {
@@ -374,4 +436,37 @@ describe('BookDetailModal purge-on-delete routing', () => {
     expect(handleBookDelete).toHaveBeenCalledTimes(1);
     expect(handleBookPurge).not.toHaveBeenCalled();
   });
+});
+
+it('closes the ordinary metadata editor without waiting for persistence', async () => {
+  let finishSave!: () => void;
+  const onUpdate = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        finishSave = resolve;
+      }),
+  );
+  render(
+    <DropdownProvider>
+      <BookDetailModal
+        book={makeBook()}
+        isOpen
+        onClose={vi.fn()}
+        handleBookMetadataUpdate={onUpdate}
+      />
+    </DropdownProvider>,
+  );
+
+  fireEvent.click(await screen.findByTitle('Edit Metadata'));
+  fireEvent.change(screen.getByPlaceholderText('Enter book title'), {
+    target: { value: 'New local title' },
+  });
+  fireEvent.click(screen.getByText('Save'));
+
+  try {
+    expect(screen.queryByPlaceholderText('Enter book title')).toBeNull();
+    expect(screen.getByText('New local title')).toBeTruthy();
+  } finally {
+    await act(async () => finishSave());
+  }
 });

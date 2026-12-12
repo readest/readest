@@ -32,6 +32,8 @@ import { CustomFont, CustomFontInfo } from '@/styles/fonts';
 import type { ImportedDictionary } from './dictionaries/types';
 import type { SelectedFile } from '@/hooks/useFileSelector';
 
+import { diffStageCalibreFileAction, supportsCalibreFolder } from './calibreLocal';
+import { useSettingsStore } from '@/store/settingsStore';
 import * as BookSvc from './bookService';
 import * as CloudSvc from './cloudService';
 import * as DictSvc from './dictionaries/dictionaryService';
@@ -611,13 +613,25 @@ export abstract class BaseAppService implements AppService {
   }
 
   async exportBook(book: Book): Promise<boolean> {
-    return BookSvc.exportBook(
+    const result = await BookSvc.exportBook(
       this.fs,
       book,
       this.resolveFilePath.bind(this),
       this.copyFile.bind(this),
       this.saveFile.bind(this),
     );
+    const settings = useSettingsStore.getState().settings;
+    if (
+      result &&
+      supportsCalibreFolder(this) &&
+      settings.calibreLibraryEnabled &&
+      settings.calibreLibraryFolder
+    ) {
+      // The platform export returns success, but not the user-selected path.
+      // Keep that as an observation, never infer a destination to overwrite.
+      diffStageCalibreFileAction(settings.calibreLibraryFolder, book, 'copy', null);
+    }
+    return result;
   }
 
   async refreshBookMetadata(book: Book): Promise<boolean> {

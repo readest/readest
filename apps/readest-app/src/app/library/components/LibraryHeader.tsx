@@ -36,6 +36,7 @@ interface LibraryHeaderProps {
   isSelectMode: boolean;
   isSelectAll: boolean;
   onPullLibrary: () => void;
+  onRefreshCalibre?: () => Promise<void>;
   onImportBooksFromFiles: () => void;
   onImportPastedText?: () => void;
   onImportBooksFromDirectory?: () => void;
@@ -59,6 +60,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   isSelectMode,
   isSelectAll,
   onPullLibrary,
+  onRefreshCalibre,
   onImportBooksFromFiles,
   onImportPastedText,
   onImportBooksFromDirectory,
@@ -452,7 +454,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0'
               toggleButton={<MdOutlineMenu role='none' size={iconSize18} />}
             >
-              <SettingsMenu onPullLibrary={onPullLibrary} />
+              <SettingsMenu onPullLibrary={onPullLibrary} onRefreshCalibre={onRefreshCalibre} />
             </Dropdown>
             {appService?.hasWindowBar && (
               <WindowButtons

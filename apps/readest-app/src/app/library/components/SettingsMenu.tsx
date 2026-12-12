@@ -45,10 +45,15 @@ import { type AppLockDialogMode, useAppLockStore } from '@/store/appLockStore';
 
 interface SettingsMenuProps {
   onPullLibrary: (fullRefresh?: boolean, verbose?: boolean) => void;
+  onRefreshCalibre?: () => Promise<void>;
   setIsDropdownOpen?: (isOpen: boolean) => void;
 }
 
-const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdownOpen }) => {
+const SettingsMenu: React.FC<SettingsMenuProps> = ({
+  onPullLibrary,
+  onRefreshCalibre,
+  setIsDropdownOpen,
+}) => {
   const _ = useTranslation();
   const router = useAppRouter();
   const { envConfig, appService } = useEnv();
@@ -196,7 +201,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
     setRefreshMetadataProgress(_('Loading library...'));
     try {
       const books = await appService.loadLibraryBooks();
-      const activeBooks = books.filter((b) => !b.deletedAt);
+      const activeBooks = books.filter((b) => !b.deletedAt && !(onRefreshCalibre && b.calibreUuid));
       let refreshed = 0;
       for (let i = 0; i < activeBooks.length; i++) {
         setRefreshMetadataProgress(`${i + 1} / ${activeBooks.length}`);
@@ -210,6 +215,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
       }
       setLibrary(books);
       await appService.saveLibraryBooks(books);
+      await onRefreshCalibre?.();
       setRefreshMetadataProgress(_('{{count}} books refreshed', { count: refreshed }));
       onPullLibrary(true);
       setTimeout(() => {
