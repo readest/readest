@@ -227,8 +227,8 @@ pub(crate) fn add_book(
         return Err("The linked Calibre library has changed".into());
     }
     let exists: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM books b WHERE lower(b.uuid)=lower(?1) OR (b.title=?2 AND EXISTS(SELECT 1 FROM books_authors_link l JOIN authors a ON a.id=l.author WHERE l.book=b.id AND a.name=?3)))",
-        params![uuid, title, authors[0]], |r| r.get(0))?;
+        "SELECT EXISTS(SELECT 1 FROM books b WHERE lower(b.uuid)=lower(?1) OR (b.title=?2 AND EXISTS(SELECT 1 FROM books_authors_link l JOIN authors a ON a.id=l.author WHERE l.book=b.id AND a.name=?3) AND EXISTS(SELECT 1 FROM data d WHERE d.book=b.id AND upper(d.format)=?4)))",
+        params![uuid, title, authors[0], format], |r| r.get(0))?;
     if exists {
         return Err("This Calibre book already exists".into());
     }

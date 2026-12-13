@@ -193,7 +193,7 @@ impl OpfRefresh {
         tx: Transaction<'_>,
         id: i64,
         stamp: &str,
-        tags: &[String],
+        tags: Option<&[String]>,
         fields: &BTreeMap<String, Option<String>>,
     ) -> Result<()> {
         let version: String =
@@ -247,7 +247,7 @@ impl OpfRefresh {
 
 fn refresh_opf_xml(
     xml: &str,
-    tags: &[String],
+    tags: Option<&[String]>,
     fields: &BTreeMap<String, Option<String>>,
     languages: Option<&[String]>,
 ) -> Result<String> {
@@ -266,7 +266,7 @@ fn refresh_opf_xml(
                 }
                 if metadata && depth == 2 {
                     let remove = match tag.name().as_ref() {
-                        b"dc:subject" => true,
+                        b"dc:subject" => tags.is_some(),
                         b"dc:description" => fields.contains_key("description"),
                         b"dc:publisher" => fields.contains_key("publisher"),
                         b"dc:date" => fields.contains_key("published"),
@@ -327,7 +327,7 @@ fn refresh_opf_xml(
         out.push_str("\n    ");
         Ok(())
     };
-    for tag in tags {
+    for tag in tags.into_iter().flatten() {
         add("<dc:subject>", tag, "</dc:subject>")?;
     }
     for (field, before, after) in [
@@ -417,7 +417,7 @@ fn occupied(path: &Path) -> io::Result<bool> {
     }
 }
 
-fn move_without_replacing(source: &Path, destination: &Path) -> io::Result<()> {
+pub(crate) fn move_without_replacing(source: &Path, destination: &Path) -> io::Result<()> {
     if occupied(destination)? {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
@@ -750,4 +750,20 @@ fn relocate_book(
         }
     }
     Ok(next_file)
+}
+
+#[cfg(test)]
+mod opf_tests {
+    use super::*;
+
+    #[test]
+    fn publisher_edit_preserves_unedited_opf_fields() {
+        let xml = r#"<package><metadata><dc:subject id="keep">Science</dc:subject><dc:publisher>Old</dc:publisher><meta name="custom" content="keep"/></metadata></package>"#;
+        let fields = BTreeMap::from([("publisher".to_owned(), Some("New".to_owned()))]);
+        let updated = refresh_opf_xml(xml, None, &fields, None).unwrap();
+        assert!(updated.contains(r#"<dc:subject id="keep">Science</dc:subject>"#));
+        assert!(updated.contains(r#"<meta name="custom" content="keep"/>"#));
+        assert!(updated.contains("<dc:publisher>New</dc:publisher>"));
+        assert!(!updated.contains("<dc:publisher>Old</dc:publisher>"));
+    }
 }

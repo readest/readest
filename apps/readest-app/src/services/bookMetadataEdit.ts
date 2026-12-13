@@ -182,12 +182,14 @@ export const saveBookTagEdits = async (
           : undefined;
         const latest = findBook();
         if (!latest || latest.deletedAt) continue;
-        await useLibraryStore.getState().updateBook(envConfig, {
+        const committed = {
           ...latest,
           tags: updated.tags,
           calibreMetadataBaseline: updated.calibreMetadataBaseline,
           metadataUpdatedAt: Date.now(),
-        });
+        };
+        await appService.saveLibraryBooks([committed]);
+        await useLibraryStore.getState().updateBooks(envConfig, [committed], { skipSave: true });
         if (staged) resolveCalibreChanges(staged, false, { tags: updated.tags });
         applied = true;
       } catch (error) {

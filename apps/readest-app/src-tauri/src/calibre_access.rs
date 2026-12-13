@@ -41,7 +41,7 @@ pub(crate) async fn authorize_calibre_library<R: Runtime>(
     window: WebviewWindow<R>,
     directory: String,
 ) -> Result<bool, String> {
-    if window.label() != "main" {
+    if window.label() != "main" && !window.label().starts_with("reader-") {
         return Err(NOT_AUTHORIZED.into());
     }
     tauri::async_runtime::spawn_blocking(move || {

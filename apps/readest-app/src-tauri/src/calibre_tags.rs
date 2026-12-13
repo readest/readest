@@ -468,7 +468,13 @@ fn edit_tags(
     }
     if let (Some(backup), Some(stamp)) = (opf_backup, opf_stamp) {
         if let Ok(tx) = db.transaction_with_behavior(TransactionBehavior::Immediate) {
-            let _ = backup.finish(tx, book_id, &stamp, &names, &current_metadata);
+            let _ = backup.finish(
+                tx,
+                book_id,
+                &stamp,
+                (!have_same_tags).then_some(names.as_slice()),
+                &current_metadata,
+            );
         }
     }
     Ok(TagWrite::Applied {
@@ -518,18 +524,15 @@ fn commit_epub(
     if backup.exists() || next.exists() {
         return Err("An interrupted EPUB write is still being held for recovery".into());
     }
-    let unchanged = || -> Result<bool, String> {
-        let mut hasher = Md5::new();
-        io::copy(&mut fs::File::open(book).map_err(err)?, &mut hasher).map_err(err)?;
-        Ok(format!("{:x}", hasher.finalize()) == expected)
+    let move_file = |source: &Path, destination: &Path| {
+        crate::calibre_delete::move_without_replacing(source, destination).map_err(err)
     };
-    if !unchanged()? {
-        return Err("The original EPUB changed while Readest was editing it".into());
-    }
-
+    let digest = |path: &Path| -> Result<String, String> {
+        let mut hasher = Md5::new();
+        io::copy(&mut fs::File::open(path).map_err(err)?, &mut hasher).map_err(err)?;
+        Ok(format!("{:x}", hasher.finalize()))
+    };
     let mut owns_next = false;
-    let mut owns_backup = false;
-    let mut replaced = false;
     let result = (|| -> Result<(), String> {
         let mut out = fs::OpenOptions::new()
             .write(true)
@@ -541,43 +544,48 @@ fn commit_epub(
         out.flush().map_err(err)?;
         out.sync_all().map_err(err)?;
         drop(out);
-        if !unchanged()? {
-            return Err("The original EPUB changed while Readest was editing it".into());
-        }
-        // The backup is a separate copy, so failure or external replacement
-        // cannot change the contents Readest can restore.
-        let mut original = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&backup)
-            .map_err(err)?;
-        owns_backup = true;
-        io::copy(&mut fs::File::open(book).map_err(err)?, &mut original).map_err(err)?;
-        original.sync_all().map_err(err)?;
-        drop(original);
         tx.execute(
             "UPDATE data SET uncompressed_size=?2 WHERE book=?1 AND format='EPUB'",
             params![id, size],
         )
         .map_err(|e| e.to_string())?;
-        fs::rename(&next, book).map_err(err)?;
-        replaced = true;
+        // Verify the exact file we displaced, then publish only to a free path.
+        move_file(book, &backup)?;
+        let publish = (|| {
+            if digest(&backup)? != expected {
+                return Err("The original EPUB changed while Readest was editing it".into());
+            }
+            move_file(&next, book)
+        })();
+        if let Err(error) = publish {
+            return match move_file(&backup, book) {
+                Ok(()) => Err(error),
+                Err(restore) => Err(format!(
+                    "{error}; original EPUB retained at {}: {restore}",
+                    backup.display()
+                )),
+            };
+        }
+        owns_next = false;
         if let Err(error) = tx.commit() {
-            if let Err(restore) = fs::rename(&backup, book) {
+            if let Err(restore) = move_file(book, &next).and_then(|()| move_file(&backup, book)) {
                 return Err(format!(
                     "{error}; could not restore original EPUB: {restore}"
                 ));
+            }
+            // Keep the displaced bytes if a folder sync replaced our staged EPUB.
+            if let (Ok(displaced), Ok(staged)) = (digest(&next), digest(staged)) {
+                if displaced == staged {
+                    let _ = fs::remove_file(&next);
+                }
             }
             return Err(error.to_string());
         }
         let _ = fs::remove_file(&backup);
         Ok(())
     })();
-    if owns_next && !replaced {
+    if owns_next {
         let _ = fs::remove_file(&next);
-    }
-    if owns_backup && !replaced {
-        let _ = fs::remove_file(&backup);
     }
     result
 }

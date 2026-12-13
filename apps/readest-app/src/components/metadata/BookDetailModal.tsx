@@ -374,7 +374,18 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
         },
       );
       if (!moved) return;
-      dismiss();
+      const uuid = linkedCalibreUuid(directory, book);
+      if (!uuid) return;
+      const { library, setLibrary } = useLibraryStore.getState();
+      const removeHashes = new Set(
+        library
+          .filter((entry) => linkedCalibreUuid(directory, entry) === uuid)
+          .map(({ hash }) => hash),
+      );
+      await appService.saveLibraryBooks([], { removeHashes });
+      setLibrary(useLibraryStore.getState().library.filter(({ hash }) => !removeHashes.has(hash)));
+      setFileSize(null);
+      onClose();
       eventDispatcher.dispatch('toast', { message: _('Moved to Calibre trash'), type: 'info' });
     } catch (error) {
       eventDispatcher.dispatch('toast', {

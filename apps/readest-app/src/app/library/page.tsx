@@ -345,7 +345,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // immediately. This prevents `showBookshelf` from briefly being false on
   // remount, which used to flash a placeholder before `initLibrary` finished.
   const calibreFileRevisions = useRef(new Map<string, string>());
-  const pendingCalibreReadestDeletes = useRef(new Map<string, Set<string>>());
   const [libraryLoaded, setLibraryLoaded] = useState(() => libraryBooks.length > 0);
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [isSelectAll, setIsSelectAll] = useState(false);
@@ -1261,7 +1260,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       const settings = useSettingsStore.getState().settings;
       return (
         snapshotEpoch === calibreWriteEpoch() &&
-        settings.calibreLibraryEnabled &&
+        !!settings.calibreLibraryEnabled &&
         settings.calibreLibraryFolder === directory
       );
     };
@@ -1436,10 +1435,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         directory,
         useLibraryStore.getState().library,
         knownBookUuids,
-        new Set([
-          ...pendingCalibreTagEdits(directory),
-          ...(pendingCalibreReadestDeletes.current.get(directory) ?? []),
-        ]),
+        new Set([...pendingCalibreTagEdits(directory), ...pendingCalibreDeletes(directory)]),
         normalize,
       );
       if (!isCurrentScan()) return;
@@ -1610,6 +1606,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     setBooksTransferProgress,
   );
 
+  const pendingCalibreDeletes = (directory: string): string[] =>
+    JSON.parse(localStorage.getItem(`calibre-readest-cleanup:${directory}`) ?? '[]');
+
   const handleBookDelete = (deleteAction: DeleteAction) => {
     return async (book: Book, syncBooks = true) => {
       const deletionMessages = {
@@ -1636,7 +1635,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         const source = book.filePath;
         const uuid = directory && linkedCalibreUuid(directory, book)?.toLowerCase();
         if (
-          (deleteAction === 'both' || deleteAction === 'purge') &&
+          deleteAction === 'purge' &&
           appService &&
           supportsCalibreFolder(appService) &&
           directory &&
@@ -1672,12 +1671,15 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           if (!calibreTrashed) return false;
 
           // A folder refresh must not hide this row while the Readest half is retryable.
-          const pending = pendingCalibreReadestDeletes.current.get(directory) ?? new Set<string>();
-          pending.add(uuid);
-          pendingCalibreReadestDeletes.current.set(directory, pending);
+          const pendingKey = `calibre-readest-cleanup:${directory}`;
+          localStorage.setItem(
+            pendingKey,
+            JSON.stringify([...new Set([...pendingCalibreDeletes(directory), uuid])]),
+          );
           finishCalibreReadestDelete = () => {
-            pending.delete(uuid);
-            if (!pending.size) pendingCalibreReadestDeletes.current.delete(directory);
+            const remaining = pendingCalibreDeletes(directory).filter((entry) => entry !== uuid);
+            if (remaining.length) localStorage.setItem(pendingKey, JSON.stringify(remaining));
+            else localStorage.removeItem(pendingKey);
           };
         }
 
@@ -2256,33 +2258,58 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         return;
       }
     }
-    if (
-      calibreRows ||
-      (result.calibre === false &&
-        activeCalibre &&
-        normalizeRoot(activeCalibre) === normalizeRoot(result.directory))
-    ) {
-      if (
-        activeCalibre &&
-        (!calibreRows || normalizeRoot(activeCalibre) !== normalizeRoot(result.directory))
-      ) {
-        await revokeCalibreWriteConsent();
-      }
-      if (
-        calibreRows &&
-        activeCalibre &&
-        normalizeRoot(activeCalibre) !== normalizeRoot(result.directory)
-      ) {
-        await setAutoImportFolder(activeCalibre, false, false);
-      }
+    const replacesLink =
+      !!activeCalibre && normalizeRoot(activeCalibre) !== normalizeRoot(result.directory);
+    if (calibreRows) {
+      const current = useSettingsStore.getState().settings;
+      const watchedRoot = normalizeRoot(result.directory);
+      const oldRoot = replacesLink ? normalizeRoot(activeCalibre!) : undefined;
+      const keep = (path: string) => {
+        const root = normalizeRoot(path);
+        return root !== watchedRoot && root !== oldRoot;
+      };
+      const formats = Object.fromEntries(
+        Object.entries(current.autoImportFolderFormats ?? {}).filter(([path]) => keep(path)),
+      );
+      const next = {
+        ...current,
+        calibreLibraryEnabled: true,
+        calibreLibraryFolder: result.directory,
+        externalLibraryFolders: [
+          ...(current.externalLibraryFolders ?? []).filter(
+            (path) => normalizeRoot(path) !== watchedRoot,
+          ),
+          result.directory,
+        ],
+        autoImportFolders: [...(current.autoImportFolders ?? []).filter(keep), result.directory],
+        autoImportFlattenFolders: [
+          ...(current.autoImportFlattenFolders ?? []).filter(keep),
+          ...(result.flatten ? [result.directory] : []),
+        ],
+        autoImportFolderFormats: { ...formats, [result.directory]: result.extensions },
+      };
+      if (replacesLink) await revokeCalibreWriteConsent();
+      await saveSettings(envConfig, next);
+      setSettings(next);
+      await pushCalibreToReadest(
+        result.directory,
+        calibreRows,
+        result.flatten,
+        snapshotEpoch,
+        true,
+      );
+      return;
+    }
+    if (result.calibre === false && activeCalibre && !replacesLink) {
       const next = {
         ...useSettingsStore.getState().settings,
-        calibreLibraryEnabled: !!calibreRows,
-        calibreLibraryFolder: calibreRows ? result.directory : undefined,
+        calibreLibraryEnabled: false,
+        calibreLibraryFolder: undefined,
       };
-      setSettings(next);
+      await revokeCalibreWriteConsent();
       await saveSettings(envConfig, next);
-      if (!calibreRows && activeCalibre) forgetCalibreIdentity(activeCalibre);
+      setSettings(next);
+      forgetCalibreIdentity(activeCalibre);
     }
 
     // The user can opt the chosen folder into "in place" via the
@@ -2311,16 +2338,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       result.flatten,
       result.extensions,
     );
-    if (calibreRows) {
-      await pushCalibreToReadest(
-        result.directory,
-        calibreRows,
-        result.flatten,
-        snapshotEpoch,
-        true,
-      );
-      return;
-    }
 
     // Re-grant scopes for the directory before scanning. This matters
     // when `result.directory` came from somewhere the dialog plugin
@@ -2844,7 +2861,14 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
                 result.readInPlace ? '1' : '0',
               );
             }
-            void runFolderImport(result);
+            void runFolderImport(result).catch((error) => {
+              console.warn('Could not complete folder import', error);
+              eventDispatcher.dispatch('toast', {
+                type: 'error',
+                message: _('Could not import the selected folder'),
+              });
+              setImportFromFolderState(importFromFolderState);
+            });
           }}
         />
       )}

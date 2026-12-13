@@ -56,6 +56,21 @@ function makeFs(options: {
 }
 
 describe('book content source resolution', () => {
+  test('uses the linked Calibre EPUB when a managed copy also exists', async () => {
+    const filePath = '/calibre/Author/Book (1)/Book.epub';
+    const book = makeBook({ filePath, calibreUuid: 'linked-calibre-book' });
+    const fs = makeFs({
+      existing: [
+        [filePath, 'None'],
+        [getLocalBookFilename(book), 'Books'],
+      ],
+    });
+    await expect(resolveBookContentSource(fs, book)).resolves.toMatchObject({
+      kind: 'external',
+      path: filePath,
+    });
+  });
+
   test('getBookFileSize reads external in-place sources when no managed copy exists', async () => {
     const book = makeBook({ filePath: '/Users/me/Library/sample.epub' });
     const fs = makeFs({

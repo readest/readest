@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "calibre-reader-metadata",
+  "description": "Allows metadata edits for the picker-authorized Calibre library from the reader",
+  "windows": ["reader-*"],
+  "platforms": ["linux", "macOS", "windows"],
+  "permissions": ["allow-authorize-calibre-library", "allow-write-calibre-tags"]
+}

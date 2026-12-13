@@ -162,7 +162,7 @@ export const diffCheckCalibreLocal = diffCheckCalibreToReadest;
 export const calibreEntry = (row: CalibreRow, directory: string): CalibreEntry => [
   row.uuid.toLowerCase(),
   joinScannedPath(directory, `${row.path}/${row.name}.${row.format.toLowerCase()}`),
-  row.format.toUpperCase() === 'HTM' ? 'HTML' : row.format.toUpperCase(),
+  ['htm', 'mhtml', 'mht'].includes(row.format.toLowerCase()) ? 'HTML' : row.format.toUpperCase(),
 ];
 
 type CalibreReader = Pick<

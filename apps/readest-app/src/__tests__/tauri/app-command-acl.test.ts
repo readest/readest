@@ -67,6 +67,10 @@ describe('every registered app command is declared and granted', () => {
       readFileSync(resolve(process.cwd(), 'src-tauri/capabilities/calibre-write.json'), 'utf-8'),
     ) as { windows: string[] };
     expect(calibreCapability.windows).toEqual(['main']);
+    expect(readCapabilityPermissions('calibre-reader-metadata.json').toSorted()).toEqual([
+      'allow-authorize-calibre-library',
+      'allow-write-calibre-tags',
+    ]);
 
     const scopedPermissions = calibreMainOnlyCommands.map(
       (command) => `allow-${command.replaceAll('_', '-')}`,
