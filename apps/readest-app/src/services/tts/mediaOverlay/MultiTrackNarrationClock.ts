@@ -33,6 +33,7 @@ export class MultiTrackNarrationClock implements NarrationClock {
   // still in flight, so a seek is visible before the media is ready.
   #target = 0;
   #pending: Promise<void> | null = null;
+  #loadGeneration = 0;
   #rate = 1;
   #userPaused = true;
   #listeners: Record<ClockEvent, Set<() => void>> = {
@@ -127,6 +128,7 @@ export class MultiTrackNarrationClock implements NarrationClock {
   }
 
   destroy(): void {
+    this.#loadGeneration += 1;
     this.pause();
     this.#player.removeEventListener('ended', this.#onTrackEnded);
     this.#player.removeEventListener('error', this.#onTrackError);
@@ -146,15 +148,17 @@ export class MultiTrackNarrationClock implements NarrationClock {
   }
 
   async #load(index: number, offset: number): Promise<void> {
+    const gen = ++this.#loadGeneration;
     const track = this.#tracks[index]!;
     this.#index = index;
     this.#target = track.startOffset + offset;
     const pending = (async () => {
       await this.#player.load(track.url, offset);
-      // A later seek may have moved on to another track while this one was
-      // loading; it owns the player now.
-      if (this.#index !== index) return;
+      // A later seek or destroy may have superseded this load; it owns the
+      // player now.
+      if (this.#loadGeneration !== gen) return;
       await this.setRate(this.#rate);
+      if (this.#loadGeneration !== gen) return;
       if (!this.#userPaused) await this.#player.play();
     })();
     this.#pending = pending;
@@ -168,8 +172,10 @@ export class MultiTrackNarrationClock implements NarrationClock {
   #advance(): void {
     if (this.#index < this.#tracks.length - 1) {
       const nextIndex = this.#index + 1;
-      void this.#load(nextIndex, 0).catch(() => {
-        if (this.#index === nextIndex && !this.#userPaused) {
+      const loadPromise = this.#load(nextIndex, 0);
+      const gen = this.#loadGeneration;
+      void loadPromise.catch(() => {
+        if (this.#loadGeneration === gen && !this.#userPaused) {
           this.#userPaused = true;
           this.#emit('error');
         }

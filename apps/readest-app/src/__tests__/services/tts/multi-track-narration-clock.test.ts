@@ -360,4 +360,41 @@ describe('MultiTrackNarrationClock', () => {
       expect(clock.paused).toBe(false);
     }
   });
+
+  test('ignores stale next-track rejection after seeking away and back to the same track', async () => {
+    const { player, clock } = setup();
+    const error = vi.fn();
+    clock.addEventListener('error', error);
+    await clock.seek(90);
+    await clock.play();
+
+    const originalLoad = player.load.bind(player);
+    let rejectStaleB1!: (reason?: unknown) => void;
+    let t2Loads = 0;
+    player.load = vi.fn((url: string, startAt: number) => {
+      if (url === 'http://abs/t2') {
+        t2Loads += 1;
+        if (t2Loads === 1) {
+          return new Promise<void>((_resolve, reject) => {
+            rejectStaleB1 = reject;
+          });
+        }
+      }
+      return originalLoad(url, startAt);
+    });
+
+    // Track 0 ends -> starts B1 load (pending)
+    player.emit('ended');
+    // Seek back to Track 0, then seek back to Track 1 (B2 succeeds and plays)
+    await clock.seek(10);
+    await clock.seek(110);
+    expect(clock.paused).toBe(false);
+
+    // Stale B1 load now rejects; must not pause B2 or emit 'error'
+    rejectStaleB1(new Error('HTTP 503'));
+    await flush();
+
+    expect(error).not.toHaveBeenCalled();
+    expect(clock.paused).toBe(false);
+  });
 });
