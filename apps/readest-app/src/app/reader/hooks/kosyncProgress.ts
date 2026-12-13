@@ -1,5 +1,6 @@
 import * as CFI from 'foliate-js/epubcfi.js';
 import { BookDoc } from '@/libs/document';
+import { isMalformedLocationCfi } from '@/utils/cfi';
 import { FoliateView } from '@/types/view';
 import { getCFIFromXPointer } from '@/utils/xcfi';
 import { KoSyncProgress } from '@/services/sync/KOSyncClient';
@@ -33,13 +34,67 @@ export const isCfiProgress = (progress?: string): boolean =>
  * the visible range). Its fraction would sit a page before the page-end
  * percentage, so it is compared by position instead.
  */
+type ParsedCfiPart = Array<{ index: number; offset?: number }>;
+
+const isValidCollapsedCfi = (parsed: unknown): parsed is ParsedCfiPart[] => {
+  if (!Array.isArray(parsed) || parsed.length === 0) return false;
+  return parsed.every(
+    (part) =>
+      Array.isArray(part) &&
+      part.length > 0 &&
+      part.every(
+        (step) =>
+          step &&
+          typeof step.index === 'number' &&
+          Number.isFinite(step.index) &&
+          (step.offset === undefined ||
+            (typeof step.offset === 'number' && Number.isFinite(step.offset))),
+      ),
+  );
+};
+
+const hasSameStepIndices = (a: ParsedCfiPart[], b: ParsedCfiPart[]): boolean => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i]!.length !== b[i]!.length) return false;
+    for (let j = 0; j < a[i]!.length; j++) {
+      if (a[i]![j]!.index !== b[i]![j]!.index) return false;
+    }
+  }
+  return true;
+};
+
 export const isCfiOnPage = (cfi: string, pageCfi: string): boolean => {
+  if (!CFI.isCFI.test(cfi) || !CFI.isCFI.test(pageCfi)) return false;
+  if (isMalformedLocationCfi(cfi) || isMalformedLocationCfi(pageCfi)) return false;
   try {
     const start = CFI.collapse(cfi);
-    return (
-      CFI.compare(start, CFI.collapse(pageCfi)) >= 0 &&
-      CFI.compare(start, CFI.collapse(pageCfi, true)) <= 0
-    );
+    const pageStart = CFI.collapse(pageCfi);
+    const pageEnd = CFI.collapse(pageCfi, true);
+    const parsedStart = CFI.parse(start);
+    const parsedPageStart = CFI.parse(pageStart);
+    const parsedPageEnd = CFI.parse(pageEnd);
+    if (
+      !isValidCollapsedCfi(parsedStart) ||
+      !isValidCollapsedCfi(parsedPageStart) ||
+      !isValidCollapsedCfi(parsedPageEnd)
+    ) {
+      return false;
+    }
+    // An omitted character offset on a text node represents offset 0, which sits
+    // before a page range that starts at a positive offset in the same text node.
+    if (hasSameStepIndices(parsedStart, parsedPageStart)) {
+      const startLast = parsedStart[parsedStart.length - 1]!.at(-1);
+      const pageStartLast = parsedPageStart[parsedPageStart.length - 1]!.at(-1);
+      if (
+        startLast?.offset === undefined &&
+        pageStartLast?.offset !== undefined &&
+        pageStartLast.offset > 0
+      ) {
+        return false;
+      }
+    }
+    return CFI.compare(start, pageStart) >= 0 && CFI.compare(start, pageEnd) <= 0;
   } catch {
     return false;
   }
@@ -123,6 +178,11 @@ export type RemoteFractionResolution =
   | { status: 'unresolved' }
   | { status: 'not-xpointer' };
 
+export type RemotePositionResolution =
+  | { status: 'resolved'; fraction: number; cfi?: string }
+  | { status: 'unresolved'; cfi?: string }
+  | { status: 'not-xpointer' };
+
 /**
  * Resolves a remote KOReader position to a 0–1 progress fraction expressed in
  * the LOCAL book's pagination terms, reporting WHY it couldn't when it fails.
@@ -136,30 +196,45 @@ export type RemoteFractionResolution =
  * XPointer that failed to resolve must never be assumed to match the local
  * position just because the (incomparable) percentages happen to line up.
  */
+export const resolveRemoteLocalPosition = async (
+  remote: KoSyncProgress,
+  view: FoliateView,
+  bookDoc: BookDoc,
+): Promise<RemotePositionResolution> => {
+  const isCfi = isCfiProgress(remote.progress);
+  if (!isCfi && !isXPointerProgress(remote.progress)) return { status: 'not-xpointer' };
+  let cfi: string | undefined = isCfi ? remote.progress : undefined;
+  try {
+    if (!isCfi) {
+      // Resolve against the XPointer's own spine section; the converter loads the
+      // correct off-screen document when it differs from the primary view.
+      const content = view.renderer
+        .getContents()
+        .find((x) => x.index === view.renderer.primaryIndex);
+      cfi = await getCFIFromXPointer(remote.progress!, content?.doc, content?.index, bookDoc);
+    }
+    if (!cfi) return { status: 'unresolved' };
+    const progress = await view.getCFIProgress(cfi);
+    const fraction = progress?.fraction;
+    if (typeof fraction !== 'number' || !Number.isFinite(fraction)) {
+      return { status: 'unresolved', cfi };
+    }
+    return { status: 'resolved', fraction, cfi };
+  } catch (error) {
+    console.error('Failed to resolve remote progress to a local fraction', error);
+    return { status: 'unresolved', cfi };
+  }
+};
+
 export const resolveRemoteLocalFraction = async (
   remote: KoSyncProgress,
   view: FoliateView,
   bookDoc: BookDoc,
 ): Promise<RemoteFractionResolution> => {
-  const isCfi = isCfiProgress(remote.progress);
-  if (!isCfi && !isXPointerProgress(remote.progress)) return { status: 'not-xpointer' };
-  try {
-    // Resolve against the XPointer's own spine section; the converter loads the
-    // correct off-screen document when it differs from the primary view.
-    const content = view.renderer.getContents().find((x) => x.index === view.renderer.primaryIndex);
-    const cfi = isCfi
-      ? remote.progress!
-      : await getCFIFromXPointer(remote.progress!, content?.doc, content?.index, bookDoc);
-    const progress = await view.getCFIProgress(cfi);
-    const fraction = progress?.fraction;
-    if (typeof fraction !== 'number' || !Number.isFinite(fraction)) {
-      return { status: 'unresolved' };
-    }
-    return { status: 'resolved', fraction };
-  } catch (error) {
-    console.error('Failed to resolve remote progress to a local fraction', error);
-    return { status: 'unresolved' };
-  }
+  const resolution = await resolveRemoteLocalPosition(remote, view, bookDoc);
+  return resolution.status === 'resolved'
+    ? { status: 'resolved', fraction: resolution.fraction }
+    : { status: resolution.status };
 };
 
 /**

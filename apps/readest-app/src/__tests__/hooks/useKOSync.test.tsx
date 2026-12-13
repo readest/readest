@@ -57,6 +57,7 @@ const h = vi.hoisted(() => {
         strategy: 'prompt' as string,
         checksumMethod: 'binary' as string,
         deviceId: 'this-device',
+        autoSync: undefined as boolean | undefined,
       },
     },
     // Local reading position (reflowable): (13+1)/100 = 0.14.
@@ -84,6 +85,7 @@ const h = vi.hoisted(() => {
     cfiResolves: true,
     getProgressMock: vi.fn(),
     updateProgressMock: vi.fn(async (..._args: unknown[]): Promise<boolean | void> => {}),
+    kosyncClientConstructor: vi.fn(),
     clientError: null as string | null,
     eventListeners: new Map<string, Set<(e: CustomEvent) => void>>(),
     // Captured useWindowActiveChanged callback — lets tests simulate the
@@ -110,7 +112,11 @@ vi.mock('@/app/reader/hooks/useWindowActiveChanged', () => ({
 }));
 
 vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: h.makeStore({ settings: h.settings }),
+  useSettingsStore: h.makeStore({
+    get settings() {
+      return h.settings;
+    },
+  }),
 }));
 
 vi.mock('@/store/readerProgressStore', () => ({
@@ -158,6 +164,7 @@ vi.mock('@/services/sync/KOSyncClient', async (importOriginal) => {
     KOSyncClient: class {
       private client: InstanceType<typeof KOSyncClient>;
       constructor(config: KOSyncSettings) {
+        h.kosyncClientConstructor(config);
         this.client = new KOSyncClient({ ...config, serverUrl: 'https://sync.example.com' });
       }
       getDocumentDigest(book: Book) {
@@ -220,6 +227,7 @@ beforeEach(() => {
     strategy: 'prompt',
     checksumMethod: 'binary',
     deviceId: 'this-device',
+    autoSync: undefined,
   };
   h.localProgress = {
     location: 'epubcfi(/6/4!/4/2/2)',
@@ -244,6 +252,7 @@ beforeEach(() => {
   h.getProgressMock.mockReset();
   h.getProgressMock.mockResolvedValue(h.remote);
   h.updateProgressMock.mockReset();
+  h.kosyncClientConstructor.mockClear();
   h.goTo.mockClear();
   h.goToFraction.mockClear();
   h.view.select.mockClear();
@@ -1679,5 +1688,423 @@ describe('useKOSync — data flow', () => {
     await turnPage(rerender);
 
     expect(readFlowState().entries[0]).toMatchObject({ direction: 'push', error: 'HTTP 403' });
+  });
+});
+
+describe('useKOSync — error guard, online retry, same-page XPointer, dismiss, echo suppression & maxWait (#8672, #8687)', () => {
+  test('stays in error state on failed pull, blocks pushes on page turn/blur, and retries on online', async () => {
+    h.settings.kosync.strategy = 'silent';
+    h.getProgressMock.mockResolvedValue(null);
+    h.clientError = 'Connection error.';
+    const { result, rerender } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+
+    expect(result.current.syncState).toBe('error');
+    expect(result.current.errorMessage).toBe('Connection error.');
+
+    // Turning a page or backgrounding must NOT overwrite remote progress
+    h.localProgress = {
+      ...(h.localProgress as Record<string, unknown>),
+      location: 'epubcfi(/6/4!/4/2/8)',
+    };
+    rerender();
+    await advance(KOSYNC_PUSH_DEBOUNCE_MS + 500);
+    h.activeCallback?.(false);
+    await settle();
+    expect(h.updateProgressMock).not.toHaveBeenCalled();
+
+    // Coming back online automatically retries the failed pull
+    h.clientError = null;
+    h.getProgressMock.mockResolvedValue({
+      progress: h.XPOINTER,
+      percentage: 0.6,
+      timestamp: Math.floor(Date.now() / 1000) + 60,
+      device_id: 'other-device',
+    });
+    h.cfiResolves = true;
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await flushMicrotasks();
+    });
+    await settle();
+
+    expect(result.current.syncState).toBe('synced');
+    expect(result.current.errorMessage).toBeNull();
+    expect(h.goTo).toHaveBeenCalledWith('epubcfi(/6/650!/4/2/6)');
+  });
+
+  test('does not show a false conflict when a remote XPointer resolves onto the currently visible page', async () => {
+    h.settings.kosync.strategy = 'prompt';
+    h.cfiResolves = true;
+    // Local page range covers /6/650!/4/2/2 .. /6/650!/4/2/10; remote resolves to /6/650!/4/2/6
+    h.localProgress = {
+      ...(h.localProgress as Record<string, unknown>),
+      location: 'epubcfi(/6/650!/4/2,/2,/10)',
+    };
+    // Even if getCFIProgress returns a fraction far from localPercentage (0.14 vs 0.6),
+    // isCfiOnPage recognizes the resolved CFI is already on the visible page.
+    h.view.getCFIProgress = vi.fn(async () => ({ fraction: 0.6 }));
+
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+
+    expect(result.current.syncState).toBe('synced');
+    expect(result.current.conflictDetails).toBeNull();
+  });
+
+  test('dismissConflict cancels conflict into deferred state without pushing local progress', async () => {
+    h.settings.kosync.strategy = 'prompt';
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('conflict');
+
+    await act(async () => {
+      result.current.dismissConflict();
+      await flushMicrotasks();
+    });
+
+    expect(result.current.syncState).toBe('deferred');
+    expect(result.current.conflictDetails).toBeNull();
+    await advance(KOSYNC_PUSH_DEBOUNCE_MS + 500);
+    expect(h.updateProgressMock).not.toHaveBeenCalled();
+  });
+
+  test('suppresses immediate post-pull echo push when remote matches local or applies', async () => {
+    h.settings.kosync.strategy = 'silent';
+    h.cfiResolves = true;
+    const { result, rerender } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('synced');
+
+    // No user navigation after pull -> must NOT echo PUT back
+    await advance(KOSYNC_PUSH_DEBOUNCE_MS + 500);
+    expect(h.updateProgressMock).not.toHaveBeenCalled();
+
+    // View relocating to the pulled CFI also must NOT echo PUT back
+    h.localProgress = {
+      ...(h.localProgress as Record<string, unknown>),
+      location: 'epubcfi(/6/650!/4/2/6)',
+    };
+    rerender();
+    await advance(KOSYNC_PUSH_DEBOUNCE_MS + 500);
+    expect(h.updateProgressMock).not.toHaveBeenCalled();
+
+    // Subsequent user navigation DOES push
+    h.localProgress = {
+      ...(h.localProgress as Record<string, unknown>),
+      location: 'epubcfi(/6/650!/4/2/20)',
+    };
+    rerender();
+    await advance(KOSYNC_PUSH_DEBOUNCE_MS + 500);
+    expect(h.updateProgressMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('flushes continuous Read Aloud progress updates within maxWait (30s) and awaits flush-kosync', async () => {
+    h.settings.kosync.strategy = 'send';
+    const resolvePuts: Array<(v: boolean) => void> = [];
+    h.updateProgressMock.mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolvePuts.push(resolve);
+        }),
+    );
+
+    const { rerender } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+
+    // Simulate continuous Read Aloud updates every 3s (less than the 5s debounce delay)
+    for (let i = 1; i <= 10; i++) {
+      h.localProgress = {
+        ...(h.localProgress as Record<string, unknown>),
+        location: `epubcfi(/6/4!/4/2/${i * 2})`,
+      };
+      rerender();
+      await advance(3000);
+    }
+
+    // maxWait (30s) triggered a push despite continuous 3s updates
+    expect(h.updateProgressMock).toHaveBeenCalledTimes(1);
+
+    // flush-kosync awaits the in-flight PUT to settle before resolving
+    let flushResolved = false;
+    const listeners = [...(h.eventListeners.get('flush-kosync') ?? [])];
+    const flushPromise = Promise.all(
+      listeners.map((fn) =>
+        (fn as (e: CustomEvent) => Promise<void> | void)(
+          new CustomEvent('flush-kosync', { detail: { bookKey: 'h1-view1' } }),
+        ),
+      ),
+    ).then(() => {
+      flushResolved = true;
+    });
+    await flushMicrotasks();
+    expect(flushResolved).toBe(false);
+
+    while (resolvePuts.length > 0) {
+      resolvePuts.shift()!(true);
+      await flushMicrotasks();
+    }
+    await flushPromise;
+    expect(flushResolved).toBe(true);
+  });
+
+  test('does not recreate KOSyncClient when unrelated settings or strategy change', async () => {
+    h.settings.kosync.strategy = 'silent';
+    const { rerender } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+
+    expect(h.kosyncClientConstructor).toHaveBeenCalledTimes(1);
+
+    // Replace top-level settings object (unrelated field change)
+    h.settings = { ...h.settings, kosync: { ...h.settings.kosync } };
+    rerender();
+    await settle();
+    expect(h.kosyncClientConstructor).toHaveBeenCalledTimes(1);
+
+    // Changing strategy or autoSync does not recreate KOSyncClient either
+    h.settings = {
+      ...h.settings,
+      kosync: { ...h.settings.kosync, strategy: 'prompt', autoSync: false },
+    };
+    rerender();
+    await settle();
+    expect(h.kosyncClientConstructor).toHaveBeenCalledTimes(1);
+
+    // Changing a connection field DOES recreate KOSyncClient
+    h.settings = {
+      ...h.settings,
+      kosync: { ...h.settings.kosync, username: 'alice2' },
+    };
+    rerender();
+    await settle();
+    expect(h.kosyncClientConstructor).toHaveBeenCalledTimes(2);
+  });
+
+  test('flush-kosync collects promises synchronously when detail.promises array is provided', async () => {
+    h.settings.kosync.strategy = 'silent';
+    h.getProgressMock.mockResolvedValue({
+      progress: h.XPOINTER,
+      percentage: 0.4,
+      device_id: 'other-device',
+      timestamp: 1_699_000_000,
+    });
+    const resolvePuts: Array<(value: boolean) => void> = [];
+    h.updateProgressMock.mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolvePuts.push(resolve);
+        }),
+    );
+
+    const { rerender } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+
+    h.localProgress = { ...h.localProgress, location: 'epubcfi(/6/650!/4/2/10)' };
+    rerender();
+
+    const listeners = [...(h.eventListeners.get('flush-kosync') ?? [])];
+    const promises: Promise<unknown>[] = [];
+    const syncResults = listeners.map((fn) =>
+      fn(new CustomEvent('flush-kosync', { detail: { bookKey: 'h1-view1', promises } })),
+    );
+    // Listener returns undefined synchronously (does not block sequential dispatchers)
+    expect(syncResults.every((r) => r === undefined)).toBe(true);
+    expect(promises.length).toBeGreaterThan(0);
+
+    let settled = false;
+    const all = Promise.all(promises).then(() => {
+      settled = true;
+    });
+    await flushMicrotasks();
+    expect(settled).toBe(false);
+
+    while (resolvePuts.length > 0) {
+      resolvePuts.shift()!(true);
+      await flushMicrotasks();
+    }
+    await all;
+    expect(settled).toBe(true);
+  });
+
+  test('stale slower pull does not overwrite conflictDetails after a newer pull settles', async () => {
+    let resolveSlowCfi: ((v: string) => void) | null = null;
+    const cfiSpy = vi.mocked(getCFIFromXPointer);
+    cfiSpy.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSlowCfi = resolve;
+        }),
+    );
+
+    const oldRemote = {
+      progress: h.XPOINTER,
+      percentage: 0.7,
+      device_id: 'other-device',
+      timestamp: 1_800_000_000,
+    };
+    const newerRemote = {
+      progress: '/body/DocFragment[4]/body/p[2]/text().0',
+      percentage: 0.4,
+      device_id: 'other-device',
+      timestamp: 1_800_000_500,
+    };
+    h.getProgressMock.mockResolvedValueOnce(oldRemote).mockResolvedValueOnce(newerRemote);
+
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await flushMicrotasks();
+    // Trigger a newer pull while pull #1 is still awaiting XPointer resolution in promptedSync.
+    h.activeCallback?.(true);
+    await settle();
+    expect(result.current.conflictDetails?.remote.timestamp).toBe(newerRemote.timestamp);
+
+    // Now finish pull #1's slow resolution — it must NOT overwrite conflictDetails with oldRemote.
+    await act(async () => {
+      resolveSlowCfi?.('epubcfi(/6/650!/4/2/6)');
+      await flushMicrotasks();
+    });
+    expect(result.current.conflictDetails?.remote.timestamp).toBe(newerRemote.timestamp);
+  });
+
+  test('failed Keep Local upload does not suppress blur retry or re-prompt on resume', async () => {
+    const remote = {
+      progress: h.XPOINTER,
+      percentage: 0.7,
+      device_id: 'other-device',
+      timestamp: 1_800_000_000,
+    };
+    h.getProgressMock.mockResolvedValue(remote);
+    h.updateProgressMock.mockResolvedValueOnce(false).mockResolvedValue(true);
+
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('conflict');
+
+    // User clicks Keep Local, but updateProgress returns false (failed upload).
+    await act(async () => {
+      result.current.resolveWithLocal();
+      await flushMicrotasks();
+    });
+    expect(h.updateProgressMock).toHaveBeenCalledTimes(1);
+
+    // Blurring the window should retry pushing instead of suppressing as already-synced.
+    await act(async () => {
+      h.activeCallback?.(false);
+      await flushMicrotasks();
+    });
+    expect(h.updateProgressMock).toHaveBeenCalledTimes(2);
+  });
+
+  test('online event does not retry non-network applyRemoteProgress failures', async () => {
+    h.settings.kosync.strategy = 'silent';
+    h.cfiResolves = false;
+    h.getProgressMock.mockResolvedValue({
+      progress: h.XPOINTER,
+      percentage: 0.6,
+      device_id: 'other-device',
+      timestamp: 1_800_000_000,
+    });
+
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+
+    expect(result.current.syncState).toBe('error');
+    const callsBeforeOnline = h.getProgressMock.mock.calls.length;
+
+    window.dispatchEvent(new Event('online'));
+    await settle();
+
+    expect(h.getProgressMock.mock.calls.length).toBe(callsBeforeOnline);
+  });
+});
+
+describe('grimmoryProgressProvider error fallback (#8672)', () => {
+  test('sets non-empty lastError when Grimmory throws an Error with empty message', async () => {
+    const { grimmoryProgressProvider } = await import(
+      '@/app/reader/hooks/grimmoryProgressProvider'
+    );
+    const { GrimmorySyncStore } = await import('@/services/grimmory/GrimmorySyncStore');
+    const { GrimmoryClient } = await import('@/services/grimmory/GrimmoryClient');
+    const getBookStoreSpy = vi.spyOn(GrimmorySyncStore.prototype, 'getBook').mockResolvedValueOnce({
+      bookId: 1,
+      bookFileId: 1,
+      bookType: 'EPUB',
+      isPrimary: true,
+      statusPushedAt: 0,
+    });
+    const getBookClientSpy = vi
+      .spyOn(GrimmoryClient.prototype, 'getBook')
+      .mockRejectedValueOnce(new Error(''));
+
+    try {
+      const client = grimmoryProgressProvider.createClient!(
+        {
+          serverUrl: 'https://grimmory.example.com',
+          username: 'u',
+          password: 'p',
+          deviceId: 'd1',
+          deviceName: 'Test',
+          checksumMethod: 'binary',
+          strategy: 'prompt',
+          enabled: true,
+        } as never,
+        {} as never,
+      );
+      const res = await client.getProgress({ hash: 'h1', format: 'EPUB', title: 'T' } as never);
+      expect(res).toBeNull();
+      expect(client.lastError).toBe('Connection error.');
+    } finally {
+      getBookStoreSpy.mockRestore();
+      getBookClientSpy.mockRestore();
+    }
+  });
+
+  test('KOSyncClient.getProgressResult isolates overlapping 500 and 404 responses', async () => {
+    const { KOSyncClient } = await vi.importActual<typeof import('@/services/sync/KOSyncClient')>(
+      '@/services/sync/KOSyncClient',
+    );
+    const client = new KOSyncClient({
+      serverUrl: 'https://sync.example.com',
+      username: 'u',
+      userkey: 'k',
+      deviceId: 'd1',
+      deviceName: 'Test',
+      checksumMethod: 'binary',
+      strategy: 'prompt',
+      enabled: true,
+    });
+
+    let resolveOlder!: (res: Response) => void;
+    let resolveNewer!: (res: Response) => void;
+    const reqSpy = vi
+      .spyOn(client as unknown as { request: (p: string) => Promise<Response> }, 'request')
+      .mockImplementationOnce(
+        () =>
+          new Promise((r) => {
+            resolveOlder = r;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((r) => {
+            resolveNewer = r;
+          }),
+      );
+
+    try {
+      const book = { hash: 'h1', title: 'Book', format: 'EPUB' } as never;
+      const olderPromise = client.getProgressResult(book);
+      const newerPromise = client.getProgressResult(book);
+
+      // Older request fails with HTTP 500 first, then newer request returns HTTP 404.
+      resolveOlder(new Response(null, { status: 500 }));
+      const older = await olderPromise;
+      resolveNewer(new Response(null, { status: 404 }));
+      const newer = await newerPromise;
+
+      expect(older).toEqual({ progress: null, error: 'HTTP 500' });
+      expect(newer).toEqual({ progress: null, error: null });
+    } finally {
+      reqSpy.mockRestore();
+    }
   });
 });

@@ -32,18 +32,28 @@ const createGrimmoryProgressClient = (
   const progressClient: ProgressSyncClient = {
     lastError: null,
     getDocumentDigest: (book) => book.hash,
-    async getProgress(book) {
+    async getProgressResult(book) {
       progressClient.lastError = null;
       try {
         const match = await resolve(book);
-        if (!match) return null;
+        if (!match) {
+          progressClient.lastError = null;
+          return { progress: null, error: null };
+        }
         const remote = await client.getBook(match.bookId);
-        return grimmoryRemoteProgress(remote, FIXED_LAYOUT_FORMATS.has(book.format));
+        progressClient.lastError = null;
+        return {
+          progress: grimmoryRemoteProgress(remote, FIXED_LAYOUT_FORMATS.has(book.format)),
+          error: null,
+        };
       } catch (error) {
         console.warn('[Grimmory] Failed to get progress', error);
-        await noteFailure(book, error);
-        return null;
+        const failure = await noteFailure(book, error);
+        return { progress: null, error: failure };
       }
+    },
+    async getProgress(book) {
+      return (await progressClient.getProgressResult!(book)).progress;
     },
     async updateProgress(book, progress, percentage) {
       progressClient.lastError = null;
@@ -61,12 +71,15 @@ const createGrimmoryProgressClient = (
   };
   // A book removed from Grimmory isn't a failed sync: forget it so the next
   // call looks again.
-  const noteFailure = async (book: Book, error: unknown) => {
+  const noteFailure = async (book: Book, error: unknown): Promise<string | null> => {
     if (error instanceof GrimmoryRequestError && error.status === 404) {
       await store.deleteBook(account, book.hash).catch(() => undefined);
-      return;
+      progressClient.lastError = null;
+      return null;
     }
-    progressClient.lastError = error instanceof Error ? error.message : String(error);
+    const message = (error instanceof Error ? error.message : String(error)) || 'Connection error.';
+    progressClient.lastError = message;
+    return message;
   };
   return progressClient;
 };

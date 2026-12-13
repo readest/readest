@@ -5,6 +5,7 @@ import {
   getRemoteFraction,
   getRemoteTotalPages,
 } from '@/app/reader/hooks/kosyncProgress';
+import { isCfiOnPage } from '@/app/reader/hooks/kosyncProgress';
 
 describe('isXPointerProgress', () => {
   it('accepts CREngine XPointers', () => {
@@ -97,5 +98,21 @@ describe('getRemoteTotalPages', () => {
     expect(getRemoteTotalPages(2, -0.2, 11, true)).toBeUndefined();
     expect(getRemoteTotalPages(2, NaN, 11, true)).toBeUndefined();
     expect(getRemoteTotalPages(2, Infinity, 11, true)).toBeUndefined();
+  });
+});
+
+describe('isCfiOnPage edge cases', () => {
+  it('rejects malformed empty-start range pageCfi', () => {
+    expect(isCfiOnPage('epubcfi(/6/24!/4/2/1:0)', 'epubcfi(/6/24!/4,,/20/1:58)')).toBe(false);
+  });
+
+  it('rejects non-CFI strings and NaN step indices', () => {
+    expect(isCfiOnPage('epubcfi(garbage)', 'not-a-cfi')).toBe(false);
+    expect(isCfiOnPage('epubcfi(/6/NaN!/4/2/6)', 'epubcfi(/6/650!/4/2,/2,/10)')).toBe(false);
+  });
+
+  it('rejects omitted text offset when page starts at a positive offset in the same text node', () => {
+    expect(isCfiOnPage('epubcfi(/6/650!/4/2/1)', 'epubcfi(/6/650!/4/2,/1:200,/1:400)')).toBe(false);
+    expect(isCfiOnPage('epubcfi(/6/650!/4/2/1)', 'epubcfi(/6/650!/4/2,/1:0,/1:400)')).toBe(true);
   });
 });

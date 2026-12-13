@@ -270,14 +270,15 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookKeys, appService?.hasWindow]);
 
-  const saveBookConfig = async (bookKey: string) => {
+  const saveBookConfig = async (bookKey: string, pendingKosyncFlush?: Promise<void>) => {
     const config = getConfig(bookKey);
     const { book } = getBookData(bookKey) || {};
     const { isPrimary } = getViewState(bookKey) || {};
     if (isPrimary && book && config) {
       const settings = useSettingsStore.getState().settings;
       eventDispatcher.dispatch('sync-book-progress', { bookKey });
-      eventDispatcher.dispatch('flush-kosync', { bookKey });
+      const kosyncFlush =
+        pendingKosyncFlush ?? eventDispatcher.dispatch('flush-kosync', { bookKey });
       eventDispatcher.dispatch('flush-hardcover-sync', { bookKey });
       // Persist locally before any remote flush. `beforeunload` and `quit-app`
       // can unload the document while a flush is still in flight, and losing
@@ -289,7 +290,8 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
       // then shows the old progress on the next launch (#6623).
       await flushPendingLibrarySave();
       await Promise.race([
-        Promise.all([
+        Promise.allSettled([
+          kosyncFlush,
           eventDispatcher.dispatch('flush-notion-sync', { bookKey }),
           eventDispatcher.dispatch('flush-obsidian-sync', { bookKey }),
         ]),
@@ -310,6 +312,19 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     // page turn hasn't reached the config yet. Primary only, like the location.
     const panX = getLockedPanX(getView(bookKey), getViewSettings(bookKey));
     if (viewState?.isPrimary && panX !== undefined) setConfig(bookKey, { panX });
+    // Trigger every provider's flush while the view DOM is still alive,
+    // collecting their promises so one slow provider does not block the others.
+    const kosyncFlushPromises: Promise<unknown>[] = [];
+    if (viewState?.isPrimary) {
+      await eventDispatcher.dispatch('flush-kosync', {
+        bookKey,
+        promises: kosyncFlushPromises,
+      });
+    }
+    const pendingKosyncFlush =
+      kosyncFlushPromises.length > 0
+        ? Promise.allSettled(kosyncFlushPromises).then(() => undefined)
+        : undefined;
     try {
       getView(bookKey)?.close();
       getView(bookKey)?.remove();
@@ -323,7 +338,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     eventDispatcher.dispatch(keepTTSAlive ? 'tts-close-book' : 'tts-stop', {
       bookKey,
     });
-    await saveBookConfig(bookKey);
+    await saveBookConfig(bookKey, pendingKosyncFlush);
     clearViewState(bookKey);
   };
 

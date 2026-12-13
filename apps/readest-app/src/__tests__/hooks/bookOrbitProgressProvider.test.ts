@@ -59,4 +59,15 @@ describe('bookOrbitProgressProvider.selectConfig', () => {
     expect(bookOrbitProgressProvider.selectConfig(makeSettings({ userkey: '' }))).toBeNull();
     expect(bookOrbitProgressProvider.selectConfig(makeSettings({ serverUrl: '' }))).toBeNull();
   });
+
+  it('forwards customHeaders and allowSelfSignedCert to the kosync engine', () => {
+    const config = bookOrbitProgressProvider.selectConfig(
+      makeSettings({
+        customHeaders: { 'X-Custom-Auth': 'secret' },
+        allowSelfSignedCert: true,
+      }),
+    );
+    expect(config?.customHeaders).toEqual({ 'X-Custom-Auth': 'secret' });
+    expect(config?.allowSelfSignedCert).toBe(true);
+  });
 });

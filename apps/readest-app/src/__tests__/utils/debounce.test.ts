@@ -202,4 +202,48 @@ describe('debounce', () => {
       expect(fn).toHaveBeenCalledOnce();
     });
   });
+
+  // -----------------------------------------------------------------------
+  // maxWait
+  // -----------------------------------------------------------------------
+  describe('maxWait', () => {
+    it('invokes at maxWait during continuous calls that keep resetting delay', () => {
+      const fn = vi.fn();
+      const debounced = debounce(fn, 100, { maxWait: 250 });
+
+      debounced('t0');
+      vi.advanceTimersByTime(80);
+      debounced('t80');
+      vi.advanceTimersByTime(80);
+      debounced('t160');
+      vi.advanceTimersByTime(80);
+      debounced('t240');
+      expect(fn).not.toHaveBeenCalled();
+
+      // Reaches maxWait (250ms) even though last call was only 10ms ago
+      vi.advanceTimersByTime(10);
+      expect(fn).toHaveBeenCalledOnce();
+      expect(fn).toHaveBeenCalledWith('t240');
+      expect(debounced.pending()).toBe(false);
+    });
+
+    it('clears maxWait timer on flush and cancel', () => {
+      const fn = vi.fn();
+      const debounced = debounce(fn, 100, { maxWait: 250 });
+
+      debounced('a');
+      vi.advanceTimersByTime(50);
+      debounced.flush();
+      expect(fn).toHaveBeenCalledOnce();
+      vi.advanceTimersByTime(300);
+      expect(fn).toHaveBeenCalledOnce();
+
+      debounced('b');
+      vi.advanceTimersByTime(50);
+      debounced.cancel();
+      expect(debounced.pending()).toBe(false);
+      vi.advanceTimersByTime(300);
+      expect(fn).toHaveBeenCalledOnce();
+    });
+  });
 });
