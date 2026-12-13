@@ -195,7 +195,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   };
 
   const handleEditMetadata = () => {
-    editingCalibreBook.current = linkedCalibre ? book : null;
+    editingCalibreBook.current = linkedCalibre ? displayBook : null;
     setEditMode(true);
     onEditMetadata?.(book);
   };
@@ -209,11 +209,12 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
 
   const handleCancelEdit = () => {
     if (editingCalibreBook.current?.hash === book.hash) {
-      setBookTags(book.tags ?? []);
-      if (book.metadata) setBookMeta(book.metadata);
+      setBookTags(displayBook.tags ?? []);
+      if (displayBook.metadata) setBookMeta(displayBook.metadata);
+    } else {
+      resetToOriginal();
     }
     editingCalibreBook.current = null;
-    resetToOriginal();
     setEditMode(false);
   };
 

@@ -73,5 +73,6 @@ export async function saveLibraryBooks(
     }
     merged.set(book.hash, book); // incoming wins per hash
   }
+  for (const hash of options?.removeHashes ?? []) merged.delete(hash);
   await safeSaveJSON(fs, getLibraryFilename(), 'Books', Array.from(merged.values()));
 }

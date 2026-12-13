@@ -126,6 +126,7 @@ export async function prepareCalibreEpub(
         level: 0,
         dataDescriptor: false,
         extendedTimestamp: false,
+        zip64: false,
       });
       for (const entry of entries) {
         if (entry.filename === 'mimetype') continue;

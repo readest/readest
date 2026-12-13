@@ -293,7 +293,16 @@ const ImportFromFolderDialog: React.FC<ImportFromFolderDialogProps> = ({
       const picked = await onPickDirectory();
       if (picked) {
         setDirectory(picked);
-        if (!isCurrentDirectory(picked)) setCalibreChoice(null);
+        if (!isCurrentDirectory(picked)) {
+          setCalibreChoice(null);
+          const normalize = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '');
+          const pickedRoot = normalize(picked);
+          if (
+            (activeCalibreDirectory && normalize(activeCalibreDirectory) === pickedRoot) ||
+            watchedFolders?.some(({ path }) => normalize(path) === pickedRoot)
+          )
+            setAutoImport(true);
+        }
         // Keep an explicit read-in-place choice made in this dialog:
         // picking a folder must not silently drop it (#7519). An explicit
         // OFF is the exception when the picked folder is registered: it

@@ -93,7 +93,20 @@ type CalibreRow = ExtraFields & {
 };
 
 // Keep the plugin's preferred format order, subject to the dialog's filters.
-const formats = ['epub', 'pdf', 'azw3', 'mobi', 'azw', 'fb2', 'fbz', 'cbz', 'txt', 'md', 'html'];
+const formats = [
+  'epub',
+  'pdf',
+  'azw3',
+  'mobi',
+  'azw',
+  'fb2',
+  'fbz',
+  'cbz',
+  'txt',
+  'md',
+  'html',
+  'htm',
+];
 
 export type CalibreDiffOperation = [
   side: 'local' | 'calibre',
@@ -149,7 +162,7 @@ export const diffCheckCalibreLocal = diffCheckCalibreToReadest;
 export const calibreEntry = (row: CalibreRow, directory: string): CalibreEntry => [
   row.uuid.toLowerCase(),
   joinScannedPath(directory, `${row.path}/${row.name}.${row.format.toLowerCase()}`),
-  row.format.toUpperCase(),
+  row.format.toUpperCase() === 'HTM' ? 'HTML' : row.format.toUpperCase(),
 ];
 
 type CalibreReader = Pick<
@@ -211,8 +224,8 @@ export async function acquireCalibreObject(
 
   // Turso can create WAL files on open/close. Give it a temporary copy only.
   const snapshot = `calibre-${crypto.randomUUID()}.db`;
-  await app.writeFile(snapshot, 'Temp', data);
   try {
+    await app.writeFile(snapshot, 'Temp', data);
     const { NativeDatabaseService } = await import('./database/nativeDatabaseService');
     const db = await NativeDatabaseService.open(
       `sqlite:${await app.resolveFilePath(snapshot, 'Temp')}`,
@@ -683,13 +696,18 @@ export async function pushReadestToCalibre(
   };
   const bookPath =
     current.format === 'EPUB' && Object.keys(epubFields).length ? current.filePath : undefined;
-  let epub: { book_path: string; staged_path: string; expected_md5: string } | undefined;
+  let epub:
+    | { book_path: string; staged_path: string; expected_md5: string; subject?: string[] }
+    | undefined;
   let tempName: string | undefined;
-  const prepare = async (tags?: string[]) => {
+  const prepare = async (tags?: string[], expectedSource?: string) => {
     if (!bookPath) return;
     epub = undefined;
     const source = await app.openFile(bookPath, 'None');
     const expectedMd5 = await fullMD5(source);
+    if (expectedSource && expectedMd5 !== expectedSource) {
+      throw new Error('The original EPUB changed while Readest was editing it');
+    }
     const copy = await prepareCalibreEpub(
       source,
       tags ? { ...epubFields, subject: tags } : epubFields,
@@ -701,6 +719,7 @@ export async function pushReadestToCalibre(
       book_path: bookPath,
       staged_path: await app.resolveFilePath(tempName, 'Temp'),
       expected_md5: expectedMd5,
+      ...(diff.tags && { subject: tags ?? requestedTags }),
     };
   };
   const staged = diffStageLocalCalibre([
@@ -731,7 +750,11 @@ export async function pushReadestToCalibre(
         ]
       : []),
   ]);
-  type TagWrite = { status: 'applied' | 'conflict'; tags: string[]; metadata?: ExtraFields };
+  type TagWrite = {
+    status: 'applied' | 'conflict' | 'restage_epub';
+    tags: string[];
+    metadata?: ExtraFields;
+  };
   const write = async (
     expectedTags: string[],
     tags: string[],
@@ -751,7 +774,16 @@ export async function pushReadestToCalibre(
           metadata: { expected: beforeFields, desired: afterFields, preserve_tags: !diff.tags },
         }),
       });
-    const authorizedAttempt = () => withCalibreWriteConsent(directory, attempt, isStillLinked);
+    const authorizedAttempt = async () => {
+      let result = await withCalibreWriteConsent(directory, attempt, isStillLinked);
+      if (result.status === 'restage_epub') {
+        await prepare(result.tags, epub?.expected_md5);
+        result = await withCalibreWriteConsent(directory, attempt, isStillLinked);
+        if (result.status === 'restage_epub')
+          throw new Error('Calibre tags changed again. Try again.');
+      }
+      return result;
+    };
     try {
       return await authorizedAttempt();
     } catch (error) {

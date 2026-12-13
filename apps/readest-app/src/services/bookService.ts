@@ -1398,7 +1398,10 @@ export async function extractBookCover(fs: FileSystem, book: Book): Promise<Blob
  * Returns true if the metadata was successfully refreshed.
  */
 export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<boolean> {
-  const { file } = await loadBookContent(fs, book);
+  const file =
+    book.calibreUuid && book.filePath
+      ? await fs.openFile(book.filePath, 'None')
+      : (await loadBookContent(fs, book)).file;
   let bookDoc: BookDoc | undefined;
   try {
     ({ book: bookDoc } = await new DocumentLoader(file).open());

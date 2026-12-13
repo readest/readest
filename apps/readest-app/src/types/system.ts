@@ -79,6 +79,7 @@ export interface FileSystem {
 }
 
 export interface SaveLibraryBooksOptions {
+  removeHashes?: ReadonlySet<string>;
   /**
    * Overwrite `library.json` with exactly the given set, allowing it to shrink.
    * Reserved for deliberate, authoritative rewrites (tombstone GC, explicit

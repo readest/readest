@@ -615,15 +615,23 @@ fn relocate_book(
         folder_stamp(dir, &mut hash)?;
         Ok(hash)
     };
-    let file_hash = |path: &Path| -> Result<_> {
-        let mut hash = Md5::new();
-        file_stamp(path, &mut hash)?;
-        Ok(hash.finalize())
+    // Stat the pathname without opening a second descriptor. On Unix, closing
+    // such a descriptor would also release the process's SQLite locks.
+    let catalog_stamp = || -> Result<_> {
+        let metadata = fs::symlink_metadata(&catalog)?;
+        if !metadata.is_file() || catalog.canonicalize()? != catalog {
+            return Err(CONFLICT.into());
+        }
+        Ok((
+            metadata.len(),
+            metadata.modified()?,
+            metadata.created().ok(),
+        ))
     };
-    let catalog_hash = file_hash(&catalog)?;
+    let catalog_version = catalog_stamp()?;
     let mut fingerprint = stamp(&source)?;
     let folder_hash = fingerprint.clone().finalize();
-    fingerprint.update(catalog_hash);
+    fingerprint.update(format!("{catalog_version:?}").as_bytes());
     if let Some((path, _)) = &move_target {
         fingerprint.update([1]);
         fingerprint.update(path.as_bytes());
@@ -716,7 +724,7 @@ fn relocate_book(
     // A crash between rename and commit leaves all files together at the
     // selected destination (or Calibre trash), while SQLite rolls back.
     let finish = (|| -> Result<()> {
-        if stamp(&destination)?.finalize() != folder_hash || file_hash(&catalog)? != catalog_hash {
+        if stamp(&destination)?.finalize() != folder_hash || catalog_stamp()? != catalog_version {
             return Err(CONFLICT.into());
         }
         if next_file.is_none() {

@@ -344,7 +344,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // common reader → library return path), treat the page as loaded
   // immediately. This prevents `showBookshelf` from briefly being false on
   // remount, which used to flash a placeholder before `initLibrary` finished.
-  const [calibreBootFolder, setCalibreBootFolder] = useState<string>();
   const calibreFileRevisions = useRef(new Map<string, string>());
   const pendingCalibreReadestDeletes = useRef(new Map<string, Set<string>>());
   const [libraryLoaded, setLibraryLoaded] = useState(() => libraryBooks.length > 0);
@@ -1012,6 +1011,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     silent?: boolean;
     skipped?: string[];
     localCalibre?: boolean;
+    isCurrentCalibreScan?: () => boolean;
     offerCalibreFolder?: string;
   };
   const importBooks = (
@@ -1035,6 +1035,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     groupId?: string,
     options: FolderImportOptions = {},
   ): Promise<{ failedPaths: string[]; importedCount: number }> => {
+    if (options.isCurrentCalibreScan?.() === false) {
+      return { failedPaths: [], importedCount: 0 };
+    }
     setLoading(true);
     const { library } = useLibraryStore.getState();
     // Build the lookup index ONCE per import batch so each book lookup is
@@ -1204,6 +1207,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     await runWithConcurrency(effectiveFiles, concurrency, async (selectedFile) => {
       const book = await processFile(selectedFile);
       if (book) {
+        if (options.isCurrentCalibreScan?.() === false) return;
         await updateBooks(envConfig, [book], { skipSave: true });
         checkpoint.touch();
       }
@@ -1253,6 +1257,14 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     interactive = false,
   ) => {
     if (!appService) return;
+    const isCurrentScan = () => {
+      const settings = useSettingsStore.getState().settings;
+      return (
+        snapshotEpoch === calibreWriteEpoch() &&
+        settings.calibreLibraryEnabled &&
+        settings.calibreLibraryFolder === directory
+      );
+    };
     const normalize = (path: string) => normalizeFilePathForIndex(path, appService.osPlatform);
     const root = normalize(directory);
     const containsPath = (path: string) => normalize(path).startsWith(`${root}/`);
@@ -1294,11 +1306,13 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         ({ entry }) => addPaths.has(normalize(entry[1])) && !knownPaths.has(normalize(entry[1])),
       )
       .map(({ row, entry }) => ({ fullPath: entry[1], size: row.size }));
+    if (!isCurrentScan()) return;
     if (entries.length > 0) {
       const target = flatten && interactive ? searchParams?.get('group') || '' : undefined;
       await importBooks(toWatchedFolderImports(directory, entries, flatten), target, {
         silent: !interactive,
         localCalibre: true,
+        isCurrentCalibreScan: isCurrentScan,
       });
     }
     return withCalibreMetadataLock(async () => {
@@ -1317,7 +1331,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         readable,
         appService.isAndroidApp ? 1 : IMPORT_CONCURRENCY,
         async ({ row, entry: [uuid, filePath, format], revision }) => {
-          const book = byUuid.get(`${uuid}:${format}`) ?? byPath.get(normalize(filePath));
+          const atPath = byPath.get(normalize(filePath));
+          const book =
+            byUuid.get(`${uuid}:${format}`) ?? (atPath?.calibreUuid ? undefined : atPath);
           if (!book || book.deletedAt || book.format !== format) return [];
           // Never let an automatic scan settle a pending conflict on the user's behalf.
           if (pendingTags.has(uuid)) {
@@ -1376,18 +1392,16 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         },
       );
       const updates = outcomes.flatMap((outcome) => {
-        if ('result' in outcome) return outcome.result;
+        if ('result' in outcome) {
+          const latest = useLibraryStore.getState();
+          return outcome.result.flatMap((entry) => {
+            const index = latest.hashIndex.get(entry.book.hash);
+            return index !== undefined && latest.library[index] === entry.book ? [entry] : [];
+          });
+        }
         console.warn('Could not apply a Calibre catalog record', outcome.error);
         return [];
       });
-      const isCurrentScan = () => {
-        const settings = useSettingsStore.getState().settings;
-        return (
-          snapshotEpoch === calibreWriteEpoch() &&
-          settings.calibreLibraryEnabled &&
-          settings.calibreLibraryFolder === directory
-        );
-      };
       if (!isCurrentScan()) return;
       const staged = diffStageLocalCalibre(
         updates.flatMap(({ book, updated, uuid }) =>
@@ -1434,8 +1448,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         // Keep per-book config and annotations on disk, and do not publish a cloud tombstone.
         const remaining = library.filter((book) => !removed.has(book));
         if (remaining.length !== library.length) {
-          setLibrary(remaining);
-          await appService.saveLibraryBooks(remaining);
+          await appService.saveLibraryBooks([], {
+            removeHashes: new Set(
+              library.filter((book) => removed.has(book)).map((book) => book.hash),
+            ),
+          });
+          setLibrary(useLibraryStore.getState().library.filter((book) => !removed.has(book)));
         }
       }
       calibreFileRevisions.current = nextFileRevisions;
@@ -1486,22 +1504,13 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   refreshCalibreRef.current = refreshActiveCalibre;
   useEffect(() => {
     if (!libraryLoaded || !linkedCalibreFolder) return;
-    let active = true;
-    void refreshCalibreRef
-      .current()
-      .catch((error) => {
-        if (error instanceof CalibreLibraryChanged) {
-          eventDispatcher.dispatch('toast', { type: 'error', message: _(error.message) });
-        } else {
-          console.warn('Could not sync Calibre before opening the library', error);
-        }
-      })
-      .finally(() => {
-        if (active) setCalibreBootFolder(linkedCalibreFolder);
-      });
-    return () => {
-      active = false;
-    };
+    void refreshCalibreRef.current().catch((error) => {
+      if (error instanceof CalibreLibraryChanged) {
+        eventDispatcher.dispatch('toast', { type: 'error', message: _(error.message) });
+      } else {
+        console.warn('Could not sync Calibre before opening the library', error);
+      }
+    });
   }, [libraryLoaded, linkedCalibreFolder]);
 
   const autoImportFromWatchedFolders = async (folders: string[]) => {
@@ -1857,6 +1866,14 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     // the dialog. Manual menu invocations always go through the dialog
     // so users can pick formats and a size threshold before scanning.
     if (dirPath) {
+      const linked = useSettingsStore.getState().settings;
+      if (
+        linked.calibreLibraryEnabled &&
+        normalizeRoot(linked.calibreLibraryFolder ?? '') === normalizeRoot(dirPath)
+      ) {
+        await refreshActiveCalibre();
+        return;
+      }
       await runFolderImport({
         directory: dirPath,
         extensions: SUPPORTED_BOOK_EXTS.slice(),
@@ -2167,6 +2184,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     setSettings(nextSettings);
     try {
       await saveSettings(envConfig, nextSettings);
+      if (liveSettings.calibreLibraryFolder && !nextSettings.calibreLibraryFolder)
+        forgetCalibreIdentity(liveSettings.calibreLibraryFolder);
     } catch (e) {
       console.error('Failed to persist autoImportFolders update:', e);
     }
@@ -2493,8 +2512,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     !insets ||
     checkOpenWithBooks ||
     checkLastOpenBooks ||
-    checkPendingLaunchLink ||
-    (!!linkedCalibreFolder && calibreBootFolder !== linkedCalibreFolder)
+    checkPendingLaunchLink
   ) {
     return <div className={clsx('full-height bg-base-200', isWebPwa && 'fixed inset-0')} />;
   }

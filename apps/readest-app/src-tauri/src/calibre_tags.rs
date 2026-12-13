@@ -21,6 +21,7 @@ pub struct MetadataPatch {
 pub enum TagWrite {
     Applied { tags: Vec<String>, metadata: Fields },
     Conflict { tags: Vec<String>, metadata: Fields },
+    RestageEpub { tags: Vec<String> },
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -28,6 +29,7 @@ pub struct EpubPatch {
     book_path: String,
     staged_path: String,
     expected_md5: String,
+    subject: Option<Vec<String>>,
 }
 
 #[tauri::command]
@@ -54,6 +56,7 @@ pub async fn write_calibre_tags<R: tauri::Runtime>(
                         resolve(&patch.book_path)?,
                         resolve(&patch.staged_path)?,
                         patch.expected_md5,
+                        patch.subject,
                     ))
                 })
                 .transpose()?;
@@ -198,6 +201,9 @@ fn write_field(
                 params![id, index],
             )?;
         }
+        ("language", None) => {
+            tx.execute("DELETE FROM books_languages_link WHERE book=?1", [id])?;
+        }
         ("language", code) => {
             let previous: Option<i64> = tx.query_row(
                 "SELECT id FROM books_languages_link WHERE book=?1 ORDER BY item_order, id LIMIT 1",
@@ -234,7 +240,12 @@ fn edit_tags(
     expected_tags: Vec<String>,
     tags: Vec<String>,
     metadata: Option<MetadataPatch>,
-    epub: Option<(std::path::PathBuf, std::path::PathBuf, String)>,
+    epub: Option<(
+        std::path::PathBuf,
+        std::path::PathBuf,
+        String,
+        Option<Vec<String>>,
+    )>,
 ) -> Result<TagWrite, String> {
     let busy_error = "Calibre is using this catalog. Close Calibre or pause sync and try again.";
     for suffix in ["metadata.db-wal", "metadata.db-journal"] {
@@ -363,45 +374,50 @@ fn edit_tags(
     // implementation here): https://github.com/kovidgoyal/calibre/blob/c9f436285b13a7685e6eeb5b9fb4377787277211/resources/metadata_sqlite.sql
     // https://github.com/kovidgoyal/calibre/blob/c9f436285b13a7685e6eeb5b9fb4377787277211/src/calibre/db/cache.py#L2248-L2272
     let write = || -> rusqlite::Result<Vec<String>> {
-        let mut stmt = tx.prepare("SELECT id, name FROM tags ORDER BY id")?;
-        let existing = stmt.query_map([], |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
-        })?;
-        let mut found = BTreeMap::new();
-        for row in existing {
-            let (id, name) = row?;
-            found.entry(name.to_lowercase()).or_insert((id, name));
-        }
+        let names = if have_same_tags {
+            current.values().cloned().collect()
+        } else {
+            let mut stmt = tx.prepare("SELECT id, name FROM tags ORDER BY id")?;
+            let existing = stmt.query_map([], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })?;
+            let mut found = BTreeMap::new();
+            for row in existing {
+                let (id, name) = row?;
+                found.entry(name.to_lowercase()).or_insert((id, name));
+            }
 
-        let mut keep = HashSet::new();
-        let mut names = Vec::new();
-        for (lowercase, name) in desired {
-            // Keep Calibre's existing spelling without renaming shared tags.
-            let (id, canonical) = if let Some(value) = found.remove(&lowercase) {
-                value
-            } else {
-                tx.execute("INSERT INTO tags(name) VALUES (?1)", [&name])?;
-                (tx.last_insert_rowid(), name)
-            };
-            tx.execute(
-                "INSERT OR IGNORE INTO books_tags_link(book, tag) VALUES (?1, ?2)",
-                params![book_id, id],
-            )?;
-            keep.insert(id);
-            names.push(canonical);
-        }
-        let mut links = tx.prepare("SELECT tag FROM books_tags_link WHERE book = ?1")?;
-        let tag_ids = links
-            .query_map([book_id], |row| row.get::<_, i64>(0))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        for id in tag_ids {
-            if !keep.contains(&id) {
+            let mut keep = HashSet::new();
+            let mut names = Vec::new();
+            for (lowercase, name) in desired {
+                // Keep Calibre's existing spelling without renaming shared tags.
+                let (id, canonical) = if let Some(value) = found.remove(&lowercase) {
+                    value
+                } else {
+                    tx.execute("INSERT INTO tags(name) VALUES (?1)", [&name])?;
+                    (tx.last_insert_rowid(), name)
+                };
                 tx.execute(
-                    "DELETE FROM books_tags_link WHERE book = ?1 AND tag = ?2",
+                    "INSERT OR IGNORE INTO books_tags_link(book, tag) VALUES (?1, ?2)",
                     params![book_id, id],
                 )?;
+                keep.insert(id);
+                names.push(canonical);
             }
-        }
+            let mut links = tx.prepare("SELECT tag FROM books_tags_link WHERE book = ?1")?;
+            let tag_ids = links
+                .query_map([book_id], |row| row.get::<_, i64>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            for id in tag_ids {
+                if !keep.contains(&id) {
+                    tx.execute(
+                        "DELETE FROM books_tags_link WHERE book = ?1 AND tag = ?2",
+                        params![book_id, id],
+                    )?;
+                }
+            }
+            names
+        };
         if let Some(patch) = &metadata {
             for (field, value) in &patch.desired {
                 if current_metadata[field] != *value {
@@ -437,7 +453,15 @@ fn edit_tags(
         )
         .ok()
     });
-    if let Some((book_path, staged_path, expected_md5)) = epub {
+    if let Some((book_path, staged_path, expected_md5, subject)) = epub {
+        if subject.is_some_and(|mut staged| {
+            staged.sort();
+            let mut canonical = names.clone();
+            canonical.sort();
+            staged != canonical
+        }) {
+            return Ok(TagWrite::RestageEpub { tags: names });
+        }
         commit_epub(tx, path, book_id, &book_path, &staged_path, &expected_md5)?;
     } else {
         tx.commit().map_err(|error| error.to_string())?;

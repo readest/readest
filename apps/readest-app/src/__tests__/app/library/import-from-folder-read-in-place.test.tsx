@@ -210,6 +210,18 @@ describe('Calibre-like library', () => {
     expect(props.onConfirm).toHaveBeenCalledWith(expect.objectContaining({ calibre: true }));
   });
 
+  it('restores auto-import when picking the linked folder from an unwatched folder', async () => {
+    setup({
+      initialDirectory: '/Users/me/Other Books',
+      activeCalibreDirectory: REGISTERED,
+      initialAutoImport: false,
+      initialReadInPlace: true,
+      onPickDirectory: vi.fn().mockResolvedValue(REGISTERED),
+    });
+    fireEvent.click(screen.getByLabelText('Choose a folder'));
+    await waitFor(() => expect(checkbox().checked).toBe(true));
+  });
+
   it('restores the current link and warns only when choosing a replacement', async () => {
     setup({
       activeCalibreDirectory: REGISTERED,
