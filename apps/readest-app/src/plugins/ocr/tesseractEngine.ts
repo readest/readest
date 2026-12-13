@@ -224,6 +224,28 @@ const drawPage = (
   return canvas;
 };
 
+// Compare the variation in column and row totals inside the page margins.
+// Wide gaps between columns are characteristic of vertical Korean print.
+const hasVerticalText = (image: OcrCanvas): boolean => {
+  const size = 192;
+  const margin = size / 16;
+  const { data } = readCanvasRgba(drawPage(image, { width: size, height: size }));
+  const rows = new Uint16Array(size - margin * 2);
+  const columns = new Uint16Array(rows.length);
+  for (let y = 0; y < rows.length; y++) {
+    for (let x = 0; x < columns.length; x++) {
+      const brightness = data[4 * ((y + margin) * size + x + margin) + 1]!;
+      rows[y]! += brightness;
+      columns[x]! += brightness;
+    }
+  }
+  const variation = (sums: Uint16Array) => {
+    const mean = sums.reduce((sum, value) => sum + value, 0) / sums.length;
+    return sums.reduce((sum, value) => sum + (value - mean) ** 2, 0);
+  };
+  return variation(columns) > 1.5 * variation(rows);
+};
+
 const prepareMangaImage = async (
   image: OcrCanvas | ImageBitmap | string,
   page: OcrImagePage,
@@ -265,6 +287,7 @@ export class TesseractOcrEngine {
   #lineRecognizer: MangaRecognizer | null = null;
   #lineRecognizerUnavailable = false;
   #mangaLineProgress: MangaLineProgress | null = null;
+  #verticalKorean = false;
   #terminated = false;
 
   constructor(
@@ -298,6 +321,14 @@ export class TesseractOcrEngine {
     if (this.#terminated) throw new Error('OCR engine has been terminated');
     if (!this.#mangaMode && !this.#lineReader) {
       const canvas = prepared.image;
+      if (this.#languages.includes('kor_vert')) {
+        const vertical = hasVerticalText(canvas);
+        if (vertical !== this.#verticalKorean) {
+          this.#verticalKorean = vertical;
+          await this.#worker.discard();
+          signal?.throwIfAborted();
+        }
+      }
       if (canvas !== image && 'convertToBlob' in canvas) {
         // Start the model while encoding, then release the temporary pixels.
         this.#prepareRecognizer();
@@ -493,12 +524,17 @@ export class TesseractOcrEngine {
     prepared: { image: ImageLike; page: OcrImagePage },
     signal?: AbortSignal,
   ): Promise<OcrPage> {
-    const output = { text: false, blocks: true };
-    const data = await this.#runTesseract(prepared.image, PSM.AUTO, output, signal);
-    const result = adaptTesseractPage(data, {
-      ...prepared.page,
-      minimumConfidence: this.#mangaMode ? MINIMUM_LINE_CONFIDENCE : 0,
-    });
+    const read = async (mode: PSM) =>
+      adaptTesseractPage(
+        await this.#runTesseract(prepared.image, mode, { text: false, blocks: true }, signal),
+        { ...prepared.page, minimumConfidence: this.#mangaMode ? MINIMUM_LINE_CONFIDENCE : 0 },
+      );
+    let result = await read(PSM.AUTO);
+    // Automatic segmentation can miss widely spaced columns or Tibetan woodblocks.
+    if (!result.blocks.length) {
+      if (this.#verticalKorean) result = await read(PSM.SINGLE_BLOCK_VERT_TEXT);
+      else if (this.#languages.includes('bod')) result = await read(PSM.SINGLE_COLUMN);
+    }
     return this.#textLanguage ? { ...result, language: this.#textLanguage } : result;
   }
 
@@ -559,7 +595,10 @@ export class TesseractOcrEngine {
   async #startWorker(signal: AbortSignal): Promise<TesseractWorker> {
     const languages = await this.#loadLanguageData(signal);
     signal.throwIfAborted();
-    return this.#createWorker(languages, OEM.LSTM_ONLY, {
+    const data = this.#verticalKorean
+      ? languages.filter(({ code }) => code === 'kor_vert')
+      : languages;
+    return this.#createWorker(data, OEM.LSTM_ONLY, {
       cacheMethod: 'none',
       gzip: false,
       logger: ({ status, progress }) => this.#reportWorkerProgress(status, progress),
