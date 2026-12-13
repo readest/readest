@@ -870,13 +870,19 @@ describe('TTSController', () => {
       const range = document.createRange();
       range.setStart(p.querySelector('rt')!.firstChild!, 0);
       range.setEnd(p.lastChild!, (p.lastChild as Text).length);
-      vi.mocked(mockView.getCFI).mockClear();
+      // Round-trip the range through the CFI, so the overlay gets what was resolved.
+      let resolved: Range | undefined;
+      vi.mocked(mockView.getCFI).mockImplementation((_index, r) => {
+        resolved = r as Range;
+        return 'cfi';
+      });
+      vi.mocked(mockView.resolveCFI).mockReturnValue({ index: 0, anchor: () => resolved! });
 
       await armWithSentence(range);
 
-      expect(addedKeys()).toEqual(['tts-sentence']);
-      const tinted = vi.mocked(mockView.getCFI).mock.calls.map((call) => String(call[1]));
-      expect(tinted).toContain('彼かれは走った。');
+      const [key, tinted] = getOverlayer().add.mock.calls[0]!;
+      expect(key).toBe('tts-sentence');
+      expect(String(tinted)).toBe('彼かれは走った。');
     });
 
     test('e-ink drops the sentence tint and keeps only the word highlight', async () => {
