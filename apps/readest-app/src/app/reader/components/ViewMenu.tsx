@@ -46,7 +46,11 @@ import { setCoverSpread } from '@/utils/spread';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
 import Select from '@/components/Select';
-import { OCR_LANGUAGE_CODES } from '@/plugins/ocr/tesseractLanguages';
+import { hasOcrLanguage } from '@/plugins/ocr/tesseractLanguages';
+
+const OCR_LANGUAGES = Object.entries(TRANSLATED_LANGS)
+  .filter(([value]) => hasOcrLanguage(value))
+  .map(([value, label]) => ({ value, label }));
 
 interface ViewMenuProps {
   bookKey: string;
@@ -112,12 +116,6 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const [applyThemeToPDF, setApplyThemeToPDF] = useState(viewSettings!.applyThemeToPDF!);
   const [rtlSpread, setRtlSpread] = useState(bookData?.bookDoc?.dir === 'rtl');
   const supportsOcr = bookData.book?.format === 'CBZ' || bookData.book?.format === 'PDF';
-  const ocrLanguageOptions = supportsOcr
-    ? [
-        { value: '', label: _('Auto') },
-        ...OCR_LANGUAGE_CODES.map((value) => ({ value, label: TRANSLATED_LANGS[value] })),
-      ]
-    : [];
 
   const zoomIn = () => setZoomLevel((prev) => Math.min(prev + ZOOM_STEP, MAX_ZOOM_LEVEL));
   const zoomOut = () => setZoomLevel((prev) => Math.max(prev - ZOOM_STEP, MIN_ZOOM_LEVEL));
@@ -556,15 +554,17 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
         <>
           <MenuItem
             label={_('Recognize Text')}
+            buttonClass='min-h-11 focus-visible:ring-base-content focus-visible:ring-2'
             toggled={!!viewState?.ocrEnabled}
             onClick={toggleOcr}
           />
-          <label className='hover:bg-base-300 text-base-content flex items-center justify-between rounded-md py-2 pe-3 ps-8 lg:ps-7'>
+          <label className='hover:bg-base-300 text-base-content flex items-center justify-between rounded-md py-0.5 pe-3 ps-8 lg:ps-7'>
             <span className='text-base sm:text-sm'>{_('Text Language')}</span>
             <Select
+              className='min-h-11 focus-visible:ring-base-content focus-visible:ring-2'
               value={viewState?.ocrLanguage ?? ''}
               onChange={(event) => setOcrLanguage(bookKey, event.target.value)}
-              options={ocrLanguageOptions}
+              options={[{ value: '', label: _('Auto') }, ...OCR_LANGUAGES]}
             />
           </label>
         </>
