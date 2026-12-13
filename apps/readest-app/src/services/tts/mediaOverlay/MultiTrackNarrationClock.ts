@@ -167,7 +167,13 @@ export class MultiTrackNarrationClock implements NarrationClock {
 
   #advance(): void {
     if (this.#index < this.#tracks.length - 1) {
-      void this.#load(this.#index + 1, 0);
+      const nextIndex = this.#index + 1;
+      void this.#load(nextIndex, 0).catch(() => {
+        if (this.#index === nextIndex && !this.#userPaused) {
+          this.#userPaused = true;
+          this.#emit('error');
+        }
+      });
       return;
     }
     this.#userPaused = true;

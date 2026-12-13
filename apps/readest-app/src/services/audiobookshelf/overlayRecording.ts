@@ -4,6 +4,7 @@
 
 import type { BookDoc } from '@/libs/document';
 import { buildAbsPairingSource } from '@/services/audiobook/absPairing';
+import { createBookOrbitClient } from '@/services/bookorbit/createClient';
 import {
   hasMediaOverlays,
   type OverlayLocalTrack,
@@ -47,6 +48,8 @@ const loadPairedOverlayRecording = async (
     if (pairedAudiobook.source.kind === 'audiobookshelf') {
       const server = findABSServerById(pairedAudiobook.source.serverId);
       if (!server || server.deletedAt) return null;
+    } else if (pairedAudiobook.source.kind === 'bookorbit') {
+      if (!createBookOrbitClient()) return null;
     }
     const tracks = pairedAudiobook.source.tracks;
     if (!tracks.length) return null;

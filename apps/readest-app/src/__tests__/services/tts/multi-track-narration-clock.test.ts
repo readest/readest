@@ -259,4 +259,105 @@ describe('MultiTrackNarrationClock', () => {
     expect(player.destroyed).toBe(true);
     expect(clock.paused).toBe(true);
   });
+
+  test('emits error and pauses when advancing to the next track rejects', async () => {
+    const { player, clock } = setup();
+    const error = vi.fn();
+    clock.addEventListener('error', error);
+    await clock.seek(90);
+    await clock.play();
+
+    const originalLoad = player.load.bind(player);
+    player.load = vi.fn(async (url: string, startAt: number) => {
+      if (url === 'http://abs/t2') throw new Error('HTTP 503');
+      return originalLoad(url, startAt);
+    });
+
+    player.emit('ended');
+    await flush();
+
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(clock.paused).toBe(true);
+  });
+
+  test('suppresses advance-load error if paused, destroyed, or sought elsewhere before rejection', async () => {
+    // Case 1: pause() before next-track load rejects
+    {
+      const { player, clock } = setup();
+      const error = vi.fn();
+      clock.addEventListener('error', error);
+      await clock.seek(90);
+      await clock.play();
+
+      let rejectNext!: (reason?: unknown) => void;
+      player.load = vi.fn(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectNext = reject;
+          }),
+      );
+
+      player.emit('ended');
+      clock.pause();
+      rejectNext(new Error('HTTP 503'));
+      await flush();
+
+      expect(error).not.toHaveBeenCalled();
+      expect(clock.paused).toBe(true);
+    }
+
+    // Case 2: destroy() before next-track load rejects
+    {
+      const { player, clock } = setup();
+      const error = vi.fn();
+      clock.addEventListener('error', error);
+      await clock.seek(90);
+      await clock.play();
+
+      let rejectNext!: (reason?: unknown) => void;
+      player.load = vi.fn(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectNext = reject;
+          }),
+      );
+
+      player.emit('ended');
+      clock.destroy();
+      rejectNext(new Error('HTTP 503'));
+      await flush();
+
+      expect(error).not.toHaveBeenCalled();
+      expect(clock.paused).toBe(true);
+    }
+
+    // Case 3: seek() back to track 0 before track 1 load rejects
+    {
+      const { player, clock } = setup();
+      const error = vi.fn();
+      clock.addEventListener('error', error);
+      await clock.seek(90);
+      await clock.play();
+
+      const originalLoad = player.load.bind(player);
+      let rejectNext!: (reason?: unknown) => void;
+      player.load = vi.fn((url: string, startAt: number) => {
+        if (url === 'http://abs/t2') {
+          return new Promise<void>((_resolve, reject) => {
+            rejectNext = reject;
+          });
+        }
+        return originalLoad(url, startAt);
+      });
+
+      player.emit('ended');
+      const reseek = clock.seek(10);
+      rejectNext(new Error('HTTP 503'));
+      await reseek;
+      await flush();
+
+      expect(error).not.toHaveBeenCalled();
+      expect(clock.paused).toBe(false);
+    }
+  });
 });

@@ -6,8 +6,12 @@ import type { Book, PairedAudiobook } from '@/types/book';
 import type { AppService } from '@/types/system';
 
 const getItemExpanded = vi.hoisted(() => vi.fn());
+const createBookOrbitClient = vi.hoisted(() => vi.fn());
 vi.mock('@/services/audiobookshelf/createClient', () => ({
   createAbsClient: () => ({ getItemExpanded }),
+}));
+vi.mock('@/services/bookorbit/createClient', () => ({
+  createBookOrbitClient,
 }));
 
 const smil = (n: number, seconds: number) =>
@@ -56,6 +60,7 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('probably');
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   getItemExpanded.mockReset().mockResolvedValue(item());
+  createBookOrbitClient.mockReset().mockReturnValue({});
   useABSServerStore.setState({ servers: [{ id: 'srv1', name: 'Home', url: 'http://abs.local' }] });
 });
 
@@ -399,6 +404,31 @@ describe('loadOverlayRecording', () => {
     };
     expect(
       await loadOverlayRecording({} as AppService, epubBook, bookDoc, badMulti, onMismatch),
+    ).toBeNull();
+    expect(onMismatch).not.toHaveBeenCalled();
+  });
+
+  it('returns null for a BookOrbit-paired audiobook when BookOrbit is not configured', async () => {
+    createBookOrbitClient.mockReturnValue(null);
+    const epubBook = { hash: 'h2', format: 'EPUB' } as Book;
+    const bookOrbitPairing: PairedAudiobook = {
+      version: 1,
+      files: [{ id: 'bookorbit', name: 'Two Chapters', path: 'bookorbit://8', duration: 30 }],
+      chapters: [
+        { id: 'c1', fileId: 'bookorbit', label: 'One', start: 0, end: 10 },
+        { id: 'c2', fileId: 'bookorbit', label: 'Two', start: 10, end: 30 },
+      ],
+      mappings: [],
+      createdAt: 1,
+      source: {
+        kind: 'bookorbit',
+        bookId: 8,
+        tracks: [{ index: 1, startOffset: 0, duration: 30, contentUrl: '/assets/1.m4b' }],
+      },
+    };
+    const onMismatch = vi.fn();
+    expect(
+      await loadOverlayRecording({} as AppService, epubBook, bookDoc, bookOrbitPairing, onMismatch),
     ).toBeNull();
     expect(onMismatch).not.toHaveBeenCalled();
   });
