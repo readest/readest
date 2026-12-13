@@ -115,7 +115,7 @@ export type CalibreDiffOperation = [
 ];
 
 export const supportsCalibreFolder = (app: Pick<AppService, 'appPlatform' | 'isIOSApp'>) =>
-  app.appPlatform === 'tauri' && !app.isIOSApp;
+  app.appPlatform === 'tauri';
 
 export function diffCheckCalibreToReadest(
   local: CalibreEntry[],

@@ -53,7 +53,19 @@ pub(crate) async fn authorize_calibre_library<R: Runtime>(
         let Some(requested) = canonical_catalog(&Path::new(&directory).join("metadata.db")) else {
             return Ok(false);
         };
-        let Some(picked) = pick_directory(&window)? else {
+        #[cfg(target_os = "ios")]
+        let selection = {
+            use tauri_plugin_native_bridge::NativeBridgeExt;
+            window
+                .native_bridge()
+                .bookmarked_directory(&directory)
+                .map_err(|error| error.to_string())?
+                .path
+                .map(PathBuf::from)
+        };
+        #[cfg(not(target_os = "ios"))]
+        let selection = pick_directory(&window)?;
+        let Some(picked) = selection else {
             return Ok(false);
         };
         if !access.scope.grant(revision, &requested, &picked)? {

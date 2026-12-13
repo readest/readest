@@ -13,7 +13,6 @@ type StagedChange = {
 type JournalEntry = StagedChange & { id: string; status: 'staged' | 'conflict' };
 type Journal = {
   entries: JournalEntry[];
-  snapshots: Record<string, { local: ChangeSnapshot; calibre: ChangeSnapshot }>;
 };
 
 const journalKey = 'StagedChanges';
@@ -22,7 +21,8 @@ const bookField = ({ directory, uuid, field }: StagedChange) =>
 
 function readJournal(): Journal {
   const saved = localStorage.getItem(journalKey);
-  return saved ? JSON.parse(saved) : { entries: [], snapshots: {} };
+  // Drop obsolete snapshots on the next write, retaining unresolved edits.
+  return { entries: saved ? JSON.parse(saved).entries : [] };
 }
 
 export function pendingCalibreTagEdits(directory: string): Set<string> {
@@ -65,23 +65,12 @@ export function discardCalibreChanges(ids: string[]) {
   localStorage.setItem(journalKey, JSON.stringify(journal));
 }
 
-export function resolveCalibreChanges(
-  ids: string[],
-  conflict = false,
-  committed?: { tags?: string[]; catalogMetadata?: string },
-) {
+export function resolveCalibreChanges(ids: string[], conflict = false) {
   if (!ids.length) return;
   const journal = readJournal();
   journal.entries = journal.entries.flatMap((entry) => {
     if (!ids.includes(entry.id)) return [entry];
     if (conflict) return [{ ...entry, status: 'conflict' }];
-    const value =
-      (entry.field === 'tags'
-        ? committed?.tags
-        : entry.field === 'catalogMetadata'
-          ? committed?.catalogMetadata
-          : undefined) ?? entry.value;
-    journal.snapshots[bookField(entry)] = { local: value, calibre: value };
     return [];
   });
   localStorage.setItem(journalKey, JSON.stringify(journal));

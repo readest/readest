@@ -201,9 +201,7 @@ fn write_field(
                 params![id, index],
             )?;
         }
-        ("language", None) => {
-            tx.execute("DELETE FROM books_languages_link WHERE book=?1", [id])?;
-        }
+        // The form edits the primary language only, matching the EPUB writer.
         ("language", code) => {
             let previous: Option<i64> = tx.query_row(
                 "SELECT id FROM books_languages_link WHERE book=?1 ORDER BY item_order, id LIMIT 1",
@@ -521,9 +519,6 @@ fn commit_epub(
     }
     let backup = book.with_extension("epub.readest-backup");
     let next = book.with_extension("epub.readest-pending");
-    if backup.exists() || next.exists() {
-        return Err("An interrupted EPUB write is still being held for recovery".into());
-    }
     let move_file = |source: &Path, destination: &Path| {
         crate::calibre_delete::move_without_replacing(source, destination).map_err(err)
     };
@@ -532,6 +527,22 @@ fn commit_epub(
         io::copy(&mut fs::File::open(path).map_err(err)?, &mut hasher).map_err(err)?;
         Ok(format!("{:x}", hasher.finalize()))
     };
+    // A failed unlink after commit must not block all subsequent edits.
+    // Retry only when both generations still match the completed write.
+    let receipt = book.with_extension("epub.readest-committed");
+    if backup.exists() && !next.exists() && receipt.is_file() {
+        let hashes = format!("{}:{}", digest(&backup)?, digest(book)?);
+        if fs::read_to_string(&receipt).ok().as_deref() == Some(hashes.as_str()) {
+            fs::remove_file(&backup).map_err(err)?;
+            fs::remove_file(&receipt).map_err(err)?;
+        }
+    }
+    if backup.exists() || next.exists() {
+        return Err(format!(
+            "An interrupted EPUB write needs recovery beside {}",
+            book.display()
+        ));
+    }
     let mut owns_next = false;
     let result = (|| -> Result<(), String> {
         let mut out = fs::OpenOptions::new()
@@ -576,12 +587,23 @@ fn commit_epub(
             // Keep the displaced bytes if a folder sync replaced our staged EPUB.
             if let (Ok(displaced), Ok(staged)) = (digest(&next), digest(staged)) {
                 if displaced == staged {
-                    let _ = fs::remove_file(&next);
+                    fs::remove_file(&next).map_err(err)?;
+                    return Err(error.to_string());
                 }
             }
-            return Err(error.to_string());
+            return Err(format!("{error}. Original restored. Compare the retained EPUB at {} and move it out before retrying.", next.display()));
         }
-        let _ = fs::remove_file(&backup);
+        if fs::remove_file(&backup).is_err() {
+            if let (Ok(mut file), Ok(hash)) = (
+                fs::OpenOptions::new()
+                    .create_new(true)
+                    .write(true)
+                    .open(&receipt),
+                digest(staged),
+            ) {
+                let _ = write!(file, "{expected}:{hash}").and_then(|_| file.sync_all());
+            }
+        }
         Ok(())
     })();
     if owns_next {
@@ -590,6 +612,7 @@ fn commit_epub(
     result
 }
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 pub async fn notify_calibre_corruption<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,

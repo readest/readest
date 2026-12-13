@@ -170,7 +170,7 @@ describe('saveBookMetadataEdit (#6584)', () => {
       expect.objectContaining({ tags: ['standalone', 'new'] }),
       untouched,
     ]);
-    expect(JSON.parse(localStorage.getItem('StagedChanges')!).entries).toEqual([]);
+    expect(JSON.parse(localStorage.getItem('StagedChanges')!)).toEqual({ entries: [] });
   });
 
   test('a bulk request never uploads an older unstaged Readest-only tag', async () => {

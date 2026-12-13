@@ -1395,7 +1395,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           const latest = useLibraryStore.getState();
           return outcome.result.flatMap((entry) => {
             const index = latest.hashIndex.get(entry.book.hash);
-            return index !== undefined && latest.library[index] === entry.book ? [entry] : [];
+            if (index !== undefined && latest.library[index] === entry.book) return [entry];
+            if (entry.updated.filePath) nextFileRevisions.delete(normalize(entry.updated.filePath));
+            return [];
           });
         }
         console.warn('Could not apply a Calibre catalog record', outcome.error);

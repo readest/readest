@@ -119,13 +119,7 @@ const persistBookMetadataEdit = async (
   if (calibreLibraryFolder && supportsCalibreFolder(appService)) {
     ReadestMetadataToStage(calibreLibraryFolder, current, updatedBook);
   }
-  if (staged)
-    resolveCalibreChanges(staged, false, {
-      tags: updatedBook.tags,
-      catalogMetadata: JSON.stringify(
-        JSON.parse(updatedBook.calibreMetadataBaseline || '[]')[5] ?? {},
-      ),
-    });
+  if (staged) resolveCalibreChanges(staged);
 
   useBookDataStore.setState((state) => {
     const bookData = state.booksData[book.hash];
@@ -189,8 +183,16 @@ export const saveBookTagEdits = async (
           metadataUpdatedAt: Date.now(),
         };
         await appService.saveLibraryBooks([committed]);
-        await useLibraryStore.getState().updateBooks(envConfig, [committed], { skipSave: true });
-        if (staged) resolveCalibreChanges(staged, false, { tags: updated.tags });
+        const refreshed = findBook();
+        if (!refreshed || refreshed.deletedAt) continue;
+        const merged = {
+          ...refreshed,
+          tags: committed.tags,
+          calibreMetadataBaseline: committed.calibreMetadataBaseline,
+          metadataUpdatedAt: committed.metadataUpdatedAt,
+        };
+        await useLibraryStore.getState().updateBooks(envConfig, [merged], { skipSave: true });
+        if (staged) resolveCalibreChanges(staged);
         applied = true;
       } catch (error) {
         if (error instanceof CalibreSaveCancelled) {

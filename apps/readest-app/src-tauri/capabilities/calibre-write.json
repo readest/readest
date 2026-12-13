@@ -3,7 +3,7 @@
   "identifier": "calibre-write",
   "description": "Grants Calibre library mutation commands to the main window",
   "windows": ["main"],
-  "platforms": ["linux", "macOS", "windows", "android"],
+  "platforms": ["linux", "macOS", "windows", "android", "iOS"],
   "permissions": [
     "allow-authorize-calibre-library",
     "allow-revoke-calibre-library",

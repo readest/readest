@@ -2176,6 +2176,19 @@ class NativeBridgePlugin: Plugin {
   /// fire.
   private var folderPickerDelegate: FolderPickerDelegate?
 
+  // Only reuse an exact folder selected in Files and still accessible this session.
+  @objc public func bookmarked_directory(_ invoke: Invoke) throws {
+    struct Request: Decodable { let path: String }
+    let path = try invoke.parseArgs(Request.self).path
+    DispatchQueue.main.async {
+      if let url = FolderBookmarkStore.accessibleFolder(path) {
+        invoke.resolve(["cancelled": false, "path": url.path])
+      } else {
+        invoke.resolve(["cancelled": true])
+      }
+    }
+  }
+
   /// Bridge for the native-bridge `select_directory` command on iOS.
   /// Mirrors the Android implementation (ACTION_OPEN_DOCUMENT_TREE)
   /// but uses `UIDocumentPickerViewController(forOpeningContentTypes:
@@ -2425,6 +2438,13 @@ enum FolderBookmarkStore {
   /// Held forever (until process exit) — calling `stop` would kill any
   /// subsequent fs read against the path.
   private static var liveAccess: [String: URL] = [:]
+
+  static func accessibleFolder(_ path: String) -> URL? {
+    let requested = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
+    return liveAccess.values.first {
+      $0.resolvingSymlinksInPath().standardizedFileURL.path == requested
+    }
+  }
 
   /// Persist a bookmark for `url` so it can be resolved on next launch,
   /// and pre-warm `liveAccess` for the current session.

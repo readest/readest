@@ -65,8 +65,16 @@ describe('every registered app command is declared and granted', () => {
     const calibrePermissions = readCapabilityPermissions('calibre-write.json');
     const calibreCapability = JSON.parse(
       readFileSync(resolve(process.cwd(), 'src-tauri/capabilities/calibre-write.json'), 'utf-8'),
-    ) as { windows: string[] };
+    ) as { windows: string[]; platforms: string[] };
     expect(calibreCapability.windows).toEqual(['main']);
+    expect(calibreCapability.platforms).toContain('iOS');
+    const reader = JSON.parse(
+      readFileSync(
+        resolve(process.cwd(), 'src-tauri/capabilities/calibre-reader-metadata.json'),
+        'utf-8',
+      ),
+    );
+    expect(reader.windows).toEqual(['reader-*']);
     expect(readCapabilityPermissions('calibre-reader-metadata.json').toSorted()).toEqual([
       'allow-authorize-calibre-library',
       'allow-write-calibre-tags',

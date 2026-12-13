@@ -406,6 +406,13 @@ impl<R: Runtime> NativeBridge<R> {
 }
 
 impl<R: Runtime> NativeBridge<R> {
+    #[cfg(target_os = "ios")]
+    pub fn bookmarked_directory(&self, path: &str) -> crate::Result<SelectDirectoryResponse> {
+        self.0
+            .run_mobile_plugin("bookmarked_directory", serde_json::json!({ "path": path }))
+            .map_err(Into::into)
+    }
+
     pub fn select_directory(&self) -> crate::Result<SelectDirectoryResponse> {
         self.0
             .run_mobile_plugin("select_directory", ())

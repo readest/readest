@@ -424,7 +424,7 @@ pub(crate) fn move_without_replacing(source: &Path, destination: &Path) -> io::R
             "Calibre destination already exists",
         ));
     }
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "linux", target_vendor = "apple"))]
     {
         use std::{ffi::CString, os::unix::ffi::OsStrExt};
         let source = CString::new(source.as_os_str().as_bytes())?;
@@ -432,6 +432,10 @@ pub(crate) fn move_without_replacing(source: &Path, destination: &Path) -> io::R
         // RENAME_NOREPLACE prevents an empty directory created by another
         // process between our checks from being overwritten. Use the syscall
         // so the app does not depend on a newer Bionic symbol at load time.
+        #[cfg(target_vendor = "apple")]
+        let ret =
+            unsafe { libc::renamex_np(source.as_ptr(), destination.as_ptr(), libc::RENAME_EXCL) };
+        #[cfg(not(target_vendor = "apple"))]
         let ret = unsafe {
             libc::syscall(
                 libc::SYS_renameat2,
@@ -442,14 +446,36 @@ pub(crate) fn move_without_replacing(source: &Path, destination: &Path) -> io::R
                 libc::RENAME_NOREPLACE,
             )
         };
-        return if ret == 0 {
+        if ret == 0 {
             Ok(())
         } else {
             Err(io::Error::last_os_error())
-        };
+        }
     }
-    #[cfg(not(target_os = "android"))]
-    fs::rename(source, destination)
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn MoveFileExW(from: *const u16, to: *const u16, flags: u32) -> i32;
+        }
+        let wide = |path: &Path| -> io::Result<Vec<u16>> {
+            let mut units: Vec<_> = path.as_os_str().encode_wide().collect();
+            if units.contains(&0) {
+                return Err(io::Error::from(io::ErrorKind::InvalidInput));
+            }
+            units.push(0);
+            Ok(units)
+        };
+        let from = wide(source)?;
+        let to = wide(destination)?;
+        // No MOVEFILE_REPLACE_EXISTING, even if a sync arrives after the check.
+        if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 0) } == 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    }
 }
 pub(crate) fn delete_book(
     catalog: &Path,
