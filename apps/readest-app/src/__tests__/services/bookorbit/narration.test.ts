@@ -2,9 +2,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PairedAudiobookBookOrbitSource } from '@/types/book';
 
-const h = vi.hoisted(() => ({ streamUrl: null as ((path: string) => string) | null }));
+const h = vi.hoisted(() => ({
+  client: {} as object | null,
+  streamUrl: null as ((path: string) => string) | null,
+}));
 
-vi.mock('@/services/bookorbit/createClient', () => ({ createBookOrbitClient: () => ({}) }));
+vi.mock('@/services/bookorbit/createClient', () => ({ createBookOrbitClient: () => h.client }));
 vi.mock('@/services/bookorbit/mediaProxy', () => ({
   openBookOrbitMediaProxy: async () => h.streamUrl,
 }));
@@ -21,6 +24,7 @@ const source: PairedAudiobookBookOrbitSource = {
 };
 
 beforeEach(() => {
+  h.client = {};
   h.streamUrl = null;
 });
 
@@ -32,11 +36,11 @@ describe('bookOrbitNarrationTracks', () => {
 
     const tracks = await bookOrbitNarrationTracks(source);
 
-    expect(tracks.map((track) => track.url)).toEqual([
+    expect(tracks!.map((track) => track.url)).toEqual([
       'http://127.0.0.1:9/s/media?u=%2Fapi%2Fv1%2Faudiobooks%2F8%2Fa%2F1%2Fcontent',
       'http://127.0.0.1:9/s/media?u=%2Fapi%2Fv1%2Faudiobooks%2F8%2Fa%2F2%2Fcontent',
     ]);
-    expect(tracks.map((track) => track.startOffset)).toEqual([0, 3907]);
+    expect(tracks!.map((track) => track.startOffset)).toEqual([0, 3907]);
   });
 
   // Without it, `url` carries the server path instead, which the blob loader
@@ -48,5 +52,10 @@ describe('bookOrbitNarrationTracks', () => {
       { url: '/api/v1/audiobooks/8/a/1/content', startOffset: 0, duration: 3907 },
       { url: '/api/v1/audiobooks/8/a/2/content', startOffset: 3907, duration: 2479 },
     ]);
+  });
+
+  it('returns null when no BookOrbit server is configured', async () => {
+    h.client = null;
+    expect(await bookOrbitNarrationTracks(source)).toBeNull();
   });
 });

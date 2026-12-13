@@ -40,7 +40,12 @@ export const hasEmbeddedNarration = async (book: BookDoc | null | undefined): Pr
     const files = doc ? [...smilAudioEnds(doc, href).keys()] : [];
     for (const file of files) {
       if (typeof book.getSize === 'function') {
-        const size = book.getSize(file);
+        let size: number | undefined;
+        try {
+          size = book.getSize(file);
+        } catch {
+          continue;
+        }
         if (typeof size === 'number' && size > 0) return true;
       } else {
         const blob = await Promise.resolve()

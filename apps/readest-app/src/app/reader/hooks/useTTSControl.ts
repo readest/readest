@@ -116,6 +116,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   const previousSectionLabelRef = useRef<string | undefined>(undefined);
   const ttsControllerRef = useRef<TTSController | null>(null);
   const isStartingTTSRef = useRef(false);
+  const warnedMismatchAudiobookRef = useRef<string | null>(null);
   // Each start takes a generation; stopping moves it on, so a start still
   // initializing when the user turns read aloud off is cancelled (and never
   // blocks the next start).
@@ -1213,13 +1214,32 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           return;
         }
         if (overlayTimelineMismatch && ttsController.useNarration) {
-          eventDispatcher.dispatch('toast', {
-            message: _(
-              'Paired audiobook duration does not match read-along timings; playing without text highlighting',
-            ),
-            type: 'warning',
-            timeout: 5000,
-          });
+          const pairing = bookData.config?.audiobook;
+          const pairingKey = pairing
+            ? `${pairing.createdAt}:${pairing.files.map((file) => file.path).join('|')}`
+            : (book.filePath ?? book.hash);
+          const mismatchKey = `${bookKey}:${pairingKey}`;
+          if (warnedMismatchAudiobookRef.current !== mismatchKey) {
+            if (ttsController.usesAudioTransport()) {
+              warnedMismatchAudiobookRef.current = mismatchKey;
+              eventDispatcher.dispatch('toast', {
+                message: _(
+                  'Paired audiobook duration does not match read-along timings; playing without text highlighting',
+                ),
+                type: 'warning',
+                timeout: 5000,
+              });
+            } else if (!oneTime) {
+              warnedMismatchAudiobookRef.current = mismatchKey;
+              eventDispatcher.dispatch('toast', {
+                message: _(
+                  'Paired audiobook duration does not match read-along timings; falling back to synthesized voice',
+                ),
+                type: 'warning',
+                timeout: 5000,
+              });
+            }
+          }
         }
         await ttsController.initViewTTS(ttsFromIndex);
         if (startGenerationRef.current !== generation) {

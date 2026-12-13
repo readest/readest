@@ -276,4 +276,130 @@ describe('loadOverlayRecording', () => {
     ).toBeNull();
     expect(onMismatch).not.toHaveBeenCalled();
   });
+
+  it('uses live companion fetch when pairedAudiobook points to the same ABS companion item', async () => {
+    const sameCompanionPairing: PairedAudiobook = {
+      version: 1,
+      narrator: 'Stale Narrator',
+      files: [{ id: 'abs', name: 'Two Chapters', path: 'abs://srv1/item1', duration: 30 }],
+      chapters: [{ id: 'abs:0', fileId: 'abs', label: 'One', start: 0, end: 30 }],
+      mappings: [],
+      createdAt: 1,
+      source: {
+        kind: 'audiobookshelf',
+        serverId: 'srv1',
+        itemId: 'item1',
+        tracks: [{ index: 1, startOffset: 0, duration: 30, contentUrl: '/file/1' }],
+      },
+    };
+    const result = await loadOverlayRecording(
+      {} as AppService,
+      companion,
+      bookDoc,
+      sameCompanionPairing,
+    );
+    expect(getItemExpanded).toHaveBeenCalledWith('item1');
+    expect(result?.narrator).toBe('Jane Reader');
+  });
+
+  it('prefers manually re-paired different ABS item over the original ABS companion', async () => {
+    const otherAbsPairing: PairedAudiobook = {
+      version: 1,
+      narrator: 'Re-paired Narrator',
+      files: [{ id: 'abs', name: 'Other', path: 'abs://srv1/item2', duration: 30 }],
+      chapters: [
+        { id: 'abs:0', fileId: 'abs', label: 'One', start: 0, end: 10 },
+        { id: 'abs:1', fileId: 'abs', label: 'Two', start: 10, end: 30 },
+      ],
+      mappings: [],
+      createdAt: 2,
+      source: {
+        kind: 'audiobookshelf',
+        serverId: 'srv1',
+        itemId: 'item2',
+        tracks: [{ index: 1, startOffset: 0, duration: 30, contentUrl: '/file/2' }],
+      },
+    };
+    const result = await loadOverlayRecording(
+      {} as AppService,
+      companion,
+      bookDoc,
+      otherAbsPairing,
+    );
+    expect(getItemExpanded).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      href: 'abs://srv1/item2',
+      narrator: 'Re-paired Narrator',
+      offsets: new Map([
+        ['OEBPS/Audio/1.mp3', 0],
+        ['OEBPS/Audio/2.mp3', 10],
+      ]),
+      source: otherAbsPairing.source,
+    });
+  });
+
+  it('rejects manually-paired ABS recording when server is deleted or tracks are empty', async () => {
+    const epubBook = { hash: 'h2', format: 'EPUB' } as Book;
+    const manualAbs: PairedAudiobook = {
+      version: 1,
+      files: [{ id: 'abs', name: 'Book', path: 'abs://srv1/item2', duration: 30 }],
+      chapters: [],
+      mappings: [],
+      createdAt: 1,
+      source: {
+        kind: 'audiobookshelf',
+        serverId: 'srv1',
+        itemId: 'item2',
+        tracks: [{ index: 1, startOffset: 0, duration: 30, contentUrl: '/file/2' }],
+      },
+    };
+    useABSServerStore.setState({
+      servers: [{ id: 'srv1', name: 'Home', url: 'http://abs.local', deletedAt: 123 }],
+    });
+    expect(await loadOverlayRecording({} as AppService, epubBook, bookDoc, manualAbs)).toBeNull();
+
+    useABSServerStore.setState({
+      servers: [{ id: 'srv1', name: 'Home', url: 'http://abs.local' }],
+    });
+    const emptyTracks: PairedAudiobook = {
+      ...manualAbs,
+      source: { ...manualAbs.source!, tracks: [] },
+    };
+    expect(await loadOverlayRecording({} as AppService, epubBook, bookDoc, emptyTracks)).toBeNull();
+  });
+
+  it('falls back to track duration when companion ABS media.duration is missing and skips non-positive durations', async () => {
+    const missingDuration = item(30);
+    (missingDuration.media as { duration?: number }).duration = undefined;
+    getItemExpanded.mockResolvedValueOnce(missingDuration);
+    expect(await load()).not.toBeNull();
+
+    const zeroDuration = item(0);
+    zeroDuration.media.tracks = [{ ...track, duration: 0 }];
+    getItemExpanded.mockResolvedValueOnce(zeroDuration);
+    const onMismatch = vi.fn();
+    expect(
+      await loadOverlayRecording({} as AppService, companion, bookDoc, null, onMismatch),
+    ).toBeNull();
+    expect(onMismatch).not.toHaveBeenCalled();
+  });
+
+  it('rejects multi-file local pairing when any file has zero or non-finite duration', async () => {
+    const epubBook = { hash: 'h2', format: 'EPUB' } as Book;
+    const onMismatch = vi.fn();
+    const badMulti: PairedAudiobook = {
+      version: 1,
+      files: [
+        { id: 'f0', name: '01.mp3', path: 'h2/audiobook/01.mp3', duration: 30 },
+        { id: 'f1', name: '02.mp3', path: 'h2/audiobook/02.mp3', duration: Number.NaN },
+      ],
+      chapters: [],
+      mappings: [],
+      createdAt: 1,
+    };
+    expect(
+      await loadOverlayRecording({} as AppService, epubBook, bookDoc, badMulti, onMismatch),
+    ).toBeNull();
+    expect(onMismatch).not.toHaveBeenCalled();
+  });
 });

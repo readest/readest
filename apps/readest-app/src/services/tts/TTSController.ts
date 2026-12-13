@@ -314,6 +314,7 @@ export class TTSController extends EventTarget {
   loadOverlayRecording: (() => Promise<OverlayRecording | null>) | null = null;
   #overlayRecording: OverlayRecording | null = null;
   #pairedAudiobook: PairedAudiobook | null = null;
+  #shutdown = false;
 
   ttsLang: string = '';
   ttsRate: number = 1.0;
@@ -616,7 +617,7 @@ export class TTSController extends EventTarget {
     this.#availableClients = availableClients;
     const embeddedNarration = withinEngineTimeout(hasEmbeddedNarration(this.view?.book), false);
     const overlayRecording = embeddedNarration.then((embedded) =>
-      embedded || !this.loadOverlayRecording
+      embedded || this.#shutdown || !this.loadOverlayRecording
         ? null
         : withinEngineTimeout(
             Promise.resolve().then(() => this.loadOverlayRecording!()),
@@ -678,6 +679,7 @@ export class TTSController extends EventTarget {
     // over the globally remembered preferred client.
     this.#embeddedNarration = await embeddedNarration;
     this.#overlayRecording = await overlayRecording;
+    if (this.#shutdown) return;
     if (this.narrationAvailable) {
       this.#attachNarrationSource(this.view.book);
       if (this.useNarration && (await this.ttsMediaOverlayClient.init())) {
@@ -823,6 +825,55 @@ export class TTSController extends EventTarget {
 
   #localAudioSource(localTracks?: OverlayLocalTrack[]) {
     const appService = this.appService!;
+    if (localTracks?.length) {
+      const isMobileTauri = appService.appPlatform === 'tauri' && appService.isMobileApp;
+      return {
+        resolveTracks: async () => {
+          if (appService.appPlatform === 'tauri') {
+            const resolvedPaths = await Promise.all(
+              localTracks.map((track) => appService.resolveFilePath(track.path, 'Books')),
+            );
+            if (isMobileTauri) {
+              return localTracks.map((track, i) => ({
+                url: resolvedPaths[i]!,
+                startOffset: track.startOffset,
+                duration: track.duration,
+              }));
+            }
+            const { getLocalMediaUrl } = await import('@/services/audiobook/mediaProxy');
+            const proxyUrls = await Promise.all(
+              localTracks.map((track, i) =>
+                getLocalMediaUrl(resolvedPaths[i]!, audioType(track.path)),
+              ),
+            );
+            // Use the loopback proxy only when every track resolves cleanly;
+            // mixing http:// URLs with relative paths would break HtmlAudioClock.
+            const allProxied = proxyUrls.every((url): url is string => !!url);
+            return localTracks.map((track, i) => ({
+              url: allProxied ? proxyUrls[i]! : track.path,
+              startOffset: track.startOffset,
+              duration: track.duration,
+            }));
+          }
+          return localTracks.map((track) => ({
+            url: track.path,
+            startOffset: track.startOffset,
+            duration: track.duration,
+          }));
+        },
+        ...(isMobileTauri
+          ? {}
+          : {
+              loadTrack: async (path: string) => {
+                const blob = await appService.openFile(path, 'Books');
+                return blob.type ? blob : new Blob([blob], { type: audioType(path) });
+              },
+            }),
+        loadBlob: async () => {
+          throw new Error('Local audiobook tracks unavailable');
+        },
+      };
+    }
     const resolveUrl = async (href: string): Promise<string | null> => {
       if (appService.appPlatform !== 'tauri' || appService.isMobileApp) return null;
       const path = await appService.resolveFilePath(href, 'Books');
@@ -831,37 +882,6 @@ export class TTSController extends EventTarget {
     };
     const loadBlob = async (href: string) => await appService.openFile(href, 'Books');
     const resolvePath = async (href: string) => await appService.resolveFilePath(href, 'Books');
-    if (localTracks?.length) {
-      return {
-        resolveTracks: async () =>
-          Promise.all(
-            localTracks.map(async (track) => {
-              let url = track.path;
-              if (appService.appPlatform === 'tauri') {
-                const resolvedPath = await appService.resolveFilePath(track.path, 'Books');
-                if (appService.isMobileApp) {
-                  url = resolvedPath;
-                } else {
-                  const { getLocalMediaUrl } = await import('@/services/audiobook/mediaProxy');
-                  url = (await getLocalMediaUrl(resolvedPath, audioType(track.path))) ?? track.path;
-                }
-              }
-              return {
-                url,
-                startOffset: track.startOffset,
-                duration: track.duration,
-              };
-            }),
-          ),
-        loadTrack: async (path: string) => {
-          const blob = await appService.openFile(path, 'Books');
-          return blob.type ? blob : new Blob([blob], { type: audioType(path) });
-        },
-        loadBlob,
-        resolveUrl,
-        resolvePath,
-      };
-    }
     return { loadBlob, resolveUrl, resolvePath };
   }
 
@@ -3218,6 +3238,7 @@ export class TTSController extends EventTarget {
   }
 
   async shutdown() {
+    this.#shutdown = true;
     stopAudioKeepAlive();
     await this.stop();
     // A controller replaced by a newer session leaves that session's text

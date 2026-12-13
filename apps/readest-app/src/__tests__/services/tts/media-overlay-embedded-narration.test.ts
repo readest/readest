@@ -104,4 +104,12 @@ describe('hasEmbeddedNarration', () => {
     book.getSize = (() => undefined) as unknown as (href: string) => number;
     expect(await hasEmbeddedNarration(book)).toBe(false);
   });
+
+  it('returns false when getSize throws synchronously', async () => {
+    const book = await openEpub({ audio: false, audioItem: AUDIO_ITEM });
+    book.getSize = () => {
+      throw new Error('corrupt zip entry');
+    };
+    expect(await hasEmbeddedNarration(book)).toBe(false);
+  });
 });

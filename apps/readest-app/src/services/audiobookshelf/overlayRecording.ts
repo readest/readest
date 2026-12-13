@@ -44,10 +44,15 @@ const loadPairedOverlayRecording = async (
   let localTracks: OverlayLocalTrack[] | undefined;
 
   if (pairedAudiobook.source) {
+    if (pairedAudiobook.source.kind === 'audiobookshelf') {
+      const server = findABSServerById(pairedAudiobook.source.serverId);
+      if (!server || server.deletedAt) return null;
+    }
     const tracks = pairedAudiobook.source.tracks;
+    if (!tracks.length) return null;
     const fileDuration = pairedAudiobook.files.reduce((sum, file) => sum + file.duration, 0);
     const trackDuration = tracks.reduce((sum, track) => sum + track.duration, 0);
-    duration = fileDuration > 0 ? fileDuration : trackDuration;
+    duration = Number.isFinite(fileDuration) && fileDuration > 0 ? fileDuration : trackDuration;
     starts = [
       ...pairedAudiobook.chapters.map((chapter) => chapter.start),
       ...tracks.map((track) => track.startOffset),
@@ -60,6 +65,7 @@ const loadPairedOverlayRecording = async (
     localTracks = [];
     let cursor = 0;
     for (const file of pairedAudiobook.files) {
+      if (!Number.isFinite(file.duration) || file.duration <= 0) return null;
       fileStarts.set(file.id, cursor);
       localTracks.push({ path: file.path, startOffset: cursor, duration: file.duration });
       cursor += file.duration;
@@ -74,7 +80,7 @@ const loadPairedOverlayRecording = async (
     ];
   }
 
-  if (!(duration > 0)) return null;
+  if (!Number.isFinite(duration) || duration <= 0) return null;
 
   try {
     const timeline = await loadOverlayTimeline(bookDoc, starts);
@@ -111,11 +117,17 @@ export const loadOverlayRecording = async (
 ): Promise<OverlayRecording | null> => {
   if (!appService || !hasMediaOverlays(bookDoc)) return null;
 
-  if (pairedAudiobook && pairedAudiobook.source?.kind !== 'audiobookshelf') {
+  const parsed = isAbsEbook(book) ? parseAbsFilePath(book.filePath) : null;
+  const isSameAbsCompanion =
+    !!parsed?.companion &&
+    pairedAudiobook?.source?.kind === 'audiobookshelf' &&
+    pairedAudiobook.source.serverId === parsed.serverId &&
+    pairedAudiobook.source.itemId === parsed.itemId;
+
+  if (pairedAudiobook && !isSameAbsCompanion) {
     return loadPairedOverlayRecording(bookDoc, pairedAudiobook, onMismatch);
   }
 
-  const parsed = isAbsEbook(book) ? parseAbsFilePath(book.filePath) : null;
   if (parsed?.companion) {
     const server = findABSServerById(parsed.serverId);
     if (!server || server.deletedAt) return null;
@@ -123,9 +135,14 @@ export const loadOverlayRecording = async (
       const item = await createAbsClient(appService, server).getItemExpanded(parsed.itemId);
       if (!canDecode(item)) return null;
       const { source, files, narrator } = buildAbsPairingSource(item, server.id);
+      const duration =
+        Number.isFinite(item.media.duration) && (item.media.duration ?? 0) > 0
+          ? item.media.duration!
+          : (files[0]?.duration ?? 0);
+      if (!Number.isFinite(duration) || duration <= 0) return null;
       const timeline = await loadOverlayTimeline(bookDoc, audiobookStarts(item));
       if (!timeline) return null;
-      if (!matchesAudiobook(timeline, item.media.duration ?? 0)) {
+      if (!matchesAudiobook(timeline, duration)) {
         onMismatch?.();
         return null;
       }
@@ -134,10 +151,6 @@ export const loadOverlayRecording = async (
       console.warn('No Audiobookshelf recording for this ebook', error);
       return null;
     }
-  }
-
-  if (pairedAudiobook) {
-    return loadPairedOverlayRecording(bookDoc, pairedAudiobook, onMismatch);
   }
 
   return null;
