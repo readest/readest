@@ -4,6 +4,7 @@ import type {
   Lang as TesseractLang,
   OutputFormats,
   RecognizeOptions,
+  Worker as TessWorker,
   WorkerOptions,
   WorkerParams,
 } from 'tesseract.js';
@@ -142,8 +143,29 @@ const getMangaFontSize = (block: ComicTextBlock): number | undefined => {
   return Number.isFinite(fontSize) && fontSize > 0 ? fontSize : undefined;
 };
 
-const createLocalWorker: TesseractWorkerFactory = (languages, oem, options) =>
-  createWorker(languages, oem, options);
+const createLocalWorker: TesseractWorkerFactory = async (languages, oem, options) => {
+  // Android WebView can't load a nested worker directly from the app protocol.
+  const appOrigin =
+    /Android/.test(navigator.userAgent) && /^https?:\/\/tauri\.localhost$/.test(self.origin)
+      ? self.origin
+      : '';
+  const worker = await new Promise<TessWorker>((resolve, reject) => {
+    createWorker(languages, oem, {
+      ...options,
+      workerPath: appOrigin + WORKER_PATH,
+      corePath: appOrigin + CORE_PATH,
+      workerBlobURL: !!appOrigin,
+      // A language initialization failure only reaches the error handler.
+      errorHandler: reject,
+    }).then(resolve, reject);
+  });
+  // Language changes start a fresh worker. After Init the engine owns its model.
+  for (const language of languages) {
+    language.data = undefined;
+    await worker.FS('unlink', [`${language.code}.traineddata`]).catch(() => undefined);
+  }
+  return worker;
+};
 
 const createMangaDetector: MangaTextDetectorFactory = (onDownloadProgress) =>
   new ComicTextDetector({ onDownloadProgress });
@@ -480,17 +502,18 @@ export class TesseractOcrEngine {
         tessedit_pageseg_mode: segmentation,
         preserve_interword_spaces: '1',
       });
+      signal?.throwIfAborted();
       return worker.recognize(image, {}, output);
     };
-    const run = recognize().catch(async (error: unknown) => {
-      await this.#worker.discard();
-      throw error;
-    });
-    // A terminated worker never settles its job, so a cancelled page stops waiting for it.
+    const run = recognize();
     const { data } = await new Promise<Awaited<typeof run>>((resolve, reject) => {
       const abort = () => reject(signal!.reason);
       signal?.addEventListener('abort', abort, { once: true });
       run.then(resolve, reject).finally(() => signal?.removeEventListener('abort', abort));
+    }).catch(async (error: unknown) => {
+      // Synchronous recognition would keep the next page waiting after an abort.
+      await this.#worker.discard();
+      throw error;
     });
     signal?.throwIfAborted();
     this.#worker.throwIfTerminated();
@@ -524,9 +547,6 @@ export class TesseractOcrEngine {
     const languages = await this.#loadLanguageData(signal);
     signal.throwIfAborted();
     return this.#createWorker(languages, OEM.LSTM_ONLY, {
-      workerPath: WORKER_PATH,
-      corePath: CORE_PATH,
-      workerBlobURL: false,
       cacheMethod: 'none',
       gzip: false,
       logger: ({ status, progress }) => this.#reportWorkerProgress(status, progress),

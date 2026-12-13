@@ -1,17 +1,7 @@
-import type { OcrPage, OcrTextBlock } from '@/services/plugins/ocr';
+import type { Bbox, Line } from 'tesseract.js';
+import type { OcrImagePage, OcrPage, OcrTextBlock } from '@/services/plugins/ocr';
 
-interface TesseractBoundingBox {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-}
-
-interface TesseractLine {
-  text: string;
-  confidence?: number;
-  bbox: TesseractBoundingBox;
-}
+type TesseractLine = Pick<Line, 'text' | 'bbox'> & { confidence?: number };
 
 interface TesseractParagraph {
   lines?: readonly TesseractLine[];
@@ -26,17 +16,10 @@ export interface TesseractPageData {
   blocks?: readonly TesseractBlock[] | null;
 }
 
-interface AdaptTesseractPageOptions {
-  pageIndex: number;
-  width: number;
-  height: number;
-  minimumConfidence?: number;
-}
-
-const isValidBox = ({ x0, y0, x1, y1 }: TesseractBoundingBox) =>
+const isValidBox = ({ x0, y0, x1, y1 }: Bbox) =>
   [x0, y0, x1, y1].every(Number.isFinite) && x1 > x0 && y1 > y0;
 
-const isVerticalLine = (block: TesseractBlock, box: TesseractBoundingBox) => {
+const isVerticalLine = (block: TesseractBlock, box: Bbox) => {
   if (typeof block.blocktype === 'string' && block.blocktype.toLowerCase().includes('vertical')) {
     return true;
   }
@@ -45,7 +28,12 @@ const isVerticalLine = (block: TesseractBlock, box: TesseractBoundingBox) => {
 
 export const adaptTesseractPage = (
   data: TesseractPageData,
-  { pageIndex, width, height, minimumConfidence = 0 }: AdaptTesseractPageOptions,
+  {
+    pageIndex,
+    width,
+    height,
+    minimumConfidence = 0,
+  }: OcrImagePage & { minimumConfidence?: number },
 ): OcrPage => {
   const blocks: OcrTextBlock[] = [];
   for (const [blockIndex, block] of (data.blocks ?? []).entries()) {
