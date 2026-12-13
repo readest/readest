@@ -1,6 +1,11 @@
 import { FoliateView, ViewTTS } from '@/types/view';
 import { AppService } from '@/types/system';
-import type { PageInfo, PairedAudiobook, PairedAudiobookAbsSource } from '@/types/book';
+import type {
+  PageInfo,
+  PairedAudiobook,
+  PairedAudiobookAbsSource,
+  PairedAudiobookBookOrbitSource,
+} from '@/types/book';
 import { SectionItem } from '@/libs/document';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { transformTTSSectionDocument } from './transformDoc';
@@ -54,6 +59,7 @@ import {
   MediaOverlaySection,
   MediaOverlayTTS,
   MEDIA_OVERLAY_VOICE_ID,
+  type OverlayLocalTrack,
   type OverlayRecording,
   paragraphRangeOf,
 } from './mediaOverlay';
@@ -609,11 +615,13 @@ export class TTSController extends EventTarget {
     const availableClients: TTSClient[] = [];
     this.#availableClients = availableClients;
     const embeddedNarration = withinEngineTimeout(hasEmbeddedNarration(this.view?.book), false);
-    const overlayRecording = withinEngineTimeout(
-      embeddedNarration.then((embedded) =>
-        embedded ? null : (this.loadOverlayRecording?.() ?? null),
-      ),
-      null,
+    const overlayRecording = embeddedNarration.then((embedded) =>
+      embedded || !this.loadOverlayRecording
+        ? null
+        : withinEngineTimeout(
+            Promise.resolve().then(() => this.loadOverlayRecording!()),
+            null,
+          ),
     );
     // Started together: each can take seconds (Edge synthesizes a probe
     // sentence, system TTS waits for its voices), and play waits on them all.
@@ -683,7 +691,7 @@ export class TTSController extends EventTarget {
       this.#attached &&
       (this.#pairedAudiobookAvailable(this.view?.book) ||
         this.#embeddedNarration ||
-        !!this.#overlayRecording)
+        (!!this.#overlayRecording && (!!this.#overlayRecording.source || !!this.appService)))
     );
   }
 
@@ -719,7 +727,9 @@ export class TTSController extends EventTarget {
   }
 
   #usesPairedAudiobook(book: FoliateView['book']): boolean {
-    return this.#pairedAudiobookAvailable(book);
+    return (
+      !this.#overlayRecording && !this.#embeddedNarration && this.#pairedAudiobookAvailable(book)
+    );
   }
 
   #attachNarrationSource(book: FoliateView['book']): void {
@@ -735,45 +745,43 @@ export class TTSController extends EventTarget {
         return;
       }
       if (source?.kind === 'bookorbit') {
-        // Streamed like the above, but the tracks cannot be handed to a media
-        // element as URLs at all: BookOrbit marks its audio
-        // `Cross-Origin-Resource-Policy: same-origin`, so `loadTrack` fetches
-        // each one natively and the composite plays it from a blob.
         this.ttsMediaOverlayClient.attachSource({
           ...(narrator ? { narrator } : {}),
           textHighlight: false,
-          resolveTracks: async () =>
-            (await import('@/services/bookorbit/narration')).bookOrbitNarrationTracks(source),
-          loadTrack: async (path) =>
-            (await import('@/services/bookorbit/narration')).loadBookOrbitTrack(path),
-          loadBlob: async () => {
-            throw new Error('BookOrbit server not found');
-          },
+          ...this.#bookOrbitStream(source),
         });
         return;
       }
       this.ttsMediaOverlayClient.attachSource({
         ...(narrator ? { narrator } : {}),
         textHighlight: false,
-        loadBlob: async (href) => await this.appService!.openFile(href, 'Books'),
-        resolveUrl: async (href) => {
-          const appService = this.appService!;
-          if (appService.appPlatform !== 'tauri' || appService.isMobileApp) return null;
-          const path = await appService.resolveFilePath(href, 'Books');
-          const { getLocalMediaUrl } = await import('@/services/audiobook/mediaProxy');
-          return (await getLocalMediaUrl(path, audioType(href))) ?? convertFileSrc(path);
-        },
-        resolvePath: async (href) => await this.appService!.resolveFilePath(href, 'Books'),
+        ...this.#localAudioSource(),
       });
       return;
     }
     if (this.#overlayRecording) {
-      const { source, narrator = book.media?.narrator } = this.#overlayRecording;
-      this.ttsMediaOverlayClient.attachSource({
-        ...(narrator ? { narrator } : {}),
-        ...this.#absStream(source),
-      });
-      return;
+      const { source, localTracks, narrator = book.media?.narrator } = this.#overlayRecording;
+      if (source?.kind === 'audiobookshelf') {
+        this.ttsMediaOverlayClient.attachSource({
+          ...(narrator ? { narrator } : {}),
+          ...this.#absStream(source),
+        });
+        return;
+      }
+      if (source?.kind === 'bookorbit') {
+        this.ttsMediaOverlayClient.attachSource({
+          ...(narrator ? { narrator } : {}),
+          ...this.#bookOrbitStream(source),
+        });
+        return;
+      }
+      if (this.appService) {
+        this.ttsMediaOverlayClient.attachSource({
+          ...(narrator ? { narrator } : {}),
+          ...this.#localAudioSource(localTracks),
+        });
+        return;
+      }
     }
     this.ttsMediaOverlayClient.attachBook(book);
   }
@@ -795,6 +803,66 @@ export class TTSController extends EventTarget {
         throw new Error('Audiobookshelf server not found');
       },
     };
+  }
+
+  // Streamed like ABS, but the tracks cannot be handed to a media element as
+  // URLs at all: BookOrbit marks its audio
+  // `Cross-Origin-Resource-Policy: same-origin`, so `loadTrack` fetches each
+  // one natively and the composite plays it from a blob.
+  #bookOrbitStream(source: PairedAudiobookBookOrbitSource) {
+    return {
+      resolveTracks: async () =>
+        (await import('@/services/bookorbit/narration')).bookOrbitNarrationTracks(source),
+      loadTrack: async (path: string) =>
+        (await import('@/services/bookorbit/narration')).loadBookOrbitTrack(path),
+      loadBlob: async () => {
+        throw new Error('BookOrbit server not found');
+      },
+    };
+  }
+
+  #localAudioSource(localTracks?: OverlayLocalTrack[]) {
+    const appService = this.appService!;
+    const resolveUrl = async (href: string): Promise<string | null> => {
+      if (appService.appPlatform !== 'tauri' || appService.isMobileApp) return null;
+      const path = await appService.resolveFilePath(href, 'Books');
+      const { getLocalMediaUrl } = await import('@/services/audiobook/mediaProxy');
+      return (await getLocalMediaUrl(path, audioType(href))) ?? convertFileSrc(path);
+    };
+    const loadBlob = async (href: string) => await appService.openFile(href, 'Books');
+    const resolvePath = async (href: string) => await appService.resolveFilePath(href, 'Books');
+    if (localTracks?.length) {
+      return {
+        resolveTracks: async () =>
+          Promise.all(
+            localTracks.map(async (track) => {
+              let url = track.path;
+              if (appService.appPlatform === 'tauri') {
+                const resolvedPath = await appService.resolveFilePath(track.path, 'Books');
+                if (appService.isMobileApp) {
+                  url = resolvedPath;
+                } else {
+                  const { getLocalMediaUrl } = await import('@/services/audiobook/mediaProxy');
+                  url = (await getLocalMediaUrl(resolvedPath, audioType(track.path))) ?? track.path;
+                }
+              }
+              return {
+                url,
+                startOffset: track.startOffset,
+                duration: track.duration,
+              };
+            }),
+          ),
+        loadTrack: async (path: string) => {
+          const blob = await appService.openFile(path, 'Books');
+          return blob.type ? blob : new Blob([blob], { type: audioType(path) });
+        },
+        loadBlob,
+        resolveUrl,
+        resolvePath,
+      };
+    }
+    return { loadBlob, resolveUrl, resolvePath };
   }
 
   #findNarratedSection(book: FoliateView['book'], from: number, direction: 1 | -1): number {

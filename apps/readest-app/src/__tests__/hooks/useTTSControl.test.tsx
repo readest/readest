@@ -185,6 +185,21 @@ const ttsControllerInstances: unknown[] = [];
 // This is the exact point where a second concurrent invocation would otherwise
 // race ahead and construct a second TTSController. The test releases all
 // pending resolvers once both dispatches have had a chance to interleave.
+const mockLoadOverlayRecording = vi.hoisted(() =>
+  vi.fn<
+    (
+      appService: unknown,
+      book: unknown,
+      bookDoc: unknown,
+      paired?: unknown,
+      onMismatch?: () => void,
+    ) => Promise<{ href: string; offsets: Map<string, number> } | null>
+  >(async () => null),
+);
+vi.mock('@/services/audiobookshelf/overlayRecording', () => ({
+  loadOverlayRecording: mockLoadOverlayRecording,
+}));
+
 const pendingInitResolvers: Array<() => void> = [];
 
 vi.mock('@/services/tts', () => ({
@@ -3209,6 +3224,81 @@ describe('useTTSControl quota toast', () => {
     const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
     (call![1] as () => void)();
     expect(dispatchSpy).toHaveBeenCalledWith('toast', expect.objectContaining({ type: 'error' }));
+    dispatchSpy.mockRestore();
+  });
+});
+
+describe('useTTSControl overlay mismatch warning toast', () => {
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+    mockLoadOverlayRecording.mockReset().mockResolvedValue(null);
+    mockSessionManager.claim.mockClear();
+    mockSessionManager.getSessionByHash.mockReturnValue(null);
+    mockSessionManager.getActiveSession.mockReturnValue(null);
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('dispatches a warning toast when paired audiobook duration mismatches SMIL timings', async () => {
+    mockLoadOverlayRecording.mockImplementation(
+      async (
+        _appService: unknown,
+        _book: unknown,
+        _bookDoc: unknown,
+        _paired: unknown,
+        onMismatch?: () => void,
+      ) => {
+        onMismatch?.();
+        return null;
+      },
+    );
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    render(<Harness />);
+    await act(async () => {
+      const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      const controller = ttsControllerInstances[0] as {
+        loadOverlayRecording?: () => Promise<unknown>;
+      };
+      await controller.loadOverlayRecording?.();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await p;
+    });
+
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      'toast',
+      expect.objectContaining({
+        type: 'warning',
+      }),
+    );
+    dispatchSpy.mockRestore();
+  });
+
+  it('does not dispatch a warning toast when timelines match', async () => {
+    mockLoadOverlayRecording.mockResolvedValue({
+      href: 'bookorbit://8',
+      offsets: new Map(),
+    });
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    render(<Harness />);
+    await act(async () => {
+      const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      const controller = ttsControllerInstances[0] as {
+        loadOverlayRecording?: () => Promise<unknown>;
+      };
+      await controller.loadOverlayRecording?.();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await p;
+    });
+
+    expect(dispatchSpy).not.toHaveBeenCalledWith(
+      'toast',
+      expect.objectContaining({ type: 'warning' }),
+    );
     dispatchSpy.mockRestore();
   });
 });

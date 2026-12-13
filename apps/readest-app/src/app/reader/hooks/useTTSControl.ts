@@ -1172,8 +1172,11 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         ttsController.bookKey = bookKey;
         ttsController.pairedAudiobook = bookData.config?.audiobook;
         const { book } = bookData;
+        let overlayTimelineMismatch = false;
         ttsController.loadOverlayRecording = () =>
-          loadOverlayRecording(appService, book, view.book);
+          loadOverlayRecording(appService, book, view.book, bookData.config?.audiobook, () => {
+            overlayTimelineMismatch = true;
+          });
         ttsControllerRef.current = ttsController;
         setTtsController(ttsController);
         ttsSessionManager.claim(bookKey, ttsController, {
@@ -1208,6 +1211,15 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         if (startGenerationRef.current !== generation) {
           void ttsController.shutdown();
           return;
+        }
+        if (overlayTimelineMismatch && ttsController.useNarration) {
+          eventDispatcher.dispatch('toast', {
+            message: _(
+              'Paired audiobook duration does not match read-along timings; playing without text highlighting',
+            ),
+            type: 'warning',
+            timeout: 5000,
+          });
         }
         await ttsController.initViewTTS(ttsFromIndex);
         if (startGenerationRef.current !== generation) {

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BookDoc } from '@/libs/document';
 import { loadOverlayRecording } from '@/services/audiobookshelf/overlayRecording';
 import { useABSServerStore } from '@/store/absServerStore';
-import type { Book } from '@/types/book';
+import type { Book, PairedAudiobook } from '@/types/book';
 import type { AppService } from '@/types/system';
 
 const getItemExpanded = vi.hoisted(() => vi.fn());
@@ -124,5 +124,156 @@ describe('loadOverlayRecording', () => {
     expect(await load({ ...companion, filePath: 'abs://srv1/item1' })).toBeNull();
     expect(await load({ hash: 'h2', format: 'EPUB' } as Book)).toBeNull();
     expect(getItemExpanded).not.toHaveBeenCalled();
+  });
+
+  it('invokes onMismatch when an ABS companion audiobook duration does not match', async () => {
+    getItemExpanded.mockResolvedValue(item(60));
+    const onMismatch = vi.fn();
+    expect(
+      await loadOverlayRecording({} as AppService, companion, bookDoc, null, onMismatch),
+    ).toBeNull();
+    expect(onMismatch).toHaveBeenCalledOnce();
+  });
+
+  it('uses a BookOrbit-paired audiobook for an audio-stripped SMIL EPUB even without chapter mappings', async () => {
+    const bookOrbitPaired: PairedAudiobook = {
+      version: 1,
+      title: 'Two Chapters',
+      narrator: 'BookOrbit Narrator',
+      files: [{ id: 'bookorbit', name: 'Two Chapters', path: 'bookorbit://8', duration: 30 }],
+      chapters: [
+        { id: 'c1', fileId: 'bookorbit', label: 'One', start: 0, end: 10 },
+        { id: 'c2', fileId: 'bookorbit', label: 'Two', start: 10, end: 30 },
+      ],
+      mappings: [],
+      createdAt: 1,
+      source: {
+        kind: 'bookorbit',
+        bookId: 8,
+        tracks: [{ index: 1, startOffset: 0, duration: 30, contentUrl: '/assets/1.m4b' }],
+      },
+    };
+    const epubBook = { hash: 'h2', format: 'EPUB' } as Book;
+    const onMismatch = vi.fn();
+
+    expect(
+      await loadOverlayRecording({} as AppService, epubBook, bookDoc, bookOrbitPaired, onMismatch),
+    ).toEqual({
+      href: 'bookorbit://8',
+      narrator: 'BookOrbit Narrator',
+      offsets: new Map([
+        ['OEBPS/Audio/1.mp3', 0],
+        ['OEBPS/Audio/2.mp3', 10],
+      ]),
+      source: bookOrbitPaired.source,
+    });
+    expect(onMismatch).not.toHaveBeenCalled();
+    expect(getItemExpanded).not.toHaveBeenCalled();
+  });
+
+  it('uses a locally-paired single-file M4B audiobook for an audio-stripped SMIL EPUB', async () => {
+    const localM4b: PairedAudiobook = {
+      version: 1,
+      title: 'Two Chapters',
+      narrator: 'Local Narrator',
+      files: [{ id: 'f0', name: 'book.m4b', path: 'h2/audiobook/book.m4b', duration: 30 }],
+      chapters: [
+        { id: 'f0:0', fileId: 'f0', label: 'One', start: 0, end: 10 },
+        { id: 'f0:1', fileId: 'f0', label: 'Two', start: 10, end: 30 },
+      ],
+      mappings: [{ ebookChapterId: 'ch1.xhtml', audioChapterId: 'f0:0' }],
+      createdAt: 1,
+    };
+    const epubBook = { hash: 'h2', format: 'EPUB' } as Book;
+
+    expect(await loadOverlayRecording({} as AppService, epubBook, bookDoc, localM4b)).toEqual({
+      href: 'h2/audiobook/book.m4b',
+      narrator: 'Local Narrator',
+      offsets: new Map([
+        ['OEBPS/Audio/1.mp3', 0],
+        ['OEBPS/Audio/2.mp3', 10],
+      ]),
+    });
+  });
+
+  it('uses a locally-paired multi-file audiobook with cumulative track offsets', async () => {
+    const localMulti: PairedAudiobook = {
+      version: 1,
+      narrator: 'Multi Narrator',
+      files: [
+        { id: 'f0', name: '01.mp3', path: 'h2/audiobook/01.mp3', duration: 10 },
+        { id: 'f1', name: '02.mp3', path: 'h2/audiobook/02.mp3', duration: 20 },
+      ],
+      chapters: [
+        { id: 'f0:0', fileId: 'f0', label: 'One', start: 0, end: 10 },
+        { id: 'f1:0', fileId: 'f1', label: 'Two', start: 0, end: 20 },
+      ],
+      mappings: [],
+      createdAt: 1,
+    };
+    const epubBook = { hash: 'h2', format: 'EPUB' } as Book;
+
+    expect(await loadOverlayRecording({} as AppService, epubBook, bookDoc, localMulti)).toEqual({
+      href: 'h2/audiobook/01.mp3',
+      narrator: 'Multi Narrator',
+      offsets: new Map([
+        ['OEBPS/Audio/1.mp3', 0],
+        ['OEBPS/Audio/2.mp3', 10],
+      ]),
+      localTracks: [
+        { path: 'h2/audiobook/01.mp3', startOffset: 0, duration: 10 },
+        { path: 'h2/audiobook/02.mp3', startOffset: 10, duration: 20 },
+      ],
+    });
+  });
+
+  it('respects the 3-second duration tolerance and reports mismatch when outside it', async () => {
+    const makeLocal = (duration: number): PairedAudiobook => ({
+      version: 1,
+      files: [{ id: 'f0', name: 'book.m4b', path: 'h2/audiobook/book.m4b', duration }],
+      chapters: [{ id: 'f0:0', fileId: 'f0', label: 'One', start: 0, end: duration }],
+      mappings: [],
+      createdAt: 1,
+    });
+    const epubBook = { hash: 'h2', format: 'EPUB' } as Book;
+    const onMismatch = vi.fn();
+
+    // SMIL total duration is 10.1 + 20.1 = 30.2s; 33.2s is right on the 3s tolerance.
+    expect(
+      await loadOverlayRecording({} as AppService, epubBook, bookDoc, makeLocal(33.2), onMismatch),
+    ).not.toBeNull();
+    expect(onMismatch).not.toHaveBeenCalled();
+
+    // 33.5s is 3.3s off (> 3s): returns null and fires onMismatch.
+    expect(
+      await loadOverlayRecording({} as AppService, epubBook, bookDoc, makeLocal(33.5), onMismatch),
+    ).toBeNull();
+    expect(onMismatch).toHaveBeenCalledOnce();
+  });
+
+  it('returns null without mismatch when paired audiobook has no files or zero duration', async () => {
+    const epubBook = { hash: 'h2', format: 'EPUB' } as Book;
+    const onMismatch = vi.fn();
+    const empty: PairedAudiobook = {
+      version: 1,
+      files: [],
+      chapters: [],
+      mappings: [],
+      createdAt: 1,
+    };
+    const zeroDur: PairedAudiobook = {
+      version: 1,
+      files: [{ id: 'f0', name: 'book.m4b', path: 'h2/audiobook/book.m4b', duration: 0 }],
+      chapters: [],
+      mappings: [],
+      createdAt: 1,
+    };
+    expect(
+      await loadOverlayRecording({} as AppService, epubBook, bookDoc, empty, onMismatch),
+    ).toBeNull();
+    expect(
+      await loadOverlayRecording({} as AppService, epubBook, bookDoc, zeroDur, onMismatch),
+    ).toBeNull();
+    expect(onMismatch).not.toHaveBeenCalled();
   });
 });

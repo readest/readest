@@ -7,6 +7,7 @@ export {
   MediaOverlaySection,
   paragraphRangeOf,
   type NarrationPar,
+  type OverlayLocalTrack,
   type OverlayRecording,
 } from './MediaOverlaySection';
 export { MediaOverlayTTS } from './MediaOverlayTTS';
@@ -37,7 +38,17 @@ export const hasEmbeddedNarration = async (book: BookDoc | null | undefined): Pr
     const xml = await book.loadText!(href).catch(() => null);
     const doc = xml ? parseSmilDocument(xml) : null;
     const files = doc ? [...smilAudioEnds(doc, href).keys()] : [];
-    if (files.some((file) => book.getSize?.(file) !== 0)) return true;
+    for (const file of files) {
+      if (typeof book.getSize === 'function') {
+        const size = book.getSize(file);
+        if (typeof size === 'number' && size > 0) return true;
+      } else {
+        const blob = await Promise.resolve()
+          .then(() => book.loadBlob!(file))
+          .catch(() => null);
+        if (blob && blob.size > 0) return true;
+      }
+    }
   }
   return false;
 };
