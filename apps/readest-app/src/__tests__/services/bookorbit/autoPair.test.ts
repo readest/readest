@@ -1,8 +1,21 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { autoPairBookOrbitAudiobook } from '@/services/bookorbit/autoPair';
+import {
+  autoPairBookOrbitAudiobook,
+  autoPairBookOrbitFromOPDS,
+} from '@/services/bookorbit/autoPair';
 import { MANIFEST_SCHEMA, SUPPORTED_SCHEMA_VERSION } from '@/services/bookorbit/manifest';
 import type { BookOrbitManifest } from '@/services/bookorbit/manifest';
+import { create } from 'zustand';
+import { useBookDataStore } from '@/store/bookDataStore';
+
+const mockReaderStore = create<{
+  viewStates: Record<string, { viewSettings: { ttsUseNarration?: boolean } | null }>;
+}>(() => ({ viewStates: {} }));
+
+vi.mock('@/store/readerStore', () => ({
+  useReaderStore: mockReaderStore,
+}));
 import type { Book } from '@/types/book';
 
 const manifest: BookOrbitManifest = {
@@ -89,5 +102,199 @@ describe('autoPairBookOrbitAudiobook', () => {
 
     expect(await autoPairBookOrbitAudiobook(deps)).toBe(false);
     expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
+  });
+
+  it('persists pre-populated audiobook without enabling ttsUseNarration when chapter counts disagree (#8684)', async () => {
+    const deps = makeDeps({
+      loadTocChapterIds: vi.fn().mockResolvedValue(['ch1.xhtml', 'ch2.xhtml', 'ch3.xhtml']),
+    } as never);
+
+    expect(await autoPairBookOrbitAudiobook(deps)).toBe(false);
+    expect(deps.appService.saveBookConfig).toHaveBeenCalledTimes(1);
+    const [, saved] = deps.appService.saveBookConfig.mock.calls[0]!;
+    expect(saved.audiobook?.source).toMatchObject({ kind: 'bookorbit', bookId: 8 });
+    expect(saved.audiobook?.chapters).toHaveLength(1);
+    expect(saved.audiobook?.mappings).toEqual([]);
+    expect(saved.viewSettings?.ttsUseNarration).toBeUndefined();
+  });
+
+  it('skips redundant save when retry still cannot align an existing empty BookOrbit pairing (#8684)', async () => {
+    const deps = makeDeps({
+      loadTocChapterIds: vi.fn().mockResolvedValue(['ch1.xhtml', 'ch2.xhtml', 'ch3.xhtml']),
+      appService: {
+        loadBookConfig: vi.fn().mockResolvedValue({
+          audiobook: {
+            version: 1,
+            source: { kind: 'bookorbit', bookId: 8, tracks: [] },
+            mappings: [],
+          },
+          viewSettings: {},
+        }),
+        saveBookConfig: vi.fn().mockResolvedValue(undefined),
+      },
+    } as never);
+
+    expect(await autoPairBookOrbitAudiobook(deps)).toBe(false);
+    expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
+  });
+
+  it('skips non-EPUB books without attempting pairing (#8684)', async () => {
+    const deps = makeDeps({
+      book: { hash: 'h2', title: 'Manual', format: 'PDF' } as Book,
+    } as never);
+
+    expect(await autoPairBookOrbitAudiobook(deps)).toBe(false);
+    expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
+  });
+
+  it('retries pairing when a prior BookOrbit auto-pairing was persisted with empty mappings (#8684)', async () => {
+    const deps = makeDeps({
+      appService: {
+        loadBookConfig: vi.fn().mockResolvedValue({
+          audiobook: {
+            version: 1,
+            source: { kind: 'bookorbit', bookId: 8, tracks: [] },
+            mappings: [],
+          },
+          viewSettings: {},
+        }),
+        saveBookConfig: vi.fn().mockResolvedValue(undefined),
+      },
+    } as never);
+
+    expect(await autoPairBookOrbitAudiobook(deps)).toBe(true);
+    expect(deps.appService.saveBookConfig).toHaveBeenCalledTimes(1);
+    const [, saved] = deps.appService.saveBookConfig.mock.calls[0]!;
+    expect(saved.audiobook?.mappings).toEqual([{ ebookChapterId: 'c1', audioChapterId: 'ch_a' }]);
+  });
+
+  it('re-reads latest config before saving and publishes pairing to live bookDataStore (#8684)', async () => {
+    mockReaderStore.setState({
+      viewStates: {
+        'h1-view1': { viewSettings: { ttsUseNarration: false } },
+        'h2-view1': { viewSettings: { ttsUseNarration: false } },
+      },
+    });
+    useBookDataStore.setState({
+      booksData: {
+        h1: {
+          id: 'h1',
+          book,
+          file: null,
+          bookDoc: null,
+          isFixedLayout: false,
+          config: { updatedAt: 10, location: 'epubcfi(/6/2!/4/2/1:0)', viewSettings: {} } as never,
+        },
+      },
+    });
+    try {
+      const deps = makeDeps({
+        loadManifest: vi.fn(async () => {
+          // Simulate reader advancing progress while manifest fetch is in flight.
+          useBookDataStore.setState((state) => ({
+            booksData: {
+              ...state.booksData,
+              h1: {
+                ...state.booksData['h1']!,
+                config: {
+                  ...state.booksData['h1']!.config!,
+                  location: 'epubcfi(/6/8!/4/2/1:0)',
+                },
+              },
+            },
+          }));
+          return manifest;
+        }),
+      } as never);
+
+      expect(await autoPairBookOrbitAudiobook(deps)).toBe(true);
+      const [, saved] = deps.appService.saveBookConfig.mock.calls[0]!;
+      expect(saved.location).toBe('epubcfi(/6/8!/4/2/1:0)');
+      expect(saved.audiobook?.mappings).toEqual([{ ebookChapterId: 'c1', audioChapterId: 'ch_a' }]);
+      expect(saved.viewSettings?.ttsUseNarration).toBe(true);
+
+      const live = useBookDataStore.getState().getConfig('h1');
+      expect(live?.location).toBe('epubcfi(/6/8!/4/2/1:0)');
+      expect(live?.audiobook?.mappings).toEqual([{ ebookChapterId: 'c1', audioChapterId: 'ch_a' }]);
+      expect(live?.viewSettings?.ttsUseNarration).toBe(true);
+      expect(mockReaderStore.getState().viewStates['h1-view1']?.viewSettings?.ttsUseNarration).toBe(
+        true,
+      );
+      expect(mockReaderStore.getState().viewStates['h2-view1']?.viewSettings?.ttsUseNarration).toBe(
+        false,
+      );
+    } finally {
+      useBookDataStore.setState({ booksData: {} });
+      mockReaderStore.setState({ viewStates: {} });
+    }
+  });
+
+  it('aborts save if a user pairing lands while manifest fetch is in flight (#8684)', async () => {
+    const loadBookConfig = vi
+      .fn()
+      .mockResolvedValueOnce({ updatedAt: 1, viewSettings: {} })
+      .mockResolvedValueOnce({ updatedAt: 2, audiobook: { version: 1 }, viewSettings: {} });
+    const deps = makeDeps({
+      appService: {
+        loadBookConfig,
+        saveBookConfig: vi.fn().mockResolvedValue(undefined),
+      },
+    } as never);
+
+    expect(await autoPairBookOrbitAudiobook(deps)).toBe(false);
+    expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
+  });
+
+  it('falls back to candidate chapter lists when top-level TOC count does not match (#8684)', async () => {
+    const deps = makeDeps({
+      loadTocCandidateChapterLists: vi.fn().mockResolvedValue([
+        ['xhtml/p-part1.xhtml', 'xhtml/p-part2.xhtml'],
+        ['xhtml/p-cover.xhtml', 'xhtml/p-001.xhtml', 'xhtml/p-colophon.xhtml'],
+      ]),
+    } as never);
+
+    expect(await autoPairBookOrbitAudiobook(deps)).toBe(true);
+    const [, saved] = deps.appService.saveBookConfig.mock.calls[0]!;
+    expect(saved.audiobook?.mappings).toEqual([
+      { ebookChapterId: 'xhtml/p-001.xhtml', audioChapterId: 'ch_a' },
+    ]);
+  });
+});
+
+describe('autoPairBookOrbitFromOPDS (#8684)', () => {
+  it('returns false immediately for non-EPUB books, missing BookOrbit settings, or mismatched hosts', async () => {
+    const appService = {
+      loadBookConfig: vi.fn(),
+      saveBookConfig: vi.fn(),
+      loadBookContent: vi.fn(),
+      resolveNativeBookFilePath: vi.fn(),
+    } as never;
+
+    expect(
+      await autoPairBookOrbitFromOPDS({
+        book: { hash: 'h1', title: 'Comic', format: 'CBZ' } as Book,
+        audioHrefs: ['https://bo.example.com/api/v1/opds/8/download?fileId=2'],
+        appService,
+        settings: { bookorbit: { serverUrl: 'https://bo.example.com', apiKey: 'k' } } as never,
+      }),
+    ).toBe(false);
+
+    expect(
+      await autoPairBookOrbitFromOPDS({
+        book,
+        audioHrefs: ['https://bo.example.com/api/v1/opds/8/download?fileId=2'],
+        appService,
+        settings: {} as never,
+      }),
+    ).toBe(false);
+
+    expect(
+      await autoPairBookOrbitFromOPDS({
+        book,
+        audioHrefs: ['https://other.example.com/api/v1/opds/8/download?fileId=2'],
+        appService,
+        settings: { bookorbit: { serverUrl: 'https://bo.example.com', apiKey: 'k' } } as never,
+      }),
+    ).toBe(false);
   });
 });

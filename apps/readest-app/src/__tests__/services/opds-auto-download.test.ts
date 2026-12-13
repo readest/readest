@@ -42,6 +42,10 @@ vi.mock('@/services/opds/cover', () => ({
   applyOPDSCover: vi.fn().mockResolvedValue(true),
 }));
 
+vi.mock('@/services/bookorbit/autoPair', () => ({
+  autoPairBookOrbitFromOPDS: vi.fn().mockResolvedValue(true),
+}));
+
 vi.mock('@/services/opds/subscriptionState', () => ({
   loadSubscriptionState: vi.fn().mockResolvedValue({
     catalogId: 'cat-1',
@@ -65,6 +69,7 @@ import { getConnectorSyncStatus } from '@/services/sync/dataFlow/log';
 import { checkFeedForNewItems } from '@/services/opds/feedChecker';
 import { saveSubscriptionState, loadSubscriptionState } from '@/services/opds/subscriptionState';
 import { upsertOPDSSourceMapping } from '@/services/opds/sourceMap';
+import { autoPairBookOrbitFromOPDS } from '@/services/bookorbit/autoPair';
 import { applyOPDSCover } from '@/services/opds/cover';
 import { downloadFile } from '@/libs/storage';
 import { MAX_RETRY_ATTEMPTS, PERSIST_BATCH_SIZE } from '@/services/opds/types';
@@ -781,5 +786,142 @@ describe('OPDS auto-download orchestrator', () => {
     // Third strike: permanently skipped, not queued for a fourth attempt.
     expect(savedState.failedEntries.map((fe) => fe.entryId)).not.toContain('urn:shelf:doomed');
     expect(savedState.knownEntryIds).toContain('urn:shelf:doomed');
+  });
+
+  it('triggers BookOrbit auto-pairing when an auto-downloaded entry carries audioHrefs (#8684)', async () => {
+    freshStatePerLoad();
+    vi.mocked(downloadFile).mockResolvedValue({ 'content-disposition': '' });
+    const catalogs: OPDSCatalog[] = [
+      { id: 'cat-1', name: 'BookOrbit', url: 'https://bo.example.com/opds', autoDownload: true },
+    ];
+    const pendingItems: PendingItem[] = [
+      {
+        entryId: 'urn:bo:42',
+        title: 'Japanese Novel',
+        acquisitionHref: '/api/v1/opds/42/download?fileId=1',
+        audioHrefs: ['https://bo.example.com/api/v1/opds/42/download?fileId=2'],
+        mimeType: 'application/epub+zip',
+        baseURL: 'https://bo.example.com/opds',
+      },
+    ];
+    vi.mocked(checkFeedForNewItems).mockResolvedValue(pendingItems);
+
+    const result = await syncSubscribedCatalogs(catalogs, appService, []);
+    expect(result.totalNewBooks).toBe(1);
+    expect(autoPairBookOrbitFromOPDS).toHaveBeenCalledWith(
+      expect.objectContaining({
+        book: expect.objectContaining({ hash: 'abc123' }),
+        audioHrefs: ['https://bo.example.com/api/v1/opds/42/download?fileId=2'],
+        appService,
+      }),
+    );
+  });
+
+  it('does not fail auto-download when BookOrbit auto-pairing throws (#8684)', async () => {
+    freshStatePerLoad();
+    vi.mocked(downloadFile).mockResolvedValue({ 'content-disposition': '' });
+    const catalogs: OPDSCatalog[] = [
+      { id: 'cat-1', name: 'BookOrbit', url: 'https://bo.example.com/opds', autoDownload: true },
+    ];
+    const pendingItems: PendingItem[] = [
+      {
+        entryId: 'urn:bo:43',
+        title: 'Japanese Novel 2',
+        acquisitionHref: '/api/v1/opds/43/download?fileId=1',
+        audioHrefs: ['https://bo.example.com/api/v1/opds/43/download?fileId=2'],
+        mimeType: 'application/epub+zip',
+        baseURL: 'https://bo.example.com/opds',
+      },
+    ];
+    vi.mocked(checkFeedForNewItems).mockResolvedValue(pendingItems);
+    vi.mocked(autoPairBookOrbitFromOPDS).mockRejectedValueOnce(new Error('network error'));
+
+    const result = await syncSubscribedCatalogs(catalogs, appService, []);
+    expect(result.totalNewBooks).toBe(1);
+    expect(result.errors).toEqual([]);
+  });
+
+  it('compacts audioHrefs on FailedEntry and preserves them for retry (#8684)', async () => {
+    freshStatePerLoad();
+    vi.mocked(downloadFile).mockRejectedValueOnce(new Error('transient timeout'));
+    const catalogs: OPDSCatalog[] = [
+      { id: 'cat-1', name: 'BookOrbit', url: 'https://bo.example.com/opds', autoDownload: true },
+    ];
+    vi.mocked(checkFeedForNewItems).mockResolvedValue([
+      {
+        entryId: 'urn:bo:44',
+        title: 'Retry Novel',
+        acquisitionHref: '/api/v1/opds/44/download?fileId=1',
+        audioHrefs: [
+          'https://bo.example.com/api/v1/opds/44/download?fileId=2',
+          'https://bo.example.com/api/v1/opds/44/download?fileId=3',
+          'https://bo.example.com/api/v1/opds/44/download?fileId=4',
+        ],
+        mimeType: 'application/epub+zip',
+        baseURL: 'https://bo.example.com/opds',
+      },
+    ]);
+
+    await syncSubscribedCatalogs(catalogs, appService, []);
+
+    const savedState = vi
+      .mocked(saveSubscriptionState)
+      .mock.calls.at(-1)![1] as OPDSSubscriptionState;
+    expect(savedState.failedEntries).toHaveLength(1);
+    expect(savedState.failedEntries[0]!.audioHrefs).toEqual([
+      'https://bo.example.com/api/v1/opds/44/download?fileId=2',
+    ]);
+
+    // Simulate a later retry when the feed no longer lists the entry.
+    vi.mocked(loadSubscriptionState).mockResolvedValueOnce({
+      catalogId: 'cat-1',
+      lastCheckedAt: 0,
+      knownEntryIds: [],
+      failedEntries: [
+        {
+          ...savedState.failedEntries[0]!,
+          lastAttemptAt: 0,
+        },
+      ],
+    });
+    vi.mocked(checkFeedForNewItems).mockResolvedValueOnce([]);
+    vi.mocked(downloadFile).mockResolvedValueOnce({ 'content-disposition': '' });
+
+    const retryResult = await syncSubscribedCatalogs(catalogs, appService, []);
+    expect(retryResult.totalNewBooks).toBe(1);
+    expect(autoPairBookOrbitFromOPDS).toHaveBeenCalledWith(
+      expect.objectContaining({
+        audioHrefs: ['https://bo.example.com/api/v1/opds/44/download?fileId=2'],
+      }),
+    );
+  });
+
+  it('still attempts BookOrbit auto-pairing when identity gate reuses an existing book (#8684)', async () => {
+    freshStatePerLoad();
+    const existingBook = { hash: 'existing-hash', title: 'Already Here', format: 'EPUB' } as Book;
+    vi.mocked(findBookByOPDSSources).mockResolvedValueOnce(existingBook);
+    const catalogs: OPDSCatalog[] = [
+      { id: 'cat-1', name: 'BookOrbit', url: 'https://bo.example.com/opds', autoDownload: true },
+    ];
+    vi.mocked(checkFeedForNewItems).mockResolvedValue([
+      {
+        entryId: 'urn:bo:45',
+        title: 'Already Here',
+        acquisitionHref: '/api/v1/opds/45/download?fileId=1',
+        audioHrefs: ['https://bo.example.com/api/v1/opds/45/download?fileId=2'],
+        mimeType: 'application/epub+zip',
+        baseURL: 'https://bo.example.com/opds',
+      },
+    ]);
+
+    const result = await syncSubscribedCatalogs(catalogs, appService, [existingBook]);
+    expect(result.totalNewBooks).toBe(1);
+    expect(autoPairBookOrbitFromOPDS).toHaveBeenCalledWith(
+      expect.objectContaining({
+        book: existingBook,
+        audioHrefs: ['https://bo.example.com/api/v1/opds/45/download?fileId=2'],
+        appService,
+      }),
+    );
   });
 });

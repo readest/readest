@@ -65,8 +65,7 @@ import {
   makeBookOrbitAudioFilePath,
   matchBookOrbitAudiobook,
 } from '@/services/bookorbit/audiobookId';
-import { autoPairBookOrbitAudiobook, loadEbookChapterIds } from '@/services/bookorbit/autoPair';
-import { BookOrbitClient } from '@/services/bookorbit/client';
+import { autoPairBookOrbitFromOPDS } from '@/services/bookorbit/autoPair';
 import { pickAudioLinks } from '@/services/opds/audiobook';
 import type { OpdsAudioTrackLink } from '@/services/opds/audiobook';
 import type { Book } from '@/types/book';
@@ -684,9 +683,10 @@ export default function BrowserPage() {
             dstFilePath = newFilePath;
           }
 
-          const { library, setLibrary } = useLibraryStore.getState();
+          const librarySnapshot = [...useLibraryStore.getState().library];
+          const snapshotSize = librarySnapshot.length;
           try {
-            const book = await appService.importBook(dstFilePath, library);
+            const book = await appService.importBook(dstFilePath, librarySnapshot);
             const publicationCoverHref =
               downloadPublication && getOPDSCoverHref(downloadPublication);
             recordFlow({
@@ -727,33 +727,18 @@ export default function BrowserPage() {
             // A BookOrbit entry that offers both formats is one book: importing
             // the ebook is enough to know what the narration is, so pair them
             // outright rather than sending the user to the wizard (#6224).
+            // Await pairing before returning so tapping "Open & Read" right
+            // away cannot race with autoPair's saveBookConfig (#8684).
             if (book && downloadPublication) {
               const audioHrefs = pickAudioLinks(downloadPublication.links ?? [])
                 .map((link) => resolveURL(link.href ?? '', state.baseURL))
                 .filter(Boolean);
-              const native = matchBookOrbitAudiobook(
-                audioHrefs,
-                settings.bookorbit ?? { serverUrl: '', password: '' },
-              );
-              if (native) {
-                void autoPairBookOrbitAudiobook({
+              if (audioHrefs.length > 0) {
+                await autoPairBookOrbitFromOPDS({
                   book,
-                  bookId: native.bookId,
-                  loadManifest: (id) =>
-                    new BookOrbitClient(
-                      {
-                        serverUrl: settings.bookorbit!.serverUrl,
-                        username: settings.bookorbit!.username,
-                        password: settings.bookorbit!.password,
-                        apiKey: settings.bookorbit!.apiKey,
-                        customHeaders: settings.bookorbit!.customHeaders,
-                        allowSelfSignedCert: allowsSelfSignedCert(settings.bookorbit!),
-                      },
-                      { onTokensUpdated: () => {} },
-                    ).getManifest(id),
-                  loadTocChapterIds: (target) => loadEbookChapterIds(appService, target),
+                  audioHrefs,
                   appService,
-                  settings,
+                  settings: useSettingsStore.getState().settings,
                 });
               }
             }
@@ -771,10 +756,30 @@ export default function BrowserPage() {
             if (book) {
               queueOPDSBookUploads(!!user, useSettingsStore.getState().settings, [book]);
             }
-            // importBook appended to the store's own array: hand back a new
-            // one so useLibraryFileSync sees the import (#7464).
-            setLibrary([...library]);
-            await appService.saveLibraryBooks(library);
+            // Re-read the live library after awaiting cover/pairing network
+            // calls so concurrent library sync/transfer updates are not lost,
+            // while handing back a new array so useLibraryFileSync sees the import (#7464).
+            const { library: currentLibrary, setLibrary } = useLibraryStore.getState();
+            const nextLibrary = [...currentLibrary];
+            if (book) {
+              const existingIdx = nextLibrary.findIndex((b) => b.hash === book.hash);
+              if (existingIdx !== -1) {
+                nextLibrary[existingIdx] = book;
+              } else {
+                nextLibrary.push(book);
+              }
+            }
+            for (const extra of librarySnapshot.slice(snapshotSize)) {
+              if (book && extra.hash === book.hash) continue;
+              const idx = nextLibrary.findIndex((b) => b.hash === extra.hash);
+              if (idx !== -1) {
+                nextLibrary[idx] = extra;
+              } else {
+                nextLibrary.push(extra);
+              }
+            }
+            setLibrary(nextLibrary);
+            await appService.saveLibraryBooks(nextLibrary);
             return book;
           } catch (importError) {
             console.error('Import error:', importError);
@@ -800,7 +805,6 @@ export default function BrowserPage() {
       catalogSourceId,
       publication,
       getDownloadCredentials,
-      settings.bookorbit,
     ],
   );
 

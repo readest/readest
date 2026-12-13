@@ -992,3 +992,81 @@ describe('OPDS feed checker', () => {
     });
   });
 });
+
+describe('collectNewEntries audioHrefs extraction (#8684)', () => {
+  it('attaches resolved audio acquisition links alongside the ebook PendingItem', () => {
+    const feed = {
+      metadata: { title: 'BookOrbit' },
+      links: [],
+      publications: [
+        {
+          metadata: { id: 'urn:bo:99', title: 'Paired Novel' },
+          links: [
+            {
+              rel: 'http://opds-spec.org/acquisition',
+              href: '/api/v1/opds/99/download?fileId=1',
+              type: 'application/epub+zip',
+            },
+            {
+              rel: 'http://opds-spec.org/acquisition',
+              href: '/api/v1/opds/99/download?fileId=2',
+              type: 'audio/mp4',
+            },
+          ],
+        },
+      ],
+    } as never;
+
+    const items = collectNewEntries(feed, new Set(), 'https://bo.example.com/opds');
+    expect(items).toHaveLength(1);
+    expect(items[0]!.audioHrefs).toEqual([
+      'https://bo.example.com/api/v1/opds/99/download?fileId=2',
+    ]);
+  });
+
+  it('ignores non-acquisition sample audio links and skips audio-only entries as ebooks', () => {
+    const feed = {
+      metadata: { title: 'BookOrbit' },
+      links: [],
+      publications: [
+        {
+          metadata: { id: 'urn:bo:100', title: 'With Sample' },
+          links: [
+            {
+              rel: 'http://opds-spec.org/acquisition',
+              href: '/api/v1/opds/100/download?fileId=1',
+              type: 'application/epub+zip',
+            },
+            {
+              rel: 'http://opds-spec.org/acquisition/sample',
+              href: 'https://cdn.other.example.com/sample.mp3',
+              type: 'audio/mpeg',
+            },
+            {
+              rel: 'http://opds-spec.org/acquisition',
+              href: '/api/v1/opds/100/download?fileId=2',
+              type: 'audio/mp4',
+            },
+          ],
+        },
+        {
+          metadata: { id: 'urn:bo:101', title: 'Audio Only' },
+          links: [
+            {
+              rel: 'http://opds-spec.org/acquisition',
+              href: '/api/v1/opds/101/download?fileId=1',
+              type: 'audio/mpeg',
+            },
+          ],
+        },
+      ],
+    } as never;
+
+    const items = collectNewEntries(feed, new Set(), 'https://bo.example.com/opds');
+    expect(items).toHaveLength(1);
+    expect(items[0]!.entryId).toBe('urn:bo:100');
+    expect(items[0]!.audioHrefs).toEqual([
+      'https://bo.example.com/api/v1/opds/100/download?fileId=2',
+    ]);
+  });
+});
