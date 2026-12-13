@@ -285,5 +285,142 @@ describe('loadOverlayRecording', () => {
       }),
     } as unknown as AppService;
     expect(await loadOverlayRecording(noOfflineAppService, epubBook, bookDoc, paired)).toBeNull();
+
+    // With a configured BookOrbit client and no offline copy, falls back to paired source/chapters.
+    createBookOrbitClientMock.mockReturnValue({});
+    expect(await loadOverlayRecording(noOfflineAppService, epubBook, bookDoc, paired)).toEqual({
+      href: 'bookorbit://7',
+      bookHash: 'bo-epub',
+      narrator: 'BookOrbit Narrator',
+      offsets: new Map([
+        ['OEBPS/Audio/1.mp3', 0],
+        ['OEBPS/Audio/2.mp3', 10],
+      ]),
+      source: paired.source,
+    });
+  });
+
+  it('resolves an ABS-paired EPUB in both offline and streaming-fallback modes', async () => {
+    const epubBook = { hash: 'abs-epub', format: 'EPUB' } as unknown as Book;
+    const absPaired: PairedAudiobook = {
+      version: 1,
+      narrator: 'ABS Paired Narrator',
+      files: [{ id: 'abs', name: 'Two Chapters', path: 'abs://srv1/item1', duration: 30 }],
+      chapters: [
+        { id: 'c1', fileId: 'abs', label: 'One', start: 0, end: 10 },
+        { id: 'c2', fileId: 'abs', label: 'Two', start: 10, end: 30 },
+      ],
+      mappings: [],
+      createdAt: 1,
+      source: {
+        kind: 'audiobookshelf',
+        serverId: 'srv1',
+        itemId: 'item1',
+        tracks: [{ ...track, contentUrl: '/file/1' }],
+      },
+    };
+    const dir = getAbsOfflineDir('abs-audio-hash');
+    const trackPath = `${dir}/1-book.m4b`;
+    useLibraryStore.setState({
+      library: [
+        {
+          hash: 'abs-audio-hash',
+          format: 'ABS',
+          filePath: 'abs://srv1/item1',
+          absDownloadedAt: 1000,
+        } as unknown as Book,
+      ],
+      libraryLoaded: true,
+    });
+    const offlineAppService = {
+      exists: vi.fn(async (path: string) => path === trackPath),
+      readFile: vi.fn(async () =>
+        JSON.stringify({
+          itemId: 'item1',
+          duration: 30,
+          chapters: [
+            { id: 0, start: 0, end: 10, title: 'One' },
+            { id: 1, start: 10, end: 30, title: 'Two' },
+          ],
+          tracks: [{ ...track, contentUrl: trackPath }],
+        }),
+      ),
+    } as unknown as AppService;
+    // Offline mode works even when server is removed from store.
+    useABSServerStore.setState({ servers: [] });
+    expect(await loadOverlayRecording(offlineAppService, epubBook, bookDoc, absPaired)).toEqual({
+      href: 'abs://srv1/item1',
+      narrator: 'ABS Paired Narrator',
+      offsets: new Map([
+        ['OEBPS/Audio/1.mp3', 0],
+        ['OEBPS/Audio/2.mp3', 10],
+      ]),
+      source: absPaired.source,
+    });
+
+    // Streaming-fallback mode when no offline files exist and server is configured.
+    useABSServerStore.setState({
+      servers: [{ id: 'srv1', name: 'Home', url: 'http://abs.local' }],
+    });
+    const noOfflineAppService = {
+      exists: vi.fn(async () => false),
+      readFile: vi.fn(async () => {
+        throw new Error('not found');
+      }),
+    } as unknown as AppService;
+    expect(await loadOverlayRecording(noOfflineAppService, epubBook, bookDoc, absPaired)).toEqual({
+      href: 'abs://srv1/item1',
+      narrator: 'ABS Paired Narrator',
+      offsets: new Map([
+        ['OEBPS/Audio/1.mp3', 0],
+        ['OEBPS/Audio/2.mp3', 10],
+      ]),
+      source: absPaired.source,
+    });
+  });
+
+  it('falls back to getItemExpanded for companion ebook when offline ABS manifest exists but track file is missing', async () => {
+    const dir = getAbsOfflineDir('abs-audio-hash');
+    const trackPath = `${dir}/1-book.m4b`;
+    useLibraryStore.setState({
+      library: [
+        {
+          hash: 'abs-audio-hash',
+          format: 'ABS',
+          filePath: 'abs://srv1/item1',
+          absDownloadedAt: 1000,
+        } as unknown as Book,
+      ],
+      libraryLoaded: true,
+    });
+    const missingTrackAppService = {
+      exists: vi.fn(async () => false),
+      readFile: vi.fn(async () =>
+        JSON.stringify({
+          itemId: 'item1',
+          duration: 30,
+          chapters: [],
+          tracks: [{ ...track, contentUrl: trackPath }],
+        }),
+      ),
+    } as unknown as AppService;
+
+    const recording = await loadOverlayRecording(missingTrackAppService, companion, bookDoc);
+
+    expect(getItemExpanded).toHaveBeenCalledWith('item1');
+    expect(recording).toEqual({
+      href: 'abs://srv1/item1',
+      narrator: 'Jane Reader',
+      offsets: new Map([
+        ['OEBPS/Audio/1.mp3', 0],
+        ['OEBPS/Audio/2.mp3', 10],
+      ]),
+      source: {
+        kind: 'audiobookshelf',
+        serverId: 'srv1',
+        itemId: 'item1',
+        tracks: [{ index: 1, startOffset: 0, duration: 30, contentUrl: '/file/1' }],
+      },
+    });
   });
 });

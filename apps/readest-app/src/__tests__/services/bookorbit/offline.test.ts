@@ -396,6 +396,22 @@ describe('loadBookOrbitOfflineManifest & findBookOrbitOfflineManifest', () => {
 
     const found = await findBookOrbitOfflineManifest(service, 42, 'epub-hash');
     expect(found).toEqual({ bookHash: 'audio-hash', manifest });
+
+    // When both preferredBookHash and a library BookOrbit entry have intact manifests,
+    // preferredBookHash wins.
+    const epubDir = getBookOrbitOfflineDir('epub-hash');
+    const epubTrackPath = `${epubDir}/1-asset-1.m4b`;
+    const epubManifest = {
+      ...manifest,
+      tracks: [{ ...manifest.tracks[0]!, contentUrl: epubTrackPath }],
+    };
+    const both = makeAppService([trackPath, epubTrackPath]);
+    both.files.set(`${dir}/manifest.json`, JSON.stringify(manifest));
+    both.files.set(`${epubDir}/manifest.json`, JSON.stringify(epubManifest));
+    expect(await findBookOrbitOfflineManifest(both.service, 42, 'epub-hash')).toEqual({
+      bookHash: 'epub-hash',
+      manifest: epubManifest,
+    });
   });
 
   it('returns null when a manifest track file is missing on disk', async () => {

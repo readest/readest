@@ -125,6 +125,24 @@ describe('resolveOfflineNarrationTracks', () => {
     expect(convertFileSrcMock).not.toHaveBeenCalled();
   });
 
+  it('falls back ALL tracks to Books-relative paths on Linux Tauri when only one track returns null from media proxy', async () => {
+    getLocalMediaUrlMock
+      .mockResolvedValueOnce('http://127.0.0.1:9999/secret/file1')
+      .mockResolvedValueOnce(null);
+    const { service } = makeAppService(
+      { isLinuxApp: true },
+      tracks.map((t) => t.contentUrl),
+    );
+
+    const resolved = await resolveOfflineNarrationTracks(service, tracks);
+
+    expect(resolved).toEqual([
+      { url: 'h1/abs-offline/1-part1.m4b', startOffset: 0, duration: 100 },
+      { url: 'h1/abs-offline/2-part2.m4b', startOffset: 100, duration: 200 },
+    ]);
+    expect(convertFileSrcMock).not.toHaveBeenCalled();
+  });
+
   it('returns Books-relative paths on web for OPFS Blob loading', async () => {
     const { service } = makeAppService(
       { appPlatform: 'web' },

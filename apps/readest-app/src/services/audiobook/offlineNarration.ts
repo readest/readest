@@ -50,8 +50,10 @@ const isValidTrackTimeline = (track: OfflineNarrationTrackInput): boolean =>
  * - iOS / Android: absolute local file path for NativeNarrationPlayer (AVPlayer
  *   / ExoPlayer), avoiding loading large files into WebView memory.
  * - Desktop Tauri: loopback media proxy URL (Range-capable), falling back to
- *   `convertFileSrc` on macOS/Windows or a Books-relative path for `loadTrack`
- *   on Linux (where custom schemes cannot seek).
+ *   `convertFileSrc` on macOS/Windows or Books-relative paths for `loadTrack`
+ *   on Linux (where custom schemes cannot seek). If any track cannot be served
+ *   by the proxy on Linux, every track falls back to its Books-relative path so
+ *   `MediaOverlayClient` never mixes proxy URLs into `BlobAudioClock`.
  * - Web: Books-relative path for `loadTrack` (OPFS File/Blob).
  *
  * Returns null if any track file is missing, empty, or invalid so the caller
@@ -88,34 +90,28 @@ export const resolveOfflineNarrationTracks = async (
       }
     }
 
-    return await Promise.all(
-      tracks.map(async (track, i) => {
-        let url: string;
-        if (isMobileNative) {
-          url = absPaths[i]!;
-        } else if (isDesktopTauri) {
-          const absPath = absPaths[i]!;
-          const localUrl = await getLocalMediaUrl(
-            absPath,
-            track.mimeType || audioType(track.contentUrl),
-          );
-          if (localUrl) {
-            url = localUrl;
-          } else if (appService.isLinuxApp) {
-            url = track.contentUrl;
-          } else {
-            url = convertFileSrc(absPath);
-          }
-        } else {
-          url = track.contentUrl;
-        }
-        return {
-          url,
-          startOffset: track.startOffset,
-          duration: track.duration,
-        };
-      }),
-    );
+    if (isDesktopTauri) {
+      const localUrls = await Promise.all(
+        tracks.map((track, i) =>
+          getLocalMediaUrl(absPaths[i]!, track.mimeType || audioType(track.contentUrl)),
+        ),
+      );
+      const linuxForceBlob = appService.isLinuxApp && localUrls.some((url) => url === null);
+      return tracks.map((track, i) => ({
+        url: linuxForceBlob
+          ? track.contentUrl
+          : (localUrls[i] ??
+            (appService.isLinuxApp ? track.contentUrl : convertFileSrc(absPaths[i]!))),
+        startOffset: track.startOffset,
+        duration: track.duration,
+      }));
+    }
+
+    return tracks.map((track, i) => ({
+      url: isMobileNative ? absPaths[i]! : track.contentUrl,
+      startOffset: track.startOffset,
+      duration: track.duration,
+    }));
   } catch {
     return null;
   }

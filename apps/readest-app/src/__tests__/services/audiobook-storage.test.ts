@@ -509,6 +509,35 @@ describe('paired audiobook storage', () => {
     expect(storage.deleteDir).not.toHaveBeenCalled();
   });
 
+  it('deletes BookOrbit offline directory when storage.exists is true even if offlineDownloadedAt is unset', async () => {
+    const storage = { ...makeStorage(), exists: vi.fn().mockResolvedValue(true) };
+    const persist = vi.fn().mockResolvedValue(undefined);
+    const bookOrbitMissingFlag: PairedAudiobook = {
+      version: 1,
+      files: [{ id: 'bookorbit', name: 'Dune', path: 'bookorbit://42', duration: 100 }],
+      chapters: [],
+      mappings: [],
+      createdAt: 2,
+      source: {
+        kind: 'bookorbit',
+        bookId: 42,
+        tracks: [
+          {
+            index: 0,
+            startOffset: 0,
+            duration: 100,
+            contentUrl: '/api/v1/audiobooks/42/assets/1/content',
+          },
+        ],
+      },
+    };
+
+    await removePairedAudiobook(storage, 'book-hash', bookOrbitMissingFlag, persist);
+
+    expect(storage.exists).toHaveBeenCalledWith('book-hash/bookorbit-offline', 'Books');
+    expect(storage.deleteDir).toHaveBeenCalledWith('book-hash/bookorbit-offline', 'Books', true);
+  });
+
   it('cleans up downloaded BookOrbit offline files when replaced by a different pairing, but keeps them when updating mappings for the same bookId', async () => {
     const storage = makeStorage();
     const previous: PairedAudiobook = {
