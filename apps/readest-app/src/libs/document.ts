@@ -2,6 +2,7 @@ import { BookFormat } from '@/types/book';
 import { Collection, Contributor, Identifier, LanguageMap } from '@/utils/book';
 import { configureZip } from '@/utils/zip';
 import { getOSPlatform } from '@/utils/misc';
+import { isWebKit } from '@/utils/ua';
 import { installPDFImageShrink } from '@/libs/pdfImageShrink';
 import { stripDuplicateMarker } from '@/utils/path';
 import type { WidePagesOptions } from '@/utils/spread';
@@ -252,7 +253,9 @@ async function configurePDFWorker() {
   // Huge scanned pages would otherwise be decoded to full-size bitmaps that
   // get the WebKit GPU process killed on iOS (#6521).
   const shrinkImages = isMobileWebView();
-  if (!needsTransferPolyfill && !shrinkImages) return;
+  // Linux WebKit can transfer solid black bitmaps from the PDF worker.
+  const useCPU = !shrinkImages && navigator.platform.startsWith('Linux') && isWebKit();
+  if (!needsTransferPolyfill && !shrinkImages && !useCPU) return;
 
   await import('@pdfjs/pdf.min.mjs');
   const { pdfjsLib } = globalThis as typeof globalThis & { pdfjsLib: PDFJSGlobal };
@@ -274,6 +277,7 @@ async function configurePDFWorker() {
 }`
       : '',
     shrinkImages ? `(${installPDFImageShrink.toString()})(${PDF_MAX_IMAGE_PIXELS});` : '',
+    useCPU ? 'self.OffscreenCanvas = undefined;' : '',
   ];
   pdfWorkerURL ??= URL.createObjectURL(
     new Blob(

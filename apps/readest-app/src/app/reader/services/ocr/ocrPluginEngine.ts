@@ -2,6 +2,7 @@ import { getBundledPlugin } from '@/services/plugins/catalog';
 import type { PluginPayload } from '@/services/plugins/contract';
 import type { OcrPage } from '@/services/plugins/ocr';
 import { createPluginRuntime } from '@/services/plugins/runtime';
+import { isWebKit } from '@/utils/ua';
 import type { OcrEngine, OcrImageSource } from './ocrSession';
 
 // Earlier builds saved recognized pages on disk. Keep only the downloaded models.
@@ -53,10 +54,7 @@ export class OcrPluginEngine implements OcrEngine {
     if (this.#terminated) throw new DOMException('OCR engine closed', 'AbortError');
     // WebKit can expose 2D worker canvases yet read a transferred PDF page
     // as blank. Prepare that page from its original canvas instead.
-    const ua = globalThis.navigator?.userAgent ?? '';
-    const webkitPdf =
-      typeof source !== 'string' && /AppleWebKit\//.test(ua) && !/Chrome\/|Chromium\//.test(ua);
-    if (!this.#workerCanvas || webkitPdf) {
+    if (!this.#workerCanvas || (typeof source !== 'string' && isWebKit())) {
       this.#fallback ??= import('@/plugins/ocr/tesseractEngine').then(
         ({ TesseractOcrEngine }) =>
           new TesseractOcrEngine({
