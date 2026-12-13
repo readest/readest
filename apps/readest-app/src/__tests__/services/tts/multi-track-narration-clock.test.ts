@@ -20,10 +20,15 @@ class FakeTrackPlayer implements NarrationTrackPlayer {
   destroyed = false;
   // Resolved by the test when set, so a load can be held open.
   loadGate: Promise<void> | null = null;
+  failNextLoads = 0;
   #listeners = new Map<string, Set<() => void>>();
 
   async load(url: string, startAt: number): Promise<void> {
     if (this.loadGate) await this.loadGate;
+    if (this.failNextLoads > 0) {
+      this.failNextLoads -= 1;
+      throw new Error(`load failed for ${url}`);
+    }
     this.loads.push({ url, startAt });
     this.currentTime = startAt;
     this.paused = true;
@@ -258,5 +263,122 @@ describe('MultiTrackNarrationClock', () => {
     expect(player.paused).toBe(true);
     expect(player.destroyed).toBe(true);
     expect(clock.paused).toBe(true);
+  });
+
+  test('emits error and recovers cleanly when advancing to the next track fails (#8673)', async () => {
+    const { player, clock } = setup();
+    const error = vi.fn();
+    clock.addEventListener('error', error);
+    await clock.seek(90);
+    await clock.play();
+
+    player.failNextLoads = 1;
+    player.emit('ended');
+    await flush();
+
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(clock.paused).toBe(true);
+    expect(clock.currentTime).toBe(100);
+
+    // Retrying play() reloads track 2 from offset 0 instead of stalling.
+    await clock.play();
+    expect(player.loads.at(-1)).toEqual({ url: 'http://abs/t2', startAt: 0 });
+    expect(clock.paused).toBe(false);
+  });
+
+  test('clears loaded index when seek load fails so retrying the same track reloads it (#8673)', async () => {
+    const { player, clock } = setup();
+    player.failNextLoads = 1;
+
+    await expect(clock.seek(120)).rejects.toThrow('load failed');
+
+    await clock.seek(125);
+    expect(player.loads).toEqual([{ url: 'http://abs/t2', startAt: 25 }]);
+    expect(clock.currentTime).toBe(125);
+  });
+
+  test('play() paused while a load is pending never triggers ghost playback (#8673)', async () => {
+    const { player, clock } = setup();
+    let open!: () => void;
+    player.loadGate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+
+    const seeking = clock.seek(120);
+    const playing = clock.play();
+    clock.pause();
+    open();
+    await Promise.all([seeking, playing]);
+
+    expect(player.playCalls).toBe(0);
+    expect(clock.paused).toBe(true);
+  });
+
+  test('play() waiting on a pending load starts playback once without double-playing (#8673)', async () => {
+    const { player, clock } = setup();
+    let open!: () => void;
+    player.loadGate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+
+    const seeking = clock.seek(120);
+    const playing = clock.play();
+    open();
+    await Promise.all([seeking, playing]);
+
+    expect(player.playCalls).toBe(1);
+    expect(clock.paused).toBe(false);
+  });
+
+  test('a delayed same-track seek recovers when the pending load fails (#8673)', async () => {
+    const { player, clock } = setup();
+    let open!: () => void;
+    player.loadGate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    player.failNextLoads = 1;
+
+    const first = clock.seek(120);
+    const second = clock.seek(140);
+    open();
+
+    await expect(first).rejects.toThrow('load failed');
+    await second;
+    expect(player.loads).toEqual([{ url: 'http://abs/t2', startAt: 40 }]);
+    expect(clock.currentTime).toBe(140);
+  });
+
+  test('destroy during a pending load prevents setRate and play on the destroyed player (#8673)', async () => {
+    const { player, clock } = setup();
+    let open!: () => void;
+    player.loadGate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+
+    const playing = clock.play();
+    clock.destroy();
+    open();
+    await playing;
+
+    expect(player.playCalls).toBe(0);
+    expect(player.rates).toHaveLength(0);
+  });
+
+  test('player error snapshots position and reloads on subsequent play() (#8673)', async () => {
+    const { player, clock } = setup();
+    const error = vi.fn();
+    clock.addEventListener('error', error);
+    await clock.seek(110);
+    await clock.play();
+    player.currentTime = 25;
+
+    player.emit('error');
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(clock.paused).toBe(true);
+    expect(clock.currentTime).toBe(125);
+
+    await clock.play();
+    expect(player.loads.at(-1)).toEqual({ url: 'http://abs/t2', startAt: 25 });
+    expect(clock.paused).toBe(false);
   });
 });

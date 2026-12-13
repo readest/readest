@@ -77,6 +77,27 @@ describe('getMediaProxyBase (#6216)', () => {
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
 
+  it('starts the proxy on iOS when an explicit grant (e.g. BookOrbit) is passed (#8673)', async () => {
+    mocks.isIOSApp = true;
+    mocks.invoke.mockResolvedValue('http://127.0.0.1:41234/s3cret');
+    const { getMediaProxyBase: fresh } = await import('@/services/audiobook/mediaProxy');
+
+    await expect(
+      fresh({
+        origin: 'https://example.com',
+        authorization: 'Bearer tok',
+        headers: { 'X-Proxy-Auth': 'abc' },
+        allowSelfSignedCert: false,
+      }),
+    ).resolves.toBe('http://127.0.0.1:41234/s3cret');
+    expect(mocks.invoke).toHaveBeenCalledWith('get_media_proxy_base', {
+      origins: ['https://example.com'],
+      auth: { 'https://example.com': 'Bearer tok' },
+      headers: { 'https://example.com': { 'X-Proxy-Auth': 'abc' } },
+      selfSigned: [],
+    });
+  });
+
   it('passes the live server origins to Rust on every open, deduped, dropping deleted and malformed', async () => {
     mocks.servers = [
       { url: 'https://abs.example:8443' },

@@ -189,3 +189,58 @@ describe('BookOrbitClient (API) – TLS certificate checks', () => {
     expect(fetchMock.mock.calls[1]![1]).toHaveProperty('danger');
   });
 });
+
+describe('BookOrbitClient – customHeaders, subpath URL, and fetchAsset 401 retry (#8673)', () => {
+  it('sends configured customHeaders on login and media requests and preserves subpath URL', async () => {
+    const subpathServer: BookOrbitTarget = {
+      serverUrl: 'https://example.com/bookorbit/',
+      username: 'admin',
+      password: 'pw',
+      accessToken: 'expired-token',
+      customHeaders: {
+        'CF-Access-Client-Id': 'id-123',
+        'X-Proxy-Auth': 'secret-val',
+        'Bad Header': 'dropped',
+      },
+      allowSelfSignedCert: false,
+    };
+    fetchMock
+      .mockResolvedValueOnce(json({ message: 'Unauthorized' }, 401))
+      .mockResolvedValueOnce(json({ accessToken: 'new-token' }))
+      .mockResolvedValueOnce(json({ ok: true }, 200));
+
+    const client = new BookOrbitClient(subpathServer, { onTokensUpdated: vi.fn() });
+    const res = await client.fetchAsset('/api/v1/audiobooks/8/assets/a1/content');
+
+    expect(res.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    // Initial asset fetch preserves subpath and sends custom headers
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      'https://example.com/bookorbit/api/v1/audiobooks/8/assets/a1/content',
+    );
+    expect(
+      (fetchMock.mock.calls[0]![1] as { headers: Record<string, string> }).headers,
+    ).toMatchObject({
+      'CF-Access-Client-Id': 'id-123',
+      'X-Proxy-Auth': 'secret-val',
+      Authorization: 'Bearer expired-token',
+    });
+    // Re-login preserves subpath and sends custom headers
+    expect(fetchMock.mock.calls[1]![0]).toBe('https://example.com/bookorbit/api/v1/auth/login');
+    const loginHeaders = (fetchMock.mock.calls[1]![1] as { headers: Record<string, string> })
+      .headers;
+    expect(loginHeaders).toMatchObject({
+      'CF-Access-Client-Id': 'id-123',
+      'X-Proxy-Auth': 'secret-val',
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    });
+    expect(loginHeaders).not.toHaveProperty('Bad Header');
+    // Retried asset fetch uses the freshly minted token
+    expect(authHeader(fetchMock.mock.calls[2]!)).toBe('Bearer new-token');
+    expect(client.customHeaders).toEqual({
+      'CF-Access-Client-Id': 'id-123',
+      'X-Proxy-Auth': 'secret-val',
+    });
+  });
+});

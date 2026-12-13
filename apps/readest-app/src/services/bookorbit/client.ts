@@ -129,6 +129,11 @@ export class BookOrbitClient {
     return this.#server.accessToken ?? '';
   }
 
+  /** Normalized custom headers to forward on login, API, and proxy media requests. */
+  get customHeaders(): Record<string, string> {
+    return normalizeCustomHeaders(this.#server.customHeaders);
+  }
+
   /**
    * Mint a fresh access token.
    *
@@ -198,7 +203,11 @@ export class BookOrbitClient {
       `${this.#base}/api/v1/auth/login`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: {
+          ...normalizeCustomHeaders(this.#server.customHeaders),
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
         body: JSON.stringify({ username, password }),
       },
       this.#server.allowSelfSignedCert,

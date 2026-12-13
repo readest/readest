@@ -746,6 +746,8 @@ export class TTSController extends EventTarget {
             (await import('@/services/bookorbit/narration')).bookOrbitNarrationTracks(source),
           loadTrack: async (path) =>
             (await import('@/services/bookorbit/narration')).loadBookOrbitTrack(path),
+          recoverStream: async () =>
+            (await import('@/services/bookorbit/mediaProxy')).refreshBookOrbitMediaProxy(),
           loadBlob: async () => {
             throw new Error('BookOrbit server not found');
           },

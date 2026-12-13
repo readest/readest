@@ -19,7 +19,11 @@
 
 import type { BookDoc } from '@/libs/document';
 import type { AppService } from '@/types/system';
-import { BlobAudioClock, HtmlAudioClock } from '@/services/audiobook/AudiobookClock';
+import {
+  BlobAudioClock,
+  createRecoveringStreamClock,
+  HtmlAudioClock,
+} from '@/services/audiobook/AudiobookClock';
 import { stubTranslation as _ } from '@/utils/misc';
 import { parseSSMLMarks } from '@/utils/ssml';
 import type { TTSCapabilities, TTSClient, TTSMessageEvent } from '../TTSClient';
@@ -104,6 +108,9 @@ export interface NarrationAudioSource extends NativeNarrationSource {
   // same-origin`). The track list then carries paths rather than URLs, and the
   // composite plays them from blobs, one at a time.
   loadTrack?: (path: string) => Promise<Blob>;
+  // Optional recovery hook for proxied stream sources (e.g. refreshing an
+  // expired BookOrbit JWT in the loopback media proxy after a 401).
+  recoverStream?: () => Promise<boolean>;
 }
 
 const seekClock = async (audio: NarrationClock, seconds: number): Promise<void> => {
@@ -343,7 +350,9 @@ export class MediaOverlayClient implements TTSClient {
     if (tracks?.length) {
       let player: NarrationTrackPlayer;
       let native = false;
-      if (this.#native && this.#player?.supportsStreaming) {
+      const loadTrack = this.#source.loadTrack;
+      const streamable = tracks.every((track) => /^https?:\/\//.test(track.url));
+      if (this.#native && this.#player?.supportsStreaming && streamable) {
         // Same reasoning as the native branch below: never #releaseAudio here.
         this.#cancelHandover();
         this.#audio?.destroy?.();
@@ -354,9 +363,10 @@ export class MediaOverlayClient implements TTSClient {
         // A source with a blob loader may still resolve real URLs (BookOrbit
         // does when the media proxy is up), and those stream and seek, so the
         // blob clock is only for the tracks that are not URLs.
-        const loadTrack = this.#source.loadTrack;
-        const streamable = tracks.every((track) => /^https?:\/\//.test(track.url));
         player = loadTrack && !streamable ? new BlobAudioClock(loadTrack) : new HtmlAudioClock();
+      }
+      if (streamable && this.#source.recoverStream) {
+        player = createRecoveringStreamClock(player, this.#source.recoverStream);
       }
       const clock = new MultiTrackNarrationClock(tracks, player);
       await clock.setRate(this.#rate);

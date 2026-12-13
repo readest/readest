@@ -11,8 +11,13 @@
 // (`Cross-Origin-Resource-Policy: same-origin`), so elsewhere -- the web build,
 // iOS -- BlobAudioClock fetches one whole track at a time through the client
 // and releases the previous one. See ./mediaProxy.
-import { BlobAudioClock, HtmlAudioClock } from '@/services/audiobook/AudiobookClock';
+import {
+  BlobAudioClock,
+  createRecoveringStreamClock,
+  HtmlAudioClock,
+} from '@/services/audiobook/AudiobookClock';
 import { AudiobookController } from '@/services/audiobook/AudiobookController';
+import { NativeAudiobookClock } from '@/services/audiobook/NativeAudiobookClock';
 import type { AudiobookSource } from '@/services/audiobook/AudiobookController';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import type { TTSMediaBridgeMeta } from '@/services/tts/ttsMediaBridge';
@@ -22,7 +27,7 @@ import type { AppService } from '@/types/system';
 import { uniqueId } from '@/utils/misc';
 import { parseBookOrbitAudioFilePath } from './audiobookId';
 import { createBookOrbitClient } from './createClient';
-import { openBookOrbitMediaProxy } from './mediaProxy';
+import { openBookOrbitMediaProxy, refreshBookOrbitMediaProxy } from './mediaProxy';
 import {
   assetPositionFromGlobal,
   globalFromAssetPosition,
@@ -192,7 +197,10 @@ export const openBookOrbitAudiobookSession = async (input: {
   };
 
   const clock = streamUrl
-    ? new HtmlAudioClock()
+    ? createRecoveringStreamClock(
+        appService.isIOSApp ? new NativeAudiobookClock() : new HtmlAudioClock(),
+        () => refreshBookOrbitMediaProxy(client),
+      )
     : new BlobAudioClock(async (contentPath) => {
         const res = await client.fetchAsset(contentPath);
         if (!res.ok) throw new Error(`BookOrbit asset fetch failed: ${res.status}`);

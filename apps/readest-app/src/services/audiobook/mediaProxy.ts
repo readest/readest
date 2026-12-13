@@ -91,6 +91,11 @@ export interface MediaProxyGrant {
    * reaches the DOM and a refreshed token leaves the track URL untouched.
    */
   authorization?: string;
+  /**
+   * Extra HTTP headers (e.g., reverse-proxy auth) to forward on every upstream
+   * request to this origin. Held proxy-side alongside `authorization`.
+   */
+  headers?: Record<string, string>;
   /** The server accepts a self-signed certificate (see `allowsSelfSignedCert`). */
   allowSelfSignedCert?: boolean;
 }
@@ -107,7 +112,10 @@ export interface MediaProxyGrant {
  * with a fresh credential replaces the one it supersedes.
  */
 export const getMediaProxyBase = async (grant?: MediaProxyGrant): Promise<string | null> => {
-  if (!isTauriAppPlatform() || getInitializedAppService()?.isIOSApp) return null;
+  // On iOS, Audiobookshelf streams directly through AVPlayer (query token),
+  // while sources that pass an explicit grant (e.g. BookOrbit, which requires
+  // proxy-side bearer/custom headers) still route through the loopback proxy.
+  if (!isTauriAppPlatform() || (getInitializedAppService()?.isIOSApp && !grant)) return null;
   try {
     // A certificate belongs to the origin, so servers sharing one share its
     // policy: an origin any of them verifies is verified for all of them, in
@@ -121,9 +129,11 @@ export const getMediaProxyBase = async (grant?: MediaProxyGrant): Promise<string
     }
     const selfSigned = [...origins].filter((origin) => !strict.has(origin));
     const auth = grant?.authorization ? { [grant.origin]: grant.authorization } : undefined;
+    const headers = grant?.headers !== undefined ? { [grant.origin]: grant.headers } : undefined;
     return await invoke<string>('get_media_proxy_base', {
       origins: [...origins],
       auth,
+      ...(headers !== undefined ? { headers } : {}),
       selfSigned,
     });
   } catch (error) {

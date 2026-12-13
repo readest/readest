@@ -1325,7 +1325,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
           invoke.resolve(PlayoutControlResponse(session: nil))
         case "set-rate":
           self.playoutRate = Float(args.rate ?? 1.0)
-          if self.playoutPlaying, self.playoutPlayer?.currentItem != nil {
+          if self.playoutPlaying && self.playoutStarted, self.playoutPlayer?.currentItem != nil {
             self.playoutPlayer?.rate = self.playoutRate
           }
           invoke.resolve(PlayoutControlResponse(session: nil))
@@ -1446,7 +1446,8 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     // discontinuity seeks don't rebuild the item (audible glitch). Playback
     // stays under JS control (play/pause) — do not auto-resume here.
     let alreadyLoaded =
-      playoutLoadedPath == key && playoutPlayer?.currentItem != nil && playoutCurrentIndex == 0
+      playoutLoadedPath == key && playoutPlayer?.currentItem != nil
+      && playoutPlayer?.currentItem?.status != .failed && playoutCurrentIndex == 0
     playoutLoadedPath = key
     if alreadyLoaded {
       seekPlayout(toMs: startMs)
@@ -1481,22 +1482,31 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     clearContinuousObservers()
     playoutItemEndObserver = NotificationCenter.default.addObserver(
       forName: .AVPlayerItemDidPlayToEndTime, object: playerItem, queue: .main
-    ) { [weak self] _ in
-      self?.playoutContinuousEnded()
+    ) { [weak self, weak playerItem] _ in
+      guard let self = self, let item = playerItem, self.playoutPlayer?.currentItem === item
+      else { return }
+      self.playoutContinuousEnded()
     }
     // A staged file that cannot be decoded (or has gone missing) never moves
     // the clock, and JS has no other way to learn: without this its waitUntil
     // sits on a dead item forever instead of surfacing a playback error.
     playoutItemFailedObserver = NotificationCenter.default.addObserver(
       forName: .AVPlayerItemFailedToPlayToEndTime, object: playerItem, queue: .main
-    ) { [weak self] _ in
-      self?.playoutContinuousFailed()
+    ) { [weak self, weak playerItem] _ in
+      guard let self = self, let item = playerItem, self.playoutPlayer?.currentItem === item
+      else { return }
+      self.playoutContinuousFailed()
     }
     playoutItemStatusObserver = playerItem.observe(\.status, options: [.new]) {
       [weak self] item, _ in
       guard item.status == .failed else { return }
-      DispatchQueue.main.async { self?.playoutContinuousFailed() }
+      DispatchQueue.main.async {
+        guard let self = self, self.playoutPlayer?.currentItem === item else { return }
+        self.playoutContinuousFailed()
+      }
     }
+    playoutStarted = false
+    playoutPlayer?.pause()
     playoutCurrentIndex = 0
     playoutPlayer?.replaceCurrentItem(with: playerItem)
     let startSec = max(0, startMs / 1000.0)
