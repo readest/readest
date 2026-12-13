@@ -422,7 +422,7 @@ describe('sentences of a narrated section', () => {
       5,
     );
 
-    expect(section.sentences.map(({ text }) => text)).toEqual(['雨あめが降る。', '寒い朝。']);
+    expect(section.sentences.map(({ text }) => text)).toEqual(['雨が降る。', '寒い朝。']);
   });
 
   // A note stored at the chapter's end can be narrated between body sentences.

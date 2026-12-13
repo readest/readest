@@ -1137,21 +1137,38 @@ export const getTextFromRange = (range: Range, rejectTags: string[] = []): strin
   const textLayer = getPdfTextLayer(range);
   if (textLayer) return getPdfTextFromRange(range, textLayer);
 
+  const rejectSet = new Set(rejectTags.map((tag) => tag.toLowerCase()));
+  if (rejectSet.size > 0) {
+    let ancestor: Element | null =
+      range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+        ? (range.commonAncestorContainer as Element)
+        : range.commonAncestorContainer.parentElement;
+    while (ancestor) {
+      if (rejectSet.has(ancestor.tagName.toLowerCase())) return '';
+      ancestor = ancestor.parentElement;
+    }
+  }
+
   const clonedRange = range.cloneRange();
   const fragment = clonedRange.cloneContents();
-  const walker = document.createTreeWalker(
-    fragment,
-    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
-    {
-      acceptNode: (node) => {
-        const parent = node.parentElement;
-        if (rejectTags.includes(parent?.tagName.toLowerCase() || '')) {
+  const doc = range.startContainer.ownerDocument ?? document;
+  const walker = doc.createTreeWalker(fragment, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+    acceptNode: (node) => {
+      if (rejectSet.size > 0) {
+        if (
+          node.nodeType === Node.ELEMENT_NODE &&
+          rejectSet.has((node as Element).tagName.toLowerCase())
+        ) {
           return NodeFilter.FILTER_REJECT;
         }
-        return NodeFilter.FILTER_ACCEPT;
-      },
+        const parent = node.parentElement;
+        if (parent && rejectSet.has(parent.tagName.toLowerCase())) {
+          return NodeFilter.FILTER_REJECT;
+        }
+      }
+      return NodeFilter.FILTER_ACCEPT;
     },
-  );
+  });
 
   // Preserve explicit line and paragraph boundaries. Without this, adjacent
   // PDF lines or HTML paragraphs collapse into a single token.
@@ -1194,7 +1211,7 @@ export const getRenderedRunsFromRange = (range: Range, excludeSelector?: string)
   const doc = range.startContainer.ownerDocument;
   const win = doc?.defaultView;
   if (!doc || !win || getPdfTextLayer(range)) {
-    return [{ text: getTextFromRange(range, ['rt']), bold: false, italic: false }];
+    return [{ text: getTextFromRange(range, ['rt', 'rp', 'rtc']), bold: false, italic: false }];
   }
 
   const styleOf = (el: Element) => win.getComputedStyle(el);
@@ -1248,7 +1265,12 @@ export const getRenderedRunsFromRange = (range: Range, excludeSelector?: string)
 
   const root = range.commonAncestorContainer;
   const rootElement = root.nodeType === Node.ELEMENT_NODE ? (root as Element) : root.parentElement;
-  if (excludeSelector && rootElement?.closest(excludeSelector)) return runs;
+  if (
+    (excludeSelector && rootElement?.closest(excludeSelector)) ||
+    rootElement?.closest('rt, rp, rtc')
+  ) {
+    return runs;
+  }
   if (root.nodeType === Node.TEXT_NODE) {
     addText(root as Text);
     return runs;
@@ -1260,7 +1282,7 @@ export const getRenderedRunsFromRange = (range: Range, excludeSelector?: string)
         const el = node as Element;
         if (
           (excludeSelector && el.matches(excludeSelector)) ||
-          /^(rt|rp)$/i.test(el.tagName) ||
+          /^(rt|rp|rtc)$/i.test(el.tagName) ||
           styleOf(el).display === 'none'
         ) {
           return NodeFilter.FILTER_REJECT;

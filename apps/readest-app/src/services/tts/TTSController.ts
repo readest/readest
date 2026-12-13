@@ -19,6 +19,7 @@ import {
 } from './types';
 import { createTTSNodeFilter } from './nodeFilter';
 import { expandRangeOverRuby } from '@/utils/ruby';
+import { getTextFromRange } from '@/utils/sel';
 import { WebSpeechClient } from './WebSpeechClient';
 import { NativeTTSClient } from './NativeTTSClient';
 import { EdgeTTSClient } from './EdgeTTSClient';
@@ -1262,7 +1263,7 @@ export class TTSController extends EventTarget {
           const marks: { language: string; text: string }[] = [];
           let raw = tts.start();
           while (raw) {
-            const ssml = await this.#preprocessSSML(raw);
+            const ssml = await this.#preprocessSSML(raw, true);
             if (ssml) marks.push(...parseSSMLMarks(ssml, this.ttsLang || 'en').marks);
             raw = tts.next();
           }
@@ -1318,6 +1319,12 @@ export class TTSController extends EventTarget {
   // info is still null, and hides entirely while false.
   supportsPlaybackInfo(): boolean {
     return this.ttsClient.getCapabilities().mediaClock;
+  }
+
+  #parseMarks(ssml: string) {
+    return this.narrationActive
+      ? parseSSMLMarks(ssml, undefined, { keepPunctuationMarks: true })
+      : parseSSMLMarks(ssml);
   }
 
   // A recording with chapter-level text timing only (a paired audiobook) has
@@ -1773,7 +1780,7 @@ export class TTSController extends EventTarget {
       this.#speak(ssml, false, isAutoAdvance);
     } else {
       if (ssml) {
-        const { marks } = parseSSMLMarks(ssml);
+        const { marks } = this.#parseMarks(ssml);
         if (marks.length > 0) {
           this.dispatchSpeakMark(marks[0]);
         }
@@ -1819,10 +1826,10 @@ export class TTSController extends EventTarget {
     const tts = this.#getTts();
     let last: string | undefined;
     for (let ssml = tts?.next(); ssml; ssml = tts?.next()) last = ssml;
-    while (last && !parseSSMLMarks(last).marks.length) last = tts?.prev();
-    const mark = byMark && last ? parseSSMLMarks(last).marks.at(-1) : undefined;
+    while (last && !this.#parseMarks(last).marks.length) last = tts?.prev();
+    const mark = byMark && last ? this.#parseMarks(last).marks.at(-1) : undefined;
     const ssml = mark && tts?.setMark(mark.name) ? tts.resume() : last;
-    if (paused && ssml) this.dispatchSpeakMark(parseSSMLMarks(ssml).marks[0]);
+    if (paused && ssml) this.dispatchSpeakMark(this.#parseMarks(ssml).marks[0]);
     return ssml;
   }
 
@@ -1999,8 +2006,9 @@ export class TTSController extends EventTarget {
     }
   }
 
-  async #preprocessSSML(ssml?: string) {
+  async #preprocessSSML(ssml?: string, forSynthesis = false) {
     if (!ssml) return;
+    if (!forSynthesis && this.narrationActive) return ssml;
     ssml = ssml
       .replace(/<emphasis[^>]*>([^<]+)<\/emphasis>/g, '$1')
       .replace(/[–—]/g, ',')
@@ -2124,7 +2132,7 @@ export class TTSController extends EventTarget {
           this.#nossmlCnt = 0;
         }
 
-        const { plainText, marks } = parseSSMLMarks(ssml);
+        const { plainText, marks } = this.#parseMarks(ssml);
         // A step mode speaks one sentence per utterance, so the engine stops
         // exactly where the sentence does.
         const stepped = !oneTime && this.#stepsBySentence();
@@ -2823,7 +2831,11 @@ export class TTSController extends EventTarget {
     if (!range) return null;
     try {
       const cfi = this.view.getCFI(this.#ttsSectionIndex, range);
-      const text = range.toString().trim();
+      const text = (
+        typeof range.cloneRange === 'function'
+          ? getTextFromRange(range, ['rt', 'rp', 'rtc'])
+          : range.toString()
+      ).trim();
       if (!cfi || !text) return null;
       return { cfi, text: sentence?.text ?? text };
     } catch {

@@ -125,8 +125,12 @@ export class XCFI {
           );
         }
         const range = toRange(this.document, parts);
-        const startXPointer = this.rangePointToXPointer(range.startContainer, range.startOffset);
-        const endXPointer = this.rangePointToXPointer(range.endContainer, range.endOffset);
+        const startXPointer = this.rangePointToXPointer(
+          range.startContainer,
+          range.startOffset,
+          false,
+        );
+        const endXPointer = this.rangePointToXPointer(range.endContainer, range.endOffset, true);
 
         return {
           xpointer: startXPointer,
@@ -142,14 +146,33 @@ export class XCFI {
           `CFI spine index ${index} does not match converter spine index ${this.spineItemIndex}`,
         );
       }
-      const element = toElement(this.document, parts[0]) as Element;
-      if (!element) {
+      const node = toElement(this.document, parts[0]) as Node | null;
+      if (!node) {
         throw new Error(`Element not found for CFI: ${cfi}`);
       }
       const lastPart =
         collapsed[collapsed.length - 1]?.[collapsed[collapsed.length - 1].length - 1];
       const textOffset = lastPart?.offset;
 
+      if (node.nodeType === Node.TEXT_NODE) {
+        const range = toRange(this.document, parts);
+        if (range) {
+          return {
+            xpointer: this.rangePointToXPointer(range.startContainer, range.startOffset, false),
+          };
+        }
+        const textNode = node as Text;
+        const rawOffset = Number.isFinite(textOffset) ? textOffset! : 0;
+        const clampedOffset = Math.min(Math.max(0, rawOffset), textNode.data.length);
+        return { xpointer: this.textNodeXPointer(textNode, clampedOffset) };
+      }
+
+      if (node.nodeType !== Node.ELEMENT_NODE) {
+        const parentEl = node.parentElement ?? this.document.documentElement;
+        return { xpointer: this.buildXPointerPath(parentEl) };
+      }
+
+      const element = node as Element;
       const xpointer =
         textOffset !== undefined
           ? this.handleTextOffset(element, textOffset)
@@ -250,11 +273,13 @@ export class XCFI {
         throw new Error(`Cannot resolve XPointer path: ${elementPath}`);
       }
 
-      const children = XCFI.crengineTextChildren(element);
-      const node = children.find((t) => t.data.trim().length > 0) ?? children[0];
+      const runs = XCFI.crengineTextRuns(element);
+      const run =
+        runs.find((r) => !XCFI.ASCII_WHITESPACE_ONLY.test(r.map((t) => t.data).join(''))) ??
+        runs[0];
       // No direct text at all: keep the cumulative reading as a best effort.
-      if (!node) return { element, textOffset: offsetInNode };
-      return { element, point: { node, offset: XCFI.nodeOffset(node, offsetInNode) } };
+      if (!run) return { element, textOffset: offsetInNode };
+      return { element, point: XCFI.runPoint(run, offsetInNode) };
     }
 
     // Format: /tag[idx].N — offset directly on the last element segment, with
@@ -283,6 +308,7 @@ export class XCFI {
   }
 
   private static readonly WHITESPACE = /[ \t\n\r\f]/;
+  private static readonly ASCII_WHITESPACE_ONLY = /^[ \t\n\r\f]*$/;
   /** Tags whose built-in crengine style is `white-space: pre` (fb2def.h). */
   private static readonly PRE_TAGS = new Set([
     'pre',
@@ -339,59 +365,131 @@ export class XCFI {
   /** Inside `pre`/`code` and friends crengine keeps whitespace verbatim. */
   private static preservesWhitespace(node: Node): boolean {
     for (let el = node.parentElement; el; el = el.parentElement) {
-      if (XCFI.PRE_TAGS.has(el.tagName.toLowerCase())) return true;
+      if (!XCFI.isCfiSkip(el) && XCFI.PRE_TAGS.has(el.tagName.toLowerCase())) return true;
     }
     return false;
   }
 
   /**
-   * Direct text children as crengine keeps them (ldomDocumentWriter::OnText):
-   * a whitespace-only text node that opens a block is dropped, whitespace
-   * between or after inline children survives as a single space. Pinned
-   * against the real engine with apps/readest.koplugin/scripts/xpointer-oracle.lua.
+   * Direct text runs as crengine keeps them (ldomDocumentWriter::OnText):
+   * - `cfi-inert` elements are dropped.
+   * - `cfi-skip` wrappers are spliced out so adjacent text nodes across a
+   *   `cfi-skip` span form a single logical text run matching crengine's DOM.
+   * - An ASCII-whitespace-only text run that opens a block is dropped (while
+   *   non-ASCII spaces such as U+3000 ideographic space and U+00A0 NBSP are
+   *   preserved, matching crengine's `WHITESPACE`).
+   * Pinned against the real engine with apps/readest.koplugin/scripts/xpointer-oracle.lua.
    */
-  private static crengineTextChildren(element: Element): Text[] {
+  private static crengineTextRuns(element: Element): Text[][] {
     const dropsLeadingBlank =
       XCFI.BLOCK_TAGS.has(element.tagName.toLowerCase()) &&
       !XCFI.preservesWhitespace(element.firstChild ?? element);
-    return Array.from(element.childNodes).filter((node, i): node is Text => {
-      if (node.nodeType !== Node.TEXT_NODE) return false;
-      const text = (node as Text).data;
-      if (text.length === 0) return false;
-      return !(dropsLeadingBlank && i === 0 && text.trim() === '');
-    });
+    const runs: Text[][] = [];
+    let currentRun: Text[] | null = null;
+    let sawLogicalElement = false;
+    let firstRunWasLeading = false;
+
+    const flushRun = () => {
+      if (currentRun && currentRun.length > 0) {
+        runs.push(currentRun);
+      }
+      currentRun = null;
+    };
+
+    const visit = (parent: Element) => {
+      for (const child of Array.from(parent.childNodes)) {
+        if (child.nodeType === Node.TEXT_NODE) {
+          const textNode = child as Text;
+          if (textNode.data.length === 0) continue;
+          if (!currentRun) {
+            currentRun = [];
+            if (!sawLogicalElement && runs.length === 0) {
+              firstRunWasLeading = true;
+            }
+          }
+          currentRun.push(textNode);
+        } else if (child.nodeType === Node.ELEMENT_NODE) {
+          const el = child as Element;
+          if (XCFI.isCfiInert(el)) continue;
+          if (XCFI.isCfiSkip(el)) {
+            visit(el);
+          } else {
+            flushRun();
+            sawLogicalElement = true;
+          }
+        } else if (child.nodeType === Node.COMMENT_NODE) {
+          // Source comments split adjacent text nodes in CREngine, so preserve
+          // the run boundary rather than merging across them.
+          flushRun();
+        }
+      }
+    };
+
+    visit(element);
+    flushRun();
+
+    if (
+      dropsLeadingBlank &&
+      firstRunWasLeading &&
+      runs.length > 0 &&
+      XCFI.ASCII_WHITESPACE_ONLY.test(runs[0]!.map((t) => t.data).join(''))
+    ) {
+      runs.shift();
+    }
+
+    return runs;
   }
 
-  /** crengine offset -> raw DOM offset inside `node` (see toRawOffset). */
-  private static nodeOffset(node: Text, crengineOffset: number): number {
-    if (XCFI.preservesWhitespace(node)) return Math.min(crengineOffset, node.data.length);
-    return XCFI.toRawOffset(node.data, crengineOffset);
+  /** Convert UTF-16 code-unit offset to Unicode code-point offset (crengine uses UTF-32). */
+  private static utf16ToCodePoints(text: string, utf16Offset: number): number {
+    let cp = 0;
+    let i = 0;
+    const limit = Math.min(utf16Offset, text.length);
+    while (i < limit) {
+      i += (text.codePointAt(i) ?? 0) > 0xffff ? 2 : 1;
+      cp++;
+    }
+    return cp + Math.max(0, utf16Offset - text.length);
   }
 
-  /** raw DOM offset inside `node` -> crengine offset (see toCollapsedOffset). */
-  private static crengineOffset(node: Text, rawOffset: number): number {
-    if (XCFI.preservesWhitespace(node)) return rawOffset;
-    return XCFI.toCollapsedOffset(node.data, rawOffset);
+  /** Convert Unicode code-point offset to UTF-16 code-unit offset. */
+  private static codePointsToUtf16(text: string, cpOffset: number): number {
+    let cp = 0;
+    let i = 0;
+    while (i < text.length && cp < cpOffset) {
+      i += (text.codePointAt(i) ?? 0) > 0xffff ? 2 : 1;
+      cp++;
+    }
+    return i;
   }
 
   /**
-   * crengine collapses each whitespace run inside a text node to one space and
-   * counts offsets in that collapsed text; the DOM counts the raw source.
+   * crengine collapses each ASCII whitespace run inside a text node to one
+   * space and counts offsets in UTF-32 code points; the DOM counts raw UTF-16
+   * code units.
    */
   private static toCollapsedOffset(text: string, rawOffset: number): number {
     let collapsed = 0;
-    for (let i = 0; i < rawOffset && i < text.length; i++) {
+    let i = 0;
+    const limit = Math.min(rawOffset, text.length);
+    while (i < limit) {
+      const step = (text.codePointAt(i) ?? 0) > 0xffff ? 2 : 1;
       if (!XCFI.isRunContinuation(text, i)) collapsed++;
+      i += step;
     }
     return collapsed + Math.max(0, rawOffset - text.length);
   }
 
   private static toRawOffset(text: string, collapsedOffset: number): number {
     let collapsed = 0;
-    for (let i = 0; i < text.length; i++) {
-      if (XCFI.isRunContinuation(text, i)) continue;
-      if (collapsed === collapsedOffset) return i;
-      collapsed++;
+    let i = 0;
+    while (i < text.length) {
+      const step = (text.codePointAt(i) ?? 0) > 0xffff ? 2 : 1;
+      if (!XCFI.isRunContinuation(text, i)) {
+        if (collapsed === collapsedOffset) return i;
+        collapsed++;
+      }
+      i += step;
     }
     return text.length;
   }
@@ -400,24 +498,42 @@ export class XCFI {
     return i > 0 && XCFI.WHITESPACE.test(text[i]!) && XCFI.WHITESPACE.test(text[i - 1]!);
   }
 
+  /** Resolve a crengine code-point offset inside a logical text run to `{ node, offset }`. */
+  private static runPoint(run: Text[], crengineOffset: number): { node: Text; offset: number } {
+    const fullText = run.length === 1 ? run[0]!.data : run.map((t) => t.data).join('');
+    const rawOffset = XCFI.preservesWhitespace(run[0]!)
+      ? XCFI.codePointsToUtf16(fullText, crengineOffset)
+      : XCFI.toRawOffset(fullText, crengineOffset);
+    let consumed = 0;
+    for (const node of run) {
+      const len = node.data.length;
+      if (rawOffset <= consumed + len) {
+        return { node, offset: rawOffset - consumed };
+      }
+      consumed += len;
+    }
+    const last = run[run.length - 1]!;
+    return { node: last, offset: last.data.length };
+  }
+
   /**
    * Resolve text()[K].N to a DOM position. K is the 1-based index among the
-   * direct text children crengine keeps and N is the offset within that text
-   * node's whitespace-collapsed text.
+   * direct text runs crengine keeps and N is the code-point offset within that
+   * run's whitespace-collapsed text.
    */
   private textChildPoint(
     element: Element,
     textNodeIndex: number,
     offsetInNode: number,
   ): { node: Text; offset: number } {
-    const children = XCFI.crengineTextChildren(element);
-    const node = children[textNodeIndex - 1];
-    if (!node) {
+    const runs = XCFI.crengineTextRuns(element);
+    const run = runs[textNodeIndex - 1];
+    if (!run) {
       throw new Error(
-        `Text node index ${textNodeIndex} out of bounds (found ${children.length} direct text nodes)`,
+        `Text node index ${textNodeIndex} out of bounds (found ${runs.length} direct text nodes)`,
       );
     }
-    return { node, offset: XCFI.nodeOffset(node, offsetInNode) };
+    return XCFI.runPoint(run, offsetInNode);
   }
 
   private resolveXPointerPath(path: string): Element | null {
@@ -436,12 +552,18 @@ export class XCFI {
     } else {
       // A bare `/body/DocFragment[N]` (Kavita sends `/body/DocFragment[N].0`
       // for "start of chapter") names the section itself: start at its body.
-      const pathMatch = path.match(/^\/body\/DocFragment(?:\[\d+\])?(?:\/body(.*))?$/);
+      const pathMatch = path.match(/^\/body\/DocFragment(?:\[(\d+)\])?(?:\/body(.*))?$/);
       if (!pathMatch) {
         throw new Error(`Invalid XPointer format: ${path}`);
       }
+      const xSpineIndex = pathMatch[1] ? parseInt(pathMatch[1], 10) - 1 : 0;
+      if (xSpineIndex !== this.spineItemIndex) {
+        throw new Error(
+          `XPointer spine index ${xSpineIndex} does not match converter spine index ${this.spineItemIndex}`,
+        );
+      }
       current = this.document.body;
-      segments = (pathMatch[1] ?? '').split('/').filter(Boolean);
+      segments = (pathMatch[2] ?? '').split('/').filter(Boolean);
     }
 
     for (const [depth, segment] of segments.entries()) {
@@ -502,16 +624,22 @@ export class XCFI {
 
     for (const textNode of textNodes) {
       const nodeText = textNode.textContent || '';
-      const nodeLength = nodeText.length;
+      const preserve = XCFI.preservesWhitespace(textNode);
+      const nodeCodePoints = preserve
+        ? XCFI.utf16ToCodePoints(nodeText, nodeText.length)
+        : XCFI.toCollapsedOffset(nodeText, nodeText.length);
 
-      if (currentOffset + nodeLength >= offset) {
+      if (currentOffset + nodeCodePoints >= offset) {
+        const localOffset = offset - currentOffset;
         return {
           node: textNode,
-          offset: offset - currentOffset,
+          offset: preserve
+            ? XCFI.codePointsToUtf16(nodeText, localOffset)
+            : XCFI.toRawOffset(nodeText, localOffset),
         };
       }
 
-      currentOffset += nodeLength;
+      currentOffset += nodeCodePoints;
     }
 
     // If offset is beyond all text, return the last text node at its end
@@ -544,35 +672,92 @@ export class XCFI {
     }
   }
 
+  private rubyAnnotationAnchor(node: Node, isEnd: boolean): string | null {
+    const el = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+    if (!el?.closest('rt, rp, rtc')) return null;
+    const ruby = el.closest('ruby');
+    if (!ruby || XCFI.isCfiInert(ruby)) return null;
+    const baseTexts: Text[] = [];
+    this.collectTextNodes(ruby, baseTexts, true);
+    if (baseTexts.length === 0) return null;
+    const precedingBase = baseTexts.filter(
+      (t) => (node.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_PRECEDING) !== 0,
+    );
+    const targetBase = precedingBase[precedingBase.length - 1] ?? baseTexts[0]!;
+    return this.textNodeXPointer(targetBase, isEnd ? targetBase.data.length : 0);
+  }
+
   /**
    * Convert a range point (container + offset) to XPointer
    */
-  private rangePointToXPointer(container: Node, offset: number): string {
+  private rangePointToXPointer(container: Node, offset: number, isEnd = false): string {
     if (container.nodeType === Node.TEXT_NODE) {
+      const rubyAnchor = this.rubyAnnotationAnchor(container, isEnd);
+      if (rubyAnchor) return rubyAnchor;
       return this.textNodeXPointer(container as Text, offset);
     } else if (container.nodeType === Node.ELEMENT_NODE) {
       const element = container as Element;
+      const rubyAnchor = this.rubyAnnotationAnchor(element, isEnd);
+      if (rubyAnchor) return rubyAnchor;
+
+      const childNodes = Array.from(element.childNodes);
+      const isRubyAnnotationEl = (el: Element) => /^(rt|rp|rtc)$/i.test(el.tagName);
+
       if (offset === 0) {
-        if (element.childNodes.length > 0) {
-          const firstChild = element.childNodes[0] as Element;
-          if (firstChild.nodeType === Node.ELEMENT_NODE) {
-            return this.buildXPointerPath(element.childNodes[0] as Element);
+        if (!isEnd && childNodes.length > 0) {
+          const firstChild = childNodes[0];
+          if (
+            firstChild?.nodeType === Node.ELEMENT_NODE &&
+            !XCFI.isCfiInert(firstChild as Element) &&
+            !isRubyAnnotationEl(firstChild as Element)
+          ) {
+            return this.buildXPointerPath(firstChild as Element);
           }
         }
         return this.buildXPointerPath(element);
-      } else {
-        // Offset points to a child node
-        const childNodes = Array.from(element.childNodes);
-        const targetChild = childNodes[offset - 1] || childNodes[childNodes.length - 1];
+      }
 
-        if (targetChild?.nodeType === Node.ELEMENT_NODE) {
-          return this.buildXPointerPath(targetChild as Element);
-        } else if (targetChild?.nodeType === Node.TEXT_NODE) {
-          return this.textNodeXPointer(targetChild as Text, (targetChild as Text).data.length);
-        } else {
-          return this.buildXPointerPath(element);
+      if (!isEnd && offset < childNodes.length) {
+        for (let i = offset; i < childNodes.length; i++) {
+          const nextChild = childNodes[i]!;
+          if (nextChild.nodeType === Node.TEXT_NODE) {
+            if ((nextChild as Text).data.length > 0) {
+              return this.textNodeXPointer(nextChild as Text, 0);
+            }
+          } else if (nextChild.nodeType === Node.ELEMENT_NODE) {
+            const nextEl = nextChild as Element;
+            if (!XCFI.isCfiInert(nextEl) && !isRubyAnnotationEl(nextEl)) {
+              return this.buildXPointerPath(nextEl);
+            }
+          }
         }
       }
+
+      // End boundary (or start at/after last visible child): walk backward from offset - 1
+      const startIdx = Math.min(offset - 1, childNodes.length - 1);
+      for (let i = startIdx; i >= 0; i--) {
+        const targetChild = childNodes[i]!;
+        if (targetChild.nodeType === Node.TEXT_NODE) {
+          const textNode = targetChild as Text;
+          if (textNode.data.length > 0) {
+            return this.textNodeXPointer(textNode, textNode.data.length);
+          }
+        } else if (targetChild.nodeType === Node.ELEMENT_NODE) {
+          const targetEl = targetChild as Element;
+          if (XCFI.isCfiInert(targetEl) || isRubyAnnotationEl(targetEl)) continue;
+          if (isEnd) {
+            const textNodes: Text[] = [];
+            this.collectTextNodes(targetEl, textNodes, true);
+            const lastText = textNodes[textNodes.length - 1];
+            if (lastText) {
+              return this.textNodeXPointer(lastText, lastText.data.length);
+            }
+          }
+          return this.buildXPointerPath(targetEl);
+        }
+      }
+
+      return this.buildXPointerPath(element);
     } else {
       // Fallback to document element
       return this.buildXPointerPath(this.document.documentElement);
@@ -729,25 +914,42 @@ export class XCFI {
    * keeps and the offset counts its whitespace-collapsed text.
    */
   private textNodeXPointer(textNode: Text, offsetInNode: number): string {
-    const textParent = textNode.parentElement || this.document.documentElement;
+    const rawParent = textNode.parentElement || this.document.documentElement;
+    const textParent = XCFI.skipTransparentParent(rawParent);
     const basePath = this.buildXPointerPath(textParent);
-    const siblings = XCFI.crengineTextChildren(textParent);
-    const index = siblings.indexOf(textNode);
+    const runs = XCFI.crengineTextRuns(textParent);
+    const runIndex = runs.findIndex((run) => run.includes(textNode));
     // Dropped whitespace belongs at the block start, before any inline content.
-    if (index < 0) return basePath;
-    const collapsed = XCFI.crengineOffset(textNode, offsetInNode);
+    if (runIndex < 0) return basePath;
+    const run = runs[runIndex]!;
+    let combinedRawOffset = offsetInNode;
+    for (const node of run) {
+      if (node === textNode) break;
+      combinedRawOffset += node.data.length;
+    }
+    const fullText = run.length === 1 ? textNode.data : run.map((t) => t.data).join('');
+    const collapsed = XCFI.preservesWhitespace(textNode)
+      ? XCFI.utf16ToCodePoints(fullText, combinedRawOffset)
+      : XCFI.toCollapsedOffset(fullText, combinedRawOffset);
 
-    // Omit [1] when there is only one direct text node (matches KOReader format)
-    if (siblings.length <= 1) {
+    // Omit [1] when there is only one direct text run (matches KOReader format)
+    if (runs.length <= 1) {
       return `${basePath}/text().${collapsed}`;
     }
-    return `${basePath}/text()[${index + 1}].${collapsed}`;
+    return `${basePath}/text()[${runIndex + 1}].${collapsed}`;
   }
 
   /**
-   * Collect all text nodes in document order
+   * Collect all text nodes in document order, skipping `cfi-inert` subtrees
+   * and optionally skipping ruby annotation subtrees (`<rt>`, `<rp>`, `<rtc>`).
    */
-  private collectTextNodes(element: Element, textNodes: Text[]): void {
+  private collectTextNodes(
+    element: Element,
+    textNodes: Text[],
+    excludeRubyAnnotations = false,
+  ): void {
+    if (XCFI.isCfiInert(element)) return;
+    if (excludeRubyAnnotations && /^(rt|rp|rtc)$/i.test(element.tagName)) return;
     for (const child of Array.from(element.childNodes)) {
       if (child.nodeType === Node.TEXT_NODE) {
         const text = child.textContent || '';
@@ -755,7 +957,10 @@ export class XCFI {
           textNodes.push(child as Text);
         }
       } else if (child.nodeType === Node.ELEMENT_NODE) {
-        this.collectTextNodes(child as Element, textNodes);
+        const el = child as Element;
+        if (XCFI.isCfiInert(el)) continue;
+        if (excludeRubyAnnotations && /^(rt|rp|rtc)$/i.test(el.tagName)) continue;
+        this.collectTextNodes(el, textNodes, excludeRubyAnnotations);
       }
     }
   }
@@ -819,6 +1024,14 @@ const convertXPointer = async (
   if (xpointer.startsWith('/FictionBook')) {
     if (!bookDoc) throw new Error('FB2 XPointer conversion needs the book.');
     const fb2Index = await getFB2SectionIndex(xpointer, bookDoc);
+    if (endXPointer) {
+      const endFb2Index = await getFB2SectionIndex(endXPointer, bookDoc);
+      if (endFb2Index !== fb2Index) {
+        throw new Error(
+          `Cross-chapter FB2 XPointer range is not supported: ${xpointer} .. ${endXPointer}`,
+        );
+      }
+    }
     const sectionDoc =
       index === fb2Index && doc ? doc : await bookDoc.sections?.[fb2Index]?.createDocument();
     if (!sectionDoc) throw new Error('Failed to load document for XPointer conversion.');
@@ -828,6 +1041,14 @@ const convertXPointer = async (
   if (xpointer.startsWith('/html/')) {
     if (!bookDoc || !isMobiBook(bookDoc)) throw new Error('Not a MOBI book: ' + xpointer);
     const mobiIndex = await getMobiSectionIndex(xpointer, bookDoc);
+    if (endXPointer) {
+      const endMobiIndex = await getMobiSectionIndex(endXPointer, bookDoc);
+      if (endMobiIndex !== mobiIndex) {
+        throw new Error(
+          `Cross-chapter MOBI XPointer range is not supported: ${xpointer} .. ${endXPointer}`,
+        );
+      }
+    }
     const sectionDoc =
       index === mobiIndex && doc ? doc : await bookDoc.sections[mobiIndex]?.createDocument();
     if (!sectionDoc) throw new Error('Failed to load document for XPointer conversion.');
@@ -836,6 +1057,14 @@ const convertXPointer = async (
   }
 
   const xSpineIndex = XCFI.extractSpineIndex(xpointer);
+  if (endXPointer) {
+    const endSpineIndex = XCFI.extractSpineIndex(endXPointer);
+    if (endSpineIndex !== xSpineIndex) {
+      throw new Error(
+        `Cross-chapter XPointer range is not supported: ${xpointer} .. ${endXPointer}`,
+      );
+    }
+  }
   let converter: XCFI;
   if (index === xSpineIndex && doc) {
     converter = new XCFI(doc, index);
