@@ -862,6 +862,23 @@ describe('TTSController', () => {
       expect(String(vi.mocked(mockView.getCFI).mock.calls[0]![1])).toBe('Hello');
     });
 
+    test('the sentence tint covers a ruby word its range starts in', async () => {
+      // Read Aloud speaks a kana reading, so a sentence that opens on a word
+      // with furigana starts inside its <rt>, which the overlayer never paints.
+      document.body.innerHTML = '<p><ruby>彼<rt>かれ</rt></ruby>は走った。</p>';
+      const p = document.body.firstElementChild!;
+      const range = document.createRange();
+      range.setStart(p.querySelector('rt')!.firstChild!, 0);
+      range.setEnd(p.lastChild!, (p.lastChild as Text).length);
+      vi.mocked(mockView.getCFI).mockClear();
+
+      await armWithSentence(range);
+
+      expect(addedKeys()).toEqual(['tts-sentence']);
+      const tinted = vi.mocked(mockView.getCFI).mock.calls.map((call) => String(call[1]));
+      expect(tinted).toContain('彼かれは走った。');
+    });
+
     test('e-ink drops the sentence tint and keeps only the word highlight', async () => {
       // A translucent fill reads as a gray smear on e-ink and repaints the
       // panel every sentence; the word highlight alone is enough there.

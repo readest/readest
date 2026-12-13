@@ -2952,7 +2952,7 @@ export class TTSController extends EventTarget {
     overlayer?.remove(SENTENCE_KEY);
     if (!this.sentenceTint || !content?.doc || content.index !== this.#ttsSectionIndex) return;
     try {
-      const cfi = this.view.getCFI(content.index, range);
+      const cfi = this.view.getCFI(content.index, expandRangeOverRuby(range));
       const visibleRange = this.view.resolveCFI(cfi).anchor(content.doc);
       if (!visibleRange) return;
       overlayer?.add(SENTENCE_KEY, visibleRange, drawSentenceTint, { color: this.options.color });
