@@ -30,7 +30,7 @@ import { isCfiInLocation, startInNextText } from '@/utils/cfi';
 import { getLocale } from '@/utils/misc';
 import { getPDFSpeechLang } from '@/utils/lang';
 import { estimateTTSTime } from '@/utils/ttsTime';
-import { pageBreakFraction } from '@/utils/ttsPageFollow';
+import { isRectBeyondPage, pageBreakFraction } from '@/utils/ttsPageFollow';
 import { getTextSubRange, rangeTextExcludingInert } from '@/services/tts/wordHighlight';
 import { releaseUnblockAudio, ttsMediaBridge, unblockAudio } from '@/services/tts/ttsMediaBridge';
 import { ttsDownloadManager } from '@/services/tts/ttsDownloadManager';
@@ -470,17 +470,23 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       const view = getView(bookKey);
       if (!view || view.renderer.scrolled) return;
 
-      const axis = view.renderer.sideProp === 'height' ? 'y' : 'x';
       const text = rangeTextExcludingInert(sentenceRange);
 
       // Is the character at `offset` laid out past the trailing edge of the
       // page now showing? An offset that cannot be mapped or measured counts as
       // still on the page, so an unreadable probe can never turn the page early.
       const isBeyondPage = (offset: number) => {
+        const currentView = getView(bookKey) ?? view;
         const charRange = getTextSubRange(sentenceRange, offset, offset + 1);
         const rect = charRange?.getBoundingClientRect();
-        if (!rect || (rect.width === 0 && rect.height === 0)) return false;
-        return rect[axis] >= view.renderer.end;
+        const rendererDir = currentView.renderer.getAttribute?.('dir');
+        const rtl = rendererDir ? rendererDir === 'rtl' : !!getViewSettings(bookKey)?.rtl;
+        return isRectBeyondPage(rect, {
+          sideProp: currentView.renderer.sideProp,
+          end: currentView.renderer.end,
+          viewSize: currentView.renderer.viewSize,
+          rtl,
+        });
       };
 
       const breakAt = () => pageBreakFraction(text.length, isBeyondPage);
@@ -490,7 +496,12 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       pageFollowTimerRef.current = setInterval(() => {
         const controller = ttsControllerRef.current;
         const currentView = getView(bookKey);
-        if (!controller || !currentView || controller.state !== 'playing') {
+        if (
+          !controller ||
+          !currentView ||
+          currentView.renderer.scrolled ||
+          controller.state !== 'playing'
+        ) {
           stopPageFollow();
           return;
         }

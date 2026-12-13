@@ -82,6 +82,15 @@ export const pagePlacement = (view: FoliateView, range: Range) => {
 const scrollsVerticalText = ({ renderer, book }: FoliateView) =>
   renderer.scrolled && renderer.sideProp === 'width' && book.rendition?.layout !== 'pre-paginated';
 
+// Horizontal RTL pagination (including vertical-rl two-page spreads laid out
+// across pages) counts start and end from the section's right edge, just like
+// horizontally scrolled vertical text (#8639, #8655, #8685).
+const paginatesHorizontalRTL = ({ renderer, book }: FoliateView) =>
+  !renderer.scrolled &&
+  renderer.sideProp === 'width' &&
+  renderer.getAttribute?.('dir') === 'rtl' &&
+  book.rendition?.layout !== 'pre-paginated';
+
 // Where a rect of the text lies along the scroll axis, counted as the renderer
 // counts its start and end, given where the text's page is placed. A rect
 // counts from the left.
@@ -91,7 +100,8 @@ export const spanAlongScroll = (
   { offset, scale }: { offset: number; scale: number },
 ) => {
   const { sideProp, viewSize } = view.renderer;
-  if (scrollsVerticalText(view)) {
+  const isMirroredHorizontal = scrollsVerticalText(view) || paginatesHorizontalRTL(view);
+  if (isMirroredHorizontal && viewSize > 0 && Number.isFinite(viewSize)) {
     return { from: viewSize - rect.x - rect.width, to: viewSize - rect.x };
   }
   const from = offset + rect[sideProp === 'height' ? 'y' : 'x'] * scale;

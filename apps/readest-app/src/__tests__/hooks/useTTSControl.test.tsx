@@ -64,6 +64,7 @@ const mockView = {
     next: vi.fn(),
     goTo: vi.fn(),
     hasAttribute: vi.fn().mockReturnValue(false),
+    getAttribute: vi.fn<(name: string) => string | null>().mockReturnValue(null),
     addEventListener: rendererEvents.addEventListener.bind(rendererEvents),
     removeEventListener: rendererEvents.removeEventListener.bind(rendererEvents),
   },
@@ -104,6 +105,7 @@ const mockViewSettings = {
   marginTopPx: 0,
   marginRightPx: 0,
   scrollingOverlap: 0,
+  rtl: false,
 };
 
 const mockBookData = {
@@ -255,7 +257,8 @@ vi.mock('@/services/tts', () => ({
 // jsdom reports every rect as zero, so the layout probe cannot answer here.
 // What this suite covers is the follow loop; where the page break falls is
 // covered by src/__tests__/utils/ttsPageFollow.test.ts.
-vi.mock('@/utils/ttsPageFollow', () => ({
+vi.mock('@/utils/ttsPageFollow', async (importActual) => ({
+  ...(await importActual<typeof import('@/utils/ttsPageFollow')>()),
   pageBreakFraction: vi.fn(() => null),
 }));
 
@@ -353,6 +356,7 @@ import { TTSController } from '@/services/tts';
 import { ttsMediaBridge } from '@/services/tts/ttsMediaBridge';
 import { eventDispatcher } from '@/utils/event';
 import { pageBreakFraction } from '@/utils/ttsPageFollow';
+import { getTextSubRange } from '@/services/tts/wordHighlight';
 import { useReaderStore } from '@/store/readerStore';
 import { useNotebookDocumentStore } from '@/store/notebookDocumentStore';
 import NotebookEditor from '@/app/reader/components/notebook/NotebookEditor';
@@ -1243,6 +1247,127 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
       expect(mockView.renderer.next).not.toHaveBeenCalled();
     } finally {
+      mockView.renderer.end = 0;
+      mockView.renderer.next = vi.fn();
+      vi.useRealTimers();
+    }
+  });
+
+  it('mirrors horizontal mid-sentence page-turn checks in RTL paginated mode', async () => {
+    const origSideProp = mockView.renderer.sideProp;
+    const origViewSize = mockView.renderer.viewSize;
+    const origRtl = mockViewSettings.rtl;
+    try {
+      const handler = await setupAndCaptureHighlightHandler();
+      const controller = ttsControllerInstances[0] as unknown as {
+        getSentenceProgress: ReturnType<typeof vi.fn>;
+        state: string;
+      };
+      controller.state = 'playing';
+      controller.getSentenceProgress.mockReturnValue(0);
+
+      // 3-page RTL horizontal spread (e.g. vertical-rl two-page spread or Arabic):
+      // page 0 is [1600, 2400], page 1 is [800, 1600], end = 800 from right edge.
+      mockView.renderer.sideProp = 'width';
+      mockView.renderer.viewSize = 2400;
+      mockView.renderer.end = 800;
+      mockView.renderer.getAttribute.mockImplementation((name) => (name === 'dir' ? 'rtl' : null));
+
+      const rectByOffset: Record<number, { x: number; y: number; width: number; height: number }> =
+        {
+          0: { x: 2200, y: 100, width: 10, height: 20 }, // on page 0
+          1: { x: 1600, y: 100, width: 10, height: 20 }, // still on page 0 (leading = 790 < 800)
+          2: { x: 1590, y: 100, width: 10, height: 20 }, // on page 1 (leading = 800 >= 800)
+          3: { x: 400, y: 100, width: 10, height: 20 }, // on page 2 (leading = 1990 >= 800)
+        };
+      vi.mocked(getTextSubRange).mockImplementation(
+        (_range, start) =>
+          ({
+            getBoundingClientRect: () => rectByOffset[start] ?? { x: 0, y: 0, width: 0, height: 0 },
+          }) as unknown as Range,
+      );
+
+      let capturedProbe: ((offset: number) => boolean) | undefined;
+      vi.mocked(pageBreakFraction).mockImplementation((_len, probe) => {
+        capturedProbe = probe;
+        return null;
+      });
+      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => new Range() });
+
+      await act(async () => {
+        handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+      });
+
+      expect(capturedProbe).toBeDefined();
+      expect(capturedProbe!(0)).toBe(false);
+      expect(capturedProbe!(1)).toBe(false);
+      expect(capturedProbe!(2)).toBe(true);
+      expect(capturedProbe!(3)).toBe(true);
+
+      // Falls back to viewSettings.rtl when renderer.getAttribute('dir') returns null.
+      mockView.renderer.getAttribute.mockReturnValue(null);
+      mockViewSettings.rtl = true;
+      expect(capturedProbe!(0)).toBe(false);
+      expect(capturedProbe!(2)).toBe(true);
+
+      // Explicit dir="ltr" overrides viewSettings.rtl = true (e.g. fixed-layout or LTR flow).
+      mockView.renderer.getAttribute.mockImplementation((name) => (name === 'dir' ? 'ltr' : null));
+      expect(capturedProbe!(3)).toBe(false); // x = 400 < 800
+      expect(capturedProbe!(2)).toBe(true); // x = 1590 >= 800
+
+      // Vertical paginated (sideProp === 'height') checks y >= end even if dir="rtl".
+      mockView.renderer.sideProp = 'height';
+      mockView.renderer.getAttribute.mockImplementation((name) => (name === 'dir' ? 'rtl' : null));
+      rectByOffset[0] = { x: 2200, y: 750, width: 10, height: 20 };
+      rectByOffset[1] = { x: 2200, y: 800, width: 10, height: 20 };
+      expect(capturedProbe!(0)).toBe(false);
+      expect(capturedProbe!(1)).toBe(true);
+    } finally {
+      mockView.renderer.sideProp = origSideProp;
+      mockView.renderer.viewSize = origViewSize;
+      mockView.renderer.end = 0;
+      mockView.renderer.getAttribute.mockReturnValue(null);
+      mockViewSettings.rtl = origRtl;
+      vi.mocked(getTextSubRange).mockReturnValue(null);
+    }
+  });
+
+  it('stops mid-sentence page following if the view switches to scrolled mode', async () => {
+    vi.useFakeTimers();
+    const origScrolled = mockView.renderer.scrolled;
+    try {
+      const handler = await setupAndCaptureHighlightHandler();
+      const controller = ttsControllerInstances[0] as unknown as {
+        getSentenceProgress: ReturnType<typeof vi.fn>;
+        state: string;
+      };
+      controller.state = 'playing';
+      controller.getSentenceProgress.mockReturnValue(0.2);
+      vi.mocked(pageBreakFraction).mockReturnValue(0.5);
+      mockView.renderer.scrolled = false;
+      mockView.renderer.end = 800;
+      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => new Range() });
+
+      await act(async () => {
+        handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+      });
+
+      // Switch to scrolled mode mid-sentence before progress reaches the break.
+      mockView.renderer.scrolled = true;
+      controller.getSentenceProgress.mockReturnValue(0.9);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(400);
+      });
+      expect(mockView.renderer.next).not.toHaveBeenCalled();
+
+      // Returning to paginated mode later must not revive the stopped interval.
+      mockView.renderer.scrolled = false;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(400);
+      });
+      expect(mockView.renderer.next).not.toHaveBeenCalled();
+    } finally {
+      mockView.renderer.scrolled = origScrolled;
       mockView.renderer.end = 0;
       mockView.renderer.next = vi.fn();
       vi.useRealTimers();

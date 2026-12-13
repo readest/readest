@@ -470,6 +470,57 @@ describe('TTSController lyrics', () => {
     expect(await controller.getLyricPage(1)).toEqual({ current: 4, total: 12 });
   });
 
+  test('previewSeekTime expands seek preview highlight over spoken <ruby> annotations', async () => {
+    document.body.innerHTML =
+      '<p><ruby>東京<rt>とうきょう</rt></ruby>へ<ruby>電車<rt>でんしゃ</rt></ruby></p>';
+    const p = document.querySelector('p')!;
+    const rts = document.querySelectorAll('rt');
+    const startRtText = rts[0]!.firstChild as Text;
+    const endRtText = rts[1]!.firstChild as Text;
+    const rubyRange = document.createRange();
+    rubyRange.setStart(startRtText, 0);
+    rubyRange.setEnd(endRtText, endRtText.length);
+
+    const { getSentences } = await import('foliate-js/tts.js');
+    vi.mocked(getSentences).mockImplementationOnce(function* () {
+      yield { blockIndex: 0, markName: '0', range: rubyRange };
+    });
+
+    const overlayer = { add: vi.fn(), remove: vi.fn() };
+    const view = controller.view as unknown as {
+      getCFI: ReturnType<typeof vi.fn>;
+      resolveCFI: ReturnType<typeof vi.fn>;
+      renderer: {
+        getContents: () => { doc: Document; index: number; overlayer: typeof overlayer }[];
+      };
+    };
+    view.renderer.getContents = () => [{ doc: document, index: 0, overlayer }];
+    view.resolveCFI = vi.fn().mockReturnValue({
+      index: 0,
+      anchor: () => rubyRange.cloneRange(),
+    });
+
+    await controller.ensureTimeline();
+    view.getCFI.mockClear();
+    overlayer.add.mockClear();
+
+    controller.previewSeekTime(0);
+
+    // Second getCFI call comes from #drawSeekPreview (first is tts-highlight-mark).
+    expect(view.getCFI).toHaveBeenCalledTimes(2);
+    const previewRange = view.getCFI.mock.calls[1]![1] as Range;
+    expect(previewRange.startContainer).toBe(p);
+    expect(previewRange.startOffset).toBe(0);
+    expect(previewRange.endContainer).toBe(p);
+    expect(previewRange.endOffset).toBe(p.childNodes.length);
+    expect(overlayer.add).toHaveBeenCalledWith(
+      'tts-seek-preview',
+      expect.anything(),
+      'highlightFn',
+      expect.anything(),
+    );
+  });
+
   test('getLyricPage is null before the timeline exists and for unknown lines', async () => {
     expect(await controller.getLyricPage(0)).toBeNull();
     await controller.ensureTimeline();

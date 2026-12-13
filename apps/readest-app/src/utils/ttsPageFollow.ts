@@ -16,6 +16,40 @@
 // sentence's *text*, which is the unit that tracks how long the narrator spends
 // on it. Nothing is assumed about line width, column count or glyph size.
 
+export interface PaginatedPageRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface PaginatedPageBounds {
+  sideProp: 'width' | 'height';
+  end: number;
+  viewSize: number;
+  rtl: boolean;
+}
+
+// Whether a character rect lies past the trailing edge of the currently visible
+// paginated page. In horizontal RTL pagination (including vertical-rl spreads
+// laid out across pages), foliate counts `end` from the right edge of the view
+// while DOM rects still count `x` from the left, so mirror `x + width` against
+// `viewSize` just as paginator's `#getRectMapper` does. An unreadable or
+// zero-sized rect counts as still on the page so it can never turn early.
+export const isRectBeyondPage = (
+  rect: PaginatedPageRect | null | undefined,
+  { sideProp, end, viewSize, rtl }: PaginatedPageBounds,
+): boolean => {
+  if (!rect || (rect.width === 0 && rect.height === 0)) return false;
+  if (!(end > 0)) return false;
+  if (sideProp === 'height') return rect.y >= end;
+  if (rtl) {
+    if (!(viewSize > 0) || !Number.isFinite(viewSize)) return false;
+    return viewSize - rect.x - rect.width >= end;
+  }
+  return rect.x >= end;
+};
+
 // Fraction of a sentence's text that is readable on the current page, i.e. how
 // far through the sentence the reading position is when it leaves the page.
 // `isBeyondPage` measures one character against the page edge; it flips exactly

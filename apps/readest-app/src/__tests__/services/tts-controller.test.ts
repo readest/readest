@@ -862,6 +862,95 @@ describe('TTSController', () => {
       expect(String(vi.mocked(mockView.getCFI).mock.calls[0]![1])).toBe('Hello');
     });
 
+    test('sentence tint expands over spoken <ruby> annotations at sentence boundaries', async () => {
+      document.body.innerHTML =
+        '<p><ruby>東京<rt>とうきょう</rt></ruby>へ<ruby>電車<rt>でんしゃ</rt></ruby></p>';
+      const p = document.querySelector('p')!;
+      const rts = document.querySelectorAll('rt');
+      const startRtText = rts[0]!.firstChild as Text;
+      const endRtText = rts[1]!.firstChild as Text;
+      const rubySentenceRange = document.createRange();
+      rubySentenceRange.setStart(startRtText, 0);
+      rubySentenceRange.setEnd(endRtText, endRtText.length);
+
+      vi.mocked(mockView.getCFI).mockClear();
+      await armWithSentence(rubySentenceRange);
+
+      expect(addedKeys()).toEqual(['tts-sentence']);
+      const tintRange = vi.mocked(mockView.getCFI).mock.calls[0]![1] as Range;
+      // Expanding over both <ruby> boundaries widens the range to span both
+      // <ruby> elements inside <p>, not just the spoken <rt> text nodes.
+      expect(tintRange.startContainer).toBe(p);
+      expect(tintRange.startOffset).toBe(0);
+      expect(tintRange.endContainer).toBe(p);
+      expect(tintRange.endOffset).toBe(p.childNodes.length);
+      // Original range must remain untouched.
+      expect(rubySentenceRange.startContainer).toBe(startRtText);
+      expect(rubySentenceRange.endContainer).toBe(endRtText);
+
+      // Re-applying highlight after a page turn must also expand the sentence tint.
+      controller.state = 'playing';
+      vi.mocked(mockView.getCFI).mockClear();
+      getOverlayer().add.mockClear();
+      controller.reapplyCurrentHighlight();
+      expect(addedKeys()).toEqual(['tts-sentence']);
+      const reappliedRange = vi.mocked(mockView.getCFI).mock.calls[0]![1] as Range;
+      expect(reappliedRange.startContainer).toBe(p);
+      expect(reappliedRange.startOffset).toBe(0);
+      expect(reappliedRange.endContainer).toBe(p);
+      expect(reappliedRange.endOffset).toBe(p.childNodes.length);
+    });
+
+    test('sentence tint leaves gloss ruby (non-spoken) base ranges intact', async () => {
+      document.body.innerHTML =
+        '<p><ruby class="wl-gloss" cfi-skip="">manuals<rt cfi-inert="">ガイド</rt></ruby> help</p>';
+      const baseText = document.querySelector('ruby')!.firstChild as Text;
+      const tailText = document.querySelector('p')!.lastChild as Text;
+      const glossRange = document.createRange();
+      glossRange.setStart(baseText, 0);
+      glossRange.setEnd(tailText, tailText.length);
+
+      vi.mocked(mockView.getCFI).mockClear();
+      await armWithSentence(glossRange);
+
+      expect(addedKeys()).toEqual(['tts-sentence']);
+      const tintRange = vi.mocked(mockView.getCFI).mock.calls[0]![1] as Range;
+      expect(tintRange.startContainer).toBe(baseText);
+      expect(tintRange.startOffset).toBe(0);
+      expect(tintRange.endContainer).toBe(tailText);
+      expect(tintRange.endOffset).toBe(tailText.length);
+    });
+
+    test('drawLoopRange expands A-B loop tint over spoken <ruby> annotations', async () => {
+      document.body.innerHTML =
+        '<p><ruby>東京<rt>とうきょう</rt></ruby>へ<ruby>電車<rt>でんしゃ</rt></ruby></p>';
+      const p = document.querySelector('p')!;
+      const rts = document.querySelectorAll('rt');
+      const startRtText = rts[0]!.firstChild as Text;
+      const endRtText = rts[1]!.firstChild as Text;
+      const rubySentenceRange = document.createRange();
+      rubySentenceRange.setStart(startRtText, 0);
+      rubySentenceRange.setEnd(endRtText, endRtText.length);
+
+      await armWithSentence(rubySentenceRange);
+      const content = (mockView.renderer.getContents() as { doc: Document }[])[0]!;
+      content.doc = document;
+      vi.mocked(mockView.resolveCFI).mockReturnValue({
+        index: 0,
+        anchor: () => rubySentenceRange.cloneRange(),
+      });
+      getOverlayer().add.mockClear();
+
+      expect(controller.toggleLoopPoint()).toBe('a');
+      const loopCall = getOverlayer().add.mock.calls.find((call) => call[0] === 'tts-loop');
+      expect(loopCall).toBeDefined();
+      const loopRange = loopCall![1] as Range;
+      expect(loopRange.startContainer).toBe(p);
+      expect(loopRange.startOffset).toBe(0);
+      expect(loopRange.endContainer).toBe(p);
+      expect(loopRange.endOffset).toBe(p.childNodes.length);
+    });
+
     test('e-ink drops the sentence tint and keeps only the word highlight', async () => {
       // A translucent fill reads as a gray smear on e-ink and repaints the
       // panel every sentence; the word highlight alone is enough there.

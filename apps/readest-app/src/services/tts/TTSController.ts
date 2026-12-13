@@ -1553,7 +1553,7 @@ export class TTSController extends EventTarget {
     const { doc, index, overlayer } = content;
     if (!doc || index === undefined || index !== this.#ttsSectionIndex) return;
     try {
-      const cfi = this.view.getCFI(index, range);
+      const cfi = this.view.getCFI(index, expandRangeOverRuby(range));
       const visibleRange = this.view.resolveCFI(cfi).anchor(doc);
       if (!visibleRange) return;
       const { style, color } = this.options;
@@ -2407,7 +2407,9 @@ export class TTSController extends EventTarget {
         if (a) range.setStart(a.startContainer, a.startOffset);
         const b = index === end.sectionIndex && this.view.resolveCFI(end.cfi).anchor(doc);
         if (b) range.setEnd(b.endContainer, b.endOffset);
-        overlayer?.add(LOOP_KEY, range, drawLoopTint, { color: this.options.color });
+        overlayer?.add(LOOP_KEY, expandRangeOverRuby(range), drawLoopTint, {
+          color: this.options.color,
+        });
       } catch {}
     }
   }
@@ -2952,7 +2954,7 @@ export class TTSController extends EventTarget {
     overlayer?.remove(SENTENCE_KEY);
     if (!this.sentenceTint || !content?.doc || content.index !== this.#ttsSectionIndex) return;
     try {
-      const cfi = this.view.getCFI(content.index, range);
+      const cfi = this.view.getCFI(content.index, expandRangeOverRuby(range));
       const visibleRange = this.view.resolveCFI(cfi).anchor(content.doc);
       if (!visibleRange) return;
       overlayer?.add(SENTENCE_KEY, visibleRange, drawSentenceTint, { color: this.options.color });
