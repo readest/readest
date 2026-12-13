@@ -64,6 +64,9 @@ export async function saveLibraryBooks(
   for (const book of existing) merged.set(book.hash, book);
   for (const book of incoming) {
     const onDisk = merged.get(book.hash);
+    // Reader windows save their whole stale shelf. Only an explicit import
+    // should re-add a linked row removed locally without a cloud tombstone.
+    if (!onDisk && options?.reading && book.calibreUuid && !book.deletedAt) continue;
     if (onDisk?.deletedAt && !book.deletedAt) {
       if (options?.reading?.hashes.has(book.hash)) {
         options.reading.onDeleted(onDisk);

@@ -229,6 +229,7 @@ export function libraryTests(getService: () => AppService) {
         [
           makeBook({ hash: 'a', updatedAt: 6000, progress: [10, 100] }),
           makeBook({ hash: 'b', updatedAt: 6000, progress: [20, 100] }),
+          makeBook({ hash: 'c', calibreUuid: 'linked', updatedAt: 6000 }),
         ],
         { reading: { hashes: new Set(['a', 'b']), onDeleted } },
       );
@@ -236,6 +237,7 @@ export function libraryTests(getService: () => AppService) {
       const loaded = await service.loadLibraryBooks();
       expect(loaded.find((b) => b.hash === 'a')!.deletedAt).toBe(5000);
       expect(loaded.find((b) => b.hash === 'b')!.progress).toEqual([20, 100]);
+      expect(loaded.some((b) => b.hash === 'c')).toBe(false);
       expect(onDeleted.mock.calls).toEqual([
         [expect.objectContaining({ hash: 'a', deletedAt: 5000 })],
       ]);

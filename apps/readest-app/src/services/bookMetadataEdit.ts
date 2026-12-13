@@ -182,7 +182,7 @@ export const saveBookTagEdits = async (
           calibreMetadataBaseline: updated.calibreMetadataBaseline,
           metadataUpdatedAt: Date.now(),
         };
-        await appService.saveLibraryBooks([committed]);
+        await appService.saveLibraryBooks([committed], { throwOnFailure: true });
         const refreshed = findBook();
         if (!refreshed || refreshed.deletedAt) continue;
         const merged = {

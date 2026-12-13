@@ -1447,6 +1447,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         const remaining = library.filter((book) => !removed.has(book));
         if (remaining.length !== library.length) {
           await appService.saveLibraryBooks([], {
+            throwOnFailure: true,
             removeHashes: new Set(
               library.filter((book) => removed.has(book)).map((book) => book.hash),
             ),
