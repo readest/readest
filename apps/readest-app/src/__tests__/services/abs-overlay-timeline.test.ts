@@ -133,6 +133,16 @@ describe('matchesAudiobook', () => {
     expect(matchesAudiobook(timeline, 26)).toBe(false);
     expect(matchesAudiobook(timeline, 0)).toBe(false);
   });
+
+  it('rejects non-positive or non-finite durations even for short timelines', () => {
+    const shortTimeline = { ...twoChapters(), duration: 2 };
+    expect(matchesAudiobook(shortTimeline, 0)).toBe(false);
+    expect(matchesAudiobook(shortTimeline, -0.5)).toBe(false);
+    expect(matchesAudiobook(shortTimeline, Number.NaN)).toBe(false);
+    expect(matchesAudiobook(shortTimeline, Number.POSITIVE_INFINITY)).toBe(false);
+    expect(matchesAudiobook({ ...shortTimeline, duration: 0 }, 2)).toBe(false);
+    expect(matchesAudiobook({ ...shortTimeline, duration: Number.NaN }, 2)).toBe(false);
+  });
 });
 
 describe('overlayClipAt', () => {

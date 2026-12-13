@@ -233,9 +233,8 @@ describe('MediaOverlayClient on Android Tauri', () => {
       });
       const utterance = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
       const next = utterance.next();
-      await vi.waitFor(() =>
-        expect(loadTrack).toHaveBeenCalledWith('/api/v1/audiobooks/8/a/1/content'),
-      );
+      await vi.waitFor(() => expect(createSpy).toHaveBeenCalled());
+      expect(loadTrack).toHaveBeenCalledWith('/api/v1/audiobooks/8/a/1/content');
       client.invalidatePlayback();
       await next.catch(() => {});
       expect(controlCalls.filter((call) => call['action'] === 'load')).toHaveLength(0);
