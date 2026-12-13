@@ -159,7 +159,7 @@ export class MultiTrackNarrationClock implements NarrationClock {
         while (this.#pending) {
           const pending = this.#pending;
           await pending;
-          if (this.#destroyed || this.#userPaused) return;
+          if (this.#destroyed || this.#userPaused || playSeq !== this.#playSeq) return;
         }
         if (this.#index < 0) {
           const { index, offset } = this.#locate(this.#target);
@@ -172,7 +172,7 @@ export class MultiTrackNarrationClock implements NarrationClock {
         throw err;
       }
     }
-    if (this.#destroyed || this.#userPaused) return;
+    if (this.#destroyed || this.#userPaused || playSeq !== this.#playSeq) return;
     try {
       await this.#player.play();
     } catch (err) {

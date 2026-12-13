@@ -44,9 +44,16 @@ class FakeStreamClock implements RecoverableStreamClock {
   failNextLoad = false;
   failNextPlayWithError = false;
   failNextPlayOnly = false;
+  loadGate: Promise<void> | null = null;
+  playGate: Promise<void> | null = null;
   #listeners = new Map<string, Set<() => void>>();
 
   async load(url: string, startAt: number): Promise<void> {
+    if (this.loadGate) {
+      const gate = this.loadGate;
+      this.loadGate = null;
+      await gate;
+    }
     if (this.failNextLoad) {
       this.failNextLoad = false;
       throw new Error('reload failed');
@@ -271,7 +278,26 @@ describe('createRecoveringStreamClock (#8673)', () => {
     expect(inner.loads).toHaveLength(2);
   });
 
-  it('falls back to lastKnownTime / seek / currentTime setter when element resets currentTime to 0, and honors in-flight seeks', async () => {
+  it('falls back to lastKnownTime from timeupdate when element resets currentTime to 0 on error', async () => {
+    const inner = new FakeStreamClock();
+    const recover = vi.fn(async () => true);
+    const clock = createRecoveringStreamClock(inner, recover);
+
+    await clock.load('http://127.0.0.1:9/s/media?u=track1', 0);
+    await clock.play();
+    inner.currentTime = 33;
+    inner.emit('timeupdate');
+    // Media element resets currentTime to 0 on error (no intervening seek).
+    inner.currentTime = 0;
+    inner.emit('error');
+    await flush();
+
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(inner.loads.at(-1)).toEqual({ url: 'http://127.0.0.1:9/s/media?u=track1', startAt: 33 });
+    clock.destroy?.();
+  });
+
+  it('honors in-flight seek() during recover() and during inner.load()', async () => {
     const inner = new FakeStreamClock();
     let finishRecover!: (ok: boolean) => void;
     const recover = vi.fn(
@@ -286,32 +312,85 @@ describe('createRecoveringStreamClock (#8673)', () => {
     await clock.play();
     inner.currentTime = 33;
     inner.emit('timeupdate');
-    // Media element resets currentTime to 0 on error.
     inner.currentTime = 0;
     inner.emit('error');
-    // User seeks while recovery is in flight -> must not be clobbered by stale resumeAt (33).
+
+    // User seeks while recover() is in flight -> overrides stale resumeAt (33).
     await clock.seek?.(77);
+
+    // Hold inner.load() open during recovery so we can also test a seek while inner.load() is in flight.
+    let finishLoad!: () => void;
+    inner.loadGate = new Promise<void>((resolve) => {
+      finishLoad = resolve;
+    });
     finishRecover(true);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // User seeks again while inner.load() is still in flight -> must be applied after inner.load() resolves.
+    await clock.seek?.(88);
+    finishLoad();
     await flush();
 
     expect(inner.loads.at(-1)).toEqual({ url: 'http://127.0.0.1:9/s/media?u=track1', startAt: 77 });
+    expect(inner.seeks).toContain(88);
+    expect(inner.currentTime).toBe(88);
+    expect(inner.paused).toBe(false);
+    clock.destroy?.();
+  });
 
-    // Also verify setter currentTime tracking when inner.currentTime resets to 0.
-    clock.currentTime = 95;
-    inner.currentTime = 0;
-    inner.emit('error');
-    // Re-trigger via new load to re-arm retry.
-    await clock.load('http://127.0.0.1:9/s/media?u=track1', 50);
-    clock.currentTime = 88;
-    inner.currentTime = 0;
-    const recover2 = vi.fn(async () => true);
-    const clock2 = createRecoveringStreamClock(inner, recover2);
-    await clock2.load('http://127.0.0.1:9/s/media?u=track2', 20);
-    clock2.currentTime = 64;
+  it('falls back to currentTime setter position when element resets currentTime to 0 on error', async () => {
+    const inner = new FakeStreamClock();
+    const recover = vi.fn(async () => true);
+    const clock = createRecoveringStreamClock(inner, recover);
+
+    await clock.load('http://127.0.0.1:9/s/media?u=track2', 20);
+    clock.currentTime = 64;
     inner.currentTime = 0;
     inner.emit('error');
     await flush();
+
+    expect(recover).toHaveBeenCalledTimes(1);
     expect(inner.loads.at(-1)).toEqual({ url: 'http://127.0.0.1:9/s/media?u=track2', startAt: 64 });
+    clock.destroy?.();
+  });
+
+  it('does not clobber userPaused when a superseded play() rejects with AbortError after a newer load() and play()', async () => {
+    const inner = new FakeStreamClock();
+    const recover = vi.fn(async () => true);
+    const clock = createRecoveringStreamClock(inner, recover);
+
+    let rejectFirstPlay!: (err: Error) => void;
+    const origPlay = inner.play.bind(inner);
+    let playCall = 0;
+    inner.play = async () => {
+      playCall += 1;
+      if (playCall === 1) {
+        inner.playCalls += 1;
+        return new Promise<void>((_resolve, reject) => {
+          rejectFirstPlay = reject;
+        });
+      }
+      return origPlay();
+    };
+
+    await clock.load('http://127.0.0.1:9/s/media?u=track1', 0);
+    const stalePlay = clock.play();
+    // Newer load() + play() takes over before stale play() rejects with AbortError.
+    await clock.load('http://127.0.0.1:9/s/media?u=track2', 10);
+    await clock.play();
+
+    rejectFirstPlay(new DOMException('interrupted by new load', 'AbortError'));
+    await expect(stalePlay).rejects.toThrow('interrupted by new load');
+
+    // Triggering recovery on track2 must still resume playback because userPaused was NOT clobbered.
+    inner.emit('error');
+    await flush();
+
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(inner.loads.at(-1)).toEqual({ url: 'http://127.0.0.1:9/s/media?u=track2', startAt: 10 });
+    expect(inner.paused).toBe(false);
+    clock.destroy?.();
   });
 
   it('intercepts play() rejection when 401 recovery succeeds, and resets userPaused on unrecovered play() rejection', async () => {

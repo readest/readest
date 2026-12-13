@@ -181,6 +181,7 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
   let retriedForCurrentLoad = false;
   let destroyed = false;
   let loadSeq = 0;
+  let playSeq = 0;
   const errorListeners = new Set<() => void>();
 
   const emitError = () => {
@@ -236,6 +237,14 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
         lastKnownTime = targetPos;
         await inner.load(url, targetPos);
         if (destroyed || seq !== loadSeq) return;
+        if (pendingResumeAt !== null && pendingResumeAt !== targetPos) {
+          const updatedPos = pendingResumeAt;
+          lastStartAt = updatedPos;
+          lastKnownTime = updatedPos;
+          if (inner.seek) await inner.seek(updatedPos);
+          else inner.currentTime = updatedPos;
+          if (destroyed || seq !== loadSeq) return;
+        }
         // Clear recovering before play() so a post-reload failure surfaces,
         // while errorEmittedForAttempt prevents emitting 'error' twice.
         recovering = false;
@@ -295,6 +304,7 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
     },
     async load(url: string, startAt: number): Promise<void> {
       loadSeq += 1;
+      playSeq += 1;
       lastUrl = url;
       lastStartAt = startAt;
       lastKnownTime = startAt;
@@ -308,11 +318,12 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
     },
     async play(): Promise<void> {
       if (destroyed) return;
+      const myPlaySeq = ++playSeq;
       userPaused = false;
       const seq = loadSeq;
       if (recoveryPromise) {
         await recoveryPromise;
-        if (destroyed || userPaused) return;
+        if (destroyed || userPaused || myPlaySeq !== playSeq) return;
         if (seq === loadSeq && recoverySucceeded && !inner.paused) return;
       }
       try {
@@ -321,17 +332,26 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
         // Yield a microtask in case the failed play() simultaneously fired
         // 'error' and kicked off 401 recovery on this same loadSeq.
         await Promise.resolve();
-        if (!destroyed && seq === loadSeq && recoveryPromise) {
+        if (!destroyed && seq === loadSeq && myPlaySeq === playSeq && recoveryPromise) {
           await recoveryPromise;
-          if (!destroyed && !userPaused && seq === loadSeq && recoverySucceeded) {
+          if (
+            !destroyed &&
+            !userPaused &&
+            seq === loadSeq &&
+            myPlaySeq === playSeq &&
+            recoverySucceeded
+          ) {
             return;
           }
         }
-        userPaused = true;
+        if (seq === loadSeq && myPlaySeq === playSeq) {
+          userPaused = true;
+        }
         throw err;
       }
     },
     pause(): void {
+      playSeq += 1;
       userPaused = true;
       inner.pause();
     },
@@ -372,6 +392,7 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
     destroy(): void {
       destroyed = true;
       loadSeq += 1;
+      playSeq += 1;
       recovering = false;
       recoveryPromise = null;
       pendingResumeAt = null;

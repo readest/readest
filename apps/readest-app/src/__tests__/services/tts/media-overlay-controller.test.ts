@@ -43,6 +43,10 @@ const makeMockClient = (name: string, mediaClock: boolean): TTSClient => ({
 const mediaProxy = vi.hoisted(() => ({
   getMediaProxyBase: vi.fn(async (): Promise<string | null> => null),
   getLocalMediaUrl: vi.fn(async (): Promise<string | null> => null),
+  refreshBookOrbitMediaProxy: vi.fn(async (): Promise<boolean> => true),
+}));
+vi.mock('@/services/bookorbit/mediaProxy', () => ({
+  refreshBookOrbitMediaProxy: mediaProxy.refreshBookOrbitMediaProxy,
 }));
 vi.mock('@/services/audiobook/mediaProxy', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/audiobook/mediaProxy')>();
@@ -1189,5 +1193,46 @@ describe('unnarrated sections', () => {
 
     expect(controller.view.tts!.start()).toContain('<mark name="0"/>');
     expect(view.book.sections[1]!.createDocument).toHaveBeenCalled();
+  });
+});
+
+describe('BookOrbit paired narration recovery wiring (#8673)', () => {
+  test('attaching a bookorbit narration source wires recoverStream to refreshBookOrbitMediaProxy', async () => {
+    mediaProxy.refreshBookOrbitMediaProxy.mockClear().mockResolvedValue(true);
+    const view = makePairedView();
+    const appService = {
+      appPlatform: 'tauri',
+      isMobileApp: false,
+      isIOSApp: false,
+      isAndroidApp: false,
+      isLinuxApp: false,
+    } as unknown as AppService;
+    const controller = new TTSController(appService, view);
+    const attachSpy = vi.spyOn(controller.ttsMediaOverlayClient, 'attachSource');
+
+    const bookOrbitPaired: PairedAudiobook = {
+      version: 1,
+      narrator: 'BookOrbit Narrator',
+      files: [{ id: 'bo', name: 'Book', path: 'bookorbit://8', duration: 30 }],
+      chapters: [{ id: 'bo:0', fileId: 'bo', label: 'Chapter 1', start: 0, end: 30 }],
+      mappings: [{ ebookChapterId: 'chapter.xhtml', audioChapterId: 'bo:0' }],
+      createdAt: 1,
+      source: {
+        kind: 'bookorbit',
+        bookId: 8,
+        tracks: [{ index: 0, startOffset: 0, duration: 30, contentUrl: 'bo://8/a1' }],
+      },
+    };
+
+    controller.pairedAudiobook = bookOrbitPaired;
+    await controller.init();
+    await controller.initViewTTS(1);
+
+    expect(attachSpy).toHaveBeenCalled();
+    const attached = attachSpy.mock.calls.at(-1)?.[0];
+    expect(attached?.recoverStream).toBeTypeOf('function');
+    await expect(attached!.recoverStream!()).resolves.toBe(true);
+    expect(mediaProxy.refreshBookOrbitMediaProxy).toHaveBeenCalledTimes(1);
+    await controller.shutdown();
   });
 });

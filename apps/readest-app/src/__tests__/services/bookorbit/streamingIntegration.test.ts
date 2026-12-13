@@ -12,7 +12,13 @@ const mocks = vi.hoisted(() => ({
     }
     return {};
   }),
-  addPluginListener: vi.fn(async () => ({ unregister: vi.fn() })),
+  playoutListener: null as ((event: unknown) => void) | null,
+  addPluginListener: vi.fn(
+    async (_plugin: string, _event: string, cb: (event: unknown) => void) => {
+      mocks.playoutListener = cb;
+      return { unregister: vi.fn() };
+    },
+  ),
   openBookOrbitMediaProxy: vi.fn(),
   refreshBookOrbitMediaProxy: vi.fn(async () => true),
   createBookOrbitClient: vi.fn(),
@@ -81,6 +87,7 @@ const makeSection = () => {
 describe('iOS streaming & MediaOverlayClient streamable precedence (#8673)', () => {
   beforeEach(() => {
     mocks.invoke.mockClear();
+    mocks.playoutListener = null;
     mocks.addPluginListener.mockClear();
     mocks.openBookOrbitMediaProxy.mockReset();
     mocks.refreshBookOrbitMediaProxy.mockReset().mockResolvedValue(true);
@@ -153,13 +160,24 @@ describe('iOS streaming & MediaOverlayClient streamable precedence (#8673)', () 
     const ac = new AbortController();
     const iter = client.speak('<speak><mark name="m1"/>Hello world</speak>', ac.signal);
     const first = await iter.next();
-    ac.abort();
-    await iter.next().catch(() => {});
 
     expect(first.value?.code).toBe('boundary');
     expect(loadTrack).not.toHaveBeenCalled();
-    expect(mocks.invoke).toHaveBeenCalledWith(
-      'plugin:native-tts|playout_control',
+    expect(mocks.playoutListener).toBeTypeOf('function');
+
+    // Simulate a native AVPlayer playout failure (e.g. 401 from loopback proxy)
+    // and verify recoverStream is invoked and reloads the track natively.
+    mocks.playoutListener?.({ type: 'error', session: 1 });
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    expect(recoverStream).toHaveBeenCalledTimes(1);
+    const loadCalls = mocks.invoke.mock.calls.filter(
+      ([cmd, args]) =>
+        cmd === 'plugin:native-tts|playout_control' &&
+        (args as { payload?: { action?: string } } | undefined)?.payload?.action === 'load',
+    );
+    expect(loadCalls).toHaveLength(2);
+    expect(loadCalls[0]?.[1]).toEqual(
       expect.objectContaining({
         payload: expect.objectContaining({
           action: 'load',
@@ -167,6 +185,17 @@ describe('iOS streaming & MediaOverlayClient streamable precedence (#8673)', () 
         }),
       }),
     );
+    expect(loadCalls[1]?.[1]).toEqual(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          action: 'load',
+          path: 'HTTPS://127.0.0.1:45678/sec/media?u=track1',
+        }),
+      }),
+    );
+
+    ac.abort();
+    await iter.next().catch(() => {});
     await client.shutdown();
   });
 
@@ -206,6 +235,22 @@ describe('iOS streaming & MediaOverlayClient streamable precedence (#8673)', () 
     const session = await openBookOrbitAudiobookSession({ appService: iosAppService, book });
     expect(session).not.toBeNull();
     expect(session!.controller.nativePlayout).toBe(true);
+
+    // Start playback so NativeAudiobookClock registers its listener and loads the track.
+    await session!.controller.start();
+    expect(mocks.playoutListener).toBeTypeOf('function');
+
+    // Emit native playout failure and verify refreshBookOrbitMediaProxy is invoked and reloads the track.
+    mocks.playoutListener?.({ type: 'error', session: 1 });
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    expect(mocks.refreshBookOrbitMediaProxy).toHaveBeenCalledTimes(1);
+    const loadCalls = mocks.invoke.mock.calls.filter(
+      ([cmd, args]) =>
+        cmd === 'plugin:native-tts|playout_control' &&
+        (args as { payload?: { action?: string } } | undefined)?.payload?.action === 'load',
+    );
+    expect(loadCalls).toHaveLength(2);
     await session!.controller.shutdown();
   });
 });

@@ -426,19 +426,45 @@ describe('MultiTrackNarrationClock', () => {
 
   test('play() starts playback if pending load finished while player remained paused (#8673)', async () => {
     const { player, clock } = setup();
-    let open!: () => void;
-    player.loadGate = new Promise<void>((resolve) => {
-      open = resolve;
+    let releaseFirstPlay!: () => void;
+    const firstPlayGate = new Promise<void>((resolve) => {
+      releaseFirstPlay = resolve;
     });
+    const origPlay = player.play.bind(player);
+    let call = 0;
+    let pausedWhileFirstPlayPending = false;
+    const origPause = player.pause.bind(player);
+    player.pause = () => {
+      pausedWhileFirstPlayPending = true;
+      origPause();
+    };
+    player.play = async () => {
+      call += 1;
+      if (call === 1) {
+        player.playCalls += 1;
+        await firstPlayGate;
+        // First play() was interrupted by pause(), so underlying player remains paused.
+        if (!pausedWhileFirstPlayPending) player.paused = false;
+        return;
+      }
+      return origPlay();
+    };
 
+    // Start load while playing so #load enters await this.#player.play() and stays pending.
     const seeking = clock.seek(120);
-    open();
-    // play() joins right as the load settles while paused
-    const playing = clock.play();
-    await Promise.all([seeking, playing]);
+    const initialPlay = clock.play();
+    await flush();
+    expect(player.playCalls).toBe(1);
 
+    // Pause interrupts the in-flight play(), then a new play() joins the still-pending #load.
+    clock.pause();
+    const resumedPlay = clock.play();
+    releaseFirstPlay();
+    await Promise.all([seeking, initialPlay, resumedPlay]);
+
+    // #load settled with player.paused === true, so resumedPlay must fall through to #player.play().
     expect(player.paused).toBe(false);
     expect(clock.paused).toBe(false);
-    expect(player.playCalls).toBe(1);
+    expect(player.playCalls).toBe(2);
   });
 });
