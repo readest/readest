@@ -1,4 +1,4 @@
-import type { OcrPage } from '@/services/plugins/ocr';
+import { hasOcrText, type OcrImagePage, type OcrPage } from '@/services/plugins/ocr';
 import type { BookDoc } from '@/libs/document';
 import {
   mountOcrTextLayer,
@@ -7,12 +7,6 @@ import {
 } from '@/app/reader/utils/ocrTextLayer';
 
 const MAX_CACHED_PAGES = 32;
-
-interface OcrImagePage {
-  pageIndex: number;
-  width: number;
-  height: number;
-}
 
 export type OcrImageSource = string | HTMLCanvasElement;
 
@@ -38,52 +32,20 @@ interface PageImage {
   height: number;
 }
 
-interface PageImageIdentity {
-  document: Document | undefined;
-  image: PageImage;
-}
-
-interface CachedOcrPage extends PageImageIdentity {
+interface CachedOcrPage {
   page: OcrPage;
+  // A PDF page is stable for this session. Never retain its canvas or frame.
+  comic?: PageImage;
 }
 
-interface PendingOcrPage extends PageImageIdentity {
+interface PendingOcrPage {
+  image: PageImage;
   promise: Promise<OcrPage | null>;
-  task: OcrQueueTask;
-}
-
-interface OcrQueueTask {
-  pageIndex: number;
-  controller: AbortController;
-  run: () => Promise<OcrPage | null>;
   resolve: (page: OcrPage | null) => void;
-  reject: (error: unknown) => void;
 }
 
-const isSamePageImage = (
-  left: PageImageIdentity,
-  document: Document,
-  image: PageImage,
-): boolean => {
-  if (typeof left.image.source !== 'string' || typeof image.source !== 'string') {
-    return (
-      left.document === document &&
-      left.image.source === image.source &&
-      left.image.width === image.width &&
-      left.image.height === image.height
-    );
-  }
-  return (
-    left.image.source === image.source &&
-    left.image.width === image.width &&
-    left.image.height === image.height
-  );
-};
-
-const isSamePdfPage = (left: PageImageIdentity, document: Document, image: PageImage): boolean =>
-  left.document === document &&
-  typeof left.image.source !== 'string' &&
-  typeof image.source !== 'string';
+const sameImage = (a: PageImage, b: PageImage | null) =>
+  b && a.source === b.source && a.width === b.width && a.height === b.height;
 
 const hasOcrTextLayer = (doc: Document, pageIndex: number): boolean =>
   doc.querySelector(OCR_TEXT_LAYER_SELECTOR)?.getAttribute('data-readest-ocr-page-index') ===
@@ -92,50 +54,34 @@ const hasOcrTextLayer = (doc: Document, pageIndex: number): boolean =>
 const getPageImage = (doc: Document): PageImage | null => {
   const canvas = doc.querySelector<HTMLCanvasElement>('#canvas canvas');
   if (canvas) {
-    if (/\S/u.test(doc.querySelector('.textLayer')?.textContent ?? '')) return null;
-    if (!Number.isFinite(canvas.width) || canvas.width <= 0) return null;
-    if (!Number.isFinite(canvas.height) || canvas.height <= 0) return null;
-    return { source: canvas, width: canvas.width, height: canvas.height };
+    const layer = doc.querySelector('.textLayer');
+    if (layer && (!layer.querySelector('.endOfContent') || /\S/u.test(layer.textContent ?? '')))
+      return null;
+    const { width, height } = canvas;
+    return width && height ? { source: canvas, width, height } : null;
   }
 
   const image = doc.querySelector('img');
-  if (image) {
-    const source = image.currentSrc || image.src;
-    const width = image.naturalWidth;
-    const height = image.naturalHeight;
-    if (!source || !Number.isFinite(width) || width <= 0) return null;
-    if (!Number.isFinite(height) || height <= 0) return null;
-    return { source, width, height };
-  }
-
-  return null;
+  if (!image) return null;
+  const { naturalWidth: width, naturalHeight: height } = image;
+  const source = image.currentSrc || image.src;
+  return source && width && height ? { source, width, height } : null;
 };
 
 export class OcrSession {
-  readonly #createEngine: () => OcrEngine;
-  readonly #renderPdfPage?: BookDoc['getPageThumbnail'];
-  readonly #onError?: (error: unknown, pageIndex: number) => void;
-  readonly #onPageRecognized?: (page: OcrPage) => void;
+  readonly #options: OcrSessionOptions;
   readonly #pages = new Map<number, CachedOcrPage>();
   readonly #pending = new Map<number, PendingOcrPage>();
   readonly #documents = new Map<number, Document>();
-  // Removes the session's page listeners once it ends.
-  readonly #releaseListeners = new Set<() => void>();
+  readonly #lifetime = new AbortController();
   #engine: OcrEngine | null = null;
   #engineTermination: Promise<void> = Promise.resolve();
-  #queue: OcrQueueTask[] = [];
-  #runningTask: OcrQueueTask | null = null;
-  #drainingQueue = false;
-  #generation = 0;
+  #active?: { pageIndex: number; controller: AbortController };
   #enabled = false;
-  #terminated = false;
   #currentPageIndex: number | null = null;
 
-  constructor({ createEngine, renderPdfPage, onError, onPageRecognized }: OcrSessionOptions) {
-    this.#createEngine = createEngine;
-    this.#renderPdfPage = renderPdfPage;
-    this.#onError = onError;
-    this.#onPageRecognized = onPageRecognized;
+  constructor(options: OcrSessionOptions) {
+    this.#options = options;
   }
 
   async processDocument(
@@ -143,45 +89,30 @@ export class OcrSession {
     pageIndex: number,
     { priority = false }: OcrProcessOptions = {},
   ): Promise<OcrPage | null> {
+    if (this.#lifetime.signal.aborted) return null;
     this.#registerDocument(doc, pageIndex);
     if (priority) {
       this.#currentPageIndex = pageIndex;
-      for (const [index, pending] of this.#pending) {
-        if (Math.abs(index - pageIndex) <= 2) continue;
-        this.#pending.delete(index);
-        this.#cancelQueuedTask(pending.task);
+      for (const index of this.#pending.keys()) {
+        if (Math.abs(index - pageIndex) > 2) this.#cancel(index);
       }
-      this.#sortQueue();
-    }
-    if (this.#terminated || !this.#enabled) {
-      removeOcrTextLayer(doc);
-      return null;
     }
 
-    const image = getPageImage(doc);
+    const image = this.#enabled && getPageImage(doc);
     if (!image) {
+      this.#cancel(pageIndex);
       removeOcrTextLayer(doc);
       return null;
     }
 
     const cachedPage = this.#pages.get(pageIndex);
     if (cachedPage) {
-      if (isSamePageImage(cachedPage, doc, image)) {
-        cachedPage.document = doc;
+      if (
+        cachedPage.comic ? sameImage(cachedPage.comic, image) : typeof image.source !== 'string'
+      ) {
         this.#cachePage(pageIndex, cachedPage);
         if (!hasOcrTextLayer(doc, pageIndex)) mountOcrTextLayer(doc, cachedPage.page);
-        if (priority) this.#onPageRecognized?.(cachedPage.page);
-        return cachedPage.page;
-      }
-      if (isSamePdfPage(cachedPage, doc, image)) {
-        // A zoomed page keeps its text, placed relative to the page's size.
-        this.#cachePage(pageIndex, {
-          document: doc,
-          image,
-          page: cachedPage.page,
-        });
-        mountOcrTextLayer(doc, cachedPage.page);
-        if (priority) this.#onPageRecognized?.(cachedPage.page);
+        if (priority) this.#options.onPageRecognized?.(cachedPage.page);
         return cachedPage.page;
       }
       this.#pages.delete(pageIndex);
@@ -191,115 +122,61 @@ export class OcrSession {
     if (this.#currentPageIndex !== null && Math.abs(pageIndex - this.#currentPageIndex) > 2) {
       return null;
     }
-    const generation = this.#generation;
-    const pendingPage = this.#pending.get(pageIndex);
-    let recognition: Promise<OcrPage | null>;
-    let ownsRecognition = false;
-    if (pendingPage && isSamePageImage(pendingPage, doc, image)) {
-      if (priority) this.#promoteTask(pendingPage.task);
-      recognition = pendingPage.promise;
-    } else {
+    let task = this.#pending.get(pageIndex);
+    if (!task || !sameImage(task.image, image)) {
+      this.#cancel(pageIndex);
       removeOcrTextLayer(doc);
-      if (pendingPage) {
-        this.#pending.delete(pageIndex);
-        this.#cancelQueuedTask(pendingPage.task);
-      }
-      ownsRecognition = true;
-      recognition = this.#recognize(doc, image, pageIndex, generation, priority);
+      let finish!: PendingOcrPage['resolve'];
+      const promise = new Promise<OcrPage | null>((resolve) => {
+        finish = resolve;
+      });
+      task = { image, promise, resolve: finish };
+      this.#pending.set(pageIndex, task);
     }
-
-    let page: OcrPage | null;
-    try {
-      page = await recognition;
-    } catch (error) {
-      const currentDocument = this.#documents.get(pageIndex);
-      const currentImage = currentDocument && getPageImage(currentDocument);
-      if (
-        ownsRecognition &&
-        this.#enabled &&
-        generation === this.#generation &&
-        currentDocument &&
-        currentImage &&
-        isSamePageImage({ document: doc, image }, currentDocument, currentImage)
-      ) {
-        this.#onError?.(error, pageIndex);
-      }
-      return null;
-    }
-    if (!page || !this.#enabled || generation !== this.#generation) return page;
-    if (this.#documents.get(pageIndex) !== doc) return page;
-    const currentImage = getPageImage(doc);
-    if (!currentImage || !isSamePageImage({ document: doc, image }, doc, currentImage)) return page;
-
-    if (!hasOcrTextLayer(doc, pageIndex)) mountOcrTextLayer(doc, page);
-    return page;
+    if (priority && this.#active?.pageIndex !== pageIndex) this.#active?.controller.abort();
+    void this.#drain();
+    return task.promise;
   }
 
-  setEnabled(enabled: boolean): Promise<void> {
-    if (this.#terminated || this.#enabled === enabled) return Promise.resolve();
+  async setEnabled(enabled: boolean): Promise<void> {
+    if (this.#lifetime.signal.aborted || this.#enabled === enabled) return;
     this.#enabled = enabled;
-    this.#generation += 1;
-
-    if (enabled) {
-      return Promise.all(
-        [...this.#documents.entries()].map(([pageIndex, doc]) =>
-          this.processDocument(doc, pageIndex),
-        ),
-      ).then(() => undefined);
-    }
-
-    for (const doc of this.#documents.values()) removeOcrTextLayer(doc);
-    this.#pending.clear();
-    this.#cancelQueuedTasks();
-    return this.#terminateEngine();
+    if (!enabled) return this.#stop();
+    await Promise.all(
+      [...this.#documents].map(([index, doc]) =>
+        this.processDocument(doc, index, { priority: index === this.#currentPageIndex }),
+      ),
+    );
   }
 
-  async terminate(): Promise<void> {
-    if (this.#terminated) return;
-    this.#terminated = true;
-    this.#enabled = false;
-    this.#generation += 1;
-    for (const release of this.#releaseListeners) release();
-    for (const doc of this.#documents.values()) removeOcrTextLayer(doc);
-    this.#documents.clear();
+  terminate(): Promise<void> {
+    this.#lifetime.abort();
     this.#pages.clear();
-    this.#pending.clear();
-    this.#cancelQueuedTasks();
-    await this.#terminateEngine();
+    const stopped = this.#stop();
+    this.#documents.clear();
+    return stopped;
   }
 
   #registerDocument(doc: Document, pageIndex: number): void {
-    if (this.#terminated) return;
-    if (this.#documents.get(pageIndex) === doc) {
-      this.#documents.delete(pageIndex);
-      this.#documents.set(pageIndex, doc);
-      return;
+    if (this.#documents.get(pageIndex) === doc) return;
+    const cached = this.#pages.get(pageIndex);
+    if (
+      cached &&
+      !cached.comic &&
+      (cached.page.incomplete || !cached.page.blocks.some(hasOcrText))
+    ) {
+      this.#pages.delete(pageIndex);
     }
     this.#documents.set(pageIndex, doc);
-    const view = doc.defaultView;
-    if (!view) return;
-    const release = () => {
-      view.removeEventListener('pagehide', onPageHide);
-      this.#releaseListeners.delete(release);
-    };
-    const onPageHide = () => {
-      release();
-      if (this.#documents.get(pageIndex) === doc) {
+    doc.defaultView?.addEventListener(
+      'pagehide',
+      () => {
+        if (this.#documents.get(pageIndex) !== doc) return;
         this.#documents.delete(pageIndex);
-        const pendingPage = this.#pending.get(pageIndex);
-        if (pendingPage) {
-          this.#pending.delete(pageIndex);
-          this.#cancelQueuedTask(pendingPage.task);
-        }
-      }
-      const cachedPage = this.#pages.get(pageIndex);
-      if (cachedPage?.document === doc) {
-        if (typeof cachedPage.image.source === 'string') cachedPage.document = undefined;
-        else this.#pages.delete(pageIndex);
-      }
-    };
-    view.addEventListener('pagehide', onPageHide);
-    this.#releaseListeners.add(release);
+        this.#cancel(pageIndex);
+      },
+      { once: true, signal: this.#lifetime.signal },
+    );
   }
 
   async #readImage(image: PageImage, pageIndex: number, signal: AbortSignal) {
@@ -308,77 +185,68 @@ export class OcrSession {
     // Render the scan again from the PDF, without changing the visible page.
     const scan =
       typeof source !== 'string' && Math.max(width, height) < 600
-        ? await this.#renderPdfPage?.(pageIndex, 1600).catch(() => null)
+        ? await this.#options.renderPdfPage?.(pageIndex, 1600).catch(() => null)
         : null;
     signal.throwIfAborted();
     const url = scan && URL.createObjectURL(scan);
     try {
-      return await this.#getEngine().recognize(url || source, { pageIndex, width, height }, signal);
+      this.#engine ??= this.#options.createEngine();
+      return await this.#engine.recognize(url || source, { pageIndex, width, height }, signal);
     } finally {
       if (url) URL.revokeObjectURL(url);
     }
   }
 
-  #recognize(
-    document: Document,
-    image: PageImage,
-    pageIndex: number,
-    generation: number,
-    priority: boolean,
-  ): Promise<OcrPage | null> {
-    let resolveRecognition!: (page: OcrPage | null) => void;
-    let rejectRecognition!: (error: unknown) => void;
-    const recognition = new Promise<OcrPage | null>((resolve, reject) => {
-      resolveRecognition = resolve;
-      rejectRecognition = reject;
-    });
-    const task: OcrQueueTask = {
-      pageIndex,
-      controller: new AbortController(),
-      run: async () => {
-        if (this.#terminated || !this.#enabled || generation !== this.#generation) return null;
+  #cancel(pageIndex: number): void {
+    const task = this.#pending.get(pageIndex);
+    if (!task) return;
+    this.#pending.delete(pageIndex);
+    if (this.#active?.pageIndex === pageIndex) this.#active.controller.abort();
+    task.resolve(null);
+  }
+
+  // The pending map is also the queue. A preempted neighbour stays in it, but
+  // replaced, hidden and cancelled pages leave it immediately.
+  async #drain(): Promise<void> {
+    if (this.#active) return;
+    while (this.#pending.size) {
+      const indices = [...this.#pending.keys()];
+      const current = this.#currentPageIndex;
+      if (current !== null) {
+        indices.sort((a, b) => Math.abs(a - current) - Math.abs(b - current) || b - a);
+      }
+      const pageIndex = indices[0]!;
+      const task = this.#pending.get(pageIndex)!;
+      const controller = new AbortController();
+      this.#active = { pageIndex, controller };
+      const { signal } = controller;
+      const currentDocument = () => {
+        const doc = this.#documents.get(pageIndex);
+        return !signal.aborted && doc && sameImage(task.image, getPageImage(doc)) ? doc : null;
+      };
+      let page: OcrPage | null = null;
+      try {
         await this.#engineTermination;
-        if (this.#terminated || !this.#enabled || generation !== this.#generation) return null;
-        if (this.#pending.get(pageIndex)?.task !== task) return null;
-        const page = await this.#readImage(image, pageIndex, task.controller.signal);
-        task.controller.signal.throwIfAborted();
-        if (this.#terminated || !this.#enabled || generation !== this.#generation) return null;
-        const currentDocument = this.#documents.get(pageIndex);
-        const currentImage = currentDocument && getPageImage(currentDocument);
-        if (
-          !currentDocument ||
-          !currentImage ||
-          !isSamePageImage({ document, image }, currentDocument, currentImage)
-        ) {
-          return page;
-        }
+        if (!currentDocument()) continue;
+        page = await this.#readImage(task.image, pageIndex, signal);
+        const doc = currentDocument();
+        if (!doc) continue;
         this.#cachePage(pageIndex, {
-          document: currentDocument,
-          image: currentImage,
+          comic: typeof task.image.source === 'string' ? task.image : undefined,
           page,
         });
-        this.#onPageRecognized?.(page);
-        return page;
-      },
-      resolve: resolveRecognition,
-      reject: rejectRecognition,
-    };
-    const pendingPage = { document, image, promise: recognition, task };
-    this.#pending.set(pageIndex, pendingPage);
-    if (priority) this.#queue.unshift(task);
-    else this.#queue.push(task);
-    this.#sortQueue();
-    if (priority) this.#promoteTask(task);
-    void this.#drainQueue();
-    void recognition.then(
-      () => {
-        if (this.#pending.get(pageIndex) === pendingPage) this.#pending.delete(pageIndex);
-      },
-      () => {
-        if (this.#pending.get(pageIndex) === pendingPage) this.#pending.delete(pageIndex);
-      },
-    );
-    return recognition;
+        mountOcrTextLayer(doc, page);
+        this.#options.onPageRecognized?.(page);
+      } catch (error) {
+        if (currentDocument()) this.#options.onError?.(error, pageIndex);
+      } finally {
+        this.#active = undefined;
+        if (!signal.aborted) {
+          this.#pending.delete(pageIndex);
+          task.resolve(page);
+        }
+      }
+    }
   }
 
   #cachePage(pageIndex: number, page: CachedOcrPage): void {
@@ -389,75 +257,9 @@ export class OcrSession {
     }
   }
 
-  #promoteTask(task: OcrQueueTask): void {
-    if (this.#runningTask === task) return;
-    this.#runningTask?.controller.abort();
-    const index = this.#queue.indexOf(task);
-    if (index <= 0) return;
-    this.#queue.splice(index, 1);
-    this.#queue.unshift(task);
-  }
-
-  #sortQueue(): void {
-    const current = this.#currentPageIndex;
-    if (current === null) return;
-    this.#queue.sort(
-      (a, b) =>
-        Math.abs(a.pageIndex - current) - Math.abs(b.pageIndex - current) ||
-        b.pageIndex - a.pageIndex,
-    );
-  }
-
-  #cancelQueuedTask(task: OcrQueueTask): void {
-    if (this.#runningTask === task) {
-      task.controller.abort();
-      return;
-    }
-    const index = this.#queue.indexOf(task);
-    if (index < 0) return;
-    this.#queue.splice(index, 1);
-    task.resolve(null);
-  }
-
-  async #drainQueue(): Promise<void> {
-    if (this.#drainingQueue) return;
-    this.#drainingQueue = true;
-    try {
-      while (this.#queue.length > 0) {
-        const task = this.#queue.shift()!;
-        this.#runningTask = task;
-        try {
-          task.resolve(await task.run());
-        } catch (error) {
-          if (!task.controller.signal.aborted) task.reject(error);
-          else if (this.#pending.get(task.pageIndex)?.task === task) {
-            // Resume nearby work after the current page, keeping the loaded models.
-            task.controller = new AbortController();
-            this.#queue.push(task);
-            this.#sortQueue();
-          } else task.resolve(null);
-        } finally {
-          this.#runningTask = null;
-        }
-      }
-    } finally {
-      this.#drainingQueue = false;
-    }
-  }
-
-  #cancelQueuedTasks(): void {
-    this.#runningTask?.controller.abort();
-    const queuedTasks = this.#queue;
-    this.#queue = [];
-    for (const task of queuedTasks) task.resolve(null);
-  }
-
-  #getEngine(): OcrEngine {
-    this.#engine ??= this.#createEngine();
-    return this.#engine;
-  }
-
-  #terminateEngine(): Promise<void> {
+  #stop(): Promise<void> {
+    for (const doc of this.#documents.values()) removeOcrTextLayer(doc);
+    for (const index of this.#pending.keys()) this.#cancel(index);
     const engine = this.#engine;
     this.#engine = null;
     // The next engine reads again what this one could only read in part.

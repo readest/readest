@@ -50,6 +50,9 @@ export const ocrPageSchema = z.strictObject({
     .readonly(),
 });
 
+export type OcrImagePage = z.infer<typeof ocrRequestPayloadSchema>['page'];
 export type OcrPage = z.infer<typeof ocrPageSchema>;
 export type OcrTextBlock = OcrPage['blocks'][number];
 export type OcrBoundingBox = OcrTextBlock['box'];
+
+export const hasOcrText = ({ text }: OcrTextBlock) => /[\p{L}\p{N}]/u.test(text);

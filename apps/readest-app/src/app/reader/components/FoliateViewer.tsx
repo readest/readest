@@ -791,7 +791,7 @@ const FoliateViewer: React.FC<{
       if (bookDoc.rendition?.layout === 'pre-paginated') {
         const pageSettings = getPageViewSettings(viewSettings);
         applyFixedlayoutStyles(detail.doc, pageSettings, undefined, bookData.book?.format);
-        if (bookData.book?.format === 'CBZ') {
+        if (bookData.book?.format === 'CBZ' || bookData.book?.format === 'PDF') {
           void processOcrDocument(detail.doc, detail.index);
         }
         if (bookData.book?.format === 'PDF' && renderer) {

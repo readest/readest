@@ -18,39 +18,40 @@ interface UseOcrSessionOptions {
   onPageRecognized?: (page: OcrPage) => void;
 }
 
-export const useOcrSession = ({
-  enabled,
-  language,
-  mangaFallback = false,
-  mangaMode = false,
-  renderPdfPage,
-  getDocuments,
-  onProgress,
-  onError,
-  onPageRecognized,
-}: UseOcrSessionOptions): ((doc: Document, pageIndex: number) => Promise<OcrPage | null>) => {
+type ProcessDocument = (doc: Document, pageIndex: number) => Promise<OcrPage | null>;
+
+export const useOcrSession = (options: UseOcrSessionOptions): ProcessDocument => {
+  const { enabled, language, mangaFallback = false, mangaMode = false, renderPdfPage } = options;
+  const latest = useRef(options);
+  latest.current = options;
   const sessionRef = useRef<OcrSession | null>(null);
-  const enabledRef = useRef(enabled);
-  // Text recognition loads the first time it's turned on, and keeps its pages after.
+  const documentsRef = useRef(new Map<number, Document>());
+  const reading = useRef<{ index?: number; next?: number }>({});
+  // Load recognition on first use, then keep the page cache across toggles.
   const [needed, setNeeded] = useState(enabled);
   if (enabled && !needed) setNeeded(true);
-  const onProgressRef = useRef(onProgress);
-  const onErrorRef = useRef(onError);
-  const onPageRecognizedRef = useRef(onPageRecognized);
-  const documentsRef = useRef(new Map<number, Document>());
-  const getDocumentsRef = useRef(getDocuments);
-  enabledRef.current = enabled;
-  getDocumentsRef.current = getDocuments;
-  onProgressRef.current = onProgress;
-  onErrorRef.current = onError;
-  onPageRecognizedRef.current = onPageRecognized;
 
   const rememberDocument = useCallback((doc: Document, pageIndex: number) => {
     if (documentsRef.current.get(pageIndex) === doc) return;
     documentsRef.current.set(pageIndex, doc);
+    // A preloaded PDF frame gets no visible-page event until the turn. Wait for
+    // its text layer to finish so a selectable page never starts recognition.
+    const layer = latest.current.enabled && doc.querySelector('.textLayer');
+    let ready: MutationObserver | undefined;
+    if (layer && !layer.querySelector('.endOfContent')) {
+      ready = new MutationObserver(() => {
+        if (!layer.querySelector('.endOfContent')) return;
+        ready?.disconnect();
+        if (documentsRef.current.get(pageIndex) === doc && reading.current.next === pageIndex) {
+          void sessionRef.current?.processDocument(doc, pageIndex);
+        }
+      });
+      ready.observe(layer, { childList: true });
+    }
     doc.defaultView?.addEventListener(
       'pagehide',
       () => {
+        ready?.disconnect();
         if (documentsRef.current.get(pageIndex) === doc) {
           documentsRef.current.delete(pageIndex);
         }
@@ -60,26 +61,29 @@ export const useOcrSession = ({
   }, []);
 
   const processKnownDocuments = useCallback(
-    (session: OcrSession) => {
-      const currentPageIndexes = new Set<number>();
-      let current = true;
-      for (const { doc, index } of getDocumentsRef.current?.() ?? []) {
-        if (!doc || typeof index !== 'number') continue;
-        rememberDocument(doc, index);
-        currentPageIndexes.add(index);
-        if (current) {
-          void session.processDocument(doc, index, { priority: true });
-          current = false;
-        } else {
+    (session: OcrSession, current = latest.current.getDocuments?.() ?? []) => {
+      for (const { doc, index } of current) {
+        if (doc && typeof index === 'number') rememberDocument(doc, index);
+      }
+      const first = current.find(({ doc, index }) => doc && typeof index === 'number');
+      const index = first?.index;
+      // At the beginning only one direction is possible. A jump gives no direction.
+      if (index !== undefined && index !== reading.current.index) {
+        const step = index - (reading.current.index ?? -1);
+        reading.current = { index, next: Math.abs(step) === 1 ? index + step : undefined };
+      }
+      const active =
+        first?.doc && index !== undefined
+          ? session.processDocument(first.doc, index, { priority: true })
+          : Promise.resolve(null);
+      for (const [index, doc] of documentsRef.current) {
+        if (index === first?.index) continue;
+        if (!renderPdfPage || index === reading.current.next || current.some((v) => v.doc === doc))
           void session.processDocument(doc, index);
-        }
       }
-      for (const [pageIndex, doc] of documentsRef.current) {
-        if (currentPageIndexes.has(pageIndex)) continue;
-        void session.processDocument(doc, pageIndex);
-      }
+      return active;
     },
-    [rememberDocument],
+    [rememberDocument, renderPdfPage],
   );
 
   const languages = useMemo(
@@ -95,10 +99,11 @@ export const useOcrSession = ({
     if (!needed) return;
     let session: OcrSession | null = null;
     let closed = false;
-    const isActive = () => !closed && enabledRef.current;
+    const isActive = () => !closed && latest.current.enabled;
     // Only the page being read reports its progress and its text.
     const isCurrent = (pageIndex: number) =>
-      isActive() && (!getDocumentsRef.current || getDocumentsRef.current()[0]?.index === pageIndex);
+      isActive() &&
+      (!latest.current.getDocuments || latest.current.getDocuments()[0]?.index === pageIndex);
     void Promise.all([
       import('@/app/reader/services/ocr/ocrSession'),
       import('@/app/reader/services/ocr/ocrPluginEngine'),
@@ -113,22 +118,22 @@ export const useOcrSession = ({
               mangaMode,
               textLanguage,
               onProgress: (progress) => {
-                if (isCurrent(progress.pageIndex)) onProgressRef.current?.(progress);
+                if (isCurrent(progress.pageIndex)) latest.current.onProgress?.(progress);
               },
             }),
           onError: (error, pageIndex) => {
-            if (isActive()) onErrorRef.current?.(error, pageIndex);
+            if (isActive()) latest.current.onError?.(error, pageIndex);
           },
           onPageRecognized: (page) => {
-            if (isCurrent(page.pageIndex)) onPageRecognizedRef.current?.(page);
+            if (isCurrent(page.pageIndex)) latest.current.onPageRecognized?.(page);
           },
         });
         sessionRef.current = session;
         processKnownDocuments(session);
-        void session.setEnabled(enabledRef.current);
+        void session.setEnabled(latest.current.enabled);
       })
       .catch((error: unknown) => {
-        if (isActive()) onErrorRef.current?.(error, -1);
+        if (isActive()) latest.current.onError?.(error, -1);
       });
 
     return () => {
@@ -155,13 +160,19 @@ export const useOcrSession = ({
   return useCallback(
     (doc: Document, pageIndex: number) => {
       rememberDocument(doc, pageIndex);
-      const priority = getDocumentsRef.current?.()[0]?.index === pageIndex;
       const session = sessionRef.current;
       if (!session) return Promise.resolve(null);
-      const result = session.processDocument(doc, pageIndex, { priority });
-      if (priority) processKnownDocuments(session);
-      return result;
+      const current = latest.current.getDocuments?.();
+      if (current?.[0]?.doc === doc && current[0].index === pageIndex)
+        return processKnownDocuments(session, current);
+      if (
+        renderPdfPage &&
+        pageIndex !== reading.current.next &&
+        !current?.some((v) => v.doc === doc)
+      )
+        return Promise.resolve(null);
+      return session.processDocument(doc, pageIndex);
     },
-    [rememberDocument, processKnownDocuments],
+    [rememberDocument, processKnownDocuments, renderPdfPage],
   );
 };

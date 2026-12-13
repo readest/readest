@@ -1,5 +1,6 @@
 import {
   getOcrLineSeparator,
+  hasOcrText,
   type OcrBoundingBox,
   type OcrPage,
   type OcrTextBlock,
@@ -58,21 +59,14 @@ const normalizeBox = (
 const toRelativeUnit = (value: number, total: number, unit: '%' | 'vh' | 'vw') =>
   `${(value / total) * 100}${unit}`;
 
-// Latin letters are about half as wide as the CJK ones, so a line is measured where it can be.
-const getLineLength = (doc: Document, lines: readonly string[], vertical: boolean): number => {
-  const context = vertical ? null : doc.createElement('canvas').getContext('2d');
-  if (!context) return Math.max(1, ...lines.map((line) => Array.from(line).length)) / 0.9;
-  context.font = `100px ${OCR_FONT_FAMILY}`;
-  return Math.max(...lines.map((line) => context.measureText(line).width)) / 98;
-};
-
 const createTextBlock = (
   doc: Document,
-  page: Pick<OcrPage, 'width' | 'height' | 'language'>,
+  page: OcrPage,
   block: OcrTextBlock,
+  context: CanvasRenderingContext2D | null,
 ): HTMLSpanElement | null => {
   // Marks without a letter or digit are often part of the drawing.
-  if (!/[\p{L}\p{N}]/u.test(block.text)) return null;
+  if (!hasOcrText(block)) return null;
   const box = normalizeBox(block.box, page);
   if (!box) return null;
 
@@ -82,10 +76,15 @@ const createTextBlock = (
   const detectedLines = block.lines?.filter((line) => line.trim());
   const lines = detectedLines?.length ? detectedLines : [block.text];
   const [along, across] = vertical ? [height, width] : [width, height];
+  // Measure horizontal lines in the font used by the overlay.
+  const length =
+    vertical || !context
+      ? Math.max(1, ...lines.map((line) => Array.from(line).length)) / 0.9
+      : Math.max(...lines.map((line) => context.measureText(line).width)) / 98;
   const fontSize = Math.min(
     block.fontSize ?? Infinity,
     across / lines.length / 1.1,
-    along / getLineLength(doc, lines, vertical),
+    along / length,
   );
   const element = doc.createElement('span');
   element.setAttribute('data-readest-ocr-block-id', block.id);
@@ -176,8 +175,12 @@ export const mountOcrTextLayer = (doc: Document, page: OcrPage): HTMLDivElement 
   style.textContent = OCR_TEXT_LAYER_STYLES;
   (doc.head ?? doc.documentElement).append(style);
 
+  const context = page.blocks.some((block) => block.writingMode === 'horizontal-tb')
+    ? doc.createElement('canvas').getContext('2d')
+    : null;
+  if (context) context.font = `100px ${OCR_FONT_FAMILY}`;
   for (const block of page.blocks) {
-    const element = createTextBlock(doc, page, block);
+    const element = createTextBlock(doc, page, block, context);
     if (!element) continue;
     // Blocks of a scanned page are its lines, so a selection across them needs the space.
     if (layer.hasChildNodes()) layer.append(getOcrLineSeparator(page.language));
