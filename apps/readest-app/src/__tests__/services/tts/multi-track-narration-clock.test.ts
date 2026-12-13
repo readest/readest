@@ -381,4 +381,64 @@ describe('MultiTrackNarrationClock', () => {
     expect(player.loads.at(-1)).toEqual({ url: 'http://abs/t2', startAt: 25 });
     expect(clock.paused).toBe(false);
   });
+
+  test('assigning currentTime emits error and pauses when track load fails (#8673)', async () => {
+    const { player, clock } = setup();
+    const error = vi.fn();
+    clock.addEventListener('error', error);
+    player.failNextLoads = 1;
+
+    clock.currentTime = 120;
+    await flush();
+
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(clock.paused).toBe(true);
+  });
+
+  test('swallows superseded load rejection without clobbering the active track (#8673)', async () => {
+    const { player, clock } = setup();
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const origLoad = player.load.bind(player);
+    let calls = 0;
+    player.load = async (url: string, startAt: number) => {
+      calls += 1;
+      if (calls === 1) {
+        await firstGate;
+        throw new Error('stale load failed');
+      }
+      return origLoad(url, startAt);
+    };
+
+    const stale = clock.seek(120);
+    const fresh = clock.seek(10);
+    await fresh;
+    releaseFirst();
+    // Stale rejection must resolve cleanly (swallowed) without clearing #index.
+    await expect(stale).resolves.toBeUndefined();
+    expect(clock.currentTime).toBe(10);
+    await clock.play();
+    expect(player.playCalls).toBe(1);
+    expect(clock.paused).toBe(false);
+  });
+
+  test('play() starts playback if pending load finished while player remained paused (#8673)', async () => {
+    const { player, clock } = setup();
+    let open!: () => void;
+    player.loadGate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+
+    const seeking = clock.seek(120);
+    open();
+    // play() joins right as the load settles while paused
+    const playing = clock.play();
+    await Promise.all([seeking, playing]);
+
+    expect(player.paused).toBe(false);
+    expect(clock.paused).toBe(false);
+    expect(player.playCalls).toBe(1);
+  });
 });

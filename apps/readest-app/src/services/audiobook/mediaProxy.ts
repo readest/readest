@@ -103,9 +103,10 @@ export interface MediaProxyGrant {
 /**
  * Base URL of the loopback media proxy, or null where the direct URL is the
  * right one: the web (fetch and media share one TLS policy, nothing to
- * bridge), iOS (its AVPlayer clocks - NativeAudiobookClock and the narration
- * player - take the direct URL), and a proxy that failed to start. Callers
- * then stream directly, as before.
+ * bridge), iOS when no explicit `grant` is passed (Audiobookshelf's AVPlayer
+ * clocks take the direct query-token URL, whereas sources with a `grant` such
+ * as BookOrbit still use the loopback proxy for bearer/custom headers), and a
+ * proxy that failed to start. Callers then fall back to direct/blob playback.
  *
  * `grant` adds one more origin for this call, for a source that is not
  * Audiobookshelf. The allowlist is merged on every call, so granting again

@@ -243,4 +243,40 @@ describe('BookOrbitClient – customHeaders, subpath URL, and fetchAsset 401 ret
       'X-Proxy-Auth': 'secret-val',
     });
   });
+
+  it('merges headers case-insensitively and strips query/fragment from serverUrl', async () => {
+    const serverWithCasing: BookOrbitTarget = {
+      serverUrl: ' https://example.com/bookorbit/?debug=1#top ',
+      username: 'admin',
+      password: 'pw',
+      accessToken: 'tok-1',
+      customHeaders: {
+        'content-type': 'text/plain',
+        authorization: 'Basic evil',
+        'X-Custom': 'kept',
+      },
+      allowSelfSignedCert: false,
+    };
+    fetchMock
+      .mockResolvedValueOnce(json({ message: 'Unauthorized' }, 401))
+      .mockResolvedValueOnce(json({ accessToken: 'tok-2' }))
+      .mockResolvedValueOnce(json(manifest));
+
+    const client = new BookOrbitClient(serverWithCasing, { onTokensUpdated: vi.fn() });
+    await client.getManifest(9);
+
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      'https://example.com/bookorbit/api/v1/audiobooks/9/manifest',
+    );
+    const reqHeaders = (fetchMock.mock.calls[0]![1] as { headers: Record<string, string> }).headers;
+    expect(reqHeaders['Authorization']).toBe('Bearer tok-1');
+    expect(reqHeaders).not.toHaveProperty('authorization');
+    expect(reqHeaders['X-Custom']).toBe('kept');
+
+    const loginHeaders = (fetchMock.mock.calls[1]![1] as { headers: Record<string, string> })
+      .headers;
+    expect(loginHeaders['Content-Type']).toBe('application/json');
+    expect(loginHeaders).not.toHaveProperty('content-type');
+    expect(loginHeaders['X-Custom']).toBe('kept');
+  });
 });

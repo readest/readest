@@ -351,7 +351,7 @@ export class MediaOverlayClient implements TTSClient {
       let player: NarrationTrackPlayer;
       let native = false;
       const loadTrack = this.#source.loadTrack;
-      const streamable = tracks.every((track) => /^https?:\/\//.test(track.url));
+      const streamable = tracks.every((track) => /^https?:\/\//i.test(track.url));
       if (this.#native && this.#player?.supportsStreaming && streamable) {
         // Same reasoning as the native branch below: never #releaseAudio here.
         this.#cancelHandover();

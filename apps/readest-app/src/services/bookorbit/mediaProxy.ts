@@ -34,10 +34,25 @@ const originOf = (serverUrl: string): string | null => {
   }
 };
 
-const normalizeBaseUrl = (serverUrl: string): string => serverUrl.replace(/\/+$/, '');
+const normalizeBaseUrl = (serverUrl: string): string => {
+  try {
+    const url = new URL(serverUrl);
+    return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return serverUrl.trim().replace(/\/+$/, '');
+  }
+};
 
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
-let refreshInFlight: Promise<boolean> | null = null;
+const refreshInFlightByOrigin = new Map<string, Promise<boolean>>();
+
+/** Stops the background proxy refresh interval (used by tests for teardown). */
+export const stopBookOrbitMediaProxyRefresh = (): void => {
+  if (refreshTimer !== null) {
+    clearInterval(refreshTimer);
+    refreshTimer = null;
+  }
+};
 
 const registerClientWithProxy = (client: BookOrbitClient, origin: string): Promise<string | null> =>
   getMediaProxyBase({
@@ -49,15 +64,16 @@ const registerClientWithProxy = (client: BookOrbitClient, origin: string): Promi
 
 /**
  * Re-authenticate and re-register the origin with a freshly minted token and
- * current custom headers. Deduped across concurrent callers (e.g. a 401
- * recovery racing with the periodic timer).
+ * current custom headers. Deduped per origin across concurrent callers (e.g. a
+ * 401 recovery racing with the periodic timer).
  */
 export const refreshBookOrbitMediaProxy = (client?: BookOrbitClient): Promise<boolean> => {
-  if (refreshInFlight) return refreshInFlight;
-  refreshInFlight = (async () => {
-    const target = client ?? createBookOrbitClient();
-    const origin = target && originOf(target.serverUrl);
-    if (!target || !origin) return false;
+  const target = client ?? createBookOrbitClient();
+  const origin = target && originOf(target.serverUrl);
+  if (!target || !origin) return Promise.resolve(false);
+  const existing = refreshInFlightByOrigin.get(origin);
+  if (existing) return existing;
+  const run = (async () => {
     try {
       await target.refreshAccessToken();
       const base = await registerClientWithProxy(target, origin);
@@ -68,9 +84,12 @@ export const refreshBookOrbitMediaProxy = (client?: BookOrbitClient): Promise<bo
       return false;
     }
   })().finally(() => {
-    refreshInFlight = null;
+    if (refreshInFlightByOrigin.get(origin) === run) {
+      refreshInFlightByOrigin.delete(origin);
+    }
   });
-  return refreshInFlight;
+  refreshInFlightByOrigin.set(origin, run);
+  return run;
 };
 
 /**

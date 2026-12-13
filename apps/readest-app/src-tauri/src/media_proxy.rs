@@ -512,6 +512,27 @@ async fn send_with_timeout(
     }
 }
 
+fn is_forbidden_custom_header(name: &str, has_auth: bool) -> bool {
+    if has_auth && name.eq_ignore_ascii_case("authorization") {
+        return true;
+    }
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "host"
+            | "range"
+            | "connection"
+            | "keep-alive"
+            | "proxy-authenticate"
+            | "proxy-authorization"
+            | "proxy-connection"
+            | "te"
+            | "trailer"
+            | "transfer-encoding"
+            | "upgrade"
+            | "content-length"
+    )
+}
+
 async fn forward(
     req: Request<Incoming>,
     secret: &str,
@@ -536,10 +557,7 @@ async fn forward(
 
     let mut upstream = clients.for_grant(&grant).get(target.clone());
     for (name, value) in &grant.headers {
-        if name.eq_ignore_ascii_case("host")
-            || name.eq_ignore_ascii_case("range")
-            || (grant.auth.is_some() && name.eq_ignore_ascii_case("authorization"))
-        {
+        if is_forbidden_custom_header(name, grant.auth.is_some()) {
             continue;
         }
         match (
@@ -1174,5 +1192,31 @@ mod tests {
             allow[&home].headers.get("X-Proxy-Auth").map(String::as_str),
             Some("secret")
         );
+    }
+
+    #[test]
+    fn forbidden_custom_headers_are_filtered() {
+        for blocked in [
+            "Host",
+            "host",
+            "Range",
+            "Connection",
+            "Keep-Alive",
+            "Proxy-Authenticate",
+            "Proxy-Authorization",
+            "Proxy-Connection",
+            "TE",
+            "Trailer",
+            "Transfer-Encoding",
+            "Upgrade",
+            "Content-Length",
+        ] {
+            assert!(is_forbidden_custom_header(blocked, false), "{blocked}");
+            assert!(is_forbidden_custom_header(blocked, true), "{blocked}");
+        }
+        assert!(is_forbidden_custom_header("Authorization", true));
+        assert!(!is_forbidden_custom_header("Authorization", false));
+        assert!(!is_forbidden_custom_header("CF-Access-Client-Id", true));
+        assert!(!is_forbidden_custom_header("X-Proxy-Auth", true));
     }
 }

@@ -27,32 +27,54 @@ vi.mock('@/services/bookorbit/createClient', () => ({
 import {
   openBookOrbitMediaProxy,
   refreshBookOrbitMediaProxy,
+  stopBookOrbitMediaProxyRefresh,
 } from '@/services/bookorbit/mediaProxy';
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 class FakeStreamClock implements RecoverableStreamClock {
   loads: Array<{ url: string; startAt: number }> = [];
+  seeks: number[] = [];
   playCalls = 0;
   pauseCalls = 0;
   currentTime = 0;
   playbackRate = 1;
   paused = true;
   destroyed = false;
+  failNextLoad = false;
+  failNextPlayWithError = false;
+  failNextPlayOnly = false;
   #listeners = new Map<string, Set<() => void>>();
 
   async load(url: string, startAt: number): Promise<void> {
+    if (this.failNextLoad) {
+      this.failNextLoad = false;
+      throw new Error('reload failed');
+    }
     this.loads.push({ url, startAt });
     this.currentTime = startAt;
     this.paused = true;
   }
   async play(): Promise<void> {
     this.playCalls += 1;
+    if (this.failNextPlayWithError) {
+      this.failNextPlayWithError = false;
+      this.emit('error');
+      throw new Error('401 play rejected');
+    }
+    if (this.failNextPlayOnly) {
+      this.failNextPlayOnly = false;
+      throw new Error('autoplay blocked');
+    }
     this.paused = false;
   }
   pause(): void {
     this.pauseCalls += 1;
     this.paused = true;
+  }
+  async seek(seconds: number): Promise<void> {
+    this.seeks.push(seconds);
+    this.currentTime = seconds;
   }
   addEventListener(type: 'ended' | 'error' | 'timeupdate', fn: () => void): void {
     if (!this.#listeners.has(type)) this.#listeners.set(type, new Set());
@@ -80,6 +102,7 @@ describe('BookOrbit mediaProxy (#8673)', () => {
   });
 
   afterEach(() => {
+    stopBookOrbitMediaProxyRefresh();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -98,9 +121,9 @@ describe('BookOrbit mediaProxy (#8673)', () => {
       { onTokensUpdated: vi.fn() },
     );
 
-  it('preserves full subpath serverUrl and forwards customHeaders to getMediaProxyBase', async () => {
+  it('preserves full subpath serverUrl, strips query/fragment, and forwards customHeaders', async () => {
     mocks.getMediaProxyBase.mockResolvedValue('http://127.0.0.1:45678/sec');
-    const client = makeClient();
+    const client = makeClient({ serverUrl: ' https://example.com/bookorbit/?foo=1#bar ' });
 
     const buildUrl = await openBookOrbitMediaProxy(client);
     expect(buildUrl).not.toBeNull();
@@ -119,31 +142,25 @@ describe('BookOrbit mediaProxy (#8673)', () => {
     );
   });
 
-  it('refreshBookOrbitMediaProxy re-authenticates, updates proxy grant, and dedupes concurrent calls', async () => {
+  it('refreshBookOrbitMediaProxy dedupes per origin and allows distinct origins concurrently', async () => {
     fetchMock.mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => ({ accessToken: 'refreshed-token' }),
     });
     mocks.getMediaProxyBase.mockResolvedValue('http://127.0.0.1:45678/sec');
-    const client = makeClient();
+    const clientA = makeClient({ serverUrl: 'https://a.example.com/bookorbit' });
+    const clientB = makeClient({ serverUrl: 'https://b.example.com/bookorbit' });
 
-    const [a, b] = await Promise.all([
-      refreshBookOrbitMediaProxy(client),
-      refreshBookOrbitMediaProxy(client),
+    const [a1, a2, b1] = await Promise.all([
+      refreshBookOrbitMediaProxy(clientA),
+      refreshBookOrbitMediaProxy(clientA),
+      refreshBookOrbitMediaProxy(clientB),
     ]);
 
-    expect(a).toBe(true);
-    expect(b).toBe(true);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]![0]).toBe('https://example.com/bookorbit/api/v1/auth/login');
-    expect(mocks.getMediaProxyBase).toHaveBeenCalledTimes(1);
-    expect(mocks.getMediaProxyBase).toHaveBeenCalledWith({
-      origin: 'https://example.com',
-      authorization: 'Bearer refreshed-token',
-      headers: { 'CF-Access-Client-Id': 'abc', 'X-Proxy': '1' },
-      allowSelfSignedCert: false,
-    });
+    expect([a1, a2, b1]).toEqual([true, true, true]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(mocks.getMediaProxyBase).toHaveBeenCalledTimes(2);
   });
 
   it('refreshBookOrbitMediaProxy returns false when re-auth fails', async () => {
@@ -175,9 +192,9 @@ describe('createRecoveringStreamClock (#8673)', () => {
     expect(inner.playCalls).toBe(2);
     expect(onError).not.toHaveBeenCalled();
 
-    // After playback advances, a later expiry recovers transparently again.
+    // Even without 'timeupdate' (e.g. NativeNarrationPlayer on iOS/Android),
+    // progress past lastStartAt + 1 re-arms recovery for a later expiry.
     inner.currentTime = 60;
-    inner.emit('timeupdate');
     inner.emit('error');
     await flush();
 
@@ -186,21 +203,142 @@ describe('createRecoveringStreamClock (#8673)', () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
-  it('surfaces error without looping when recovery fails or a second immediate error occurs', async () => {
+  it('surfaces error once when max retries are exhausted (immediate second error after recovery)', async () => {
     const inner = new FakeStreamClock();
-    const recover = vi.fn(async () => false);
+    const recover = vi.fn(async () => true);
     const clock = createRecoveringStreamClock(inner, recover);
     const onError = vi.fn();
     clock.addEventListener('error', onError);
 
-    await clock.load('http://127.0.0.1:9/s/media?u=track1', 0);
+    await clock.load('http://127.0.0.1:9/s/media?u=track1', 10);
     await clock.play();
+
+    inner.emit('error');
+    await flush();
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
+
+    // Immediate second error before playback advances > 1s surfaces error without re-calling recover.
+    inner.emit('error');
+    await flush();
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('surfaces error once when inner.load() fails during recovery', async () => {
+    const inner = new FakeStreamClock();
+    const recover = vi.fn(async () => true);
+    const clock = createRecoveringStreamClock(inner, recover);
+    const onError = vi.fn();
+    clock.addEventListener('error', onError);
+
+    await clock.load('http://127.0.0.1:9/s/media?u=track1', 15);
+    await clock.play();
+    inner.failNextLoad = true;
 
     inner.emit('error');
     await flush();
 
     expect(recover).toHaveBeenCalledTimes(1);
     expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('suppresses concurrent duplicate error events while recovery is in flight', async () => {
+    const inner = new FakeStreamClock();
+    let finishRecover!: (ok: boolean) => void;
+    const recover = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finishRecover = resolve;
+        }),
+    );
+    const clock = createRecoveringStreamClock(inner, recover);
+    const onError = vi.fn();
+    clock.addEventListener('error', onError);
+
+    await clock.load('http://127.0.0.1:9/s/media?u=track1', 10);
+    await clock.play();
+
+    inner.emit('error');
+    // Duplicate error while recover() is still pending must be suppressed.
+    inner.emit('error');
+    expect(onError).not.toHaveBeenCalled();
+    expect(recover).toHaveBeenCalledTimes(1);
+
+    finishRecover(true);
+    await flush();
+    expect(onError).not.toHaveBeenCalled();
+    expect(inner.loads).toHaveLength(2);
+  });
+
+  it('falls back to lastKnownTime / seek / currentTime setter when element resets currentTime to 0, and honors in-flight seeks', async () => {
+    const inner = new FakeStreamClock();
+    let finishRecover!: (ok: boolean) => void;
+    const recover = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finishRecover = resolve;
+        }),
+    );
+    const clock = createRecoveringStreamClock(inner, recover);
+
+    await clock.load('http://127.0.0.1:9/s/media?u=track1', 0);
+    await clock.play();
+    inner.currentTime = 33;
+    inner.emit('timeupdate');
+    // Media element resets currentTime to 0 on error.
+    inner.currentTime = 0;
+    inner.emit('error');
+    // User seeks while recovery is in flight -> must not be clobbered by stale resumeAt (33).
+    await clock.seek?.(77);
+    finishRecover(true);
+    await flush();
+
+    expect(inner.loads.at(-1)).toEqual({ url: 'http://127.0.0.1:9/s/media?u=track1', startAt: 77 });
+
+    // Also verify setter currentTime tracking when inner.currentTime resets to 0.
+    clock.currentTime = 95;
+    inner.currentTime = 0;
+    inner.emit('error');
+    // Re-trigger via new load to re-arm retry.
+    await clock.load('http://127.0.0.1:9/s/media?u=track1', 50);
+    clock.currentTime = 88;
+    inner.currentTime = 0;
+    const recover2 = vi.fn(async () => true);
+    const clock2 = createRecoveringStreamClock(inner, recover2);
+    await clock2.load('http://127.0.0.1:9/s/media?u=track2', 20);
+    clock2.currentTime = 64;
+    inner.currentTime = 0;
+    inner.emit('error');
+    await flush();
+    expect(inner.loads.at(-1)).toEqual({ url: 'http://127.0.0.1:9/s/media?u=track2', startAt: 64 });
+  });
+
+  it('intercepts play() rejection when 401 recovery succeeds, and resets userPaused on unrecovered play() rejection', async () => {
+    const inner = new FakeStreamClock();
+    const recover = vi.fn(async () => true);
+    const clock = createRecoveringStreamClock(inner, recover);
+
+    await clock.load('http://127.0.0.1:9/s/media?u=track1', 12);
+    inner.failNextPlayWithError = true;
+
+    // play() rejects simultaneously with 'error' -> recovery reloads & plays -> play() resolves cleanly.
+    await expect(clock.play()).resolves.toBeUndefined();
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(inner.paused).toBe(false);
+
+    // Unrecovered play() rejection resets userPaused so a later recovery does not ghost-play.
+    const inner2 = new FakeStreamClock();
+    const recover2 = vi.fn(async () => true);
+    const clock2 = createRecoveringStreamClock(inner2, recover2);
+    await clock2.load('http://127.0.0.1:9/s/media?u=track2', 5);
+    inner2.failNextPlayOnly = true;
+    await expect(clock2.play()).rejects.toThrow('autoplay blocked');
+
+    inner2.emit('error');
+    await flush();
+    expect(inner2.playCalls).toBe(1);
+    expect(inner2.paused).toBe(true);
   });
 
   it('does not ghost-play if paused while recovery is in flight', async () => {

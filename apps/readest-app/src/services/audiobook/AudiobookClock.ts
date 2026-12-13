@@ -171,35 +171,59 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
 ): T => {
   let lastUrl: string | null = null;
   let lastStartAt = 0;
+  let lastKnownTime = 0;
   let userPaused = true;
   let recovering = false;
+  let recoveryPromise: Promise<void> | null = null;
+  let recoverySucceeded = false;
+  let pendingResumeAt: number | null = null;
+  let errorEmittedForAttempt = false;
   let retriedForCurrentLoad = false;
   let destroyed = false;
   let loadSeq = 0;
   const errorListeners = new Set<() => void>();
 
   const emitError = () => {
+    errorEmittedForAttempt = true;
     for (const fn of [...errorListeners]) fn();
   };
 
   const onInnerTimeUpdate = () => {
-    if (!recovering && inner.currentTime > lastStartAt + 1) {
+    if (recovering) return;
+    const t = inner.currentTime;
+    if (Number.isFinite(t) && t > 0) {
+      lastKnownTime = t;
+    }
+    if (t > lastStartAt + 1) {
       retriedForCurrentLoad = false;
     }
   };
 
   const onInnerError = () => {
     if (destroyed) return;
-    if (recovering || retriedForCurrentLoad || !lastUrl) {
+    // Suppress duplicate/stale 'error' events while recovery is in flight
+    // (before inner.load() replaces the failed source).
+    if (recovering) return;
+    // NativeNarrationPlayer on iOS/Android does not emit 'timeupdate', so
+    // also re-arm recovery here when playback has progressed since the last load.
+    if (inner.currentTime > lastStartAt + 1) {
+      retriedForCurrentLoad = false;
+    }
+    if (retriedForCurrentLoad || !lastUrl) {
       emitError();
       return;
     }
     const seq = loadSeq;
     const url = lastUrl;
-    const resumeAt = inner.currentTime > 0 ? inner.currentTime : lastStartAt;
+    const resumeAt = inner.currentTime > 0 ? inner.currentTime : lastKnownTime || lastStartAt;
     recovering = true;
     retriedForCurrentLoad = true;
-    void (async () => {
+    recoverySucceeded = false;
+    errorEmittedForAttempt = false;
+    pendingResumeAt = resumeAt;
+
+    let run!: Promise<void>;
+    run = (async () => {
       try {
         const refreshed = await recover().catch(() => false);
         if (destroyed || seq !== loadSeq) return;
@@ -207,18 +231,35 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
           emitError();
           return;
         }
-        lastStartAt = resumeAt;
-        await inner.load(url, resumeAt);
+        const targetPos = pendingResumeAt ?? resumeAt;
+        lastStartAt = targetPos;
+        lastKnownTime = targetPos;
+        await inner.load(url, targetPos);
         if (destroyed || seq !== loadSeq) return;
+        // Clear recovering before play() so a post-reload failure surfaces,
+        // while errorEmittedForAttempt prevents emitting 'error' twice.
+        recovering = false;
         if (!userPaused) {
           await inner.play();
         }
+        if (!destroyed && seq === loadSeq) {
+          recoverySucceeded = true;
+        }
       } catch {
-        if (!destroyed && seq === loadSeq) emitError();
+        if (!destroyed && seq === loadSeq && !errorEmittedForAttempt) {
+          emitError();
+        }
       } finally {
-        if (seq === loadSeq) recovering = false;
+        if (seq === loadSeq) {
+          recovering = false;
+          pendingResumeAt = null;
+          if (recoveryPromise === run) {
+            recoveryPromise = null;
+          }
+        }
       }
     })();
+    recoveryPromise = run;
   };
 
   inner.addEventListener('error', onInnerError);
@@ -229,6 +270,12 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
       return inner.currentTime;
     },
     set currentTime(v: number) {
+      lastStartAt = v;
+      lastKnownTime = v;
+      if (recovering) {
+        pendingResumeAt = v;
+        return;
+      }
       inner.currentTime = v;
     },
     get playbackRate() {
@@ -250,13 +297,39 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
       loadSeq += 1;
       lastUrl = url;
       lastStartAt = startAt;
+      lastKnownTime = startAt;
       recovering = false;
+      recoveryPromise = null;
+      recoverySucceeded = false;
+      pendingResumeAt = null;
+      errorEmittedForAttempt = false;
       retriedForCurrentLoad = false;
       await inner.load(url, startAt);
     },
     async play(): Promise<void> {
+      if (destroyed) return;
       userPaused = false;
-      await inner.play();
+      const seq = loadSeq;
+      if (recoveryPromise) {
+        await recoveryPromise;
+        if (destroyed || userPaused) return;
+        if (seq === loadSeq && recoverySucceeded && !inner.paused) return;
+      }
+      try {
+        await inner.play();
+      } catch (err) {
+        // Yield a microtask in case the failed play() simultaneously fired
+        // 'error' and kicked off 401 recovery on this same loadSeq.
+        await Promise.resolve();
+        if (!destroyed && seq === loadSeq && recoveryPromise) {
+          await recoveryPromise;
+          if (!destroyed && !userPaused && seq === loadSeq && recoverySucceeded) {
+            return;
+          }
+        }
+        userPaused = true;
+        throw err;
+      }
     },
     pause(): void {
       userPaused = true;
@@ -266,6 +339,11 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
       ? {
           async seek(seconds: number): Promise<void> {
             lastStartAt = seconds;
+            lastKnownTime = seconds;
+            if (recovering) {
+              pendingResumeAt = seconds;
+              return;
+            }
             await inner.seek!(seconds);
           },
         }
@@ -294,6 +372,9 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
     destroy(): void {
       destroyed = true;
       loadSeq += 1;
+      recovering = false;
+      recoveryPromise = null;
+      pendingResumeAt = null;
       errorListeners.clear();
       inner.removeEventListener('error', onInnerError);
       inner.removeEventListener('timeupdate', onInnerTimeUpdate);

@@ -37,6 +37,7 @@ export class MultiTrackNarrationClock implements NarrationClock {
   // cannot overwrite newer state or trigger ghost playback.
   #loadSeq = 0;
   #seekSeq = 0;
+  #playSeq = 0;
   #destroyed = false;
   #rate = 1;
   #userPaused = true;
@@ -97,7 +98,7 @@ export class MultiTrackNarrationClock implements NarrationClock {
   }
 
   set playbackRate(rate: number) {
-    void this.setRate(rate);
+    void this.setRate(rate).catch(() => {});
   }
 
   get paused(): boolean {
@@ -124,7 +125,7 @@ export class MultiTrackNarrationClock implements NarrationClock {
     // for the same track while that load is in flight would be overwritten, so
     // wait it out first (then re-derive, in case another seek switched tracks
     // or the in-flight load failed and cleared #index).
-    if (this.#pending) {
+    while (this.#pending) {
       try {
         await this.#pending;
       } catch {
@@ -141,13 +142,14 @@ export class MultiTrackNarrationClock implements NarrationClock {
 
   async play(): Promise<void> {
     if (this.#destroyed || this.#tracks.length === 0) return;
+    const playSeq = ++this.#playSeq;
     this.#userPaused = false;
     if (this.#index < 0) {
       const { index, offset } = this.#locate(this.#target);
       try {
         await this.#load(index, offset);
       } catch (err) {
-        this.#userPaused = true;
+        if (playSeq === this.#playSeq) this.#userPaused = true;
         throw err;
       }
       return;
@@ -159,28 +161,28 @@ export class MultiTrackNarrationClock implements NarrationClock {
           await pending;
           if (this.#destroyed || this.#userPaused) return;
         }
-        // The load itself starts playback if !#userPaused; only reload if it
-        // cleared #index (e.g. an error raced before settling).
         if (this.#index < 0) {
           const { index, offset } = this.#locate(this.#target);
           await this.#load(index, offset);
+          return;
         }
+        if (!this.#player.paused) return;
       } catch (err) {
-        this.#userPaused = true;
+        if (playSeq === this.#playSeq) this.#userPaused = true;
         throw err;
       }
-      return;
     }
     if (this.#destroyed || this.#userPaused) return;
     try {
       await this.#player.play();
     } catch (err) {
-      this.#userPaused = true;
+      if (playSeq === this.#playSeq) this.#userPaused = true;
       throw err;
     }
   }
 
   pause(): void {
+    this.#playSeq += 1;
     this.#userPaused = true;
     this.#player.pause();
   }
@@ -197,6 +199,9 @@ export class MultiTrackNarrationClock implements NarrationClock {
     this.#loadSeq += 1;
     this.#seekSeq += 1;
     this.pause();
+    this.#listeners.ended.clear();
+    this.#listeners.error.clear();
+    this.#listeners.timeupdate.clear();
     this.#player.removeEventListener('ended', this.#onTrackEnded);
     this.#player.removeEventListener('error', this.#onTrackError);
     this.#player.removeEventListener('timeupdate', this.#onTimeUpdate);
@@ -219,7 +224,8 @@ export class MultiTrackNarrationClock implements NarrationClock {
     const seq = ++this.#loadSeq;
     this.#index = index;
     this.#target = track.startOffset + offset;
-    const pending = (async () => {
+    let pending!: Promise<void>;
+    pending = (async () => {
       try {
         await this.#player.load(track.url, offset);
         // A later seek, reload, or destroy may have taken over while this track
@@ -229,25 +235,24 @@ export class MultiTrackNarrationClock implements NarrationClock {
         if (this.#destroyed || seq !== this.#loadSeq) return;
         if (!this.#userPaused) await this.#player.play();
       } catch (err) {
-        // Clear #index on failure when this load is still the latest one, so
-        // the next seek() or play() retries loading instead of assuming the
-        // track is loaded.
-        if (seq === this.#loadSeq) {
-          this.#index = -1;
-        }
+        // Swallow superseded or post-destroy load rejections silently.
+        if (this.#destroyed || seq !== this.#loadSeq) return;
+        // Clear #index and pause on active load failure so the next seek() or
+        // play() retries loading instead of assuming the track is loaded.
+        this.#index = -1;
+        this.#userPaused = true;
+        this.#player.pause();
         throw err;
+      } finally {
+        if (this.#pending === pending) this.#pending = null;
       }
     })();
     this.#pending = pending;
-    try {
-      await pending;
-    } finally {
-      if (this.#pending === pending) this.#pending = null;
-    }
+    await pending;
   }
 
   #advance(): void {
-    if (this.#destroyed) return;
+    if (this.#destroyed || this.#pending || this.#index < 0) return;
     if (this.#index < this.#tracks.length - 1) {
       void this.#load(this.#index + 1, 0).catch(() => {
         if (this.#destroyed) return;

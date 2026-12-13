@@ -8,9 +8,10 @@
 // Where the loopback media proxy is available the tracks stream through it:
 // it is a real origin, so `Range` works and only the part being listened to is
 // fetched. BookOrbit's own URL cannot be given to a media element at all
-// (`Cross-Origin-Resource-Policy: same-origin`), so elsewhere -- the web build,
-// iOS -- BlobAudioClock fetches one whole track at a time through the client
-// and releases the previous one. See ./mediaProxy.
+// (`Cross-Origin-Resource-Policy: same-origin`), so on iOS it streams via the
+// loopback proxy + NativeAudiobookClock, and elsewhere (the web build, or when
+// the proxy cannot start) BlobAudioClock fetches one whole track at a time
+// through the client and releases the previous one. See ./mediaProxy.
 import {
   BlobAudioClock,
   createRecoveringStreamClock,
