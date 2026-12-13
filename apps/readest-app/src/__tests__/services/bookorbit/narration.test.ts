@@ -134,6 +134,57 @@ describe('bookOrbitNarrationTracks', () => {
     expect(h.openProxyCalls).toBe(1);
     expect(tracks[0]!.url).toContain('http://127.0.0.1:9/s/media');
   });
+
+  it('falls back to streaming when offline manifest track offsets or durations do not match paired source', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    h.streamUrl = (path) => `http://127.0.0.1:9/s/media?u=${encodeURIComponent(path)}`;
+    const dir = getBookOrbitOfflineDir('epub-hash');
+    const t1 = `${dir}/1-a1.m4b`;
+    const t2 = `${dir}/2-a2.m4b`;
+    const files = new Map<string, string>([
+      [
+        `${dir}/manifest.json`,
+        JSON.stringify({
+          bookId: 8,
+          revision: 'r2',
+          duration: 7000,
+          chapters: [],
+          assetIds: ['a1', 'a2'],
+          tracks: [
+            { index: 0, startOffset: 0, duration: 4000, contentUrl: t1, mimeType: 'audio/mp4' },
+            { index: 1, startOffset: 4000, duration: 3000, contentUrl: t2, mimeType: 'audio/mp4' },
+          ],
+        }),
+      ],
+    ]);
+    const appService = {
+      appPlatform: 'tauri',
+      isIOSApp: true,
+      isMobileApp: true,
+      exists: vi.fn(async (path: string) => path === t1 || path === t2 || files.has(path)),
+      readFile: vi.fn(async (path: string) => {
+        if (!files.has(path)) throw new Error('not found');
+        return files.get(path)!;
+      }),
+      resolveFilePath: vi.fn(async (path: string) => `/books/${path}`),
+    } as unknown as AppService;
+
+    const tracks = await bookOrbitNarrationTracks(source, { appService, bookHash: 'epub-hash' });
+
+    expect(h.openProxyCalls).toBe(1);
+    expect(tracks).toEqual([
+      {
+        url: 'http://127.0.0.1:9/s/media?u=%2Fapi%2Fv1%2Faudiobooks%2F8%2Fa%2F1%2Fcontent',
+        startOffset: 0,
+        duration: 3907,
+      },
+      {
+        url: 'http://127.0.0.1:9/s/media?u=%2Fapi%2Fv1%2Faudiobooks%2F8%2Fa%2F2%2Fcontent',
+        startOffset: 3907,
+        duration: 2479,
+      },
+    ]);
+  });
 });
 
 describe('loadBookOrbitTrack', () => {

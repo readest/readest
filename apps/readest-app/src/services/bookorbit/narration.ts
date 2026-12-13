@@ -24,6 +24,22 @@ export interface BookOrbitNarrationOptions {
   bookHash?: string | null;
 }
 
+const TIMELINE_TOLERANCE_SEC = 0.5;
+
+const isTimelineCompatible = (
+  offlineTracks: { startOffset: number; duration: number }[],
+  sourceTracks: { startOffset: number; duration: number }[],
+): boolean => {
+  if (offlineTracks.length !== sourceTracks.length) return false;
+  return offlineTracks.every((offlineTrack, i) => {
+    const sourceTrack = sourceTracks[i]!;
+    return (
+      Math.abs(offlineTrack.startOffset - sourceTrack.startOffset) <= TIMELINE_TOLERANCE_SEC &&
+      Math.abs(offlineTrack.duration - sourceTrack.duration) <= TIMELINE_TOLERANCE_SEC
+    );
+  });
+};
+
 /**
  * The pairing's tracks on the narration timeline. Prefers a locally downloaded
  * offline copy when available; otherwise each `url` is a streamable loopback
@@ -43,11 +59,17 @@ export const bookOrbitNarrationTracks = async (
         options?.bookHash,
       );
       if (offline) {
-        const localTracks = await resolveOfflineNarrationTracks(
-          appService,
-          offline.manifest.tracks,
-        );
-        if (localTracks) return localTracks;
+        if (!isTimelineCompatible(offline.manifest.tracks, source.tracks)) {
+          console.warn(
+            'Offline BookOrbit manifest timeline does not match paired source, falling back to stream',
+          );
+        } else {
+          const localTracks = await resolveOfflineNarrationTracks(
+            appService,
+            offline.manifest.tracks,
+          );
+          if (localTracks) return localTracks;
+        }
       }
     } catch (error) {
       console.warn(

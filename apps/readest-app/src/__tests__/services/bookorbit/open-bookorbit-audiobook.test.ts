@@ -374,4 +374,72 @@ describe('openBookOrbitAudiobookSession — offline-first', () => {
     const source = h.claimedSource as { startAt: number };
     expect(source.startAt).toBe(120);
   });
+
+  it('rejects zero-byte offline tracks via appService.stats and falls back to streaming', async () => {
+    const dir = getBookOrbitOfflineDir('bo-hash');
+    const trackPath = `${dir}/1-asset-1.m4b`;
+    const files = new Map<string, string>([
+      [
+        `${dir}/manifest.json`,
+        JSON.stringify({
+          bookId: 42,
+          revision: 'rev-1',
+          duration: 300,
+          chapters: [{ id: 1, start: 0, end: 300, title: 'Ch 1' }],
+          assetIds: ['asset-1'],
+          tracks: [
+            {
+              index: 0,
+              startOffset: 0,
+              duration: 300,
+              contentUrl: trackPath,
+              mimeType: 'audio/mp4',
+            },
+          ],
+        }),
+      ],
+    ]);
+    h.client = {
+      getManifest: vi.fn().mockResolvedValue({
+        schema: 'bookorbit.audiobook-manifest',
+        schemaVersion: 2,
+        revision: 'rev-1',
+        book: { id: 42, title: 'Dune', authors: ['Frank Herbert'], narrators: [] },
+        assets: [
+          {
+            assetId: 'asset-1',
+            sequence: 1,
+            format: 'mp3',
+            durationMs: 300_000,
+            sizeBytes: 1000,
+            etag: 'e1',
+          },
+        ],
+        chapters: [],
+      }),
+      getPlaybackState: vi.fn().mockResolvedValue(null),
+      putPlaybackState: vi.fn().mockResolvedValue({ revision: 1 }),
+      fetchAsset: vi.fn(),
+    };
+    h.streamUrl = (path) => `http://127.0.0.1:9/s/media?u=${encodeURIComponent(path)}`;
+
+    const appService = {
+      isIOSApp: true,
+      appPlatform: 'tauri',
+      exists: vi.fn(async (p: string) => p === trackPath || files.has(p)),
+      stats: vi.fn(async () => ({ size: 0 })),
+      readFile: vi.fn(async (p: string) => {
+        if (!files.has(p)) throw new Error('not found');
+        return files.get(p)!;
+      }),
+      resolveFilePath: vi.fn(async (p: string) => `/books/${p}`),
+      saveLibraryBooks: vi.fn(async () => {}),
+    } as unknown as AppService;
+
+    const session = await openBookOrbitAudiobookSession({ appService, book });
+
+    expect(session).not.toBeNull();
+    expect(h.client.getManifest).toHaveBeenCalledWith(42);
+    expect(h.claimedClock).toEqual({ kind: 'html' });
+  });
 });

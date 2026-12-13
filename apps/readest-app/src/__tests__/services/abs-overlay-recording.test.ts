@@ -423,4 +423,37 @@ describe('loadOverlayRecording', () => {
       },
     });
   });
+
+  it('rejects a zero-byte offline ABS track via appService.stats and falls back to getItemExpanded', async () => {
+    const dir = getAbsOfflineDir('abs-audio-hash');
+    const trackPath = `${dir}/1-book.m4b`;
+    useLibraryStore.setState({
+      library: [
+        {
+          hash: 'abs-audio-hash',
+          format: 'ABS',
+          filePath: 'abs://srv1/item1',
+          absDownloadedAt: 1000,
+        } as unknown as Book,
+      ],
+      libraryLoaded: true,
+    });
+    const zeroByteAppService = {
+      exists: vi.fn(async (path: string) => path === trackPath),
+      stats: vi.fn(async () => ({ size: 0 })),
+      readFile: vi.fn(async () =>
+        JSON.stringify({
+          itemId: 'item1',
+          duration: 30,
+          chapters: [],
+          tracks: [{ ...track, contentUrl: trackPath }],
+        }),
+      ),
+    } as unknown as AppService;
+
+    const recording = await loadOverlayRecording(zeroByteAppService, companion, bookDoc);
+
+    expect(getItemExpanded).toHaveBeenCalledWith('item1');
+    expect(recording?.source.tracks[0]?.contentUrl).toBe('/file/1');
+  });
 });

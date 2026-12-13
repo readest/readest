@@ -152,6 +152,14 @@ export const findOfflineAbsManifest = async (
       if (!track?.contentUrl || !(await appService.exists(track.contentUrl, 'Books'))) {
         return null;
       }
+      if (typeof appService.stats === 'function') {
+        try {
+          const info = await appService.stats(track.contentUrl, 'Books');
+          if (!info || !Number.isFinite(info.size) || info.size <= 0) return null;
+        } catch {
+          return null;
+        }
+      }
     }
     return { bookHash: match.hash, manifest };
   } catch {

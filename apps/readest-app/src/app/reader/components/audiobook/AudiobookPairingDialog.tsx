@@ -529,11 +529,8 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
       });
     } catch (cause) {
       if (!controller.signal.aborted) {
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : _('Failed to download the audiobook for offline use.'),
-        );
+        console.error('Failed to download BookOrbit audiobook for offline use:', cause);
+        setError(_('Failed to download the audiobook for offline use.'));
       }
     } finally {
       if (downloadAbortRef.current === controller) {
@@ -560,9 +557,8 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
         message: _('Offline audiobook copy removed.'),
       });
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : _('Failed to remove the offline audiobook copy.'),
-      );
+      console.error('Failed to remove offline BookOrbit audiobook copy:', cause);
+      setError(_('Failed to remove the offline audiobook copy.'));
     } finally {
       setBusyMessage('');
     }
@@ -1044,7 +1040,7 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
             {isDownloadingOffline && (
               <button
                 type='button'
-                className='btn btn-ghost btn-xs'
+                className='btn btn-ghost btn-xs eink-bordered'
                 onClick={() => downloadAbortRef.current?.abort()}
               >
                 {_('Cancel')}

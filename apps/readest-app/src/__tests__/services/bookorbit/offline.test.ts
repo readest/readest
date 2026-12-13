@@ -346,7 +346,7 @@ describe('downloadBookOrbitForOffline', () => {
     expect(files.size).toBe(0);
   });
 
-  it('stops between tracks when aborted without writing a manifest', async () => {
+  it('cleans up .part and skips rename when aborted mid-track without writing a manifest', async () => {
     const { service, files } = makeAppService();
     const controller = new AbortController();
     downloadFileMock.mockImplementationOnce(async () => {
@@ -358,7 +358,13 @@ describe('downloadBookOrbitForOffline', () => {
       downloadBookOrbitForOffline(service, 'epub-hash', 42, undefined, controller.signal),
     ).rejects.toThrow('Download cancelled');
 
+    const dir = getBookOrbitOfflineDir('epub-hash');
     expect(downloadFileMock).toHaveBeenCalledTimes(1);
+    expect(renameMock).not.toHaveBeenCalled();
+    expect(service.deleteFile).toHaveBeenCalledWith(
+      expect.stringMatching(new RegExp(`^${dir}/1-asset-1\\.m4b\\.[^/]+\\.part$`)),
+      'Books',
+    );
     expect(files.size).toBe(0);
   });
 });
@@ -426,6 +432,26 @@ describe('loadBookOrbitOfflineManifest & findBookOrbitOfflineManifest', () => {
         chapters: [],
         assetIds: ['asset-1'],
         tracks: [{ index: 0, startOffset: 0, duration: 10, contentUrl: `${dir}/1-missing.m4b` }],
+      }),
+    );
+
+    expect(await findBookOrbitOfflineManifest(service, 42, 'epub-hash')).toBeNull();
+  });
+
+  it('returns null when a manifest track file is 0 bytes according to appService.stats', async () => {
+    const dir = getBookOrbitOfflineDir('epub-hash');
+    const trackPath = `${dir}/1-empty.m4b`;
+    const { service, files } = makeAppService([trackPath]);
+    service.stats = vi.fn(async () => ({ size: 0 }) as never);
+    files.set(
+      `${dir}/manifest.json`,
+      JSON.stringify({
+        bookId: 42,
+        revision: 'rev-1',
+        duration: 10,
+        chapters: [],
+        assetIds: ['asset-1'],
+        tracks: [{ index: 0, startOffset: 0, duration: 10, contentUrl: trackPath }],
       }),
     );
 

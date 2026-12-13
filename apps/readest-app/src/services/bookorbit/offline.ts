@@ -126,6 +126,14 @@ export const verifyManifestTracksExist = async (
   if (!Array.isArray(manifest.tracks) || manifest.tracks.length === 0) return false;
   for (const track of manifest.tracks) {
     if (!track?.contentUrl || !(await appService.exists(track.contentUrl, 'Books'))) return false;
+    if (typeof appService.stats === 'function') {
+      try {
+        const info = await appService.stats(track.contentUrl, 'Books');
+        if (!info || !Number.isFinite(info.size) || info.size <= 0) return false;
+      } catch {
+        return false;
+      }
+    }
   }
   return true;
 };
@@ -284,6 +292,7 @@ const runDownloadBookOrbitForOffline = async (
           if (signal?.aborted) throw new Error('Download cancelled');
           responseHeaders = await fetchFile();
         }
+        if (signal?.aborted) throw new Error('Download cancelled');
         if (appService.appPlatform === 'tauri') {
           const info = await stat(partDst);
           if (info.size <= 0) {
