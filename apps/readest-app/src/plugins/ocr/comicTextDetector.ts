@@ -3,7 +3,7 @@ import type { InferenceSession } from 'onnxruntime-web/webgpu';
 import { loadModelAsset, MODELS_URL, type ModelAsset } from './modelAssets';
 import { LazyModel } from './lazyModel';
 import { createOnnxSession, loadOnnxRuntime, type OnnxRuntime } from './onnxRuntime';
-import { createOcrCanvas, isHtmlCanvas } from './canvas';
+import { createOcrCanvas } from './canvas';
 
 // PP-OCRv6 tiny, fine-tuned on manga by Kellenok, Apache-2.0. It marks text lines.
 const MODEL: ModelAsset = {
@@ -391,6 +391,7 @@ export interface DetectOptions {
   rightToLeft?: boolean;
   /** Reads a page of columns and paragraphs instead of manga panels. */
   document?: boolean;
+  signal?: AbortSignal;
 }
 
 /**
@@ -623,16 +624,14 @@ export class ComicTextDetector {
     page: ComicPageSize,
     options: DetectOptions,
   ): Promise<ComicTextBlock[]> {
+    options.signal?.throwIfAborted();
     const input = getInputSize(page, options.document ? DOCUMENT_INPUT_SIZE : INPUT_SIZE);
-    const canvas = createOcrCanvas(
-      input.width,
-      input.height,
-      isHtmlCanvas(source) ? source : undefined,
-    );
+    const canvas = createOcrCanvas(input.width, input.height);
     const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) throw new Error('Comic text detector could not create a canvas context');
     context.drawImage(source, 0, 0, input.width, input.height);
     const { data: pixels } = context.getImageData(0, 0, input.width, input.height);
+    canvas.width = canvas.height = 0;
     const x = new runtime.Tensor('float32', makeImageTensor(pixels), [
       1,
       3,
@@ -640,6 +639,7 @@ export class ComicTextDetector {
       input.width,
     ]);
     const outputs = await session.run({ x });
+    options.signal?.throwIfAborted();
     this.#model.throwIfTerminated();
     const map = outputs[session.outputNames[0]!]!.data as Float32Array;
     return groupComicLines(extractComicLines(map, page, input), page, options);

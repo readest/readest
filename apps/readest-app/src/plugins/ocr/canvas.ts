@@ -1,33 +1,13 @@
 export type OcrCanvas = HTMLCanvasElement | OffscreenCanvas;
 
-export const isHtmlCanvas = (canvas: unknown): canvas is HTMLCanvasElement =>
-  typeof canvas === 'object' &&
-  canvas !== null &&
-  'tagName' in canvas &&
-  canvas.tagName === 'CANVAS' &&
-  'ownerDocument' in canvas;
-
-export const isOcrCanvas = (canvas: unknown): canvas is OcrCanvas =>
-  isHtmlCanvas(canvas) ||
+// Tesseract checks the canvas against the constructors of its own window.
+export const isOcrCanvas = (canvas: CanvasImageSource): canvas is OcrCanvas =>
+  (typeof HTMLCanvasElement !== 'undefined' && canvas instanceof HTMLCanvasElement) ||
   (typeof OffscreenCanvas !== 'undefined' && canvas instanceof OffscreenCanvas);
 
-export const createOcrCanvas = (
-  width: number,
-  height: number,
-  source?: HTMLCanvasElement,
-): OcrCanvas => {
-  let canvas: OcrCanvas;
-  if (source || typeof document !== 'undefined') {
-    const doc =
-      source?.ownerDocument.defaultView?.frameElement?.ownerDocument ??
-      source?.ownerDocument ??
-      document;
-    canvas = doc.createElement('canvas');
-  } else if (typeof OffscreenCanvas !== 'undefined') {
-    canvas = new OffscreenCanvas(width, height);
-  } else {
-    throw new Error('OCR could not create a canvas');
-  }
+export const createOcrCanvas = (width: number, height: number): OcrCanvas => {
+  if (typeof document === 'undefined') return new OffscreenCanvas(width, height);
+  const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   return canvas;

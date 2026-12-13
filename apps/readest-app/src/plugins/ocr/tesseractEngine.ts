@@ -14,7 +14,6 @@ import { LazyModel } from './lazyModel';
 import { loadModelAsset } from './modelAssets';
 import {
   drawMangaTextCrop,
-  MANGA_CROP_BORDER,
   makeMangaTextCrops,
   readCanvasRgba,
   type MangaTextCrop,
@@ -24,7 +23,7 @@ import { PaddleRecognizer, readerFor, type LineReader } from './paddleRecognizer
 import { getOcrLineSeparator, type OcrPage, type OcrTextBlock } from '@/services/plugins/ocr';
 import { adaptTesseractPage, type TesseractPageData } from './tesseractAdapter';
 import { getTesseractLanguageAsset } from './tesseractLanguageAssets';
-import { createOcrCanvas, isHtmlCanvas, isOcrCanvas, type OcrCanvas } from './canvas';
+import { createOcrCanvas, isOcrCanvas, type OcrCanvas } from './canvas';
 import { yieldToCancellation } from './yieldToCancellation';
 
 const DEFAULT_LANGUAGES = ['eng'] as const;
@@ -216,7 +215,7 @@ const drawPage = (
   image: CanvasImageSource,
   { width, height }: { width: number; height: number },
 ): OcrCanvas => {
-  const canvas = createOcrCanvas(width, height, isHtmlCanvas(image) ? image : undefined);
+  const canvas = createOcrCanvas(width, height);
   const context = canvas.getContext('2d');
   if (!context) throw new Error('OCR could not prepare the page canvas');
   context.imageSmoothingEnabled = true;
@@ -297,7 +296,18 @@ export class TesseractOcrEngine {
     const prepared = await prepareMangaImage(image, page, this.#loadMangaImage);
     signal?.throwIfAborted();
     if (this.#terminated) throw new Error('OCR engine has been terminated');
-    if (!this.#mangaMode && !this.#lineReader) return this.#recognizeWholePage(prepared, signal);
+    if (!this.#mangaMode && !this.#lineReader) {
+      const canvas = prepared.image;
+      if (canvas !== image && 'convertToBlob' in canvas) {
+        // Start the model while encoding, then release the temporary pixels.
+        this.#prepareRecognizer();
+        const png = await canvas.convertToBlob();
+        canvas.width = canvas.height = 0;
+        signal?.throwIfAborted();
+        return this.#recognizeWholePage({ image: png, page: prepared.page }, signal);
+      }
+      return this.#recognizeWholePage(prepared, signal);
+    }
     const result = await this.#recognizeLines(prepared, signal);
     // A page read without the detector or reader, or only in part, is read again once they load.
     if (this.#mangaDetectorUnavailable || this.#lineRecognizerUnavailable)
@@ -328,6 +338,7 @@ export class TesseractOcrEngine {
           japanese: isJapaneseLanguage(this.#textLanguage),
           rightToLeft: isRightToLeft(this.#textLanguage, ...this.#languages),
           document: !this.#mangaMode,
+          signal,
         },
       );
     } catch (error) {
@@ -372,7 +383,7 @@ export class TesseractOcrEngine {
     const from = this.#lineReader ? 0.5 : 0;
     let incomplete = false;
     try {
-      await this.#readWithTesseract(rest, prepared.image, from, read, signal);
+      await this.#readWithTesseract(rest, from, read, signal);
     } catch (error) {
       signal?.throwIfAborted();
       if (this.#terminated || !read.size) throw error;
@@ -452,7 +463,6 @@ export class TesseractOcrEngine {
   /** Reads each crop with Tesseract into `read`. */
   async #readWithTesseract(
     crops: readonly MangaTextCrop[],
-    source: OcrCanvas,
     from: number,
     read: Map<MangaTextCrop, MangaRecognition>,
     signal?: AbortSignal,
@@ -464,7 +474,7 @@ export class TesseractOcrEngine {
       this.#mangaLineProgress = { index, total: crops.length, from };
       try {
         const data = await this.#runTesseract(
-          drawMangaTextCrop(crop, MANGA_CROP_BORDER, source),
+          drawMangaTextCrop(crop),
           crop.vertical ? PSM.SINGLE_BLOCK_VERT_TEXT : PSM.SINGLE_LINE,
           { text: true, blocks: false },
           signal,
@@ -479,7 +489,10 @@ export class TesseractOcrEngine {
     }
   }
 
-  async #recognizeWholePage(prepared: PreparedMangaImage, signal?: AbortSignal): Promise<OcrPage> {
+  async #recognizeWholePage(
+    prepared: { image: ImageLike; page: OcrImagePage },
+    signal?: AbortSignal,
+  ): Promise<OcrPage> {
     const output = { text: false, blocks: true };
     const data = await this.#runTesseract(prepared.image, PSM.AUTO, output, signal);
     const result = adaptTesseractPage(data, {

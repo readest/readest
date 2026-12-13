@@ -1,5 +1,5 @@
 import type { ComicPoint, ComicTextLine } from './comicTextDetector';
-import { createOcrCanvas, isHtmlCanvas, type OcrCanvas } from './canvas';
+import { createOcrCanvas, type OcrCanvas } from './canvas';
 
 export interface RgbaImage {
   data: Uint8ClampedArray;
@@ -209,17 +209,9 @@ export const makeMangaTextCrops = (
   });
 };
 
-/** Draws a crop, in the document of `source` when that's an HTML canvas. */
-export const drawMangaTextCrop = (
-  crop: MangaTextCrop,
-  border: number,
-  source?: OcrCanvas,
-): OcrCanvas => {
-  const canvas = createOcrCanvas(
-    crop.width + border * 2,
-    crop.height + border * 2,
-    isHtmlCanvas(source) ? source : undefined,
-  );
+export const drawMangaTextCrop = (crop: MangaTextCrop): OcrCanvas => {
+  const border = MANGA_CROP_BORDER;
+  const canvas = createOcrCanvas(crop.width + border * 2, crop.height + border * 2);
   const context = canvas.getContext('2d');
   if (!context) throw new Error('OCR could not draw the text crop');
   context.fillStyle = '#fff';
