@@ -119,21 +119,26 @@ export const loadBookOrbitOfflineManifest = async (
   }
 };
 
+const hasValidLocalTrackFile = async (appService: AppService, path: string): Promise<boolean> => {
+  if (!path || !(await appService.exists(path, 'Books'))) return false;
+  if (typeof appService.stats === 'function') {
+    try {
+      const info = await appService.stats(path, 'Books');
+      if (!info || !Number.isFinite(info.size) || info.size <= 0) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+};
+
 export const verifyManifestTracksExist = async (
   appService: AppService,
   manifest: BookOrbitOfflineManifest,
 ): Promise<boolean> => {
   if (!Array.isArray(manifest.tracks) || manifest.tracks.length === 0) return false;
   for (const track of manifest.tracks) {
-    if (!track?.contentUrl || !(await appService.exists(track.contentUrl, 'Books'))) return false;
-    if (typeof appService.stats === 'function') {
-      try {
-        const info = await appService.stats(track.contentUrl, 'Books');
-        if (!info || !Number.isFinite(info.size) || info.size <= 0) return false;
-      } catch {
-        return false;
-      }
-    }
+    if (!(await hasValidLocalTrackFile(appService, track?.contentUrl))) return false;
   }
   return true;
 };
@@ -252,7 +257,7 @@ const runDownloadBookOrbitForOffline = async (
 
   for (const file of files) {
     if (signal?.aborted) throw new Error('Download cancelled');
-    if (!(await appService.exists(file.path, 'Books'))) {
+    if (!(await hasValidLocalTrackFile(appService, file.path))) {
       const dst = await appService.resolveFilePath(file.path, 'Books');
       const partSuffix = `.${attemptId}.part`;
       const partRelPath = `${file.path}${partSuffix}`;

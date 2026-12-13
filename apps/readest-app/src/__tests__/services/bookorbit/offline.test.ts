@@ -304,6 +304,21 @@ describe('downloadBookOrbitForOffline', () => {
     );
   });
 
+  it('re-downloads a 0-byte existing track on retry while skipping valid non-empty tracks', async () => {
+    const dir = getBookOrbitOfflineDir('epub-hash');
+    const track1 = `${dir}/1-asset-1.m4b`;
+    const track2 = `${dir}/2-asset-2.m4b`;
+    const { service } = makeAppService([track1, track2]);
+    service.stats = vi.fn(async (path: string) => ({ size: path === track1 ? 100 : 0 }) as never);
+
+    await downloadBookOrbitForOffline(service, 'epub-hash', 42);
+
+    expect(downloadFileMock).toHaveBeenCalledTimes(1);
+    expect(downloadFileMock.mock.calls[0]![0].url).toBe(
+      'https://bookorbit.local/api/v1/audiobooks/42/assets/asset-2/content',
+    );
+  });
+
   it('sanitizes and caps server-supplied assetId and format against path traversal and overlong names', async () => {
     const { service } = makeAppService();
     getManifestMock.mockResolvedValue({
