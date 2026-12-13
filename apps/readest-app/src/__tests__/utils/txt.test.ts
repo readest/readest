@@ -515,6 +515,26 @@ describe('extractChaptersFromSegment — Chinese (zh)', () => {
     expect(titles.some((t) => t.includes('番外 第2章'))).toBe(true);
     expect(titles.some((t) => t.includes('番外 灰猫'))).toBe(true);
   });
+
+  it('should keep a hyphen in a chapter title (issue #8666)', () => {
+    const text = [
+      '第六十九章 护身符',
+      '这是第六十九章的正文内容。',
+      '第七十章 “2-049”抵达',
+      '这是第七十章的正文内容。',
+      '第一百三十九章 研究“3-0782”',
+      '这是第一百三十九章的正文内容。',
+    ].join('\n');
+    const chapters = extractChapters(text, 'zh');
+    expect(chapters.map((c) => c.title)).toEqual([
+      '第六十九章 护身符',
+      '第七十章 “2-049”抵达',
+      '第一百三十九章 研究“3-0782”',
+    ]);
+    expect(chapters[1]!.content).toBe(
+      '<h2>第七十章 “2-049”抵达</h2><p>这是第七十章的正文内容。</p>',
+    );
+  });
 });
 
 // ---------------------------------------------------------------------------
