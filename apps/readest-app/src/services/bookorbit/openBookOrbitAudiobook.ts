@@ -1,25 +1,26 @@
-// Opens a playback session for a BookOrbit audiobook (#6224).
+// Opens a playback session for a BookOrbit audiobook (#6224, #8659).
 //
-// Everything the generic OPDS path has to work for, the manifest supplies in
-// one request: ordered tracks, real durations, real chapters. Nothing is
-// downloaded to build the timeline, and only the track being played is
-// fetched.
+// When a locally downloaded offline copy exists (`bookorbit-offline/`), tracks
+// and chapters load straight from disk so playback works offline and uses
+// NativeAudiobookClock on iOS/Android (avoiding WKWebView OOM on long M4Bs).
 //
-// Where the loopback media proxy is available the tracks stream through it:
-// it is a real origin, so `Range` works and only the part being listened to is
-// fetched. BookOrbit's own URL cannot be given to a media element at all
-// (`Cross-Origin-Resource-Policy: same-origin`), so elsewhere -- the web build,
-// iOS -- BlobAudioClock fetches one whole track at a time through the client
-// and releases the previous one. See ./mediaProxy.
+// Otherwise, the manifest supplies ordered tracks, real durations, and real
+// chapters in one request. Where the loopback media proxy is available the
+// tracks stream through it (`Range` works); elsewhere BlobAudioClock fetches
+// one whole track at a time through the client and releases the previous one.
+import { convertFileSrc } from '@tauri-apps/api/core';
 import { BlobAudioClock, HtmlAudioClock } from '@/services/audiobook/AudiobookClock';
 import { AudiobookController } from '@/services/audiobook/AudiobookController';
 import type { AudiobookSource } from '@/services/audiobook/AudiobookController';
+import { NativeAudiobookClock } from '@/services/audiobook/NativeAudiobookClock';
+import { isTauriAppPlatform } from '@/services/environment';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import type { TTSMediaBridgeMeta } from '@/services/tts/ttsMediaBridge';
 import { useLibraryStore } from '@/store/libraryStore';
+import type { ABSChapter, ABSTrack } from '@/types/audiobookshelf';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
-import { uniqueId } from '@/utils/misc';
+import { getOSPlatform, uniqueId } from '@/utils/misc';
 import { parseBookOrbitAudioFilePath } from './audiobookId';
 import { createBookOrbitClient } from './createClient';
 import { openBookOrbitMediaProxy } from './mediaProxy';
@@ -30,6 +31,7 @@ import {
   manifestChapters,
   manifestTracks,
 } from './manifest';
+import { findBookOrbitOfflineManifest } from './offline';
 
 export interface BookOrbitAudiobookSession {
   bookKey: string;
@@ -38,6 +40,20 @@ export interface BookOrbitAudiobookSession {
 
 /** Matches the ABS syncer: keep the row live in the store, write to disk rarely. */
 const PERSIST_THROTTLE_MS = 15000;
+
+/** Bound server position fetch when playing an offline download. */
+const OFFLINE_SESSION_TIMEOUT_MS = 5000;
+
+const isAndroidTauri = (): boolean => isTauriAppPlatform() && getOSPlatform() === 'android';
+const isLinuxTauri = (): boolean => isTauriAppPlatform() && getOSPlatform() === 'linux';
+
+const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('timeout')), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+};
 
 /**
  * Record the book's length on its library row.
@@ -102,32 +118,63 @@ export const openBookOrbitAudiobookSession = async (input: {
     return { bookKey: existing.bookKey, controller: existing.controller as AudiobookController };
   }
 
+  const offline = await findBookOrbitOfflineManifest(appService, bookId, book.hash);
   const client = createBookOrbitClient();
-  if (!client) return null;
+  if (!offline && !client) return null;
 
-  const manifest = await client.getManifest(bookId);
-  const tracks = manifestTracks(manifest);
-  const chapters = manifestChapters(manifest);
-  const assetIds = manifestAssetIds(manifest);
+  let tracks: ABSTrack[];
+  let chapters: ABSChapter[];
+  let assetIds: string[];
+  let manifestRevision: string;
+  let title = book.title;
+  let author = book.author;
+
+  if (offline) {
+    tracks = await Promise.all(
+      offline.manifest.tracks.map(async (track) => ({
+        ...track,
+        contentUrl: await appService.resolveFilePath(track.contentUrl, 'Books'),
+      })),
+    );
+    chapters = offline.manifest.chapters;
+    assetIds = offline.manifest.assetIds;
+    manifestRevision = offline.manifest.revision;
+  } else {
+    const manifest = await client!.getManifest(bookId);
+    tracks = manifestTracks(manifest);
+    chapters = manifestChapters(manifest);
+    assetIds = manifestAssetIds(manifest);
+    manifestRevision = manifest.revision;
+    title = manifest.book.title || book.title;
+    author = manifest.book.authors.join(' & ') || book.author;
+  }
+
   if (tracks.length === 0) return null;
 
-  const totalDuration = tracks.reduce((sum, track) => sum + track.duration, 0);
+  const totalDuration = offline
+    ? offline.manifest.duration
+    : tracks.reduce((sum, track) => sum + track.duration, 0);
 
   // Best effort: a server without a stored position, or an unreachable one,
   // just means we fall back to the local progress.
   let serverPositionSec = 0;
   let baseRevision = 0;
-  try {
-    const state = await client.getPlaybackState(bookId);
-    if (state?.assetId) {
-      // The stored position is an offset *within one asset*, not into the
-      // book, so it has to be placed on the timeline before it means anything.
-      serverPositionSec =
-        globalFromAssetPosition(tracks, assetIds, state.assetId, state.positionMs ?? 0) ?? 0;
+  if (client) {
+    try {
+      const fetchState = client.getPlaybackState(bookId);
+      const state = offline
+        ? await withTimeout(fetchState, OFFLINE_SESSION_TIMEOUT_MS)
+        : await fetchState;
+      if (state?.assetId) {
+        // The stored position is an offset *within one asset*, not into the
+        // book, so it has to be placed on the timeline before it means anything.
+        serverPositionSec =
+          globalFromAssetPosition(tracks, assetIds, state.assetId, state.positionMs ?? 0) ?? 0;
+      }
+      baseRevision = state?.revision ?? 0;
+    } catch {
+      serverPositionSec = 0;
     }
-    baseRevision = state?.revision ?? 0;
-  } catch {
-    serverPositionSec = 0;
   }
 
   // Push the position back so BookOrbit's own player (and anything else
@@ -141,6 +188,7 @@ export const openBookOrbitAudiobookSession = async (input: {
   // position from seconds earlier.
   let queuedPosition: number | null = null;
   const pushPosition = async (positionSec: number): Promise<void> => {
+    if (!client) return;
     if (pushInFlight) {
       queuedPosition = positionSec;
       return;
@@ -154,7 +202,7 @@ export const openBookOrbitAudiobookSession = async (input: {
         capturedAt: new Date().toISOString(),
         operationId: crypto.randomUUID(),
         baseRevision,
-        manifestRevision: manifest.revision,
+        manifestRevision,
       });
       baseRevision = (written as { revision?: number })?.revision ?? baseRevision + 1;
     } catch {
@@ -175,31 +223,47 @@ export const openBookOrbitAudiobookSession = async (input: {
   };
 
   const mimeByUrl = new Map(tracks.map((track) => [track.contentUrl, track.mimeType]));
-  const streamUrl = await openBookOrbitMediaProxy(client);
+  const streamUrl = offline || !client ? null : await openBookOrbitMediaProxy(client);
   recordDuration(appService, book.hash, totalDuration);
   const saveProgress = makeProgressSaver(appService, book.hash, totalDuration);
 
+  // Offline playback mirrors openAudiobook.ts: iOS and Android use the native
+  // clock directly from file paths (avoiding WKWebView OOM on iOS and Android's
+  // custom-scheme seek limitation), Linux reads from disk via BlobAudioClock,
+  // and macOS/Windows use convertFileSrc with HtmlAudioClock.
+  const nativeClock = !!offline && (appService.isIOSApp || isAndroidTauri());
+  const offlineBlobClock = !!offline && !nativeClock && isLinuxTauri();
+
   const source: AudiobookSource = {
     itemId: String(bookId),
-    title: manifest.book.title || book.title,
-    author: manifest.book.authors.join(' & ') || book.author,
+    title,
+    author,
     tracks,
     chapters,
-    // A streamable loopback URL where the proxy is available; otherwise the
-    // content path, which the blob loader below fetches.
-    resolveUrl: (contentPath: string) => streamUrl?.(contentPath) ?? contentPath,
+    resolveUrl: offline
+      ? (path: string) => (nativeClock || offlineBlobClock ? path : convertFileSrc(path))
+      : (contentPath: string) => streamUrl?.(contentPath) ?? contentPath,
     startAt: resolveStartAt(serverPositionSec, book, totalDuration),
   };
 
-  const clock = streamUrl
-    ? new HtmlAudioClock()
-    : new BlobAudioClock(async (contentPath) => {
-        const res = await client.fetchAsset(contentPath);
-        if (!res.ok) throw new Error(`BookOrbit asset fetch failed: ${res.status}`);
-        return new Blob([await res.arrayBuffer()], {
-          type: mimeByUrl.get(contentPath) ?? 'audio/mpeg',
-        });
-      });
+  const clock = nativeClock
+    ? new NativeAudiobookClock()
+    : offlineBlobClock
+      ? new BlobAudioClock(async (path) => {
+          const bytes = await appService.readFile(path, 'None', 'binary');
+          return new Blob([bytes], {
+            type: mimeByUrl.get(path) ?? 'audio/mpeg',
+          });
+        })
+      : offline || streamUrl
+        ? new HtmlAudioClock()
+        : new BlobAudioClock(async (contentPath) => {
+            const res = await client!.fetchAsset(contentPath);
+            if (!res.ok) throw new Error(`BookOrbit asset fetch failed: ${res.status}`);
+            return new Blob([await res.arrayBuffer()], {
+              type: mimeByUrl.get(contentPath) ?? 'audio/mpeg',
+            });
+          });
 
   const controller = new AudiobookController(source, clock, {
     onTick: (position) => {
@@ -224,7 +288,7 @@ export const openBookOrbitAudiobookSession = async (input: {
     author: source.author,
     coverImageUrl: book.coverImageUrl ?? null,
     metadataMode: 'chapter',
-    ownsAudioFocus: false,
+    ownsAudioFocus: nativeClock,
     getSectionLabel: () => controller.getCurrentChapter()?.title,
   };
   ttsSessionManager.claim(bookKey, controller, meta);

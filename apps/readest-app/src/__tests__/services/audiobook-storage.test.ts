@@ -416,4 +416,156 @@ describe('paired audiobook storage', () => {
 
     expect(storage.deleteDir).not.toHaveBeenCalled();
   });
+
+  it('cleans up downloaded BookOrbit offline files when unpairing', async () => {
+    const storage = makeStorage();
+    const persist = vi.fn().mockResolvedValue(undefined);
+    const bookOrbitDownloaded: PairedAudiobook = {
+      version: 1,
+      files: [{ id: 'bookorbit', name: 'Dune', path: 'bookorbit://42', duration: 100 }],
+      chapters: [],
+      mappings: [],
+      createdAt: 2,
+      offlineDownloadedAt: 1000,
+      source: {
+        kind: 'bookorbit',
+        bookId: 42,
+        tracks: [
+          {
+            index: 0,
+            startOffset: 0,
+            duration: 100,
+            contentUrl: '/api/v1/audiobooks/42/assets/1/content',
+          },
+        ],
+      },
+    };
+
+    await removePairedAudiobook(storage, 'book-hash', bookOrbitDownloaded, persist);
+
+    expect(persist).toHaveBeenCalledWith(undefined);
+    expect(storage.deleteDir).toHaveBeenCalledWith('book-hash/bookorbit-offline', 'Books', true);
+    expect(persist.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(storage.deleteDir).mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('does not touch disk when unpairing a BookOrbit pairing with no offline copy', async () => {
+    const storage = { ...makeStorage(), exists: vi.fn().mockResolvedValue(false) };
+    const persist = vi.fn().mockResolvedValue(undefined);
+    const bookOrbitStreamed: PairedAudiobook = {
+      version: 1,
+      files: [{ id: 'bookorbit', name: 'Dune', path: 'bookorbit://42', duration: 100 }],
+      chapters: [],
+      mappings: [],
+      createdAt: 2,
+      source: {
+        kind: 'bookorbit',
+        bookId: 42,
+        tracks: [
+          {
+            index: 0,
+            startOffset: 0,
+            duration: 100,
+            contentUrl: '/api/v1/audiobooks/42/assets/1/content',
+          },
+        ],
+      },
+    };
+
+    await removePairedAudiobook(storage, 'book-hash', bookOrbitStreamed, persist);
+
+    expect(persist).toHaveBeenCalledWith(undefined);
+    expect(storage.deleteDir).not.toHaveBeenCalled();
+  });
+
+  it('cleans up downloaded BookOrbit offline files when replaced by a different pairing, but keeps them when updating mappings for the same bookId', async () => {
+    const storage = makeStorage();
+    const previous: PairedAudiobook = {
+      version: 1,
+      files: [{ id: 'bookorbit', name: 'Dune', path: 'bookorbit://42', duration: 100 }],
+      chapters: [],
+      mappings: [],
+      createdAt: 1,
+      offlineDownloadedAt: 500,
+      source: {
+        kind: 'bookorbit',
+        bookId: 42,
+        tracks: [
+          {
+            index: 0,
+            startOffset: 0,
+            duration: 100,
+            contentUrl: '/api/v1/audiobooks/42/assets/1/content',
+          },
+        ],
+      },
+    };
+
+    // Updating mappings for the same BookOrbit bookId keeps the offline files.
+    await persistStreamedPairedAudiobook(
+      storage,
+      'book-hash',
+      { ...previous, mappings: [{ ebookChapterId: 'ch1.xhtml', audioChapterId: 'c1' }] },
+      previous,
+      vi.fn().mockResolvedValue(undefined),
+    );
+    expect(storage.deleteDir).not.toHaveBeenCalled();
+
+    // Replacing with an ABS pairing deletes the old BookOrbit offline directory.
+    await persistStreamedPairedAudiobook(
+      storage,
+      'book-hash',
+      streamed,
+      previous,
+      vi.fn().mockResolvedValue(undefined),
+    );
+    expect(storage.deleteDir).toHaveBeenCalledWith('book-hash/bookorbit-offline', 'Books', true);
+  });
+
+  it('cleans up downloaded BookOrbit offline files when replaced with local audio files', async () => {
+    const storage = makeStorage();
+    const file = new File(['new'], 'new.mp3', { type: 'audio/mpeg' });
+    const previous: PairedAudiobook = {
+      version: 1,
+      files: [{ id: 'bookorbit', name: 'Dune', path: 'bookorbit://42', duration: 100 }],
+      chapters: [],
+      mappings: [],
+      createdAt: 1,
+      offlineDownloadedAt: 500,
+      source: {
+        kind: 'bookorbit',
+        bookId: 42,
+        tracks: [
+          {
+            index: 0,
+            startOffset: 0,
+            duration: 100,
+            contentUrl: '/api/v1/audiobooks/42/assets/1/content',
+          },
+        ],
+      },
+    };
+
+    await replacePairedAudiobook(
+      storage,
+      'book-hash',
+      [],
+      [
+        {
+          file,
+          metadata: {
+            id: 'audio-0',
+            name: file.name,
+            duration: 20,
+            chapters: [{ id: 'audio-0:0', fileId: 'audio-0', label: 'New', start: 0, end: 20 }],
+          },
+        },
+      ],
+      previous,
+      vi.fn().mockResolvedValue(undefined),
+    );
+
+    expect(storage.deleteDir).toHaveBeenCalledWith('book-hash/bookorbit-offline', 'Books', true);
+  });
 });

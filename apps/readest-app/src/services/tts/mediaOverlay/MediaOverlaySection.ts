@@ -7,7 +7,7 @@
 // text-to-audio alignment is needed anywhere.
 
 import type { BookDoc } from '@/libs/document';
-import type { PairedAudiobookAbsSource } from '@/types/book';
+import type { PairedAudiobookAbsSource, PairedAudiobookBookOrbitSource } from '@/types/book';
 import { normalizeLyricText } from '@/utils/ttsLyrics';
 import { createTTSNodeFilter } from '../nodeFilter';
 import type { TimelineSentence } from '../SectionTimeline';
@@ -46,8 +46,10 @@ export interface OverlayRecording {
   href: string;
   // Where each of those files starts in it, in seconds.
   offsets: Map<string, number>;
-  source: PairedAudiobookAbsSource;
+  source: PairedAudiobookAbsSource | PairedAudiobookBookOrbitSource;
   narrator?: string;
+  /** Book hash that owns any paired offline copy (e.g. BookOrbit-paired EPUB). */
+  bookHash?: string;
 }
 
 const SSML_NS = 'http://www.w3.org/2001/10/synthesis';

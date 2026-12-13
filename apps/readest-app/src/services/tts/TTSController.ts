@@ -1,6 +1,11 @@
 import { FoliateView, ViewTTS } from '@/types/view';
 import { AppService } from '@/types/system';
-import type { PageInfo, PairedAudiobook, PairedAudiobookAbsSource } from '@/types/book';
+import type {
+  PageInfo,
+  PairedAudiobook,
+  PairedAudiobookAbsSource,
+  PairedAudiobookBookOrbitSource,
+} from '@/types/book';
 import { SectionItem } from '@/libs/document';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { transformTTSSectionDocument } from './transformDoc';
@@ -719,10 +724,11 @@ export class TTSController extends EventTarget {
   }
 
   #usesPairedAudiobook(book: FoliateView['book']): boolean {
-    return this.#pairedAudiobookAvailable(book);
+    return !this.#overlayRecording && this.#pairedAudiobookAvailable(book);
   }
 
   #attachNarrationSource(book: FoliateView['book']): void {
+    const bookHash = this.bookKey?.split('-')[0] || undefined;
     if (this.#usesPairedAudiobook(book) && this.#pairedAudiobook && this.appService) {
       const narrator = this.#pairedAudiobook.narrator;
       const source = this.#pairedAudiobook.source;
@@ -735,20 +741,10 @@ export class TTSController extends EventTarget {
         return;
       }
       if (source?.kind === 'bookorbit') {
-        // Streamed like the above, but the tracks cannot be handed to a media
-        // element as URLs at all: BookOrbit marks its audio
-        // `Cross-Origin-Resource-Policy: same-origin`, so `loadTrack` fetches
-        // each one natively and the composite plays it from a blob.
         this.ttsMediaOverlayClient.attachSource({
           ...(narrator ? { narrator } : {}),
           textHighlight: false,
-          resolveTracks: async () =>
-            (await import('@/services/bookorbit/narration')).bookOrbitNarrationTracks(source),
-          loadTrack: async (path) =>
-            (await import('@/services/bookorbit/narration')).loadBookOrbitTrack(path),
-          loadBlob: async () => {
-            throw new Error('BookOrbit server not found');
-          },
+          ...this.#bookOrbitStream(source, bookHash),
         });
         return;
       }
@@ -768,7 +764,18 @@ export class TTSController extends EventTarget {
       return;
     }
     if (this.#overlayRecording) {
-      const { source, narrator = book.media?.narrator } = this.#overlayRecording;
+      const {
+        source,
+        narrator = book.media?.narrator,
+        bookHash: recordingBookHash,
+      } = this.#overlayRecording;
+      if (source.kind === 'bookorbit') {
+        this.ttsMediaOverlayClient.attachSource({
+          ...(narrator ? { narrator } : {}),
+          ...this.#bookOrbitStream(source, recordingBookHash ?? bookHash),
+        });
+        return;
+      }
       this.ttsMediaOverlayClient.attachSource({
         ...(narrator ? { narrator } : {}),
         ...this.#absStream(source),
@@ -778,21 +785,62 @@ export class TTSController extends EventTarget {
     this.ttsMediaOverlayClient.attachBook(book);
   }
 
-  // Streamed from the server: the tracks resolve to URLs carrying the live
-  // token, and there is no blob to fall back to. Loaded on demand so the
-  // server store (and its settings graph) stays out of this module's imports
-  // for every other book.
+  // Offline-first Audiobookshelf track resolver (#8659): prefers a locally
+  // downloaded copy of the matching audiobook when available, falling back to
+  // streaming URLs carrying the live token. Loaded on demand so the server
+  // store (and its settings graph) stays out of this module's imports for
+  // every other book.
   #absStream(source: PairedAudiobookAbsSource) {
     return {
       resolveTracks: async () => {
+        if (this.appService) {
+          const { findOfflineAbsManifest, resolveOfflineNarrationTracks } = await import(
+            '@/services/audiobook/offlineNarration'
+          );
+          const offline = await findOfflineAbsManifest(
+            this.appService,
+            source.serverId,
+            source.itemId,
+          );
+          if (offline) {
+            const localTracks = await resolveOfflineNarrationTracks(
+              this.appService,
+              offline.manifest.tracks,
+            );
+            if (localTracks) return localTracks;
+          }
+        }
         const [{ absNarrationTracks }, { getMediaProxyBase }] = await Promise.all([
           import('@/services/audiobook/absPairing'),
           import('@/services/audiobook/mediaProxy'),
         ]);
         return absNarrationTracks(source, await getMediaProxyBase());
       },
+      loadTrack: async (path: string) => {
+        if (!this.appService) throw new Error('Audiobookshelf server not found');
+        const { loadOfflineNarrationTrack } = await import('@/services/audiobook/offlineNarration');
+        return await loadOfflineNarrationTrack(this.appService, path);
+      },
       loadBlob: async () => {
         throw new Error('Audiobookshelf server not found');
+      },
+    };
+  }
+
+  // Offline-first BookOrbit track resolver (#8659): prefers a locally
+  // downloaded copy when available, otherwise streams via the loopback media
+  // proxy or loads individual tracks through BookOrbitClient.
+  #bookOrbitStream(source: PairedAudiobookBookOrbitSource, bookHash?: string) {
+    return {
+      resolveTracks: async () =>
+        (await import('@/services/bookorbit/narration')).bookOrbitNarrationTracks(source, {
+          appService: this.appService,
+          bookHash,
+        }),
+      loadTrack: async (path: string) =>
+        (await import('@/services/bookorbit/narration')).loadBookOrbitTrack(path, this.appService),
+      loadBlob: async () => {
+        throw new Error('BookOrbit server not found');
       },
     };
   }

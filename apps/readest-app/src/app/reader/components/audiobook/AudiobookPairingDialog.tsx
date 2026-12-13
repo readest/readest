@@ -6,6 +6,7 @@ import {
   MdArrowDropDown,
   MdAudiotrack,
   MdDeleteOutline,
+  MdDownload,
   MdFolderOpen,
   MdHeadphones,
   MdPlayArrow,
@@ -36,6 +37,11 @@ import {
   removePairedAudiobook,
   type AudiobookImportFile,
 } from '@/services/audiobook/storage';
+import {
+  downloadBookOrbitForOffline,
+  loadBookOrbitOfflineManifest,
+  removeBookOrbitOffline,
+} from '@/services/bookorbit/offline';
 import { findABSServerById } from '@/store/absServerStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -110,7 +116,11 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
   const setConfig = useBookDataStore((state) => state.setConfig);
   const saveConfig = useBookDataStore((state) => state.saveConfig);
   const initialAssociation = getConfig(bookKey)?.audiobook ?? null;
-  const [association] = useState<PairedAudiobook | null>(initialAssociation);
+  const [association, setAssociation] = useState<PairedAudiobook | null>(initialAssociation);
+  const [offlineDownloaded, setOfflineDownloaded] = useState(
+    !!initialAssociation?.offlineDownloadedAt,
+  );
+  const downloadAbortRef = useRef<AbortController | null>(null);
   const [step, setStep] = useState<WizardStep>(association ? 'summary' : 'select');
   const [preparedFiles, setPreparedFiles] = useState<PreparedImportFile[]>([]);
   const [preparedAbs, setPreparedAbs] = useState<AbsPairingSource | null>(null);
@@ -177,6 +187,27 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
     },
     [preparedFiles],
   );
+
+  useEffect(
+    () => () => {
+      downloadAbortRef.current?.abort();
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!appService || !book || association?.source?.kind !== 'bookorbit') {
+      setOfflineDownloaded(false);
+      return;
+    }
+    let cancelled = false;
+    void loadBookOrbitOfflineManifest(appService, book.hash).then((manifest) => {
+      if (!cancelled) setOfflineDownloaded(!!manifest);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [appService, book, association?.source]);
 
   // The reader does not always have the library loaded (a deep link opens a
   // book directly), so read it from disk when the store is empty.
@@ -448,6 +479,76 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
     }
   };
 
+  const downloadBookOrbitOffline = async () => {
+    if (!appService || !book || association?.source?.kind !== 'bookorbit') return;
+    setError('');
+    const controller = new AbortController();
+    downloadAbortRef.current = controller;
+    setBusyMessage(_('Downloading audiobook for offline use...'));
+    try {
+      await downloadBookOrbitForOffline(
+        appService,
+        book.hash,
+        association.source.bookId,
+        (progress) => {
+          const percent =
+            progress.total > 0
+              ? Math.min(100, Math.round((progress.progress / progress.total) * 100))
+              : 0;
+          setBusyMessage(_('Downloading audiobook ({{percent}}%)', { percent }));
+        },
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      const nextAssociation: PairedAudiobook = {
+        ...association,
+        offlineDownloadedAt: Date.now(),
+      };
+      await persistAssociation(nextAssociation);
+      setAssociation(nextAssociation);
+      setOfflineDownloaded(true);
+      eventDispatcher.dispatch('toast', {
+        type: 'info',
+        message: _('Audiobook downloaded for offline use.'),
+      });
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : _('Failed to download the audiobook for offline use.'),
+        );
+      }
+    } finally {
+      if (downloadAbortRef.current === controller) downloadAbortRef.current = null;
+      setBusyMessage('');
+    }
+  };
+
+  const removeBookOrbitOfflineCopy = async () => {
+    if (!appService || !book || association?.source?.kind !== 'bookorbit') return;
+    setError('');
+    setBusyMessage(_('Removing offline audiobook'));
+    try {
+      await eventDispatcher.dispatch('tts-stop', { bookKey });
+      await removeBookOrbitOffline(appService, book.hash);
+      const { offlineDownloadedAt: _removed, ...rest } = association;
+      await persistAssociation(rest);
+      setAssociation(rest);
+      setOfflineDownloaded(false);
+      eventDispatcher.dispatch('toast', {
+        type: 'info',
+        message: _('Offline audiobook copy removed.'),
+      });
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : _('Failed to remove the offline audiobook copy.'),
+      );
+    } finally {
+      setBusyMessage('');
+    }
+  };
+
   const renderSummary = () => {
     if (!association) return null;
     const totalDuration = association.files.reduce((total, file) => total + file.duration, 0);
@@ -482,11 +583,16 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
               <p className='truncate font-medium'>{association.title || book?.title}</p>
               <p className='text-neutral-content text-[0.85em]'>
                 {streamedFrom
-                  ? _('{{chapters}} audio chapters · {{duration}} · Streamed from {{server}}', {
-                      chapters: association.chapters.length,
-                      duration: formatAudiobookTimecode(totalDuration),
-                      server: streamedFrom,
-                    })
+                  ? offlineDownloaded
+                    ? _('{{chapters}} audio chapters · {{duration}} · Downloaded for offline use', {
+                        chapters: association.chapters.length,
+                        duration: formatAudiobookTimecode(totalDuration),
+                      })
+                    : _('{{chapters}} audio chapters · {{duration}} · Streamed from {{server}}', {
+                        chapters: association.chapters.length,
+                        duration: formatAudiobookTimecode(totalDuration),
+                        server: streamedFrom,
+                      })
                   : _('{{files}} files · {{chapters}} audio chapters · {{duration}}', {
                       files: association.files.length,
                       chapters: association.chapters.length,
@@ -529,6 +635,16 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
               <MdDeleteOutline className='h-5 w-5' />
               {_('Remove')}
             </button>
+            {association.source?.kind === 'bookorbit' && appService?.appPlatform === 'tauri' && (
+              <button
+                className='btn btn-ghost'
+                disabled={busy}
+                onClick={offlineDownloaded ? removeBookOrbitOfflineCopy : downloadBookOrbitOffline}
+              >
+                {!offlineDownloaded && <MdDownload className='h-5 w-5' />}
+                {offlineDownloaded ? _('Remove Offline Copy') : _('Download for Offline')}
+              </button>
+            )}
             <button className='btn btn-ghost' disabled={busy} onClick={() => setStep('select')}>
               {_('Replace Audio')}
             </button>

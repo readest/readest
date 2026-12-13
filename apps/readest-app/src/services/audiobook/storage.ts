@@ -1,12 +1,14 @@
 import type { ParsedAudiobookFile } from './metadata';
 import type { AudiobookChapterMapping, PairedAudiobook, AudiobookFile } from '@/types/book';
 import type { AppService } from '@/types/system';
+import { getBookOrbitOfflineDir } from '@/utils/audiobook';
 import { makeSafeFilename } from '@/utils/misc';
 
 export type AudiobookStorage = Pick<
   AppService,
   'createDir' | 'copyFile' | 'writeFile' | 'deleteFile' | 'deleteDir'
->;
+> &
+  Partial<Pick<AppService, 'exists'>>;
 
 export interface AudiobookImportFile {
   file: File;
@@ -38,6 +40,24 @@ const deleteAudiobookFiles = async (
       await storage.deleteFile(file.path, 'Books');
     }
   }
+};
+
+/**
+ * Removes any locally downloaded offline copy of a BookOrbit-paired audiobook
+ * stored under `Books/<bookHash>/bookorbit-offline/`.
+ */
+const deleteBookOrbitOfflineCopy = async (
+  storage: AudiobookStorage,
+  bookHash: string,
+  association: PairedAudiobook | undefined,
+): Promise<void> => {
+  if (association?.source?.kind !== 'bookorbit') return;
+  const offlineDir = getBookOrbitOfflineDir(bookHash);
+  const hasOfflineCopy =
+    !!association.offlineDownloadedAt ||
+    (typeof storage.exists === 'function' && (await storage.exists(offlineDir, 'Books')));
+  if (!hasOfflineCopy) return;
+  await storage.deleteDir(offlineDir, 'Books', true);
 };
 
 export const importPairedAudiobook = async (
@@ -116,6 +136,7 @@ export const replacePairedAudiobook = async (
   const obsolete = (previous?.files ?? []).filter((file) => !nextPaths.has(file.path));
   try {
     await deleteAudiobookFiles(storage, bookHash, obsolete);
+    await deleteBookOrbitOfflineCopy(storage, bookHash, previous);
   } catch (error) {
     console.warn('Failed to remove replaced audiobook files:', error);
   }
@@ -137,6 +158,13 @@ export const persistStreamedPairedAudiobook = async (
   await persist(association);
   try {
     await deleteAudiobookFiles(storage, bookHash, previous?.files ?? []);
+    const sameBookOrbitBook =
+      previous?.source?.kind === 'bookorbit' &&
+      association.source?.kind === 'bookorbit' &&
+      previous.source.bookId === association.source.bookId;
+    if (!sameBookOrbitBook) {
+      await deleteBookOrbitOfflineCopy(storage, bookHash, previous);
+    }
   } catch (error) {
     console.warn('Failed to remove replaced audiobook files:', error);
   }
@@ -150,7 +178,9 @@ export const removePairedAudiobook = async (
   persist: (association: undefined) => Promise<void>,
 ): Promise<void> => {
   await persist(undefined);
-  // A streamed pairing never created the directory.
-  if (association.source) return;
+  if (association.source) {
+    await deleteBookOrbitOfflineCopy(storage, bookHash, association);
+    return;
+  }
   await storage.deleteDir(getAudiobookDirectory(bookHash), 'Books', true);
 };

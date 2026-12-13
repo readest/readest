@@ -355,7 +355,7 @@ export class MediaOverlayClient implements TTSClient {
         // does when the media proxy is up), and those stream and seek, so the
         // blob clock is only for the tracks that are not URLs.
         const loadTrack = this.#source.loadTrack;
-        const streamable = tracks.every((track) => /^https?:\/\//.test(track.url));
+        const streamable = tracks.every((track) => /^(https?|asset):\/\//.test(track.url));
         player = loadTrack && !streamable ? new BlobAudioClock(loadTrack) : new HtmlAudioClock();
       }
       const clock = new MultiTrackNarrationClock(tracks, player);

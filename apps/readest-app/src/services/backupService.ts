@@ -8,7 +8,7 @@ import { SystemSettings } from '@/types/settings';
 import type { PageStatEvent, StatBook } from '@/types/statistics';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
 import { getBookDirOfPath, getLibraryFilename, getLocalBookFilename } from '@/utils/book';
-import { getAbsOfflineDir } from '@/utils/audiobook';
+import { getAbsOfflineDir, getBookOrbitOfflineDir } from '@/utils/audiobook';
 import { stampBookConfigSchema } from '@/utils/serializer';
 import { configureZip } from '@/utils/zip';
 import { mergeEntries } from '@/services/vocabulary/entry';
@@ -27,7 +27,11 @@ const BOOK_EXTS = new Set(Object.values(EXTS));
 
 const isAbsOfflineEntry = (entryName: string): boolean => {
   const dir = getBookDirOfPath(entryName);
-  return !!dir && entryName.startsWith(`${getAbsOfflineDir(dir)}/`);
+  return (
+    !!dir &&
+    (entryName.startsWith(`${getAbsOfflineDir(dir)}/`) ||
+      entryName.startsWith(`${getBookOrbitOfflineDir(dir)}/`))
+  );
 };
 
 /** Root-level zip entry name for the backed-up global settings snapshot. */

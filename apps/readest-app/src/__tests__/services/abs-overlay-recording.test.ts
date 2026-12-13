@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BookDoc } from '@/libs/document';
 import { loadOverlayRecording } from '@/services/audiobookshelf/overlayRecording';
 import { useABSServerStore } from '@/store/absServerStore';
+import { useLibraryStore } from '@/store/libraryStore';
+import type { PairedAudiobook } from '@/types/book';
+import { getAbsOfflineDir, getBookOrbitOfflineDir } from '@/utils/audiobook';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
 
@@ -57,6 +60,7 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   getItemExpanded.mockReset().mockResolvedValue(item());
   useABSServerStore.setState({ servers: [{ id: 'srv1', name: 'Home', url: 'http://abs.local' }] });
+  useLibraryStore.setState({ library: [], libraryLoaded: true });
 });
 
 describe('loadOverlayRecording', () => {
@@ -124,5 +128,112 @@ describe('loadOverlayRecording', () => {
     expect(await load({ ...companion, filePath: 'abs://srv1/item1' })).toBeNull();
     expect(await load({ hash: 'h2', format: 'EPUB' } as Book)).toBeNull();
     expect(getItemExpanded).not.toHaveBeenCalled();
+  });
+
+  it('prefers a locally downloaded offline ABS audiobook even when the server is unreachable', async () => {
+    const dir = getAbsOfflineDir('abs-audio-hash');
+    const trackPath = `${dir}/1-book.m4b`;
+    const offlineManifest = {
+      itemId: 'item1',
+      duration: 30,
+      chapters: [
+        { id: 0, start: 0, end: 10, title: 'One' },
+        { id: 1, start: 10, end: 30, title: 'Two' },
+      ],
+      tracks: [{ ...track, contentUrl: trackPath }],
+    };
+    useLibraryStore.setState({
+      library: [
+        {
+          hash: 'abs-audio-hash',
+          format: 'ABS',
+          filePath: 'abs://srv1/item1',
+          absDownloadedAt: 1000,
+        } as unknown as Book,
+      ],
+      libraryLoaded: true,
+    });
+    // Server is completely offline!
+    getItemExpanded.mockRejectedValue(new Error('offline'));
+    const appService = {
+      exists: vi.fn(async (path: string) => path === trackPath),
+      readFile: vi.fn(async () => JSON.stringify(offlineManifest)),
+    } as unknown as AppService;
+
+    const recording = await loadOverlayRecording(appService, companion, bookDoc);
+
+    expect(getItemExpanded).not.toHaveBeenCalled();
+    expect(recording).toEqual({
+      href: 'abs://srv1/item1',
+      offsets: new Map([
+        ['OEBPS/Audio/1.mp3', 0],
+        ['OEBPS/Audio/2.mp3', 10],
+      ]),
+      source: {
+        kind: 'audiobookshelf',
+        serverId: 'srv1',
+        itemId: 'item1',
+        tracks: [{ index: 1, startOffset: 0, duration: 30, contentUrl: trackPath }],
+      },
+    });
+  });
+
+  it('resolves a BookOrbit-paired audio-stripped read-along EPUB using its offline copy or paired source', async () => {
+    const epubBook = { hash: 'bo-epub', format: 'EPUB' } as unknown as Book;
+    const paired: PairedAudiobook = {
+      version: 1,
+      narrator: 'BookOrbit Narrator',
+      files: [{ id: 'bookorbit', name: 'Two Chapters', path: 'bookorbit://7', duration: 30 }],
+      chapters: [
+        { id: 'c1', fileId: 'bookorbit', label: 'One', start: 0, end: 10 },
+        { id: 'c2', fileId: 'bookorbit', label: 'Two', start: 10, end: 30 },
+      ],
+      mappings: [],
+      createdAt: 1,
+      source: {
+        kind: 'bookorbit',
+        bookId: 7,
+        tracks: [
+          {
+            index: 0,
+            startOffset: 0,
+            duration: 30,
+            contentUrl: '/api/v1/audiobooks/7/a/1/content',
+          },
+        ],
+      },
+    };
+    const dir = getBookOrbitOfflineDir('bo-epub');
+    const trackPath = `${dir}/1-a1.m4b`;
+    const offlineManifest = {
+      bookId: 7,
+      revision: 'rev-1',
+      duration: 30,
+      chapters: [
+        { id: 1, start: 0, end: 10, title: 'One' },
+        { id: 2, start: 10, end: 30, title: 'Two' },
+      ],
+      assetIds: ['a1'],
+      tracks: [
+        { index: 0, startOffset: 0, duration: 30, contentUrl: trackPath, mimeType: 'audio/mp4' },
+      ],
+    };
+    const appService = {
+      exists: vi.fn(async (path: string) => path === trackPath),
+      readFile: vi.fn(async () => JSON.stringify(offlineManifest)),
+    } as unknown as AppService;
+
+    const recording = await loadOverlayRecording(appService, epubBook, bookDoc, paired);
+
+    expect(recording).toEqual({
+      href: 'bookorbit://7',
+      bookHash: 'bo-epub',
+      narrator: 'BookOrbit Narrator',
+      offsets: new Map([
+        ['OEBPS/Audio/1.mp3', 0],
+        ['OEBPS/Audio/2.mp3', 10],
+      ]),
+      source: paired.source,
+    });
   });
 });
