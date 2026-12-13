@@ -148,7 +148,9 @@ describe('applyAnnotationResult', () => {
     expect(note.note).toBe('server note');
     expect(note.page).toBe(3);
     expect(note.createdAt).toBe(Date.UTC(2026, 7, 1, 9, 0, 0));
-    expect(note.updatedAt).toBe(NOW);
+    expect(note.updatedAt).toBe(Date.UTC(2026, 7, 1, 9, 0, 0));
+    expect('deletedAt' in note).toBe(true);
+    expect(note.deletedAt).toBeUndefined();
     expect(plan.ack.applied).toEqual([
       { serverId: 7, version: 2, status: 'applied', verified: true },
     ]);
@@ -223,7 +225,8 @@ describe('applyAnnotationResult', () => {
       style: 'squiggly',
       color: 'red',
       note: 'edited note',
-      updatedAt: NOW,
+      updatedAt: Date.UTC(2026, 7, 4, 10, 0, 0),
+      deletedAt: undefined,
     });
     expect(plan.ack.applied).toEqual([
       { serverId: 9, version: 3, status: 'applied' },
@@ -250,5 +253,89 @@ describe('applyAnnotationResult', () => {
       { serverId: 4, status: 'applied' },
       { serverId: 5, status: 'applied' },
     ]);
+  });
+
+  it('clamps future server timestamps to now and preserves datetimeUpdated when present', async () => {
+    const futureAdd = addEntry({
+      datetime: '2026-08-05 12:05:00',
+      datetimeUpdated: '2026-08-05 12:06:00',
+    });
+    const editedAdd = addEntry({
+      serverId: 8,
+      pos0: '/body/DocFragment[5]/body/p[3]/text().0',
+      pos1: '/body/DocFragment[5]/body/p[3]/text().9',
+      datetime: '2026-08-01 09:00:00',
+      datetimeUpdated: '2026-08-03 10:00:00',
+    });
+    const plan = await applyAnnotationResult(
+      HASH,
+      emptyResult({ toApply: { add: [futureAdd, editedAdd], edit: [], delete: [] } }),
+      new Map(),
+      async () => ({ cfi: 'epubcfi(/6/10!/4/4/1:0)', verified: true }),
+      NOW,
+    );
+
+    expect(plan.upserts[0]!.createdAt).toBe(NOW);
+    expect(plan.upserts[0]!.updatedAt).toBe(NOW);
+    expect(plan.upserts[1]!.createdAt).toBe(Date.UTC(2026, 7, 1, 9, 0, 0));
+    expect(plan.upserts[1]!.updatedAt).toBe(Date.UTC(2026, 7, 3, 10, 0, 0));
+    expect(plan.reviveNoteIds).toEqual(plan.upserts.map((u) => u.id));
+  });
+
+  it('clamps edit timestamps, falls back on invalid/null datetimes, preserves add.pageno, and applies correctedPos0/1 locally', async () => {
+    const local = makeNote({
+      id: 'loc1',
+      updatedAt: Date.UTC(2026, 7, 2, 0, 0, 0),
+    });
+    const key = bookOrbitKey(identityOf(local), local.xpointer0!);
+    const invalidAdd = addEntry({
+      serverId: 21,
+      datetime: 'not-a-date',
+      datetimeUpdated: '2026-08-01 00:00:00',
+      pageno: 17,
+    });
+    const futureEdit: ExchangeEditEntry = {
+      serverId: 22,
+      version: 2,
+      key,
+      datetime: identityOf(local),
+      datetimeUpdated: '2026-08-05 12:30:00',
+      drawer: 'lighten',
+      color: 'yellow',
+      text: 'edited',
+      note: 'updated',
+      chapter: null,
+    };
+    const plan = await applyAnnotationResult(
+      HASH,
+      emptyResult({ toApply: { add: [invalidAdd], edit: [futureEdit], delete: [] } }),
+      new Map([[key, local]]),
+      async () => ({
+        cfi: 'epubcfi(/6/10!/4/4/1:0)',
+        verified: true,
+        correctedPos0: '/body/DocFragment[5]/body/p[2]/text().0',
+        correctedPos1: '/body/DocFragment[5]/body/p[2]/text().5',
+      }),
+      NOW,
+    );
+
+    const added = plan.upserts[0]!;
+    expect(added.createdAt).toBe(NOW);
+    expect(added.updatedAt).toBe(NOW);
+    expect(added.page).toBe(17);
+    expect(added.xpointer0).toBe('/body/DocFragment[5]/body/p[2]/text().0');
+    expect(added.xpointer1).toBe('/body/DocFragment[5]/body/p[2]/text().5');
+    expect(added.id).toBe(
+      bookOrbitNoteId(
+        HASH,
+        'annotation',
+        '/body/DocFragment[5]/body/p[2]/text().0',
+        '/body/DocFragment[5]/body/p[2]/text().5',
+      ),
+    );
+    // Only remote adds appear in reviveNoteIds, never edits.
+    expect(plan.reviveNoteIds).toEqual([added.id]);
+    const edited = plan.upserts[1]!;
+    expect(edited.updatedAt).toBe(NOW);
   });
 });

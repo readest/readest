@@ -1,22 +1,35 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { removeBookNoteOverlays } from '@/app/reader/utils/annotatorUtil';
 import { useEnv } from '@/context/EnvContext';
-import { recordExchange } from '@/services/sync/dataFlow/log';
+import { useTranslation } from '@/hooks/useTranslation';
 import type { ChapterResolver, PositionResolver } from '@/services/bookorbit/annotationExchange';
 import { BookOrbitClient } from '@/services/bookorbit/BookOrbitClient';
 import { BookOrbitSyncStore } from '@/services/bookorbit/BookOrbitSyncStore';
-import { isBookOrbitPassEnabled, runBookOrbitNotesPass } from '@/services/bookorbit/notesPass';
+import {
+  isBookOrbitPassEnabled,
+  type MergeNotesOptions,
+  runBookOrbitNotesPass,
+  type SentBookState,
+} from '@/services/bookorbit/notesPass';
 import { SYNC_NOTES_INTERVAL_SEC } from '@/services/constants';
 import { findTocItemBS } from '@/services/nav';
-import { useBookDataStore, useBookConfig } from '@/store/bookDataStore';
+import { recordExchange } from '@/services/sync/dataFlow/log';
+import { useBookConfig, useBookDataStore } from '@/store/bookDataStore';
+import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { useTranslation } from '@/hooks/useTranslation';
-import { BookNote, FIXED_LAYOUT_FORMATS } from '@/types/book';
+import { type BookNote, FIXED_LAYOUT_FORMATS } from '@/types/book';
+import { NOTE_PREFIX } from '@/types/view';
 import { getIndexFromCfi } from '@/utils/cfi';
 import { eventDispatcher } from '@/utils/event';
-import { throttle } from '@/utils/throttle';
 import { getCFIFromXPointer, getCFIFromXPointerRange, getXPointerFromCFI } from '@/utils/xcfi';
 import { useWindowActiveChanged } from './useWindowActiveChanged';
+
+interface CachedBookState {
+  bookHash: string;
+  client: BookOrbitClient;
+  state: SentBookState;
+}
 
 /**
  * Per-book BookOrbit pass, mounted beside useNotesSync: match-check (lists an
@@ -26,37 +39,66 @@ import { useWindowActiveChanged } from './useWindowActiveChanged';
  */
 export const useBookOrbitNotesSync = (bookKey: string) => {
   const _ = useTranslation();
-  const { appService } = useEnv();
-  const { settings } = useSettingsStore();
+  const { envConfig, appService } = useEnv();
+  const bookorbitSettings = useSettingsStore((s) => s.settings.bookorbit);
   const getConfig = useBookDataStore((s) => s.getConfig);
   const setConfig = useBookDataStore((s) => s.setConfig);
+  const saveConfig = useBookDataStore((s) => s.saveConfig);
   const getBookData = useBookDataStore((s) => s.getBookData);
   const { getView } = useReaderStore();
 
+  const bookHash = bookKey.split('-')[0]!;
   const config = useBookConfig(bookKey);
   // Each page turn moves it; the sync passes below follow it.
   const location = useBookDataStore((s) => s.getConfig(bookKey)?.location);
+  // Reading status (including 100% auto-finish) is updated in libraryStore.
+  const readingStatus = useLibraryStore((s) => s.getBookByHash(bookHash)?.readingStatus);
+  const readingStatusUpdatedAt = useLibraryStore(
+    (s) => s.getBookByHash(bookHash)?.readingStatusUpdatedAt,
+  );
+  const mountedRef = useRef(true);
   const passRunning = useRef(false);
+  const pendingRerun = useRef(false);
   const unmatchedHinted = useRef(false);
+  const lastSentBookState = useRef<CachedBookState | null>(null);
+  const lastMergedNotesRef = useRef<BookNote[] | null>(null);
+  const xpointerTriedRef = useRef(new Map<string, string>());
+  const lastRunAtRef = useRef(0);
+  const trailingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const storeRef = useRef<BookOrbitSyncStore | null>(null);
   if (!storeRef.current && appService) {
     storeRef.current = new BookOrbitSyncStore(appService);
   }
 
   const client = useMemo(() => {
-    const bookorbit = settings.bookorbit;
-    return isBookOrbitPassEnabled(bookorbit) ? new BookOrbitClient(bookorbit) : null;
-  }, [settings]);
+    return isBookOrbitPassEnabled(bookorbitSettings)
+      ? new BookOrbitClient(bookorbitSettings)
+      : null;
+  }, [bookorbitSettings]);
+  const activeConnectionRef = useRef({ bookHash, client });
+  activeConnectionRef.current = { bookHash, client };
+
+  useEffect(() => {
+    lastSentBookState.current = null;
+    unmatchedHinted.current = false;
+    xpointerTriedRef.current.clear();
+  }, [bookKey, client]);
 
   const populateXPointers = useCallback(
     async (notes: BookNote[]): Promise<BookNote[]> => {
       const bookData = getBookData(bookKey);
       const view = getView(bookKey);
-      if (!bookData?.bookDoc || !view) return notes;
+      if (!bookData?.bookDoc || !view) return [];
 
       const enriched: BookNote[] = [];
       for (const note of notes) {
-        if (note.cfi && !note.xpointer0) {
+        if (
+          (note.type === 'annotation' || note.type === 'bookmark') &&
+          !note.deletedAt &&
+          note.cfi &&
+          !note.xpointer0
+        ) {
+          if (xpointerTriedRef.current.get(note.id) === note.cfi) continue;
           try {
             const contents = view.renderer.getContents();
             const primaryIndex = view.renderer.primaryIndex;
@@ -69,23 +111,31 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
                 bookData.bookDoc ?? undefined,
                 bookData.book?.format,
               );
-              enriched.push({
-                ...note,
-                xpointer0: xpResult.pos0 || xpResult.xpointer,
-                xpointer1: xpResult.pos1,
-                updatedAt: Date.now(),
-              });
-              continue;
+              const xpointer0 = xpResult.pos0 || xpResult.xpointer;
+              if (xpointer0) {
+                // Re-read the latest note from the store so concurrent local
+                // edits or deletions during async CFI conversion are never clobbered.
+                const latest = getConfig(bookKey)?.booknotes?.find((n) => n.id === note.id);
+                if (!latest || latest.deletedAt || latest.cfi !== note.cfi) continue;
+                enriched.push({
+                  ...latest,
+                  xpointer0,
+                  xpointer1: xpResult.pos1,
+                  updatedAt: latest.updatedAt,
+                });
+              } else {
+                xpointerTriedRef.current.set(note.id, note.cfi);
+              }
             }
           } catch {
-            // Conversion failed — sync without xpointers (note is skipped).
+            // Conversion failed — cache failure for this CFI so we do not re-parse every pass.
+            xpointerTriedRef.current.set(note.id, note.cfi);
           }
         }
-        enriched.push(note);
       }
       return enriched;
     },
-    [bookKey, getBookData, getView],
+    [bookKey, getBookData, getConfig, getView],
   );
 
   // Resolve a note's chapter label from the book's table of contents. The
@@ -134,45 +184,134 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
   );
 
   const mergeNotes = useCallback(
-    (upserts: BookNote[], deleteNoteIds: string[]) => {
-      const config = getConfig(bookKey);
-      if (!config) return;
+    async (upserts: BookNote[], deleteNoteIds: string[], options?: MergeNotesOptions) => {
+      if (!useLibraryStore.getState().getBookByHash(bookHash)) {
+        throw new Error('Book missing from library for BookOrbit notes merge');
+      }
       const view = getView(bookKey);
-      const byId = new Map((config.booknotes ?? []).map((note) => [note.id, note]));
-      const applied: BookNote[] = [];
-      for (const upsert of upserts) {
-        const existing = byId.get(upsert.id);
-        if (existing) {
-          if (existing.updatedAt <= upsert.updatedAt) {
-            const merged = { ...existing, ...upsert };
-            byId.set(upsert.id, merged);
-            applied.push(merged);
-          }
-        } else {
-          byId.set(upsert.id, upsert);
-          applied.push(upsert);
-        }
-      }
       const now = Date.now();
-      for (const noteId of deleteNoteIds) {
-        const existing = byId.get(noteId);
-        if (existing && !existing.deletedAt) {
-          const removed = { ...existing, deletedAt: now, updatedAt: now };
-          byId.set(noteId, removed);
-          if (removed.cfi) view?.addAnnotation(removed, true);
-        }
-      }
-      setConfig(bookKey, { booknotes: Array.from(byId.values()) });
-      for (const note of applied) {
-        if (!note.deletedAt && note.cfi && note.type === 'annotation') {
-          const index = getIndexFromCfi(note.cfi);
-          if (index === view?.renderer.primaryIndex) {
-            view.addAnnotation(note);
+
+      const computeMerged = (baseNotes: BookNote[]) => {
+        const prevById = new Map(baseNotes.map((note) => [note.id, note]));
+        const byId = new Map(prevById);
+        const changedIds = new Set<string>();
+        const deletedInThisMerge = new Set<string>();
+
+        // Apply deletes before upserts so a same-response delete + recreate at
+        // the same position cleanly tombstones the old entry and revives with the new one.
+        for (const noteId of deleteNoteIds) {
+          const existing = byId.get(noteId);
+          if (existing && !existing.deletedAt) {
+            byId.set(noteId, { ...existing, deletedAt: now, updatedAt: now });
+            changedIds.add(noteId);
+            deletedInThisMerge.add(noteId);
           }
         }
+
+        for (const upsert of upserts) {
+          const existing = byId.get(upsert.id);
+          if (options?.xpointersOnly) {
+            if (
+              existing &&
+              !existing.deletedAt &&
+              existing.cfi === upsert.cfi &&
+              !existing.xpointer0 &&
+              upsert.xpointer0
+            ) {
+              byId.set(upsert.id, {
+                ...existing,
+                xpointer0: upsert.xpointer0,
+                xpointer1: upsert.xpointer1,
+              });
+              changedIds.add(upsert.id);
+            }
+            continue;
+          }
+          if (existing) {
+            const deletedAt = existing.deletedAt;
+            const canRevive =
+              Boolean(deletedAt) &&
+              !upsert.deletedAt &&
+              Boolean(options?.reviveIds?.has(upsert.id)) &&
+              (options?.passStart === undefined ||
+                (deletedAt ?? 0) < options.passStart ||
+                deletedInThisMerge.has(upsert.id));
+            if ((!deletedAt && existing.updatedAt <= upsert.updatedAt) || canRevive) {
+              const updatedAt =
+                canRevive && options?.passStart !== undefined
+                  ? Math.min(options.passStart, Math.max(existing.updatedAt, upsert.updatedAt))
+                  : upsert.updatedAt;
+              const merged: BookNote = {
+                ...existing,
+                ...upsert,
+                updatedAt,
+                deletedAt: upsert.deletedAt,
+              };
+              byId.set(upsert.id, merged);
+              changedIds.add(upsert.id);
+            }
+          } else {
+            byId.set(upsert.id, upsert);
+            changedIds.add(upsert.id);
+          }
+        }
+
+        return { prevById, byId, changedIds };
+      };
+
+      // Retry persistence if concurrent local booknotes edits landed while saveConfig awaited.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const config = getConfig(bookKey);
+        if (!config) {
+          throw new Error('Book config unavailable for BookOrbit notes merge');
+        }
+        const baseNotesRef = config.booknotes;
+        const baseNotes = baseNotesRef ?? [];
+        const { prevById, byId, changedIds } = computeMerged(baseNotes);
+        if (changedIds.size === 0) return;
+
+        const nextNotes = Array.from(byId.values());
+        const nextConfig = { ...config, booknotes: nextNotes };
+        // Persist to disk before committing Zustand state, overlays, or ACKing the server.
+        await saveConfig(envConfig, bookKey, nextConfig, useSettingsStore.getState().settings);
+
+        if (!useLibraryStore.getState().getBookByHash(bookHash)) {
+          throw new Error('Book removed from library before BookOrbit notes save completed');
+        }
+        const latestConfig = getConfig(bookKey);
+        if (!latestConfig) {
+          throw new Error('Book config unavailable after BookOrbit notes save');
+        }
+        if (latestConfig.booknotes !== baseNotesRef) {
+          if (attempt < 2) continue;
+          throw new Error('Concurrent local note edits prevented persisting BookOrbit merge');
+        }
+        setConfig(bookKey, { booknotes: nextNotes });
+        // Capture the exact reference stored in Zustand (setConfig filters via discardUnanchoredBooknotes).
+        lastMergedNotesRef.current = getConfig(bookKey)?.booknotes ?? null;
+
+        if (view && !options?.xpointersOnly) {
+          for (const noteId of changedIds) {
+            const prev = prevById.get(noteId);
+            const next = byId.get(noteId);
+            if (prev && !prev.deletedAt && prev.type === 'annotation' && prev.cfi) {
+              removeBookNoteOverlays(view, prev);
+            }
+            if (next && !next.deletedAt && next.type === 'annotation' && next.cfi) {
+              const index = getIndexFromCfi(next.cfi);
+              if (index === view.renderer.primaryIndex) {
+                if (next.style) view.addAnnotation(next);
+                if (next.note && next.note.trim().length > 0) {
+                  view.addAnnotation({ ...next, value: `${NOTE_PREFIX}${next.cfi}` });
+                }
+              }
+            }
+          }
+        }
+        return;
       }
     },
-    [bookKey, getConfig, setConfig, getView],
+    [bookHash, bookKey, envConfig, getConfig, setConfig, saveConfig, getView],
   );
 
   const runPass = useCallback(async () => {
@@ -187,12 +326,21 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
     const config = getConfig(bookKey);
     if (!book || !bookData?.bookDoc || !config?.location) return;
     if (FIXED_LAYOUT_FORMATS.has(book.format)) return;
-    if (passRunning.current) return;
+    if (passRunning.current) {
+      pendingRerun.current = true;
+      return;
+    }
 
     passRunning.current = true;
     const notes = { connector: 'bookorbit', kind: 'notes', bookTitle: book.title } as const;
     const counts = { pushed: 0, pulled: 0 };
     try {
+      const latestBook = useLibraryStore.getState().getBookByHash(book.hash);
+      const cachedState = lastSentBookState.current;
+      const validCachedState =
+        cachedState && cachedState.bookHash === book.hash && cachedState.client === client
+          ? cachedState.state
+          : null;
       await runBookOrbitNotesPass(
         {
           client,
@@ -201,8 +349,10 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
             hash: book.hash,
             title: book.title,
             author: book.author,
-            readingStatus: book.readingStatus,
-            readingStatusUpdatedAt: book.readingStatusUpdatedAt,
+            readingStatus: latestBook ? latestBook.readingStatus : book.readingStatus,
+            readingStatusUpdatedAt: latestBook
+              ? latestBook.readingStatusUpdatedAt
+              : book.readingStatusUpdatedAt,
           },
           getNotes: () => getConfig(bookKey)?.booknotes ?? [],
           mergeNotes,
@@ -212,8 +362,18 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
           syncNotes: bookorbit.syncNotes,
           syncBookStates: bookorbit.syncBookStates,
           now: () => Date.now(),
+          lastSentBookState: validCachedState,
+          onBookStateSent: (state) => {
+            lastSentBookState.current = { bookHash: book.hash, client, state };
+          },
           onUnmatched: () => {
-            if (unmatchedHinted.current) return;
+            if (
+              unmatchedHinted.current ||
+              !mountedRef.current ||
+              activeConnectionRef.current.client !== client ||
+              activeConnectionRef.current.bookHash !== bookHash
+            )
+              return;
             unmatchedHinted.current = true;
             // Until it is linked, BookOrbit rejects this book's progress and
             // stats too, so this needs to be seen, not a 2-second header hint.
@@ -235,6 +395,10 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
       recordExchange(notes, counts, error instanceof Error ? error.message : String(error));
     } finally {
       passRunning.current = false;
+      if (pendingRerun.current) {
+        pendingRerun.current = false;
+        void runPassRef.current();
+      }
     }
   }, [
     bookKey,
@@ -253,19 +417,83 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
     runPassRef.current = runPass;
   }, [runPass]);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const throttledPass = useCallback(
-    throttle(() => runPassRef.current(), SYNC_NOTES_INTERVAL_SEC * 1000, { emitLast: false }),
-    [],
-  );
+  const cancelTrailingPass = useCallback(() => {
+    if (trailingTimerRef.current !== null) {
+      clearTimeout(trailingTimerRef.current);
+      trailingTimerRef.current = null;
+    }
+  }, []);
+
+  const throttledPass = useCallback(() => {
+    const intervalMs = SYNC_NOTES_INTERVAL_SEC * 1000;
+    const now = Date.now();
+    const remaining = intervalMs - (now - lastRunAtRef.current);
+    if (remaining <= 0) {
+      cancelTrailingPass();
+      lastRunAtRef.current = now;
+      if (mountedRef.current) void runPassRef.current();
+      return;
+    }
+    if (trailingTimerRef.current === null) {
+      trailingTimerRef.current = setTimeout(() => {
+        trailingTimerRef.current = null;
+        lastRunAtRef.current = Date.now();
+        if (mountedRef.current) void runPassRef.current();
+      }, remaining);
+    }
+  }, [cancelTrailingPass]);
+
+  const prevTriggerRef = useRef<{
+    client: BookOrbitClient | null;
+    location: string | undefined;
+    booknotes: BookNote[] | undefined;
+    readingStatus: typeof readingStatus;
+    readingStatusUpdatedAt: typeof readingStatusUpdatedAt;
+  } | null>(null);
 
   useEffect(() => {
+    const prev = prevTriggerRef.current;
+    prevTriggerRef.current = {
+      client,
+      location,
+      booknotes: config?.booknotes,
+      readingStatus,
+      readingStatusUpdatedAt,
+    };
     if (!client || !location) return;
+    // Skip self-triggered reruns caused solely by mergeNotes writing booknotes.
+    if (
+      prev &&
+      prev.client === client &&
+      prev.location === location &&
+      prev.readingStatus === readingStatus &&
+      prev.readingStatusUpdatedAt === readingStatusUpdatedAt &&
+      config?.booknotes === lastMergedNotesRef.current
+    ) {
+      return;
+    }
     throttledPass();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, location, config?.booknotes, throttledPass]);
+  }, [client, location, config?.booknotes, readingStatus, readingStatusUpdatedAt, throttledPass]);
 
   useWindowActiveChanged((isActive) => {
-    if (!isActive) runPassRef.current();
+    if (!isActive) {
+      cancelTrailingPass();
+      void runPassRef.current();
+    }
   });
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const onPageHide = () => {
+      cancelTrailingPass();
+      void runPassRef.current();
+    };
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      mountedRef.current = false;
+      cancelTrailingPass();
+      window.removeEventListener('pagehide', onPageHide);
+      void runPassRef.current();
+    };
+  }, [cancelTrailingPass]);
 };

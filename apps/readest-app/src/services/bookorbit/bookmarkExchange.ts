@@ -27,8 +27,9 @@ const liveBookmarks = (notes: BookNote[]): BookNote[] =>
  * page context Readest shows in the notes panel — or the title the server sent
  * down — not the user's note, so it must not go as the wire note: that would
  * keep a snippet ahead of the chapter for the title. A pulled dogear is the
- * exception: it is re-pushed after the pull, and the server treats a differing
- * derived title as a device edit, so its server title is echoed back.
+ * exception: if it is ever re-pushed (e.g. after a local edit), the server
+ * treats a differing derived title as a device edit, so its server title is
+ * echoed back when `note` is empty on initial sync.
  */
 export const buildBookmarkExchangeBook = (
   hash: string,
@@ -37,6 +38,7 @@ export const buildBookmarkExchangeBook = (
   chapterForNote: ChapterResolver,
   watermark: number,
   maxChanges = MAX_CHANGES_PER_REQUEST,
+  forcePushIds?: ReadonlySet<string>,
 ): BuiltBookmarkExchange => {
   const live = liveBookmarks(notes);
   const keys = [];
@@ -48,14 +50,25 @@ export const buildBookmarkExchangeBook = (
     keyToNote.set(k, note);
   }
   const changes = live
-    .filter((note) => note.createdAt > watermark || note.updatedAt > watermark)
+    .filter(
+      (note) =>
+        note.createdAt > watermark ||
+        note.updatedAt > watermark ||
+        Boolean(forcePushIds?.has(note.id)),
+    )
     .slice(0, maxChanges)
     .map((note): KoBookmark => {
       const bookmark: KoBookmark = { datetime: identityOf(note), pos: note.xpointer0! };
+      const edited = note.updatedAt > note.createdAt;
+      if (edited) bookmark.datetimeUpdated = formatKoDatetime(note.updatedAt);
       if (note.page != null) bookmark.pageno = note.page;
       const pulled = note.id === bookOrbitNoteId(hash, 'bookmark', note.xpointer0!);
-      const label = pulled ? note.note || note.text : note.note;
-      if (label) bookmark.note = label.slice(0, MAX_NOTE_LENGTH);
+      if (!pulled && edited && note.note === '') {
+        bookmark.note = '';
+      } else {
+        const label = pulled ? note.note || note.text : note.note;
+        if (label) bookmark.note = label.slice(0, MAX_NOTE_LENGTH);
+      }
       const chapter = normalizeKoChapter(chapterForNote(note));
       if (chapter) bookmark.chapter = chapter;
       return bookmark;
@@ -66,6 +79,8 @@ export const buildBookmarkExchangeBook = (
 export interface BookmarkApplyPlan {
   upserts: BookNote[];
   deleteNoteIds: string[];
+  /** Note ids from remote `toApply.add` that may revive a pre-pass local tombstone. */
+  reviveNoteIds: string[];
   ack: BookmarkAckBook;
   identities: { noteId: string; datetime: string; serverId: number }[];
 }
@@ -84,6 +99,7 @@ export const applyBookmarkResult = async (
 ): Promise<BookmarkApplyPlan> => {
   const upserts: BookNote[] = [];
   const deleteNoteIds: string[] = [];
+  const reviveNoteIds: string[] = [];
   const applied: BookmarkAckApplied[] = [];
   const identities: BookmarkApplyPlan['identities'] = [];
 
@@ -105,7 +121,9 @@ export const applyBookmarkResult = async (
       page: resolved.page ?? add.pageno ?? undefined,
       createdAt: now,
       updatedAt: now,
+      deletedAt: undefined,
     });
+    reviveNoteIds.push(id);
     applied.push({
       serverId: add.serverId,
       status: 'applied',
@@ -125,6 +143,7 @@ export const applyBookmarkResult = async (
   return {
     upserts,
     deleteNoteIds,
+    reviveNoteIds,
     ack: { hash: result.hash, applied, deleted },
     identities,
   };

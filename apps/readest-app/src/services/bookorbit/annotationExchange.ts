@@ -45,6 +45,7 @@ export const buildAnnotationExchangeBook = (
   chapterForNote: ChapterResolver,
   watermark: number,
   maxChanges = MAX_CHANGES_PER_REQUEST,
+  forcePushIds?: ReadonlySet<string>,
 ): BuiltExchange => {
   const live = liveAnnotations(notes);
   const keys = [];
@@ -56,7 +57,12 @@ export const buildAnnotationExchangeBook = (
     keyToNote.set(k, note);
   }
   const changes = live
-    .filter((note) => note.createdAt > watermark || note.updatedAt > watermark)
+    .filter(
+      (note) =>
+        note.createdAt > watermark ||
+        note.updatedAt > watermark ||
+        Boolean(forcePushIds?.has(note.id)),
+    )
     .slice(0, maxChanges)
     .map((note) => noteToKoAnnotation(note, identityOf(note), chapterForNote(note)))
     .filter((annotation): annotation is KoAnnotation => annotation !== null);
@@ -83,6 +89,8 @@ export interface AnnotationApplyPlan {
   upserts: BookNote[];
   /** Local note ids to tombstone. */
   deleteNoteIds: string[];
+  /** Note ids from remote `toApply.add` that may revive a pre-pass local tombstone. */
+  reviveNoteIds: string[];
   ack: ExchangeAckBook;
   identities: { noteId: string; datetime: string; serverId: number }[];
 }
@@ -100,6 +108,7 @@ export const applyAnnotationResult = async (
 ): Promise<AnnotationApplyPlan> => {
   const upserts: BookNote[] = [];
   const deleteNoteIds: string[] = [];
+  const reviveNoteIds: string[] = [];
   const applied: ExchangeAckApplied[] = [];
   const identities: AnnotationApplyPlan['identities'] = [];
 
@@ -109,21 +118,31 @@ export const applyAnnotationResult = async (
       applied.push({ serverId: add.serverId, version: add.version, status: 'failed' });
       continue;
     }
-    const id = bookOrbitNoteId(bookHash, 'annotation', add.pos0, add.pos1 ?? undefined);
+    const pos0 = resolved.correctedPos0 ?? add.pos0;
+    const pos1 = resolved.correctedPos0 ? resolved.correctedPos1 : (add.pos1 ?? undefined);
+    const id = bookOrbitNoteId(bookHash, 'annotation', pos0, pos1);
+    const parsedCreated = parseKoDatetime(add.datetime);
+    const createdAt = Number.isFinite(parsedCreated) ? Math.min(parsedCreated, now) : now;
+    const parsedUpdated = add.datetimeUpdated ? parseKoDatetime(add.datetimeUpdated) : Number.NaN;
+    const updatedAt = Number.isFinite(parsedUpdated)
+      ? Math.max(createdAt, Math.min(parsedUpdated, now))
+      : createdAt;
     upserts.push({
       id,
       type: 'annotation',
       cfi: resolved.cfi,
-      xpointer0: add.pos0,
-      xpointer1: add.pos1 ?? undefined,
+      xpointer0: pos0,
+      xpointer1: pos1,
       text: add.text,
       note: add.note ?? '',
       style: styleForDrawer(add.drawer),
       color: colorForKoColor(add.color),
-      page: resolved.page,
-      createdAt: parseKoDatetime(add.datetime),
-      updatedAt: now,
+      page: resolved.page ?? add.pageno ?? undefined,
+      createdAt,
+      updatedAt,
+      deletedAt: undefined,
     });
+    reviveNoteIds.push(id);
     const ack: ExchangeAckApplied = {
       serverId: add.serverId,
       version: add.version,
@@ -145,13 +164,16 @@ export const applyAnnotationResult = async (
       applied.push({ serverId: edit.serverId, version: edit.version, status: 'failed' });
       continue;
     }
+    const parsedUpdated = edit.datetimeUpdated ? parseKoDatetime(edit.datetimeUpdated) : Number.NaN;
+    const serverUpdated = Number.isFinite(parsedUpdated) ? Math.min(parsedUpdated, now) : now;
     upserts.push({
       ...local,
       style: styleForDrawer(edit.drawer),
       color: colorForKoColor(edit.color) ?? local.color,
       text: edit.text || local.text,
       note: edit.note ?? '',
-      updatedAt: now,
+      updatedAt: Math.max(local.updatedAt, serverUpdated),
+      deletedAt: undefined,
     });
     applied.push({ serverId: edit.serverId, version: edit.version, status: 'applied' });
   }
@@ -166,6 +188,7 @@ export const applyAnnotationResult = async (
   return {
     upserts,
     deleteNoteIds,
+    reviveNoteIds,
     ack: { hash: result.hash, applied, deleted },
     identities,
   };
