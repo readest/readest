@@ -41,6 +41,7 @@ import {
   downloadBookOrbitForOffline,
   loadBookOrbitOfflineManifest,
   removeBookOrbitOffline,
+  verifyManifestTracksExist,
 } from '@/services/bookorbit/offline';
 import { findABSServerById } from '@/store/absServerStore';
 import { useBookDataStore } from '@/store/bookDataStore';
@@ -120,6 +121,7 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
   const [offlineDownloaded, setOfflineDownloaded] = useState(
     !!initialAssociation?.offlineDownloadedAt,
   );
+  const [isDownloadingOffline, setIsDownloadingOffline] = useState(false);
   const downloadAbortRef = useRef<AbortController | null>(null);
   const [step, setStep] = useState<WizardStep>(association ? 'summary' : 'select');
   const [preparedFiles, setPreparedFiles] = useState<PreparedImportFile[]>([]);
@@ -196,14 +198,20 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
   );
 
   useEffect(() => {
-    if (!appService || !book || association?.source?.kind !== 'bookorbit') {
+    const bookId = association?.source?.kind === 'bookorbit' ? association.source.bookId : null;
+    if (!appService || !book || bookId === null) {
       setOfflineDownloaded(false);
       return;
     }
     let cancelled = false;
-    void loadBookOrbitOfflineManifest(appService, book.hash).then((manifest) => {
-      if (!cancelled) setOfflineDownloaded(!!manifest);
-    });
+    void (async () => {
+      const manifest = await loadBookOrbitOfflineManifest(appService, book.hash);
+      const valid =
+        !!manifest &&
+        manifest.bookId === bookId &&
+        (await verifyManifestTracksExist(appService, manifest));
+      if (!cancelled) setOfflineDownloaded(valid);
+    })();
     return () => {
       cancelled = true;
     };
@@ -224,12 +232,17 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
     };
   }, [appService]);
 
-  const persistAssociation = async (nextAssociation: PairedAudiobook | undefined) => {
+  const persistAssociation = async (
+    nextAssociation: PairedAudiobook | undefined,
+    options?: { enableNarration?: boolean },
+  ) => {
+    const enableNarration = options?.enableNarration ?? true;
     const current = getConfig(bookKey);
     if (!current) throw new Error(_('Book configuration is unavailable'));
+    const shouldEnableNarration = Boolean(nextAssociation) && enableNarration;
     const viewSettings = {
       ...current.viewSettings,
-      ...(nextAssociation ? { ttsUseNarration: true } : {}),
+      ...(shouldEnableNarration ? { ttsUseNarration: true } : {}),
     };
     const updatedConfig = {
       ...current,
@@ -240,7 +253,7 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
     await saveConfig(envConfig, bookKey, updatedConfig, settings);
     setConfig(bookKey, { audiobook: nextAssociation, viewSettings });
     const liveViewSettings = useReaderStore.getState().getViewSettings(bookKey);
-    if (liveViewSettings && nextAssociation) {
+    if (liveViewSettings && shouldEnableNarration) {
       useReaderStore
         .getState()
         .setViewSettings(bookKey, { ...liveViewSettings, ttsUseNarration: true });
@@ -480,10 +493,12 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
   };
 
   const downloadBookOrbitOffline = async () => {
+    if (downloadAbortRef.current) return;
     if (!appService || !book || association?.source?.kind !== 'bookorbit') return;
     setError('');
     const controller = new AbortController();
     downloadAbortRef.current = controller;
+    setIsDownloadingOffline(true);
     setBusyMessage(_('Downloading audiobook for offline use...'));
     try {
       await downloadBookOrbitForOffline(
@@ -491,6 +506,7 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
         book.hash,
         association.source.bookId,
         (progress) => {
+          if (controller.signal.aborted) return;
           const percent =
             progress.total > 0
               ? Math.min(100, Math.round((progress.progress / progress.total) * 100))
@@ -504,7 +520,7 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
         ...association,
         offlineDownloadedAt: Date.now(),
       };
-      await persistAssociation(nextAssociation);
+      await persistAssociation(nextAssociation, { enableNarration: false });
       setAssociation(nextAssociation);
       setOfflineDownloaded(true);
       eventDispatcher.dispatch('toast', {
@@ -520,8 +536,11 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
         );
       }
     } finally {
-      if (downloadAbortRef.current === controller) downloadAbortRef.current = null;
-      setBusyMessage('');
+      if (downloadAbortRef.current === controller) {
+        downloadAbortRef.current = null;
+        setIsDownloadingOffline(false);
+        setBusyMessage('');
+      }
     }
   };
 
@@ -533,7 +552,7 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
       await eventDispatcher.dispatch('tts-stop', { bookKey });
       await removeBookOrbitOffline(appService, book.hash);
       const { offlineDownloadedAt: _removed, ...rest } = association;
-      await persistAssociation(rest);
+      await persistAssociation(rest, { enableNarration: false });
       setAssociation(rest);
       setOfflineDownloaded(false);
       eventDispatcher.dispatch('toast', {
@@ -1015,11 +1034,22 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
       <div className='pb-6 pt-2'>
         {busyMessage && (
           <div
-            className='bg-base-200/60 mb-4 flex items-center gap-3 rounded-lg px-4 py-3'
+            className='bg-base-200/60 mb-4 flex items-center justify-between gap-3 rounded-lg px-4 py-3'
             role='status'
           >
-            <span className='loading loading-spinner loading-sm' />
-            <span>{busyMessage}</span>
+            <div className='flex items-center gap-3'>
+              <span className='loading loading-spinner loading-sm' />
+              <span>{busyMessage}</span>
+            </div>
+            {isDownloadingOffline && (
+              <button
+                type='button'
+                className='btn btn-ghost btn-xs'
+                onClick={() => downloadAbortRef.current?.abort()}
+              >
+                {_('Cancel')}
+              </button>
+            )}
           </div>
         )}
         {error && (

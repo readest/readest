@@ -25,7 +25,7 @@ import { hasCustomHeaders } from '@/utils/customHeaders';
 /** Book file extensions for identifying book files in backup directories. */
 const BOOK_EXTS = new Set(Object.values(EXTS));
 
-const isAbsOfflineEntry = (entryName: string): boolean => {
+const isOfflineAudiobookEntry = (entryName: string): boolean => {
   const dir = getBookDirOfPath(entryName);
   return (
     !!dir &&
@@ -532,9 +532,9 @@ async function collectBackupEntries(
   const bookFiles = files
     .filter((file) => file.size > 0 && isExported(file.path))
     .map((file) => ({ file, entryName: file.path.replace(/\\/g, '/') }))
-    // Offline Audiobookshelf audio (#6256) is re-downloadable and can run to
-    // gigabytes, each file read into memory here.
-    .filter(({ entryName }) => !isAbsOfflineEntry(entryName))
+    // Offline Audiobookshelf and BookOrbit audio (#6256, #8659) is
+    // re-downloadable and can run to gigabytes, each file read into memory here.
+    .filter(({ entryName }) => !isOfflineAudiobookEntry(entryName))
     // A restore killed mid-file leaves its `.part` temp file behind.
     .filter(({ entryName }) => !entryName.endsWith('.part'));
   // A book's search index is rebuilt from its file on demand, so leave it out

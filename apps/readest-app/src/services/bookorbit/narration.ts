@@ -36,14 +36,24 @@ export const bookOrbitNarrationTracks = async (
 ): Promise<NarrationTrack[]> => {
   const appService = options?.appService;
   if (appService) {
-    const offline = await findBookOrbitOfflineManifest(
-      appService,
-      source.bookId,
-      options?.bookHash,
-    );
-    if (offline) {
-      const localTracks = await resolveOfflineNarrationTracks(appService, offline.manifest.tracks);
-      if (localTracks) return localTracks;
+    try {
+      const offline = await findBookOrbitOfflineManifest(
+        appService,
+        source.bookId,
+        options?.bookHash,
+      );
+      if (offline) {
+        const localTracks = await resolveOfflineNarrationTracks(
+          appService,
+          offline.manifest.tracks,
+        );
+        if (localTracks) return localTracks;
+      }
+    } catch (error) {
+      console.warn(
+        'Failed to resolve offline BookOrbit narration tracks, falling back to stream',
+        error,
+      );
     }
   }
 

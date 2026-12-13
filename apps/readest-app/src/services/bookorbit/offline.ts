@@ -2,12 +2,13 @@
 //
 // Tracks land in `Books/<bookHash>/bookorbit-offline/` next to a manifest
 // written last, so the manifest's presence means the download finished.
-// Files are streamed to `<file>.part` natively via `downloadFile` (avoiding
-// holding huge audio buffers in WKWebView/WebView memory) and atomically
-// renamed into place, so a half-written file is never mistaken for a finished
-// one and a retry after failure or cancel skips every file that already landed.
+// Files are streamed to `<file>.<attempt>.part` natively via `downloadFile`
+// (avoiding holding huge audio buffers in WKWebView/WebView memory) and
+// atomically renamed into place, so a half-written file is never mistaken for a
+// finished one and a retry after failure or cancel skips every file that
+// already landed.
 
-import { rename } from '@tauri-apps/plugin-fs';
+import { rename, stat } from '@tauri-apps/plugin-fs';
 import { downloadFile } from '@/libs/storage';
 import { useLibraryStore } from '@/store/libraryStore';
 import type { ABSChapter, ABSTrack } from '@/types/audiobookshelf';
@@ -40,11 +41,67 @@ interface OfflineTrackFile {
   size: number;
 }
 
+const NETWORK_TIMEOUT_MS = 30_000;
+const MAX_SAFE_ID_BYTES = 120;
+const MAX_EXT_CHARS = 16;
+
+const inFlightDownloads = new Map<string, Promise<BookOrbitOfflineManifest>>();
+
 const getManifestPath = (bookHash: string): string =>
   `${getBookOrbitOfflineDir(bookHash)}/manifest.json`;
 
 const isUnauthorized = (error: unknown): boolean =>
   String(error instanceof Error ? error.message : error).includes('status code 401');
+
+const truncateUtf8 = (value: string, maxBytes: number): string => {
+  const encoder = new TextEncoder();
+  if (encoder.encode(value).length <= maxBytes) return value;
+  let out = '';
+  let used = 0;
+  for (const ch of value) {
+    const bytes = encoder.encode(ch).length;
+    if (used + bytes > maxBytes) break;
+    out += ch;
+    used += bytes;
+  }
+  return out;
+};
+
+const parseContentLength = (headers: Record<string, string> | undefined): number | null => {
+  if (!headers) return null;
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === 'content-length') {
+      const parsed = Number.parseInt(value.trim(), 10);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    }
+  }
+  return null;
+};
+
+const withTimeoutAndAbort = <T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<T> => {
+  if (signal?.aborted) {
+    return Promise.reject(new Error('Download cancelled'));
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  const race = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('Request timed out')), timeoutMs);
+    if (signal) {
+      onAbort = () => reject(new Error('Download cancelled'));
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+  });
+  return Promise.race([promise, race]).finally(() => {
+    clearTimeout(timer);
+    if (signal && onAbort) {
+      signal.removeEventListener('abort', onAbort);
+    }
+  });
+};
 
 export const loadBookOrbitOfflineManifest = async (
   appService: AppService,
@@ -62,13 +119,13 @@ export const loadBookOrbitOfflineManifest = async (
   }
 };
 
-const verifyManifestTracksExist = async (
+export const verifyManifestTracksExist = async (
   appService: AppService,
   manifest: BookOrbitOfflineManifest,
 ): Promise<boolean> => {
-  if (manifest.tracks.length === 0) return false;
+  if (!Array.isArray(manifest.tracks) || manifest.tracks.length === 0) return false;
   for (const track of manifest.tracks) {
-    if (!(await appService.exists(track.contentUrl, 'Books'))) return false;
+    if (!track?.contentUrl || !(await appService.exists(track.contentUrl, 'Books'))) return false;
   }
   return true;
 };
@@ -120,17 +177,25 @@ export const findBookOrbitOfflineManifest = async (
   return null;
 };
 
-export const downloadBookOrbitForOffline = async (
+const runDownloadBookOrbitForOffline = async (
   appService: AppService,
   bookHash: string,
   bookId: number,
   onProgress?: ProgressHandler,
   signal?: AbortSignal,
 ): Promise<BookOrbitOfflineManifest> => {
+  if (signal?.aborted) throw new Error('Download cancelled');
+
   const client = createBookOrbitClient();
   if (!client) throw new Error('BookOrbit server not found');
 
-  const manifest = await client.getManifest(bookId);
+  const manifest = await withTimeoutAndAbort(
+    client.getManifest(bookId),
+    NETWORK_TIMEOUT_MS,
+    signal,
+  );
+  if (signal?.aborted) throw new Error('Download cancelled');
+
   const tracks = manifestTracks(manifest);
   const chapters = manifestChapters(manifest);
   const assetIds = manifestAssetIds(manifest);
@@ -139,16 +204,29 @@ export const downloadBookOrbitForOffline = async (
 
   // Ensure a bearer token is minted before the native downloader runs.
   if (!client.accessToken) {
-    await client.refreshAccessToken();
+    await withTimeoutAndAbort(client.refreshAccessToken(), NETWORK_TIMEOUT_MS, signal);
+    if (signal?.aborted) throw new Error('Download cancelled');
   }
 
   const offlineDir = getBookOrbitOfflineDir(bookHash);
+  const existing = await loadBookOrbitOfflineManifest(appService, bookHash);
+  if (existing && existing.revision !== manifest.revision) {
+    await removeBookOrbitOffline(appService, bookHash);
+  }
+
   const files: OfflineTrackFile[] = tracks.map((track, i) => {
     const asset = orderedAssets[i]!;
-    const rawExt = makeSafeFilename(asset.format || 'mp3').replace(/[^a-zA-Z0-9]/g, '');
+    const rawExt = makeSafeFilename(asset.format || 'mp3')
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .slice(0, MAX_EXT_CHARS);
     const ext = rawExt || 'mp3';
-    // Position-prefixed sanitized assetId: nothing from the server can escape the directory.
-    const safeId = makeSafeFilename(asset.assetId || 'track').replace(/\.{2,}/g, '_');
+    // Position-prefixed sanitized assetId capped in UTF-8 bytes so the final
+    // staging filename stays well under filesystem 255-byte limits.
+    const safeId =
+      truncateUtf8(
+        makeSafeFilename(asset.assetId || '').replace(/\.{2,}/g, '_'),
+        MAX_SAFE_ID_BYTES,
+      ) || 'track';
     const filename = `${i + 1}-${safeId}.${ext}`;
     return {
       contentPath: track.contentUrl,
@@ -162,16 +240,19 @@ export const downloadBookOrbitForOffline = async (
   const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
   let doneBytes = 0;
   const customHeaders = normalizeCustomHeaders(client.server.customHeaders);
+  const attemptId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
   for (const file of files) {
     if (signal?.aborted) throw new Error('Download cancelled');
     if (!(await appService.exists(file.path, 'Books'))) {
       const dst = await appService.resolveFilePath(file.path, 'Books');
-      const partRelPath = `${file.path}.part`;
+      const partSuffix = `.${attemptId}.part`;
+      const partRelPath = `${file.path}${partSuffix}`;
+      const partDst = `${dst}${partSuffix}`;
       const fetchFile = () =>
         downloadFile({
           appService,
-          dst: `${dst}.part`,
+          dst: partDst,
           cfp: '',
           url: `${client.serverUrl}${file.contentPath}`,
           headers: {
@@ -179,22 +260,44 @@ export const downloadBookOrbitForOffline = async (
             ...(client.accessToken ? { Authorization: `Bearer ${client.accessToken}` } : {}),
           },
           skipSslVerification: client.allowSelfSignedCert,
-          onProgress: (p) =>
+          onProgress: (p) => {
+            if (signal?.aborted) return;
             onProgress?.({
               progress: doneBytes + p.progress,
               total: Math.max(totalBytes, doneBytes + p.total),
               transferSpeed: p.transferSpeed,
-            }),
+            });
+          },
         });
       try {
+        let responseHeaders: Record<string, string> | undefined;
         try {
-          await fetchFile();
+          responseHeaders = await fetchFile();
         } catch (error) {
           if (!isUnauthorized(error)) throw error;
-          await client.refreshAccessToken();
-          await fetchFile();
+          if (signal?.aborted) throw new Error('Download cancelled');
+          const previousToken = client.accessToken;
+          await withTimeoutAndAbort(client.refreshAccessToken(), NETWORK_TIMEOUT_MS, signal);
+          if (!client.accessToken || client.accessToken === previousToken) {
+            throw error;
+          }
+          if (signal?.aborted) throw new Error('Download cancelled');
+          responseHeaders = await fetchFile();
         }
-        await rename(`${dst}.part`, dst);
+        if (appService.appPlatform === 'tauri') {
+          const info = await stat(partDst);
+          if (info.size <= 0) {
+            throw new Error(`Downloaded track is empty: ${file.path}`);
+          }
+          const expectedBytes =
+            parseContentLength(responseHeaders) ?? (file.size > 0 ? file.size : null);
+          if (expectedBytes !== null && info.size !== expectedBytes) {
+            throw new Error(
+              `Downloaded track size mismatch for ${file.path}: expected ${expectedBytes} bytes, got ${info.size}`,
+            );
+          }
+        }
+        await rename(partDst, dst);
       } catch (error) {
         if (typeof appService.deleteFile === 'function') {
           await appService.deleteFile(partRelPath, 'Books').catch(() => {});
@@ -218,6 +321,26 @@ export const downloadBookOrbitForOffline = async (
   };
   await appService.writeFile(getManifestPath(bookHash), 'Books', JSON.stringify(offlineManifest));
   return offlineManifest;
+};
+
+export const downloadBookOrbitForOffline = async (
+  appService: AppService,
+  bookHash: string,
+  bookId: number,
+  onProgress?: ProgressHandler,
+  signal?: AbortSignal,
+): Promise<BookOrbitOfflineManifest> => {
+  if (signal?.aborted) throw new Error('Download cancelled');
+  const existing = inFlightDownloads.get(bookHash);
+  if (existing) return existing;
+
+  const promise = runDownloadBookOrbitForOffline(appService, bookHash, bookId, onProgress, signal);
+  inFlightDownloads.set(bookHash, promise);
+  try {
+    return await promise;
+  } finally {
+    inFlightDownloads.delete(bookHash);
+  }
 };
 
 export const removeBookOrbitOffline = async (

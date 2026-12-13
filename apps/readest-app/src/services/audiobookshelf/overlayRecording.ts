@@ -10,6 +10,7 @@ import type { BookDoc } from '@/libs/document';
 import { buildAbsPairingSource } from '@/services/audiobook/absPairing';
 import { findOfflineAbsManifest } from '@/services/audiobook/offlineNarration';
 import { makeBookOrbitAudioFilePath } from '@/services/bookorbit/audiobookId';
+import { createBookOrbitClient } from '@/services/bookorbit/createClient';
 import { findBookOrbitOfflineManifest } from '@/services/bookorbit/offline';
 import { hasMediaOverlays, type OverlayRecording } from '@/services/tts/mediaOverlay';
 import { findABSServerById } from '@/store/absServerStore';
@@ -65,30 +66,29 @@ const loadAbsOverlayRecording = async (
     const offline = await findOfflineAbsManifest(appService, serverId, itemId);
     if (offline) {
       const { manifest } = offline;
-      if (canDecodeTracks(manifest.tracks)) {
-        const timeline = await loadOverlayTimeline(
-          bookDoc,
-          manifestStarts(manifest.chapters, manifest.tracks),
-        );
-        if (timeline && matchesAudiobook(timeline, manifest.duration)) {
-          const source: PairedAudiobookAbsSource = pairedSource ?? {
-            kind: 'audiobookshelf',
-            serverId,
-            itemId,
-            tracks: manifest.tracks.map(({ index, startOffset, duration, contentUrl }) => ({
-              index,
-              startOffset,
-              duration,
-              contentUrl,
-            })),
-          };
-          return {
-            href: makeAbsFilePath(serverId, itemId),
-            offsets: timeline.offsets,
-            source,
-            ...(pairedNarrator ? { narrator: pairedNarrator } : {}),
-          };
-        }
+      if (!canDecodeTracks(manifest.tracks)) return null;
+      const timeline = await loadOverlayTimeline(
+        bookDoc,
+        manifestStarts(manifest.chapters ?? [], manifest.tracks),
+      );
+      if (timeline && matchesAudiobook(timeline, manifest.duration)) {
+        const source: PairedAudiobookAbsSource = pairedSource ?? {
+          kind: 'audiobookshelf',
+          serverId,
+          itemId,
+          tracks: manifest.tracks.map(({ index, startOffset, duration, contentUrl }) => ({
+            index,
+            startOffset,
+            duration,
+            contentUrl,
+          })),
+        };
+        return {
+          href: makeAbsFilePath(serverId, itemId),
+          offsets: timeline.offsets,
+          source,
+          ...(pairedNarrator ? { narrator: pairedNarrator } : {}),
+        };
       }
     }
   } catch (error) {
@@ -142,11 +142,12 @@ const loadBookOrbitOverlayRecording = async (
   try {
     // Prefer offline manifest metadata if downloaded, else use the paired source.
     const offline = await findBookOrbitOfflineManifest(appService, pairedSource.bookId, bookHash);
+    if (!offline && !createBookOrbitClient()) return null;
     const duration = offline
       ? offline.manifest.duration
       : Math.max(0, ...pairedSource.tracks.map((track) => track.startOffset + track.duration));
     const starts = offline
-      ? manifestStarts(offline.manifest.chapters, offline.manifest.tracks)
+      ? manifestStarts(offline.manifest.chapters ?? [], offline.manifest.tracks)
       : [
           ...pairedChapters.map((chapter) => chapter.start),
           ...pairedSource.tracks.map((track) => track.startOffset),

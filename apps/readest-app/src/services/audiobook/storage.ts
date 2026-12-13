@@ -54,8 +54,9 @@ const deleteBookOrbitOfflineCopy = async (
   if (association?.source?.kind !== 'bookorbit') return;
   const offlineDir = getBookOrbitOfflineDir(bookHash);
   const hasOfflineCopy =
-    !!association.offlineDownloadedAt ||
-    (typeof storage.exists === 'function' && (await storage.exists(offlineDir, 'Books')));
+    typeof storage.exists === 'function'
+      ? await storage.exists(offlineDir, 'Books')
+      : !!association.offlineDownloadedAt;
   if (!hasOfflineCopy) return;
   await storage.deleteDir(offlineDir, 'Books', true);
 };

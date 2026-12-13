@@ -3,14 +3,19 @@ import type { BookDoc } from '@/libs/document';
 import { loadOverlayRecording } from '@/services/audiobookshelf/overlayRecording';
 import { useABSServerStore } from '@/store/absServerStore';
 import { useLibraryStore } from '@/store/libraryStore';
-import type { PairedAudiobook } from '@/types/book';
-import { getAbsOfflineDir, getBookOrbitOfflineDir } from '@/utils/audiobook';
-import type { Book } from '@/types/book';
+import type { Book, PairedAudiobook } from '@/types/book';
 import type { AppService } from '@/types/system';
+import { getAbsOfflineDir, getBookOrbitOfflineDir } from '@/utils/audiobook';
 
-const getItemExpanded = vi.hoisted(() => vi.fn());
+const { getItemExpanded, createBookOrbitClientMock } = vi.hoisted(() => ({
+  getItemExpanded: vi.fn(),
+  createBookOrbitClientMock: vi.fn(),
+}));
 vi.mock('@/services/audiobookshelf/createClient', () => ({
   createAbsClient: () => ({ getItemExpanded }),
+}));
+vi.mock('@/services/bookorbit/createClient', () => ({
+  createBookOrbitClient: createBookOrbitClientMock,
 }));
 
 const smil = (n: number, seconds: number) =>
@@ -59,6 +64,7 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('probably');
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   getItemExpanded.mockReset().mockResolvedValue(item());
+  createBookOrbitClientMock.mockReset().mockReturnValue({});
   useABSServerStore.setState({ servers: [{ id: 'srv1', name: 'Home', url: 'http://abs.local' }] });
   useLibraryStore.setState({ library: [], libraryLoaded: true });
 });
@@ -178,6 +184,39 @@ describe('loadOverlayRecording', () => {
     });
   });
 
+  it('returns null immediately when an offline ABS audiobook uses an undecodable codec', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation(chromium);
+    const dir = getAbsOfflineDir('abs-audio-hash');
+    const trackPath = `${dir}/1-book.m4b`;
+    useLibraryStore.setState({
+      library: [
+        {
+          hash: 'abs-audio-hash',
+          format: 'ABS',
+          filePath: 'abs://srv1/item1',
+          absDownloadedAt: 1000,
+        } as unknown as Book,
+      ],
+      libraryLoaded: true,
+    });
+    const appService = {
+      exists: vi.fn(async (path: string) => path === trackPath),
+      readFile: vi.fn(async () =>
+        JSON.stringify({
+          itemId: 'item1',
+          duration: 30,
+          chapters: [],
+          tracks: [{ ...track, codec: 'alac', contentUrl: trackPath }],
+        }),
+      ),
+    } as unknown as AppService;
+
+    const recording = await loadOverlayRecording(appService, companion, bookDoc);
+
+    expect(recording).toBeNull();
+    expect(getItemExpanded).not.toHaveBeenCalled();
+  });
+
   it('resolves a BookOrbit-paired audio-stripped read-along EPUB using its offline copy or paired source', async () => {
     const epubBook = { hash: 'bo-epub', format: 'EPUB' } as unknown as Book;
     const paired: PairedAudiobook = {
@@ -223,6 +262,8 @@ describe('loadOverlayRecording', () => {
       readFile: vi.fn(async () => JSON.stringify(offlineManifest)),
     } as unknown as AppService;
 
+    // Even without a BookOrbit server client, the offline copy still resolves.
+    createBookOrbitClientMock.mockReturnValue(null);
     const recording = await loadOverlayRecording(appService, epubBook, bookDoc, paired);
 
     expect(recording).toEqual({
@@ -235,5 +276,14 @@ describe('loadOverlayRecording', () => {
       ]),
       source: paired.source,
     });
+
+    // Without an offline copy and without a configured BookOrbit client, returns null.
+    const noOfflineAppService = {
+      exists: vi.fn(async () => false),
+      readFile: vi.fn(async () => {
+        throw new Error('not found');
+      }),
+    } as unknown as AppService;
+    expect(await loadOverlayRecording(noOfflineAppService, epubBook, bookDoc, paired)).toBeNull();
   });
 });

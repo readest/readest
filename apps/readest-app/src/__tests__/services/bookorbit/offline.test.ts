@@ -12,37 +12,45 @@ import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
 import { getBookOrbitOfflineDir } from '@/utils/audiobook';
 
-const { getManifestMock, refreshAccessTokenMock, downloadFileMock, renameMock, mockClient } =
-  vi.hoisted(() => {
-    const getManifestMock = vi.fn();
-    const refreshAccessTokenMock = vi.fn();
-    const downloadFileMock = vi.fn();
-    const renameMock = vi.fn();
-    const mockClient = {
+const {
+  getManifestMock,
+  refreshAccessTokenMock,
+  downloadFileMock,
+  renameMock,
+  statMock,
+  mockClient,
+} = vi.hoisted(() => {
+  const getManifestMock = vi.fn();
+  const refreshAccessTokenMock = vi.fn();
+  const downloadFileMock = vi.fn();
+  const renameMock = vi.fn();
+  const statMock = vi.fn();
+  const mockClient = {
+    serverUrl: 'https://bookorbit.local',
+    accessToken: 'tok1',
+    allowSelfSignedCert: true,
+    server: {
       serverUrl: 'https://bookorbit.local',
-      accessToken: 'tok1',
-      allowSelfSignedCert: true,
-      server: {
-        serverUrl: 'https://bookorbit.local',
-        customHeaders: { 'X-Custom': 'yes' },
-      },
-      getManifest: getManifestMock,
-      refreshAccessToken: refreshAccessTokenMock,
-    };
-    return {
-      getManifestMock,
-      refreshAccessTokenMock,
-      downloadFileMock,
-      renameMock,
-      mockClient,
-    };
-  });
+      customHeaders: { 'X-Custom': 'yes' },
+    },
+    getManifest: getManifestMock,
+    refreshAccessToken: refreshAccessTokenMock,
+  };
+  return {
+    getManifestMock,
+    refreshAccessTokenMock,
+    downloadFileMock,
+    renameMock,
+    statMock,
+    mockClient,
+  };
+});
 
 vi.mock('@/services/bookorbit/createClient', () => ({
   createBookOrbitClient: () => mockClient,
 }));
 vi.mock('@/libs/storage', () => ({ downloadFile: downloadFileMock }));
-vi.mock('@tauri-apps/plugin-fs', () => ({ rename: renameMock }));
+vi.mock('@tauri-apps/plugin-fs', () => ({ rename: renameMock, stat: statMock }));
 
 const sampleManifest: BookOrbitManifest = {
   schema: 'bookorbit.audiobook-manifest',
@@ -89,13 +97,14 @@ const sampleManifest: BookOrbitManifest = {
   ],
 };
 
-const makeAppService = (existing: string[] = []) => {
+const makeAppService = (existing: string[] = [], appPlatform: 'tauri' | 'web' = 'tauri') => {
   const files = new Map<string, string>();
   const existingSet = new Set(existing);
   return {
     files,
     existingSet,
     service: {
+      appPlatform,
       exists: vi.fn(async (path: string) => existingSet.has(path) || files.has(path)),
       resolveFilePath: vi.fn(async (path: string) => `/books/${path}`),
       createDir: vi.fn(async () => {}),
@@ -125,17 +134,22 @@ beforeEach(() => {
   });
   downloadFileMock.mockResolvedValue({});
   renameMock.mockResolvedValue(undefined);
+  statMock.mockImplementation(async (path: string) => ({
+    size: path.includes('2-asset-2') ? 300 : 100,
+  }));
   useLibraryStore.setState({ library: [], libraryLoaded: true });
 });
 
 describe('downloadBookOrbitForOffline', () => {
-  it('streams every track to .part, renames atomically, and writes manifest last', async () => {
+  it('streams every track to a unique .part file, verifies size, renames atomically, and writes manifest last', async () => {
     const { service, files } = makeAppService();
     const progress = vi.fn();
-    downloadFileMock.mockResolvedValueOnce({}).mockImplementationOnce(async ({ onProgress }) => {
-      onProgress({ progress: 150, total: 300, transferSpeed: 10 });
-      return {};
-    });
+    downloadFileMock
+      .mockResolvedValueOnce({ 'Content-Length': '100' })
+      .mockImplementationOnce(async ({ onProgress }) => {
+        onProgress({ progress: 150, total: 300, transferSpeed: 10 });
+        return { 'content-length': '300' };
+      });
 
     const result = await downloadBookOrbitForOffline(service, 'epub-hash', 42, progress);
 
@@ -144,23 +158,23 @@ describe('downloadBookOrbitForOffline', () => {
     const track2 = `${dir}/2-asset-2.m4b`;
 
     expect(service.createDir).toHaveBeenCalledWith(dir, 'Books', true);
-    expect(downloadFileMock.mock.calls.map(([args]) => [args.url, args.dst])).toEqual([
-      [
-        'https://bookorbit.local/api/v1/audiobooks/42/assets/asset-1/content',
-        `/books/${track1}.part`,
-      ],
-      [
-        'https://bookorbit.local/api/v1/audiobooks/42/assets/asset-2/content',
-        `/books/${track2}.part`,
-      ],
-    ]);
+    const dst1 = downloadFileMock.mock.calls[0]![0].dst as string;
+    const dst2 = downloadFileMock.mock.calls[1]![0].dst as string;
+    expect(downloadFileMock.mock.calls[0]![0].url).toBe(
+      'https://bookorbit.local/api/v1/audiobooks/42/assets/asset-1/content',
+    );
+    expect(downloadFileMock.mock.calls[1]![0].url).toBe(
+      'https://bookorbit.local/api/v1/audiobooks/42/assets/asset-2/content',
+    );
+    expect(dst1).toMatch(new RegExp(`^/books/${track1}\\.[^/]+\\.part$`));
+    expect(dst2).toMatch(new RegExp(`^/books/${track2}\\.[^/]+\\.part$`));
     expect(downloadFileMock.mock.calls[0]![0]).toMatchObject({
       headers: { 'X-Custom': 'yes', Authorization: 'Bearer tok1' },
       skipSslVerification: true,
     });
     expect(renameMock.mock.calls).toEqual([
-      [`/books/${track1}.part`, `/books/${track1}`],
-      [`/books/${track2}.part`, `/books/${track2}`],
+      [dst1, `/books/${track1}`],
+      [dst2, `/books/${track2}`],
     ]);
 
     const manifest = JSON.parse(files.get(`${dir}/manifest.json`)!);
@@ -207,6 +221,77 @@ describe('downloadBookOrbitForOffline', () => {
     });
   });
 
+  it('does not retry on 401 when refreshAccessToken does not change the token (e.g. static API key)', async () => {
+    const { service } = makeAppService();
+    refreshAccessTokenMock.mockResolvedValue(undefined);
+    downloadFileMock.mockRejectedValueOnce(new Error('request failed with status code 401'));
+
+    await expect(downloadBookOrbitForOffline(service, 'epub-hash', 42)).rejects.toThrow(
+      'status code 401',
+    );
+    expect(refreshAccessTokenMock).toHaveBeenCalledTimes(1);
+    expect(downloadFileMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects 0-byte or truncated .part files and deletes them without renaming', async () => {
+    const { service, files } = makeAppService();
+    statMock.mockResolvedValueOnce({ size: 0 });
+
+    await expect(downloadBookOrbitForOffline(service, 'epub-hash', 42)).rejects.toThrow(/empty/i);
+    expect(renameMock).not.toHaveBeenCalled();
+    expect(service.deleteFile).toHaveBeenCalledTimes(1);
+    expect(files.size).toBe(0);
+
+    vi.clearAllMocks();
+    downloadFileMock.mockResolvedValueOnce({ 'Content-Length': '500' });
+    statMock.mockResolvedValueOnce({ size: 100 });
+    await expect(downloadBookOrbitForOffline(service, 'epub-hash', 42)).rejects.toThrow(
+      /size mismatch/i,
+    );
+    expect(renameMock).not.toHaveBeenCalled();
+    expect(service.deleteFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('coalesces concurrent downloads for the same bookHash', async () => {
+    const { service } = makeAppService();
+    let release!: () => void;
+    downloadFileMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({});
+        }),
+    );
+
+    const p1 = downloadBookOrbitForOffline(service, 'epub-hash', 42);
+    const p2 = downloadBookOrbitForOffline(service, 'epub-hash', 42);
+    await vi.waitFor(() => expect(downloadFileMock).toHaveBeenCalledTimes(1));
+    release();
+
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1).toEqual(r2);
+    expect(getManifestMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears stale offline files when the manifest revision changes', async () => {
+    const dir = getBookOrbitOfflineDir('epub-hash');
+    const { service, files } = makeAppService([dir]);
+    files.set(
+      `${dir}/manifest.json`,
+      JSON.stringify({
+        bookId: 42,
+        revision: 'rev-old',
+        duration: 10,
+        chapters: [],
+        assetIds: ['old'],
+        tracks: [],
+      }),
+    );
+
+    await downloadBookOrbitForOffline(service, 'epub-hash', 42);
+
+    expect(service.deleteDir).toHaveBeenCalledWith(dir, 'Books', true);
+  });
+
   it('skips tracks already downloaded by an earlier attempt', async () => {
     const dir = getBookOrbitOfflineDir('epub-hash');
     const { service } = makeAppService([`${dir}/1-asset-1.m4b`]);
@@ -219,13 +304,13 @@ describe('downloadBookOrbitForOffline', () => {
     );
   });
 
-  it('sanitizes server-supplied assetId and format against path traversal', async () => {
+  it('sanitizes and caps server-supplied assetId and format against path traversal and overlong names', async () => {
     const { service } = makeAppService();
     getManifestMock.mockResolvedValue({
       ...sampleManifest,
       assets: [
         {
-          assetId: '../../escape/track',
+          assetId: `../../escape/${'a'.repeat(300)}`,
           sequence: 1,
           format: '../mp3',
           durationMs: 10_000,
@@ -238,9 +323,11 @@ describe('downloadBookOrbitForOffline', () => {
     await downloadBookOrbitForOffline(service, 'epub-hash', 42);
 
     const dst = downloadFileMock.mock.calls[0]![0].dst as string;
+    const basename = dst.split('/').pop()!;
     expect(dst.startsWith(`/books/${getBookOrbitOfflineDir('epub-hash')}/1-`)).toBe(true);
     expect(dst).not.toContain('..');
-    expect(dst.endsWith('.mp3.part')).toBe(true);
+    expect(basename).toMatch(/\.mp3\.[^/]+\.part$/);
+    expect(new TextEncoder().encode(basename).length).toBeLessThan(255);
   });
 
   it('cleans up .part file on download error and writes no manifest', async () => {
@@ -252,7 +339,10 @@ describe('downloadBookOrbitForOffline', () => {
     );
 
     const dir = getBookOrbitOfflineDir('epub-hash');
-    expect(service.deleteFile).toHaveBeenCalledWith(`${dir}/1-asset-1.m4b.part`, 'Books');
+    expect(service.deleteFile).toHaveBeenCalledWith(
+      expect.stringMatching(new RegExp(`^${dir}/1-asset-1\\.m4b\\.[^/]+\\.part$`)),
+      'Books',
+    );
     expect(files.size).toBe(0);
   });
 

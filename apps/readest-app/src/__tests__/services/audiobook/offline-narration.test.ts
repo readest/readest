@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   findOfflineAbsManifest,
+  loadOfflineNarrationTrack,
   resolveOfflineNarrationTracks,
 } from '@/services/audiobook/offlineNarration';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -9,9 +10,10 @@ import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
 import { getAbsOfflineDir } from '@/utils/audiobook';
 
-const { getLocalMediaUrlMock, convertFileSrcMock } = vi.hoisted(() => ({
+const { getLocalMediaUrlMock, convertFileSrcMock, statMock } = vi.hoisted(() => ({
   getLocalMediaUrlMock: vi.fn(),
   convertFileSrcMock: vi.fn((path: string) => `asset://localhost${path}`),
+  statMock: vi.fn(),
 }));
 
 vi.mock('@/services/audiobook/mediaProxy', () => ({
@@ -19,6 +21,9 @@ vi.mock('@/services/audiobook/mediaProxy', () => ({
 }));
 vi.mock('@tauri-apps/api/core', () => ({
   convertFileSrc: convertFileSrcMock,
+}));
+vi.mock('@tauri-apps/plugin-fs', () => ({
+  stat: statMock,
 }));
 
 const makeAppService = (overrides: Partial<AppService> = {}, existing: string[] = []) => {
@@ -38,6 +43,7 @@ const makeAppService = (overrides: Partial<AppService> = {}, existing: string[] 
         if (!files.has(path)) throw new Error('not found');
         return files.get(path)!;
       }),
+      openFile: vi.fn(async () => new Blob(['web-audio'], { type: 'audio/mp4' })),
       ...overrides,
     } as unknown as AppService,
   };
@@ -61,6 +67,7 @@ const tracks = [
 beforeEach(() => {
   vi.clearAllMocks();
   getLocalMediaUrlMock.mockResolvedValue('http://127.0.0.1:9999/secret/file');
+  statMock.mockResolvedValue({ size: 1024 });
   useLibraryStore.setState({ library: [], libraryLoaded: true });
 });
 
@@ -127,12 +134,67 @@ describe('resolveOfflineNarrationTracks', () => {
     const resolved = await resolveOfflineNarrationTracks(service, tracks);
 
     expect(resolved?.[0]?.url).toBe('h1/abs-offline/1-part1.m4b');
+    expect(statMock).not.toHaveBeenCalled();
   });
 
   it('returns null when any offline track file is missing so caller falls back to streaming', async () => {
     const { service } = makeAppService({}, [tracks[0]!.contentUrl]);
 
     expect(await resolveOfflineNarrationTracks(service, tracks)).toBeNull();
+  });
+
+  it('returns null on Tauri when a track file is 0 bytes or stat fails', async () => {
+    const { service } = makeAppService(
+      {},
+      tracks.map((t) => t.contentUrl),
+    );
+    statMock.mockResolvedValueOnce({ size: 0 });
+    expect(await resolveOfflineNarrationTracks(service, tracks)).toBeNull();
+
+    statMock.mockRejectedValueOnce(new Error('EACCES'));
+    expect(await resolveOfflineNarrationTracks(service, tracks)).toBeNull();
+  });
+
+  it('returns null when track timeline metadata is invalid', async () => {
+    const { service } = makeAppService(
+      {},
+      tracks.map((t) => t.contentUrl),
+    );
+    expect(
+      await resolveOfflineNarrationTracks(service, [{ ...tracks[0]!, duration: 0 }]),
+    ).toBeNull();
+    expect(
+      await resolveOfflineNarrationTracks(service, [{ ...tracks[0]!, startOffset: -1 }]),
+    ).toBeNull();
+    expect(
+      await resolveOfflineNarrationTracks(service, [{ ...tracks[0]!, contentUrl: '' }]),
+    ).toBeNull();
+  });
+});
+
+describe('loadOfflineNarrationTrack', () => {
+  it('reads binary bytes via readFile on Tauri so Linux avoids 0-byte virtual NativeFile', async () => {
+    const bytes = new Uint8Array([1, 2, 3, 4]).buffer;
+    const { service } = makeAppService({
+      appPlatform: 'tauri',
+      readFile: vi.fn(async () => bytes),
+    });
+
+    const blob = await loadOfflineNarrationTrack(service, 'h1/abs-offline/1-part1.m4b');
+
+    expect(service.readFile).toHaveBeenCalledWith('h1/abs-offline/1-part1.m4b', 'Books', 'binary');
+    expect(service.openFile).not.toHaveBeenCalled();
+    expect(blob.size).toBe(4);
+    expect(blob.type).toBe('audio/mp4');
+  });
+
+  it('uses openFile on Web/OPFS', async () => {
+    const { service } = makeAppService({ appPlatform: 'web' });
+
+    const blob = await loadOfflineNarrationTrack(service, 'h1/abs-offline/1-part1.m4b');
+
+    expect(service.openFile).toHaveBeenCalledWith('h1/abs-offline/1-part1.m4b', 'Books');
+    expect(blob.size).toBeGreaterThan(0);
   });
 });
 
@@ -168,7 +230,7 @@ describe('findOfflineAbsManifest', () => {
     });
   });
 
-  it('returns null when no matching downloaded ABS audiobook exists or track file is missing', async () => {
+  it('returns null when no matching downloaded ABS audiobook exists, track is missing, or manifest is malformed', async () => {
     const dir = getAbsOfflineDir('abs-hash');
     const { service, files } = makeAppService({}, []);
     files.set(
@@ -194,5 +256,8 @@ describe('findOfflineAbsManifest', () => {
 
     expect(await findOfflineAbsManifest(service, 'srv1', 'item1')).toBeNull();
     expect(await findOfflineAbsManifest(service, 'srv1', 'other-item')).toBeNull();
+
+    files.set(`${dir}/manifest.json`, JSON.stringify({ itemId: 'item1', tracks: 'invalid' }));
+    expect(await findOfflineAbsManifest(service, 'srv1', 'item1')).toBeNull();
   });
 });

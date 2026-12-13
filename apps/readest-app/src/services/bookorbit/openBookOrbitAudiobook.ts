@@ -12,6 +12,7 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { BlobAudioClock, HtmlAudioClock } from '@/services/audiobook/AudiobookClock';
 import { AudiobookController } from '@/services/audiobook/AudiobookController';
 import type { AudiobookSource } from '@/services/audiobook/AudiobookController';
+import { getLocalMediaUrl } from '@/services/audiobook/mediaProxy';
 import { NativeAudiobookClock } from '@/services/audiobook/NativeAudiobookClock';
 import { isTauriAppPlatform } from '@/services/environment';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
@@ -229,10 +230,20 @@ export const openBookOrbitAudiobookSession = async (input: {
 
   // Offline playback mirrors openAudiobook.ts: iOS and Android use the native
   // clock directly from file paths (avoiding WKWebView OOM on iOS and Android's
-  // custom-scheme seek limitation), Linux reads from disk via BlobAudioClock,
-  // and macOS/Windows use convertFileSrc with HtmlAudioClock.
+  // custom-scheme seek limitation). On desktop Tauri, prefer the loopback media
+  // proxy so large M4Bs stream and seek cleanly (#6848), falling back to
+  // convertFileSrc (macOS/Windows) or BlobAudioClock (Linux) if unavailable.
   const nativeClock = !!offline && (appService.isIOSApp || isAndroidTauri());
-  const offlineBlobClock = !!offline && !nativeClock && isLinuxTauri();
+  let offlineProxyUrls: Map<string, string> | null = null;
+  if (offline && !nativeClock && isTauriAppPlatform()) {
+    const resolved = await Promise.all(
+      tracks.map((track) => getLocalMediaUrl(track.contentUrl, track.mimeType || 'audio/mpeg')),
+    );
+    if (resolved.every((url): url is string => url !== null)) {
+      offlineProxyUrls = new Map(tracks.map((track, i) => [track.contentUrl, resolved[i]!]));
+    }
+  }
+  const offlineBlobClock = !!offline && !nativeClock && !offlineProxyUrls && isLinuxTauri();
 
   const source: AudiobookSource = {
     itemId: String(bookId),
@@ -241,7 +252,9 @@ export const openBookOrbitAudiobookSession = async (input: {
     tracks,
     chapters,
     resolveUrl: offline
-      ? (path: string) => (nativeClock || offlineBlobClock ? path : convertFileSrc(path))
+      ? (path: string) =>
+          offlineProxyUrls?.get(path) ??
+          (nativeClock || offlineBlobClock ? path : convertFileSrc(path))
       : (contentPath: string) => streamUrl?.(contentPath) ?? contentPath,
     startAt: resolveStartAt(serverPositionSec, book, totalDuration),
   };

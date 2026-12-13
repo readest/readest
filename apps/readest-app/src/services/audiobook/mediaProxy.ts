@@ -171,5 +171,5 @@ export const getLocalMediaUrl = async (
     (info) => info.size,
     () => null,
   );
-  return size === null ? null : await getMediaFileUrl(path, 0, size, contentType);
+  return size === null || size <= 0 ? null : await getMediaFileUrl(path, 0, size, contentType);
 };

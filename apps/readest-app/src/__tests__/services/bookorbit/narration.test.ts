@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   streamUrl: null as ((path: string) => string) | null,
   fetchAsset: vi.fn(),
   openProxyCalls: 0,
+  stat: vi.fn(async () => ({ size: 1024 })),
 }));
 
 vi.mock('@/services/bookorbit/createClient', () => ({
@@ -22,6 +23,9 @@ vi.mock('@/services/bookorbit/mediaProxy', () => ({
 vi.mock('@/services/audiobook/mediaProxy', () => ({
   getLocalMediaUrl: async (path: string) =>
     `http://127.0.0.1:99/local?p=${encodeURIComponent(path)}`,
+}));
+vi.mock('@tauri-apps/plugin-fs', () => ({
+  stat: h.stat,
 }));
 
 const { bookOrbitNarrationTracks, loadBookOrbitTrack } = await import(
@@ -41,6 +45,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.streamUrl = null;
   h.openProxyCalls = 0;
+  h.stat.mockResolvedValue({ size: 1024 });
 });
 
 describe('bookOrbitNarrationTracks', () => {
@@ -111,11 +116,14 @@ describe('bookOrbitNarrationTracks', () => {
     ]);
   });
 
-  it('falls back to streaming when no offline manifest exists', async () => {
+  it('falls back to streaming when no offline manifest exists or offline lookup throws', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     h.streamUrl = (path) => `http://127.0.0.1:9/s/media?u=${encodeURIComponent(path)}`;
     const appService = {
       appPlatform: 'tauri',
-      exists: vi.fn(async () => false),
+      exists: vi.fn(async () => {
+        throw new Error('disk error');
+      }),
       readFile: vi.fn(async () => {
         throw new Error('not found');
       }),
@@ -132,6 +140,7 @@ describe('loadBookOrbitTrack', () => {
   it('reads local Books-relative offline tracks via appService without calling server', async () => {
     const localBlob = new Blob(['local-audio'], { type: 'audio/mp4' });
     const appService = {
+      appPlatform: 'web',
       openFile: vi.fn(async () => localBlob),
     } as unknown as AppService;
 

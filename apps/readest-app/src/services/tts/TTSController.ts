@@ -794,20 +794,27 @@ export class TTSController extends EventTarget {
     return {
       resolveTracks: async () => {
         if (this.appService) {
-          const { findOfflineAbsManifest, resolveOfflineNarrationTracks } = await import(
-            '@/services/audiobook/offlineNarration'
-          );
-          const offline = await findOfflineAbsManifest(
-            this.appService,
-            source.serverId,
-            source.itemId,
-          );
-          if (offline) {
-            const localTracks = await resolveOfflineNarrationTracks(
-              this.appService,
-              offline.manifest.tracks,
+          try {
+            const { findOfflineAbsManifest, resolveOfflineNarrationTracks } = await import(
+              '@/services/audiobook/offlineNarration'
             );
-            if (localTracks) return localTracks;
+            const offline = await findOfflineAbsManifest(
+              this.appService,
+              source.serverId,
+              source.itemId,
+            );
+            if (offline) {
+              const localTracks = await resolveOfflineNarrationTracks(
+                this.appService,
+                offline.manifest.tracks,
+              );
+              if (localTracks) return localTracks;
+            }
+          } catch (error) {
+            console.warn(
+              'Failed to resolve offline Audiobookshelf narration tracks, falling back to stream',
+              error,
+            );
           }
         }
         const [{ absNarrationTracks }, { getMediaProxyBase }] = await Promise.all([

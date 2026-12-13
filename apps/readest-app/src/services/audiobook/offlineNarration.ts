@@ -6,6 +6,7 @@
 // the network.
 
 import { convertFileSrc } from '@tauri-apps/api/core';
+import { stat } from '@tauri-apps/plugin-fs';
 import { loadAbsOfflineManifest, type AbsOfflineManifest } from '@/services/audiobookshelf/offline';
 import { audioType } from '@/services/tts/mediaOverlay/MediaOverlayClient';
 import type { NarrationTrack } from '@/services/tts/mediaOverlay/MultiTrackNarrationClock';
@@ -36,6 +37,13 @@ const getLibraryBooks = async (appService: AppService): Promise<Book[]> => {
   return [];
 };
 
+const isValidTrackTimeline = (track: OfflineNarrationTrackInput): boolean =>
+  Boolean(track.contentUrl) &&
+  Number.isFinite(track.startOffset) &&
+  track.startOffset >= 0 &&
+  Number.isFinite(track.duration) &&
+  track.duration > 0;
+
 /**
  * Verifies every offline track file still exists on disk and resolves each
  * track into a playable NarrationTrack for the current platform:
@@ -46,49 +54,71 @@ const getLibraryBooks = async (appService: AppService): Promise<Book[]> => {
  *   on Linux (where custom schemes cannot seek).
  * - Web: Books-relative path for `loadTrack` (OPFS File/Blob).
  *
- * Returns null if any track file is missing so the caller can fall back to
- * streaming.
+ * Returns null if any track file is missing, empty, or invalid so the caller
+ * can fall back to streaming.
  */
 export const resolveOfflineNarrationTracks = async (
   appService: AppService,
   tracks: OfflineNarrationTrackInput[],
 ): Promise<NarrationTrack[] | null> => {
-  if (tracks.length === 0) return null;
-  for (const track of tracks) {
-    if (!(await appService.exists(track.contentUrl, 'Books'))) return null;
-  }
+  try {
+    if (tracks.length === 0) return null;
 
-  const isMobileNative = appService.isIOSApp || appService.isAndroidApp;
-  const isDesktopTauri = appService.appPlatform === 'tauri' && !appService.isMobileApp;
+    const isTauri = appService.appPlatform === 'tauri';
+    const isMobileNative = appService.isIOSApp || appService.isAndroidApp;
+    const isDesktopTauri = isTauri && !appService.isMobileApp;
+    const absPaths: string[] = [];
 
-  return Promise.all(
-    tracks.map(async (track) => {
-      let url: string;
-      if (isMobileNative) {
-        url = await appService.resolveFilePath(track.contentUrl, 'Books');
-      } else if (isDesktopTauri) {
+    for (const track of tracks) {
+      if (!isValidTrackTimeline(track)) return null;
+      if (!(await appService.exists(track.contentUrl, 'Books'))) return null;
+      if (isTauri) {
         const absPath = await appService.resolveFilePath(track.contentUrl, 'Books');
-        const localUrl = await getLocalMediaUrl(
-          absPath,
-          track.mimeType || audioType(track.contentUrl),
-        );
-        if (localUrl) {
-          url = localUrl;
-        } else if (appService.isLinuxApp) {
-          url = track.contentUrl;
-        } else {
-          url = convertFileSrc(absPath);
+        try {
+          const info = await stat(absPath);
+          if (info.size <= 0) return null;
+        } catch {
+          return null;
         }
+        absPaths.push(absPath);
+      } else if (isMobileNative) {
+        absPaths.push(await appService.resolveFilePath(track.contentUrl, 'Books'));
       } else {
-        url = track.contentUrl;
+        absPaths.push('');
       }
-      return {
-        url,
-        startOffset: track.startOffset,
-        duration: track.duration,
-      };
-    }),
-  );
+    }
+
+    return await Promise.all(
+      tracks.map(async (track, i) => {
+        let url: string;
+        if (isMobileNative) {
+          url = absPaths[i]!;
+        } else if (isDesktopTauri) {
+          const absPath = absPaths[i]!;
+          const localUrl = await getLocalMediaUrl(
+            absPath,
+            track.mimeType || audioType(track.contentUrl),
+          );
+          if (localUrl) {
+            url = localUrl;
+          } else if (appService.isLinuxApp) {
+            url = track.contentUrl;
+          } else {
+            url = convertFileSrc(absPath);
+          }
+        } else {
+          url = track.contentUrl;
+        }
+        return {
+          url,
+          startOffset: track.startOffset,
+          duration: track.duration,
+        };
+      }),
+    );
+  } catch {
+    return null;
+  }
 };
 
 /** Loads a local Books-relative offline track as a Blob (Web/OPFS or Linux fallback). */
@@ -96,6 +126,10 @@ export const loadOfflineNarrationTrack = async (
   appService: AppService,
   path: string,
 ): Promise<Blob> => {
+  if (appService.appPlatform === 'tauri') {
+    const bytes = await appService.readFile(path, 'Books', 'binary');
+    return new Blob([bytes], { type: audioType(path) });
+  }
   return await appService.openFile(path, 'Books');
 };
 
@@ -109,16 +143,22 @@ export const findOfflineAbsManifest = async (
   serverId: string,
   itemId: string,
 ): Promise<{ bookHash: string; manifest: AbsOfflineManifest } | null> => {
-  const targetPath = makeAbsFilePath(serverId, itemId);
-  const books = await getLibraryBooks(appService);
-  const match = books.find(
-    (book) => !book.deletedAt && !!book.absDownloadedAt && book.filePath === targetPath,
-  );
-  if (!match) return null;
-  const manifest = await loadAbsOfflineManifest(appService, match.hash);
-  if (!manifest || manifest.tracks.length === 0) return null;
-  for (const track of manifest.tracks) {
-    if (!(await appService.exists(track.contentUrl, 'Books'))) return null;
+  try {
+    const targetPath = makeAbsFilePath(serverId, itemId);
+    const books = await getLibraryBooks(appService);
+    const match = books.find(
+      (book) => !book.deletedAt && !!book.absDownloadedAt && book.filePath === targetPath,
+    );
+    if (!match) return null;
+    const manifest = await loadAbsOfflineManifest(appService, match.hash);
+    if (!manifest || !Array.isArray(manifest.tracks) || manifest.tracks.length === 0) return null;
+    for (const track of manifest.tracks) {
+      if (!track?.contentUrl || !(await appService.exists(track.contentUrl, 'Books'))) {
+        return null;
+      }
+    }
+    return { bookHash: match.hash, manifest };
+  } catch {
+    return null;
   }
-  return { bookHash: match.hash, manifest };
 };
