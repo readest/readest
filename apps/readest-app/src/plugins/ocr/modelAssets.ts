@@ -19,35 +19,6 @@ export interface ModelLoadOptions {
 
 const MODEL_CACHE = 'readest-ocr-models';
 
-const findModel = async (url: string): Promise<Response | undefined> => {
-  try {
-    return await globalThis.caches?.match(url);
-  } catch {
-    return undefined;
-  }
-};
-
-/**
- * Keeps a model for the next time it's needed. The browser's own cache can't: it
- * skips files this large, and the model host redirects to a URL signed per
- * request.
- */
-const keepModel = async (url: string, response: Response): Promise<void> => {
-  const cache = await caches.open(MODEL_CACHE);
-  await cache.put(url, response);
-};
-
-const fetchModel = async (url: string, signal?: AbortSignal): Promise<Response> => {
-  const cache = globalThis.caches ? 'no-store' : 'force-cache';
-  const response = await fetch(url, { cache, credentials: 'omit', signal });
-  if (!response.ok) throw new Error(`Model download failed with HTTP ${response.status}`);
-  // The service worker leaves a no-store request alone, so the model is kept here.
-  if (globalThis.caches) {
-    keepModel(url, response.clone()).catch((error) => console.warn('Model was not kept', error));
-  }
-  return response;
-};
-
 /** Reads the model into one buffer of its known size, unpacking it as it arrives. */
 const readModel = async (
   response: Response,
@@ -63,7 +34,7 @@ const readModel = async (
     signal?.throwIfAborted();
     if (done) break;
     if (loaded + value.byteLength > bytes) {
-      await reader.cancel();
+      void reader.cancel().catch(() => undefined);
       throw new Error(`Model is larger than ${bytes} bytes`);
     }
     data.set(value, loaded);
@@ -84,14 +55,36 @@ export const loadModelAsset = async (
   options: ModelLoadOptions = {},
 ): Promise<ArrayBuffer> => {
   options.signal?.throwIfAborted();
-  const kept = await findModel(asset.url);
-  if (kept) {
-    try {
-      return await readModel(kept, asset, options);
-    } catch {
-      // Download it again, over the copy that can't be used.
-      options.signal?.throwIfAborted();
-    }
+  const { url } = asset;
+  let storage: CacheStorage | undefined;
+  try {
+    // Accessing caches itself can throw when the browser blocks site storage.
+    const available = globalThis.caches;
+    const kept = await available?.match(url, { cacheName: MODEL_CACHE });
+    storage = available;
+    if (kept) return await readModel(kept, asset, options);
+  } catch {
+    // A damaged copy or unavailable cache must not prevent an online read.
+    options.signal?.throwIfAborted();
   }
-  return readModel(await fetchModel(asset.url, options.signal), asset, options);
+
+  const response = await fetch(url, {
+    cache: storage ? 'no-store' : 'force-cache',
+    credentials: 'omit',
+    signal: options.signal,
+  });
+  if (!response.ok) throw new Error(`Model download failed with HTTP ${response.status}`);
+  if (!storage) return readModel(response, asset, options);
+
+  // Keep the compressed copy only after checking the unpacked bytes.
+  const copy = response.clone();
+  const data = await readModel(response, asset, options).catch((error: unknown) => {
+    void copy.body?.cancel().catch(() => undefined);
+    throw error;
+  });
+  void storage
+    .open(MODEL_CACHE)
+    .then((cache) => cache.put(url, copy))
+    .catch((error) => console.warn('Model was not kept', error));
+  return data;
 };
