@@ -64,6 +64,7 @@ const mockView = {
     next: vi.fn(),
     goTo: vi.fn(),
     hasAttribute: vi.fn().mockReturnValue(false),
+    getAttribute: vi.fn().mockReturnValue(null),
     addEventListener: rendererEvents.addEventListener.bind(rendererEvents),
     removeEventListener: rendererEvents.removeEventListener.bind(rendererEvents),
   },
@@ -257,6 +258,7 @@ vi.mock('@/services/tts', () => ({
 // covered by src/__tests__/utils/ttsPageFollow.test.ts.
 vi.mock('@/utils/ttsPageFollow', () => ({
   pageBreakFraction: vi.fn(() => null),
+  pageAxisOffset: vi.fn(() => 0),
 }));
 
 vi.mock('@/services/tts/wordHighlight', () => ({
