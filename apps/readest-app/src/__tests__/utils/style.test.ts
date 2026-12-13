@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 
 vi.mock('@/utils/misc', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -13,6 +13,7 @@ import {
   applyViewportUnits,
   transformStylesheet,
   transformInlineFonts,
+  transformInlineDarkColors,
   getFootnoteStyles,
 } from '@/utils/style';
 
@@ -814,6 +815,11 @@ describe('transformStylesheet', () => {
   });
 
   describe('dark mode dim text colors', () => {
+    afterEach(() => {
+      localStorage.removeItem('themeMode');
+      localStorage.removeItem('themeColor');
+    });
+
     it('rewrites muted publisher title blues to theme fg', () => {
       localStorage.setItem('themeMode', 'dark');
       localStorage.setItem('themeColor', 'default');
@@ -821,7 +827,42 @@ describe('transformStylesheet', () => {
       const result = transformStylesheet(css, VW, VH, VERTICAL);
       expect(result).toContain('color: var(--theme-fg-color) !important');
       expect(result).not.toContain('#1a3a6e');
-      localStorage.removeItem('themeMode');
+    });
+
+    it('rewrites spaced rgb() publisher colors to theme fg', () => {
+      localStorage.setItem('themeMode', 'dark');
+      const css = 'h2 { color: rgb(26, 58, 110) !important; }';
+      const result = transformStylesheet(css, VW, VH, VERTICAL);
+      expect(result).toContain('color: var(--theme-fg-color) !important');
+      expect(result).not.toContain('rgb(26, 58, 110)');
+    });
+
+    it('rewrites named publisher colors such as blue and navy', () => {
+      localStorage.setItem('themeMode', 'dark');
+      const css = 'h2 { color: blue !important; } .t { color: navy; }';
+      const result = transformStylesheet(css, VW, VH, VERTICAL);
+      expect(result).toContain('color: var(--theme-fg-color) !important');
+      expect(result).toContain('color: var(--theme-fg-color)');
+      expect(result).not.toMatch(/color:\s*blue/i);
+      expect(result).not.toMatch(/color:\s*navy/i);
+    });
+
+    it('leaves transparent rgba text colors alone', () => {
+      localStorage.setItem('themeMode', 'dark');
+      const css = '.ghost { color: rgba(26, 58, 110, 0); }';
+      const result = transformStylesheet(css, VW, VH, VERTICAL);
+      expect(result).toContain('rgba(26, 58, 110, 0)');
+      expect(result).not.toContain('var(--theme-fg-color)');
+    });
+
+    it('does not use lookbehind in the dim-color rewrite', () => {
+      localStorage.setItem('themeMode', 'dark');
+      const css = 'h2 { color: #1a3a6e; background-color: #222; }';
+      const result = transformStylesheet(css, VW, VH, VERTICAL);
+      expect(result).toContain('color: var(--theme-fg-color)');
+      expect(result).toContain('background-color: #222');
+      // Guard against re-introducing (?<!…) which fails Safari 15.2 / check:lookbehind-regex.
+      expect(result).not.toMatch(/\(\?<[!=]/);
     });
 
     it('leaves light text colors alone in dark mode', () => {
@@ -829,7 +870,6 @@ describe('transformStylesheet', () => {
       const css = 'h1.banner { color: #ffffff; background-color: #0069B7; }';
       const result = transformStylesheet(css, VW, VH, VERTICAL);
       expect(result).toContain('color: #ffffff');
-      localStorage.removeItem('themeMode');
     });
 
     it('does not rewrite dim colors in light mode', () => {
@@ -837,7 +877,16 @@ describe('transformStylesheet', () => {
       const css = 'h2.titulo { color: #1a3a6e; }';
       const result = transformStylesheet(css, VW, VH, VERTICAL);
       expect(result).toContain('color: #1a3a6e');
-      localStorage.removeItem('themeMode');
+    });
+
+    it('rewrites dim inline text and light inline backgrounds together', () => {
+      localStorage.setItem('themeMode', 'dark');
+      localStorage.setItem('themeColor', 'default');
+      const result = transformInlineDarkColors('background-color:#f5f5f5;color:#333');
+      expect(result).toContain('color: var(--theme-fg-color)');
+      expect(result).not.toContain('#333');
+      expect(result).not.toContain('#f5f5f5');
+      expect(result).toMatch(/background-color:\s*#[0-9a-f]{6}/i);
     });
   });
 

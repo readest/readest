@@ -211,12 +211,55 @@ const getFontStyles = (
   return fontStyles;
 };
 
-/** Parse #rgb / #rrggbb / rgb() into 0–1 luminance, or null when not a fixed color. */
-const parseCssColorLuminance = (value: string): number | null => {
-  const v = value.trim().toLowerCase();
-  if (v === 'white') return 1;
-  if (v === 'black') return 0;
-  const hex = v.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+/** Common CSS named colors publishers use for titles (sRGB hex). */
+const CSS_NAMED_COLORS: Record<string, string> = {
+  black: '#000000',
+  white: '#ffffff',
+  red: '#ff0000',
+  blue: '#0000ff',
+  navy: '#000080',
+  maroon: '#800000',
+  purple: '#800080',
+  green: '#008000',
+  teal: '#008080',
+  olive: '#808000',
+  gray: '#808080',
+  grey: '#808080',
+  darkblue: '#00008b',
+  darkred: '#8b0000',
+  darkgreen: '#006400',
+  indigo: '#4b0082',
+  brown: '#a52a2a',
+  crimson: '#dc143c',
+  firebrick: '#b22222',
+  midnightblue: '#191970',
+  royalblue: '#4169e1',
+  steelblue: '#4682b4',
+  chocolate: '#d2691e',
+};
+
+/** First color token in a declaration value (keeps `rgb(26, 58, 110)` whole). */
+const extractCssColorToken = (value: string): string => {
+  const v = value.trim();
+  if (!v) return '';
+  if (v[0] === '#') return (v.split(/\s+/)[0] ?? '').toLowerCase();
+  const fn = /^(rgba?|hsla?)\(\s*[^)]*\)/i.exec(v);
+  if (fn) return fn[0]!.toLowerCase().replace(/\s+/g, '');
+  const named = /^[a-z]+/i.exec(v);
+  if (named) return named[0]!.toLowerCase();
+  return (v.split(/\s+/)[0] ?? '').toLowerCase();
+};
+
+type ParsedCssColor = { luminance: number; alpha: number };
+
+/** Parse #rgb / #rrggbb / rgb()/rgba() / named colors into luminance + alpha. */
+const parseCssColor = (value: string): ParsedCssColor | null => {
+  let v = extractCssColorToken(value);
+  if (!v) return null;
+  if (CSS_NAMED_COLORS[v]) v = CSS_NAMED_COLORS[v]!;
+  if (v === 'white') return { luminance: 1, alpha: 1 };
+  if (v === 'black') return { luminance: 0, alpha: 1 };
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v);
   if (hex) {
     const h = hex[1]!;
     const expand =
@@ -229,32 +272,55 @@ const parseCssColorLuminance = (value: string): number | null => {
     const r = parseInt(expand.slice(0, 2), 16);
     const g = parseInt(expand.slice(2, 4), 16);
     const b = parseInt(expand.slice(4, 6), 16);
-    return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return { luminance: (0.299 * r + 0.587 * g + 0.114 * b) / 255, alpha: 1 };
   }
-  const rgb = v.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+  const rgb =
+    /^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(v) ??
+    /^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i.exec(v);
   if (rgb?.[1] != null && rgb[2] != null && rgb[3] != null) {
     const r = parseInt(rgb[1], 10);
     const g = parseInt(rgb[2], 10);
     const b = parseInt(rgb[3], 10);
-    return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    const alpha = rgb[4] != null ? Number(rgb[4]) : 1;
+    return {
+      luminance: (0.299 * r + 0.587 * g + 0.114 * b) / 255,
+      alpha: Number.isFinite(alpha) ? alpha : 1,
+    };
   }
   return null;
 };
 
 /** True for #fff, #f5f5f5, rgb(255,…), etc. Used when rewriting EPUB CSS in dark mode. */
 const isLightCssColor = (value: string): boolean => {
-  const luminance = parseCssColorLuminance(value);
-  return luminance != null && luminance > 0.85;
+  const color = parseCssColor(value);
+  return color != null && color.alpha > 0.5 && color.luminance > 0.85;
 };
 
 /**
  * True for dark / muted colors (publisher title blues and reds) that vanish on a
  * dark page. Same brightness cut as liftDarkTextColors (Y < 128 → luminance < 0.5).
+ * Transparent / near-transparent colors are left alone.
  */
 const isDimCssColor = (value: string): boolean => {
-  const luminance = parseCssColorLuminance(value);
-  return luminance != null && luminance < 0.5;
+  const color = parseCssColor(value);
+  return color != null && color.alpha > 0.5 && color.luminance < 0.5;
 };
+
+/**
+ * Rewrite dim `color:` values in a CSS fragment. Uses a leading delimiter capture
+ * instead of lookbehind so Safari 15.2 / the web lookbehind check stay happy.
+ */
+const rewriteDimTextColors = (css: string): string =>
+  css.replace(
+    // `$` covers inline `style` fragments that omit a trailing semicolon.
+    /(^|[;\s{])color\s*:\s*([^;!}]+?)(\s*!important)?(?=\s*[;!}]|$)/gi,
+    (decl: string, prefix: string, value: string, important?: string) => {
+      const raw = extractCssColorToken(value);
+      if (/^(inherit|currentcolor|transparent|unset|initial|var\()/i.test(raw)) return decl;
+      if (!isDimCssColor(raw)) return decl;
+      return `${prefix}color: var(--theme-fg-color)${important ? ' !important' : ''}`;
+    },
+  );
 
 const getDarkModeLightBackgroundOverrides = (bg: string) => `
     /* Callout boxes often use inline white/light backgrounds while html/body set dark fg. */
@@ -461,12 +527,13 @@ const getColorStyles = (
       isDarkMode && overrideColor
         ? `
     /* With Override Book Color, linked titles would inherit primary (blue/red).
-       Keep them on the theme text color like the rest of the page. */
-    html body :is(h1, h2, h3, h4, h5, h6) a:any-link,
+       Keep them on the theme text color like the rest of the page. Footnote
+       markers (noteref) stay on primary so they remain distinct (#7573). */
+    html body :is(h1, h2, h3, h4, h5, h6) a:any-link:not([epub\\:type~="noteref"]):not([role="doc-noteref"]),
     html body a:any-link:is(h1, h2, h3, h4, h5, h6),
-    html body a:any-link :is(h1, h2, h3, h4, h5, h6),
-    html body :is(.subtitle, .title, p.subtitle, p.title) a:any-link,
-    html body a:any-link :is(.subtitle, .title, p.subtitle, p.title) {
+    html body a:any-link:not([epub\\:type~="noteref"]):not([role="doc-noteref"]) :is(h1, h2, h3, h4, h5, h6),
+    html body :is(.subtitle, .title, p.subtitle, p.title) a:any-link:not([epub\\:type~="noteref"]):not([role="doc-noteref"]),
+    html body a:any-link:not([epub\\:type~="noteref"]):not([role="doc-noteref"]) :is(.subtitle, .title, p.subtitle, p.title) {
       color: ${fg} !important;
     }`
         : ''
@@ -1620,17 +1687,19 @@ export const transformInlineFonts = (css: string) =>
 
 /** Dark-mode pass for `style="..."` attributes (those never hit transformStylesheet). */
 export const transformInlineDarkColors = (css: string) => {
-  const { isDarkMode } = getThemeCode();
+  const { isDarkMode, bg } = getThemeCode();
   if (!isDarkMode) return css;
-  return css.replace(
-    /(?<![-\w])color\s*:\s*([^;!}]+)(\s*!important)?/gi,
-    (decl: string, value: string, important?: string) => {
-      const raw = value.trim().split(/\s+/)[0] ?? '';
-      if (/^(inherit|currentcolor|transparent|unset|initial|var\()/i.test(raw)) return decl;
-      if (!isDimCssColor(raw)) return decl;
-      return `color: var(--theme-fg-color)${important ? ' !important' : ''}`;
+  // Light callout backgrounds must move with dim text, else #333 → theme fg on
+  // #f5f5f5 becomes light-on-light once only the foreground is rewritten.
+  const withBackgrounds = css.replace(
+    /(^|[;\s])background(?:-color)?\s*:\s*([^;!}]+?)(\s*!important)?(?=\s*[;!]|$)/gi,
+    (decl: string, prefix: string, value: string, important?: string) => {
+      const raw = extractCssColorToken(value);
+      if (!isLightCssColor(raw)) return decl;
+      return `${prefix}background-color: ${bg}${important ? ' !important' : ''}`;
     },
   );
+  return rewriteDimTextColors(withBackgrounds);
 };
 
 export const transformStylesheet = (
@@ -2001,29 +2070,19 @@ export const transformStylesheet = (
   const { isDarkMode, bg } = getThemeCode();
   if (isDarkMode) {
     css = css.replace(ruleRegex, (match, selector, block) => {
-      const rewritten = block
-        .replace(
-          /background(-color)?\s*:\s*([^;!}]+)(\s*!important)?(?=\s*[;!}])/gi,
+      // Publisher title blues/reds often land as `h2.titulo span { color: #1a3a6e
+      // !important }` — higher specificity than our injected heading rules — so
+      // rewrite dim text colors at the source in dark mode.
+      const rewritten = rewriteDimTextColors(
+        block.replace(
+          /background(-color)?\s*:\s*([^;!}]+?)(\s*!important)?(?=\s*[;!}])/gi,
           (decl: string, _prop: string, value: string, important?: string) => {
-            const raw = value.trim().split(/\s+/)[0] ?? '';
+            const raw = extractCssColorToken(value);
             if (!isLightCssColor(raw)) return decl;
-            return `background-color: ${bg}${important ?? ''}`;
+            return `background-color: ${bg}${important ? ' !important' : ''}`;
           },
-        )
-        // Publisher title blues/reds often land as `h2.titulo span { color: #1a3a6e
-        // !important }` — higher specificity than our injected heading rules — so
-        // rewrite dim text colors at the source in dark mode.
-        .replace(
-          /(?<![-\w])color\s*:\s*([^;!}]+)(\s*!important)?(?=\s*[;!}])/gi,
-          (decl: string, value: string, important?: string) => {
-            const raw = value.trim().split(/\s+/)[0] ?? '';
-            if (/^(inherit|currentcolor|transparent|unset|initial|var\()/i.test(raw)) {
-              return decl;
-            }
-            if (!isDimCssColor(raw)) return decl;
-            return `color: var(--theme-fg-color)${important ? ' !important' : ''}`;
-          },
-        );
+        ),
+      );
       return rewritten === block ? match : selector + rewritten;
     });
   }

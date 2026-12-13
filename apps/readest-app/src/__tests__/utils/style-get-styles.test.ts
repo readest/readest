@@ -582,9 +582,11 @@ describe('getColorStyles branches (via getStyles)', () => {
       primary: '#77bbee',
     });
     const css = getStyles(vs, theme);
-    expect(css).toContain('html body :is(h1, h2, h3, h4, h5, h6) a:any-link');
+    expect(css).toContain(
+      'html body :is(h1, h2, h3, h4, h5, h6) a:any-link:not([epub\\:type~="noteref"]):not([role="doc-noteref"])',
+    );
     expect(css).toMatch(
-      /html body :is\(h1, h2, h3, h4, h5, h6\) a:any-link[\s\S]*?color: #e0e0e0 !important/,
+      /a:any-link:not\(\[epub\\:type~="noteref"\]\):not\(\[role="doc-noteref"\]\)[\s\S]*?color: #e0e0e0 !important/,
     );
   });
 
