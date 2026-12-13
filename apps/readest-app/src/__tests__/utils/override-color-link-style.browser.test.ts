@@ -32,7 +32,6 @@ const baseSettings = {
 
 const FG = 'rgb(224, 224, 224)';
 const PRIMARY = 'rgb(119, 187, 238)';
-const LIGHTBLUE = 'rgb(173, 216, 230)';
 
 const themeCode = {
   bg: '#222222',
@@ -63,6 +62,10 @@ const BOOK_HTML = `
   <div><a href="#n6"><div id="div-in-link">Back</div></a></div>
   <p><span class="cite" id="span-around-link"><a href="#n7" id="link-in-span">[3]</a></span></p>
   <p>Text<a id="anchor"><span id="span-in-anchor">not a link</span></a></p>
+  <h1 id="plain-heading" style="color: #c00">Publisher Red Title</h1>
+  <h1><a href="#ch1" id="linked-heading">Linked Title</a></h1>
+  <a href="#ch2"><h2 id="heading-in-link">Title Inside Link</h2></a>
+  <p class="subtitle" id="subtitle" style="color: #06c">Publisher Blue Subtitle</p>
 `;
 
 const BOOK_CSS = '.c9 { color: #000; } .c1 { color: #7f7f7f; }';
@@ -110,13 +113,20 @@ describe('Override Book Color keeps link color inside links (#7573)', () => {
     expect(color('span-in-anchor')).toBe(FG);
   });
 
-  test('with Override Book Color off, the book colors stay as they were', () => {
+  test('with Override Book Color off, dark-mode links use theme text color', () => {
     render(false);
-    expect(color('bare')).toBe(LIGHTBLUE);
+    expect(color('bare')).toBe(FG);
     expect(color('span')).toBe('rgb(0, 0, 0)');
     expect(color('nested')).toBe('rgb(127, 127, 127)');
-    expect(color('sup')).toBe(LIGHTBLUE);
+    expect(color('sup')).toBe(FG);
     expect(color('plain-span')).toBe('rgb(0, 0, 0)');
     expect(color('span-in-anchor')).toBe(FG);
+    expect(color('linked-heading')).toBe(FG);
+  });
+
+  test('dark mode linked titles use theme text color, not primary', () => {
+    render(true);
+    expect(color('linked-heading')).toBe(FG);
+    expect(color('heading-in-link')).toBe(FG);
   });
 });

@@ -813,6 +813,34 @@ describe('transformStylesheet', () => {
     });
   });
 
+  describe('dark mode dim text colors', () => {
+    it('rewrites muted publisher title blues to theme fg', () => {
+      localStorage.setItem('themeMode', 'dark');
+      localStorage.setItem('themeColor', 'default');
+      const css = 'h2.titulo span { color: #1a3a6e !important; font-size: 1.4em; }';
+      const result = transformStylesheet(css, VW, VH, VERTICAL);
+      expect(result).toContain('color: var(--theme-fg-color) !important');
+      expect(result).not.toContain('#1a3a6e');
+      localStorage.removeItem('themeMode');
+    });
+
+    it('leaves light text colors alone in dark mode', () => {
+      localStorage.setItem('themeMode', 'dark');
+      const css = 'h1.banner { color: #ffffff; background-color: #0069B7; }';
+      const result = transformStylesheet(css, VW, VH, VERTICAL);
+      expect(result).toContain('color: #ffffff');
+      localStorage.removeItem('themeMode');
+    });
+
+    it('does not rewrite dim colors in light mode', () => {
+      localStorage.setItem('themeMode', 'light');
+      const css = 'h2.titulo { color: #1a3a6e; }';
+      const result = transformStylesheet(css, VW, VH, VERTICAL);
+      expect(result).toContain('color: #1a3a6e');
+      localStorage.removeItem('themeMode');
+    });
+  });
+
   // The paginator sizes the section iframe to the whole multi-column strip, so
   // `(orientation: ...)` inside a section describes the strip, not a page — and
   // the strip is derived from the content, so the query and the page count feed

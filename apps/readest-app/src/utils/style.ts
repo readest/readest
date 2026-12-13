@@ -211,10 +211,11 @@ const getFontStyles = (
   return fontStyles;
 };
 
-/** True for #fff, #f5f5f5, rgb(255,…), etc. Used when rewriting EPUB CSS in dark mode. */
-const isLightCssColor = (value: string): boolean => {
+/** Parse #rgb / #rrggbb / rgb() into 0–1 luminance, or null when not a fixed color. */
+const parseCssColorLuminance = (value: string): number | null => {
   const v = value.trim().toLowerCase();
-  if (v === 'white') return true;
+  if (v === 'white') return 1;
+  if (v === 'black') return 0;
   const hex = v.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
   if (hex) {
     const h = hex[1]!;
@@ -228,18 +229,31 @@ const isLightCssColor = (value: string): boolean => {
     const r = parseInt(expand.slice(0, 2), 16);
     const g = parseInt(expand.slice(2, 4), 16);
     const b = parseInt(expand.slice(4, 6), 16);
-    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return luminance > 0.85;
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   }
-  const rgb = v.match(/^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/);
+  const rgb = v.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
   if (rgb?.[1] != null && rgb[2] != null && rgb[3] != null) {
     const r = parseInt(rgb[1], 10);
     const g = parseInt(rgb[2], 10);
     const b = parseInt(rgb[3], 10);
-    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return luminance > 0.85;
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   }
-  return false;
+  return null;
+};
+
+/** True for #fff, #f5f5f5, rgb(255,…), etc. Used when rewriting EPUB CSS in dark mode. */
+const isLightCssColor = (value: string): boolean => {
+  const luminance = parseCssColorLuminance(value);
+  return luminance != null && luminance > 0.85;
+};
+
+/**
+ * True for dark / muted colors (publisher title blues and reds) that vanish on a
+ * dark page. Same brightness cut as liftDarkTextColors (Y < 128 → luminance < 0.5).
+ */
+const isDimCssColor = (value: string): boolean => {
+  const luminance = parseCssColorLuminance(value);
+  return luminance != null && luminance < 0.5;
 };
 
 const getDarkModeLightBackgroundOverrides = (bg: string) => `
@@ -429,7 +443,10 @@ const getColorStyles = (
         : ''
     }
     a:any-link {
-      ${overrideColor ? `color: ${primary} !important;` : isDarkMode ? `color: lightblue;` : ''}
+      /* Dark mode: theme text color (near-white), not lightblue — TOC entries are
+         links and looked blue against the page. Override Book Color still uses
+         primary so footnote markers stay distinct (#7573). */
+      ${overrideColor ? `color: ${primary} !important;` : isDarkMode ? `color: ${fg} !important;` : ''}
     }${
       overrideColor
         ? `
@@ -438,6 +455,19 @@ const getColorStyles = (
     a:any-link :is(section, aside, blockquote, article, nav, header, footer, main, figure,
     div, p, font, h1, h2, h3, h4, h5, h6, li, span) {
       color: inherit !important;
+    }`
+        : ''
+    }${
+      isDarkMode && overrideColor
+        ? `
+    /* With Override Book Color, linked titles would inherit primary (blue/red).
+       Keep them on the theme text color like the rest of the page. */
+    html body :is(h1, h2, h3, h4, h5, h6) a:any-link,
+    html body a:any-link:is(h1, h2, h3, h4, h5, h6),
+    html body a:any-link :is(h1, h2, h3, h4, h5, h6),
+    html body :is(.subtitle, .title, p.subtitle, p.title) a:any-link,
+    html body a:any-link :is(.subtitle, .title, p.subtitle, p.title) {
+      color: ${fg} !important;
     }`
         : ''
     }
@@ -1588,6 +1618,21 @@ export const transformInlineFonts = (css: string) =>
       .replace(FONT_SHORTHAND_REGEX, wrapFontShorthand),
   );
 
+/** Dark-mode pass for `style="..."` attributes (those never hit transformStylesheet). */
+export const transformInlineDarkColors = (css: string) => {
+  const { isDarkMode } = getThemeCode();
+  if (!isDarkMode) return css;
+  return css.replace(
+    /(?<![-\w])color\s*:\s*([^;!}]+)(\s*!important)?/gi,
+    (decl: string, value: string, important?: string) => {
+      const raw = value.trim().split(/\s+/)[0] ?? '';
+      if (/^(inherit|currentcolor|transparent|unset|initial|var\()/i.test(raw)) return decl;
+      if (!isDimCssColor(raw)) return decl;
+      return `color: var(--theme-fg-color)${important ? ' !important' : ''}`;
+    },
+  );
+};
+
 export const transformStylesheet = (
   css: string,
   vw: number,
@@ -1956,14 +2001,29 @@ export const transformStylesheet = (
   const { isDarkMode, bg } = getThemeCode();
   if (isDarkMode) {
     css = css.replace(ruleRegex, (match, selector, block) => {
-      const rewritten = block.replace(
-        /background(-color)?\s*:\s*([^;!}]+)(\s*!important)?(?=\s*[;!}])/gi,
-        (decl: string, _prop: string, value: string, important?: string) => {
-          const raw = value.trim().split(/\s+/)[0] ?? '';
-          if (!isLightCssColor(raw)) return decl;
-          return `background-color: ${bg}${important ?? ''}`;
-        },
-      );
+      const rewritten = block
+        .replace(
+          /background(-color)?\s*:\s*([^;!}]+)(\s*!important)?(?=\s*[;!}])/gi,
+          (decl: string, _prop: string, value: string, important?: string) => {
+            const raw = value.trim().split(/\s+/)[0] ?? '';
+            if (!isLightCssColor(raw)) return decl;
+            return `background-color: ${bg}${important ?? ''}`;
+          },
+        )
+        // Publisher title blues/reds often land as `h2.titulo span { color: #1a3a6e
+        // !important }` — higher specificity than our injected heading rules — so
+        // rewrite dim text colors at the source in dark mode.
+        .replace(
+          /(?<![-\w])color\s*:\s*([^;!}]+)(\s*!important)?(?=\s*[;!}])/gi,
+          (decl: string, value: string, important?: string) => {
+            const raw = value.trim().split(/\s+/)[0] ?? '';
+            if (/^(inherit|currentcolor|transparent|unset|initial|var\()/i.test(raw)) {
+              return decl;
+            }
+            if (!isDimCssColor(raw)) return decl;
+            return `color: var(--theme-fg-color)${important ? ' !important' : ''}`;
+          },
+        );
       return rewritten === block ? match : selector + rewritten;
     });
   }
