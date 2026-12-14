@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => {
     getView: vi.fn(),
     getBookData: vi.fn(),
     dispatch: vi.fn(),
+    onNativePinch: null as (() => boolean) | null,
   };
 });
 
@@ -30,7 +31,11 @@ vi.mock('@/store/bookDataStore', () => ({
 }));
 
 vi.mock('@/utils/event', () => ({
-  eventDispatcher: { dispatch: mocks.dispatch },
+  eventDispatcher: {
+    dispatch: mocks.dispatch,
+    onSync: (_: string, callback: () => boolean) => (mocks.onNativePinch = callback),
+    offSync: vi.fn(),
+  },
 }));
 
 import { useTouchEvent } from '@/app/reader/hooks/useIframeEvents';
@@ -361,6 +366,132 @@ describe('useTouchEvent pinch vs two-finger scroll', () => {
     h.current.onTouchMove(touchEvent([touch(120, 280), touch(280, 280, 1)], 32));
     h.current.onTouchMove(touchEvent([touch(100, 280), touch(300, 280, 1)], 48));
     expect(pinchZoom).toHaveBeenLastCalledWith(1.25, { x: 200, y: 280 });
+  });
+
+  describe('started over by the Android app', () => {
+    let renderer: { scrollTop: number };
+    beforeEach(() => {
+      renderer = Object.assign({ scrollLeft: 0, scrollTop: 500 }, { pinchZoom, pinchEnd });
+      mocks.getView.mockReturnValue({ renderer });
+    });
+    const scrollThenJoin = (h: ReturnType<typeof renderTouchHook>) => {
+      h.current.onTouchStart(touchEvent([touch(150, 300)], 0));
+      renderer.scrollTop = 520;
+      h.current.onTouchStart(touchEvent([touch(150, 280), touch(250, 280, 1)], 16));
+    };
+
+    test('a pinch after a scroll starts right where the fingers are', () => {
+      const h = renderTouchHook();
+      scrollThenJoin(h);
+      expect(mocks.onNativePinch!()).toBe(true);
+      // A cancel for each element that had a finger on it
+      h.current.onTouchCancel(touchEvent([]));
+      h.current.onTouchCancel(touchEvent([]));
+      h.current.onTouchStart(directTouchEvent([touch(130, 280)]));
+      h.current.onTouchStart(directTouchEvent([touch(130, 280), touch(270, 280, 1)]));
+      h.current.onTouchMove(directTouchEvent([touch(123, 280), touch(277, 280, 1)]));
+      expect(pinchZoom).toHaveBeenLastCalledWith(1.1, { x: 200, y: 280 });
+      h.current.onTouchEnd(directTouchEvent([]));
+      expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(true);
+    });
+
+    test('a pinch under way carries on', () => {
+      const h = renderTouchHook();
+      scrollThenJoin(h);
+      h.current.onTouchMove(touchEvent([touch(120, 280), touch(280, 280, 1)], 32));
+      h.current.onTouchMove(touchEvent([touch(100, 280), touch(300, 280, 1)], 48));
+      expect(mocks.onNativePinch!()).toBe(true);
+      h.current.onTouchCancel(touchEvent([]));
+      h.current.onTouchCancel(touchEvent([]));
+      h.current.onTouchStart(touchEvent([touch(100, 280)]));
+      h.current.onTouchStart(touchEvent([touch(100, 280), touch(300, 280, 1)]));
+      h.current.onTouchMove(touchEvent([touch(80, 280), touch(320, 280, 1)]));
+      expect(pinchZoom).toHaveBeenLastCalledWith(1.5, { x: 200, y: 280 });
+      expect(pinchEnd).not.toHaveBeenCalled();
+      expect(mocks.dispatch).not.toHaveBeenCalled();
+    });
+
+    test('a second finger on another page only shows as it moves', () => {
+      vi.useFakeTimers();
+      const h = renderTouchHook();
+      scrollThenJoin(h);
+      expect(mocks.onNativePinch!()).toBe(true);
+      h.current.onTouchCancel(touchEvent([]));
+      h.current.onTouchStart(touchEvent([touch(100, 280)]));
+      h.current.onTouchMove(touchEvent([touch(100, 280), touch(300, 280, 1)]));
+      h.current.onTouchMove(touchEvent([touch(90, 280), touch(310, 280, 1)]));
+      vi.runAllTimers();
+      vi.useRealTimers();
+      expect(pinchZoom).toHaveBeenLastCalledWith(1.1, { x: 200, y: 280 });
+      expect(pinchEnd).not.toHaveBeenCalled();
+    });
+
+    test('a finger that lifts before it happens leaves the pinch alone', () => {
+      const h = renderTouchHook();
+      scrollThenJoin(h);
+      h.current.onTouchMove(touchEvent([touch(120, 280), touch(280, 280, 1)], 32));
+      expect(mocks.onNativePinch!()).toBe(true);
+      h.current.onTouchEnd(touchEvent([touch(280, 280, 1)], 48, [touch(120, 280)]));
+      h.current.onTouchMove(touchEvent([touch(280, 300, 1)], 64));
+      expect(pinchZoom).toHaveBeenLastCalledWith(1, { x: 200, y: 300 });
+    });
+
+    test('a pinch ends when the system takes the touch instead', () => {
+      vi.useFakeTimers();
+      const h = renderTouchHook();
+      scrollThenJoin(h);
+      h.current.onTouchMove(touchEvent([touch(100, 280), touch(300, 280, 1)], 32));
+      expect(mocks.onNativePinch!()).toBe(true);
+      h.current.onTouchCancel(touchEvent([]));
+      vi.runAllTimers();
+      vi.useRealTimers();
+      expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(false);
+    });
+
+    test('a restart left when a finger lifted does not end the next pinch', () => {
+      vi.useFakeTimers();
+      const h = renderTouchHook();
+      scrollThenJoin(h);
+      h.current.onTouchMove(touchEvent([touch(100, 280), touch(300, 280, 1)], 32));
+      expect(mocks.onNativePinch!()).toBe(true);
+      h.current.onTouchCancel(touchEvent([]));
+      h.current.onTouchEnd(touchEvent([], 48));
+      pinchEnd.mockClear();
+      renderer.scrollTop = 500;
+      scrollThenJoin(h);
+      h.current.onTouchMove(touchEvent([touch(100, 280), touch(300, 280, 1)], 64));
+      expect(mocks.onNativePinch!()).toBe(true);
+      vi.advanceTimersByTime(300);
+      vi.useRealTimers();
+      expect(pinchEnd).not.toHaveBeenCalled();
+    });
+
+    test('also when the finger left after two scrolls before another joins', () => {
+      const h = renderTouchHook();
+      h.current.onTouchStart(touchEvent([touch(150, 300), touch(250, 300, 1)], 0));
+      h.current.onTouchEnd(touchEvent([touch(150, 300)], 16, [touch(250, 300, 1)]));
+      renderer.scrollTop = 520;
+      h.current.onTouchStart(touchEvent([touch(150, 280), touch(250, 280, 1)], 32));
+      expect(mocks.onNativePinch!()).toBe(true);
+    });
+
+    test('only when the first finger scrolled before the second one landed', () => {
+      const h = renderTouchHook();
+      h.current.onTouchStart(touchEvent([touch(150, 300)], 0));
+      h.current.onTouchStart(touchEvent([touch(150, 300), touch(250, 300, 1)], 16));
+      renderer.scrollTop = 520;
+      expect(mocks.onNativePinch!()).toBe(false);
+    });
+  });
+
+  test('a scrolled reflowable book does not start the touch over', () => {
+    const renderer = { scrollLeft: 0, scrollTop: 500 };
+    mocks.getView.mockReturnValue({ renderer });
+    mocks.getBookData.mockReturnValue({ isFixedLayout: false });
+    const h = renderTouchHook();
+    h.current.onTouchStart(touchEvent([touch(150, 300)], 0));
+    renderer.scrollTop = 520;
+    expect(mocks.onNativePinch!()).toBe(false);
   });
 
   test('the last touch in a page, reported late, leaves a pinch outside it alone', () => {
