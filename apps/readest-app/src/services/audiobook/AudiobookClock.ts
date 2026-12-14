@@ -174,6 +174,8 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
   let lastKnownTime = 0;
   let userPaused = true;
   let recovering = false;
+  let replacementLoaded = false;
+  let deferredReplacementError = false;
   let recoveryPromise: Promise<void> | null = null;
   let recoverySucceeded = false;
   let pendingResumeAt: number | null = null;
@@ -185,6 +187,7 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
   const errorListeners = new Set<() => void>();
 
   const emitError = () => {
+    if (errorEmittedForAttempt) return;
     errorEmittedForAttempt = true;
     for (const fn of [...errorListeners]) fn();
   };
@@ -202,9 +205,15 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
 
   const onInnerError = () => {
     if (destroyed) return;
-    // Suppress duplicate/stale 'error' events while recovery is in flight
-    // (before inner.load() replaces the failed source).
-    if (recovering) return;
+    // Suppress duplicate/stale 'error' events from the failed original source
+    // while recovery is in flight, but defer errors from the replacement item
+    // that arrive after inner.load() resolves (e.g. during post-load seek).
+    if (recovering) {
+      if (replacementLoaded) {
+        deferredReplacementError = true;
+      }
+      return;
+    }
     // NativeNarrationPlayer on iOS/Android does not emit 'timeupdate', so
     // also re-arm recovery here when playback has progressed since the last load.
     if (inner.currentTime > lastStartAt + 1) {
@@ -218,6 +227,8 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
     const url = lastUrl;
     const resumeAt = inner.currentTime > 0 ? inner.currentTime : lastKnownTime || lastStartAt;
     recovering = true;
+    replacementLoaded = false;
+    deferredReplacementError = false;
     retriedForCurrentLoad = true;
     recoverySucceeded = false;
     errorEmittedForAttempt = false;
@@ -237,8 +248,15 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
         lastKnownTime = targetPos;
         await inner.load(url, targetPos);
         if (destroyed || seq !== loadSeq) return;
-        if (pendingResumeAt !== null && pendingResumeAt !== targetPos) {
+        replacementLoaded = true;
+        let appliedPos = targetPos;
+        while (
+          !deferredReplacementError &&
+          pendingResumeAt !== null &&
+          pendingResumeAt !== appliedPos
+        ) {
           const updatedPos = pendingResumeAt;
+          appliedPos = updatedPos;
           lastStartAt = updatedPos;
           lastKnownTime = updatedPos;
           if (inner.seek) await inner.seek(updatedPos);
@@ -248,10 +266,15 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
         // Clear recovering before play() so a post-reload failure surfaces,
         // while errorEmittedForAttempt prevents emitting 'error' twice.
         recovering = false;
+        pendingResumeAt = null;
+        if (deferredReplacementError) {
+          emitError();
+          return;
+        }
         if (!userPaused) {
           await inner.play();
         }
-        if (!destroyed && seq === loadSeq) {
+        if (!destroyed && seq === loadSeq && !errorEmittedForAttempt) {
           recoverySucceeded = true;
         }
       } catch {
@@ -261,6 +284,8 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
       } finally {
         if (seq === loadSeq) {
           recovering = false;
+          replacementLoaded = false;
+          deferredReplacementError = false;
           pendingResumeAt = null;
           if (recoveryPromise === run) {
             recoveryPromise = null;
@@ -309,6 +334,8 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
       lastStartAt = startAt;
       lastKnownTime = startAt;
       recovering = false;
+      replacementLoaded = false;
+      deferredReplacementError = false;
       recoveryPromise = null;
       recoverySucceeded = false;
       pendingResumeAt = null;
@@ -394,6 +421,8 @@ export const createRecoveringStreamClock = <T extends RecoverableStreamClock>(
       loadSeq += 1;
       playSeq += 1;
       recovering = false;
+      replacementLoaded = false;
+      deferredReplacementError = false;
       recoveryPromise = null;
       pendingResumeAt = null;
       errorListeners.clear();

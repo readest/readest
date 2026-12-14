@@ -1235,4 +1235,108 @@ describe('BookOrbit paired narration recovery wiring (#8673)', () => {
     expect(mediaProxy.refreshBookOrbitMediaProxy).toHaveBeenCalledTimes(1);
     await controller.shutdown();
   });
+
+  test('invalidatePlayback destroys the recovering multi-track clock so in-flight recovery cannot reload (#8673)', async () => {
+    const { MediaOverlayClient } = await import('@/services/tts/mediaOverlay/MediaOverlayClient');
+    let resolveRecover!: (ok: boolean) => void;
+    const recoverStream = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveRecover = resolve;
+        }),
+    );
+
+    const audioInstances: Array<{
+      src: string;
+      pause: ReturnType<typeof vi.fn>;
+      listeners: Map<string, Set<() => void>>;
+      emit: (type: string) => void;
+    }> = [];
+    vi.stubGlobal(
+      'Audio',
+      class {
+        src = '';
+        currentTime = 0;
+        playbackRate = 1;
+        preservesPitch = true;
+        paused = true;
+        readyState = 4;
+        listeners = new Map<string, Set<() => void>>();
+        pause = vi.fn(() => {
+          this.paused = true;
+        });
+        async play() {
+          this.paused = false;
+        }
+        load() {}
+        removeAttribute(name: string) {
+          if (name === 'src') this.src = '';
+        }
+        addEventListener(type: string, fn: () => void) {
+          if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+          this.listeners.get(type)!.add(fn);
+        }
+        removeEventListener(type: string, fn: () => void) {
+          this.listeners.get(type)?.delete(fn);
+        }
+        emit(type: string) {
+          for (const fn of [...(this.listeners.get(type) ?? [])]) fn();
+        }
+        constructor() {
+          audioInstances.push(this);
+        }
+      },
+    );
+
+    const client = new MediaOverlayClient();
+    client.attachSource({
+      resolveTracks: vi
+        .fn()
+        .mockResolvedValue([
+          { url: 'http://127.0.0.1:9/s/media?u=t1', startOffset: 0, duration: 30 },
+        ]),
+      loadBlob: vi.fn(),
+      recoverStream,
+    });
+    const par = {
+      mark: '0',
+      text: 'p1',
+      audioHref: 'bookorbit://8',
+      clipBegin: 0,
+      clipEnd: 10,
+    };
+    client.setSection({
+      id: 'chapter.xhtml',
+      pars: [par],
+      parByMark: () => par,
+      parAtTime: () => null,
+    } as never);
+
+    // Kick off speak() so MediaOverlayClient creates the recovering MultiTrackNarrationClock.
+    const ac = new AbortController();
+    const speaking = client.speak('<speak><mark name="0"/>Hello</speak>', ac.signal);
+    const iter = speaking[Symbol.asyncIterator]();
+    const firstStep = iter.next();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(audioInstances).toHaveLength(1);
+    const audio = audioInstances[0]!;
+    const initialSrc = audio.src;
+
+    // Trigger stream error -> starts pending recoverStream().
+    audio.emit('error');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(recoverStream).toHaveBeenCalledTimes(1);
+
+    // Invalidate playback (e.g. engine switch) while recovery is in flight.
+    client.invalidatePlayback();
+    audio.src = '';
+    resolveRecover(true);
+    await new Promise((r) => setTimeout(r, 0));
+
+    // Destroyed clock must NOT reload the old URL after recovery resolves.
+    expect(audio.src).toBe('');
+    expect(initialSrc).toContain('http://127.0.0.1:9/s/media?u=t1');
+    await firstStep.catch(() => {});
+  });
 });

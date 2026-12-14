@@ -485,11 +485,13 @@ export class MediaOverlayClient implements TTSClient {
     // element, and the reference is dropped below — silence it here or the
     // recording plays on under the engine that took over.
     this.#audio?.pause();
+    this.#audio?.destroy?.();
     this.#currentPar = null;
     this.#playedPar = null;
     this.#rolledInto = null;
     this.#leaveLoadBehind();
     this.#audio = null;
+    this.#nativeTracks = null;
     this.#audioHref = null;
     if (this.#objectUrl) {
       URL.revokeObjectURL(this.#objectUrl);

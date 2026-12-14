@@ -108,6 +108,15 @@ describe('NativeAudiobookClock', () => {
     ).toHaveLength(1);
   });
 
+  test('load() replays the default 1x rate so a prior native session rate cannot leak', async () => {
+    const clock = new NativeAudiobookClock();
+    await clock.load('https://abs.example/f/1', 0);
+
+    expect(controlCalls.filter((c) => c['action'] === 'set-rate' && c['rate'] === 1)).toHaveLength(
+      1,
+    );
+  });
+
   test('currentTime setter issues a native seek', async () => {
     const clock = new NativeAudiobookClock();
     await clock.load('https://abs.example/f/1', 0);

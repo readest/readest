@@ -467,4 +467,75 @@ describe('MultiTrackNarrationClock', () => {
     expect(clock.paused).toBe(false);
     expect(player.playCalls).toBe(2);
   });
+
+  test('an old track play() rejection after seeking to another track does not pause the new track (#8673)', async () => {
+    const { player, clock } = setup();
+    await clock.seek(90);
+
+    let rejectOldPlay!: (err: Error) => void;
+    const origPlay = player.play.bind(player);
+    let playCall = 0;
+    player.play = async () => {
+      playCall += 1;
+      if (playCall === 1) {
+        player.playCalls += 1;
+        return new Promise<void>((_, reject) => {
+          rejectOldPlay = reject;
+        });
+      }
+      return origPlay();
+    };
+
+    // Start playing track 1, then scrub into track 2 while track 1's play() is in flight.
+    const oldPlay = clock.play();
+    let releaseTrack2Load!: () => void;
+    player.loadGate = new Promise<void>((resolve) => {
+      releaseTrack2Load = resolve;
+    });
+    const seekTrack2 = clock.seek(120);
+
+    // Track 1's play() rejects with AbortError before track 2's load settles.
+    rejectOldPlay(new DOMException('interrupted by new load', 'AbortError'));
+    await expect(oldPlay).rejects.toThrow('interrupted by new load');
+
+    releaseTrack2Load();
+    await seekTrack2;
+
+    // Track 2 must still autoplay at 120 without requiring another play() call.
+    expect(clock.paused).toBe(false);
+    expect(player.paused).toBe(false);
+    expect(player.loads.at(-1)).toEqual({ url: 'http://abs/t2', startAt: 20 });
+  });
+
+  test('ended event arriving while #load awaits play() advances to the next track once settled (#8673)', async () => {
+    const { player, clock } = setup();
+    let releasePlay!: () => void;
+    const origPlay = player.play.bind(player);
+    let playCall = 0;
+    player.play = async () => {
+      playCall += 1;
+      if (playCall === 1) {
+        player.playCalls += 1;
+        player.paused = false;
+        return new Promise<void>((resolve) => {
+          releasePlay = resolve;
+        });
+      }
+      return origPlay();
+    };
+
+    const seeking = clock.seek(99);
+    const playing = clock.play();
+    await flush();
+
+    // Track 1 ends while #load is still awaiting player.play().
+    player.emit('ended');
+    releasePlay();
+    await Promise.all([seeking, playing]);
+    await flush();
+
+    // Track 2 must load and play automatically instead of dropping the end event.
+    expect(player.loads.map((l) => l.url)).toEqual(['http://abs/t1', 'http://abs/t2']);
+    expect(clock.paused).toBe(false);
+  });
 });

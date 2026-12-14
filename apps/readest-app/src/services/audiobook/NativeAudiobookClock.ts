@@ -108,11 +108,9 @@ export class NativeAudiobookClock implements AudiobookClock {
     // invoke was skipped and only this mirror updated. Replay it now that
     // the session exists, mirroring how HtmlAudioClock.load() re-applies
     // its rate across a src reset.
-    if (this.#rate !== 1) {
-      await invoke('plugin:native-tts|playout_control', {
-        payload: { action: 'set-rate', rate: this.#rate },
-      });
-    }
+    await invoke('plugin:native-tts|playout_control', {
+      payload: { action: 'set-rate', rate: this.#rate },
+    });
     this.#cache = {
       mediaSec: Math.max(0, startAt),
       playing: !this.#userPaused,

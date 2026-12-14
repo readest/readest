@@ -466,4 +466,121 @@ describe('createRecoveringStreamClock (#8673)', () => {
     expect(onError).not.toHaveBeenCalled();
     expect(inner.destroyed).toBe(true);
   });
+
+  it('emits at most one terminal error per attempt when repeated inner errors arrive after recovery', async () => {
+    const inner = new FakeStreamClock();
+    const recover = vi.fn(async () => true);
+    const clock = createRecoveringStreamClock(inner, recover);
+    const onError = vi.fn();
+    clock.addEventListener('error', onError);
+
+    await clock.load('http://127.0.0.1:9/s/media?u=track1', 5);
+    await clock.play();
+
+    // First error triggers recovery.
+    inner.emit('error');
+    await flush();
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
+
+    // Two consecutive post-recovery errors without progress must emit only once.
+    inner.emit('error');
+    inner.emit('error');
+    expect(onError).toHaveBeenCalledTimes(1);
+
+    // A fresh load resets the per-attempt guard.
+    await clock.load('http://127.0.0.1:9/s/media?u=track2', 0);
+    recover.mockResolvedValueOnce(false);
+    inner.emit('error');
+    await flush();
+    expect(onError).toHaveBeenCalledTimes(2);
+    clock.destroy?.();
+  });
+
+  it('defers and emits a replacement-item error arriving during the post-load seek', async () => {
+    const inner = new FakeStreamClock();
+    let releaseLoad!: () => void;
+    let releaseSeek!: () => void;
+    const seekGate = new Promise<void>((resolve) => {
+      releaseSeek = resolve;
+    });
+    const origSeek = inner.seek.bind(inner);
+    inner.seek = async (seconds: number) => {
+      await origSeek(seconds);
+      await seekGate;
+    };
+
+    const recover = vi.fn(async () => true);
+    const clock = createRecoveringStreamClock(inner, recover);
+    const onError = vi.fn();
+    clock.addEventListener('error', onError);
+
+    await clock.load('http://127.0.0.1:9/s/media?u=track1', 5);
+    await clock.play();
+    inner.loadGate = new Promise<void>((resolve) => {
+      releaseLoad = resolve;
+    });
+    inner.emit('error');
+    await flush();
+
+    // Stale error from original item before load settles stays suppressed.
+    inner.emit('error');
+    await clock.seek!(25);
+    releaseLoad();
+    await flush();
+
+    // Replacement item fails during post-load seek.
+    inner.emit('error');
+    expect(onError).not.toHaveBeenCalled();
+    releaseSeek();
+    await flush();
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    // Must not call play() on the failed replacement item.
+    expect(inner.playCalls).toBe(1);
+    clock.destroy?.();
+  });
+
+  it('applies a newer seek received while awaiting the post-load seek during recovery', async () => {
+    const inner = new FakeStreamClock();
+    let releaseLoad!: () => void;
+    let releaseFirstSeek!: () => void;
+    const firstSeekGate = new Promise<void>((resolve) => {
+      releaseFirstSeek = resolve;
+    });
+    const origSeek = inner.seek.bind(inner);
+    let seekCount = 0;
+    inner.seek = async (seconds: number) => {
+      seekCount += 1;
+      await origSeek(seconds);
+      if (seekCount === 1) await firstSeekGate;
+    };
+
+    const recover = vi.fn(async () => true);
+    const clock = createRecoveringStreamClock(inner, recover);
+
+    await clock.load('http://127.0.0.1:9/s/media?u=track1', 5);
+    await clock.play();
+    inner.loadGate = new Promise<void>((resolve) => {
+      releaseLoad = resolve;
+    });
+    inner.emit('error');
+    await flush();
+
+    // First seek arrives during load -> triggers post-load seek(10).
+    await clock.seek!(10);
+    releaseLoad();
+    await flush();
+    expect(inner.seeks).toEqual([10]);
+
+    // Second seek arrives while seek(10) is awaiting -> must be applied before play().
+    await clock.seek!(20);
+    releaseFirstSeek();
+    await flush();
+
+    expect(inner.seeks).toEqual([10, 20]);
+    expect(inner.currentTime).toBe(20);
+    expect(inner.paused).toBe(false);
+    clock.destroy?.();
+  });
 });

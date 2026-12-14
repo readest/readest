@@ -36,8 +36,10 @@ export class MultiTrackNarrationClock implements NarrationClock {
   // Monotonic counters so superseded loads/seeks and post-destroy completions
   // cannot overwrite newer state or trigger ghost playback.
   #loadSeq = 0;
+  #loadedSeq = 0;
   #seekSeq = 0;
   #playSeq = 0;
+  #endedDuringPending = false;
   #destroyed = false;
   #rate = 1;
   #userPaused = true;
@@ -146,37 +148,42 @@ export class MultiTrackNarrationClock implements NarrationClock {
     this.#userPaused = false;
     if (this.#index < 0) {
       const { index, offset } = this.#locate(this.#target);
+      const loadSeq = this.#loadSeq + 1;
       try {
         await this.#load(index, offset);
       } catch (err) {
-        if (playSeq === this.#playSeq) this.#userPaused = true;
+        if (playSeq === this.#playSeq && loadSeq === this.#loadSeq) this.#userPaused = true;
         throw err;
       }
       return;
     }
     if (this.#pending) {
+      let loadSeq = this.#loadSeq;
       try {
         while (this.#pending) {
           const pending = this.#pending;
+          loadSeq = this.#loadSeq;
           await pending;
           if (this.#destroyed || this.#userPaused || playSeq !== this.#playSeq) return;
         }
         if (this.#index < 0) {
           const { index, offset } = this.#locate(this.#target);
+          loadSeq = this.#loadSeq + 1;
           await this.#load(index, offset);
           return;
         }
         if (!this.#player.paused) return;
       } catch (err) {
-        if (playSeq === this.#playSeq) this.#userPaused = true;
+        if (playSeq === this.#playSeq && loadSeq === this.#loadSeq) this.#userPaused = true;
         throw err;
       }
     }
     if (this.#destroyed || this.#userPaused || playSeq !== this.#playSeq) return;
+    const loadSeq = this.#loadSeq;
     try {
       await this.#player.play();
     } catch (err) {
-      if (playSeq === this.#playSeq) this.#userPaused = true;
+      if (playSeq === this.#playSeq && loadSeq === this.#loadSeq) this.#userPaused = true;
       throw err;
     }
   }
@@ -198,6 +205,7 @@ export class MultiTrackNarrationClock implements NarrationClock {
     this.#destroyed = true;
     this.#loadSeq += 1;
     this.#seekSeq += 1;
+    this.#endedDuringPending = false;
     this.pause();
     this.#listeners.ended.clear();
     this.#listeners.error.clear();
@@ -222,8 +230,10 @@ export class MultiTrackNarrationClock implements NarrationClock {
   async #load(index: number, offset: number): Promise<void> {
     const track = this.#tracks[index]!;
     const seq = ++this.#loadSeq;
+    this.#endedDuringPending = false;
     this.#index = index;
     this.#target = track.startOffset + offset;
+    let shouldAdvance = false;
     let pending!: Promise<void>;
     pending = (async () => {
       try {
@@ -231,9 +241,13 @@ export class MultiTrackNarrationClock implements NarrationClock {
         // A later seek, reload, or destroy may have taken over while this track
         // was loading; it owns the player now.
         if (this.#destroyed || seq !== this.#loadSeq) return;
+        this.#loadedSeq = seq;
         await this.setRate(this.#rate);
         if (this.#destroyed || seq !== this.#loadSeq) return;
         if (!this.#userPaused) await this.#player.play();
+        if (!this.#destroyed && seq === this.#loadSeq && this.#endedDuringPending) {
+          shouldAdvance = true;
+        }
       } catch (err) {
         // Swallow superseded or post-destroy load rejections silently.
         if (this.#destroyed || seq !== this.#loadSeq) return;
@@ -244,7 +258,13 @@ export class MultiTrackNarrationClock implements NarrationClock {
         this.#player.pause();
         throw err;
       } finally {
-        if (this.#pending === pending) this.#pending = null;
+        if (this.#pending === pending) {
+          this.#pending = null;
+          this.#endedDuringPending = false;
+        }
+      }
+      if (shouldAdvance && !this.#destroyed && seq === this.#loadSeq) {
+        this.#advance();
       }
     })();
     this.#pending = pending;
@@ -252,7 +272,13 @@ export class MultiTrackNarrationClock implements NarrationClock {
   }
 
   #advance(): void {
-    if (this.#destroyed || this.#pending || this.#index < 0) return;
+    if (this.#destroyed || this.#index < 0) return;
+    if (this.#pending) {
+      if (this.#loadedSeq === this.#loadSeq) {
+        this.#endedDuringPending = true;
+      }
+      return;
+    }
     if (this.#index < this.#tracks.length - 1) {
       void this.#load(this.#index + 1, 0).catch(() => {
         if (this.#destroyed) return;
