@@ -75,7 +75,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
   const [ttsSkipInlineAnnotations, setTtsSkipInlineAnnotations] = useState(
     viewSettings.ttsSkipInlineAnnotations ?? false,
   );
-  const [ttsHideTextAhead, setTtsHideTextAhead] = useState(viewSettings.ttsHideTextAhead ?? false);
+  const ttsHideTextAhead = viewSettings.ttsHideTextAhead ?? false;
   const [ttsHighlightStyle, setTtsHighlightStyle] = useState(
     viewSettings.ttsHighlightOptions.style,
   );
@@ -103,8 +103,8 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
         React.SetStateAction<string>
       >,
       ttsSkipInlineAnnotations: setTtsSkipInlineAnnotations,
-      ttsHideTextAhead: setTtsHideTextAhead,
     });
+    saveViewSettings(envConfig, bookKey, 'ttsHideTextAhead', false, false, false);
   };
 
   useEffect(() => {
@@ -150,11 +150,9 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ttsSkipInlineAnnotations]);
 
-  useEffect(() => {
-    if (ttsHideTextAhead === (viewSettings.ttsHideTextAhead ?? false)) return;
-    saveViewSettings(envConfig, bookKey, 'ttsHideTextAhead', ttsHideTextAhead, false, false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ttsHideTextAhead]);
+  const handleHideTextAheadChange = (next: boolean) => {
+    saveViewSettings(envConfig, bookKey, 'ttsHideTextAhead', next, false, false);
+  };
 
   // Every engine's voices, for the Voices page and to name the default here.
   useEffect(() => {
@@ -290,7 +288,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
         onColorChange={handleTTSColorChange}
         onCustomColorsChange={handleCustomTtsColorsChange}
         hideTextAhead={ttsHideTextAhead}
-        onHideTextAheadChange={setTtsHideTextAhead}
+        onHideTextAheadChange={handleHideTextAheadChange}
         data-setting-id='settings.tts.ttsHighlightStyle'
       />
 

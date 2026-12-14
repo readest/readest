@@ -947,36 +947,4 @@ describe('RSVPOverlay — hide text ahead', () => {
     fireEvent.keyDown(settingsBtn, { key: ' ', bubbles: true });
     expect(controller.togglePlayPause).not.toHaveBeenCalled();
   });
-
-  test('Arrow keys on slider/select do not change WPM and Tab on slider is not prevented', () => {
-    const state = buildState({
-      words: [
-        { text: 'One', orpIndex: 0, pauseMultiplier: 1 },
-        { text: 'two', orpIndex: 0, pauseMultiplier: 1 },
-      ],
-      currentIndex: 0,
-    });
-    const { container, controller } = renderOverlay(state);
-    const slider = container.querySelector('[role="slider"]') as HTMLElement;
-    slider.focus();
-    fireEvent.keyDown(slider, { key: 'ArrowLeft', bubbles: true });
-    fireEvent.keyDown(slider, { key: 'ArrowRight', bubbles: true });
-    expect(controller.decreaseSpeed).not.toHaveBeenCalled();
-    expect(controller.increaseSpeed).not.toHaveBeenCalled();
-    expect(controller.skipBackward).toHaveBeenCalledTimes(1);
-    expect(controller.skipForward).toHaveBeenCalledTimes(1);
-
-    const tabEvent = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
-    slider.dispatchEvent(tabEvent);
-    expect(tabEvent.defaultPrevented).toBe(false);
-
-    const settingsBtn = container.querySelector('[aria-label="Settings"]') as HTMLButtonElement;
-    fireEvent.click(settingsBtn);
-    const select = container.querySelector('select') as HTMLSelectElement;
-    select.focus();
-    fireEvent.keyDown(select, { key: 'ArrowUp', bubbles: true });
-    fireEvent.keyDown(select, { key: 'ArrowDown', bubbles: true });
-    expect(controller.increaseSpeed).not.toHaveBeenCalled();
-    expect(controller.decreaseSpeed).not.toHaveBeenCalled();
-  });
 });

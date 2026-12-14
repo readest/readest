@@ -30,6 +30,7 @@ import { applyAheadMask, clearAheadMask } from '@/utils/aheadMask';
 import { expandRangeOverRuby } from '@/utils/ruby';
 
 export const RSVP_IN_PAGE_HIGHLIGHT_KEY = 'rsvp-in-page';
+export const RSVP_AHEAD_MASK_KEY = 'rsvp-ahead-mask';
 // Read Aloud's default highlight, so the word being read looks the same in both.
 const HIGHLIGHT_COLOR = '#808080';
 const INITIAL_SHOW_DURATION = 2500;
@@ -216,13 +217,13 @@ const RSVPInPage: React.FC<RSVPInPageProps> = ({
         shownOverlayDarkPdf = overlayDarkPdf;
         shownOverrideColor = overrideColor;
         if (!effectiveHideAhead && hadAheadMaskRef.current) {
-          clearAheadMask(view);
+          clearAheadMask(view, RSVP_AHEAD_MASK_KEY);
           hadAheadMaskRef.current = false;
         }
         return;
       }
       if (!effectiveHideAhead && hadAheadMaskRef.current) {
-        clearAheadMask(view);
+        clearAheadMask(view, RSVP_AHEAD_MASK_KEY);
         hadAheadMaskRef.current = false;
       }
       const contents = view.renderer.getContents();
@@ -260,6 +261,7 @@ const RSVPInPage: React.FC<RSVPInPageProps> = ({
           unstyledPdf,
           invertedPdf,
           overlayDarkPdf,
+          key: RSVP_AHEAD_MASK_KEY,
         });
         hadAheadMaskRef.current = true;
       }
@@ -300,7 +302,7 @@ const RSVPInPage: React.FC<RSVPInPageProps> = ({
       if (currentView) {
         clearHighlight(currentView);
         if (hadAheadMaskRef.current) {
-          clearAheadMask(currentView);
+          clearAheadMask(currentView, RSVP_AHEAD_MASK_KEY);
           hadAheadMaskRef.current = false;
         }
       }
@@ -508,7 +510,7 @@ const RSVPInPage: React.FC<RSVPInPageProps> = ({
         {onToggleHideTextAhead && (
           <button
             onClick={onToggleHideTextAhead}
-            className={buttonClass}
+            className={`${buttonClass} min-h-8 min-w-8`}
             title={effectiveHideAhead ? _('Show text ahead') : _('Hide text ahead')}
             aria-label={_('Hide text ahead')}
             aria-pressed={effectiveHideAhead}

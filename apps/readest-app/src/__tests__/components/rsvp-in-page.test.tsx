@@ -2,8 +2,10 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import RSVPInPage, { RSVP_IN_PAGE_HIGHLIGHT_KEY } from '@/app/reader/components/rsvp/RSVPInPage';
-import { AHEAD_MASK_KEY } from '@/utils/aheadMask';
+import RSVPInPage, {
+  RSVP_AHEAD_MASK_KEY,
+  RSVP_IN_PAGE_HIGHLIGHT_KEY,
+} from '@/app/reader/components/rsvp/RSVPInPage';
 import { useThemeStore } from '@/store/themeStore';
 import type { RSVPController, RsvpWord } from '@/services/rsvp';
 import { eventDispatcher } from '@/utils/event';
@@ -409,7 +411,7 @@ describe('RSVPInPage', () => {
       />,
     );
 
-    const aheadCall = overlayer.add.mock.calls.find((c) => c[0] === AHEAD_MASK_KEY);
+    const aheadCall = overlayer.add.mock.calls.find((c) => c[0] === RSVP_AHEAD_MASK_KEY);
     expect(aheadCall).toBeTruthy();
     expect((aheadCall![1] as Range).toString()).toContain(' two three');
 
@@ -418,7 +420,7 @@ describe('RSVPInPage', () => {
     expect(onToggleHideTextAhead).toHaveBeenCalledTimes(1);
 
     unmount();
-    expect(overlayer.remove).toHaveBeenCalledWith(AHEAD_MASK_KEY);
+    expect(overlayer.remove).toHaveBeenCalledWith(RSVP_AHEAD_MASK_KEY);
   });
 
   test('clears ahead mask when hideTextAhead toggles from true to false and updates button label', () => {
@@ -440,7 +442,7 @@ describe('RSVPInPage', () => {
     const btnBefore = screen.getByRole('button', { name: 'Hide text ahead' });
     expect(btnBefore.getAttribute('aria-pressed')).toBe('true');
     expect(btnBefore.getAttribute('title')).toBe('Show text ahead');
-    expect(overlayer.add.mock.calls.some((c) => c[0] === AHEAD_MASK_KEY)).toBe(true);
+    expect(overlayer.add.mock.calls.some((c) => c[0] === RSVP_AHEAD_MASK_KEY)).toBe(true);
 
     overlayer.remove.mockClear();
     rerender(
@@ -455,7 +457,7 @@ describe('RSVPInPage', () => {
       />,
     );
 
-    expect(overlayer.remove).toHaveBeenCalledWith(AHEAD_MASK_KEY);
+    expect(overlayer.remove).toHaveBeenCalledWith(RSVP_AHEAD_MASK_KEY);
     const btnAfter = screen.getByRole('button', { name: 'Hide text ahead' });
     expect(btnAfter.getAttribute('aria-pressed')).toBe('false');
     expect(btnAfter.getAttribute('title')).toBe('Hide text ahead');
@@ -482,7 +484,7 @@ describe('RSVPInPage', () => {
     // Blank ISI frame (empty chunk indices): clears highlight but keeps ahead mask
     act(() => controller.moveTo([]));
     expect(overlayer.remove).toHaveBeenCalledWith(RSVP_IN_PAGE_HIGHLIGHT_KEY);
-    expect(overlayer.remove).not.toHaveBeenCalledWith(AHEAD_MASK_KEY);
+    expect(overlayer.remove).not.toHaveBeenCalledWith(RSVP_AHEAD_MASK_KEY);
 
     // Move to word 2 (outside visibleRange) -> triggers scrollToAnchor once
     act(() => controller.moveTo([2]));
@@ -527,7 +529,7 @@ describe('RSVPInPage', () => {
         {...props}
       />,
     );
-    expect(overlayer.remove).toHaveBeenCalledWith(AHEAD_MASK_KEY);
+    expect(overlayer.remove).toHaveBeenCalledWith(RSVP_AHEAD_MASK_KEY);
   });
 
   test('defers create-overlay redraw via queueMicrotask so the newly attached overlayer receives the mask', async () => {
@@ -557,7 +559,7 @@ describe('RSVPInPage', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(newOverlayer.add.mock.calls.some((c) => c[0] === AHEAD_MASK_KEY)).toBe(true);
+    expect(newOverlayer.add.mock.calls.some((c) => c[0] === RSVP_AHEAD_MASK_KEY)).toBe(true);
     expect(newOverlayer.add.mock.calls.some((c) => c[0] === RSVP_IN_PAGE_HIGHLIGHT_KEY)).toBe(true);
   });
 
@@ -575,7 +577,7 @@ describe('RSVPInPage', () => {
         {...props}
       />,
     );
-    expect(overlayer.add.mock.calls.some((c) => c[0] === AHEAD_MASK_KEY)).toBe(true);
+    expect(overlayer.add.mock.calls.some((c) => c[0] === RSVP_AHEAD_MASK_KEY)).toBe(true);
 
     // Unmount before queued create-overlay microtask runs -> disposed guard prevents drawing
     const newOverlayer = { add: vi.fn(), remove: vi.fn() };
@@ -621,14 +623,16 @@ describe('RSVPInPage', () => {
         />,
       );
 
-      const lumCall = overlayer.add.mock.calls.filter((c) => c[0] === AHEAD_MASK_KEY).at(-1);
+      const lumCall = overlayer.add.mock.calls.filter((c) => c[0] === RSVP_AHEAD_MASK_KEY).at(-1);
       expect(lumCall![3].color).toBe('#ffffff');
 
       overlayer.add.mockClear();
       act(() => {
         useThemeStore.setState({ themeCode: { ...prevThemeCode, bg: '#1e1e1e' } });
       });
-      const overlayCall = overlayer.add.mock.calls.filter((c) => c[0] === AHEAD_MASK_KEY).at(-1);
+      const overlayCall = overlayer.add.mock.calls
+        .filter((c) => c[0] === RSVP_AHEAD_MASK_KEY)
+        .at(-1);
       expect(overlayCall![3].color).toBe('#3c3c3c');
     } finally {
       document.body.style.backgroundColor = '';
@@ -689,14 +693,18 @@ describe('RSVPInPage', () => {
           {...props}
         />,
       );
-      const firstAhead = overlayer.add.mock.calls.filter((c) => c[0] === AHEAD_MASK_KEY).at(-1);
+      const firstAhead = overlayer.add.mock.calls
+        .filter((c) => c[0] === RSVP_AHEAD_MASK_KEY)
+        .at(-1);
       expect(firstAhead![3].color).toBe('#faf4e6');
 
       overlayer.add.mockClear();
       act(() => {
         useThemeStore.setState({ themeCode: { ...prevThemeCode, bg: '#1e1e1e' } });
       });
-      const updatedAhead = overlayer.add.mock.calls.filter((c) => c[0] === AHEAD_MASK_KEY).at(-1);
+      const updatedAhead = overlayer.add.mock.calls
+        .filter((c) => c[0] === RSVP_AHEAD_MASK_KEY)
+        .at(-1);
       expect(updatedAhead).toBeDefined();
       expect(updatedAhead![3].color).toBe('#1e1e1e');
     } finally {
@@ -732,7 +740,7 @@ describe('RSVPInPage', () => {
         />,
       );
 
-      const aheadCall = overlayer.add.mock.calls.find((c) => c[0] === AHEAD_MASK_KEY);
+      const aheadCall = overlayer.add.mock.calls.find((c) => c[0] === RSVP_AHEAD_MASK_KEY);
       expect(aheadCall).toBeDefined();
       expect(aheadCall![3].color).toBe('#000000');
     } finally {
@@ -769,7 +777,7 @@ describe('RSVPInPage', () => {
         />,
       );
 
-      const call = overlayer.add.mock.calls.filter((c) => c[0] === AHEAD_MASK_KEY).at(-1);
+      const call = overlayer.add.mock.calls.filter((c) => c[0] === RSVP_AHEAD_MASK_KEY).at(-1);
       expect(call![3].color).toBe('rgb(30, 30, 30)');
     } finally {
       document.body.style.backgroundColor = '';
@@ -806,7 +814,7 @@ describe('RSVPInPage', () => {
         />,
       );
 
-      const call = overlayer.add.mock.calls.filter((c) => c[0] === AHEAD_MASK_KEY).at(-1);
+      const call = overlayer.add.mock.calls.filter((c) => c[0] === RSVP_AHEAD_MASK_KEY).at(-1);
       expect(call![3].color).toBe('#3c3c3c');
     } finally {
       h.supportsCanvasContext2DFilter = true;
@@ -842,7 +850,7 @@ describe('RSVPInPage', () => {
         />,
       );
 
-      const call = overlayer.add.mock.calls.filter((c) => c[0] === AHEAD_MASK_KEY).at(-1);
+      const call = overlayer.add.mock.calls.filter((c) => c[0] === RSVP_AHEAD_MASK_KEY).at(-1);
       expect(call![3].color).toBe('#faf4e6');
     } finally {
       useThemeStore.setState({ isDarkMode: prevDark, themeCode: prevThemeCode });

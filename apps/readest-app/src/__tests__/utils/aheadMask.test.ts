@@ -1316,4 +1316,86 @@ describe('applyAheadMask — PDF options', () => {
       40, 140,
     ]);
   });
+
+  test('getExtraRects consumes cached ruby rects once and recomputes fresh rects on subsequent redraws', () => {
+    const ruby = document.createElement('ruby');
+    const rb1 = document.createTextNode('漢');
+    const rt1 = document.createElement('rt');
+    rt1.textContent = 'かん';
+    const rb2 = document.createTextNode('字');
+    const rt2 = document.createElement('rt');
+    rt2.textContent = 'じ';
+    ruby.append(rb1, rt1, rb2, rt2);
+    document.body.append(ruby);
+
+    let currentLeft = 40;
+    vi.spyOn(Range.prototype, 'getClientRects').mockImplementation(function (this: Range) {
+      if (this.intersectsNode(rt2) && this.comparePoint(rt2, 0) === 0) {
+        return [
+          {
+            left: currentLeft,
+            top: 0,
+            right: currentLeft + 20,
+            bottom: 10,
+            width: 20,
+            height: 10,
+          } as DOMRect,
+        ] as unknown as DOMRectList;
+      }
+      return [] as unknown as DOMRectList;
+    });
+    vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 1000,
+      bottom: 200,
+      width: 1000,
+      height: 200,
+    } as DOMRect);
+
+    const overlayer = { add: vi.fn(), remove: vi.fn() };
+    const view = {
+      renderer: {
+        getContents: () => [{ index: 0, doc: document, overlayer }],
+      },
+    };
+    const active = document.createRange();
+    active.setStart(rb1, 0);
+    active.setEnd(rb1, 1);
+
+    applyAheadMask(view, active, 0, '#ffffff');
+    const addCall = overlayer.add.mock.calls.find((c) => c[0] === AHEAD_MASK_KEY);
+    expect(addCall).toBeTruthy();
+    const getExtraRects = addCall![3].getExtraRects as () => { left: number }[];
+    expect(getExtraRects().map((r) => r.left)).toEqual([40]);
+
+    // Simulate a layout/resize shift and redraw: cached rects must not be stale.
+    currentLeft = 95;
+    expect(getExtraRects().map((r) => r.left)).toEqual([95]);
+  });
+
+  test('supports custom overlay keys so TTS and RSVP masks do not clobber each other', () => {
+    const p = document.createElement('p');
+    const text = document.createTextNode('Hello world');
+    p.append(text);
+    document.body.append(p);
+
+    const overlayer = { add: vi.fn(), remove: vi.fn() };
+    const view = {
+      renderer: {
+        getContents: () => [{ index: 0, doc: document, overlayer }],
+      },
+    };
+    const active = document.createRange();
+    active.setStart(text, 0);
+    active.setEnd(text, 5);
+
+    applyAheadMask(view, active, 0, '#ffffff');
+    applyAheadMask(view, active, 0, '#ffffff', { key: 'rsvp-ahead-mask' });
+    expect(overlayer.add.mock.calls.map((c) => c[0])).toEqual([AHEAD_MASK_KEY, 'rsvp-ahead-mask']);
+
+    clearAheadMask(view, 'rsvp-ahead-mask');
+    expect(overlayer.remove).toHaveBeenCalledWith('rsvp-ahead-mask');
+    expect(overlayer.remove).not.toHaveBeenCalledWith(AHEAD_MASK_KEY);
+  });
 });

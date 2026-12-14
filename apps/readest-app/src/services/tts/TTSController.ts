@@ -287,6 +287,7 @@ export class TTSController extends EventTarget {
   // re-apply the word instead of redrawing the whole sentence over it.
   #wordHighlightActive = false;
   #lastSpeakWordRange: Range | null = null;
+  #lastSpeakWordIndex: number | null = null;
   // User-chosen highlight granularity. 'word' (default) highlights word-by-word
   // when the active client reports word boundaries (Edge); 'sentence' keeps the
   // highlight at the sentence level even then. Sentence highlighting is assumed
@@ -563,10 +564,6 @@ export class TTSController extends EventTarget {
 
     // A detach (new view closed), shutdown, or a newer attach superseded this one.
     if (epoch !== this.#attachEpoch || this.#terminated || this.#isShutdown) return;
-    // If headless auto-advance moved to a different section while prepping, re-attach to it.
-    if (this.#ttsSectionIndex >= 0 && this.#ttsSectionIndex !== sectionIndex) {
-      return this.attachView(view, bindings);
-    }
 
     // Synchronous swap.
     this.view = view;
@@ -575,6 +572,11 @@ export class TTSController extends EventTarget {
     this.onSectionChange = bindings.onSectionChange;
     if (bindings.getVisibleRange) this.getVisibleRange = bindings.getVisibleRange;
     this.#attached = true;
+    const prevSpeakWordsArmed = this.#speakWordsArmed;
+    const prevHadSpeakWordBaseRange = this.#speakWordBaseRange !== null;
+    const prevSpeakWordOffsets = this.#speakWordOffsets;
+    const prevWordHighlightActive = this.#wordHighlightActive;
+    const prevLastSpeakWordIndex = this.#lastSpeakWordIndex;
     this.#resetSpeakWords();
     this.#lastSetMark = null;
     const lastRange = oldTts?.getLastRange?.();
@@ -600,6 +602,29 @@ export class TTSController extends EventTarget {
         }
       } catch (err) {
         console.warn('[TTS] attachView re-seed failed', err);
+      }
+    }
+    const reseededRange = newTts.getLastRange?.();
+    if (reseededRange && prevSpeakWordsArmed) {
+      this.#speakWordsArmed = true;
+      if (prevWordHighlightActive && prevSpeakWordOffsets.length > 0) {
+        this.#speakWordBaseRange = reseededRange;
+        this.#speakWordOffsets = prevSpeakWordOffsets;
+        this.#speakWordRanges = [];
+        this.#wordHighlightActive = true;
+        if (prevLastSpeakWordIndex !== null) {
+          const offset = prevSpeakWordOffsets[prevLastSpeakWordIndex];
+          const wordRange = offset
+            ? getTextSubRange(reseededRange, offset.start, offset.end)
+            : null;
+          if (wordRange) {
+            this.#speakWordRanges[prevLastSpeakWordIndex] = wordRange;
+            this.#lastSpeakWordRange = wordRange;
+            this.#lastSpeakWordIndex = prevLastSpeakWordIndex;
+          }
+        }
+      } else if (prevHadSpeakWordBaseRange) {
+        this.#speakWordBaseRange = reseededRange;
       }
     }
     this.#tts = newTts;
@@ -897,7 +922,7 @@ export class TTSController extends EventTarget {
 
   #getHighlighter() {
     return (range: Range) => {
-      if (this.ttsClient.getCapabilities().textHighlight === false) return;
+      if (this.#isShutdown || this.ttsClient.getCapabilities().textHighlight === false) return;
       // Suppress the sentence highlight that foliate's setMark draws when the
       // active client highlights word-by-word. The flag is only set around the
       // synchronous setMark call, so word draws (dispatchSpeakWord) and paused
@@ -1019,7 +1044,11 @@ export class TTSController extends EventTarget {
       this.#aheadMaskActive = false;
       return;
     }
-    if ((stateChanged || colorChanged || pdfStyleChanged || forceReapply) && this.#attached) {
+    if (
+      (stateChanged || colorChanged || pdfStyleChanged || forceReapply) &&
+      this.#attached &&
+      !this.#isShutdown
+    ) {
       this.reapplyCurrentHighlight();
     }
   }
@@ -1097,10 +1126,10 @@ export class TTSController extends EventTarget {
     return ssml;
   }
 
-  async #initTTSForSection(sectionIndex: number): Promise<boolean> {
+  async #initTTSForSection(sectionIndex: number): Promise<'ok' | 'ended' | 'cancelled'> {
     const sections = this.view.book.sections;
     if (!sections || sectionIndex < 0 || sectionIndex >= sections.length) {
-      return false;
+      return 'ended';
     }
 
     // Captured before #ttsSectionIndex is reassigned below, so the narration
@@ -1112,13 +1141,13 @@ export class TTSController extends EventTarget {
     // whichever direction playback is moving instead of stalling on silence.
     if (this.narrationActive) {
       const narrated = this.#findNarratedSection(this.view.book, sectionIndex, direction);
-      if (narrated === -1) return false;
+      if (narrated === -1) return 'ended';
       sectionIndex = narrated;
     }
 
     const section = sections[sectionIndex];
     if (!section?.createDocument) {
-      return false;
+      return 'ended';
     }
 
     // Entering a section: drop any highlight left behind in the views that
@@ -1132,7 +1161,7 @@ export class TTSController extends EventTarget {
     if (currentSection?.index !== sectionIndex) {
       await this.onSectionChange?.(sectionIndex);
       if (sectionEpoch !== this.#sectionInitEpoch || this.#terminated || this.#isShutdown)
-        return false;
+        return 'cancelled';
     }
 
     // Prefer a live rendered document for the section, re-queried AFTER the
@@ -1143,7 +1172,7 @@ export class TTSController extends EventTarget {
     // pipeline so speech and highlight offsets match the displayed text.
     const doc = this.#getLiveSectionDoc(sectionIndex) ?? (await this.#createSectionDoc(section));
     if (sectionEpoch !== this.#sectionInitEpoch || this.#terminated || this.#isShutdown)
-      return false;
+      return 'cancelled';
 
     // The section changed (or is initializing): any previous timeline maps a
     // dead document.
@@ -1158,7 +1187,7 @@ export class TTSController extends EventTarget {
       this.#tts = existing;
       this.view.tts = existing;
       this.#ttsTextSectionIndex = sectionIndex;
-      return true;
+      return 'ok';
     }
     this.#resetSpeakWords();
     this.#lastSetMark = null;
@@ -1166,7 +1195,7 @@ export class TTSController extends EventTarget {
     if (this.narrationActive) {
       const narration = await this.#loadNarrationSection(this.view, sectionIndex, doc);
       if (sectionEpoch !== this.#sectionInitEpoch || this.#terminated || this.#isShutdown)
-        return false;
+        return 'cancelled';
       if (narration) {
         this.#mediaOverlaySection = narration;
         this.ttsMediaOverlayClient.setSection(narration);
@@ -1175,7 +1204,7 @@ export class TTSController extends EventTarget {
         this.view.tts = this.#tts;
         this.#ttsTextSectionIndex = sectionIndex;
         console.log(`[TTS] Initialized narration for section ${sectionIndex}`);
-        return true;
+        return 'ok';
       }
       // The section advertised an overlay whose SMIL yielded nothing usable
       // (malformed, or every par pointing at absent ids). Treat it as
@@ -1189,7 +1218,7 @@ export class TTSController extends EventTarget {
     const { TTS } = await import('foliate-js/tts.js');
     const { textWalker } = await import('foliate-js/text-walker.js');
     if (sectionEpoch !== this.#sectionInitEpoch || this.#terminated || this.#isShutdown)
-      return false;
+      return 'cancelled';
     let granularity: TTSGranularity = this.view.language.isCJK ? 'sentence' : 'word';
     const supportedGranularities = this.ttsClient.getGranularities();
     if (!supportedGranularities.includes(granularity)) {
@@ -1203,7 +1232,7 @@ export class TTSController extends EventTarget {
     this.#ttsTextSectionIndex = sectionIndex;
     console.log(`[TTS] Initialized TTS for section ${sectionIndex}`);
 
-    return true;
+    return 'ok';
   }
 
   // Rebuild the current section's mark source after switching between the
@@ -1221,7 +1250,7 @@ export class TTSController extends EventTarget {
     this.#sectionTimeline = null;
     this.#timelineSectionIndex = -1;
     this.#currentSentenceIndex = -1;
-    if (!(await this.#initTTSForSection(sectionIndex))) return;
+    if ((await this.#initTTSForSection(sectionIndex)) !== 'ok') return;
     if (!lastRange) return;
     try {
       this.#getTts()?.from(lastRange);
@@ -1822,7 +1851,7 @@ export class TTSController extends EventTarget {
     const isPlaying = this.state === 'playing';
     await this.stop(isPlaying);
     if (!isPlaying) this.state = direction > 0 ? 'forward-paused' : 'backward-paused';
-    if (!(await this.#initTTSForSection(target.sectionIndex))) return;
+    if ((await this.#initTTSForSection(target.sectionIndex)) !== 'ok') return;
     await this.#startSectionAt(target, isPlaying);
   }
 
@@ -1848,32 +1877,34 @@ export class TTSController extends EventTarget {
   // Read on into the neighboring chunk of the section. The view goes there
   // even when the user has paged away: a chunk's text exists only once it is
   // rendered.
-  async #initTTSForAdjacentChunk(direction: 1 | -1): Promise<boolean> {
+  async #initTTSForAdjacentChunk(direction: 1 | -1): Promise<'ok' | 'ended' | 'cancelled'> {
     const anchor = this.#adjacentChunkAnchor(direction);
-    if (!anchor) return false;
+    if (!anchor) return 'ended';
     const index = this.#ttsSectionIndex;
     await this.view.renderer.goTo({ index, anchor });
     return await this.#initTTSForSection(index);
   }
 
-  async #initTTSForNextSection(): Promise<boolean> {
-    if (await this.#initTTSForAdjacentChunk(1)) return true;
+  async #initTTSForNextSection(): Promise<'ok' | 'ended' | 'cancelled'> {
+    const chunkResult = await this.#initTTSForAdjacentChunk(1);
+    if (chunkResult !== 'ended') return chunkResult;
     const nextIndex = this.#ttsSectionIndex + 1;
     const sections = this.view.book.sections;
 
     if (!sections || nextIndex >= sections.length) {
-      return false;
+      return 'ended';
     }
 
     return await this.#initTTSForSection(nextIndex);
   }
 
-  async #initTTSForPrevSection(): Promise<boolean> {
-    if (await this.#initTTSForAdjacentChunk(-1)) return true;
+  async #initTTSForPrevSection(): Promise<'ok' | 'ended' | 'cancelled'> {
+    const chunkResult = await this.#initTTSForAdjacentChunk(-1);
+    if (chunkResult !== 'ended') return chunkResult;
     const prevIndex = this.#ttsSectionIndex - 1;
 
     if (prevIndex < 0) {
-      return false;
+      return 'ended';
     }
 
     return await this.#initTTSForSection(prevIndex);
@@ -1916,7 +1947,9 @@ export class TTSController extends EventTarget {
   // Falls back to a full stop only at end of book, where there is nothing
   // left to pause on.
   async #stopAtChapterBoundary() {
-    if (await this.#initTTSForNextSection()) {
+    const result = await this.#initTTSForNextSection();
+    if (result === 'cancelled') return;
+    if (result === 'ok') {
       this.state = 'forward-paused';
       this.#syncAudioKeepAlive();
     } else {
@@ -1942,12 +1975,14 @@ export class TTSController extends EventTarget {
   }
 
   async #handleNavigationWithoutSSML(
-    initSection: () => Promise<boolean>,
+    initSection: () => Promise<'ok' | 'ended' | 'cancelled'>,
     isPlaying: boolean,
     read = () => this.#getTts()?.start(),
     isAutoAdvance = false,
   ) {
-    if (await initSection()) {
+    const result = await initSection();
+    if (result === 'cancelled') return;
+    if (result === 'ok') {
       const ssml = read();
       if (isPlaying) this.#speak(ssml, false, isAutoAdvance);
     } else {
@@ -2225,7 +2260,9 @@ export class TTSController extends EventTarget {
               await this.#stopAtChapterBoundary();
               return;
             }
-            if (await this.#initTTSForNextSection()) {
+            const nextResult = await this.#initTTSForNextSection();
+            if (nextResult === 'cancelled') return;
+            if (nextResult === 'ok') {
               await this.forward(false, true);
             } else {
               // End of book: nothing left to speak.
@@ -2562,7 +2599,9 @@ export class TTSController extends EventTarget {
 
   async #goToLoopStart(isPlaying: boolean) {
     const { sectionIndex, cfi } = this.#loopA!;
-    if (sectionIndex !== this.#ttsSectionIndex) await this.#initTTSForSection(sectionIndex);
+    if (sectionIndex !== this.#ttsSectionIndex) {
+      if ((await this.#initTTSForSection(sectionIndex)) !== 'ok') return;
+    }
     const range = this.view.resolveCFI(cfi).anchor(this.#ttsDoc!);
     await this.#handleNavigationWithSSML(this.#getTts()?.from(startInNextText(range)), isPlaying);
     if (!isPlaying) this.reapplyCurrentHighlight();
@@ -3056,12 +3095,14 @@ export class TTSController extends EventTarget {
     this.#speakWordRanges = [];
     this.#wordHighlightActive = false;
     this.#lastSpeakWordRange = null;
+    this.#lastSpeakWordIndex = null;
   }
 
   // Word mode tints the sentence as soon as its mark is dispatched, before its
   // audio may be ready, and keeps it until the next sentence: the tint is where
   // the reader is, the word highlight is what is sounding now.
   #drawSentenceTint(range: Range) {
+    if (this.#isShutdown) return;
     const content = this.#getSpeakingContent();
     const overlayer = content?.overlayer;
     overlayer?.remove(SENTENCE_KEY);
@@ -3080,7 +3121,16 @@ export class TTSController extends EventTarget {
       const visibleRange = this.view.resolveCFI(cfi).anchor(content.doc);
       if (!visibleRange) return;
       if (needAheadMask) {
-        applyAheadMask(this.view, visibleRange, content.index, this.aheadMaskColor, {
+        let maskAnchor = visibleRange;
+        if (
+          this.ttsClient.getCapabilities().wordBoundaries &&
+          this.#highlightGranularity === 'word' &&
+          !this.#wordHighlightActive
+        ) {
+          maskAnchor = visibleRange.cloneRange();
+          maskAnchor.collapse(true);
+        }
+        applyAheadMask(this.view, maskAnchor, content.index, this.aheadMaskColor, {
           visibleRange: this.#getBoundedAheadVisibleRange(visibleRange),
           unstyledPdf: this.aheadMaskUnstyledPdf,
           invertedPdf: this.aheadMaskInvertedPdf,
@@ -3100,7 +3150,7 @@ export class TTSController extends EventTarget {
   // re-render). In word mode this re-draws the current word so the sentence
   // never reappears over it; otherwise it re-draws the sentence.
   reapplyCurrentHighlight() {
-    if (!this.#attached) return;
+    if (!this.#attached || this.#isShutdown) return;
     if (this.ttsClient.getCapabilities().textHighlight === false) return;
     if (
       this.#highlightGranularity === 'word' &&
@@ -3262,6 +3312,7 @@ export class TTSController extends EventTarget {
     }
     if (range) {
       this.#lastSpeakWordRange = range;
+      this.#lastSpeakWordIndex = index;
       this.#getHighlighter()(range.cloneRange());
       // Let the view follow the spoken word so it turns the page mid-sentence
       // when the word crosses a page boundary, instead of waiting for the next
@@ -3299,11 +3350,11 @@ export class TTSController extends EventTarget {
     this.#resetSpeakWords();
     this.#lastSetMark = null;
     stopAudioKeepAlive();
-    await this.stop();
     // A controller replaced by a newer session leaves that session's text
     // and highlights on the shared view alone.
     const ownsView = !this.view.tts || this.view.tts === this.#tts;
     if (ownsView) this.#clearAllHighlights();
+    await this.stop();
     this.#ttsSectionIndex = -1;
     this.#sectionTimeline = null;
     this.#timelineSectionIndex = -1;

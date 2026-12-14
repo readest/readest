@@ -377,6 +377,7 @@ describe('RSVPControl hideTextAhead (#8715)', () => {
     });
     expect(saveSpy).toHaveBeenCalledWith({}, 'book-1', 'ttsHideTextAhead', false, false, false);
 
+    saveSpy.mockClear();
     cleanup();
     localStorage.setItem('readest_rsvp_in_page', '1');
     await start();
@@ -384,6 +385,7 @@ describe('RSVPControl hideTextAhead (#8715)', () => {
     act(() => {
       (h.inPage as { onToggleHideTextAhead?: () => void }).onToggleHideTextAhead?.();
     });
+    expect(saveSpy).toHaveBeenCalledTimes(1);
     expect(saveSpy).toHaveBeenCalledWith({}, 'book-1', 'ttsHideTextAhead', false, false, false);
 
     saveSpy.mockClear();

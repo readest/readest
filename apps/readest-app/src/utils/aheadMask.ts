@@ -52,6 +52,7 @@ export interface ApplyAheadMaskOptions {
   unstyledPdf?: boolean;
   invertedPdf?: boolean;
   overlayDarkPdf?: boolean;
+  key?: string;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -668,22 +669,42 @@ export const collectRubyAnnotationRects = (
   }
 };
 
-const fullMaskColorCache = new WeakMap<AheadMaskOverlayer, string>();
+const fullMaskColorCache = new WeakMap<AheadMaskOverlayer, Map<string, string>>();
+
+const getFullMaskColor = (overlayer: AheadMaskOverlayer, key: string): string | undefined =>
+  fullMaskColorCache.get(overlayer)?.get(key);
+
+const setFullMaskColor = (overlayer: AheadMaskOverlayer, key: string, color: string): void => {
+  let map = fullMaskColorCache.get(overlayer);
+  if (!map) {
+    map = new Map<string, string>();
+    fullMaskColorCache.set(overlayer, map);
+  }
+  map.set(key, color);
+};
+
+const deleteFullMaskColor = (overlayer: AheadMaskOverlayer, key: string): void => {
+  const map = fullMaskColorCache.get(overlayer);
+  if (!map) return;
+  map.delete(key);
+  if (map.size === 0) fullMaskColorCache.delete(overlayer);
+};
 
 const maskFullDocument = (
   overlayer: AheadMaskOverlayer,
   doc: Document,
   maskColor: string,
+  maskKey: string,
 ): void => {
-  if (fullMaskColorCache.get(overlayer) === maskColor) return;
+  if (getFullMaskColor(overlayer, maskKey) === maskColor) return;
   const root = doc.body ?? doc.documentElement;
   if (!root) return;
   try {
     const fullRange = doc.createRange();
     fullRange.selectNodeContents(root);
     if (!hasMaskableContent(fullRange)) {
-      fullMaskColorCache.delete(overlayer);
-      overlayer.remove(AHEAD_MASK_KEY);
+      deleteFullMaskColor(overlayer, maskKey);
+      overlayer.remove(maskKey);
       return;
     }
     const skipRangeRects = !hasOverlayerSplitContent(doc, fullRange);
@@ -691,20 +712,27 @@ const maskFullDocument = (
     if (skipRangeRects) {
       cachedExtraRects = collectRubyAnnotationRects(doc, fullRange);
       if (cachedExtraRects.length === 0) {
-        fullMaskColorCache.delete(overlayer);
-        overlayer.remove(AHEAD_MASK_KEY);
+        deleteFullMaskColor(overlayer, maskKey);
+        overlayer.remove(maskKey);
         return;
       }
     }
-    overlayer.add(AHEAD_MASK_KEY, fullRange, drawAheadMask, {
+    overlayer.add(maskKey, fullRange, drawAheadMask, {
       color: maskColor,
       ...(skipRangeRects ? { skipRangeRects: true } : {}),
-      getExtraRects: () => (cachedExtraRects ??= collectRubyAnnotationRects(doc, fullRange)),
+      getExtraRects: () => {
+        if (cachedExtraRects !== null) {
+          const first = cachedExtraRects;
+          cachedExtraRects = null;
+          return first;
+        }
+        return collectRubyAnnotationRects(doc, fullRange);
+      },
     });
-    fullMaskColorCache.set(overlayer, maskColor);
+    setFullMaskColor(overlayer, maskKey, maskColor);
   } catch {
-    fullMaskColorCache.delete(overlayer);
-    overlayer.remove(AHEAD_MASK_KEY);
+    deleteFullMaskColor(overlayer, maskKey);
+    overlayer.remove(maskKey);
   }
 };
 
@@ -714,11 +742,13 @@ export const applyAheadMask = (
   activeSectionIndex: number,
   fallbackBg?: string,
   optionsOrVisibleRange?: Range | null | ApplyAheadMaskOptions,
+  key?: string,
 ): void => {
   const options: ApplyAheadMaskOptions =
     optionsOrVisibleRange && !('endContainer' in optionsOrVisibleRange)
       ? optionsOrVisibleRange
       : { visibleRange: optionsOrVisibleRange as Range | null | undefined };
+  const maskKey = key ?? options.key ?? AHEAD_MASK_KEY;
 
   const contents = view.renderer.getContents();
   const activeContent = contents.find((c) => {
@@ -735,8 +765,8 @@ export const applyAheadMask = (
     if (!overlayer || !doc || index === undefined) continue;
 
     if (index < activeSectionIndex) {
-      fullMaskColorCache.delete(overlayer);
-      overlayer.remove(AHEAD_MASK_KEY);
+      deleteFullMaskColor(overlayer, maskKey);
+      overlayer.remove(maskKey);
       continue;
     }
 
@@ -751,10 +781,10 @@ export const applyAheadMask = (
     if (index === activeSectionIndex) {
       if (content === activeContent) {
         seenActiveDoc = true;
-        fullMaskColorCache.delete(overlayer);
+        deleteFullMaskColor(overlayer, maskKey);
         const aheadRange = buildAheadRange(doc, activeRange, options.visibleRange);
         if (!aheadRange) {
-          overlayer.remove(AHEAD_MASK_KEY);
+          overlayer.remove(maskKey);
           continue;
         }
         const skipRangeRects = !hasOverlayerSplitContent(doc, aheadRange);
@@ -762,15 +792,21 @@ export const applyAheadMask = (
         if (skipRangeRects) {
           cachedExtraRects = collectRubyAnnotationRects(doc, aheadRange, activeRange);
           if (cachedExtraRects.length === 0) {
-            overlayer.remove(AHEAD_MASK_KEY);
+            overlayer.remove(maskKey);
             continue;
           }
         }
-        overlayer.add(AHEAD_MASK_KEY, aheadRange, drawAheadMask, {
+        overlayer.add(maskKey, aheadRange, drawAheadMask, {
           color: maskColor,
           ...(skipRangeRects ? { skipRangeRects: true } : {}),
-          getExtraRects: () =>
-            (cachedExtraRects ??= collectRubyAnnotationRects(doc, aheadRange, activeRange)),
+          getExtraRects: () => {
+            if (cachedExtraRects !== null) {
+              const first = cachedExtraRects;
+              cachedExtraRects = null;
+              return first;
+            }
+            return collectRubyAnnotationRects(doc, aheadRange, activeRange);
+          },
         });
         continue;
       }
@@ -787,25 +823,25 @@ export const applyAheadMask = (
         }
       }
       if (isAfterActive) {
-        maskFullDocument(overlayer, doc, maskColor);
+        maskFullDocument(overlayer, doc, maskColor, maskKey);
       } else {
-        fullMaskColorCache.delete(overlayer);
-        overlayer.remove(AHEAD_MASK_KEY);
+        deleteFullMaskColor(overlayer, maskKey);
+        overlayer.remove(maskKey);
       }
       continue;
     }
 
     // Subsequent sections visible in scrolled mode or multi-page spread are entirely ahead.
-    maskFullDocument(overlayer, doc, maskColor);
+    maskFullDocument(overlayer, doc, maskColor, maskKey);
   }
 };
 
-export const clearAheadMask = (view: AheadMaskView): void => {
+export const clearAheadMask = (view: AheadMaskView, key: string = AHEAD_MASK_KEY): void => {
   for (const content of view.renderer.getContents()) {
     const overlayer = content.overlayer as AheadMaskOverlayer | undefined;
     if (overlayer) {
-      fullMaskColorCache.delete(overlayer);
-      overlayer.remove(AHEAD_MASK_KEY);
+      deleteFullMaskColor(overlayer, key);
+      overlayer.remove(key);
     }
   }
 };

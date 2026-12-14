@@ -524,4 +524,63 @@ describe('TTSController hide-text-ahead', () => {
     controller.setHighlightGranularity('word');
     expect(overlayer.add.mock.calls.some((c) => c[0] === AHEAD_MASK_KEY)).toBe(true);
   });
+
+  test('word-mode dispatchSpeakMark collapses ahead-mask anchor to sentence start before first word boundary', async () => {
+    controller.setHideTextAhead(true, '#ffffff', false);
+    await controller.initViewTTS();
+    vi.spyOn(controller.ttsClient, 'getCapabilities').mockReturnValue({
+      wordBoundaries: true,
+      mediaClock: false,
+      gapControl: false,
+      liveRateChange: false,
+    });
+    controller.setHighlightGranularity('word');
+    const fullText = document.body.firstChild as Text;
+    const sentenceRange = document.createRange();
+    sentenceRange.setStart(fullText, 0);
+    sentenceRange.setEnd(fullText, fullText.data.length);
+    mockState.activeRange = sentenceRange;
+    vi.spyOn(view, 'resolveCFI').mockReturnValue({
+      anchor: () => sentenceRange,
+    } as unknown as ReturnType<FoliateView['resolveCFI']>);
+    vi.spyOn(view, 'getCFI').mockReturnValue('sentence-cfi');
+
+    controller.state = 'playing';
+    overlayer.add.mockClear();
+    controller.dispatchSpeakMark({ offset: 0, name: '0', text: 'Read Unread', language: 'en' });
+
+    const aheadCall = overlayer.add.mock.calls.find((c) => c[0] === AHEAD_MASK_KEY);
+    expect(aheadCall).toBeTruthy();
+    expect((aheadCall![1] as Range).startOffset).toBe(0);
+  });
+
+  test('shutdown clears ahead mask before stop resolves and blocks late highlight redraws', async () => {
+    controller.setHideTextAhead(true, '#ffffff', false);
+    await controller.initViewTTS();
+    mockState.highlightFn!(mockState.activeRange!);
+    expect(overlayer.add.mock.calls.some((c) => c[0] === AHEAD_MASK_KEY)).toBe(true);
+
+    let resolveStop!: () => void;
+    vi.spyOn(controller, 'stop').mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveStop = resolve;
+        }),
+    );
+
+    overlayer.remove.mockClear();
+    overlayer.add.mockClear();
+    const shutdownPromise = controller.shutdown();
+
+    // Cleared synchronously before stop() resolves
+    expect(overlayer.remove).toHaveBeenCalledWith(AHEAD_MASK_KEY);
+
+    // Late highlight callbacks during/after shutdown must not re-apply the mask
+    mockState.highlightFn!(mockState.activeRange!);
+    controller.reapplyCurrentHighlight();
+    expect(overlayer.add).not.toHaveBeenCalled();
+
+    resolveStop();
+    await shutdownPromise;
+  });
 });

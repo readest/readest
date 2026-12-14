@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ViewSettings } from '@/types/book';
 
 const createDefaultViewSettings = () =>
@@ -421,7 +421,6 @@ describe('TTSPanel hide text ahead (#8715)', () => {
     const btn = screen.getByTestId('mock-hide-ahead-btn');
     expect(btn.getAttribute('data-checked')).toBe('false');
     fireEvent.click(btn);
-    expect(btn.getAttribute('data-checked')).toBe('true');
     expect(saveViewSettings).toHaveBeenCalledWith(
       {},
       'book-1',
@@ -431,15 +430,17 @@ describe('TTSPanel hide text ahead (#8715)', () => {
       false,
     );
 
+    vi.mocked(saveViewSettings).mockClear();
+    (state.viewSettings as { ttsHideTextAhead?: boolean }).ttsHideTextAhead = true;
     registeredReset?.();
-    expect(resetToDefaultsMock).toHaveBeenCalledWith(
-      expect.objectContaining({ ttsHideTextAhead: expect.any(Function) }),
+    expect(saveViewSettings).toHaveBeenCalledWith(
+      {},
+      'book-1',
+      'ttsHideTextAhead',
+      false,
+      false,
+      false,
     );
-    const resetArg = resetToDefaultsMock.mock.calls[0]![0] as {
-      ttsHideTextAhead: (v: boolean) => void;
-    };
-    act(() => resetArg.ttsHideTextAhead(false));
-    expect(btn.getAttribute('data-checked')).toBe('false');
   });
 
   it('persists false when toggling ttsHideTextAhead from true to false', () => {
@@ -449,7 +450,6 @@ describe('TTSPanel hide text ahead (#8715)', () => {
     const btn = screen.getByTestId('mock-hide-ahead-btn');
     expect(btn.getAttribute('data-checked')).toBe('true');
     fireEvent.click(btn);
-    expect(btn.getAttribute('data-checked')).toBe('false');
     expect(saveViewSettings).toHaveBeenCalledWith(
       {},
       'book-1',

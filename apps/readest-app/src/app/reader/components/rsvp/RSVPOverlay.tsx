@@ -399,19 +399,11 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
       ) {
         return;
       }
-      const isArrowKey =
-        event.key === 'ArrowLeft' ||
-        event.key === 'ArrowRight' ||
-        event.key === 'ArrowUp' ||
-        event.key === 'ArrowDown';
       if (
         event.key === ' ' &&
         target instanceof Element &&
         target.closest('button, select, [role="button"]')
       ) {
-        return;
-      }
-      if (isArrowKey && target instanceof Element && target.closest('select, [role="slider"]')) {
         return;
       }
 
@@ -1266,15 +1258,10 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
             onPointerUp={handleProgressBarPointerUp}
             onPointerCancel={handleProgressBarPointerUp}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
-                e.preventDefault();
-                e.stopPropagation();
-                controller.skipBackward();
-              } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
-                e.preventDefault();
-                e.stopPropagation();
-                controller.skipForward();
-              }
+              e.preventDefault();
+              e.stopPropagation();
+              if (e.key === 'ArrowLeft') controller.skipBackward();
+              else if (e.key === 'ArrowRight') controller.skipForward();
             }}
             title={_('Drag to seek')}
           >
@@ -1542,7 +1529,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
             {/* Hide text ahead of active highlight */}
             {onToggleHideTextAhead && (
               <label className='config-item cursor-pointer gap-2'>
-                <span className='opacity-50'>{_('Hide Ahead')}</span>
+                <span className='not-eink:opacity-50'>{_('Hide Ahead')}</span>
                 <Toggle
                   data-testid='rsvp-hide-ahead-toggle'
                   aria-label={_('Hide Ahead')}
