@@ -13,6 +13,7 @@ import { useMetadataEdit } from './useMetadataEdit';
 import { DeleteAction } from '@/types/system';
 import { eventDispatcher } from '@/utils/event';
 import { isAbsOfflineCapable } from '@/utils/audiobook';
+import { isOPDSBackedBook, isVirtualOPDSBook } from '@/services/opds/virtualBook';
 import { isWebAppPlatform } from '@/services/environment';
 import DeleteConfirmAlert from '@/components/DeleteConfirmAlert';
 import Dialog from '@/components/Dialog';
@@ -381,22 +382,40 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
           metadata={bookMeta}
           fileSize={fileSize}
           shareEnabled={shareEnabled}
-          onEdit={handleBookMetadataUpdate ? handleEditMetadata : undefined}
+          onEdit={
+            !isVirtualOPDSBook(displayBook) && handleBookMetadataUpdate
+              ? handleEditMetadata
+              : undefined
+          }
           onRefreshMetadata={
-            handleBookMetadataUpdate && appService && !isLoading ? handleRefreshMetadata : undefined
+            !isVirtualOPDSBook(displayBook) && handleBookMetadataUpdate && appService && !isLoading
+              ? handleRefreshMetadata
+              : undefined
           }
           onRefreshCover={
-            handleBookMetadataUpdate && appService && bookMeta && !isLoading
+            !isVirtualOPDSBook(displayBook) &&
+            handleBookMetadataUpdate &&
+            appService &&
+            bookMeta &&
+            !isLoading
               ? handleRefreshCover
               : undefined
           }
-          onDelete={handleBookDelete ? handleDelete : undefined}
-          onDeleteCloudBackup={handleBookDeleteCloudBackup ? handleDeleteCloudBackup : undefined}
-          onDeleteLocalCopy={handleBookDeleteLocalCopy ? handleDeleteLocalCopy : undefined}
+          onDelete={!isVirtualOPDSBook(displayBook) && handleBookDelete ? handleDelete : undefined}
+          onDeleteCloudBackup={
+            !isOPDSBackedBook(displayBook) && handleBookDeleteCloudBackup
+              ? handleDeleteCloudBackup
+              : undefined
+          }
+          onDeleteLocalCopy={
+            !isVirtualOPDSBook(displayBook) && handleBookDeleteLocalCopy
+              ? handleDeleteLocalCopy
+              : undefined
+          }
           onDownload={handleBookDownload ? handleRedownload : undefined}
-          onUpload={handleBookUpload ? handleReupload : undefined}
-          onShare={handleShare}
-          onExport={handleBookExport}
+          onUpload={!isOPDSBackedBook(displayBook) && handleBookUpload ? handleReupload : undefined}
+          onShare={isVirtualOPDSBook(displayBook) ? undefined : handleShare}
+          onExport={isVirtualOPDSBook(displayBook) ? undefined : handleBookExport}
           onDownloadOffline={
             handleBookOfflineDownload && isAbsOfflineCapable(book)
               ? handleOfflineDownload

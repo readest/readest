@@ -13,16 +13,35 @@ import { Book } from '@/types/book';
 import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
 import { formatAuthors, formatTitle } from '@/utils/book';
 import { getFallbackCoverColor } from '@/utils/cover';
-import { getInitializedAppService } from '@/services/environment';
+import { getInitializedAppService, isWebAppPlatform } from '@/services/environment';
 import { observeCoverForThumbnail } from '@/services/coverThumbnailService';
 import { useDefaultBookshelfCovers } from '@/hooks/useDefaultBookshelfCovers';
 import { useLibraryStore } from '@/store/libraryStore';
+import { getOPDSCoverUrlKey, useOPDSVirtualLibraryStore } from '@/store/opdsVirtualLibraryStore';
+import { useCustomOPDSStore } from '@/store/customOPDSStore';
+import { fetchCachedOPDSImageUrl } from '@/services/opds/cover';
+import { getOPDSCatalogKey } from '@/services/opds/virtualBook';
+import { normalizeCustomHeaders } from '@/utils/customHeaders';
+import { allowsSelfSignedCertAt } from '@/utils/tls';
 
 export const HideBookCoversContext = createContext<boolean | undefined>(undefined);
 export const PlainPlaceholderCoversContext = createContext<boolean | undefined>(undefined);
 // Cover proportions by image URL, so a tile mounted again on scroll (a masonry
 // shelf) takes its size before the image reports `load`, not a frame after.
+const MAX_COVER_ASPECT_RATIOS = 500;
 const coverAspectRatios = new Map<string, number>();
+
+const setCoverAspectRatio = (url: string, ratio: number) => {
+  if (coverAspectRatios.has(url)) {
+    coverAspectRatios.delete(url);
+  } else if (coverAspectRatios.size >= MAX_COVER_ASPECT_RATIOS) {
+    const oldestKey = coverAspectRatios.keys().next().value;
+    if (oldestKey !== undefined) {
+      coverAspectRatios.delete(oldestKey);
+    }
+  }
+  coverAspectRatios.set(url, ratio);
+};
 
 interface BookCoverProps {
   book: Book;
@@ -56,6 +75,22 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
     const [imageError, setImageError] = useState(false);
     const [failedThumbnailUrl, setFailedThumbnailUrl] = useState<string | null>(null);
     const thumbnail = useLibraryStore((state) => state.coverThumbnails.get(book.hash));
+    const virtualCoverKey =
+      book.opdsSource?.virtual && book.opdsSource.coverUrl
+        ? getOPDSCoverUrlKey(book.hash, book.opdsSource.coverUrl, book.opdsSource.updated)
+        : null;
+    const virtualCoverUrl = useOPDSVirtualLibraryStore((state) =>
+      virtualCoverKey ? state.coverUrls[virtualCoverKey] : undefined,
+    );
+    const catalogAuthVersion = useCustomOPDSStore((state) => {
+      const catalogId = book.opdsSource?.virtual ? book.opdsSource.catalogId : undefined;
+      if (!catalogId) return '';
+      const catalog = state.catalogs.find(
+        (c) => !c.deletedAt && (getOPDSCatalogKey(c) === catalogId || c.id === catalogId),
+      );
+      if (!catalog) return '';
+      return `${catalog.url}\0${catalog.username ?? ''}\0${catalog.password ?? ''}\0${JSON.stringify(catalog.customHeaders ?? {})}\0${catalog.allowSelfSignedCert ?? ''}`;
+    });
     // Reported by the worker this session.
     const reportedThumbnail =
       thumbnail?.coverHash === (book.coverHash ?? null) ? thumbnail.url : null;
@@ -65,11 +100,14 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
       reportedThumbnail ?? getInitializedAppService()?.getCoverThumbnailUrl(book) ?? null;
     const usableThumbnail = matchingThumbnail === failedThumbnailUrl ? null : matchingThumbnail;
     const metadataCoverImageUrl = book.metadata?.coverImageUrl || null;
-    const coverImageUrl = metadataCoverImageUrl || usableThumbnail || book.coverImageUrl || null;
+    const coverImageUrl =
+      metadataCoverImageUrl || usableThumbnail || virtualCoverUrl || book.coverImageUrl || null;
     const shelfHideCovers = useContext(HideBookCoversContext);
     const defaultShelfCovers = useDefaultBookshelfCovers();
     const hideCovers = shelfHideCovers ?? defaultShelfCovers.hideCovers;
     const displayCoverUrl = hideCovers ? null : coverImageUrl;
+    const isRemoteHttpCover = !!displayCoverUrl && /^https?:\/\//i.test(displayCoverUrl);
+    const remoteCrossOrigin = isWebAppPlatform() && isRemoteHttpCover ? 'anonymous' : undefined;
     const shelfPlainCovers = useContext(PlainPlaceholderCoversContext);
     // Hidden covers and the plain option share the neutral title panel.
     const plainFallback =
@@ -84,7 +122,7 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
       const img = e.currentTarget;
       if (onAspectRatioChange && img.naturalWidth > 0 && img.naturalHeight > 0) {
         if (displayCoverUrl)
-          coverAspectRatios.set(displayCoverUrl, img.naturalWidth / img.naturalHeight);
+          setCoverAspectRatio(displayCoverUrl, img.naturalWidth / img.naturalHeight);
         onAspectRatioChange(img.naturalWidth / img.naturalHeight);
       }
     };
@@ -129,6 +167,7 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
       if (
         !element ||
         hideCovers ||
+        book.opdsSource?.virtual ||
         !book.coverImageUrl ||
         metadataCoverImageUrl ||
         usableThumbnail ||
@@ -144,8 +183,68 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
       book.coverHash,
       book.coverImageUrl,
       book.deletedAt,
+      book.opdsSource?.virtual,
       usableThumbnail,
       metadataCoverImageUrl,
+      hideCovers,
+    ]);
+
+    useEffect(() => {
+      const element = coverRef.current;
+      const opdsSource = book.opdsSource;
+      const appService = getInitializedAppService();
+      if (
+        !element ||
+        hideCovers ||
+        !opdsSource?.virtual ||
+        !opdsSource.coverUrl ||
+        !virtualCoverKey ||
+        virtualCoverUrl ||
+        !appService
+      ) {
+        return;
+      }
+      let cancelled = false;
+      const unobserve = observeCoverForThumbnail(element, () => {
+        const catalog = useCustomOPDSStore
+          .getState()
+          .catalogs.find(
+            (c) =>
+              !c.deletedAt &&
+              (getOPDSCatalogKey(c) === opdsSource.catalogId || c.id === opdsSource.catalogId),
+          );
+        void fetchCachedOPDSImageUrl({
+          appService,
+          url: opdsSource.coverUrl!,
+          cacheVersion: opdsSource.updated,
+          catalogId: catalog ? getOPDSCatalogKey(catalog) : opdsSource.catalogId,
+          catalogUrl: catalog?.url,
+          username: catalog?.username ?? '',
+          password: catalog?.password ?? '',
+          customHeaders: normalizeCustomHeaders(catalog?.customHeaders),
+          allowSelfSignedCert: catalog
+            ? allowsSelfSignedCertAt(catalog, opdsSource.coverUrl!)
+            : false,
+        })
+          .then((resolvedUrl) => {
+            if (!cancelled && resolvedUrl) {
+              useOPDSVirtualLibraryStore.getState().setCoverUrl(virtualCoverKey, resolvedUrl);
+            }
+          })
+          .catch(() => {
+            // Best effort: fallback cover stays visible
+          });
+      });
+      return () => {
+        cancelled = true;
+        unobserve();
+      };
+    }, [
+      book.hash,
+      book.opdsSource,
+      virtualCoverKey,
+      virtualCoverUrl,
+      catalogAuthVersion,
       hideCovers,
     ]);
 
@@ -163,6 +262,8 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
                 fill={true}
                 loading='lazy'
                 draggable={false}
+                crossOrigin={remoteCrossOrigin}
+                referrerPolicy={isRemoteHttpCover ? 'no-referrer' : undefined}
                 className={clsx(
                   'cover-image crop-cover-img object-cover',
                   imageError && 'invisible',
@@ -193,6 +294,8 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
                   sizes='100vw'
                   loading='lazy'
                   draggable={false}
+                  crossOrigin={remoteCrossOrigin}
+                  referrerPolicy={isRemoteHttpCover ? 'no-referrer' : undefined}
                   className={clsx(
                     'cover-image fit-cover-img h-auto max-h-full w-auto max-w-full shadow-md',
                     imageError && 'invisible',
@@ -311,6 +414,9 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
       prevProps.book.coverImageUrl === nextProps.book.coverImageUrl &&
       prevProps.book.metadata?.coverImageUrl === nextProps.book.metadata?.coverImageUrl &&
       prevProps.book.updatedAt === nextProps.book.updatedAt &&
+      prevProps.book.opdsSource?.coverUrl === nextProps.book.opdsSource?.coverUrl &&
+      prevProps.book.opdsSource?.updated === nextProps.book.opdsSource?.updated &&
+      prevProps.book.opdsSource?.virtual === nextProps.book.opdsSource?.virtual &&
       prevProps.mode === nextProps.mode &&
       prevProps.coverFit === nextProps.coverFit &&
       prevProps.isPreview === nextProps.isPreview &&

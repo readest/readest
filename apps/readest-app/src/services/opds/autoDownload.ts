@@ -1,23 +1,14 @@
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
 import type { OPDSCatalog } from '@/types/opds';
-import { downloadFile } from '@/libs/storage';
-import { getFileExtFromMimeType } from '@/libs/document';
-import { needsProxy, getProxiedURL, probeAuth, probeFilename } from '@/app/opds/utils/opdsReq';
-import { resolveURL, parseMediaType, getFileExtFromPath } from '@/app/opds/utils/opdsUtils';
-import { normalizeCustomHeaders } from '@/utils/customHeaders';
-import { allowsSelfSignedCertAt } from '@/utils/tls';
 import { recordFlow } from '@/services/sync/dataFlow/log';
-import { READEST_OPDS_USER_AGENT } from '@/services/constants';
-import { applyOPDSCover } from './cover';
-import { applyOPDSMetadata } from './metadata';
+import { downloadOPDSItem } from './download';
 import { checkFeedForNewItems } from './feedChecker';
 import {
   loadSubscriptionState,
   saveSubscriptionState,
   pruneKnownEntryIds,
 } from './subscriptionState';
-import { findBookByOPDSSources, upsertOPDSSourceMapping } from './sourceMap';
 import {
   isRetryEligible,
   DOWNLOAD_CONCURRENCY,
@@ -26,7 +17,6 @@ import {
 } from './types';
 import type { PendingItem, SyncResult, OPDSSubscriptionState, FailedEntry } from './types';
 import { runWithConcurrency } from '@/utils/concurrency';
-import { uniqueId } from '@/utils/misc';
 
 const BOOK_PULL = { connector: 'opds', direction: 'pull', kind: 'books' } as const;
 
@@ -44,139 +34,7 @@ async function downloadAndImport(
   appService: AppService,
   books: Book[],
 ): Promise<{ book: Book; downloaded: boolean }> {
-  const url = resolveURL(item.acquisitionHref, item.baseURL);
-  // Identity gate (#5859): if this OPDS source already maps to a book still in
-  // the library, it is already imported. Re-importing it would mint a NEW
-  // book_hash for a re-packaged-but-identical file (calibre/CWA rewrites the
-  // EPUB on each ingest, so the bytes — and thus partialMD5 — differ while the
-  // content does not), stranding the reading position across hashes. Reuse the
-  // existing book instead of re-downloading. A genuinely new edition changes
-  // the feed entry id (or the acquisition URL), so it still imports normally.
-  //
-  // Look up under BOTH catalog keys: `contentId` is backfilled at a later save,
-  // so a source imported before the backfill is mapped under `id` while later
-  // syncs key on `contentId` — matching only one would miss the mapping and
-  // re-import anyway.
-  const catalogIds = [...new Set([catalog.contentId, catalog.id].filter(Boolean) as string[])];
-  let existing: Book | null = null;
-  try {
-    for (const catalogId of catalogIds) {
-      existing = await findBookByOPDSSources(appService, {
-        catalogId,
-        sourceUrls: [url],
-        library: books,
-      });
-      if (existing) break;
-    }
-  } catch (e) {
-    console.warn(`[OPDS] identity gate failed, proceeding without it:`, e);
-  }
-  if (existing) {
-    console.log(`[OPDS] "${item.title}" already imported for this source — skipping re-download`);
-    return { book: existing, downloaded: false };
-  }
-  const username = catalog.username ?? '';
-  const password = catalog.password ?? '';
-  const customHeaders = normalizeCustomHeaders(catalog.customHeaders);
-  const allowSelfSignedCert = allowsSelfSignedCertAt(catalog, url);
-  const useProxy = needsProxy(url);
-
-  const downloadUrl = useProxy ? getProxiedURL(url, true, customHeaders) : url;
-  const headers: Record<string, string> = {
-    'User-Agent': READEST_OPDS_USER_AGENT,
-    Accept: '*/*',
-    ...(!useProxy ? customHeaders : {}),
-  };
-
-  if (username || password) {
-    const authHeader = await probeAuth(
-      url,
-      username,
-      password,
-      useProxy,
-      customHeaders,
-      allowSelfSignedCert,
-    );
-    if (authHeader) {
-      headers['Authorization'] = authHeader;
-    }
-  }
-
-  const parsed = parseMediaType(item.mimeType);
-  const rawPathname = new URL(url).pathname;
-  let pathname: string;
-  try {
-    pathname = decodeURIComponent(rawPathname);
-  } catch {
-    pathname = rawPathname;
-  }
-  const ext = getFileExtFromMimeType(parsed?.mediaType) || getFileExtFromPath(pathname);
-  // Use the last non-empty path segment as the base; falling back to the
-  // entry id avoids producing 200+ char filenames from deep URLs and keeps
-  // us comfortably under the ~255-byte filesystem limit.
-  const basename = uniqueId();
-  const filename = ext ? `${basename}.${ext}` : basename;
-  let dstFilePath = await appService.resolveFilePath(filename, 'Cache');
-
-  console.log(`[OPDS] downloading "${item.title}" from ${url}`);
-  const responseHeaders = await downloadFile({
-    appService,
-    dst: dstFilePath,
-    cfp: '',
-    url: downloadUrl,
-    headers,
-    singleThreaded: true,
-    // Same per-catalog self-signed/private-CA opt-in as the manual download
-    // path (#2871): the native downloader's rustls validation ignores the OS
-    // trust store, so without it auto-download fails the TLS handshake on
-    // servers where feed browsing and manual download work (#4988).
-    skipSslVerification: allowSelfSignedCert,
-  });
-
-  const probedFilename = await probeFilename(responseHeaders);
-  if (probedFilename) {
-    const newFilePath = await appService.resolveFilePath(probedFilename, 'Cache');
-    await appService.copyFile(dstFilePath, 'None', newFilePath, 'None');
-    await appService.deleteFile(dstFilePath, 'None');
-    dstFilePath = newFilePath;
-  }
-
-  const book = await appService.importBook(dstFilePath, books);
-  if (!book) throw new Error(`importBook returned null for ${item.title}`);
-  // The catalog's curated metadata wins over the file's embedded record
-  // (#5270). Retry items rebuilt from FailedEntry carry none and skip.
-  if (item.metadata) {
-    applyOPDSMetadata(book, item.metadata);
-  }
-  // The catalog's own artwork wins over the one embedded in the file (#5270).
-  // Best effort: a failure here must not fail an otherwise good import.
-  if (item.coverHref) {
-    try {
-      const coverUrl = resolveURL(item.coverHref, item.baseURL);
-      await applyOPDSCover({
-        appService,
-        book,
-        coverUrl,
-        username,
-        password,
-        customHeaders,
-        allowSelfSignedCert: allowsSelfSignedCertAt(catalog, coverUrl),
-      });
-    } catch (error) {
-      console.warn(`[OPDS] failed to apply the feed cover for "${item.title}":`, error);
-    }
-  }
-  try {
-    await upsertOPDSSourceMapping(appService, {
-      catalogId: catalog.contentId || catalog.id,
-      sourceUrl: url,
-      bookHash: book.hash,
-    });
-  } catch (error) {
-    console.error('OPDS sync: failed to update source map:', error);
-  }
-  console.log(`[OPDS] imported "${item.title}"`);
-  return { book, downloaded: true };
+  return downloadOPDSItem(item, catalog, appService, books);
 }
 
 /**

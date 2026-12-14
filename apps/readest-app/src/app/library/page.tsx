@@ -62,6 +62,8 @@ import { useDemoBooks } from './hooks/useDemoBooks';
 import { useBooksSync } from './hooks/useBooksSync';
 import { useLibraryFileSync } from './hooks/useLibraryFileSync';
 import { useBookTransferActions } from './hooks/useBookTransferActions';
+import { useOPDSVirtualBooks } from './hooks/useOPDSVirtualBooks';
+import { isOPDSBackedBook, isVirtualOPDSBook } from '@/services/opds/virtualBook';
 import { useAbsOfflineDownload } from './hooks/useAbsOfflineDownload';
 import { useAutoImportFolders } from './hooks/useAutoImportFolders';
 import { isBookDetailsPinned, useCanPinBookDetails } from './hooks/useBookTap';
@@ -1266,15 +1268,44 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // transfer store instead of through this hook. Bookshelf reads them straight
   // from the store via `selectActiveBookDownloadProgress` and merges them with
   // this state, so `booksTransferProgress` keeps a single writer.
-  const { handleBookUpload, handleBookDownload } = useBookTransferActions(
+  const { handleBookUpload, handleBookDownload: handleCloudBookDownload } = useBookTransferActions(
     envConfig,
     appService,
     updateBook,
     setBooksTransferProgress,
   );
 
+  const {
+    pinnedCatalogs: opdsPinnedCatalogs,
+    refreshCatalog: handleRefreshOPDSCatalog,
+    loadMoreCatalog: handleLoadMoreOPDSCatalog,
+    handleOPDSBookDownload,
+  } = useOPDSVirtualBooks({
+    envConfig,
+    appService,
+    libraryLoaded,
+    setBooksTransferProgress,
+  });
+
+  const handleBookDownload = useCallback(
+    async (
+      book: Book,
+      options?: { redownload?: boolean; queued?: boolean; silent?: boolean },
+    ): Promise<boolean> => {
+      if (isOPDSBackedBook(book)) {
+        return handleOPDSBookDownload(book, {
+          redownload: options?.redownload,
+          silent: options?.silent,
+        });
+      }
+      return handleCloudBookDownload(book, options);
+    },
+    [handleOPDSBookDownload, handleCloudBookDownload],
+  );
+
   const handleBookDelete = (deleteAction: DeleteAction) => {
     return async (book: Book, syncBooks = true) => {
+      if (isVirtualOPDSBook(book)) return false;
       const deletionMessages = {
         both: _('Book deleted: {{title}}', { title: book.title }),
         cloud: _('Deleted cloud backup of the book: {{title}}', { title: book.title }),
@@ -2041,23 +2072,25 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     saveSysSettings(envConfig, 'libraryBookDetailsPinned', !isDetailsPinned);
   };
 
+  const isVirtualDetailsBook = isVirtualOPDSBook(showDetailsBook);
   const bookDetailProps = {
     onClose: () => setShowDetailsBook(null),
     onTogglePin: canPinDetails ? handleToggleDetailsPin : undefined,
     // Pinned with none picked, the shelf's first book is shown: editing it picks it.
-    onEditMetadata: setShowDetailsBook,
-    handleBookUpload,
+    onEditMetadata: isVirtualDetailsBook ? undefined : setShowDetailsBook,
+    handleBookUpload: isVirtualDetailsBook ? undefined : handleBookUpload,
     handleBookDownload,
-    handleBookDelete: handleBookDelete('both'),
+    handleBookDelete: isVirtualDetailsBook ? undefined : handleBookDelete('both'),
     // Readest storage only. A third-party provider mirrors the library, so
     // removing just its cloud copy is not expressible: the next sync would
     // upload the still-local book straight back (#5084).
-    handleBookDeleteCloudBackup: isReadestCloudStorageActive(settings)
-      ? handleBookDelete('cloud')
-      : undefined,
-    handleBookDeleteLocalCopy: handleBookDelete('local'),
-    handleBookPurge: handleBookDelete('purge'),
-    handleBookMetadataUpdate: handleUpdateMetadata,
+    handleBookDeleteCloudBackup:
+      !isVirtualDetailsBook && isReadestCloudStorageActive(settings)
+        ? handleBookDelete('cloud')
+        : undefined,
+    handleBookDeleteLocalCopy: isVirtualDetailsBook ? undefined : handleBookDelete('local'),
+    handleBookPurge: isVirtualDetailsBook ? undefined : handleBookDelete('purge'),
+    handleBookMetadataUpdate: isVirtualDetailsBook ? undefined : handleUpdateMetadata,
     handleBookOfflineDownload: isTauriAppPlatform() ? handleBookOfflineDownload : undefined,
     offlinePremiumLabel,
     onMetadataValueClick: handleMetadataValueClick,
@@ -2227,6 +2260,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
                   handlePushLibrary={pushLibrary}
                   onSearchContents={() => handleSearchTargetChange('text')}
                   onSearchProgress={setLibrarySearchProgress}
+                  opdsPinnedCatalogs={opdsPinnedCatalogs}
+                  onRefreshOPDSCatalog={handleRefreshOPDSCatalog}
+                  onLoadMoreOPDSCatalog={handleLoadMoreOPDSCatalog}
                   contentSearch={
                     librarySearchTarget === 'text'
                       ? { query: searchParams?.get('q') ?? '', config: librarySearchConfig }

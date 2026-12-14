@@ -25,6 +25,44 @@ const migrations: Record<SchemaType, MigrationEntry[]> = {
         );
       `,
     },
+    {
+      name: '2026121401_opds_virtual_bookshelf',
+      sql: `
+        CREATE TABLE IF NOT EXISTS opds_virtual_feeds (
+          catalog_id TEXT PRIMARY KEY,
+          feed_url TEXT NOT NULL,
+          next_page_url TEXT,
+          fetched_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS opds_virtual_entries (
+          catalog_id TEXT NOT NULL,
+          entry_id TEXT NOT NULL,
+          position INTEGER NOT NULL,
+          title TEXT NOT NULL,
+          author TEXT NOT NULL,
+          acquisition_url TEXT NOT NULL,
+          mime_type TEXT NOT NULL,
+          cover_url TEXT,
+          updated TEXT,
+          metadata_json TEXT,
+          PRIMARY KEY (catalog_id, entry_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_opds_virtual_entries_catalog_pos
+        ON opds_virtual_entries (catalog_id, position);
+
+        CREATE TABLE IF NOT EXISTS opds_entry_mappings (
+          catalog_id TEXT NOT NULL,
+          entry_id TEXT NOT NULL,
+          book_hash TEXT NOT NULL,
+          PRIMARY KEY (catalog_id, entry_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_opds_entry_mappings_book_hash
+        ON opds_entry_mappings (book_hash);
+      `,
+    },
   ],
   'bookorbit-sync': [
     {

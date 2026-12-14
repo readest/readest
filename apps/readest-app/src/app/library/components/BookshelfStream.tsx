@@ -30,6 +30,9 @@ export interface ShelfSection {
   definition: BookshelfDefinition;
   items: (Book | BooksGroup)[];
   hideHeading?: boolean;
+  headerAction?: ReactNode;
+  footerAction?: ReactNode;
+  emptyContent?: ReactNode;
 }
 interface StreamProps {
   sections: ShelfSection[];
@@ -65,7 +68,7 @@ let lastStreamWidth = 0;
 type StreamRow = {
   key: string;
   section: ShelfSection;
-  type: 'divider' | 'heading' | 'empty' | 'carousel' | 'masonry' | 'items';
+  type: 'divider' | 'heading' | 'empty' | 'carousel' | 'masonry' | 'items' | 'footer';
   items?: (Book | BooksGroup)[];
   hasImport?: boolean;
 };
@@ -94,18 +97,25 @@ export const buildBookshelfRows = (
       : [];
     if (!section.hideHeading)
       rows.push({ key: `${section.definition.id}:heading`, section, type: 'heading' });
+    const appendFooter = (list: StreamRow[]) =>
+      section.footerAction
+        ? [...list, { key: `${section.definition.id}:footer`, section, type: 'footer' as const }]
+        : list;
     if (!section.items.length) {
       rows.push({ key: `${section.definition.id}:empty`, section, type: 'empty' });
-      if (!hasImport) return rows;
+      if (!hasImport) return appendFooter(rows);
     }
     if (section.definition.layout === 'carousel')
-      return [...rows, { key: `${section.definition.id}:carousel`, section, type: 'carousel' }];
+      return appendFooter([
+        ...rows,
+        { key: `${section.definition.id}:carousel`, section, type: 'carousel' },
+      ]);
     // Masonry tiles don't line up in rows; the shelf places and windows them itself.
     if (section.definition.layout === 'masonry')
-      return [
+      return appendFooter([
         ...rows,
         { key: `${section.definition.id}:masonry`, section, type: 'masonry', hasImport },
-      ];
+      ]);
     const count = section.definition.layout === 'grid' ? columns : 1;
     for (let i = 0; i < section.items.length + Number(hasImport); i += count)
       rows.push({
@@ -115,7 +125,7 @@ export const buildBookshelfRows = (
         items: section.items.slice(i, i + count),
         hasImport: hasImport && i + count > section.items.length,
       });
-    return rows;
+    return appendFooter(rows);
   });
 const itemKey = (item: Book | BooksGroup) => ('hash' in item ? item.hash : item.id);
 /** Hands a shelf's cover options to every BookCover rendered inside it. */
@@ -459,15 +469,26 @@ export default function BookshelfStream({
       );
     if (row.type === 'heading')
       return (
-        <h2
+        <div
           data-shelf-id={definition.id}
-          className='transform-wrapper px-4 pb-1 pt-2 text-sm font-semibold sm:px-6 sm:pt-4'
+          className='transform-wrapper flex items-center justify-between gap-2 px-4 pb-1 pt-2 sm:px-6 sm:pt-4'
         >
-          {name}
-        </h2>
+          <h2 className='truncate text-sm font-semibold'>{name}</h2>
+          {row.section.headerAction}
+        </div>
+      );
+    if (row.type === 'footer')
+      return (
+        <div className='transform-wrapper flex justify-center px-4 py-2 sm:px-6'>
+          {row.section.footerAction}
+        </div>
       );
     if (row.type === 'empty')
-      return (
+      return row.section.emptyContent ? (
+        <div className='transform-wrapper px-4 py-8 text-sm sm:px-6'>
+          {row.section.emptyContent}
+        </div>
+      ) : (
         <p className='text-base-content/60 transform-wrapper px-4 py-8 text-sm sm:px-6'>
           {row.section.hideHeading ? _('No books') : _('No books in {{name}}', { name })}
         </p>

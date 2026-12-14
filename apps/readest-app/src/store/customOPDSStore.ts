@@ -63,6 +63,7 @@ const compareForDisplay = (a: OPDSCatalog, b: OPDSCatalog): number => {
 interface OPDSStoreState {
   catalogs: OPDSCatalog[];
   loading: boolean;
+  hasLoaded: boolean;
 
   /**
    * Visible catalogs in display order: manually placed entries by ascending
@@ -118,6 +119,7 @@ interface OPDSStoreState {
 export const useCustomOPDSStore = create<OPDSStoreState>((set, get) => ({
   catalogs: [],
   loading: false,
+  hasLoaded: false,
 
   getAvailableCatalogs: () =>
     get()
@@ -271,7 +273,7 @@ export const useCustomOPDSStore = create<OPDSStoreState>((set, get) => ({
       const { settings } = useSettingsStore.getState();
       const persisted = settings?.opdsCatalogs ?? [];
       const backfilled = backfillSyncFields(persisted);
-      set({ catalogs: backfilled });
+      set({ catalogs: backfilled, hasLoaded: true });
       // If backfill mutated anything, persist + publish the fresh
       // contentIds so existing catalogs start syncing on next push.
       if (backfilled !== persisted) {

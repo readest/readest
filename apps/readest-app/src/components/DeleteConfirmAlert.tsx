@@ -75,6 +75,7 @@ const DeleteConfirmAlert: React.FC<{
   message: string;
   showPurgeToggle?: boolean;
   deviceOnlyCount?: number;
+  deviceOnlyHasNonCloud?: boolean;
   onCancel: () => void;
   onConfirm: (purgeData: boolean) => void;
   onConfirmDeviceOnly?: () => void;
@@ -83,6 +84,7 @@ const DeleteConfirmAlert: React.FC<{
   message,
   showPurgeToggle = false,
   deviceOnlyCount = 0,
+  deviceOnlyHasNonCloud = false,
   onCancel,
   onConfirm,
   onConfirmDeviceOnly,
@@ -116,10 +118,17 @@ const DeleteConfirmAlert: React.FC<{
           />
           <OptionRow
             label={_('Remove from Device Only')}
-            description={_(
-              'Remove the downloaded files of {{count}} book(s) and keep them in the cloud.',
-              { count: deviceOnlyCount },
-            )}
+            description={
+              deviceOnlyHasNonCloud
+                ? _(
+                    'Remove the downloaded files of {{count}} book(s) from this device. You can download them again later.',
+                    { count: deviceOnlyCount },
+                  )
+                : _(
+                    'Remove the downloaded files of {{count}} book(s) and keep them in the cloud.',
+                    { count: deviceOnlyCount },
+                  )
+            }
             radioGroup={scopeGroup}
             checked={deviceOnly}
             onChange={() => setDeviceOnly(true)}

@@ -15,6 +15,7 @@ import { getBookGoodreadsQuery, getGoodreadsSearchUrl } from '@/utils/goodreads'
 import { getOSPlatform } from '@/utils/misc';
 import { getBookPageCount, getSeriesIndex } from '@/utils/book';
 import { isAudiobook } from '@/utils/audiobook';
+import { isOPDSBackedBook, isVirtualOPDSBook } from '@/services/opds/virtualBook';
 import { throttle } from '@/utils/throttle';
 import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
 import { FILE_REVEAL_LABELS, FILE_REVEAL_PLATFORMS } from '@/utils/os';
@@ -166,6 +167,8 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
   const queuedProgress = useTransferStore((state) =>
     'hash' in item ? selectBookDownloadProgress(state.transfers, item.hash) : null,
   );
+  const effectiveTransferProgress = transferProgress ?? queuedProgress;
+  const isVirtualOpds = 'format' in item && isVirtualOPDSBook(item);
 
   const showBookDetailsModal = useCallback(async (book: Book) => {
     handleShowDetailsBook(book);
@@ -177,12 +180,17 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
   const handleBookClick = useCallback(
     (book: Book, byKey?: boolean) => {
       if (isSelectMode) {
-        toggleSelection(book.hash);
+        if (!isVirtualOPDSBook(book)) {
+          toggleSelection(book.hash);
+        }
+        return;
+      }
+      if (isVirtualOPDSBook(book) && effectiveTransferProgress !== null) {
         return;
       }
       tapBook(book, byKey);
     },
-    [isSelectMode, tapBook, toggleSelection],
+    [isSelectMode, effectiveTransferProgress, tapBook, toggleSelection],
   );
 
   const handleGroupClick = useCallback(
@@ -269,7 +277,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
       download: {
         text: _('Download Book'),
         action: async () => {
-          handleBookDownload(book, { queued: true });
+          handleBookDownload(book, { queued: !isOPDSBackedBook(book) });
         },
       },
       upload: {
@@ -396,6 +404,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
 
   const handleSelectItem = useCallback(
     throttle((extend?: boolean) => {
+      if (isVirtualOpds) return;
       if (!isSelectMode) {
         handleSetSelectMode(true);
       }
@@ -405,13 +414,14 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
         toggleSelection((item as BooksGroup).id, extend);
       }
     }, 100),
-    [isSelectMode, item, handleSetSelectMode, toggleSelection],
+    [isVirtualOpds, isSelectMode, item, handleSetSelectMode, toggleSelection],
   );
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const handleOpenItem = useCallback(
     throttle((byKey?: boolean) => {
       if (isSelectMode) {
+        if (isVirtualOpds) return;
         // Each activation sets Shift for itself; a bare click (assistive tech) has none.
         const extend = extendSelection.current;
         extendSelection.current = false;
@@ -449,7 +459,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
   const { pressing, handlers } = useLongPress({
     touchLongPressMoveThreshold: dragEnabled ? undefined : LIBRARY_TOUCH_LONG_PRESS_MOVE_THRESHOLD,
     onLongPress: () => {
-      if (!dragEnabled) handleSelectItem();
+      if (!dragEnabled && !isVirtualOpds) handleSelectItem();
     },
     onTap: () => {
       if (!dragActive && !pressWasDragged.current) handleOpenItem();
@@ -458,7 +468,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
     onContextMenu: (e) => {
       if (appService?.hasContextMenu) {
         handleContextMenu({ x: e.clientX, y: e.clientY });
-      } else if (appService?.isAndroidApp) {
+      } else if (appService?.isAndroidApp && !isVirtualOpds) {
         handleSelectItem();
       }
     },

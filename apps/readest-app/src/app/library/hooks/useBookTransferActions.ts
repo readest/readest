@@ -14,6 +14,7 @@ import {
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { runFileBookDownload, runFileBookUpload } from '@/services/sync/file/runLibrarySync';
 import { recordFlow } from '@/services/sync/dataFlow/log';
+import { isOPDSBackedBook } from '@/services/opds/virtualBook';
 
 /**
  * One throttle runs per in-flight transfer, and every emit re-renders the
@@ -93,6 +94,7 @@ export const useBookTransferActions = (
 
   const handleBookUpload = useCallback(
     async (book: Book, _syncBooks = true) => {
+      if (isOPDSBackedBook(book)) return false;
       const settingsNow = useSettingsStore.getState().settings;
       const backends = getActiveFileSyncBackends(settingsNow);
       const readest = isReadestCloudEnabled(settingsNow);

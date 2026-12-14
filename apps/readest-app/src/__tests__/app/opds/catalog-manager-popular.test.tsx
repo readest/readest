@@ -24,6 +24,9 @@ vi.mock('@/context/EnvContext', () => ({
 vi.mock('@/services/opds', () => ({
   loadSubscriptionState: vi.fn(async () => ({ lastCheckedAt: 0, failedEntries: [] })),
   deleteSubscriptionState: vi.fn(),
+  clearOPDSVirtualFeed: vi.fn(async () => {}),
+  migrateOPDSCatalogMappings: vi.fn(async () => {}),
+  getOPDSCatalogKey: (c: { contentId?: string; id: string }) => c.contentId || c.id,
 }));
 
 afterEach(() => {

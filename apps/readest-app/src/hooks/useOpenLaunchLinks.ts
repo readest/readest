@@ -1,11 +1,20 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { getCurrent } from '@tauri-apps/plugin-deep-link';
+import type { Book } from '@/types/book';
 import { useEnv } from '@/context/EnvContext';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useBookTransferActions } from '@/app/library/hooks/useBookTransferActions';
+import { useOPDSVirtualBooks } from '@/app/library/hooks/useOPDSVirtualBooks';
 import { isTauriAppPlatform } from '@/services/environment';
+import {
+  getOPDSCatalogKey,
+  isOPDSBackedBook,
+  isVirtualOPDSBook,
+} from '@/services/opds/virtualBook';
+import { useCustomOPDSStore } from '@/store/customOPDSStore';
+import { useOPDSVirtualLibraryStore } from '@/store/opdsVirtualLibraryStore';
 import { LibraryGroupByType } from '@/types/settings';
 import { isAudiobook } from '@/utils/audiobook';
 import { navigateToReader } from '@/utils/nav';
@@ -66,7 +75,27 @@ export function useOpenLaunchLinks() {
   const { envConfig, appService } = useEnv();
   const getBookByHash = useLibraryStore((s) => s.getBookByHash);
   const updateBook = useLibraryStore((s) => s.updateBook);
-  const { handleBookDownload } = useBookTransferActions(envConfig, appService, updateBook, noop);
+  const { handleBookDownload: handleCloudBookDownload } = useBookTransferActions(
+    envConfig,
+    appService,
+    updateBook,
+    noop,
+  );
+  const { handleOPDSBookDownload } = useOPDSVirtualBooks({
+    envConfig,
+    appService,
+    libraryLoaded: false,
+    setBooksTransferProgress: noop,
+  });
+  const handleBookDownload = useCallback(
+    async (book: Book, options?: { redownload?: boolean; queued?: boolean }) => {
+      if (isOPDSBackedBook(book)) {
+        return handleOPDSBookDownload(book, { redownload: options?.redownload });
+      }
+      return handleCloudBookDownload(book, options);
+    },
+    [handleCloudBookDownload, handleOPDSBookDownload],
+  );
   const makeBookAvailable = useMakeBookAvailable({ setLoading: noop, handleBookDownload });
 
   // Opens a book, at `cfi` when given. Every branch that stays put releases the
@@ -109,16 +138,37 @@ export function useOpenLaunchLinks() {
         return;
       }
 
+      let targetHash = bookHash;
+      if (isOPDSBackedBook(book) && book.opdsSource) {
+        const { entryMappings } = useOPDSVirtualLibraryStore.getState();
+        const sourceCatalogId = book.opdsSource.catalogId;
+        const matchedCatalog = useCustomOPDSStore
+          .getState()
+          .catalogs.find(
+            (c) => getOPDSCatalogKey(c) === sourceCatalogId || c.id === sourceCatalogId,
+          );
+        const catalogKey = matchedCatalog ? getOPDSCatalogKey(matchedCatalog) : undefined;
+        const mappedHash =
+          entryMappings[sourceCatalogId]?.[book.opdsSource.entryId] ??
+          (catalogKey ? entryMappings[catalogKey]?.[book.opdsSource.entryId] : undefined);
+        if (mappedHash) {
+          targetHash = mappedHash;
+        } else if (isVirtualOPDSBook(book)) {
+          releaseLaunchLinkGate();
+          return;
+        }
+      }
+
       // A mounted reader doesn't re-init on router.push, so switch the book in
       // place (useBooksManager focuses it if open), carrying the cfi.
       if (window.location.pathname.startsWith('/reader')) {
-        eventDispatcher.dispatch('open-book-in-reader', { bookHash, cfi });
+        eventDispatcher.dispatch('open-book-in-reader', { bookHash: targetHash, cfi });
         return;
       }
 
       // No reader mounted: navigate fresh (FoliateViewer reads ?cfi= at init).
-      if (cfi) navigateToReader(router, [bookHash], `cfi=${encodeURIComponent(cfi)}`);
-      else navigateToReader(router, [bookHash]);
+      if (cfi) navigateToReader(router, [targetHash], `cfi=${encodeURIComponent(cfi)}`);
+      else navigateToReader(router, [targetHash]);
     } catch (err) {
       // A throw must still release the gate, or it stays blank forever.
       releaseLaunchLinkGate();

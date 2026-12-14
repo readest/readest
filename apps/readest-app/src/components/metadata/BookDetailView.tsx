@@ -33,6 +33,7 @@ import {
   getSeriesIndex,
 } from '@/utils/book';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
+import { isOPDSBackedBook, isVirtualOPDSBook } from '@/services/opds/virtualBook';
 import { saveSysSettings } from '@/helpers/settings';
 import BookCover from '@/components/BookCover';
 import BookCoverViewer, { useBookCoverViewer } from '@/components/BookCoverViewer';
@@ -208,7 +209,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
             </p>
           </div>
           <div className='flex flex-nowrap items-center gap-3 sm:gap-x-4'>
-            {onEdit && (
+            {onEdit && !isVirtualOPDSBook(book) && (
               <button
                 onClick={onEdit}
                 className={!metadata ? 'btn-disabled opacity-50' : ''}
@@ -217,13 +218,18 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                 <MdOutlineEdit className='hover:fill-blue-500' />
               </button>
             )}
-            {book.uploadedAt && onDownload && (
-              <button onClick={onDownload} title={_('Download from Cloud')}>
-                <MdOutlineCloudDownload className='fill-base-content' />
-              </button>
-            )}
-            {/* A feed book is fileless — there is nothing to push (#5307). */}
-            {book.downloadedAt && !isFeedBook(book) && onUpload && (
+            {(book.uploadedAt ||
+              (isOPDSBackedBook(book) && (isVirtualOPDSBook(book) || !book.downloadedAt))) &&
+              onDownload && (
+                <button
+                  onClick={onDownload}
+                  title={isOPDSBackedBook(book) ? _('Download Book') : _('Download from Cloud')}
+                >
+                  <MdOutlineCloudDownload className='fill-base-content' />
+                </button>
+              )}
+            {/* A feed book is fileless — there is nothing to push (#5307). OPDS-backed books stay anchored to their OPDS server. */}
+            {book.downloadedAt && !isFeedBook(book) && !isOPDSBackedBook(book) && onUpload && (
               <button onClick={onUpload} title={_('Upload to Cloud')}>
                 <MdOutlineCloudUpload className='fill-base-content' />
               </button>
@@ -241,7 +247,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                 )}
               </button>
             )}
-            {onDelete && (
+            {onDelete && !isVirtualOPDSBook(book) && (
               <Dropdown
                 label={_('Delete Book Options')}
                 className='dropdown-bottom dropdown-center flex justify-center'

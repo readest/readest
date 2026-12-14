@@ -36,6 +36,7 @@ vi.mock('@/services/opds/feedChecker', () => ({
 vi.mock('@/services/opds/sourceMap', () => ({
   upsertOPDSSourceMapping: vi.fn().mockResolvedValue(undefined),
   findBookByOPDSSources: vi.fn().mockResolvedValue(null),
+  upsertOPDSEntryMapping: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('@/services/opds/cover', () => ({
@@ -86,6 +87,7 @@ const createMockAppService = () =>
     readFile: vi.fn(async () => '{}'),
     writeFile: vi.fn(async () => {}),
     createDir: vi.fn(async () => {}),
+    isBookAvailable: vi.fn(async () => true),
   }) as unknown as AppService;
 
 describe('OPDS auto-download orchestrator', () => {
@@ -331,7 +333,10 @@ describe('OPDS auto-download orchestrator', () => {
         baseURL: 'https://shelf.example.com/opds',
       },
     ]);
-    vi.mocked(findBookByOPDSSources).mockResolvedValueOnce({ hash: 'h1' } as never);
+    vi.mocked(findBookByOPDSSources).mockResolvedValueOnce({
+      hash: 'h1',
+      downloadedAt: 1000,
+    } as never);
 
     await syncSubscribedCatalogs(catalogs, appService, []);
 

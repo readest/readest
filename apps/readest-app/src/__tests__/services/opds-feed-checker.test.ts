@@ -8,6 +8,8 @@ import {
   getNextPageUrl,
   findNewestFeedURL,
   checkCatalogFeed,
+  isValidOPDSJsonFeed,
+  resolveSafeHttpURL,
 } from '@/services/opds/feedChecker';
 
 vi.mock('@/services/environment', () => ({
@@ -990,5 +992,27 @@ describe('OPDS feed checker', () => {
       const feed = getFeed(doc) as OPDSFeed;
       expect(getNextPageUrl(feed)).toBeUndefined();
     });
+  });
+});
+
+describe('resolveSafeHttpURL and isValidOPDSJsonFeed', () => {
+  it('trims whitespace-only URLs to null and upgrades same-host http links to https', () => {
+    expect(resolveSafeHttpURL('   ')).toBeNull();
+    expect(resolveSafeHttpURL('   ', 'https://books.example.com/opds')).toBeNull();
+    expect(
+      resolveSafeHttpURL('http://books.example.com/opds/new', 'https://books.example.com/opds'),
+    ).toBe('https://books.example.com/opds/new');
+    // Cross-host http link is NOT silently upgraded
+    expect(
+      resolveSafeHttpURL('http://other.example.com/book.epub', 'https://books.example.com/opds'),
+    ).toBe('http://other.example.com/book.epub');
+  });
+
+  it('rejects non-array links and metadata-only JSON objects in isValidOPDSJsonFeed', () => {
+    expect(isValidOPDSJsonFeed({ links: { self: '/api' } })).toBe(false);
+    expect(isValidOPDSJsonFeed({ metadata: { error: 'maintenance' } })).toBe(false);
+    expect(isValidOPDSJsonFeed({ publications: [] })).toBe(true);
+    expect(isValidOPDSJsonFeed({ navigation: [] })).toBe(true);
+    expect(isValidOPDSJsonFeed({ links: [] })).toBe(true);
   });
 });

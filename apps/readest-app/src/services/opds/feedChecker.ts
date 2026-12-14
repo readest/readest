@@ -40,14 +40,35 @@ const SAFE_ACQ_RELS = [REL.ACQ, `${REL.ACQ}/open-access`];
 type AnyAcqLink = OPDSAcquisitionLink | OPDSStreamLink | OPDSGenericLink;
 type ValidAcqLink = OPDSAcquisitionLink & { href: string };
 
+import { getLinkRels, isSameOriginAsCatalog, resolveSafeHttpURL } from './virtualBook';
+
+export { getLinkRels, isSameOriginAsCatalog, resolveSafeHttpURL };
+
+export function normalizeResponseBaseURL(responseUrl: string, requestedUrl: string): string {
+  if (!responseUrl) return requestedUrl;
+  try {
+    const parsed = new URL(responseUrl);
+    if (parsed.pathname.endsWith('/opds/proxy')) {
+      const inner = parsed.searchParams.get('url');
+      if (inner) {
+        return resolveSafeHttpURL(inner) ?? requestedUrl;
+      }
+    }
+    return resolveSafeHttpURL(responseUrl) ?? requestedUrl;
+  } catch {
+    return requestedUrl;
+  }
+}
+
 function isSafeAcquisitionLink(link: AnyAcqLink): link is ValidAcqLink {
-  if (!link.href) return false;
+  if (!link?.href) return false;
   if (link.properties?.indirectAcquisition?.length) return false;
-  const rels = Array.isArray(link.rel) ? link.rel : [link.rel ?? ''];
+  const rels = getLinkRels(link.rel);
   return rels.some((r) => SAFE_ACQ_RELS.includes(r));
 }
 
 export function getAcquisitionLinks(pub: OPDSPublication): ValidAcqLink[] {
+  if (!Array.isArray(pub?.links)) return [];
   return pub.links
     .filter(isSafeAcquisitionLink)
     .filter((link) => classifyAcquisitionLink(link) !== 'unsupported');
@@ -71,10 +92,9 @@ export function getAcquisitionLink(pub: OPDSPublication): ValidAcqLink | undefin
   const acqLinks = getAcquisitionLinks(pub);
   if (acqLinks.length === 0) return undefined;
 
-  const openAccess = acqLinks.filter((link) => {
-    const rels = Array.isArray(link.rel) ? link.rel : [link.rel ?? ''];
-    return rels.includes(`${REL.ACQ}/open-access`);
-  });
+  const openAccess = acqLinks.filter((link) =>
+    getLinkRels(link.rel).includes(`${REL.ACQ}/open-access`),
+  );
   const candidates = openAccess.length > 0 ? openAccess : acqLinks;
 
   return pickPreferredLink(candidates);
@@ -85,9 +105,11 @@ export function getAcquisitionLink(pub: OPDSPublication): ValidAcqLink | undefin
  * Primary: Atom <id>. Fallback: resolved acquisition URL.
  */
 export function getEntryId(pub: OPDSPublication, baseURL: string): string | undefined {
-  if (pub.metadata.id) return pub.metadata.id;
+  const id = pub?.metadata?.id || pub?.metadata?.identifier;
+  if (id) return id;
   const acqLink = getAcquisitionLink(pub);
-  if (acqLink) return resolveURL(acqLink.href, baseURL);
+  if (acqLink)
+    return resolveSafeHttpURL(acqLink.href, baseURL) ?? resolveURL(acqLink.href, baseURL);
   return undefined;
 }
 
@@ -95,10 +117,8 @@ export function getEntryId(pub: OPDSPublication, baseURL: string): string | unde
  * Extract the rel=next pagination URL from a feed.
  */
 export function getNextPageUrl(feed: OPDSFeed): string | undefined {
-  const nextLink = feed.links?.find((link) => {
-    const rels = Array.isArray(link.rel) ? link.rel : [link.rel ?? ''];
-    return rels.includes('next');
-  });
+  if (!Array.isArray(feed.links)) return undefined;
+  const nextLink = feed.links.find((link) => getLinkRels(link?.rel).includes('next'));
   return nextLink?.href;
 }
 
@@ -113,8 +133,10 @@ export function collectNewEntries(
   baseURL: string,
 ): PendingItem[] {
   const allPubs: OPDSPublication[] = [
-    ...(feed.publications ?? []),
-    ...(feed.groups?.flatMap((g) => g.publications ?? []) ?? []),
+    ...(Array.isArray(feed.publications) ? feed.publications : []),
+    ...(Array.isArray(feed.groups)
+      ? feed.groups.flatMap((g) => (Array.isArray(g?.publications) ? g.publications : []))
+      : []),
   ];
 
   const items: PendingItem[] = [];
@@ -130,14 +152,16 @@ export function collectNewEntries(
 
     seenInBatch.add(entryId);
     const metadata = getOPDSBookMetadata(pub);
+    const updated =
+      pub?.metadata?.updated ?? (pub?.metadata as { modified?: string } | undefined)?.modified;
     items.push({
       entryId,
-      title: getOPDSLocalizedText(pub.metadata.title) || acqLink.title || 'Untitled',
+      title: getOPDSLocalizedText(pub?.metadata?.title) || acqLink.title || 'Untitled',
       acquisitionHref: acqLink.href,
       coverHref: getOPDSCoverHref(pub),
       metadata: Object.keys(metadata).length ? metadata : undefined,
       mimeType: acqLink.type ?? 'application/octet-stream',
-      updated: pub.metadata.updated,
+      updated,
       baseURL,
     });
   }
@@ -147,29 +171,48 @@ export function collectNewEntries(
 /**
  * Fetch and parse an OPDS feed URL.
  */
-async function fetchFeed(
+const MAX_DISCOVERY_DEPTH = 2;
+
+export function isValidOPDSJsonFeed(value: unknown): value is OPDSFeed {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const obj = value as Record<string, unknown>;
+  return [obj['publications'], obj['navigation'], obj['groups'], obj['links']].some(Array.isArray);
+}
+
+export async function fetchFeed(
   url: string,
   username: string,
   password: string,
   customHeaders: Record<string, string>,
   catalog: OPDSCatalog,
+  visited: Set<string> = new Set(),
+  depth = 0,
 ): Promise<{ feed: OPDSFeed; baseURL: string } | null> {
+  const safeUrl = resolveSafeHttpURL(url, catalog.url);
+  if (!safeUrl || visited.has(safeUrl)) return null;
+  visited.add(safeUrl);
+
+  const sameOrigin = isSameOriginAsCatalog(safeUrl, catalog.url);
+  const reqUsername = sameOrigin ? username : '';
+  const reqPassword = sameOrigin ? password : '';
+  const reqHeaders = sameOrigin ? customHeaders : {};
+
   const useProxy = isWebAppPlatform();
   const res = await fetchWithAuth(
-    url,
-    username,
-    password,
+    safeUrl,
+    reqUsername,
+    reqPassword,
     useProxy,
     {},
-    customHeaders,
-    allowsSelfSignedCertAt(catalog, url),
+    reqHeaders,
+    allowsSelfSignedCertAt(catalog, safeUrl),
   );
   if (!res.ok) {
-    console.error(`OPDS sync: failed to fetch ${url}: ${res.status} ${res.statusText}`);
+    console.error(`OPDS sync: failed to fetch ${safeUrl}: ${res.status} ${res.statusText}`);
     return null;
   }
 
-  const responseURL = res.url;
+  const baseURL = normalizeResponseBaseURL(res.url, safeUrl);
   const text = await res.text();
 
   if (looksLikeXMLContent(text)) {
@@ -177,38 +220,61 @@ async function fetchFeed(
     const { localName } = doc.documentElement;
 
     if (localName === 'feed') {
-      return { feed: getFeed(doc) as OPDSFeed, baseURL: responseURL };
+      return { feed: getFeed(doc) as OPDSFeed, baseURL };
     }
 
-    // HTML auto-discovery
-    const htmlDoc = new DOMParser().parseFromString(text, 'text/html' as DOMParserSupportedType);
-    const link = htmlDoc.head
-      ? Array.from(htmlDoc.head.querySelectorAll('link')).find((el) =>
-          isOPDSCatalog(el.getAttribute('type') ?? ''),
-        )
-      : null;
-    if (link?.getAttribute('href')) {
-      const resolvedURL = resolveURL(link.getAttribute('href')!, responseURL);
-      return fetchFeed(resolvedURL, username, password, customHeaders, catalog);
+    // HTML auto-discovery (bounded to prevent cyclic redirects)
+    if (depth < MAX_DISCOVERY_DEPTH) {
+      const htmlDoc = new DOMParser().parseFromString(text, 'text/html' as DOMParserSupportedType);
+      const link = htmlDoc.head
+        ? Array.from(htmlDoc.head.querySelectorAll('link')).find((el) =>
+            isOPDSCatalog(el.getAttribute('type') ?? ''),
+          )
+        : null;
+      const href = link?.getAttribute('href');
+      if (href) {
+        const resolvedURL = resolveSafeHttpURL(href, baseURL);
+        if (resolvedURL && !visited.has(resolvedURL)) {
+          return fetchFeed(
+            resolvedURL,
+            username,
+            password,
+            customHeaders,
+            catalog,
+            visited,
+            depth + 1,
+          );
+        }
+      }
     }
   } else {
     try {
-      const feed = JSON.parse(text) as OPDSFeed;
-      return { feed, baseURL: responseURL };
+      const parsed: unknown = JSON.parse(text);
+      if (isValidOPDSJsonFeed(parsed)) {
+        return { feed: parsed, baseURL };
+      }
     } catch {
       // not valid JSON
     }
   }
 
-  console.error(`OPDS sync: could not parse feed at ${url}`);
+  console.error(`OPDS sync: could not parse feed at ${safeUrl}`);
   return null;
 }
 
-type LinkLike = Pick<OPDSBaseLink, 'href' | 'rel' | 'title'> | OPDSNavigationItem;
+type LinkLike = Pick<OPDSBaseLink, 'href' | 'rel' | 'title' | 'type'> | OPDSNavigationItem;
+
+const NEWNESS_SKIP_RELS = new Set(['search', 'self', 'start', 'up', 'top', 'next', 'previous']);
 
 function hasRel(item: LinkLike, target: string): boolean {
-  const rels = Array.isArray(item.rel) ? item.rel : [item.rel ?? ''];
-  return rels.includes(target);
+  return getLinkRels(item.rel).includes(target);
+}
+
+function isEligibleNewnessHeuristicCandidate(item: LinkLike): boolean {
+  if (item.type && !isOPDSCatalog(item.type)) return false;
+  const rels = getLinkRels(item.rel);
+  if (rels.some((r) => NEWNESS_SKIP_RELS.has(r))) return false;
+  return true;
 }
 
 /**
@@ -230,31 +296,51 @@ function hasRel(item: LinkLike, target: string): boolean {
  * catalog as a directory-style feed and crawls its subsections instead.
  */
 export function findNewestFeedURL(feed: OPDSFeed, baseURL: string): string | undefined {
-  const candidates: LinkLike[] = [...(feed.links ?? []), ...(feed.navigation ?? [])];
+  const candidates: LinkLike[] = [
+    ...(Array.isArray(feed.links) ? feed.links : []),
+    ...(Array.isArray(feed.navigation) ? feed.navigation : []),
+  ];
 
   // 1. Strong match by rel.
   for (const c of candidates) {
-    if (c.href && hasRel(c, SORT_NEW_REL)) return resolveURL(c.href, baseURL);
+    if (c.href && hasRel(c, SORT_NEW_REL)) {
+      const safe = resolveSafeHttpURL(c.href, baseURL);
+      if (safe) return safe;
+    }
   }
 
   // 2. Title keyword.
   for (const c of candidates) {
-    if (c.href && c.title && NEWNESS_TITLE_RE.test(c.title)) {
-      return resolveURL(c.href, baseURL);
+    if (
+      c.href &&
+      c.title &&
+      isEligibleNewnessHeuristicCandidate(c) &&
+      NEWNESS_TITLE_RE.test(c.title)
+    ) {
+      const safe = resolveSafeHttpURL(c.href, baseURL);
+      if (safe) return safe;
     }
   }
 
   // 3. Href shape — last resort for catalogs that don't label their links.
   for (const c of candidates) {
-    if (c.href && NEWNESS_HREF_RE.test(c.href)) return resolveURL(c.href, baseURL);
+    if (c.href && isEligibleNewnessHeuristicCandidate(c) && NEWNESS_HREF_RE.test(c.href)) {
+      const safe = resolveSafeHttpURL(c.href, baseURL);
+      if (safe) return safe;
+    }
   }
 
   return undefined;
 }
 
-function feedHasContent(feed: OPDSFeed): boolean {
-  if ((feed.publications?.length ?? 0) > 0) return true;
-  if (feed.groups?.some((g) => (g.publications?.length ?? 0) > 0)) return true;
+export function feedHasContent(feed: OPDSFeed): boolean {
+  if (Array.isArray(feed.publications) && feed.publications.length > 0) return true;
+  if (
+    Array.isArray(feed.groups) &&
+    feed.groups.some((g) => Array.isArray(g?.publications) && g.publications.length > 0)
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -273,12 +359,13 @@ const CRAWL_SKIP_RELS = [REL.FACET, 'self', 'start', 'up', 'top', 'search'];
  */
 export function getSubsectionURLs(feed: OPDSFeed, baseURL: string): string[] {
   const urls: string[] = [];
-  for (const item of feed.navigation ?? []) {
+  for (const item of Array.isArray(feed.navigation) ? feed.navigation : []) {
     if (!item.href) continue;
-    const rels = Array.isArray(item.rel) ? item.rel : [item.rel ?? ''];
+    const rels = getLinkRels(item.rel);
     if (rels.some((rel) => CRAWL_SKIP_RELS.includes(rel))) continue;
     if (item.type && !isOPDSCatalog(item.type)) continue;
-    urls.push(resolveURL(item.href, baseURL));
+    const safe = resolveSafeHttpURL(item.href, baseURL);
+    if (safe) urls.push(safe);
   }
   return urls;
 }

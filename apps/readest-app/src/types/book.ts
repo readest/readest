@@ -101,6 +101,23 @@ export interface ImportBookOptions {
   lookupIndex?: BookLookupIndex;
 }
 
+/**
+ * Provenance for a book backed by an OPDS catalog (either an undownloaded
+ * virtual projection on the bookshelf or a locally downloaded OPDS book).
+ * Device-local: stripped before pushing library metadata to Readest Cloud.
+ */
+export interface OPDSBookSource {
+  catalogId: string;
+  catalogName: string;
+  entryId: string;
+  acquisitionUrl: string;
+  mimeType: string;
+  coverUrl?: string;
+  updated?: string;
+  /** True for undownloaded virtual projections; false once downloaded locally. */
+  virtual?: boolean;
+}
+
 export interface Book {
   // if Book is a remote book we just lazy load the book content via url
   url?: string;
@@ -188,6 +205,9 @@ export interface Book {
   // metadata), so a page-turn that wins whole-row LWW on updatedAt cannot
   // clobber a metadata edit (mirrors readingStatusUpdatedAt / coverUpdatedAt).
   metadataUpdatedAt?: number | null;
+  // Provenance for OPDS-backed books (virtual shelf entries or locally
+  // downloaded OPDS books). Device-local: stripped before Readest Cloud sync.
+  opdsSource?: OPDSBookSource;
 }
 
 export interface BookGroupType {

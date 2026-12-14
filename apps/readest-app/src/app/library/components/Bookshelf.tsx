@@ -1,19 +1,28 @@
 import LibraryEmptyState from './LibraryEmptyState';
 import LibraryImportButton from './LibraryImportButton';
 import clsx from 'clsx';
-import { MdManageSearch } from 'react-icons/md';
+import { MdManageSearch, MdRefresh } from 'react-icons/md';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PiPlus } from 'react-icons/pi';
 import { useOverlayScrollbars } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
 import { Book, BooksGroup, type LibrarySearchConfig, ReadingStatus } from '@/types/book';
+import type { OPDSCatalog } from '@/types/opds';
 import { LibraryGroupByType, LibrarySortByType, LibraryViewModeType } from '@/types/settings';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
 import { useAutoFocus } from '@/hooks/useAutoFocus';
 import { useSettingsStore } from '@/store/settingsStore';
 import { isAbsBookOrphaned, useABSServerStore } from '@/store/absServerStore';
+import { useOPDSVirtualLibraryStore } from '@/store/opdsVirtualLibraryStore';
+import { getOPDSCatalogKey, isVirtualOPDSBook } from '@/services/opds/virtualBook';
+import {
+  buildOPDSVirtualBooksByCatalog,
+  dedupeOPDSPinnedCatalogs,
+  filterSelectableBookHashes,
+  shouldShowLibraryEmptyState,
+} from '../utils/opdsBookshelfUtils';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useMedianPageDurationsSecs } from '@/hooks/useMedianPageDurationSecs';
@@ -122,6 +131,9 @@ interface BookshelfProps {
   contentSearch: ContentSearchRequest | null;
   onSearchContents: () => void;
   onSearchProgress?: (value: number | null) => void;
+  opdsPinnedCatalogs?: OPDSCatalog[];
+  onRefreshOPDSCatalog?: (catalog: OPDSCatalog) => void;
+  onLoadMoreOPDSCatalog?: (catalog: OPDSCatalog) => void;
 }
 
 const DEFAULT_FOOTER_HEIGHT = 34;
@@ -146,6 +158,9 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   contentSearch,
   onSearchContents,
   onSearchProgress,
+  opdsPinnedCatalogs = [],
+  onRefreshOPDSCatalog,
+  onLoadMoreOPDSCatalog,
 }) => {
   const _ = useTranslation();
   const router = useRouter();
@@ -312,10 +327,50 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     [libraryBooks, absServers, settings.absServers],
   );
 
+  const opdsFeedsByCatalog = useOPDSVirtualLibraryStore((state) => state.feedsByCatalog);
+  const opdsLoadingByCatalog = useOPDSVirtualLibraryStore((state) => state.loadingByCatalog);
+  const opdsLoadingMoreByCatalog = useOPDSVirtualLibraryStore(
+    (state) => state.loadingMoreByCatalog,
+  );
+  const opdsErrorsByCatalog = useOPDSVirtualLibraryStore((state) => state.errorsByCatalog);
+  const opdsEntryMappings = useOPDSVirtualLibraryStore((state) => state.entryMappings);
+  const opdsSourceMappings = useOPDSVirtualLibraryStore((state) => state.sourceMappings);
+
+  const uniqueOPDSPinnedCatalogs = useMemo(
+    () => dedupeOPDSPinnedCatalogs(opdsPinnedCatalogs),
+    [opdsPinnedCatalogs],
+  );
+
+  const opdsVirtualBooksByCatalog = useMemo(
+    () =>
+      buildOPDSVirtualBooksByCatalog({
+        pinnedCatalogs: uniqueOPDSPinnedCatalogs,
+        feedsByCatalog: opdsFeedsByCatalog,
+        entryMappings: opdsEntryMappings,
+        sourceMappings: opdsSourceMappings,
+        visibleBooks,
+        untitledFallback: _('Untitled'),
+      }),
+    [
+      uniqueOPDSPinnedCatalogs,
+      opdsFeedsByCatalog,
+      opdsEntryMappings,
+      opdsSourceMappings,
+      visibleBooks,
+      _,
+    ],
+  );
+
+  const allOPDSVirtualBooks = useMemo(
+    () => Array.from(opdsVirtualBooksByCatalog.values()).flat(),
+    [opdsVirtualBooksByCatalog],
+  );
+
   const filteredBooks = useMemo(() => {
+    if (!queryTerm) return visibleBooks;
     const bookFilter = createBookFilter(queryTerm);
-    return queryTerm ? visibleBooks.filter((book) => bookFilter(book)) : visibleBooks;
-  }, [visibleBooks, queryTerm]);
+    return [...visibleBooks, ...allOPDSVirtualBooks].filter((book) => bookFilter(book));
+  }, [visibleBooks, allOPDSVirtualBooks, queryTerm]);
 
   const manualGroupName = groupBy === LibraryGroupByType.Group ? getGroupName(groupId) : undefined;
   const pageDurations = useMedianPageDurationsSecs(libraryBooks, showTimeRemaining);
@@ -430,9 +485,117 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     manualGroupName,
     _,
   ]);
+
+  const opdsSections = useMemo<ShelfSection[]>(() => {
+    if (queryTerm || groupId || uniqueOPDSPinnedCatalogs.length === 0) return [];
+    const layout = viewModeLayout(viewMode);
+    return uniqueOPDSPinnedCatalogs.map((catalog) => {
+      const catalogKey = getOPDSCatalogKey(catalog);
+      const items = opdsVirtualBooksByCatalog.get(catalogKey) ?? [];
+      const feed = opdsFeedsByCatalog[catalogKey];
+      const isLoading = !!opdsLoadingByCatalog[catalogKey];
+      const isLoadingMore = !!opdsLoadingMoreByCatalog[catalogKey];
+      const error = opdsErrorsByCatalog[catalogKey];
+      const definition: BookshelfDefinition = {
+        ...defaultShelf,
+        id: `opds:${catalogKey}`,
+        name: catalog.name,
+        layout,
+        sort: { ...defaultShelf.sort, by: LibrarySortByType.Updated },
+      };
+      const headerAction = (
+        <div className='flex shrink-0 items-center gap-2'>
+          {error && items.length > 0 && (
+            <span role='alert' className='text-error max-w-[160px] truncate text-xs' title={error}>
+              {error}
+            </span>
+          )}
+          <button
+            type='button'
+            aria-label={_('Refresh {{name}}', { name: catalog.name })}
+            title={_('Refresh')}
+            disabled={isLoading}
+            onClick={() => onRefreshOPDSCatalog?.(catalog)}
+            className='text-base-content/60 hover:bg-base-200 hover:text-base-content inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs transition-colors disabled:opacity-50'
+          >
+            <MdRefresh className={clsx('h-4 w-4', isLoading && 'animate-spin')} />
+            <span className='hidden sm:inline'>{_('Refresh')}</span>
+          </button>
+        </div>
+      );
+      const footerAction = feed?.nextPageUrl ? (
+        <button
+          type='button'
+          aria-label={_('Load more from {{name}}', { name: catalog.name })}
+          disabled={isLoadingMore}
+          onClick={() => onLoadMoreOPDSCatalog?.(catalog)}
+          className='btn btn-ghost btn-sm eink-bordered'
+        >
+          {isLoadingMore ? (
+            <>
+              <span className='loading loading-spinner loading-xs' />
+              {_('Loading...')}
+            </>
+          ) : (
+            _('Load more')
+          )}
+        </button>
+      ) : undefined;
+      let emptyContent: React.ReactNode = undefined;
+      if (items.length === 0) {
+        if (isLoading) {
+          emptyContent = (
+            <div className='text-base-content/60 flex items-center gap-2'>
+              <span className='loading loading-spinner loading-xs' />
+              <span>{_('Loading...')}</span>
+            </div>
+          );
+        } else if (error) {
+          emptyContent = (
+            <p role='alert' className='text-error'>
+              {error}
+            </p>
+          );
+        } else if (feed?.nextPageUrl) {
+          emptyContent = (
+            <p className='text-base-content/60'>
+              {_('All books on this page are already in your library.')}
+            </p>
+          );
+        }
+      }
+      return {
+        definition,
+        items,
+        hideHeading: false,
+        headerAction,
+        footerAction,
+        emptyContent,
+      };
+    });
+  }, [
+    queryTerm,
+    groupId,
+    uniqueOPDSPinnedCatalogs,
+    viewMode,
+    opdsVirtualBooksByCatalog,
+    opdsFeedsByCatalog,
+    opdsLoadingByCatalog,
+    opdsLoadingMoreByCatalog,
+    opdsErrorsByCatalog,
+    defaultShelf,
+    onRefreshOPDSCatalog,
+    onLoadMoreOPDSCatalog,
+    _,
+  ]);
+
+  const allSections = useMemo<ShelfSection[]>(
+    () => (opdsSections.length > 0 ? [...sections, ...opdsSections] : sections),
+    [sections, opdsSections],
+  );
   const sortedBookshelfItems = useMemo(
-    () => sections.flatMap((section) => section.items),
-    [sections],
+    () => allSections.flatMap((section) => section.items),
+    [allSections],
   );
   const currentShelfBooks = useMemo(
     () => [
@@ -517,21 +680,27 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       const to = indexOf(bookshelfItemId(item));
       if (from >= 0 && to >= 0) {
         const next = new Set(selected);
-        for (const ranged of items.slice(Math.min(from, to), Math.max(from, to) + 1))
-          for (const book of 'books' in ranged ? ranged.books : [ranged]) next.add(book.hash);
+        for (const ranged of items.slice(Math.min(from, to), Math.max(from, to) + 1)) {
+          for (const book of 'books' in ranged ? ranged.books : [ranged]) {
+            if (!isVirtualOPDSBook(book)) next.add(book.hash);
+          }
+        }
         setSelectedBooks([...next]);
         return;
       }
       selectionAnchor.current = { shelfId, itemId: bookshelfItemId(item) };
       if ('books' in item) {
-        const allSelected = item.books.every((book) => selected.has(book.hash));
+        const selectable = item.books.filter((book) => !isVirtualOPDSBook(book));
+        const allSelected = selectable.every((book) => selected.has(book.hash));
         const next = new Set(selected);
-        for (const book of item.books) {
+        for (const book of selectable) {
           if (allSelected) next.delete(book.hash);
           else next.add(book.hash);
         }
         setSelectedBooks([...next]);
-      } else toggleSelectedBook(item.hash);
+      } else if (!isVirtualOPDSBook(item)) {
+        toggleSelectedBook(item.hash);
+      }
     },
     [toggleSelectedBook, setSelectedBooks],
   );
@@ -577,7 +746,9 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   // which already includes nested sub-folder books.
   const getBooksToDelete = () => {
     const wanted = new Set(bookIdsToDelete);
-    return filteredBooks.filter((book) => wanted.has(book.hash) && !book.deletedAt);
+    return filteredBooks.filter(
+      (book) => wanted.has(book.hash) && !book.deletedAt && !isVirtualOPDSBook(book),
+    );
   };
 
   const runDeletion = async (
@@ -658,7 +829,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     const ids = getSelectedBooks();
     if (ids.length !== 1) return;
     const book = filteredBooks.find((b) => b.hash === ids[0]);
-    if (!book || !appService) return;
+    if (!book || isVirtualOPDSBook(book) || !appService) return;
 
     // Anchor the macOS share popover to the selected book's cover, not
     // to the Send button — the user just tapped/clicked the book, so
@@ -748,7 +919,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     const ids = expandBookshelfSelection(getSelectedBooks(), sortedBookshelfItems);
     const books = ids
       .map((id) => filteredBooks.find((book) => book.hash === id))
-      .filter((book): book is Book => !!book);
+      .filter((book): book is Book => !!book && !isVirtualOPDSBook(book));
     if (books.length === 0) return;
     setShowSelectModeActions(false);
     handleSetSelectMode(false);
@@ -769,7 +940,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     const ids = expandBookshelfSelection(getSelectedBooks(), sortedBookshelfItems);
     const books = ids
       .map((id) => filteredBooks.find((book) => book.hash === id))
-      .filter((book): book is Book => !!book);
+      .filter((book): book is Book => !!book && !isVirtualOPDSBook(book));
     if (books.length === 0) return;
 
     setShowSelectModeActions(false);
@@ -828,7 +999,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
 
     for (const id of selectedIds) {
       const book = filteredBooks.find((b) => b.hash === id);
-      if (book) {
+      if (book && !isVirtualOPDSBook(book)) {
         booksToUpdate.push(withReadingStatus(book, status));
       }
     }
@@ -866,7 +1037,9 @@ const Bookshelf: React.FC<BookshelfProps> = ({
         // the user's manual unticks. Honour each request once.
         if (!selectAllAppliedRef.current) {
           selectAllAppliedRef.current = true;
-          setSelectedBooks(currentShelfBooks.map((book) => book.hash));
+          setSelectedBooks(
+            currentShelfBooks.filter((book) => !isVirtualOPDSBook(book)).map((book) => book.hash),
+          );
         }
         return;
       }
@@ -928,7 +1101,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
                 (item) =>
                   [
                     bookshelfCellId(definition, item),
-                    ('books' in item ? item.books : [item]).map((book) => book.hash),
+                    filterSelectableBookHashes('books' in item ? item.books : [item]),
                   ] as const,
               ),
             )
@@ -1209,10 +1382,20 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       <BookshelfDragItem
         item={item}
         shelf={shelf}
-        disabled={dragDisabled || shelf.sort.by !== 'custom'}
+        disabled={
+          dragDisabled ||
+          shelf.sort.by !== 'custom' ||
+          shelf.id.startsWith('opds:') ||
+          ('hash' in item && isVirtualOPDSBook(item))
+        }
       >
         <BookshelfItem
-          dragEnabled={!dragDisabled && shelf.sort.by === 'custom'}
+          dragEnabled={
+            !dragDisabled &&
+            shelf.sort.by === 'custom' &&
+            !shelf.id.startsWith('opds:') &&
+            !('hash' in item && isVirtualOPDSBook(item))
+          }
           item={item}
           mode={mode}
           masonry={shelf.layout === 'masonry'}
@@ -1263,10 +1446,12 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       dragDisabled,
     ],
   );
-  const lastShelf = sections.at(-1)?.definition;
+  const lastShelf = allSections.at(-1)?.definition;
   const coverOnly = !!lastShelf?.coverOnly;
   const importTile =
-    visibleBooks.length > 0 && (lastShelf?.layout === 'grid' || lastShelf?.layout === 'masonry') ? (
+    visibleBooks.length > 0 &&
+    !lastShelf?.id.startsWith('opds:') &&
+    (lastShelf?.layout === 'grid' || lastShelf?.layout === 'masonry') ? (
       <div
         className='bookshelf-import-item mx-0 my-2 sm:mx-4 sm:my-4'
         style={
@@ -1320,7 +1505,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           </button>
         </div>
       )}
-      {!visibleBooks.length ? (
+      {shouldShowLibraryEmptyState(visibleBooks.length, opdsPinnedCatalogs.length) ? (
         <div className='flex min-h-0 flex-1 items-center-safe justify-center overflow-y-auto p-6'>
           <LibraryEmptyState onImport={handleImportBooks} />
         </div>
@@ -1355,7 +1540,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
                 (appService?.hasSafeAreaInset ? (safeAreaInsets?.bottom || 0) * 0.33 : 0)
               }
               pageDurations={pageDurations}
-              sections={sections}
+              sections={allSections}
               autoColumns={settings.libraryAutoColumns}
               fixedColumns={settings.libraryColumns}
               footerHeight={footerHeight}
@@ -1460,6 +1645,9 @@ const Bookshelf: React.FC<BookshelfProps> = ({
             })}
             showPurgeToggle
             deviceOnlyCount={getBooksToDelete().filter(canRemoveFromDeviceOnly).length}
+            deviceOnlyHasNonCloud={getBooksToDelete()
+              .filter(canRemoveFromDeviceOnly)
+              .some((book) => !book.uploadedAt)}
             onCancel={() => {
               deletionRunRef.current++;
               setShowDeleteAlert(false);

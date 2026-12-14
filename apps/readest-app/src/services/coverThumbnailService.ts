@@ -15,7 +15,7 @@ export interface CoverThumbnailReadyPayload {
 
 type VisibilityCallback = () => void;
 
-const visibilityCallbacks = new WeakMap<Element, VisibilityCallback>();
+const visibilityCallbacks = new WeakMap<Element, Set<VisibilityCallback>>();
 let visibilityObserver: IntersectionObserver | null = null;
 
 const getVisibilityObserver = (): IntersectionObserver => {
@@ -23,10 +23,14 @@ const getVisibilityObserver = (): IntersectionObserver => {
     (entries, observer) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
-        const callback = visibilityCallbacks.get(entry.target);
+        const callbacks = visibilityCallbacks.get(entry.target);
         visibilityCallbacks.delete(entry.target);
         observer.unobserve(entry.target);
-        callback?.();
+        if (callbacks) {
+          for (const callback of [...callbacks]) {
+            callback();
+          }
+        }
       }
     },
     { rootMargin: '400px' },
@@ -36,7 +40,9 @@ const getVisibilityObserver = (): IntersectionObserver => {
 
 /**
  * Runs once when a rendered cover reaches the viewport prefetch margin. The
- * observer is shared because grouped list rows can contain hundreds of covers.
+ * observer is shared because grouped list rows can contain hundreds of covers,
+ * and multiple callbacks on the same element (e.g. native thumbnail + OPDS
+ * cover fetch) coexist independently.
  */
 export const observeCoverForThumbnail = (
   element: Element,
@@ -47,11 +53,22 @@ export const observeCoverForThumbnail = (
     return () => {};
   }
 
-  visibilityCallbacks.set(element, onVisible);
-  getVisibilityObserver().observe(element);
+  let callbacks = visibilityCallbacks.get(element);
+  if (!callbacks) {
+    callbacks = new Set();
+    visibilityCallbacks.set(element, callbacks);
+    getVisibilityObserver().observe(element);
+  }
+  callbacks.add(onVisible);
+
   return () => {
-    visibilityCallbacks.delete(element);
-    visibilityObserver?.unobserve(element);
+    const existing = visibilityCallbacks.get(element);
+    if (!existing) return;
+    existing.delete(onVisible);
+    if (existing.size === 0) {
+      visibilityCallbacks.delete(element);
+      visibilityObserver?.unobserve(element);
+    }
   };
 };
 

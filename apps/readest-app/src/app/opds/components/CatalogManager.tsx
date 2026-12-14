@@ -10,6 +10,7 @@ import {
   IoEyeOff,
   IoEye,
   IoCloudDownloadOutline,
+  IoLibraryOutline,
 } from 'react-icons/io5';
 import { MdChevronRight, MdDragIndicator } from 'react-icons/md';
 import {
@@ -39,6 +40,8 @@ import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
 import { useCustomOPDSStore } from '@/store/customOPDSStore';
+import { useLibraryStore } from '@/store/libraryStore';
+import { computeOpdsCatalogContentId } from '@/services/sync/adapters/opdsCatalog';
 import { ensurePassphraseUnlocked } from '@/services/sync/passphraseGate';
 import { isCredentialsSyncEnabled } from '@/services/sync/syncCategories';
 import { isSyncError } from '@/libs/errors';
@@ -50,6 +53,10 @@ import { eventDispatcher } from '@/utils/event';
 import { stubTranslation as _ } from '@/utils/misc';
 import { SectionTitle } from '@/components/settings/primitives';
 import { deleteSubscriptionState, loadSubscriptionState } from '@/services/opds';
+import { getOPDSCatalogKey } from '@/services/opds/virtualBook';
+import { clearOPDSVirtualFeed } from '@/services/opds/virtualFeed';
+import { migrateOPDSCatalogMappings } from '@/services/opds/sourceMap';
+import { useOPDSVirtualLibraryStore } from '@/store/opdsVirtualLibraryStore';
 import type { OPDSSubscriptionState } from '@/services/opds/types';
 import { getUnaddedPopularCatalogs, validateOPDSURL } from '../utils/opdsUtils';
 import { FailedDownloadsDialog } from './FailedDownloadsDialog';
@@ -133,6 +140,8 @@ const EMPTY_NEW_CATALOG = {
   customHeadersInput: '',
   proxyConsent: false,
   autoDownload: false,
+  showInBookshelf: false,
+  bookshelfFeedUrl: '',
   allowSelfSignedCert: true,
 };
 
@@ -146,6 +155,7 @@ interface CatalogCardProps {
   onRemove: (id: string) => void;
   /** Opens the confirmation alert rather than flipping the switch (#5746). */
   onRequestToggleAutoDownload: (id: string) => void;
+  onToggleShowInBookshelf: (id: string) => void;
   onShowFailed: (id: string) => void;
 }
 
@@ -161,6 +171,7 @@ function CatalogCard({
   onEdit,
   onRemove,
   onRequestToggleAutoDownload,
+  onToggleShowInBookshelf,
   onShowFailed,
 }: CatalogCardProps) {
   const _ = useTranslation();
@@ -299,9 +310,30 @@ function CatalogCard({
             arriving via opds-sync-complete never shifts the
             card. Browse is the whole-card click; stopPropagation
             on the label so toggling doesn't also browse. */}
-        <div className='mt-auto flex flex-col gap-0.5'>
+        <div className='mt-auto flex flex-col gap-1'>
           <label
             onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+            className={clsx(
+              'flex items-center justify-between gap-2',
+              catalog.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+            )}
+          >
+            <span className='text-base-content/80 inline-flex items-center gap-1.5 text-xs'>
+              <IoLibraryOutline className='h-3.5 w-3.5' />
+              {_('Show in bookshelf')}
+            </span>
+            <input
+              type='checkbox'
+              className='toggle toggle-sm toggle-primary shrink-0'
+              checked={!!catalog.showInBookshelf}
+              disabled={!!catalog.disabled}
+              onChange={() => onToggleShowInBookshelf(catalog.id)}
+            />
+          </label>
+          <label
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
             className={clsx(
               'flex items-center justify-between gap-2',
               catalog.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
@@ -553,7 +585,50 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
       }
     }
 
+    const trimmedBookshelfFeedUrl = newCatalog.bookshelfFeedUrl.trim() || undefined;
     if (editingCatalogId) {
+      const previous = useCustomOPDSStore.getState().getCatalog(editingCatalogId);
+      const oldCatalogKey = previous ? getOPDSCatalogKey(previous) : undefined;
+      const nextContentId =
+        previous && newCatalog.url !== previous.url
+          ? computeOpdsCatalogContentId(newCatalog.url)
+          : previous?.contentId;
+      const newCatalogKey = previous ? nextContentId || previous.id : undefined;
+      const catalogKeyChanged = Boolean(
+        oldCatalogKey && newCatalogKey && oldCatalogKey !== newCatalogKey,
+      );
+      const shouldClearVirtualFeed =
+        !!previous &&
+        (!newCatalog.showInBookshelf ||
+          previous.bookshelfFeedUrl !== trimmedBookshelfFeedUrl ||
+          previous.url !== newCatalog.url);
+
+      if (shouldClearVirtualFeed && oldCatalogKey) {
+        useOPDSVirtualLibraryStore.getState().removeCatalog(oldCatalogKey);
+        if (appService) {
+          await clearOPDSVirtualFeed(appService, oldCatalogKey);
+        }
+      }
+
+      if (catalogKeyChanged && oldCatalogKey && newCatalogKey) {
+        if (appService) {
+          await migrateOPDSCatalogMappings(appService, oldCatalogKey, newCatalogKey);
+        }
+        const affectedBooks = useLibraryStore
+          .getState()
+          .library.filter((book) => book.opdsSource?.catalogId === oldCatalogKey)
+          .map((book) => ({
+            ...book,
+            opdsSource: {
+              ...book.opdsSource!,
+              catalogId: newCatalogKey,
+            },
+          }));
+        if (affectedBooks.length > 0) {
+          await useLibraryStore.getState().updateBooks(envConfig, affectedBooks);
+        }
+      }
+
       useCustomOPDSStore.getState().updateCatalog(editingCatalogId, {
         name: newCatalog.name,
         url: newCatalog.url,
@@ -562,6 +637,8 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
         password: newCatalog.password || undefined,
         customHeaders,
         autoDownload: newCatalog.autoDownload || undefined,
+        showInBookshelf: newCatalog.showInBookshelf || undefined,
+        bookshelfFeedUrl: trimmedBookshelfFeedUrl,
         allowSelfSignedCert: newCatalog.allowSelfSignedCert,
       });
     } else {
@@ -574,6 +651,8 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
         password: newCatalog.password || undefined,
         customHeaders,
         autoDownload: newCatalog.autoDownload || undefined,
+        showInBookshelf: newCatalog.showInBookshelf || undefined,
+        bookshelfFeedUrl: trimmedBookshelfFeedUrl,
         allowSelfSignedCert: newCatalog.allowSelfSignedCert,
       });
     }
@@ -598,6 +677,8 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
       customHeadersInput: formatCustomHeadersInput(catalog.customHeaders),
       proxyConsent: false,
       autoDownload: catalog.autoDownload || false,
+      showInBookshelf: catalog.showInBookshelf || false,
+      bookshelfFeedUrl: catalog.bookshelfFeedUrl || '',
       allowSelfSignedCert: allowsSelfSignedCert(catalog),
     });
     setEditingCatalogId(catalog.id);
@@ -613,12 +694,45 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
   };
 
   const handleRemoveCatalog = (id: string) => {
+    const target = useCustomOPDSStore.getState().getCatalog(id);
     useCustomOPDSStore.getState().removeCatalog(id);
     persistMutation();
+    if (target) {
+      const catalogKey = getOPDSCatalogKey(target);
+      useOPDSVirtualLibraryStore.getState().removeCatalog(catalogKey);
+      if (appService) {
+        void clearOPDSVirtualFeed(appService, catalogKey);
+      }
+    }
     if (appService) {
       // Don't await — leftover state files are harmless and we don't want to
       // block UI removal if the filesystem call fails.
       void deleteSubscriptionState(appService, id);
+    }
+  };
+
+  const togglingBookshelfRef = useRef<Set<string>>(new Set());
+
+  const handleToggleShowInBookshelf = async (id: string) => {
+    if (togglingBookshelfRef.current.has(id)) return;
+    togglingBookshelfRef.current.add(id);
+    try {
+      const target = useCustomOPDSStore.getState().getCatalog(id);
+      if (!target) return;
+      const nextEnabled = !target.showInBookshelf;
+      if (!nextEnabled) {
+        const catalogKey = getOPDSCatalogKey(target);
+        useOPDSVirtualLibraryStore.getState().removeCatalog(catalogKey);
+        if (appService) {
+          await clearOPDSVirtualFeed(appService, catalogKey);
+        }
+      }
+      useCustomOPDSStore.getState().updateCatalog(id, {
+        showInBookshelf: nextEnabled || undefined,
+      });
+      persistMutation();
+    } finally {
+      togglingBookshelfRef.current.delete(id);
     }
   };
 
@@ -638,7 +752,7 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
   }, []);
 
   const handleToggleAutoDownload = (id: string) => {
-    const target = catalogs.find((c) => c.id === id);
+    const target = useCustomOPDSStore.getState().getCatalog(id);
     if (!target) return;
     const wasEnabled = !!target.autoDownload;
     useCustomOPDSStore.getState().updateCatalog(id, { autoDownload: !wasEnabled });
@@ -753,6 +867,7 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
                     onEdit={handleEditCatalog}
                     onRemove={handleRemoveCatalog}
                     onRequestToggleAutoDownload={setConfirmAutoDownloadId}
+                    onToggleShowInBookshelf={handleToggleShowInBookshelf}
                     onShowFailed={setFailedDialogCatalogId}
                   />
                 ))}
@@ -1013,6 +1128,52 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
                     rows={2}
                     disabled={isValidating}
                   />
+                </div>
+
+                <div className='flex flex-col gap-2'>
+                  <label className='flex cursor-pointer select-none items-center justify-start gap-3 p-0'>
+                    <input
+                      type='checkbox'
+                      className='toggle toggle-sm toggle-primary'
+                      checked={newCatalog.showInBookshelf}
+                      onChange={(e) =>
+                        setNewCatalog({ ...newCatalog, showInBookshelf: e.target.checked })
+                      }
+                      disabled={isValidating}
+                    />
+                    <div>
+                      <span className='text-sm'>{_('Show in bookshelf')}</span>
+                      <p className='text-base-content/60 text-xs'>
+                        {_(
+                          'Display catalog books directly in your library bookshelf and download on demand',
+                        )}
+                      </p>
+                    </div>
+                  </label>
+                  {newCatalog.showInBookshelf && (
+                    <div className='flex flex-col ps-1'>
+                      <div className='flex select-none items-center justify-between px-1 py-1'>
+                        <label
+                          htmlFor='opds-bookshelf-feed-url'
+                          className='text-xs text-base-content/80'
+                        >
+                          {_('Bookshelf Feed URL (optional)')}
+                        </label>
+                      </div>
+                      <input
+                        id='opds-bookshelf-feed-url'
+                        type='url'
+                        value={newCatalog.bookshelfFeedUrl}
+                        onChange={(e) =>
+                          setNewCatalog({ ...newCatalog, bookshelfFeedUrl: e.target.value })
+                        }
+                        placeholder='https://example.com/opds/new'
+                        dir='ltr'
+                        className='input input-sm eink-bordered placeholder:text-xs rtl:text-right'
+                        disabled={isValidating}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <div className='flex flex-col'>

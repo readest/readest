@@ -59,6 +59,52 @@ describe('opdsCatalogAdapter', () => {
     expect(opdsCatalogAdapter.unpackRow(makeRow(), '')?.allowSelfSignedCert).toBeUndefined();
   });
 
+  test('round-trips showInBookshelf and bookshelfFeedUrl through pack, unpack, and unpackRow', () => {
+    const withBookshelf: OPDSCatalog = {
+      ...sample,
+      showInBookshelf: true,
+      bookshelfFeedUrl: 'https://example.com/opds/new',
+    };
+    const fields = opdsCatalogAdapter.pack(withBookshelf);
+    expect(fields['showInBookshelf']).toBe(true);
+    expect(fields['bookshelfFeedUrl']).toBe('https://example.com/opds/new');
+
+    const unpacked = opdsCatalogAdapter.unpack(fields);
+    expect(unpacked.showInBookshelf).toBe(true);
+    expect(unpacked.bookshelfFeedUrl).toBe('https://example.com/opds/new');
+
+    const row = makeRow();
+    row.fields_jsonb['showInBookshelf'] = env(true);
+    row.fields_jsonb['bookshelfFeedUrl'] = env('https://example.com/opds/new');
+    const fromRow = opdsCatalogAdapter.unpackRow(row, '');
+    expect(fromRow?.showInBookshelf).toBe(true);
+    expect(fromRow?.bookshelfFeedUrl).toBe('https://example.com/opds/new');
+
+    // Explicit false / empty string pack as tombstones so toggling off syncs cross-device
+    const clearedFields = opdsCatalogAdapter.pack({
+      ...sample,
+      showInBookshelf: false,
+      bookshelfFeedUrl: '',
+    });
+    expect(clearedFields['showInBookshelf']).toBe(false);
+    expect(clearedFields['bookshelfFeedUrl']).toBe('');
+    const clearedUnpacked = opdsCatalogAdapter.unpack(clearedFields);
+    expect(clearedUnpacked.showInBookshelf).toBeUndefined();
+    expect(clearedUnpacked.bookshelfFeedUrl).toBeUndefined();
+
+    const clearedRow = makeRow();
+    clearedRow.fields_jsonb['showInBookshelf'] = env(false);
+    clearedRow.fields_jsonb['bookshelfFeedUrl'] = env('');
+    const fromClearedRow = opdsCatalogAdapter.unpackRow(clearedRow, '');
+    expect(fromClearedRow?.showInBookshelf).toBeUndefined();
+    expect(fromClearedRow?.bookshelfFeedUrl).toBeUndefined();
+
+    // Absent fields stay undefined
+    const plain = opdsCatalogAdapter.unpackRow(makeRow(), '');
+    expect(plain?.showInBookshelf).toBeUndefined();
+    expect(plain?.bookshelfFeedUrl).toBeUndefined();
+  });
+
   test('kind + schemaVersion are stable constants', () => {
     expect(opdsCatalogAdapter.kind).toBe('opds_catalog');
     expect(opdsCatalogAdapter.schemaVersion).toBe(1);

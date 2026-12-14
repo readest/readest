@@ -25,6 +25,7 @@ import { getUserLang, stubTranslation as _ } from '@/utils/misc';
 import { SIZE_PER_LOC, SIZE_PER_TIME_UNIT } from '@/services/constants';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
+import { isOPDSBackedBook, isVirtualOPDSBook } from '@/services/opds/virtualBook';
 
 // Only these pick which view is shown; sort, view and search update it in place.
 const NAVIGATION_PARAMS = ['group', 'shelf', 'groupBy'];
@@ -248,7 +249,7 @@ export const selectDownloadableBooks = (
       hashes.has(book.hash) &&
       !book.deletedAt &&
       !isFeedBook(book) &&
-      !!book.uploadedAt &&
+      (!!book.uploadedAt || (isOPDSBackedBook(book) && !isVirtualOPDSBook(book))) &&
       !book.downloadedAt,
   );
 };
@@ -280,7 +281,9 @@ export const selectAbsOfflineBooks = (
  * copy to download again.
  */
 export const canRemoveFromDeviceOnly = (book: Book): boolean =>
-  (!!book.downloadedAt && !!book.uploadedAt) || !!book.absDownloadedAt;
+  (!!book.downloadedAt && !!book.uploadedAt) ||
+  !!book.absDownloadedAt ||
+  (!!book.downloadedAt && isOPDSBackedBook(book) && !isVirtualOPDSBook(book));
 
 // Calibre custom column names and values, flattened for searching (#4811).
 const getCalibreColumnsText = (item: Book) =>
@@ -1408,6 +1411,9 @@ export const getBookContextMenuItemIds = (
   book: Book,
   opts?: { localSend?: boolean; absOffline?: boolean },
 ): BookContextMenuItemId[] => {
+  if (isVirtualOPDSBook(book)) {
+    return ['showDetails', 'searchGoodreads', 'download'];
+  }
   const ids: BookContextMenuItemId[] = ['select', 'group'];
   ids.push(book.readingStatus === 'finished' ? 'markUnread' : 'markFinished');
   if (book.readingStatus !== 'abandoned') ids.push('markAbandoned');
@@ -1423,8 +1429,9 @@ export const getBookContextMenuItemIds = (
   // A feed book has no file to move: every transfer action would fail, and the
   // share dialog uploads before it can hand out a link (issue #5307).
   if (!isFeedBook(book)) {
-    if (book.uploadedAt && !book.downloadedAt) ids.push('download');
-    if (!book.uploadedAt && book.downloadedAt) ids.push('upload');
+    const isOpds = isOPDSBackedBook(book);
+    if ((book.uploadedAt || isOpds) && !book.downloadedAt) ids.push('download');
+    if (!book.uploadedAt && book.downloadedAt && !isOpds) ids.push('upload');
     // Share is offered for any local-or-uploaded book; the dialog uploads first
     // if the book hasn't been pushed yet.
     if (book.downloadedAt || book.uploadedAt) ids.push('share');

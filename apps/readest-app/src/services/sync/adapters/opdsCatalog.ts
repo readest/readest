@@ -14,6 +14,8 @@ interface UnwrappedOpdsFields {
   icon?: string;
   customHeaders?: Record<string, string>;
   autoDownload?: boolean;
+  showInBookshelf?: boolean;
+  bookshelfFeedUrl?: string;
   disabled?: boolean;
   allowSelfSignedCert?: boolean;
   addedAt?: number;
@@ -29,6 +31,8 @@ const unwrapOpdsFields = (fields: FieldsObject): UnwrappedOpdsFields => {
   const icon = unwrap(fields['icon']);
   const customHeaders = unwrap(fields['customHeaders']);
   const autoDownload = unwrap(fields['autoDownload']);
+  const showInBookshelf = unwrap(fields['showInBookshelf']);
+  const bookshelfFeedUrl = unwrap(fields['bookshelfFeedUrl']);
   const disabled = unwrap(fields['disabled']);
   const allowSelfSignedCert = unwrap(fields['allowSelfSignedCert']);
   const addedAt = unwrap(fields['addedAt']);
@@ -50,6 +54,9 @@ const unwrapOpdsFields = (fields: FieldsObject): UnwrappedOpdsFields => {
         ? (customHeaders as Record<string, string>)
         : undefined,
     autoDownload: autoDownload === true ? true : undefined,
+    showInBookshelf: showInBookshelf === true ? true : undefined,
+    bookshelfFeedUrl:
+      typeof bookshelfFeedUrl === 'string' && bookshelfFeedUrl ? bookshelfFeedUrl : undefined,
     disabled: disabled === true ? true : undefined,
     allowSelfSignedCert: typeof allowSelfSignedCert === 'boolean' ? allowSelfSignedCert : undefined,
     addedAt: typeof addedAt === 'number' ? addedAt : undefined,
@@ -84,6 +91,8 @@ export const opdsCatalogAdapter: ReplicaAdapter<OPDSCatalog> = {
     if (catalog.icon !== undefined) fields['icon'] = catalog.icon;
     if (catalog.customHeaders !== undefined) fields['customHeaders'] = catalog.customHeaders;
     if (catalog.autoDownload !== undefined) fields['autoDownload'] = catalog.autoDownload;
+    fields['showInBookshelf'] = Boolean(catalog.showInBookshelf);
+    fields['bookshelfFeedUrl'] = catalog.bookshelfFeedUrl ?? '';
     if (catalog.disabled !== undefined) fields['disabled'] = catalog.disabled;
     if (catalog.allowSelfSignedCert !== undefined)
       fields['allowSelfSignedCert'] = catalog.allowSelfSignedCert;
@@ -110,6 +119,11 @@ export const opdsCatalogAdapter: ReplicaAdapter<OPDSCatalog> = {
           ? (fields['customHeaders'] as Record<string, string>)
           : undefined,
       autoDownload: fields['autoDownload'] === true ? true : undefined,
+      showInBookshelf: fields['showInBookshelf'] === true ? true : undefined,
+      bookshelfFeedUrl:
+        typeof fields['bookshelfFeedUrl'] === 'string' && fields['bookshelfFeedUrl']
+          ? fields['bookshelfFeedUrl']
+          : undefined,
       disabled: fields['disabled'] === true ? true : undefined,
       allowSelfSignedCert:
         typeof fields['allowSelfSignedCert'] === 'boolean'
@@ -140,6 +154,8 @@ export const opdsCatalogAdapter: ReplicaAdapter<OPDSCatalog> = {
     if (fields.icon !== undefined) catalog.icon = fields.icon;
     if (fields.customHeaders !== undefined) catalog.customHeaders = fields.customHeaders;
     if (fields.autoDownload !== undefined) catalog.autoDownload = fields.autoDownload;
+    if (fields.showInBookshelf !== undefined) catalog.showInBookshelf = fields.showInBookshelf;
+    if (fields.bookshelfFeedUrl !== undefined) catalog.bookshelfFeedUrl = fields.bookshelfFeedUrl;
     if (fields.disabled !== undefined) catalog.disabled = fields.disabled;
     if (fields.allowSelfSignedCert !== undefined)
       catalog.allowSelfSignedCert = fields.allowSelfSignedCert;

@@ -32,6 +32,10 @@ export interface OPDSCatalog {
   password?: string;
   customHeaders?: Record<string, string>;
   autoDownload?: boolean;
+  /** Display entries from this catalog directly in the library bookshelf view as virtual items. */
+  showInBookshelf?: boolean;
+  /** Optional feed URL to use for bookshelf display instead of the catalog root/newest feed. */
+  bookshelfFeedUrl?: string;
   /**
    * Accept a self-signed or mismatched TLS certificate from this catalog on
    * native requests. Unset on catalogs saved before the option existed, which

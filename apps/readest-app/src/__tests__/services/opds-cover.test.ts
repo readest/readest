@@ -18,20 +18,39 @@ vi.mock('@/libs/storage', () => ({
 vi.mock('@/app/opds/utils/opdsReq', () => ({
   probeAuth: vi.fn().mockResolvedValue(null),
   needsProxy: vi.fn(() => false),
+  needsImageProxy: vi.fn(() => false),
+  needsNativeImageFetch: vi.fn(() => false),
   getProxiedURL: vi.fn((url: string) => url),
 }));
 
 import { md5 } from 'js-md5';
-import { applyOPDSCover, getOPDSCoverHref, getOPDSImageCacheFilename } from '@/services/opds/cover';
+import {
+  applyOPDSCover,
+  fetchCachedOPDSImageUrl,
+  getOPDSCoverHref,
+  getOPDSImageCacheFilename,
+  onOPDSBlobUrlEvicted,
+  releaseOPDSBlobUrl,
+} from '@/services/opds/cover';
 import { downloadFile } from '@/libs/storage';
-import { probeAuth, getProxiedURL, needsProxy } from '@/app/opds/utils/opdsReq';
+import {
+  probeAuth,
+  getProxiedURL,
+  needsProxy,
+  needsImageProxy,
+  needsNativeImageFetch,
+} from '@/app/opds/utils/opdsReq';
+import { isTauriAppPlatform } from '@/services/environment';
 
 const createMockAppService = (coverBytes = new Uint8Array([1, 2, 3]).buffer) =>
   ({
     resolveFilePath: vi.fn(async (path: string) => `/cache/${path}`),
     readFile: vi.fn(async () => coverBytes),
     writeFile: vi.fn(async () => {}),
+    copyFile: vi.fn(async () => {}),
     deleteFile: vi.fn(async () => {}),
+    exists: vi.fn(async () => false),
+    getImageURL: vi.fn(async (p: string) => `asset://${p}`),
     computeCoverHash: vi.fn(async () => 'opds-cover-hash'),
     generateCoverImageUrl: vi.fn(async () => 'asset://books/h1/cover.png'),
   }) as unknown as AppService;
@@ -220,5 +239,277 @@ describe('getOPDSImageCacheFilename', () => {
     expect(getOPDSImageCacheFilename(url, '2025-06-01T00:00:00Z')).toBe(
       getOPDSImageCacheFilename(url, '2025-06-01T00:00:00Z'),
     );
+  });
+});
+
+describe('fetchCachedOPDSImageUrl', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(downloadFile).mockResolvedValue({ 'content-type': 'image/jpeg' });
+    vi.mocked(needsProxy).mockReturnValue(false);
+    vi.mocked(needsImageProxy).mockReturnValue(false);
+    vi.mocked(needsNativeImageFetch).mockReturnValue(false);
+    vi.mocked(isTauriAppPlatform).mockReturnValue(true);
+    vi.mocked(getProxiedURL).mockImplementation(
+      (u: string) => `https://proxy.test/?url=${encodeURIComponent(u)}`,
+    );
+    vi.mocked(probeAuth).mockResolvedValue('Basic dXNlcjpwYXNz');
+  });
+
+  it('uses unauthenticated direct/proxied fast path without downloading', async () => {
+    const appService = createMockAppService();
+    const direct = await fetchCachedOPDSImageUrl({
+      appService,
+      url: 'https://public.example.com/cover.jpg',
+    });
+    expect(direct).toBe('https://public.example.com/cover.jpg');
+    expect(downloadFile).not.toHaveBeenCalled();
+
+    vi.mocked(needsImageProxy).mockReturnValueOnce(true);
+    const proxied = await fetchCachedOPDSImageUrl({
+      appService,
+      url: 'https://public.example.com/cover2.jpg',
+    });
+    expect(proxied).toContain('proxy.test');
+    expect(downloadFile).not.toHaveBeenCalled();
+
+    // Rejects unsafe schemes
+    const unsafe = await fetchCachedOPDSImageUrl({
+      appService,
+      url: 'javascript:alert(1)',
+    });
+    expect(unsafe).toBe('');
+  });
+
+  it('returns cached image URL immediately on cache hit', async () => {
+    const appService = createMockAppService();
+    vi.mocked(appService.exists).mockResolvedValueOnce(true);
+
+    const url = await fetchCachedOPDSImageUrl({
+      appService,
+      url: 'https://auth.example.com/cover-hit.jpg',
+      username: 'u',
+      password: 'p',
+    });
+    expect(url).toMatch(/^asset:\/\//);
+    expect(downloadFile).not.toHaveBeenCalled();
+  });
+
+  it('rejects HTML and 0-byte responses without committing to cache and cleans up temp file', async () => {
+    const appService = createMockAppService();
+    vi.mocked(downloadFile).mockResolvedValueOnce({ 'content-type': 'text/html; charset=utf-8' });
+
+    await expect(
+      fetchCachedOPDSImageUrl({
+        appService,
+        url: 'https://auth.example.com/login-redirect.jpg',
+        username: 'u',
+        password: 'p',
+      }),
+    ).rejects.toThrow('Unexpected HTML response');
+    expect(appService.copyFile).not.toHaveBeenCalled();
+    expect(appService.deleteFile).toHaveBeenCalledTimes(1);
+
+    // 0-byte body rejection
+    const emptyApp = createMockAppService(new ArrayBuffer(0));
+    vi.mocked(downloadFile).mockResolvedValueOnce({ 'content-type': 'image/png' });
+    await expect(
+      fetchCachedOPDSImageUrl({
+        appService: emptyApp,
+        url: 'https://auth.example.com/empty.png',
+        username: 'u',
+        password: 'p',
+      }),
+    ).rejects.toThrow('Empty response body');
+    expect(emptyApp.copyFile).not.toHaveBeenCalled();
+    expect(emptyApp.deleteFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('bypasses fast path for self-signed HTTPS on Tauri and for embedded URL credentials', async () => {
+    const appService = createMockAppService();
+
+    const selfSigned = await fetchCachedOPDSImageUrl({
+      appService,
+      url: 'https://selfsigned.local/cover.jpg',
+      allowSelfSignedCert: true,
+    });
+    expect(selfSigned).toMatch(/^asset:\/\//);
+    expect(downloadFile).toHaveBeenCalledTimes(1);
+
+    vi.clearAllMocks();
+    vi.mocked(downloadFile).mockResolvedValue({ 'content-type': 'image/jpeg' });
+    const embedded = await fetchCachedOPDSImageUrl({
+      appService,
+      url: 'https://user:pass@private.local/cover.jpg',
+    });
+    expect(embedded).toMatch(/^asset:\/\//);
+    expect(downloadFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('deduplicates concurrent in-flight fetches and allows retry after rejection', async () => {
+    const appService = createMockAppService();
+    let resolveDownload!: (value: Record<string, string>) => void;
+    const downloadDeferred = new Promise<Record<string, string>>((resolve) => {
+      resolveDownload = resolve;
+    });
+    vi.mocked(downloadFile).mockImplementationOnce(() => downloadDeferred);
+
+    const p1 = fetchCachedOPDSImageUrl({
+      appService,
+      url: 'https://auth.example.com/dedup.jpg',
+      username: 'u',
+      password: 'p',
+    });
+    const p2 = fetchCachedOPDSImageUrl({
+      appService,
+      url: 'https://auth.example.com/dedup.jpg',
+      username: 'u',
+      password: 'p',
+    });
+    resolveDownload({ 'content-type': 'image/jpeg' });
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1).toBe(r2);
+    expect(downloadFile).toHaveBeenCalledTimes(1);
+
+    // Rejection evicts in-flight entry so subsequent call retries
+    vi.mocked(downloadFile)
+      .mockRejectedValueOnce(new Error('network blip'))
+      .mockResolvedValueOnce({ 'content-type': 'image/jpeg' });
+
+    await expect(
+      fetchCachedOPDSImageUrl({
+        appService,
+        url: 'https://auth.example.com/retry.jpg',
+        username: 'u',
+        password: 'p',
+      }),
+    ).rejects.toThrow('network blip');
+
+    const retried = await fetchCachedOPDSImageUrl({
+      appService,
+      url: 'https://auth.example.com/retry.jpg',
+      username: 'u',
+      password: 'p',
+    });
+    expect(retried).toMatch(/^asset:\/\//);
+    expect(downloadFile).toHaveBeenCalledTimes(3);
+  });
+
+  it('strips credentials and customHeaders when cover URL is cross-origin to catalogUrl', async () => {
+    const appService = createMockAppService();
+    const url = await fetchCachedOPDSImageUrl({
+      appService,
+      url: 'https://cdn.other.com/cover.jpg',
+      catalogUrl: 'https://books.example.com/opds',
+      username: 'alice',
+      password: 'secret',
+      customHeaders: { 'X-Token': 'secret' },
+    });
+    expect(url).toBe('https://cdn.other.com/cover.jpg');
+    expect(probeAuth).not.toHaveBeenCalled();
+    expect(downloadFile).not.toHaveBeenCalled();
+  });
+
+  it('extracts embedded URL credentials via probeAuth and strips them from downloadFile url', async () => {
+    const appService = createMockAppService();
+    vi.mocked(probeAuth).mockResolvedValueOnce('Basic dXNlcjpwYXNz');
+
+    await fetchCachedOPDSImageUrl({
+      appService,
+      url: 'https://user:pass@private.example.com/cover-creds.jpg',
+    });
+
+    expect(probeAuth).toHaveBeenCalledWith(
+      'https://user:pass@private.example.com/cover-creds.jpg',
+      '',
+      '',
+      false,
+      {},
+      false,
+    );
+    expect(downloadFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://private.example.com/cover-creds.jpg',
+        headers: expect.objectContaining({
+          Authorization: 'Basic dXNlcjpwYXNz',
+        }),
+      }),
+    );
+  });
+
+  it('coordinates single-owner blob: URL release and eviction notifications', async () => {
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const evicted: string[] = [];
+    const unsubscribe = onOPDSBlobUrlEvicted((u) => evicted.push(u));
+
+    const blobUrl = 'blob:https://app.test/cover-single-owner-1';
+    const appService = createMockAppService();
+    vi.mocked(appService.getImageURL).mockResolvedValueOnce(blobUrl);
+
+    const resolved = await fetchCachedOPDSImageUrl({
+      appService,
+      url: 'https://auth.example.com/blob-owner.jpg',
+      username: 'u',
+      password: 'p',
+    });
+    expect(resolved).toBe(blobUrl);
+
+    // Releasing twice revokes the blob URL only once
+    releaseOPDSBlobUrl(blobUrl);
+    releaseOPDSBlobUrl(blobUrl);
+    expect(revokeSpy).toHaveBeenCalledTimes(1);
+    expect(revokeSpy).toHaveBeenCalledWith(blobUrl);
+
+    // Non-blob URLs are ignored safely
+    releaseOPDSBlobUrl('asset:///cache/img.png');
+    releaseOPDSBlobUrl(null);
+    expect(revokeSpy).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
+    revokeSpy.mockRestore();
+    expect(evicted).toEqual([]);
+  });
+
+  it('bounds concurrent cover downloads to at most 6 active slots', async () => {
+    const appService = createMockAppService();
+    let active = 0;
+    let peak = 0;
+    const resolvers: Array<() => void> = [];
+
+    vi.mocked(downloadFile).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          active++;
+          peak = Math.max(peak, active);
+          resolvers.push(() => {
+            active--;
+            resolve({ 'content-type': 'image/jpeg' });
+          });
+        }),
+    );
+
+    const pending = Array.from({ length: 10 }, (_, i) =>
+      fetchCachedOPDSImageUrl({
+        appService,
+        url: `https://auth.example.com/slot-${i}.jpg`,
+        username: 'u',
+        password: 'p',
+      }),
+    );
+
+    // Drain queued slots in waves as each batch resolves
+    for (let guard = 0; guard < 20 && resolvers.length < 10; guard++) {
+      await new Promise((r) => setTimeout(r, 5));
+      while (resolvers.length > 0) {
+        resolvers.shift()!();
+      }
+    }
+    while (resolvers.length > 0) {
+      resolvers.shift()!();
+    }
+
+    await Promise.all(pending);
+    expect(peak).toBeLessThanOrEqual(6);
+    expect(peak).toBe(6);
   });
 });

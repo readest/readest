@@ -25,6 +25,7 @@ import {
 } from '@/services/sync/cloudSyncProvider';
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
+import { isOPDSBackedBook } from '@/services/opds/virtualBook';
 import {
   TransferItem,
   TransferStatus,
@@ -219,7 +220,7 @@ const TransferQueuePanel: React.FC = () => {
   // Feed books are fileless (#5307): sweeping them into "Upload All" only fills
   // the queue with transfers that can never resolve a source.
   const booksToUpload = getVisibleLibrary().filter(
-    (book) => book.downloadedAt && !book.uploadedAt && !isFeedBook(book),
+    (book) => book.downloadedAt && !book.uploadedAt && !isFeedBook(book) && !isOPDSBackedBook(book),
   );
   const downloadAllowed = readestStorageActive || getActiveFileSyncBackends(settings).length > 0;
   const booksToDownload = downloadAllowed

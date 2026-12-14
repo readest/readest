@@ -3,6 +3,7 @@ import type { SystemSettings } from '@/types/settings';
 import { transferManager } from '@/services/transferManager';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
+import { isOPDSBackedBook } from './virtualBook';
 
 /**
  * Delay before queueing so the transfer manager has a chance to finish
@@ -25,10 +26,13 @@ export const queueOPDSBookUploads = (
 ): void => {
   if (!isLoggedIn || !isReadestCloudStorageActive(settings)) return;
   if (!isSyncCategoryEnabled('book')) return;
-  // Two feed entries can resolve to the same file; dedupe by hash and skip
-  // books that already have a cloud copy.
+  // Two feed entries can resolve to the same file; dedupe by hash, skip
+  // books that already have a cloud copy, and exclude any hash that appears
+  // with `opdsSource` anywhere in `books` so OPDS-backed bookshelf books stay
+  // anchored to the OPDS server rather than Readest Cloud.
+  const opdsBackedHashes = new Set(books.filter((b) => isOPDSBackedBook(b)).map((b) => b.hash));
   const toUpload = [...new Map(books.map((b) => [b.hash, b])).values()].filter(
-    (b) => !b.uploadedAt,
+    (b) => !b.uploadedAt && !opdsBackedHashes.has(b.hash),
   );
   if (toUpload.length === 0) return;
   setTimeout(() => {

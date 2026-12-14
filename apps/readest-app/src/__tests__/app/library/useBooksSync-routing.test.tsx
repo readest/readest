@@ -400,4 +400,43 @@ describe('useBooksSync first pull indicator', () => {
     expect(useLibraryStore.getState().isPullingLibrary).toBe(false);
     await act(async () => finishPull(0));
   });
+
+  it('strips opdsSource in getNewBooks before calling syncBooks on pushLibrary', async () => {
+    syncState.lastSyncedAtBooks = 100;
+    useLibraryStore.setState({
+      library: [
+        {
+          hash: 'opds-book-1',
+          title: 'OPDS Book',
+          author: 'Author',
+          format: 'EPUB',
+          createdAt: 100,
+          updatedAt: 200,
+          opdsSource: {
+            catalogId: 'cat-1',
+            catalogName: 'Calibre',
+            entryId: 'urn:opds-book-1',
+            acquisitionUrl: 'https://books.example.com/book.epub',
+            virtual: false,
+          },
+        } as Book,
+      ],
+    });
+
+    const { result } = renderHook(() => useBooksSync());
+    await waitFor(() => expect(syncState.syncBooks).toHaveBeenCalled());
+    syncState.syncBooks.mockClear();
+
+    await act(async () => {
+      await result.current.pushLibrary();
+    });
+
+    const pushCalls = syncState.syncBooks.mock.calls.filter((call) => call[1] === 'push');
+    expect(pushCalls).toHaveLength(1);
+    const pushedBooks = pushCalls[0]?.[0] ?? [];
+    expect(pushedBooks).toHaveLength(1);
+    expect(pushedBooks[0]?.hash).toBe('opds-book-1');
+    expect(pushedBooks[0]?.opdsSource).toBeUndefined();
+    expect('opdsSource' in (pushedBooks[0] ?? {})).toBe(false);
+  });
 });

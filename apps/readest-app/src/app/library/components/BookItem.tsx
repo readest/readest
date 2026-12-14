@@ -19,6 +19,7 @@ import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
 import { navigateToLogin } from '@/utils/nav';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
+import { isOPDSBackedBook, isVirtualOPDSBook } from '@/services/opds/virtualBook';
 import { isAudiobook } from '@/utils/audiobook';
 import { formatAuthors, formatDescription, formatSeries } from '@/utils/book';
 import { splitDuration } from '@/utils/time';
@@ -195,10 +196,10 @@ const BookItem: React.FC<BookItemProps> = ({
               #{seriesIndex}
             </span>
           )}
-          {bookSelected && (
+          {!isVirtualOPDSBook(book) && bookSelected && (
             <div className='absolute inset-0 bg-black opacity-30 transition-opacity duration-300'></div>
           )}
-          {isSelectMode && (
+          {!isVirtualOPDSBook(book) && isSelectMode && (
             <div className='absolute bottom-1 end-1'>
               {bookSelected ? (
                 <MdCheckCircle className='fill-blue-500' />
@@ -348,12 +349,22 @@ const BookItem: React.FC<BookItemProps> = ({
                   // would render forever and Upload would always fail.
                   !isFeedBook(book) &&
                   !isAudiobook(book) &&
-                  (!book.uploadedAt || (book.uploadedAt && !book.downloadedAt)) && (
+                  (isOPDSBackedBook(book)
+                    ? isVirtualOPDSBook(book) || !book.downloadedAt
+                    : !book.uploadedAt || (book.uploadedAt && !book.downloadedAt)) && (
                     <button
-                      aria-label={!book.uploadedAt ? _('Upload Book') : _('Download Book')}
+                      aria-label={
+                        isOPDSBackedBook(book) || book.uploadedAt
+                          ? _('Download Book')
+                          : _('Upload Book')
+                      }
                       className='show-cloud-button -m-2 p-2'
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => {
+                        if (isOPDSBackedBook(book)) {
+                          handleBookDownload(book, { queued: false });
+                          return;
+                        }
                         if (!user) {
                           navigateToLogin(router);
                           return;
@@ -365,11 +376,17 @@ const BookItem: React.FC<BookItemProps> = ({
                         }
                       }}
                     >
-                      {!book.uploadedAt && isReadestCloudStorageActive(settings) && (
-                        <LiaCloudUploadAltSolid size={iconSize15} />
-                      )}
-                      {book.uploadedAt && !book.downloadedAt && (
+                      {isOPDSBackedBook(book) ? (
                         <LiaCloudDownloadAltSolid size={iconSize15} />
+                      ) : (
+                        <>
+                          {!book.uploadedAt && isReadestCloudStorageActive(settings) && (
+                            <LiaCloudUploadAltSolid size={iconSize15} />
+                          )}
+                          {book.uploadedAt && !book.downloadedAt && (
+                            <LiaCloudDownloadAltSolid size={iconSize15} />
+                          )}
+                        </>
                       )}
                     </button>
                   )}

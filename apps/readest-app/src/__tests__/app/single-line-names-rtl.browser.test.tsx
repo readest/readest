@@ -50,6 +50,9 @@ vi.mock('@/services/opds', () => ({
   })),
   saveSubscriptionState: vi.fn(),
   deleteSubscriptionState: vi.fn(),
+  clearOPDSVirtualFeed: vi.fn(async () => {}),
+  migrateOPDSCatalogMappings: vi.fn(async () => {}),
+  getOPDSCatalogKey: (c: { contentId?: string; id: string }) => c.contentId || c.id,
 }));
 vi.mock('@/app/opds/utils/opdsUtils', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/app/opds/utils/opdsUtils')>()),

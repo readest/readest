@@ -8,6 +8,13 @@ import { hasFileSyncMirror, useMakeBookAvailable } from '@/hooks/useMakeBookAvai
 import { eventDispatcher } from '@/utils/event';
 import { navigateToReader, showReaderWindow } from '@/utils/nav';
 import { isAbsEbook, isAudiobook } from '@/utils/audiobook';
+import {
+  getOPDSCatalogKey,
+  isOPDSBackedBook,
+  isVirtualOPDSBook,
+} from '@/services/opds/virtualBook';
+import { useCustomOPDSStore } from '@/store/customOPDSStore';
+import { useOPDSVirtualLibraryStore } from '@/store/opdsVirtualLibraryStore';
 
 interface UseOpenBookOptions {
   setLoading: Dispatch<SetStateAction<boolean>>;
@@ -57,6 +64,7 @@ export const useOpenBook = ({ setLoading, handleBookDownload }: UseOpenBookOptio
       if (
         book.filePath &&
         !isAbsEbook(book) &&
+        !isOPDSBackedBook(book) &&
         !book.uploadedAt &&
         !book.deletedAt &&
         !hasFileSyncMirror()
@@ -75,15 +83,34 @@ export const useOpenBook = ({ setLoading, handleBookDownload }: UseOpenBookOptio
       }
       const available = await makeBookAvailable(book);
       if (!available) return;
+      let targetHash = book.hash;
+      if (isOPDSBackedBook(book) && book.opdsSource) {
+        const { entryMappings } = useOPDSVirtualLibraryStore.getState();
+        const sourceCatalogId = book.opdsSource.catalogId;
+        const matchedCatalog = useCustomOPDSStore
+          .getState()
+          .catalogs.find(
+            (c) => getOPDSCatalogKey(c) === sourceCatalogId || c.id === sourceCatalogId,
+          );
+        const catalogKey = matchedCatalog ? getOPDSCatalogKey(matchedCatalog) : undefined;
+        const mappedHash =
+          entryMappings[sourceCatalogId]?.[book.opdsSource.entryId] ??
+          (catalogKey ? entryMappings[catalogKey]?.[book.opdsSource.entryId] : undefined);
+        if (mappedHash) {
+          targetHash = mappedHash;
+        } else if (isVirtualOPDSBook(book)) {
+          return;
+        }
+      }
       const params = new URLSearchParams();
       if (cfi) params.set('cfi', cfi);
       if (cfi && options?.highlightSearchResult) params.set('highlight', 'search');
       const queryParams = params.size ? params.toString() : undefined;
       if (appService?.hasWindow && settings.openBookInNewWindow) {
-        showReaderWindow(appService, [book.hash], queryParams);
+        showReaderWindow(appService, [targetHash], queryParams);
       } else {
         setTimeout(() => {
-          navigateToReader(router, [book.hash], queryParams);
+          navigateToReader(router, [targetHash], queryParams);
         }, 0);
       }
     },
