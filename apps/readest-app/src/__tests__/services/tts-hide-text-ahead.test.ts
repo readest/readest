@@ -583,4 +583,34 @@ describe('TTSController hide-text-ahead', () => {
     resolveStop();
     await shutdownPromise;
   });
+
+  test('shutdown does not clear replacement view.tts installed while stop() is pending', async () => {
+    controller.setHideTextAhead(true, '#ffffff', false);
+    await controller.initViewTTS();
+    mockState.highlightFn!(mockState.activeRange!);
+    expect(overlayer.add.mock.calls.some((c) => c[0] === AHEAD_MASK_KEY)).toBe(true);
+
+    let resolveStop!: () => void;
+    vi.spyOn(controller, 'stop').mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveStop = resolve;
+        }),
+    );
+
+    overlayer.remove.mockClear();
+    const shutdownPromise = controller.shutdown();
+
+    // Cleared synchronously before stop() resolves
+    expect(overlayer.remove).toHaveBeenCalledWith(AHEAD_MASK_KEY);
+
+    // Install a replacement TTS session on the shared view while stop() is pending
+    const replacement = {} as FoliateView['tts'];
+    view.tts = replacement;
+
+    resolveStop();
+    await shutdownPromise;
+
+    expect(view.tts).toBe(replacement);
+  });
 });
