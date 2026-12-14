@@ -322,7 +322,10 @@ const rewriteDimTextColors = (css: string): string => {
     // `$` covers inline `style` fragments that omit a trailing semicolon.
     /(^|[;\s{])color\s*:\s*([^;!}]+?)(\s*!important)?(?=\s*[;!}]|$)/gi,
     (decl: string, prefix: string, value: string, important?: string) => {
-      const raw = extractCssColorToken(value);
+      // `color: blue/**/` parks as `blueREADEST_DIM_0_PH` — strip placeholders so
+      // classification still sees `blue`. Quoted content stays protected because
+      // whole strings are parked before this match runs.
+      const raw = extractCssColorToken(value.replace(/READEST_DIM_\d+_PH/g, ' '));
       if (/^(inherit|currentcolor|transparent|unset|initial|var\()/i.test(raw)) return decl;
       if (!isDimCssColor(raw)) return decl;
       return `${prefix}color: var(--theme-fg-color)${important ? ' !important' : ''}`;

@@ -858,6 +858,14 @@ describe('transformStylesheet', () => {
       expect(result).not.toMatch(/h2\s*\{\s*color:\s*blue/i);
     });
 
+    it('still rewrites named colors when a comment sits between the value and !important', () => {
+      localStorage.setItem('themeMode', 'dark');
+      const css = 'h2 { color: blue/**/ !important; }';
+      const result = transformStylesheet(css, VW, VH, VERTICAL);
+      expect(result).toContain('color: var(--theme-fg-color) !important');
+      expect(result).not.toMatch(/color:\s*blue/i);
+    });
+
     it('leaves transparent rgba text colors alone', () => {
       localStorage.setItem('themeMode', 'dark');
       const css = '.ghost { color: rgba(26, 58, 110, 0); }';
