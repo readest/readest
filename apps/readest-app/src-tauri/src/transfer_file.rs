@@ -1355,7 +1355,7 @@ mod tests {
             requests[2]
         );
         assert!(!requests[2].contains("authorization:"));
-        assert!(requests[2].contains("x-device: reader"));
+        assert!(!requests[2].contains("x-device:"));
     }
 
     #[tokio::test]

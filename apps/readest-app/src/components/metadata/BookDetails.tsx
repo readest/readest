@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Book } from '@/types/book';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLibraryStore } from '@/store/libraryStore';
+import { isVirtualOPDSBook } from '@/services/opds/virtualBook';
 import BookDetailModal, { BookDetailModalProps } from './BookDetailModal';
 import BookDetailPanel from './BookDetailPanel';
 
@@ -18,7 +19,9 @@ const BookDetails: React.FC<BookDetailsProps> = ({ book, isPinned, panel, ...pro
   const _ = useTranslation();
   // Beside the shelf, the book can be deleted from it while shown here.
   const isOnShelf = useLibraryStore((state) =>
-    state.library.some((item) => item.hash === book?.hash && !item.deletedAt),
+    book && isVirtualOPDSBook(book)
+      ? state.currentBookshelf.some((item) => item.hash === book.hash)
+      : state.library.some((item) => item.hash === book?.hash && !item.deletedAt),
   );
   const firstShelfBook = useLibraryStore((state) => state.currentBookshelf[0]);
   // Pinned, the panel shows the book picked, or with none the shelf's first.

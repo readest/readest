@@ -75,6 +75,8 @@ const makeBook = (overrides: Partial<Book> = {}): Book => ({
 const createMockAppService = (importedBook: Book | null = makeBook()) =>
   ({
     resolveFilePath: vi.fn(async (name: string) => `/cache/${name}`),
+    createDir: vi.fn(async () => {}),
+    deleteDir: vi.fn(async () => {}),
     importBook: vi.fn(async () => importedBook),
     copyFile: vi.fn(async () => {}),
     deleteFile: vi.fn(async () => {}),
@@ -166,20 +168,30 @@ describe('downloadOPDSItem', () => {
     expect(alreadyOpds.opdsSource).toEqual(existingSource);
   });
 
-  it('sanitizes probedFilename against path traversal and control characters', async () => {
+  it('sanitizes probedFilename against path traversal and control characters inside an isolated temp dir', async () => {
     const appService = createMockAppService();
     vi.mocked(probeFilename).mockResolvedValueOnce('../../etc/passwd\x00.epub');
 
     await downloadOPDSItem(makeItem(), makeCatalog(), appService, []);
+    expect(appService.createDir).toHaveBeenCalledWith(
+      expect.stringMatching(/^opds-dl-[a-z0-9]+$/i),
+      'Cache',
+      true,
+    );
     expect(appService.resolveFilePath).toHaveBeenCalledWith(
-      expect.stringMatching(/^[a-z0-9]+_passwd\.epub$/i),
+      expect.stringMatching(/^opds-dl-[a-z0-9]+\/passwd\.epub$/i),
       'Cache',
     );
     expect(appService.copyFile).toHaveBeenCalledWith(
       expect.any(String),
       'None',
-      expect.stringMatching(/^\/cache\/[a-z0-9]+_passwd\.epub$/i),
+      expect.stringMatching(/^\/cache\/opds-dl-[a-z0-9]+\/passwd\.epub$/i),
       'None',
+    );
+    expect(appService.deleteDir).toHaveBeenCalledWith(
+      expect.stringMatching(/^opds-dl-[a-z0-9]+$/i),
+      'Cache',
+      true,
     );
 
     // Rejects "." or ".." completely without copying

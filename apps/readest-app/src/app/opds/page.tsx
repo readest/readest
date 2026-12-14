@@ -755,36 +755,47 @@ export default function BrowserPage() {
 
           const pathname = decodeURIComponent(new URL(url).pathname);
           const ext = getFileExtFromMimeType(parsed?.mediaType) || getFileExtFromPath(pathname);
-          const basename = uniqueId();
-          const filename = ext ? `${basename}.${ext}` : basename;
-          let dstFilePath = await appService?.resolveFilePath(filename, 'Cache');
+          const tempDir = `opds-dl-${uniqueId()}`;
+          const fallbackBase =
+            sanitizeProbedFilename(pathname) ||
+            sanitizeProbedFilename(
+              downloadPublication ? getOPDSLocalizedText(downloadPublication.metadata.title) : undefined,
+            ) ||
+            'book';
+          const filename =
+            ext && !fallbackBase.toLowerCase().endsWith(`.${ext.toLowerCase()}`)
+              ? `${fallbackBase}.${ext}`
+              : fallbackBase;
+          await appService.createDir(tempDir, 'Cache', true);
+          let dstFilePath = await appService.resolveFilePath(`${tempDir}/${filename}`, 'Cache');
           console.log('Downloading to:', url, dstFilePath);
 
-          const responseHeaders = await downloadFile({
-            appService,
-            dst: dstFilePath,
-            cfp: '',
-            url: downloadUrl,
-            headers,
-            singleThreaded: true,
-            skipSslVerification: allowsSelfSignedCertAt(certOwner, url),
-            onProgress,
-          });
-          const probedFilename = sanitizeProbedFilename(await probeFilename(responseHeaders));
-          if (probedFilename) {
-            const newFilePath = await appService?.resolveFilePath(
-              `${basename}_${probedFilename}`,
-              'Cache',
-            );
-            await appService?.copyFile(dstFilePath, 'None', newFilePath, 'None');
-            await appService?.deleteFile(dstFilePath, 'None');
-            console.log('Renamed downloaded file to:', newFilePath);
-            dstFilePath = newFilePath;
-          }
-
-          const { library, setLibrary } = useLibraryStore.getState();
           try {
-            const book = await appService.importBook(dstFilePath, library);
+            const responseHeaders = await downloadFile({
+              appService,
+              dst: dstFilePath,
+              cfp: '',
+              url: downloadUrl,
+              headers,
+              singleThreaded: true,
+              skipSslVerification: allowsSelfSignedCertAt(certOwner, url),
+              onProgress,
+            });
+            const probedFilename = sanitizeProbedFilename(await probeFilename(responseHeaders));
+            if (probedFilename && probedFilename !== filename) {
+              const newFilePath = await appService.resolveFilePath(
+                `${tempDir}/${probedFilename}`,
+                'Cache',
+              );
+              await appService.copyFile(dstFilePath, 'None', newFilePath, 'None');
+              await appService.deleteFile(dstFilePath, 'None');
+              console.log('Renamed downloaded file to:', newFilePath);
+              dstFilePath = newFilePath;
+            }
+
+            const { library, setLibrary } = useLibraryStore.getState();
+            try {
+              const book = await appService.importBook(dstFilePath, library);
             const publicationCoverHref =
               downloadPublication && getOPDSCoverHref(downloadPublication);
             recordFlow({
@@ -888,9 +899,12 @@ export default function BrowserPage() {
             setLibrary([...library]);
             await appService.saveLibraryBooks(library);
             return book;
-          } catch (importError) {
-            console.error('Import error:', importError);
-            throw new ImportError(importError);
+            } catch (importError) {
+              console.error('Import error:', importError);
+              throw new ImportError(importError);
+            }
+          } finally {
+            await appService.deleteDir(tempDir, 'Cache', true).catch(() => {});
           }
         }
       } catch (e) {

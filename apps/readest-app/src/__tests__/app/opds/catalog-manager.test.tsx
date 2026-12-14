@@ -10,7 +10,7 @@ import { eventDispatcher } from '@/utils/event';
 import { isSelfHosted } from '@/utils/access';
 import { isWebAppPlatform } from '@/services/environment';
 import { validateOPDSURL } from '@/app/opds/utils/opdsUtils';
-import { clearOPDSVirtualFeed } from '@/services/opds';
+import { clearOPDSVirtualFeed } from '@/services/opds/virtualFeed';
 import type { OPDSCatalog } from '@/types/opds';
 import type { SystemSettings } from '@/types/settings';
 
@@ -42,9 +42,12 @@ vi.mock('@/context/EnvContext', () => ({
 vi.mock('@/services/opds', () => ({
   loadSubscriptionState: vi.fn(async () => ({ lastCheckedAt: 0, failedEntries: [] })),
   deleteSubscriptionState: vi.fn(),
-  clearOPDSVirtualFeed: vi.fn(async () => {}),
   migrateOPDSCatalogMappings: vi.fn(async () => {}),
   getOPDSCatalogKey: (c: { contentId?: string; id: string }) => c.contentId || c.id,
+}));
+
+vi.mock('@/services/opds/virtualFeed', () => ({
+  clearOPDSVirtualFeed: vi.fn(async () => {}),
 }));
 
 vi.mock('@/app/opds/utils/opdsUtils', () => ({
@@ -252,8 +255,9 @@ describe('CatalogManager bookshelf toggle & validation error handling (#8688)', 
   });
 
   test('toggling Show in Bookshelf off still updates store when clearOPDSVirtualFeed fails', async () => {
+    const dbError = new Error('DB locked');
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.mocked(clearOPDSVirtualFeed).mockRejectedValueOnce(new Error('DB locked'));
+    vi.mocked(clearOPDSVirtualFeed).mockRejectedValueOnce(dbError);
     seed([makeCatalog({ showInBookshelf: true })]);
     render(<CatalogManager />);
 
@@ -266,6 +270,10 @@ describe('CatalogManager bookshelf toggle & validation error handling (#8688)', 
       expect(useCustomOPDSStore.getState().getCatalog('c1')!.showInBookshelf).toBeUndefined();
     });
     expect(toggle).toHaveProperty('checked', false);
-    expect(warnSpy).toHaveBeenCalled();
+    expect(clearOPDSVirtualFeed).toHaveBeenCalledWith(
+      expect.objectContaining({ isOnlineCatalogsAccessible: false }),
+      'c1',
+    );
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('clear virtual feed'), dbError);
   });
 });

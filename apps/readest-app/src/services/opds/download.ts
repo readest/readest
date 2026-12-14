@@ -193,31 +193,45 @@ export async function downloadOPDSItem(
     getFileExtFromMimeType(parsed?.mediaType) ||
     getFileExtFromPathnameSuffix(pathname) ||
     getFileExtFromPath(pathname);
-  const basename = uniqueId();
-  const filename = ext ? `${basename}.${ext}` : basename;
-  let dstFilePath = await appService.resolveFilePath(filename, 'Cache');
+  const tempDir = `opds-dl-${uniqueId()}`;
+  const pathBase = sanitizeProbedFilename(pathname);
+  const fallbackBase = pathBase || sanitizeProbedFilename(item.title) || 'book';
+  const filename =
+    ext && !fallbackBase.toLowerCase().endsWith(`.${ext.toLowerCase()}`)
+      ? `${fallbackBase}.${ext}`
+      : fallbackBase;
+  await appService.createDir(tempDir, 'Cache', true);
+  let dstFilePath = await appService.resolveFilePath(`${tempDir}/${filename}`, 'Cache');
 
-  console.log(`[OPDS] downloading "${item.title}" from ${url}`);
-  const responseHeaders = await downloadFile({
-    appService,
-    dst: dstFilePath,
-    cfp: '',
-    url: downloadUrl,
-    headers,
-    singleThreaded: true,
-    skipSslVerification: allowSelfSignedCert,
-    onProgress: options?.onProgress,
-  });
+  let book: Book | null;
+  try {
+    console.log(`[OPDS] downloading "${item.title}" from ${url}`);
+    const responseHeaders = await downloadFile({
+      appService,
+      dst: dstFilePath,
+      cfp: '',
+      url: downloadUrl,
+      headers,
+      singleThreaded: true,
+      skipSslVerification: allowSelfSignedCert,
+      onProgress: options?.onProgress,
+    });
 
-  const probedFilename = sanitizeProbedFilename(await probeFilename(responseHeaders));
-  if (probedFilename) {
-    const newFilePath = await appService.resolveFilePath(`${basename}_${probedFilename}`, 'Cache');
-    await appService.copyFile(dstFilePath, 'None', newFilePath, 'None');
-    await appService.deleteFile(dstFilePath, 'None');
-    dstFilePath = newFilePath;
+    const probedFilename = sanitizeProbedFilename(await probeFilename(responseHeaders));
+    if (probedFilename && probedFilename !== filename) {
+      const newFilePath = await appService.resolveFilePath(
+        `${tempDir}/${probedFilename}`,
+        'Cache',
+      );
+      await appService.copyFile(dstFilePath, 'None', newFilePath, 'None');
+      await appService.deleteFile(dstFilePath, 'None');
+      dstFilePath = newFilePath;
+    }
+
+    book = await appService.importBook(dstFilePath, books);
+  } finally {
+    await appService.deleteDir(tempDir, 'Cache', true).catch(() => {});
   }
-
-  const book = await appService.importBook(dstFilePath, books);
   if (!book) throw new Error(`importBook returned null for ${item.title}`);
 
   if (item.metadata) {

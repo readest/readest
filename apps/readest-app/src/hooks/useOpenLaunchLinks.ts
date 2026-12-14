@@ -138,7 +138,7 @@ export function useOpenLaunchLinks() {
         return;
       }
 
-      let targetHash = bookHash;
+      let targetHash = book.hash;
       if (isOPDSBackedBook(book) && book.opdsSource) {
         const isVirtual = isVirtualOPDSBook(book);
         const localAvailable = !isVirtual && (await appService?.isBookAvailable(book));
@@ -155,7 +155,7 @@ export function useOpenLaunchLinks() {
             entryMappings[sourceCatalogId]?.[book.opdsSource.entryId] ??
             (catalogKey ? entryMappings[catalogKey]?.[book.opdsSource.entryId] : undefined);
           if (mappedHash) {
-            if (mappedHash !== bookHash) {
+            if (mappedHash !== book.hash) {
               const resolvedBook = useLibraryStore
                 .getState?.()
                 ?.library?.find((b) => b.hash === mappedHash && !b.deletedAt);

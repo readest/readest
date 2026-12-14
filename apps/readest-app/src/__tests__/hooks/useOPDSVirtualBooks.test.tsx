@@ -12,6 +12,7 @@ import type {
 } from '@/services/opds/virtualFeed';
 
 const mocks = vi.hoisted(() => ({
+  clearOPDSVirtualFeed: vi.fn(async () => {}),
   fetchVirtualFeedPage: vi.fn(),
   loadOPDSVirtualFeed: vi.fn(),
   saveOPDSVirtualFeed: vi.fn(async () => {}),
@@ -35,6 +36,7 @@ vi.mock('@/services/opds/cover', () => ({
   onOPDSBlobUrlEvicted: mocks.onOPDSBlobUrlEvicted,
 }));
 vi.mock('@/services/opds/virtualFeed', () => ({
+  clearOPDSVirtualFeed: mocks.clearOPDSVirtualFeed,
   fetchVirtualFeedPage: mocks.fetchVirtualFeedPage,
   loadOPDSVirtualFeed: mocks.loadOPDSVirtualFeed,
   saveOPDSVirtualFeed: mocks.saveOPDSVirtualFeed,
@@ -365,7 +367,44 @@ describe('useOPDSVirtualBooks', () => {
     expect(useOPDSVirtualLibraryStore.getState().entryMappings['content-cat-1']?.['urn:dune']).toBe(
       'real-book-hash',
     );
+    expect(
+      useOPDSVirtualLibraryStore.getState().sourceMappings['content-cat-1']?.[
+        'https://books.example.com/dune.epub'
+      ],
+    ).toBe('real-book-hash');
     expect(progressState['opds:virtual-1']).toBeUndefined();
+
+    // 2b. Legacy catalogId differs from catalogKey -> records under both keys
+    const legacyBook: Book = {
+      ...virtualBook,
+      hash: 'opds:virtual-legacy',
+      opdsSource: {
+        ...virtualBook.opdsSource!,
+        catalogId: 'cat-1',
+        entryId: 'urn:legacy-dune',
+        acquisitionUrl: 'https://books.example.com/legacy-dune.epub',
+      },
+    };
+    const legacyImported: Book = {
+      ...importedBook,
+      hash: 'legacy-real-hash',
+    };
+    mocks.downloadOPDSItem.mockResolvedValueOnce({ book: legacyImported });
+    await act(async () => {
+      ok = await result.current.handleOPDSBookDownload(legacyBook);
+    });
+    expect(ok).toBe(true);
+    expect(
+      useOPDSVirtualLibraryStore.getState().entryMappings['content-cat-1']?.['urn:legacy-dune'],
+    ).toBe('legacy-real-hash');
+    expect(useOPDSVirtualLibraryStore.getState().entryMappings['cat-1']?.['urn:legacy-dune']).toBe(
+      'legacy-real-hash',
+    );
+    expect(
+      useOPDSVirtualLibraryStore.getState().sourceMappings['cat-1']?.[
+        'https://books.example.com/legacy-dune.epub'
+      ],
+    ).toBe('legacy-real-hash');
 
     // 3. Failure -> error toast and progress cleaned up in finally
     dispatchSpy.mockClear();
@@ -382,5 +421,54 @@ describe('useOPDSVirtualBooks', () => {
       }),
     );
     expect(progressState['opds:virtual-1']).toBeUndefined();
+  });
+
+  it('clears cached feed and refreshes when bookshelfFeedUrl changes under the same catalogKey', async () => {
+    const cat = makeCatalog({ bookshelfFeedUrl: 'https://books.example.com/opds/all' });
+    const setProgress = vi.fn();
+    const initialFeed = makeFeed({
+      feedUrl: 'https://books.example.com/opds/all',
+      fetchedAt: Date.now(),
+    });
+    mocks.loadOPDSVirtualFeed.mockResolvedValueOnce(initialFeed);
+    useSettingsStore.setState({
+      settings: { opdsCatalogs: [cat] } as ReturnType<typeof useSettingsStore.getState>['settings'],
+    });
+
+    renderHook(() =>
+      useOPDSVirtualBooks({
+        envConfig,
+        appService,
+        libraryLoaded: true,
+        setBooksTransferProgress: setProgress,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(useOPDSVirtualLibraryStore.getState().feedsByCatalog['content-cat-1']).toEqual(
+        initialFeed,
+      );
+    });
+
+    const newPage = makePage({
+      feedUrl: 'https://books.example.com/opds/recent',
+      entries: [makeEntry('e-recent', 0)],
+    });
+    mocks.fetchVirtualFeedPage.mockResolvedValueOnce(newPage);
+
+    act(() => {
+      useSettingsStore.setState({
+        settings: {
+          opdsCatalogs: [{ ...cat, bookshelfFeedUrl: 'https://books.example.com/opds/recent' }],
+        } as ReturnType<typeof useSettingsStore.getState>['settings'],
+      });
+    });
+
+    await waitFor(() => {
+      expect(mocks.clearOPDSVirtualFeed).toHaveBeenCalledWith(appService, 'content-cat-1');
+      expect(
+        useOPDSVirtualLibraryStore.getState().feedsByCatalog['content-cat-1']?.entries[0]?.entryId,
+      ).toBe('e-recent');
+    });
   });
 });

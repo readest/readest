@@ -688,6 +688,7 @@ class TransferManager {
         useTransferStore
           .getState()
           .setTransferStatus(transfer.id, 'cancelled', undefined, 'policy');
+        abortController.abort();
         this.persistQueue();
         return;
       }
