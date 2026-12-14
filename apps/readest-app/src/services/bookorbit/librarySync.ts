@@ -1490,7 +1490,6 @@ const runBookOrbitLibrarySync = async (
       }
     };
     let commitResult: {
-      currentLibrary: Book[];
       reconciled: ReturnType<typeof reconcileBookOrbitBooks>;
       commitNow: number;
     } | null = null;
@@ -1646,14 +1645,14 @@ const runBookOrbitLibrarySync = async (
 
         await cleanupOrphanedCovers(committedCoverHashes);
 
-        return { currentLibrary, reconciled, commitNow };
+        return { reconciled, commitNow };
       });
     } finally {
       releaseNewCoverClaims();
     }
 
     if (!commitResult) return 0;
-    const { currentLibrary, reconciled, commitNow } = commitResult;
+    const { reconciled, commitNow } = commitResult;
 
     // Flush existing-cover refreshes in bounded batches so memory stays capped and
     // each batch re-checks abort state before installing or saving.
@@ -1739,26 +1738,45 @@ const runBookOrbitLibrarySync = async (
       }
     }
 
-    // Best-effort auto-pair for already-downloaded EPUBs that gained companion audio.
+    // Best-effort auto-pair for already-downloaded EPUBs with companion audio
+    // (including retries after an earlier transient failure). Books that already
+    // have an audiobook in config—whether auto-paired or manually paired—are skipped.
     const latestSettingsForPair = useSettingsStore.getState().settings;
-    for (const upserted of reconciled.upserts) {
+    const normalizedClientServerUrl = normalizeBookOrbitServerUrl(client.serverUrl);
+    const liveLibraryForPair = useLibraryStore.getState().library;
+    for (const book of liveLibraryForPair) {
       if (isAborted()) break;
-      const prev = currentLibrary.find((b) => b.hash === upserted.hash);
-      const gainedAudio =
-        !prev?.metadata?.bookOrbitHasAudio && upserted.metadata?.bookOrbitHasAudio;
-      if (upserted.format === 'EPUB' && upserted.downloadedAt && gainedAudio) {
-        const parsedSrc = parseBookOrbitEbookSource(upserted.metadata?.bookOrbitSource);
-        if (parsedSrc) {
-          await autoPairBookOrbitAudiobook({
-            book: upserted,
-            bookId: parsedSrc.bookId,
-            loadManifest: (id) => client.getManifest(id),
-            loadTocChapterIds: (b) => loadEbookChapterIds(appService, b),
-            appService,
-            settings: latestSettingsForPair,
-          }).catch(() => false);
-        }
+      if (
+        book.deletedAt ||
+        book.format !== 'EPUB' ||
+        !book.downloadedAt ||
+        !book.metadata?.bookOrbitHasAudio
+      ) {
+        continue;
       }
+      const parsedSrc = parseBookOrbitEbookSource(book.metadata.bookOrbitSource);
+      if (!parsedSrc || !allCardsById.has(parsedSrc.bookId)) continue;
+      const bookServerUrl = normalizeBookOrbitServerUrl(book.metadata.bookOrbitServerUrl);
+      if (
+        bookServerUrl &&
+        normalizedClientServerUrl &&
+        bookServerUrl !== normalizedClientServerUrl
+      ) {
+        continue;
+      }
+      const existingConfig = await appService
+        .loadBookConfig(book, latestSettingsForPair)
+        .catch(() => null);
+      if (isAborted()) break;
+      if (existingConfig?.audiobook) continue;
+      await autoPairBookOrbitAudiobook({
+        book,
+        bookId: parsedSrc.bookId,
+        loadManifest: (id) => client.getManifest(id),
+        loadTocChapterIds: (b) => loadEbookChapterIds(appService, b),
+        appService,
+        settings: latestSettingsForPair,
+      }).catch(() => false);
     }
 
     // Update lastLibrarySyncAt only if BookOrbit sync is still active, retrying

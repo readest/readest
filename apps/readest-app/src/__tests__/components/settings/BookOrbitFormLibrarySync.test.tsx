@@ -29,7 +29,9 @@ vi.mock('@/services/bookorbit/librarySync', () => ({
   cancelBookOrbitLibrarySync: (...args: unknown[]) => mockCancelBookOrbitLibrarySync(...args),
 }));
 
-import BookOrbitForm from '@/components/settings/integrations/BookOrbitForm';
+import BookOrbitForm, {
+  resetBookOrbitFormStateForTests,
+} from '@/components/settings/integrations/BookOrbitForm';
 
 const makeSettings = (overrides: Record<string, unknown> = {}) =>
   ({
@@ -52,6 +54,7 @@ const makeSettings = (overrides: Record<string, unknown> = {}) =>
   }) as unknown as SystemSettings;
 
 beforeEach(() => {
+  resetBookOrbitFormStateForTests();
   mockGetLibraries.mockReset();
   mockSyncBookOrbitLibrary.mockReset().mockResolvedValue(3);
   mockRemoveBookOrbitLibraryBooks.mockReset().mockResolvedValue(undefined);
@@ -64,6 +67,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  resetBookOrbitFormStateForTests();
   vi.restoreAllMocks();
 });
 
@@ -448,5 +452,116 @@ describe('BookOrbitForm library sync controls', () => {
     await waitFor(() => {
       expect(dispatchSpy).toHaveBeenCalledWith('toast', expect.objectContaining({ type: 'error' }));
     });
+  });
+
+  test('keeps controls disabled and blocks credential writes across unmount/remount while Disconnect is in flight', async () => {
+    mockGetLibraries.mockResolvedValue([]);
+    let resolveRemove!: () => void;
+    mockRemoveBookOrbitLibraryBooks.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveRemove = resolve;
+        }),
+    );
+    const savedSnapshots: SystemSettings[] = [];
+    const saveSettings = vi.fn(async (_env: unknown, next: SystemSettings) => {
+      savedSnapshots.push(next);
+    });
+    useSettingsStore.setState({ settings: makeSettings(), saveSettings } as never);
+
+    const firstMount = render(<BookOrbitForm onBack={vi.fn()} />);
+    await screen.findByText('No libraries found on this server.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    await waitFor(() => expect(mockRemoveBookOrbitLibraryBooks).toHaveBeenCalledTimes(1));
+
+    // Leave and reopen BookOrbit while Disconnect is still running.
+    firstMount.unmount();
+    render(<BookOrbitForm onBack={vi.fn()} />);
+
+    const enabledToggle = screen.getByLabelText('Sync Server Connected') as HTMLInputElement;
+    const autoSyncToggle = screen.getByLabelText('Auto Sync') as HTMLInputElement;
+    const strategySelect = screen.getByLabelText('Sync Strategy') as HTMLSelectElement;
+    const disconnectBtn = screen.getByRole('button', { name: 'Disconnect' }) as HTMLButtonElement;
+
+    expect(enabledToggle.disabled).toBe(true);
+    expect(autoSyncToggle.disabled).toBe(true);
+    expect(strategySelect.disabled).toBe(true);
+    expect(disconnectBtn.disabled).toBe(true);
+
+    // Programmatic changes on the remounted form must not persist credentials back to disk.
+    fireEvent.click(autoSyncToggle);
+    fireEvent.click(enabledToggle);
+    fireEvent.change(strategySelect, { target: { value: 'silent' } });
+
+    resolveRemove();
+
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(2));
+    expect(savedSnapshots[1]!.bookorbit.userkey).toBe('');
+    expect(savedSnapshots[1]!.bookorbit.username).toBe('');
+    expect(savedSnapshots[1]!.bookorbit.password).toBe('');
+    expect(useSettingsStore.getState().settings.bookorbit.userkey).toBe('');
+
+    // Remounted UI transitions cleanly to the disconnected Connect form.
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Connect' })).toBeTruthy();
+    });
+  });
+
+  test('keeps library removal retryable without enabling sync when both removal and rollback save fail', async () => {
+    mockGetLibraries.mockResolvedValue([{ id: 1, name: 'Main', bookCount: 5 }]);
+    mockRemoveBookOrbitLibraryBooks
+      .mockRejectedValueOnce(new Error('storage error'))
+      .mockRejectedValueOnce(new Error('still failing'))
+      .mockResolvedValueOnce(undefined);
+    const savedSnapshots: SystemSettings[] = [];
+    let saveCallCount = 0;
+    const saveSettings = vi.fn(async (_env: unknown, next: SystemSettings) => {
+      saveCallCount += 1;
+      if (saveCallCount === 2) {
+        throw new Error('rollback save failed');
+      }
+      savedSnapshots.push(next);
+    });
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    useSettingsStore.setState({ settings: makeSettings(), saveSettings } as never);
+
+    render(<BookOrbitForm onBack={vi.fn()} />);
+    await screen.findByLabelText('Main (5)');
+
+    const syncToggle = screen.getByLabelText('Sync Library to Bookshelf') as HTMLInputElement;
+    fireEvent.click(syncToggle);
+
+    await waitFor(() =>
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        'toast',
+        expect.objectContaining({ message: 'Failed to save settings', type: 'error' }),
+      ),
+    );
+    // Switch remains off because rollback save also failed, and Retry is surfaced.
+    expect(useSettingsStore.getState().settings.bookorbit.syncLibrary).toBe(false);
+    expect(syncToggle.checked).toBe(false);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(dispatchSpy).not.toHaveBeenCalledWith('sync-bookorbit-library');
+
+    // Clicking the switch retries removal directly instead of enabling sync.
+    fireEvent.click(syncToggle);
+    await waitFor(() => expect(mockRemoveBookOrbitLibraryBooks).toHaveBeenCalledTimes(2));
+    expect(useSettingsStore.getState().settings.bookorbit.syncLibrary).toBe(false);
+    expect(syncToggle.checked).toBe(false);
+    expect(saveSettings).toHaveBeenCalledTimes(2);
+    expect(dispatchSpy).not.toHaveBeenCalledWith('sync-bookorbit-library');
+
+    // Clicking the explicit Retry button retries removal and clears pending state on success.
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(mockRemoveBookOrbitLibraryBooks).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
+    expect(useSettingsStore.getState().settings.bookorbit.syncLibrary).toBe(false);
+    expect(dispatchSpy).not.toHaveBeenCalledWith('sync-bookorbit-library');
+
+    // Once removal has succeeded, clicking the switch enables sync normally.
+    fireEvent.click(syncToggle);
+    await waitFor(() => expect(dispatchSpy).toHaveBeenCalledWith('sync-bookorbit-library'));
+    expect(useSettingsStore.getState().settings.bookorbit.syncLibrary).toBe(true);
   });
 });

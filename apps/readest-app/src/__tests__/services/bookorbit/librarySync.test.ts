@@ -2584,4 +2584,172 @@ describe('Round 3 regression and end-to-end tests', () => {
     expect(res.ok).toBe(false);
     expect(appService.writeFile).not.toHaveBeenCalled();
   });
+
+  it('retries auto-pairing on a subsequent sync after a transient failure and skips once paired in config', async () => {
+    const srcStr = makeBookOrbitEbookSource(120, 1200);
+    const existingDownloaded: Book = {
+      hash: md5(srcStr),
+      format: 'EPUB',
+      title: 'Transient Pair Book',
+      author: 'Author',
+      downloadedAt: 1000,
+      coverDownloadedAt: 1000,
+      createdAt: 1000,
+      updatedAt: 1000,
+      deletedAt: null,
+      metadata: {
+        title: 'Transient Pair Book',
+        author: 'Author',
+        language: 'en',
+        bookOrbitSource: srcStr,
+        bookOrbitHasAudio: false,
+        bookOrbitCoverVersion: 'v1',
+      },
+    };
+    useLibraryStore.setState({ library: [existingDownloaded], libraryLoaded: true });
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/login')) {
+        return new Response(JSON.stringify({ accessToken: 'tok' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/api/v1/libraries')) {
+        return new Response(JSON.stringify([{ id: 1, name: 'Main' }]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/api/v1/libraries/1/books')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              makeCard({
+                id: 120,
+                title: 'Transient Pair Book',
+                coverVersion: 'v1',
+                files: [
+                  { id: 1200, format: 'epub', role: 'primary' },
+                  { id: 1201, format: 'm4b', role: 'content' },
+                ],
+              }),
+            ],
+            total: 1,
+            page: 0,
+            size: 100,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    const { appService } = makeMockAppService();
+    let pairedConfig: Record<string, unknown> = {};
+    vi.mocked(appService.loadBookConfig).mockImplementation(async () => pairedConfig as never);
+
+    // Sync 1: EPUB gains companion audio, but auto-pairing fails transiently (returns false).
+    mockAutoPair.mockResolvedValueOnce(false);
+    await syncBookOrbitLibrary(appService);
+    expect(mockAutoPair).toHaveBeenCalledTimes(1);
+    expect(useLibraryStore.getState().library[0]?.metadata?.bookOrbitHasAudio).toBe(true);
+
+    // Sync 2: bookOrbitHasAudio is already saved, yet sync retries pairing and succeeds.
+    mockAutoPair.mockImplementationOnce(async () => {
+      pairedConfig = {
+        audiobook: {
+          filePath: 'bookorbit://120',
+          chapters: [{ id: 'ch1', startTime: 0, endTime: 60 }],
+        },
+      };
+      return true;
+    });
+    await syncBookOrbitLibrary(appService);
+    expect(mockAutoPair).toHaveBeenCalledTimes(2);
+
+    // Sync 3: config now has the paired audiobook, so auto-pairing is skipped.
+    await syncBookOrbitLibrary(appService);
+    expect(mockAutoPair).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips auto-pairing when a downloaded EPUB already has a manual audiobook pairing in config', async () => {
+    const srcStr = makeBookOrbitEbookSource(121, 1210);
+    const existingDownloaded: Book = {
+      hash: md5(srcStr),
+      format: 'EPUB',
+      title: 'Manually Paired Book',
+      author: 'Author',
+      downloadedAt: 1000,
+      coverDownloadedAt: 1000,
+      createdAt: 1000,
+      updatedAt: 1000,
+      deletedAt: null,
+      metadata: {
+        title: 'Manually Paired Book',
+        author: 'Author',
+        language: 'en',
+        bookOrbitSource: srcStr,
+        bookOrbitHasAudio: false,
+        bookOrbitCoverVersion: 'v1',
+      },
+    };
+    useLibraryStore.setState({ library: [existingDownloaded], libraryLoaded: true });
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/login')) {
+        return new Response(JSON.stringify({ accessToken: 'tok' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/api/v1/libraries')) {
+        return new Response(JSON.stringify([{ id: 1, name: 'Main' }]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/api/v1/libraries/1/books')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              makeCard({
+                id: 121,
+                title: 'Manually Paired Book',
+                coverVersion: 'v1',
+                files: [
+                  { id: 1210, format: 'epub', role: 'primary' },
+                  { id: 1211, format: 'm4b', role: 'content' },
+                ],
+              }),
+            ],
+            total: 1,
+            page: 0,
+            size: 100,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    const { appService } = makeMockAppService();
+    vi.mocked(appService.loadBookConfig).mockResolvedValue({
+      audiobook: {
+        filePath: '/local/manual-narration.m4b',
+        chapters: [{ id: 'ch1', startTime: 0, endTime: 120 }],
+      },
+    } as never);
+
+    await syncBookOrbitLibrary(appService);
+
+    expect(appService.loadBookConfig).toHaveBeenCalledTimes(1);
+    expect(mockAutoPair).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining('/manifest'),
+      expect.anything(),
+    );
+  });
 });

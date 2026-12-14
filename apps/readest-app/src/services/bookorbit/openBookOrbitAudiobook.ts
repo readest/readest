@@ -51,6 +51,8 @@ const PERSIST_THROTTLE_MS = 15000;
  * cached controller instead of reusing one that still captures the old client.
  */
 const controllerConnectionKeys = new WeakMap<AudiobookController, string>();
+const latestOpenSeqByHash = new Map<string, number>();
+let nextOpenSeq = 0;
 
 const makeConnectionKey = (client: BookOrbitClient, configuredServerUrl: string): string => {
   const server = client.server;
@@ -105,14 +107,26 @@ const makeProgressSaver = (appService: AppService, bookHash: string, duration: n
 };
 
 /**
- * Where to resume. The server's position wins when it has one: BookOrbit's own
+ * Where to resume. When replacing credentials for an active session, preserve
+ * its live position so an un-synced pause is not rolled back by stale server
+ * state. Otherwise, the server's position wins when it has one: BookOrbit's own
  * player writes there too, and sharing it is the point of using this API. A
  * book parked at its end replays from the start, the same rule the OPDS path
  * uses -- resuming past the last track ends the session the instant it opens.
  */
-const resolveStartAt = (serverPositionSec: number, book: Book, duration: number): number => {
+const resolveStartAt = (
+  serverPositionSec: number,
+  book: Book,
+  duration: number,
+  preservedPositionSec?: number,
+): number => {
   const local = book.progress?.[0] ?? 0;
-  const position = serverPositionSec > 0 ? serverPositionSec : local;
+  const position =
+    preservedPositionSec !== undefined && preservedPositionSec > 0
+      ? preservedPositionSec
+      : serverPositionSec > 0
+        ? serverPositionSec
+        : local;
   if (position <= 0) return 0;
   return duration > 0 && position >= duration - 1 ? 0 : position;
 };
@@ -142,16 +156,24 @@ export const openBookOrbitAudiobookSession = async (input: {
   }
 
   const connectionKey = makeConnectionKey(client, configuredServerUrl);
+  const openSeq = ++nextOpenSeq;
+  latestOpenSeqByHash.set(book.hash, openSeq);
+  let preservedPositionSec: number | undefined;
   const existing = ttsSessionManager.getSessionByHash(book.hash);
   if (existing && existing.controller.kind === 'audiobook' && !existing.controller.terminated) {
     const existingController = existing.controller as AudiobookController;
     if (controllerConnectionKeys.get(existingController) === connectionKey) {
       return { bookKey: existing.bookKey, controller: existingController };
     }
+    const livePosition = existingController.getPlaybackInfo()?.position;
+    if (typeof livePosition === 'number' && Number.isFinite(livePosition) && livePosition > 0) {
+      preservedPositionSec = livePosition;
+    }
     await ttsSessionManager.stopController(book.hash, existingController, 'user');
   }
 
   const manifest = await client.getManifest(bookId);
+  if (latestOpenSeqByHash.get(book.hash) !== openSeq) return null;
   const tracks = manifestTracks(manifest);
   const chapters = manifestChapters(manifest);
   const assetIds = manifestAssetIds(manifest);
@@ -222,6 +244,7 @@ export const openBookOrbitAudiobookSession = async (input: {
 
   const mimeByUrl = new Map(tracks.map((track) => [track.contentUrl, track.mimeType]));
   const streamUrl = await openBookOrbitMediaProxy(client);
+  if (latestOpenSeqByHash.get(book.hash) !== openSeq) return null;
   recordDuration(appService, book.hash, totalDuration);
   const saveProgress = makeProgressSaver(appService, book.hash, totalDuration);
 
@@ -234,7 +257,7 @@ export const openBookOrbitAudiobookSession = async (input: {
     // A streamable loopback URL where the proxy is available; otherwise the
     // content path, which the blob loader below fetches.
     resolveUrl: (contentPath: string) => streamUrl?.(contentPath) ?? contentPath,
-    startAt: resolveStartAt(serverPositionSec, book, totalDuration),
+    startAt: resolveStartAt(serverPositionSec, book, totalDuration, preservedPositionSec),
   };
 
   const clock = streamUrl

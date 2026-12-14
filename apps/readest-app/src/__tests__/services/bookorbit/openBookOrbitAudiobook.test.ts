@@ -48,6 +48,12 @@ const h = vi.hoisted(() => {
     source: unknown;
     clock: MockClock;
     hooks: MockControllerHooks;
+    playbackPosition: number | null = null;
+    getPlaybackInfo = vi.fn(() =>
+      this.playbackPosition !== null
+        ? { position: this.playbackPosition, duration: 1200, measuredFraction: 1 }
+        : null,
+    );
     shutdown = vi.fn(async () => {
       this.terminated = true;
     });
@@ -289,6 +295,64 @@ describe('openBookOrbitAudiobookSession', () => {
     const third = await openBookOrbitAudiobookSession({ appService, book });
     expect(third).toEqual(second);
     expect(thirdClient.getManifest).not.toHaveBeenCalled();
+  });
+
+  it('preserves live playback position across credential replacement while keeping server position for fresh opens', async () => {
+    const appService = makeAppService();
+    const book = makeBook();
+    const longManifest: BookOrbitManifest = {
+      ...manifest,
+      assets: [
+        {
+          ...manifest.assets[0]!,
+          durationMs: 1_200_000,
+        },
+      ],
+      chapters: [
+        {
+          ...manifest.chapters[0]!,
+          endMs: 1_200_000,
+        },
+      ],
+    };
+
+    const oldClient = makeClient({ apiKey: 'bok_revoked_key' });
+    oldClient.getManifest.mockResolvedValue(longManifest);
+    oldClient.getPlaybackState.mockResolvedValue({
+      assetId: 'asset-1',
+      positionMs: 300_000,
+      revision: 1,
+    });
+    h.currentClient = oldClient;
+
+    // Fresh open (no prior controller) still selects the server's 300s position over local progress.
+    book.progress = [600, 1200];
+    const first = await openBookOrbitAudiobookSession({ appService, book });
+    expect(first).not.toBeNull();
+    const oldController = first!.controller as unknown as InstanceType<
+      typeof h.FakeAudiobookController
+    >;
+    expect((oldController.source as { startAt: number }).startAt).toBe(300);
+
+    // Controller is paused at 600s, while server still holds 300s because the old key was revoked.
+    oldController.playbackPosition = 600;
+
+    const newClient = makeClient({ apiKey: 'bok_replacement_key' });
+    newClient.getManifest.mockResolvedValue(longManifest);
+    newClient.getPlaybackState.mockResolvedValue({
+      assetId: 'asset-1',
+      positionMs: 300_000,
+      revision: 1,
+    });
+    h.currentClient = newClient;
+
+    const second = await openBookOrbitAudiobookSession({ appService, book });
+    expect(second).not.toBeNull();
+    expect(second!.controller).not.toBe(first!.controller);
+    const newController = second!.controller as unknown as InstanceType<
+      typeof h.FakeAudiobookController
+    >;
+    expect((newController.source as { startAt: number }).startAt).toBe(600);
   });
 
   it('invalidates the cached controller when password, customHeaders, or TLS settings change', async () => {
