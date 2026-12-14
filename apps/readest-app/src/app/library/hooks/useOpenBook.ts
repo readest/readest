@@ -8,6 +8,8 @@ import { hasFileSyncMirror, useMakeBookAvailable } from '@/hooks/useMakeBookAvai
 import { eventDispatcher } from '@/utils/event';
 import { navigateToReader, showReaderWindow } from '@/utils/nav';
 import { isAbsEbook, isAudiobook } from '@/utils/audiobook';
+import { isBookOrbitEbook } from '@/services/bookorbit/audiobookId';
+import { resolveBookOrbitTargetHash } from '@/services/bookorbit/librarySync';
 
 interface UseOpenBookOptions {
   setLoading: Dispatch<SetStateAction<boolean>>;
@@ -55,13 +57,15 @@ export const useOpenBook = ({ setLoading, handleBookDownload }: UseOpenBookOptio
       // destroyed, and there the book is very likely still on the mirror;
       // `makeBookAvailable` below fetches it back instead.
       if (
+        appService &&
         book.filePath &&
         !isAbsEbook(book) &&
+        !isBookOrbitEbook(book) &&
         !book.uploadedAt &&
         !book.deletedAt &&
         !hasFileSyncMirror()
       ) {
-        const available = await appService?.isBookAvailable(book);
+        const available = await appService.isBookAvailable(book);
         if (!available) {
           eventDispatcher.dispatch('toast', {
             message: _(
@@ -75,15 +79,16 @@ export const useOpenBook = ({ setLoading, handleBookDownload }: UseOpenBookOptio
       }
       const available = await makeBookAvailable(book);
       if (!available) return;
+      const targetHash = resolveBookOrbitTargetHash(book);
       const params = new URLSearchParams();
       if (cfi) params.set('cfi', cfi);
       if (cfi && options?.highlightSearchResult) params.set('highlight', 'search');
       const queryParams = params.size ? params.toString() : undefined;
       if (appService?.hasWindow && settings.openBookInNewWindow) {
-        showReaderWindow(appService, [book.hash], queryParams);
+        showReaderWindow(appService, [targetHash], queryParams);
       } else {
         setTimeout(() => {
-          navigateToReader(router, [book.hash], queryParams);
+          navigateToReader(router, [targetHash], queryParams);
         }, 0);
       }
     },

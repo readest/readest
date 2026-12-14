@@ -5,6 +5,7 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { getActiveFileSyncBackends } from '@/services/sync/cloudSyncProvider';
 import { isAbsEbook } from '@/utils/audiobook';
+import { isBookOrbitEbook } from '@/services/bookorbit/audiobookId';
 
 /**
  * Whether a third-party file mirror (WebDAV / Google Drive / S3 / OneDrive) is
@@ -46,13 +47,16 @@ export const useMakeBookAvailable = ({
       // so a row it has not reconciled yet (or one poisoned by a pre-#5087
       // client, #5265) can be sitting on the mirror without carrying the stamp.
       // Ask the mirror before giving up on it.
-      if (!book.uploadedAt && !hasFileSyncMirror()) return true;
+      if (!book.uploadedAt && !hasFileSyncMirror() && !isBookOrbitEbook(book)) return true;
       // The row's `downloadedAt` is not proof that the file is still here: a
       // "Remove from Device Only" evicts the file, and an in-place original can
       // be moved or deleted behind our back. Probe, and re-fetch from the cloud
       // when it's really gone, instead of opening a reader that cannot load.
-      if (await appService?.isBookAvailable(book)) {
-        if (!book.downloadedAt || !book.coverDownloadedAt) {
+      if (
+        !(isBookOrbitEbook(book) && !book.downloadedAt) &&
+        (await appService?.isBookAvailable(book))
+      ) {
+        if (!isBookOrbitEbook(book) && (!book.downloadedAt || !book.coverDownloadedAt)) {
           book.downloadedAt = Date.now();
           book.coverDownloadedAt = Date.now();
           await updateBook(envConfig, book);
@@ -63,7 +67,12 @@ export const useMakeBookAvailable = ({
       const loadingTimeout = setTimeout(() => setLoading(true), 200);
       try {
         available = await handleBookDownload(book, { queued: false });
-        await updateBook(envConfig, book);
+        // BookOrbit downloads persist an immutable updated Book (or deduplicate into
+        // an existing local book) inside `handleBookDownload`; writing the stale
+        // pre-download `book` reference here would overwrite those updates.
+        if (available && !isBookOrbitEbook(book)) {
+          await updateBook(envConfig, book);
+        }
       } finally {
         if (loadingTimeout) clearTimeout(loadingTimeout);
         setLoading(false);

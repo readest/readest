@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { md5 } from 'js-md5';
 import { type as osType } from '@tauri-apps/plugin-os';
 import { useEnv } from '@/context/EnvContext';
@@ -33,6 +33,8 @@ interface KOSyncFormProps {
 
 const KOSyncForm: React.FC<KOSyncFormProps> = ({ onBack }) => {
   const _ = useTranslation();
+  const tRef = useRef(_);
+  tRef.current = _;
   const { settings, setSettings, saveSettings } = useSettingsStore();
   const { envConfig, appService } = useEnv();
 
@@ -103,7 +105,7 @@ const KOSyncForm: React.FC<KOSyncFormProps> = ({ onBack }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const debouncedSaveCustomHeaders = useCallback(
     debounce((input: string) => {
-      const parsed = parseCustomHeadersInput(input);
+      const parsed = parseCustomHeadersInput(input, tRef.current);
       if (parsed.error) {
         setHeaderError(parsed.error);
         return;
@@ -127,7 +129,7 @@ const KOSyncForm: React.FC<KOSyncFormProps> = ({ onBack }) => {
   };
 
   const handleConnect = async () => {
-    const parsedHeaders = parseCustomHeadersInput(customHeadersInput);
+    const parsedHeaders = parseCustomHeadersInput(customHeadersInput, _);
     if (parsedHeaders.error) {
       setHeaderError(parsedHeaders.error);
       return;

@@ -174,6 +174,16 @@ export interface BookOrbitSettings {
    * keep accepting them; see `allowsSelfSignedCert`.
    */
   allowSelfSignedCert?: boolean;
+  /**
+   * Opt-in native bookshelf sync (#8704): sync BookOrbit library entries
+   * (metadata, covers, progress, reading status) directly into Readest's
+   * bookshelf with on-demand download and offload. Default OFF.
+   */
+  syncLibrary?: boolean;
+  /** Selected BookOrbit library IDs to sync; unset/undefined means all libraries. */
+  libraryIds?: number[];
+  /** Timestamp (ms) of the last successful BookOrbit library sync. */
+  lastLibrarySyncAt?: number;
 }
 
 export interface GrimmorySettings {

@@ -14,14 +14,17 @@ export type CustomHeaders = Record<string, string>;
  * can't take the request path down either.
  */
 const HEADER_NAME_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const HEADER_VALUE_CONTROL_CHARS = /[^\t\x20-\x7e\x80-\xff]/;
 
 const isValidHeaderName = (name: string): boolean => HEADER_NAME_PATTERN.test(name);
+const isValidHeaderValue = (value: string): boolean =>
+  value.length > 0 && !HEADER_VALUE_CONTROL_CHARS.test(value);
 
 export const normalizeCustomHeaders = (headers?: CustomHeaders | null): CustomHeaders => {
   return Object.fromEntries(
     Object.entries(headers ?? {})
       .map(([key, value]) => [key.trim(), String(value).trim()] as const)
-      .filter(([key, value]) => isValidHeaderName(key) && value.length > 0),
+      .filter(([key, value]) => isValidHeaderName(key) && isValidHeaderValue(value)),
   );
 };
 
@@ -29,8 +32,13 @@ export const hasCustomHeaders = (headers?: CustomHeaders | null): boolean => {
   return Object.keys(normalizeCustomHeaders(headers)).length > 0;
 };
 
+type HeaderTranslator = (key: string, params?: Record<string, string | number>) => string;
+const defaultTranslator: HeaderTranslator = (key, params) =>
+  key.replace(/\{\{(\w+)\}\}/g, (_, k) => String(params?.[k] ?? ''));
+
 export const parseCustomHeadersInput = (
   input: string,
+  _: HeaderTranslator = defaultTranslator,
 ): { headers: CustomHeaders; error?: string } => {
   const headers: CustomHeaders = {};
 
@@ -42,7 +50,9 @@ export const parseCustomHeadersInput = (
     if (separatorIndex <= 0) {
       return {
         headers: {},
-        error: `Custom header line ${index + 1} must use the format "Header-Name: value".`,
+        error: _('Custom header line {{line}} must use the format "Header-Name: value".', {
+          line: index + 1,
+        }),
       };
     }
 
@@ -52,14 +62,25 @@ export const parseCustomHeadersInput = (
     if (!key || !value) {
       return {
         headers: {},
-        error: `Custom header line ${index + 1} must include both a name and a value.`,
+        error: _('Custom header line {{line}} must include both a name and a value.', {
+          line: index + 1,
+        }),
       };
     }
 
     if (!isValidHeaderName(key)) {
       return {
         headers: {},
-        error: `Custom header line ${index + 1} has an invalid header name.`,
+        error: _('Custom header line {{line}} has an invalid header name.', { line: index + 1 }),
+      };
+    }
+
+    if (HEADER_VALUE_CONTROL_CHARS.test(value)) {
+      return {
+        headers: {},
+        error: _('Custom header line {{line}} contains invalid control characters.', {
+          line: index + 1,
+        }),
       };
     }
 

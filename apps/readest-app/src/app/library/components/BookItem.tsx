@@ -19,7 +19,8 @@ import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
 import { navigateToLogin } from '@/utils/nav';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
-import { isAudiobook } from '@/utils/audiobook';
+import { isBookOrbitEbook, isBookOrbitSyncedBook } from '@/services/bookorbit/audiobookId';
+import { isAbsEbook, isAudiobook } from '@/utils/audiobook';
 import { formatAuthors, formatDescription, formatSeries } from '@/utils/book';
 import { splitDuration } from '@/utils/time';
 import { INDETERMINATE_PROGRESS } from '@/utils/transfer';
@@ -250,7 +251,10 @@ const BookItem: React.FC<BookItemProps> = ({
           <div
             className={clsx(
               'flex items-center',
-              book.progress || book.readingStatus || isAbsBook || pageCount
+              book.progress ||
+                book.readingStatus ||
+                (isAbsBook && (isPodcastShow || absDuration > 0)) ||
+                pageCount
                 ? 'justify-between'
                 : 'justify-end',
             )}
@@ -259,7 +263,9 @@ const BookItem: React.FC<BookItemProps> = ({
               minHeight: `${iconSize15}px`,
             }}
           >
-            {isAbsBook && book.readingStatus !== 'finished' ? (
+            {isAbsBook &&
+            (isPodcastShow || absDuration > 0) &&
+            book.readingStatus !== 'finished' ? (
               <div
                 className='text-neutral-content/70 flex min-w-0 justify-between text-xs'
                 role='status'
@@ -336,43 +342,56 @@ const BookItem: React.FC<BookItemProps> = ({
                   <MdOutlineOfflinePin size={iconSize15} />
                 </div>
               )}
-              {isTransferring
-                ? // Progress is rendered as a cover overlay; keep the row's action
-                  // buttons hidden while a transfer is active. Same condition as
-                  // the overlay, so a book can never show neither.
-                  null
-                : // A feed book has no file to move either way, so it never gets a
-                  // cloud badge — it would only queue a transfer that fails (#5307).
-                  // Same for an ABS book: it streams from the server and never has
-                  // uploadedAt/downloadedAt set, so without this check the badge
-                  // would render forever and Upload would always fail.
-                  !isFeedBook(book) &&
-                  !isAudiobook(book) &&
-                  (!book.uploadedAt || (book.uploadedAt && !book.downloadedAt)) && (
-                    <button
-                      aria-label={!book.uploadedAt ? _('Upload Book') : _('Download Book')}
-                      className='show-cloud-button -m-2 p-2'
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={() => {
-                        if (!user) {
-                          navigateToLogin(router);
-                          return;
-                        }
-                        if (!book.uploadedAt) {
-                          handleBookUpload(book);
-                        } else if (!book.downloadedAt) {
-                          handleBookDownload(book, { queued: true });
-                        }
-                      }}
-                    >
-                      {!book.uploadedAt && isReadestCloudStorageActive(settings) && (
-                        <LiaCloudUploadAltSolid size={iconSize15} />
-                      )}
-                      {book.uploadedAt && !book.downloadedAt && (
-                        <LiaCloudDownloadAltSolid size={iconSize15} />
-                      )}
-                    </button>
-                  )}
+              {isTransferring ? // Progress is rendered as a cover overlay; keep the row's action
+              // buttons hidden while a transfer is active. Same condition as
+              // the overlay, so a book can never show neither.
+              null : // A feed book has no file to move either way, so it never gets a
+              // cloud badge — it would only queue a transfer that fails (#5307).
+              // Same for an ABS book: it streams from the server and never has
+              // uploadedAt/downloadedAt set, so without this check the badge
+              // would render forever and Upload would always fail.
+              isBookOrbitEbook(book) && !book.downloadedAt ? (
+                <button
+                  aria-label={_('Download Book')}
+                  className='show-cloud-button -m-2 p-2'
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => {
+                    handleBookDownload(book, { queued: false });
+                  }}
+                >
+                  <LiaCloudDownloadAltSolid size={iconSize15} />
+                </button>
+              ) : (
+                !isFeedBook(book) &&
+                !isAudiobook(book) &&
+                !isBookOrbitSyncedBook(book) &&
+                ((!book.uploadedAt && isReadestCloudStorageActive(settings) && !isAbsEbook(book)) ||
+                  (book.uploadedAt && !book.downloadedAt)) && (
+                  <button
+                    aria-label={!book.uploadedAt ? _('Upload Book') : _('Download Book')}
+                    className='show-cloud-button -m-2 p-2'
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => {
+                      if (!user) {
+                        navigateToLogin(router);
+                        return;
+                      }
+                      if (!book.uploadedAt) {
+                        handleBookUpload(book);
+                      } else if (!book.downloadedAt) {
+                        handleBookDownload(book, { queued: true });
+                      }
+                    }}
+                  >
+                    {!book.uploadedAt && isReadestCloudStorageActive(settings) && (
+                      <LiaCloudUploadAltSolid size={iconSize15} />
+                    )}
+                    {book.uploadedAt && !book.downloadedAt && (
+                      <LiaCloudDownloadAltSolid size={iconSize15} />
+                    )}
+                  </button>
+                )
+              )}
             </div>
           </div>
         </div>

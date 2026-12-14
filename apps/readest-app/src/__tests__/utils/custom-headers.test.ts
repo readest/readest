@@ -53,6 +53,20 @@ describe('custom headers', () => {
     expect(() => new Headers(normalized)).not.toThrow();
   });
 
+  it('rejects and drops control characters and non-Latin1 characters in header values', () => {
+    const normalized = normalizeCustomHeaders({
+      'X-Injected': 'ok\r\nEvil: 1',
+      'X-Nul': 'a\0b',
+      'X-Unicode': 'héllo\u2603',
+      'X-Ok': 'good',
+    });
+    expect(normalized).toEqual({ 'X-Ok': 'good' });
+
+    const parsed = parseCustomHeadersInput('X-Nul: a\0b');
+    expect(parsed.headers).toEqual({});
+    expect(parsed.error).toContain('line 1');
+  });
+
   it('serializes and restores stored custom headers', () => {
     const serialized = serializeCustomHeaders({
       'CF-Access-Client-Id': 'client-id',

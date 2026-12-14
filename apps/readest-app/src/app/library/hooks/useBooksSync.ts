@@ -3,6 +3,7 @@ import { Book } from '@/types/book';
 import { useSync } from '@/hooks/useSync';
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
+import { isBookOrbitEbook } from '@/services/bookorbit/audiobookId';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { SYNC_BOOKS_INTERVAL_SEC } from '@/services/constants';
@@ -27,6 +28,7 @@ import {
 } from '@/app/library/utils/libraryUtils';
 import { getBookChangedAt, getPrimaryLanguage, pickFresherGroup } from '@/utils/book';
 import { isAudiobook, parseAbsFilePath } from '@/utils/audiobook';
+import { parseBookOrbitAudioFilePath } from '@/services/bookorbit/audiobookId';
 
 export const useBooksSync = () => {
   const _ = useTranslation();
@@ -61,7 +63,19 @@ export const useBooksSync = () => {
     const newBooks = library
       // Demo books are the sample shelf we hand anonymous web visitors, not the
       // user's content — they never go to the cloud (issue #5049).
-      .filter((book) => !isDemoBook(book))
+      .filter(
+        (book) =>
+          !isDemoBook(book) &&
+          !(
+            isBookOrbitEbook(book) &&
+            !book.downloadedAt &&
+            (book.deletedAt == null || (!book.syncedAt && !book.uploadedAt))
+          ) &&
+          !(
+            book.deletedAt != null &&
+            (book.metadata?.bookOrbitSyncRemoved || book.metadata?.bookOrbitMergedHash)
+          ),
+      )
       .filter(
         (book) =>
           !book.syncedAt ||
@@ -92,6 +106,9 @@ export const useBooksSync = () => {
       lastSyncedAt: lastSyncedAtBooks,
     };
   }, [user, lastSyncedAtBooks]);
+
+  const syncBooksRef = useRef(syncBooks);
+  syncBooksRef.current = syncBooks;
 
   const pullLibrary = useCallback(
     async (fullRefresh = false, verbose = false) => {
@@ -140,7 +157,7 @@ export const useBooksSync = () => {
           const emptyShelf = libraryLoaded && library.every((book) => book.deletedAt);
           if (emptyShelf) setIsPullingLibrary(true);
           try {
-            nativeSynced = (await syncBooks([], 'pull', since)) ?? 0;
+            nativeSynced = (await syncBooksRef.current([], 'pull', since)) ?? 0;
           } finally {
             if (emptyShelf) setIsPullingLibrary(false);
           }
@@ -163,8 +180,11 @@ export const useBooksSync = () => {
         releaseSyncLock();
       }
     },
-    [_, user, libraryLoaded, syncBooks, envConfig, releaseSyncLock, setIsPullingLibrary],
+    [_, user, libraryLoaded, envConfig, releaseSyncLock, setIsPullingLibrary],
   );
+
+  const getNewBooksRef = useRef(getNewBooks);
+  getNewBooksRef.current = getNewBooks;
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const handleAutoSync = useCallback(
@@ -178,14 +198,14 @@ export const useBooksSync = () => {
         // library sync itself is useLibraryFileSync's).
         const settingsNow = useSettingsStore.getState().settings;
         if (!isReadestCloudEnabled(settingsNow)) return;
-        const newBooks = getNewBooks();
+        const newBooks = getNewBooksRef.current();
         if (!newBooks.lastSyncedAt) return;
         // getNewBooks just read the live library, so every change up to now
         // rides on this sync; only changes landing during it re-arm.
         syncPendingRef.current = false;
         isPullingRef.current = true;
         try {
-          await syncBooks(newBooks.books, 'both');
+          await syncBooksRef.current(newBooks.books, 'both');
         } finally {
           releaseSyncLock();
         }
@@ -193,7 +213,7 @@ export const useBooksSync = () => {
       SYNC_BOOKS_INTERVAL_SEC * 1000,
       { emitLast: true },
     ),
-    [syncBooks],
+    [],
   );
 
   useEffect(() => {
@@ -206,7 +226,7 @@ export const useBooksSync = () => {
   }, [user, library, handleAutoSync]);
 
   const pushLibrary = useCallback(async () => {
-    if (!user) return;
+    if (!user || !isReadestCloudEnabled(useSettingsStore.getState().settings)) return;
     const newBooks = getNewBooks();
     if (newBooks.lastSyncedAt) {
       await syncBooks(newBooks?.books, 'push');
@@ -240,7 +260,12 @@ export const useBooksSync = () => {
       // resolve the server or item it came from. Drop it rather than shelving
       // an unopenable entry.
       (book) =>
-        !demoHashes.has(book.hash) && !(isAudiobook(book) && !parseAbsFilePath(book.filePath)),
+        !demoHashes.has(book.hash) &&
+        !(
+          isAudiobook(book) &&
+          !parseAbsFilePath(book.filePath) &&
+          parseBookOrbitAudioFilePath(book.filePath) === null
+        ),
     );
     if (!cloudBooks.length) return;
 

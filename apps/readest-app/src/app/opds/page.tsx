@@ -26,6 +26,7 @@ import { useLibraryFileSync } from '@/app/library/hooks/useLibraryFileSync';
 import { eventDispatcher } from '@/utils/event';
 import { navigateToReader } from '@/utils/nav';
 import { getFileExtFromMimeType } from '@/libs/document';
+import { getCoverFilename } from '@/utils/book';
 import { OPDSFeed, OPDSPublication, OPDSSearch, REL } from '@/types/opds';
 import {
   expandOPDSSearchTemplate,
@@ -736,7 +737,7 @@ export default function BrowserPage() {
                 settings.bookorbit ?? { serverUrl: '', password: '' },
               );
               if (native) {
-                void autoPairBookOrbitAudiobook({
+                await autoPairBookOrbitAudiobook({
                   book,
                   bookId: native.bookId,
                   loadManifest: (id) =>
@@ -913,6 +914,48 @@ export default function BrowserPage() {
             }
           }
           const newLibrary = [stub, ...library];
+          setLibrary(newLibrary);
+          await appService.saveLibraryBooks(newLibrary);
+        } else if (existing.deletedAt) {
+          const nextMetadata = existing.metadata ? { ...existing.metadata } : undefined;
+          if (nextMetadata) {
+            delete nextMetadata.bookOrbitSyncRemoved;
+            if (native) delete nextMetadata.bookOrbitSource;
+          }
+          const hasCoverFile = existing.coverDownloadedAt
+            ? await appService.exists(getCoverFilename(existing), 'Books').catch(() => false)
+            : false;
+          const revived: Book = {
+            ...existing,
+            filePath: existing.filePath || filePath,
+            title,
+            author,
+            deletedAt: null,
+            fileSyncDeletionRequestedAt: undefined,
+            coverDownloadedAt: hasCoverFile ? existing.coverDownloadedAt : undefined,
+            updatedAt: Math.max(now, (existing.updatedAt ?? 0) + 1),
+            metadata: nextMetadata,
+          };
+          if (publicationCoverHref && !hasCoverFile) {
+            try {
+              await applyOPDSCover({
+                appService,
+                book: revived,
+                coverUrl: resolveURL(publicationCoverHref, state.baseURL),
+                username: usernameRef.current || '',
+                password: passwordRef.current || '',
+                customHeaders: customHeadersRef.current,
+                allowSelfSignedCert: allowsSelfSignedCertAt(
+                  certOwnerRef.current,
+                  resolveURL(publicationCoverHref, state.baseURL),
+                ),
+              });
+            } catch (coverError) {
+              console.warn('OPDS: failed to apply the feed cover:', coverError);
+            }
+          }
+          const latestLibrary = useLibraryStore.getState().library;
+          const newLibrary = latestLibrary.map((b) => (b.hash === hash ? revived : b));
           setLibrary(newLibrary);
           await appService.saveLibraryBooks(newLibrary);
         }

@@ -121,6 +121,7 @@ export const DEFAULT_BOOKORBIT_SETTINGS = {
   syncStats: true,
   syncBookStates: true,
   autoSync: true,
+  syncLibrary: false,
 } as BookOrbitSettings;
 
 export const DEFAULT_GRIMMORY_SETTINGS: GrimmorySettings = {

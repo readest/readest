@@ -158,6 +158,22 @@ describe('provider gating of book uploads', () => {
     expect(id).toBeTruthy();
   });
 
+  test('queueUpload returns null for BookOrbit-synced books even when Readest Cloud is active', async () => {
+    await initManager();
+
+    const boBook = makeBook({
+      metadata: {
+        title: 'BO Book',
+        author: 'Author',
+        language: 'en',
+        bookOrbitSource: 'bookorbit-ebook://1/2',
+      },
+    });
+    const id = transferManager.queueUpload(boBook);
+    expect(id).toBeNull();
+    expect(Object.keys(useTransferStore.getState().transfers)).toHaveLength(0);
+  });
+
   test('queueBatchUploads returns empty when gated', async () => {
     webdavSelected();
     await initManager();

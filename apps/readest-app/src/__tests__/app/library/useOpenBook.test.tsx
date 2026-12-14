@@ -150,4 +150,31 @@ describe('useOpenBook — audiobooks open in the player, not the reader', () => 
     expect(handleBookDownload).not.toHaveBeenCalled();
     expect(deleteIntents).toEqual([]);
   });
+
+  it('resolves a merged/tombstoned BookOrbit stub via resolveBookOrbitTargetHash', async () => {
+    const { useLibraryStore } = await import('@/store/libraryStore');
+    const target = makeBook({ hash: 'merged-target-1', downloadedAt: 1000 });
+    const stub = makeBook({
+      hash: 'merged-stub-1',
+      deletedAt: 500,
+      metadata: {
+        title: 'Title',
+        author: 'Author',
+        language: 'en',
+        bookOrbitMergedHash: 'merged-target-1',
+      },
+    });
+    useLibraryStore.setState({ library: [stub, target] });
+    isBookAvailable.mockResolvedValueOnce(true);
+
+    const { result } = setup();
+    await result.current.openBook(stub);
+    await flushNavigation();
+
+    expect(navigateToReader).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.arrayContaining(['merged-target-1']),
+      undefined,
+    );
+  });
 });

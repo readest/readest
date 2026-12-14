@@ -1,4 +1,5 @@
-// Recognising a BookOrbit audiobook inside an ordinary OPDS catalog.
+// Recognising a BookOrbit audiobook inside an ordinary OPDS catalog, and
+// encoding/parsing BookOrbit bookshelf sync identities (#8704).
 //
 // The user configures one BookOrbit for sync and browses the same server
 // through OPDS. When those are the same host, the audiobook API can serve the
@@ -9,6 +10,9 @@ import type { BookOrbitSettings } from '@/types/settings';
 
 /** Scheme prefix for the synthetic filePath of a BookOrbit streaming audiobook. */
 export const BOOKORBIT_AUDIO_SCHEME = 'bookorbit://';
+
+/** Scheme prefix for the remote source metadata of a BookOrbit synced ebook (#8704). */
+const BOOKORBIT_EBOOK_SCHEME = 'bookorbit-ebook://';
 
 /** `/api/v1/opds/<bookId>/download?fileId=<n>` — the id is the book, not the file. */
 const OPDS_DOWNLOAD = /\/api\/v1\/opds\/(\d+)\/download(?:[?#]|$)/;
@@ -39,9 +43,17 @@ export const matchBookOrbitAudiobook = (
   const ids = new Set<number>();
   for (const href of hrefs) {
     if (!sameHost(href, settings.serverUrl)) return null;
-    const id = OPDS_DOWNLOAD.exec(href)?.[1];
+    let pathname: string;
+    try {
+      pathname = new URL(href).pathname;
+    } catch {
+      return null;
+    }
+    const id = OPDS_DOWNLOAD.exec(pathname)?.[1];
     if (!id) return null;
-    ids.add(Number(id));
+    const numId = Number(id);
+    if (!Number.isSafeInteger(numId) || numId <= 0) return null;
+    ids.add(numId);
   }
   // Tracks spread across several books is not something we can model; the
   // OPDS path handles whatever that entry actually is.
@@ -57,5 +69,49 @@ export const isBookOrbitAudioFilePath = (filePath: string | undefined): boolean 
 export const parseBookOrbitAudioFilePath = (filePath: string | undefined): number | null => {
   if (!isBookOrbitAudioFilePath(filePath)) return null;
   const raw = filePath!.slice(BOOKORBIT_AUDIO_SCHEME.length);
-  return /^\d+$/.test(raw) ? Number(raw) : null;
+  if (!/^\d+$/.test(raw)) return null;
+  const id = Number(raw);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+};
+
+export const makeBookOrbitEbookSource = (bookId: number, fileId: number): string =>
+  `${BOOKORBIT_EBOOK_SCHEME}${bookId}/${fileId}`;
+
+export const parseBookOrbitEbookSource = (
+  source: string | undefined,
+): { bookId: number; fileId: number } | null => {
+  if (!source || !source.startsWith(BOOKORBIT_EBOOK_SCHEME)) return null;
+  const rest = source.slice(BOOKORBIT_EBOOK_SCHEME.length);
+  const match = /^(\d+)\/(\d+)$/.exec(rest);
+  if (!match) return null;
+  const bookId = Number(match[1]);
+  const fileId = Number(match[2]);
+  if (!Number.isSafeInteger(bookId) || bookId <= 0) return null;
+  if (!Number.isSafeInteger(fileId) || fileId <= 0) return null;
+  return { bookId, fileId };
+};
+
+export const isBookOrbitEbook = (
+  book: { metadata?: { bookOrbitSource?: string } } | null | undefined,
+): boolean => parseBookOrbitEbookSource(book?.metadata?.bookOrbitSource) !== null;
+
+/**
+ * True for any book managed by BookOrbit (synced remote/downloaded ebook or
+ * streaming BookOrbit audiobook). Used to exclude BookOrbit entries from
+ * Readest Cloud file uploads.
+ */
+export const isBookOrbitSyncedBook = (
+  book:
+    | {
+        format?: string;
+        filePath?: string;
+        metadata?: { bookOrbitSource?: string };
+      }
+    | null
+    | undefined,
+): boolean => {
+  if (!book) return false;
+  return (
+    isBookOrbitEbook(book) || book.format === 'BOOKORBIT' || isBookOrbitAudioFilePath(book.filePath)
+  );
 };

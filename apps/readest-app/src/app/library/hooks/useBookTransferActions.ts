@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
 import type { Book } from '@/types/book';
 import type { EnvConfigType } from '@/services/environment';
 import type { AppService } from '@/types/system';
@@ -14,6 +14,8 @@ import {
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { runFileBookDownload, runFileBookUpload } from '@/services/sync/file/runLibrarySync';
 import { recordFlow } from '@/services/sync/dataFlow/log';
+import { isBookOrbitEbook, isBookOrbitSyncedBook } from '@/services/bookorbit/audiobookId';
+import { downloadBookOrbitEbook } from '@/services/bookorbit/librarySync';
 
 /**
  * One throttle runs per in-flight transfer, and every emit re-renders the
@@ -93,6 +95,14 @@ export const useBookTransferActions = (
 
   const handleBookUpload = useCallback(
     async (book: Book, _syncBooks = true) => {
+      if (isBookOrbitSyncedBook(book)) {
+        eventDispatcher.dispatch('toast', {
+          type: 'info',
+          timeout: 3000,
+          message: _('BookOrbit books are managed by your BookOrbit server.'),
+        });
+        return false;
+      }
       const settingsNow = useSettingsStore.getState().settings;
       const backends = getActiveFileSyncBackends(settingsNow);
       const readest = isReadestCloudEnabled(settingsNow);
@@ -144,13 +154,62 @@ export const useBookTransferActions = (
       });
       return false;
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [_, envConfig],
   );
+
+  const activeBookOrbitDownloadsRef = useRef<Set<string>>(new Set());
 
   const handleBookDownload = useCallback(
     async (book: Book, downloadOptions: BookDownloadOptions = {}) => {
       const { redownload = false, queued = false, silent = false } = downloadOptions;
+      if (isBookOrbitEbook(book)) {
+        if (!appService) return false;
+        if (activeBookOrbitDownloadsRef.current.has(book.hash)) {
+          try {
+            const result = await downloadBookOrbitEbook(appService, book);
+            return result.ok;
+          } catch {
+            return false;
+          }
+        }
+        activeBookOrbitDownloadsRef.current.add(book.hash);
+        const tracker = trackProgress(book.hash);
+        try {
+          const result = await downloadBookOrbitEbook(appService, book, tracker.onProgress);
+          tracker.done();
+          if (result.ok) {
+            // `downloadBookOrbitEbook` persists both regular and deduplicated updates
+            // atomically via `enqueueLibraryWrite`, so no second `updateBook` write is needed.
+            if (!silent) {
+              eventDispatcher.dispatch('toast', {
+                type: 'info',
+                timeout: 2000,
+                message: _('Book downloaded: {{title}}', { title: book.title }),
+              });
+            }
+          } else if (!silent) {
+            eventDispatcher.dispatch('toast', {
+              type: 'error',
+              timeout: 2000,
+              message: _('Failed to download book: {{title}}', { title: book.title }),
+            });
+          }
+          return result.ok;
+        } catch (error) {
+          console.error('[BookOrbit] failed to download ebook:', error);
+          tracker.done();
+          if (!silent) {
+            eventDispatcher.dispatch('toast', {
+              type: 'error',
+              timeout: 2000,
+              message: _('Failed to download book: {{title}}', { title: book.title }),
+            });
+          }
+          return false;
+        } finally {
+          activeBookOrbitDownloadsRef.current.delete(book.hash);
+        }
+      }
       const settingsNow = useSettingsStore.getState().settings;
       const backends = getActiveFileSyncBackends(settingsNow);
       const readest = isReadestCloudEnabled(settingsNow);
@@ -191,10 +250,31 @@ export const useBookTransferActions = (
         }
       }
 
+      if (!readest) {
+        if (!silent) {
+          eventDispatcher.dispatch('toast', {
+            type: 'error',
+            timeout: 2000,
+            message: _('Failed to download book: {{title}}', { title: book.title }),
+          });
+        }
+        return false;
+      }
+
       if (redownload || !queued) {
+        if (!appService) {
+          if (!silent) {
+            eventDispatcher.dispatch('toast', {
+              type: 'error',
+              timeout: 2000,
+              message: _('Failed to download book: {{title}}', { title: book.title }),
+            });
+          }
+          return false;
+        }
         const tracker = trackProgress(book.hash);
         try {
-          await appService?.downloadBook(book, false, redownload, tracker.onProgress);
+          await appService.downloadBook(book, false, redownload, tracker.onProgress);
           recordFlow({ ...CLOUD_DOWNLOAD, bookTitle: book.title });
           tracker.done();
           await updateBook(envConfig, book);
@@ -244,8 +324,7 @@ export const useBookTransferActions = (
       }
       return false;
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [appService],
+    [_, appService, envConfig, updateBook],
   );
 
   return { handleBookUpload, handleBookDownload };

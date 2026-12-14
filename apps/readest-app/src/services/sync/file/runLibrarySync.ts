@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { formatSyncFailure } from './syncResult';
 
 import type { Book } from '@/types/book';
+import { isBookOrbitSyncedBook } from '@/services/bookorbit/audiobookId';
 import { recordFlow } from '@/services/sync/dataFlow/log';
 import type { FlowDirection, FlowKind } from '@/services/sync/dataFlow/types';
 import type { EnvConfigType } from '@/services/environment';
@@ -239,6 +240,7 @@ export const runFileLibrarySyncPass = async (
  * caller's job.
  */
 export const runFileBookUpload = async (envConfig: EnvConfigType, book: Book): Promise<boolean> => {
+  if (isBookOrbitSyncedBook(book)) return false;
   const backends = getActiveFileSyncBackends(useSettingsStore.getState().settings);
   let anyUploaded = false;
   for (const kind of backends) {

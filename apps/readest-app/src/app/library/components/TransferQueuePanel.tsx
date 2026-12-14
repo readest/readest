@@ -25,6 +25,7 @@ import {
 } from '@/services/sync/cloudSyncProvider';
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
+import { isBookOrbitSyncedBook } from '@/services/bookorbit/audiobookId';
 import {
   TransferItem,
   TransferStatus,
@@ -206,7 +207,7 @@ const TransferQueuePanel: React.FC = () => {
   const [filter, setFilter] = useState<FilterType>('all');
 
   const onClose = () => setIsOpen(false);
-  const divRef = useKeyDownActions({ onCancel: onClose, onConfirm: onClose });
+  const divRef = useKeyDownActions({ onCancel: onClose });
 
   // Queued downloads try every active file provider before Readest Cloud;
   // queued uploads still target Readest Cloud storage.
@@ -219,12 +220,17 @@ const TransferQueuePanel: React.FC = () => {
   // Feed books are fileless (#5307): sweeping them into "Upload All" only fills
   // the queue with transfers that can never resolve a source.
   const booksToUpload = getVisibleLibrary().filter(
-    (book) => book.downloadedAt && !book.uploadedAt && !isFeedBook(book),
+    (book) =>
+      book.downloadedAt && !book.uploadedAt && !isFeedBook(book) && !isBookOrbitSyncedBook(book),
   );
   const downloadAllowed = readestStorageActive || getActiveFileSyncBackends(settings).length > 0;
   const booksToDownload = downloadAllowed
     ? getVisibleLibrary().filter(
-        (book) => book.uploadedAt && !book.downloadedAt && !isFeedBook(book),
+        (book) =>
+          book.uploadedAt &&
+          !book.downloadedAt &&
+          !isFeedBook(book) &&
+          !isBookOrbitSyncedBook(book),
       )
     : [];
 

@@ -3,6 +3,7 @@ import type { BookOrbitProxyPayload } from '@/types/bookorbit';
 import type { BookOrbitSettings } from '@/types/settings';
 import { isLanAddress } from '@/utils/network';
 import { normalizeCustomHeaders } from '@/utils/customHeaders';
+import { withOriginSuppressed } from '@/app/opds/utils/opdsReq';
 import { allowsSelfSignedCert, tlsFetch } from '@/utils/tls';
 import { getAppVersion } from '@/utils/version';
 import { getAPIBaseUrl, isTauriAppPlatform } from '../environment';
@@ -46,7 +47,15 @@ export class BookOrbitClient {
 
   constructor(config: BookOrbitSettings) {
     this.config = config;
-    this.serverUrl = config.serverUrl.replace(/\/+$/, '');
+    const raw = (config.serverUrl || '').trim().replace(/\/+$/, '');
+    if (!raw) {
+      throw new Error('BookOrbit serverUrl is required');
+    }
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('BookOrbit serverUrl must use http or https');
+    }
+    this.serverUrl = `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
     this.isLanServer = isLanAddress(this.serverUrl);
   }
 
@@ -61,60 +70,91 @@ export class BookOrbitClient {
     };
   }
 
-  private async request(
+  private async requestManaged(
     endpoint: string,
     options: { method?: 'GET' | 'POST'; body?: string } = {},
-  ): Promise<Response> {
+  ): Promise<{ response: Response; clearTimer: () => void }> {
     const { method = 'GET', body } = options;
-    const headers: Record<string, string> = {
-      ...normalizeCustomHeaders(this.config.customHeaders),
-      Accept: 'application/json',
-      'X-Auth-User': this.config.username,
-      'X-Auth-Key': this.config.userkey,
-    };
+    const reserved = new Set([
+      'accept',
+      'x-auth-user',
+      'x-auth-key',
+      'content-type',
+      'authorization',
+    ]);
+    const headers: Record<string, string> = {};
+    for (const [k, v] of Object.entries(normalizeCustomHeaders(this.config.customHeaders))) {
+      if (!reserved.has(k.toLowerCase())) {
+        headers[k] = v;
+      }
+    }
+    headers['Accept'] = 'application/json';
+    headers['X-Auth-User'] = this.config.username;
+    headers['X-Auth-Key'] = this.config.userkey;
     if (method !== 'GET') {
       headers['Content-Type'] = 'application/json';
     }
 
-    if (this.isLanServer || isTauriAppPlatform()) {
-      const fetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
-      return await tlsFetch(
-        fetch,
-        `${this.serverUrl}/api/v1/koreader${endpoint}`,
-        { method, headers, body },
-        allowsSelfSignedCert(this.config),
-      );
-    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30_000);
+    const clearTimer = () => clearTimeout(timer);
+    try {
+      if (this.isLanServer || isTauriAppPlatform()) {
+        const doFetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
+        const response = await tlsFetch(
+          doFetch,
+          `${this.serverUrl}/api/v1/koreader${endpoint}`,
+          {
+            method,
+            headers: withOriginSuppressed(headers),
+            body,
+            redirect: 'error',
+            signal: controller.signal,
+          },
+          allowsSelfSignedCert(this.config),
+        );
+        return { response, clearTimer };
+      }
 
-    const proxyBody: BookOrbitProxyPayload = {
-      serverUrl: this.serverUrl,
-      endpoint,
-      method,
-      headers,
-      body: body ? (JSON.parse(body) as Record<string, unknown>) : undefined,
-    };
-    return await fetch(`${getAPIBaseUrl()}/bookorbit`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(proxyBody),
-    });
+      const proxyBody: BookOrbitProxyPayload = {
+        serverUrl: this.serverUrl,
+        endpoint,
+        method,
+        headers,
+        body: body ? (JSON.parse(body) as Record<string, unknown>) : undefined,
+      };
+      const response = await fetch(`${getAPIBaseUrl()}/bookorbit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(proxyBody),
+        signal: controller.signal,
+      });
+      return { response, clearTimer };
+    } catch (err) {
+      clearTimer();
+      throw err;
+    }
   }
 
   private async requestJson<T>(
     endpoint: string,
     options: { method?: 'GET' | 'POST'; body?: string } = {},
   ): Promise<T> {
-    const response = await this.request(endpoint, options);
-    if (!response.ok) {
-      let message = `BookOrbit request failed with status ${response.status}`;
-      const data: unknown = await response.json().catch(() => null);
-      if (data && typeof data === 'object' && 'message' in data) {
-        const serverMessage = (data as { message: unknown }).message;
-        if (typeof serverMessage === 'string' && serverMessage) message = serverMessage;
+    const { response, clearTimer } = await this.requestManaged(endpoint, options);
+    try {
+      if (!response.ok) {
+        let message = `BookOrbit request failed with status ${response.status}`;
+        const data: unknown = await response.json().catch(() => null);
+        if (data && typeof data === 'object' && 'message' in data) {
+          const serverMessage = (data as { message: unknown }).message;
+          if (typeof serverMessage === 'string' && serverMessage) message = serverMessage;
+        }
+        throw new BookOrbitRequestError(response.status, message);
       }
-      throw new BookOrbitRequestError(response.status, message);
+      return (await response.json()) as T;
+    } finally {
+      clearTimer();
     }
-    return (await response.json()) as T;
   }
 
   private postJson<T>(endpoint: string, payload: Record<string, unknown>): Promise<T> {
@@ -126,18 +166,24 @@ export class BookOrbitClient {
 
   async connect(): Promise<{ success: boolean; message?: string; capabilities?: string[] }> {
     try {
-      const authResponse = await this.request('/users/auth');
-      if (!authResponse.ok) {
-        if (authResponse.status === 401) {
-          return { success: false, message: 'Invalid credentials.' };
+      const { response: authResponse, clearTimer } = await this.requestManaged('/users/auth');
+      let data: unknown = null;
+      try {
+        if (!authResponse.ok) {
+          await authResponse.body?.cancel().catch(() => {});
+          if (authResponse.status === 401) {
+            return { success: false, message: 'Invalid credentials.' };
+          }
+          return {
+            success: false,
+            message: `Authorization failed with status: ${authResponse.status}`,
+          };
         }
-        return {
-          success: false,
-          message: `Authorization failed with status: ${authResponse.status}`,
-        };
+        // A wrong Server URL can land on a web UI that answers 200 with HTML.
+        data = await authResponse.json().catch(() => null);
+      } finally {
+        clearTimer();
       }
-      // A wrong Server URL can land on a web UI that answers 200 with HTML.
-      const data: unknown = await authResponse.json().catch(() => null);
       if (typeof data !== 'object' || data === null) {
         return { success: false, message: 'Not a BookOrbit server. Check the Server URL.' };
       }

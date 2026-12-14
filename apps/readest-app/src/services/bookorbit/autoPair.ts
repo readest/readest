@@ -12,6 +12,7 @@ import type { BookOrbitManifest } from './manifest';
 import { buildBookOrbitPairing } from './pairing';
 import type { Book, BookConfig } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
+import type { ClosableFile } from '@/utils/file';
 
 export interface AutoPairDeps {
   book: Book;
@@ -27,9 +28,24 @@ export interface AutoPairDeps {
   settings: SystemSettings;
 }
 
+const inFlightAutoPairs = new Map<string, Promise<boolean>>();
+
 /** True when a pairing was written, false when it was skipped for any reason. */
-export const autoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<boolean> => {
+export const autoPairBookOrbitAudiobook = (deps: AutoPairDeps): Promise<boolean> => {
+  const existing = inFlightAutoPairs.get(deps.book.hash);
+  if (existing) return existing;
+  const run = runAutoPairBookOrbitAudiobook(deps).finally(() => {
+    if (inFlightAutoPairs.get(deps.book.hash) === run) {
+      inFlightAutoPairs.delete(deps.book.hash);
+    }
+  });
+  inFlightAutoPairs.set(deps.book.hash, run);
+  return run;
+};
+
+const runAutoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<boolean> => {
   const { book, bookId, loadManifest, loadTocChapterIds, appService, settings } = deps;
+  if (book.format !== 'EPUB') return false;
   try {
     const config = await appService.loadBookConfig(book, settings);
     // Never overwrite a pairing already there: the user may have adjusted the
@@ -45,16 +61,36 @@ export const autoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<bo
     const audiobook = buildBookOrbitPairing(manifest, ebookChapterIds);
     if (audiobook.chapters.length === 0) return false;
 
+    // Re-read the latest config immediately before saving so any concurrent
+    // reader updates (progress, view settings, annotations) are preserved.
+    const freshConfig = await appService.loadBookConfig(book, settings);
+    if (freshConfig.audiobook) return false;
+
+    const nextViewSettings = { ...freshConfig.viewSettings, ttsUseNarration: true };
+    const updatedAt = Date.now();
     await appService.saveBookConfig(
       book,
       {
-        ...config,
+        ...freshConfig,
         audiobook,
-        viewSettings: { ...config.viewSettings, ttsUseNarration: true },
-        updatedAt: Date.now(),
+        viewSettings: nextViewSettings,
+        updatedAt,
       } as BookConfig,
       settings,
     );
+    try {
+      const { useBookDataStore } = await import('@/store/bookDataStore');
+      const bookDataState = useBookDataStore.getState();
+      if (bookDataState?.booksData?.[book.hash]) {
+        bookDataState.setConfig(book.hash, {
+          audiobook,
+          viewSettings: nextViewSettings,
+          updatedAt,
+        });
+      }
+    } catch {
+      // Ignore if store is unavailable in isolated unit tests
+    }
     return true;
   } catch (error) {
     console.warn('[BookOrbit] auto-pairing the audiobook failed:', error);
@@ -81,14 +117,32 @@ export const loadEbookChapterIds = async (
     appService.loadBookContent(book),
     appService.resolveNativeBookFilePath(book),
   ]);
-  const { DocumentLoader } = await import('@/libs/document');
-  const { collectTopLevelChapterIds } = await import('./pairing');
-  const bookDoc = (
-    await new DocumentLoader(content.file, {
-      nativeFilePath: nativeFilePath ?? undefined,
-    }).open()
-  ).book;
-  // Top level only: the wizard's flattening pulls a story's sub-sections in as
-  // chapters of their own, which never correspond to audio chapters.
-  return collectTopLevelChapterIds(bookDoc.toc ?? []);
+  let bookDoc: { destroy?: () => void | Promise<void> } | null = null;
+  try {
+    const { DocumentLoader } = await import('@/libs/document');
+    const { collectTopLevelChapterIds } = await import('./pairing');
+    const opened = (
+      await new DocumentLoader(content.file, {
+        nativeFilePath: nativeFilePath ?? undefined,
+      }).open()
+    ).book;
+    bookDoc = opened;
+    if ((opened as { rendition?: { layout?: string } }).rendition?.layout === 'pre-paginated') {
+      return [];
+    }
+    // Top level only: the wizard's flattening pulls a story's sub-sections in as
+    // chapters of their own, which never correspond to audio chapters.
+    return collectTopLevelChapterIds(opened.toc ?? []);
+  } finally {
+    try {
+      await bookDoc?.destroy?.();
+    } catch {
+      // ignore destroy errors
+    }
+    try {
+      await (content.file as ClosableFile).close?.();
+    } catch {
+      // ignore close errors
+    }
+  }
 };

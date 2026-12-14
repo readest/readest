@@ -23,8 +23,9 @@ import { md5Fingerprint } from '@/utils/md5';
 import type { TranslationFunc } from '@/hooks/useTranslation';
 import { getUserLang, stubTranslation as _ } from '@/utils/misc';
 import { SIZE_PER_LOC, SIZE_PER_TIME_UNIT } from '@/services/constants';
+import { isBookOrbitEbook, isBookOrbitSyncedBook } from '@/services/bookorbit/audiobookId';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
-import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
+import { isAbsEbook, isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
 
 // Only these pick which view is shown; sort, view and search update it in place.
 const NAVIGATION_PARAMS = ['group', 'shelf', 'groupBy'];
@@ -248,7 +249,7 @@ export const selectDownloadableBooks = (
       hashes.has(book.hash) &&
       !book.deletedAt &&
       !isFeedBook(book) &&
-      !!book.uploadedAt &&
+      (!!book.uploadedAt || isBookOrbitEbook(book)) &&
       !book.downloadedAt,
   );
 };
@@ -280,7 +281,7 @@ export const selectAbsOfflineBooks = (
  * copy to download again.
  */
 export const canRemoveFromDeviceOnly = (book: Book): boolean =>
-  (!!book.downloadedAt && !!book.uploadedAt) || !!book.absDownloadedAt;
+  (!!book.downloadedAt && (!!book.uploadedAt || isBookOrbitEbook(book))) || !!book.absDownloadedAt;
 
 // Calibre custom column names and values, flattened for searching (#4811).
 const getCalibreColumnsText = (item: Book) =>
@@ -1423,13 +1424,17 @@ export const getBookContextMenuItemIds = (
   // A feed book has no file to move: every transfer action would fail, and the
   // share dialog uploads before it can hand out a link (issue #5307).
   if (!isFeedBook(book)) {
-    if (book.uploadedAt && !book.downloadedAt) ids.push('download');
-    if (!book.uploadedAt && book.downloadedAt) ids.push('upload');
+    if ((book.uploadedAt || isBookOrbitEbook(book)) && !book.downloadedAt) ids.push('download');
+    if (!book.uploadedAt && book.downloadedAt && !isBookOrbitSyncedBook(book)) ids.push('upload');
     // Share is offered for any local-or-uploaded book; the dialog uploads first
-    // if the book hasn't been pushed yet.
-    if (book.downloadedAt || book.uploadedAt) ids.push('share');
+    // if the book hasn't been pushed yet. BookOrbit books are never pushed to Readest Cloud.
+    if ((book.downloadedAt || book.uploadedAt) && !isBookOrbitSyncedBook(book)) ids.push('share');
     // LocalSend needs the file on this device; cloud-only books are excluded.
-    if (opts?.localSend && (book.downloadedAt || book.filePath)) ids.push('sendNearby');
+    if (
+      opts?.localSend &&
+      (book.downloadedAt || (book.filePath && !isAudiobook(book) && !isAbsEbook(book)))
+    )
+      ids.push('sendNearby');
   }
   // Keep an Audiobookshelf book's media on the device (#6256); needs a native
   // filesystem, so the caller enables it on Tauri only.

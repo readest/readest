@@ -140,4 +140,40 @@ describe('TransferQueuePanel Download All', () => {
 
     expect(queueDownload).toHaveBeenCalledWith(cloudOnlyBook, undefined, true);
   });
+
+  it('excludes BookOrbit-synced ebooks and audiobooks from Upload All and Download All (#8704)', () => {
+    withSettings();
+    const bookOrbitDownloaded = {
+      ...localOnlyBook,
+      hash: 'bo-dl',
+      metadata: {
+        title: 'BO Downloaded',
+        author: 'A',
+        language: 'en',
+        bookOrbitSource: 'bookorbit-ebook://42/101',
+      },
+    };
+    const bookOrbitRemote = {
+      ...cloudOnlyBook,
+      hash: 'bo-remote',
+      metadata: {
+        title: 'BO Remote',
+        author: 'A',
+        language: 'en',
+        bookOrbitSource: 'bookorbit-ebook://42/102',
+      },
+    };
+    const bookOrbitAudio = {
+      ...localOnlyBook,
+      hash: 'bo-audio',
+      format: 'BOOKORBIT' as const,
+      filePath: 'bookorbit://77',
+    };
+    useLibraryStore.setState({
+      getVisibleLibrary: () => [bookOrbitDownloaded, bookOrbitRemote, bookOrbitAudio],
+    });
+    render(<TransferQueuePanel />);
+    expect(screen.queryByLabelText('Upload All')).toBeNull();
+    expect(screen.queryByLabelText('Download All')).toBeNull();
+  });
 });

@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   login: vi.fn(),
   opds: vi.fn(async (_verbose?: boolean) => {}),
   abs: vi.fn(async () => {}),
+  bookorbit: vi.fn(async () => {}),
   pull: vi.fn(async (_full?: boolean, _verbose?: boolean) => {}),
   stages: [] as (() => Promise<void>)[],
 }));
@@ -20,6 +21,9 @@ vi.mock('@/hooks/useOPDSSubscriptions', () => ({
   useOPDSSubscriptions: () => ({ checkOPDSSubscriptions: h.opds }),
 }));
 vi.mock('@/hooks/useABSSync', () => ({ useABSSync: () => ({ checkABSServers: h.abs }) }));
+vi.mock('@/hooks/useBookOrbitLibrarySync', () => ({
+  useBookOrbitLibrarySync: () => ({ checkBookOrbitLibrary: h.bookorbit }),
+}));
 vi.mock('@/hooks/usePullToRefresh', () => ({
   usePullToRefresh: (_ref: unknown, ...stages: (() => Promise<void>)[]) => {
     h.stages = stages;
@@ -130,6 +134,7 @@ for (const [stage, fullRefresh] of [false, true].entries()) {
       expect(h.pull).not.toHaveBeenCalled();
       expect(h.opds).not.toHaveBeenCalled();
       expect(h.abs).not.toHaveBeenCalled();
+      expect(h.bookorbit).not.toHaveBeenCalled();
     });
 
     it('ignores disabled and deleted sources when deciding whether to prompt', async () => {
@@ -166,6 +171,40 @@ for (const [stage, fullRefresh] of [false, true].entries()) {
       expect(h.login).not.toHaveBeenCalled();
       expect(h.pull).toHaveBeenCalledWith(fullRefresh, true);
       expect(h.abs).toHaveBeenCalledOnce();
+      expect(h.bookorbit).toHaveBeenCalledOnce();
     });
   });
 }
+
+describe('useLibraryRefresh error isolation and ref freshness', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    h.user = { id: 'test-user' };
+    useSettingsStore.setState({ settings: { bookorbit: { enabled: true } } as never });
+  });
+
+  it('continues running checkBookOrbitLibrary even when pullLibrary rejects', async () => {
+    h.pull.mockRejectedValueOnce(new Error('Cloud pull failed'));
+    renderHook(() => useLibraryRefresh({ current: null }, h.pull));
+    await h.stages[0]!();
+    expect(h.opds).toHaveBeenCalledOnce();
+    expect(h.abs).toHaveBeenCalledOnce();
+    expect(h.bookorbit).toHaveBeenCalledOnce();
+  });
+
+  it('uses the latest user via refreshRef across rerenders', async () => {
+    h.user = null;
+    useSettingsStore.setState({ settings: {} as never });
+    const { rerender } = renderHook(() => useLibraryRefresh({ current: null }, h.pull));
+    const initialStage = h.stages[0]!;
+    await initialStage();
+    expect(h.login).toHaveBeenCalledOnce();
+
+    h.login.mockClear();
+    h.user = { id: 'signed-in-now' };
+    rerender();
+    await initialStage();
+    expect(h.login).not.toHaveBeenCalled();
+    expect(h.pull).toHaveBeenCalledOnce();
+  });
+});

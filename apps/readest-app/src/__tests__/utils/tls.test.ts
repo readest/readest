@@ -1,7 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import type { ClientOptions } from '@tauri-apps/plugin-http';
-import { allowsSelfSignedCert, tlsFetch, tlsFetchOptions } from '@/utils/tls';
+import {
+  allowsSelfSignedCert,
+  allowsSelfSignedCertAt,
+  tlsFetch,
+  tlsFetchOptions,
+} from '@/utils/tls';
 
 describe('allowsSelfSignedCert', () => {
   it('keeps accepting self-signed certs for a server saved before the option existed', () => {
@@ -62,7 +67,14 @@ describe('tlsFetch', () => {
 
   it('verifies a redirect to another origin and sends it no credentials', async () => {
     const fetch = respond(redirect(302, 'https://cdn.example.com/book.epub'), new Response('epub'));
-    const headers = { Authorization: 'Basic dTpw', Cookie: 's=1', Accept: '*/*' };
+    const headers = {
+      Authorization: 'Basic dTpw',
+      Cookie: 's=1',
+      'Proxy-Authorization': 'Basic x',
+      'X-Auth-User': 'u',
+      'X-Auth-Key': 'k',
+      Accept: '*/*',
+    };
     const res = await tlsFetch(fetch, 'https://books.lan/get/1', { headers }, true);
     expect(await res.text()).toBe('epub');
     const [url, init] = fetch.mock.calls[1]!;
@@ -89,10 +101,98 @@ describe('tlsFetch', () => {
     ]);
   });
 
+  it('honors redirect: error by cancelling body and throwing TypeError', async () => {
+    const cancelSpy = vi.fn(async () => {});
+    const res = redirect(302, '/next');
+    Object.defineProperty(res, 'body', { value: { cancel: cancelSpy } });
+    const fetch = respond(res);
+    await expect(
+      tlsFetch(fetch, 'https://books.lan/start', { redirect: 'error' }, true),
+    ).rejects.toThrow('Failed to fetch: redirect not allowed');
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns redirect response directly when redirect is manual', async () => {
+    const fetch = respond(redirect(302, '/next'));
+    const res = await tlsFetch(fetch, 'https://books.lan/start', { redirect: 'manual' }, true);
+    expect(res.status).toBe(302);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects redirects to non-http(s) protocols', async () => {
+    const fetch = respond(redirect(302, 'file:///etc/passwd'));
+    await expect(tlsFetch(fetch, 'https://books.lan/start', {}, true)).rejects.toThrow(
+      'Failed to fetch: unsupported redirect protocol',
+    );
+  });
+
   it('gives up on a redirect loop', async () => {
     const fetch = vi.fn(async () => redirect(302, '/loop'));
     await expect(tlsFetch(fetch, 'https://books.lan/loop', {}, true)).rejects.toThrow(
       'Too many redirects',
     );
+  });
+});
+
+describe('allowsSelfSignedCertAt', () => {
+  it('enforces opt-in and same-origin URL matching', () => {
+    expect(
+      allowsSelfSignedCertAt(
+        { allowSelfSignedCert: false, url: 'https://books.lan' },
+        'https://books.lan/a',
+      ),
+    ).toBe(false);
+    expect(allowsSelfSignedCertAt({ allowSelfSignedCert: true }, 'https://books.lan/a')).toBe(true);
+    expect(
+      allowsSelfSignedCertAt(
+        { allowSelfSignedCert: true, url: 'https://books.lan' },
+        'https://books.lan/a',
+      ),
+    ).toBe(true);
+    expect(
+      allowsSelfSignedCertAt(
+        { allowSelfSignedCert: true, url: 'https://books.lan' },
+        'https://other.example/a',
+      ),
+    ).toBe(false);
+    expect(
+      allowsSelfSignedCertAt(
+        { allowSelfSignedCert: true, url: 'not-a-url' },
+        'https://books.lan/a',
+      ),
+    ).toBe(false);
+    expect(
+      allowsSelfSignedCertAt(
+        { allowSelfSignedCert: undefined, url: 'https://books.lan' },
+        'https://books.lan/a',
+      ),
+    ).toBe(true);
+    expect(
+      allowsSelfSignedCertAt({ allowSelfSignedCert: true, url: 'https://books.lan' }, '/a'),
+    ).toBe(true);
+    expect(
+      allowsSelfSignedCertAt(
+        { allowSelfSignedCert: true, url: 'https://books.lan' },
+        '//other.example/a',
+      ),
+    ).toBe(false);
+    expect(
+      allowsSelfSignedCertAt(
+        { allowSelfSignedCert: true, url: 'https://books.lan' },
+        'https://books.lan:8443/a',
+      ),
+    ).toBe(false);
+    expect(
+      allowsSelfSignedCertAt(
+        { allowSelfSignedCert: true, url: 'https://books.lan' },
+        'http://books.lan/a',
+      ),
+    ).toBe(false);
+    expect(
+      allowsSelfSignedCertAt(
+        { allowSelfSignedCert: true, url: 'https://books.lan' },
+        'http://[invalid',
+      ),
+    ).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -32,6 +32,8 @@ type GrimmoryToggleField = 'syncProgress' | 'syncNotes' | 'syncStats' | 'syncBoo
 
 const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
   const _ = useTranslation();
+  const tRef = useRef(_);
+  tRef.current = _;
   const { settings, setSettings, saveSettings } = useSettingsStore();
   const { envConfig } = useEnv();
   const grimmory = settings.grimmory;
@@ -57,7 +59,7 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
 
   const [saveCustomHeaders] = useState(() =>
     debounce((input: string) => {
-      const parsed = parseCustomHeadersInput(input);
+      const parsed = parseCustomHeadersInput(input, tRef.current);
       if (parsed.error) {
         setHeaderError(parsed.error);
         return;
@@ -68,7 +70,7 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
   );
 
   const handleConnect = async () => {
-    const parsedHeaders = parseCustomHeadersInput(customHeadersInput);
+    const parsedHeaders = parseCustomHeadersInput(customHeadersInput, _);
     if (parsedHeaders.error) {
       setHeaderError(parsedHeaders.error);
       return;

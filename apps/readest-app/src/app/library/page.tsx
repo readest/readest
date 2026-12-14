@@ -27,6 +27,7 @@ import { addLibrarySearchHistory } from './utils/searchHistory';
 import type { LibrarySearchTarget } from '@/types/book';
 import { navigateToLibrary, navigateToReader } from '@/utils/nav';
 import { splitLibraryOpenIds } from '@/utils/audiobook';
+import { resolveBookOrbitTargetHash } from '@/services/bookorbit/librarySync';
 import { listFormater, markBookDeleted } from '@/utils/book';
 import { getImportErrorMessage } from '@/services/errors';
 import { ingestFile } from '@/services/ingestService';
@@ -762,7 +763,11 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           });
         }
         if (readerIds.length > 0) {
-          navigateToReader(router, readerIds);
+          const resolvedIds = readerIds.map((id) => {
+            const matched = libraryBooks.find((book) => book.hash === id);
+            return matched ? resolveBookOrbitTargetHash(matched) : id;
+          });
+          navigateToReader(router, resolvedIds);
         }
       }
     }

@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { Book } from '@/types/book';
+import { isBookOrbitSyncedBook } from '@/services/bookorbit/audiobookId';
 import { getBookWithUpdatedMetadata } from '@/utils/book';
 import { BookMetadata } from '@/libs/document';
 import { useEnv } from '@/context/EnvContext';
@@ -139,20 +140,31 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   };
 
   useEffect(() => {
+    let cancelled = false;
+    setBookMeta(book.metadata || null);
+    setFileSize(null);
     const fetchBookDetails = async () => {
-      const appService = await envConfig.getAppService();
       try {
+        const appService = await envConfig.getAppService();
         let details = book.metadata || null;
         if (!details && book.downloadedAt) {
           details = await appService.fetchBookDetails(book);
         }
+        if (cancelled) return;
         setBookMeta(details);
         const size = await appService.getBookFileSize(book);
+        if (cancelled) return;
         setFileSize(size);
-      } finally {
+      } catch (err) {
+        if (!cancelled) {
+          console.warn('Failed to fetch book details:', err);
+        }
       }
     };
     fetchBookDetails();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book]);
 
@@ -183,8 +195,14 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   // Pinned, the panel stays as a local copy comes or goes: read what Export and Share can use.
   const refreshFileSize = async () => {
     if (!isPinned) return;
-    const appService = await envConfig.getAppService();
-    setFileSize(await appService.getBookFileSize(book));
+    try {
+      const appService = await envConfig.getAppService();
+      const size = await appService.getBookFileSize(book);
+      if (bookHashRef.current !== book.hash) return;
+      setFileSize(size);
+    } catch (err) {
+      console.warn('Failed to refresh file size:', err);
+    }
   };
 
   const handleCancelEdit = () => {
@@ -313,8 +331,14 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   const handleBookExport = async () => {
     setIsLoading(true);
     setTimeout(async () => {
-      const success = await appService?.exportBook(book);
-      setIsLoading(false);
+      let success = false;
+      try {
+        success = Boolean(await appService?.exportBook(book));
+      } catch (err) {
+        console.warn('Failed to export book:', err);
+      } finally {
+        setIsLoading(false);
+      }
       if (!isWebAppPlatform()) {
         eventDispatcher.dispatch('toast', {
           type: success ? 'info' : 'error',
@@ -395,7 +419,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
           onDeleteLocalCopy={handleBookDeleteLocalCopy ? handleDeleteLocalCopy : undefined}
           onDownload={handleBookDownload ? handleRedownload : undefined}
           onUpload={handleBookUpload ? handleReupload : undefined}
-          onShare={handleShare}
+          onShare={isBookOrbitSyncedBook(book) ? undefined : handleShare}
           onExport={handleBookExport}
           onDownloadOffline={
             handleBookOfflineDownload && isAbsOfflineCapable(book)

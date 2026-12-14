@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFlowState } from '@/services/sync/dataFlow/log';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, renderHook } from '@testing-library/react';
 import type { SetStateAction } from 'react';
 
 import type { Book } from '@/types/book';
@@ -59,6 +59,11 @@ vi.mock('@/services/sync/syncCategories', () => ({
   isSyncCategoryEnabled: (id: string) => id !== 'book' || routing.booksSyncEnabled,
 }));
 
+const mockDownloadBookOrbitEbook = vi.hoisted(() => vi.fn());
+vi.mock('@/services/bookorbit/librarySync', () => ({
+  downloadBookOrbitEbook: (...args: unknown[]) => mockDownloadBookOrbitEbook(...args),
+}));
+
 vi.mock('@/services/sync/file/runLibrarySync', () => ({
   runFileBookUpload,
   runFileBookDownload,
@@ -102,8 +107,14 @@ const setup = (appService: AppService | null = null) => {
   return { result, updateBook, getProgress: () => progressState };
 };
 
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
+  mockDownloadBookOrbitEbook.mockReset();
   routing.readestEnabled = true;
   routing.booksSyncEnabled = true;
   routing.backends = [];
@@ -386,5 +397,222 @@ describe('useBookTransferActions download routing (issue #5062)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('useBookTransferActions BookOrbit handling (#8704)', () => {
+  it('refuses to upload BookOrbit-synced ebooks to Readest Cloud', async () => {
+    routing.readestEnabled = true;
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    const { result } = setup();
+    const boBook = makeBook({
+      metadata: {
+        title: 'Dune',
+        author: 'Frank Herbert',
+        language: 'en',
+        bookOrbitSource: 'bookorbit-ebook://42/101',
+      },
+    });
+
+    const ok = await result.current.handleBookUpload(boBook);
+    expect(ok).toBe(false);
+    expect(queueUpload).not.toHaveBeenCalled();
+    expect(runFileBookUpload).not.toHaveBeenCalled();
+    expect(dispatchSpy).toHaveBeenCalledWith('toast', expect.objectContaining({ type: 'info' }));
+  });
+
+  it('downloads BookOrbit ebooks via downloadBookOrbitEbook without duplicate updateBook write', async () => {
+    const boBook = makeBook({
+      title: 'Dune',
+      downloadedAt: null,
+      metadata: {
+        title: 'Dune',
+        author: 'Frank Herbert',
+        language: 'en',
+        bookOrbitSource: 'bookorbit-ebook://42/101',
+      },
+    });
+    const updatedBook = { ...boBook, downloadedAt: 9999 };
+    mockDownloadBookOrbitEbook.mockResolvedValueOnce({ ok: true, book: updatedBook });
+
+    const { result, updateBook } = setup({} as AppService);
+    const ok = await result.current.handleBookDownload(boBook, { queued: false });
+
+    expect(ok).toBe(true);
+    expect(mockDownloadBookOrbitEbook).toHaveBeenCalledTimes(1);
+    expect(updateBook).not.toHaveBeenCalled();
+  });
+
+  it('toasts error when downloadBookOrbitEbook returns { ok: false }', async () => {
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    const boBook = makeBook({
+      title: 'Dune',
+      downloadedAt: null,
+      metadata: {
+        title: 'Dune',
+        author: 'Frank Herbert',
+        language: 'en',
+        bookOrbitSource: 'bookorbit-ebook://42/101',
+      },
+    });
+    mockDownloadBookOrbitEbook.mockResolvedValueOnce({ ok: false });
+
+    const { result, updateBook, getProgress } = setup({} as AppService);
+    const ok = await result.current.handleBookDownload(boBook, { queued: false });
+
+    expect(ok).toBe(false);
+    expect(getProgress()).toEqual({});
+    expect(updateBook).not.toHaveBeenCalled();
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      'toast',
+      expect.objectContaining({ type: 'error', message: 'Failed to download book: Dune' }),
+    );
+  });
+
+  it('skips updateBook and dispatches info toast when downloadBookOrbitEbook returns { ok: true, deduplicated: true }', async () => {
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    const boBook = makeBook({
+      title: 'Dune',
+      downloadedAt: null,
+      metadata: {
+        title: 'Dune',
+        author: 'Frank Herbert',
+        language: 'en',
+        bookOrbitSource: 'bookorbit-ebook://42/101',
+      },
+    });
+    const mergedBook = { ...boBook, hash: 'existing-local-hash', downloadedAt: 9999 };
+    mockDownloadBookOrbitEbook.mockResolvedValueOnce({
+      ok: true,
+      book: mergedBook,
+      deduplicated: true,
+    });
+
+    const { result, updateBook } = setup({} as AppService);
+    const ok = await result.current.handleBookDownload(boBook, { queued: false });
+
+    expect(ok).toBe(true);
+    expect(updateBook).not.toHaveBeenCalled();
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      'toast',
+      expect.objectContaining({ type: 'info', message: 'Book downloaded: Dune' }),
+    );
+  });
+
+  it('catches downloadBookOrbitEbook rejection, finishes tracker, toasts error, and returns false', async () => {
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    const boBook = makeBook({
+      title: 'Dune',
+      downloadedAt: null,
+      metadata: {
+        title: 'Dune',
+        author: 'Frank Herbert',
+        language: 'en',
+        bookOrbitSource: 'bookorbit-ebook://42/101',
+      },
+    });
+    mockDownloadBookOrbitEbook.mockRejectedValueOnce(new Error('Disk full'));
+
+    const { result, updateBook, getProgress } = setup({} as AppService);
+    const ok = await result.current.handleBookDownload(boBook, { queued: false });
+
+    expect(ok).toBe(false);
+    expect(getProgress()).toEqual({});
+    expect(updateBook).not.toHaveBeenCalled();
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      'toast',
+      expect.objectContaining({ type: 'error', message: 'Failed to download book: Dune' }),
+    );
+  });
+
+  it('coalesces concurrent BookOrbit downloads without duplicate toasts, respects silent, and returns false when appService is null', async () => {
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    const boBook = makeBook({
+      title: 'Dune',
+      downloadedAt: null,
+      metadata: {
+        title: 'Dune',
+        author: 'Frank Herbert',
+        language: 'en',
+        bookOrbitSource: 'bookorbit-ebook://42/101',
+      },
+    });
+
+    // 1) !appService returns false
+    const nullSetup = setup(null);
+    expect(await nullSetup.result.current.handleBookDownload(boBook, { queued: false })).toBe(
+      false,
+    );
+
+    // 2) Concurrent calls coalesce with single toast and clean progress
+    let resolveFlight!: (val: { ok: boolean }) => void;
+    const sharedPromise = new Promise<{ ok: boolean }>((r) => {
+      resolveFlight = r;
+    });
+    mockDownloadBookOrbitEbook
+      .mockImplementationOnce(() => sharedPromise)
+      .mockImplementationOnce(() => sharedPromise);
+    const { result, getProgress } = setup({} as AppService);
+    const p1 = result.current.handleBookDownload(boBook, { queued: false });
+    const p2 = result.current.handleBookDownload(boBook, { queued: false });
+    expect(mockDownloadBookOrbitEbook).toHaveBeenCalledTimes(2);
+    expect(mockDownloadBookOrbitEbook.mock.calls[0]?.[2]).toEqual(expect.any(Function));
+    expect(mockDownloadBookOrbitEbook.mock.calls[1]?.[2]).toBeUndefined();
+    resolveFlight({ ok: true });
+    expect(await Promise.all([p1, p2])).toEqual([true, true]);
+    expect(getProgress()).toEqual({});
+    const infoToasts = dispatchSpy.mock.calls.filter(
+      ([ev, payload]) => ev === 'toast' && (payload as { type?: string })?.type === 'info',
+    );
+    expect(infoToasts).toHaveLength(1);
+
+    // 2b) Concurrent rejection returns [false, false] with a single error toast
+    dispatchSpy.mockClear();
+    let rejectFlight!: (err: Error) => void;
+    const failingFlight = new Promise<{ ok: boolean }>((_, rej) => {
+      rejectFlight = rej;
+    });
+    mockDownloadBookOrbitEbook
+      .mockImplementationOnce(() => failingFlight)
+      .mockImplementationOnce(() => failingFlight);
+    const r1 = result.current.handleBookDownload(boBook, { queued: false });
+    const r2 = result.current.handleBookDownload(boBook, { queued: false });
+    rejectFlight(new Error('network lost'));
+    expect(await Promise.all([r1, r2])).toEqual([false, false]);
+    const errorToasts = dispatchSpy.mock.calls.filter(
+      ([ev, payload]) => ev === 'toast' && (payload as { type?: string })?.type === 'error',
+    );
+    expect(errorToasts).toHaveLength(1);
+
+    // 3) silent: true suppresses toast
+    dispatchSpy.mockClear();
+    mockDownloadBookOrbitEbook.mockResolvedValueOnce({ ok: true });
+    expect(await result.current.handleBookDownload(boBook, { silent: true })).toBe(true);
+    expect(dispatchSpy).not.toHaveBeenCalledWith('toast', expect.anything());
+  });
+
+  it('returns false and toasts error when Readest Cloud is off after file mirror fails or appService is null on non-queued download', async () => {
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    routing.readestEnabled = false;
+    routing.backends = ['webdav'];
+    runFileBookDownload.mockResolvedValueOnce(false);
+
+    const { result } = setup({ downloadBook: vi.fn() } as unknown as AppService);
+    const book = makeBook({ uploadedAt: 12345 });
+    expect(await result.current.handleBookDownload(book, { queued: false })).toBe(false);
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      'toast',
+      expect.objectContaining({ type: 'error', message: 'Failed to download book: Title' }),
+    );
+
+    dispatchSpy.mockClear();
+    routing.readestEnabled = true;
+    routing.backends = [];
+    const nullSetup = setup(null);
+    expect(await nullSetup.result.current.handleBookDownload(book, { queued: false })).toBe(false);
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      'toast',
+      expect.objectContaining({ type: 'error', message: 'Failed to download book: Title' }),
+    );
   });
 });

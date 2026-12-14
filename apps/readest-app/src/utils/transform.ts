@@ -11,6 +11,7 @@ import {
 import { DBBookConfig, DBBook, DBBookNote } from '@/types/records';
 import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
 import { restoreAbsBookFields } from './audiobook';
+import { parseBookOrbitAudioFilePath } from '@/services/bookorbit/audiobookId';
 
 // Postgres text columns reject NUL. Kept here rather than in sanitize.ts, which
 // loads DOMPurify: the sync API route imports this module on every cold start.
@@ -199,6 +200,13 @@ export const transformBookFromDB = (dbBook: DBBook): Book => {
   // rides in metadata and is rebuilt here along with the badge fields.
   if (book.format === 'ABS') {
     restoreAbsBookFields(book);
+  }
+  if (
+    book.format === 'BOOKORBIT' &&
+    !book.filePath &&
+    parseBookOrbitAudioFilePath(book.metadata?.bookOrbitSource) !== null
+  ) {
+    book.filePath = book.metadata!.bookOrbitSource;
   }
   return book;
 };

@@ -4,6 +4,7 @@ import type { BookOrbitSettings } from '@/types/settings';
 
 vi.mock('@tauri-apps/plugin-http', () => ({ fetch: vi.fn() }));
 vi.mock('@/services/environment', () => ({
+  getNodeAPIBaseUrl: () => '',
   isTauriAppPlatform: () => false,
   getAPIBaseUrl: () => 'https://web.readest.com/api',
 }));
@@ -59,6 +60,7 @@ describe('BookOrbitClient', () => {
     expect(init.method).toBe('POST');
     const headers = init.headers as Record<string, string>;
     expect(headers['X-Auth-User']).toBe('alice');
+    expect(headers['x-auth-user']).toBeUndefined();
     expect(headers['X-Auth-Key']).toBe('a'.repeat(32));
     const body = JSON.parse(init.body as string) as Record<string, unknown>;
     expect(body['deviceId']).toBe('device-1');
@@ -157,13 +159,62 @@ describe('BookOrbitClient', () => {
   it('does not let custom headers override BookOrbit auth headers', async () => {
     const fetchMock = setFetch(async () => jsonResponse(200, { results: [], unmatched: [] }));
     const client = new BookOrbitClient(
-      makeConfig({ customHeaders: { 'X-Auth-Key': 'attacker-supplied' } }),
+      makeConfig({
+        customHeaders: {
+          'X-Auth-Key': 'attacker-supplied',
+          'x-auth-user': 'evil',
+          authorization: 'Bearer evil',
+        },
+      }),
     );
     await client.exchangeAnnotations([]);
 
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     const headers = init.headers as Record<string, string>;
     expect(headers['X-Auth-Key']).toBe('a'.repeat(32));
+    expect(headers['X-Auth-User']).toBe('alice');
+    expect(headers['x-auth-user']).toBeUndefined();
+    expect(headers['authorization']).toBeUndefined();
+  });
+
+  it('disables automatic redirects on requests and connect()', async () => {
+    const fetchMock = setFetch(async () => jsonResponse(200, { results: [], unmatched: [] }));
+    const client = new BookOrbitClient(makeConfig());
+    await client.exchangeAnnotations([]);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.redirect).toBe('error');
+
+    const lanFetch = setFetch(async () => jsonResponse(200, { user: { id: 1 } }));
+    const lanClient = new BookOrbitClient(makeConfig({ serverUrl: 'http://192.168.1.50:8080' }));
+    await lanClient.connect();
+    const [, connectInit] = lanFetch.mock.calls[0] as [string, RequestInit];
+    expect(connectInit.redirect).toBe('error');
+  });
+
+  it('rejects invalid, empty, or non-http(s) serverUrl values and strips query/fragment/userinfo', async () => {
+    expect(() => new BookOrbitClient(makeConfig({ serverUrl: '' }))).toThrow(
+      'BookOrbit serverUrl is required',
+    );
+    expect(() => new BookOrbitClient(makeConfig({ serverUrl: '   ' }))).toThrow(
+      'BookOrbit serverUrl is required',
+    );
+    expect(() => new BookOrbitClient(makeConfig({ serverUrl: 'http://[invalid' }))).toThrow(
+      TypeError,
+    );
+    expect(() => new BookOrbitClient(makeConfig({ serverUrl: 'file:///etc/passwd' }))).toThrow(
+      'BookOrbit serverUrl must use http or https',
+    );
+    expect(() => new BookOrbitClient(makeConfig({ serverUrl: 'ftp://example.com' }))).toThrow(
+      'BookOrbit serverUrl must use http or https',
+    );
+
+    const fetchMock = setFetch(async () => jsonResponse(200, { results: [], unmatched: [] }));
+    const client = new BookOrbitClient(
+      makeConfig({ serverUrl: 'https://user:pass@192.168.1.50:8080/sub/?a=1#frag' }),
+    );
+    await client.exchangeAnnotations([]);
+    const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://192.168.1.50:8080/sub/api/v1/koreader/plugin/annotations/exchange');
   });
 });
 

@@ -114,6 +114,24 @@ export type BookMetadata = {
   // The partial MD5 of an ABS ebook's file, which KOReader uses as the
   // book's id; the hash comes from the abs:// path instead (#7088).
   absFileHash?: string;
+  // BookOrbit bookshelf sync mirror (#8704): identifies the remote BookOrbit
+  // book/file (`bookorbit-ebook://<bookId>/<fileId>` or `bookorbit://<bookId>`)
+  // without colliding with device-local `filePath`.
+  bookOrbitSource?: string;
+  // True when the synced BookOrbit book also carries standalone audio assets
+  // that can be auto-paired once the ebook is downloaded.
+  bookOrbitHasAudio?: boolean;
+  // BookOrbit's `coverVersion` token so cover refreshes are detected on resync.
+  bookOrbitCoverVersion?: string;
+  // Partial MD5 of a downloaded BookOrbit ebook file, used by KOReader/BookOrbit
+  // progress & notes sync when the shelf row uses a synthetic stub hash.
+  bookOrbitFileHash?: string;
+  // Set when BookOrbit library sync (or disabling syncLibrary) tombstones a stub,
+  // distinguishing sync removals from user-initiated deletions so re-sync does not
+  // resurrect a book the user explicitly deleted (#8704).
+  bookOrbitSyncRemoved?: boolean;
+  // Hash of the existing local book that a deduplicated BookOrbit stub merged into (#8704).
+  bookOrbitMergedHash?: string;
   // The file name KOSync's File Name checksum hashes for this book, set in
   // Sync Info to match the other reader's file. Overrides the File Name
   // Format, and syncs here so every Readest device sends the same name (#7864).
@@ -612,22 +630,25 @@ export class DocumentLoader {
 
   private isCBZ(): boolean {
     return (
-      this.file.type === 'application/vnd.comicbook+zip' || this.filename.endsWith(`.${EXTS.CBZ}`)
+      this.file.type === 'application/vnd.comicbook+zip' ||
+      this.filename.toLowerCase().endsWith(`.${EXTS.CBZ}`)
     );
   }
 
   private isFB2(): boolean {
     return (
-      this.file.type === 'application/x-fictionbook+xml' || this.filename.endsWith(`.${EXTS.FB2}`)
+      this.file.type === 'application/x-fictionbook+xml' ||
+      this.filename.toLowerCase().endsWith(`.${EXTS.FB2}`)
     );
   }
 
   private isFBZ(): boolean {
+    const lower = this.filename.toLowerCase();
     return (
       this.file.type === 'application/x-zip-compressed-fb2' ||
-      this.filename.endsWith('.fb.zip') ||
-      this.filename.endsWith('.fb2.zip') ||
-      this.filename.endsWith(`.${EXTS.FBZ}`)
+      lower.endsWith('.fb.zip') ||
+      lower.endsWith('.fb2.zip') ||
+      lower.endsWith(`.${EXTS.FBZ}`)
     );
   }
 
@@ -736,7 +757,9 @@ export class DocumentLoader {
           }
           format = 'CBZ';
         } else if (this.isFBZ()) {
-          const entry = entries.find((entry) => entry.filename.endsWith(`.${EXTS.FB2}`));
+          const entry = entries.find((entry) =>
+            entry.filename.toLowerCase().endsWith(`.${EXTS.FB2}`),
+          );
           const blob = await loader.loadBlob((entry ?? entries[0]!).filename);
           const { makeFB2 } = await import('foliate-js/fb2.js');
           book = await makeFB2(blob);

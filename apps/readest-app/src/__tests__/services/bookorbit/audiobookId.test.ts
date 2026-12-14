@@ -78,6 +78,26 @@ describe('matchBookOrbitAudiobook', () => {
     expect(matchBookOrbitAudiobook(['http://localhost:13380/files/a.mp3'], SETTINGS)).toBeNull();
     expect(matchBookOrbitAudiobook([], SETTINGS)).toBeNull();
   });
+  it('ignores query/fragment lookalikes and non-safe-integer book ids', () => {
+    expect(
+      matchBookOrbitAudiobook(
+        ['http://localhost:13380/other?next=/api/v1/opds/9/download'],
+        SETTINGS,
+      ),
+    ).toBeNull();
+    expect(
+      matchBookOrbitAudiobook(
+        ['http://localhost:13380/api/v1/opds/0/download?fileId=23'],
+        SETTINGS,
+      ),
+    ).toBeNull();
+    expect(
+      matchBookOrbitAudiobook(
+        ['http://localhost:13380/api/v1/opds/99999999999999999/download?fileId=23'],
+        SETTINGS,
+      ),
+    ).toBeNull();
+  });
 });
 
 describe('bookorbit filePath', () => {

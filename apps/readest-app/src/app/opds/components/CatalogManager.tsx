@@ -473,7 +473,7 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
   const handleAddCatalog = async () => {
     if (!newCatalog.name || !newCatalog.url) return;
 
-    const parsedHeaders = parseCustomHeadersInput(newCatalog.customHeadersInput);
+    const parsedHeaders = parseCustomHeadersInput(newCatalog.customHeadersInput, _);
     if (parsedHeaders.error) {
       setHeaderError(parsedHeaders.error);
       return;

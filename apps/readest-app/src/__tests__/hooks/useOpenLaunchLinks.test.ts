@@ -15,12 +15,27 @@ const navigateToReaderMock = vi.fn();
 const getCurrentMock = vi.fn(async () => [] as string[]);
 const routerPushMock = vi.fn();
 
-const books: Record<string, { hash: string; format: string }> = {
+const books: Record<
+  string,
+  { hash: string; format: string; deletedAt?: number | null; metadata?: Record<string, unknown> }
+> = {
   epubBook: { hash: 'epubBook', format: 'EPUB' },
   absBook: { hash: 'absBook', format: 'ABS' },
+  mergedStub: {
+    hash: 'mergedStub',
+    format: 'EPUB',
+    deletedAt: 100,
+    metadata: { bookOrbitMergedHash: 'epubBook' },
+  },
+  deletedBook: {
+    hash: 'deletedBook',
+    format: 'EPUB',
+    deletedAt: 100,
+  },
 };
 
 const libraryState = {
+  library: Object.values(books),
   libraryLoaded: true,
   getBookByHash: (hash: string) => books[hash] ?? (hash.startsWith('book') ? { hash } : undefined),
   updateBook: vi.fn(),
@@ -216,6 +231,26 @@ describe('useOpenLaunchLinks — reader already mounted (annotation link)', () =
       urls: ['readest://book/missing/annotation/n1'],
     });
     await new Promise((r) => setTimeout(r, 0));
+    expect(libraryState.setCheckPendingLaunchLink).toHaveBeenCalledWith(false);
+  });
+
+  it('resolves merged BookOrbit stub hash and ignores deleted books on deep link', async () => {
+    window.history.replaceState({}, '', '/library');
+    renderHook(() => useOpenLaunchLinks());
+
+    await eventDispatcher.dispatch('app-incoming-url', {
+      urls: ['readest://book/mergedStub/annotation/n1'],
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(navigateToReaderMock).toHaveBeenCalledWith(expect.anything(), ['epubBook']);
+
+    navigateToReaderMock.mockClear();
+    libraryState.setCheckPendingLaunchLink.mockClear();
+    await eventDispatcher.dispatch('app-incoming-url', {
+      urls: ['readest://book/deletedBook/annotation/n1'],
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(navigateToReaderMock).not.toHaveBeenCalled();
     expect(libraryState.setCheckPendingLaunchLink).toHaveBeenCalledWith(false);
   });
 });

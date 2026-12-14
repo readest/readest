@@ -90,4 +90,65 @@ describe('autoPairBookOrbitAudiobook', () => {
     expect(await autoPairBookOrbitAudiobook(deps)).toBe(false);
     expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
   });
+
+  it('skips non-EPUB books and coalesces concurrent in-flight auto-pair calls', async () => {
+    const nonEpub = makeDeps({
+      book: {
+        hash: 'pdf-1',
+        format: 'PDF',
+        title: 'PDF Book',
+        author: 'A',
+        createdAt: 0,
+        updatedAt: 0,
+      },
+    });
+    expect(await autoPairBookOrbitAudiobook(nonEpub)).toBe(false);
+    expect(nonEpub.loadManifest).not.toHaveBeenCalled();
+
+    let resolveManifest!: (v: unknown) => void;
+    const loadManifest = vi.fn(
+      () =>
+        new Promise((r) => {
+          resolveManifest = r;
+        }),
+    );
+    const bookCoalesce = {
+      hash: 'book-coalesce',
+      format: 'EPUB' as const,
+      title: 'The Hobbit',
+      author: 'Tolkien',
+      createdAt: 0,
+      updatedAt: 0,
+    };
+    const deps1 = makeDeps({ book: bookCoalesce, loadManifest } as never);
+    const deps2 = makeDeps({ book: bookCoalesce, loadManifest } as never);
+    const p1 = autoPairBookOrbitAudiobook(deps1);
+    const p2 = autoPairBookOrbitAudiobook(deps2);
+    for (let i = 0; i < 5 && !resolveManifest; i++) {
+      await Promise.resolve();
+    }
+    resolveManifest(manifest);
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1).toBe(true);
+    expect(r2).toBe(true);
+    expect(loadManifest).toHaveBeenCalledTimes(1);
+  });
+
+  it('aborts saving if freshConfig already gained an audiobook pairing concurrently', async () => {
+    const deps = makeDeps({
+      book: {
+        hash: 'book-race',
+        format: 'EPUB',
+        title: 'The Hobbit',
+        author: 'Tolkien',
+        createdAt: 0,
+        updatedAt: 0,
+      },
+    });
+    vi.mocked(deps.appService.loadBookConfig)
+      .mockResolvedValueOnce({} as never)
+      .mockResolvedValueOnce({ audiobook: { bookorbit: { bookId: 99 } } } as never);
+    expect(await autoPairBookOrbitAudiobook(deps)).toBe(false);
+    expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
+  });
 });

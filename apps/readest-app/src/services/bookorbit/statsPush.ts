@@ -1,3 +1,4 @@
+import { useLibraryStore } from '@/store/libraryStore';
 import type { PageStatEvent, StatBook } from '@/types/statistics';
 import type { PageStatsBookWire } from './types';
 
@@ -16,13 +17,20 @@ export interface StatsPushClient {
   uploadPageStats(books: PageStatsBookWire[]): Promise<void>;
 }
 
-const toWireBooks = (events: PageStatEvent[]): PageStatsBookWire[] => {
+const resolveBookOrbitHash = (bookMd5: string, fileHashByBookHash: Map<string, string>): string =>
+  fileHashByBookHash.get(bookMd5) ?? bookMd5;
+
+const toWireBooks = (
+  events: PageStatEvent[],
+  fileHashByBookHash: Map<string, string>,
+): PageStatsBookWire[] => {
   const byHash = new Map<string, PageStatsBookWire>();
   for (const event of events) {
-    let book = byHash.get(event.bookMd5);
+    const wireHash = resolveBookOrbitHash(event.bookMd5, fileHashByBookHash);
+    let book = byHash.get(wireHash);
     if (!book) {
-      book = { hash: event.bookMd5, events: [] };
-      byHash.set(event.bookMd5, book);
+      book = { hash: wireHash, events: [] };
+      byHash.set(wireHash, book);
     }
     book.events.push({
       page: event.page,
@@ -51,16 +59,26 @@ export const pushStatsToBookOrbit = async (
   const events = rawEvents.filter((event) => event.startTime >= 1 && event.totalPages >= 1);
   if (events.length === 0) return;
 
+  // Map synthetic BookOrbit stub hashes to the downloaded file's KOReader partial-MD5
+  // so BookOrbit can match stats back to the right book (#8704).
+  const fileHashByBookHash = new Map<string, string>();
+  for (const libBook of useLibraryStore.getState().library) {
+    if (libBook.metadata?.bookOrbitFileHash) {
+      fileHashByBookHash.set(libBook.hash, libBook.metadata.bookOrbitFileHash);
+    }
+  }
+
   let i = 0;
   while (i < events.length) {
     const hashes = new Set<string>();
     let end = i;
     while (end < events.length && end - i < MAX_EVENTS_PER_REQUEST) {
       const event = events[end]!;
-      if (!hashes.has(event.bookMd5) && hashes.size === MAX_BOOKS_PER_REQUEST) {
+      const wireHash = resolveBookOrbitHash(event.bookMd5, fileHashByBookHash);
+      if (!hashes.has(wireHash) && hashes.size === MAX_BOOKS_PER_REQUEST) {
         break;
       }
-      hashes.add(event.bookMd5);
+      hashes.add(wireHash);
       end++;
     }
 
@@ -79,7 +97,7 @@ export const pushStatsToBookOrbit = async (
     }
 
     const chunk = events.slice(i, end);
-    await client.uploadPageStats(toWireBooks(chunk));
+    await client.uploadPageStats(toWireBooks(chunk, fileHashByBookHash));
     const lastStartTime = chunk[chunk.length - 1]!.startTime;
     if (end === events.length || events[end]!.startTime !== lastStartTime) {
       await stats.setCursor('bookorbit-push', lastStartTime);

@@ -3,6 +3,7 @@ import { useRouter } from 'next/navigation';
 import { getCurrent } from '@tauri-apps/plugin-deep-link';
 import { useEnv } from '@/context/EnvContext';
 import { useLibraryStore } from '@/store/libraryStore';
+import { resolveBookOrbitTargetHash } from '@/services/bookorbit/librarySync';
 import { useReaderStore } from '@/store/readerStore';
 import { useBookTransferActions } from '@/app/library/hooks/useBookTransferActions';
 import { isTauriAppPlatform } from '@/services/environment';
@@ -71,10 +72,14 @@ export function useOpenLaunchLinks() {
 
   // Opens a book, at `cfi` when given. Every branch that stays put releases the
   // Library gate; the ones that navigate away rely on its unmount release.
-  const openBook = async (bookHash: string, cfi?: string) => {
+  const openBook = async (bookHash: string, cfi?: string, autoplay?: boolean) => {
     try {
-      const book = getBookByHash(bookHash);
-      if (!book) {
+      const initialBook = getBookByHash(bookHash);
+      const preResolvedHash = initialBook ? resolveBookOrbitTargetHash(initialBook) : bookHash;
+      const book =
+        (preResolvedHash !== bookHash ? getBookByHash(preResolvedHash) : initialBook) ??
+        initialBook;
+      if (!book || book.deletedAt != null) {
         eventDispatcher.dispatch('toast', {
           type: 'warning',
           message: _('Book not in your library'),
@@ -83,10 +88,11 @@ export function useOpenLaunchLinks() {
         releaseLaunchLinkGate();
         return;
       }
+      const resolvedBookHash = book.hash;
       // A streaming audiobook has no document: always open it in the player,
       // before the reader checks (an in-place switch would hang on the spinner).
       if (isAudiobook(book)) {
-        router.push(`/player?id=${bookHash}`);
+        router.push(`/player?id=${resolvedBookHash}`);
         return;
       }
 
@@ -94,7 +100,9 @@ export function useOpenLaunchLinks() {
       // a goTo on one would leave the reader stuck (#4887).
       if (cfi) {
         const { viewStates, bookKeys, setPreviewMode } = useReaderStore.getState();
-        const openKey = bookKeys.find((key) => key.startsWith(bookHash) && viewStates[key]?.view);
+        const openKey = bookKeys.find(
+          (key) => key.startsWith(resolvedBookHash) && viewStates[key]?.view,
+        );
         if (openKey) {
           viewStates[openKey]!.view!.goTo(cfi);
           setPreviewMode(openKey, true);
@@ -109,16 +117,19 @@ export function useOpenLaunchLinks() {
         return;
       }
 
+      const targetHash = resolveBookOrbitTargetHash(book);
+      if (autoplay) setPendingTTSAutoplay(targetHash);
+
       // A mounted reader doesn't re-init on router.push, so switch the book in
       // place (useBooksManager focuses it if open), carrying the cfi.
       if (window.location.pathname.startsWith('/reader')) {
-        eventDispatcher.dispatch('open-book-in-reader', { bookHash, cfi });
+        eventDispatcher.dispatch('open-book-in-reader', { bookHash: targetHash, cfi });
         return;
       }
 
       // No reader mounted: navigate fresh (FoliateViewer reads ?cfi= at init).
-      if (cfi) navigateToReader(router, [bookHash], `cfi=${encodeURIComponent(cfi)}`);
-      else navigateToReader(router, [bookHash]);
+      if (cfi) navigateToReader(router, [targetHash], `cfi=${encodeURIComponent(cfi)}`);
+      else navigateToReader(router, [targetHash]);
     } catch (err) {
       // A throw must still release the gate, or it stays blank forever.
       releaseLaunchLinkGate();
@@ -132,11 +143,7 @@ export function useOpenLaunchLinks() {
       return {
         id: 'launchBookUrls',
         needsLibrary: true,
-        open: () => {
-          // Android Auto cold-resume: start read-aloud once this book's view inits.
-          if (book.autoplay) setPendingTTSAutoplay(book.bookHash);
-          return openBook(book.bookHash, book.cfi);
-        },
+        open: () => openBook(book.bookHash, book.cfi, book.autoplay),
       };
     }
     const annotation = parseAnnotationDeepLink(url);

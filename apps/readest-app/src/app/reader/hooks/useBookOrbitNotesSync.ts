@@ -198,7 +198,7 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
           client,
           store,
           book: {
-            hash: book.hash,
+            hash: book.metadata?.bookOrbitFileHash ?? book.hash,
             title: book.title,
             author: book.author,
             readingStatus: book.readingStatus,

@@ -1,7 +1,8 @@
-import type { RefObject } from 'react';
+import { type RefObject, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { useABSSync } from '@/hooks/useABSSync';
+import { useBookOrbitLibrarySync } from '@/hooks/useBookOrbitLibrarySync';
 import { useOPDSSubscriptions } from '@/hooks/useOPDSSubscriptions';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -16,6 +17,7 @@ export function useLibraryRefresh(
   const router = useAppRouter();
   const { checkOPDSSubscriptions } = useOPDSSubscriptions();
   const { checkABSServers } = useABSSync();
+  const { checkBookOrbitLibrary } = useBookOrbitLibrarySync();
 
   const refresh = async (fullRefresh: boolean) => {
     const { settings } = useSettingsStore.getState();
@@ -29,14 +31,26 @@ export function useLibraryRefresh(
       navigateToLogin(router);
       return;
     }
-    await pullLibrary(fullRefresh, true);
-    await checkOPDSSubscriptions(true);
-    await checkABSServers();
+    await pullLibrary(fullRefresh, true).catch((err) =>
+      console.warn('[LibraryRefresh] pullLibrary failed:', err),
+    );
+    await checkOPDSSubscriptions(true).catch((err) =>
+      console.warn('[LibraryRefresh] checkOPDSSubscriptions failed:', err),
+    );
+    await checkABSServers().catch((err) =>
+      console.warn('[LibraryRefresh] checkABSServers failed:', err),
+    );
+    await checkBookOrbitLibrary().catch((err) =>
+      console.warn('[LibraryRefresh] checkBookOrbitLibrary failed:', err),
+    );
   };
+
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
 
   usePullToRefresh(
     scrollRef,
-    () => refresh(false),
-    () => refresh(true),
+    () => refreshRef.current(false),
+    () => refreshRef.current(true),
   );
 }

@@ -41,7 +41,13 @@ type TlsAwareFetch = (url: string, init: RequestInit & ClientOptions) => Promise
 
 const MAX_REDIRECTS = 10;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
-const CREDENTIAL_HEADERS = ['authorization', 'cookie', 'proxy-authorization'];
+const CREDENTIAL_HEADERS = [
+  'authorization',
+  'cookie',
+  'proxy-authorization',
+  'x-auth-user',
+  'x-auth-key',
+];
 
 /**
  * Fetches `url` under a server's certificate choice. An accepted self-signed
@@ -55,20 +61,37 @@ export const tlsFetch = async (
   init: RequestInit,
   allowSelfSigned: boolean,
 ): Promise<Response> => {
-  if (!allowSelfSigned) return fetch(url, init);
+  if (!allowSelfSigned && init.redirect !== 'error' && init.redirect !== 'manual') {
+    return fetch(url, init);
+  }
   const start = url;
   let request = init;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const res = await fetch(url, { ...request, ...tlsFetchOptions(true), maxRedirections: 0 });
+    const res = await fetch(url, {
+      ...request,
+      ...tlsFetchOptions(allowSelfSigned),
+      maxRedirections: 0,
+    });
     if (!REDIRECT_STATUSES.has(res.status)) return res;
+    if (request.redirect === 'error') {
+      await res.body?.cancel();
+      throw new TypeError('Failed to fetch: redirect not allowed');
+    }
+    if (request.redirect === 'manual') return res;
     const location = res.headers.get('Location');
     if (!location) return res;
     await res.body?.cancel();
-    url = new URL(location, url).href;
+    const baseHref =
+      typeof globalThis.location?.href === 'string' ? globalThis.location.href : undefined;
+    const resolved = new URL(location, new URL(url, baseHref).href);
+    if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') {
+      throw new TypeError('Failed to fetch: unsupported redirect protocol');
+    }
+    url = resolved.href;
     if (res.status !== 307 && res.status !== 308 && request.method !== 'HEAD') {
       request = { ...request, method: 'GET', body: undefined };
     }
-    if (new URL(url).origin !== new URL(start).origin) {
+    if (new URL(url, baseHref).origin !== new URL(start, baseHref).origin) {
       const headers = Object.fromEntries(new Headers(request.headers));
       for (const name of CREDENTIAL_HEADERS) delete headers[name];
       return fetch(url, { ...request, headers });

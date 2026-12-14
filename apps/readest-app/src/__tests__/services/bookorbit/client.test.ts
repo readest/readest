@@ -189,3 +189,90 @@ describe('BookOrbitClient (API) – TLS certificate checks', () => {
     expect(fetchMock.mock.calls[1]![1]).toHaveProperty('danger');
   });
 });
+
+describe('BookOrbitClient (API) – fetchAsset path validation', () => {
+  it('rejects protocol-relative or non-root-relative asset paths', async () => {
+    const client = new BookOrbitClient(server, { onTokensUpdated: vi.fn() });
+    await expect(client.fetchAsset('//evil.example/a')).rejects.toThrow(
+      /Invalid BookOrbit asset path/,
+    );
+    await expect(client.fetchAsset('/\\evil.example/a')).rejects.toThrow(
+      /Invalid BookOrbit asset path/,
+    );
+    await expect(client.fetchAsset('https://evil.example/a')).rejects.toThrow(
+      /Invalid BookOrbit asset path/,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects subpath traversal, dot segments, and non-http(s) serverUrl', async () => {
+    const subClient = new BookOrbitClient(
+      { ...server, serverUrl: 'https://example.com/bookorbit' },
+      { onTokensUpdated: vi.fn() },
+    );
+    await expect(subClient.fetchAsset('/../../other-app/secret')).rejects.toThrow(
+      /Invalid BookOrbit asset path/,
+    );
+    fetchMock.mockResolvedValueOnce(new Response('ok', { status: 200 }));
+    const okRes = await subClient.fetchAsset('/api/v1/covers/1');
+    expect(okRes.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://example.com/bookorbit/api/v1/covers/1',
+      expect.objectContaining({ redirect: 'error' }),
+    );
+
+    const fileClient = new BookOrbitClient(
+      { ...server, serverUrl: 'file:///etc' },
+      { onTokensUpdated: vi.fn() },
+    );
+    await expect(fileClient.fetchAsset('/passwd')).rejects.toThrow(
+      /Unsupported BookOrbit server protocol/,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects percent-encoded dot segments, backslashes, and non-http(s) login URLs', async () => {
+    const subClient = new BookOrbitClient(
+      { ...server, serverUrl: 'https://example.com/bookorbit?ignored=1#frag' },
+      { onTokensUpdated: vi.fn() },
+    );
+    await expect(subClient.fetchAsset('/%2e%2e/admin')).rejects.toThrow(
+      /Invalid BookOrbit asset path/,
+    );
+    await expect(subClient.fetchAsset('/api/..\\admin')).rejects.toThrow(
+      /Invalid BookOrbit asset path/,
+    );
+
+    const fileClient = new BookOrbitClient(
+      { ...server, serverUrl: 'ftp://example.com' },
+      { onTokensUpdated: vi.fn() },
+    );
+    await expect(fileClient.getLibraries()).rejects.toThrow(
+      /Unsupported BookOrbit server protocol/,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps AbortSignal forwarding active while reading fetchAsset response body', async () => {
+    const controller = new AbortController();
+    let capturedInitSignal: AbortSignal | undefined;
+    fetchMock.mockImplementationOnce(async (_url, init) => {
+      capturedInitSignal = init?.signal ?? undefined;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(streamController) {
+            streamController.enqueue(new Uint8Array([1, 2, 3]));
+            streamController.close();
+          },
+        }),
+        { status: 200 },
+      );
+    });
+    const client = new BookOrbitClient(server, { onTokensUpdated: vi.fn() });
+    const res = await client.fetchAsset('/api/v1/covers/1', undefined, controller.signal);
+    expect(capturedInitSignal?.aborted).toBe(false);
+    controller.abort();
+    expect(capturedInitSignal?.aborted).toBe(true);
+    await res.arrayBuffer();
+  });
+});

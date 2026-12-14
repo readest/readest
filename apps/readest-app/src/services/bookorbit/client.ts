@@ -33,6 +33,74 @@ export interface BookOrbitPlaybackStateWrite {
   manifestRevision: string;
 }
 
+export interface BookOrbitLibrary {
+  id: number;
+  name: string;
+  bookCount?: number;
+}
+
+export interface BookOrbitBookFileRef {
+  id: number;
+  format: string | null;
+  role: string;
+  sizeBytes?: number | null;
+  fileHash?: string | null;
+  durationSeconds?: number | null;
+  mediaOverlay?: { available?: boolean } | null;
+}
+
+export type BookOrbitReadStatus =
+  | 'unread'
+  | 'want_to_read'
+  | 'reading'
+  | 'on_hold'
+  | 'rereading'
+  | 'read'
+  | 'skimmed'
+  | 'abandoned';
+
+export interface BookOrbitUserBookStatus {
+  status: BookOrbitReadStatus;
+  source?: string;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  updatedAt?: string;
+}
+
+export interface BookOrbitBookCard {
+  id: number;
+  libraryId?: number;
+  status?: string;
+  title: string | null;
+  authors?: string[];
+  seriesName?: string | null;
+  seriesIndex?: number | string | null;
+  files?: BookOrbitBookFileRef[];
+  language?: string | null;
+  genres?: string[];
+  readingProgress?: number | null;
+  readStatus?: BookOrbitUserBookStatus | null;
+  addedAt?: string;
+  updatedAt?: string | null;
+  coverVersion?: string | null;
+  hasCover?: boolean;
+  subtitle?: string | null;
+  publisher?: string | null;
+  pageCount?: number | null;
+  isbn13?: string | null;
+  narrators?: string[];
+  tags?: string[];
+}
+
+export interface BookOrbitBooksPage {
+  items: BookOrbitBookCard[];
+  total: number;
+  page: number;
+  size: number;
+}
+
+const MAX_LIBRARY_PAGES = 500;
+
 export interface BookOrbitPlaybackState {
   assetId?: string;
   positionMs?: number;
@@ -77,24 +145,69 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   headers?: Record<string, string>;
   body?: string;
+  signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
-const boFetch = (
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+
+const awaitWithAbort = <T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> => {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (val) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(val);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
+};
+
+const boFetchManaged = async (
   url: string,
   init: RequestOptions,
   allowSelfSignedCert: boolean,
-): Promise<Response> => {
+): Promise<{ res: Response; cleanup: () => void }> => {
   const doFetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
-  return tlsFetch(
-    doFetch,
-    url,
-    {
-      method: init.method ?? 'GET',
-      headers: withOriginSuppressed(init.headers ?? {}),
-      body: init.body,
-    },
-    allowSelfSignedCert,
-  );
+  const controller = new AbortController();
+  const timeoutMs = init.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const onParentAbort = () => controller.abort();
+  if (init.signal) {
+    if (init.signal.aborted) controller.abort();
+    else init.signal.addEventListener('abort', onParentAbort, { once: true });
+  }
+  const cleanup = () => {
+    clearTimeout(timer);
+    init.signal?.removeEventListener('abort', onParentAbort);
+  };
+  try {
+    const res = await tlsFetch(
+      doFetch,
+      url,
+      {
+        method: init.method ?? 'GET',
+        headers: withOriginSuppressed(init.headers ?? {}),
+        body: init.body,
+        redirect: 'error',
+        signal: controller.signal,
+      },
+      allowSelfSignedCert,
+    );
+    return { res, cleanup };
+  } catch (err) {
+    cleanup();
+    throw err;
+  }
 };
 
 export class BookOrbitClient {
@@ -106,7 +219,17 @@ export class BookOrbitClient {
   constructor(server: BookOrbitTarget, callbacks: { onTokensUpdated: (p: TokenPatch) => void }) {
     // An API key is the bearer itself (BookOrbit 3.8+), so it needs no login.
     this.#server = { ...server, accessToken: server.apiKey || server.accessToken };
-    this.#base = server.serverUrl.replace(/\/+$/, '');
+    const rawBase = server.serverUrl.replace(/\/+$/, '');
+    try {
+      const parsed = new URL(rawBase);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        this.#base = `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
+      } else {
+        this.#base = rawBase;
+      }
+    } catch {
+      this.#base = rawBase;
+    }
     this.#onTokensUpdated = callbacks.onTokensUpdated;
   }
 
@@ -142,19 +265,110 @@ export class BookOrbitClient {
     return this.#login();
   }
 
-  #fetch(path: string, init: RequestOptions = {}): Promise<Response> {
-    return boFetch(
-      `${this.#base}${path}`,
+  #buildHeaders(extra?: Record<string, string>): Record<string, string> {
+    const merged: Record<string, string> = {};
+    const setCI = (key: string, value: string) => {
+      const lower = key.toLowerCase();
+      for (const existingKey of Object.keys(merged)) {
+        if (existingKey.toLowerCase() === lower) {
+          delete merged[existingKey];
+        }
+      }
+      merged[key] = value;
+    };
+    for (const [k, v] of Object.entries(normalizeCustomHeaders(this.#server.customHeaders))) {
+      if (k.toLowerCase() !== 'authorization') {
+        setCI(k, v);
+      }
+    }
+    setCI('Accept', 'application/json');
+    if (extra) {
+      for (const [k, v] of Object.entries(extra)) {
+        setCI(k, v);
+      }
+    }
+    if (this.#server.accessToken) {
+      setCI('Authorization', `Bearer ${this.#server.accessToken}`);
+    }
+    return merged;
+  }
+
+  #resolveEndpointUrl(path: string): string {
+    if (
+      !path.startsWith('/') ||
+      path.startsWith('//') ||
+      path.startsWith('/\\') ||
+      /[\x00-\x1f\x7f]/.test(path)
+    ) {
+      throw new Error(`Invalid BookOrbit asset path: ${path}`);
+    }
+    const pathOnly = path.split(/[?#]/, 1)[0] ?? '';
+    if (pathOnly.includes('\\')) {
+      throw new Error(`Invalid BookOrbit asset path: ${path}`);
+    }
+    for (const seg of pathOnly.split('/')) {
+      let decoded: string;
+      try {
+        decoded = decodeURIComponent(seg);
+      } catch {
+        throw new Error(`Invalid BookOrbit asset path: ${path}`);
+      }
+      if (
+        seg === '.' ||
+        seg === '..' ||
+        decoded === '.' ||
+        decoded === '..' ||
+        decoded.includes('/') ||
+        decoded.includes('\\')
+      ) {
+        throw new Error(`Invalid BookOrbit asset path: ${path}`);
+      }
+    }
+    let base: URL;
+    let resolved: URL;
+    try {
+      base = new URL(this.#base);
+    } catch {
+      throw new Error(`Invalid BookOrbit asset URL: ${path}`);
+    }
+    if (base.protocol !== 'http:' && base.protocol !== 'https:') {
+      throw new Error(`Unsupported BookOrbit server protocol: ${base.protocol}`);
+    }
+    try {
+      const normalizedBase = `${base.origin}${base.pathname.replace(/\/+$/, '')}`;
+      resolved = new URL(`${normalizedBase}${path}`);
+    } catch {
+      throw new Error(`Invalid BookOrbit asset URL: ${path}`);
+    }
+    if (resolved.origin !== base.origin) {
+      throw new Error(`Cross-origin BookOrbit asset path rejected: ${path}`);
+    }
+    const basePath = base.pathname.replace(/\/+$/, '');
+    if (
+      basePath &&
+      resolved.pathname !== basePath &&
+      !resolved.pathname.startsWith(`${basePath}/`)
+    ) {
+      throw new Error(`BookOrbit asset path escapes base path: ${path}`);
+    }
+    return resolved.href;
+  }
+
+  #fetchManaged(
+    path: string,
+    init: RequestOptions = {},
+  ): Promise<{ res: Response; cleanup: () => void }> {
+    let resolvedHref: string;
+    try {
+      resolvedHref = this.#resolveEndpointUrl(path);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    return boFetchManaged(
+      resolvedHref,
       {
         ...init,
-        headers: {
-          Accept: 'application/json',
-          ...normalizeCustomHeaders(this.#server.customHeaders),
-          ...(this.#server.accessToken
-            ? { Authorization: `Bearer ${this.#server.accessToken}` }
-            : {}),
-          ...init.headers,
-        },
+        headers: this.#buildHeaders(init.headers),
       },
       this.#server.allowSelfSignedCert,
     );
@@ -167,16 +381,33 @@ export class BookOrbitClient {
    * session WILL hit this; it is the normal path, not an error path.
    */
   async #request<T>(path: string, init: RequestOptions = {}): Promise<T> {
-    let res = await this.#fetch(path, init);
-    if (res.status === 401) {
-      await this.#login();
-      res = await this.#fetch(path, init);
+    const tokenBefore = this.#server.accessToken;
+    let attempt = await this.#fetchManaged(path, init);
+    if (attempt.res.status === 401) {
+      await attempt.res.body?.cancel().catch(() => {});
+      attempt.cleanup();
+      if (this.#server.accessToken === tokenBefore) {
+        await awaitWithAbort(this.#login(), init.signal);
+      } else if (init.signal?.aborted) {
+        throw init.signal.reason ?? new DOMException('Aborted', 'AbortError');
+      }
+      attempt = await this.#fetchManaged(path, init);
     }
-    if (!res.ok) {
-      if (res.status === 401 || res.status === 403) throw new BookOrbitAuthError();
-      throw new Error(`BookOrbit ${init.method ?? 'GET'} ${path} failed: ${res.status}`);
+    try {
+      if (!attempt.res.ok) {
+        await attempt.res.body?.cancel().catch(() => {});
+        if (attempt.res.status === 401 || attempt.res.status === 403)
+          throw new BookOrbitAuthError();
+        throw new Error(`BookOrbit ${init.method ?? 'GET'} ${path} failed: ${attempt.res.status}`);
+      }
+      try {
+        return (await attempt.res.json()) as T;
+      } catch {
+        throw new Error(`BookOrbit ${init.method ?? 'GET'} ${path} returned invalid JSON`);
+      }
+    } finally {
+      attempt.cleanup();
     }
-    return (await res.json()) as T;
   }
 
   /** Deduped: three tracks expiring together must not trigger three logins. */
@@ -192,20 +423,38 @@ export class BookOrbitClient {
     const { username, password, apiKey } = this.#server;
     // A refused API key is revoked, expired or sent to a server before 3.8:
     // signing in again cannot fix that.
-    if (apiKey || (!username && !password)) throw new BookOrbitAuthError();
+    if (apiKey || !username || !password) throw new BookOrbitAuthError();
 
-    const res = await boFetch(
-      `${this.#base}/api/v1/auth/login`,
+    const loginHeaders: Record<string, string> = {};
+    for (const [k, v] of Object.entries(normalizeCustomHeaders(this.#server.customHeaders))) {
+      const lower = k.toLowerCase();
+      if (lower !== 'content-type' && lower !== 'accept' && lower !== 'authorization') {
+        loginHeaders[k] = v;
+      }
+    }
+    loginHeaders['Content-Type'] = 'application/json';
+    loginHeaders['Accept'] = 'application/json';
+    const loginUrl = this.#resolveEndpointUrl('/api/v1/auth/login');
+    const attempt = await boFetchManaged(
+      loginUrl,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: loginHeaders,
         body: JSON.stringify({ username, password }),
       },
       this.#server.allowSelfSignedCert,
     );
-    if (!res.ok) throw new BookOrbitAuthError();
-
-    const { accessToken } = (await res.json()) as { accessToken?: string };
+    let payload: { accessToken?: unknown } | null = null;
+    try {
+      if (!attempt.res.ok) {
+        await attempt.res.body?.cancel().catch(() => {});
+        throw new BookOrbitAuthError();
+      }
+      payload = (await attempt.res.json().catch(() => null)) as { accessToken?: unknown } | null;
+    } finally {
+      attempt.cleanup();
+    }
+    const accessToken = typeof payload?.accessToken === 'string' ? payload.accessToken.trim() : '';
     if (!accessToken) throw new BookOrbitAuthError();
 
     this.#server.accessToken = accessToken;
@@ -215,6 +464,9 @@ export class BookOrbitClient {
   }
 
   async getManifest(bookId: number): Promise<BookOrbitManifest> {
+    if (!Number.isSafeInteger(bookId) || bookId <= 0) {
+      throw new Error(`Invalid BookOrbit bookId: ${String(bookId)}`);
+    }
     const manifest = await this.#request<unknown>(`/api/v1/audiobooks/${bookId}/manifest`);
     if (!isSupportedManifest(manifest)) {
       const m = manifest as { schema?: unknown; schemaVersion?: unknown } | null;
@@ -223,16 +475,143 @@ export class BookOrbitClient {
     return manifest;
   }
 
-  getPlaybackState(bookId: number): Promise<BookOrbitPlaybackState> {
+  async getPlaybackState(bookId: number): Promise<BookOrbitPlaybackState> {
+    if (!Number.isSafeInteger(bookId) || bookId <= 0) {
+      throw new Error(`Invalid BookOrbit bookId: ${String(bookId)}`);
+    }
     return this.#request<BookOrbitPlaybackState>(`/api/v1/audiobooks/${bookId}/playback-state`);
   }
 
-  putPlaybackState(bookId: number, state: BookOrbitPlaybackStateWrite): Promise<unknown> {
+  async putPlaybackState(bookId: number, state: BookOrbitPlaybackStateWrite): Promise<unknown> {
+    if (!Number.isSafeInteger(bookId) || bookId <= 0) {
+      throw new Error(`Invalid BookOrbit bookId: ${String(bookId)}`);
+    }
     return this.#request(`/api/v1/audiobooks/${bookId}/playback-state`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(state),
     });
+  }
+
+  /** Lists the libraries visible to the authenticated BookOrbit user. */
+  async getLibraries(signal?: AbortSignal): Promise<BookOrbitLibrary[]> {
+    const raw = await this.#request<unknown>('/api/v1/libraries', { signal });
+    const list = Array.isArray(raw)
+      ? raw
+      : raw && typeof raw === 'object' && Array.isArray((raw as { items?: unknown }).items)
+        ? (raw as { items: unknown[] }).items
+        : raw &&
+            typeof raw === 'object' &&
+            Array.isArray((raw as { libraries?: unknown }).libraries)
+          ? (raw as { libraries: unknown[] }).libraries
+          : null;
+    if (!list) {
+      throw new Error('Unexpected response shape from BookOrbit /api/v1/libraries');
+    }
+    return list.filter(
+      (item): item is BookOrbitLibrary =>
+        !!item &&
+        typeof item === 'object' &&
+        typeof (item as BookOrbitLibrary).id === 'number' &&
+        Number.isSafeInteger((item as BookOrbitLibrary).id) &&
+        (item as BookOrbitLibrary).id > 0 &&
+        typeof (item as BookOrbitLibrary).name === 'string',
+    );
+  }
+
+  async getLibraryBooksPage(
+    libraryId: number,
+    page: number,
+    size: number,
+    signal?: AbortSignal,
+  ): Promise<BookOrbitBooksPage> {
+    if (!Number.isSafeInteger(libraryId) || libraryId <= 0) {
+      throw new Error(`Invalid BookOrbit libraryId: ${String(libraryId)}`);
+    }
+    const res = await this.#request<Partial<BookOrbitBooksPage>>(
+      `/api/v1/libraries/${libraryId}/books`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ page, size }),
+        signal,
+      },
+    );
+    if (!res || typeof res !== 'object' || !Array.isArray(res.items)) {
+      throw new Error(
+        `Unexpected response shape from BookOrbit /api/v1/libraries/${libraryId}/books`,
+      );
+    }
+    const items = res.items;
+    const resolvedSize =
+      typeof res.size === 'number' && Number.isFinite(res.size) && res.size > 0 ? res.size : size;
+    const total =
+      typeof res.total === 'number' && Number.isFinite(res.total) && res.total >= 0
+        ? res.total
+        : items.length >= resolvedSize
+          ? Number.POSITIVE_INFINITY
+          : items.length;
+    return {
+      items,
+      total,
+      page: typeof res.page === 'number' && Number.isFinite(res.page) ? res.page : page,
+      size: resolvedSize,
+    };
+  }
+
+  async getLibraryBooks(
+    libraryId: number,
+    pageSize = 100,
+    signal?: AbortSignal,
+  ): Promise<BookOrbitBookCard[]> {
+    const size = Number.isFinite(pageSize) ? Math.max(1, Math.min(200, Math.floor(pageSize))) : 100;
+    const byId = new Map<number, BookOrbitBookCard>();
+    // BookOrbit's books query endpoints use 0-based page indexing (OFFSET = page * size).
+    let page = 0;
+    let total = Infinity;
+
+    while (page < MAX_LIBRARY_PAGES && byId.size < total) {
+      const result = await this.getLibraryBooksPage(libraryId, page, size, signal);
+      total = result.total;
+      if (result.items.length === 0) break;
+
+      const prevCount = byId.size;
+      for (const item of result.items) {
+        if (typeof item?.id === 'number' && Number.isSafeInteger(item.id) && item.id > 0) {
+          byId.set(item.id, item);
+        }
+      }
+      const effectiveSize =
+        Number.isFinite(result.size) && result.size > 0 ? Math.min(size, result.size) : size;
+      if (result.items.length < effectiveSize || byId.size === prevCount) break;
+      page += 1;
+    }
+
+    if (page >= MAX_LIBRARY_PAGES && byId.size < total) {
+      throw new Error(
+        `BookOrbit library ${libraryId} exceeded maximum page limit (${MAX_LIBRARY_PAGES})`,
+      );
+    }
+
+    return Array.from(byId.values());
+  }
+
+  fetchCover(bookId: number, signal?: AbortSignal): Promise<Response> {
+    if (!Number.isSafeInteger(bookId) || bookId <= 0) {
+      return Promise.reject(new Error(`Invalid BookOrbit bookId: ${String(bookId)}`));
+    }
+    return this.fetchAsset(`/api/v1/books/${bookId}/cover`, { Accept: 'image/*' }, signal);
+  }
+
+  fetchBookFile(fileId: number, signal?: AbortSignal): Promise<Response> {
+    if (!Number.isSafeInteger(fileId) || fileId <= 0) {
+      return Promise.reject(new Error(`Invalid BookOrbit fileId: ${String(fileId)}`));
+    }
+    return this.fetchAsset(
+      `/api/v1/books/files/${fileId}/download`,
+      { Accept: 'application/octet-stream, */*' },
+      signal,
+    );
   }
 
   /**
@@ -242,12 +621,61 @@ export class BookOrbitClient {
    * `Cross-Origin-Resource-Policy: same-origin` on this route, so a webview
    * refuses it cross-origin. The Tauri HTTP client is not bound by that.
    */
-  async fetchAsset(contentPath: string): Promise<Response> {
-    let res = await this.#fetch(contentPath);
-    if (res.status === 401) {
-      await this.#login();
-      res = await this.#fetch(contentPath);
+  async fetchAsset(
+    contentPath: string,
+    headers?: Record<string, string>,
+    signal?: AbortSignal,
+  ): Promise<Response> {
+    const init: RequestOptions = {
+      ...(headers ? { headers } : {}),
+      signal,
+      timeoutMs: 120_000,
+    };
+    const tokenBefore = this.#server.accessToken;
+    let attempt = await this.#fetchManaged(contentPath, init);
+    if (attempt.res.status === 401) {
+      await attempt.res.body?.cancel().catch(() => {});
+      attempt.cleanup();
+      if (this.#server.accessToken === tokenBefore) {
+        await awaitWithAbort(this.#login(), signal);
+      } else if (signal?.aborted) {
+        throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+      }
+      attempt = await this.#fetchManaged(contentPath, init);
     }
-    return res;
+    const body = attempt.res.body;
+    if (!body || typeof body.getReader !== 'function') {
+      attempt.cleanup();
+      return attempt.res;
+    }
+    const reader = body.getReader();
+    const wrappedBody = new ReadableStream<Uint8Array>({
+      async pull(streamController) {
+        try {
+          const { done, value } = await reader.read();
+          if (done) {
+            attempt.cleanup();
+            streamController.close();
+            return;
+          }
+          streamController.enqueue(value);
+        } catch (err) {
+          attempt.cleanup();
+          streamController.error(err);
+        }
+      },
+      async cancel(reason) {
+        try {
+          await reader.cancel(reason);
+        } finally {
+          attempt.cleanup();
+        }
+      },
+    });
+    return new Response(wrappedBody, {
+      status: attempt.res.status,
+      statusText: attempt.res.statusText,
+      headers: attempt.res.headers,
+    });
   }
 }

@@ -19,6 +19,7 @@ import { ShareApiError, createShare, revokeShare } from '@/libs/share';
 import { formatBytes } from '@/utils/book';
 import { useSettingsStore } from '@/store/settingsStore';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
+import { isBookOrbitSyncedBook } from '@/services/bookorbit/audiobookId';
 
 interface ShareBookDialogProps {
   isOpen: boolean;
@@ -97,6 +98,10 @@ const ShareBookDialog: React.FC<ShareBookDialogProps> = ({ isOpen, book, cfi, on
 
   const handleGenerate = async () => {
     if (!book || generating) return;
+    if (isBookOrbitSyncedBook(book)) {
+      setErrorMessage(_('BookOrbit books are managed by your BookOrbit server.'));
+      return;
+    }
     setGenerating(true);
     setErrorMessage(null);
     try {

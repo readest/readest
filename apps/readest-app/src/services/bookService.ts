@@ -29,7 +29,7 @@ import {
 import type { BookNav } from '@/services/nav';
 import { partialMD5, md5 } from '@/utils/md5';
 import { getBaseFilename, getFilename, stripDuplicateMarker } from '@/utils/path';
-import { BookDoc, DocumentLoader } from '@/libs/document';
+import { BookMetadata, BookDoc, DocumentLoader } from '@/libs/document';
 import { hasEmbeddedNarration } from '@/services/tts/mediaOverlay';
 import { getAudiobookDirectory, isAudiobookFilePath } from '@/services/audiobook/storage';
 import { isAudiobook } from '@/utils/audiobook';
@@ -777,6 +777,7 @@ export async function importBook(
       ? getStableMetadataHash(loadedBook.metadata)
       : undefined;
     let metaHashMatch = false;
+    let bookOrbitFileHashMatch = false;
     let oldBookDir: string | undefined;
     if (existingBook) {
       rememberBookState(existingBook);
@@ -819,6 +820,19 @@ export async function importBook(
           existingBook = firstMatch;
           rememberBookState(existingBook);
           metaHashMatch = true;
+          existingBook.createdAt = Date.now();
+          existingBook.updatedAt = Date.now();
+        }
+      }
+      if (!existingBook) {
+        const boHashMatch = books.find(
+          (b) => !b.deletedAt && b.metadata?.bookOrbitFileHash === hash && b.format === format,
+        );
+        if (boHashMatch) {
+          oldBookDir = getDir(boHashMatch);
+          existingBook = boHashMatch;
+          rememberBookState(existingBook);
+          bookOrbitFileHashMatch = true;
           existingBook.createdAt = Date.now();
           existingBook.updatedAt = Date.now();
         }
@@ -867,7 +881,43 @@ export async function importBook(
       }
     }
     // update book metadata when reimporting the same book
-    if (existingBook && metaHashMatch) {
+    const dupBookOrbitRow =
+      existingBook?.metadata?.bookOrbitSource === undefined
+        ? mergeResult?.duplicates.find((d) => d.metadata?.bookOrbitSource !== undefined)
+        : undefined;
+    const prevBookOrbitMeta = dupBookOrbitRow?.metadata ?? existingBook?.metadata;
+    const inheritedFromOtherHash = Boolean(dupBookOrbitRow && dupBookOrbitRow.hash !== hash);
+    const preserveBookOrbitMetadata = (
+      nextMeta: BookMetadata | undefined,
+      overrideFileHash?: string,
+    ): BookMetadata | undefined => {
+      if (!prevBookOrbitMeta) return nextMeta;
+      const hasBoFields =
+        prevBookOrbitMeta.bookOrbitSource !== undefined ||
+        prevBookOrbitMeta.bookOrbitHasAudio !== undefined ||
+        prevBookOrbitMeta.bookOrbitCoverVersion !== undefined ||
+        prevBookOrbitMeta.bookOrbitFileHash !== undefined;
+      if (!hasBoFields) return nextMeta;
+      const base: BookMetadata = nextMeta
+        ? { ...nextMeta }
+        : { title: book.title, author: book.author, language: book.primaryLanguage || '' };
+      if (prevBookOrbitMeta.bookOrbitSource !== undefined) {
+        base.bookOrbitSource = prevBookOrbitMeta.bookOrbitSource;
+      }
+      if (prevBookOrbitMeta.bookOrbitHasAudio !== undefined) {
+        base.bookOrbitHasAudio = prevBookOrbitMeta.bookOrbitHasAudio;
+      }
+      if (prevBookOrbitMeta.bookOrbitCoverVersion !== undefined) {
+        base.bookOrbitCoverVersion = prevBookOrbitMeta.bookOrbitCoverVersion;
+      }
+      if (overrideFileHash && prevBookOrbitMeta.bookOrbitSource !== undefined) {
+        base.bookOrbitFileHash = overrideFileHash;
+      } else if (prevBookOrbitMeta.bookOrbitFileHash !== undefined) {
+        base.bookOrbitFileHash = prevBookOrbitMeta.bookOrbitFileHash;
+      }
+      return base;
+    };
+    if (existingBook && (metaHashMatch || bookOrbitFileHashMatch)) {
       // MetaHash match (different file, same book): override metadata and hash.
       // Re-keying the row retires the old hash, so leave a deletedAt tombstone
       // for it — the same treatment mergeBooks gives duplicates — so sync
@@ -877,7 +927,19 @@ export async function importBook(
       // is live again.
       const retiredHash = existingBook.hash;
       if (retiredHash && retiredHash !== hash) {
-        retiredTombstone = { ...existingBook, hash: retiredHash };
+        let retiredMeta = existingBook.metadata;
+        if (retiredMeta?.bookOrbitSource !== undefined) {
+          const cloned: BookMetadata = {
+            ...retiredMeta,
+            bookOrbitSyncRemoved: true,
+            bookOrbitMergedHash: hash,
+          };
+          delete cloned.bookOrbitSource;
+          delete cloned.bookOrbitHasAudio;
+          delete cloned.bookOrbitCoverVersion;
+          retiredMeta = cloned;
+        }
+        retiredTombstone = { ...existingBook, hash: retiredHash, metadata: retiredMeta };
         // Finished is the one status that asserts about the retired file's
         // content ("read to the end of those bytes"), and the reader's
         // automatic status never demotes, so park the row unread the same way
@@ -887,7 +949,7 @@ export async function importBook(
         // both status merges (the file-sync strict >, the cloud pull's
         // pickFresherReadingStatus) would then hand the win back to finished
         // on the next sync.
-        if (existingBook.readingStatus === 'finished') {
+        if (metaHashMatch && existingBook.readingStatus === 'finished') {
           existingBook.readingStatus = 'unread';
           existingBook.readingStatusUpdatedAt = Math.max(
             (existingBook.readingStatusUpdatedAt ?? 0) + 1,
@@ -903,7 +965,7 @@ export async function importBook(
       existingBook.sourceTitle = book.sourceTitle;
       existingBook.author = book.author;
       existingBook.primaryLanguage = book.primaryLanguage;
-      existingBook.metadata = book.metadata;
+      existingBook.metadata = preserveBookOrbitMetadata(book.metadata, hash);
       existingBook.pageCount = book.pageCount;
       existingBook.uploadedAt = null;
       existingBook.downloadedAt = Date.now();
@@ -918,13 +980,19 @@ export async function importBook(
       existingBook.sourceTitle = book.sourceTitle;
       existingBook.author = book.author;
       existingBook.primaryLanguage = book.primaryLanguage;
-      existingBook.metadata = book.metadata;
+      existingBook.metadata = preserveBookOrbitMetadata(
+        book.metadata,
+        inheritedFromOtherHash ? hash : undefined,
+      );
       existingBook.pageCount = book.pageCount;
       existingBook.metadataUpdatedAt = existingBook.updatedAt;
       existingBook.downloadedAt = Date.now();
     }
     // The native parsers read no Media Overlays, so their imports can't tell.
-    if (existingBook && !nativeHash) existingBook.hasNarration = book.hasNarration;
+    if (existingBook && !nativeHash) {
+      existingBook.hasNarration =
+        book.hasNarration || existingBook.metadata?.bookOrbitHasAudio ? true : undefined;
+    }
 
     // Idempotent create (recursive): a plain createDir defaults to
     // non-recursive and throws if the dir already exists, and the check-then-
@@ -989,7 +1057,7 @@ export async function importBook(
     // whatever artwork the new file happens to embed (issue #5959).
     if (
       saveCover &&
-      metaHashMatch &&
+      (metaHashMatch || bookOrbitFileHashMatch) &&
       oldBookDir &&
       oldBookDir !== getDir(book) &&
       existingBook?.coverUpdatedAt
@@ -1069,7 +1137,11 @@ export async function importBook(
           indexBookKeys(lookupIndex, book, book.metaHash, stableHash);
         }
       }
-    } else if (metaHashMatch && oldBookDir && oldBookDir !== getDir(book)) {
+    } else if (
+      (metaHashMatch || bookOrbitFileHashMatch) &&
+      oldBookDir &&
+      oldBookDir !== getDir(book)
+    ) {
       // Migrate config from old directory to new directory, updating bookHash and metaHash
       // Use aggregated best config when available from deduplication
       if (bestConfigData) {
@@ -1104,8 +1176,28 @@ export async function importBook(
       // Resolve the retired hash to the tombstone for the rest of the session
       // (library/page.tsx reuses one index across a batch): a later import of
       // that hash must un-delete the tombstone and merge the re-keyed row in.
-      if (lookupIndex) {
+      if (lookupIndex && existingBook) {
         lookupIndex.byHash.set(retiredTombstone.hash, retiredTombstone);
+        lookupIndex.byHash.set(hash, existingBook);
+        const oldMetaHash = retiredTombstone.metaHash;
+        if (oldMetaHash && oldMetaHash !== metaHash) {
+          const oldMetaBucket = lookupIndex.byMetaKey.get(`${oldMetaHash}:${existingBook.format}`);
+          if (oldMetaBucket) {
+            const idx = oldMetaBucket.indexOf(existingBook);
+            if (idx !== -1) oldMetaBucket.splice(idx, 1);
+          }
+        }
+        const oldStableHash = getStableBookHash(retiredTombstone);
+        if (oldStableHash && oldStableHash !== stableHash) {
+          const oldStableBucket = lookupIndex.byStableKey.get(
+            `${oldStableHash}:${existingBook.format}`,
+          );
+          if (oldStableBucket) {
+            const idx = oldStableBucket.indexOf(existingBook);
+            if (idx !== -1) oldStableBucket.splice(idx, 1);
+          }
+        }
+        indexBookKeys(lookupIndex, existingBook, metaHash, stableHash);
       }
     }
 
@@ -1114,11 +1206,22 @@ export async function importBook(
     // pointing at files that were just deleted.
     const cleanupDirectories = new Set<string>();
     for (const duplicate of mergeResult?.duplicates ?? []) {
+      if (duplicate.metadata?.bookOrbitSource !== undefined) {
+        const strippedMeta: BookMetadata = {
+          ...duplicate.metadata,
+          bookOrbitSyncRemoved: true,
+          bookOrbitMergedHash: hash,
+        };
+        delete strippedMeta.bookOrbitSource;
+        delete strippedMeta.bookOrbitHasAudio;
+        delete strippedMeta.bookOrbitCoverVersion;
+        duplicate.metadata = strippedMeta;
+      }
       // Stamp updatedAt too, or the retirement loses row-level LWW at peers.
       duplicate.deletedAt = duplicate.updatedAt = Date.now();
       cleanupDirectories.add(getDir(duplicate));
     }
-    if (metaHashMatch && oldBookDir && oldBookDir !== getDir(book)) {
+    if ((metaHashMatch || bookOrbitFileHashMatch) && oldBookDir && oldBookDir !== getDir(book)) {
       cleanupDirectories.add(oldBookDir);
     }
     cleanupDirectories.delete(getDir(book));
@@ -1404,8 +1507,25 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
     ({ book: bookDoc } = await new DocumentLoader(file).open());
     if (!bookDoc) return false;
 
-    const kosyncFilename = book.metadata?.kosyncFilename;
-    book.metadata = { ...bookDoc.metadata, ...(kosyncFilename && { kosyncFilename }) };
+    const {
+      kosyncFilename,
+      bookOrbitSource,
+      bookOrbitHasAudio,
+      bookOrbitCoverVersion,
+      bookOrbitFileHash,
+      bookOrbitSyncRemoved,
+      bookOrbitMergedHash,
+    } = book.metadata ?? {};
+    book.metadata = {
+      ...bookDoc.metadata,
+      ...(kosyncFilename !== undefined && { kosyncFilename }),
+      ...(bookOrbitSource !== undefined && { bookOrbitSource }),
+      ...(bookOrbitHasAudio !== undefined && { bookOrbitHasAudio }),
+      ...(bookOrbitCoverVersion !== undefined && { bookOrbitCoverVersion }),
+      ...(bookOrbitFileHash !== undefined && { bookOrbitFileHash }),
+      ...(bookOrbitSyncRemoved !== undefined && { bookOrbitSyncRemoved }),
+      ...(bookOrbitMergedHash !== undefined && { bookOrbitMergedHash }),
+    };
     // A filename-salted metaHash can't be reproduced after import (the
     // original filename is lost), so keep the value stamped at import time.
     if (!isFilenameSalted(book.format) || !book.metaHash) {
