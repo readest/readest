@@ -284,3 +284,32 @@ describe('TOC keyboard navigation (#7571)', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Page 1');
   });
 });
+
+describe('TOC of a PDF opened near its end', () => {
+  it('lists the last pages when the thumbnails regroup into fewer rows', async () => {
+    const pages = 121;
+    const pdf = {
+      sections: Array.from({ length: pages }, () => ({})),
+      rendition: {},
+      getPageThumbnail: async () => null,
+    } as unknown as BookDoc;
+    setBookProgress('book1', {
+      page: pages,
+      section: { current: pages - 1, total: pages },
+    } as unknown as BookProgress);
+    // Wide enough for 4 thumbnails a row, once measured; the first layout has 3.
+    render(
+      <div className='scroll-container' style={{ height: 400, width: 400 }}>
+        <TOCView bookKey='book1' bookDoc={pdf} toc={[]} />
+      </div>,
+    );
+    const lastPage = `button[aria-label="Page ${pages}"]`;
+    await expect.poll(() => document.querySelector(lastPage)).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(document.querySelector(lastPage)).toBeTruthy();
+    // Regrouped to 4 a row: pages 117 to 120 share a row (with 3 it ends at 117).
+    const top = (page: number) =>
+      document.querySelector(`button[aria-label="Page ${page}"]`)!.getBoundingClientRect().top;
+    expect(top(117)).toBe(top(120));
+  });
+});

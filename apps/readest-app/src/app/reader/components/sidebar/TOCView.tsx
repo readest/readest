@@ -480,9 +480,8 @@ const TOCView: React.FC<{
             }, 10000);
           }}
           style={{ height: containerHeight }}
-          totalCount={displayItems.length}
-          itemContent={(index) => {
-            const row = displayItems[index]!;
+          data={displayItems}
+          itemContent={(index, row) => {
             if (isPageThumbnailsItem(row)) {
               return (
                 <PageThumbnailsRow
