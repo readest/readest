@@ -19,12 +19,14 @@ import type { TTSMediaBridgeMeta } from '@/services/tts/ttsMediaBridge';
 import { useLibraryStore } from '@/store/libraryStore';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
+import { normalizeCustomHeaders } from '@/utils/customHeaders';
 import { uniqueId } from '@/utils/misc';
 import {
   makeBookOrbitServerKey,
   normalizeBookOrbitServerUrl,
   parseBookOrbitAudioSource,
 } from './audiobookId';
+import type { BookOrbitClient } from './client';
 import { createBookOrbitClient } from './createClient';
 import { openBookOrbitMediaProxy } from './mediaProxy';
 import {
@@ -42,6 +44,28 @@ export interface BookOrbitAudiobookSession {
 
 /** Matches the ABS syncer: keep the row live in the store, write to disk rarely. */
 const PERSIST_THROTTLE_MS = 15000;
+
+/**
+ * Ties each live BookOrbit audiobook controller to the connection settings that
+ * created it, so reconnecting with replacement credentials invalidates the
+ * cached controller instead of reusing one that still captures the old client.
+ */
+const controllerConnectionKeys = new WeakMap<AudiobookController, string>();
+
+const makeConnectionKey = (client: BookOrbitClient, configuredServerUrl: string): string => {
+  const server = client.server;
+  const sortedHeaders = Object.entries(normalizeCustomHeaders(server?.customHeaders))
+    .map(([key, value]) => [key.toLowerCase(), value] as const)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify([
+    configuredServerUrl,
+    server?.username ?? '',
+    server?.password ?? '',
+    server?.apiKey ?? '',
+    Boolean(server?.allowSelfSignedCert ?? client.allowSelfSignedCert),
+    sortedHeaders,
+  ]);
+};
 
 /**
  * Record the book's length on its library row.
@@ -117,9 +141,14 @@ export const openBookOrbitAudiobookSession = async (input: {
     }
   }
 
+  const connectionKey = makeConnectionKey(client, configuredServerUrl);
   const existing = ttsSessionManager.getSessionByHash(book.hash);
   if (existing && existing.controller.kind === 'audiobook' && !existing.controller.terminated) {
-    return { bookKey: existing.bookKey, controller: existing.controller as AudiobookController };
+    const existingController = existing.controller as AudiobookController;
+    if (controllerConnectionKeys.get(existingController) === connectionKey) {
+      return { bookKey: existing.bookKey, controller: existingController };
+    }
+    await ttsSessionManager.stopController(book.hash, existingController, 'user');
   }
 
   const manifest = await client.getManifest(bookId);
@@ -233,6 +262,7 @@ export const openBookOrbitAudiobookSession = async (input: {
       void pushPosition(position);
     },
   });
+  controllerConnectionKeys.set(controller, connectionKey);
 
   const bookKey = `${book.hash}-${uniqueId()}`;
   const meta: TTSMediaBridgeMeta = {

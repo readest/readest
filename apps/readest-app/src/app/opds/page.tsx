@@ -688,8 +688,13 @@ export default function BrowserPage() {
           }
 
           const { library, setLibrary } = useLibraryStore.getState();
+          const importBooks = [...library];
+          const preImportLength = importBooks.length;
+          const preImportDeletedHashes = new Set(
+            importBooks.filter((b) => Boolean(b.deletedAt)).map((b) => b.hash),
+          );
           try {
-            const book = await appService.importBook(dstFilePath, library);
+            const book = await appService.importBook(dstFilePath, importBooks);
             const publicationCoverHref =
               downloadPublication && getOPDSCoverHref(downloadPublication);
             recordFlow({
@@ -742,11 +747,34 @@ export default function BrowserPage() {
               queueOPDSBookUploads(!!user, useSettingsStore.getState().settings, [book]);
               // Publish against the latest store state before awaiting optional
               // audiobook pairing so concurrent downloads cannot be overwritten
-              // by a pre-pairing library snapshot.
+              // by a pre-pairing library snapshot, while keeping any retirement
+              // rows importBook appended or marked deleted during import.
+              const updatesByHash = new Map<string, Book>([[book.hash, book]]);
+              for (let i = 0; i < importBooks.length; i++) {
+                const row = importBooks[i]!;
+                if (
+                  row.hash !== book.hash &&
+                  row.deletedAt &&
+                  (i >= preImportLength || !preImportDeletedHashes.has(row.hash))
+                ) {
+                  updatesByHash.set(row.hash, row);
+                }
+              }
               const latestLibrary = useLibraryStore.getState().library;
-              const nextLibrary = latestLibrary.some((b) => b.hash === book.hash)
-                ? latestLibrary.map((b) => (b.hash === book.hash ? book : b))
-                : [...latestLibrary, book];
+              const seenHashes = new Set<string>();
+              const nextLibrary = latestLibrary.map((existing) => {
+                const updated = updatesByHash.get(existing.hash);
+                if (updated) {
+                  seenHashes.add(existing.hash);
+                  return updated;
+                }
+                return existing;
+              });
+              for (const [hash, updated] of updatesByHash) {
+                if (!seenHashes.has(hash)) {
+                  nextLibrary.push(updated);
+                }
+              }
               setLibrary(nextLibrary);
               await appService.saveLibraryBooks(nextLibrary);
             }

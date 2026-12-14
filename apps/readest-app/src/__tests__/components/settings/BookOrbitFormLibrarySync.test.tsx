@@ -104,11 +104,13 @@ describe('BookOrbitForm library sync controls', () => {
     expect(await screen.findByText('No libraries found on this server.')).toBeTruthy();
   });
 
-  test('clears settings before detaching downloaded books on Disconnect', async () => {
+  test('disables sync while retaining credentials before detaching books and clears credentials on second save', async () => {
     mockGetLibraries.mockResolvedValue([]);
     const callOrder: string[] = [];
-    const saveSettings = vi.fn(async () => {
+    const savedSnapshots: SystemSettings[] = [];
+    const saveSettings = vi.fn(async (_env: unknown, next: SystemSettings) => {
       callOrder.push('saveSettings');
+      savedSnapshots.push(next);
     });
     mockRemoveBookOrbitLibraryBooks.mockImplementation(async () => {
       callOrder.push('removeBookOrbitLibraryBooks');
@@ -120,13 +122,144 @@ describe('BookOrbitForm library sync controls', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
 
-    await waitFor(() => expect(callOrder).toEqual(['saveSettings', 'removeBookOrbitLibraryBooks', 'saveSettings']));
+    await waitFor(() =>
+      expect(callOrder).toEqual(['saveSettings', 'removeBookOrbitLibraryBooks', 'saveSettings']),
+    );
     expect(mockCancelBookOrbitLibrarySync).toHaveBeenCalledTimes(1);
     expect(mockRemoveBookOrbitLibraryBooks).toHaveBeenCalledWith(mockAppService, {
       detachDownloaded: true,
     });
+    // First save disables sync while keeping credentials intact for retry.
+    expect(savedSnapshots[0]!.bookorbit.enabled).toBe(false);
+    expect(savedSnapshots[0]!.bookorbit.syncLibrary).toBe(false);
+    expect(savedSnapshots[0]!.bookorbit.userkey).toBe('uk');
+    expect(savedSnapshots[0]!.bookorbit.username).toBe('alice');
+    expect(savedSnapshots[0]!.bookorbit.password).toBe('secret');
+    // Only the second save clears credentials after book removal succeeds.
+    expect(savedSnapshots[1]!.bookorbit.userkey).toBe('');
+    expect(savedSnapshots[1]!.bookorbit.username).toBe('');
+    expect(savedSnapshots[1]!.bookorbit.password).toBe('');
+    expect(savedSnapshots[1]!.bookorbit.apiKey).toBe('');
     expect(useSettingsStore.getState().settings.bookorbit.syncLibrary).toBe(false);
     expect(useSettingsStore.getState().settings.bookorbit.userkey).toBe('');
+  });
+
+  test('skips credential-clearing second save and keeps Disconnect retryable when removal rejects', async () => {
+    mockGetLibraries.mockResolvedValue([]);
+    const savedSnapshots: SystemSettings[] = [];
+    const saveSettings = vi.fn(async (_env: unknown, next: SystemSettings) => {
+      savedSnapshots.push(next);
+    });
+    mockRemoveBookOrbitLibraryBooks.mockRejectedValueOnce(new Error('disk full'));
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    useSettingsStore.setState({ settings: makeSettings(), saveSettings } as never);
+
+    render(<BookOrbitForm onBack={vi.fn()} />);
+    await screen.findByText('No libraries found on this server.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+
+    await waitFor(() =>
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        'toast',
+        expect.objectContaining({ message: 'Failed to save settings', type: 'error' }),
+      ),
+    );
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(savedSnapshots[0]!.bookorbit.enabled).toBe(false);
+    expect(savedSnapshots[0]!.bookorbit.syncLibrary).toBe(false);
+    expect(savedSnapshots[0]!.bookorbit.userkey).toBe('uk');
+    expect(useSettingsStore.getState().settings.bookorbit.userkey).toBe('uk');
+    expect((screen.getByRole('button', { name: 'Disconnect' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+  });
+
+  test('disables settings controls and blocks credential-bearing writes while Disconnect is in flight', async () => {
+    mockGetLibraries.mockResolvedValue([]);
+    let resolveRemove!: () => void;
+    mockRemoveBookOrbitLibraryBooks.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveRemove = resolve;
+        }),
+    );
+    const savedSnapshots: SystemSettings[] = [];
+    const saveSettings = vi.fn(async (_env: unknown, next: SystemSettings) => {
+      savedSnapshots.push(next);
+    });
+    useSettingsStore.setState({ settings: makeSettings(), saveSettings } as never);
+
+    render(<BookOrbitForm onBack={vi.fn()} />);
+    await screen.findByText('No libraries found on this server.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+
+    await waitFor(() => expect(mockRemoveBookOrbitLibraryBooks).toHaveBeenCalledTimes(1));
+
+    const enabledToggle = screen.getByLabelText('Sync Server Connected') as HTMLInputElement;
+    const autoSyncToggle = screen.getByLabelText('Auto Sync') as HTMLInputElement;
+    const strategySelect = screen.getByLabelText('Sync Strategy') as HTMLSelectElement;
+    const progressToggle = screen.getByLabelText('Sync Reading Progress') as HTMLInputElement;
+    const customHeadersInput = screen.getByLabelText(
+      'Custom Headers (optional)',
+    ) as HTMLTextAreaElement;
+
+    expect(enabledToggle.disabled).toBe(true);
+    expect(autoSyncToggle.disabled).toBe(true);
+    expect(strategySelect.disabled).toBe(true);
+    expect(progressToggle.disabled).toBe(true);
+    expect(customHeadersInput.disabled).toBe(true);
+
+    // Even direct programmatic events while Disconnect is running must not persist credentials.
+    fireEvent.click(enabledToggle);
+    fireEvent.click(autoSyncToggle);
+    fireEvent.change(strategySelect, { target: { value: 'silent' } });
+    fireEvent.click(progressToggle);
+
+    resolveRemove();
+
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(2));
+    expect(savedSnapshots[1]!.bookorbit.userkey).toBe('');
+    expect(useSettingsStore.getState().settings.bookorbit.userkey).toBe('');
+  });
+
+  test('restores Sync Library switch when bookshelf removal rejects so cleanup stays retryable', async () => {
+    mockGetLibraries.mockResolvedValue([{ id: 1, name: 'Main', bookCount: 5 }]);
+    mockRemoveBookOrbitLibraryBooks
+      .mockRejectedValueOnce(new Error('storage error'))
+      .mockResolvedValueOnce(undefined);
+    const savedSnapshots: SystemSettings[] = [];
+    const saveSettings = vi.fn(async (_env: unknown, next: SystemSettings) => {
+      savedSnapshots.push(next);
+    });
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    useSettingsStore.setState({ settings: makeSettings(), saveSettings } as never);
+
+    render(<BookOrbitForm onBack={vi.fn()} />);
+    await screen.findByLabelText('Main (5)');
+
+    const syncToggle = screen.getByLabelText('Sync Library to Bookshelf') as HTMLInputElement;
+    fireEvent.click(syncToggle);
+
+    await waitFor(() =>
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        'toast',
+        expect.objectContaining({ message: 'Failed to save settings', type: 'error' }),
+      ),
+    );
+    // Switch and persisted state are restored to true without triggering a new sync.
+    expect(useSettingsStore.getState().settings.bookorbit.syncLibrary).toBe(true);
+    expect(syncToggle.checked).toBe(true);
+    expect(savedSnapshots.map((s) => s.bookorbit.syncLibrary)).toEqual([false, true]);
+    expect(dispatchSpy).not.toHaveBeenCalledWith('sync-bookorbit-library');
+
+    // Clicking the switch again retries removal instead of enabling sync.
+    fireEvent.click(syncToggle);
+    await waitFor(() => expect(mockRemoveBookOrbitLibraryBooks).toHaveBeenCalledTimes(2));
+    expect(useSettingsStore.getState().settings.bookorbit.syncLibrary).toBe(false);
+    expect(syncToggle.checked).toBe(false);
+    expect(dispatchSpy).not.toHaveBeenCalledWith('sync-bookorbit-library');
   });
 
   test('toggling Sync Library to Bookshelf off removes books and toggling on dispatches sync', async () => {

@@ -1394,14 +1394,17 @@ export async function resolveNativeBookFilePath(
   }
 }
 
+const FILE_NOT_FOUND_PATTERN =
+  /\b(ENOENT|os error [23]|no such file|not found|does not exist|cannot find the (file|path))\b/i;
+
 const isFileNotFoundError = (error: unknown): boolean => {
-  if (!error || typeof error !== 'object') return false;
+  if (!error) return false;
+  if (typeof error === 'string') return FILE_NOT_FOUND_PATTERN.test(error);
+  if (typeof error !== 'object') return false;
   const err = error as { code?: unknown; name?: unknown; message?: unknown };
   if (err.code === 'ENOENT' || err.name === 'NotFoundError') return true;
   const msg = typeof err.message === 'string' ? err.message : String(error);
-  return /\b(ENOENT|os error [23]|no such file|file not found|cannot find the (file|path))\b/i.test(
-    msg,
-  );
+  return FILE_NOT_FOUND_PATTERN.test(msg);
 };
 
 export async function loadBookConfig(

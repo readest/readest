@@ -391,7 +391,10 @@ export const useBooksSync = () => {
       if (bookServerUrl && bookServerUrl !== configuredUrl) return false;
       const parsedAudio = parseBookOrbitAudioSource(candidate.filePath);
       if (!parsedAudio) return false;
-      if (parsedAudio.serverKey && parsedAudio.serverKey !== makeBookOrbitServerKey(configuredUrl)) {
+      if (
+        parsedAudio.serverKey &&
+        parsedAudio.serverKey !== makeBookOrbitServerKey(configuredUrl)
+      ) {
         return false;
       }
       return true;

@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useRef, useState, useEffect, useMemo } from 'react';
+import React, { useCallback, useRef, useState, useEffect, useMemo } from 'react';
 import { md5 } from 'js-md5';
 import { type as osType } from '@tauri-apps/plugin-os';
 import { useEnv } from '@/context/EnvContext';
@@ -70,7 +70,16 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
   const [isSyncingLibrary, setIsSyncingLibrary] = useState(false);
   const syncRunEpochRef = useRef(0);
   const [isDisconnecting, setIsDisconnecting] = useState(false);
+  const isDisconnectingRef = useRef(false);
   const [isTogglingSyncLibrary, setIsTogglingSyncLibrary] = useState(false);
+  const isTogglingSyncLibraryRef = useRef(false);
+  const settingsWriteQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+
+  const enqueueSettingsWrite = useCallback(async <T,>(fn: () => Promise<T>): Promise<T> => {
+    const run = settingsWriteQueueRef.current.then(fn, fn);
+    settingsWriteQueueRef.current = run.catch(() => {});
+    return run;
+  }, []);
 
   useEffect(() => {
     const formatOsName = (name: string): string => {
@@ -154,19 +163,24 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
   const debouncedSaveDeviceName = useMemo(
     () =>
       debounce((newDeviceName: string) => {
-        const latest = useSettingsStore.getState().settings;
-        if (!latest.bookorbit.userkey) return;
-        const newSettings = {
-          ...latest,
-          bookorbit: { ...latest.bookorbit, deviceName: newDeviceName },
-        };
-        setSettings(newSettings);
-        saveSettings(envConfig, newSettings);
+        if (isDisconnectingRef.current) return;
+        void enqueueSettingsWrite(async () => {
+          if (isDisconnectingRef.current) return;
+          const latest = useSettingsStore.getState().settings;
+          if (!latest.bookorbit.userkey) return;
+          const newSettings = {
+            ...latest,
+            bookorbit: { ...latest.bookorbit, deviceName: newDeviceName },
+          };
+          setSettings(newSettings);
+          await saveSettings(envConfig, newSettings);
+        });
       }, 500),
-    [setSettings, saveSettings, envConfig],
+    [setSettings, saveSettings, envConfig, enqueueSettingsWrite],
   );
 
   const handleDeviceNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isDisconnectingRef.current) return;
     const newName = e.target.value;
     setDeviceName(newName);
     debouncedSaveDeviceName(newName);
@@ -175,23 +189,27 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
   const debouncedSaveCustomHeaders = useMemo(
     () =>
       debounce((input: string) => {
+        if (isDisconnectingRef.current) return;
         const parsed = parseCustomHeadersInput(input, tRef.current);
         if (parsed.error) {
           setHeaderError(parsed.error);
           return;
         }
         setHeaderError('');
-        const latest = useSettingsStore.getState().settings;
-        if (!latest.bookorbit.userkey) return;
-        const bookorbit = {
-          ...latest.bookorbit,
-          customHeaders: hasCustomHeaders(parsed.headers) ? parsed.headers : undefined,
-        };
-        const newSettings = { ...latest, bookorbit };
-        setSettings(newSettings);
-        saveSettings(envConfig, newSettings);
+        void enqueueSettingsWrite(async () => {
+          if (isDisconnectingRef.current) return;
+          const latest = useSettingsStore.getState().settings;
+          if (!latest.bookorbit.userkey) return;
+          const bookorbit = {
+            ...latest.bookorbit,
+            customHeaders: hasCustomHeaders(parsed.headers) ? parsed.headers : undefined,
+          };
+          const newSettings = { ...latest, bookorbit };
+          setSettings(newSettings);
+          await saveSettings(envConfig, newSettings);
+        });
       }, 500),
-    [setSettings, saveSettings, envConfig],
+    [setSettings, saveSettings, envConfig, enqueueSettingsWrite],
   );
 
   useEffect(() => {
@@ -225,6 +243,7 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
   }, [debouncedSaveDeviceName, debouncedSaveCustomHeaders]);
 
   const handleCustomHeadersChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    if (isDisconnectingRef.current) return;
     const newInput = e.target.value;
     setCustomHeadersInput(newInput);
     debouncedSaveCustomHeaders(newInput);
@@ -304,7 +323,8 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
   };
 
   const handleDisconnect = async () => {
-    if (isDisconnecting || isTogglingSyncLibrary) return;
+    if (isDisconnectingRef.current || isTogglingSyncLibraryRef.current) return;
+    isDisconnectingRef.current = true;
     setIsDisconnecting(true);
     try {
       debouncedSaveDeviceName.cancel();
@@ -312,19 +332,21 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
       syncRunEpochRef.current += 1;
       cancelBookOrbitLibrarySync();
       setIsSyncingLibrary(false);
-      const latest = useSettingsStore.getState().settings;
-      // Disable sync first while keeping credentials intact so Disconnect stays
-      // visible for retry if removing synced library rows fails.
-      const disabledSettings = {
-        ...latest,
-        bookorbit: {
-          ...latest.bookorbit,
-          enabled: false,
-          syncLibrary: false,
-        },
-      };
-      await saveSettings(envConfig, disabledSettings);
-      setSettings(disabledSettings);
+      await enqueueSettingsWrite(async () => {
+        const latest = useSettingsStore.getState().settings;
+        // Disable sync first while keeping credentials intact so Disconnect stays
+        // visible for retry if removing synced library rows fails.
+        const disabledSettings = {
+          ...latest,
+          bookorbit: {
+            ...latest.bookorbit,
+            enabled: false,
+            syncLibrary: false,
+          },
+        };
+        await saveSettings(envConfig, disabledSettings);
+        setSettings(disabledSettings);
+      });
       if (appService) {
         await removeBookOrbitLibraryBooks(appService, { detachDownloaded: true });
       }
@@ -332,24 +354,26 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
       setHeaderError('');
       setLibraries([]);
       setLibrariesError('');
-      const postRemoveLatest = useSettingsStore.getState().settings;
-      setCustomHeadersInput(formatCustomHeadersInput(postRemoveLatest.bookorbit.customHeaders));
-      const clearedSettings = {
-        ...postRemoveLatest,
-        bookorbit: {
-          ...postRemoveLatest.bookorbit,
-          username: '',
-          userkey: '',
-          password: '',
-          apiKey: '',
-          enabled: false,
-          syncLibrary: false,
-          libraryIds: undefined,
-          lastLibrarySyncAt: undefined,
-        },
-      };
-      await saveSettings(envConfig, clearedSettings);
-      setSettings(clearedSettings);
+      await enqueueSettingsWrite(async () => {
+        const postRemoveLatest = useSettingsStore.getState().settings;
+        setCustomHeadersInput(formatCustomHeadersInput(postRemoveLatest.bookorbit.customHeaders));
+        const clearedSettings = {
+          ...postRemoveLatest,
+          bookorbit: {
+            ...postRemoveLatest.bookorbit,
+            username: '',
+            userkey: '',
+            password: '',
+            apiKey: '',
+            enabled: false,
+            syncLibrary: false,
+            libraryIds: undefined,
+            lastLibrarySyncAt: undefined,
+          },
+        };
+        await saveSettings(envConfig, clearedSettings);
+        setSettings(clearedSettings);
+      });
       eventDispatcher.dispatch('toast', { message: _('Disconnected'), type: 'info' });
     } catch {
       eventDispatcher.dispatch('toast', {
@@ -357,30 +381,60 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
         type: 'error',
       });
     } finally {
+      isDisconnectingRef.current = false;
       setIsDisconnecting(false);
     }
   };
 
   const handleToggleSyncLibrary = async () => {
-    if (isTogglingSyncLibrary || isDisconnecting) return;
+    if (isTogglingSyncLibraryRef.current || isDisconnectingRef.current) return;
+    isTogglingSyncLibraryRef.current = true;
     setIsTogglingSyncLibrary(true);
     try {
-      const latest = useSettingsStore.getState().settings;
-      const nextEnabled = !latest.bookorbit.syncLibrary;
-      if (!nextEnabled) {
-        syncRunEpochRef.current += 1;
-        cancelBookOrbitLibrarySync();
-        setIsSyncingLibrary(false);
-      }
-      const bookorbit = { ...latest.bookorbit, syncLibrary: nextEnabled };
-      const newSettings = { ...latest, bookorbit };
-      setSettings(newSettings);
-      await saveSettings(envConfig, newSettings);
-      const currentSyncLibrary = useSettingsStore.getState().settings.bookorbit.syncLibrary;
-      if (currentSyncLibrary) {
+      let nextEnabled = false;
+      let didSave = false;
+      await enqueueSettingsWrite(async () => {
+        if (isDisconnectingRef.current) return;
+        const latest = useSettingsStore.getState().settings;
+        if (!latest.bookorbit.userkey) return;
+        nextEnabled = !latest.bookorbit.syncLibrary;
+        if (!nextEnabled) {
+          syncRunEpochRef.current += 1;
+          cancelBookOrbitLibrarySync();
+          setIsSyncingLibrary(false);
+        }
+        const bookorbit = { ...latest.bookorbit, syncLibrary: nextEnabled };
+        const newSettings = { ...latest, bookorbit };
+        await saveSettings(envConfig, newSettings);
+        setSettings(newSettings);
+        didSave = true;
+      });
+      if (!didSave) return;
+      if (nextEnabled) {
         eventDispatcher.dispatch('sync-bookorbit-library');
       } else if (appService) {
-        await removeBookOrbitLibraryBooks(appService, { detachDownloaded: false });
+        try {
+          await removeBookOrbitLibraryBooks(appService, { detachDownloaded: false });
+        } catch (removeError) {
+          // Restore syncLibrary: true (without re-dispatching sync) so the switch
+          // stays consistent with remaining shelf cards and cleanup stays retryable.
+          await enqueueSettingsWrite(async () => {
+            if (isDisconnectingRef.current) return;
+            const rollbackLatest = useSettingsStore.getState().settings;
+            if (!rollbackLatest.bookorbit.userkey || rollbackLatest.bookorbit.syncLibrary) return;
+            const restoredSettings = {
+              ...rollbackLatest,
+              bookorbit: { ...rollbackLatest.bookorbit, syncLibrary: true },
+            };
+            try {
+              await saveSettings(envConfig, restoredSettings);
+              setSettings(restoredSettings);
+            } catch {
+              // Best-effort restore; keep reporting the original removal failure.
+            }
+          });
+          throw removeError;
+        }
       }
     } catch {
       eventDispatcher.dispatch('toast', {
@@ -388,30 +442,35 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
         type: 'error',
       });
     } finally {
+      isTogglingSyncLibraryRef.current = false;
       setIsTogglingSyncLibrary(false);
     }
   };
 
   const handleToggleLibraryId = async (libraryId: number) => {
-    if (isSyncingLibrary || isTogglingSyncLibrary || isDisconnecting) return;
+    if (isSyncingLibrary || isTogglingSyncLibraryRef.current || isDisconnectingRef.current) return;
     syncRunEpochRef.current += 1;
     cancelBookOrbitLibrarySync();
     setIsSyncingLibrary(false);
-    const latest = useSettingsStore.getState().settings;
-    const allIds = libraries.map((lib) => lib.id);
-    const current = (latest.bookorbit.libraryIds ?? allIds).filter((id) => allIds.includes(id));
-    const next = current.includes(libraryId)
-      ? current.filter((id) => id !== libraryId)
-      : [...current, libraryId];
-    const allSelected = allIds.length > 0 && allIds.every((id) => next.includes(id));
-    const bookorbit = {
-      ...latest.bookorbit,
-      libraryIds: allSelected ? undefined : next,
-    };
-    const newSettings = { ...latest, bookorbit };
-    setSettings(newSettings);
     try {
-      await saveSettings(envConfig, newSettings);
+      await enqueueSettingsWrite(async () => {
+        if (isDisconnectingRef.current) return;
+        const latest = useSettingsStore.getState().settings;
+        if (!latest.bookorbit.userkey) return;
+        const allIds = libraries.map((lib) => lib.id);
+        const current = (latest.bookorbit.libraryIds ?? allIds).filter((id) => allIds.includes(id));
+        const next = current.includes(libraryId)
+          ? current.filter((id) => id !== libraryId)
+          : [...current, libraryId];
+        const allSelected = allIds.length > 0 && allIds.every((id) => next.includes(id));
+        const bookorbit = {
+          ...latest.bookorbit,
+          libraryIds: allSelected ? undefined : next,
+        };
+        const newSettings = { ...latest, bookorbit };
+        setSettings(newSettings);
+        await saveSettings(envConfig, newSettings);
+      });
     } catch {
       eventDispatcher.dispatch('toast', {
         message: _('Failed to save settings'),
@@ -421,7 +480,7 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
   };
 
   const handleSyncLibraryNow = async () => {
-    if (!appService || isSyncingLibrary || isDisconnecting) return;
+    if (!appService || isSyncingLibrary || isDisconnectingRef.current) return;
     const runEpoch = ++syncRunEpochRef.current;
     const startLibraryIds = JSON.stringify(
       useSettingsStore.getState().settings.bookorbit.libraryIds ?? null,
@@ -465,52 +524,78 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
   };
 
   const handleToggleEnabled = async () => {
-    const latest = useSettingsStore.getState().settings;
-    const nextEnabled = !latest.bookorbit.enabled;
-    if (!nextEnabled) {
-      syncRunEpochRef.current += 1;
-      cancelBookOrbitLibrarySync();
-      setIsSyncingLibrary(false);
-    }
-    const bookorbit = { ...latest.bookorbit, enabled: nextEnabled };
-    const newSettings = { ...latest, bookorbit };
-    setSettings(newSettings);
-    await saveSettings(envConfig, newSettings);
+    if (isDisconnectingRef.current) return;
+    await enqueueSettingsWrite(async () => {
+      if (isDisconnectingRef.current) return;
+      const latest = useSettingsStore.getState().settings;
+      if (!latest.bookorbit.userkey) return;
+      const nextEnabled = !latest.bookorbit.enabled;
+      if (!nextEnabled) {
+        syncRunEpochRef.current += 1;
+        cancelBookOrbitLibrarySync();
+        setIsSyncingLibrary(false);
+      }
+      const bookorbit = { ...latest.bookorbit, enabled: nextEnabled };
+      const newSettings = { ...latest, bookorbit };
+      setSettings(newSettings);
+      await saveSettings(envConfig, newSettings);
+    });
   };
 
   const handleToggleField = (field: BookOrbitToggleField) => async () => {
-    const latest = useSettingsStore.getState().settings;
-    const bookorbit = { ...latest.bookorbit, [field]: !latest.bookorbit[field] };
-    const newSettings = { ...latest, bookorbit };
-    setSettings(newSettings);
-    await saveSettings(envConfig, newSettings);
+    if (isDisconnectingRef.current) return;
+    await enqueueSettingsWrite(async () => {
+      if (isDisconnectingRef.current) return;
+      const latest = useSettingsStore.getState().settings;
+      if (!latest.bookorbit.userkey) return;
+      const bookorbit = { ...latest.bookorbit, [field]: !latest.bookorbit[field] };
+      const newSettings = { ...latest, bookorbit };
+      setSettings(newSettings);
+      await saveSettings(envConfig, newSettings);
+    });
   };
 
   const handleToggleSelfSignedCert = async () => {
-    const latest = useSettingsStore.getState().settings;
-    const bookorbit = {
-      ...latest.bookorbit,
-      allowSelfSignedCert: !allowsSelfSignedCert(latest.bookorbit),
-    };
-    const newSettings = { ...latest, bookorbit };
-    setSettings(newSettings);
-    await saveSettings(envConfig, newSettings);
+    if (isDisconnectingRef.current) return;
+    await enqueueSettingsWrite(async () => {
+      if (isDisconnectingRef.current) return;
+      const latest = useSettingsStore.getState().settings;
+      if (!latest.bookorbit.userkey) return;
+      const bookorbit = {
+        ...latest.bookorbit,
+        allowSelfSignedCert: !allowsSelfSignedCert(latest.bookorbit),
+      };
+      const newSettings = { ...latest, bookorbit };
+      setSettings(newSettings);
+      await saveSettings(envConfig, newSettings);
+    });
   };
 
   const handleToggleAutoSync = async () => {
-    const latest = useSettingsStore.getState().settings;
-    const bookorbit = { ...latest.bookorbit, autoSync: latest.bookorbit.autoSync === false };
-    const newSettings = { ...latest, bookorbit };
-    setSettings(newSettings);
-    await saveSettings(envConfig, newSettings);
+    if (isDisconnectingRef.current) return;
+    await enqueueSettingsWrite(async () => {
+      if (isDisconnectingRef.current) return;
+      const latest = useSettingsStore.getState().settings;
+      if (!latest.bookorbit.userkey) return;
+      const bookorbit = { ...latest.bookorbit, autoSync: latest.bookorbit.autoSync === false };
+      const newSettings = { ...latest, bookorbit };
+      setSettings(newSettings);
+      await saveSettings(envConfig, newSettings);
+    });
   };
 
   const handleStrategyChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const latest = useSettingsStore.getState().settings;
-    const bookorbit = { ...latest.bookorbit, strategy: e.target.value as KOSyncStrategy };
-    const newSettings = { ...latest, bookorbit };
-    setSettings(newSettings);
-    await saveSettings(envConfig, newSettings);
+    if (isDisconnectingRef.current) return;
+    const strategy = e.target.value as KOSyncStrategy;
+    await enqueueSettingsWrite(async () => {
+      if (isDisconnectingRef.current) return;
+      const latest = useSettingsStore.getState().settings;
+      if (!latest.bookorbit.userkey) return;
+      const bookorbit = { ...latest.bookorbit, strategy };
+      const newSettings = { ...latest, bookorbit };
+      setSettings(newSettings);
+      await saveSettings(envConfig, newSettings);
+    });
   };
 
   const description: string = isConfigured
@@ -532,6 +617,7 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
             <SettingsSwitchRow
               label={_('Sync Server Connected')}
               checked={settings.bookorbit.enabled}
+              disabled={isDisconnecting}
               onChange={handleToggleEnabled}
             />
             {/* Off = manual sync (#6029): progress is only pushed from the
@@ -541,12 +627,14 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
             <SettingsSwitchRow
               label={_('Auto Sync')}
               checked={settings.bookorbit.autoSync !== false}
+              disabled={isDisconnecting}
               onChange={handleToggleAutoSync}
             />
             <SettingsRow label={_('Sync Strategy')}>
               <SettingsSelect
                 value={settings.bookorbit.strategy}
                 onChange={handleStrategyChange}
+                disabled={isDisconnecting}
                 ariaLabel={_('Sync Strategy')}
                 options={[
                   { value: 'prompt', label: _('Ask on conflict') },
@@ -559,21 +647,25 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
             <SettingsSwitchRow
               label={_('Sync Reading Progress')}
               checked={settings.bookorbit.syncProgress}
+              disabled={isDisconnecting}
               onChange={handleToggleField('syncProgress')}
             />
             <SettingsSwitchRow
               label={_('Sync Highlights and Bookmarks')}
               checked={settings.bookorbit.syncNotes}
+              disabled={isDisconnecting}
               onChange={handleToggleField('syncNotes')}
             />
             <SettingsSwitchRow
               label={_('Sync Reading Statistics')}
               checked={settings.bookorbit.syncStats}
+              disabled={isDisconnecting}
               onChange={handleToggleField('syncStats')}
             />
             <SettingsSwitchRow
               label={_('Sync Reading Status')}
               checked={settings.bookorbit.syncBookStates}
+              disabled={isDisconnecting}
               onChange={handleToggleField('syncBookStates')}
             />
             <SettingsSwitchRow
@@ -588,6 +680,7 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
                 placeholder={osName ? `Readest (${osName})` : 'Readest'}
                 className='input settings-content h-9 max-w-[60%] rounded-md border-0! bg-transparent! pe-3! ps-2! text-end hover:bg-transparent! focus:border-0! focus:bg-transparent! focus:shadow-none! focus:outline-hidden! focus:ring-0!'
                 value={deviceName}
+                disabled={isDisconnecting}
                 onChange={handleDeviceNameChange}
               />
             </SettingsRow>
@@ -637,6 +730,7 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
                   <button
                     type='button'
                     onClick={() => setLibrariesReloadNonce((n) => n + 1)}
+                    disabled={isDisconnecting}
                     className='btn btn-xs btn-ghost eink-bordered'
                   >
                     {_('Retry')}
@@ -690,6 +784,7 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
             <textarea
               id='bookorbit-custom-headers'
               value={customHeadersInput}
+              disabled={isDisconnecting}
               onChange={handleCustomHeadersChange}
               placeholder={formatCustomHeadersInput({
                 'CF-Access-Client-Id': 'your-client-id',

@@ -1,0 +1,363 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Book } from '@/types/book';
+import type { AppService } from '@/types/system';
+import type { BookOrbitManifest } from '@/services/bookorbit/manifest';
+import type { BookOrbitTarget } from '@/services/bookorbit/client';
+import { makeBookOrbitServerKey } from '@/services/bookorbit/audiobookId';
+
+type MockClock = {
+  loader?: (contentPath: string) => Promise<Blob>;
+  destroy: ReturnType<typeof vi.fn>;
+};
+
+type MockControllerHooks = {
+  onTick?: (position: number) => void;
+  onSeek?: (position: number) => void;
+  onPause?: (position: number) => void;
+  onEnd?: (position: number) => void;
+};
+
+interface MockClient {
+  serverUrl: string;
+  allowSelfSignedCert: boolean;
+  accessToken: string;
+  server: BookOrbitTarget;
+  getManifest: ReturnType<typeof vi.fn>;
+  getPlaybackState: ReturnType<typeof vi.fn>;
+  putPlaybackState: ReturnType<typeof vi.fn>;
+  fetchAsset: ReturnType<typeof vi.fn>;
+}
+
+const h = vi.hoisted(() => {
+  class FakeBlobAudioClock {
+    loader: (contentPath: string) => Promise<Blob>;
+    destroy = vi.fn();
+    constructor(loader: (contentPath: string) => Promise<Blob>) {
+      this.loader = loader;
+    }
+  }
+
+  class FakeHtmlAudioClock {
+    destroy = vi.fn();
+  }
+
+  class FakeAudiobookController {
+    readonly kind = 'audiobook' as const;
+    terminated = false;
+    source: unknown;
+    clock: MockClock;
+    hooks: MockControllerHooks;
+    shutdown = vi.fn(async () => {
+      this.terminated = true;
+    });
+
+    constructor(source: unknown, clock: MockClock, hooks: MockControllerHooks = {}) {
+      this.source = source;
+      this.clock = clock;
+      this.hooks = hooks;
+    }
+  }
+
+  let activeSession: {
+    bookHash: string;
+    bookKey: string;
+    controller: FakeAudiobookController;
+  } | null = null;
+
+  const stopController = vi.fn(async (bookHash: string, controller: FakeAudiobookController) => {
+    if (activeSession?.bookHash === bookHash && activeSession.controller === controller) {
+      activeSession = null;
+    }
+    await controller.shutdown();
+  });
+
+  const claim = vi.fn((bookKey: string, controller: FakeAudiobookController) => {
+    const bookHash = bookKey.split('-')[0]!;
+    if (activeSession && activeSession.controller !== controller) {
+      void activeSession.controller.shutdown();
+    }
+    activeSession = { bookHash, bookKey, controller };
+  });
+
+  const getSessionByHash = vi.fn((bookHash: string) =>
+    activeSession?.bookHash === bookHash ? activeSession : null,
+  );
+
+  return {
+    FakeBlobAudioClock,
+    FakeHtmlAudioClock,
+    FakeAudiobookController,
+    currentClient: null as MockClient | null,
+    openBookOrbitMediaProxy: vi.fn<() => Promise<((path: string) => string) | null>>(),
+    library: [] as Book[],
+    claim,
+    getSessionByHash,
+    stopController,
+    resetSession: () => {
+      activeSession = null;
+    },
+    getActiveSession: () => activeSession,
+  };
+});
+
+vi.mock('@/services/audiobook/AudiobookClock', () => ({
+  BlobAudioClock: h.FakeBlobAudioClock,
+  HtmlAudioClock: h.FakeHtmlAudioClock,
+}));
+
+vi.mock('@/services/audiobook/AudiobookController', () => ({
+  AudiobookController: h.FakeAudiobookController,
+}));
+
+vi.mock('@/services/tts/TTSSessionManager', () => ({
+  ttsSessionManager: {
+    getSessionByHash: h.getSessionByHash,
+    claim: h.claim,
+    stopController: h.stopController,
+  },
+}));
+
+vi.mock('@/store/libraryStore', () => ({
+  useLibraryStore: {
+    getState: () => ({
+      library: h.library,
+      setLibrary: (next: Book[]) => {
+        h.library = next;
+      },
+    }),
+  },
+}));
+
+vi.mock('@/services/bookorbit/createClient', () => ({
+  createBookOrbitClient: () => h.currentClient,
+}));
+
+vi.mock('@/services/bookorbit/mediaProxy', () => ({
+  openBookOrbitMediaProxy: h.openBookOrbitMediaProxy,
+}));
+
+const { openBookOrbitAudiobookSession } = await import(
+  '@/services/bookorbit/openBookOrbitAudiobook'
+);
+
+const SERVER_URL = 'https://books.example.com';
+const ASSET_CONTENT_PATH = '/api/v1/audiobooks/42/assets/asset-1/content';
+
+const manifest: BookOrbitManifest = {
+  schema: 'bookorbit.audiobook-manifest',
+  schemaVersion: 2,
+  revision: 'rev-1',
+  book: {
+    id: 42,
+    title: 'Dune',
+    authors: ['Frank Herbert'],
+    narrators: ['Scott Brick'],
+  },
+  assets: [
+    {
+      assetId: 'asset-1',
+      sequence: 1,
+      format: 'mp3',
+      durationMs: 120_000,
+      sizeBytes: 1_024_000,
+      etag: '"etag-1"',
+    },
+  ],
+  chapters: [
+    {
+      id: 'ch_1',
+      title: 'Chapter 1',
+      assetId: 'asset-1',
+      sequence: 1,
+      startMs: 0,
+      endMs: 120_000,
+      assetOffsetMs: 0,
+    },
+  ],
+};
+
+const makeClient = (overrides: Partial<BookOrbitTarget> = {}): MockClient => {
+  const server: BookOrbitTarget = {
+    serverUrl: SERVER_URL,
+    username: '',
+    password: '',
+    apiKey: 'bok_old_key',
+    customHeaders: undefined,
+    allowSelfSignedCert: false,
+    ...overrides,
+  };
+  return {
+    serverUrl: server.serverUrl,
+    allowSelfSignedCert: server.allowSelfSignedCert,
+    accessToken: server.apiKey ?? '',
+    server,
+    getManifest: vi.fn(async () => manifest),
+    getPlaybackState: vi.fn(async () => ({ assetId: 'asset-1', positionMs: 15_000, revision: 1 })),
+    putPlaybackState: vi.fn(async () => ({ revision: 2 })),
+    fetchAsset: vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { status: 200 })),
+  };
+};
+
+const makeBook = (): Book => {
+  const serverKey = makeBookOrbitServerKey(SERVER_URL);
+  return {
+    hash: 'bookhash123',
+    format: 'BOOKORBIT',
+    title: 'Dune',
+    author: 'Frank Herbert',
+    filePath: `bookorbit://${serverKey}/42`,
+    metadata: {
+      bookOrbitServerUrl: SERVER_URL,
+    },
+  } as unknown as Book;
+};
+
+const makeAppService = (): AppService =>
+  ({
+    saveLibraryBooks: vi.fn(async () => {}),
+  }) as unknown as AppService;
+
+beforeEach(() => {
+  h.resetSession();
+  h.library = [makeBook()];
+  h.claim.mockClear();
+  h.getSessionByHash.mockClear();
+  h.stopController.mockClear();
+  h.openBookOrbitMediaProxy.mockReset();
+  h.openBookOrbitMediaProxy.mockResolvedValue(null);
+});
+
+describe('openBookOrbitAudiobookSession', () => {
+  it('reuses the cached controller for the same book when connection credentials are unchanged', async () => {
+    const appService = makeAppService();
+    const book = makeBook();
+    const client1 = makeClient({ apiKey: 'bok_same_key' });
+    h.currentClient = client1;
+
+    const first = await openBookOrbitAudiobookSession({ appService, book });
+    expect(first).not.toBeNull();
+    expect(client1.getManifest).toHaveBeenCalledTimes(1);
+
+    // Reopening with a fresh client carrying identical connection credentials reuses the controller.
+    const client2 = makeClient({ apiKey: 'bok_same_key' });
+    h.currentClient = client2;
+
+    const second = await openBookOrbitAudiobookSession({ appService, book });
+    expect(second).toEqual(first);
+    expect(client2.getManifest).not.toHaveBeenCalled();
+    expect(h.stopController).not.toHaveBeenCalled();
+  });
+
+  it('invalidates the cached controller and uses the new client when the API key changes', async () => {
+    const appService = makeAppService();
+    const book = makeBook();
+    const oldClient = makeClient({ apiKey: 'bok_revoked_key' });
+    h.currentClient = oldClient;
+
+    const first = await openBookOrbitAudiobookSession({ appService, book });
+    expect(first).not.toBeNull();
+    const oldController = first!.controller as unknown as InstanceType<
+      typeof h.FakeAudiobookController
+    >;
+
+    // User pauses, then reconnects to the same server with a replacement API key.
+    const newClient = makeClient({ apiKey: 'bok_replacement_key' });
+    h.currentClient = newClient;
+
+    const second = await openBookOrbitAudiobookSession({ appService, book });
+    expect(second).not.toBeNull();
+    expect(second!.controller).not.toBe(first!.controller);
+    expect(oldController.shutdown).toHaveBeenCalledTimes(1);
+    expect(newClient.getManifest).toHaveBeenCalledWith(42);
+
+    // Asset fetches and playback-state writes on the reopened session must use the new client.
+    const newController = second!.controller as unknown as InstanceType<
+      typeof h.FakeAudiobookController
+    >;
+    await newController.clock.loader?.(ASSET_CONTENT_PATH);
+    expect(newClient.fetchAsset).toHaveBeenCalledWith(ASSET_CONTENT_PATH);
+    expect(oldClient.fetchAsset).not.toHaveBeenCalled();
+
+    newController.hooks.onPause?.(30);
+    await vi.waitFor(() => expect(newClient.putPlaybackState).toHaveBeenCalledTimes(1));
+    expect(oldClient.putPlaybackState).not.toHaveBeenCalled();
+
+    // Subsequent reopen with the unchanged replacement key reuses the new controller.
+    const thirdClient = makeClient({ apiKey: 'bok_replacement_key' });
+    h.currentClient = thirdClient;
+    const third = await openBookOrbitAudiobookSession({ appService, book });
+    expect(third).toEqual(second);
+    expect(thirdClient.getManifest).not.toHaveBeenCalled();
+  });
+
+  it('invalidates the cached controller when password, customHeaders, or TLS settings change', async () => {
+    const appService = makeAppService();
+    const book = makeBook();
+
+    h.currentClient = makeClient({
+      apiKey: undefined,
+      username: 'alice',
+      password: 'pw1',
+      customHeaders: { 'X-Client': 'a' },
+      allowSelfSignedCert: false,
+    });
+    const first = await openBookOrbitAudiobookSession({ appService, book });
+    expect(first).not.toBeNull();
+
+    // Password changes on the same server.
+    h.currentClient = makeClient({
+      apiKey: undefined,
+      username: 'alice',
+      password: 'pw2',
+      customHeaders: { 'X-Client': 'a' },
+      allowSelfSignedCert: false,
+    });
+    const second = await openBookOrbitAudiobookSession({ appService, book });
+    expect(second).not.toBeNull();
+    expect(second!.controller).not.toBe(first!.controller);
+
+    // Custom headers change on the same server.
+    h.currentClient = makeClient({
+      apiKey: undefined,
+      username: 'alice',
+      password: 'pw2',
+      customHeaders: { 'X-Client': 'b' },
+      allowSelfSignedCert: false,
+    });
+    const third = await openBookOrbitAudiobookSession({ appService, book });
+    expect(third).not.toBeNull();
+    expect(third!.controller).not.toBe(second!.controller);
+
+    // Self-signed cert setting changes on the same server.
+    h.currentClient = makeClient({
+      apiKey: undefined,
+      username: 'alice',
+      password: 'pw2',
+      customHeaders: { 'X-Client': 'b' },
+      allowSelfSignedCert: true,
+    });
+    const fourth = await openBookOrbitAudiobookSession({ appService, book });
+    expect(fourth).not.toBeNull();
+    expect(fourth!.controller).not.toBe(third!.controller);
+  });
+
+  it('stops the stale controller even if fetching with replacement credentials fails', async () => {
+    const appService = makeAppService();
+    const book = makeBook();
+    h.currentClient = makeClient({ apiKey: 'bok_old_key' });
+
+    const first = await openBookOrbitAudiobookSession({ appService, book });
+    expect(first).not.toBeNull();
+
+    const failingClient = makeClient({ apiKey: 'bok_bad_new_key' });
+    failingClient.getManifest.mockRejectedValue(new Error('401 Unauthorized'));
+    h.currentClient = failingClient;
+
+    await expect(openBookOrbitAudiobookSession({ appService, book })).rejects.toThrow(
+      '401 Unauthorized',
+    );
+    expect(h.stopController).toHaveBeenCalledTimes(1);
+    expect(h.getActiveSession()).toBeNull();
+  });
+});

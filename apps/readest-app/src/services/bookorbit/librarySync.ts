@@ -1677,7 +1677,11 @@ const runBookOrbitLibrarySync = async (
       while (idx < refreshEntries.length && !isAborted()) {
         const batch: Array<{ hash: string; bytes: ArrayBuffer }> = [];
         let batchBytes = 0;
-        while (idx < refreshEntries.length && batch.length < MAX_STAGED_REFRESH_COVERS && !isAborted()) {
+        while (
+          idx < refreshEntries.length &&
+          batch.length < MAX_STAGED_REFRESH_COVERS &&
+          !isAborted()
+        ) {
           const [hash, bookId] = refreshEntries[idx]!;
           idx += 1;
           const bytes = await fetchBookOrbitCoverBytes(client, bookId, abortController.signal);

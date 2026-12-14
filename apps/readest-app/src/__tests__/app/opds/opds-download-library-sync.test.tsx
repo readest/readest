@@ -262,3 +262,85 @@ describe('OPDS add-catalog dialog', () => {
     expect(input.value).toBe('New Catalog');
   });
 });
+
+describe('OPDS importBook retirement rows', () => {
+  it('keeps appended retirement tombstones when the store shelf changes during import', async () => {
+    const stub: Book = {
+      hash: 'bo-stub-hash',
+      title: 'New Book',
+      format: 'EPUB',
+      deletedAt: null,
+      metadata: {
+        title: 'New Book',
+        author: 'Author',
+        language: 'en',
+        bookOrbitSource: 'bo-1',
+        bookOrbitFileHash: 'real-file-hash',
+      },
+    } as Book;
+    const otherBook: Book = {
+      hash: 'other-book',
+      title: 'Other Book',
+      format: 'EPUB',
+      progress: [1, 10],
+    } as Book;
+    useLibraryStore.getState().setLibrary([stub, otherBook]);
+    appService.saveLibraryBooks.mockClear();
+
+    const retiredAt = 1_700_000_000_000;
+    appService.importBook.mockImplementationOnce(async (_file: string, books: Book[]) => {
+      // Simulate a concurrent store update (e.g., reading progress update)
+      // that replaces the store array with a fresh copy before importBook
+      // appends the retirement row.
+      useLibraryStore.getState().setLibrary([{ ...stub }, { ...otherBook, progress: [4, 10] }]);
+
+      // Like bookService.importBook: re-key the matched stub in place and
+      // push a deletedAt retirement tombstone for the old stub hash.
+      const matched = books.find((b) => b.hash === 'bo-stub-hash')!;
+      const retiredTombstone: Book = {
+        ...matched,
+        hash: 'bo-stub-hash',
+        deletedAt: retiredAt,
+        updatedAt: retiredAt,
+        metadata: {
+          title: matched.title,
+          author: matched.author,
+          language: 'en',
+          ...matched.metadata,
+          bookOrbitSyncRemoved: true,
+          bookOrbitMergedHash: 'real-file-hash',
+        },
+      };
+      matched.hash = 'real-file-hash';
+      books.push(retiredTombstone);
+      return matched;
+    });
+
+    render(<BrowserPage />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    await act(async () => {
+      await h.onDownload!('https://catalog.example/new.epub', 'application/epub+zip');
+    });
+
+    expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(1);
+    const saved = (appService.saveLibraryBooks.mock.calls[0] as unknown as [Book[]])[0];
+    const storeLibrary = useLibraryStore.getState().library;
+
+    for (const snapshot of [saved, storeLibrary]) {
+      // Concurrent progress update on the unrelated book is preserved.
+      expect(snapshot.find((b) => b.hash === 'other-book')?.progress).toEqual([4, 10]);
+      // Re-keyed live book is present under the new file hash.
+      const live = snapshot.find((b) => b.hash === 'real-file-hash');
+      expect(live).toBeDefined();
+      expect(live?.deletedAt).toBeNull();
+      // Retirement tombstone for the old stub hash replaces the stale live stub.
+      const retiredRows = snapshot.filter((b) => b.hash === 'bo-stub-hash');
+      expect(retiredRows).toHaveLength(1);
+      expect(retiredRows[0]?.deletedAt).toBe(retiredAt);
+      expect(retiredRows[0]?.metadata?.bookOrbitMergedHash).toBe('real-file-hash');
+    }
+  });
+});
