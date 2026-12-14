@@ -35,6 +35,7 @@ vi.mock('@pdfjs/pdf.min.mjs', () => {
   }
   class TextLayer {
     async render() {}
+    update() {}
   }
   class AnnotationLayer {
     async render() {}
@@ -92,6 +93,7 @@ vi.mock('@pdfjs/pdf.min.mjs', () => {
 type ImageDoc = Document & { getImageAt?: (x: number, y: number) => (() => Promise<Blob>) | null };
 
 const frames: HTMLIFrameElement[] = [];
+let zoomTo: (scale: number) => Promise<void>;
 const renderWith = async (pageColors?: object) => {
   const { makePDF } = await import('foliate-js/pdf.js');
   const file = { size: 1, slice: () => ({ arrayBuffer: async () => new ArrayBuffer(0) }) };
@@ -105,7 +107,8 @@ const renderWith = async (pageColors?: object) => {
   const doc = frame.contentDocument! as ImageDoc;
   doc.body.innerHTML =
     '<div id="canvas"></div><div class="textLayer"></div><div class="annotationLayer"></div>';
-  await onZoom({ doc, scale: 1, pageColors });
+  zoomTo = (scale) => onZoom({ doc, scale, pageColors });
+  await zoomTo(1);
   return doc;
 };
 
@@ -149,6 +152,16 @@ describe('PDF getImageAt (#6558)', () => {
     expect(doc.getImageAt!(260, 650)).toBeNull();
   });
 
+  it('finds it where the page shows it while a zoom waits to be drawn', async () => {
+    operatorList = PHOTO;
+    const doc = await renderWith();
+    const drawn = zoomTo(2);
+    expect(doc.getImageAt!(200, 1300)).toEqual(expect.any(Function));
+    expect(doc.getImageAt!(60, 650)).toBeNull();
+    await drawn;
+    expect(doc.getImageAt!(200, 1300)).toEqual(expect.any(Function));
+  });
+
   it('renders just that region, in its original colors, on request', async () => {
     operatorList = PHOTO;
     const doc = await renderWith({ foreground: '#e0e0e0', background: '#222222' });
@@ -169,6 +182,23 @@ describe('PDF getImageAt (#6558)', () => {
     const { size, viewport } = renders[0]!;
     expect(size).toEqual([400, 200]);
     expect(viewport.transform.slice(4)).toEqual([-100, 400]);
+  });
+
+  it.each([
+    [2, 2],
+    [0.8, 1],
+  ])('keeps the full resolution on desktop where the page bitmap is held back, dpr %s', async (dpr, scale) => {
+    vi.stubGlobal('devicePixelRatio', dpr);
+    // Three of these screens hold a quarter of the page's pixels.
+    vi.stubGlobal('screen', { width: 200, height: 200 });
+    operatorList = PHOTO;
+    const doc = await renderWith();
+    const page = renders[0]!.viewport;
+    expect(page.width * page.height).toBeCloseTo((600 * 800 * scale ** 2) / 4, 0);
+    renders = [];
+    await doc.getImageAt!(100, 650)!();
+    expect(renders[0]!.viewport.width).toBeCloseTo(600 * scale, 6);
+    expect(renders[0]!.size![0]).toBeGreaterThanOrEqual(200 * scale);
   });
 
   it('covers a page-sized scan too', async () => {
