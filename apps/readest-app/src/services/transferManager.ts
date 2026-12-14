@@ -684,6 +684,13 @@ class TransferManager {
     }
 
     if (transfer.type === 'upload') {
+      if (isOPDSBackedBook(book)) {
+        useTransferStore
+          .getState()
+          .setTransferStatus(transfer.id, 'cancelled', undefined, 'policy');
+        this.persistQueue();
+        return;
+      }
       await this.appService!.uploadBook(book, progressHandler);
       book.uploadedAt = Date.now();
       await this.updateBook!(book);

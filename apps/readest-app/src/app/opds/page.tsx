@@ -430,14 +430,14 @@ export default function BrowserPage() {
 
             const href = link.getAttribute('href')?.trim();
             if (!href) {
-              throw new Error('OPDS discovery link has no href');
+              throw new Error(_('OPDS discovery link has no href'));
             }
             const resolvedURL = resolveSafeHttpURL(href, responseURL);
             if (!resolvedURL) {
               throw new Error(_('Invalid OPDS URL'));
             }
             if (depth >= MAX_DISCOVERY_DEPTH || visited.has(resolvedURL)) {
-              throw new Error('Too many OPDS feed redirects');
+              throw new Error(_('Too many OPDS feed redirects'));
             }
             visited.add(resolvedURL);
             await loadOPDS(resolvedURL, {
@@ -772,7 +772,10 @@ export default function BrowserPage() {
           });
           const probedFilename = sanitizeProbedFilename(await probeFilename(responseHeaders));
           if (probedFilename) {
-            const newFilePath = await appService?.resolveFilePath(probedFilename, 'Cache');
+            const newFilePath = await appService?.resolveFilePath(
+              `${basename}_${probedFilename}`,
+              'Cache',
+            );
             await appService?.copyFile(dstFilePath, 'None', newFilePath, 'None');
             await appService?.deleteFile(dstFilePath, 'None');
             console.log('Renamed downloaded file to:', newFilePath);

@@ -41,7 +41,14 @@ type TlsAwareFetch = (url: string, init: RequestInit & ClientOptions) => Promise
 
 const MAX_REDIRECTS = 10;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
-const CREDENTIAL_HEADERS = ['authorization', 'cookie', 'proxy-authorization'];
+const SAFE_CROSS_ORIGIN_HEADERS = new Set([
+  'accept',
+  'accept-encoding',
+  'accept-language',
+  'user-agent',
+  'range',
+  'if-range',
+]);
 
 /**
  * Fetches `url` under a server's certificate choice. An accepted self-signed
@@ -69,8 +76,12 @@ export const tlsFetch = async (
       request = { ...request, method: 'GET', body: undefined };
     }
     if (new URL(url).origin !== new URL(start).origin) {
-      const headers = Object.fromEntries(new Headers(request.headers));
-      for (const name of CREDENTIAL_HEADERS) delete headers[name];
+      const headers: Record<string, string> = {};
+      for (const [key, value] of new Headers(request.headers).entries()) {
+        if (SAFE_CROSS_ORIGIN_HEADERS.has(key.toLowerCase())) {
+          headers[key] = value;
+        }
+      }
       return fetch(url, { ...request, headers });
     }
   }

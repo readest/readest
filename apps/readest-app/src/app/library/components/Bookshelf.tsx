@@ -138,6 +138,8 @@ interface BookshelfProps {
 
 const DEFAULT_FOOTER_HEIGHT = 34;
 
+const EMPTY_OPDS_CATALOGS: OPDSCatalog[] = [];
+
 const Bookshelf: React.FC<BookshelfProps> = ({
   libraryBooks,
   isSelectMode,
@@ -158,7 +160,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   contentSearch,
   onSearchContents,
   onSearchProgress,
-  opdsPinnedCatalogs = [],
+  opdsPinnedCatalogs = EMPTY_OPDS_CATALOGS,
   onRefreshOPDSCatalog,
   onLoadMoreOPDSCatalog,
 }) => {
@@ -489,9 +491,22 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   const opdsSections = useMemo<ShelfSection[]>(() => {
     if (queryTerm || groupId || uniqueOPDSPinnedCatalogs.length === 0) return [];
     const layout = viewModeLayout(viewMode);
+    const shouldSort = globalSort.by !== LibrarySortByType.Updated || globalSort.ascending;
+    const opdsSorter = shouldSort
+      ? createBookSorter(
+          globalSort.by,
+          uiLanguage,
+          globalSort.thenBy,
+          globalSort.ascending,
+          globalSort.thenAscending,
+          pageDurations,
+          globalSortOrder,
+        )
+      : null;
     return uniqueOPDSPinnedCatalogs.map((catalog) => {
       const catalogKey = getOPDSCatalogKey(catalog);
-      const items = opdsVirtualBooksByCatalog.get(catalogKey) ?? [];
+      const rawItems = opdsVirtualBooksByCatalog.get(catalogKey) ?? [];
+      const items = opdsSorter ? [...rawItems].sort(opdsSorter) : rawItems;
       const feed = opdsFeedsByCatalog[catalogKey];
       const isLoading = !!opdsLoadingByCatalog[catalogKey];
       const isLoadingMore = !!opdsLoadingMoreByCatalog[catalogKey];
@@ -501,10 +516,10 @@ const Bookshelf: React.FC<BookshelfProps> = ({
         id: `opds:${catalogKey}`,
         name: catalog.name,
         layout,
-        sort: { ...defaultShelf.sort, by: LibrarySortByType.Updated },
+        sort: shouldSort ? globalSort : { ...defaultShelf.sort, by: LibrarySortByType.Updated },
       };
       const headerAction = (
-        <div className='flex shrink-0 items-center gap-2'>
+        <div key={`opds-header-action-${catalogKey}`} className='flex shrink-0 items-center gap-2'>
           {error && items.length > 0 && (
             <span role='alert' className='text-error max-w-[160px] truncate text-xs' title={error}>
               {error}
@@ -516,7 +531,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
             title={_('Refresh')}
             disabled={isLoading}
             onClick={() => onRefreshOPDSCatalog?.(catalog)}
-            className='text-base-content/60 hover:bg-base-200 hover:text-base-content inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs transition-colors disabled:opacity-50'
+            className='text-base-content/60 hover:bg-base-200 hover:text-base-content inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs transition-colors disabled:opacity-50'
           >
             <MdRefresh className={clsx('h-4 w-4', isLoading && 'animate-spin')} />
             <span className='hidden sm:inline'>{_('Refresh')}</span>
@@ -525,6 +540,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       );
       const footerAction = feed?.nextPageUrl ? (
         <button
+          key={`opds-footer-action-${catalogKey}`}
           type='button'
           aria-label={_('Load more from {{name}}', { name: catalog.name })}
           disabled={isLoadingMore}
@@ -541,7 +557,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           )}
         </button>
       ) : undefined;
-      let emptyContent: React.ReactNode = undefined;
+      let emptyContent: React.ReactNode;
       if (items.length === 0) {
         if (isLoading) {
           emptyContent = (
@@ -584,6 +600,10 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     opdsLoadingMoreByCatalog,
     opdsErrorsByCatalog,
     defaultShelf,
+    globalSort,
+    globalSortOrder,
+    uiLanguage,
+    pageDurations,
     onRefreshOPDSCatalog,
     onLoadMoreOPDSCatalog,
     _,

@@ -541,130 +541,133 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
     setHeaderError('');
     setProxyConsentError('');
 
-    const validation = await validateOPDSCatalog(
-      newCatalog.url,
-      newCatalog.username || undefined,
-      newCatalog.password || undefined,
-      parsedHeaders.headers,
-      newCatalog.allowSelfSignedCert,
-    );
-
-    if (!validation.valid) {
-      setUrlError(validation.error || _('Invalid OPDS catalog. Please check the URL.'));
-      setIsValidating(false);
-      return;
-    }
-
-    const customHeaders = hasCustomHeaders(parsedHeaders.headers)
-      ? parsedHeaders.headers
-      : undefined;
-
-    // If the user provided credentials, unlock (or set up) the sync
-    // passphrase BEFORE saving. The crypto middleware drops creds
-    // from the push when the session is locked, so this gate is what
-    // turns the credentials into actual cross-device sync. User
-    // cancel = save proceeds without sync (the catalog still works
-    // locally with the entered creds).
-    //
-    // Skip the prompt entirely when credentials sync is disabled — in
-    // that mode the creds stay device-local by design and never need
-    // the passphrase, so prompting would be both pointless and
-    // confusing (Settings → Sync → Credentials toggle).
-    const hasCredentials = !!(newCatalog.username || newCatalog.password);
-    if (hasCredentials && isCredentialsSyncEnabled()) {
-      try {
-        await ensurePassphraseUnlocked();
-      } catch (err) {
-        if (!(isSyncError(err) && err.code === 'NO_PASSPHRASE')) {
-          // Surface unexpected errors; cancel-by-user is silent.
-          setUrlError(err instanceof Error ? err.message : String(err));
-          setIsValidating(false);
-          return;
-        }
-        // User cancelled the prompt — save locally without encrypted sync.
-      }
-    }
-
-    const trimmedBookshelfFeedUrl = newCatalog.bookshelfFeedUrl.trim() || undefined;
-    if (editingCatalogId) {
-      const previous = useCustomOPDSStore.getState().getCatalog(editingCatalogId);
-      const oldCatalogKey = previous ? getOPDSCatalogKey(previous) : undefined;
-      const nextContentId =
-        previous && newCatalog.url !== previous.url
-          ? computeOpdsCatalogContentId(newCatalog.url)
-          : previous?.contentId;
-      const newCatalogKey = previous ? nextContentId || previous.id : undefined;
-      const catalogKeyChanged = Boolean(
-        oldCatalogKey && newCatalogKey && oldCatalogKey !== newCatalogKey,
+    try {
+      const validation = await validateOPDSCatalog(
+        newCatalog.url,
+        newCatalog.username || undefined,
+        newCatalog.password || undefined,
+        parsedHeaders.headers,
+        newCatalog.allowSelfSignedCert,
       );
-      const shouldClearVirtualFeed =
-        !!previous &&
-        (!newCatalog.showInBookshelf ||
-          previous.bookshelfFeedUrl !== trimmedBookshelfFeedUrl ||
-          previous.url !== newCatalog.url);
 
-      if (shouldClearVirtualFeed && oldCatalogKey) {
-        useOPDSVirtualLibraryStore.getState().removeCatalog(oldCatalogKey);
-        if (appService) {
-          await clearOPDSVirtualFeed(appService, oldCatalogKey);
+      if (!validation.valid) {
+        setUrlError(validation.error || _('Invalid OPDS catalog. Please check the URL.'));
+        return;
+      }
+
+      const customHeaders = hasCustomHeaders(parsedHeaders.headers)
+        ? parsedHeaders.headers
+        : undefined;
+
+      // If the user provided credentials, unlock (or set up) the sync
+      // passphrase BEFORE saving. The crypto middleware drops creds
+      // from the push when the session is locked, so this gate is what
+      // turns the credentials into actual cross-device sync. User
+      // cancel = save proceeds without sync (the catalog still works
+      // locally with the entered creds).
+      //
+      // Skip the prompt entirely when credentials sync is disabled — in
+      // that mode the creds stay device-local by design and never need
+      // the passphrase, so prompting would be both pointless and
+      // confusing (Settings → Sync → Credentials toggle).
+      const hasCredentials = !!(newCatalog.username || newCatalog.password);
+      if (hasCredentials && isCredentialsSyncEnabled()) {
+        try {
+          await ensurePassphraseUnlocked();
+        } catch (err) {
+          if (!(isSyncError(err) && err.code === 'NO_PASSPHRASE')) {
+            // Surface unexpected errors; cancel-by-user is silent.
+            setUrlError(err instanceof Error ? err.message : String(err));
+            return;
+          }
+          // User cancelled the prompt — save locally without encrypted sync.
         }
       }
 
-      if (catalogKeyChanged && oldCatalogKey && newCatalogKey) {
-        if (appService) {
-          await migrateOPDSCatalogMappings(appService, oldCatalogKey, newCatalogKey);
-        }
-        const affectedBooks = useLibraryStore
-          .getState()
-          .library.filter((book) => book.opdsSource?.catalogId === oldCatalogKey)
-          .map((book) => ({
-            ...book,
-            opdsSource: {
-              ...book.opdsSource!,
-              catalogId: newCatalogKey,
-            },
-          }));
-        if (affectedBooks.length > 0) {
-          await useLibraryStore.getState().updateBooks(envConfig, affectedBooks);
-        }
-      }
+      const trimmedBookshelfFeedUrl = newCatalog.bookshelfFeedUrl.trim() || undefined;
+      if (editingCatalogId) {
+        const previous = useCustomOPDSStore.getState().getCatalog(editingCatalogId);
+        const oldCatalogKey = previous ? getOPDSCatalogKey(previous) : undefined;
+        const nextContentId =
+          previous && newCatalog.url !== previous.url
+            ? computeOpdsCatalogContentId(newCatalog.url)
+            : previous?.contentId;
+        const newCatalogKey = previous ? nextContentId || previous.id : undefined;
+        const catalogKeyChanged = Boolean(
+          oldCatalogKey && newCatalogKey && oldCatalogKey !== newCatalogKey,
+        );
+        const shouldClearVirtualFeed =
+          !!previous &&
+          (!newCatalog.showInBookshelf ||
+            previous.bookshelfFeedUrl !== trimmedBookshelfFeedUrl ||
+            previous.url !== newCatalog.url);
 
-      useCustomOPDSStore.getState().updateCatalog(editingCatalogId, {
-        name: newCatalog.name,
-        url: newCatalog.url,
-        description: newCatalog.description || undefined,
-        username: newCatalog.username || undefined,
-        password: newCatalog.password || undefined,
-        customHeaders,
-        autoDownload: newCatalog.autoDownload || undefined,
-        showInBookshelf: newCatalog.showInBookshelf || undefined,
-        bookshelfFeedUrl: trimmedBookshelfFeedUrl,
-        allowSelfSignedCert: newCatalog.allowSelfSignedCert,
-      });
-    } else {
-      useCustomOPDSStore.getState().addCatalog({
-        id: Date.now().toString(),
-        name: newCatalog.name,
-        url: newCatalog.url,
-        description: newCatalog.description || undefined,
-        username: newCatalog.username || undefined,
-        password: newCatalog.password || undefined,
-        customHeaders,
-        autoDownload: newCatalog.autoDownload || undefined,
-        showInBookshelf: newCatalog.showInBookshelf || undefined,
-        bookshelfFeedUrl: trimmedBookshelfFeedUrl,
-        allowSelfSignedCert: newCatalog.allowSelfSignedCert,
-      });
+        if (shouldClearVirtualFeed && oldCatalogKey) {
+          useOPDSVirtualLibraryStore.getState().removeCatalog(oldCatalogKey);
+          if (appService) {
+            await clearOPDSVirtualFeed(appService, oldCatalogKey);
+          }
+        }
+
+        if (catalogKeyChanged && oldCatalogKey && newCatalogKey) {
+          if (appService) {
+            await migrateOPDSCatalogMappings(appService, oldCatalogKey, newCatalogKey);
+          }
+          const affectedBooks = useLibraryStore
+            .getState()
+            .library.filter((book) => book.opdsSource?.catalogId === oldCatalogKey)
+            .map((book) => ({
+              ...book,
+              opdsSource: {
+                ...book.opdsSource!,
+                catalogId: newCatalogKey,
+              },
+            }));
+          if (affectedBooks.length > 0) {
+            await useLibraryStore.getState().updateBooks(envConfig, affectedBooks);
+          }
+        }
+
+        useCustomOPDSStore.getState().updateCatalog(editingCatalogId, {
+          name: newCatalog.name,
+          url: newCatalog.url,
+          description: newCatalog.description || undefined,
+          username: newCatalog.username || undefined,
+          password: newCatalog.password || undefined,
+          customHeaders,
+          autoDownload: newCatalog.autoDownload || undefined,
+          showInBookshelf: newCatalog.showInBookshelf || undefined,
+          bookshelfFeedUrl: trimmedBookshelfFeedUrl,
+          allowSelfSignedCert: newCatalog.allowSelfSignedCert,
+        });
+      } else {
+        useCustomOPDSStore.getState().addCatalog({
+          id: Date.now().toString(),
+          name: newCatalog.name,
+          url: newCatalog.url,
+          description: newCatalog.description || undefined,
+          username: newCatalog.username || undefined,
+          password: newCatalog.password || undefined,
+          customHeaders,
+          autoDownload: newCatalog.autoDownload || undefined,
+          showInBookshelf: newCatalog.showInBookshelf || undefined,
+          bookshelfFeedUrl: trimmedBookshelfFeedUrl,
+          allowSelfSignedCert: newCatalog.allowSelfSignedCert,
+        });
+      }
+      persistMutation();
+
+      setNewCatalog(EMPTY_NEW_CATALOG);
+      setUrlError('');
+      setHeaderError('');
+      setProxyConsentError('');
+      setEditingCatalogId(null);
+      setShowAddDialog(false);
+    } catch (err) {
+      setUrlError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsValidating(false);
     }
-    persistMutation();
-
-    setNewCatalog(EMPTY_NEW_CATALOG);
-    setUrlError('');
-    setHeaderError('');
-    setProxyConsentError('');
-    setIsValidating(false);
-    setEditingCatalogId(null);
-    setShowAddDialog(false);
   };
 
   const handleEditCatalog = (catalog: OPDSCatalog) => {
@@ -724,7 +727,11 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
         const catalogKey = getOPDSCatalogKey(target);
         useOPDSVirtualLibraryStore.getState().removeCatalog(catalogKey);
         if (appService) {
-          await clearOPDSVirtualFeed(appService, catalogKey);
+          try {
+            await clearOPDSVirtualFeed(appService, catalogKey);
+          } catch (error) {
+            console.warn('[OPDS] failed to clear virtual feed:', error);
+          }
         }
       }
       useCustomOPDSStore.getState().updateCatalog(id, {

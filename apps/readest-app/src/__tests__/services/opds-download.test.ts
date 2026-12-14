@@ -171,11 +171,14 @@ describe('downloadOPDSItem', () => {
     vi.mocked(probeFilename).mockResolvedValueOnce('../../etc/passwd\x00.epub');
 
     await downloadOPDSItem(makeItem(), makeCatalog(), appService, []);
-    expect(appService.resolveFilePath).toHaveBeenCalledWith('passwd.epub', 'Cache');
+    expect(appService.resolveFilePath).toHaveBeenCalledWith(
+      expect.stringMatching(/^[a-z0-9]+_passwd\.epub$/i),
+      'Cache',
+    );
     expect(appService.copyFile).toHaveBeenCalledWith(
       expect.any(String),
       'None',
-      '/cache/passwd.epub',
+      expect.stringMatching(/^\/cache\/[a-z0-9]+_passwd\.epub$/i),
       'None',
     );
 

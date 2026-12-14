@@ -13,13 +13,12 @@ import { Book } from '@/types/book';
 import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
 import { formatAuthors, formatTitle } from '@/utils/book';
 import { getFallbackCoverColor } from '@/utils/cover';
-import { getInitializedAppService, isWebAppPlatform } from '@/services/environment';
+import { getInitializedAppService } from '@/services/environment';
 import { observeCoverForThumbnail } from '@/services/coverThumbnailService';
 import { useDefaultBookshelfCovers } from '@/hooks/useDefaultBookshelfCovers';
 import { useLibraryStore } from '@/store/libraryStore';
 import { getOPDSCoverUrlKey, useOPDSVirtualLibraryStore } from '@/store/opdsVirtualLibraryStore';
 import { useCustomOPDSStore } from '@/store/customOPDSStore';
-import { fetchCachedOPDSImageUrl } from '@/services/opds/cover';
 import { getOPDSCatalogKey } from '@/services/opds/virtualBook';
 import { normalizeCustomHeaders } from '@/utils/customHeaders';
 import { allowsSelfSignedCertAt } from '@/utils/tls';
@@ -75,13 +74,6 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
     const [imageError, setImageError] = useState(false);
     const [failedThumbnailUrl, setFailedThumbnailUrl] = useState<string | null>(null);
     const thumbnail = useLibraryStore((state) => state.coverThumbnails.get(book.hash));
-    const virtualCoverKey =
-      book.opdsSource?.virtual && book.opdsSource.coverUrl
-        ? getOPDSCoverUrlKey(book.hash, book.opdsSource.coverUrl, book.opdsSource.updated)
-        : null;
-    const virtualCoverUrl = useOPDSVirtualLibraryStore((state) =>
-      virtualCoverKey ? state.coverUrls[virtualCoverKey] : undefined,
-    );
     const catalogAuthVersion = useCustomOPDSStore((state) => {
       const catalogId = book.opdsSource?.virtual ? book.opdsSource.catalogId : undefined;
       if (!catalogId) return '';
@@ -91,6 +83,18 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
       if (!catalog) return '';
       return `${catalog.url}\0${catalog.username ?? ''}\0${catalog.password ?? ''}\0${JSON.stringify(catalog.customHeaders ?? {})}\0${catalog.allowSelfSignedCert ?? ''}`;
     });
+    const virtualCoverKey =
+      book.opdsSource?.virtual && book.opdsSource.coverUrl
+        ? getOPDSCoverUrlKey(
+            book.hash,
+            book.opdsSource.coverUrl,
+            book.opdsSource.updated,
+            catalogAuthVersion,
+          )
+        : null;
+    const virtualCoverUrl = useOPDSVirtualLibraryStore((state) =>
+      virtualCoverKey ? state.coverUrls[virtualCoverKey] : undefined,
+    );
     // Reported by the worker this session.
     const reportedThumbnail =
       thumbnail?.coverHash === (book.coverHash ?? null) ? thumbnail.url : null;
@@ -107,7 +111,6 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
     const hideCovers = shelfHideCovers ?? defaultShelfCovers.hideCovers;
     const displayCoverUrl = hideCovers ? null : coverImageUrl;
     const isRemoteHttpCover = !!displayCoverUrl && /^https?:\/\//i.test(displayCoverUrl);
-    const remoteCrossOrigin = isWebAppPlatform() && isRemoteHttpCover ? 'anonymous' : undefined;
     const shelfPlainCovers = useContext(PlainPlaceholderCoversContext);
     // Hidden covers and the plain option share the neutral title panel.
     const plainFallback =
@@ -213,19 +216,22 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
               !c.deletedAt &&
               (getOPDSCatalogKey(c) === opdsSource.catalogId || c.id === opdsSource.catalogId),
           );
-        void fetchCachedOPDSImageUrl({
-          appService,
-          url: opdsSource.coverUrl!,
-          cacheVersion: opdsSource.updated,
-          catalogId: catalog ? getOPDSCatalogKey(catalog) : opdsSource.catalogId,
-          catalogUrl: catalog?.url,
-          username: catalog?.username ?? '',
-          password: catalog?.password ?? '',
-          customHeaders: normalizeCustomHeaders(catalog?.customHeaders),
-          allowSelfSignedCert: catalog
-            ? allowsSelfSignedCertAt(catalog, opdsSource.coverUrl!)
-            : false,
-        })
+        void import('@/services/opds/cover')
+          .then(({ fetchCachedOPDSImageUrl }) =>
+            fetchCachedOPDSImageUrl({
+              appService,
+              url: opdsSource.coverUrl!,
+              cacheVersion: opdsSource.updated,
+              catalogId: catalog ? getOPDSCatalogKey(catalog) : opdsSource.catalogId,
+              catalogUrl: catalog?.url,
+              username: catalog?.username ?? '',
+              password: catalog?.password ?? '',
+              customHeaders: normalizeCustomHeaders(catalog?.customHeaders),
+              allowSelfSignedCert: catalog
+                ? allowsSelfSignedCertAt(catalog, opdsSource.coverUrl!)
+                : false,
+            }),
+          )
           .then((resolvedUrl) => {
             if (!cancelled && resolvedUrl) {
               useOPDSVirtualLibraryStore.getState().setCoverUrl(virtualCoverKey, resolvedUrl);
@@ -262,7 +268,6 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
                 fill={true}
                 loading='lazy'
                 draggable={false}
-                crossOrigin={remoteCrossOrigin}
                 referrerPolicy={isRemoteHttpCover ? 'no-referrer' : undefined}
                 className={clsx(
                   'cover-image crop-cover-img object-cover',
@@ -294,7 +299,6 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
                   sizes='100vw'
                   loading='lazy'
                   draggable={false}
-                  crossOrigin={remoteCrossOrigin}
                   referrerPolicy={isRemoteHttpCover ? 'no-referrer' : undefined}
                   className={clsx(
                     'cover-image fit-cover-img h-auto max-h-full w-auto max-w-full shadow-md',

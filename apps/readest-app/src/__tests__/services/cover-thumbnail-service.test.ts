@@ -111,4 +111,64 @@ describe('observeCoverForThumbnail', () => {
     expect(unobserve).toHaveBeenCalledWith(removedElement);
     expect(unobserve).toHaveBeenCalledWith(hiddenElement);
   });
+
+  it('supports multiple callbacks on the same element and independent cancellation', async () => {
+    vi.resetModules();
+    let observerCallback: IntersectionObserverCallback | undefined;
+    const observe = vi.fn();
+    const unobserve = vi.fn();
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          observerCallback = callback;
+        }
+        observe = observe;
+        unobserve = unobserve;
+        disconnect = vi.fn();
+        takeRecords = () => [];
+        root = null;
+        rootMargin = '400px';
+        thresholds = [0];
+      },
+    );
+
+    const { observeCoverForThumbnail: observeFresh } = await import(
+      '@/services/coverThumbnailService'
+    );
+
+    // Case 1: both callbacks on the same element fire on intersection
+    const sharedEl = document.createElement('div');
+    sharedEl.id = 'shared-cover';
+    const first = vi.fn();
+    const second = vi.fn();
+    observeFresh(sharedEl, first);
+    observeFresh(sharedEl, second);
+    expect(observe).toHaveBeenCalledTimes(1);
+
+    observerCallback?.(
+      [{ target: sharedEl, isIntersecting: true } as unknown as IntersectionObserverEntry],
+      { unobserve } as unknown as IntersectionObserver,
+    );
+    expect(first).toHaveBeenCalledOnce();
+    expect(second).toHaveBeenCalledOnce();
+
+    // Case 2: cancelling one callback leaves the other active and observed
+    const partialEl = document.createElement('div');
+    partialEl.id = 'partial-cover';
+    const cancelled = vi.fn();
+    const kept = vi.fn();
+    const stopCancelled = observeFresh(partialEl, cancelled);
+    observeFresh(partialEl, kept);
+    stopCancelled();
+    expect(unobserve).not.toHaveBeenCalledWith(partialEl);
+
+    observerCallback?.(
+      [{ target: partialEl, isIntersecting: true } as unknown as IntersectionObserverEntry],
+      { unobserve } as unknown as IntersectionObserver,
+    );
+    expect(cancelled).not.toHaveBeenCalled();
+    expect(kept).toHaveBeenCalledOnce();
+    expect(unobserve).toHaveBeenCalledWith(partialEl);
+  });
 });

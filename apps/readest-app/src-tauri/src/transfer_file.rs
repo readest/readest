@@ -263,9 +263,16 @@ async fn send(
             let headers: HashMap<String, String> = headers
                 .iter()
                 .filter(|(key, _)| {
-                    !["authorization", "cookie", "proxy-authorization"]
-                        .iter()
-                        .any(|name| key.eq_ignore_ascii_case(name))
+                    [
+                        "accept",
+                        "accept-encoding",
+                        "accept-language",
+                        "user-agent",
+                        "range",
+                        "if-range",
+                    ]
+                    .iter()
+                    .any(|name| key.eq_ignore_ascii_case(name))
                 })
                 .map(|(key, value)| (key.clone(), value.clone()))
                 .collect();

@@ -219,7 +219,16 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   },
 
   setSelectedBooks: (ids: string[]) => {
-    set({ selectedBooks: new Set(ids) });
+    set((state) => {
+      const next = new Set(ids);
+      if (
+        next.size === state.selectedBooks.size &&
+        Array.from(next).every((id) => state.selectedBooks.has(id))
+      ) {
+        return state;
+      }
+      return { selectedBooks: next };
+    });
   },
 
   getSelectedBooks: () => {

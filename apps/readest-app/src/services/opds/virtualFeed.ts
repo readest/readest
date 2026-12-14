@@ -202,7 +202,15 @@ export const extractVirtualEntries = (
     const entryId = getEntryId(pub, baseURL);
     if (!entryId || seen.has(entryId)) continue;
 
-    const acqLink = getAcquisitionLink(pub);
+    const nonAudioLinks = Array.isArray(pub.links)
+      ? pub.links.filter((link) => {
+          const mediaType = link?.type?.split(';')[0]?.trim().toLowerCase() ?? '';
+          return !mediaType.startsWith('audio/');
+        })
+      : pub.links;
+    const acqLink = getAcquisitionLink(
+      nonAudioLinks === pub.links ? pub : { ...pub, links: nonAudioLinks },
+    );
     if (!acqLink) continue;
 
     const acquisitionUrl = resolveSafeHttpURL(acqLink.href, baseURL);

@@ -1,10 +1,17 @@
 import { create } from 'zustand';
 import type { OPDSVirtualEntry, OPDSVirtualFeedCache } from '@/services/opds/virtualFeed';
 import { getVirtualBookHash } from '@/services/opds/virtualBook';
-import { onOPDSBlobUrlEvicted, releaseOPDSBlobUrl } from '@/services/opds/cover';
+import { onOPDSBlobUrlEvicted, releaseOPDSBlobUrl } from '@/services/opds/blobUrlCache';
 
-export const getOPDSCoverUrlKey = (bookHash: string, coverUrl?: string, updated?: string): string =>
-  `${bookHash}\0${coverUrl ?? ''}\0${updated ?? ''}`;
+export const getOPDSCoverUrlKey = (
+  bookHash: string,
+  coverUrl?: string,
+  updated?: string,
+  authVersion?: string,
+): string =>
+  authVersion
+    ? `${bookHash}\0${coverUrl ?? ''}\0${updated ?? ''}\0${authVersion}`
+    : `${bookHash}\0${coverUrl ?? ''}\0${updated ?? ''}`;
 
 const revokeBlobUrl = (url: string | undefined) => {
   if (url && typeof releaseOPDSBlobUrl === 'function') {
@@ -56,6 +63,7 @@ interface OPDSVirtualLibraryState {
   setEntryMappings: (mappings: Record<string, Record<string, string>>) => void;
   setSourceMappings: (mappings: Record<string, Record<string, string>>) => void;
   recordEntryMapping: (catalogId: string, entryId: string, bookHash: string) => void;
+  recordSourceMapping: (catalogId: string, sourceUrl: string, bookHash: string) => void;
   setCoverUrl: (coverKey: string, url: string) => void;
   reset: () => void;
 }
@@ -107,7 +115,10 @@ export const useOPDSVirtualLibraryStore = create<OPDSVirtualLibraryState>((set, 
         const removedUrls: string[] = [];
         for (const [key, url] of Object.entries(state.coverUrls)) {
           const matchesCatalog = Array.from(oldPrefixes).some((prefix) => key.startsWith(prefix));
-          if (matchesCatalog && !nextValidKeys.has(key)) {
+          const matchesValidKey =
+            nextValidKeys.has(key) ||
+            Array.from(nextValidKeys).some((validKey) => key.startsWith(`${validKey}\0`));
+          if (matchesCatalog && !matchesValidKey) {
             removedUrls.push(url);
             delete pruned[key];
             mutated = true;
@@ -268,6 +279,17 @@ export const useOPDSVirtualLibraryStore = create<OPDSVirtualLibraryState>((set, 
         [catalogId]: {
           ...(state.entryMappings[catalogId] ?? {}),
           [entryId]: bookHash,
+        },
+      },
+    })),
+
+  recordSourceMapping: (catalogId, sourceUrl, bookHash) =>
+    set((state) => ({
+      sourceMappings: {
+        ...state.sourceMappings,
+        [catalogId]: {
+          ...(state.sourceMappings[catalogId] ?? {}),
+          [sourceUrl]: bookHash,
         },
       },
     })),

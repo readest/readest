@@ -54,7 +54,7 @@ const RANGE_HEADERS = ['Range', 'If-Range'];
 async function fetchFollowingRedirects(
   startUrl: string,
   init: { method: 'GET' | 'HEAD'; headers: Headers; signal: AbortSignal },
-): Promise<Response> {
+): Promise<{ response: Response; finalUrl: string }> {
   let currentUrl = startUrl;
   let headers = new Headers(init.headers);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -88,7 +88,7 @@ async function fetchFollowingRedirects(
       currentUrl = nextUrl.toString();
       continue;
     }
-    return response;
+    return { response, finalUrl: response.url || currentUrl };
   }
   throw new SsrfBlockedError('Too many redirects');
 }
@@ -163,7 +163,7 @@ async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
       if (value) headers.set(name, value);
     }
 
-    const response = await fetchFollowingRedirects(url, {
+    const { response, finalUrl } = await fetchFollowingRedirects(url, {
       method,
       headers,
       signal: controller.signal,
@@ -286,6 +286,8 @@ async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
       h.set('Access-Control-Allow-Origin', '*');
       h.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
       h.set('Access-Control-Allow-Headers', 'Content-Type');
+      h.set('X-Final-URL', finalUrl);
+      h.set('Access-Control-Expose-Headers', 'X-Final-URL');
       for (const [key, value] of Object.entries(extras)) {
         h.set(key, value);
       }
@@ -313,7 +315,7 @@ async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
         // Content-Length header (which must match the streamed bytes — and
         // we let Next.js / the runtime compute that).
         'X-Content-Length': contentLength,
-        'Access-Control-Expose-Headers': 'X-Content-Length',
+        'Access-Control-Expose-Headers': 'X-Content-Length, X-Final-URL',
       });
       return new NextResponse(response.body, { status: bodyStatus, headers });
     } else {
@@ -376,6 +378,7 @@ function isolateProxyResponse(response: NextResponse): NextResponse {
     'vary',
     'www-authenticate',
     'x-content-length',
+    'x-final-url',
     'access-control-allow-origin',
     'access-control-allow-methods',
     'access-control-allow-headers',

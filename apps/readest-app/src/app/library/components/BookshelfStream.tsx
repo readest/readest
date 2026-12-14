@@ -468,7 +468,7 @@ export default function BookshelfStream({
         </div>
       );
     if (row.type === 'heading')
-      return (
+      return row.section.headerAction ? (
         <div
           data-shelf-id={definition.id}
           className='transform-wrapper flex items-center justify-between gap-2 px-4 pb-1 pt-2 sm:px-6 sm:pt-4'
@@ -476,6 +476,13 @@ export default function BookshelfStream({
           <h2 className='truncate text-sm font-semibold'>{name}</h2>
           {row.section.headerAction}
         </div>
+      ) : (
+        <h2
+          data-shelf-id={definition.id}
+          className='transform-wrapper px-4 pb-1 pt-2 text-sm font-semibold sm:px-6 sm:pt-4'
+        >
+          {name}
+        </h2>
       );
     if (row.type === 'footer')
       return (

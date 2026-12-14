@@ -10,6 +10,7 @@ import { eventDispatcher } from '@/utils/event';
 import { isSelfHosted } from '@/utils/access';
 import { isWebAppPlatform } from '@/services/environment';
 import { validateOPDSURL } from '@/app/opds/utils/opdsUtils';
+import { clearOPDSVirtualFeed } from '@/services/opds';
 import type { OPDSCatalog } from '@/types/opds';
 import type { SystemSettings } from '@/types/settings';
 
@@ -225,5 +226,46 @@ describe('CatalogManager drag-to-reorder (#5746)', () => {
     render(<CatalogManager />);
 
     expect(screen.queryByLabelText('Drag to reorder')).toBeNull();
+  });
+});
+
+describe('CatalogManager bookshelf toggle & validation error handling (#8688)', () => {
+  test('resets validating state when handleAddCatalog rejects unexpectedly', async () => {
+    vi.mocked(validateOPDSURL).mockRejectedValueOnce(new Error('Network down'));
+    seed([]);
+    render(<CatalogManager />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Catalog' }));
+    fireEvent.change(screen.getByPlaceholderText('My Calibre Library'), {
+      target: { value: 'Broken Catalog' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('https://example.com/opds'), {
+      target: { value: 'https://broken.example/opds' },
+    });
+    fireEvent.submit(screen.getByPlaceholderText('https://example.com/opds').closest('form')!);
+
+    expect(await screen.findByText('Network down')).toBeTruthy();
+    await waitFor(() => {
+      const submitBtn = screen.getByRole('button', { name: 'Add Catalog' });
+      expect(submitBtn).toHaveProperty('disabled', false);
+    });
+  });
+
+  test('toggling Show in Bookshelf off still updates store when clearOPDSVirtualFeed fails', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(clearOPDSVirtualFeed).mockRejectedValueOnce(new Error('DB locked'));
+    seed([makeCatalog({ showInBookshelf: true })]);
+    render(<CatalogManager />);
+
+    const toggle = screen.getByRole('checkbox', { name: 'Show in bookshelf' });
+    expect(toggle).toHaveProperty('checked', true);
+
+    fireEvent.click(toggle);
+
+    await waitFor(() => {
+      expect(useCustomOPDSStore.getState().getCatalog('c1')!.showInBookshelf).toBeUndefined();
+    });
+    expect(toggle).toHaveProperty('checked', false);
+    expect(warnSpy).toHaveBeenCalled();
   });
 });

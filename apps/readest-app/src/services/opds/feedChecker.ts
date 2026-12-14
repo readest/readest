@@ -44,7 +44,15 @@ import { getLinkRels, isSameOriginAsCatalog, resolveSafeHttpURL } from './virtua
 
 export { getLinkRels, isSameOriginAsCatalog, resolveSafeHttpURL };
 
-export function normalizeResponseBaseURL(responseUrl: string, requestedUrl: string): string {
+export function normalizeResponseBaseURL(
+  responseUrl: string,
+  requestedUrl: string,
+  finalUrlHeader?: string | null,
+): string {
+  if (finalUrlHeader) {
+    const resolvedFinal = resolveSafeHttpURL(finalUrlHeader);
+    if (resolvedFinal) return resolvedFinal;
+  }
   if (!responseUrl) return requestedUrl;
   try {
     const parsed = new URL(responseUrl);
@@ -212,7 +220,7 @@ export async function fetchFeed(
     return null;
   }
 
-  const baseURL = normalizeResponseBaseURL(res.url, safeUrl);
+  const baseURL = normalizeResponseBaseURL(res.url, safeUrl, res.headers?.get?.('x-final-url'));
   const text = await res.text();
 
   if (looksLikeXMLContent(text)) {

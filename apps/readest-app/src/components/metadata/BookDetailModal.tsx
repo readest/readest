@@ -414,7 +414,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
           }
           onDownload={handleBookDownload ? handleRedownload : undefined}
           onUpload={!isOPDSBackedBook(displayBook) && handleBookUpload ? handleReupload : undefined}
-          onShare={isVirtualOPDSBook(displayBook) ? undefined : handleShare}
+          onShare={isOPDSBackedBook(displayBook) ? undefined : handleShare}
           onExport={isVirtualOPDSBook(displayBook) ? undefined : handleBookExport}
           onDownloadOffline={
             handleBookOfflineDownload && isAbsOfflineCapable(book)

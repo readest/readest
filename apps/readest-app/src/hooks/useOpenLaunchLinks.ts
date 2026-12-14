@@ -140,22 +140,35 @@ export function useOpenLaunchLinks() {
 
       let targetHash = bookHash;
       if (isOPDSBackedBook(book) && book.opdsSource) {
-        const { entryMappings } = useOPDSVirtualLibraryStore.getState();
-        const sourceCatalogId = book.opdsSource.catalogId;
-        const matchedCatalog = useCustomOPDSStore
-          .getState()
-          .catalogs.find(
-            (c) => getOPDSCatalogKey(c) === sourceCatalogId || c.id === sourceCatalogId,
-          );
-        const catalogKey = matchedCatalog ? getOPDSCatalogKey(matchedCatalog) : undefined;
-        const mappedHash =
-          entryMappings[sourceCatalogId]?.[book.opdsSource.entryId] ??
-          (catalogKey ? entryMappings[catalogKey]?.[book.opdsSource.entryId] : undefined);
-        if (mappedHash) {
-          targetHash = mappedHash;
-        } else if (isVirtualOPDSBook(book)) {
-          releaseLaunchLinkGate();
-          return;
+        const isVirtual = isVirtualOPDSBook(book);
+        const localAvailable = !isVirtual && (await appService?.isBookAvailable(book));
+        if (isVirtual || !localAvailable) {
+          const { entryMappings } = useOPDSVirtualLibraryStore.getState();
+          const sourceCatalogId = book.opdsSource.catalogId;
+          const matchedCatalog = useCustomOPDSStore
+            .getState()
+            .catalogs.find(
+              (c) => getOPDSCatalogKey(c) === sourceCatalogId || c.id === sourceCatalogId,
+            );
+          const catalogKey = matchedCatalog ? getOPDSCatalogKey(matchedCatalog) : undefined;
+          const mappedHash =
+            entryMappings[sourceCatalogId]?.[book.opdsSource.entryId] ??
+            (catalogKey ? entryMappings[catalogKey]?.[book.opdsSource.entryId] : undefined);
+          if (mappedHash) {
+            if (mappedHash !== bookHash) {
+              const resolvedBook = useLibraryStore
+                .getState?.()
+                ?.library?.find((b) => b.hash === mappedHash && !b.deletedAt);
+              if (resolvedBook && !(await makeBookAvailable(resolvedBook))) {
+                releaseLaunchLinkGate();
+                return;
+              }
+            }
+            targetHash = mappedHash;
+          } else if (isVirtual) {
+            releaseLaunchLinkGate();
+            return;
+          }
         }
       }
 

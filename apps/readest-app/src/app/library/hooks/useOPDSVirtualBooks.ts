@@ -15,6 +15,7 @@ import type { OPDSBookMetadata } from '@/services/opds/metadata';
 import { listOPDSEntryMappings, listOPDSSourceMappings } from '@/services/opds/sourceMap';
 import { getOPDSCatalogKey, isVirtualOPDSBook } from '@/services/opds/virtualBook';
 import {
+  clearOPDSVirtualFeed,
   fetchVirtualFeedPage,
   loadOPDSVirtualFeed,
   pruneOPDSVirtualFeeds,
@@ -71,7 +72,7 @@ export const useOPDSVirtualBooks = ({
   const settingsOpdsCatalogs = settings?.opdsCatalogs;
   const hasLoadedSettings = Object.keys(settings ?? {}).length > 0;
   const updateBooks = useLibraryStore((state) => state.updateBooks);
-  const hydratedCatalogsRef = useRef<Set<string>>(new Set());
+  const hydratedCatalogsRef = useRef<Map<string, string>>(new Map());
   const inFlightDownloadsRef = useRef<Map<string, Promise<boolean>>>(new Map());
   const [catalogsReady, setCatalogsReady] = useState(false);
 
@@ -284,7 +285,7 @@ export const useOPDSVirtualBooks = ({
         storeNow.removeCatalog(existingKey);
       }
     }
-    for (const hydratedKey of Array.from(hydratedCatalogsRef.current)) {
+    for (const hydratedKey of Array.from(hydratedCatalogsRef.current.keys())) {
       if (
         !pinnedKeySet.has(hydratedKey) ||
         !useOPDSVirtualLibraryStore.getState().feedsByCatalog[hydratedKey]
@@ -307,7 +308,25 @@ export const useOPDSVirtualBooks = ({
       for (const catalog of pinnedCatalogs) {
         if (cancelled) return;
         const catalogKey = getOPDSCatalogKey(catalog);
-        if (hydratedCatalogsRef.current.has(catalogKey)) continue;
+        const targetFeedUrl = catalog.bookshelfFeedUrl || catalog.url;
+        const previousFeedUrl = hydratedCatalogsRef.current.get(catalogKey);
+        if (previousFeedUrl === targetFeedUrl) continue;
+
+        if (previousFeedUrl !== undefined && previousFeedUrl !== targetFeedUrl) {
+          hydratedCatalogsRef.current.delete(catalogKey);
+          const virtualStore = useOPDSVirtualLibraryStore.getState();
+          virtualStore.bumpRequestGen(catalogKey);
+          virtualStore.removeCatalog(catalogKey);
+          try {
+            await clearOPDSVirtualFeed(appService, catalogKey);
+          } catch (error) {
+            console.warn(`[OPDS] failed to clear stale virtual feed "${catalog.name}":`, error);
+          }
+          if (cancelled) return;
+          hydratedCatalogsRef.current.set(catalogKey, targetFeedUrl);
+          void refreshCatalog(catalog);
+          continue;
+        }
 
         try {
           const cached = await loadOPDSVirtualFeed(appService, catalogKey);
@@ -315,7 +334,7 @@ export const useOPDSVirtualBooks = ({
             hydratedCatalogsRef.current.delete(catalogKey);
             return;
           }
-          hydratedCatalogsRef.current.add(catalogKey);
+          hydratedCatalogsRef.current.set(catalogKey, targetFeedUrl);
           if (cached) {
             useOPDSVirtualLibraryStore.getState().setFeed(catalogKey, cached);
             const isStale = Date.now() - cached.fetchedAt > STALE_FEED_MS;
@@ -449,8 +468,18 @@ export const useOPDSVirtualBooks = ({
           const catalogKey = getOPDSCatalogKey(catalog);
           const virtualStore = useOPDSVirtualLibraryStore.getState();
           virtualStore.recordEntryMapping(catalogKey, source.entryId, importedBook.hash);
+          if (source.acquisitionUrl) {
+            virtualStore.recordSourceMapping(catalogKey, source.acquisitionUrl, importedBook.hash);
+          }
           if (source.catalogId && source.catalogId !== catalogKey) {
             virtualStore.recordEntryMapping(source.catalogId, source.entryId, importedBook.hash);
+            if (source.acquisitionUrl) {
+              virtualStore.recordSourceMapping(
+                source.catalogId,
+                source.acquisitionUrl,
+                importedBook.hash,
+              );
+            }
           }
 
           // Deliberately do NOT call queueOPDSBookUploads: OPDS bookshelf downloads

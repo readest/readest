@@ -2,7 +2,7 @@ import type { Book, OPDSBookSource } from '@/types/book';
 import type { AppService } from '@/types/system';
 import type { OPDSCatalog } from '@/types/opds';
 import { downloadFile } from '@/libs/storage';
-import { getFileExtFromMimeType } from '@/libs/document';
+import { EXTS, getFileExtFromMimeType } from '@/libs/document';
 import { needsProxy, getProxiedURL, probeAuth, probeFilename } from '@/app/opds/utils/opdsReq';
 import { parseMediaType, getFileExtFromPath } from '@/app/opds/utils/opdsUtils';
 import { normalizeCustomHeaders } from '@/utils/customHeaders';
@@ -44,7 +44,22 @@ export interface DownloadOPDSItemOptions {
    * automatic Readest Cloud uploads).
    */
   attachOpdsSource?: boolean;
+  /**
+   * When true (default), the identity gate only skips downloading if the mapped
+   * library book is still available locally (`downloadedAt` set and file exists).
+   * Subscription auto-download passes `false` so previously imported/offloaded
+   * books are not re-downloaded on every sync.
+   */
+  requireLocalAvailability?: boolean;
 }
+
+const getFileExtFromPathnameSuffix = (pathname: string): string => {
+  const segment = pathname.split('/').pop() ?? '';
+  const dotIdx = segment.lastIndexOf('.');
+  if (dotIdx <= 0 || dotIdx === segment.length - 1) return '';
+  const candidate = segment.slice(dotIdx + 1).toLowerCase();
+  return (Object.values(EXTS) as string[]).includes(candidate) ? candidate : '';
+};
 
 const sanitizeProbedFilename = (raw: string | null | undefined): string | null => {
   if (!raw) return null;
@@ -96,6 +111,7 @@ export async function downloadOPDSItem(
   // Identity gate (#5859): if this OPDS source already maps to a book still in
   // the library and still available locally, reuse it instead of re-downloading.
   if (!options?.forceDownload) {
+    const requireLocalAvailability = options?.requireLocalAvailability ?? true;
     const catalogIds = [...new Set([catalog.contentId, catalog.id].filter(Boolean) as string[])];
     let existing: Book | null = null;
     try {
@@ -105,11 +121,11 @@ export async function downloadOPDSItem(
           sourceUrls: [url],
           library: books,
         });
-        if (
+        const isUsable =
           candidate &&
-          Boolean(candidate.downloadedAt) &&
-          (await appService.isBookAvailable(candidate))
-        ) {
+          (!requireLocalAvailability ||
+            (Boolean(candidate.downloadedAt) && (await appService.isBookAvailable(candidate))));
+        if (isUsable) {
           existing = candidate;
           break;
         }
@@ -173,7 +189,10 @@ export async function downloadOPDSItem(
   } catch {
     pathname = rawPathname;
   }
-  const ext = getFileExtFromMimeType(parsed?.mediaType) || getFileExtFromPath(pathname);
+  const ext =
+    getFileExtFromMimeType(parsed?.mediaType) ||
+    getFileExtFromPathnameSuffix(pathname) ||
+    getFileExtFromPath(pathname);
   const basename = uniqueId();
   const filename = ext ? `${basename}.${ext}` : basename;
   let dstFilePath = await appService.resolveFilePath(filename, 'Cache');
@@ -192,7 +211,7 @@ export async function downloadOPDSItem(
 
   const probedFilename = sanitizeProbedFilename(await probeFilename(responseHeaders));
   if (probedFilename) {
-    const newFilePath = await appService.resolveFilePath(probedFilename, 'Cache');
+    const newFilePath = await appService.resolveFilePath(`${basename}_${probedFilename}`, 'Cache');
     await appService.copyFile(dstFilePath, 'None', newFilePath, 'None');
     await appService.deleteFile(dstFilePath, 'None');
     dstFilePath = newFilePath;
