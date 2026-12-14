@@ -120,9 +120,8 @@ describe('BookOrbitForm library sync controls', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
 
-    await waitFor(() => expect(mockRemoveBookOrbitLibraryBooks).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(callOrder).toEqual(['saveSettings', 'removeBookOrbitLibraryBooks', 'saveSettings']));
     expect(mockCancelBookOrbitLibrarySync).toHaveBeenCalledTimes(1);
-    expect(callOrder).toEqual(['saveSettings', 'removeBookOrbitLibraryBooks']);
     expect(mockRemoveBookOrbitLibraryBooks).toHaveBeenCalledWith(mockAppService, {
       detachDownloaded: true,
     });

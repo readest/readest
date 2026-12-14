@@ -3,7 +3,13 @@ import { Book } from '@/types/book';
 import { useSync } from '@/hooks/useSync';
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
-import { isBookOrbitEbook } from '@/services/bookorbit/audiobookId';
+import {
+  isBookOrbitEbook,
+  makeBookOrbitServerKey,
+  normalizeBookOrbitServerUrl,
+  parseBookOrbitAudioFilePath,
+  parseBookOrbitAudioSource,
+} from '@/services/bookorbit/audiobookId';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { SYNC_BOOKS_INTERVAL_SEC } from '@/services/constants';
@@ -28,7 +34,6 @@ import {
 } from '@/app/library/utils/libraryUtils';
 import { getBookChangedAt, getPrimaryLanguage, pickFresherGroup } from '@/utils/book';
 import { isAudiobook, parseAbsFilePath } from '@/utils/audiobook';
-import { parseBookOrbitAudioFilePath } from '@/services/bookorbit/audiobookId';
 
 export const useBooksSync = () => {
   const _ = useTranslation();
@@ -70,6 +75,11 @@ export const useBooksSync = () => {
             isBookOrbitEbook(book) &&
             !book.downloadedAt &&
             (book.deletedAt == null || (!book.syncedAt && !book.uploadedAt))
+          ) &&
+          !(
+            book.format === 'BOOKORBIT' &&
+            parseBookOrbitAudioFilePath(book.metadata?.bookOrbitSource) !== null &&
+            (book.deletedAt == null || !book.syncedAt)
           ) &&
           !(
             book.deletedAt != null &&
@@ -370,10 +380,29 @@ export const useBooksSync = () => {
     // subscription stayed stuck on the device that added it (issue #5307). An
     // ABS book is fileless for the same reason: it streams from the
     // Audiobookshelf server named in its `abs://` filePath.
+    const hasMatchingBookOrbitConnection = (candidate: Book): boolean => {
+      const bookorbit = useSettingsStore.getState().settings.bookorbit;
+      if (!bookorbit?.enabled) return false;
+      const configuredUrl = normalizeBookOrbitServerUrl(bookorbit.serverUrl);
+      if (!configuredUrl) return false;
+      const hasCredentials = Boolean(bookorbit.userkey || bookorbit.password || bookorbit.apiKey);
+      if (!hasCredentials) return false;
+      const bookServerUrl = normalizeBookOrbitServerUrl(candidate.metadata?.bookOrbitServerUrl);
+      if (bookServerUrl && bookServerUrl !== configuredUrl) return false;
+      const parsedAudio = parseBookOrbitAudioSource(candidate.filePath);
+      if (!parsedAudio) return false;
+      if (parsedAudio.serverKey && parsedAudio.serverKey !== makeBookOrbitServerKey(configuredUrl)) {
+        return false;
+      }
+      return true;
+    };
     const newBooks = cloudBooks.filter(
       (newBook) =>
         !bookHashesInLibrary.has(newBook.hash) &&
-        (newBook.uploadedAt || isFeedBook(newBook) || isAudiobook(newBook)) &&
+        (newBook.uploadedAt ||
+          isFeedBook(newBook) ||
+          (isAudiobook(newBook) &&
+            (newBook.format !== 'BOOKORBIT' || hasMatchingBookOrbitConnection(newBook)))) &&
         !newBook.deletedAt,
     );
 

@@ -26,7 +26,45 @@ import {
 import { createBookOrbitClient } from './createClient';
 
 const MAX_COVER_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_STAGED_REFRESH_COVERS = 4;
+const MAX_STAGED_REFRESH_BYTES = 16 * 1024 * 1024; // 16 MiB
 const MAX_EBOOK_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
+
+/**
+ * Merges only the changed BookOrbit rows into the live library store snapshot so
+ * concurrent shelf writers outside `libraryWriteQueue` (e.g. imports, reading progress,
+ * edits, or deletes that landed while `saveLibraryBooks` was awaiting) are never clobbered.
+ */
+const publishBookOrbitLibraryPatch = (
+  _baseSnapshot: Book[],
+  changedBooks: Map<string, Book>,
+  prependNew = false,
+): void => {
+  if (changedBooks.size === 0) return;
+  const liveLibrary = useLibraryStore.getState().library;
+  const seen = new Set<string>();
+  const updatedExisting = liveLibrary.map((item) => {
+    const replacement = changedBooks.get(item.hash);
+    if (replacement) {
+      seen.add(item.hash);
+      return replacement;
+    }
+    return item;
+  });
+  const additions: Book[] = [];
+  for (const [hash, book] of changedBooks.entries()) {
+    if (!seen.has(hash)) {
+      additions.push(book);
+    }
+  }
+  const nextLibrary =
+    additions.length === 0
+      ? updatedExisting
+      : prependNew
+        ? [...additions, ...updatedExisting]
+        : [...updatedExisting, ...additions];
+  useLibraryStore.getState().setLibrary(nextLibrary);
+};
 const MAX_TITLE_LEN = 500;
 const MAX_SHORT_STR_LEN = 64;
 const MAX_COVER_VERSION_LEN = 128;
@@ -1419,9 +1457,10 @@ const runBookOrbitLibrarySync = async (
       now,
     });
 
-    // Download missing / updated covers before committing, checking cancellation each step.
+    // Download missing covers before committing, checking cancellation each step.
+    // Existing-cover refreshes are deferred and flushed in bounded batches after the main commit.
     const downloadedCovers = new Map<string, DownloadedCoverFields>();
-    const stagedRefreshCovers = new Map<string, ArrayBuffer>();
+    const pendingRefreshCovers = new Map<string, number>();
     const newCoverPaths = new Map<string, string>();
     let coverClaimsReleased = false;
     const releaseNewCoverClaims = () => {
@@ -1469,10 +1508,7 @@ const runBookOrbitLibrarySync = async (
         if (bookId !== undefined) {
           const hadCover = book.coverDownloadedAt != null;
           if (hadCover) {
-            const bytes = await fetchBookOrbitCoverBytes(client, bookId, abortController.signal);
-            if (bytes) {
-              stagedRefreshCovers.set(book.hash, bytes);
-            }
+            pendingRefreshCovers.set(book.hash, bookId);
           } else {
             const coverPath = getCoverFilename(book);
             claimCoverPath(coverPath);
@@ -1517,39 +1553,19 @@ const runBookOrbitLibrarySync = async (
           now: commitNow,
         });
 
-        if (stagedRefreshCovers.size > 0) {
-          const refreshTargets = new Map<string, Book>();
-          for (const b of reconciled.upserts) refreshTargets.set(b.hash, b);
-          for (const b of reconciled.coverUpdatedExisting) refreshTargets.set(b.hash, b);
-          for (const [hash, bytes] of stagedRefreshCovers.entries()) {
-            const target = refreshTargets.get(hash);
-            if (!target || !reconciled.coverTargets.has(hash)) continue;
-            const fields = await installBookOrbitCover(
-              appService,
-              target,
-              bytes,
-              abortController.signal,
-              false,
-            );
-            if (fields) {
-              downloadedCovers.set(hash, fields);
-            }
-          }
-        }
-
         const merged = new Map<string, Book>();
         for (const book of currentLibrary) {
           merged.set(book.hash, book);
         }
 
-        let libraryDirty = false;
+        const changedBooks = new Map<string, Book>();
 
         for (const book of reconciled.upserts) {
           const coverFields = downloadedCovers.get(book.hash);
           const prevBook = merged.get(book.hash);
           let committedBook = coverFields ? { ...book, ...coverFields } : book;
-          // Do not advance bookOrbitCoverVersion if the cover download failed,
-          // so the next sync retries fetching the updated cover.
+          // Do not advance bookOrbitCoverVersion if the cover download failed or is deferred
+          // to a refresh batch, so a failure/abort leaves the cover eligible for retry.
           if (
             reconciled.coverTargets.has(book.hash) &&
             !coverFields &&
@@ -1571,20 +1587,21 @@ const runBookOrbitLibrarySync = async (
             committedBook = { ...committedBook, metadata: nextMeta };
           }
           merged.set(book.hash, committedBook);
-          libraryDirty = true;
+          changedBooks.set(book.hash, committedBook);
         }
 
         for (const book of reconciled.coverUpdatedExisting) {
           const coverFields = downloadedCovers.get(book.hash);
           if (coverFields) {
-            merged.set(book.hash, { ...book, ...coverFields });
-            libraryDirty = true;
+            const updatedBook = { ...book, ...coverFields };
+            merged.set(book.hash, updatedBook);
+            changedBooks.set(book.hash, updatedBook);
           }
         }
 
         for (const book of reconciled.detachedBooks) {
           merged.set(book.hash, book);
-          libraryDirty = true;
+          changedBooks.set(book.hash, book);
         }
 
         for (const hash of reconciled.tombstoneHashes) {
@@ -1598,13 +1615,14 @@ const runBookOrbitLibrarySync = async (
               }),
               bookOrbitSyncRemoved: true,
             };
-            merged.set(hash, {
+            const tombstoned: Book = {
               ...existing,
               deletedAt: commitNow,
               updatedAt: commitNow,
               metadata: nextMetadata,
-            });
-            libraryDirty = true;
+            };
+            merged.set(hash, tombstoned);
+            changedBooks.set(hash, tombstoned);
           }
         }
 
@@ -1614,15 +1632,16 @@ const runBookOrbitLibrarySync = async (
             committedCoverHashes.add(hash);
           }
         }
-        if (libraryDirty) {
-          const newLibrary = Array.from(merged.values());
+        if (changedBooks.size > 0) {
           try {
-            await appService.saveLibraryBooks(newLibrary, { throwOnFailure: true });
+            await appService.saveLibraryBooks(Array.from(changedBooks.values()), {
+              throwOnFailure: true,
+            });
           } catch (saveErr) {
             await cleanupOrphanedCovers();
             throw saveErr;
           }
-          useLibraryStore.getState().setLibrary(newLibrary);
+          publishBookOrbitLibraryPatch(currentLibrary, changedBooks);
         }
 
         await cleanupOrphanedCovers(committedCoverHashes);
@@ -1635,6 +1654,86 @@ const runBookOrbitLibrarySync = async (
 
     if (!commitResult) return 0;
     const { currentLibrary, reconciled, commitNow } = commitResult;
+
+    // Flush existing-cover refreshes in bounded batches so memory stays capped and
+    // each batch re-checks abort state before installing or saving.
+    if (pendingRefreshCovers.size > 0 && !isAborted()) {
+      const targetCoverVersionByHash = new Map<string, string | undefined>();
+      for (const b of reconciled.upserts) {
+        if (reconciled.coverTargets.has(b.hash)) {
+          targetCoverVersionByHash.set(b.hash, b.metadata?.bookOrbitCoverVersion);
+        }
+      }
+      for (const b of reconciled.coverUpdatedExisting) {
+        if (reconciled.coverTargets.has(b.hash)) {
+          targetCoverVersionByHash.set(b.hash, b.metadata?.bookOrbitCoverVersion);
+        }
+      }
+
+      const refreshEntries = Array.from(pendingRefreshCovers.entries()).filter(([hash]) =>
+        reconciled.coverTargets.has(hash),
+      );
+      let idx = 0;
+      while (idx < refreshEntries.length && !isAborted()) {
+        const batch: Array<{ hash: string; bytes: ArrayBuffer }> = [];
+        let batchBytes = 0;
+        while (idx < refreshEntries.length && batch.length < MAX_STAGED_REFRESH_COVERS && !isAborted()) {
+          const [hash, bookId] = refreshEntries[idx]!;
+          idx += 1;
+          const bytes = await fetchBookOrbitCoverBytes(client, bookId, abortController.signal);
+          if (!bytes) continue;
+          batch.push({ hash, bytes });
+          batchBytes += bytes.byteLength;
+          if (batchBytes >= MAX_STAGED_REFRESH_BYTES) break;
+        }
+        if (batch.length === 0 || isAborted()) break;
+
+        await enqueueLibraryWrite(async () => {
+          if (isAborted()) return;
+          const liveSnapshot = useLibraryStore.getState().library;
+          const liveByHash = new Map(liveSnapshot.map((b) => [b.hash, b]));
+          const batchChanged = new Map<string, Book>();
+          for (const { hash, bytes } of batch) {
+            if (isAborted()) return;
+            const liveBook = liveByHash.get(hash);
+            if (!liveBook || liveBook.deletedAt != null || liveBook.coverUpdatedAt != null) {
+              continue;
+            }
+            const fields = await installBookOrbitCover(
+              appService,
+              liveBook,
+              bytes,
+              abortController.signal,
+              false,
+            );
+            if (!fields || isAborted()) continue;
+            const targetCoverVersion = targetCoverVersionByHash.get(hash);
+            const nextMeta: BookMetadata | undefined =
+              targetCoverVersion !== undefined
+                ? {
+                    ...(liveBook.metadata ?? {
+                      title: liveBook.title,
+                      author: liveBook.author,
+                      language: '',
+                    }),
+                    bookOrbitCoverVersion: targetCoverVersion,
+                  }
+                : liveBook.metadata;
+            batchChanged.set(hash, {
+              ...liveBook,
+              ...fields,
+              metadata: nextMeta,
+            });
+          }
+          if (batchChanged.size > 0 && !isAborted()) {
+            await appService.saveLibraryBooks(Array.from(batchChanged.values()), {
+              throwOnFailure: true,
+            });
+            publishBookOrbitLibraryPatch(liveSnapshot, batchChanged);
+          }
+        });
+      }
+    }
 
     // Best-effort auto-pair for already-downloaded EPUBs that gained companion audio.
     const latestSettingsForPair = useSettingsStore.getState().settings;
@@ -1658,8 +1757,9 @@ const runBookOrbitLibrarySync = async (
       }
     }
 
-    // Update lastLibrarySyncAt only if BookOrbit sync is still active.
-    if (!isAborted()) {
+    // Update lastLibrarySyncAt only if BookOrbit sync is still active, retrying
+    // if concurrent settings edits landed while saveSettings was pending.
+    for (let attempt = 0; attempt < 5 && !isAborted(); attempt++) {
       const latestSettings = useSettingsStore.getState().settings;
       const updatedSettings = {
         ...latestSettings,
@@ -1669,15 +1769,10 @@ const runBookOrbitLibrarySync = async (
         },
       };
       await appService.saveSettings(updatedSettings);
-      if (!isAborted()) {
-        const currentSettings = useSettingsStore.getState().settings;
-        useSettingsStore.getState().setSettings({
-          ...currentSettings,
-          bookorbit: {
-            ...currentSettings.bookorbit,
-            lastLibrarySyncAt: commitNow,
-          },
-        });
+      if (isAborted()) break;
+      if (useSettingsStore.getState().settings === latestSettings) {
+        useSettingsStore.getState().setSettings(updatedSettings);
+        break;
       }
     }
 
@@ -1723,9 +1818,9 @@ export const removeBookOrbitLibraryBooks = async (
     const library = latestState.libraryLoaded ? latestState.library : diskLibrary;
     const detachDownloaded = options?.detachDownloaded ?? false;
     const now = Date.now();
-    let changed = false;
+    const changedBooks = new Map<string, Book>();
 
-    const updated = library.map((book) => {
+    for (const book of library) {
       const src = book.metadata?.bookOrbitSource;
       const isSyncedEbook = parseBookOrbitEbookSource(src) !== null;
       const isSyncedAudio =
@@ -1733,42 +1828,40 @@ export const removeBookOrbitLibraryBooks = async (
         parseBookOrbitAudioFilePath(book.filePath) !== null &&
         parseBookOrbitAudioFilePath(src) !== null;
 
-      if (!isSyncedEbook && !isSyncedAudio) return book;
+      if (!isSyncedEbook && !isSyncedAudio) continue;
 
       if (book.deletedAt) {
         // On full disconnect, mark tombstones as sync-removed so reconnecting to a
         // BookOrbit server later starts with a clean slate; on toggle-off, preserve
         // user-deleted tombstones as-is.
         if (detachDownloaded && !book.metadata?.bookOrbitSyncRemoved) {
-          changed = true;
-          return {
+          changedBooks.set(book.hash, {
             ...book,
             metadata: {
               ...(book.metadata ?? { title: book.title, author: book.author, language: '' }),
               bookOrbitSyncRemoved: true,
             },
-          };
+          });
         }
-        return book;
+        continue;
       }
 
       if (isSyncedEbook && book.downloadedAt) {
-        if (!detachDownloaded) return book;
-        changed = true;
+        if (!detachDownloaded) continue;
         const nextMetadata: BookMetadata = { ...(book.metadata as BookMetadata) };
         delete nextMetadata.bookOrbitSource;
         delete nextMetadata.bookOrbitServerUrl;
         delete nextMetadata.bookOrbitHasAudio;
         delete nextMetadata.bookOrbitCoverVersion;
         delete nextMetadata.bookOrbitSyncRemoved;
-        return {
+        changedBooks.set(book.hash, {
           ...book,
           metadata: nextMetadata,
-        };
+        });
+        continue;
       }
 
-      changed = true;
-      return {
+      changedBooks.set(book.hash, {
         ...book,
         deletedAt: now,
         updatedAt: now,
@@ -1776,13 +1869,15 @@ export const removeBookOrbitLibraryBooks = async (
           ...(book.metadata ?? { title: book.title, author: book.author, language: '' }),
           bookOrbitSyncRemoved: true,
         },
-      };
-    });
+      });
+    }
 
-    if (changed) {
-      await appService.saveLibraryBooks(updated, { throwOnFailure: true });
-      if (latestState.libraryLoaded) {
-        latestState.setLibrary(updated);
+    if (changedBooks.size > 0) {
+      await appService.saveLibraryBooks(Array.from(changedBooks.values()), {
+        throwOnFailure: true,
+      });
+      if (useLibraryStore.getState().libraryLoaded) {
+        publishBookOrbitLibraryPatch(library, changedBooks);
       }
     }
   });
@@ -1832,6 +1927,18 @@ const runDownloadBookOrbitEbook = async (
 
   const client = createBookOrbitClient();
   if (!client) return { ok: false };
+
+  const configuredServerUrl = normalizeBookOrbitServerUrl(client.serverUrl);
+  const bookServerUrl = normalizeBookOrbitServerUrl(book.metadata?.bookOrbitServerUrl);
+  if (bookServerUrl && bookServerUrl !== configuredServerUrl) {
+    return { ok: false };
+  }
+  if (parsed.serverKey) {
+    const configuredKey = makeBookOrbitServerKey(configuredServerUrl);
+    if (!configuredKey || parsed.serverKey !== configuredKey) {
+      return { ok: false };
+    }
+  }
 
   const res = await client.fetchBookFile(parsed.fileId);
   if (!res.ok) {
@@ -1983,31 +2090,31 @@ const runDownloadBookOrbitEbook = async (
           metadata: mergedMetadata,
         };
 
-        const nextLibrary = latestLibrary.map((b) => {
-          if (b.hash === mergedLocal.hash) return mergedLocal;
-          if (b.hash === activeBook.hash) {
-            // Strip bookOrbitSource/HasAudio/CoverVersion from the tombstoned duplicate
-            // stub so subsequent syncs never match it instead of `mergedLocal`.
-            const stubMeta: BookMetadata = {
-              ...(b.metadata ?? { title: b.title, author: b.author, language: '' }),
-              bookOrbitSyncRemoved: true,
-              bookOrbitMergedHash: mergedLocal.hash,
-            };
-            delete stubMeta.bookOrbitSource;
-            delete stubMeta.bookOrbitServerUrl;
-            delete stubMeta.bookOrbitHasAudio;
-            delete stubMeta.bookOrbitCoverVersion;
-            return {
-              ...b,
-              deletedAt: commitNow,
-              updatedAt: Math.max(commitNow, b.updatedAt ?? 0),
-              metadata: stubMeta,
-            };
-          }
-          return b;
+        const changedBooks = new Map<string, Book>([[mergedLocal.hash, mergedLocal]]);
+        const stubRow = latestLibrary.find((b) => b.hash === activeBook.hash);
+        if (stubRow) {
+          // Strip bookOrbitSource/HasAudio/CoverVersion from the tombstoned duplicate
+          // stub so subsequent syncs never match it instead of `mergedLocal`.
+          const stubMeta: BookMetadata = {
+            ...(stubRow.metadata ?? { title: stubRow.title, author: stubRow.author, language: '' }),
+            bookOrbitSyncRemoved: true,
+            bookOrbitMergedHash: mergedLocal.hash,
+          };
+          delete stubMeta.bookOrbitSource;
+          delete stubMeta.bookOrbitServerUrl;
+          delete stubMeta.bookOrbitHasAudio;
+          delete stubMeta.bookOrbitCoverVersion;
+          changedBooks.set(stubRow.hash, {
+            ...stubRow,
+            deletedAt: commitNow,
+            updatedAt: Math.max(commitNow, stubRow.updatedAt ?? 0),
+            metadata: stubMeta,
+          });
+        }
+        await appService.saveLibraryBooks(Array.from(changedBooks.values()), {
+          throwOnFailure: true,
         });
-        await appService.saveLibraryBooks(nextLibrary, { throwOnFailure: true });
-        useLibraryStore.getState().setLibrary(nextLibrary);
+        publishBookOrbitLibraryPatch(latestLibrary, changedBooks);
         return mergedLocal;
       });
     } finally {
@@ -2112,11 +2219,11 @@ const runDownloadBookOrbitEbook = async (
         metadata: nextMetadata,
       };
 
-      const nextLibrary = postWriteLive
-        ? latestLibrary.map((b) => (b.hash === committedBook.hash ? committedBook : b))
-        : [committedBook, ...latestLibrary];
-      await appService.saveLibraryBooks(nextLibrary, { throwOnFailure: true });
-      useLibraryStore.getState().setLibrary(nextLibrary);
+      const changedBooks = new Map<string, Book>([[committedBook.hash, committedBook]]);
+      await appService.saveLibraryBooks(Array.from(changedBooks.values()), {
+        throwOnFailure: true,
+      });
+      publishBookOrbitLibraryPatch(latestLibrary, changedBooks, !postWriteLive);
       return committedBook;
     });
   } finally {

@@ -1067,7 +1067,8 @@ export async function importBook(
       (metaHashMatch || bookOrbitFileHashMatch) &&
       oldBookDir &&
       oldBookDir !== getDir(book) &&
-      existingBook?.coverUpdatedAt
+      (existingBook?.coverUpdatedAt ||
+        (bookOrbitFileHashMatch && existingBook?.coverDownloadedAt != null))
     ) {
       const oldCoverPath = `${oldBookDir}/cover.png`;
       try {
@@ -1090,7 +1091,12 @@ export async function importBook(
     // just wrote it — a hash-match reimport may reuse an existing cover.
     const coverHash = await computeCoverHash(fs, book);
     book.coverHash = coverHash;
-    if (existingBook) existingBook.coverHash = coverHash;
+    if (existingBook) {
+      existingBook.coverHash = coverHash;
+      if (!coverHash && bookOrbitFileHashMatch) {
+        existingBook.coverDownloadedAt = null;
+      }
+    }
     const prepareConfig = async (
       configData: string,
       audiobookSourceHash?: string,
@@ -1388,6 +1394,16 @@ export async function resolveNativeBookFilePath(
   }
 }
 
+const isFileNotFoundError = (error: unknown): boolean => {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { code?: unknown; name?: unknown; message?: unknown };
+  if (err.code === 'ENOENT' || err.name === 'NotFoundError') return true;
+  const msg = typeof err.message === 'string' ? err.message : String(error);
+  return /\b(ENOENT|os error [23]|no such file|file not found|cannot find the (file|path))\b/i.test(
+    msg,
+  );
+};
+
 export async function loadBookConfig(
   fs: FileSystem,
   book: Book,
@@ -1400,8 +1416,15 @@ export async function loadBookConfig(
   };
   try {
     let str = '{}';
-    if (await fs.exists(getConfigFilename(book), 'Books')) {
-      str = (await fs.readFile(getConfigFilename(book), 'Books', 'text')) as string;
+    const configPath = getConfigFilename(book);
+    if (options?.strict) {
+      try {
+        str = (await fs.readFile(configPath, 'Books', 'text')) as string;
+      } catch (readError) {
+        if (!isFileNotFoundError(readError)) throw readError;
+      }
+    } else if (await fs.exists(configPath, 'Books')) {
+      str = (await fs.readFile(configPath, 'Books', 'text')) as string;
     }
     return deserializeConfig(str, globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
   } catch (error) {

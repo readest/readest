@@ -312,29 +312,44 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
       syncRunEpochRef.current += 1;
       cancelBookOrbitLibrarySync();
       setIsSyncingLibrary(false);
+      const latest = useSettingsStore.getState().settings;
+      // Disable sync first while keeping credentials intact so Disconnect stays
+      // visible for retry if removing synced library rows fails.
+      const disabledSettings = {
+        ...latest,
+        bookorbit: {
+          ...latest.bookorbit,
+          enabled: false,
+          syncLibrary: false,
+        },
+      };
+      await saveSettings(envConfig, disabledSettings);
+      setSettings(disabledSettings);
+      if (appService) {
+        await removeBookOrbitLibraryBooks(appService, { detachDownloaded: true });
+      }
       setUsername('');
       setHeaderError('');
       setLibraries([]);
       setLibrariesError('');
-      const latest = useSettingsStore.getState().settings;
-      setCustomHeadersInput(formatCustomHeadersInput(latest.bookorbit.customHeaders));
-      const bookorbit = {
-        ...latest.bookorbit,
-        username: '',
-        userkey: '',
-        password: '',
-        apiKey: '',
-        enabled: false,
-        syncLibrary: false,
-        libraryIds: undefined,
-        lastLibrarySyncAt: undefined,
+      const postRemoveLatest = useSettingsStore.getState().settings;
+      setCustomHeadersInput(formatCustomHeadersInput(postRemoveLatest.bookorbit.customHeaders));
+      const clearedSettings = {
+        ...postRemoveLatest,
+        bookorbit: {
+          ...postRemoveLatest.bookorbit,
+          username: '',
+          userkey: '',
+          password: '',
+          apiKey: '',
+          enabled: false,
+          syncLibrary: false,
+          libraryIds: undefined,
+          lastLibrarySyncAt: undefined,
+        },
       };
-      const newSettings = { ...latest, bookorbit };
-      setSettings(newSettings);
-      await saveSettings(envConfig, newSettings);
-      if (appService) {
-        await removeBookOrbitLibraryBooks(appService, { detachDownloaded: true });
-      }
+      await saveSettings(envConfig, clearedSettings);
+      setSettings(clearedSettings);
       eventDispatcher.dispatch('toast', { message: _('Disconnected'), type: 'info' });
     } catch {
       eventDispatcher.dispatch('toast', {

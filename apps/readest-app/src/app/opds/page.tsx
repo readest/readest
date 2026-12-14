@@ -64,7 +64,9 @@ import { md5 } from '@/utils/md5';
 import { makeOpdsAudioFilePath, opdsAudioIdentity } from '@/services/opds/audiobook';
 import {
   makeBookOrbitAudioFilePath,
+  makeBookOrbitServerKey,
   matchBookOrbitAudiobook,
+  normalizeBookOrbitServerUrl,
 } from '@/services/bookorbit/audiobookId';
 import { autoPairBookOrbitAudiobook, loadEbookChapterIds } from '@/services/bookorbit/autoPair';
 import { BookOrbitClient } from '@/services/bookorbit/client';
@@ -873,17 +875,32 @@ export default function BrowserPage() {
           resolved.map((track) => track.href),
           settings.bookorbit ?? { serverUrl: '', password: '' },
         );
+        const configuredServerUrl = native
+          ? normalizeBookOrbitServerUrl(settings.bookorbit?.serverUrl)
+          : '';
+        const bookOrbitServerKey = native ? makeBookOrbitServerKey(configuredServerUrl) : '';
         const filePath = native
-          ? makeBookOrbitAudioFilePath(native.bookId)
+          ? makeBookOrbitAudioFilePath(native.bookId, bookOrbitServerKey || undefined)
           : makeOpdsAudioFilePath({ catalogId, title, author, tracks: resolved });
         const { library, setLibrary } = useLibraryStore.getState();
         // Hashed over the book's identity, not the whole filePath: that string
         // also carries the title and author, so a catalog correcting either one
         // would hash to a new row and strand the listening progress on the old
-        // one. The BookOrbit path is already just `bookorbit://<id>`.
+        // one.
         const hash = md5(native ? filePath : opdsAudioIdentity(catalogId, resolved));
+        const legacyHash =
+          native && bookOrbitServerKey ? md5(makeBookOrbitAudioFilePath(native.bookId)) : null;
         const now = Date.now();
-        const existing = library.find((b) => b.hash === hash);
+        const existing =
+          library.find((b) => b.hash === hash) ??
+          (legacyHash
+            ? library.find((b) => {
+                if (b.hash !== legacyHash) return false;
+                const bookServerUrl = normalizeBookOrbitServerUrl(b.metadata?.bookOrbitServerUrl);
+                return !bookServerUrl || bookServerUrl === configuredServerUrl;
+              })
+            : undefined);
+        const targetHash = existing?.hash ?? hash;
         if (!existing) {
           const stub: Book = {
             hash,
@@ -960,11 +977,11 @@ export default function BrowserPage() {
             }
           }
           const latestLibrary = useLibraryStore.getState().library;
-          const newLibrary = latestLibrary.map((b) => (b.hash === hash ? revived : b));
+          const newLibrary = latestLibrary.map((b) => (b.hash === targetHash ? revived : b));
           setLibrary(newLibrary);
           await appService.saveLibraryBooks(newLibrary);
         }
-        router.push(`/player?id=${hash}`);
+        router.push(`/player?id=${targetHash}`);
       } catch (e) {
         console.error('Play error:', e);
         eventDispatcher.dispatch('toast', {

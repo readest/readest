@@ -17,7 +17,6 @@ import type { AudiobookSource } from '@/services/audiobook/AudiobookController';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import type { TTSMediaBridgeMeta } from '@/services/tts/ttsMediaBridge';
 import { useLibraryStore } from '@/store/libraryStore';
-import { useSettingsStore } from '@/store/settingsStore';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
 import { uniqueId } from '@/utils/misc';
@@ -103,14 +102,10 @@ export const openBookOrbitAudiobookSession = async (input: {
   if (!parsedAudio) return null;
   const { bookId } = parsedAudio;
 
-  const existing = ttsSessionManager.getSessionByHash(book.hash);
-  if (existing && existing.controller.kind === 'audiobook' && !existing.controller.terminated) {
-    return { bookKey: existing.bookKey, controller: existing.controller as AudiobookController };
-  }
+  const client = createBookOrbitClient();
+  if (!client) return null;
 
-  const configuredServerUrl = normalizeBookOrbitServerUrl(
-    useSettingsStore.getState().settings.bookorbit?.serverUrl,
-  );
+  const configuredServerUrl = normalizeBookOrbitServerUrl(client.serverUrl);
   const bookServerUrl = normalizeBookOrbitServerUrl(book.metadata?.bookOrbitServerUrl);
   if (bookServerUrl && bookServerUrl !== configuredServerUrl) {
     return null;
@@ -122,8 +117,10 @@ export const openBookOrbitAudiobookSession = async (input: {
     }
   }
 
-  const client = createBookOrbitClient();
-  if (!client) return null;
+  const existing = ttsSessionManager.getSessionByHash(book.hash);
+  if (existing && existing.controller.kind === 'audiobook' && !existing.controller.terminated) {
+    return { bookKey: existing.bookKey, controller: existing.controller as AudiobookController };
+  }
 
   const manifest = await client.getManifest(bookId);
   const tracks = manifestTracks(manifest);
