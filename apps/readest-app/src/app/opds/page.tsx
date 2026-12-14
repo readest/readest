@@ -756,18 +756,21 @@ export default function BrowserPage() {
           const pathname = decodeURIComponent(new URL(url).pathname);
           const ext = getFileExtFromMimeType(parsed?.mediaType) || getFileExtFromPath(pathname);
           const tempDir = `opds-dl-${uniqueId()}`;
+          const stagingDir = `${tempDir}/staging`;
           const fallbackBase =
             sanitizeProbedFilename(pathname) ||
             sanitizeProbedFilename(
-              downloadPublication ? getOPDSLocalizedText(downloadPublication.metadata.title) : undefined,
+              downloadPublication
+                ? getOPDSLocalizedText(downloadPublication.metadata.title)
+                : undefined,
             ) ||
             'book';
           const filename =
             ext && !fallbackBase.toLowerCase().endsWith(`.${ext.toLowerCase()}`)
               ? `${fallbackBase}.${ext}`
               : fallbackBase;
-          await appService.createDir(tempDir, 'Cache', true);
-          let dstFilePath = await appService.resolveFilePath(`${tempDir}/${filename}`, 'Cache');
+          await appService.createDir(stagingDir, 'Cache', true);
+          let dstFilePath = await appService.resolveFilePath(`${stagingDir}/${filename}`, 'Cache');
           console.log('Downloading to:', url, dstFilePath);
 
           try {
@@ -783,8 +786,10 @@ export default function BrowserPage() {
             });
             const probedFilename = sanitizeProbedFilename(await probeFilename(responseHeaders));
             if (probedFilename && probedFilename !== filename) {
+              const importDir = `${tempDir}/import`;
+              await appService.createDir(importDir, 'Cache', true);
               const newFilePath = await appService.resolveFilePath(
-                `${tempDir}/${probedFilename}`,
+                `${importDir}/${probedFilename}`,
                 'Cache',
               );
               await appService.copyFile(dstFilePath, 'None', newFilePath, 'None');
@@ -796,109 +801,109 @@ export default function BrowserPage() {
             const { library, setLibrary } = useLibraryStore.getState();
             try {
               const book = await appService.importBook(dstFilePath, library);
-            const publicationCoverHref =
-              downloadPublication && getOPDSCoverHref(downloadPublication);
-            recordFlow({
-              connector: 'opds',
-              direction: 'pull',
-              kind: 'books',
-              bookTitle: book?.title,
-              count: book ? 1 : 0,
-            });
-            // The catalog's curated metadata wins over the file's embedded
-            // record (#5270) — applied before the cloud upload is queued so
-            // peers get the same fields. `publication` already carries the
-            // detail-document merge (#4749), so this is the fullest record.
-            if (book && downloadPublication) {
-              applyOPDSMetadata(book, getOPDSBookMetadata(downloadPublication));
-            }
-            // The catalog's own artwork wins over the one embedded in the file
-            // (#5270) — applied before the cloud upload is queued so peers get
-            // the same cover. Best effort: never fail the import over it.
-            if (book && publicationCoverHref) {
-              try {
-                await applyOPDSCover({
-                  appService,
-                  book,
-                  coverUrl: resolveURL(publicationCoverHref, state.baseURL),
-                  catalogUrl: originUrl,
-                  username,
-                  password,
-                  customHeaders,
-                  allowSelfSignedCert: allowsSelfSignedCertAt(
-                    certOwner,
-                    resolveURL(publicationCoverHref, state.baseURL),
-                  ),
-                });
-              } catch (coverError) {
-                console.warn('OPDS: failed to apply the feed cover:', coverError);
+              const publicationCoverHref =
+                downloadPublication && getOPDSCoverHref(downloadPublication);
+              recordFlow({
+                connector: 'opds',
+                direction: 'pull',
+                kind: 'books',
+                bookTitle: book?.title,
+                count: book ? 1 : 0,
+              });
+              // The catalog's curated metadata wins over the file's embedded
+              // record (#5270) — applied before the cloud upload is queued so
+              // peers get the same fields. `publication` already carries the
+              // detail-document merge (#4749), so this is the fullest record.
+              if (book && downloadPublication) {
+                applyOPDSMetadata(book, getOPDSBookMetadata(downloadPublication));
               }
-            }
-            // A BookOrbit entry that offers both formats is one book: importing
-            // the ebook is enough to know what the narration is, so pair them
-            // outright rather than sending the user to the wizard (#6224).
-            if (book && downloadPublication) {
-              const audioHrefs = pickAudioLinks(downloadPublication.links ?? [])
-                .map((link) => resolveURL(link.href ?? '', state.baseURL))
-                .filter(Boolean);
-              const native = matchBookOrbitAudiobook(
-                audioHrefs,
-                settings.bookorbit ?? { serverUrl: '', password: '' },
-              );
-              if (native) {
-                void autoPairBookOrbitAudiobook({
-                  book,
-                  bookId: native.bookId,
-                  loadManifest: (id) =>
-                    new BookOrbitClient(
-                      {
-                        serverUrl: settings.bookorbit!.serverUrl,
-                        username: settings.bookorbit!.username,
-                        password: settings.bookorbit!.password,
-                        apiKey: settings.bookorbit!.apiKey,
-                        customHeaders: settings.bookorbit!.customHeaders,
-                        allowSelfSignedCert: allowsSelfSignedCert(settings.bookorbit!),
-                      },
-                      { onTokensUpdated: () => {} },
-                    ).getManifest(id),
-                  loadTocChapterIds: (target) => loadEbookChapterIds(appService, target),
-                  appService,
-                  settings,
-                });
+              // The catalog's own artwork wins over the one embedded in the file
+              // (#5270) — applied before the cloud upload is queued so peers get
+              // the same cover. Best effort: never fail the import over it.
+              if (book && publicationCoverHref) {
+                try {
+                  await applyOPDSCover({
+                    appService,
+                    book,
+                    coverUrl: resolveURL(publicationCoverHref, state.baseURL),
+                    catalogUrl: originUrl,
+                    username,
+                    password,
+                    customHeaders,
+                    allowSelfSignedCert: allowsSelfSignedCertAt(
+                      certOwner,
+                      resolveURL(publicationCoverHref, state.baseURL),
+                    ),
+                  });
+                } catch (coverError) {
+                  console.warn('OPDS: failed to apply the feed cover:', coverError);
+                }
               }
-            }
-            if (book && catalogSourceId) {
-              try {
-                await upsertOPDSSourceMapping(appService, {
-                  catalogId: catalogSourceId,
-                  sourceUrl: url,
-                  bookHash: book.hash,
-                });
-                const entryId = downloadPublication
-                  ? getEntryId(downloadPublication, state.baseURL)
-                  : undefined;
-                if (entryId) {
-                  await upsertOPDSEntryMapping(appService, {
+              // A BookOrbit entry that offers both formats is one book: importing
+              // the ebook is enough to know what the narration is, so pair them
+              // outright rather than sending the user to the wizard (#6224).
+              if (book && downloadPublication) {
+                const audioHrefs = pickAudioLinks(downloadPublication.links ?? [])
+                  .map((link) => resolveURL(link.href ?? '', state.baseURL))
+                  .filter(Boolean);
+                const native = matchBookOrbitAudiobook(
+                  audioHrefs,
+                  settings.bookorbit ?? { serverUrl: '', password: '' },
+                );
+                if (native) {
+                  void autoPairBookOrbitAudiobook({
+                    book,
+                    bookId: native.bookId,
+                    loadManifest: (id) =>
+                      new BookOrbitClient(
+                        {
+                          serverUrl: settings.bookorbit!.serverUrl,
+                          username: settings.bookorbit!.username,
+                          password: settings.bookorbit!.password,
+                          apiKey: settings.bookorbit!.apiKey,
+                          customHeaders: settings.bookorbit!.customHeaders,
+                          allowSelfSignedCert: allowsSelfSignedCert(settings.bookorbit!),
+                        },
+                        { onTokensUpdated: () => {} },
+                      ).getManifest(id),
+                    loadTocChapterIds: (target) => loadEbookChapterIds(appService, target),
+                    appService,
+                    settings,
+                  });
+                }
+              }
+              if (book && catalogSourceId) {
+                try {
+                  await upsertOPDSSourceMapping(appService, {
                     catalogId: catalogSourceId,
-                    entryId,
+                    sourceUrl: url,
                     bookHash: book.hash,
                   });
-                  useOPDSVirtualLibraryStore
-                    .getState()
-                    .recordEntryMapping(catalogSourceId, entryId, book.hash);
+                  const entryId = downloadPublication
+                    ? getEntryId(downloadPublication, state.baseURL)
+                    : undefined;
+                  if (entryId) {
+                    await upsertOPDSEntryMapping(appService, {
+                      catalogId: catalogSourceId,
+                      entryId,
+                      bookHash: book.hash,
+                    });
+                    useOPDSVirtualLibraryStore
+                      .getState()
+                      .recordEntryMapping(catalogSourceId, entryId, book.hash);
+                  }
+                } catch (sourceMapError) {
+                  console.error('OPDS: failed to update source map:', sourceMapError);
                 }
-              } catch (sourceMapError) {
-                console.error('OPDS: failed to update source map:', sourceMapError);
               }
-            }
-            if (book) {
-              queueOPDSBookUploads(!!user, useSettingsStore.getState().settings, [book]);
-            }
-            // importBook appended to the store's own array: hand back a new
-            // one so useLibraryFileSync sees the import (#7464).
-            setLibrary([...library]);
-            await appService.saveLibraryBooks(library);
-            return book;
+              if (book) {
+                queueOPDSBookUploads(!!user, useSettingsStore.getState().settings, [book]);
+              }
+              // importBook appended to the store's own array: hand back a new
+              // one so useLibraryFileSync sees the import (#7464).
+              setLibrary([...library]);
+              await appService.saveLibraryBooks(library);
+              return book;
             } catch (importError) {
               console.error('Import error:', importError);
               throw new ImportError(importError);

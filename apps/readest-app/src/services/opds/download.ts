@@ -194,14 +194,15 @@ export async function downloadOPDSItem(
     getFileExtFromPathnameSuffix(pathname) ||
     getFileExtFromPath(pathname);
   const tempDir = `opds-dl-${uniqueId()}`;
+  const stagingDir = `${tempDir}/staging`;
   const pathBase = sanitizeProbedFilename(pathname);
   const fallbackBase = pathBase || sanitizeProbedFilename(item.title) || 'book';
   const filename =
     ext && !fallbackBase.toLowerCase().endsWith(`.${ext.toLowerCase()}`)
       ? `${fallbackBase}.${ext}`
       : fallbackBase;
-  await appService.createDir(tempDir, 'Cache', true);
-  let dstFilePath = await appService.resolveFilePath(`${tempDir}/${filename}`, 'Cache');
+  await appService.createDir(stagingDir, 'Cache', true);
+  let dstFilePath = await appService.resolveFilePath(`${stagingDir}/${filename}`, 'Cache');
 
   let book: Book | null;
   try {
@@ -219,8 +220,10 @@ export async function downloadOPDSItem(
 
     const probedFilename = sanitizeProbedFilename(await probeFilename(responseHeaders));
     if (probedFilename && probedFilename !== filename) {
+      const importDir = `${tempDir}/import`;
+      await appService.createDir(importDir, 'Cache', true);
       const newFilePath = await appService.resolveFilePath(
-        `${tempDir}/${probedFilename}`,
+        `${importDir}/${probedFilename}`,
         'Cache',
       );
       await appService.copyFile(dstFilePath, 'None', newFilePath, 'None');

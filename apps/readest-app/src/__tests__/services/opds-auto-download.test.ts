@@ -68,6 +68,7 @@ import { saveSubscriptionState, loadSubscriptionState } from '@/services/opds/su
 import { upsertOPDSSourceMapping } from '@/services/opds/sourceMap';
 import { applyOPDSCover } from '@/services/opds/cover';
 import { downloadFile } from '@/libs/storage';
+import { probeFilename } from '@/app/opds/utils/opdsReq';
 import { MAX_RETRY_ATTEMPTS, PERSIST_BATCH_SIZE } from '@/services/opds/types';
 
 const createMockAppService = () =>
@@ -87,6 +88,7 @@ const createMockAppService = () =>
     readFile: vi.fn(async () => '{}'),
     writeFile: vi.fn(async () => {}),
     createDir: vi.fn(async () => {}),
+    deleteDir: vi.fn().mockResolvedValue(undefined),
     isBookAvailable: vi.fn(async () => true),
   }) as unknown as AppService;
 
@@ -786,5 +788,36 @@ describe('OPDS auto-download orchestrator', () => {
     // Third strike: permanently skipped, not queued for a fourth attempt.
     expect(savedState.failedEntries.map((fe) => fe.entryId)).not.toContain('urn:shelf:doomed');
     expect(savedState.knownEntryIds).toContain('urn:shelf:doomed');
+  });
+
+  it('uses separate staging and import directories when probed filename differs only by case', async () => {
+    const catalogs: OPDSCatalog[] = [
+      { id: 'cat-1', name: 'Shelf', url: 'https://shelf.example.com/opds', autoDownload: true },
+    ];
+    vi.mocked(checkFeedForNewItems).mockResolvedValue([
+      {
+        entryId: 'urn:shelf:case-1',
+        title: 'Book',
+        acquisitionHref: '/dl/book.epub',
+        mimeType: 'application/epub+zip',
+        baseURL: 'https://shelf.example.com/opds',
+      },
+    ]);
+    vi.mocked(probeFilename).mockResolvedValueOnce('Book.epub');
+
+    const result = await syncSubscribedCatalogs(catalogs, appService, []);
+    expect(result.totalNewBooks).toBe(1);
+    expect(appService.copyFile).toHaveBeenCalledTimes(1);
+    const [srcPath, , dstPath] = (appService.copyFile as ReturnType<typeof vi.fn>).mock.calls[0]!;
+    expect(srcPath).toMatch(/\/staging\/book\.epub$/);
+    expect(dstPath).toMatch(/\/import\/Book\.epub$/);
+    expect(srcPath.toLowerCase()).not.toBe(dstPath.toLowerCase());
+    expect(appService.deleteFile).toHaveBeenCalledWith(srcPath, 'None');
+    expect(appService.importBook).toHaveBeenCalledWith(dstPath, expect.any(Array));
+    expect(appService.deleteDir).toHaveBeenCalledWith(
+      expect.stringMatching(/^opds-dl-/),
+      'Cache',
+      true,
+    );
   });
 });

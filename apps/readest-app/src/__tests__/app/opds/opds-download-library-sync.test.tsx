@@ -38,6 +38,8 @@ const newBook = { hash: 'new-book', title: 'New Book', format: 'EPUB' } as Book;
 const appService = {
   hasRoundedWindow: false,
   resolveFilePath: vi.fn(async (name: string) => `/cache/${name}`),
+  createDir: vi.fn(async () => {}),
+  deleteDir: vi.fn(async () => {}),
   copyFile: vi.fn(async () => {}),
   deleteFile: vi.fn(async () => {}),
   saveLibraryBooks: vi.fn(async () => {}),
@@ -153,6 +155,47 @@ describe('OPDS download → library.json sync (#7464)', () => {
       await vi.advanceTimersByTimeAsync(5_000);
     });
     expect(h.runFileLibrarySyncPass).toHaveBeenCalledTimes(2);
+    expect(appService.deleteDir).toHaveBeenCalledWith(
+      expect.stringMatching(/^opds-dl-/),
+      'Cache',
+      true,
+    );
+  });
+
+  it('uses separate staging and import directories when probed filename differs only by case', async () => {
+    vi.mocked(downloadFile).mockResolvedValueOnce({
+      'content-disposition': 'attachment; filename="Book.epub"',
+    });
+    appService.copyFile.mockClear();
+    appService.deleteFile.mockClear();
+    appService.deleteDir.mockClear();
+    appService.importBook.mockClear();
+
+    render(<BrowserPage />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    await act(async () => {
+      await h.onDownload!('https://catalog.example/book.epub', 'application/epub+zip');
+    });
+
+    expect(appService.copyFile).toHaveBeenCalledTimes(1);
+    const [srcPath, , dstPath] = appService.copyFile.mock.calls[0] as unknown as [
+      string,
+      string,
+      string,
+    ];
+    expect(srcPath).toMatch(/\/staging\/book\.epub$/);
+    expect(dstPath).toMatch(/\/import\/Book\.epub$/);
+    expect(srcPath.toLowerCase()).not.toBe(dstPath.toLowerCase());
+    expect(appService.deleteFile).toHaveBeenCalledWith(srcPath, 'None');
+    expect(appService.importBook).toHaveBeenCalledWith(dstPath, expect.any(Array));
+    expect(appService.deleteDir).toHaveBeenCalledWith(
+      expect.stringMatching(/^opds-dl-/),
+      'Cache',
+      true,
+    );
   });
 });
 
