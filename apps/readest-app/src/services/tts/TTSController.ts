@@ -3352,8 +3352,8 @@ export class TTSController extends EventTarget {
     stopAudioKeepAlive();
     // A controller replaced by a newer session leaves that session's text
     // and highlights on the shared view alone.
-    const ownsView = !this.view.tts || this.view.tts === this.#tts;
-    if (ownsView) this.#clearAllHighlights();
+    const ttsSource = this.#tts;
+    if (!this.view.tts || this.view.tts === ttsSource) this.#clearAllHighlights();
     await this.stop();
     this.#ttsSectionIndex = -1;
     this.#sectionTimeline = null;
@@ -3362,7 +3362,7 @@ export class TTSController extends EventTarget {
     this.#ttsDoc = null;
     this.#tts = null;
     this.#mediaOverlaySection = null;
-    if (ownsView) this.view.tts = null;
+    if (!this.view.tts || this.view.tts === ttsSource) this.view.tts = null;
     if (this.ttsWebClient.initialized) {
       await this.ttsWebClient.shutdown();
     }
