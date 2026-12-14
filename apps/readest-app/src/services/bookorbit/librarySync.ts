@@ -1344,6 +1344,20 @@ let activeSyncAbortController: AbortController | null = null;
 let libraryWriteQueue: Promise<void> = Promise.resolve();
 const activeCoverClaims = new Map<string, number>();
 
+// Tracks downloaded EPUBs that newly gained companion audio (or failed auto-pairing
+// during download) and still need an initial auto-pair attempt. Cleared once paired
+// or when an existing audiobook config is detected, so an explicit user unpair is
+// never re-paired on subsequent syncs.
+const pendingAutoPairKeys = new Set<string>();
+
+const makePendingAutoPairKey = (serverUrl: string | undefined, hash: string): string =>
+  `${normalizeBookOrbitServerUrl(serverUrl)}|${hash}`;
+
+/** @internal Exposed for unit tests to clear in-memory auto-pair retry state. */
+export const resetBookOrbitPendingAutoPairs = (): void => {
+  pendingAutoPairKeys.clear();
+};
+
 const claimCoverPath = (coverPath: string): void => {
   activeCoverClaims.set(coverPath, (activeCoverClaims.get(coverPath) ?? 0) + 1);
 };
@@ -1492,6 +1506,8 @@ const runBookOrbitLibrarySync = async (
     let commitResult: {
       reconciled: ReturnType<typeof reconcileBookOrbitBooks>;
       commitNow: number;
+      newlyAudioGainedHashes: string[];
+      clearedAutoPairHashes: string[];
     } | null = null;
     try {
       const coverCandidates = [
@@ -1558,6 +1574,8 @@ const runBookOrbitLibrarySync = async (
         }
 
         const changedBooks = new Map<string, Book>();
+        const newlyAudioGainedHashes: string[] = [];
+        const clearedAutoPairHashes: string[] = [];
 
         for (const book of reconciled.upserts) {
           const coverFields = downloadedCovers.get(book.hash);
@@ -1585,6 +1603,20 @@ const runBookOrbitLibrarySync = async (
             }
             committedBook = { ...committedBook, metadata: nextMeta };
           }
+          if (
+            committedBook.downloadedAt != null &&
+            committedBook.format === 'EPUB' &&
+            !committedBook.deletedAt
+          ) {
+            if (
+              !prevBook?.metadata?.bookOrbitHasAudio &&
+              committedBook.metadata?.bookOrbitHasAudio
+            ) {
+              newlyAudioGainedHashes.push(committedBook.hash);
+            } else if (!committedBook.metadata?.bookOrbitHasAudio) {
+              clearedAutoPairHashes.push(committedBook.hash);
+            }
+          }
           merged.set(book.hash, committedBook);
           changedBooks.set(book.hash, committedBook);
         }
@@ -1599,11 +1631,13 @@ const runBookOrbitLibrarySync = async (
         }
 
         for (const book of reconciled.detachedBooks) {
+          clearedAutoPairHashes.push(book.hash);
           merged.set(book.hash, book);
           changedBooks.set(book.hash, book);
         }
 
         for (const hash of reconciled.tombstoneHashes) {
+          clearedAutoPairHashes.push(hash);
           const existing = merged.get(hash);
           if (existing && !existing.deletedAt) {
             const nextMetadata: BookMetadata = {
@@ -1645,14 +1679,22 @@ const runBookOrbitLibrarySync = async (
 
         await cleanupOrphanedCovers(committedCoverHashes);
 
-        return { reconciled, commitNow };
+        return { reconciled, commitNow, newlyAudioGainedHashes, clearedAutoPairHashes };
       });
     } finally {
       releaseNewCoverClaims();
     }
 
     if (!commitResult) return 0;
-    const { reconciled, commitNow } = commitResult;
+    const { reconciled, commitNow, newlyAudioGainedHashes, clearedAutoPairHashes } = commitResult;
+
+    const normalizedClientServerUrl = normalizeBookOrbitServerUrl(client.serverUrl);
+    for (const hash of clearedAutoPairHashes) {
+      pendingAutoPairKeys.delete(makePendingAutoPairKey(normalizedClientServerUrl, hash));
+    }
+    for (const hash of newlyAudioGainedHashes) {
+      pendingAutoPairKeys.add(makePendingAutoPairKey(normalizedClientServerUrl, hash));
+    }
 
     // Flush existing-cover refreshes in bounded batches so memory stays capped and
     // each batch re-checks abort state before installing or saving.
@@ -1738,38 +1780,48 @@ const runBookOrbitLibrarySync = async (
       }
     }
 
-    // Best-effort auto-pair for already-downloaded EPUBs with companion audio
-    // (including retries after an earlier transient failure). Books that already
-    // have an audiobook in config—whether auto-paired or manually paired—are skipped.
+    // Best-effort auto-pair for already-downloaded EPUBs that newly gained
+    // companion audio or are retrying after an earlier transient failure.
+    // Books with an existing audiobook in config—or books that were previously
+    // paired and later explicitly unpaired—are not auto-paired again.
     const latestSettingsForPair = useSettingsStore.getState().settings;
-    const normalizedClientServerUrl = normalizeBookOrbitServerUrl(client.serverUrl);
     const liveLibraryForPair = useLibraryStore.getState().library;
     for (const book of liveLibraryForPair) {
       if (isAborted()) break;
+      const pairKey = makePendingAutoPairKey(normalizedClientServerUrl, book.hash);
+      if (!pendingAutoPairKeys.has(pairKey)) continue;
       if (
         book.deletedAt ||
         book.format !== 'EPUB' ||
         !book.downloadedAt ||
         !book.metadata?.bookOrbitHasAudio
       ) {
+        pendingAutoPairKeys.delete(pairKey);
         continue;
       }
       const parsedSrc = parseBookOrbitEbookSource(book.metadata.bookOrbitSource);
-      if (!parsedSrc || !allCardsById.has(parsedSrc.bookId)) continue;
+      if (!parsedSrc || !allCardsById.has(parsedSrc.bookId)) {
+        pendingAutoPairKeys.delete(pairKey);
+        continue;
+      }
       const bookServerUrl = normalizeBookOrbitServerUrl(book.metadata.bookOrbitServerUrl);
       if (
         bookServerUrl &&
         normalizedClientServerUrl &&
         bookServerUrl !== normalizedClientServerUrl
       ) {
+        pendingAutoPairKeys.delete(pairKey);
         continue;
       }
       const existingConfig = await appService
         .loadBookConfig(book, latestSettingsForPair)
         .catch(() => null);
       if (isAborted()) break;
-      if (existingConfig?.audiobook) continue;
-      await autoPairBookOrbitAudiobook({
+      if (existingConfig?.audiobook) {
+        pendingAutoPairKeys.delete(pairKey);
+        continue;
+      }
+      const paired = await autoPairBookOrbitAudiobook({
         book,
         bookId: parsedSrc.bookId,
         loadManifest: (id) => client.getManifest(id),
@@ -1777,6 +1829,9 @@ const runBookOrbitLibrarySync = async (
         appService,
         settings: latestSettingsForPair,
       }).catch(() => false);
+      if (paired) {
+        pendingAutoPairKeys.delete(pairKey);
+      }
     }
 
     // Update lastLibrarySyncAt only if BookOrbit sync is still active, retrying
@@ -1829,6 +1884,7 @@ export const removeBookOrbitLibraryBooks = async (
 ): Promise<void> => {
   // Abort any in-flight sync so it cannot re-insert removed stubs when it completes.
   cancelBookOrbitLibrarySync();
+  pendingAutoPairKeys.clear();
 
   await enqueueLibraryWrite(async () => {
     const initialState = useLibraryStore.getState();
@@ -2149,7 +2205,8 @@ const runDownloadBookOrbitEbook = async (
 
     if (updatedLocal.format === 'EPUB' && updatedLocal.metadata?.bookOrbitHasAudio) {
       const settings = useSettingsStore.getState().settings;
-      await autoPairBookOrbitAudiobook({
+      const pairKey = makePendingAutoPairKey(configuredServerUrl, updatedLocal.hash);
+      const paired = await autoPairBookOrbitAudiobook({
         book: updatedLocal,
         bookId: parsed.bookId,
         loadManifest: (id) => client.getManifest(id),
@@ -2157,6 +2214,18 @@ const runDownloadBookOrbitEbook = async (
         appService,
         settings,
       }).catch(() => false);
+      if (paired) {
+        pendingAutoPairKeys.delete(pairKey);
+      } else {
+        const existingConfig = await appService
+          .loadBookConfig(updatedLocal, settings)
+          .catch(() => null);
+        if (existingConfig?.audiobook) {
+          pendingAutoPairKeys.delete(pairKey);
+        } else {
+          pendingAutoPairKeys.add(pairKey);
+        }
+      }
     }
 
     return { ok: true, book: updatedLocal, deduplicated: true };
@@ -2259,7 +2328,8 @@ const runDownloadBookOrbitEbook = async (
   // config.json is written before the reader opens and loads it.
   if (updatedBook.format === 'EPUB' && updatedBook.metadata?.bookOrbitHasAudio) {
     const settings = useSettingsStore.getState().settings;
-    await autoPairBookOrbitAudiobook({
+    const pairKey = makePendingAutoPairKey(configuredServerUrl, updatedBook.hash);
+    const paired = await autoPairBookOrbitAudiobook({
       book: updatedBook,
       bookId: parsed.bookId,
       loadManifest: (id) => client.getManifest(id),
@@ -2267,6 +2337,18 @@ const runDownloadBookOrbitEbook = async (
       appService,
       settings,
     }).catch(() => false);
+    if (paired) {
+      pendingAutoPairKeys.delete(pairKey);
+    } else {
+      const existingConfig = await appService
+        .loadBookConfig(updatedBook, settings)
+        .catch(() => null);
+      if (existingConfig?.audiobook) {
+        pendingAutoPairKeys.delete(pairKey);
+      } else {
+        pendingAutoPairKeys.add(pairKey);
+      }
+    }
   }
 
   return { ok: true, book: updatedBook };

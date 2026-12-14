@@ -30,6 +30,7 @@ import {
   mapBookOrbitReadStatus,
   reconcileBookOrbitBooks,
   removeBookOrbitLibraryBooks,
+  resetBookOrbitPendingAutoPairs,
   syncBookOrbitLibrary,
 } from '@/services/bookorbit/librarySync';
 import { pushStatsToBookOrbit } from '@/services/bookorbit/statsPush';
@@ -574,12 +575,14 @@ describe('BookOrbitClient REST & pagination', () => {
 describe('syncBookOrbitLibrary, removeBookOrbitLibraryBooks & downloadBookOrbitEbook', () => {
   beforeEach(() => {
     resetStores();
+    resetBookOrbitPendingAutoPairs();
     mockAutoPair.mockClear();
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
     cancelBookOrbitLibrarySync();
+    resetBookOrbitPendingAutoPairs();
   });
 
   it('respects empty libraryIds: [] by syncing 0 libraries and tombstoning stubs', async () => {
@@ -2751,5 +2754,91 @@ describe('Round 3 regression and end-to-end tests', () => {
       expect.stringContaining('/manifest'),
       expect.anything(),
     );
+  });
+
+  it('does not re-pair a book after the user explicitly unpairs its audiobook', async () => {
+    const srcStr = makeBookOrbitEbookSource(122, 1220);
+    const existingDownloaded: Book = {
+      hash: md5(srcStr),
+      format: 'EPUB',
+      title: 'Explicit Unpair Book',
+      author: 'Author',
+      downloadedAt: 1000,
+      coverDownloadedAt: 1000,
+      createdAt: 1000,
+      updatedAt: 1000,
+      deletedAt: null,
+      metadata: {
+        title: 'Explicit Unpair Book',
+        author: 'Author',
+        language: 'en',
+        bookOrbitSource: srcStr,
+        bookOrbitHasAudio: false,
+        bookOrbitCoverVersion: 'v1',
+      },
+    };
+    useLibraryStore.setState({ library: [existingDownloaded], libraryLoaded: true });
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/login')) {
+        return new Response(JSON.stringify({ accessToken: 'tok' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/api/v1/libraries')) {
+        return new Response(JSON.stringify([{ id: 1, name: 'Main' }]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/api/v1/libraries/1/books')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              makeCard({
+                id: 122,
+                title: 'Explicit Unpair Book',
+                coverVersion: 'v1',
+                files: [
+                  { id: 1220, format: 'epub', role: 'primary' },
+                  { id: 1221, format: 'm4b', role: 'content' },
+                ],
+              }),
+            ],
+            total: 1,
+            page: 0,
+            size: 100,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    const { appService } = makeMockAppService();
+    let bookConfig: Record<string, unknown> = {};
+    vi.mocked(appService.loadBookConfig).mockImplementation(async () => bookConfig as never);
+
+    // Sync 1: EPUB newly gains companion audio and auto-pairing succeeds.
+    mockAutoPair.mockImplementationOnce(async () => {
+      bookConfig = {
+        audiobook: {
+          filePath: 'bookorbit://122',
+          chapters: [{ id: 'ch1', startTime: 0, endTime: 60 }],
+        },
+      };
+      return true;
+    });
+    await syncBookOrbitLibrary(appService);
+    expect(mockAutoPair).toHaveBeenCalledTimes(1);
+
+    // User explicitly unpairs the audiobook from config.
+    bookConfig = {};
+
+    // Sync 2: bookOrbitHasAudio is already true and not pending retry, so sync must not re-pair.
+    await syncBookOrbitLibrary(appService);
+    expect(mockAutoPair).toHaveBeenCalledTimes(1);
   });
 });

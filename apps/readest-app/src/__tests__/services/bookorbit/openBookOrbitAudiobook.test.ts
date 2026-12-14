@@ -424,4 +424,113 @@ describe('openBookOrbitAudiobookSession', () => {
     expect(h.stopController).toHaveBeenCalledTimes(1);
     expect(h.getActiveSession()).toBeNull();
   });
+
+  it('retains the live position across a failed credential replacement when reopening with corrected credentials', async () => {
+    const appService = makeAppService();
+    const book = makeBook();
+    const longManifest: BookOrbitManifest = {
+      ...manifest,
+      assets: [
+        {
+          ...manifest.assets[0]!,
+          durationMs: 1_200_000,
+        },
+      ],
+      chapters: [
+        {
+          ...manifest.chapters[0]!,
+          endMs: 1_200_000,
+        },
+      ],
+    };
+
+    const oldClient = makeClient({ apiKey: 'bok_revoked_key' });
+    oldClient.getManifest.mockResolvedValue(longManifest);
+    oldClient.getPlaybackState.mockResolvedValue({
+      assetId: 'asset-1',
+      positionMs: 300_000,
+      revision: 1,
+    });
+    h.currentClient = oldClient;
+
+    const first = await openBookOrbitAudiobookSession({ appService, book });
+    expect(first).not.toBeNull();
+    const oldController = first!.controller as unknown as InstanceType<
+      typeof h.FakeAudiobookController
+    >;
+    oldController.playbackPosition = 600;
+
+    // Credential replacement fails after stopping the old controller.
+    const failingClient = makeClient({ apiKey: 'bok_bad_key' });
+    failingClient.getManifest.mockRejectedValue(new Error('401 Unauthorized'));
+    h.currentClient = failingClient;
+
+    await expect(openBookOrbitAudiobookSession({ appService, book })).rejects.toThrow(
+      '401 Unauthorized',
+    );
+    expect(h.getActiveSession()).toBeNull();
+
+    // User fixes credentials and reopens while the server still reports 300s.
+    const correctedClient = makeClient({ apiKey: 'bok_good_key' });
+    correctedClient.getManifest.mockResolvedValue(longManifest);
+    correctedClient.getPlaybackState.mockResolvedValue({
+      assetId: 'asset-1',
+      positionMs: 300_000,
+      revision: 1,
+    });
+    h.currentClient = correctedClient;
+
+    const reopened = await openBookOrbitAudiobookSession({ appService, book });
+    expect(reopened).not.toBeNull();
+    const reopenedController = reopened!.controller as unknown as InstanceType<
+      typeof h.FakeAudiobookController
+    >;
+    expect((reopenedController.source as { startAt: number }).startAt).toBe(600);
+
+    // Once claimed, the pending replacement position is cleared for subsequent fresh opens.
+    h.resetSession();
+    const freshClient = makeClient({ apiKey: 'bok_good_key' });
+    freshClient.getManifest.mockResolvedValue(longManifest);
+    freshClient.getPlaybackState.mockResolvedValue({
+      assetId: 'asset-1',
+      positionMs: 400_000,
+      revision: 2,
+    });
+    h.currentClient = freshClient;
+
+    const fresh = await openBookOrbitAudiobookSession({ appService, book });
+    expect(fresh).not.toBeNull();
+    const freshController = fresh!.controller as unknown as InstanceType<
+      typeof h.FakeAudiobookController
+    >;
+    expect((freshController.source as { startAt: number }).startAt).toBe(400);
+  });
+
+  it('does not let a superseded open clobber a newer session', async () => {
+    const appService = makeAppService();
+    const book = makeBook();
+
+    let resolveFirstManifest!: (value: BookOrbitManifest) => void;
+    const firstClient = makeClient({ apiKey: 'bok_first_key' });
+    firstClient.getManifest.mockImplementation(
+      () =>
+        new Promise<BookOrbitManifest>((resolve) => {
+          resolveFirstManifest = resolve;
+        }),
+    );
+    h.currentClient = firstClient;
+    const firstOpenPromise = openBookOrbitAudiobookSession({ appService, book });
+
+    const secondClient = makeClient({ apiKey: 'bok_second_key' });
+    h.currentClient = secondClient;
+    const second = await openBookOrbitAudiobookSession({ appService, book });
+    expect(second).not.toBeNull();
+    expect(h.getActiveSession()?.controller).toBe(second!.controller);
+
+    resolveFirstManifest(manifest);
+    const first = await firstOpenPromise;
+    expect(first).toBeNull();
+    expect(h.getActiveSession()?.controller).toBe(second!.controller);
+    expect(h.claim).toHaveBeenCalledTimes(1);
+  });
 });

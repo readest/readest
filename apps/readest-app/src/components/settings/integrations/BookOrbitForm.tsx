@@ -843,7 +843,7 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
                     type='button'
                     onClick={() => setLibrariesReloadNonce((n) => n + 1)}
                     disabled={isDisconnecting}
-                    className='btn btn-xs btn-ghost eink-bordered'
+                    className='btn btn-sm btn-ghost eink-bordered'
                   >
                     {_('Retry')}
                   </button>
@@ -890,7 +890,7 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
                   type='button'
                   onClick={handleRetryLibraryRemoval}
                   disabled={isTogglingSyncLibrary || isDisconnecting}
-                  className='btn btn-xs btn-ghost eink-bordered'
+                  className='btn btn-sm btn-ghost eink-bordered'
                 >
                   {_('Retry')}
                 </button>

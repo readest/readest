@@ -52,6 +52,7 @@ const PERSIST_THROTTLE_MS = 15000;
  */
 const controllerConnectionKeys = new WeakMap<AudiobookController, string>();
 const latestOpenSeqByHash = new Map<string, number>();
+const pendingReplacementPositionByHash = new Map<string, number>();
 let nextOpenSeq = 0;
 
 const makeConnectionKey = (client: BookOrbitClient, configuredServerUrl: string): string => {
@@ -163,13 +164,19 @@ export const openBookOrbitAudiobookSession = async (input: {
   if (existing && existing.controller.kind === 'audiobook' && !existing.controller.terminated) {
     const existingController = existing.controller as AudiobookController;
     if (controllerConnectionKeys.get(existingController) === connectionKey) {
+      pendingReplacementPositionByHash.delete(book.hash);
       return { bookKey: existing.bookKey, controller: existingController };
     }
     const livePosition = existingController.getPlaybackInfo()?.position;
     if (typeof livePosition === 'number' && Number.isFinite(livePosition) && livePosition > 0) {
       preservedPositionSec = livePosition;
+      pendingReplacementPositionByHash.set(book.hash, livePosition);
+    } else {
+      pendingReplacementPositionByHash.delete(book.hash);
     }
     await ttsSessionManager.stopController(book.hash, existingController, 'user');
+  } else {
+    preservedPositionSec = pendingReplacementPositionByHash.get(book.hash);
   }
 
   const manifest = await client.getManifest(bookId);
@@ -298,6 +305,7 @@ export const openBookOrbitAudiobookSession = async (input: {
     getSectionLabel: () => controller.getCurrentChapter()?.title,
   };
   ttsSessionManager.claim(bookKey, controller, meta);
+  pendingReplacementPositionByHash.delete(book.hash);
 
   return { bookKey, controller };
 };
