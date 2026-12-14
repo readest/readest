@@ -309,9 +309,16 @@ const isDimCssColor = (value: string): boolean => {
 /**
  * Rewrite dim `color:` values in a CSS fragment. Uses a leading delimiter capture
  * instead of lookbehind so Safari 15.2 / the web lookbehind check stay happy.
+ * Quotes and comments are parked first so `content: "Text color: blue"` is not
+ * mistaken for a color declaration.
  */
-const rewriteDimTextColors = (css: string): string =>
-  css.replace(
+const rewriteDimTextColors = (css: string): string => {
+  const parked: string[] = [];
+  const masked = css.replace(
+    /\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,
+    (token) => `READEST_DIM_${parked.push(token) - 1}_PH`,
+  );
+  const rewritten = masked.replace(
     // `$` covers inline `style` fragments that omit a trailing semicolon.
     /(^|[;\s{])color\s*:\s*([^;!}]+?)(\s*!important)?(?=\s*[;!}]|$)/gi,
     (decl: string, prefix: string, value: string, important?: string) => {
@@ -321,6 +328,8 @@ const rewriteDimTextColors = (css: string): string =>
       return `${prefix}color: var(--theme-fg-color)${important ? ' !important' : ''}`;
     },
   );
+  return rewritten.replace(/READEST_DIM_(\d+)_PH/g, (_, i: string) => parked[+i]!);
+};
 
 const getDarkModeLightBackgroundOverrides = (bg: string) => `
     /* Callout boxes often use inline white/light backgrounds while html/body set dark fg. */

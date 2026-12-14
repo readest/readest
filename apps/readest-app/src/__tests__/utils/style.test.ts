@@ -847,6 +847,17 @@ describe('transformStylesheet', () => {
       expect(result).not.toMatch(/color:\s*navy/i);
     });
 
+    it('does not rewrite color mentions inside quoted content or comments', () => {
+      localStorage.setItem('themeMode', 'dark');
+      const css =
+        '.x::before { content: "Text color: blue"; } /* color: #1a3a6e */ h2 { color: blue; }';
+      const result = transformStylesheet(css, VW, VH, VERTICAL);
+      expect(result).toContain('content: "Text color: blue"');
+      expect(result).toContain('/* color: #1a3a6e */');
+      expect(result).toContain('color: var(--theme-fg-color)');
+      expect(result).not.toMatch(/h2\s*\{\s*color:\s*blue/i);
+    });
+
     it('leaves transparent rgba text colors alone', () => {
       localStorage.setItem('themeMode', 'dark');
       const css = '.ghost { color: rgba(26, 58, 110, 0); }';
