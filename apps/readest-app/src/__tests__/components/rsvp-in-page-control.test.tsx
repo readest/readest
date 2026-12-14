@@ -3,6 +3,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import RSVPControl from '@/app/reader/components/rsvp/RSVPControl';
+import * as settingsHelper from '@/helpers/settings';
 import { eventDispatcher } from '@/utils/event';
 
 type Props = Record<string, unknown> & {
@@ -29,6 +30,11 @@ const h = vi.hoisted(() => ({
   startFromCurrentPosition: vi.fn(),
   contents: [] as { index: number; doc: Document }[],
   sectionFractions: [] as number[],
+  viewSettings: null as {
+    ttsHideTextAhead?: boolean;
+    defaultFont?: string;
+    defaultCJKFont?: string;
+  } | null,
   state: { active: false, playing: false, words: [] as unknown[], currentIndex: 0 },
   emit: (_type: string) => {},
 }));
@@ -87,7 +93,10 @@ vi.mock('@/store/readerStore', () => {
   const state = {
     getView: () => view,
     getProgress: () => ({ location: 'epubcfi(/6/8!/4/1:0)', sectionHref: 'p.xhtml' }),
-    getViewSettings: () => null,
+    get viewStates() {
+      return h.viewSettings ? { 'book-1': { viewSettings: h.viewSettings } } : {};
+    },
+    getViewSettings: () => h.viewSettings,
     getViewState: () => null,
   };
   return {
@@ -341,5 +350,53 @@ describe('RSVPControl and reading statistics (#8337)', () => {
       { bookKey: 'book-1', fraction: expect.closeTo(0.35), word: '2:2', text: 'Rabbit' },
       { bookKey: 'book-1' },
     ]);
+  });
+});
+
+describe('RSVPControl hideTextAhead (#8715)', () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.removeItem('readest_rsvp_in_page');
+    h.viewSettings = null;
+    vi.restoreAllMocks();
+  });
+
+  test('forwards hideTextAhead from viewSettings and persists toggle via saveViewSettings', async () => {
+    const saveSpy = vi.spyOn(settingsHelper, 'saveViewSettings').mockResolvedValue(undefined);
+    h.viewSettings = {
+      ttsHideTextAhead: true,
+      defaultFont: 'serif',
+      defaultCJKFont: 'sans-serif',
+    };
+    h.state = { active: true, playing: false, words: [], currentIndex: 0 };
+    await start();
+
+    expect(h.overlay?.['hideTextAhead']).toBe(true);
+    act(() => {
+      (h.overlay as { onToggleHideTextAhead?: () => void }).onToggleHideTextAhead?.();
+    });
+    expect(saveSpy).toHaveBeenCalledWith({}, 'book-1', 'ttsHideTextAhead', false, false, false);
+
+    cleanup();
+    localStorage.setItem('readest_rsvp_in_page', '1');
+    await start();
+    expect(h.inPage?.['hideTextAhead']).toBe(true);
+    act(() => {
+      (h.inPage as { onToggleHideTextAhead?: () => void }).onToggleHideTextAhead?.();
+    });
+    expect(saveSpy).toHaveBeenCalledWith({}, 'book-1', 'ttsHideTextAhead', false, false, false);
+
+    saveSpy.mockClear();
+    cleanup();
+    h.viewSettings = {
+      ttsHideTextAhead: false,
+      defaultFont: 'serif',
+      defaultCJKFont: 'sans-serif',
+    };
+    await start();
+    act(() => {
+      (h.inPage as { onToggleHideTextAhead?: () => void }).onToggleHideTextAhead?.();
+    });
+    expect(saveSpy).toHaveBeenCalledWith({}, 'book-1', 'ttsHideTextAhead', true, false, false);
   });
 });

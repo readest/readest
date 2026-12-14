@@ -26,6 +26,7 @@ import {
 import { eventDispatcher } from '@/utils/event';
 import { buildRsvpTtsSpeakDetail } from './rsvpTts';
 import { getBaseFontFamily } from '@/utils/style';
+import { saveViewSettings } from '@/helpers/settings';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useScreenWakeLock } from '@/hooks/useScreenWakeLock';
@@ -1199,6 +1200,13 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
   );
 
   const ttsRate = viewSettings?.ttsRate ?? 1;
+  const hideTextAhead = !!(
+    useReaderStore((s) => s.viewStates?.[bookKey]?.viewSettings?.ttsHideTextAhead) ??
+    viewSettings?.ttsHideTextAhead
+  );
+  const handleToggleHideTextAhead = useCallback(() => {
+    void saveViewSettings(envConfig, bookKey, 'ttsHideTextAhead', !hideTextAhead, false, false);
+  }, [bookKey, envConfig, hideTextAhead]);
 
   const handleTogglePlay = useCallback(() => {
     const controller = controllerRef.current;
@@ -1247,6 +1255,8 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
           onShowOverlay={() => updateInPage(false)}
           onClose={handleClose}
           onRequestNextPage={handleRequestNextPage}
+          hideTextAhead={hideTextAhead}
+          onToggleHideTextAhead={handleToggleHideTextAhead}
         />
       )}
 
@@ -1278,6 +1288,8 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
             onRequestNextPage={handleRequestNextPage}
             onManageDictionary={handleManageDictionary}
             onShowInPage={() => updateInPage(true)}
+            hideTextAhead={hideTextAhead}
+            onToggleHideTextAhead={handleToggleHideTextAhead}
           />,
           portalContainer,
         )}

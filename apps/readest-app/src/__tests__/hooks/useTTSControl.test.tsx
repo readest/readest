@@ -5,9 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // --- Dependency mocks (must be set up before importing the hook) ---
 
+const mockAppService = {
+  isIOSApp: false,
+  isMobile: false,
+  supportsCanvasContext2DFilter: true as boolean | undefined,
+};
+
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({
-    appService: { isIOSApp: false, isMobile: false },
+    appService: mockAppService,
     envConfig: {},
   }),
 }));
@@ -16,9 +22,16 @@ vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({ user: null }),
 }));
 
-vi.mock('@/store/themeStore', () => ({
-  useThemeStore: () => ({ isDarkMode: false }),
-}));
+const mockThemeState = {
+  isDarkMode: false,
+  themeCode: { bg: undefined as string | undefined },
+};
+
+vi.mock('@/store/themeStore', () => {
+  const useThemeStore = () => mockThemeState;
+  useThemeStore.getState = () => mockThemeState;
+  return { useThemeStore };
+});
 
 // The renderer's own events: the view scrolling.
 const rendererEvents = new EventTarget();
@@ -95,6 +108,10 @@ const mockViewSettings = {
   ttsParagraphGap: 0.3,
   ttsHighlightOptions: { style: 'highlight', color: '#ffff00' },
   ttsSkipInlineAnnotations: false,
+  ttsHideTextAhead: false,
+  applyThemeToPDF: false,
+  overrideColor: false,
+  invertImgColorInDark: false,
   hideEmbeddedTranslation: false,
   isEink: false,
   ttsMediaMetadata: 'sentence',
@@ -115,6 +132,9 @@ vi.mock('@/store/readerStore', () => {
   const store = {
     hoveredBookKey: null,
     bookKeys: ['book-1'],
+    get viewStates() {
+      return { 'book-1': { viewSettings: mockViewSettings } };
+    },
     getView: () => mockView,
     getProgress: () => mockProgress,
     getViewSettings: () => mockViewSettings,
@@ -198,6 +218,7 @@ vi.mock('@/services/tts', () => ({
       ),
       initViewTTS: vi.fn().mockResolvedValue(undefined),
       updateHighlightOptions: vi.fn(),
+      setHideTextAhead: vi.fn(),
       setHighlightGranularity: vi.fn(),
       setSkipInlineAnnotations: vi.fn(),
       setSkipEmbeddedTranslation: vi.fn(),
@@ -3210,5 +3231,182 @@ describe('useTTSControl quota toast', () => {
     (call![1] as () => void)();
     expect(dispatchSpy).toHaveBeenCalledWith('toast', expect.objectContaining({ type: 'error' }));
     dispatchSpy.mockRestore();
+  });
+});
+
+describe('useTTSControl hideTextAhead (#8715)', () => {
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+  });
+
+  afterEach(() => {
+    cleanup();
+    mockViewSettings.ttsHideTextAhead = false;
+    mockViewSettings.overrideColor = false;
+    mockViewSettings.invertImgColorInDark = false;
+    mockViewSettings.applyThemeToPDF = false;
+    mockThemeState.isDarkMode = false;
+    mockThemeState.themeCode = { bg: undefined };
+    mockAppService.supportsCanvasContext2DFilter = true;
+  });
+
+  it('syncs setHideTextAhead on tts-speak and updates when ttsHideTextAhead changes', async () => {
+    mockViewSettings.ttsHideTextAhead = true;
+    const { rerender } = render(<Harness />);
+    await act(async () => {
+      const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await p;
+    });
+
+    const controller = ttsControllerInstances[0] as {
+      setHideTextAhead: ReturnType<typeof vi.fn>;
+    };
+    expect(controller.setHideTextAhead).toHaveBeenCalledWith(
+      true,
+      undefined,
+      true,
+      false,
+      false,
+      false,
+    );
+
+    controller.setHideTextAhead.mockClear();
+    mockViewSettings.ttsHideTextAhead = false;
+    rerender(<Harness />);
+    expect(controller.setHideTextAhead).toHaveBeenCalledWith(
+      false,
+      undefined,
+      true,
+      false,
+      false,
+      false,
+    );
+  });
+
+  it('computes overlayDarkPdf, invertedPdf, applyThemeToPDF, and overrideColor forceReapply', async () => {
+    mockViewSettings.ttsHideTextAhead = true;
+    mockThemeState.isDarkMode = true;
+    mockThemeState.themeCode = { bg: '#1e1e1e' };
+    mockViewSettings.overrideColor = true;
+    mockViewSettings.invertImgColorInDark = false;
+    mockViewSettings.applyThemeToPDF = false;
+    mockAppService.supportsCanvasContext2DFilter = true;
+
+    const { rerender } = render(<Harness />);
+    await act(async () => {
+      const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await p;
+    });
+
+    const controller = ttsControllerInstances[0] as {
+      setHideTextAhead: ReturnType<typeof vi.fn>;
+    };
+    try {
+      // overlayDarkPdf = true for #1e1e1e, unstyledPdf = false
+      expect(controller.setHideTextAhead).toHaveBeenCalledWith(
+        true,
+        '#1e1e1e',
+        false,
+        false,
+        false,
+        true,
+      );
+
+      // Pure black #000000 disables overlayDarkPdf -> unstyledPdf = true
+      controller.setHideTextAhead.mockClear();
+      mockThemeState.themeCode = { bg: '#000000' };
+      rerender(<Harness />);
+      expect(controller.setHideTextAhead).toHaveBeenCalledWith(
+        true,
+        '#000000',
+        true,
+        false,
+        false,
+        false,
+      );
+
+      // Toggling overrideColor sets forceReapply = true, then false on next rerender
+      controller.setHideTextAhead.mockClear();
+      mockThemeState.themeCode = { bg: '#1e1e1e' };
+      mockViewSettings.overrideColor = false;
+      rerender(<Harness />);
+      expect(controller.setHideTextAhead).toHaveBeenCalledWith(
+        true,
+        '#1e1e1e',
+        true,
+        true,
+        false,
+        false,
+      );
+
+      // invertedPdf = true when isDarkMode + invertImgColorInDark + !hasCanvasFilterPdf
+      controller.setHideTextAhead.mockClear();
+      mockViewSettings.invertImgColorInDark = true;
+      rerender(<Harness />);
+      expect(controller.setHideTextAhead).toHaveBeenCalledWith(
+        true,
+        '#1e1e1e',
+        false,
+        false,
+        true,
+        false,
+      );
+
+      // applyThemeToPDF with supportsCanvasContext2DFilter=true disables invertedPdf and unstyledPdf
+      controller.setHideTextAhead.mockClear();
+      mockViewSettings.applyThemeToPDF = true;
+      mockAppService.supportsCanvasContext2DFilter = true;
+      rerender(<Harness />);
+      expect(controller.setHideTextAhead).toHaveBeenCalledWith(
+        true,
+        '#1e1e1e',
+        false,
+        false,
+        false,
+        false,
+      );
+
+      // When supportsCanvasContext2DFilter=false, applyThemeToPDF no longer counts as canvas filter
+      controller.setHideTextAhead.mockClear();
+      mockAppService.supportsCanvasContext2DFilter = false;
+      rerender(<Harness />);
+      expect(controller.setHideTextAhead).toHaveBeenCalledWith(
+        true,
+        '#1e1e1e',
+        false,
+        false,
+        true,
+        false,
+      );
+
+      // Light-mode overrideColor sets unstyledPdf = false
+      controller.setHideTextAhead.mockClear();
+      mockThemeState.isDarkMode = false;
+      mockThemeState.themeCode = { bg: '#faf4e6' };
+      mockViewSettings.invertImgColorInDark = false;
+      mockViewSettings.applyThemeToPDF = false;
+      mockViewSettings.overrideColor = true;
+      rerender(<Harness />);
+      expect(controller.setHideTextAhead).toHaveBeenCalledWith(
+        true,
+        '#faf4e6',
+        false,
+        true,
+        false,
+        false,
+      );
+    } finally {
+      mockThemeState.isDarkMode = false;
+      mockThemeState.themeCode = { bg: undefined };
+      mockViewSettings.overrideColor = false;
+      mockViewSettings.invertImgColorInDark = false;
+      mockViewSettings.applyThemeToPDF = false;
+      mockAppService.supportsCanvasContext2DFilter = true;
+    }
   });
 });

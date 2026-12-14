@@ -45,6 +45,7 @@ interface ContextWordProps {
   text: string;
   wordIndex: number;
   isCurrent: boolean;
+  hiddenAhead?: boolean;
   currentRef?: React.Ref<HTMLSpanElement>;
   orpColor?: string;
 }
@@ -53,6 +54,7 @@ const ContextWord = React.memo(function ContextWord({
   text,
   wordIndex,
   isCurrent,
+  hiddenAhead = false,
   currentRef,
   orpColor,
 }: ContextWordProps) {
@@ -61,9 +63,16 @@ const ContextWord = React.memo(function ContextWord({
       ref={currentRef}
       data-rsvp-word-button=''
       data-rsvp-word-index={wordIndex}
-      role={isCurrent ? undefined : 'button'}
-      tabIndex={isCurrent ? undefined : 0}
-      className={isCurrent ? undefined : 'cursor-pointer opacity-70 hover:opacity-100'}
+      role={isCurrent || hiddenAhead ? undefined : 'button'}
+      tabIndex={isCurrent || hiddenAhead ? undefined : 0}
+      aria-hidden={hiddenAhead || undefined}
+      className={clsx(
+        hiddenAhead
+          ? 'pointer-events-none select-none opacity-0'
+          : isCurrent
+            ? undefined
+            : 'cursor-pointer opacity-70 hover:opacity-100',
+      )}
       style={isCurrent && orpColor ? { color: orpColor } : undefined}
     >
       {text}{' '}
@@ -212,6 +221,10 @@ interface RSVPOverlayProps {
   onManageDictionary?: () => void;
   /** Switches the session to the in-page display (#8182). */
   onShowInPage?: () => void;
+  /** Hide upcoming words in the context panel until reached. */
+  hideTextAhead?: boolean;
+  /** Toggle hiding upcoming words in the context panel. */
+  onToggleHideTextAhead?: () => void;
   /** The book lookups are saved under in the vocabulary builder (#789). */
   vocabularyBook?: { lang: string; hash?: string; title?: string; author?: string };
 }
@@ -238,6 +251,8 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
   onRequestNextPage,
   onManageDictionary,
   onShowInPage,
+  hideTextAhead = false,
+  onToggleHideTextAhead,
 }) => {
   const _ = useTranslation();
   const { themeCode, isDarkMode: _isDarkMode } = useThemeStore();
@@ -377,7 +392,28 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
       // A focused text field (the WPM entry in the speed dropdown) owns its
       // keystrokes: arrows move the caret, Space/digits type, Escape discards
       // the draft. The reader's own shortcuts already ignore inputs.
-      if (event.target instanceof HTMLInputElement && event.target.type === 'text') return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target instanceof HTMLInputElement &&
+        (target.type === 'text' || (target.type === 'checkbox' && event.key === ' '))
+      ) {
+        return;
+      }
+      const isArrowKey =
+        event.key === 'ArrowLeft' ||
+        event.key === 'ArrowRight' ||
+        event.key === 'ArrowUp' ||
+        event.key === 'ArrowDown';
+      if (
+        event.key === ' ' &&
+        target instanceof Element &&
+        target.closest('button, select, [role="button"]')
+      ) {
+        return;
+      }
+      if (isArrowKey && target instanceof Element && target.closest('select, [role="slider"]')) {
+        return;
+      }
 
       switch (event.key) {
         case ' ':
@@ -1058,18 +1094,22 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
               {state.words.slice(contextWindow.start, contextWindow.end).map((w, i) => {
                 const wordIndex = contextWindow.start + i;
                 const isCurrent = chunkIndices.includes(wordIndex);
+                const maxCurrentIndex =
+                  chunkIndices.length > 0 ? Math.max(...chunkIndices) : state.currentIndex;
+                const hiddenAhead = hideTextAhead && wordIndex > maxCurrentIndex;
                 return (
                   <ContextWord
                     key={wordIndex}
                     text={w.text}
                     wordIndex={wordIndex}
                     isCurrent={isCurrent}
+                    hiddenAhead={hiddenAhead}
                     currentRef={wordIndex === state.currentIndex ? contextWordRef : undefined}
                     orpColor={isCurrent ? effectiveOrpColor : undefined}
                   />
                 );
               })}
-              {hasMoreAfter && <span className='opacity-30'>…</span>}
+              {hasMoreAfter && !hideTextAhead && <span className='opacity-30'>…</span>}
             </div>
           </div>
         )}
@@ -1226,10 +1266,15 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
             onPointerUp={handleProgressBarPointerUp}
             onPointerCancel={handleProgressBarPointerUp}
             onKeyDown={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              if (e.key === 'ArrowLeft') controller.skipBackward();
-              else if (e.key === 'ArrowRight') controller.skipForward();
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+                e.preventDefault();
+                e.stopPropagation();
+                controller.skipBackward();
+              } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                e.stopPropagation();
+                controller.skipForward();
+              }
             }}
             title={_('Drag to seek')}
           >
@@ -1450,64 +1495,87 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
             </div>
 
             {/* Split hyphenated words */}
-            <div className='config-item gap-2'>
+            <label className='config-item cursor-pointer gap-2'>
               <span className='opacity-50'>{_('Split Hyphens')}</span>
               <Toggle
+                aria-label={_('Split Hyphens')}
                 checked={state.splitHyphens}
                 onChange={(e) => controller.setSplitHyphens(e.target.checked)}
               />
-            </div>
+            </label>
 
             {/* Warm-up — start slower and reach the set speed over a few seconds */}
-            <div className='config-item gap-2'>
+            <label className='config-item cursor-pointer gap-2'>
               <span className='opacity-50'>{_('Warm-up')}</span>
               <Toggle
                 data-testid='rsvp-warmup-toggle'
+                aria-label={_('Warm-up')}
                 checked={state.warmup}
                 onChange={(e) => controller.setWarmup(e.target.checked)}
               />
-            </div>
+            </label>
 
             {/* Extra time on long words and numbers */}
-            <div className='config-item gap-2'>
+            <label className='config-item cursor-pointer gap-2'>
               <span className='opacity-50'>{_('Long Word Delay')}</span>
               <Toggle
                 data-testid='rsvp-long-word-delay-toggle'
+                aria-label={_('Long Word Delay')}
                 checked={state.longWordDelay}
                 onChange={(e) => controller.setLongWordDelay(e.target.checked)}
               />
-            </div>
+            </label>
 
             {/* In-page — highlight the words in the book's own text instead */}
             {onShowInPage && (
-              <div className='config-item gap-2'>
+              <label className='config-item cursor-pointer gap-2'>
                 <span className='opacity-50'>{_('In-Page')}</span>
-                <Toggle data-testid='rsvp-in-page-toggle' checked={false} onChange={onShowInPage} />
-              </div>
+                <Toggle
+                  data-testid='rsvp-in-page-toggle'
+                  aria-label={_('In-Page')}
+                  checked={false}
+                  onChange={onShowInPage}
+                />
+              </label>
+            )}
+
+            {/* Hide text ahead of active highlight */}
+            {onToggleHideTextAhead && (
+              <label className='config-item cursor-pointer gap-2'>
+                <span className='opacity-50'>{_('Hide Ahead')}</span>
+                <Toggle
+                  data-testid='rsvp-hide-ahead-toggle'
+                  aria-label={_('Hide Ahead')}
+                  checked={hideTextAhead}
+                  onChange={onToggleHideTextAhead}
+                />
+              </label>
             )}
 
             {/* CJK character mode — split CJK text per-character */}
             {state.hasCJK && (
-              <div className='config-item gap-2'>
+              <label className='config-item cursor-pointer gap-2'>
                 <span className='opacity-50'>{_('Character Mode')}</span>
                 <Toggle
                   data-testid='rsvp-char-mode-toggle'
+                  aria-label={_('Character Mode')}
                   checked={state.cjkCharMode}
                   onChange={(e) => controller.setCjkCharMode(e.target.checked)}
                 />
-              </div>
+              </label>
             )}
 
             {/* CJK whole-word highlight — color and center the full word */}
             {state.hasCJK && (
-              <div className='config-item gap-2'>
+              <label className='config-item cursor-pointer gap-2'>
                 <span className='opacity-50'>{_('Highlight Word')}</span>
                 <Toggle
                   data-testid='rsvp-highlight-word-toggle'
+                  aria-label={_('Highlight Word')}
                   checked={highlightWholeWord}
                   onChange={(e) => updateHighlightWholeWord(e.target.checked)}
                 />
-              </div>
+              </label>
             )}
 
             {/* ORP color */}

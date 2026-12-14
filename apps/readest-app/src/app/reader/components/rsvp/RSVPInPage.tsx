@@ -10,6 +10,8 @@ import {
   MdPlayArrow,
   MdRemove,
   MdReplay,
+  MdVisibility,
+  MdVisibilityOff,
 } from 'react-icons/md';
 import { Overlayer } from 'foliate-js/overlayer.js';
 import { useEnv } from '@/context/EnvContext';
@@ -24,6 +26,8 @@ import { Insets } from '@/types/misc';
 import { FoliateView } from '@/types/view';
 import { getAnnotationOverlayColor } from '../../utils/annotatorUtil';
 import { followInScrolledView, isRendered } from '../../utils/followRange';
+import { applyAheadMask, clearAheadMask } from '@/utils/aheadMask';
+import { expandRangeOverRuby } from '@/utils/ruby';
 
 export const RSVP_IN_PAGE_HIGHLIGHT_KEY = 'rsvp-in-page';
 // Read Aloud's default highlight, so the word being read looks the same in both.
@@ -109,6 +113,8 @@ interface RSVPInPageProps {
   onShowOverlay: () => void;
   onClose: () => void;
   onRequestNextPage: () => void;
+  hideTextAhead?: boolean;
+  onToggleHideTextAhead?: () => void;
 }
 
 // Speed Reading in the page (#8182): the word RSVP would flash is highlighted
@@ -123,14 +129,50 @@ const RSVPInPage: React.FC<RSVPInPageProps> = ({
   onShowOverlay,
   onClose,
   onRequestNextPage,
+  hideTextAhead,
+  onToggleHideTextAhead,
 }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
   const { hoveredBookKey, getView, getViewState, getProgress, getViewSettings } = useReaderStore();
-  const { isDarkMode } = useThemeStore();
+  const { themeCode, isDarkMode } = useThemeStore();
+  const storeHideAhead = useReaderStore((s) => !!s.getViewSettings(bookKey)?.ttsHideTextAhead);
+  const effectiveHideAhead = hideTextAhead ?? storeHideAhead;
+  const hadAheadMaskRef = useRef(false);
+  const followedKeyRef = useRef('');
+  const followedWordsRef = useRef<RsvpState['words'] | null>(null);
   const iconSize = useResponsiveSize(18);
   const [wpm, setWpm] = useState(controller.currentState.wpm);
   const [countdown, setCountdown] = useState(controller.currentCountdown);
+
+  const overrideColor = useReaderStore((s) => !!s.getViewSettings(bookKey)?.overrideColor);
+  const hasCanvasFilterPdf = useReaderStore(
+    (s) =>
+      appService?.supportsCanvasContext2DFilter !== false &&
+      !!s.getViewSettings(bookKey)?.applyThemeToPDF,
+  );
+  const overlayDarkPdf = useReaderStore((s) => {
+    const vs = s.getViewSettings(bookKey);
+    return (
+      isDarkMode &&
+      !!vs?.overrideColor &&
+      !vs?.invertImgColorInDark &&
+      !hasCanvasFilterPdf &&
+      themeCode?.bg?.toLowerCase() !== '#000000'
+    );
+  });
+  const unstyledPdf = useReaderStore((s) => {
+    const vs = s.getViewSettings(bookKey);
+    return !(
+      hasCanvasFilterPdf ||
+      (!isDarkMode && !!vs?.overrideColor) ||
+      (isDarkMode && !!vs?.invertImgColorInDark) ||
+      overlayDarkPdf
+    );
+  });
+  const invertedPdf = useReaderStore(
+    (s) => isDarkMode && !!s.getViewSettings(bookKey)?.invertImgColorInDark && !hasCanvasFilterPdf,
+  );
 
   useEffect(() => {
     // Follow only when the highlight moves, so changing the speed while paused
@@ -138,25 +180,98 @@ const RSVPInPage: React.FC<RSVPInPageProps> = ({
     // section) draws again even on the same word.
     let shownKey = '';
     let shownWords: RsvpState['words'] | null = null;
-    const show = () => {
+    let shownHideAhead = effectiveHideAhead;
+    let shownBg = themeCode?.bg;
+    let shownUnstyledPdf = unstyledPdf;
+    let shownInvertedPdf = invertedPdf;
+    let shownOverlayDarkPdf = overlayDarkPdf;
+    let shownOverrideColor = overrideColor;
+    const show = (forceRedraw = false) => {
       const view = getView(bookKey);
       if (!view) return;
       const chunk = getChunkRange(controller);
       const key = chunk ? `${chunk.docIndex}:${controller.currentChunkIndices.join(',')}` : '';
       const { words } = controller.currentState;
-      if (key === shownKey && words === shownWords) return;
-      shownKey = key;
-      shownWords = words;
+      if (
+        !forceRedraw &&
+        key === shownKey &&
+        words === shownWords &&
+        effectiveHideAhead === shownHideAhead &&
+        themeCode?.bg === shownBg &&
+        unstyledPdf === shownUnstyledPdf &&
+        invertedPdf === shownInvertedPdf &&
+        overlayDarkPdf === shownOverlayDarkPdf &&
+        overrideColor === shownOverrideColor
+      ) {
+        return;
+      }
       clearHighlight(view);
-      if (!chunk) return;
-      const content = view.renderer.getContents().find((c) => c.index === chunk.docIndex);
+      if (!chunk) {
+        shownKey = key;
+        shownWords = words;
+        shownHideAhead = effectiveHideAhead;
+        shownBg = themeCode?.bg;
+        shownUnstyledPdf = unstyledPdf;
+        shownInvertedPdf = invertedPdf;
+        shownOverlayDarkPdf = overlayDarkPdf;
+        shownOverrideColor = overrideColor;
+        if (!effectiveHideAhead && hadAheadMaskRef.current) {
+          clearAheadMask(view);
+          hadAheadMaskRef.current = false;
+        }
+        return;
+      }
+      if (!effectiveHideAhead && hadAheadMaskRef.current) {
+        clearAheadMask(view);
+        hadAheadMaskRef.current = false;
+      }
+      const contents = view.renderer.getContents();
+      const content =
+        contents.find((c) => {
+          if (c.index !== chunk.docIndex || !c.doc) return false;
+          const root = c.doc.body ?? c.doc.documentElement;
+          return !!root?.contains(chunk.range.endContainer);
+        }) ?? contents.find((c) => c.index === chunk.docIndex);
       const viewSettings = getViewSettings(bookKey);
       if (!content || !viewSettings) return;
+      shownKey = key;
+      shownWords = words;
+      shownHideAhead = effectiveHideAhead;
+      shownBg = themeCode?.bg;
+      shownUnstyledPdf = unstyledPdf;
+      shownInvertedPdf = invertedPdf;
+      shownOverlayDarkPdf = overlayDarkPdf;
+      shownOverrideColor = overrideColor;
+      const visibleRange = getProgress(bookKey)?.range as Range | undefined;
+      const displayRange = expandRangeOverRuby(chunk.range) ?? chunk.range;
+      if (effectiveHideAhead) {
+        let aheadVisibleRange: Range | undefined;
+        if (visibleRange) {
+          try {
+            if (displayRange.compareBoundaryPoints(Range.END_TO_END, visibleRange) < 0) {
+              aheadVisibleRange = visibleRange;
+            }
+          } catch {
+            // cross-document: mask to root end
+          }
+        }
+        applyAheadMask(view, displayRange, chunk.docIndex, themeCode?.bg, {
+          visibleRange: aheadVisibleRange,
+          unstyledPdf,
+          invertedPdf,
+          overlayDarkPdf,
+        });
+        hadAheadMaskRef.current = true;
+      }
       const isBwEink = viewSettings.isEink && !viewSettings.isColorEink;
-      overlayerOf(content)?.add(RSVP_IN_PAGE_HIGHLIGHT_KEY, chunk.range, Overlayer.highlight, {
+      overlayerOf(content)?.add(RSVP_IN_PAGE_HIGHLIGHT_KEY, displayRange, Overlayer.highlight, {
         color: getAnnotationOverlayColor('highlight', HIGHLIGHT_COLOR, { isBwEink, isDarkMode }),
       });
-      followRange(view, chunk.range, viewSettings, getProgress(bookKey)?.range as Range);
+      if (key !== followedKeyRef.current || words !== followedWordsRef.current) {
+        followedKeyRef.current = key;
+        followedWordsRef.current = words;
+        followRange(view, displayRange, viewSettings, visibleRange);
+      }
     };
     const handleStateChange = (e: Event) => {
       setWpm((e as CustomEvent<RsvpState>).detail.wpm);
@@ -165,16 +280,45 @@ const RSVPInPage: React.FC<RSVPInPageProps> = ({
     const handleCountdownChange = (e: Event) => {
       setCountdown((e as CustomEvent<number | null>).detail);
     };
+    let disposed = false;
+    const handleCreateOverlay = () => {
+      queueMicrotask(() => {
+        if (!disposed) show(true);
+      });
+    };
     show();
+    const view = getView(bookKey);
+    view?.addEventListener?.('create-overlay', handleCreateOverlay);
     controller.addEventListener('rsvp-state-change', handleStateChange);
     controller.addEventListener('rsvp-countdown-change', handleCountdownChange);
     return () => {
+      disposed = true;
+      view?.removeEventListener?.('create-overlay', handleCreateOverlay);
       controller.removeEventListener('rsvp-state-change', handleStateChange);
       controller.removeEventListener('rsvp-countdown-change', handleCountdownChange);
-      const view = getView(bookKey);
-      if (view) clearHighlight(view);
+      const currentView = getView(bookKey);
+      if (currentView) {
+        clearHighlight(currentView);
+        if (hadAheadMaskRef.current) {
+          clearAheadMask(currentView);
+          hadAheadMaskRef.current = false;
+        }
+      }
     };
-  }, [bookKey, controller, isDarkMode, getView, getProgress, getViewSettings]);
+  }, [
+    bookKey,
+    controller,
+    effectiveHideAhead,
+    isDarkMode,
+    themeCode?.bg,
+    unstyledPdf,
+    invertedPdf,
+    overlayDarkPdf,
+    overrideColor,
+    getView,
+    getProgress,
+    getViewSettings,
+  ]);
 
   useEffect(() => {
     controller.addEventListener('rsvp-request-next-page', onRequestNextPage);
@@ -360,6 +504,22 @@ const RSVPInPage: React.FC<RSVPInPageProps> = ({
         </button>
 
         <div className='bg-base-content/10 mx-1 h-4 w-px' />
+
+        {onToggleHideTextAhead && (
+          <button
+            onClick={onToggleHideTextAhead}
+            className={buttonClass}
+            title={effectiveHideAhead ? _('Show text ahead') : _('Hide text ahead')}
+            aria-label={_('Hide text ahead')}
+            aria-pressed={effectiveHideAhead}
+          >
+            {effectiveHideAhead ? (
+              <MdVisibilityOff size={iconSize} />
+            ) : (
+              <MdVisibility size={iconSize} />
+            )}
+          </button>
+        )}
 
         <button
           onClick={onShowOverlay}

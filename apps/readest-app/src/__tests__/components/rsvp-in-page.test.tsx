@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import RSVPInPage, { RSVP_IN_PAGE_HIGHLIGHT_KEY } from '@/app/reader/components/rsvp/RSVPInPage';
+import { AHEAD_MASK_KEY } from '@/utils/aheadMask';
+import { useThemeStore } from '@/store/themeStore';
 import type { RSVPController, RsvpWord } from '@/services/rsvp';
 import { eventDispatcher } from '@/utils/event';
 
@@ -11,12 +13,21 @@ const h = vi.hoisted(() => ({
   visibleRange: null as Range | null,
   isEink: false,
   autoScroll: false,
+  storeHideTextAhead: false,
+  applyThemeToPDF: false,
+  overrideColor: false,
+  invertImgColorInDark: false,
+  supportsCanvasContext2DFilter: true as boolean,
 }));
 
 vi.mock('foliate-js/overlayer.js', () => ({ Overlayer: { highlight: vi.fn() } }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
 vi.mock('@/hooks/useResponsiveSize', () => ({ useResponsiveSize: (n: number) => n }));
-vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: {} }) }));
+vi.mock('@/context/EnvContext', () => ({
+  useEnv: () => ({
+    appService: { supportsCanvasContext2DFilter: h.supportsCanvasContext2DFilter },
+  }),
+}));
 vi.mock('@/store/readerStore', () => {
   const state = {
     hoveredBookKey: '',
@@ -34,6 +45,10 @@ vi.mock('@/store/readerStore', () => {
       scrollingOverlap: 0,
       isEink: h.isEink,
       isColorEink: false,
+      ttsHideTextAhead: h.storeHideTextAhead,
+      applyThemeToPDF: h.applyThemeToPDF,
+      overrideColor: h.overrideColor,
+      invertImgColorInDark: h.invertImgColorInDark,
     }),
   };
   return {
@@ -97,17 +112,31 @@ let props: {
   onShowOverlay: Handler;
 };
 
-const paginatedView = () => ({
-  book: { rendition: { layout: 'reflowable' } },
-  renderer: {
-    scrolled: false,
-    scrollToAnchor,
-    getContents: () => [
-      { doc: document, index: 2, overlayer: otherOverlayer },
-      { doc: document, index: 3, overlayer },
-    ],
-  },
-});
+const paginatedView = () => {
+  const listeners = new Map<string, Set<EventListener>>();
+  return {
+    book: { rendition: { layout: 'reflowable' } },
+    renderer: {
+      scrolled: false,
+      scrollToAnchor,
+      getContents: () => [
+        { doc: document, index: 2, overlayer: otherOverlayer },
+        { doc: document, index: 3, overlayer },
+      ],
+    },
+    addEventListener: vi.fn((type: string, fn: EventListener) => {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type)!.add(fn);
+    }),
+    removeEventListener: vi.fn((type: string, fn: EventListener) => {
+      listeners.get(type)?.delete(fn);
+    }),
+    dispatchEvent: (event: Event) => {
+      listeners.get(event.type)?.forEach((fn) => fn(event));
+      return true;
+    },
+  };
+};
 
 const mount = () =>
   render(
@@ -137,8 +166,13 @@ beforeEach(() => {
     onShowOverlay: vi.fn<() => void>(),
   };
   h.view = paginatedView();
+  h.visibleRange = null;
   h.isEink = false;
   h.autoScroll = false;
+  h.storeHideTextAhead = false;
+  h.applyThemeToPDF = false;
+  h.overrideColor = false;
+  h.invertImgColorInDark = false;
   // happy-dom lays nothing out: give every range a box on the page.
   vi.spyOn(Range.prototype, 'getClientRects').mockReturnValue([
     { width: 8, height: 12, x: 4, y: 4 },
@@ -147,6 +181,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  document.body.innerHTML = '';
+  document.body.style.backgroundColor = '';
   vi.restoreAllMocks();
 });
 
@@ -247,19 +283,28 @@ describe('RSVPInPage', () => {
     };
     h.view = { book: { rendition: { layout: 'pre-paginated' } }, renderer: scroller };
     const scrollIntoView = vi.fn();
+    const origScrollDesc = Object.getOwnPropertyDescriptor(document.body, 'scrollIntoView');
     document.body.scrollIntoView = scrollIntoView;
-    mount();
-    // Still in view: the nearest scroll moved nothing.
-    expect(scrollIntoView.mock.calls).toEqual([[{ block: 'nearest', inline: 'nearest' }]]);
+    try {
+      mount();
+      // Still in view: the nearest scroll moved nothing.
+      expect(scrollIntoView.mock.calls).toEqual([[{ block: 'nearest', inline: 'nearest' }]]);
 
-    scrollIntoView.mockImplementationOnce(() => {
-      scroller.scrollTop = 600;
-    });
-    act(() => controller.moveTo([1]));
-    expect(scrollIntoView.mock.calls.slice(1)).toEqual([
-      [{ block: 'nearest', inline: 'nearest' }],
-      [{ block: 'center', inline: 'center' }],
-    ]);
+      scrollIntoView.mockImplementationOnce(() => {
+        scroller.scrollTop = 600;
+      });
+      act(() => controller.moveTo([1]));
+      expect(scrollIntoView.mock.calls.slice(1)).toEqual([
+        [{ block: 'nearest', inline: 'nearest' }],
+        [{ block: 'center', inline: 'center' }],
+      ]);
+    } finally {
+      if (origScrollDesc) {
+        Object.defineProperty(document.body, 'scrollIntoView', origScrollDesc);
+      } else {
+        delete (document.body as { scrollIntoView?: unknown }).scrollIntoView;
+      }
+    }
   });
 
   test('clears the highlight when it closes', () => {
@@ -346,5 +391,461 @@ describe('RSVPInPage', () => {
       />,
     );
     expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('masks unread text ahead when hideTextAhead is enabled and clears on unmount', () => {
+    controller.words = makeWords(['One', 'two', 'three']);
+    showFirstWords(controller.words, 3);
+    const onToggleHideTextAhead = vi.fn();
+    const { unmount } = render(
+      <RSVPInPage
+        bookKey='book-1'
+        controller={controller as unknown as RSVPController}
+        gridInsets={insets}
+        playing={true}
+        hideTextAhead={true}
+        onToggleHideTextAhead={onToggleHideTextAhead}
+        {...props}
+      />,
+    );
+
+    const aheadCall = overlayer.add.mock.calls.find((c) => c[0] === AHEAD_MASK_KEY);
+    expect(aheadCall).toBeTruthy();
+    expect((aheadCall![1] as Range).toString()).toContain(' two three');
+
+    const toggleBtn = screen.getByRole('button', { name: 'Hide text ahead' });
+    fireEvent.click(toggleBtn);
+    expect(onToggleHideTextAhead).toHaveBeenCalledTimes(1);
+
+    unmount();
+    expect(overlayer.remove).toHaveBeenCalledWith(AHEAD_MASK_KEY);
+  });
+
+  test('clears ahead mask when hideTextAhead toggles from true to false and updates button label', () => {
+    controller.words = makeWords(['One', 'two', 'three']);
+    showFirstWords(controller.words, 3);
+    const onToggleHideTextAhead = vi.fn();
+    const { rerender } = render(
+      <RSVPInPage
+        bookKey='book-1'
+        controller={controller as unknown as RSVPController}
+        gridInsets={insets}
+        playing={true}
+        hideTextAhead={true}
+        onToggleHideTextAhead={onToggleHideTextAhead}
+        {...props}
+      />,
+    );
+
+    const btnBefore = screen.getByRole('button', { name: 'Hide text ahead' });
+    expect(btnBefore.getAttribute('aria-pressed')).toBe('true');
+    expect(btnBefore.getAttribute('title')).toBe('Show text ahead');
+    expect(overlayer.add.mock.calls.some((c) => c[0] === AHEAD_MASK_KEY)).toBe(true);
+
+    overlayer.remove.mockClear();
+    rerender(
+      <RSVPInPage
+        bookKey='book-1'
+        controller={controller as unknown as RSVPController}
+        gridInsets={insets}
+        playing={true}
+        hideTextAhead={false}
+        onToggleHideTextAhead={onToggleHideTextAhead}
+        {...props}
+      />,
+    );
+
+    expect(overlayer.remove).toHaveBeenCalledWith(AHEAD_MASK_KEY);
+    const btnAfter = screen.getByRole('button', { name: 'Hide text ahead' });
+    expect(btnAfter.getAttribute('aria-pressed')).toBe('false');
+    expect(btnAfter.getAttribute('title')).toBe('Hide text ahead');
+  });
+
+  test('keeps ahead mask on blank ISI frames and does not re-scroll when toggling hideTextAhead while paused', () => {
+    controller.words = makeWords(['One', 'two', 'three']);
+    showFirstWords(controller.words, 1);
+    const { rerender } = render(
+      <RSVPInPage
+        bookKey='book-1'
+        controller={controller as unknown as RSVPController}
+        gridInsets={insets}
+        playing={false}
+        hideTextAhead={true}
+        onToggleHideTextAhead={vi.fn()}
+        {...props}
+      />,
+    );
+
+    scrollToAnchor.mockClear();
+    overlayer.remove.mockClear();
+
+    // Blank ISI frame (empty chunk indices): clears highlight but keeps ahead mask
+    act(() => controller.moveTo([]));
+    expect(overlayer.remove).toHaveBeenCalledWith(RSVP_IN_PAGE_HIGHLIGHT_KEY);
+    expect(overlayer.remove).not.toHaveBeenCalledWith(AHEAD_MASK_KEY);
+
+    // Move to word 2 (outside visibleRange) -> triggers scrollToAnchor once
+    act(() => controller.moveTo([2]));
+    expect(scrollToAnchor).toHaveBeenCalledTimes(1);
+    const scrollCallsAfterMove = scrollToAnchor.mock.calls.length;
+
+    rerender(
+      <RSVPInPage
+        bookKey='book-1'
+        controller={controller as unknown as RSVPController}
+        gridInsets={insets}
+        playing={false}
+        hideTextAhead={false}
+        onToggleHideTextAhead={vi.fn()}
+        {...props}
+      />,
+    );
+    expect(scrollToAnchor.mock.calls.length).toBe(scrollCallsAfterMove);
+
+    // Turning hideTextAhead off while on a blank ISI frame clears any lingering ahead mask
+    rerender(
+      <RSVPInPage
+        bookKey='book-1'
+        controller={controller as unknown as RSVPController}
+        gridInsets={insets}
+        playing={false}
+        hideTextAhead={true}
+        onToggleHideTextAhead={vi.fn()}
+        {...props}
+      />,
+    );
+    act(() => controller.moveTo([]));
+    overlayer.remove.mockClear();
+    rerender(
+      <RSVPInPage
+        bookKey='book-1'
+        controller={controller as unknown as RSVPController}
+        gridInsets={insets}
+        playing={false}
+        hideTextAhead={false}
+        onToggleHideTextAhead={vi.fn()}
+        {...props}
+      />,
+    );
+    expect(overlayer.remove).toHaveBeenCalledWith(AHEAD_MASK_KEY);
+  });
+
+  test('defers create-overlay redraw via queueMicrotask so the newly attached overlayer receives the mask', async () => {
+    controller.words = makeWords(['One', 'two', 'three']);
+    showFirstWords(controller.words, 3);
+    render(
+      <RSVPInPage
+        bookKey='book-1'
+        controller={controller as unknown as RSVPController}
+        gridInsets={insets}
+        playing={true}
+        hideTextAhead={true}
+        onToggleHideTextAhead={vi.fn()}
+        {...props}
+      />,
+    );
+
+    const newOverlayer = { add: vi.fn(), remove: vi.fn() };
+    const currentView = h.view as {
+      renderer: { getContents: () => unknown[] };
+      dispatchEvent: (e: Event) => boolean;
+    };
+    currentView.dispatchEvent(new Event('create-overlay'));
+    // Simulate foliate-js attaching the new overlayer synchronously right after emitting create-overlay
+    currentView.renderer.getContents = () => [{ index: 3, doc: document, overlayer: newOverlayer }];
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(newOverlayer.add.mock.calls.some((c) => c[0] === AHEAD_MASK_KEY)).toBe(true);
+    expect(newOverlayer.add.mock.calls.some((c) => c[0] === RSVP_IN_PAGE_HIGHLIGHT_KEY)).toBe(true);
+  });
+
+  test('falls back to store ttsHideTextAhead when prop is omitted and skips create-overlay microtask after unmount', async () => {
+    h.storeHideTextAhead = true;
+    controller.words = makeWords(['One', 'two', 'three']);
+    showFirstWords(controller.words, 3);
+
+    const { unmount } = render(
+      <RSVPInPage
+        bookKey='book-1'
+        controller={controller as unknown as RSVPController}
+        gridInsets={insets}
+        playing={true}
+        {...props}
+      />,
+    );
+    expect(overlayer.add.mock.calls.some((c) => c[0] === AHEAD_MASK_KEY)).toBe(true);
+
+    // Unmount before queued create-overlay microtask runs -> disposed guard prevents drawing
+    const newOverlayer = { add: vi.fn(), remove: vi.fn() };
+    const currentView = h.view as {
+      renderer: { getContents: () => unknown[] };
+      dispatchEvent: (e: Event) => boolean;
+    };
+    currentView.dispatchEvent(new Event('create-overlay'));
+    currentView.renderer.getContents = () => [{ index: 3, doc: document, overlayer: newOverlayer }];
+    unmount();
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(newOverlayer.add).not.toHaveBeenCalled();
+  });
+
+  test('uses #ffffff for #000000 luminosity PDF and overlay-blended bg for non-black dark overrideColor PDF', () => {
+    const prevDark = useThemeStore.getState().isDarkMode;
+    const prevThemeCode = useThemeStore.getState().themeCode;
+    useThemeStore.setState({ isDarkMode: true, themeCode: { ...prevThemeCode, bg: '#000000' } });
+    try {
+      h.applyThemeToPDF = false;
+      h.overrideColor = true;
+      h.storeHideTextAhead = true;
+
+      controller.words = makeWords(['One', 'two', 'three']);
+      showFirstWords(controller.words, 3);
+
+      const textLayer = document.createElement('div');
+      textLayer.className = 'textLayer';
+      textLayer.setAttribute('data-main-rotation', '0');
+      document.body.append(textLayer);
+      document.body.style.backgroundColor = 'rgb(30, 30, 30)';
+
+      render(
+        <RSVPInPage
+          bookKey='book-1'
+          controller={controller as unknown as RSVPController}
+          gridInsets={insets}
+          playing={true}
+          {...props}
+        />,
+      );
+
+      const lumCall = overlayer.add.mock.calls.filter((c) => c[0] === AHEAD_MASK_KEY).at(-1);
+      expect(lumCall![3].color).toBe('#ffffff');
+
+      overlayer.add.mockClear();
+      act(() => {
+        useThemeStore.setState({ themeCode: { ...prevThemeCode, bg: '#1e1e1e' } });
+      });
+      const overlayCall = overlayer.add.mock.calls.filter((c) => c[0] === AHEAD_MASK_KEY).at(-1);
+      expect(overlayCall![3].color).toBe('#3c3c3c');
+    } finally {
+      document.body.style.backgroundColor = '';
+      useThemeStore.setState({ isDarkMode: prevDark, themeCode: prevThemeCode });
+    }
+  });
+
+  test('adds in-page highlight to the chunk document containing chunk.range when a section is split', () => {
+    controller.words = makeWords(['One', 'two', 'three']);
+    showFirstWords(controller.words, 3);
+
+    const firstOverlayer = { add: vi.fn(), remove: vi.fn() };
+    const secondOverlayer = { add: vi.fn(), remove: vi.fn() };
+    const otherDoc = document.implementation.createHTMLDocument('chunk-0');
+    (h.view as { renderer: { getContents: () => unknown[] } }).renderer.getContents = () => [
+      { index: 3, doc: otherDoc, overlayer: firstOverlayer },
+      { index: 3, doc: document, overlayer: secondOverlayer },
+    ];
+
+    render(
+      <RSVPInPage
+        bookKey='book-1'
+        controller={controller as unknown as RSVPController}
+        gridInsets={insets}
+        playing={true}
+        hideTextAhead={true}
+        {...props}
+      />,
+    );
+
+    expect(firstOverlayer.add).not.toHaveBeenCalledWith(
+      RSVP_IN_PAGE_HIGHLIGHT_KEY,
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+    );
+    expect(secondOverlayer.add).toHaveBeenCalledWith(
+      RSVP_IN_PAGE_HIGHLIGHT_KEY,
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
+  test('redraws ahead mask when themeCode.bg changes while mounted', () => {
+    const prevThemeCode = useThemeStore.getState().themeCode;
+    useThemeStore.setState({ themeCode: { ...prevThemeCode, bg: '#faf4e6' } });
+    try {
+      controller.words = makeWords(['One', 'two', 'three']);
+      showFirstWords(controller.words, 3);
+      render(
+        <RSVPInPage
+          bookKey='book-1'
+          controller={controller as unknown as RSVPController}
+          gridInsets={insets}
+          playing={true}
+          hideTextAhead={true}
+          {...props}
+        />,
+      );
+      const firstAhead = overlayer.add.mock.calls.filter((c) => c[0] === AHEAD_MASK_KEY).at(-1);
+      expect(firstAhead![3].color).toBe('#faf4e6');
+
+      overlayer.add.mockClear();
+      act(() => {
+        useThemeStore.setState({ themeCode: { ...prevThemeCode, bg: '#1e1e1e' } });
+      });
+      const updatedAhead = overlayer.add.mock.calls.filter((c) => c[0] === AHEAD_MASK_KEY).at(-1);
+      expect(updatedAhead).toBeDefined();
+      expect(updatedAhead![3].color).toBe('#1e1e1e');
+    } finally {
+      useThemeStore.setState({ themeCode: prevThemeCode });
+    }
+  });
+
+  test('uses #000000 mask for inverted PDF in dark mode when invertImgColorInDark is true', () => {
+    const prevDark = useThemeStore.getState().isDarkMode;
+    useThemeStore.setState({ isDarkMode: true });
+    try {
+      h.applyThemeToPDF = false;
+      h.overrideColor = false;
+      h.invertImgColorInDark = true;
+      h.storeHideTextAhead = true;
+
+      controller.words = makeWords(['One', 'two', 'three']);
+      showFirstWords(controller.words, 3);
+
+      const textLayer = document.createElement('div');
+      textLayer.className = 'textLayer';
+      textLayer.setAttribute('data-main-rotation', '0');
+      document.body.append(textLayer);
+      document.body.style.backgroundColor = 'rgb(34, 34, 34)';
+
+      render(
+        <RSVPInPage
+          bookKey='book-1'
+          controller={controller as unknown as RSVPController}
+          gridInsets={insets}
+          playing={true}
+          {...props}
+        />,
+      );
+
+      const aheadCall = overlayer.add.mock.calls.find((c) => c[0] === AHEAD_MASK_KEY);
+      expect(aheadCall).toBeDefined();
+      expect(aheadCall![3].color).toBe('#000000');
+    } finally {
+      document.body.style.backgroundColor = '';
+      useThemeStore.setState({ isDarkMode: prevDark });
+    }
+  });
+
+  test('disables unstyledPdf, invertedPdf, and overlayDarkPdf when applyThemeToPDF is true', () => {
+    const prevDark = useThemeStore.getState().isDarkMode;
+    const prevThemeCode = useThemeStore.getState().themeCode;
+    useThemeStore.setState({ isDarkMode: true, themeCode: { ...prevThemeCode, bg: '#1e1e1e' } });
+    try {
+      h.applyThemeToPDF = true;
+      h.overrideColor = true;
+      h.storeHideTextAhead = true;
+
+      controller.words = makeWords(['One', 'two', 'three']);
+      showFirstWords(controller.words, 3);
+
+      const textLayer = document.createElement('div');
+      textLayer.className = 'textLayer';
+      textLayer.setAttribute('data-main-rotation', '0');
+      document.body.append(textLayer);
+      document.body.style.backgroundColor = 'rgb(30, 30, 30)';
+
+      render(
+        <RSVPInPage
+          bookKey='book-1'
+          controller={controller as unknown as RSVPController}
+          gridInsets={insets}
+          playing={true}
+          {...props}
+        />,
+      );
+
+      const call = overlayer.add.mock.calls.filter((c) => c[0] === AHEAD_MASK_KEY).at(-1);
+      expect(call![3].color).toBe('rgb(30, 30, 30)');
+    } finally {
+      document.body.style.backgroundColor = '';
+      useThemeStore.setState({ isDarkMode: prevDark, themeCode: prevThemeCode });
+    }
+  });
+
+  test('keeps overlayDarkPdf active when applyThemeToPDF is true but supportsCanvasContext2DFilter is false', () => {
+    const prevDark = useThemeStore.getState().isDarkMode;
+    const prevThemeCode = useThemeStore.getState().themeCode;
+    useThemeStore.setState({ isDarkMode: true, themeCode: { ...prevThemeCode, bg: '#1e1e1e' } });
+    try {
+      h.supportsCanvasContext2DFilter = false;
+      h.applyThemeToPDF = true;
+      h.overrideColor = true;
+      h.storeHideTextAhead = true;
+
+      controller.words = makeWords(['One', 'two', 'three']);
+      showFirstWords(controller.words, 3);
+
+      const textLayer = document.createElement('div');
+      textLayer.className = 'textLayer';
+      textLayer.setAttribute('data-main-rotation', '0');
+      document.body.append(textLayer);
+      document.body.style.backgroundColor = 'rgb(30, 30, 30)';
+
+      render(
+        <RSVPInPage
+          bookKey='book-1'
+          controller={controller as unknown as RSVPController}
+          gridInsets={insets}
+          playing={true}
+          {...props}
+        />,
+      );
+
+      const call = overlayer.add.mock.calls.filter((c) => c[0] === AHEAD_MASK_KEY).at(-1);
+      expect(call![3].color).toBe('#3c3c3c');
+    } finally {
+      h.supportsCanvasContext2DFilter = true;
+      document.body.style.backgroundColor = '';
+      useThemeStore.setState({ isDarkMode: prevDark, themeCode: prevThemeCode });
+    }
+  });
+
+  test('light-mode overrideColor disables unstyledPdf and uses themeCode.bg on PDFs', () => {
+    const prevDark = useThemeStore.getState().isDarkMode;
+    const prevThemeCode = useThemeStore.getState().themeCode;
+    useThemeStore.setState({ isDarkMode: false, themeCode: { ...prevThemeCode, bg: '#faf4e6' } });
+    try {
+      h.overrideColor = true;
+      h.applyThemeToPDF = false;
+      h.storeHideTextAhead = true;
+
+      controller.words = makeWords(['One', 'two', 'three']);
+      showFirstWords(controller.words, 3);
+
+      const textLayer = document.createElement('div');
+      textLayer.className = 'textLayer';
+      textLayer.setAttribute('data-main-rotation', '0');
+      document.body.append(textLayer);
+
+      render(
+        <RSVPInPage
+          bookKey='book-1'
+          controller={controller as unknown as RSVPController}
+          gridInsets={insets}
+          playing={true}
+          {...props}
+        />,
+      );
+
+      const call = overlayer.add.mock.calls.filter((c) => c[0] === AHEAD_MASK_KEY).at(-1);
+      expect(call![3].color).toBe('#faf4e6');
+    } finally {
+      useThemeStore.setState({ isDarkMode: prevDark, themeCode: prevThemeCode });
+    }
   });
 });

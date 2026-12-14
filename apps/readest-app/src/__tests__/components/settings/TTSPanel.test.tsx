@@ -1,7 +1,16 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ViewSettings } from '@/types/book';
+
+const createDefaultViewSettings = () =>
+  ({
+    ttsMediaMetadata: 'sentence',
+    ttsPlayerStyle: 'full',
+    ttsHighlightGranularity: 'word',
+    ttsHighlightOptions: { style: 'highlight', color: '#808080' },
+    ttsSkipInlineAnnotations: false,
+  }) as unknown as ViewSettings;
 
 const state = vi.hoisted(() => ({
   uiLocale: 'ja',
@@ -57,8 +66,9 @@ vi.mock('@/store/settingsStore', () => {
   return { useSettingsStore: Object.assign(() => store, { getState: () => store }) };
 });
 
+const resetToDefaultsMock = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/useResetSettings', () => ({
-  useResetViewSettings: () => vi.fn(),
+  useResetViewSettings: () => resetToDefaultsMock,
 }));
 
 vi.mock('@/helpers/settings', () => ({
@@ -71,8 +81,27 @@ vi.mock('@/services/tts/providers/bookCacheStore', () => ({
 }));
 
 vi.mock('@/components/settings/theme/TTSHighlightStyleEditor', () => ({
-  default: ({ onCustomColorsChange }: { onCustomColorsChange: (colors: string[]) => void }) => (
-    <button onClick={() => onCustomColorsChange(['#123456'])}>Add TTS color</button>
+  default: ({
+    onCustomColorsChange,
+    hideTextAhead,
+    onHideTextAheadChange,
+  }: {
+    onCustomColorsChange: (colors: string[]) => void;
+    hideTextAhead?: boolean;
+    onHideTextAheadChange?: (v: boolean) => void;
+  }) => (
+    <div>
+      <button onClick={() => onCustomColorsChange(['#123456'])}>Add TTS color</button>
+      {onHideTextAheadChange && (
+        <button
+          data-testid='mock-hide-ahead-btn'
+          data-checked={String(!!hideTextAhead)}
+          onClick={() => onHideTextAheadChange(!hideTextAhead)}
+        >
+          Toggle Hide Ahead
+        </button>
+      )}
+    </div>
   ),
 }));
 
@@ -123,7 +152,10 @@ describe('TTSPanel voice library row', () => {
     state.uiLocale = 'en-US';
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    state.viewSettings = createDefaultViewSettings();
+  });
 
   it("names the language's default voice, else says it is automatic", async () => {
     const { unmount } = render(<TTSPanel bookKey='' onRegisterReset={vi.fn()} />);
@@ -170,7 +202,10 @@ describe('TTSPanel sign-in round trip from the voice library', () => {
     vi.mocked(playVoicePreview).mockClear();
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    state.viewSettings = createDefaultViewSettings();
+  });
 
   it('a locked voice leaves for sign-in; coming back reopens the voice library, once', async () => {
     const { unmount } = await openVoiceLibrary();
@@ -348,5 +383,80 @@ describe('TTSPanel custom highlight colors (#7490)', () => {
     expect(next.globalReadSettings.customTtsHighlightColors).toEqual(['#123456']);
     expect(previous.globalReadSettings.customTtsHighlightColors).toEqual([]);
     expect(store.saveSettings).toHaveBeenLastCalledWith({}, next);
+  });
+});
+
+describe('TTSPanel hide text ahead (#8715)', () => {
+  beforeEach(() => {
+    vi.mocked(saveViewSettings).mockClear();
+    resetToDefaultsMock.mockClear();
+    state.viewSettings = createDefaultViewSettings();
+  });
+
+  afterEach(() => {
+    cleanup();
+    state.viewSettings = createDefaultViewSettings();
+  });
+
+  it('does not write settings on mount when ttsHideTextAhead is undefined, persists on toggle, and registers reset', () => {
+    let registeredReset: (() => void) | undefined;
+    render(
+      <TTSPanel
+        bookKey='book-1'
+        onRegisterReset={(fn) => {
+          registeredReset = fn;
+        }}
+      />,
+    );
+
+    expect(saveViewSettings).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      'ttsHideTextAhead',
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+    );
+
+    const btn = screen.getByTestId('mock-hide-ahead-btn');
+    expect(btn.getAttribute('data-checked')).toBe('false');
+    fireEvent.click(btn);
+    expect(btn.getAttribute('data-checked')).toBe('true');
+    expect(saveViewSettings).toHaveBeenCalledWith(
+      {},
+      'book-1',
+      'ttsHideTextAhead',
+      true,
+      false,
+      false,
+    );
+
+    registeredReset?.();
+    expect(resetToDefaultsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ ttsHideTextAhead: expect.any(Function) }),
+    );
+    const resetArg = resetToDefaultsMock.mock.calls[0]![0] as {
+      ttsHideTextAhead: (v: boolean) => void;
+    };
+    act(() => resetArg.ttsHideTextAhead(false));
+    expect(btn.getAttribute('data-checked')).toBe('false');
+  });
+
+  it('persists false when toggling ttsHideTextAhead from true to false', () => {
+    (state.viewSettings as { ttsHideTextAhead?: boolean }).ttsHideTextAhead = true;
+    render(<TTSPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
+
+    const btn = screen.getByTestId('mock-hide-ahead-btn');
+    expect(btn.getAttribute('data-checked')).toBe('true');
+    fireEvent.click(btn);
+    expect(btn.getAttribute('data-checked')).toBe('false');
+    expect(saveViewSettings).toHaveBeenCalledWith(
+      {},
+      'book-1',
+      'ttsHideTextAhead',
+      false,
+      false,
+      false,
+    );
   });
 });

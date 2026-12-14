@@ -820,3 +820,163 @@ describe('RSVPOverlay — fine-grained WPM entry (#5820)', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+describe('RSVPOverlay — hide text ahead', () => {
+  afterEach(() => cleanup());
+
+  test('hides upcoming words after active chunk while keeping read words visible and clickable', () => {
+    const state = buildState({
+      words: [
+        { text: 'Already', orpIndex: 0, pauseMultiplier: 1 },
+        { text: 'read', orpIndex: 0, pauseMultiplier: 1 },
+        { text: 'current', orpIndex: 0, pauseMultiplier: 1 },
+        { text: 'upcoming', orpIndex: 0, pauseMultiplier: 1 },
+        { text: 'later', orpIndex: 0, pauseMultiplier: 1 },
+      ],
+      currentIndex: 2,
+    });
+    const onToggleHideTextAhead = vi.fn();
+    const { getByTestId, container, controller } = renderOverlay(state, undefined, undefined, {
+      hideTextAhead: true,
+      onToggleHideTextAhead,
+    });
+
+    const panel = getByTestId('rsvp-context-panel');
+    const wordButtons = Array.from(panel.querySelectorAll('[data-rsvp-word-button]'));
+    expect(wordButtons).toHaveLength(5);
+
+    // Already read & current words remain visible
+    expect(wordButtons[0]!.className).not.toContain('opacity-0');
+    expect(wordButtons[1]!.className).not.toContain('opacity-0');
+    expect(wordButtons[2]!.className).not.toContain('opacity-0');
+
+    // Upcoming words are visually hidden and non-interactive while preserving layout
+    for (const upcoming of [wordButtons[3]!, wordButtons[4]!]) {
+      expect(upcoming.className).toContain('opacity-0');
+      expect(upcoming.className).toContain('pointer-events-none');
+      expect(upcoming.className).toContain('select-none');
+      expect(upcoming.getAttribute('aria-hidden')).toBe('true');
+      expect(upcoming.getAttribute('role')).toBeNull();
+      expect(upcoming.getAttribute('tabindex')).toBeNull();
+    }
+
+    // Clicking an already-read word seeks; clicking a hidden upcoming word does not
+    fireEvent.click(wordButtons[0]!);
+    expect(controller.seekToIndex).toHaveBeenCalledWith(0);
+    controller.seekToIndex.mockClear();
+    fireEvent.click(wordButtons[3]!);
+    expect(controller.seekToIndex).not.toHaveBeenCalled();
+
+    // Settings toggle invokes callback and carries accessible name
+    fireEvent.click(container.querySelector('[aria-label="Settings"]') as HTMLElement);
+    const toggle = getByTestId('rsvp-hide-ahead-toggle') as HTMLInputElement;
+    expect(toggle.getAttribute('aria-label')).toBe('Hide Ahead');
+    expect(toggle.checked).toBe(true);
+    fireEvent.keyDown(toggle, { key: ' ', bubbles: true });
+    expect(controller.togglePlayPause).not.toHaveBeenCalled();
+    fireEvent.click(toggle);
+    expect(onToggleHideTextAhead).toHaveBeenCalledTimes(1);
+  });
+
+  test('suppresses trailing ellipsis when hideTextAhead is true and reveals it when false', () => {
+    const words = Array.from({ length: 1200 }, (_, i) => ({
+      text: `w${i}`,
+      orpIndex: 0,
+      pauseMultiplier: 1,
+    }));
+    const state = buildState({ words, currentIndex: 5 });
+
+    const hidden = renderOverlay(state, undefined, undefined, { hideTextAhead: true });
+    expect(hidden.getByTestId('rsvp-context-panel').textContent).not.toContain('…');
+    hidden.unmount();
+
+    const visible = renderOverlay(state, undefined, undefined, { hideTextAhead: false });
+    expect(visible.getByTestId('rsvp-context-panel').textContent).toContain('…');
+    fireEvent.click(visible.container.querySelector('[aria-label="Settings"]') as HTMLElement);
+    expect(visible.queryByTestId('rsvp-hide-ahead-toggle')).toBeNull();
+  });
+
+  test('keeps all words in a multi-word chunk visible when hideTextAhead is true', () => {
+    const state = buildState({
+      words: [
+        { text: 'One', orpIndex: 0, pauseMultiplier: 1 },
+        { text: 'two', orpIndex: 0, pauseMultiplier: 1 },
+        { text: 'three', orpIndex: 0, pauseMultiplier: 1 },
+        { text: 'four', orpIndex: 0, pauseMultiplier: 1 },
+      ],
+      currentIndex: 1,
+      chunkSize: 2,
+    });
+    const controller = buildController(state);
+    Object.defineProperty(controller, 'currentChunkIndices', {
+      get: () => [1, 2],
+    });
+    const { getByTestId } = render(
+      <RSVPOverlay
+        gridInsets={{ top: 0, bottom: 0, left: 0, right: 0 }}
+        controller={controller as unknown as RSVPController}
+        chapters={[]}
+        currentChapterHref={null}
+        onClose={vi.fn()}
+        onChapterSelect={vi.fn()}
+        onRequestNextPage={vi.fn()}
+        hideTextAhead={true}
+      />,
+    );
+
+    const buttons = Array.from(
+      getByTestId('rsvp-context-panel').querySelectorAll('[data-rsvp-word-button]'),
+    );
+    expect(buttons[0]!.className).not.toContain('opacity-0');
+    expect(buttons[1]!.className).not.toContain('opacity-0');
+    expect(buttons[2]!.className).not.toContain('opacity-0');
+    expect(buttons[3]!.className).toContain('opacity-0');
+  });
+
+  test('Spacebar on a focused button does not toggle transport', () => {
+    const state = buildState({
+      words: [
+        { text: 'One', orpIndex: 0, pauseMultiplier: 1 },
+        { text: 'two', orpIndex: 0, pauseMultiplier: 1 },
+      ],
+      currentIndex: 0,
+    });
+    const { container, controller } = renderOverlay(state);
+    const settingsBtn = container.querySelector('[aria-label="Settings"]') as HTMLButtonElement;
+    settingsBtn.focus();
+    fireEvent.keyDown(settingsBtn, { key: ' ', bubbles: true });
+    expect(controller.togglePlayPause).not.toHaveBeenCalled();
+  });
+
+  test('Arrow keys on slider/select do not change WPM and Tab on slider is not prevented', () => {
+    const state = buildState({
+      words: [
+        { text: 'One', orpIndex: 0, pauseMultiplier: 1 },
+        { text: 'two', orpIndex: 0, pauseMultiplier: 1 },
+      ],
+      currentIndex: 0,
+    });
+    const { container, controller } = renderOverlay(state);
+    const slider = container.querySelector('[role="slider"]') as HTMLElement;
+    slider.focus();
+    fireEvent.keyDown(slider, { key: 'ArrowLeft', bubbles: true });
+    fireEvent.keyDown(slider, { key: 'ArrowRight', bubbles: true });
+    expect(controller.decreaseSpeed).not.toHaveBeenCalled();
+    expect(controller.increaseSpeed).not.toHaveBeenCalled();
+    expect(controller.skipBackward).toHaveBeenCalledTimes(1);
+    expect(controller.skipForward).toHaveBeenCalledTimes(1);
+
+    const tabEvent = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    slider.dispatchEvent(tabEvent);
+    expect(tabEvent.defaultPrevented).toBe(false);
+
+    const settingsBtn = container.querySelector('[aria-label="Settings"]') as HTMLButtonElement;
+    fireEvent.click(settingsBtn);
+    const select = container.querySelector('select') as HTMLSelectElement;
+    select.focus();
+    fireEvent.keyDown(select, { key: 'ArrowUp', bubbles: true });
+    fireEvent.keyDown(select, { key: 'ArrowDown', bubbles: true });
+    expect(controller.increaseSpeed).not.toHaveBeenCalled();
+    expect(controller.decreaseSpeed).not.toHaveBeenCalled();
+  });
+});
