@@ -17,10 +17,15 @@ import type { AudiobookSource } from '@/services/audiobook/AudiobookController';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import type { TTSMediaBridgeMeta } from '@/services/tts/ttsMediaBridge';
 import { useLibraryStore } from '@/store/libraryStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
 import { uniqueId } from '@/utils/misc';
-import { parseBookOrbitAudioFilePath } from './audiobookId';
+import {
+  makeBookOrbitServerKey,
+  normalizeBookOrbitServerUrl,
+  parseBookOrbitAudioSource,
+} from './audiobookId';
 import { createBookOrbitClient } from './createClient';
 import { openBookOrbitMediaProxy } from './mediaProxy';
 import {
@@ -94,12 +99,27 @@ export const openBookOrbitAudiobookSession = async (input: {
   book: Book;
 }): Promise<BookOrbitAudiobookSession | null> => {
   const { appService, book } = input;
-  const bookId = parseBookOrbitAudioFilePath(book.filePath);
-  if (bookId === null) return null;
+  const parsedAudio = parseBookOrbitAudioSource(book.filePath);
+  if (!parsedAudio) return null;
+  const { bookId } = parsedAudio;
 
   const existing = ttsSessionManager.getSessionByHash(book.hash);
   if (existing && existing.controller.kind === 'audiobook' && !existing.controller.terminated) {
     return { bookKey: existing.bookKey, controller: existing.controller as AudiobookController };
+  }
+
+  const configuredServerUrl = normalizeBookOrbitServerUrl(
+    useSettingsStore.getState().settings.bookorbit?.serverUrl,
+  );
+  const bookServerUrl = normalizeBookOrbitServerUrl(book.metadata?.bookOrbitServerUrl);
+  if (bookServerUrl && bookServerUrl !== configuredServerUrl) {
+    return null;
+  }
+  if (parsedAudio.serverKey) {
+    const configuredKey = makeBookOrbitServerKey(configuredServerUrl);
+    if (!configuredKey || parsedAudio.serverKey !== configuredKey) {
+      return null;
+    }
   }
 
   const client = createBookOrbitClient();

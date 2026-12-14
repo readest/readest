@@ -799,6 +799,19 @@ export async function importBook(
     let mergeResult: BookMergeResult | undefined;
     if (!transient && metaHash) {
       if (!existingBook) {
+        const boHashMatch = books.find(
+          (b) => !b.deletedAt && b.metadata?.bookOrbitFileHash === hash && b.format === format,
+        );
+        if (boHashMatch) {
+          oldBookDir = getDir(boHashMatch);
+          existingBook = boHashMatch;
+          rememberBookState(existingBook);
+          bookOrbitFileHashMatch = true;
+          existingBook.createdAt = Date.now();
+          existingBook.updatedAt = Date.now();
+        }
+      }
+      if (!existingBook) {
         const metaKey = `${metaHash}:${format}`;
         let firstMatch = lookupIndex
           ? (lookupIndex.byMetaKey.get(metaKey) ?? []).find((b) => !b.deletedAt)
@@ -820,19 +833,6 @@ export async function importBook(
           existingBook = firstMatch;
           rememberBookState(existingBook);
           metaHashMatch = true;
-          existingBook.createdAt = Date.now();
-          existingBook.updatedAt = Date.now();
-        }
-      }
-      if (!existingBook) {
-        const boHashMatch = books.find(
-          (b) => !b.deletedAt && b.metadata?.bookOrbitFileHash === hash && b.format === format,
-        );
-        if (boHashMatch) {
-          oldBookDir = getDir(boHashMatch);
-          existingBook = boHashMatch;
-          rememberBookState(existingBook);
-          bookOrbitFileHashMatch = true;
           existingBook.createdAt = Date.now();
           existingBook.updatedAt = Date.now();
         }
@@ -894,6 +894,7 @@ export async function importBook(
       if (!prevBookOrbitMeta) return nextMeta;
       const hasBoFields =
         prevBookOrbitMeta.bookOrbitSource !== undefined ||
+        prevBookOrbitMeta.bookOrbitServerUrl !== undefined ||
         prevBookOrbitMeta.bookOrbitHasAudio !== undefined ||
         prevBookOrbitMeta.bookOrbitCoverVersion !== undefined ||
         prevBookOrbitMeta.bookOrbitFileHash !== undefined;
@@ -904,14 +905,19 @@ export async function importBook(
       if (prevBookOrbitMeta.bookOrbitSource !== undefined) {
         base.bookOrbitSource = prevBookOrbitMeta.bookOrbitSource;
       }
+      if (prevBookOrbitMeta.bookOrbitServerUrl !== undefined) {
+        base.bookOrbitServerUrl = prevBookOrbitMeta.bookOrbitServerUrl;
+      }
       if (prevBookOrbitMeta.bookOrbitHasAudio !== undefined) {
         base.bookOrbitHasAudio = prevBookOrbitMeta.bookOrbitHasAudio;
       }
       if (prevBookOrbitMeta.bookOrbitCoverVersion !== undefined) {
         base.bookOrbitCoverVersion = prevBookOrbitMeta.bookOrbitCoverVersion;
       }
-      if (overrideFileHash && prevBookOrbitMeta.bookOrbitSource !== undefined) {
-        base.bookOrbitFileHash = overrideFileHash;
+      if (overrideFileHash) {
+        if (prevBookOrbitMeta.bookOrbitSource !== undefined) {
+          base.bookOrbitFileHash = overrideFileHash;
+        }
       } else if (prevBookOrbitMeta.bookOrbitFileHash !== undefined) {
         base.bookOrbitFileHash = prevBookOrbitMeta.bookOrbitFileHash;
       }
@@ -935,6 +941,7 @@ export async function importBook(
             bookOrbitMergedHash: hash,
           };
           delete cloned.bookOrbitSource;
+          delete cloned.bookOrbitServerUrl;
           delete cloned.bookOrbitHasAudio;
           delete cloned.bookOrbitCoverVersion;
           retiredMeta = cloned;
@@ -1213,6 +1220,7 @@ export async function importBook(
           bookOrbitMergedHash: hash,
         };
         delete strippedMeta.bookOrbitSource;
+        delete strippedMeta.bookOrbitServerUrl;
         delete strippedMeta.bookOrbitHasAudio;
         delete strippedMeta.bookOrbitCoverVersion;
         duplicate.metadata = strippedMeta;
@@ -1384,6 +1392,7 @@ export async function loadBookConfig(
   fs: FileSystem,
   book: Book,
   settings: SystemSettings,
+  options?: { strict?: boolean },
 ): Promise<BookConfig> {
   const globalViewSettings = {
     ...settings.globalViewSettings,
@@ -1395,7 +1404,8 @@ export async function loadBookConfig(
       str = (await fs.readFile(getConfigFilename(book), 'Books', 'text')) as string;
     }
     return deserializeConfig(str, globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
-  } catch {
+  } catch (error) {
+    if (options?.strict) throw error;
     return deserializeConfig('{}', globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
   }
 }
@@ -1510,6 +1520,7 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
     const {
       kosyncFilename,
       bookOrbitSource,
+      bookOrbitServerUrl,
       bookOrbitHasAudio,
       bookOrbitCoverVersion,
       bookOrbitFileHash,
@@ -1520,6 +1531,7 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
       ...bookDoc.metadata,
       ...(kosyncFilename !== undefined && { kosyncFilename }),
       ...(bookOrbitSource !== undefined && { bookOrbitSource }),
+      ...(bookOrbitServerUrl !== undefined && { bookOrbitServerUrl }),
       ...(bookOrbitHasAudio !== undefined && { bookOrbitHasAudio }),
       ...(bookOrbitCoverVersion !== undefined && { bookOrbitCoverVersion }),
       ...(bookOrbitFileHash !== undefined && { bookOrbitFileHash }),

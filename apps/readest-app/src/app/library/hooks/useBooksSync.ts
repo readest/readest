@@ -220,10 +220,12 @@ export const useBooksSync = () => {
     handleAutoSyncRef.current = handleAutoSync;
   }, [handleAutoSync]);
 
+  const syncCursorReady = useSyncInited && lastSyncedAtBooks > 0;
+
   useEffect(() => {
-    if (!user) return;
+    if (!user || !syncCursorReady) return;
     handleAutoSync();
-  }, [user, library, handleAutoSync]);
+  }, [user, library, syncCursorReady, handleAutoSync]);
 
   const pushLibrary = useCallback(async () => {
     if (!user || !isReadestCloudEnabled(useSettingsStore.getState().settings)) return;

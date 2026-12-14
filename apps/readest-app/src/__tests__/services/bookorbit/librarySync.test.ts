@@ -53,6 +53,16 @@ const computePartialMd5 = (bytes: Uint8Array): string => {
   return hash.hex();
 };
 
+const makeValidEpubBytes = async (salt = 'default'): Promise<Uint8Array<ArrayBuffer>> => {
+  const { TextReader, Uint8ArrayWriter, ZipWriter } = await import('@zip.js/zip.js');
+  const writer = new ZipWriter(new Uint8ArrayWriter());
+  await writer.add(
+    'META-INF/container.xml',
+    new TextReader(`<container version="1.0"><!-- ${salt} --></container>`),
+  );
+  return new Uint8Array(await writer.close());
+};
+
 const makeCard = (overrides: Partial<BookOrbitBookCard> = {}): BookOrbitBookCard => ({
   id: 42,
   libraryId: 1,
@@ -470,10 +480,7 @@ describe('BookOrbitClient REST & pagination', () => {
       if (url.endsWith('/api/v1/libraries')) {
         return new Response(
           JSON.stringify({
-            libraries: [
-              { id: 1, name: 'Main' },
-              { id: -1, name: 'Bad' },
-            ],
+            libraries: [{ id: 1, name: 'Main' }],
           }),
           {
             status: 200,
@@ -678,7 +685,7 @@ describe('syncBookOrbitLibrary, removeBookOrbitLibraryBooks & downloadBookOrbitE
   });
 
   it('rejects HTML 200 responses, cleans up write failures, deduplicates against local books, and awaits autoPair', async () => {
-    const epubBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4, 5, 6, 7, 8]);
+    const epubBytes = await makeValidEpubBytes('t1');
     const realPartialMd5 = computePartialMd5(epubBytes);
     const stubSrc = makeBookOrbitEbookSource(42, 101);
     const stub: Book = {
@@ -985,7 +992,7 @@ describe('Round 2 regression tests', () => {
   });
 
   it('keeps deduplicated local book linked on re-sync without resurrecting tombstoned stub', async () => {
-    const epubBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 10, 20, 30, 40]);
+    const epubBytes = await makeValidEpubBytes('t2');
     const realPartialMd5 = computePartialMd5(epubBytes);
     const stubSrc = makeBookOrbitEbookSource(42, 101);
     const existingLocal: Book = {
@@ -1045,7 +1052,7 @@ describe('Round 2 regression tests', () => {
   });
 
   it('writes downloaded bytes when deduplicating into an undownloaded cloud-only row and cleans up write errors', async () => {
-    const epubBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 9, 8, 7, 6]);
+    const epubBytes = await makeValidEpubBytes('t3');
     const realPartialMd5 = computePartialMd5(epubBytes);
     const stubSrc = makeBookOrbitEbookSource(42, 101);
     const cloudOnlyLocal: Book = {
@@ -1353,7 +1360,7 @@ describe('Round 3 regression and end-to-end tests', () => {
   });
 
   it('downloadBookOrbitEbook coalesces concurrent calls, downloads missing cover, and cleans up on post-write delete', async () => {
-    const epubBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4, 5, 6, 7, 8]);
+    const epubBytes = await makeValidEpubBytes('t4');
     const src = makeBookOrbitEbookSource(42, 101);
     const stub: Book = {
       hash: md5(src),
@@ -1741,7 +1748,7 @@ describe('Round 3 regression and end-to-end tests', () => {
   });
 
   it('does not deduplicate into a local book already bound to another BookOrbit ebook', async () => {
-    const bytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4, 5, 6, 7, 8]);
+    const bytes = await makeValidEpubBytes('t5');
     const fileHash = computePartialMd5(bytes);
     const existingBound: Book = {
       hash: fileHash,
@@ -1802,7 +1809,7 @@ describe('Round 3 regression and end-to-end tests', () => {
   });
 
   it('aborts downloadBookOrbitEbook if bookOrbitSource changes concurrently mid-download', async () => {
-    const bytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 9, 9, 9, 9]);
+    const bytes = await makeValidEpubBytes('t6');
     const origSrc = makeBookOrbitEbookSource(88, 10);
     const stub: Book = {
       hash: md5(origSrc),
@@ -1995,9 +2002,10 @@ describe('Round 3 regression and end-to-end tests', () => {
     expect(appService.writeFile).not.toHaveBeenCalled();
 
     // Multi-chunk EPUB stream with onProgress
-    const part1 = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2]);
-    const part2 = new Uint8Array([3, 4, 5, 6, 7, 8]);
-    const combined = new Uint8Array([...part1, ...part2]);
+    const combined = await makeValidEpubBytes('chunked');
+    const mid = Math.floor(combined.byteLength / 2);
+    const part1 = combined.subarray(0, mid);
+    const part2 = combined.subarray(mid);
     const srcStr = makeBookOrbitEbookSource(55, 550);
     const stub: Book = {
       hash: md5(srcStr),
@@ -2107,7 +2115,7 @@ describe('Round 3 regression and end-to-end tests', () => {
     const oldSrc = makeBookOrbitEbookSource(88, 100);
     const newSrc = makeBookOrbitEbookSource(88, 200);
     const stubHash = md5(oldSrc);
-    const payloadBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]);
+    const payloadBytes = await makeValidEpubBytes('merged');
     const localHash = computePartialMd5(payloadBytes);
     const localBook: Book = {
       hash: localHash,
@@ -2510,7 +2518,7 @@ describe('Round 3 regression and end-to-end tests', () => {
       },
     };
     useLibraryStore.setState({ library: [stub], libraryLoaded: true });
-    const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
+    const pdfBytes = new TextEncoder().encode('%PDF-1.7\n%%EOF\n');
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
       if (url.endsWith('/api/v1/auth/login')) {
@@ -2531,5 +2539,49 @@ describe('Round 3 regression and end-to-end tests', () => {
     const res = await downloadBookOrbitEbook(appService, stub);
     expect(res.ok).toBe(true);
     expect(appService.writeFile).toHaveBeenCalled();
+  });
+
+  it('downloadBookOrbitEbook rejects truncated EPUB ZIP payloads missing central directory', async () => {
+    const { appService } = makeMockAppService();
+    const src = makeBookOrbitEbookSource(78, 780);
+    const stub: Book = {
+      hash: md5(src),
+      format: 'EPUB',
+      title: 'Truncated Book',
+      author: 'A',
+      createdAt: 1000,
+      updatedAt: 1000,
+      deletedAt: null,
+      coverDownloadedAt: 1000,
+      metadata: {
+        title: 'Truncated Book',
+        author: 'A',
+        language: 'en',
+        bookOrbitSource: src,
+      },
+    };
+    useLibraryStore.setState({ library: [stub], libraryLoaded: true });
+    const fullEpub = await makeValidEpubBytes('truncated');
+    const truncatedEpub = fullEpub.subarray(0, Math.min(24, fullEpub.byteLength - 10));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/login')) {
+        return new Response(JSON.stringify({ accessToken: 'tok', refreshToken: 'ref' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/v1/books/files/780/download')) {
+        return new Response(truncatedEpub, {
+          status: 200,
+          headers: { 'Content-Type': 'application/epub+zip' },
+        });
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    const res = await downloadBookOrbitEbook(appService, stub);
+    expect(res.ok).toBe(false);
+    expect(appService.writeFile).not.toHaveBeenCalled();
   });
 });

@@ -22,7 +22,11 @@ export interface AutoPairDeps {
   /** Ebook chapter ids in reading order, from the imported file's TOC. */
   loadTocChapterIds: (book: Book) => Promise<string[]>;
   appService: {
-    loadBookConfig: (book: Book, settings: SystemSettings) => Promise<BookConfig>;
+    loadBookConfig: (
+      book: Book,
+      settings: SystemSettings,
+      options?: { strict?: boolean },
+    ) => Promise<BookConfig>;
     saveBookConfig: (book: Book, config: BookConfig, settings?: SystemSettings) => Promise<void>;
   };
   settings: SystemSettings;
@@ -63,7 +67,7 @@ const runAutoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<boolea
 
     // Re-read the latest config immediately before saving so any concurrent
     // reader updates (progress, view settings, annotations) are preserved.
-    const freshConfig = await appService.loadBookConfig(book, settings);
+    const freshConfig = await appService.loadBookConfig(book, settings, { strict: true });
     if (freshConfig.audiobook) return false;
 
     const nextViewSettings = { ...freshConfig.viewSettings, ttsUseNarration: true };

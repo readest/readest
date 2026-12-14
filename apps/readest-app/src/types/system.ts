@@ -252,7 +252,11 @@ export interface AppService {
   exportBook(book: Book): Promise<boolean>;
   isBookAvailable(book: Book): Promise<boolean>;
   getBookFileSize(book: Book): Promise<number | null>;
-  loadBookConfig(book: Book, settings: SystemSettings): Promise<BookConfig>;
+  loadBookConfig(
+    book: Book,
+    settings: SystemSettings,
+    options?: { strict?: boolean },
+  ): Promise<BookConfig>;
   fetchBookDetails(book: Book): Promise<BookMetadata>;
   saveBookConfig(book: Book, config: BookConfig, settings?: SystemSettings): Promise<void>;
   loadBookNav(book: Book): Promise<BookNav | null>;

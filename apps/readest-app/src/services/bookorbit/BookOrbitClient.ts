@@ -75,13 +75,7 @@ export class BookOrbitClient {
     options: { method?: 'GET' | 'POST'; body?: string } = {},
   ): Promise<{ response: Response; clearTimer: () => void }> {
     const { method = 'GET', body } = options;
-    const reserved = new Set([
-      'accept',
-      'x-auth-user',
-      'x-auth-key',
-      'content-type',
-      'authorization',
-    ]);
+    const reserved = new Set(['accept', 'x-auth-user', 'x-auth-key', 'content-type']);
     const headers: Record<string, string> = {};
     for (const [k, v] of Object.entries(normalizeCustomHeaders(this.config.customHeaders))) {
       if (!reserved.has(k.toLowerCase())) {

@@ -118,6 +118,8 @@ export type BookMetadata = {
   // book/file (`bookorbit-ebook://<bookId>/<fileId>` or `bookorbit://<bookId>`)
   // without colliding with device-local `filePath`.
   bookOrbitSource?: string;
+  // Normalized BookOrbit server base URL this synced book belongs to (#8704).
+  bookOrbitServerUrl?: string;
   // True when the synced BookOrbit book also carries standalone audio assets
   // that can be auto-paired once the ebook is downloaded.
   bookOrbitHasAudio?: boolean;

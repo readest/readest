@@ -10,7 +10,10 @@ import { recordFlow } from '@/services/sync/dataFlow/log';
 import {
   makeBookOrbitAudioFilePath,
   makeBookOrbitEbookSource,
+  makeBookOrbitServerKey,
+  normalizeBookOrbitServerUrl,
   parseBookOrbitAudioFilePath,
+  parseBookOrbitAudioSource,
   parseBookOrbitEbookSource,
 } from './audiobookId';
 import { autoPairBookOrbitAudiobook, loadEbookChapterIds } from './autoPair';
@@ -310,6 +313,7 @@ const applyBookOrbitMetadata = (
     seriesIndex?: number;
     subjects?: string[];
     bookOrbitSource?: string;
+    bookOrbitServerUrl?: string;
     bookOrbitHasAudio?: boolean;
     bookOrbitCoverVersion?: string;
     keepUserMetadata: boolean;
@@ -326,6 +330,11 @@ const applyBookOrbitMetadata = (
     next.bookOrbitSource = fields.bookOrbitSource;
   } else if (!fields.preserveExistingSource) {
     delete next.bookOrbitSource;
+  }
+  if (fields.bookOrbitServerUrl) {
+    next.bookOrbitServerUrl = fields.bookOrbitServerUrl;
+  } else if (!fields.preserveExistingSource && fields.bookOrbitSource === undefined) {
+    delete next.bookOrbitServerUrl;
   }
   if (fields.bookOrbitHasAudio) {
     next.bookOrbitHasAudio = true;
@@ -356,6 +365,7 @@ const applyBookOrbitMetadata = (
 interface ReconcileBookOrbitInput {
   cards: BookOrbitBookCard[];
   existingLibrary: Book[];
+  serverUrl?: string;
   now?: number;
 }
 
@@ -386,6 +396,8 @@ export const reconcileBookOrbitBooks = (
 ): ReconcileBookOrbitResult => {
   const { cards, existingLibrary } = input;
   const now = input.now ?? Date.now();
+  const normalizedServerUrl = normalizeBookOrbitServerUrl(input.serverUrl);
+  const serverKey = normalizedServerUrl ? makeBookOrbitServerKey(normalizedServerUrl) : undefined;
 
   const existingBySource = new Map<string, Book>();
   const existingByBookId = new Map<number, Book>();
@@ -409,18 +421,30 @@ export const reconcileBookOrbitBooks = (
   for (const book of existingLibrary) {
     existingByHash.set(book.hash, book);
 
+    const bookServerUrl = normalizeBookOrbitServerUrl(book.metadata?.bookOrbitServerUrl);
+    const isDifferentServer = Boolean(
+      normalizedServerUrl && bookServerUrl && bookServerUrl !== normalizedServerUrl,
+    );
+
     const src = book.metadata?.bookOrbitSource;
-    if (src) {
+    if (src && !isDifferentServer) {
       setPreferred(existingBySource, src, book);
       const parsedEbook = parseBookOrbitEbookSource(src);
-      if (parsedEbook) {
+      if (
+        parsedEbook &&
+        (!serverKey || !parsedEbook.serverKey || parsedEbook.serverKey === serverKey)
+      ) {
         setPreferred(existingByBookId, parsedEbook.bookId, book);
       }
     }
 
-    const audioId = parseBookOrbitAudioFilePath(book.filePath ?? book.metadata?.bookOrbitSource);
-    if (audioId !== null) {
-      setPreferred(existingAudioByBookId, audioId, book);
+    const parsedAudio = parseBookOrbitAudioSource(book.filePath ?? book.metadata?.bookOrbitSource);
+    if (
+      parsedAudio !== null &&
+      !isDifferentServer &&
+      (!serverKey || !parsedAudio.serverKey || parsedAudio.serverKey === serverKey)
+    ) {
+      setPreferred(existingAudioByBookId, parsedAudio.bookId, book);
     }
   }
 
@@ -479,14 +503,24 @@ export const reconcileBookOrbitBooks = (
     const serverStatusUpdatedAt = parseIsoMs(card.readStatus?.updatedAt);
 
     if (primaryEbook) {
-      const source = makeBookOrbitEbookSource(card.id, primaryEbook.fileId);
+      const source = makeBookOrbitEbookSource(card.id, primaryEbook.fileId, serverKey);
+      const legacySource = serverKey
+        ? makeBookOrbitEbookSource(card.id, primaryEbook.fileId)
+        : undefined;
       const stubHash = md5(source);
+      const legacyStubHash = legacySource ? md5(legacySource) : undefined;
       let existing = [
         existingBySource.get(source),
+        legacySource ? existingBySource.get(legacySource) : undefined,
         existingByBookId.get(card.id),
         existingByHash.get(stubHash),
+        legacyStubHash ? existingByHash.get(legacyStubHash) : undefined,
       ]
         .filter((b): b is Book => b !== undefined)
+        .filter((b) => {
+          const bServerUrl = normalizeBookOrbitServerUrl(b.metadata?.bookOrbitServerUrl);
+          return !(normalizedServerUrl && bServerUrl && bServerUrl !== normalizedServerUrl);
+        })
         .sort((a, b) => rankExisting(b) - rankExisting(a))[0];
 
       // Only pair standalone audiobooks with EPUBs (Readest's canPairAudiobook requirement).
@@ -587,6 +621,9 @@ export const reconcileBookOrbitBooks = (
 
         const metadataChanged =
           existing.metadata?.bookOrbitSource !== nextSource ||
+          (normalizedServerUrl !== '' &&
+            normalizeBookOrbitServerUrl(existing.metadata?.bookOrbitServerUrl) !==
+              normalizedServerUrl) ||
           Boolean(existing.metadata?.bookOrbitHasAudio) !== effectiveCanPairAudio ||
           (coverVersion ?? undefined) !== (existing.metadata?.bookOrbitCoverVersion ?? undefined) ||
           Boolean(existing.metadata?.bookOrbitSyncRemoved) ||
@@ -655,6 +692,7 @@ export const reconcileBookOrbitBooks = (
             seriesIndex,
             subjects,
             bookOrbitSource: nextSource,
+            bookOrbitServerUrl: normalizedServerUrl || undefined,
             bookOrbitHasAudio: effectiveCanPairAudio,
             bookOrbitCoverVersion: coverVersion,
             keepUserMetadata: keepMetadata,
@@ -720,6 +758,7 @@ export const reconcileBookOrbitBooks = (
             seriesIndex,
             subjects,
             bookOrbitSource: source,
+            bookOrbitServerUrl: normalizedServerUrl || undefined,
             bookOrbitHasAudio: canPairAudio,
             bookOrbitCoverVersion: coverVersion,
             keepUserMetadata: keepAudioMetadata,
@@ -731,9 +770,14 @@ export const reconcileBookOrbitBooks = (
       }
     } else {
       // Audio-only BookOrbit book -> native streaming `BOOKORBIT` audiobook row.
-      const filePath = makeBookOrbitAudioFilePath(card.id);
+      const filePath = makeBookOrbitAudioFilePath(card.id, serverKey);
+      const legacyFilePath = serverKey ? makeBookOrbitAudioFilePath(card.id) : undefined;
       const hash = md5(filePath);
-      const existing = existingAudioByBookId.get(card.id) ?? existingByHash.get(hash);
+      const legacyHash = legacyFilePath ? md5(legacyFilePath) : undefined;
+      const existing =
+        existingAudioByBookId.get(card.id) ??
+        existingByHash.get(hash) ??
+        (legacyHash ? existingByHash.get(legacyHash) : undefined);
       const audioDuration = computeBookOrbitAudioDuration(card.files);
 
       if (existing) {
@@ -757,7 +801,10 @@ export const reconcileBookOrbitBooks = (
         // Preserve ownership of pre-existing OPDS-imported audiobooks: if the row
         // had no `bookOrbitSource` before, don't stamp one so toggling syncLibrary off
         // won't tombstone the user's OPDS entry.
-        const isManagedBySync = existing.metadata?.bookOrbitSource === filePath;
+        const isManagedBySync =
+          existing.metadata?.bookOrbitSource === filePath ||
+          (legacyFilePath !== undefined && existing.metadata?.bookOrbitSource === legacyFilePath);
+        const nextAudioSource = isManagedBySync ? existing.metadata!.bookOrbitSource : undefined;
         const keepMetadata = !!existing.metadataUpdatedAt;
         const coverVersionChanged =
           !!coverVersion && existing.metadata?.bookOrbitCoverVersion !== coverVersion;
@@ -794,6 +841,9 @@ export const reconcileBookOrbitBooks = (
           (existing.deletedAt ?? null) !== null;
 
         const metadataChanged =
+          (normalizedServerUrl !== '' &&
+            normalizeBookOrbitServerUrl(existing.metadata?.bookOrbitServerUrl) !==
+              normalizedServerUrl) ||
           (coverVersion ?? undefined) !== (existing.metadata?.bookOrbitCoverVersion ?? undefined) ||
           Boolean(existing.metadata?.bookOrbitSyncRemoved) ||
           (!keepMetadata &&
@@ -851,7 +901,8 @@ export const reconcileBookOrbitBooks = (
             series,
             seriesIndex,
             subjects,
-            bookOrbitSource: isManagedBySync ? filePath : undefined,
+            bookOrbitSource: nextAudioSource,
+            bookOrbitServerUrl: normalizedServerUrl || undefined,
             bookOrbitHasAudio: false,
             bookOrbitCoverVersion: coverVersion,
             keepUserMetadata: keepMetadata,
@@ -896,6 +947,7 @@ export const reconcileBookOrbitBooks = (
             seriesIndex,
             subjects,
             bookOrbitSource: filePath,
+            bookOrbitServerUrl: normalizedServerUrl || undefined,
             bookOrbitHasAudio: false,
             bookOrbitCoverVersion: coverVersion,
             keepUserMetadata: false,
@@ -929,6 +981,7 @@ export const reconcileBookOrbitBooks = (
       // Downloaded ebook: keep locally, detach remote provenance so it becomes a regular local book.
       const nextMetadata: BookMetadata = { ...(book.metadata as BookMetadata) };
       delete nextMetadata.bookOrbitSource;
+      delete nextMetadata.bookOrbitServerUrl;
       delete nextMetadata.bookOrbitHasAudio;
       delete nextMetadata.bookOrbitCoverVersion;
       delete nextMetadata.bookOrbitSyncRemoved;
@@ -1024,26 +1077,63 @@ const isLikelyHtmlOrJsonErrorPayload = (bytes: ArrayBuffer): boolean => {
   );
 };
 
-const hasValidEbookContainerMagic = (bytes: ArrayBuffer, format: BookFormat): boolean => {
-  const view = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 8));
+const validateDownloadedEbookContainer = async (
+  bytes: ArrayBuffer,
+  format: BookFormat,
+): Promise<boolean> => {
+  const full = new Uint8Array(bytes);
   if (format === 'EPUB' || format === 'CBZ') {
-    return (
-      view.byteLength >= 4 &&
-      view[0] === 0x50 &&
-      view[1] === 0x4b &&
-      view[2] === 0x03 &&
-      view[3] === 0x04
-    );
+    const hasZipMagic =
+      full.byteLength >= 4 &&
+      full[0] === 0x50 &&
+      full[1] === 0x4b &&
+      ((full[2] === 0x03 && full[3] === 0x04) || (full[2] === 0x05 && full[3] === 0x06));
+    if (!hasZipMagic) return false;
+    let zipReader: {
+      getEntries: () => Promise<Array<{ filename: string }>>;
+      close: () => Promise<void>;
+    } | null = null;
+    try {
+      const { Uint8ArrayReader, ZipReader } = await import('@zip.js/zip.js');
+      zipReader = new ZipReader(new Uint8ArrayReader(full));
+      const entries = await zipReader.getEntries();
+      if (entries.length === 0) return false;
+      if (format === 'EPUB') {
+        return entries.some((entry) => entry.filename === 'META-INF/container.xml');
+      }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      await zipReader?.close().catch(() => {});
+    }
   }
   if (format === 'PDF') {
-    return (
-      view.byteLength >= 5 &&
-      view[0] === 0x25 &&
-      view[1] === 0x50 &&
-      view[2] === 0x44 &&
-      view[3] === 0x46 &&
-      view[4] === 0x2d
+    const hasHeader =
+      full.byteLength >= 5 &&
+      full[0] === 0x25 &&
+      full[1] === 0x50 &&
+      full[2] === 0x44 &&
+      full[3] === 0x46 &&
+      full[4] === 0x2d;
+    if (!hasHeader) return false;
+    const tailStart = Math.max(0, full.byteLength - 2048);
+    const tail = new TextDecoder('latin1').decode(full.subarray(tailStart));
+    return tail.includes('%%EOF');
+  }
+  if (format === 'MOBI' || format === 'AZW' || format === 'AZW3') {
+    if (full.byteLength < 68) return false;
+    const ident = new TextDecoder('latin1').decode(full.subarray(60, 68));
+    return ident === 'BOOKMOBI' || ident === 'TEXtREAd';
+  }
+  if (format === 'FB2') {
+    const head = new TextDecoder('utf-8', { fatal: false }).decode(
+      full.subarray(0, Math.min(full.byteLength, 4096)),
     );
+    const tail = new TextDecoder('utf-8', { fatal: false }).decode(
+      full.subarray(Math.max(0, full.byteLength - 4096)),
+    );
+    return head.includes('<FictionBook') && tail.includes('</FictionBook>');
   }
   return true;
 };
@@ -1060,6 +1150,9 @@ const readResponseBytesWithLimit = async (
   }
   const contentLengthHeader = res.headers.get('content-length');
   const declaredTotal = contentLengthHeader ? Number(contentLengthHeader) : 0;
+  const total = Number.isFinite(declaredTotal) && declaredTotal > 0 ? declaredTotal : 0;
+  const contentEncoding = (res.headers.get('content-encoding') ?? '').trim().toLowerCase();
+  const hasNonIdentityEncoding = Boolean(contentEncoding && contentEncoding !== 'identity');
   if (Number.isFinite(declaredTotal) && declaredTotal > maxBytes) {
     await res.body?.cancel?.().catch(() => {});
     return null;
@@ -1069,6 +1162,7 @@ const readResponseBytesWithLimit = async (
   if (!reader) {
     const buf = await res.arrayBuffer();
     if (buf.byteLength === 0 || buf.byteLength > maxBytes) return null;
+    if (total > 0 && !hasNonIdentityEncoding && buf.byteLength < total) return null;
     onProgress?.({ progress: buf.byteLength, total: buf.byteLength, transferSpeed: 0 });
     return buf;
   }
@@ -1076,7 +1170,6 @@ const readResponseBytesWithLimit = async (
   const chunks: Uint8Array[] = [];
   let loaded = 0;
   const startedAt = Date.now();
-  const total = Number.isFinite(declaredTotal) && declaredTotal > 0 ? declaredTotal : 0;
 
   const onAbort = () => {
     void reader.cancel().catch(() => {});
@@ -1116,6 +1209,7 @@ const readResponseBytesWithLimit = async (
   }
 
   if (signal?.aborted || loaded === 0) return null;
+  if (total > 0 && !hasNonIdentityEncoding && loaded < total) return null;
   const combined = new Uint8Array(loaded);
   let offset = 0;
   for (const chunk of chunks) {
@@ -1129,15 +1223,11 @@ const readResponseBytesWithLimit = async (
  * Downloads a BookOrbit book cover and saves it to the local Books directory,
  * returning the updated cover fields without mutating the `book` object in place.
  */
-export const downloadBookOrbitCover = async (
+const fetchBookOrbitCoverBytes = async (
   client: BookOrbitClient,
-  appService: AppService,
-  book: Book,
   bookId: number,
   signal?: AbortSignal,
-): Promise<DownloadedCoverFields | null> => {
-  let wroteCover = false;
-  const coverFilename = getCoverFilename(book);
+): Promise<ArrayBuffer | null> => {
   try {
     const res = await client.fetchCover(bookId, signal);
     if (!res.ok || !isAllowedCoverContentType(res)) {
@@ -1147,7 +1237,24 @@ export const downloadBookOrbitCover = async (
     const bytes = await readResponseBytesWithLimit(res, MAX_COVER_BYTES, undefined, signal);
     if (!bytes || bytes.byteLength === 0) return null;
     if (!isAllowedCoverResponse(res, new Uint8Array(bytes))) return null;
+    return bytes;
+  } catch (err) {
+    console.warn(`[BookOrbit] Cover download failed for book ${bookId}:`, err);
+    return null;
+  }
+};
 
+const installBookOrbitCover = async (
+  appService: AppService,
+  book: Book,
+  bytes: ArrayBuffer,
+  signal?: AbortSignal,
+  deleteOnError = true,
+): Promise<DownloadedCoverFields | null> => {
+  if (signal?.aborted) return null;
+  let wroteCover = false;
+  const coverFilename = getCoverFilename(book);
+  try {
     const coverHash = computePartialMD5FromBuffer(bytes);
     await appService.writeFile(coverFilename, 'Books', bytes);
     wroteCover = true;
@@ -1158,12 +1265,24 @@ export const downloadBookOrbitCover = async (
       coverDownloadedAt: Date.now(),
     };
   } catch (err) {
-    if (wroteCover) {
+    if (wroteCover && deleteOnError) {
       await appService.deleteFile(coverFilename, 'Books').catch(() => {});
     }
-    console.warn(`[BookOrbit] Cover download failed for book ${bookId}:`, err);
+    console.warn(`[BookOrbit] Cover install failed for book ${book.hash}:`, err);
     return null;
   }
+};
+
+export const downloadBookOrbitCover = async (
+  client: BookOrbitClient,
+  appService: AppService,
+  book: Book,
+  bookId: number,
+  signal?: AbortSignal,
+): Promise<DownloadedCoverFields | null> => {
+  const bytes = await fetchBookOrbitCoverBytes(client, bookId, signal);
+  if (!bytes) return null;
+  return installBookOrbitCover(appService, book, bytes, signal, true);
 };
 
 // Module-level concurrency & cancellation controls so concurrent callers
@@ -1296,11 +1415,13 @@ const runBookOrbitLibrarySync = async (
     const initialReconciled = reconcileBookOrbitBooks({
       cards: Array.from(allCardsById.values()),
       existingLibrary: initialLibrary,
+      serverUrl: client.serverUrl,
       now,
     });
 
     // Download missing / updated covers before committing, checking cancellation each step.
     const downloadedCovers = new Map<string, DownloadedCoverFields>();
+    const stagedRefreshCovers = new Map<string, ArrayBuffer>();
     const newCoverPaths = new Map<string, string>();
     let coverClaimsReleased = false;
     const releaseNewCoverClaims = () => {
@@ -1347,27 +1468,30 @@ const runBookOrbitLibrarySync = async (
         const bookId = initialReconciled.coverTargets.get(book.hash);
         if (bookId !== undefined) {
           const hadCover = book.coverDownloadedAt != null;
-          const coverPath = !hadCover ? getCoverFilename(book) : null;
-          if (coverPath) {
-            claimCoverPath(coverPath);
-          }
-          let coverFields: DownloadedCoverFields | null = null;
-          try {
-            coverFields = await downloadBookOrbitCover(
-              client,
-              appService,
-              book,
-              bookId,
-              abortController.signal,
-            );
-          } finally {
-            if (coverPath && !coverFields) {
-              releaseCoverPath(coverPath);
+          if (hadCover) {
+            const bytes = await fetchBookOrbitCoverBytes(client, bookId, abortController.signal);
+            if (bytes) {
+              stagedRefreshCovers.set(book.hash, bytes);
             }
-          }
-          if (coverFields) {
-            downloadedCovers.set(book.hash, coverFields);
-            if (coverPath) {
+          } else {
+            const coverPath = getCoverFilename(book);
+            claimCoverPath(coverPath);
+            let coverFields: DownloadedCoverFields | null = null;
+            try {
+              coverFields = await downloadBookOrbitCover(
+                client,
+                appService,
+                book,
+                bookId,
+                abortController.signal,
+              );
+            } finally {
+              if (!coverFields) {
+                releaseCoverPath(coverPath);
+              }
+            }
+            if (coverFields) {
+              downloadedCovers.set(book.hash, coverFields);
               newCoverPaths.set(book.hash, coverPath);
             }
           }
@@ -1389,8 +1513,29 @@ const runBookOrbitLibrarySync = async (
         const reconciled = reconcileBookOrbitBooks({
           cards: Array.from(allCardsById.values()),
           existingLibrary: currentLibrary,
+          serverUrl: client.serverUrl,
           now: commitNow,
         });
+
+        if (stagedRefreshCovers.size > 0) {
+          const refreshTargets = new Map<string, Book>();
+          for (const b of reconciled.upserts) refreshTargets.set(b.hash, b);
+          for (const b of reconciled.coverUpdatedExisting) refreshTargets.set(b.hash, b);
+          for (const [hash, bytes] of stagedRefreshCovers.entries()) {
+            const target = refreshTargets.get(hash);
+            if (!target || !reconciled.coverTargets.has(hash)) continue;
+            const fields = await installBookOrbitCover(
+              appService,
+              target,
+              bytes,
+              abortController.signal,
+              false,
+            );
+            if (fields) {
+              downloadedCovers.set(hash, fields);
+            }
+          }
+        }
 
         const merged = new Map<string, Book>();
         for (const book of currentLibrary) {
@@ -1469,13 +1614,18 @@ const runBookOrbitLibrarySync = async (
             committedCoverHashes.add(hash);
           }
         }
-        await cleanupOrphanedCovers(committedCoverHashes);
-
         if (libraryDirty) {
           const newLibrary = Array.from(merged.values());
+          try {
+            await appService.saveLibraryBooks(newLibrary, { throwOnFailure: true });
+          } catch (saveErr) {
+            await cleanupOrphanedCovers();
+            throw saveErr;
+          }
           useLibraryStore.getState().setLibrary(newLibrary);
-          await appService.saveLibraryBooks(newLibrary);
         }
+
+        await cleanupOrphanedCovers(committedCoverHashes);
 
         return { currentLibrary, reconciled, commitNow };
       });
@@ -1518,8 +1668,17 @@ const runBookOrbitLibrarySync = async (
           lastLibrarySyncAt: commitNow,
         },
       };
-      useSettingsStore.getState().setSettings(updatedSettings);
       await appService.saveSettings(updatedSettings);
+      if (!isAborted()) {
+        const currentSettings = useSettingsStore.getState().settings;
+        useSettingsStore.getState().setSettings({
+          ...currentSettings,
+          bookorbit: {
+            ...currentSettings.bookorbit,
+            lastLibrarySyncAt: commitNow,
+          },
+        });
+      }
     }
 
     recordFlow({
@@ -1598,6 +1757,7 @@ export const removeBookOrbitLibraryBooks = async (
         changed = true;
         const nextMetadata: BookMetadata = { ...(book.metadata as BookMetadata) };
         delete nextMetadata.bookOrbitSource;
+        delete nextMetadata.bookOrbitServerUrl;
         delete nextMetadata.bookOrbitHasAudio;
         delete nextMetadata.bookOrbitCoverVersion;
         delete nextMetadata.bookOrbitSyncRemoved;
@@ -1620,10 +1780,10 @@ export const removeBookOrbitLibraryBooks = async (
     });
 
     if (changed) {
+      await appService.saveLibraryBooks(updated, { throwOnFailure: true });
       if (latestState.libraryLoaded) {
         latestState.setLibrary(updated);
       }
-      await appService.saveLibraryBooks(updated);
     }
   });
 };
@@ -1688,7 +1848,7 @@ const runDownloadBookOrbitEbook = async (
     !bytes ||
     bytes.byteLength === 0 ||
     isLikelyHtmlOrJsonErrorPayload(bytes) ||
-    !hasValidEbookContainerMagic(bytes, book.format)
+    !(await validateDownloadedEbookContainer(bytes, book.format))
   ) {
     return { ok: false };
   }
@@ -1834,6 +1994,7 @@ const runDownloadBookOrbitEbook = async (
               bookOrbitMergedHash: mergedLocal.hash,
             };
             delete stubMeta.bookOrbitSource;
+            delete stubMeta.bookOrbitServerUrl;
             delete stubMeta.bookOrbitHasAudio;
             delete stubMeta.bookOrbitCoverVersion;
             return {
@@ -1845,8 +2006,8 @@ const runDownloadBookOrbitEbook = async (
           }
           return b;
         });
+        await appService.saveLibraryBooks(nextLibrary, { throwOnFailure: true });
         useLibraryStore.getState().setLibrary(nextLibrary);
-        await appService.saveLibraryBooks(nextLibrary);
         return mergedLocal;
       });
     } finally {
@@ -1954,8 +2115,8 @@ const runDownloadBookOrbitEbook = async (
       const nextLibrary = postWriteLive
         ? latestLibrary.map((b) => (b.hash === committedBook.hash ? committedBook : b))
         : [committedBook, ...latestLibrary];
+      await appService.saveLibraryBooks(nextLibrary, { throwOnFailure: true });
       useLibraryStore.getState().setLibrary(nextLibrary);
-      await appService.saveLibraryBooks(nextLibrary);
       return committedBook;
     });
   } finally {

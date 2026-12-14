@@ -176,18 +176,28 @@ const boFetchManaged = async (
   url: string,
   init: RequestOptions,
   allowSelfSignedCert: boolean,
-): Promise<{ res: Response; cleanup: () => void }> => {
+): Promise<{ res: Response; cleanup: () => void; resetTimeout: () => void }> => {
   const doFetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
   const controller = new AbortController();
   const timeoutMs = init.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let cleanedUp = false;
+  let timer: ReturnType<typeof setTimeout> | null = setTimeout(() => controller.abort(), timeoutMs);
+  const resetTimeout = () => {
+    if (cleanedUp || controller.signal.aborted) return;
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(), timeoutMs);
+  };
   const onParentAbort = () => controller.abort();
   if (init.signal) {
     if (init.signal.aborted) controller.abort();
     else init.signal.addEventListener('abort', onParentAbort, { once: true });
   }
   const cleanup = () => {
-    clearTimeout(timer);
+    cleanedUp = true;
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
     init.signal?.removeEventListener('abort', onParentAbort);
   };
   try {
@@ -203,7 +213,7 @@ const boFetchManaged = async (
       },
       allowSelfSignedCert,
     );
-    return { res, cleanup };
+    return { res, cleanup, resetTimeout };
   } catch (err) {
     cleanup();
     throw err;
@@ -357,7 +367,7 @@ export class BookOrbitClient {
   #fetchManaged(
     path: string,
     init: RequestOptions = {},
-  ): Promise<{ res: Response; cleanup: () => void }> {
+  ): Promise<{ res: Response; cleanup: () => void; resetTimeout: () => void }> {
     let resolvedHref: string;
     try {
       resolvedHref = this.#resolveEndpointUrl(path);
@@ -508,15 +518,21 @@ export class BookOrbitClient {
     if (!list) {
       throw new Error('Unexpected response shape from BookOrbit /api/v1/libraries');
     }
-    return list.filter(
-      (item): item is BookOrbitLibrary =>
-        !!item &&
-        typeof item === 'object' &&
-        typeof (item as BookOrbitLibrary).id === 'number' &&
-        Number.isSafeInteger((item as BookOrbitLibrary).id) &&
-        (item as BookOrbitLibrary).id > 0 &&
-        typeof (item as BookOrbitLibrary).name === 'string',
-    );
+    const validated: BookOrbitLibrary[] = [];
+    for (const item of list) {
+      if (
+        !item ||
+        typeof item !== 'object' ||
+        typeof (item as BookOrbitLibrary).id !== 'number' ||
+        !Number.isSafeInteger((item as BookOrbitLibrary).id) ||
+        (item as BookOrbitLibrary).id <= 0 ||
+        typeof (item as BookOrbitLibrary).name !== 'string'
+      ) {
+        throw new Error('Unexpected library item shape from BookOrbit /api/v1/libraries');
+      }
+      validated.push(item as BookOrbitLibrary);
+    }
+    return validated;
   }
 
   async getLibraryBooksPage(
@@ -548,9 +564,7 @@ export class BookOrbitClient {
     const total =
       typeof res.total === 'number' && Number.isFinite(res.total) && res.total >= 0
         ? res.total
-        : items.length >= resolvedSize
-          ? Number.POSITIVE_INFINITY
-          : items.length;
+        : Number.POSITIVE_INFINITY;
     return {
       items,
       total,
@@ -583,13 +597,22 @@ export class BookOrbitClient {
       }
       const effectiveSize =
         Number.isFinite(result.size) && result.size > 0 ? Math.min(size, result.size) : size;
-      if (result.items.length < effectiveSize || byId.size === prevCount) break;
+      if (
+        (!Number.isFinite(total) && result.items.length < effectiveSize) ||
+        byId.size === prevCount
+      )
+        break;
       page += 1;
     }
 
     if (page >= MAX_LIBRARY_PAGES && byId.size < total) {
       throw new Error(
         `BookOrbit library ${libraryId} exceeded maximum page limit (${MAX_LIBRARY_PAGES})`,
+      );
+    }
+    if (Number.isFinite(total) && byId.size < total) {
+      throw new Error(
+        `BookOrbit library ${libraryId} returned incomplete pagination (${byId.size}/${total})`,
       );
     }
 
@@ -648,6 +671,7 @@ export class BookOrbitClient {
       attempt.cleanup();
       return attempt.res;
     }
+    attempt.resetTimeout();
     const reader = body.getReader();
     const wrappedBody = new ReadableStream<Uint8Array>({
       async pull(streamController) {
@@ -657,6 +681,9 @@ export class BookOrbitClient {
             attempt.cleanup();
             streamController.close();
             return;
+          }
+          if (value && value.byteLength > 0) {
+            attempt.resetTimeout();
           }
           streamController.enqueue(value);
         } catch (err) {

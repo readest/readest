@@ -725,6 +725,29 @@ export default function BrowserPage() {
                 console.warn('OPDS: failed to apply the feed cover:', coverError);
               }
             }
+            if (book && catalogSourceId) {
+              try {
+                await upsertOPDSSourceMapping(appService, {
+                  catalogId: catalogSourceId,
+                  sourceUrl: url,
+                  bookHash: book.hash,
+                });
+              } catch (sourceMapError) {
+                console.error('OPDS: failed to update source map:', sourceMapError);
+              }
+            }
+            if (book) {
+              queueOPDSBookUploads(!!user, useSettingsStore.getState().settings, [book]);
+              // Publish against the latest store state before awaiting optional
+              // audiobook pairing so concurrent downloads cannot be overwritten
+              // by a pre-pairing library snapshot.
+              const latestLibrary = useLibraryStore.getState().library;
+              const nextLibrary = latestLibrary.some((b) => b.hash === book.hash)
+                ? latestLibrary.map((b) => (b.hash === book.hash ? book : b))
+                : [...latestLibrary, book];
+              setLibrary(nextLibrary);
+              await appService.saveLibraryBooks(nextLibrary);
+            }
             // A BookOrbit entry that offers both formats is one book: importing
             // the ebook is enough to know what the narration is, so pair them
             // outright rather than sending the user to the wizard (#6224).
@@ -758,24 +781,6 @@ export default function BrowserPage() {
                 });
               }
             }
-            if (book && catalogSourceId) {
-              try {
-                await upsertOPDSSourceMapping(appService, {
-                  catalogId: catalogSourceId,
-                  sourceUrl: url,
-                  bookHash: book.hash,
-                });
-              } catch (sourceMapError) {
-                console.error('OPDS: failed to update source map:', sourceMapError);
-              }
-            }
-            if (book) {
-              queueOPDSBookUploads(!!user, useSettingsStore.getState().settings, [book]);
-            }
-            // importBook appended to the store's own array: hand back a new
-            // one so useLibraryFileSync sees the import (#7464).
-            setLibrary([...library]);
-            await appService.saveLibraryBooks(library);
             return book;
           } catch (importError) {
             console.error('Import error:', importError);

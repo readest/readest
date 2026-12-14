@@ -156,14 +156,14 @@ describe('BookOrbitClient', () => {
     expect(headers['CF-Access-Client-Id']).toBe('client-id');
   });
 
-  it('does not let custom headers override BookOrbit auth headers', async () => {
+  it('does not let custom headers override BookOrbit auth headers while preserving proxy Authorization', async () => {
     const fetchMock = setFetch(async () => jsonResponse(200, { results: [], unmatched: [] }));
     const client = new BookOrbitClient(
       makeConfig({
         customHeaders: {
           'X-Auth-Key': 'attacker-supplied',
           'x-auth-user': 'evil',
-          authorization: 'Bearer evil',
+          Authorization: 'Basic cHJveHk6c2VjcmV0',
         },
       }),
     );
@@ -174,7 +174,7 @@ describe('BookOrbitClient', () => {
     expect(headers['X-Auth-Key']).toBe('a'.repeat(32));
     expect(headers['X-Auth-User']).toBe('alice');
     expect(headers['x-auth-user']).toBeUndefined();
-    expect(headers['authorization']).toBeUndefined();
+    expect(headers['Authorization']).toBe('Basic cHJveHk6c2VjcmV0');
   });
 
   it('disables automatic redirects on requests and connect()', async () => {

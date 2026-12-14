@@ -367,6 +367,10 @@ export class KOSyncClient {
     if (this.config.checksumMethod === 'filename') {
       return md5(getKOSyncFilename(book, this.config.filenameFormat));
     }
-    return book.metadata?.bookOrbitFileHash ?? book.metadata?.absFileHash ?? book.hash;
+    return (
+      (book.metadata?.bookOrbitSource ? book.metadata.bookOrbitFileHash : undefined) ??
+      book.metadata?.absFileHash ??
+      book.hash
+    );
   }
 }

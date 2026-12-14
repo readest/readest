@@ -78,7 +78,7 @@ export const parseCustomHeadersInput = (
     if (HEADER_VALUE_CONTROL_CHARS.test(value)) {
       return {
         headers: {},
-        error: _('Custom header line {{line}} contains invalid control characters.', {
+        error: _('Custom header line {{line}} contains unsupported characters.', {
           line: index + 1,
         }),
       };
