@@ -174,18 +174,23 @@ describe('downloadOPDSItem', () => {
 
     await downloadOPDSItem(makeItem(), makeCatalog(), appService, []);
     expect(appService.createDir).toHaveBeenCalledWith(
-      expect.stringMatching(/^opds-dl-[a-z0-9]+$/i),
+      expect.stringMatching(/^opds-dl-[a-z0-9]+\/staging$/i),
+      'Cache',
+      true,
+    );
+    expect(appService.createDir).toHaveBeenCalledWith(
+      expect.stringMatching(/^opds-dl-[a-z0-9]+\/import$/i),
       'Cache',
       true,
     );
     expect(appService.resolveFilePath).toHaveBeenCalledWith(
-      expect.stringMatching(/^opds-dl-[a-z0-9]+\/passwd\.epub$/i),
+      expect.stringMatching(/^opds-dl-[a-z0-9]+\/import\/passwd\.epub$/i),
       'Cache',
     );
     expect(appService.copyFile).toHaveBeenCalledWith(
       expect.any(String),
       'None',
-      expect.stringMatching(/^\/cache\/opds-dl-[a-z0-9]+\/passwd\.epub$/i),
+      expect.stringMatching(/^\/cache\/opds-dl-[a-z0-9]+\/import\/passwd\.epub$/i),
       'None',
     );
     expect(appService.deleteDir).toHaveBeenCalledWith(
