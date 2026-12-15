@@ -178,7 +178,7 @@ describe('runBookOrbitNotesPass', () => {
     await runBookOrbitNotesPass(deps);
 
     expect(deps.populateXPointers).toHaveBeenCalledWith([withoutPointer]);
-    expect(deps.mergeNotes).toHaveBeenCalledWith([enriched], [], { xpointersOnly: true });
+    expect(deps.mergeNotes).toHaveBeenCalledWith([enriched], []);
     const exchangeMock = deps.client.exchangeAnnotations as ReturnType<typeof vi.fn>;
     expect(exchangeMock).toHaveBeenCalledTimes(1);
     const books = exchangeMock.mock.calls[0]![0];
@@ -263,10 +263,7 @@ describe('runBookOrbitNotesPass', () => {
     (deps.client.exchangeAnnotations as ReturnType<typeof vi.fn>)
       .mockResolvedValueOnce(emptyExchangeResponse())
       .mockRejectedValueOnce(new Error('HTTP 503'));
-    const counts: { pushed: number; pulled: number; unmatched?: boolean } = {
-      pushed: 0,
-      pulled: 0,
-    };
+    const counts = { pushed: 0, pulled: 0 };
 
     await expect(runBookOrbitNotesPass(deps, counts)).rejects.toThrow('HTTP 503');
 
@@ -439,374 +436,80 @@ describe('runBookOrbitNotesPass', () => {
     expect(request.keys[0].dt).not.toBe(formatKoDatetime(remoteBorn.createdAt));
   });
 
-  it('awaits mergeNotes persistence before acking or advancing watermark', async () => {
-    const order: string[] = [];
-    const deps = makeDeps({
-      mergeNotes: vi.fn(async () => {
-        await Promise.resolve();
-        order.push('merge');
-      }),
-    });
-    const response = emptyExchangeResponse();
-    response.results[0]!.toApply.add = [
-      {
-        serverId: 21,
-        version: 1,
-        datetime: '2026-08-02 09:00:00',
-        datetimeUpdated: null,
-        drawer: 'lighten',
-        color: 'yellow',
-        text: 'persisted',
-        note: null,
-        chapter: null,
-        posFormat: 'xpointer',
-        pos0: '/body/DocFragment[7]/body/p[1]/text().0',
-        pos1: null,
-        pageno: null,
-      },
-    ];
-    (deps.client.exchangeAnnotations as ReturnType<typeof vi.fn>).mockResolvedValue(response);
-    (deps.client.ackAnnotations as ReturnType<typeof vi.fn>).mockImplementation(async () => {
-      order.push('ack');
-    });
-
-    await runBookOrbitNotesPass(deps);
-    expect(order).toEqual(['merge', 'ack']);
-  });
-
-  it('does not ack or advance watermark when mergeNotes rejects', async () => {
-    const deps = makeDeps({
-      mergeNotes: vi.fn(async () => {
-        throw new Error('disk full');
-      }),
-    });
-    const response = emptyExchangeResponse();
-    response.results[0]!.toApply.add = [
-      {
-        serverId: 22,
-        version: 1,
-        datetime: '2026-08-02 09:00:00',
-        datetimeUpdated: null,
-        drawer: 'lighten',
-        color: 'yellow',
-        text: 'unsaved',
-        note: null,
-        chapter: null,
-        posFormat: 'xpointer',
-        pos0: '/body/DocFragment[7]/body/p[1]/text().0',
-        pos1: null,
-        pageno: null,
-      },
-    ];
-    (deps.client.exchangeAnnotations as ReturnType<typeof vi.fn>).mockResolvedValue(response);
-
-    await expect(runBookOrbitNotesPass(deps)).rejects.toThrow('disk full');
-    expect(deps.client.ackAnnotations).not.toHaveBeenCalled();
-    expect(deps.store.setWatermark).not.toHaveBeenCalled();
-  });
-
-  it('does not re-push pulled annotations or bookmarks on the next pass even when clock advances mid-pass', async () => {
-    let clock = NOW;
-    const notes: BookNote[] = [];
-    const store = makeStore();
-    const deps = makeDeps({
-      store,
-      now: () => {
-        clock += 500;
-        return clock;
-      },
-      getNotes: () => notes,
-      mergeNotes: async (upserts) => {
-        notes.push(...upserts);
-      },
-    });
-    (deps.client.getVersion as ReturnType<typeof vi.fn>).mockResolvedValue({
-      pluginVersion: '1',
-      serverVersion: '1',
-      capabilities: ['bookmarkSync'],
-    });
-    const annResp = emptyExchangeResponse();
-    annResp.results[0]!.toApply.add = [
-      {
-        serverId: 30,
-        version: 1,
-        datetime: '2026-08-05 12:10:00', // 10 min ahead of client clock
-        datetimeUpdated: null,
-        drawer: 'lighten',
-        color: 'yellow',
-        text: 'remote highlight',
-        note: null,
-        chapter: null,
-        posFormat: 'xpointer',
-        pos0: '/body/DocFragment[7]/body/p[1]/text().0',
-        pos1: null,
-        pageno: null,
-      },
-    ];
-    const bmResp = emptyBookmarkResponse();
-    bmResp.results[0]!.toApply.add = [
-      {
-        serverId: 31,
-        pos: '/body/DocFragment[7]/body/p[2]/text().0',
-        pageno: 4,
-        title: 'Ch 1',
-      },
-    ];
-    (deps.client.exchangeAnnotations as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce(annResp)
-      .mockResolvedValueOnce(emptyExchangeResponse());
-    (deps.client.exchangeBookmarks as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce(bmResp)
-      .mockResolvedValueOnce(emptyBookmarkResponse());
-
-    await runBookOrbitNotesPass(deps);
-    expect(notes).toHaveLength(2);
-
-    // Second pass: nothing was edited locally, so changes must be empty.
-    await runBookOrbitNotesPass(deps);
-    const secondAnnReq = (deps.client.exchangeAnnotations as ReturnType<typeof vi.fn>).mock
-      .calls[1]![0][0];
-    const secondBmReq = (deps.client.exchangeBookmarks as ReturnType<typeof vi.fn>).mock
-      .calls[1]![0][0];
-    expect(secondAnnReq.changes).toHaveLength(0);
-    expect(secondBmReq.changes).toHaveLength(0);
-  });
-
-  it('skips ink, notebook, and excerpt notes when populating xpointers', async () => {
-    const ink = makeNote({ id: 'ink1', type: 'ink', xpointer0: undefined });
-    const nb = makeNote({ id: 'nb1', type: 'notebook', xpointer0: undefined });
-    const ex = makeNote({ id: 'ex1', type: 'excerpt', xpointer0: undefined });
-    const deps = makeDeps({ getNotes: () => [ink, nb, ex] });
-
-    await runBookOrbitNotesPass(deps);
-    expect(deps.populateXPointers).not.toHaveBeenCalled();
-    expect(deps.mergeNotes).not.toHaveBeenCalled();
-  });
-
-  it('caps runaway more:true pull pagination loops', async () => {
-    const deps = makeDeps();
-    const moreResp = emptyExchangeResponse();
-    moreResp.results[0]!.more = true;
-    (deps.client.exchangeAnnotations as ReturnType<typeof vi.fn>).mockResolvedValue(moreResp);
-
-    await runBookOrbitNotesPass(deps);
-    // 1 initial chunk + 20 capped follow-up pages
-    expect(deps.client.exchangeAnnotations).toHaveBeenCalledTimes(21);
-  });
-
-  it('deduplicates redundant book-state uploads via lastSentBookState', async () => {
-    const onBookStateSent = vi.fn();
-    const deps = makeDeps({
-      syncNotes: false,
-      syncBookStates: true,
-      book: {
-        hash: HASH,
-        title: 'A Book',
-        readingStatus: 'finished',
-        readingStatusUpdatedAt: Date.UTC(2026, 7, 4, 6, 0, 0),
-      },
-      lastSentBookState: { status: 'complete', statusModified: '2026-08-04' },
-      onBookStateSent,
-    });
-    await runBookOrbitNotesPass(deps);
-    expect(deps.client.uploadBookStates).not.toHaveBeenCalled();
-    expect(onBookStateSent).not.toHaveBeenCalled();
-  });
-
-  it('calls onBookStateSent on upload success, skips it on failure, and re-uploads when status changes', async () => {
-    const onBookStateSent = vi.fn();
-    const deps = makeDeps({
-      syncNotes: false,
-      syncBookStates: true,
-      book: {
-        hash: HASH,
-        title: 'A Book',
-        readingStatus: 'finished',
-        readingStatusUpdatedAt: undefined,
-      },
-      onBookStateSent,
-    });
-    await runBookOrbitNotesPass(deps);
-    expect(deps.client.uploadBookStates).toHaveBeenCalledTimes(1);
-    expect(onBookStateSent).toHaveBeenCalledWith({
-      status: 'complete',
-      statusModified: '2026-08-05',
-    });
-
-    // When readingStatusUpdatedAt is undefined, same status deduplicates even on a later date.
-    const nextDay = makeDeps({
-      syncNotes: false,
-      syncBookStates: true,
-      now: () => NOW + 2 * 86400_000,
-      book: { hash: HASH, title: 'A Book', readingStatus: 'finished' },
-      lastSentBookState: { status: 'complete', statusModified: '2026-08-05' },
-      onBookStateSent,
-    });
-    await runBookOrbitNotesPass(nextDay);
-    expect(nextDay.client.uploadBookStates).not.toHaveBeenCalled();
-
-    // When uploadBookStates rejects, onBookStateSent is not called.
-    const failing = makeDeps({
-      syncNotes: false,
-      syncBookStates: true,
-      book: { hash: HASH, title: 'A Book', readingStatus: 'abandoned' },
-      lastSentBookState: { status: 'complete', statusModified: '2026-08-05' },
-      onBookStateSent,
-    });
-    (failing.client.uploadBookStates as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
-      new Error('offline'),
-    );
-    await runBookOrbitNotesPass(failing);
-    expect(failing.client.uploadBookStates).toHaveBeenCalledTimes(1);
-    expect(onBookStateSent).toHaveBeenCalledTimes(1);
-  });
-
-  it('persists bookmarks via mergeNotes before ackBookmarks and aborts ack on mergeNotes rejection', async () => {
-    const order: string[] = [];
-    const store = makeStore();
-    const deps = makeDeps({
-      store,
-      mergeNotes: vi.fn(async () => {
-        order.push('merge');
-      }),
-    });
-    (deps.client.getVersion as ReturnType<typeof vi.fn>).mockResolvedValue({
-      pluginVersion: '1',
-      serverVersion: '1',
-      capabilities: ['bookmarkSync'],
-    });
-    (deps.client.exchangeBookmarks as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      results: [
-        {
-          hash: HASH,
-          bookId: 1,
-          toApply: {
-            add: [
-              {
-                serverId: 41,
-                pos: '/body/DocFragment[3]/body/p[1]/text().0',
-                pageno: 3,
-                title: 'Ch 3',
-              },
-            ],
-            delete: [],
-          },
-          more: false,
-        },
-      ],
-      unmatched: [],
-    });
-    (deps.client.ackBookmarks as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => {
-      order.push('ack');
-    });
-
-    await runBookOrbitNotesPass(deps);
-    expect(order).toEqual(['merge', 'ack']);
-    expect(store.flushed).toBeGreaterThanOrEqual(2);
-
-    // Rejection stops ackBookmarks and keeps bookmarks watermark unchanged.
-    const failStore = makeStore();
-    const failing = makeDeps({
-      store: failStore,
-      mergeNotes: vi.fn(async () => {
-        throw new Error('disk full');
-      }),
-    });
-    (failing.client.getVersion as ReturnType<typeof vi.fn>).mockResolvedValue({
-      pluginVersion: '1',
-      serverVersion: '1',
-      capabilities: ['bookmarkSync'],
-    });
-    (failing.client.exchangeBookmarks as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      results: [
-        {
-          hash: HASH,
-          bookId: 1,
-          toApply: {
-            add: [
-              {
-                serverId: 42,
-                pos: '/body/DocFragment[4]/body/p[1]/text().0',
-                pageno: 4,
-                title: 'Ch 4',
-              },
-            ],
-            delete: [],
-          },
-          more: false,
-        },
-      ],
-      unmatched: [],
-    });
-    await expect(runBookOrbitNotesPass(failing)).rejects.toThrow('disk full');
-    expect(failing.client.ackBookmarks).not.toHaveBeenCalled();
-    expect(failStore.watermarks['bookmarks']).toBe(0);
-  });
-
-  it('skips mergeNotes when populateXPointers returns no resolved xpointer0', async () => {
-    const noXp = makeNote({ id: 'noxp', xpointer0: undefined });
-    const deps = makeDeps({
-      getNotes: () => [noXp],
-      populateXPointers: vi.fn(async () => [noXp]),
-    });
-    await runBookOrbitNotesPass(deps);
-    expect(deps.populateXPointers).toHaveBeenCalledTimes(1);
-    expect(deps.mergeNotes).not.toHaveBeenCalled();
-  });
-
-  it('handles unmatched during follow-up pull pages without advancing watermark', async () => {
-    const store = makeStore();
-    const deps = makeDeps({ store });
-    const page1 = emptyExchangeResponse();
-    page1.results[0]!.more = true;
-    (deps.client.exchangeAnnotations as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce(page1)
-      .mockResolvedValueOnce({ results: [], unmatched: [HASH] });
-
-    const counts: { pushed: number; pulled: number; unmatched?: boolean } = {
-      pushed: 0,
-      pulled: 0,
+  // BookOrbit deletes an acked note that a later complete key list leaves out,
+  // so a pull lost to a kill before it was saved is deleted on every device.
+  describe('acks a pull only once it is saved', () => {
+    const annotationAdd = {
+      serverId: 12,
+      version: 1,
+      datetime: '2026-08-02 09:00:00',
+      datetimeUpdated: null,
+      drawer: 'lighten',
+      color: 'yellow',
+      text: 'from server',
+      note: null,
+      chapter: null,
+      posFormat: 'xpointer' as const,
+      pos0: '/body/DocFragment[7]/body/p[1]/text().0',
+      pos1: null,
+      pageno: null,
     };
-    await runBookOrbitNotesPass(deps, counts);
-    expect(deps.onUnmatched).toHaveBeenCalledTimes(1);
-    expect(counts.unmatched).toBe(true);
-    expect(store.watermarks['annotations']).toBe(0);
+    const bookmarkAdd = {
+      serverId: 3,
+      pos: '/body/DocFragment[6]/body/p[1]/text().0',
+      pageno: null,
+      title: 'Chapter 2',
+    };
+
+    const pulling = (mergeNotes: NotesPassDeps['mergeNotes']) => {
+      const deps = makeDeps({ mergeNotes });
+      const annotations = emptyExchangeResponse();
+      annotations.results[0]!.toApply.add = [annotationAdd];
+      (deps.client.exchangeAnnotations as ReturnType<typeof vi.fn>).mockResolvedValue(annotations);
+      const bookmarks = emptyBookmarkResponse();
+      bookmarks.results[0]!.toApply.add = [bookmarkAdd];
+      (deps.client.exchangeBookmarks as ReturnType<typeof vi.fn>).mockResolvedValue(bookmarks);
+      (deps.client.getVersion as ReturnType<typeof vi.fn>).mockResolvedValue({
+        pluginVersion: '1',
+        serverVersion: '1',
+        capabilities: ['bookmarkSync'],
+      });
+      return deps;
+    };
+
+    it('waits for mergeNotes to finish before acking annotations and bookmarks', async () => {
+      const saves: (() => void)[] = [];
+      const mergeNotes = vi.fn(() => new Promise<void>((resolve) => saves.push(resolve)));
+      const deps = pulling(mergeNotes);
+      const pass = runBookOrbitNotesPass(deps);
+
+      await vi.waitFor(() => expect(saves.length).toBeGreaterThan(0));
+      expect(deps.client.ackAnnotations).not.toHaveBeenCalled();
+      saves[0]!();
+      await vi.waitFor(() => expect(saves).toHaveLength(2));
+      expect(deps.client.ackAnnotations).toHaveBeenCalledTimes(1);
+      expect(deps.client.ackBookmarks).not.toHaveBeenCalled();
+      saves[1]!();
+      await pass;
+      expect(deps.client.ackBookmarks).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not ack or advance the watermark when saving the pull fails', async () => {
+      const deps = pulling(vi.fn(async () => Promise.reject(new Error('disk full'))));
+      await expect(runBookOrbitNotesPass(deps)).rejects.toThrow('disk full');
+      expect(deps.client.ackAnnotations).not.toHaveBeenCalled();
+      expect(deps.store.setWatermark).not.toHaveBeenCalled();
+    });
   });
 
-  it('re-reads fresh notes before bookmarks phase so concurrent bookmark edits during annotations phase are pushed', async () => {
-    const notes: BookNote[] = [makeNote({ id: 'ann1' })];
-    let clock = NOW;
+  it('merges only the notes that gained an xpointer, so a failed conversion writes nothing', async () => {
+    const needs = makeNote({ id: 'needs', xpointer0: undefined });
     const deps = makeDeps({
-      now: () => clock,
-      getNotes: () => [...notes],
+      getNotes: () => [needs],
+      populateXPointers: vi.fn(async (notes: BookNote[]) => notes),
     });
-    (deps.client.getVersion as ReturnType<typeof vi.fn>).mockResolvedValue({
-      pluginVersion: '1',
-      serverVersion: '1',
-      capabilities: ['bookmarkSync'],
-    });
-    (deps.client.exchangeAnnotations as ReturnType<typeof vi.fn>).mockImplementationOnce(
-      async () => {
-        // User creates a bookmark while the annotations exchange is in flight.
-        clock += 500;
-        notes.push(
-          makeNote({
-            id: 'bm-concurrent',
-            type: 'bookmark',
-            xpointer0: '/body/DocFragment[9]/body/p[1]/text().0',
-            createdAt: clock,
-            updatedAt: clock,
-          }),
-        );
-        clock += 100;
-        return emptyExchangeResponse();
-      },
-    );
-
     await runBookOrbitNotesPass(deps);
-    const bmReq = (deps.client.exchangeBookmarks as ReturnType<typeof vi.fn>).mock.calls[0]![0][0];
-    expect(bmReq.changes).toHaveLength(1);
-    expect(bmReq.changes[0]!.pos).toBe('/body/DocFragment[9]/body/p[1]/text().0');
+    expect(deps.mergeNotes).not.toHaveBeenCalled();
   });
 });
 

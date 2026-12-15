@@ -81,7 +81,6 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
     if (existingIndex === -1) return;
     annotations[existingIndex]!.updatedAt = nextBooknoteStamp(annotations[existingIndex]!);
     annotations[existingIndex]!.text = draftText;
-    delete annotations[existingIndex]!.noteCleared;
     const updatedConfig = updateBooknotes(bookKey, annotations);
     if (updatedConfig) {
       saveConfig(envConfig, bookKey, updatedConfig, settings);

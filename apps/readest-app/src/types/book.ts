@@ -220,8 +220,6 @@ export interface BookNote {
   style?: HighlightStyle;
   color?: HighlightColor;
   note: string;
-  /** Set when the user explicitly cleared the note text (distinguishes cleared pulled bookmarks from untouched ones). */
-  noteCleared?: boolean;
   /**
    * If true, this annotation should be applied to every occurrence of `text`
    * within the same section (chapter/spine item), in addition to the original

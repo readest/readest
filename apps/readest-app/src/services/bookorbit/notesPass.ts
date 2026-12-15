@@ -1,4 +1,4 @@
-import type { BookNote, BookNoteType, ReadingStatus } from '@/types/book';
+import type { BookNote, ReadingStatus } from '@/types/book';
 import type { BookOrbitSettings } from '@/types/settings';
 import {
   applyAnnotationResult,
@@ -13,22 +13,6 @@ import { formatKoDate, formatKoDatetime, readingStatusToBookOrbit } from './note
 import type { ExchangeKey, KoAnnotation, KoBookmark } from './types';
 
 const MAX_CHANGES_PER_REQUEST = 50;
-const MAX_PULL_PAGES = 20;
-const SYNCABLE_NOTE_TYPES = new Set<BookNoteType>(['annotation', 'bookmark']);
-
-export interface SentBookState {
-  status: 'reading' | 'complete' | 'abandoned';
-  statusModified: string;
-}
-
-export interface MergeNotesOptions {
-  /** Note IDs from remote `toApply.add` that may revive a pre-pass local tombstone. */
-  reviveIds?: ReadonlySet<string>;
-  /** Timestamp when the phase started; tombstones created at or after this are never revived. */
-  passStart?: number;
-  /** Persist only freshly derived xpointer0/xpointer1 onto unchanged live notes without replaying other fields. */
-  xpointersOnly?: boolean;
-}
 
 export interface NotesSyncStore {
   getIdentities(bookHash: string): Promise<Map<string, BookOrbitNoteIdentity>>;
@@ -69,12 +53,12 @@ export interface NotesPassDeps {
   book: NotesPassBook;
   /** Current booknotes of the book, tombstones included. */
   getNotes: () => BookNote[];
-  /** Merge pulled/edited notes by id and tombstone the listed note ids, persisting before ack. */
-  mergeNotes: (
-    upserts: BookNote[],
-    deleteNoteIds: string[],
-    options?: MergeNotesOptions,
-  ) => void | Promise<void>;
+  /**
+   * Merge pulled/edited notes by id, tombstone the listed note ids, and save
+   * them. The pass acks only after it resolves: BookOrbit deletes an acked note
+   * that a later key list leaves out.
+   */
+  mergeNotes: (upserts: BookNote[], deleteNoteIds: string[]) => Promise<void>;
   resolvePosition: PositionResolver;
   /** Fill xpointer0/1 from cfi for the given notes (returns the enriched notes). */
   populateXPointers: (notes: BookNote[]) => Promise<BookNote[]>;
@@ -90,9 +74,6 @@ export interface NotesPassDeps {
   now: () => number;
   /** One-time hint that the book is not matched on the BookOrbit server. */
   onUnmatched: () => void;
-  /** Last book state pushed for this book in the current session, to avoid redundant uploads. */
-  lastSentBookState?: SentBookState | null;
-  onBookStateSent?: (state: SentBookState) => void;
 }
 
 const chunkChanges = <T>(changes: T[]): T[][] => {
@@ -106,19 +87,15 @@ const chunkChanges = <T>(changes: T[]): T[][] => {
 
 interface ExchangePhase<TChange> {
   kind: BookOrbitWatermarkKind;
-  passStart: number;
   keys: ExchangeKey[];
   changes: TChange[];
   keyToNote: Map<string, BookNote>;
-  exchange: (
-    request: {
-      hash: string;
-      keys: ExchangeKey[];
-      keysComplete: boolean;
-      changes: TChange[];
-    },
-    passStart: number,
-  ) => Promise<{ more: boolean; unmatched: boolean } | null>;
+  exchange: (request: {
+    hash: string;
+    keys: ExchangeKey[];
+    keysComplete: boolean;
+    changes: TChange[];
+  }) => Promise<{ more: boolean; unmatched: boolean } | null>;
 }
 
 /** Annotation exchange (+ack), then bookmark exchange when the server supports it. */
@@ -127,77 +104,38 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
   const hash = deps.book.hash;
 
   // Notes created in Readest carry only a CFI until a sync path needs the
-  // KOReader position; fill the cache per phase and persist it only after that
-  // phase succeeds so a failed network exchange still re-enriches and pushes
-  // pre-watermark notes on retry. Non-syncable types (ink/notebook/excerpt) are
-  // never touched.
-  const enrichForType = async (noteType: 'annotation' | 'bookmark'): Promise<BookNote[]> => {
-    const needsPointers = deps
-      .getNotes()
-      .filter(
-        (note) =>
-          !note.deletedAt &&
-          note.type === noteType &&
-          SYNCABLE_NOTE_TYPES.has(note.type) &&
-          note.cfi &&
-          !note.xpointer0,
-      );
-    if (needsPointers.length === 0) return [];
+  // KOReader position; fill the cache before building keys. The enriched
+  // notes are overlaid locally so this pass doesn't depend on the merge
+  // having landed in the store yet.
+  let notes = deps.getNotes();
+  const needsPointers = notes.filter((note) => !note.deletedAt && note.cfi && !note.xpointer0);
+  if (needsPointers.length > 0) {
     const enriched = await deps.populateXPointers(needsPointers);
-    return enriched.filter((note) => Boolean(note.xpointer0));
-  };
-
-  const snapshotNotesWith = (withPointers: BookNote[]): BookNote[] => {
-    if (withPointers.length === 0) return deps.getNotes();
-    const byId = new Map(withPointers.map((note) => [note.id, note]));
-    return deps.getNotes().map((note) => {
-      if (note.xpointer0 || note.deletedAt) return note;
-      const enriched = byId.get(note.id);
-      return enriched
-        ? { ...note, xpointer0: enriched.xpointer0, xpointer1: enriched.xpointer1 }
-        : note;
-    });
-  };
+    const gained = enriched.filter((note) => note.xpointer0);
+    if (gained.length > 0) await deps.mergeNotes(gained, []);
+    const enrichedById = new Map(enriched.map((note) => [note.id, note]));
+    notes = notes.map((note) => enrichedById.get(note.id) ?? note);
+  }
 
   const identities = await store.getIdentities(hash);
   const identityOf = (note: BookNote): string =>
     identities.get(note.id)?.datetime ?? formatKoDatetime(note.createdAt);
 
-  const persistIdentities = async (
-    entries: { noteId: string; datetime: string; serverId: number }[],
-  ): Promise<void> => {
-    if (entries.length === 0) return;
-    for (const identity of entries) {
-      await store.setIdentity(hash, identity.noteId, {
-        datetime: identity.datetime,
-        serverId: identity.serverId,
-      });
-      identities.set(identity.noteId, {
-        datetime: identity.datetime,
-        serverId: identity.serverId,
-      });
-    }
-    await store.flush();
-  };
-
   const runPhase = async <TChange extends KoAnnotation | KoBookmark>(
     phase: ExchangePhase<TChange>,
-  ): Promise<boolean> => {
-    const { passStart } = phase;
+  ): Promise<void> => {
+    const passStart = deps.now();
     let unmatched = false;
     let more = false;
 
     const chunks = chunkChanges(phase.changes);
     for (let i = 0; i < chunks.length; i++) {
-      const outcome = await phase.exchange(
-        {
-          hash,
-          keys: i === 0 ? phase.keys : [],
-          keysComplete: i === 0,
-          changes: chunks[i]!,
-        },
-        passStart,
-      );
+      const outcome = await phase.exchange({
+        hash,
+        keys: i === 0 ? phase.keys : [],
+        keysComplete: i === 0,
+        changes: chunks[i]!,
+      });
       if (!outcome) {
         unmatched = true;
         break;
@@ -205,59 +143,36 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
       counts.pushed += chunks[i]!.length;
       more = outcome.more;
     }
-    let pullPages = 0;
-    while (!unmatched && more && pullPages < MAX_PULL_PAGES) {
-      pullPages += 1;
-      const outcome = await phase.exchange(
-        { hash, keys: [], keysComplete: false, changes: [] },
-        passStart,
-      );
-      if (!outcome) {
-        unmatched = true;
-        break;
-      }
+    while (!unmatched && more) {
+      const outcome = await phase.exchange({ hash, keys: [], keysComplete: false, changes: [] });
+      if (!outcome) break;
       more = outcome.more;
     }
     if (unmatched) {
       deps.onUnmatched();
       counts.unmatched = true;
-      return false;
-    }
-    if (more) {
-      console.warn(
-        '[BookOrbit] pull pagination cap reached; remaining items deferred to next pass',
-        { hash, kind: phase.kind, pullPages },
-      );
+      return;
     }
     await store.setWatermark(hash, phase.kind, passStart);
     await store.flush();
-    return true;
   };
 
-  // Annotations. Sample passStart synchronously right before snapshotting
-  // getNotes() so concurrent local edits made during async work above never
-  // fall behind the watermark.
+  // Annotations.
   {
-    const withPointers = await enrichForType('annotation');
-    const watermark = await store.getWatermark(hash, 'annotations');
-    const passStart = deps.now();
-    const notes = snapshotNotesWith(withPointers);
     const { request, keyToNote } = buildAnnotationExchangeBook(
       hash,
       notes,
       identityOf,
       deps.chapterForNote,
-      watermark,
+      await store.getWatermark(hash, 'annotations'),
       Number.MAX_SAFE_INTEGER,
-      withPointers.length > 0 ? new Set(withPointers.map((n) => n.id)) : undefined,
     );
-    const completed = await runPhase<KoAnnotation>({
+    await runPhase<KoAnnotation>({
       kind: 'annotations',
-      passStart,
       keys: request.keys,
       changes: request.changes,
       keyToNote,
-      exchange: async (chunkRequest, phaseStart) => {
+      exchange: async (chunkRequest) => {
         const response = await client.exchangeAnnotations([chunkRequest]);
         if (response.unmatched.includes(hash)) return null;
         const result = response.results.find((entry) => entry.hash === hash);
@@ -267,25 +182,28 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
           result,
           keyToNote,
           deps.resolvePosition,
-          phaseStart,
+          deps.now(),
         );
         if (plan.upserts.length > 0 || plan.deleteNoteIds.length > 0) {
-          await deps.mergeNotes(plan.upserts, plan.deleteNoteIds, {
-            reviveIds: new Set(plan.reviveNoteIds),
-            passStart: phaseStart,
-          });
+          await deps.mergeNotes(plan.upserts, plan.deleteNoteIds);
           counts.pulled += plan.upserts.length + plan.deleteNoteIds.length;
         }
-        await persistIdentities(plan.identities);
         if (plan.ack.applied.length > 0 || plan.ack.deleted.length > 0) {
           await client.ackAnnotations([plan.ack]);
+        }
+        for (const identity of plan.identities) {
+          await store.setIdentity(hash, identity.noteId, {
+            datetime: identity.datetime,
+            serverId: identity.serverId,
+          });
+          identities.set(identity.noteId, {
+            datetime: identity.datetime,
+            serverId: identity.serverId,
+          });
         }
         return { more: result.more, unmatched: false };
       },
     });
-    if (completed && withPointers.length > 0) {
-      await deps.mergeNotes(withPointers, [], { xpointersOnly: true });
-    }
   }
 
   // Bookmarks, only against servers that advertise the capability.
@@ -294,26 +212,20 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
     .then((version) => version.capabilities)
     .catch((): string[] => []);
   if (capabilities.includes('bookmarkSync')) {
-    const withPointers = await enrichForType('bookmark');
-    const watermark = await store.getWatermark(hash, 'bookmarks');
-    const passStart = deps.now();
-    const notes = snapshotNotesWith(withPointers);
     const { request, keyToNote } = buildBookmarkExchangeBook(
       hash,
       notes,
       identityOf,
       deps.chapterForNote,
-      watermark,
+      await store.getWatermark(hash, 'bookmarks'),
       Number.MAX_SAFE_INTEGER,
-      withPointers.length > 0 ? new Set(withPointers.map((n) => n.id)) : undefined,
     );
-    const completed = await runPhase<KoBookmark>({
+    await runPhase<KoBookmark>({
       kind: 'bookmarks',
-      passStart,
       keys: request.keys,
       changes: request.changes,
       keyToNote,
-      exchange: async (chunkRequest, phaseStart) => {
+      exchange: async (chunkRequest) => {
         const response = await client.exchangeBookmarks([chunkRequest]);
         if (response.unmatched.includes(hash)) return null;
         const result = response.results.find((entry) => entry.hash === hash);
@@ -323,25 +235,28 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
           result,
           keyToNote,
           deps.resolvePosition,
-          phaseStart,
+          deps.now(),
         );
         if (plan.upserts.length > 0 || plan.deleteNoteIds.length > 0) {
-          await deps.mergeNotes(plan.upserts, plan.deleteNoteIds, {
-            reviveIds: new Set(plan.reviveNoteIds),
-            passStart: phaseStart,
-          });
+          await deps.mergeNotes(plan.upserts, plan.deleteNoteIds);
           counts.pulled += plan.upserts.length + plan.deleteNoteIds.length;
         }
-        await persistIdentities(plan.identities);
         if (plan.ack.applied.length > 0 || plan.ack.deleted.length > 0) {
           await client.ackBookmarks([plan.ack]);
+        }
+        for (const identity of plan.identities) {
+          await store.setIdentity(hash, identity.noteId, {
+            datetime: identity.datetime,
+            serverId: identity.serverId,
+          });
+          identities.set(identity.noteId, {
+            datetime: identity.datetime,
+            serverId: identity.serverId,
+          });
         }
         return { more: result.more, unmatched: false };
       },
     });
-    if (completed && withPointers.length > 0) {
-      await deps.mergeNotes(withPointers, [], { xpointersOnly: true });
-    }
   }
 };
 
@@ -394,25 +309,16 @@ export const runBookOrbitNotesPass = async (
   if (deps.syncBookStates) {
     const status = readingStatusToBookOrbit(book.readingStatus);
     if (status) {
-      const statusModified = formatKoDate(book.readingStatusUpdatedAt ?? deps.now());
-      const prev = deps.lastSentBookState;
-      const alreadySent =
-        prev != null &&
-        prev.status === status &&
-        (book.readingStatusUpdatedAt == null || prev.statusModified === statusModified);
-      if (!alreadySent) {
-        try {
-          await client.uploadBookStates([
-            {
-              hash,
-              status,
-              statusModified,
-            },
-          ]);
-          deps.onBookStateSent?.({ status, statusModified });
-        } catch (error) {
-          console.warn('[BookOrbit] book-states push failed', error);
-        }
+      try {
+        await client.uploadBookStates([
+          {
+            hash,
+            status,
+            statusModified: formatKoDate(book.readingStatusUpdatedAt ?? deps.now()),
+          },
+        ]);
+      } catch (error) {
+        console.warn('[BookOrbit] book-states push failed', error);
       }
     }
   }

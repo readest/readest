@@ -19,11 +19,7 @@ export const formatKoDatetime = (ms: number): string => {
 
 export const formatKoDate = (ms: number): string => formatKoDatetime(ms).slice(0, 10);
 
-export const parseKoDatetime = (dt?: string | null): number => {
-  if (!dt) return Number.NaN;
-  const iso = dt.trim().replace(' ', 'T');
-  return Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : `${iso}Z`);
-};
+export const parseKoDatetime = (dt: string): number => Date.parse(`${dt.replace(' ', 'T')}Z`);
 
 export const bookOrbitKey = (datetime: string, pos: string): string => md5(`${datetime}|${pos}`);
 
@@ -101,12 +97,11 @@ export const noteToKoAnnotation = (
     pos0: note.xpointer0,
   };
   if (note.xpointer1) ann.pos1 = note.xpointer1;
-  if (note.page != null) ann.pageno = note.page;
   if (note.updatedAt > note.createdAt) ann.datetimeUpdated = formatKoDatetime(note.updatedAt);
   const color = koColorForNote(note.color);
   if (color) ann.color = color;
   if (note.text) ann.text = note.text;
-  if (note.note !== undefined) ann.note = note.note;
+  if (note.note) ann.note = note.note;
   const chapterLabel = normalizeKoChapter(chapter);
   if (chapterLabel) ann.chapter = chapterLabel;
   return ann;

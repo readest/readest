@@ -104,28 +104,6 @@ describe('noteToKoAnnotation', () => {
       'Chapter 3: Home',
     );
   });
-
-  it('preserves an explicit empty note string so clearing a note syncs to the server', () => {
-    const cleared = { ...baseNote, note: '' };
-    const ann = noteToKoAnnotation(cleared, '2026-08-01 12:30:05');
-    expect(ann?.note).toBe('');
-    expect('note' in ann!).toBe(true);
-  });
-
-  it('includes pageno when note.page is set', () => {
-    const paged = { ...baseNote, page: 42 };
-    expect(noteToKoAnnotation(paged, '2026-08-01 12:30:05')?.pageno).toBe(42);
-  });
-});
-
-describe('parseKoDatetime', () => {
-  it('handles timezone-bearing ISO strings and nullish inputs without throwing', () => {
-    expect(parseKoDatetime('2026-08-01T09:00:00Z')).toBe(Date.UTC(2026, 7, 1, 9, 0, 0));
-    expect(parseKoDatetime('2026-08-01T11:00:00+02:00')).toBe(Date.UTC(2026, 7, 1, 9, 0, 0));
-    expect(Number.isNaN(parseKoDatetime(null))).toBe(true);
-    expect(Number.isNaN(parseKoDatetime(undefined))).toBe(true);
-    expect(Number.isNaN(parseKoDatetime(''))).toBe(true);
-  });
 });
 
 describe('normalizeKoChapter', () => {

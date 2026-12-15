@@ -42,19 +42,6 @@ let readSinceLibrarySave = new Set<string>();
 // The tombstones of those. Purging clears the progress of the row and removes
 // the config; any other delete keeps the config for when the book comes back.
 const deletedWhileReading = new Map<string, Book>();
-
-// Per-book serialization queue so concurrent saveConfig calls never write stale snapshots out of order.
-const saveConfigQueue = new Map<string, Promise<void>>();
-const booknotesRevision = new Map<string, number>();
-const booknotesVersionByRef = new WeakMap<BookNote[], number>();
-const lastSavedBooknotes = new Map<string, { booknotes: BookNote[]; version: number }>();
-
-const bumpBooknotesVersion = (hash: string, booknotes: BookNote[]): number => {
-  const next = (booknotesRevision.get(hash) ?? 0) + 1;
-  booknotesRevision.set(hash, next);
-  booknotesVersionByRef.set(booknotes, next);
-  return next;
-};
 const saveLibraryAfterReading = (appService: LibrarySaver) => {
   const hashes = readSinceLibrarySave;
   readSinceLibrarySave = new Set();
@@ -160,12 +147,9 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
         console.warn('No config found for book', id);
         return state;
       }
-      let update = partialConfig;
-      if (partialConfig.booknotes) {
-        const filtered = discardUnanchoredBooknotes(partialConfig.booknotes);
-        bumpBooknotesVersion(id, filtered);
-        update = { ...partialConfig, booknotes: filtered };
-      }
+      const update = partialConfig.booknotes
+        ? { ...partialConfig, booknotes: discardUnanchoredBooknotes(partialConfig.booknotes) }
+        : partialConfig;
       return {
         booksData: {
           ...state.booksData,
@@ -183,119 +167,52 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
     config: BookConfig,
     settings: SystemSettings,
   ) => {
+    const appService = await envConfig.getAppService();
+    const { library, hashIndex, setLibrary } = useLibraryStore.getState();
     const hash = bookKey.split('-')[0]!;
-    const liveAtEnqueue = get().getConfig(bookKey);
-    if (liveAtEnqueue?.booknotes && !booknotesVersionByRef.has(liveAtEnqueue.booknotes)) {
-      booknotesVersionByRef.set(liveAtEnqueue.booknotes, booknotesRevision.get(hash) ?? 0);
-    }
-    const callerNotesVersion = config.booknotes
-      ? (booknotesVersionByRef.get(config.booknotes) ?? booknotesRevision.get(hash) ?? 0)
-      : (booknotesRevision.get(hash) ?? 0);
-    const prev = saveConfigQueue.get(hash) ?? Promise.resolve();
-    const run = prev
-      .catch(() => {})
-      .then(async () => {
-        const appService = await envConfig.getAppService();
-        const { library, hashIndex, setLibrary } = useLibraryStore.getState();
-        const idx = hashIndex.get(hash);
-        const now = Date.now();
-        if (idx === undefined) {
-          const deleted = deletedWhileReading.get(hash);
-          if (deleted && deleted.progress !== null) {
-            get().setConfig(bookKey, { updatedAt: now });
-            await appService.saveBookConfig(deleted, { ...config, updatedAt: now }, settings);
-          }
-          return;
-        }
-
-        // Immutably move the book to the front of the library with updated
-        // progress and timestamps. We do NOT mutate the existing book object or
-        // the existing library array — Zustand subscribers see fresh references
-        // and the visibleLibrary cache stays in sync via setLibrary's full update.
-        const original = library[idx]!;
-        const updatedBook: Book = {
-          ...original,
-          progress: config.progress,
-          updatedAt: now,
-          downloadedAt: original.downloadedAt || now,
-        };
-        const newLibrary = [updatedBook, ...library.slice(0, idx), ...library.slice(idx + 1)];
-        // Before the stamped row is in the library, where a save another open book
-        // scheduled can pick it up.
-        readSinceLibrarySave.add(hash);
-        setLibrary(newLibrary);
-
-        // Preserve newer booknotes committed to the store or disk while this
-        // saveConfig call was waiting in the queue (e.g. a close-book snapshot
-        // queued while a BookOrbit notes merge was finishing). Tracked by an
-        // explicit booknotes revision rather than config.updatedAt so ordinary
-        // progress saves never clobber a queued notes merge.
-        const liveConfig = get().getConfig(bookKey);
-        const liveNotes = liveConfig?.booknotes;
-        if (liveNotes && !booknotesVersionByRef.has(liveNotes)) {
-          if (liveNotes !== liveAtEnqueue?.booknotes) {
-            bumpBooknotesVersion(hash, liveNotes);
-          } else {
-            booknotesVersionByRef.set(liveNotes, booknotesRevision.get(hash) ?? 0);
-          }
-        }
-        const liveVersion = liveNotes ? (booknotesVersionByRef.get(liveNotes) ?? 0) : 0;
-        const lastSaved = lastSavedBooknotes.get(hash);
-        let preservedBooknotes: BookNote[] | undefined;
-        let newestVersion = callerNotesVersion;
-        if (liveNotes && liveNotes !== config.booknotes && liveVersion > newestVersion) {
-          preservedBooknotes = liveNotes;
-          newestVersion = liveVersion;
-        }
-        if (
-          lastSaved &&
-          lastSaved.booknotes !== config.booknotes &&
-          lastSaved.version > newestVersion
-        ) {
-          preservedBooknotes = lastSaved.booknotes;
-          newestVersion = lastSaved.version;
-        }
-
-        // Refresh updatedAt immutably via the store rather than mutating the
-        // caller-provided object. This notifies Zustand subscribers and works
-        // regardless of whether the caller passed the shared store config.
+    const idx = hashIndex.get(hash);
+    const now = Date.now();
+    if (idx === undefined) {
+      const deleted = deletedWhileReading.get(hash);
+      if (deleted && deleted.progress !== null) {
         get().setConfig(bookKey, { updatedAt: now });
-        const configToSave = {
-          ...config,
-          ...(preservedBooknotes ? { booknotes: preservedBooknotes } : {}),
-          updatedAt: now,
-        };
-        // Per-book config: still write eagerly — it's small (one book's
-        // settings + booknotes) and is the source of truth used by sync to
-        // reconstruct the shelf if library.json is missing or stale.
-        await appService.saveBookConfig(updatedBook, configToSave, settings);
-        if (configToSave.booknotes) {
-          let savedVersion = booknotesVersionByRef.get(configToSave.booknotes);
-          if (savedVersion === undefined) {
-            savedVersion = bumpBooknotesVersion(hash, configToSave.booknotes);
-          }
-          if (!lastSaved || savedVersion >= lastSaved.version) {
-            lastSavedBooknotes.set(hash, {
-              booknotes: configToSave.booknotes,
-              version: savedVersion,
-            });
-          }
-        }
-        // Marked again: another book's save may have used the mark up meanwhile.
-        readSinceLibrarySave.add(hash);
-        // Library JSON write: throttled (see scheduleLibrarySave docs) so a
-        // burst of saveConfig calls during reading doesn't fire IPC on every
-        // page turn.
-        scheduleLibrarySave(appService);
-      });
-    saveConfigQueue.set(hash, run);
-    try {
-      await run;
-    } finally {
-      if (saveConfigQueue.get(hash) === run) {
-        saveConfigQueue.delete(hash);
+        await appService.saveBookConfig(deleted, { ...config, updatedAt: now }, settings);
       }
+      return;
     }
+
+    // Immutably move the book to the front of the library with updated
+    // progress and timestamps. We do NOT mutate the existing book object or
+    // the existing library array — Zustand subscribers see fresh references
+    // and the visibleLibrary cache stays in sync via setLibrary's full update.
+    const original = library[idx]!;
+    const updatedBook: Book = {
+      ...original,
+      progress: config.progress,
+      updatedAt: now,
+      downloadedAt: original.downloadedAt || now,
+    };
+    const newLibrary = [updatedBook, ...library.slice(0, idx), ...library.slice(idx + 1)];
+    // Before the stamped row is in the library, where a save another open book
+    // scheduled can pick it up.
+    readSinceLibrarySave.add(hash);
+    setLibrary(newLibrary);
+
+    // Refresh updatedAt immutably via the store rather than mutating the
+    // caller-provided object. This notifies Zustand subscribers and works
+    // regardless of whether the caller passed the shared store config.
+    get().setConfig(bookKey, { updatedAt: now });
+    const configToSave = { ...config, updatedAt: now };
+    // Per-book config: still write eagerly — it's small (one book's
+    // settings + booknotes) and is the source of truth used by sync to
+    // reconstruct the shelf if library.json is missing or stale.
+    await appService.saveBookConfig(updatedBook, configToSave, settings);
+    // Marked again: another book's save may have used the mark up meanwhile.
+    readSinceLibrarySave.add(hash);
+    // Library JSON write: throttled (see scheduleLibrarySave docs) so a
+    // burst of saveConfig calls during reading doesn't fire IPC on every
+    // page turn.
+    scheduleLibrarySave(appService);
   },
   updateBooknotes: (key: string, booknotes: BookNote[]) => {
     let updatedConfig: BookConfig | undefined;
@@ -311,7 +228,6 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
           ]),
         ).values(),
       );
-      bumpBooknotesVersion(id, dedupedBooknotes);
       updatedConfig = {
         ...book.config,
         updatedAt: Date.now(),
