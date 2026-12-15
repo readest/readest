@@ -1,6 +1,11 @@
 import { FoliateView, ViewTTS } from '@/types/view';
 import { AppService } from '@/types/system';
-import type { PageInfo, PairedAudiobook, PairedAudiobookAbsSource } from '@/types/book';
+import type {
+  PageInfo,
+  PairedAudiobook,
+  PairedAudiobookAbsSource,
+  PairedAudiobookBookOrbitSource,
+} from '@/types/book';
 import { SectionItem } from '@/libs/document';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { transformTTSSectionDocument } from './transformDoc';
@@ -55,6 +60,7 @@ import {
   MediaOverlaySection,
   MediaOverlayTTS,
   MEDIA_OVERLAY_VOICE_ID,
+  type OverlayLocalTrack,
   type OverlayRecording,
   paragraphRangeOf,
 } from './mediaOverlay';
@@ -732,7 +738,8 @@ export class TTSController extends EventTarget {
   }
 
   #usesPairedAudiobook(book: FoliateView['book']): boolean {
-    return this.#pairedAudiobookAvailable(book);
+    // An audio-stripped ebook's own timings for the paired audiobook win.
+    return !this.#overlayRecording && this.#pairedAudiobookAvailable(book);
   }
 
   #attachNarrationSource(book: FoliateView['book']): void {
@@ -748,43 +755,39 @@ export class TTSController extends EventTarget {
         return;
       }
       if (source?.kind === 'bookorbit') {
-        // Streamed like the above, but the tracks cannot be handed to a media
-        // element as URLs at all: BookOrbit marks its audio
-        // `Cross-Origin-Resource-Policy: same-origin`, so `loadTrack` fetches
-        // each one natively and the composite plays it from a blob.
         this.ttsMediaOverlayClient.attachSource({
           ...(narrator ? { narrator } : {}),
           textHighlight: false,
-          resolveTracks: async () =>
-            (await import('@/services/bookorbit/narration')).bookOrbitNarrationTracks(source),
-          loadTrack: async (path) =>
-            (await import('@/services/bookorbit/narration')).loadBookOrbitTrack(path),
-          loadBlob: async () => {
-            throw new Error('BookOrbit server not found');
-          },
+          ...this.#bookOrbitStream(source),
         });
         return;
       }
       this.ttsMediaOverlayClient.attachSource({
         ...(narrator ? { narrator } : {}),
         textHighlight: false,
-        loadBlob: async (href) => await this.appService!.openFile(href, 'Books'),
-        resolveUrl: async (href) => {
-          const appService = this.appService!;
-          if (appService.appPlatform !== 'tauri' || appService.isMobileApp) return null;
-          const path = await appService.resolveFilePath(href, 'Books');
-          const { getLocalMediaUrl } = await import('@/services/audiobook/mediaProxy');
-          return (await getLocalMediaUrl(path, audioType(href))) ?? convertFileSrc(path);
-        },
-        resolvePath: async (href) => await this.appService!.resolveFilePath(href, 'Books'),
+        ...this.#localAudioSource(),
       });
       return;
     }
     if (this.#overlayRecording) {
-      const { source, narrator = book.media?.narrator } = this.#overlayRecording;
+      const { source, localTracks, narrator = book.media?.narrator } = this.#overlayRecording;
+      if (source?.kind === 'audiobookshelf') {
+        this.ttsMediaOverlayClient.attachSource({
+          ...(narrator ? { narrator } : {}),
+          ...this.#absStream(source),
+        });
+        return;
+      }
+      if (source?.kind === 'bookorbit') {
+        this.ttsMediaOverlayClient.attachSource({
+          ...(narrator ? { narrator } : {}),
+          ...this.#bookOrbitStream(source),
+        });
+        return;
+      }
       this.ttsMediaOverlayClient.attachSource({
         ...(narrator ? { narrator } : {}),
-        ...this.#absStream(source),
+        ...this.#localAudioSource(localTracks),
       });
       return;
     }
@@ -808,6 +811,87 @@ export class TTSController extends EventTarget {
         throw new Error('Audiobookshelf server not found');
       },
     };
+  }
+
+  // Streamed like ABS, but the tracks cannot be handed to a media element as
+  // URLs at all: BookOrbit marks its audio
+  // `Cross-Origin-Resource-Policy: same-origin`, so `loadTrack` fetches each
+  // one natively and the composite plays it from a blob.
+  #bookOrbitStream(source: PairedAudiobookBookOrbitSource) {
+    return {
+      resolveTracks: async () =>
+        (await import('@/services/bookorbit/narration')).bookOrbitNarrationTracks(source),
+      loadTrack: async (path: string) =>
+        (await import('@/services/bookorbit/narration')).loadBookOrbitTrack(path),
+      loadBlob: async () => {
+        throw new Error('BookOrbit server not found');
+      },
+    };
+  }
+
+  // A paired audiobook on the device. Several files paired with an
+  // audio-stripped ebook play as one timeline: from their paths on mobile,
+  // through the loopback proxy on desktop, from blobs on the web.
+  #localAudioSource(localTracks?: OverlayLocalTrack[]) {
+    const appService = this.appService!;
+    if (localTracks?.length) {
+      const isMobileTauri = appService.appPlatform === 'tauri' && appService.isMobileApp;
+      return {
+        resolveTracks: async () => {
+          if (appService.appPlatform === 'tauri') {
+            const resolvedPaths = await Promise.all(
+              localTracks.map((track) => appService.resolveFilePath(track.path, 'Books')),
+            );
+            if (isMobileTauri) {
+              return localTracks.map((track, i) => ({
+                url: resolvedPaths[i]!,
+                startOffset: track.startOffset,
+                duration: track.duration,
+              }));
+            }
+            const { getLocalMediaUrl } = await import('@/services/audiobook/mediaProxy');
+            const proxyUrls = await Promise.all(
+              localTracks.map((track, i) =>
+                getLocalMediaUrl(resolvedPaths[i]!, audioType(track.path)),
+              ),
+            );
+            // Use the loopback proxy only when every track resolves cleanly;
+            // mixing http:// URLs with relative paths would break HtmlAudioClock.
+            const allProxied = proxyUrls.every((url): url is string => !!url);
+            return localTracks.map((track, i) => ({
+              url: allProxied ? proxyUrls[i]! : track.path,
+              startOffset: track.startOffset,
+              duration: track.duration,
+            }));
+          }
+          return localTracks.map((track) => ({
+            url: track.path,
+            startOffset: track.startOffset,
+            duration: track.duration,
+          }));
+        },
+        ...(isMobileTauri
+          ? {}
+          : {
+              loadTrack: async (path: string) => {
+                const blob = await appService.openFile(path, 'Books');
+                return blob.type ? blob : new Blob([blob], { type: audioType(path) });
+              },
+            }),
+        loadBlob: async () => {
+          throw new Error('Local audiobook tracks unavailable');
+        },
+      };
+    }
+    const resolveUrl = async (href: string): Promise<string | null> => {
+      if (appService.appPlatform !== 'tauri' || appService.isMobileApp) return null;
+      const path = await appService.resolveFilePath(href, 'Books');
+      const { getLocalMediaUrl } = await import('@/services/audiobook/mediaProxy');
+      return (await getLocalMediaUrl(path, audioType(href))) ?? convertFileSrc(path);
+    };
+    const loadBlob = async (href: string) => await appService.openFile(href, 'Books');
+    const resolvePath = async (href: string) => await appService.resolveFilePath(href, 'Books');
+    return { loadBlob, resolveUrl, resolvePath };
   }
 
   #findNarratedSection(book: FoliateView['book'], from: number, direction: 1 | -1): number {

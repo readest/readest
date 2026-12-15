@@ -7,7 +7,7 @@
 // text-to-audio alignment is needed anywhere.
 
 import type { BookDoc } from '@/libs/document';
-import type { PairedAudiobookAbsSource } from '@/types/book';
+import type { PairedAudiobookAbsSource, PairedAudiobookBookOrbitSource } from '@/types/book';
 import { expandRangeOverRuby } from '@/utils/ruby';
 import { getTextFromRange } from '@/utils/sel';
 import { normalizeLyricText } from '@/utils/ttsLyrics';
@@ -42,13 +42,24 @@ export interface NarrationSentence {
 
 export type NarrationTextTiming = 'exact' | 'approximate';
 
-// One streamed recording that plays in place of the audio files a book's Media
-// Overlays name, for a book that came without them (#8598).
+export interface OverlayLocalTrack {
+  path: string;
+  startOffset: number;
+  duration: number;
+}
+
+// One external recording (Audiobookshelf, BookOrbit, or local paired audiobook)
+// that plays in place of the audio files a book's Media Overlays name, for a
+// read-aloud EPUB that came without embedded audio (#8598, #8658).
 export interface OverlayRecording {
   href: string;
   // Where each of those files starts in it, in seconds.
   offsets: Map<string, number>;
-  source: PairedAudiobookAbsSource;
+  source?: PairedAudiobookAbsSource | PairedAudiobookBookOrbitSource;
+  // Multi-file local paired audiobook tracks mapped onto one global timeline.
+  // Absent for single-file local audiobooks (played directly via `href`) and
+  // for streamed sources (whose tracks live on `source`).
+  localTracks?: OverlayLocalTrack[];
   narrator?: string;
 }
 

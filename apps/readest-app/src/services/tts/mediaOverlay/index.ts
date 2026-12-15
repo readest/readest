@@ -7,6 +7,7 @@ export {
   MediaOverlaySection,
   paragraphRangeOf,
   type NarrationPar,
+  type OverlayLocalTrack,
   type OverlayRecording,
 } from './MediaOverlaySection';
 export { MediaOverlayTTS } from './MediaOverlayTTS';
