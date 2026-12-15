@@ -304,19 +304,18 @@ describe('TOC of a PDF opened near its end', () => {
       </div>,
     );
     const lastPage = `button[aria-label="Page ${pages}"]`;
-    await expect.poll(() => document.querySelector(lastPage)).toBeTruthy();
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(document.querySelector(lastPage)).toBeTruthy();
-    // Regrouped to 4 a row: pages 117 to 120 share a row (with 3 it ends at 117).
-    const top = (page: number) =>
-      document.querySelector(`button[aria-label="Page ${page}"]`)!.getBoundingClientRect().top;
-    await expect.poll(() => top(117) - top(120)).toBe(0);
-    // And the list comes to the current page, not only rendering it ahead.
-    const inView = () => {
-      const page = document.querySelector(lastPage)!.getBoundingClientRect();
-      const view = document.querySelector('[data-virtuoso-scroller]')!.getBoundingClientRect();
-      return page.top >= view.top && page.bottom <= view.bottom;
+    // Regrouped to 4 a row (pages 117 to 120 share a row; with 3 it ends at
+    // 117), and the list at the current page, not only rendering it ahead.
+    const settled = () => {
+      const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+      const top = (page: number) => box(`button[aria-label="Page ${page}"]`)?.top;
+      const page = box(lastPage);
+      const view = box('[data-virtuoso-scroller]');
+      return {
+        regrouped: top(117) !== undefined && top(117) === top(120),
+        inView: !!page && !!view && page.top >= view.top && page.bottom <= view.bottom,
+      };
     };
-    await expect.poll(inView).toBe(true);
+    await expect.poll(settled).toEqual({ regrouped: true, inView: true });
   });
 });
