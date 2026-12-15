@@ -2381,6 +2381,27 @@ describe('TTSController', () => {
       expect(overlayer['add']).not.toHaveBeenCalled();
     });
 
+    test('the A-B tint covers a ruby word its sentence starts in', () => {
+      // A sentence that opens on a word with furigana starts inside its <rt>,
+      // which the overlayer never paints.
+      document.body.innerHTML = '<p><ruby>彼<rt>かれ</rt></ruby>は走った。</p>';
+      const p = document.body.firstElementChild!;
+      const content = (
+        mockView.renderer.getContents() as { doc: Document; overlayer: Mocked }[]
+      )[0]!;
+      content.doc = document;
+      const range = readingAt(CFI_A);
+      range.setStart(p.querySelector('rt')!.firstChild!, 0);
+      range.setEnd(p.lastChild!, (p.lastChild as Text).length);
+      vi.mocked(mockView.resolveCFI).mockReturnValue({ index: 0, anchor: () => range });
+
+      controller.toggleLoopPoint();
+
+      const [key, tinted] = content.overlayer['add']!.mock.calls.at(-1)!;
+      expect(key).toBe('tts-loop');
+      expect(String(tinted)).toBe('彼かれは走った。');
+    });
+
     test('a paired audiobook ignores sentence-by-sentence', async () => {
       // Its marks are chapters, not sentences.
       controller.ttsClient.getCapabilities = vi.fn().mockReturnValue({
