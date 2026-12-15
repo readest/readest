@@ -709,6 +709,113 @@ describe('Paginator multi-view architecture (browser)', () => {
     });
   });
 
+  // readest#8732: turning pages forward kept every section already read
+  // loaded, each in its own iframe, for as long as the book stayed open.
+  describe('Sections far behind', () => {
+    // A section of `n` pages in the given writing mode and direction.
+    const makeSection = (n: number, writingMode: string, dir: string) => {
+      const side = writingMode === 'horizontal-tb' ? 'height' : 'width';
+      const pages = Array.from(
+        { length: n },
+        (_, i) => `<div style="${side}: calc(var(--available-${side}) * 1px)">page ${i}</div>`,
+      ).join('');
+      const html = `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" dir="${dir}">
+  <head><style>html { writing-mode: ${writingMode}; }</style></head>
+  <body>${pages}</body>
+</html>`;
+      const src = URL.createObjectURL(new Blob([html], { type: 'application/xhtml+xml' }));
+      return { load: () => src, unload: () => {}, size: html.length, linear: 'yes' };
+    };
+    // Twenty sections of 3 and 4 pages, so some end partway into a spread.
+    const makeBook = (writingMode: string, dir: string) =>
+      ({
+        dir,
+        sections: Array.from({ length: 20 }, (_, i) => makeSection(3 + (i % 2), writingMode, dir)),
+      }) as unknown as BookDoc;
+
+    // Turns forward until the first section is released, then back to it.
+    // `back` is a small swipe toward the start, as scrollBy takes it.
+    const turnAwayAndBack = async (from: BookDoc, columns: number, back: [number, number]) => {
+      paginator = createPaginator();
+      paginator.setAttribute('max-column-count', String(columns));
+      paginator.open(from);
+      const first = from.sections!.findIndex((s) => s.linear !== 'no');
+      const stabilized = waitForStabilized(paginator);
+      await paginator.goTo({ index: first, anchor: 0 });
+      await stabilized;
+      await waitForFillComplete(paginator);
+      expect(paginator.columnCount).toBe(columns);
+
+      const loaded = () => paginator.getContents().map((c) => c.index as number);
+      const at = () => ({ index: paginator.primaryIndex, page: paginator.page });
+      // A turn moves one page within a section, or into the adjacent one
+      // at its near end. Two columns, a section can start in the right
+      // column, so the spread the primary changes on is its first or second.
+      const expectOneTurn = (
+        before: ReturnType<typeof at>,
+        after: ReturnType<typeof at>,
+        dir: number,
+      ) => {
+        // Still on a page boundary, or later turns land between spreads.
+        const pages = paginator.containerPosition / paginator.size;
+        expect(Math.abs(pages - Math.round(pages))).toBeLessThan(0.01);
+        if (after.index === before.index) {
+          expect(after.page).toBe(before.page + dir);
+          return;
+        }
+        expect(after.index).toBe(before.index + dir);
+        if (dir > 0) expect(after.page).toBeLessThanOrEqual(columns - 1);
+        else expect(after.page).toBeGreaterThanOrEqual(paginator.pages - columns);
+      };
+
+      // A swipe is held to a page either side of where the last turn
+      // landed: a release must not leave it measured from the old place.
+      const swipe = paginator as Renderer & { scrollBy: (dx: number, dy: number) => void };
+      const expectDragFollows = () => {
+        const position = paginator.containerPosition;
+        swipe.scrollBy(...back);
+        expect(paginator.containerPosition).toBe(position + back[0] + back[1]);
+        swipe.scrollBy(-back[0], -back[1]);
+      };
+
+      let last = at();
+      for (let i = 0; i < 300 && loaded().includes(first); i++) {
+        await paginator.next();
+        const now = at();
+        if (now.index === last.index && now.page === last.page) break; // book end
+        expectOneTurn(last, now, 1);
+        expectDragFollows();
+        last = now;
+      }
+      expect(loaded()).not.toContain(first);
+
+      for (let i = 0; i < 300 && paginator.primaryIndex > first; i++) {
+        await paginator.prev();
+        const now = at();
+        expectOneTurn(last, now, -1);
+        last = now;
+      }
+      expect(paginator.primaryIndex).toBe(first);
+    };
+
+    it.each([2, 1])(
+      'releases them and loads them again going back (%i columns)',
+      (columns) => turnAwayAndBack(book, columns, [-10, 0]),
+      90000,
+    );
+
+    it.each([
+      ['right-to-left', 'horizontal-tb', 'rtl', 2, [10, 0]],
+      ['vertical-rl', 'vertical-rl', 'ltr', 1, [0, -10]],
+    ] as const)(
+      'releases them and loads them again going back (%s)',
+      (_, writingMode, dir, columns, back) =>
+        turnAwayAndBack(makeBook(writingMode, dir), columns, [...back]),
+      90000,
+    );
+  });
+
   describe('Adjacent section lifecycle', () => {
     it('ignores a page turn when the section list is invalidated before navigation resumes', async () => {
       paginator = createPaginator();
