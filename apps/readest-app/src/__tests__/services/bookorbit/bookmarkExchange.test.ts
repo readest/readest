@@ -7,6 +7,7 @@ import {
 import { bookOrbitKey, bookOrbitNoteId, formatKoDatetime } from '@/services/bookorbit/noteMapping';
 import type { BookmarkExchangeBookResult } from '@/services/bookorbit/types';
 import type { BookNote } from '@/types/book';
+import { updateBooknoteNoteText } from '@/utils/updateBooknoteNoteText';
 
 const HASH = 'b'.repeat(32);
 
@@ -158,6 +159,30 @@ describe('buildBookmarkExchangeBook', () => {
     });
     const { request } = buildBookmarkExchangeBook(HASH, [editedPulled], identityOf, noChapter, 0);
     expect(request.changes[0]!.note).toBe('Renamed Title');
+    expect(request.changes[0]!.datetimeUpdated).toBe('2026-08-02 09:00:00');
+  });
+
+  it('sends an explicit empty note when a pulled bookmark note is cleared via updateBooknoteNoteText', () => {
+    const pos = '/body/DocFragment[4]/body/p[1]/text().0';
+    const pulled = makeBookmark({
+      id: bookOrbitNoteId(HASH, 'bookmark', pos),
+      xpointer0: pos,
+      note: 'User note',
+      text: 'Server Title',
+      createdAt: Date.UTC(2026, 7, 1, 8, 0, 0),
+      updatedAt: Date.UTC(2026, 7, 1, 8, 0, 0),
+    });
+    const cleared = updateBooknoteNoteText([pulled], pulled.id, '', Date.UTC(2026, 7, 2, 9, 0, 0));
+    expect(cleared?.updatedBooknote.noteCleared).toBe(true);
+    const { request } = buildBookmarkExchangeBook(
+      HASH,
+      cleared!.booknotes,
+      identityOf,
+      noChapter,
+      0,
+    );
+    expect(request.changes[0]!.note).toBe('');
+    expect('note' in request.changes[0]!).toBe(true);
     expect(request.changes[0]!.datetimeUpdated).toBe('2026-08-02 09:00:00');
   });
 });

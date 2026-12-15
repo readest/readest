@@ -45,6 +45,7 @@ const deletedWhileReading = new Map<string, Book>();
 
 // Per-book serialization queue so concurrent saveConfig calls never write stale snapshots out of order.
 const saveConfigQueue = new Map<string, Promise<void>>();
+const lastSavedBooknotes = new Map<string, { booknotes: BookNote[]; updatedAt: number }>();
 const saveLibraryAfterReading = (appService: LibrarySaver) => {
   const hashes = readSinceLibrarySave;
   readSinceLibrarySave = new Set();
@@ -205,15 +206,49 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
         readSinceLibrarySave.add(hash);
         setLibrary(newLibrary);
 
+        // Preserve newer booknotes committed to the store or disk while this
+        // saveConfig call was waiting in the queue (e.g. a close-book snapshot
+        // queued while a BookOrbit notes merge was finishing).
+        const callerUpdatedAt = config.updatedAt ?? 0;
+        const liveConfig = get().getConfig(bookKey);
+        const lastSaved = lastSavedBooknotes.get(hash);
+        let preservedBooknotes: BookNote[] | undefined;
+        let newestUpdatedAt = callerUpdatedAt;
+        if (
+          liveConfig?.booknotes &&
+          liveConfig.booknotes !== config.booknotes &&
+          liveConfig.updatedAt > newestUpdatedAt
+        ) {
+          preservedBooknotes = liveConfig.booknotes;
+          newestUpdatedAt = liveConfig.updatedAt;
+        }
+        if (
+          lastSaved &&
+          lastSaved.booknotes !== config.booknotes &&
+          lastSaved.updatedAt > newestUpdatedAt
+        ) {
+          preservedBooknotes = lastSaved.booknotes;
+        }
+
         // Refresh updatedAt immutably via the store rather than mutating the
         // caller-provided object. This notifies Zustand subscribers and works
         // regardless of whether the caller passed the shared store config.
         get().setConfig(bookKey, { updatedAt: now });
-        const configToSave = { ...config, updatedAt: now };
+        const configToSave = {
+          ...config,
+          ...(preservedBooknotes ? { booknotes: preservedBooknotes } : {}),
+          updatedAt: now,
+        };
         // Per-book config: still write eagerly — it's small (one book's
         // settings + booknotes) and is the source of truth used by sync to
         // reconstruct the shelf if library.json is missing or stale.
         await appService.saveBookConfig(updatedBook, configToSave, settings);
+        if (configToSave.booknotes) {
+          lastSavedBooknotes.set(hash, {
+            booknotes: configToSave.booknotes,
+            updatedAt: now,
+          });
+        }
         // Marked again: another book's save may have used the mark up meanwhile.
         readSinceLibrarySave.add(hash);
         // Library JSON write: throttled (see scheduleLibrarySave docs) so a

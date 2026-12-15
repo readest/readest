@@ -271,7 +271,8 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
         if (changedIds.size === 0) return;
 
         const nextNotes = Array.from(byId.values());
-        const nextConfig = { ...config, booknotes: nextNotes };
+        const mergeUpdatedAt = Math.max(Date.now(), (config.updatedAt ?? 0) + 1);
+        const nextConfig = { ...config, booknotes: nextNotes, updatedAt: mergeUpdatedAt };
         // Persist to disk before committing Zustand state, overlays, or ACKing the server.
         await saveConfig(envConfig, bookKey, nextConfig, useSettingsStore.getState().settings);
 
@@ -286,7 +287,7 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
           if (attempt < 2) continue;
           throw new Error('Concurrent local note edits prevented persisting BookOrbit merge');
         }
-        setConfig(bookKey, { booknotes: nextNotes });
+        setConfig(bookKey, { booknotes: nextNotes, updatedAt: mergeUpdatedAt });
         // Capture the exact reference stored in Zustand (setConfig filters via discardUnanchoredBooknotes).
         lastMergedNotesRef.current = getConfig(bookKey)?.booknotes ?? null;
 

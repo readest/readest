@@ -63,7 +63,7 @@ export const buildBookmarkExchangeBook = (
       if (edited) bookmark.datetimeUpdated = formatKoDatetime(note.updatedAt);
       if (note.page != null) bookmark.pageno = note.page;
       const pulled = note.id === bookOrbitNoteId(hash, 'bookmark', note.xpointer0!);
-      if (!pulled && edited && note.note === '') {
+      if (edited && note.note === '' && (!pulled || note.noteCleared)) {
         bookmark.note = '';
       } else {
         const label = pulled ? note.note || note.text : note.note;

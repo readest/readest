@@ -38,9 +38,11 @@ export function updateBooknoteNoteText(
 
   const existingBooknote = booknotes[existingIndex]!;
   const normalizedNoteText = noteText.trim() ? noteText : '';
+  const { noteCleared: _prevCleared, ...baseBooknote } = existingBooknote;
   const updatedBooknote: BookNote = {
-    ...existingBooknote,
+    ...baseBooknote,
     note: normalizedNoteText,
+    ...(normalizedNoteText === '' ? { noteCleared: true } : {}),
     updatedAt: nextBooknoteStamp(existingBooknote, now),
   };
 

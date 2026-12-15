@@ -618,5 +618,61 @@ describe('bookDataStore', () => {
       const persistedConfig = saveBookConfig.mock.calls[0]![1] as BookConfig;
       expect(persistedConfig.updatedAt).toBeGreaterThan(1000);
     });
+
+    test('preserves newer saved booknotes when a stale close-book snapshot runs later in the queue', async () => {
+      let releaseFirst!: () => void;
+      const firstGate = new Promise<void>((resolve) => {
+        releaseFirst = resolve;
+      });
+      const saveBookConfig = vi
+        .fn()
+        .mockImplementationOnce(async () => {
+          await firstGate;
+        })
+        .mockResolvedValue(undefined);
+      const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+      const envConfig = makeEnvConfig({ saveBookConfig, saveLibraryBooks });
+
+      useLibraryStore.getState().setLibrary([makeLibraryBook({ hash: 'h1' })]);
+
+      const data = makeBookData('h1', { progress: [42, 100] });
+      useBookDataStore.setState({ booksData: { h1: data } });
+
+      const pulledNote = {
+        id: 'pulled-1',
+        type: 'annotation' as const,
+        cfi: 'epubcfi(/6/4!/4/2/1:0)',
+        text: 'Pulled highlight',
+        note: '',
+        createdAt: 2000,
+        updatedAt: 2000,
+      };
+      const mergeConfig: BookConfig = {
+        ...data.config!,
+        booknotes: [pulledNote],
+        updatedAt: 2000,
+      };
+      const staleCloseSnapshot: BookConfig = {
+        ...data.config!,
+        location: 'epubcfi(/6/8!/4/2/1:0)',
+        booknotes: [],
+        updatedAt: 1000,
+      };
+
+      const mergeSave = useBookDataStore
+        .getState()
+        .saveConfig(envConfig, 'h1', mergeConfig, FAKE_SETTINGS);
+      const closeSave = useBookDataStore
+        .getState()
+        .saveConfig(envConfig, 'h1', staleCloseSnapshot, FAKE_SETTINGS);
+
+      releaseFirst();
+      await Promise.all([mergeSave, closeSave]);
+
+      expect(saveBookConfig).toHaveBeenCalledTimes(2);
+      const closePersisted = saveBookConfig.mock.calls[1]![1] as BookConfig;
+      expect(closePersisted.location).toBe('epubcfi(/6/8!/4/2/1:0)');
+      expect(closePersisted.booknotes).toEqual([pulledNote]);
+    });
   });
 });
