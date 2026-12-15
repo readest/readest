@@ -316,6 +316,10 @@ describe('EdgeTTSClient Web Audio playback', () => {
     const calls = controller.dispatchSpeakWord.mock.calls.length;
     runRaf();
     expect(controller.dispatchSpeakWord.mock.calls.length).toBe(calls);
+    // Nor is the word before, when the clock dips.
+    ctx().currentTime -= 0.2;
+    runRaf();
+    expect(controller.dispatchSpeakWord.mock.calls.length).toBe(calls);
 
     await ctx().advanceTo(5);
     await done;
