@@ -366,6 +366,11 @@ const getColorStyles = (
   // Over a background texture, Override Book Color still forces the text
   // colors but fills backgrounds with transparent so the texture shows (#6712).
   const overrideBg = hasBackgroundTexture ? 'transparent' : bg;
+  // A book's own `color: … !important` on a more specific selector beats the
+  // override's element rules below, so a title kept its dim publisher color on
+  // a dark page (#8697). transformStylesheet routes those colors through
+  // --override-text-color, set only here.
+  const overrideBookTextColor = overrideColor && isDarkMode;
   // Tables keep the darker tint they get in dark mode (see `blockquote, table *`).
   const tableBg =
     hasBackgroundTexture || !isDarkMode ? overrideBg : `color-mix(in srgb, ${bg} 80%, #000)`;
@@ -380,7 +385,7 @@ const getColorStyles = (
       --theme-bg-color: ${bg};
       --theme-fg-color: ${fg};
       --theme-primary-color: ${primary};
-      --override-color: ${overrideColor};
+      --override-color: ${overrideColor};${overrideBookTextColor ? `\n      --override-text-color: ${fg};` : ''}
       color-scheme: ${isDarkMode ? 'dark' : 'light'};
     }
     ${texturedFootnote && !overrideColor ? 'html' : 'html, body'} {
@@ -429,7 +434,7 @@ const getColorStyles = (
         : ''
     }
     a:any-link {
-      ${overrideColor ? `color: ${primary} !important;` : isDarkMode ? `color: lightblue;` : ''}
+      ${overrideColor ? `color: ${primary} !important;${overrideBookTextColor ? ` --override-text-color: ${primary};` : ''}` : isDarkMode ? `color: lightblue;` : ''}
     }${
       overrideColor
         ? `
@@ -1580,6 +1585,29 @@ const scaleFontRelativeLengths = (css: string) => {
   return scaled.replace(/READEST_LEN_(\d+)_PLACEHOLDER/g, (_, i: string) => parked[+i]!);
 };
 
+// A book's `color: … !important` reads --override-text-color first, which
+// getStyles sets only while Override Book Color is on in a dark theme (#8697).
+// Unset, the book's own color is the fallback, so only a color the engine
+// parses is wrapped: one it drops stays dropped. A block that pins its
+// background with !important keeps its text color too, as the override can't
+// change that background. A wrapped value is skipped, so a second pass
+// changes nothing.
+const PINNED_BACKGROUND = /(?:^|[\s;])background(?:-color)?\s*:[^;!]*!\s*important/i;
+const KEPT_COLOR =
+  /^(?:inherit|initial|unset|revert|revert-layer|currentcolor|transparent)$|^var\(--override-text-color\b/i;
+export const wrapImportantColors = (css: string) =>
+  css.replace(/[^{}]+/g, (block) =>
+    PINNED_BACKGROUND.test(block)
+      ? block
+      : block.replace(
+          /(^|[\s;])color\s*:\s*([^;!]+?)\s*!\s*important/gi,
+          (decl: string, before: string, value: string) =>
+            KEPT_COLOR.test(value) || !CSS.supports('color', value)
+              ? decl
+              : `${before}color: var(--override-text-color, ${value}) !important`,
+        ),
+  );
+
 // `style` attributes don't pass through transformStylesheet.
 export const transformInlineFonts = (css: string) =>
   scaleFontRelativeLengths(
@@ -1952,6 +1980,7 @@ export const transformStylesheet = (
       '$1color: var(--theme-fg-color)',
     )
     .replace(/([\s;])color\s*:\s*rgb\(0,\s*0,\s*0\)/gi, '$1color: var(--theme-fg-color)');
+  css = wrapImportantColors(css);
 
   const { isDarkMode, bg } = getThemeCode();
   if (isDarkMode) {
