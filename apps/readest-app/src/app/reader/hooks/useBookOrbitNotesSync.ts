@@ -292,6 +292,12 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
         lastMergedNotesRef.current = getConfig(bookKey)?.booknotes ?? null;
 
         if (view && !options?.xpointersOnly) {
+          const renderedContents = view.renderer.getContents?.();
+          const isSectionRendered = (index: number | null) =>
+            index !== null &&
+            (Array.isArray(renderedContents)
+              ? renderedContents.some((content) => content.index === index)
+              : index === view.renderer.primaryIndex);
           for (const noteId of changedIds) {
             const prev = prevById.get(noteId);
             const next = byId.get(noteId);
@@ -300,7 +306,7 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
             }
             if (next && !next.deletedAt && next.type === 'annotation' && next.cfi) {
               const index = getIndexFromCfi(next.cfi);
-              if (index === view.renderer.primaryIndex) {
+              if (isSectionRendered(index)) {
                 if (next.style) view.addAnnotation(next);
                 if (next.note && next.note.trim().length > 0) {
                   view.addAnnotation({ ...next, value: `${NOTE_PREFIX}${next.cfi}` });

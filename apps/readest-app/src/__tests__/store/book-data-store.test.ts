@@ -674,5 +674,60 @@ describe('bookDataStore', () => {
       expect(closePersisted.location).toBe('epubcfi(/6/8!/4/2/1:0)');
       expect(closePersisted.booknotes).toEqual([pulledNote]);
     });
+
+    test('does not revert a queued notes merge when an earlier ordinary save advances updatedAt', async () => {
+      let releasePageSave!: () => void;
+      const pageGate = new Promise<void>((resolve) => {
+        releasePageSave = resolve;
+      });
+      const saveBookConfig = vi
+        .fn()
+        .mockImplementationOnce(async () => {
+          await pageGate;
+        })
+        .mockResolvedValue(undefined);
+      const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+      const envConfig = makeEnvConfig({ saveBookConfig, saveLibraryBooks });
+
+      useLibraryStore.getState().setLibrary([makeLibraryBook({ hash: 'h1' })]);
+
+      const baseNote = makeBookNote({ id: 'base-1', cfi: 'epubcfi(/6/4!/4/2/1:0)' });
+      const baseNotes = [baseNote];
+      const data = makeBookData('h1', {
+        progress: [42, 100],
+        booknotes: baseNotes,
+        updatedAt: 1000,
+      });
+      useBookDataStore.setState({ booksData: { h1: data } });
+
+      const pulledNote = makeBookNote({
+        id: 'pulled-2',
+        cfi: 'epubcfi(/6/4!/4/4/1:0)',
+        text: 'Pulled note',
+      });
+      const pageTurnConfig: BookConfig = {
+        ...data.config!,
+        location: 'epubcfi(/6/6!/4/2/1:0)',
+      };
+      const mergeConfig: BookConfig = {
+        ...data.config!,
+        booknotes: [baseNote, pulledNote],
+        updatedAt: 1001,
+      };
+
+      const pageSave = useBookDataStore
+        .getState()
+        .saveConfig(envConfig, 'h1', pageTurnConfig, FAKE_SETTINGS);
+      const mergeSave = useBookDataStore
+        .getState()
+        .saveConfig(envConfig, 'h1', mergeConfig, FAKE_SETTINGS);
+
+      releasePageSave();
+      await Promise.all([pageSave, mergeSave]);
+
+      expect(saveBookConfig).toHaveBeenCalledTimes(2);
+      const mergePersisted = saveBookConfig.mock.calls[1]![1] as BookConfig;
+      expect(mergePersisted.booknotes).toEqual([baseNote, pulledNote]);
+    });
   });
 });

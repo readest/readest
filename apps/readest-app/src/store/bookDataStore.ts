@@ -45,7 +45,16 @@ const deletedWhileReading = new Map<string, Book>();
 
 // Per-book serialization queue so concurrent saveConfig calls never write stale snapshots out of order.
 const saveConfigQueue = new Map<string, Promise<void>>();
-const lastSavedBooknotes = new Map<string, { booknotes: BookNote[]; updatedAt: number }>();
+const booknotesRevision = new Map<string, number>();
+const booknotesVersionByRef = new WeakMap<BookNote[], number>();
+const lastSavedBooknotes = new Map<string, { booknotes: BookNote[]; version: number }>();
+
+const bumpBooknotesVersion = (hash: string, booknotes: BookNote[]): number => {
+  const next = (booknotesRevision.get(hash) ?? 0) + 1;
+  booknotesRevision.set(hash, next);
+  booknotesVersionByRef.set(booknotes, next);
+  return next;
+};
 const saveLibraryAfterReading = (appService: LibrarySaver) => {
   const hashes = readSinceLibrarySave;
   readSinceLibrarySave = new Set();
@@ -151,9 +160,12 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
         console.warn('No config found for book', id);
         return state;
       }
-      const update = partialConfig.booknotes
-        ? { ...partialConfig, booknotes: discardUnanchoredBooknotes(partialConfig.booknotes) }
-        : partialConfig;
+      let update = partialConfig;
+      if (partialConfig.booknotes) {
+        const filtered = discardUnanchoredBooknotes(partialConfig.booknotes);
+        bumpBooknotesVersion(id, filtered);
+        update = { ...partialConfig, booknotes: filtered };
+      }
       return {
         booksData: {
           ...state.booksData,
@@ -172,6 +184,13 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
     settings: SystemSettings,
   ) => {
     const hash = bookKey.split('-')[0]!;
+    const liveAtEnqueue = get().getConfig(bookKey);
+    if (liveAtEnqueue?.booknotes && !booknotesVersionByRef.has(liveAtEnqueue.booknotes)) {
+      booknotesVersionByRef.set(liveAtEnqueue.booknotes, booknotesRevision.get(hash) ?? 0);
+    }
+    const callerNotesVersion = config.booknotes
+      ? (booknotesVersionByRef.get(config.booknotes) ?? booknotesRevision.get(hash) ?? 0)
+      : (booknotesRevision.get(hash) ?? 0);
     const prev = saveConfigQueue.get(hash) ?? Promise.resolve();
     const run = prev
       .catch(() => {})
@@ -208,26 +227,33 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
 
         // Preserve newer booknotes committed to the store or disk while this
         // saveConfig call was waiting in the queue (e.g. a close-book snapshot
-        // queued while a BookOrbit notes merge was finishing).
-        const callerUpdatedAt = config.updatedAt ?? 0;
+        // queued while a BookOrbit notes merge was finishing). Tracked by an
+        // explicit booknotes revision rather than config.updatedAt so ordinary
+        // progress saves never clobber a queued notes merge.
         const liveConfig = get().getConfig(bookKey);
+        const liveNotes = liveConfig?.booknotes;
+        if (liveNotes && !booknotesVersionByRef.has(liveNotes)) {
+          if (liveNotes !== liveAtEnqueue?.booknotes) {
+            bumpBooknotesVersion(hash, liveNotes);
+          } else {
+            booknotesVersionByRef.set(liveNotes, booknotesRevision.get(hash) ?? 0);
+          }
+        }
+        const liveVersion = liveNotes ? (booknotesVersionByRef.get(liveNotes) ?? 0) : 0;
         const lastSaved = lastSavedBooknotes.get(hash);
         let preservedBooknotes: BookNote[] | undefined;
-        let newestUpdatedAt = callerUpdatedAt;
-        if (
-          liveConfig?.booknotes &&
-          liveConfig.booknotes !== config.booknotes &&
-          liveConfig.updatedAt > newestUpdatedAt
-        ) {
-          preservedBooknotes = liveConfig.booknotes;
-          newestUpdatedAt = liveConfig.updatedAt;
+        let newestVersion = callerNotesVersion;
+        if (liveNotes && liveNotes !== config.booknotes && liveVersion > newestVersion) {
+          preservedBooknotes = liveNotes;
+          newestVersion = liveVersion;
         }
         if (
           lastSaved &&
           lastSaved.booknotes !== config.booknotes &&
-          lastSaved.updatedAt > newestUpdatedAt
+          lastSaved.version > newestVersion
         ) {
           preservedBooknotes = lastSaved.booknotes;
+          newestVersion = lastSaved.version;
         }
 
         // Refresh updatedAt immutably via the store rather than mutating the
@@ -244,10 +270,16 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
         // reconstruct the shelf if library.json is missing or stale.
         await appService.saveBookConfig(updatedBook, configToSave, settings);
         if (configToSave.booknotes) {
-          lastSavedBooknotes.set(hash, {
-            booknotes: configToSave.booknotes,
-            updatedAt: now,
-          });
+          let savedVersion = booknotesVersionByRef.get(configToSave.booknotes);
+          if (savedVersion === undefined) {
+            savedVersion = bumpBooknotesVersion(hash, configToSave.booknotes);
+          }
+          if (!lastSaved || savedVersion >= lastSaved.version) {
+            lastSavedBooknotes.set(hash, {
+              booknotes: configToSave.booknotes,
+              version: savedVersion,
+            });
+          }
         }
         // Marked again: another book's save may have used the mark up meanwhile.
         readSinceLibrarySave.add(hash);
@@ -279,6 +311,7 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
           ]),
         ).values(),
       );
+      bumpBooknotesVersion(id, dedupedBooknotes);
       updatedConfig = {
         ...book.config,
         updatedAt: Date.now(),

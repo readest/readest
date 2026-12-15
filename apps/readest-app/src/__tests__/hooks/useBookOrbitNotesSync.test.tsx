@@ -62,6 +62,7 @@ const h = vi.hoisted(() => {
       },
     },
     hasView: true,
+    renderedSectionIndices: [1] as number[],
   });
 
   const state = makeInitialState();
@@ -160,7 +161,8 @@ vi.mock('@/store/readerStore', () => ({
         ? {
             renderer: {
               primaryIndex: 1,
-              getContents: () => [{ index: 1, doc: document }],
+              getContents: () =>
+                h.state.renderedSectionIndices.map((index) => ({ index, doc: document })),
             },
             addAnnotation: h.addAnnotationMock,
             getCFIProgress: vi.fn(async () => ({ location: { current: 2 } })),
@@ -553,6 +555,18 @@ describe('useBookOrbitNotesSync', () => {
       createdAt: 1000,
       updatedAt: 1000,
     };
+    const tombstoned: BookNote = {
+      id: 'tomb1',
+      type: 'annotation',
+      cfi: 'epubcfi(/6/4!/4/8/1:0)',
+      text: 'deleted quote',
+      note: '',
+      style: 'highlight',
+      color: 'yellow',
+      createdAt: 1000,
+      updatedAt: 2000,
+      deletedAt: 2500,
+    };
     const ink: BookNote = {
       id: 'ink1',
       type: 'ink',
@@ -562,7 +576,7 @@ describe('useBookOrbitNotesSync', () => {
       createdAt: 1000,
       updatedAt: 1000,
     };
-    h.state.config!.booknotes = [ann, failing, ink];
+    h.state.config!.booknotes = [ann, failing, tombstoned, ink];
     h.getXPointerFromCFIMock.mockImplementation(async (cfi: string) => {
       if (cfi === failing.cfi) throw new Error('bad cfi');
       // Simulate concurrent local edit while getXPointerFromCFI was awaiting.
@@ -573,7 +587,7 @@ describe('useBookOrbitNotesSync', () => {
     let firstResult: BookNote[] = [];
     let secondResult: BookNote[] = [];
     h.runPassMock.mockImplementationOnce(async (deps) => {
-      firstResult = await deps.populateXPointers([ann, failing, ink]);
+      firstResult = await deps.populateXPointers([ann, failing, tombstoned, ink]);
       secondResult = await deps.populateXPointers([failing]);
       return { pushed: 0, pulled: 0 };
     });
@@ -586,6 +600,12 @@ describe('useBookOrbitNotesSync', () => {
     expect(firstResult).toHaveLength(1);
     expect(firstResult[0]!.note).toBe('edited concurrently');
     expect(firstResult[0]!.xpointer0).toBe('/body/DocFragment[2]/body/p[1]/text().0');
+    // Tombstoned notes must never be sent to CFI->XPointer conversion.
+    expect(h.getXPointerFromCFIMock).not.toHaveBeenCalledWith(
+      tombstoned.cfi,
+      expect.anything(),
+      expect.anything(),
+    );
     // Second attempt for the already-failed CFI is skipped via xpointerTriedRef.
     expect(secondResult).toEqual([]);
     expect(h.getXPointerFromCFIMock).toHaveBeenCalledTimes(2);
@@ -637,6 +657,30 @@ describe('useBookOrbitNotesSync', () => {
       await flushMicrotasks();
     });
     expect(h.runPassMock).toHaveBeenCalledTimes(3);
+  });
+
+  test('schedules a new sync pass when libraryStore readingStatus changes without location or note edits', async () => {
+    const { rerender } = renderHook(() => useBookOrbitNotesSync(BOOK_KEY));
+    await act(async () => {
+      await flushMicrotasks();
+    });
+    expect(h.runPassMock).toHaveBeenCalledTimes(1);
+    expect(h.runPassMock.mock.calls[0]![0].book.readingStatus).toBeUndefined();
+
+    // Change only readingStatus + readingStatusUpdatedAt and rerender (no pagehide).
+    h.state.libraryBook = {
+      ...h.state.libraryBook!,
+      readingStatus: 'finished',
+      readingStatusUpdatedAt: Date.UTC(2026, 7, 5, 12, 1, 0),
+    };
+    rerender();
+    await act(async () => {
+      vi.advanceTimersByTime(5_100);
+      await flushMicrotasks();
+    });
+
+    expect(h.runPassMock).toHaveBeenCalledTimes(2);
+    expect(h.runPassMock.mock.calls[1]![0].book.readingStatus).toBe('finished');
   });
 
   test('drains pendingRerun when triggered while a pass is in flight and cancels trailing timer on unmount', async () => {
@@ -763,8 +807,14 @@ describe('useBookOrbitNotesSync', () => {
       await flushMicrotasks();
     });
 
-    // Both pulled and concurrentLocal notes are preserved, and saveConfig retried once.
+    // Both pulled and concurrentLocal notes are preserved, and saveConfig retried with both.
     expect(h.saveConfigMock).toHaveBeenCalledTimes(2);
+    const firstPayload = h.saveConfigMock.mock.calls[0]![2] as { booknotes: BookNote[] };
+    const secondPayload = h.saveConfigMock.mock.calls[1]![2] as { booknotes: BookNote[] };
+    expect(firstPayload.booknotes.map((n) => n.id)).toEqual([pulled.id]);
+    expect(secondPayload.booknotes.map((n) => n.id).sort()).toEqual(
+      [pulled.id, concurrentLocal.id].sort(),
+    );
     expect(h.state.config!.booknotes.map((n) => n.id).sort()).toEqual(
       [pulled.id, concurrentLocal.id].sort(),
     );
@@ -835,5 +885,45 @@ describe('useBookOrbitNotesSync', () => {
       xpointer1: '/body/DocFragment[2]/body/p[1]/text().5',
     });
     expect(h.addAnnotationMock).not.toHaveBeenCalled();
+  });
+
+  test('redraws pulled highlight and note bubble overlays in non-primary rendered sections', async () => {
+    h.state.renderedSectionIndices = [1, 2];
+    h.getIndexFromCfiMock.mockReturnValue(2);
+    const existing: BookNote = {
+      id: 'sec2-note',
+      type: 'annotation',
+      cfi: 'epubcfi(/6/6!/4/2/1:0)',
+      text: 'section 2 quote',
+      note: 'old note',
+      style: 'highlight',
+      color: 'yellow',
+      createdAt: 1000,
+      updatedAt: 1000,
+    };
+    const updated: BookNote = {
+      ...existing,
+      note: 'updated note',
+      color: 'blue',
+      updatedAt: 2000,
+    };
+    h.state.config = { ...h.state.config!, booknotes: [existing] };
+    h.runPassMock.mockImplementationOnce(async (deps) => {
+      await deps.mergeNotes([updated], []);
+      return { pushed: 0, pulled: 1 };
+    });
+
+    renderHook(() => useBookOrbitNotesSync(BOOK_KEY));
+    await act(async () => {
+      await flushMicrotasks();
+    });
+
+    expect(h.removeOverlaysMock).toHaveBeenCalledWith(expect.anything(), existing);
+    expect(h.addAnnotationMock).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'sec2-note', color: 'blue' }),
+    );
+    expect(h.addAnnotationMock).toHaveBeenCalledWith(
+      expect.objectContaining({ value: `${NOTE_PREFIX}${updated.cfi}` }),
+    );
   });
 });
