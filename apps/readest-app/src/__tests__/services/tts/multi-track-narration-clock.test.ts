@@ -130,6 +130,48 @@ describe('MultiTrackNarrationClock', () => {
     expect(clock.currentTime).toBe(100);
   });
 
+  // A next file that can't be read (a dropped connection, a local file gone)
+  // must end playback with an error, not leave it waiting for audio.
+  test('reports an error when the next track fails to load', async () => {
+    const { player, clock } = setup();
+    const error = vi.fn();
+    clock.addEventListener('error', error);
+    await clock.seek(90);
+    await clock.play();
+
+    player.load = () => Promise.reject(new Error('read failed'));
+    player.emit('ended');
+    await flush();
+
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(clock.paused).toBe(true);
+  });
+
+  test('a failed load the reader already skipped past is not reported', async () => {
+    const { player, clock } = setup();
+    const error = vi.fn();
+    clock.addEventListener('error', error);
+    await clock.seek(90);
+    await clock.play();
+
+    const load = player.load.bind(player);
+    let fail = () => {};
+    player.load = (url, startAt) =>
+      url === 'http://abs/t2'
+        ? new Promise((_, reject) => {
+            fail = () => reject(new Error('read failed'));
+          })
+        : load(url, startAt);
+    player.emit('ended');
+    await clock.seek(10);
+    fail();
+    await flush();
+
+    expect(error).not.toHaveBeenCalled();
+    expect(clock.paused).toBe(false);
+    expect(clock.currentTime).toBe(10);
+  });
+
   test('reports ended only when the last track runs out', async () => {
     const { player, clock } = setup();
     const ended = vi.fn();

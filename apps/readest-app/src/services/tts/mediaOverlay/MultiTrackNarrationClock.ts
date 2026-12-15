@@ -167,7 +167,15 @@ export class MultiTrackNarrationClock implements NarrationClock {
 
   #advance(): void {
     if (this.#index < this.#tracks.length - 1) {
-      void this.#load(this.#index + 1, 0);
+      const index = this.#index + 1;
+      // A next file that can't be read (a dropped connection, a local file
+      // gone) ends playback with an error instead of leaving it waiting,
+      // unless the reader paused or moved on meanwhile.
+      this.#load(index, 0).catch(() => {
+        if (this.#index !== index || this.#userPaused) return;
+        this.#userPaused = true;
+        this.#emit('error');
+      });
       return;
     }
     this.#userPaused = true;
