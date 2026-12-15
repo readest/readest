@@ -184,7 +184,7 @@ describe('PDF pages drawn again for a zoom', () => {
       frames[2]!.remove();
       frames[1]!.remove();
       const width = () => getCanvas(0).width;
-      await expect.poll(width, 'the page left is drawn').toBe(400 * devicePixelRatio);
+      await expect.poll(width, { message: 'the page left is drawn' }).toBe(400 * devicePixelRatio);
       await done;
     } finally {
       stop();

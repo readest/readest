@@ -241,15 +241,17 @@ describe('PDF getImageAt (#6558)', () => {
     expect(renders[0]!.size![0]).toBeGreaterThanOrEqual(200 * scale);
   });
 
-  it('maps a point down the page by the bitmap height where the page bitmap is held back', async () => {
-    // Held back, the bitmap is 299x399 for a 1344x1792 page: a little more
-    // of it per CSS pixel down than across.
+  it('ends the image where it ends on the page, where the page bitmap is held back', async () => {
+    // Held back, the page's 1344x1792 is drawn on a 299x399 bitmap.
     vi.stubGlobal('screen', { width: 200, height: 200 });
     operatorList = PHOTO;
     const doc = await renderWith();
     await zoomTo(2.24);
-    expect(doc.getImageAt!(336, 1571)).toEqual(expect.any(Function));
-    expect(doc.getImageAt!(336, 1572)).toBeNull();
+    // The image ends 700 down and 250 across on the page, at 2.24x.
+    expect(doc.getImageAt!(336, 1567.5)).toEqual(expect.any(Function));
+    expect(doc.getImageAt!(336, 1568.5)).toBeNull();
+    expect(doc.getImageAt!(559.5, 1456)).toEqual(expect.any(Function));
+    expect(doc.getImageAt!(560.5, 1456)).toBeNull();
   });
 
   it('covers a page-sized scan too', async () => {
