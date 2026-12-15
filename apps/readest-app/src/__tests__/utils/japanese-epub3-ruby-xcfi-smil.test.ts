@@ -165,16 +165,18 @@ describe('MediaOverlaySection ruby exclusion & punctuation-only pars', () => {
   });
 
   it('keeps the clip of a par that targets a reading itself', async () => {
+    // One reading, and a container of several.
     const doc = parseHtml(
-      '<p lang="ja"><ruby><span id="b0">漢字</span><rt id="r0">かんじ</rt></ruby></p>',
+      '<p lang="ja"><ruby><span id="b0">漢字</span><rt id="r0">かんじ</rt></ruby>' +
+        '<ruby>東京<rtc id="r1"><rt>とう</rt><rt>きょう</rt></rtc></ruby></p>',
     );
     const book = {
       sections: [{ mediaOverlay: { href: 'OEBPS/ch1.smil' } }],
-      loadText: vi.fn(async () => makeSmil(['b0', 'r0'])),
+      loadText: vi.fn(async () => makeSmil(['b0', 'r0', 'r1'])),
     } as unknown as BookDoc;
 
     const section = await loadMediaOverlaySection(book, 0, doc, 'ja');
-    expect(section!.pars.map((p) => p.text)).toEqual(['漢字', 'かんじ']);
+    expect(section!.pars.map((p) => p.text)).toEqual(['漢字', 'かんじ', 'とうきょう']);
   });
 
   it('reads each sentence from where it starts in a chapter with no paragraphs', async () => {

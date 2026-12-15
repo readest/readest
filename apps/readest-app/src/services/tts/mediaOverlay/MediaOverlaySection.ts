@@ -447,7 +447,7 @@ export const loadMediaOverlaySection = async (
     const range = textRange ?? mediaRangeOf(doc, el);
     if (!range) continue;
     const text = textRange
-      ? getTextFromRange(textRange, ['rt', 'rp', 'rtc']).trim()
+      ? getTextFromRange(textRange, isRubyAnnotationNode(el) ? [] : ['rt', 'rp', 'rtc']).trim()
       : describeMedia(el);
 
     clipIds.add(smilPar.textId);
