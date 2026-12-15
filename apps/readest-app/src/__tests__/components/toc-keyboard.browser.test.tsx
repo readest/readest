@@ -310,11 +310,13 @@ describe('TOC of a PDF opened near its end', () => {
     // Regrouped to 4 a row: pages 117 to 120 share a row (with 3 it ends at 117).
     const top = (page: number) =>
       document.querySelector(`button[aria-label="Page ${page}"]`)!.getBoundingClientRect().top;
-    expect(top(117)).toBe(top(120));
-    // And the list is still at the current page, not only rendering it ahead.
-    const page = document.querySelector(lastPage)!.getBoundingClientRect();
-    const view = document.querySelector('[data-virtuoso-scroller]')!.getBoundingClientRect();
-    expect(page.top).toBeGreaterThanOrEqual(view.top);
-    expect(page.bottom).toBeLessThanOrEqual(view.bottom);
+    await expect.poll(() => top(117) - top(120)).toBe(0);
+    // And the list comes to the current page, not only rendering it ahead.
+    const inView = () => {
+      const page = document.querySelector(lastPage)!.getBoundingClientRect();
+      const view = document.querySelector('[data-virtuoso-scroller]')!.getBoundingClientRect();
+      return page.top >= view.top && page.bottom <= view.bottom;
+    };
+    await expect.poll(inView).toBe(true);
   });
 });
