@@ -53,8 +53,12 @@ export interface NotesPassDeps {
   book: NotesPassBook;
   /** Current booknotes of the book, tombstones included. */
   getNotes: () => BookNote[];
-  /** Merge pulled/edited notes by id and tombstone the listed note ids. */
-  mergeNotes: (upserts: BookNote[], deleteNoteIds: string[]) => void;
+  /**
+   * Merge pulled/edited notes by id, tombstone the listed note ids, and save
+   * them. The pass acks only after it resolves: BookOrbit deletes an acked note
+   * that a later key list leaves out.
+   */
+  mergeNotes: (upserts: BookNote[], deleteNoteIds: string[]) => Promise<void>;
   resolvePosition: PositionResolver;
   /** Fill xpointer0/1 from cfi for the given notes (returns the enriched notes). */
   populateXPointers: (notes: BookNote[]) => Promise<BookNote[]>;
@@ -107,7 +111,8 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
   const needsPointers = notes.filter((note) => !note.deletedAt && note.cfi && !note.xpointer0);
   if (needsPointers.length > 0) {
     const enriched = await deps.populateXPointers(needsPointers);
-    deps.mergeNotes(enriched, []);
+    const gained = enriched.filter((note) => note.xpointer0);
+    if (gained.length > 0) await deps.mergeNotes(gained, []);
     const enrichedById = new Map(enriched.map((note) => [note.id, note]));
     notes = notes.map((note) => enrichedById.get(note.id) ?? note);
   }
@@ -180,7 +185,7 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
           deps.now(),
         );
         if (plan.upserts.length > 0 || plan.deleteNoteIds.length > 0) {
-          deps.mergeNotes(plan.upserts, plan.deleteNoteIds);
+          await deps.mergeNotes(plan.upserts, plan.deleteNoteIds);
           counts.pulled += plan.upserts.length + plan.deleteNoteIds.length;
         }
         if (plan.ack.applied.length > 0 || plan.ack.deleted.length > 0) {
@@ -233,7 +238,7 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
           deps.now(),
         );
         if (plan.upserts.length > 0 || plan.deleteNoteIds.length > 0) {
-          deps.mergeNotes(plan.upserts, plan.deleteNoteIds);
+          await deps.mergeNotes(plan.upserts, plan.deleteNoteIds);
           counts.pulled += plan.upserts.length + plan.deleteNoteIds.length;
         }
         if (plan.ack.applied.length > 0 || plan.ack.deleted.length > 0) {
