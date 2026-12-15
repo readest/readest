@@ -69,11 +69,15 @@ const OptionRow: React.FC<{
  * Bulk deletion also offers a device-only scope for the `deviceOnlyCount`
  * selected books that can be downloaded again. That scope uses
  * `onConfirmDeviceOnly`, which keeps every book in the library.
+ *
+ * `removesFromDevice` says that deleting leaves the file the book was imported
+ * from alone: Readest removes only its own copy (#8729, see deleteBook).
  */
 const DeleteConfirmAlert: React.FC<{
   title: string;
   message: string;
   showPurgeToggle?: boolean;
+  removesFromDevice?: boolean;
   deviceOnlyCount?: number;
   onCancel: () => void;
   onConfirm: (purgeData: boolean) => void;
@@ -82,6 +86,7 @@ const DeleteConfirmAlert: React.FC<{
   title,
   message,
   showPurgeToggle = false,
+  removesFromDevice = false,
   deviceOnlyCount = 0,
   onCancel,
   onConfirm,
@@ -140,6 +145,11 @@ const DeleteConfirmAlert: React.FC<{
           destructive
           onChange={setPurgeData}
         />
+      )}
+      {removesFromDevice && (
+        <p className='text-neutral-content text-xs'>
+          {_("This won't delete the file you imported. Readest removes only its own copy.")}
+        </p>
       )}
     </Alert>
   );

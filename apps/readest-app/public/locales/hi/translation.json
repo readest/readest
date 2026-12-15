@@ -3187,5 +3187,6 @@
   "Unable to register Readest with this server. Check the server address.": "इस सर्वर पर Readest पंजीकृत नहीं हो सका। सर्वर पता जाँचें।",
   "The sign-in didn’t finish. Start it again from Settings.": "साइन इन पूरा नहीं हुआ। सेटिंग्स से इसे फिर से शुरू करें।",
   "Sign-in did not complete in time": "साइन इन समय पर पूरा नहीं हुआ",
-  "Updating X-Ray…": "X-Ray अपडेट हो रहा है…"
+  "Updating X-Ray…": "X-Ray अपडेट हो रहा है…",
+  "This won't delete the file you imported. Readest removes only its own copy.": "इससे आपकी आयात की गई फ़ाइल नहीं हटेगी। Readest केवल अपनी कॉपी हटाता है।"
 }

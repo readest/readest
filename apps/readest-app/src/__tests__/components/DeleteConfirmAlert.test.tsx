@@ -171,3 +171,25 @@ describe('DeleteConfirmAlert removal scope', () => {
     }
   });
 });
+
+// #8729: a delete that removes the book from this device says it leaves the
+// file the book was imported from alone.
+describe('DeleteConfirmAlert original file note', () => {
+  const NOTE = "This won't delete the file you imported. Readest removes only its own copy.";
+
+  it('says the imported file is kept when the delete removes the book from the device', () => {
+    setup({ removesFromDevice: true });
+    expect(screen.getByText(NOTE)).toBeTruthy();
+  });
+
+  it('keeps the note when the device-only scope is selected', () => {
+    setup({ removesFromDevice: true, deviceOnlyCount: 2, onConfirmDeviceOnly: vi.fn() });
+    fireEvent.click(screen.getByRole('radio', { name: 'Remove from Device Only' }));
+    expect(screen.getByText(NOTE)).toBeTruthy();
+  });
+
+  it('leaves the note out of a delete that only touches the cloud', () => {
+    setup({ showPurgeToggle: false });
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+});

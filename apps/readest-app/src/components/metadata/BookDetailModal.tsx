@@ -62,6 +62,7 @@ interface DeleteConfig {
   message: string;
   handler?: (book: Book) => void;
   showPurgeToggle?: boolean;
+  removesFromDevice?: boolean;
 }
 
 const BookDetailModal: React.FC<BookDetailModalProps> = ({
@@ -125,6 +126,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
       message: _('Are you sure to delete the selected book?'),
       handler: handleBookDelete,
       showPurgeToggle: !!handleBookPurge,
+      removesFromDevice: true,
     },
     cloud: {
       title: _('Confirm Deletion'),
@@ -135,6 +137,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
       title: _('Confirm Deletion'),
       message: _('Are you sure to delete the local copy of the selected book?'),
       handler: handleBookDeleteLocalCopy,
+      removesFromDevice: true,
     },
   };
 
@@ -438,6 +441,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
             title={currentDeleteConfig.title}
             message={currentDeleteConfig.message}
             showPurgeToggle={currentDeleteConfig.showPurgeToggle}
+            removesFromDevice={currentDeleteConfig.removesFromDevice}
             onCancel={cancelDeleteAction}
             onConfirm={confirmDeleteAction}
           />

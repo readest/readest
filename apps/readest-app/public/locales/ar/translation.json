@@ -3503,5 +3503,6 @@
   "Unable to register Readest with this server. Check the server address.": "تعذّر تسجيل Readest على هذا الخادم. تحقّق من عنوان الخادم.",
   "The sign-in didn’t finish. Start it again from Settings.": "لم يكتمل تسجيل الدخول. ابدأه من جديد من الإعدادات.",
   "Sign-in did not complete in time": "لم يكتمل تسجيل الدخول في الوقت المحدد",
-  "Updating X-Ray…": "جارٍ تحديث X-Ray…"
+  "Updating X-Ray…": "جارٍ تحديث X-Ray…",
+  "This won't delete the file you imported. Readest removes only its own copy.": "لن يحذف هذا الملف الذي استوردته. يزيل Readest نسخته الخاصة فقط."
 }

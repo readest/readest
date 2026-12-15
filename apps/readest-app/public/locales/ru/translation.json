@@ -3345,5 +3345,6 @@
   "Unable to register Readest with this server. Check the server address.": "Не удалось зарегистрировать Readest на этом сервере. Проверьте адрес сервера.",
   "The sign-in didn’t finish. Start it again from Settings.": "Вход не завершён. Начните его заново в настройках.",
   "Sign-in did not complete in time": "Вход не завершён вовремя",
-  "Updating X-Ray…": "Обновление X-Ray…"
+  "Updating X-Ray…": "Обновление X-Ray…",
+  "This won't delete the file you imported. Readest removes only its own copy.": "Импортированный файл не будет удалён. Readest удаляет только свою копию."
 }

@@ -3266,5 +3266,6 @@
   "Unable to register Readest with this server. Check the server address.": "No se pudo registrar Readest en este servidor. Comprueba la dirección del servidor.",
   "The sign-in didn’t finish. Start it again from Settings.": "El inicio de sesión no terminó. Vuelve a iniciarlo desde Ajustes.",
   "Sign-in did not complete in time": "El inicio de sesión no se completó a tiempo",
-  "Updating X-Ray…": "Actualizando X-Ray…"
+  "Updating X-Ray…": "Actualizando X-Ray…",
+  "This won't delete the file you imported. Readest removes only its own copy.": "Esto no eliminará el archivo que importaste. Readest solo elimina su propia copia."
 }

@@ -3187,5 +3187,6 @@
   "Unable to register Readest with this server. Check the server address.": "Det gick inte att registrera Readest på den här servern. Kontrollera serveradressen.",
   "The sign-in didn’t finish. Start it again from Settings.": "Inloggningen slutfördes inte. Starta den igen från Inställningar.",
   "Sign-in did not complete in time": "Inloggningen slutfördes inte i tid",
-  "Updating X-Ray…": "Uppdaterar X-Ray…"
+  "Updating X-Ray…": "Uppdaterar X-Ray…",
+  "This won't delete the file you imported. Readest removes only its own copy.": "Filen du importerade raderas inte. Readest tar bara bort sin egen kopia."
 }

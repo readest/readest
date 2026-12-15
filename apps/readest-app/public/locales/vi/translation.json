@@ -3108,5 +3108,6 @@
   "Unable to register Readest with this server. Check the server address.": "Không thể đăng ký Readest với máy chủ này. Hãy kiểm tra địa chỉ máy chủ.",
   "The sign-in didn’t finish. Start it again from Settings.": "Đăng nhập chưa hoàn tất. Hãy bắt đầu lại từ Cài đặt.",
   "Sign-in did not complete in time": "Đăng nhập không hoàn tất kịp thời",
-  "Updating X-Ray…": "Đang cập nhật X-Ray…"
+  "Updating X-Ray…": "Đang cập nhật X-Ray…",
+  "This won't delete the file you imported. Readest removes only its own copy.": "Thao tác này không xóa tệp bạn đã nhập. Readest chỉ xóa bản sao của chính nó."
 }

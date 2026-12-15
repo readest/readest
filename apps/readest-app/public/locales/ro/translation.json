@@ -3266,5 +3266,6 @@
   "Unable to register Readest with this server. Check the server address.": "Readest nu a putut fi înregistrat pe acest server. Verifică adresa serverului.",
   "The sign-in didn’t finish. Start it again from Settings.": "Conectarea nu s-a încheiat. Reia-o din Setări.",
   "Sign-in did not complete in time": "Conectarea nu s-a încheiat la timp",
-  "Updating X-Ray…": "Se actualizează X-Ray…"
+  "Updating X-Ray…": "Se actualizează X-Ray…",
+  "This won't delete the file you imported. Readest removes only its own copy.": "Fișierul importat nu va fi șters. Readest elimină doar propria copie."
 }

@@ -3187,5 +3187,6 @@
   "Unable to register Readest with this server. Check the server address.": "Readest bu sunucuya kaydedilemedi. Sunucu adresini kontrol edin.",
   "The sign-in didn’t finish. Start it again from Settings.": "Oturum açma tamamlanmadı. Ayarlar'dan yeniden başlatın.",
   "Sign-in did not complete in time": "Oturum açma zamanında tamamlanmadı",
-  "Updating X-Ray…": "X-Ray güncelleniyor…"
+  "Updating X-Ray…": "X-Ray güncelleniyor…",
+  "This won't delete the file you imported. Readest removes only its own copy.": "Bu işlem içe aktardığınız dosyayı silmez. Readest yalnızca kendi kopyasını kaldırır."
 }

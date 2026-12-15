@@ -3187,5 +3187,6 @@
   "Unable to register Readest with this server. Check the server address.": "Readest-ის რეგისტრაცია ამ სერვერზე ვერ მოხერხდა. შეამოწმეთ სერვერის მისამართი.",
   "The sign-in didn’t finish. Start it again from Settings.": "შესვლა არ დასრულდა. დაიწყეთ ხელახლა პარამეტრებიდან.",
   "Sign-in did not complete in time": "შესვლა დროულად არ დასრულდა",
-  "Updating X-Ray…": "X-Ray-ის განახლება მიმდინარეობს…"
+  "Updating X-Ray…": "X-Ray-ის განახლება მიმდინარეობს…",
+  "This won't delete the file you imported. Readest removes only its own copy.": "ეს არ წაშლის თქვენ მიერ იმპორტირებულ ფაილს. Readest შლის მხოლოდ საკუთარ ასლს."
 }

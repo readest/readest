@@ -3187,5 +3187,6 @@
   "Unable to register Readest with this server. Check the server address.": "ثبت Readest در این سرور ممکن نیست. نشانی سرور را بررسی کنید.",
   "The sign-in didn’t finish. Start it again from Settings.": "ورود کامل نشد. آن را از تنظیمات دوباره شروع کنید.",
   "Sign-in did not complete in time": "ورود به‌موقع کامل نشد",
-  "Updating X-Ray…": "در حال به‌روزرسانی X-Ray…"
+  "Updating X-Ray…": "در حال به‌روزرسانی X-Ray…",
+  "This won't delete the file you imported. Readest removes only its own copy.": "این کار فایلی را که وارد کرده‌اید حذف نمی‌کند. Readest فقط نسخهٔ خودش را پاک می‌کند."
 }

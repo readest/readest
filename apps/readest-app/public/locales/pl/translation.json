@@ -3345,5 +3345,6 @@
   "Unable to register Readest with this server. Check the server address.": "Nie można zarejestrować Readest na tym serwerze. Sprawdź adres serwera.",
   "The sign-in didn’t finish. Start it again from Settings.": "Logowanie nie zostało ukończone. Rozpocznij je ponownie w Ustawieniach.",
   "Sign-in did not complete in time": "Logowanie nie zostało ukończone na czas",
-  "Updating X-Ray…": "Aktualizowanie X-Ray…"
+  "Updating X-Ray…": "Aktualizowanie X-Ray…",
+  "This won't delete the file you imported. Readest removes only its own copy.": "Zaimportowany plik nie zostanie usunięty. Readest usuwa tylko własną kopię."
 }

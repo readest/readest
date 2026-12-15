@@ -3108,5 +3108,6 @@
   "Unable to register Readest with this server. Check the server address.": "이 서버에 Readest를 등록할 수 없습니다. 서버 주소를 확인하세요.",
   "The sign-in didn’t finish. Start it again from Settings.": "로그인이 완료되지 않았습니다. 설정에서 다시 시작하세요.",
   "Sign-in did not complete in time": "로그인이 제시간에 완료되지 않았습니다",
-  "Updating X-Ray…": "X-Ray 업데이트 중…"
+  "Updating X-Ray…": "X-Ray 업데이트 중…",
+  "This won't delete the file you imported. Readest removes only its own copy.": "가져온 원본 파일은 삭제되지 않습니다. Readest는 자체 사본만 삭제합니다."
 }

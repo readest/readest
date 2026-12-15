@@ -3108,5 +3108,6 @@
   "Unable to register Readest with this server. Check the server address.": "Tidak dapat mendaftarkan Readest di server ini. Periksa alamat server.",
   "The sign-in didn’t finish. Start it again from Settings.": "Proses masuk tidak selesai. Mulai lagi dari Pengaturan.",
   "Sign-in did not complete in time": "Proses masuk tidak selesai tepat waktu",
-  "Updating X-Ray…": "Memperbarui X-Ray…"
+  "Updating X-Ray…": "Memperbarui X-Ray…",
+  "This won't delete the file you imported. Readest removes only its own copy.": "Ini tidak akan menghapus file yang Anda impor. Readest hanya menghapus salinannya sendiri."
 }
