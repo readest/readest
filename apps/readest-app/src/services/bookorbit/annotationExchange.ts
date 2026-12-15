@@ -123,6 +123,9 @@ export const applyAnnotationResult = async (
       page: resolved.page,
       createdAt: parseKoDatetime(add.datetime),
       updatedAt: now,
+      // Ids come from the position, so a highlight made again where this device
+      // deleted one lands on its tombstone; the add must bring it back.
+      deletedAt: null,
     });
     const ack: ExchangeAckApplied = {
       serverId: add.serverId,
