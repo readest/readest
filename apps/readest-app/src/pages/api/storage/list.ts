@@ -47,6 +47,10 @@ export const chunkIds = <T>(ids: T[], size = IN_CHUNK_SIZE): T[][] => {
   return batches;
 };
 
+// A value in a PostgREST or() filter, quoted so commas, dots and parentheses
+// in it are not read as filter syntax.
+const quoteFilterValue = (value: string) => `"${value.replace(/["\\]/g, '\\$&')}"`;
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   await runMiddleware(req, res, corsAllMethods);
 
@@ -90,7 +94,27 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (search) {
-      query = query.ilike('file_key', `%${search}%`);
+      // Books uploaded as <hash>/<hash>.<ext> are listed by their title, so a
+      // search also matches the titles of the user's books; a search within
+      // one book (bookHash) keeps to file keys. The title matches are capped
+      // so the hash list stays inside a safe URL length.
+      const titled = bookHash
+        ? []
+        : ((
+            await supabase
+              .from('books')
+              .select('book_hash')
+              .eq('user_id', user.id)
+              .ilike('title', `%${search}%`)
+              .order('book_hash')
+              .limit(IN_CHUNK_SIZE)
+          ).data ?? []);
+      const hashes = titled.map((book) => quoteFilterValue(book.book_hash));
+      query = hashes.length
+        ? query.or(
+            `file_key.ilike.${quoteFilterValue(`%${search}%`)},book_hash.in.(${hashes.join(',')})`,
+          )
+        : query.ilike('file_key', `%${search}%`);
     }
 
     const validSortColumns = ['created_at', 'updated_at', 'file_size', 'file_key'];
@@ -125,7 +149,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // and calibre plugins upload books as <hash>/<hash>.<ext>, so a file name
     // can be a bare hash. The group expansion below only adds files of these
     // same hashes, so the lookup runs alongside it.
-    const titleBatches = Promise.all(
+    const lookupTitles = Promise.all(
       chunkIds(bookHashes).map((batch) =>
         supabase
           .from('books')
@@ -134,8 +158,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           .in('book_hash', batch),
       ),
     );
-    let allRelatedFiles = files || [];
-    if (bookHashes.length > 0 || replicaIds.length > 0) {
+    const expandGroups = async () => {
+      if (bookHashes.length === 0 && replicaIds.length === 0) return files || [];
       const baseQuery = () =>
         supabase
           .from('files')
@@ -145,7 +169,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           .eq('user_id', user.id)
           .is('deleted_at', null);
 
-      const fileMap = new Map(allRelatedFiles.map((f) => [f.file_key, f]));
+      const fileMap = new Map((files || []).map((f) => [f.file_key, f]));
       const absorb = async (column: 'book_hash' | 'replica_id', ids: string[]) => {
         const results = await Promise.all(
           chunkIds(ids).map((batch) => baseQuery().in(column, batch)),
@@ -156,11 +180,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       };
       if (bookHashes.length > 0) await absorb('book_hash', bookHashes);
       if (replicaIds.length > 0) await absorb('replica_id', replicaIds);
-      allRelatedFiles = Array.from(fileMap.values());
-    }
+      return Array.from(fileMap.values());
+    };
+    const [titleBatches, allRelatedFiles] = await Promise.all([lookupTitles, expandGroups()]);
 
     const titles = new Map<string, string>();
-    (await titleBatches).forEach(({ data }) =>
+    titleBatches.forEach(({ data }) =>
       data?.forEach((book) => titles.set(book.book_hash, book.title)),
     );
 

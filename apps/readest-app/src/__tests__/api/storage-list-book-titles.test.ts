@@ -4,11 +4,14 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 
 // The KOReader and calibre plugins upload a book as {hash}/{hash}.{ext}, so
 // Manage Storage would label it with a bare hash. The listing returns each
-// book file with the title of the user's book row for that hash.
+// book file with the title of the user's book row for that hash, and a search
+// matches those titles as well as file keys.
 
 const USER = 'abcdef12-3456-7890-abcd-ef1234567890';
 const HASH = '898687e811a6c3681f1926721d6a2942';
 const ORPHAN = 'f'.repeat(32);
+// Commas and parentheses are PostgREST or() syntax.
+const TITLE = 'Moby-Dick; or, The Whale (1851)';
 
 type Row = Record<string, string | number | null>;
 
@@ -32,20 +35,91 @@ const tables: Record<string, Row[]> = {
     file('Readest/Dictionaries/d1/dict.mdx', null, 'd1'),
   ],
   books: [
-    { user_id: USER, book_hash: HASH, title: 'Moby-Dick' },
+    { user_id: USER, book_hash: HASH, title: TITLE },
     { user_id: 'someone-else', book_hash: ORPHAN, title: 'Not yours' },
   ],
+};
+
+// PostgREST (i)like: % is any run, _ one character.
+const ilike = (pattern: string) => {
+  const source = pattern
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/%/g, '.*')
+    .replace(/_/g, '.');
+  const re = new RegExp(`^${source}$`, 'is');
+  return (value: unknown) => re.test(String(value ?? ''));
+};
+
+// Splits PostgREST logic-tree text on top-level commas, keeping quoted values
+// and parenthesised lists whole.
+const splitTop = (text: string) => {
+  const parts: string[] = [];
+  let current = '';
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (quoted) {
+      current += c;
+      if (c === '\\') current += text[++i] ?? '';
+      else if (c === '"') quoted = false;
+      continue;
+    }
+    if (c === '"') quoted = true;
+    else if (c === '(') depth++;
+    else if (c === ')') depth--;
+    else if (c === ',' && depth === 0) {
+      parts.push(current);
+      current = '';
+      continue;
+    }
+    current += c;
+  }
+  parts.push(current);
+  return parts;
+};
+
+const unquote = (value: string) =>
+  value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1).replace(/\\(.)/g, '$1') : value;
+
+// One `column.operator.value` clause of an or() filter.
+const orClause = (text: string): ((row: Row) => boolean) => {
+  const [column, operator] = text.split('.') as [string, string];
+  const value = text.slice(column.length + operator.length + 2);
+  if (operator === 'ilike') {
+    const matches = ilike(unquote(value));
+    return (row) => matches(row[column]);
+  }
+  if (operator === 'in') {
+    const values = splitTop(value.slice(1, -1)).map(unquote);
+    return (row) => values.includes(String(row[column]));
+  }
+  throw new Error(`unsupported or() clause: ${text}`);
 };
 
 // A PostgREST builder over `tables` covering the calls the handler makes.
 const makeQuery = (table: string) => {
   const filters: Array<(row: Row) => boolean> = [];
+  let limit = Infinity;
   const builder: Record<string, unknown> = {};
   const chain = () => builder;
   builder['select'] = chain;
   builder['order'] = chain;
   builder['range'] = chain;
-  builder['ilike'] = chain;
+  builder['limit'] = (count: number) => {
+    limit = count;
+    return builder;
+  };
+  builder['ilike'] = (column: string, pattern: string) => {
+    const matches = ilike(pattern);
+    filters.push((row) => matches(row[column]));
+    return builder;
+  };
+  builder['or'] = (expression: string) => {
+    const clauses = splitTop(expression).map(orClause);
+    filters.push((row) => clauses.some((clause) => clause(row)));
+    return builder;
+  };
   builder['eq'] = (column: string, value: unknown) => {
     filters.push((row) => row[column] === value);
     return builder;
@@ -59,7 +133,9 @@ const makeQuery = (table: string) => {
     return builder;
   };
   builder['then'] = (resolve: (value: unknown) => void) => {
-    const data = (tables[table] ?? []).filter((row) => filters.every((f) => f(row)));
+    const data = (tables[table] ?? [])
+      .filter((row) => filters.every((f) => f(row)))
+      .slice(0, limit);
     resolve({ data, error: null, count: data.length });
   };
   return builder;
@@ -78,11 +154,11 @@ vi.mock('@/utils/supabase', () => ({
 
 import handler from '@/pages/api/storage/list';
 
-const list = async () => {
+const list = async (search?: string) => {
   const req = {
     method: 'GET',
     headers: { authorization: 'Bearer tok' },
-    query: { page: '1', pageSize: '20' },
+    query: { page: '1', pageSize: '20', ...(search ? { search } : {}) },
   } as unknown as NextApiRequest;
   const res = {
     status: vi.fn().mockReturnThis(),
@@ -101,13 +177,27 @@ beforeEach(() => {
 describe('GET /api/storage/list book titles', () => {
   it("returns each book file with the title of the user's book row", async () => {
     const files = await list();
-    expect(files.get(`Readest/Books/${HASH}/${HASH}.epub`)?.['book_title']).toBe('Moby-Dick');
-    expect(files.get(`Readest/Books/${HASH}/cover.png`)?.['book_title']).toBe('Moby-Dick');
+    expect(files.get(`Readest/Books/${HASH}/${HASH}.epub`)?.['book_title']).toBe(TITLE);
+    expect(files.get(`Readest/Books/${HASH}/cover.png`)?.['book_title']).toBe(TITLE);
   });
 
   it('returns no title for a hash with no book row of this user, or a replica', async () => {
     const files = await list();
     expect(files.get(`Readest/Books/${ORPHAN}/${ORPHAN}.epub`)?.['book_title']).toBeNull();
     expect(files.get('Readest/Dictionaries/d1/dict.mdx')?.['book_title']).toBeNull();
+  });
+});
+
+describe('GET /api/storage/list search', () => {
+  it('finds a hash-named book by its title, punctuation included', async () => {
+    const files = await list('or, the whale (1851)');
+    expect([...files.keys()].sort()).toEqual(
+      [`Readest/Books/${HASH}/${HASH}.epub`, `Readest/Books/${HASH}/cover.png`].sort(),
+    );
+  });
+
+  it("still finds files by key, and not by another user's book title", async () => {
+    expect([...(await list('ffff')).keys()]).toEqual([`Readest/Books/${ORPHAN}/${ORPHAN}.epub`]);
+    expect([...(await list('Not yours')).keys()]).toEqual([]);
   });
 });
