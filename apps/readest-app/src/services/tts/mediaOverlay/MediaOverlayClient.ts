@@ -474,8 +474,7 @@ export class MediaOverlayClient implements TTSClient {
     this.#cancelHandover();
     // #cancelHandover just killed the timer that would have silenced a rolling
     // element, and the reference is dropped below — silence it here or the
-    // recording plays on under the engine that took over. A composite clock
-    // is dropped here too, so it releases its track (a local track's blob).
+    // recording plays on under the engine that took over.
     this.#audio?.pause();
     this.#audio?.destroy?.();
     this.#currentPar = null;
@@ -499,7 +498,7 @@ export class MediaOverlayClient implements TTSClient {
   #parsFor(ssml: string): NarrationPar[] {
     const section = this.#section;
     if (!section) return [];
-    const { marks } = parseSSMLMarks(ssml, this.#lang);
+    const { marks } = parseSSMLMarks(ssml, this.#lang, { keepPunctuationMarks: true });
     const pars: NarrationPar[] = [];
     for (const mark of marks) {
       const par = section.parByMark(mark.name);
