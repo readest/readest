@@ -269,6 +269,16 @@ describe('PDF detail canvas (#7100)', () => {
     expect(parseFloat(canvases(doc)[1]!.style.left)).toBe(100);
   });
 
+  it('draws the detail again on a screen of another pixel density', async () => {
+    vi.useFakeTimers();
+    const { doc, scroll } = await setup({ dpr: 3, userAgent: IPHONE_UA });
+    vi.stubGlobal('devicePixelRatio', 4);
+    await scroll(SCROLL);
+    const [, detail, extra] = canvases(doc);
+    expect(extra).toBeUndefined();
+    expect(detail!.width).toBe(SCREEN.width * 4);
+  });
+
   it('drops the detail canvas when the page is hidden', async () => {
     vi.useFakeTimers();
     const { doc, iframe, scroll } = await setup({ dpr: 3, userAgent: IPHONE_UA });

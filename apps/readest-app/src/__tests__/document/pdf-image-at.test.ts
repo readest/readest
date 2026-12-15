@@ -173,6 +173,16 @@ describe('PDF getImageAt (#6558)', () => {
     expect(renders[0]!.size).toEqual([400, 200]);
   });
 
+  it('copies it at the zoom it is drawn at, where that drawing is a fraction of a pixel wide', async () => {
+    vi.stubGlobal('devicePixelRatio', 1.25);
+    operatorList = PHOTO;
+    const doc = await renderWith();
+    await zoomTo(0.71);
+    renders = [];
+    await doc.getImageAt!(71, 461)!();
+    expect(renders[0]!.viewport.width).toBeCloseTo(600 * 0.71 * 1.25, 6);
+  });
+
   it('renders just that region, in its original colors, on request', async () => {
     operatorList = PHOTO;
     const doc = await renderWith({ foreground: '#e0e0e0', background: '#222222' });
