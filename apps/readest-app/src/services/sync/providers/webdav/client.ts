@@ -179,33 +179,33 @@ const timeoutForMethod = (method: string): number =>
  * `fetch` with an AbortController deadline. On expiry the request is aborted
  * and a plain 'Request timed out' error is thrown — call sites wrap it into
  * the WebDAVRequestError taxonomy as a NETWORK failure.
+ *
+ * Tauri's http plugin holds each response, and the connection under it, until
+ * its body is read to the end or cancelled. So the body is cancelled here
+ * unless the caller reads it (`readBody`) and the status is 2xx; otherwise
+ * every status-only request would leak a socket until the app runs out of
+ * file descriptors.
  */
 const fetchWithTimeout = async (
   fetchFn: ReturnType<typeof getFetch>,
   url: string,
   init: RequestInit,
   timeoutMs: number,
+  readBody = false,
 ): Promise<Response> => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let response: Response;
   try {
-    return await fetchFn(url, { ...init, signal: controller.signal });
+    response = await fetchFn(url, { ...init, signal: controller.signal });
   } catch (e) {
     if (controller.signal.aborted) throw new Error('Request timed out');
     throw e;
   } finally {
     clearTimeout(timer);
   }
-};
-
-/**
- * Tauri's http plugin keeps a response, and its connection, open until the
- * body is read to the end or cancelled. Release it wherever the body is not
- * read, or every request leaks a socket until the app runs out of file
- * descriptors.
- */
-const releaseBody = async (response: Response): Promise<void> => {
-  await response.body?.cancel().catch(() => {});
+  if (!readBody || !response.ok) await response.body?.cancel().catch(() => {});
+  return response;
 };
 
 /**
@@ -331,7 +331,6 @@ export const checkConnection = async (
       },
       METADATA_TIMEOUT_MS,
     );
-    await releaseBody(response);
     if (response.status === 207 || response.status === 200) {
       return { success: true, status: response.status };
     }
@@ -382,6 +381,7 @@ export const listDirectory = async (
         body: PROPFIND_BODY,
       },
       METADATA_TIMEOUT_MS,
+      true,
     );
   } catch (e) {
     throw new WebDAVRequestError(
@@ -390,7 +390,6 @@ export const listDirectory = async (
       'NETWORK',
     );
   }
-  if (response.status !== 207 && response.status !== 200) await releaseBody(response);
   if (response.status === 401 || response.status === 403) {
     throw new WebDAVRequestError('Authentication failed', response.status, 'AUTH_FAILED');
   }
@@ -471,7 +470,7 @@ const requestWithMethod = async (
   config: WebDAVConfig,
   path: string,
   method: string,
-  init: { headers?: Record<string, string>; body?: BodyInit | null } = {},
+  init: { headers?: Record<string, string>; body?: BodyInit | null; readBody?: boolean } = {},
 ): Promise<Response> => {
   const url = buildUrl(config.serverUrl, path);
   const fetchFn = getFetch();
@@ -490,11 +489,11 @@ const requestWithMethod = async (
         url,
         { method, headers, body: init.body ?? null },
         timeoutForMethod(method),
+        init.readBody,
       );
       if (attempt + 1 >= attempts || ![408, 429, 500, 502, 503, 504].includes(response.status)) {
         return response;
       }
-      await response.body?.cancel();
     } catch (e) {
       if (attempt + 1 >= attempts) {
         throw new WebDAVRequestError(
@@ -514,8 +513,7 @@ const requestWithMethod = async (
  * non-2xx surfaces as a `WebDAVRequestError` with the status attached.
  */
 export const getFile = async (config: WebDAVConfig, path: string): Promise<string | null> => {
-  const response = await requestWithMethod(config, path, 'GET');
-  if (response.status < 200 || response.status >= 300) await releaseBody(response);
+  const response = await requestWithMethod(config, path, 'GET', { readBody: true });
   if (response.status === 404) return null;
   if (response.status === 401 || response.status === 403) {
     throw new WebDAVRequestError('Authentication failed', response.status, 'AUTH_FAILED');
@@ -533,8 +531,7 @@ export const getFileBinary = async (
   config: WebDAVConfig,
   path: string,
 ): Promise<ArrayBuffer | null> => {
-  const response = await requestWithMethod(config, path, 'GET');
-  if (response.status < 200 || response.status >= 300) await releaseBody(response);
+  const response = await requestWithMethod(config, path, 'GET', { readBody: true });
   if (response.status === 404) return null;
   if (response.status === 401 || response.status === 403) {
     throw new WebDAVRequestError('Authentication failed', response.status, 'AUTH_FAILED');
@@ -561,7 +558,6 @@ export const putFile = async (
     headers: { 'Content-Type': contentType },
     body,
   });
-  await releaseBody(response);
   if (response.status === 401 || response.status === 403) {
     throw new WebDAVRequestError('Authentication failed', response.status, 'AUTH_FAILED');
   }
@@ -590,7 +586,6 @@ export const putFileBinary = async (
     headers: { 'Content-Type': contentType },
     body,
   });
-  await releaseBody(response);
   if (response.status === 401 || response.status === 403) {
     throw new WebDAVRequestError('Authentication failed', response.status, 'AUTH_FAILED');
   }
@@ -615,7 +610,6 @@ export const headFile = async (
   path: string,
 ): Promise<{ size?: number; etag?: string } | null> => {
   const response = await requestWithMethod(config, path, 'HEAD');
-  await releaseBody(response);
   if (response.status === 404) return null;
   if (response.status === 401 || response.status === 403) {
     throw new WebDAVRequestError('Authentication failed', response.status, 'AUTH_FAILED');
@@ -636,7 +630,6 @@ export const headFile = async (
  */
 export const mkdir = async (config: WebDAVConfig, path: string): Promise<void> => {
   const response = await requestWithMethod(config, path, 'MKCOL');
-  await releaseBody(response);
   if (response.status === 201 || response.status === 405) return;
   if (response.status === 401 || response.status === 403) {
     throw new WebDAVRequestError('Authentication failed', response.status, 'AUTH_FAILED');
@@ -665,7 +658,6 @@ export const ensureDirectory = async (config: WebDAVConfig, ancestors: string[])
 /** Existence probe via HEAD; returns false on 404, true on 2xx, throws otherwise. */
 export const exists = async (config: WebDAVConfig, path: string): Promise<boolean> => {
   const response = await requestWithMethod(config, path, 'HEAD');
-  await releaseBody(response);
   if (response.status === 404) return false;
   if (response.status >= 200 && response.status < 300) return true;
   if (response.status === 401 || response.status === 403) {
@@ -677,7 +669,6 @@ export const exists = async (config: WebDAVConfig, path: string): Promise<boolea
 /** Best-effort delete; 404 is treated as success (already gone). */
 export const deleteFile = async (config: WebDAVConfig, path: string): Promise<void> => {
   const response = await requestWithMethod(config, path, 'DELETE');
-  await releaseBody(response);
   if (response.status === 404) return;
   if (response.status >= 200 && response.status < 300) return;
   if (response.status === 401 || response.status === 403) {
@@ -705,7 +696,6 @@ export const deleteDirectory = async (config: WebDAVConfig, path: string): Promi
   const response = await requestWithMethod(config, path, 'DELETE', {
     headers: { Depth: 'infinity' },
   });
-  await releaseBody(response);
   if (response.status === 404) return;
   if (response.status >= 200 && response.status < 300) return;
   if (response.status === 401 || response.status === 403) {

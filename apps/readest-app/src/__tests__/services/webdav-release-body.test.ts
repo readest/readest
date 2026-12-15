@@ -20,9 +20,17 @@ const config: WebDAVConfig = {
 
 let cancel: ReturnType<typeof vi.fn<() => void>>;
 
-const respond = (status: number) => {
+/** Answer every request with `status` and a body whose cancel is a spy. */
+const respond = (status: number, text?: string) => {
   globalThis.fetch = vi.fn(async () => {
-    const body = new ReadableStream({ cancel: () => cancel() });
+    const body = new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        if (text === undefined) return;
+        controller.enqueue(new TextEncoder().encode(text));
+        controller.close();
+      },
+      cancel: () => cancel(),
+    });
     return new Response(body, { status });
   }) as unknown as typeof fetch;
 };
@@ -53,4 +61,24 @@ test.each(cases)('%s releases the response body (status %i)', async (_name, stat
   respond(status);
   await run().catch(() => {});
   expect(cancel).toHaveBeenCalled();
+});
+
+test('a successful GET keeps its body for the caller', async () => {
+  respond(200, '{"a":1}');
+  await expect(client.getFile(config, '/a.json')).resolves.toBe('{"a":1}');
+  respond(200, 'epub');
+  const bytes = await client.getFileBinary(config, '/a.epub');
+  expect(new TextDecoder().decode(bytes!)).toBe('epub');
+  expect(cancel).not.toHaveBeenCalled();
+});
+
+test('a successful listing keeps its body for the caller', async () => {
+  respond(
+    207,
+    '<d:multistatus xmlns:d="DAV:"><d:response><d:href>/dir/a.epub</d:href>' +
+      '<d:propstat><d:prop><d:resourcetype/></d:prop></d:propstat></d:response></d:multistatus>',
+  );
+  const entries = await client.listDirectory(config, '/dir');
+  expect(entries.map((entry) => entry.name)).toEqual(['a.epub']);
+  expect(cancel).not.toHaveBeenCalled();
 });

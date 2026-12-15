@@ -1,31 +1,31 @@
 diff --git a/dist-js/index.cjs b/dist-js/index.cjs
-index f1bba4502af349efbde8b94ac1b1773a490f4836..975f543638153f01aab32ea72c7350b04243dfc2 100644
+index f1bba4502af349efbde8b94ac1b1773a490f4836..11d063ac672d0c39a69f8eefeb439d3da7a2392b 100644
 --- a/dist-js/index.cjs
 +++ b/dist-js/index.cjs
 @@ -161,6 +161,11 @@ async function fetch(input, init) {
                  void dropBody();
              }
          });
-+    // A null-body response has no stream whose read or cancel would free the
-+    // Rust-side response, which keeps its connection open: free it now.
 +    if (body === null) {
-+        void dropBody();
++        // No stream will read or cancel this response's Rust resource.
++        // Backport of tauri-apps/plugins-workspace#3756 (plugin-http 2.9.0).
++        await dropBody();
 +    }
      const res = new Response(body, {
          status,
          statusText
 diff --git a/dist-js/index.js b/dist-js/index.js
-index 01f0ea49e0fe45425adcb8596f57e97a92c8c958..dac50cdcb1016243ac85a500e727276317c04306 100644
+index 01f0ea49e0fe45425adcb8596f57e97a92c8c958..1d6f7d38b3d3ebf68ed9924952d72ab731b85c60 100644
 --- a/dist-js/index.js
 +++ b/dist-js/index.js
 @@ -159,6 +159,11 @@ async function fetch(input, init) {
                  void dropBody();
              }
          });
-+    // A null-body response has no stream whose read or cancel would free the
-+    // Rust-side response, which keeps its connection open: free it now.
 +    if (body === null) {
-+        void dropBody();
++        // No stream will read or cancel this response's Rust resource.
++        // Backport of tauri-apps/plugins-workspace#3756 (plugin-http 2.9.0).
++        await dropBody();
 +    }
      const res = new Response(body, {
          status,

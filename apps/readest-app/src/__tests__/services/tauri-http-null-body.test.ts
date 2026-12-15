@@ -6,7 +6,8 @@ import { fetch } from '@tauri-apps/plugin-http';
  * The http plugin keeps each response, and its connection, until the body is
  * read or cancelled. A null-body status (e.g. 204 from a WebDAV DELETE) has no
  * stream to read or cancel, so the plugin must drop the response itself, or
- * every such reply leaks a socket.
+ * every such reply leaks a socket. Covers patches/@tauri-apps__plugin-http@2.6.0.patch,
+ * a backport of upstream's fix (plugin-http 2.9.0); drop both on upgrading.
  */
 
 let calls: [string, unknown][] = [];
