@@ -254,14 +254,12 @@ export class KOSyncClient {
    * @param book - The book to get progress for
    * @returns Promise with the progress data or null if not found
    */
-  async getProgressResult(
-    book: Book,
-  ): Promise<{ progress: KoSyncProgress | null; error: string | null }> {
+  async getProgress(book: Book): Promise<KoSyncProgress | null> {
     this.lastError = null;
-    if (!this.config.userkey) return { progress: null, error: null };
+    if (!this.config.userkey) return null;
 
     const documentHash = this.getDocumentDigest(book);
-    if (!documentHash) return { progress: null, error: null };
+    if (!documentHash) return null;
 
     try {
       const response = await this.request(`/syncs/progress/${documentHash}`);
@@ -271,16 +269,12 @@ export class KOSyncClient {
           `KOSync: Failed to get progress for ${book.title}. Status: ${response.status}`,
         );
         // 404 is a book the server has no position for, not a failed sync.
-        const error = response.status !== 404 ? `HTTP ${response.status}` : null;
-        this.lastError = error;
-        return { progress: null, error };
+        if (response.status !== 404) this.lastError = `HTTP ${response.status}`;
+        return null;
       }
 
       const data: KoSyncProgress = await response.json();
-      if (!data || typeof data !== 'object') {
-        this.lastError = null;
-        return { progress: null, error: null };
-      }
+      if (!data || typeof data !== 'object') return null;
       // Key validity on an actual position, not on `document`: KOSync-compatible
       // servers don't all echo the document hash back on GET (koreader-sync only
       // returns progress/percentage/device/device_id/timestamp), and dropping
@@ -289,19 +283,13 @@ export class KOSyncClient {
       const hasPosition =
         (typeof data.progress === 'string' && data.progress.length > 0) ||
         (typeof data.percentage === 'number' && Number.isFinite(data.percentage));
-      this.lastError = null;
-      if (!hasPosition) return { progress: null, error: null };
-      return { progress: { ...data, document: data.document || documentHash }, error: null };
+      if (!hasPosition) return null;
+      return { ...data, document: data.document || documentHash };
     } catch (e) {
       console.error('KOSync getProgress failed', e);
-      const error = (e as Error).message || 'Connection error.';
-      this.lastError = error;
-      return { progress: null, error };
+      this.lastError = (e as Error).message || 'Connection error.';
+      return null;
     }
-  }
-
-  async getProgress(book: Book): Promise<KoSyncProgress | null> {
-    return (await this.getProgressResult(book)).progress;
   }
 
   /**

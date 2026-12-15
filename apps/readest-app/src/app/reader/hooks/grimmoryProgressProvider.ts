@@ -32,28 +32,18 @@ const createGrimmoryProgressClient = (
   const progressClient: ProgressSyncClient = {
     lastError: null,
     getDocumentDigest: (book) => book.hash,
-    async getProgressResult(book) {
+    async getProgress(book) {
       progressClient.lastError = null;
       try {
         const match = await resolve(book);
-        if (!match) {
-          progressClient.lastError = null;
-          return { progress: null, error: null };
-        }
+        if (!match) return null;
         const remote = await client.getBook(match.bookId);
-        progressClient.lastError = null;
-        return {
-          progress: grimmoryRemoteProgress(remote, FIXED_LAYOUT_FORMATS.has(book.format)),
-          error: null,
-        };
+        return grimmoryRemoteProgress(remote, FIXED_LAYOUT_FORMATS.has(book.format));
       } catch (error) {
         console.warn('[Grimmory] Failed to get progress', error);
-        const failure = await noteFailure(book, error);
-        return { progress: null, error: failure };
+        await noteFailure(book, error);
+        return null;
       }
-    },
-    async getProgress(book) {
-      return (await progressClient.getProgressResult!(book)).progress;
     },
     async updateProgress(book, progress, percentage) {
       progressClient.lastError = null;
@@ -71,15 +61,12 @@ const createGrimmoryProgressClient = (
   };
   // A book removed from Grimmory isn't a failed sync: forget it so the next
   // call looks again.
-  const noteFailure = async (book: Book, error: unknown): Promise<string | null> => {
+  const noteFailure = async (book: Book, error: unknown) => {
     if (error instanceof GrimmoryRequestError && error.status === 404) {
       await store.deleteBook(account, book.hash).catch(() => undefined);
-      progressClient.lastError = null;
-      return null;
+      return;
     }
-    const message = (error instanceof Error ? error.message : String(error)) || 'Connection error.';
-    progressClient.lastError = message;
-    return message;
+    progressClient.lastError = error instanceof Error ? error.message : String(error);
   };
   return progressClient;
 };

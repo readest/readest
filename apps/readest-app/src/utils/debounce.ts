@@ -1,14 +1,13 @@
 interface DebounceOptions {
   emitLast?: boolean;
-  /** Maximum time (ms) a pending call can be delayed by repeated invocations. */
+  /** Runs a call that keeps being put off at most this many ms after the first one. */
   maxWait?: number;
 }
 
 /**
  * Debounces a function by waiting `delay` ms after the last call before executing it.
  * If `emitLast` is false, it cancels the call instead of delaying it.
- * If `maxWait` is set, guarantees invocation at least once every `maxWait` ms during
- * continuous bursts.
+ * With `maxWait`, calls that keep coming still run every `maxWait` ms.
  *
  * @returns A debounced function with additional `flush`, `cancel` and `pending` methods.
  */
@@ -21,56 +20,34 @@ export const debounce = <T extends (...args: Parameters<T>) => void | Promise<vo
   cancel: () => void;
   pending: () => boolean;
 } => {
-  const emitLast = options.emitLast ?? true;
-  const maxWait =
-    typeof options.maxWait === 'number' && Number.isFinite(options.maxWait) && options.maxWait >= 0
-      ? options.maxWait
-      : undefined;
-
   let timeout: ReturnType<typeof setTimeout> | null = null;
-  let maxWaitTimeout: ReturnType<typeof setTimeout> | null = null;
   let lastArgs: Parameters<T> | null = null;
-
-  const clearTimers = () => {
-    if (timeout) {
-      clearTimeout(timeout);
-      timeout = null;
-    }
-    if (maxWaitTimeout) {
-      clearTimeout(maxWaitTimeout);
-      maxWaitTimeout = null;
-    }
-  };
-
-  const invoke = (argsOverride?: Parameters<T>) => {
-    clearTimers();
-    const argsToUse = argsOverride ?? lastArgs;
-    lastArgs = null;
-    if (argsToUse) {
-      func(...(argsToUse as Parameters<T>));
-    }
-  };
+  let firstCallAt = 0;
 
   const debounced = (...args: Parameters<T>): void => {
     lastArgs = args;
     if (timeout) {
       clearTimeout(timeout);
+    } else {
+      firstCallAt = Date.now();
     }
+    const { maxWait } = options;
+    const wait =
+      maxWait === undefined ? delay : Math.min(delay, firstCallAt + maxWait - Date.now());
 
-    if (emitLast) {
+    if (options.emitLast) {
       timeout = setTimeout(() => {
-        invoke();
-      }, delay);
+        if (lastArgs) {
+          func(...(lastArgs as Parameters<T>));
+          lastArgs = null;
+        }
+        timeout = null;
+      }, wait);
     } else {
       timeout = setTimeout(() => {
-        invoke(args);
-      }, delay);
-    }
-
-    if (maxWait !== undefined && !maxWaitTimeout) {
-      maxWaitTimeout = setTimeout(() => {
-        invoke();
-      }, maxWait);
+        func(...args);
+        timeout = null;
+      }, wait);
     }
   };
 
@@ -78,8 +55,13 @@ export const debounce = <T extends (...args: Parameters<T>) => void | Promise<vo
    * Immediately executes the last pending debounced function call.
    */
   debounced.flush = () => {
-    if (timeout || maxWaitTimeout) {
-      invoke();
+    if (timeout) {
+      clearTimeout(timeout);
+      timeout = null;
+      if (lastArgs) {
+        func(...(lastArgs as Parameters<T>));
+        lastArgs = null;
+      }
     }
   };
 
@@ -87,14 +69,17 @@ export const debounce = <T extends (...args: Parameters<T>) => void | Promise<vo
    * Cancels the pending debounced function call.
    */
   debounced.cancel = () => {
-    clearTimers();
-    lastArgs = null;
+    if (timeout) {
+      clearTimeout(timeout);
+      timeout = null;
+      lastArgs = null;
+    }
   };
 
   /**
    * Whether a call is waiting to run.
    */
-  debounced.pending = () => timeout !== null || maxWaitTimeout !== null;
+  debounced.pending = () => timeout !== null;
 
   return debounced;
 };
