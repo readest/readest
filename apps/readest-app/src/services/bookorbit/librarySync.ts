@@ -1399,27 +1399,43 @@ const isBookOrbitAutoPairStillValid = (
   }
   const liveBook = useLibraryStore.getState().library.find((b) => b.hash === bookHash);
   if (!liveBook || liveBook.deletedAt != null) return false;
+  if (liveBook.format !== 'EPUB' || liveBook.downloadedAt == null) return false;
+  if (!liveBook.metadata?.bookOrbitHasAudio) return false;
   if (expectedSource && liveBook.metadata?.bookOrbitSource !== expectedSource) return false;
   return true;
 };
 
+interface AutoPairPendingUpdate {
+  pending: boolean;
+  expectedSource?: string;
+  shouldCommit?: () => boolean;
+}
+
 const commitAutoPairPendingUpdates = async (
   appService: AppService,
-  updates: Map<string, boolean>,
+  updates: Map<string, AutoPairPendingUpdate>,
 ): Promise<void> => {
   if (updates.size === 0) return;
   await enqueueLibraryWrite(async () => {
     const latestLibrary = useLibraryStore.getState().library;
     const toSave: Book[] = [];
-    const expectedByHash = new Map<string, { pending: boolean; expectedSource?: string }>();
+    const expectedByHash = new Map<string, AutoPairPendingUpdate>();
     for (const liveBook of latestLibrary) {
-      const pending = updates.get(liveBook.hash);
-      if (pending === undefined || liveBook.deletedAt) continue;
-      if (Boolean(liveBook.metadata?.bookOrbitAutoPairPending) === pending) continue;
-      toSave.push(applyAutoPairPendingToBook(liveBook, pending));
+      const update = updates.get(liveBook.hash);
+      if (!update || liveBook.deletedAt) continue;
+      if (update.shouldCommit && !update.shouldCommit()) continue;
+      if (
+        update.expectedSource !== undefined &&
+        liveBook.metadata?.bookOrbitSource !== update.expectedSource
+      ) {
+        continue;
+      }
+      if (Boolean(liveBook.metadata?.bookOrbitAutoPairPending) === update.pending) continue;
+      toSave.push(applyAutoPairPendingToBook(liveBook, update.pending));
       expectedByHash.set(liveBook.hash, {
-        pending,
-        expectedSource: liveBook.metadata?.bookOrbitSource,
+        pending: update.pending,
+        expectedSource: update.expectedSource ?? liveBook.metadata?.bookOrbitSource,
+        shouldCommit: update.shouldCommit,
       });
     }
     if (toSave.length === 0) return;
@@ -1436,6 +1452,7 @@ const commitAutoPairPendingUpdates = async (
     for (const currentBook of postSaveLibrary) {
       const expected = expectedByHash.get(currentBook.hash);
       if (!expected || currentBook.deletedAt) continue;
+      if (expected.shouldCommit && !expected.shouldCommit()) continue;
       if (currentBook.metadata?.bookOrbitSource !== expected.expectedSource) continue;
       if (Boolean(currentBook.metadata?.bookOrbitAutoPairPending) === expected.pending) continue;
       patchedBooks.set(currentBook.hash, applyAutoPairPendingToBook(currentBook, expected.pending));
@@ -1450,8 +1467,9 @@ const updateBookOrbitAutoPairPending = async (
   appService: AppService,
   bookHash: string,
   pending: boolean,
+  options?: { expectedSource?: string; shouldCommit?: () => boolean },
 ): Promise<void> => {
-  await commitAutoPairPendingUpdates(appService, new Map([[bookHash, pending]]));
+  await commitAutoPairPendingUpdates(appService, new Map([[bookHash, { pending, ...options }]]));
 };
 
 const claimCoverPath = (coverPath: string): void => {
@@ -1930,13 +1948,20 @@ const runBookOrbitLibrarySync = async (
     // paired and later explicitly unpaired—are not auto-paired again.
     const latestSettingsForPair = useSettingsStore.getState().settings;
     const liveLibraryForPair = useLibraryStore.getState().library;
-    const clearedPendingHashes: string[] = [];
+    const clearedPendingUpdates = new Map<string, AutoPairPendingUpdate>();
+    const markPendingCleared = (book: Book) => {
+      clearedPendingUpdates.set(book.hash, {
+        pending: false,
+        expectedSource: book.metadata?.bookOrbitSource,
+        shouldCommit: () => !isAborted(),
+      });
+    };
     for (const book of liveLibraryForPair) {
       if (isAborted()) break;
       if (!book.metadata?.bookOrbitAutoPairPending) continue;
       if (book.deletedAt) continue;
       if (book.format !== 'EPUB' || !book.downloadedAt || !book.metadata.bookOrbitHasAudio) {
-        clearedPendingHashes.push(book.hash);
+        markPendingCleared(book);
         continue;
       }
       const bookServerUrl = normalizeBookOrbitServerUrl(book.metadata.bookOrbitServerUrl);
@@ -1949,7 +1974,7 @@ const runBookOrbitLibrarySync = async (
       }
       const parsedSrc = parseBookOrbitEbookSource(book.metadata.bookOrbitSource);
       if (!parsedSrc || !allCardsById.has(parsedSrc.bookId)) {
-        clearedPendingHashes.push(book.hash);
+        markPendingCleared(book);
         continue;
       }
       const existingConfig = await appService
@@ -1957,7 +1982,7 @@ const runBookOrbitLibrarySync = async (
         .catch(() => null);
       if (isAborted()) break;
       if (existingConfig?.audiobook) {
-        clearedPendingHashes.push(book.hash);
+        markPendingCleared(book);
         continue;
       }
       const expectedSource = book.metadata.bookOrbitSource;
@@ -1974,14 +1999,11 @@ const runBookOrbitLibrarySync = async (
       }).catch(() => false);
       if (isAborted()) break;
       if (paired) {
-        clearedPendingHashes.push(book.hash);
+        markPendingCleared(book);
       }
     }
-    if (!isAborted() && clearedPendingHashes.length > 0) {
-      const clearUpdates = new Map<string, boolean>(
-        clearedPendingHashes.map((hash) => [hash, false]),
-      );
-      await commitAutoPairPendingUpdates(appService, clearUpdates);
+    if (!isAborted() && clearedPendingUpdates.size > 0) {
+      await commitAutoPairPendingUpdates(appService, clearedPendingUpdates);
     }
 
     // Update lastLibrarySyncAt only if BookOrbit sync is still active, retrying
@@ -2388,8 +2410,9 @@ const runDownloadBookOrbitEbook = async (
         shouldCommit: shouldCommitAutoPair,
       }).catch(() => false);
       if (shouldCommitAutoPair()) {
+        const pendingGuard = { expectedSource, shouldCommit: shouldCommitAutoPair };
         if (paired) {
-          await updateBookOrbitAutoPairPending(appService, updatedLocal.hash, false);
+          await updateBookOrbitAutoPairPending(appService, updatedLocal.hash, false, pendingGuard);
         } else {
           const existingConfig = await appService
             .loadBookConfig(updatedLocal, settings)
@@ -2399,6 +2422,7 @@ const runDownloadBookOrbitEbook = async (
               appService,
               updatedLocal.hash,
               !existingConfig?.audiobook,
+              pendingGuard,
             );
           }
         }
@@ -2517,8 +2541,9 @@ const runDownloadBookOrbitEbook = async (
       shouldCommit: shouldCommitAutoPair,
     }).catch(() => false);
     if (shouldCommitAutoPair()) {
+      const pendingGuard = { expectedSource, shouldCommit: shouldCommitAutoPair };
       if (paired) {
-        await updateBookOrbitAutoPairPending(appService, updatedBook.hash, false);
+        await updateBookOrbitAutoPairPending(appService, updatedBook.hash, false, pendingGuard);
       } else {
         const existingConfig = await appService
           .loadBookConfig(updatedBook, settings)
@@ -2528,6 +2553,7 @@ const runDownloadBookOrbitEbook = async (
             appService,
             updatedBook.hash,
             !existingConfig?.audiobook,
+            pendingGuard,
           );
         }
       }

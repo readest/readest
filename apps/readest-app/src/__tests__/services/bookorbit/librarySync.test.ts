@@ -3314,4 +3314,89 @@ describe('Round 3 regression and end-to-end tests', () => {
     const live = useLibraryStore.getState().library.find((b) => b.hash === stubHash);
     expect(live?.metadata?.bookOrbitAutoPairPending).toBeUndefined();
   });
+
+  it('downloadBookOrbitEbook invalidates auto-pair guard if companion audio is removed mid-flight', async () => {
+    useSettingsStore.setState((s) => ({
+      settings: {
+        ...s.settings,
+        bookorbit: {
+          ...s.settings.bookorbit,
+          enabled: true,
+          syncLibrary: true,
+          serverUrl: 'https://bookorbit.example.com',
+          username: 'alice',
+          password: 'secret',
+        },
+      },
+    }));
+    const epubBytes = await makeValidEpubBytes('audio-removed-midflight');
+    const srcStr = makeBookOrbitEbookSource(133, 1330);
+    const stubHash = md5(srcStr);
+    const stub: Book = {
+      hash: stubHash,
+      format: 'EPUB',
+      title: 'Audio Removed Midflight',
+      author: 'Author',
+      createdAt: 1000,
+      updatedAt: 1000,
+      deletedAt: null,
+      metadata: {
+        title: 'Audio Removed Midflight',
+        author: 'Author',
+        language: 'en',
+        bookOrbitSource: srcStr,
+        bookOrbitHasAudio: true,
+      },
+    };
+    useLibraryStore.setState({
+      library: [stub],
+      libraryLoaded: true,
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/login')) {
+        return new Response(JSON.stringify({ accessToken: 'tok', refreshToken: 'ref' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/v1/books/files/1330/download')) {
+        return new Response(new Uint8Array(epubBytes), {
+          status: 200,
+          headers: { 'Content-Type': 'application/epub+zip' },
+        });
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    const { appService } = makeMockAppService();
+    let beforeRemove: boolean | undefined;
+    let afterRemove: boolean | undefined;
+    mockAutoPair.mockImplementationOnce(async (deps: { shouldCommit?: () => boolean }) => {
+      beforeRemove = deps.shouldCommit?.();
+      const cur = useLibraryStore.getState().library;
+      useLibraryStore.getState().setLibrary(
+        cur.map((b) =>
+          b.hash === stubHash
+            ? {
+                ...b,
+                metadata: {
+                  ...b.metadata!,
+                  bookOrbitHasAudio: false,
+                },
+              }
+            : b,
+        ),
+      );
+      afterRemove = deps.shouldCommit?.();
+      return false;
+    });
+
+    const res = await downloadBookOrbitEbook(appService, stub);
+    expect(res.ok).toBe(true);
+    expect(beforeRemove).toBe(true);
+    expect(afterRemove).toBe(false);
+    const live = useLibraryStore.getState().library.find((b) => b.hash === stubHash);
+    expect(live?.metadata?.bookOrbitAutoPairPending).toBeUndefined();
+  });
 });
