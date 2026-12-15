@@ -122,26 +122,21 @@ interface HelperJob {
 /** A single-thread worker that reads lines with its own copy of a model. */
 class LineHelper {
   readonly #worker: Worker;
-  readonly #ready: Promise<void>;
+  state: 'starting' | 'ready' | 'stopped' = 'starting';
   readonly #jobs = new Map<number, HelperJob>();
   #lastJob = 0;
-  #stopped: Error | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
-  #onStop!: (error: Error) => void;
 
   constructor(model: ArrayBuffer, characters: string[]) {
     this.#worker = new Worker(new URL('./paddleWorker.ts', import.meta.url), { type: 'module' });
-    this.#ready = new Promise<void>((resolve, reject) => {
-      this.#onStop = reject;
-      this.#worker.addEventListener('message', ({ data }: MessageEvent) => {
-        if (data.ready) {
-          this.#watch();
-          resolve();
-        } else if (data.failed) this.#stop(new Error(data.failed));
-        else this.#answer(data);
-      });
+    this.#worker.addEventListener('message', ({ data }: MessageEvent) => {
+      if (this.state === 'stopped') return;
+      if (data.ready) {
+        this.#watch();
+        this.state = 'ready';
+      } else if (data.failed) this.#stop(new Error(data.failed));
+      else this.#answer(data);
     });
-    this.#ready.catch(() => undefined);
     // A script that fails to load reports only this event, perhaps before any job.
     this.#worker.addEventListener('error', (event) => {
       event.preventDefault();
@@ -151,19 +146,11 @@ class LineHelper {
     this.#worker.postMessage({ model, characters }, [model]);
   }
 
-  async read(
+  read(
     crops: readonly MangaTextCrop[],
     spaced: boolean | undefined,
     { signal, onProgress }: MangaRecognitionOptions,
   ): Promise<Array<MangaRecognition | null>> {
-    signal?.throwIfAborted();
-    // A page turned while the helper starts doesn't wait for it.
-    await new Promise<void>((resolve, reject) => {
-      const abort = () => reject(signal!.reason);
-      signal?.addEventListener('abort', abort, { once: true });
-      this.#ready.then(resolve, reject).finally(() => signal?.removeEventListener('abort', abort));
-    });
-    if (this.#stopped) throw this.#stopped;
     signal?.throwIfAborted();
     const id = (this.#lastJob += 1);
     return new Promise((resolve, reject) => {
@@ -226,11 +213,10 @@ class LineHelper {
   }
 
   #stop(error: Error): void {
-    if (this.#stopped) return;
-    this.#stopped = error;
+    if (this.state === 'stopped') return;
+    this.state = 'stopped';
     clearTimeout(this.#timer);
     this.#worker.terminate();
-    this.#onStop(error);
     for (const job of this.#jobs.values()) job.reject(error);
     this.#jobs.clear();
   }
@@ -310,7 +296,9 @@ export class PaddleRecognizer {
   ): Promise<Array<MangaRecognition | null>> {
     return this.#model.use(async (model) => {
       const { helper } = model;
-      if (!helper || crops.length < 2) return this.#recognize(model, crops, options);
+      // While the second model loads, the first one can already read.
+      if (helper?.state !== 'ready' || crops.length < 2)
+        return this.#recognize(model, crops, options);
       const results: Array<MangaRecognition | null> = crops.map(() => null);
       const counts = [0, 0];
       const read = async (indexes: number[], share: number, reader?: LineHelper) => {
