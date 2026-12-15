@@ -278,6 +278,7 @@ describe('MediaOverlayClient & TTSController punctuation-only playback and clean
         prev: () => null,
         setMark: vi.fn(),
         highlight: vi.fn(),
+        getLastRange: () => range,
       },
       initTTS: vi.fn(async () => {}),
       renderer: {
@@ -288,14 +289,10 @@ describe('MediaOverlayClient & TTSController punctuation-only playback and clean
     const controller = new TTSController({ getConfig: () => ({}) } as never, fakeView);
     const moClient = controller.ttsMediaOverlayClient;
     moClient.setSection(section);
-    let resolveSpoken!: () => void;
-    const spokenDone = new Promise<void>((resolve) => {
-      resolveSpoken = resolve;
-    });
-    vi.spyOn(moClient, 'speak').mockImplementation(async function* (inputSsml) {
-      spokenSsmls.push(inputSsml);
+    // Preloading runs the client too: count only the call that plays.
+    vi.spyOn(moClient, 'speak').mockImplementation(async function* (inputSsml, _signal, preload) {
+      if (!preload) spokenSsmls.push(inputSsml);
       yield { code: 'boundary', mark: '0', message: 'mark' };
-      resolveSpoken();
       yield { code: 'end', message: 'done' };
     });
     vi.spyOn(controller, 'initViewTTS').mockResolvedValue();
@@ -307,8 +304,7 @@ describe('MediaOverlayClient & TTSController punctuation-only playback and clean
     expect(controller.usesAudioTransport()).toBe(false);
 
     await controller.speak(ssml);
-    await spokenDone;
-    expect(spokenSsmls).toEqual([ssml]);
+    await vi.waitFor(() => expect(spokenSsmls).toEqual([ssml]));
     await controller.shutdown();
   });
 });
