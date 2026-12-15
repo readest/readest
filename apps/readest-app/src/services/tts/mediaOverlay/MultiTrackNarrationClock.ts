@@ -33,6 +33,8 @@ export class MultiTrackNarrationClock implements NarrationClock {
   // still in flight, so a seek is visible before the media is ready.
   #target = 0;
   #pending: Promise<void> | null = null;
+  // Counts loads, so a failed one can tell whether a later load replaced it.
+  #loads = 0;
   #rate = 1;
   #userPaused = true;
   #listeners: Record<ClockEvent, Set<() => void>> = {
@@ -147,6 +149,7 @@ export class MultiTrackNarrationClock implements NarrationClock {
 
   async #load(index: number, offset: number): Promise<void> {
     const track = this.#tracks[index]!;
+    this.#loads += 1;
     this.#index = index;
     this.#target = track.startOffset + offset;
     const pending = (async () => {
@@ -167,12 +170,13 @@ export class MultiTrackNarrationClock implements NarrationClock {
 
   #advance(): void {
     if (this.#index < this.#tracks.length - 1) {
-      const index = this.#index + 1;
       // A next file that can't be read (a dropped connection, a local file
       // gone) ends playback with an error instead of leaving it waiting,
       // unless the reader paused or moved on meanwhile.
-      this.#load(index, 0).catch(() => {
-        if (this.#index !== index || this.#userPaused) return;
+      const load = this.#load(this.#index + 1, 0);
+      const loads = this.#loads;
+      load.catch(() => {
+        if (this.#loads !== loads || this.#userPaused) return;
         this.#userPaused = true;
         this.#emit('error');
       });

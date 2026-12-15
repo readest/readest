@@ -147,7 +147,10 @@ describe('MultiTrackNarrationClock', () => {
     expect(clock.paused).toBe(true);
   });
 
-  test('a failed load the reader already skipped past is not reported', async () => {
+  // The reader skips back a file and forward again while the first load of
+  // the next file is still out: that load failing late must not stop the
+  // second one, which plays.
+  test('a failed load the reader already moved past is not reported', async () => {
     const { player, clock } = setup();
     const error = vi.fn();
     clock.addEventListener('error', error);
@@ -156,20 +159,20 @@ describe('MultiTrackNarrationClock', () => {
 
     const load = player.load.bind(player);
     let fail = () => {};
-    player.load = (url, startAt) =>
-      url === 'http://abs/t2'
-        ? new Promise((_, reject) => {
-            fail = () => reject(new Error('read failed'));
-          })
-        : load(url, startAt);
+    player.load = () =>
+      new Promise((_resolve, reject) => {
+        player.load = load;
+        fail = () => reject(new Error('read failed'));
+      });
     player.emit('ended');
     await clock.seek(10);
+    await clock.seek(120);
     fail();
     await flush();
 
     expect(error).not.toHaveBeenCalled();
     expect(clock.paused).toBe(false);
-    expect(clock.currentTime).toBe(10);
+    expect(clock.currentTime).toBe(120);
   });
 
   test('reports ended only when the last track runs out', async () => {
