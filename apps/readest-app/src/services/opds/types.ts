@@ -10,6 +10,7 @@ export const MAX_PAGES_PER_FEED = 5;
 export const MAX_CRAWL_DEPTH = 5;
 export const MAX_FEEDS_PER_CRAWL = 50;
 export const MAX_KNOWN_ENTRIES = 2000;
+export const MAX_VIRTUAL_ENTRIES_PER_CATALOG = 1000;
 export const MAX_RETRY_ATTEMPTS = 3;
 export const RETRY_BACKOFF_MS = 60_000;
 export const DOWNLOAD_CONCURRENCY = 3;

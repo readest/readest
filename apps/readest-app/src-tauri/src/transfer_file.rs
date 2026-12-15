@@ -1415,7 +1415,10 @@ mod tests {
         })
         .await;
         let headers = HashMap::from([
-            ("Authorization".to_string(), "Bearer secret-token".to_string()),
+            (
+                "Authorization".to_string(),
+                "Bearer secret-token".to_string(),
+            ),
             ("X-Api-Key".to_string(), "super-secret-key".to_string()),
             ("Accept".to_string(), "application/epub+zip".to_string()),
         ]);
@@ -1467,13 +1470,11 @@ mod tests {
                 BOOK.to_string(),
             ];
             for response in responses {
-                let (mut stream, _) = tokio::time::timeout(
-                    std::time::Duration::from_secs(5),
-                    origin_server.accept(),
-                )
-                .await
-                .expect("HTTP fixture connection timed out")
-                .unwrap();
+                let (mut stream, _) =
+                    tokio::time::timeout(std::time::Duration::from_secs(5), origin_server.accept())
+                        .await
+                        .expect("HTTP fixture connection timed out")
+                        .unwrap();
                 requests.push(read_request(&mut stream).await);
                 stream.write_all(response.as_bytes()).await.unwrap();
             }
@@ -1481,7 +1482,10 @@ mod tests {
         });
 
         let headers = HashMap::from([
-            ("Authorization".to_string(), "Bearer secret-token".to_string()),
+            (
+                "Authorization".to_string(),
+                "Bearer secret-token".to_string(),
+            ),
             ("X-Api-Key".to_string(), "super-secret-key".to_string()),
             ("Accept".to_string(), "application/epub+zip".to_string()),
         ]);

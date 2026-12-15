@@ -14,7 +14,7 @@ import { Book } from '@/types/book';
 import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
 import { formatAuthors, formatTitle } from '@/utils/book';
 import { getFallbackCoverColor } from '@/utils/cover';
-import { getInitializedAppService, isWebAppPlatform } from '@/services/environment';
+import { getInitializedAppService } from '@/services/environment';
 import { observeCoverForThumbnail } from '@/services/coverThumbnailService';
 import { useDefaultBookshelfCovers } from '@/hooks/useDefaultBookshelfCovers';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -130,7 +130,7 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
     const displayCoverUrl = hideCovers ? null : coverImageUrl;
     const isRemoteHttpCover = !!displayCoverUrl && /^https?:\/\//i.test(displayCoverUrl);
     const crossOrigin =
-      typeof isWebAppPlatform === 'function' && isWebAppPlatform() && isRemoteHttpCover
+      process.env['NEXT_PUBLIC_APP_PLATFORM'] === 'web' && isRemoteHttpCover
         ? 'anonymous'
         : undefined;
     const shelfPlainCovers = useContext(PlainPlaceholderCoversContext);

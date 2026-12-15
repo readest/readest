@@ -1,10 +1,7 @@
 import { md5 } from 'js-md5';
 import { create } from 'zustand';
-import {
-  MAX_VIRTUAL_ENTRIES_PER_CATALOG,
-  type OPDSVirtualEntry,
-  type OPDSVirtualFeedCache,
-} from '@/services/opds/virtualFeed';
+import { MAX_VIRTUAL_ENTRIES_PER_CATALOG } from '@/services/opds/types';
+import type { OPDSVirtualEntry, OPDSVirtualFeedCache } from '@/services/opds/virtualFeed';
 import { getVirtualBookHash } from '@/services/opds/virtualBook';
 import {
   isOPDSBlobUrlRevoked,

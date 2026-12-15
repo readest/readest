@@ -1,3 +1,4 @@
+import { MAX_VIRTUAL_ENTRIES_PER_CATALOG } from './types';
 import type { Book, BookFormat } from '@/types/book';
 import type { DatabaseService } from '@/types/database';
 import type { BookMetadata } from '@/libs/document';
@@ -38,7 +39,7 @@ export {
   isSameOriginAsCatalog,
 };
 
-export const MAX_VIRTUAL_ENTRIES_PER_CATALOG = 1000;
+export { MAX_VIRTUAL_ENTRIES_PER_CATALOG };
 
 export interface OPDSVirtualEntry {
   catalogId: string;
