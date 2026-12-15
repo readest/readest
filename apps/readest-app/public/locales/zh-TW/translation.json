@@ -3109,5 +3109,5 @@
   "The sign-in didn’t finish. Start it again from Settings.": "登入未完成。請在設定中重新開始。",
   "Sign-in did not complete in time": "登入未在時限內完成",
   "Updating X-Ray…": "正在更新 X-Ray…",
-  "This won't delete the file you imported. Readest removes only its own copy.": "不會刪除你匯入的原始檔案。Readest 只會刪除它自己的副本。"
+  "This won't delete the file you imported.": "不會刪除你匯入的原始檔案。"
 }

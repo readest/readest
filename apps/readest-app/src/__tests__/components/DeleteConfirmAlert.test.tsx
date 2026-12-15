@@ -175,7 +175,7 @@ describe('DeleteConfirmAlert removal scope', () => {
 // #8729: a delete that removes the book from this device says it leaves the
 // file the book was imported from alone.
 describe('DeleteConfirmAlert original file note', () => {
-  const NOTE = "This won't delete the file you imported. Readest removes only its own copy.";
+  const NOTE = "This won't delete the file you imported.";
 
   it('says the imported file is kept when the delete removes the book from the device', () => {
     setup({ removesFromDevice: true });

@@ -3267,5 +3267,5 @@
   "The sign-in didn’t finish. Start it again from Settings.": "L'accesso non è stato completato. Riavvialo dalle Impostazioni.",
   "Sign-in did not complete in time": "L'accesso non è stato completato in tempo",
   "Updating X-Ray…": "Aggiornamento di X-Ray…",
-  "This won't delete the file you imported. Readest removes only its own copy.": "Il file che hai importato non verrà eliminato. Readest rimuove solo la propria copia."
+  "This won't delete the file you imported.": "Il file che hai importato non verrà eliminato."
 }

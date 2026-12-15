@@ -3188,5 +3188,5 @@
   "The sign-in didn’t finish. Start it again from Settings.": "Kirish yakunlanmadi. Uni Sozlamalardan qaytadan boshlang.",
   "Sign-in did not complete in time": "Kirish oʻz vaqtida yakunlanmadi",
   "Updating X-Ray…": "X-Ray yangilanmoqda…",
-  "This won't delete the file you imported. Readest removes only its own copy.": "Bu siz import qilgan faylni o‘chirmaydi. Readest faqat o‘z nusxasini o‘chiradi."
+  "This won't delete the file you imported.": "Bu siz import qilgan faylni o‘chirmaydi."
 }

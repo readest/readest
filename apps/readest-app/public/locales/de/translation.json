@@ -3188,5 +3188,5 @@
   "The sign-in didn’t finish. Start it again from Settings.": "Die Anmeldung wurde nicht abgeschlossen. Starte sie in den Einstellungen erneut.",
   "Sign-in did not complete in time": "Die Anmeldung wurde nicht rechtzeitig abgeschlossen",
   "Updating X-Ray…": "X-Ray wird aktualisiert…",
-  "This won't delete the file you imported. Readest removes only its own copy.": "Die importierte Datei wird dabei nicht gelöscht. Readest entfernt nur seine eigene Kopie."
+  "This won't delete the file you imported.": "Die importierte Datei wird dabei nicht gelöscht."
 }

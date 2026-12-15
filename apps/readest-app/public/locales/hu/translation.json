@@ -3188,5 +3188,5 @@
   "The sign-in didn’t finish. Start it again from Settings.": "A bejelentkezés nem fejeződött be. Kezdje újra a Beállításokban.",
   "Sign-in did not complete in time": "A bejelentkezés nem fejeződött be időben",
   "Updating X-Ray…": "X-Ray frissítése folyamatban…",
-  "This won't delete the file you imported. Readest removes only its own copy.": "Ez nem törli az importált fájlt. A Readest csak a saját másolatát távolítja el."
+  "This won't delete the file you imported.": "Ez nem törli az importált fájlt."
 }

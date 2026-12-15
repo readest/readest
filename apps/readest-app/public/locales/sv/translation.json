@@ -3188,5 +3188,5 @@
   "The sign-in didn’t finish. Start it again from Settings.": "Inloggningen slutfördes inte. Starta den igen från Inställningar.",
   "Sign-in did not complete in time": "Inloggningen slutfördes inte i tid",
   "Updating X-Ray…": "Uppdaterar X-Ray…",
-  "This won't delete the file you imported. Readest removes only its own copy.": "Filen du importerade raderas inte. Readest tar bara bort sin egen kopia."
+  "This won't delete the file you imported.": "Filen du importerade raderas inte."
 }

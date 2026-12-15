@@ -71,7 +71,8 @@ const OptionRow: React.FC<{
  * `onConfirmDeviceOnly`, which keeps every book in the library.
  *
  * `removesFromDevice` says that deleting leaves the file the book was imported
- * from alone: Readest removes only its own copy (#8729, see deleteBook).
+ * from alone: deleteBook removes at most Readest's own copy, and a book read in
+ * place has none (#8729).
  */
 const DeleteConfirmAlert: React.FC<{
   title: string;
@@ -148,7 +149,7 @@ const DeleteConfirmAlert: React.FC<{
       )}
       {removesFromDevice && (
         <p className='text-neutral-content text-xs'>
-          {_("This won't delete the file you imported. Readest removes only its own copy.")}
+          {_("This won't delete the file you imported.")}
         </p>
       )}
     </Alert>

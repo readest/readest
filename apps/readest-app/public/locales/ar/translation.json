@@ -3504,5 +3504,5 @@
   "The sign-in didn’t finish. Start it again from Settings.": "لم يكتمل تسجيل الدخول. ابدأه من جديد من الإعدادات.",
   "Sign-in did not complete in time": "لم يكتمل تسجيل الدخول في الوقت المحدد",
   "Updating X-Ray…": "جارٍ تحديث X-Ray…",
-  "This won't delete the file you imported. Readest removes only its own copy.": "لن يحذف هذا الملف الذي استوردته. يزيل Readest نسخته الخاصة فقط."
+  "This won't delete the file you imported.": "لن يحذف هذا الملف الذي استوردته."
 }

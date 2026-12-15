@@ -3109,5 +3109,5 @@
   "The sign-in didn’t finish. Start it again from Settings.": "การลงชื่อเข้าใช้ไม่เสร็จสมบูรณ์ เริ่มใหม่จากการตั้งค่า",
   "Sign-in did not complete in time": "การลงชื่อเข้าใช้ไม่เสร็จภายในเวลาที่กำหนด",
   "Updating X-Ray…": "กำลังอัปเดต X-Ray…",
-  "This won't delete the file you imported. Readest removes only its own copy.": "การดำเนินการนี้จะไม่ลบไฟล์ที่คุณนำเข้า Readest จะลบเฉพาะสำเนาของตัวเองเท่านั้น"
+  "This won't delete the file you imported.": "การดำเนินการนี้จะไม่ลบไฟล์ที่คุณนำเข้า"
 }
