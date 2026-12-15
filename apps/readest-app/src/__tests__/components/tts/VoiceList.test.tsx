@@ -31,7 +31,7 @@ const GROUPS: TTSVoicesGroup[] = [
     engine: 'edge-tts',
     voices: [
       { id: 'en-US-AriaNeural', name: 'Aria', lang: 'en-US', gender: 'female' },
-      { id: 'en-GB-RyanNeural', name: 'Ryan', lang: 'en-GB', gender: 'male' },
+      { id: 'en-GB-OliverNeural', name: 'Oliver', lang: 'en-GB', gender: 'male' },
     ],
   },
 ];
@@ -86,7 +86,7 @@ describe('VoiceList favorites', () => {
   });
 
   it('puts a favorited voice in a Favorites section above every engine group', () => {
-    TTSUtils.toggleFavoriteVoice('edge-tts', 'en-GB-RyanNeural');
+    TTSUtils.toggleFavoriteVoice('edge-tts', 'en-GB-OliverNeural');
     renderList();
 
     const titles = sectionTitles();
@@ -94,7 +94,7 @@ describe('VoiceList favorites', () => {
     expect(titles.indexOf('Favorites')).toBeLessThan(titles.indexOf('Readest Voice'));
     expect(titles.indexOf('Favorites')).toBeLessThan(titles.indexOf('Edge TTS'));
     // The voice is listed there and stays in its own group too.
-    expect(screen.getAllByText('Ryan')).toHaveLength(2);
+    expect(screen.getAllByText('Oliver')).toHaveLength(2);
   });
 
   it('persists a favorite and shows it on the next render', () => {
@@ -112,13 +112,13 @@ describe('VoiceList favorites', () => {
   // under the finger, so the Favorites list changes only on the next open.
   it('keeps the rows in place while the list is open', () => {
     renderList();
-    const heart = screen.getByRole('button', { name: 'Add Ryan to favorites' });
+    const heart = screen.getByRole('button', { name: 'Add Oliver to favorites' });
     fireEvent.click(heart);
 
     expect(screen.queryByText('Favorites')).toBeNull();
-    expect(heart.getAttribute('aria-label')).toBe('Remove Ryan from favorites');
+    expect(heart.getAttribute('aria-label')).toBe('Remove Oliver from favorites');
     expect(TTSUtils.getFavoriteVoices()).toEqual([
-      TTSUtils.favoriteVoiceKey('edge-tts', 'en-GB-RyanNeural'),
+      TTSUtils.favoriteVoiceKey('edge-tts', 'en-GB-OliverNeural'),
     ]);
   });
 
@@ -142,21 +142,21 @@ describe('VoiceList favorites', () => {
   });
 
   it('chooses a voice from the Favorites section with its own group', () => {
-    TTSUtils.toggleFavoriteVoice('edge-tts', 'en-GB-RyanNeural');
+    TTSUtils.toggleFavoriteVoice('edge-tts', 'en-GB-OliverNeural');
     const onSelect = renderList();
 
     // The heading sits directly inside its boxed list's wrapper.
     const favorites = screen.getByText('Favorites').parentElement!;
-    fireEvent.click(within(favorites).getByText('Ryan'));
+    fireEvent.click(within(favorites).getByText('Oliver'));
 
     expect(onSelect).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'edge-tts' }),
-      expect.objectContaining({ id: 'en-GB-RyanNeural' }),
+      expect.objectContaining({ id: 'en-GB-OliverNeural' }),
     );
   });
 
   it('hides favorites the gender filter excludes', () => {
-    TTSUtils.toggleFavoriteVoice('edge-tts', 'en-GB-RyanNeural');
+    TTSUtils.toggleFavoriteVoice('edge-tts', 'en-GB-OliverNeural');
     renderList();
     expect(screen.getByText('Favorites')).toBeTruthy();
 
@@ -166,7 +166,7 @@ describe('VoiceList favorites', () => {
   });
 
   it("keeps the book's narrator first, with no heart", () => {
-    TTSUtils.toggleFavoriteVoice('edge-tts', 'en-GB-RyanNeural');
+    TTSUtils.toggleFavoriteVoice('edge-tts', 'en-GB-OliverNeural');
     renderList(vi.fn(), { groups: [NARRATION, ...GROUPS] });
 
     expect(sectionTitles()).toEqual(['Narration', 'Favorites', 'Readest Voice', 'Edge TTS']);
@@ -174,8 +174,8 @@ describe('VoiceList favorites', () => {
   });
 
   it('marks the voice in use as current once', () => {
-    TTSUtils.toggleFavoriteVoice('edge-tts', 'en-GB-RyanNeural');
-    renderList(vi.fn(), { selected: { engine: 'edge-tts', voiceId: 'en-GB-RyanNeural' } });
+    TTSUtils.toggleFavoriteVoice('edge-tts', 'en-GB-OliverNeural');
+    renderList(vi.fn(), { selected: { engine: 'edge-tts', voiceId: 'en-GB-OliverNeural' } });
 
     const favorites = screen.getByText('Favorites').parentElement!;
     expect(document.querySelectorAll('[aria-current]')).toHaveLength(1);
