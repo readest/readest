@@ -64,6 +64,7 @@ const mockView = {
     next: vi.fn(),
     goTo: vi.fn(),
     hasAttribute: vi.fn().mockReturnValue(false),
+    getAttribute: vi.fn().mockReturnValue(null),
     addEventListener: rendererEvents.addEventListener.bind(rendererEvents),
     removeEventListener: rendererEvents.removeEventListener.bind(rendererEvents),
   },
@@ -255,7 +256,8 @@ vi.mock('@/services/tts', () => ({
 // jsdom reports every rect as zero, so the layout probe cannot answer here.
 // What this suite covers is the follow loop; where the page break falls is
 // covered by src/__tests__/utils/ttsPageFollow.test.ts.
-vi.mock('@/utils/ttsPageFollow', () => ({
+vi.mock('@/utils/ttsPageFollow', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/ttsPageFollow')>()),
   pageBreakFraction: vi.fn(() => null),
 }));
 
@@ -353,6 +355,7 @@ import { TTSController } from '@/services/tts';
 import { ttsMediaBridge } from '@/services/tts/ttsMediaBridge';
 import { eventDispatcher } from '@/utils/event';
 import { pageBreakFraction } from '@/utils/ttsPageFollow';
+import { getTextSubRange } from '@/services/tts/wordHighlight';
 import { useReaderStore } from '@/store/readerStore';
 import { useNotebookDocumentStore } from '@/store/notebookDocumentStore';
 import NotebookEditor from '@/app/reader/components/notebook/NotebookEditor';
@@ -1243,6 +1246,74 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
       expect(mockView.renderer.next).not.toHaveBeenCalled();
     } finally {
+      mockView.renderer.end = 0;
+      mockView.renderer.next = vi.fn();
+      vi.useRealTimers();
+    }
+  });
+
+  // A right-to-left book is laid out from the section's right edge: the page
+  // being read is at the right (#8685). Sizes are from an Arabic book on dev-web.
+  it('turns a right-to-left page only when the voice reaches its edge', async () => {
+    vi.useFakeTimers();
+    const { pageBreakFraction: measureBreak } =
+      await vi.importActual<typeof import('@/utils/ttsPageFollow')>('@/utils/ttsPageFollow');
+    const docElement = document.documentElement;
+    const text = document.body.appendChild(document.createTextNode('sentence'));
+    try {
+      const handler = await setupAndCaptureHighlightHandler();
+      const controller = ttsControllerInstances[0] as unknown as {
+        getSentenceProgress: ReturnType<typeof vi.fn>;
+        state: string;
+      };
+      controller.state = 'playing';
+
+      mockView.renderer.sideProp = 'width';
+      mockView.renderer.end = 1006;
+      mockView.renderer.getAttribute.mockImplementation((name: string) =>
+        name === 'dir' ? 'rtl' : null,
+      );
+      docElement.getBoundingClientRect = () => ({ right: 4527 }) as DOMRect;
+      // Each character 8px left of the one before it, from 819px into the page:
+      // the 25th character of 47 is the first laid out past its left edge.
+      vi.mocked(getTextSubRange).mockImplementation(
+        (_range, offset) =>
+          ({
+            getBoundingClientRect: () =>
+              ({
+                x: 3700 - offset * 8,
+                y: 40,
+                width: 8,
+                height: 16,
+                right: 3708 - offset * 8,
+              }) as DOMRect,
+          }) as Range,
+      );
+      vi.mocked(pageBreakFraction).mockImplementation(measureBreak);
+      const sentence = new Range();
+      sentence.setStart(text, 0);
+      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => sentence });
+
+      controller.getSentenceProgress.mockReturnValue(0.4);
+      await act(async () => {
+        handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(400);
+      });
+      expect(mockView.renderer.next).not.toHaveBeenCalled();
+
+      controller.getSentenceProgress.mockReturnValue(0.6);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(400);
+      });
+      expect(mockView.renderer.next).toHaveBeenCalled();
+    } finally {
+      text.remove();
+      delete (docElement as Partial<HTMLElement>).getBoundingClientRect;
+      vi.mocked(getTextSubRange).mockImplementation(() => null);
+      mockView.renderer.getAttribute.mockReturnValue(null);
+      mockView.renderer.sideProp = 'height';
       mockView.renderer.end = 0;
       mockView.renderer.next = vi.fn();
       vi.useRealTimers();
