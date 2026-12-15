@@ -65,8 +65,7 @@ import {
   makeBookOrbitAudioFilePath,
   matchBookOrbitAudiobook,
 } from '@/services/bookorbit/audiobookId';
-import { autoPairBookOrbitAudiobook, loadEbookChapterIds } from '@/services/bookorbit/autoPair';
-import { BookOrbitClient } from '@/services/bookorbit/client';
+import { autoPairBookOrbitFromOPDS } from '@/services/bookorbit/autoPair';
 import { pickAudioLinks } from '@/services/opds/audiobook';
 import type { OpdsAudioTrackLink } from '@/services/opds/audiobook';
 import type { Book } from '@/types/book';
@@ -727,35 +726,14 @@ export default function BrowserPage() {
             // A BookOrbit entry that offers both formats is one book: importing
             // the ebook is enough to know what the narration is, so pair them
             // outright rather than sending the user to the wizard (#6224).
+            // Awaited: "Open & Read" appears when this returns, and a reader
+            // opened before the pairing is saved writes its config back
+            // without it (#8684).
             if (book && downloadPublication) {
               const audioHrefs = pickAudioLinks(downloadPublication.links ?? [])
                 .map((link) => resolveURL(link.href ?? '', state.baseURL))
                 .filter(Boolean);
-              const native = matchBookOrbitAudiobook(
-                audioHrefs,
-                settings.bookorbit ?? { serverUrl: '', password: '' },
-              );
-              if (native) {
-                void autoPairBookOrbitAudiobook({
-                  book,
-                  bookId: native.bookId,
-                  loadManifest: (id) =>
-                    new BookOrbitClient(
-                      {
-                        serverUrl: settings.bookorbit!.serverUrl,
-                        username: settings.bookorbit!.username,
-                        password: settings.bookorbit!.password,
-                        apiKey: settings.bookorbit!.apiKey,
-                        customHeaders: settings.bookorbit!.customHeaders,
-                        allowSelfSignedCert: allowsSelfSignedCert(settings.bookorbit!),
-                      },
-                      { onTokensUpdated: () => {} },
-                    ).getManifest(id),
-                  loadTocChapterIds: (target) => loadEbookChapterIds(appService, target),
-                  appService,
-                  settings,
-                });
-              }
+              await autoPairBookOrbitFromOPDS(book, audioHrefs, appService, settings);
             }
             if (book && catalogSourceId) {
               try {
