@@ -474,8 +474,10 @@ export class MediaOverlayClient implements TTSClient {
     this.#cancelHandover();
     // #cancelHandover just killed the timer that would have silenced a rolling
     // element, and the reference is dropped below — silence it here or the
-    // recording plays on under the engine that took over.
+    // recording plays on under the engine that took over. A composite clock
+    // is dropped here too, so it releases its track (a local track's blob).
     this.#audio?.pause();
+    this.#audio?.destroy?.();
     this.#currentPar = null;
     this.#playedPar = null;
     this.#rolledInto = null;

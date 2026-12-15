@@ -1446,4 +1446,61 @@ describe('audio-stripped SMIL with BookOrbit and local paired audiobooks (#8658)
       { url: '/mobile/books/hash/audiobook/02.mp3', startOffset: 10, duration: 20 },
     ]);
   });
+
+  // A voice switch drops the clock: a local track's blob must go with it.
+  test('releases a local track blob when another voice takes over', async () => {
+    const view = makeStrippedPairedView();
+    const appService = {
+      appPlatform: 'web',
+      isMobileApp: false,
+      openFile: vi.fn(async () => new File(['audio'], '01.mp3', { type: 'audio/mpeg' })),
+      resolveFilePath: vi.fn(),
+    } as unknown as AppService;
+    const controller = new TTSController(appService, view);
+    controller.loadOverlayRecording = async () => ({
+      href: 'hash/audiobook/01.mp3',
+      offsets: new Map([['OEBPS/ch.mp3', 0]]),
+      localTracks: [{ path: 'hash/audiobook/01.mp3', startOffset: 0, duration: 10 }],
+    });
+    await controller.init();
+    await controller.initViewTTS(1);
+
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const createSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:track-1');
+    const removeAttribute = vi.fn();
+    const OriginalAudio = globalThis.Audio;
+    class StubAudio extends EventTarget {
+      src = '';
+      currentTime = 0;
+      playbackRate = 1;
+      preservesPitch = true;
+      paused = true;
+      readyState = 2;
+      play = vi.fn(async () => {
+        this.paused = false;
+      });
+      pause = vi.fn(() => {
+        this.paused = true;
+      });
+      load = vi.fn();
+      removeAttribute = removeAttribute;
+    }
+    vi.stubGlobal('Audio', StubAudio);
+    try {
+      const iter = controller.ttsMediaOverlayClient.speak(
+        '<speak><mark name="0"/>First</speak>',
+        new AbortController().signal,
+      );
+      const nextPromise = iter.next();
+      await vi.waitFor(() => expect(createSpy).toHaveBeenCalled());
+      controller.ttsMediaOverlayClient.invalidatePlayback();
+      await nextPromise.catch(() => {});
+      expect(removeAttribute).toHaveBeenCalledWith('src');
+      expect(revokeSpy).toHaveBeenCalledWith('blob:track-1');
+    } finally {
+      vi.stubGlobal('Audio', OriginalAudio);
+      revokeSpy.mockRestore();
+      createSpy.mockRestore();
+    }
+  });
 });
