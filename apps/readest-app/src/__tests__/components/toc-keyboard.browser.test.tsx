@@ -311,5 +311,10 @@ describe('TOC of a PDF opened near its end', () => {
     const top = (page: number) =>
       document.querySelector(`button[aria-label="Page ${page}"]`)!.getBoundingClientRect().top;
     expect(top(117)).toBe(top(120));
+    // And the list is still at the current page, not only rendering it ahead.
+    const page = document.querySelector(lastPage)!.getBoundingClientRect();
+    const view = document.querySelector('[data-virtuoso-scroller]')!.getBoundingClientRect();
+    expect(page.top).toBeGreaterThanOrEqual(view.top);
+    expect(page.bottom).toBeLessThanOrEqual(view.bottom);
   });
 });
