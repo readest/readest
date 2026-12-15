@@ -2842,11 +2842,7 @@ export class TTSController extends EventTarget {
     if (!range) return null;
     try {
       const cfi = this.view.getCFI(this.#ttsSectionIndex, range);
-      const text = (
-        typeof range.cloneRange === 'function'
-          ? getTextFromRange(range, ['rt', 'rp', 'rtc'])
-          : range.toString()
-      ).trim();
+      const text = getTextFromRange(range, ['rt', 'rp', 'rtc']).trim();
       if (!cfi || !text) return null;
       return { cfi, text: sentence?.text ?? text };
     } catch {

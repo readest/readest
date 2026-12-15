@@ -237,6 +237,13 @@ const sentenceText = (range: Range, filter: TextFilter): string => {
       return el.closest('ruby') ? NodeFilter.FILTER_SKIP : filter(node);
     },
   );
+  // Start beside the range's first node, not at the top of its ancestor: in a
+  // chapter with no paragraphs that is the whole chapter, for every sentence.
+  const first =
+    startContainer.nodeType === Node.TEXT_NODE
+      ? startContainer
+      : startContainer.childNodes[startOffset];
+  walker.currentNode = first ? (first.previousSibling ?? first.parentNode!) : startContainer;
   let text = '';
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const pos = range.comparePoint(node, 0);

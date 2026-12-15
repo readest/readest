@@ -41,16 +41,16 @@ describe('Japanese EPUB3 ruby text extraction (sel.ts)', () => {
 
     expect(getTextFromRange(range, ['rt', 'rp', 'rtc'])).toBe('漢字と本文');
 
-    // Selection wholly inside <rt> (single text node and multi-node) must return ''
+    // A selection wholly inside <rt> is the reading the reader picked: keep it.
     const rt = doc.querySelector('rt')!;
     const rtRange = doc.createRange();
     rtRange.selectNodeContents(rt);
-    expect(getTextFromRange(rtRange, ['rt', 'rp', 'rtc'])).toBe('');
+    expect(getTextFromRange(rtRange, ['rt', 'rp', 'rtc'])).toBe('かんじ');
 
     const rtTextRange = doc.createRange();
     rtTextRange.setStart(rt.firstChild!.firstChild!, 0);
     rtTextRange.setEnd(rt.firstChild!.firstChild!, 2);
-    expect(getTextFromRange(rtTextRange, ['rt', 'rp', 'rtc'])).toBe('');
+    expect(getTextFromRange(rtTextRange, ['rt', 'rp', 'rtc'])).toBe('かん');
   });
 
   it('excludes <rt>, <rp>, and <rtc> in getRenderedTextFromRange on the live-window path', () => {
@@ -63,16 +63,16 @@ describe('Japanese EPUB3 ruby text extraction (sel.ts)', () => {
 
     expect(getRenderedTextFromRange(range).trim()).toBe('東京駅');
 
-    // Selection wholly inside <rt> on the live-window path must return ''
+    // A selection wholly inside <rt> on the live-window path keeps its reading.
     const rt = p.querySelector('rt')!;
     const rtRange = document.createRange();
     rtRange.selectNodeContents(rt);
-    expect(getRenderedTextFromRange(rtRange)).toBe('');
+    expect(getRenderedTextFromRange(rtRange)).toBe('とうきょう');
 
     const rtTextRange = document.createRange();
     rtTextRange.setStart(rt.firstChild!.firstChild!, 0);
     rtTextRange.setEnd(rt.firstChild!.firstChild!, 2);
-    expect(getRenderedTextFromRange(rtTextRange)).toBe('');
+    expect(getRenderedTextFromRange(rtTextRange)).toBe('とう');
   });
 });
 
@@ -162,6 +162,27 @@ describe('MediaOverlaySection ruby exclusion & punctuation-only pars', () => {
     const section = await loadMediaOverlaySection(book, 0, doc, 'ja');
     expect(section).not.toBeNull();
     expect(section!.sentences.map((s) => s.text)).toEqual(['寒い朝。', '雨と風']);
+  });
+
+  it('reads each sentence from where it starts in a chapter with no paragraphs', async () => {
+    // Every clip directly in one <div>, two clips per sentence: walking each
+    // sentence from the top of the chapter made loading quadratic.
+    const n = 400;
+    const ids = Array.from({ length: n }, (_, i) => `c${i}`);
+    const doc = parseHtml(
+      `<div lang="ja">${ids.map((id, i) => `<span id="${id}">${i % 2 ? '降る。' : '雨が'}</span>`).join('')}</div>`,
+    );
+    const book = {
+      sections: [{ mediaOverlay: { href: 'OEBPS/ch1.smil' } }],
+      loadText: vi.fn(async () => makeSmil(ids)),
+    } as unknown as BookDoc;
+    const comparePoint = vi.spyOn(Range.prototype, 'comparePoint');
+
+    const section = await loadMediaOverlaySection(book, 0, doc, 'ja');
+    expect(section!.sentences).toHaveLength(n / 2);
+    expect(section!.sentences[0]!.text).toBe('雨が降る。');
+    expect(comparePoint.mock.calls.length).toBeLessThan(20 * n);
+    comparePoint.mockRestore();
   });
 });
 
@@ -436,13 +457,17 @@ describe('XCFI Japanese/CJK, cfi-skip/inert, cross-chapter, and ruby boundary fi
     const cfi = `epubcfi(/6/2!${CFI.fromRange(range).slice('epubcfi('.length, -1)})`;
     const xp = xcfi.cfiToXPointer(cfi);
     expect(xp.pos0).toBe('/body/DocFragment[1]/body/p[1]/text()[1].0');
-    expect(xp.pos1).toBe('/body/DocFragment[1]/body/p[1]/ruby/text().2');
+    // The CFI resolves to the end of the closing <rp>, which crengine keeps in
+    // its DOM (hidden): the end of the ruby, after its reading.
+    expect(xp.pos1).toBe('/body/DocFragment[1]/body/p[1]/ruby/rp[2]/text().1');
 
     const backCfi = xcfi.xPointerToCFI(xp.pos0!, xp.pos1!);
     const backRange = cfiToDomRange(doc, backCfi);
     expect(getTextFromRange(backRange!, ['rt', 'rp', 'rtc'])).toBe('前の文漢字');
 
-    // Multi-pair <ruby>: ending inside first <rt>かん</rt> anchors to "漢", not "字"
+    // Multi-pair <ruby>: crengine keeps <rt> in its DOM and points into it
+    // (fixtures/crengine/sample-ja-ruby.json), so a range ending inside the
+    // first reading ends there, not on a base.
     const ruby2 = p2!.querySelector('ruby')!;
     const firstRt = ruby2.querySelectorAll('rt')[0]!;
     const multiRange = doc.createRange();
@@ -451,16 +476,16 @@ describe('XCFI Japanese/CJK, cfi-skip/inert, cross-chapter, and ruby boundary fi
     const multiCfi = `epubcfi(/6/2!${CFI.fromRange(multiRange).slice('epubcfi('.length, -1)})`;
     const multiXp = xcfi.cfiToXPointer(multiCfi);
     expect(multiXp.pos0).toBe('/body/DocFragment[1]/body/p[2]/ruby/text()[1].0');
-    expect(multiXp.pos1).toBe('/body/DocFragment[1]/body/p[2]/ruby/text()[1].1');
+    expect(multiXp.pos1).toBe('/body/DocFragment[1]/body/p[2]/ruby/rt[1]/text().2');
 
-    // Range starting and ending inside <rt> does not invert pos0 > pos1
+    // A range inside a reading stays on that reading.
     const insideRt = doc.createRange();
     insideRt.setStart(firstRt.firstChild!, 0);
     insideRt.setEnd(firstRt.firstChild!, 2);
     const insideRtCfi = `epubcfi(/6/2!${CFI.fromRange(insideRt).slice('epubcfi('.length, -1)})`;
     const insideRtXp = xcfi.cfiToXPointer(insideRtCfi);
-    expect(insideRtXp.pos0).toBe('/body/DocFragment[1]/body/p[2]/ruby/text()[1].0');
-    expect(insideRtXp.pos1).toBe('/body/DocFragment[1]/body/p[2]/ruby/text()[1].1');
+    expect(insideRtXp.pos0).toBe('/body/DocFragment[1]/body/p[2]/ruby/rt[1]/text().0');
+    expect(insideRtXp.pos1).toBe('/body/DocFragment[1]/body/p[2]/ruby/rt[1]/text().2');
   });
 
   it('rejects cross-chapter range XPointers in both getCFIFromXPointerRange and direct XCFI.xPointerToCFI', async () => {

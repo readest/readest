@@ -672,34 +672,15 @@ export class XCFI {
     }
   }
 
-  private rubyAnnotationAnchor(node: Node, isEnd: boolean): string | null {
-    const el = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
-    if (!el?.closest('rt, rp, rtc')) return null;
-    const ruby = el.closest('ruby');
-    if (!ruby || XCFI.isCfiInert(ruby)) return null;
-    const baseTexts: Text[] = [];
-    this.collectTextNodes(ruby, baseTexts, true);
-    if (baseTexts.length === 0) return null;
-    const precedingBase = baseTexts.filter(
-      (t) => (node.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_PRECEDING) !== 0,
-    );
-    const targetBase = precedingBase[precedingBase.length - 1] ?? baseTexts[0]!;
-    return this.textNodeXPointer(targetBase, isEnd ? targetBase.data.length : 0);
-  }
-
   /**
    * Convert a range point (container + offset) to XPointer
    */
   private rangePointToXPointer(container: Node, offset: number, isEnd = false): string {
     if (container.nodeType === Node.TEXT_NODE) {
-      const rubyAnchor = this.rubyAnnotationAnchor(container, isEnd);
-      if (rubyAnchor) return rubyAnchor;
+      // crengine keeps <rt> in its DOM, so a point in a reading stays there.
       return this.textNodeXPointer(container as Text, offset);
     } else if (container.nodeType === Node.ELEMENT_NODE) {
       const element = container as Element;
-      const rubyAnchor = this.rubyAnnotationAnchor(element, isEnd);
-      if (rubyAnchor) return rubyAnchor;
-
       const childNodes = Array.from(element.childNodes);
       const isRubyAnnotationEl = (el: Element) => /^(rt|rp|rtc)$/i.test(el.tagName);
 

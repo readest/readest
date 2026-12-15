@@ -184,6 +184,13 @@ function createMockAppService(isAndroid = false, isIOS = false): AppService {
   } as unknown as AppService;
 }
 
+// A real Range over `text`, as foliate's TTS hands back.
+function rangeOf(text: string): Range {
+  const range = document.createRange();
+  range.selectNodeContents(document.createTextNode(text));
+  return range;
+}
+
 // --- Tests ---
 
 describe('TTSController', () => {
@@ -1271,9 +1278,7 @@ describe('TTSController', () => {
   test('does not save the outgoing text under the next section while it opens', async () => {
     await controller.initViewTTS(0);
     vi.mocked(mockView.tts!.next).mockReturnValue(undefined);
-    vi.mocked(mockView.tts!.getLastRange).mockReturnValue({
-      toString: () => 'Outgoing passage',
-    } as Range);
+    vi.mocked(mockView.tts!.getLastRange).mockReturnValue(rangeOf('Outgoing passage'));
     expect(controller.getSpokenSentence()?.text).toBe('Outgoing passage');
 
     let releaseSection!: () => void;
@@ -1398,7 +1403,7 @@ describe('TTSController', () => {
     test('returns the trimmed text and cfi of the current sentence', async () => {
       await controller.initViewTTS(0);
       mockView.tts = {
-        getLastRange: vi.fn().mockReturnValue({ toString: () => '  A spoken sentence.  ' }),
+        getLastRange: vi.fn().mockReturnValue(rangeOf('  A spoken sentence.  ')),
       } as unknown as FoliateView['tts'];
       vi.mocked(mockView.getCFI).mockReturnValue('cfi-current');
 
@@ -1425,7 +1430,7 @@ describe('TTSController', () => {
     test('returns null when getCFI throws', async () => {
       await controller.initViewTTS(0);
       mockView.tts = {
-        getLastRange: vi.fn().mockReturnValue({ toString: () => 'x' }),
+        getLastRange: vi.fn().mockReturnValue(rangeOf('x')),
       } as unknown as FoliateView['tts'];
       vi.mocked(mockView.getCFI).mockImplementation(() => {
         throw new Error('cfi failure');
@@ -1437,7 +1442,7 @@ describe('TTSController', () => {
     test('returns null when the sentence text is only whitespace', async () => {
       await controller.initViewTTS(0);
       mockView.tts = {
-        getLastRange: vi.fn().mockReturnValue({ toString: () => '   ' }),
+        getLastRange: vi.fn().mockReturnValue(rangeOf('   ')),
       } as unknown as FoliateView['tts'];
       vi.mocked(mockView.getCFI).mockReturnValue('cfi-current');
 
@@ -1449,7 +1454,7 @@ describe('TTSController', () => {
     test('returns null for a paired audiobook', async () => {
       await controller.initViewTTS(0);
       mockView.tts = {
-        getLastRange: vi.fn().mockReturnValue({ toString: () => 'A whole mapped chapter.' }),
+        getLastRange: vi.fn().mockReturnValue(rangeOf('A whole mapped chapter.')),
       } as unknown as FoliateView['tts'];
       vi.mocked(mockView.getCFI).mockReturnValue('cfi-chapter');
       controller.ttsClient.getCapabilities = vi.fn().mockReturnValue({
