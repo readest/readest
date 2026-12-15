@@ -60,6 +60,7 @@ const mockView = {
     end: 0,
     containerPosition: 0,
     sideProp: 'height' as 'height' | 'width',
+    viewSize: 0,
     next: vi.fn(),
     goTo: vi.fn(),
     hasAttribute: vi.fn().mockReturnValue(false),
@@ -101,6 +102,7 @@ const mockViewSettings = {
   ttsReadAloudText: 'source',
   showHeader: false,
   marginTopPx: 0,
+  marginRightPx: 0,
   scrollingOverlap: 0,
 };
 
@@ -1430,7 +1432,9 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
       mockView.book.rendition = undefined;
       mockViewSettings.showHeader = false;
       mockViewSettings.marginTopPx = 0;
+      mockViewSettings.marginRightPx = 0;
       mockView.renderer.sideProp = 'height';
+      mockView.renderer.viewSize = 0;
       mockView.renderer.start = 0;
       mockView.renderer.end = 0;
       mockView.renderer.containerPosition = 0;
@@ -1519,12 +1523,21 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
       expect(hookApi!.showBackToCurrentTTSLocation).toBe(false);
     });
 
+    // Vertical text scrolls sideways, and foliate counts its start and end
+    // from the section's right edge: 2000px wide here (#8639).
+    const verticalTextAt = (x: number) => {
+      mockView.renderer.sideProp = 'width';
+      mockView.renderer.viewSize = 2000;
+      const range = textAt(0, 0);
+      range.getBoundingClientRect = () => ({ x, y: 40, width: 40, height: 300 }) as DOMRect;
+      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => range });
+      return range;
+    };
+
     it('leaves vertical text to foliate, which scrolls it sideways', async () => {
       const handler = await setupAndCaptureHighlightHandler();
-      mockView.renderer.sideProp = 'width';
-      const range = textAt(0, 0);
-      range.getBoundingClientRect = () => ({ x: 950, y: 40, width: 40, height: 300 }) as DOMRect;
-      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => range });
+      // 1360px to 1400px from the right edge: past the view's end at 976.
+      const range = verticalTextAt(600);
 
       await act(async () => {
         handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
@@ -1532,6 +1545,37 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
       expect(mockView.renderer.scrollToAnchor).toHaveBeenCalledWith(range);
       expect(mockView.renderer.containerPosition).toBe(1000);
+    });
+
+    it('holds still while vertical text is on screen', async () => {
+      const handler = await setupAndCaptureHighlightHandler();
+      // 760px to 800px from the right edge, inside 500px to 976px.
+      verticalTextAt(1200);
+
+      await act(async () => {
+        handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+      });
+
+      expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
+      expect(mockView.renderer.containerPosition).toBe(1000);
+    });
+
+    // The header is a strip at the right edge, as wide as the right margin,
+    // and foliate places followed text just past it. Counted as tall as a
+    // header at the top, that text was followed again with each sentence.
+    it('holds still on vertical text just past the header at the right edge', async () => {
+      const handler = await setupAndCaptureHighlightHandler();
+      mockViewSettings.showHeader = true;
+      mockViewSettings.marginTopPx = 44;
+      mockViewSettings.marginRightPx = 16;
+      // 519px to 559px from the section's right edge: 19px into the view.
+      verticalTextAt(1441);
+
+      await act(async () => {
+        handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+      });
+
+      expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
     });
 
     // The out-of-view check counts a header-sized band at the top as hidden.

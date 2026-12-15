@@ -275,8 +275,10 @@ export class BufferedTTSClient implements TTSClient {
       { startAfterPreviousSec: this.#paragraphGapSec },
     );
     this.#activeGeneration = generation;
-    await this.#player.ensureContext();
+    // Before the context wakes, which takes a moment: a Pause meanwhile must
+    // reach the player.
     this.#isPlaying = true;
+    await this.#player.ensureContext();
 
     this.#runScheduler(marks, signal, generation, queue, chunkMeta);
 
@@ -324,8 +326,8 @@ export class BufferedTTSClient implements TTSClient {
       // lingering listener would push a stale 'Aborted' into a dead queue.
       if (abortHandler) signal.removeEventListener('abort', abortHandler);
       this.#stopWordTracking();
-      this.#isPlaying = false;
       if (this.#activeGeneration === generation) {
+        this.#isPlaying = false;
         this.#activeGeneration = null;
         this.#activeQueue = null;
         this.#player.abortSession();

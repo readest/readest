@@ -63,6 +63,62 @@ describe('TTSUtils', () => {
     });
   });
 
+  // Microsoft retired Edge voices and answers each old id with a successor;
+  // a voice saved under an old id must read back as that successor.
+  describe('Edge voices Microsoft retired', () => {
+    test('a saved voice reads back as the voice Edge now speaks it with', () => {
+      localStorage.setItem(
+        'ttsPreferredVoices',
+        JSON.stringify({
+          preferredClient: 'edge-tts',
+          'edge-tts-en': 'en-GB-RyanNeural',
+          'edge-tts-fr': 'fr-FR-DeniseNeural',
+          'edge-tts-de': 'de-DE-SeraphinaMultilingualNeural',
+        }),
+      );
+      expect(TTSUtils.getPreferredVoice('edge-tts', 'en-GB')).toBe('en-GB-OliverNeural');
+      expect(TTSUtils.getDefaultVoice('fr')).toEqual({
+        engine: 'edge-tts',
+        voiceId: 'fr-FR-YvetteNeural',
+      });
+      expect(TTSUtils.getPreferredVoice('edge-tts', 'de')).toBe('de-DE-TanjaNeural');
+    });
+
+    test('keeps the successor once another language’s voice is saved', () => {
+      localStorage.setItem(
+        'ttsPreferredVoices',
+        JSON.stringify({ 'edge-tts-en': 'en-GB-SoniaNeural' }),
+      );
+      TTSUtils.setPreferredVoice('edge-tts', 'it', 'it-IT-DiegoNeural');
+      expect(JSON.parse(localStorage.getItem('ttsPreferredVoices')!)).toEqual({
+        'edge-tts-en': 'en-GB-HollieNeural',
+        'edge-tts-it': 'it-IT-DiegoNeural',
+      });
+    });
+
+    test('another engine keeps a voice id that matches a retired Edge voice', () => {
+      TTSUtils.setPreferredVoice('custom-tts', 'en', 'en-GB-RyanNeural');
+      expect(TTSUtils.getPreferredVoice('custom-tts', 'en')).toBe('en-GB-RyanNeural');
+    });
+
+    test('a favorite becomes its successor, listed once', () => {
+      localStorage.setItem(
+        'ttsFavoriteVoices',
+        JSON.stringify([
+          'edge-tts:en-GB-RyanNeural',
+          'custom-tts:en-GB-RyanNeural',
+          'edge-tts:en-GB-ThomasNeural',
+          'edge-tts:en-US-AriaNeural',
+        ]),
+      );
+      expect(TTSUtils.getFavoriteVoices()).toEqual([
+        'edge-tts:en-GB-OliverNeural',
+        'custom-tts:en-GB-RyanNeural',
+        'edge-tts:en-US-AriaNeural',
+      ]);
+    });
+  });
+
   describe('setPreferredVoice / getPreferredVoice', () => {
     test('returns null when no voice set', () => {
       expect(TTSUtils.getPreferredVoice('edge', 'en')).toBeNull();

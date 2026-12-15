@@ -623,6 +623,23 @@ describe('MediaOverlayClient playback', () => {
     expect(audio().currentTime).toBe(4.5);
   });
 
+  test('Play leaves a requested position to the next block instead of playing where it was', async () => {
+    await setup();
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    // A line picked while playing, then paused while it loads.
+    await client.stop(true);
+    client.setNextChunkPosition(1.5);
+    await client.pause();
+    await client.resume();
+    expect(audio().paused).toBe(true);
+
+    const next = client.speak(section.ssmlForBlock(1)!, new AbortController().signal);
+    await next.next();
+    expect(audio().currentTime).toBe(4.5);
+    expect(audio().paused).toBe(false);
+  });
+
   test('resumes mid-block from the requested mark', async () => {
     await setup();
     const iter = client.speak(section.ssmlForBlock(0, '1')!, new AbortController().signal);
