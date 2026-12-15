@@ -141,8 +141,8 @@ Readest as usual.
 
 An EPUB whose audio was stripped, leaving its text and SMIL, has no recording
 to play: it offers no narrator, and Read Aloud uses a synthetic voice (#8598).
-One that shares its Audiobookshelf item with the audiobook streams that instead
-(see below).
+One that shares its Audiobookshelf item with the audiobook streams that
+instead, and one paired with its audiobook plays the pairing (see below).
 
 Two behaviours worth knowing:
 
@@ -158,7 +158,8 @@ Two behaviours worth knowing:
   holds a sentence or more is left as the publisher cut it.
 - **Paired audiobooks do not highlight text.** A separate audiobook has no
   sentence or word timings, so highlighting a whole mapped chapter would be
-  misleading. Readest instead maps the current page proportionally into that
+  misleading. The exception is an audio-stripped EPUB whose SMIL times the
+  paired recording (see below). Readest instead maps the current page proportionally into that
   chapter's audio span when narration starts and offers a return-to-narration
   action if the reader moves elsewhere while audio continues.
 - **Paired audiobooks move by audio.** With no sentences to step by, the
@@ -236,6 +237,24 @@ length doesn't match, the server can't be reached or doesn't answer within 15 s,
 or the app can't decode a codec the server names for its tracks (AAC on standard
 Linux builds, ALAC and Dolby in Chromium). Once the audiobook plays, a failure
 stops Read Aloud, as with any other recording.
+
+#### Paired with the audiobook
+
+An audio-stripped EPUB paired with the audiobook its SMIL was made from plays
+that audiobook with the SMIL's highlights, wherever the pairing came from: local
+files, a BookOrbit book holding both, or an Audiobookshelf item (#8658). The
+pairing is laid out like an item's tracks: local files end to end in their
+paired order, a streamed pairing as its one timeline, with SMIL files snapped to
+the file, chapter and track starts. The chapter mappings play no part, so a
+BookOrbit pairing that mapped no chapters still reads along.
+
+The pairing wins over the EPUB's own Audiobookshelf item, unless it is that
+item's audiobook, which is then read from the server as above. When the lengths
+differ by more than 3 s, Read Aloud plays the pairing chapter by chapter without
+highlights, as for any other ebook, or a synthetic voice when no chapter is
+mapped. Several local files play as one timeline, which on desktop and the web
+goes through the web view, so on standard Linux builds they need a format it
+decodes, such as MP3.
 
 ### How it works
 
