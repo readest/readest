@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { makePDF } from 'foliate-js/pdf.js';
 import { Overlayer } from 'foliate-js/overlayer.js';
+import { getSentences } from 'foliate-js/tts.js';
+import { textWalker } from 'foliate-js/text-walker.js';
 
 // readest/readest#7853: highlights on adjacent lines of a PDF overlapped on
 // Linux but not on Android. A PDF text layer is a transparent span per run of
@@ -90,6 +92,8 @@ describe('PDF highlights stay within their line (#7853)', () => {
       await addTallFont(iframe.contentWindow as Window & typeof globalThis);
       const doc = iframe.contentDocument!;
       await page.onZoom({ doc, scale: 1, pageColors: undefined });
+      // Read Aloud joins wrapped lines with a space before each line's <br>.
+      Array.from(getSentences(doc, textWalker, undefined, 'word'));
 
       const spans = [...doc.querySelectorAll<HTMLElement>('.textLayer span')];
       expect(getComputedStyle(spans[0]!).fontFamily).toBe(TALL_FONT);
@@ -98,6 +102,12 @@ describe('PDF highlights stay within their line (#7853)', () => {
       // increasing exponentially", as in the report.
       const first = line('seeks new answers');
       const last = line('of change is');
+      // On an upright page that space sits in the line's .endOfLine.
+      if (index === 0) {
+        const end = first.nextElementSibling;
+        expect(end?.className).toBe('endOfLine');
+        expect(end?.textContent, 'the space Read Aloud added').toBe(' ');
+      }
       const range = doc.createRange();
       range.setStart(first.firstChild!, 0);
       range.setEnd(last.firstChild!, last.firstChild!.textContent!.length);
