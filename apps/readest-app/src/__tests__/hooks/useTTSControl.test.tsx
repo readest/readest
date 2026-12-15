@@ -2619,59 +2619,6 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
     });
   });
 
-  // A hidden WebView (screen off, app in the background) runs no animation
-  // frames, and the renderer's chapter load waits on them, so a turn to the
-  // next chapter can't finish until the reader is shown again. Read Aloud
-  // must not wait on that turn there, or speech stops at every chapter break.
-  describe('turning to the next chapter while the reader is hidden', () => {
-    let visibility: DocumentVisibilityState;
-    let visibilitySpy: { mockRestore: () => void };
-
-    beforeEach(() => {
-      visibility = 'visible';
-      visibilitySpy = vi
-        .spyOn(document, 'visibilityState', 'get')
-        .mockImplementation(() => visibility);
-    });
-
-    afterEach(() => visibilitySpy.mockRestore());
-
-    const turnToNextSection = () => {
-      const onSectionChange = vi.mocked(TTSController).mock.calls.at(-1)![4] as (
-        index: number,
-      ) => Promise<void>;
-      return onSectionChange(0);
-    };
-
-    const settles = async (promise: Promise<void>) => {
-      let settled = false;
-      void promise.then(() => {
-        settled = true;
-      });
-      await act(async () => {
-        for (let i = 0; i < 10; i++) await Promise.resolve();
-      });
-      return settled;
-    };
-
-    it('lets speech move on without waiting for the page turn', async () => {
-      await setupAndCaptureHighlightHandler();
-      // The page turn never finishes while no frames run.
-      mockView.renderer.goTo.mockReturnValueOnce(new Promise<void>(() => {}));
-      visibility = 'hidden';
-
-      expect(await settles(turnToNextSection())).toBe(true);
-      expect(mockView.renderer.goTo).toHaveBeenCalled();
-    });
-
-    it('still waits for the page turn while the reader is shown', async () => {
-      await setupAndCaptureHighlightHandler();
-      mockView.renderer.goTo.mockReturnValueOnce(new Promise<void>(() => {}));
-
-      expect(await settles(turnToNextSection())).toBe(false);
-    });
-  });
-
   // Following the voice focuses the spoken text inside the book's iframe and
   // turns the page, which takes the caret (and an IME composition) out of a
   // note being typed and closes its popup (#6837). While a host text area has
