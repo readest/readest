@@ -1,9 +1,16 @@
+import { EDGE_RETIRED_VOICES } from '@/libs/edgeTTSRetiredVoices';
 import { MULTILINGUAL_LANG, TTSVoice } from './types';
 
 export class TTSUtils {
   private static readonly LOCAL_STORAGE_KEY = 'ttsPreferredVoices';
   private static readonly PREFERRED_CLIENT_KEY = 'preferredClient';
   private static readonly FAVORITE_VOICES_KEY = 'ttsFavoriteVoices';
+  private static readonly EDGE_ENGINE = 'edge-tts';
+
+  // An Edge voice saved before Microsoft retired it reads back as its successor.
+  private static upgradeEdgeVoiceId(voiceId: string): string {
+    return EDGE_RETIRED_VOICES[voiceId] ?? voiceId;
+  }
 
   private static normalizeLanguage(language: string): string {
     if (!language) return 'n/a';
@@ -81,7 +88,16 @@ export class TTSUtils {
   static getFavoriteVoices(): string[] {
     try {
       const stored = JSON.parse(localStorage.getItem(this.FAVORITE_VOICES_KEY) ?? '[]');
-      return Array.isArray(stored) ? stored.filter((key) => typeof key === 'string') : [];
+      if (!Array.isArray(stored)) return [];
+      const edgePrefix = this.favoriteVoiceKey(this.EDGE_ENGINE, '');
+      const keys = stored
+        .filter((key): key is string => typeof key === 'string')
+        .map((key) =>
+          key.startsWith(edgePrefix)
+            ? edgePrefix + this.upgradeEdgeVoiceId(key.slice(edgePrefix.length))
+            : key,
+        );
+      return [...new Set(keys)];
     } catch {
       return [];
     }
@@ -104,7 +120,13 @@ export class TTSUtils {
 
   private static getPreferences(): Record<string, string> {
     const storedPreferences = localStorage.getItem(this.LOCAL_STORAGE_KEY);
-    return storedPreferences ? JSON.parse(storedPreferences) : {};
+    const preferences: Record<string, string> = storedPreferences
+      ? JSON.parse(storedPreferences)
+      : {};
+    for (const [key, value] of Object.entries(preferences)) {
+      if (key.startsWith(`${this.EDGE_ENGINE}-`)) preferences[key] = this.upgradeEdgeVoiceId(value);
+    }
+    return preferences;
   }
 
   // Sorts voices matching the given locale (e.g. 'en-GB') before the rest,
