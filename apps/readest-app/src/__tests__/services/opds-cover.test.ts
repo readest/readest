@@ -1,3 +1,4 @@
+import { evictOPDSBlobUrl } from '@/services/opds/blobUrlCache';
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Book } from '@/types/book';
@@ -648,5 +649,36 @@ describe('fetchCachedOPDSImageUrl', () => {
     expect(started).toBe(10);
     expect(peak).toBeLessThanOrEqual(6);
     expect(peak).toBe(6);
+  });
+
+  it('defers blob revocation across store eviction until all retaining consumers release', () => {
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const evicted: string[] = [];
+    const unsubscribe = onOPDSBlobUrlEvicted((url) => evicted.push(url));
+    const url = 'blob:https://app.example.com/shared-cover-evict-test';
+
+    try {
+      retainOPDSBlobUrl(url);
+      retainOPDSBlobUrl(url);
+
+      // Evicting from cache/store must not consume consumer references or revoke yet.
+      evictOPDSBlobUrl(url);
+      expect(revokeSpy).not.toHaveBeenCalled();
+      expect(evicted).toEqual([]);
+
+      // First consumer releases -> still retained by second consumer.
+      releaseOPDSBlobUrl(url);
+      expect(revokeSpy).not.toHaveBeenCalled();
+      expect(evicted).toEqual([]);
+
+      // Final consumer releases -> notifies and revokes exactly once.
+      releaseOPDSBlobUrl(url);
+      expect(revokeSpy).toHaveBeenCalledTimes(1);
+      expect(revokeSpy).toHaveBeenCalledWith(url);
+      expect(evicted).toEqual([url]);
+    } finally {
+      unsubscribe();
+      revokeSpy.mockRestore();
+    }
   });
 });

@@ -43,7 +43,8 @@ export function useOPDSSubscriptions() {
           const existingHashes = new Set(currentLibrary.map((b) => b.hash));
           // Two feed entries can resolve to the same file; importBook returns
           // the same row for both, so dedupe by hash before merging.
-          const importedBooks = [...new Map(imported.map((b) => [b.hash, b])).values()];
+          const importedByHash = new Map(imported.map((b) => [b.hash, b]));
+          const importedBooks = [...importedByHash.values()];
           const uniqueNewBooks = importedBooks.filter((b) => !existingHashes.has(b.hash));
           // Save even when uniqueNewBooks is empty: a re-downloaded book that
           // was previously deleted is already in currentLibrary as a tombstoned
@@ -67,7 +68,14 @@ export function useOPDSSubscriptions() {
           );
           const merged = [
             ...uniqueNewBooks,
-            ...currentLibrary.map((b) => (!b.deletedAt && retired.get(b.hash)) || b),
+            ...currentLibrary.map((b) => {
+              if (!b.deletedAt && retired.get(b.hash)) return retired.get(b.hash)!;
+              const importedMatch = importedByHash.get(b.hash);
+              if (!b.deletedAt && !b.uploadedAt && !b.opdsSource && importedMatch?.opdsSource) {
+                return { ...b, opdsSource: importedMatch.opdsSource };
+              }
+              return b;
+            }),
             ...[...retired.values()].filter((b) => !existingHashes.has(b.hash)),
           ];
           useLibraryStore.getState().setLibrary(merged);

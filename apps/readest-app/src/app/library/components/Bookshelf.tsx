@@ -589,7 +589,9 @@ const Bookshelf: React.FC<BookshelfProps> = ({
         } else if (feed?.nextPageUrl) {
           emptyContent = (
             <p className='text-base-content/60'>
-              {_('All books on this page are already in your library.')}
+              {feed.entries.length > 0
+                ? _('All books on this page are already in your library.')
+                : _('No books found')}
             </p>
           );
         }

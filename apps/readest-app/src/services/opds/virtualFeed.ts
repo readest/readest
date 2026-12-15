@@ -340,6 +340,21 @@ export const fetchVirtualFeedPage = async (
             if (candidateEntries.length > 0) {
               active = newest;
               activeEntries = candidateEntries;
+            } else {
+              const newestNextHref = getNextPageUrl(newest.feed);
+              const newestNext = newestNextHref
+                ? resolveSafeHttpURL(newestNextHref, newest.baseURL)
+                : null;
+              const hasUsableNewestNext = Boolean(
+                newestNext && newestNext !== newest.baseURL && !visited.has(newestNext),
+              );
+              if (hasUsableNewestNext) {
+                const rootEntries = extractVirtualEntries(catalogId, fetched.feed, fetched.baseURL);
+                if (rootEntries.length === 0) {
+                  active = newest;
+                  activeEntries = candidateEntries;
+                }
+              }
             }
           }
         }

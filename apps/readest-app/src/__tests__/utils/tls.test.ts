@@ -113,6 +113,33 @@ describe('tlsFetch', () => {
     }
   });
 
+  it('retains Content-Type while stripping credentials on cross-origin 307 redirects with a body', async () => {
+    const fetch = respond(redirect(307, 'https://cdn.example.com/v2/playback'), new Response('ok'));
+    await tlsFetch(
+      fetch,
+      'https://books.lan/v1/playback',
+      {
+        method: 'PUT',
+        body: '{"position":12}',
+        headers: {
+          Authorization: 'Basic dTpw',
+          Cookie: 's=1',
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+      },
+      true,
+    );
+    const [url, init] = fetch.mock.calls[1]!;
+    expect(url).toBe('https://cdn.example.com/v2/playback');
+    expect(init.method).toBe('PUT');
+    expect(init.body).toBe('{"position":12}');
+    expect(init.headers).toEqual({
+      'content-type': 'application/json',
+      accept: 'application/json',
+    });
+  });
+
   it('gives up on a redirect loop', async () => {
     const fetch = vi.fn(async () => redirect(302, '/loop'));
     await expect(tlsFetch(fetch, 'https://books.lan/loop', {}, true)).rejects.toThrow(

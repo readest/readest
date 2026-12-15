@@ -853,4 +853,35 @@ describe('OPDS auto-download orchestrator', () => {
       .mock.calls.at(-1)![1] as OPDSSubscriptionState;
     expect(savedState.knownEntryIds).toContain('urn:shelf:offloaded-1');
   });
+
+  it('attaches opdsSource for subscription downloads from showInBookshelf catalogs', async () => {
+    freshStatePerLoad();
+    const catalogs: OPDSCatalog[] = [
+      {
+        id: 'cat-shelf',
+        contentId: 'cat-shelf',
+        name: 'Bookshelf Catalog',
+        url: 'https://shelf.example.com/opds',
+        autoDownload: true,
+        showInBookshelf: true,
+      },
+    ];
+    vi.mocked(checkFeedForNewItems).mockResolvedValue([
+      {
+        entryId: 'urn:shelf:book-1',
+        title: 'Shelf Book',
+        acquisitionHref: '/dl/shelf-book.epub',
+        mimeType: 'application/epub+zip',
+        baseURL: 'https://shelf.example.com/opds',
+      },
+    ]);
+
+    const result = await syncSubscribedCatalogs(catalogs, appService, []);
+    expect(result.newBooks).toHaveLength(1);
+    expect(result.newBooks[0]?.opdsSource).toMatchObject({
+      catalogId: 'cat-shelf',
+      entryId: 'urn:shelf:book-1',
+      virtual: false,
+    });
+  });
 });

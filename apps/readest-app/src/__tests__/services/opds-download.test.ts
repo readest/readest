@@ -429,4 +429,65 @@ describe('downloadOPDSItem', () => {
     expect(sanitizeDownloadFilename('download.php', 'txt')).toBe('download.txt');
     expect(sanitizeDownloadFilename('story.epub', 'txt')).toBe('story.epub');
   });
+
+  it('includes legacy credentialed URL as a read-only lookup candidate while storing cleanUrl', async () => {
+    const existing = makeBook({ hash: 'legacy-cred-hash' });
+    const appService = createMockAppService();
+    vi.mocked(findBookByOPDSSources).mockResolvedValueOnce(existing);
+
+    const res = await downloadOPDSItem(
+      makeItem({ acquisitionHref: 'https://alice:secret@books.example.com/dl/dune.epub' }),
+      makeCatalog(),
+      appService,
+      [existing],
+    );
+
+    expect(res.downloaded).toBe(false);
+    expect(findBookByOPDSSources).toHaveBeenCalledWith(
+      appService,
+      expect.objectContaining({
+        sourceUrls: [
+          'https://books.example.com/dl/dune.epub',
+          'https://alice:secret@books.example.com/dl/dune.epub',
+        ],
+      }),
+    );
+  });
+
+  it('coalesces two restore callers into a single download after joining a lookup-only skip', async () => {
+    const offloaded = makeBook({ hash: 'offloaded-race', downloadedAt: null });
+    const restored = makeBook({ hash: 'offloaded-race', downloadedAt: 5000 });
+    const appService = createMockAppService(restored);
+    vi.mocked(appService.isBookAvailable).mockResolvedValue(false);
+
+    let resolveLookup!: (book: Book | null) => void;
+    vi.mocked(findBookByOPDSSources).mockImplementationOnce(
+      () =>
+        new Promise<Book | null>((resolve) => {
+          resolveLookup = resolve;
+        }),
+    );
+
+    const item = makeItem({ acquisitionHref: '/dl/race-restore.epub' });
+    const catalog = makeCatalog();
+    const subPromise = downloadOPDSItem(item, catalog, appService, [offloaded], {
+      requireLocalAvailability: false,
+    });
+    const restore1 = downloadOPDSItem(item, catalog, appService, [offloaded], {
+      forceDownload: true,
+      attachOpdsSource: true,
+    });
+    const restore2 = downloadOPDSItem(item, catalog, appService, [offloaded], {
+      forceDownload: true,
+      attachOpdsSource: true,
+    });
+
+    resolveLookup(offloaded);
+    const [subRes, r1, r2] = await Promise.all([subPromise, restore1, restore2]);
+
+    expect(subRes.downloaded).toBe(false);
+    expect(r1.downloaded).toBe(true);
+    expect(r2.downloaded).toBe(true);
+    expect(downloadFile).toHaveBeenCalledTimes(1);
+  });
 });

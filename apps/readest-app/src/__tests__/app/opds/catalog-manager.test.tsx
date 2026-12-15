@@ -6,6 +6,9 @@ import * as sortable from '@dnd-kit/sortable';
 import { CatalogManager } from '@/app/opds/components/CatalogManager';
 import { DropdownProvider } from '@/context/DropdownContext';
 import { useCustomOPDSStore } from '@/store/customOPDSStore';
+import { useLibraryStore } from '@/store/libraryStore';
+import { computeOpdsCatalogContentId } from '@/services/sync/adapters/opdsCatalog';
+import { migrateOPDSCatalogMappings } from '@/services/opds/sourceMap';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
 import { isSelfHosted } from '@/utils/access';
@@ -45,6 +48,11 @@ vi.mock('@/services/opds', () => ({
   deleteSubscriptionState: vi.fn(),
   migrateOPDSCatalogMappings: vi.fn(async () => {}),
   getOPDSCatalogKey: (c: { contentId?: string; id: string }) => c.contentId || c.id,
+}));
+
+vi.mock('@/services/opds/sourceMap', () => ({
+  migrateOPDSCatalogMappings: vi.fn(async () => {}),
+  deleteOPDSCatalogMappings: vi.fn(async () => {}),
 }));
 
 vi.mock('@/services/opds/virtualFeed', () => ({
@@ -371,5 +379,131 @@ describe('CatalogManager bookshelf toggle & validation error handling (#8688)', 
       expect.objectContaining({ isOnlineCatalogsAccessible: false }),
       'c1',
     );
+  });
+
+  test('rejects unsafe ftp: bookshelfFeedUrl override before saving', async () => {
+    vi.mocked(validateOPDSURL).mockResolvedValue({ isValid: true });
+    seed([]);
+    render(
+      <DropdownProvider>
+        <CatalogManager />
+      </DropdownProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Catalog' }));
+    fireEvent.change(screen.getByPlaceholderText('My Calibre Library'), {
+      target: { value: 'Bad Override' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('https://example.com/opds'), {
+      target: { value: 'https://books.example/opds' },
+    });
+    fireEvent.click(screen.getByLabelText(/Show in bookshelf/));
+    const feedUrlInput = await screen.findByLabelText('Bookshelf Feed URL (optional)');
+    fireEvent.change(feedUrlInput, {
+      target: { value: 'ftp://books.example/opds/feed' },
+    });
+    fireEvent.submit(feedUrlInput.closest('form')!);
+
+    await screen.findByText('Invalid OPDS catalog. Please check the URL.');
+    expect(useCustomOPDSStore.getState().getAvailableCatalogs()).toHaveLength(0);
+  });
+
+  test('rejects catalog URL edit that collides with another active catalog key without migrating mappings', async () => {
+    vi.mocked(validateOPDSURL).mockResolvedValue({ isValid: true });
+    const urlA = 'https://a.example/opds';
+    const urlB = 'https://b.example/opds';
+    seed([
+      makeCatalog({
+        id: 'c1',
+        contentId: computeOpdsCatalogContentId(urlA),
+        name: 'Cat A',
+        url: urlA,
+      }),
+      makeCatalog({
+        id: 'c2',
+        contentId: computeOpdsCatalogContentId(urlB),
+        name: 'Cat B',
+        url: urlB,
+      }),
+    ]);
+    render(
+      <DropdownProvider>
+        <CatalogManager />
+      </DropdownProvider>,
+    );
+
+    const actionButtons = screen.getAllByRole('button', { name: 'Catalog actions' });
+    fireEvent.click(actionButtons[0]!);
+    fireEvent.click(await screen.findByText('Edit'));
+
+    const urlInput = await screen.findByPlaceholderText('https://example.com/opds');
+    fireEvent.change(urlInput, { target: { value: urlB } });
+    fireEvent.submit(urlInput.closest('form')!);
+
+    await screen.findByText('A catalog with this URL already exists');
+    expect(migrateOPDSCatalogMappings).not.toHaveBeenCalled();
+    expect(useCustomOPDSStore.getState().getCatalog('c1')!.url).toBe(urlA);
+  });
+
+  test('restores opdsSource in both library and visibleLibrary when updateBooks fails during URL migration', async () => {
+    vi.mocked(validateOPDSURL).mockResolvedValue({ isValid: true });
+    const oldUrl = 'https://old.example/opds';
+    const newUrl = 'https://new.example/opds';
+    const oldKey = computeOpdsCatalogContentId(oldUrl);
+    const newKey = computeOpdsCatalogContentId(newUrl);
+    seed([makeCatalog({ id: 'c1', contentId: oldKey, name: 'Cat Old', url: oldUrl })]);
+
+    useLibraryStore.getState().setLibrary([
+      {
+        hash: 'book-1',
+        format: 'EPUB',
+        title: 'Dune',
+        author: 'Frank Herbert',
+        createdAt: 1000,
+        updatedAt: 1000,
+        opdsSource: {
+          catalogId: oldKey,
+          catalogName: 'Cat Old',
+          entryId: 'urn:1',
+          acquisitionUrl: 'https://old.example/1.epub',
+          mimeType: 'application/epub+zip',
+          virtual: false,
+        },
+      },
+    ]);
+
+    const origUpdateBooks = useLibraryStore.getState().updateBooks;
+    const updateBooksSpy = vi
+      .spyOn(useLibraryStore.getState(), 'updateBooks')
+      .mockImplementationOnce(async (_envConfig, books) => {
+        // Simulate updateBooks mutating in-memory library + visibleLibrary before saveLibraryBooks rejects
+        useLibraryStore.getState().setLibrary(books);
+        throw new Error('disk write failed');
+      });
+
+    try {
+      render(
+        <DropdownProvider>
+          <CatalogManager />
+        </DropdownProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Catalog actions' }));
+      fireEvent.click(await screen.findByText('Edit'));
+
+      const urlInput = await screen.findByPlaceholderText('https://example.com/opds');
+      fireEvent.change(urlInput, { target: { value: newUrl } });
+      fireEvent.submit(urlInput.closest('form')!);
+
+      await screen.findByText('disk write failed');
+      expect(migrateOPDSCatalogMappings).toHaveBeenCalledWith(expect.anything(), oldKey, newKey);
+      expect(migrateOPDSCatalogMappings).toHaveBeenCalledWith(expect.anything(), newKey, oldKey);
+      expect(useLibraryStore.getState().library[0]?.opdsSource?.catalogId).toBe(oldKey);
+      expect(useLibraryStore.getState().getVisibleLibrary()[0]?.opdsSource?.catalogId).toBe(oldKey);
+    } finally {
+      updateBooksSpy.mockRestore();
+      useLibraryStore.setState({ updateBooks: origUpdateBooks });
+      useLibraryStore.getState().setLibrary([]);
+    }
   });
 });
