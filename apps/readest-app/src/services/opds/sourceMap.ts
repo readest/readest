@@ -1,3 +1,4 @@
+import { normalizeOPDSSourceUrl } from './virtualBook';
 import type { Book } from '@/types/book';
 import type { DatabaseService } from '@/types/database';
 import type { AppService } from '@/types/system';
@@ -32,7 +33,8 @@ export const upsertOPDSSourceMapping = async (
   appService: AppService,
   input: { catalogId: string; sourceUrl: string; bookHash: string },
 ): Promise<void> => {
-  if (!input.catalogId || !input.sourceUrl || !input.bookHash) return;
+  const normalizedUrl = normalizeOPDSSourceUrl(input.sourceUrl);
+  if (!input.catalogId || !normalizedUrl || !input.bookHash) return;
 
   await withOPDSDb(appService, (db) =>
     db.execute(
@@ -42,7 +44,7 @@ export const upsertOPDSSourceMapping = async (
         ON CONFLICT(catalog_id, source_url)
         DO UPDATE SET book_hash = excluded.book_hash
       `,
-      [input.catalogId, input.sourceUrl, input.bookHash],
+      [input.catalogId, normalizedUrl, input.bookHash],
     ),
   );
 };
@@ -51,7 +53,19 @@ export const findBookByOPDSSources = async (
   appService: AppService,
   input: { catalogId: string; sourceUrls: string[]; library: Book[] },
 ): Promise<Book | null> => {
-  const sourceUrls = Array.from(new Set(input.sourceUrls.filter(Boolean)));
+  const sourceUrls = Array.from(
+    new Set(
+      input.sourceUrls.flatMap((url) => {
+        if (!url) return [];
+        const normalized = normalizeOPDSSourceUrl(url);
+        return normalized && normalized !== url
+          ? [normalized, url]
+          : normalized
+            ? [normalized]
+            : [];
+      }),
+    ),
+  );
   if (!input.catalogId || sourceUrls.length === 0 || input.library.length === 0) return null;
 
   const rows = await withOPDSDb(appService, (db) =>

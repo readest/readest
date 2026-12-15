@@ -75,7 +75,11 @@ export const tlsFetch = async (
     if (!location) return res;
     await res.body?.cancel();
     url = new URL(location, url).href;
-    if (res.status !== 307 && res.status !== 308 && request.method !== 'HEAD') {
+    const method = (request.method ?? 'GET').toUpperCase();
+    if (
+      (res.status === 303 && method !== 'GET' && method !== 'HEAD') ||
+      ((res.status === 301 || res.status === 302) && method === 'POST')
+    ) {
       request = { ...request, method: 'GET', body: undefined };
     }
     if (new URL(url).origin !== new URL(start).origin) {

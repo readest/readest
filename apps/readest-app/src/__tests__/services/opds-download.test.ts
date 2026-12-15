@@ -424,4 +424,9 @@ describe('downloadOPDSItem', () => {
       bookHash: 'fresh-hash-1',
     });
   });
+
+  it('replaces unsupported URL extensions like .php with the declared fallback book extension', () => {
+    expect(sanitizeDownloadFilename('download.php', 'txt')).toBe('download.txt');
+    expect(sanitizeDownloadFilename('story.epub', 'txt')).toBe('story.epub');
+  });
 });

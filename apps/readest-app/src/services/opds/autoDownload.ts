@@ -127,14 +127,16 @@ async function syncCatalog(
         downloadAndImport(item, catalog, appService, books),
       );
 
-      const batchBooks: Book[] = [];
+      const batchPersistBooks: Book[] = [];
+      const batchDownloadedBooks: Book[] = [];
       const newKnownIds: string[] = [];
 
       for (const outcome of downloadResults) {
         const item = outcome.item;
         if ('result' in outcome) {
+          batchPersistBooks.push(outcome.result.book);
           if (outcome.result.downloaded) {
-            batchBooks.push(outcome.result.book);
+            batchDownloadedBooks.push(outcome.result.book);
           }
           newKnownIds.push(item.entryId);
         } else {
@@ -164,9 +166,11 @@ async function syncCatalog(
       // marker survives (#5658). In the reverse order a kill merely costs a
       // redundant re-download — imports are idempotent. A failed persist aborts
       // the catalog run, leaving this batch's entries unknown for the next sync.
-      if (batchBooks.length > 0) {
-        await onBooksImported?.(batchBooks);
-        newBooks.push(...batchBooks);
+      if (batchPersistBooks.length > 0) {
+        await onBooksImported?.(batchPersistBooks);
+      }
+      if (batchDownloadedBooks.length > 0) {
+        newBooks.push(...batchDownloadedBooks);
       }
       for (const outcome of downloadResults) {
         if ('result' in outcome) {

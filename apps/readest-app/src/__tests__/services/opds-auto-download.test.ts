@@ -821,7 +821,7 @@ describe('OPDS auto-download orchestrator', () => {
     );
   });
 
-  it('does not push skipped (downloaded: false) books into newBooks or onBooksImported', async () => {
+  it('persists skipped (downloaded: false) books before marking known without adding them to newBooks', async () => {
     freshStatePerLoad();
     const catalogs: OPDSCatalog[] = [
       { id: 'cat-1', name: 'Shelf', url: 'https://shelf.example.com/opds', autoDownload: true },
@@ -847,7 +847,7 @@ describe('OPDS auto-download orchestrator', () => {
     expect(downloadFile).not.toHaveBeenCalled();
     expect(result.newBooks).toEqual([]);
     expect(result.totalNewBooks).toBe(0);
-    expect(onBooksImported).not.toHaveBeenCalled();
+    expect(onBooksImported).toHaveBeenCalledTimes(1);
     const savedState = vi
       .mocked(saveSubscriptionState)
       .mock.calls.at(-1)![1] as OPDSSubscriptionState;

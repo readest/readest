@@ -89,6 +89,30 @@ describe('tlsFetch', () => {
     ]);
   });
 
+  it('preserves PUT method and body across 302 redirects on Tauri', async () => {
+    const prevPlatform = process.env['NEXT_PUBLIC_APP_PLATFORM'];
+    process.env['NEXT_PUBLIC_APP_PLATFORM'] = 'tauri';
+    try {
+      const fetch = respond(redirect(302, '/v2/playback'), new Response('ok'));
+      await tlsFetch(
+        fetch,
+        'https://books.lan/v1/playback',
+        { method: 'PUT', body: '{"position":42}' },
+        false,
+      );
+      expect(fetch.mock.calls.map(([url, init]) => [url, init.method, init.body])).toEqual([
+        ['https://books.lan/v1/playback', 'PUT', '{"position":42}'],
+        ['https://books.lan/v2/playback', 'PUT', '{"position":42}'],
+      ]);
+    } finally {
+      if (prevPlatform === undefined) {
+        delete process.env['NEXT_PUBLIC_APP_PLATFORM'];
+      } else {
+        process.env['NEXT_PUBLIC_APP_PLATFORM'] = prevPlatform;
+      }
+    }
+  });
+
   it('gives up on a redirect loop', async () => {
     const fetch = vi.fn(async () => redirect(302, '/loop'));
     await expect(tlsFetch(fetch, 'https://books.lan/loop', {}, true)).rejects.toThrow(

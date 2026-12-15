@@ -228,7 +228,6 @@ export const extractVirtualEntries = (
       const acquisitionUrl = resolveSafeHttpURL(acqLink.href, baseURL);
       if (!acquisitionUrl) continue;
 
-      seen.add(entryId);
       const metadata = getOPDSBookMetadata(sanitizePublicationMetadata(filteredPub));
       const primaryLanguage = metadata.language ? getPrimaryLanguage(metadata.language) : undefined;
       const title =
@@ -245,6 +244,7 @@ export const extractVirtualEntries = (
         (filteredPub?.metadata as { modified?: unknown } | undefined)?.modified;
       const updated = typeof rawUpdated === 'string' ? rawUpdated : undefined;
 
+      seen.add(entryId);
       entries.push({
         catalogId,
         entryId,
@@ -505,6 +505,16 @@ export const saveOPDSVirtualFeed = async (
             currentCount++;
           }
         }
+        if (currentCount >= MAX_VIRTUAL_ENTRIES_PER_CATALOG && page.nextPageUrl) {
+          await db.execute(
+            `
+              UPDATE opds_virtual_feeds
+              SET next_page_url = NULL
+              WHERE catalog_id = ?
+            `,
+            [catalogId],
+          );
+        }
         return;
       }
 
@@ -520,7 +530,14 @@ export const saveOPDSVirtualFeed = async (
             next_page_url = excluded.next_page_url,
             fetched_at = excluded.fetched_at
         `,
-        [catalogId, page.feedUrl, page.nextPageUrl ?? null, page.fetchedAt],
+        [
+          catalogId,
+          page.feedUrl,
+          cappedEntries.length >= MAX_VIRTUAL_ENTRIES_PER_CATALOG
+            ? null
+            : (page.nextPageUrl ?? null),
+          page.fetchedAt,
+        ],
       );
 
       for (let i = 0; i < cappedEntries.length; i++) {

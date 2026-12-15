@@ -96,3 +96,24 @@ export const isVirtualOPDSBook = (book: Book | null | undefined): boolean =>
 /** True for any OPDS-backed book (virtual projection or locally downloaded from OPDS). */
 export const isOPDSBackedBook = (book: Book | null | undefined): boolean =>
   Boolean(book?.opdsSource);
+
+/**
+ * Normalize an OPDS acquisition/source URL for mapping storage and lookups by
+ * stripping embedded userinfo (`username`/`password`) while preserving the rest
+ * of the URL unchanged.
+ */
+export const normalizeOPDSSourceUrl = (url: string): string => {
+  const trimmed = typeof url === 'string' ? url.trim() : '';
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.username || parsed.password) {
+      parsed.username = '';
+      parsed.password = '';
+      return parsed.toString();
+    }
+    return parsed.toString();
+  } catch {
+    return trimmed;
+  }
+};

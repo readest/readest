@@ -2,7 +2,7 @@ import { md5 } from 'js-md5';
 import { create } from 'zustand';
 import { MAX_VIRTUAL_ENTRIES_PER_CATALOG } from '@/services/opds/types';
 import type { OPDSVirtualEntry, OPDSVirtualFeedCache } from '@/services/opds/virtualFeed';
-import { getVirtualBookHash } from '@/services/opds/virtualBook';
+import { getVirtualBookHash, normalizeOPDSSourceUrl } from '@/services/opds/virtualBook';
 import {
   isOPDSBlobUrlRevoked,
   onOPDSBlobUrlEvicted,
@@ -65,6 +65,7 @@ interface OPDSVirtualLibraryState {
     pageUrl?: string,
     feedUrl?: string,
   ) => void;
+  clearCatalogFeed: (catalogId: string) => void;
   removeCatalog: (catalogId: string) => void;
   invalidateCatalogCovers: (catalogId: string) => void;
   removeMappingsByBookHash: (bookHash: string) => void;
@@ -105,12 +106,22 @@ export const useOPDSVirtualLibraryStore = create<OPDSVirtualLibraryState>((set, 
 
   setFeed: (catalogId, feed) =>
     set((state) => {
+      const cappedEntries =
+        feed.entries.length > MAX_VIRTUAL_ENTRIES_PER_CATALOG
+          ? feed.entries.slice(0, MAX_VIRTUAL_ENTRIES_PER_CATALOG)
+          : feed.entries;
+      const normalizedFeed: OPDSVirtualFeedCache = {
+        ...feed,
+        entries: cappedEntries,
+        nextPageUrl:
+          cappedEntries.length >= MAX_VIRTUAL_ENTRIES_PER_CATALOG ? undefined : feed.nextPageUrl,
+      };
       const existing = state.feedsByCatalog[catalogId];
       let nextCoverUrls = state.coverUrls;
 
       if (existing && existing.entries.length > 0) {
         const nextValidKeys = new Set(
-          feed.entries.map((entry) =>
+          normalizedFeed.entries.map((entry) =>
             getOPDSCoverUrlKey(
               getVirtualBookHash(catalogId, entry.entryId),
               entry.coverUrl,
@@ -143,11 +154,11 @@ export const useOPDSVirtualLibraryStore = create<OPDSVirtualLibraryState>((set, 
       return {
         feedsByCatalog: {
           ...state.feedsByCatalog,
-          [catalogId]: feed,
+          [catalogId]: normalizedFeed,
         },
         visitedPagesByCatalog: {
           ...state.visitedPagesByCatalog,
-          [catalogId]: feed.feedUrl ? [feed.feedUrl] : [],
+          [catalogId]: normalizedFeed.feedUrl ? [normalizedFeed.feedUrl] : [],
         },
         errorsByCatalog: {
           ...state.errorsByCatalog,
@@ -200,6 +211,51 @@ export const useOPDSVirtualLibraryStore = create<OPDSVirtualLibraryState>((set, 
           ...state.errorsByCatalog,
           [catalogId]: null,
         },
+      };
+    }),
+
+  clearCatalogFeed: (catalogId) =>
+    set((state) => {
+      const existing = state.feedsByCatalog[catalogId];
+      const { [catalogId]: _f, ...feedsByCatalog } = state.feedsByCatalog;
+      const { [catalogId]: _l, ...loadingByCatalog } = state.loadingByCatalog;
+      const { [catalogId]: _m, ...loadingMoreByCatalog } = state.loadingMoreByCatalog;
+      const { [catalogId]: _e, ...errorsByCatalog } = state.errorsByCatalog;
+      const { [catalogId]: _v, ...visitedPagesByCatalog } = state.visitedPagesByCatalog;
+
+      let nextCoverUrls = state.coverUrls;
+      if (existing && existing.entries.length > 0) {
+        const catalogHashes = new Set(
+          existing.entries.map((entry) => getVirtualBookHash(catalogId, entry.entryId)),
+        );
+        let mutated = false;
+        const pruned = { ...state.coverUrls };
+        const removedUrls: string[] = [];
+        for (const [key, url] of Object.entries(state.coverUrls)) {
+          const bookHash = key.split('\0')[0] ?? '';
+          if (catalogHashes.has(bookHash)) {
+            removedUrls.push(url);
+            delete pruned[key];
+            mutated = true;
+          }
+        }
+        if (mutated) {
+          releaseUnusedBlobUrls(removedUrls, pruned);
+          nextCoverUrls = pruned;
+        }
+      }
+
+      return {
+        feedsByCatalog,
+        loadingByCatalog,
+        loadingMoreByCatalog,
+        errorsByCatalog,
+        visitedPagesByCatalog,
+        requestGenByCatalog: {
+          ...state.requestGenByCatalog,
+          [catalogId]: (state.requestGenByCatalog[catalogId] ?? 0) + 1,
+        },
+        coverUrls: nextCoverUrls,
       };
     }),
 
@@ -382,16 +438,19 @@ export const useOPDSVirtualLibraryStore = create<OPDSVirtualLibraryState>((set, 
       },
     })),
 
-  recordSourceMapping: (catalogId, sourceUrl, bookHash) =>
+  recordSourceMapping: (catalogId, sourceUrl, bookHash) => {
+    const normalizedUrl = normalizeOPDSSourceUrl(sourceUrl);
+    if (!normalizedUrl) return;
     set((state) => ({
       sourceMappings: {
         ...state.sourceMappings,
         [catalogId]: {
           ...(state.sourceMappings[catalogId] ?? {}),
-          [sourceUrl]: bookHash,
+          [normalizedUrl]: bookHash,
         },
       },
-    })),
+    }));
+  },
 
   setCoverUrl: (coverKey, url) =>
     set((state) => {

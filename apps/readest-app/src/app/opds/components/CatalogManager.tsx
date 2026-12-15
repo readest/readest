@@ -623,20 +623,26 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
             await migrateOPDSCatalogMappings(appService, oldCatalogKey, newCatalogKey);
             migratedMappings = true;
           }
-          const affectedBooks = useLibraryStore
+          const previousAffectedBooks = useLibraryStore
             .getState()
-            .library.filter((book) => book.opdsSource?.catalogId === oldCatalogKey)
-            .map((book) => ({
-              ...book,
-              opdsSource: {
-                ...book.opdsSource!,
-                catalogId: newCatalogKey,
-              },
-            }));
+            .library.filter((book) => book.opdsSource?.catalogId === oldCatalogKey);
+          const previousBooksByHash = new Map(
+            previousAffectedBooks.map((book) => [book.hash, book]),
+          );
+          const affectedBooks = previousAffectedBooks.map((book) => ({
+            ...book,
+            opdsSource: {
+              ...book.opdsSource!,
+              catalogId: newCatalogKey,
+            },
+          }));
           if (affectedBooks.length > 0) {
             try {
               await useLibraryStore.getState().updateBooks(envConfig, affectedBooks);
             } catch (error) {
+              useLibraryStore.setState((state) => ({
+                library: state.library.map((book) => previousBooksByHash.get(book.hash) ?? book),
+              }));
               if (migratedMappings && appService) {
                 try {
                   await migrateOPDSCatalogMappings(appService, newCatalogKey, oldCatalogKey);
@@ -667,12 +673,17 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
         persistMutation();
 
         if (shouldClearVirtualFeed && oldCatalogKey) {
-          useOPDSVirtualLibraryStore.getState().removeCatalog(oldCatalogKey);
-          if (appService) {
-            try {
-              await clearOPDSVirtualFeed(appService, oldCatalogKey);
-            } catch (error) {
-              console.warn('[OPDS] failed to clear virtual feed:', error);
+          const keysToClear = Array.from(
+            new Set([oldCatalogKey, newCatalogKey].filter(Boolean) as string[]),
+          );
+          for (const keyToClear of keysToClear) {
+            useOPDSVirtualLibraryStore.getState().clearCatalogFeed(keyToClear);
+            if (appService) {
+              try {
+                await clearOPDSVirtualFeed(appService, keyToClear);
+              } catch (error) {
+                console.warn('[OPDS] failed to clear virtual feed:', error);
+              }
             }
           }
         }

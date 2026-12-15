@@ -259,7 +259,14 @@ export const useOPDSVirtualBooks = ({
         }
         useOPDSVirtualLibraryStore
           .getState()
-          .appendEntries(catalogKey, page.entries, page.nextPageUrl, page.fetchedAt, pageUrl);
+          .appendEntries(
+            catalogKey,
+            page.entries,
+            page.nextPageUrl,
+            page.fetchedAt,
+            pageUrl,
+            page.feedUrl,
+          );
       } catch (error) {
         if (
           useOPDSVirtualLibraryStore.getState().getRequestGen(catalogKey) !== gen ||
@@ -328,8 +335,7 @@ export const useOPDSVirtualBooks = ({
 
         if (previousFeedSignature !== undefined && previousFeedSignature !== targetFeedSignature) {
           const virtualStore = useOPDSVirtualLibraryStore.getState();
-          virtualStore.bumpRequestGen(catalogKey);
-          virtualStore.removeCatalog(catalogKey);
+          virtualStore.clearCatalogFeed(catalogKey);
           try {
             await clearOPDSVirtualFeed(appService, catalogKey);
           } catch (error) {
@@ -344,12 +350,12 @@ export const useOPDSVirtualBooks = ({
         const loadGen = useOPDSVirtualLibraryStore.getState().getRequestGen(catalogKey);
         try {
           const cached = await loadOPDSVirtualFeed(appService, catalogKey);
+          if (cancelled) return;
           if (
-            cancelled ||
             useOPDSVirtualLibraryStore.getState().getRequestGen(catalogKey) !== loadGen ||
             !isCatalogStillPinned(catalogKey)
           ) {
-            return;
+            continue;
           }
           hydratedCatalogsRef.current.set(catalogKey, targetFeedSignature);
           if (cached) {
@@ -362,12 +368,12 @@ export const useOPDSVirtualBooks = ({
             void refreshCatalog(catalog);
           }
         } catch (error) {
+          if (cancelled) return;
           if (
-            cancelled ||
             useOPDSVirtualLibraryStore.getState().getRequestGen(catalogKey) !== loadGen ||
             !isCatalogStillPinned(catalogKey)
           ) {
-            return;
+            continue;
           }
           hydratedCatalogsRef.current.delete(catalogKey);
           console.warn(`[OPDS] failed to hydrate virtual feed "${catalog.name}":`, error);

@@ -88,9 +88,14 @@ export const sanitizeDownloadFilename = (
   const extMatch = trimmed.match(VALID_EXT_RE);
   let rawStem: string;
   let extSuffix: string;
+  const supportedBookExts = new Set((Object.values(EXTS) as string[]).map((e) => e.toLowerCase()));
   if (extMatch) {
     rawStem = extMatch[1]!;
-    extSuffix = `.${extMatch[2]!}`;
+    const matchedExt = extMatch[2]!;
+    extSuffix =
+      cleanFallbackExt && !supportedBookExts.has(matchedExt.toLowerCase())
+        ? `.${cleanFallbackExt}`
+        : `.${matchedExt}`;
   } else {
     rawStem = trimmed;
     extSuffix = cleanFallbackExt ? `.${cleanFallbackExt}` : '';
@@ -177,7 +182,15 @@ export async function downloadOPDSItem(
     if (options?.attachOpdsSource) {
       existingInFlight.attachOpdsSource = true;
     }
-    return existingInFlight.promise;
+    const joined = await existingInFlight.promise;
+    const needsLocalFile = options?.forceDownload || (options?.requireLocalAvailability ?? true);
+    if (
+      joined.downloaded ||
+      !needsLocalFile ||
+      (Boolean(joined.book.downloadedAt) && (await appService.isBookAvailable(joined.book)))
+    ) {
+      return joined;
+    }
   }
 
   const coverUrl = item.coverHref

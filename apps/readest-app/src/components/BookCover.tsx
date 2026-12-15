@@ -129,10 +129,6 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
     const hideCovers = shelfHideCovers ?? defaultShelfCovers.hideCovers;
     const displayCoverUrl = hideCovers ? null : coverImageUrl;
     const isRemoteHttpCover = !!displayCoverUrl && /^https?:\/\//i.test(displayCoverUrl);
-    const crossOrigin =
-      process.env['NEXT_PUBLIC_APP_PLATFORM'] === 'web' && isRemoteHttpCover
-        ? 'anonymous'
-        : undefined;
     const shelfPlainCovers = useContext(PlainPlaceholderCoversContext);
     // Hidden covers and the plain option share the neutral title panel.
     const plainFallback =
@@ -298,7 +294,6 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
                 fill={true}
                 loading='lazy'
                 draggable={false}
-                crossOrigin={crossOrigin}
                 referrerPolicy={isRemoteHttpCover ? 'no-referrer' : undefined}
                 className={clsx(
                   'cover-image crop-cover-img object-cover',
@@ -330,7 +325,6 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
                   sizes='100vw'
                   loading='lazy'
                   draggable={false}
-                  crossOrigin={crossOrigin}
                   referrerPolicy={isRemoteHttpCover ? 'no-referrer' : undefined}
                   className={clsx(
                     'cover-image fit-cover-img h-auto max-h-full w-auto max-w-full shadow-md',
