@@ -535,6 +535,26 @@ describe('extractChaptersFromSegment — Chinese (zh)', () => {
       '<h2>第七十章 “2-049”抵达</h2><p>这是第七十章的正文内容。</p>',
     );
   });
+
+  it('should keep a hyphen in a 一、 heading title (issue #8666)', () => {
+    const text = [
+      '一、1840-1842年的鸦片战争',
+      '这是第一节的正文内容。',
+      '二、甲午战争',
+      '这是第二节的正文内容。',
+      '三、辛亥革命',
+      '这是第三节的正文内容。',
+    ].join('\n');
+    const chapters = extractChapters(text, 'zh');
+    expect(chapters.map((c) => c.title)).toEqual([
+      '一、1840-1842年的鸦片战争',
+      '二、甲午战争',
+      '三、辛亥革命',
+    ]);
+    expect(chapters[0]!.content).toBe(
+      '<h2>一、1840-1842年的鸦片战争</h2><p>这是第一节的正文内容。</p>',
+    );
+  });
 });
 
 // ---------------------------------------------------------------------------
