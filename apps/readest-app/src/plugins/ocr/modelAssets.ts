@@ -68,46 +68,45 @@ export const loadModelAsset = async (
     options.signal?.throwIfAborted();
   }
 
-  // Page turns share this download. Limit idle time even if the active page changes.
-  options.signal?.throwIfAborted();
-  const download = new AbortController();
-  const cancel = () => download.abort(options.signal?.reason);
-  options.signal?.addEventListener('abort', cancel);
-  const watch = () =>
-    setTimeout(
-      () => download.abort(new DOMException('Model download stalled', 'TimeoutError')),
-      30_000,
-    );
-  let timer = watch();
-  try {
-    const response = await fetch(url, {
-      cache: storage ? 'no-store' : 'force-cache',
-      credentials: 'omit',
-      signal: download.signal,
-    });
-    if (!response.ok) throw new Error(`Model download failed with HTTP ${response.status}`);
-    const copy = storage && response.clone();
-    const data = await readModel(response, asset, {
-      signal: download.signal,
-      onProgress: (loaded) => {
-        clearTimeout(timer);
-        timer = watch();
-        options.onProgress?.(loaded);
-      },
-    });
-    // Keep the compressed copy only after checking the unpacked bytes.
-    if (copy && storage) {
-      void storage
-        .open(MODEL_CACHE)
-        .then((cache) => cache.put(url, copy))
-        .catch((error) => console.warn('Model was not kept', error));
+  // Page turns share this download. Retry a stalled connection once, even if the page changes.
+  for (let attempt = 0; ; attempt++) {
+    options.signal?.throwIfAborted();
+    const download = new AbortController();
+    const cancel = () => download.abort(options.signal?.reason);
+    options.signal?.addEventListener('abort', cancel);
+    const timeout = new DOMException('Model download stalled', 'TimeoutError');
+    const watch = () => setTimeout(() => download.abort(timeout), 15_000);
+    let timer = watch();
+    try {
+      const response = await fetch(url, {
+        cache: storage ? 'no-store' : 'force-cache',
+        credentials: 'omit',
+        signal: download.signal,
+      });
+      if (!response.ok) throw new Error(`Model download failed with HTTP ${response.status}`);
+      const copy = storage && response.clone();
+      const data = await readModel(response, asset, {
+        signal: download.signal,
+        onProgress: (loaded) => {
+          clearTimeout(timer);
+          timer = watch();
+          options.onProgress?.(loaded);
+        },
+      });
+      // Keep the compressed copy only after checking the unpacked bytes.
+      if (copy && storage) {
+        void storage
+          .open(MODEL_CACHE)
+          .then((cache) => cache.put(url, copy))
+          .catch((error) => console.warn('Model was not kept', error));
+      }
+      return data;
+    } catch (error) {
+      download.abort(error);
+      if (attempt || download.signal.reason !== timeout) throw download.signal.reason;
+    } finally {
+      clearTimeout(timer);
+      options.signal?.removeEventListener('abort', cancel);
     }
-    return data;
-  } catch (error) {
-    download.abort(error);
-    throw download.signal.reason;
-  } finally {
-    clearTimeout(timer);
-    options.signal?.removeEventListener('abort', cancel);
   }
 };
