@@ -205,14 +205,23 @@ fn build_windows_thumbnail() {
         .join("extensions")
         .join("windows-thumbnail");
     let dll_crate_manifest = dll_crate_dir.join("Cargo.toml");
+    let dll_target_dir = dll_crate_dir.join("target");
     let profile = env::var("PROFILE").unwrap_or_else(|_| "debug".into());
 
     let mut cmd = Command::new(env::var("CARGO").unwrap_or("cargo".into()));
-    cmd.arg("build")
+    // Explicitly set --target-dir (and clear target-dir env overrides) so the nested
+    // cargo build does not deadlock on the outer cargo's lock and always writes the DLL
+    // where candidate_paths expects it, even if CARGO_TARGET_DIR, CARGO_BUILD_TARGET_DIR,
+    // or Cargo's build.target-dir config is set.
+    cmd.env_remove("CARGO_TARGET_DIR")
+        .env_remove("CARGO_BUILD_TARGET_DIR")
+        .arg("build")
         .arg("--package")
         .arg("windows_thumbnail")
         .arg("--manifest-path")
-        .arg(&dll_crate_manifest);
+        .arg(&dll_crate_manifest)
+        .arg("--target-dir")
+        .arg(&dll_target_dir);
 
     if profile == "release" {
         cmd.arg("--release");
