@@ -9,7 +9,7 @@ import type {
   WorkerParams,
 } from 'tesseract.js';
 
-import { ComicTextDetector, type ComicTextBlock } from './comicTextDetector';
+import { ComicTextDetector, comicScale, type ComicTextBlock } from './comicTextDetector';
 import { LazyModel } from './lazyModel';
 import { loadModelAsset } from './modelAssets';
 import {
@@ -20,7 +20,13 @@ import {
 } from './mangaTextCrop';
 import type { MangaRecognition } from './paddleLines';
 import { PaddleRecognizer, readerFor, type LineReader } from './paddleRecognizer';
-import { getOcrLineSeparator, type OcrPage, type OcrTextBlock } from '@/services/plugins/ocr';
+import {
+  getOcrLineSeparator,
+  hasOcrText,
+  type OcrImagePage,
+  type OcrPage,
+  type OcrTextBlock,
+} from '@/services/plugins/ocr';
 import { adaptTesseractPage, type TesseractPageData } from './tesseractAdapter';
 import { getTesseractLanguageAsset } from './tesseractLanguageAssets';
 import { createOcrCanvas, isOcrCanvas, type OcrCanvas } from './canvas';
@@ -43,10 +49,10 @@ const isRightToLeft = (...languages: Array<string | undefined>): boolean => {
   return RIGHT_TO_LEFT.has(language?.trim().replaceAll('_', '-').toLowerCase().split('-')[0] ?? '');
 };
 
-const isJapaneseLanguage = (language?: string): boolean => {
-  const base = language?.trim().replaceAll('_', '-').toLowerCase().split('-')[0];
-  return base === 'ja' || base === 'jpn';
-};
+const CLEAR_TEXT = 70;
+const clearBlock = ({ confidence = 0 }: OcrTextBlock) => confidence >= CLEAR_TEXT;
+const ambiguousCaption = ({ confidence = 0, writingMode, lines }: OcrTextBlock) =>
+  confidence < 90 || (writingMode === 'horizontal-tb' && (lines?.length ?? 0) > 1);
 
 const scaleImageDimension = (value: number, scale: number): number =>
   Math.max(1, scale < 1 ? Math.floor(value * scale) : Math.round(value * scale));
@@ -61,12 +67,6 @@ export interface TesseractOcrEngineOptions {
   mangaMode?: boolean;
   textLanguage?: string;
   onProgress?: (progress: OcrEngineProgress) => void;
-}
-
-interface OcrImagePage {
-  pageIndex: number;
-  width: number;
-  height: number;
 }
 
 interface PreparedMangaImage {
@@ -269,6 +269,7 @@ const prepareMangaImage = async (
 export class TesseractOcrEngine {
   readonly #languages: string[];
   readonly #mangaMode: boolean;
+  readonly #japanese: boolean;
   readonly #textLanguage?: string;
   readonly #onProgress?: (progress: OcrEngineProgress) => void;
   readonly #createWorker: TesseractWorkerFactory;
@@ -301,6 +302,7 @@ export class TesseractOcrEngine {
     this.#languages = options.languages?.length ? [...options.languages] : [...DEFAULT_LANGUAGES];
     this.#mangaMode = options.mangaMode ?? false;
     this.#textLanguage = options.textLanguage;
+    this.#japanese = /^(?:ja|jpn)(?:[-_]|$)/iu.test(this.#textLanguage?.trim() ?? '');
     this.#lineReader = readerFor(this.#textLanguage, ...this.#languages);
     this.#onProgress = options.onProgress;
     this.#createWorker = workerFactory;
@@ -339,11 +341,40 @@ export class TesseractOcrEngine {
       }
       return this.#recognizeWholePage(prepared, signal);
     }
-    const result = await this.#recognizeLines(prepared, signal);
-    // A page read without the detector or reader, or only in part, is read again once they load.
+    // Enlarging small Japanese captions too far splits strokes into separate lines.
+    const scale = this.#mangaMode && this.#japanese ? comicScale(prepared.page) : 1;
+    const compact = scale >= 3;
+    const result = await this.#recognizeLines(prepared, compact, signal);
     if (this.#mangaDetectorUnavailable || this.#lineRecognizerUnavailable)
       return { ...result, incomplete: true };
-    return result;
+    if (scale <= 1 || result.incomplete) return result;
+
+    const { blocks } = result;
+    // Vertical columns can look like horizontal rows at the smaller scale.
+    const retry = compact
+      ? blocks.some(ambiguousCaption)
+      : !blocks.some(hasOcrText) ||
+        blocks.reduce((sum, b) => sum + (b.confidence ?? 0), 0) < CLEAR_TEXT * blocks.length;
+    if (!retry) return result;
+
+    try {
+      const other = await this.#recognizeLines(prepared, !compact, signal);
+      if (
+        !other.incomplete &&
+        !this.#mangaDetectorUnavailable &&
+        !this.#lineRecognizerUnavailable
+      ) {
+        // A faint mark without a matching line at the smaller scale is often artwork.
+        const useOther = compact
+          ? !blocks.every(clearBlock) ||
+            (other.blocks.some(hasOcrText) && other.blocks.every(clearBlock))
+          : other.blocks.every(clearBlock);
+        return useOther ? other : result;
+      }
+    } catch (error) {
+      if (signal?.aborted || this.#terminated || !blocks.some(hasOcrText)) throw error;
+    }
+    return { ...result, incomplete: true };
   }
 
   async terminate(): Promise<void> {
@@ -356,22 +387,23 @@ export class TesseractOcrEngine {
   }
 
   /** Finds the lines of the page and reads each, or reads the whole page if it can't. */
-  async #recognizeLines(prepared: PreparedMangaImage, signal?: AbortSignal): Promise<OcrPage> {
+  async #recognizeLines(
+    prepared: PreparedMangaImage,
+    compact: boolean,
+    signal?: AbortSignal,
+  ): Promise<OcrPage> {
     if (this.#mangaDetectorUnavailable) return this.#recognizeWholePage(prepared, signal);
     this.#prepareRecognizer();
     this.#onProgress?.({ status: 'detecting text', progress: 0 });
     let detectedBlocks: ComicTextBlock[];
     try {
-      detectedBlocks = await this.#getMangaDetector().detect(
-        prepared.image,
-        { width: prepared.page.width, height: prepared.page.height },
-        {
-          japanese: isJapaneseLanguage(this.#textLanguage),
-          rightToLeft: isRightToLeft(this.#textLanguage, ...this.#languages),
-          document: !this.#mangaMode,
-          signal,
-        },
-      );
+      detectedBlocks = await this.#getMangaDetector().detect(prepared.image, prepared.page, {
+        ...(compact && { compact }),
+        japanese: this.#japanese,
+        rightToLeft: isRightToLeft(this.#textLanguage, ...this.#languages),
+        document: !this.#mangaMode,
+        signal,
+      });
     } catch (error) {
       signal?.throwIfAborted();
       if (this.#terminated) throw new Error('OCR engine has been terminated');
@@ -398,11 +430,10 @@ export class TesseractOcrEngine {
 
     const imageData = readCanvasRgba(prepared.image);
     // A long Japanese line is read in parts; elsewhere a cut could split a word.
-    const split = isJapaneseLanguage(this.#textLanguage);
     const lineCrops = detectedBlocks.map((block) =>
       block.lines.map((line) =>
         makeMangaTextCrops(imageData, line, {
-          split,
+          split: this.#japanese,
           vertical: block.vertical,
         }),
       ),
@@ -414,7 +445,8 @@ export class TesseractOcrEngine {
     const from = this.#lineReader ? 0.5 : 0;
     let incomplete = false;
     try {
-      await this.#readWithTesseract(rest, from, read, signal);
+      if (!compact || this.#lineRecognizerUnavailable)
+        await this.#readWithTesseract(rest, from, read, signal);
     } catch (error) {
       signal?.throwIfAborted();
       if (this.#terminated || !read.size) throw error;

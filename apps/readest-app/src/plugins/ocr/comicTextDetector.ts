@@ -14,6 +14,7 @@ const MODEL: ModelAsset = {
 
 // The long side the model reads, and the pixels of a 3:4 page of it for long strips.
 const INPUT_SIZE = 960;
+const SMALL_COMIC_EDGE = 256;
 // Document text is smaller than manga text, so the page is read larger.
 const DOCUMENT_INPUT_SIZE = 1280;
 // What the sides of the model's input are multiples of.
@@ -79,15 +80,20 @@ interface LineComponent {
   edges: number[];
 }
 
+export const comicScale = ({ width, height }: ComicPageSize, size = INPUT_SIZE) =>
+  Math.max(width, height) > 2 * Math.min(width, height)
+    ? Math.min(1, Math.sqrt((0.75 * size * size) / (width * height)))
+    : size / Math.max(width, height);
+
 /** The size the model reads the page at. */
-const getInputSize = ({ width, height }: ComicPageSize, size = INPUT_SIZE): ComicPageSize => {
-  const scale =
-    Math.max(width, height) > 2 * Math.min(width, height)
-      ? Math.min(1, Math.sqrt((0.75 * size * size) / (width * height)))
-      : size / Math.max(width, height);
+const getInputSize = (page: ComicPageSize, options: DetectOptions = {}): ComicPageSize => {
+  const size = options.document ? DOCUMENT_INPUT_SIZE : INPUT_SIZE;
+  const scale = options.compact
+    ? Math.max(1, SMALL_COMIC_EDGE / Math.max(page.width, page.height))
+    : comicScale(page, size);
   const side = (value: number) =>
     Math.max(INPUT_STEP, Math.round((value * scale) / INPUT_STEP) * INPUT_STEP);
-  return { width: side(width), height: side(height) };
+  return { width: side(page.width), height: side(page.height) };
 };
 
 const clamp = (value: number, minimum: number, maximum: number): number =>
@@ -312,12 +318,13 @@ export const extractComicLines = (
   data: Float32Array,
   page: ComicPageSize,
   input = getInputSize(page),
+  minimumScore = LINE_CONFIDENCE,
 ): ComicTextLine[] => {
   const lines: ComicTextLine[] = [];
   for (const component of findLineComponents(data, input.width)) {
     const score = component.sum / component.count;
     if (component.maxX === component.minX || component.edges.length === 2) continue;
-    if (score < LINE_CONFIDENCE) continue;
+    if (score < minimumScore) continue;
     const { polygon, vertical } = componentPolygon(component, page, input);
     const box = getLineBox(polygon);
     // Specks too small to read, left out before they can crowd out the lines.
@@ -385,13 +392,14 @@ const cluster = <T>(items: readonly T[], joins: (item: T, other: T) => boolean):
 };
 
 export interface DetectOptions {
+  signal?: AbortSignal;
+  compact?: boolean;
   /** Leaves furigana out, and reads manga pages from the right. */
   japanese?: boolean;
   /** Reads rows from the right, as in Arabic. */
   rightToLeft?: boolean;
   /** Reads a page of columns and paragraphs instead of manga panels. */
   document?: boolean;
-  signal?: AbortSignal;
 }
 
 /**
@@ -534,15 +542,31 @@ export const groupComicLines = (
     else loose.push(square);
   }
   groups.push(...cluster(loose, nextTo));
-  const blocks = groups.map((group) => ({
-    box: unionBoxes(group.map((line) => line.box)),
-    vertical: isVertical(group),
-    lines: sortLines(group, isVertical(group), rightToLeft),
-  }));
+  const blocks = groups.map((group) => {
+    const vertical = isVertical(group);
+    return {
+      box: unionBoxes(group.map((line) => line.box)),
+      vertical,
+      lines: sortLines(group, vertical, rightToLeft),
+    };
+  });
   if (document) {
     // Columns of vertical text are read from the right, as are rows in Arabic.
     const vertical = blocks.filter((block) => block.vertical).length * 2 > blocks.length;
     return cutBlocks(blocks, rightToLeft || vertical);
+  }
+  // A row of staggered columns can cross grid boundaries. Read from the
+  // right if they all share a row and none covers its neighbour's centre.
+  if (japanese && blocks.length > 1 && blocks.every((block) => block.vertical)) {
+    const top = Math.max(...blocks.map(({ box }) => box.yMin));
+    const columns = [...blocks].sort((a, b) => b.box.xMin - a.box.xMin);
+    if (
+      columns.every(({ box }, index) => {
+        const right = columns[index - 1]?.box;
+        return box.yMax > top && (!right || box.xMax < (right.xMin + right.xMax) / 2);
+      })
+    )
+      return columns;
   }
   // Japanese and Arabic pages read from the right, whichever way their lines are written.
   const fromRight = japanese || rightToLeft;
@@ -625,7 +649,7 @@ export class ComicTextDetector {
     options: DetectOptions,
   ): Promise<ComicTextBlock[]> {
     options.signal?.throwIfAborted();
-    const input = getInputSize(page, options.document ? DOCUMENT_INPUT_SIZE : INPUT_SIZE);
+    const input = getInputSize(page, options);
     const canvas = createOcrCanvas(input.width, input.height);
     const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) throw new Error('Comic text detector could not create a canvas context');
@@ -642,6 +666,8 @@ export class ComicTextDetector {
     options.signal?.throwIfAborted();
     this.#model.throwIfTerminated();
     const map = outputs[session.outputNames[0]!]!.data as Float32Array;
-    return groupComicLines(extractComicLines(map, page, input), page, options);
+    // Reject faint noise in manga without splitting thin strokes off a line.
+    const minimum = options.japanese && !options.document ? 0.35 : LINE_CONFIDENCE;
+    return groupComicLines(extractComicLines(map, page, input, minimum), page, options);
   }
 }
