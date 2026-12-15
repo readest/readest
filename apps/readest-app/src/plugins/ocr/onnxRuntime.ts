@@ -2,6 +2,7 @@ import type { InferenceSession } from 'onnxruntime-web/webgpu';
 
 export type OnnxRuntime = typeof import('onnxruntime-web/webgpu');
 
+let runtimeUrl: string | undefined;
 let gpu: Promise<boolean> | undefined;
 
 /** Whether a graphics card can run the models, rather than one the CPU pretends to be. */
@@ -26,15 +27,18 @@ export const hasGpu = (): Promise<boolean> =>
   })());
 
 /** Loads the runtime the models share. Its settings apply before the first session only. */
-export const loadOnnxRuntime = async (): Promise<OnnxRuntime> => {
-  const runtime = await import('onnxruntime-web/webgpu');
+export const loadOnnxRuntime = async (cpuOnly = false): Promise<OnnxRuntime> => {
+  const proxy = typeof document !== 'undefined';
+  if (proxy || cpuOnly) gpu = Promise.resolve(false);
+  // Keep the same runtime after device loss. Its CPU fallback is already loaded.
+  runtimeUrl ??= `/vendor/onnxruntime/ort.${(await hasGpu()) ? 'webgpu' : 'wasm'}.bundle.min.mjs`;
+  const runtime: OnnxRuntime = await import(
+    /* webpackIgnore: true */ /* turbopackIgnore: true */ runtimeUrl
+  );
   runtime.env.wasm.numThreads = globalThis.crossOriginIsolated
     ? Math.min(8, Math.ceil((navigator.hardwareConcurrency || 1) / 2))
     : 1;
-  runtime.env.wasm.proxy = typeof document !== 'undefined';
-  // A proxied runtime hands the model to its worker, so a failed try can't be retried.
-  if (runtime.env.wasm.proxy) gpu = Promise.resolve(false);
-  runtime.env.wasm.wasmPaths = '/vendor/onnxruntime/';
+  runtime.env.wasm.proxy = proxy;
   return runtime;
 };
 

@@ -61,7 +61,7 @@
     "copy-flatten-pdfjs-text-layer-css": "postcss \"../../packages/foliate-js/vendor/pdfjs/text_layer_builder.css\" --no-map -u postcss-nested > ./public/vendor/pdfjs/text_layer_builder.css",
     "copy-flatten-pdfjs-css": "pnpm copy-flatten-pdfjs-annotation-layer-css && pnpm copy-flatten-pdfjs-text-layer-css",
     "copy-pdfjs": "pnpm copy-pdfjs-worker && pnpm copy-pdfjs-wasm && pnpm copy-pdfjs-fonts && pnpm copy-flatten-pdfjs-css",
-    "copy-onnxruntime": "cpx \"./node_modules/onnxruntime-web/dist/{ort-wasm-simd-threaded.asyncify.mjs,ort-wasm-simd-threaded.asyncify.wasm}\" ./public/vendor/onnxruntime",
+    "copy-onnxruntime": "cpx \"./node_modules/onnxruntime-web/dist/{ort.{wasm,webgpu}.bundle.min.mjs,ort-wasm-simd-threaded{,.asyncify}.{mjs,wasm}}\" ./public/vendor/onnxruntime",
     "copy-third-party-notices": "cpx \"./vendor-notices/{LICENSE-APACHE-2.0.txt,LICENSE-MIT-ONNXRUNTIME.txt,LICENSE-MIT-TESSERACT-DATA.txt,ONNXRUNTIME-ThirdPartyNotices.txt,THIRD_PARTY_NOTICES.md}\" ./public/vendor/licenses",
     "setup-pdfjs": "pnpm prepare-vendor && pnpm copy-pdfjs",
     "setup-tesseract": "pnpm prepare-vendor && node scripts/copy-tesseract-core.mjs && pnpm copy-third-party-notices",

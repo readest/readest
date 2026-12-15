@@ -1,4 +1,4 @@
-import { loadOnnxRuntime } from './onnxRuntime';
+import { createOnnxSession, loadOnnxRuntime } from './onnxRuntime';
 import { readLines, type LineModel } from './paddleLines';
 
 // Reads a share of each page's lines on its own CPU thread, for a PaddleRecognizer.
@@ -10,13 +10,8 @@ let pending: Promise<unknown> = Promise.resolve();
 self.onmessage = async ({ data }: MessageEvent) => {
   if (data.model) {
     try {
-      const runtime = await loadOnnxRuntime();
-      runtime.env.wasm.numThreads = 1;
-      const session = await runtime.InferenceSession.create(data.model, {
-        executionProviders: ['wasm'],
-        executionMode: 'sequential',
-        graphOptimizationLevel: 'all',
-      });
+      const runtime = await loadOnnxRuntime(true);
+      const session = await createOnnxSession(runtime, data.model);
       model = { runtime, session, characters: data.characters, gpu: false };
       self.postMessage({ ready: true });
     } catch (error) {

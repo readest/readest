@@ -65,7 +65,7 @@ beforeEach(() => {
   mocks.fetchModel.mockReset();
   mocks.createSession.mockReset();
   vi.resetModules();
-  vi.doMock('onnxruntime-web/webgpu', async () => {
+  vi.doMock('/vendor/onnxruntime/ort.wasm.bundle.min.mjs', async () => {
     const runtime = await mocks.loadRuntime();
     return {
       ...runtime,
