@@ -12,6 +12,7 @@ import {
   isBookOrbitSyncedBook,
   makeBookOrbitAudioFilePath,
   makeBookOrbitEbookSource,
+  makeBookOrbitServerKey,
   parseBookOrbitAudioFilePath,
   parseBookOrbitEbookSource,
 } from '@/services/bookorbit/audiobookId';
@@ -2846,5 +2847,237 @@ describe('Round 3 regression and end-to-end tests', () => {
     // Sync 2: bookOrbitHasAudio is already true and not pending retry, so sync must not re-pair.
     await syncBookOrbitLibrary(appService);
     expect(mockAutoPair).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores existing cover bytes when a cover refresh is cancelled mid-write', async () => {
+    const serverUrl = 'https://bookorbit.example.com';
+    const serverKey = makeBookOrbitServerKey(serverUrl);
+    useSettingsStore.setState((s) => ({
+      settings: {
+        ...s.settings,
+        bookorbit: {
+          ...s.settings.bookorbit,
+          enabled: true,
+          syncLibrary: true,
+          serverUrl,
+          username: 'alice',
+          password: 'secret',
+        },
+      },
+    }));
+
+    const srcStr = makeBookOrbitEbookSource(130, 1300, serverKey);
+    const bookHash = md5(srcStr);
+    const existingBook: Book = {
+      hash: bookHash,
+      format: 'EPUB',
+      title: 'Cover Cancel Book',
+      author: 'Author',
+      downloadedAt: 1000,
+      coverDownloadedAt: 1000,
+      createdAt: 1000,
+      updatedAt: 1000,
+      deletedAt: null,
+      metadata: {
+        title: 'Cover Cancel Book',
+        author: 'Author',
+        language: 'en',
+        bookOrbitSource: srcStr,
+        bookOrbitServerUrl: serverUrl,
+        bookOrbitCoverVersion: 'v1',
+      },
+    };
+    useLibraryStore.setState({ library: [existingBook], libraryLoaded: true });
+
+    const v1Bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).buffer;
+    const v2Bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 8, 7, 6]);
+    const writtenFiles = new Map<string, ArrayBuffer>();
+    writtenFiles.set(`${bookHash}/cover.png`, v1Bytes);
+
+    const { appService } = makeMockAppService();
+    (appService as unknown as Record<string, unknown>)['readFile'] = vi.fn(
+      async (path: string) => writtenFiles.get(path) ?? null,
+    );
+    let writeCount = 0;
+    vi.mocked(appService.writeFile).mockImplementation(async (path: string, _base, content) => {
+      writeCount += 1;
+      writtenFiles.set(path, content as ArrayBuffer);
+      // Cancel sync while the v2 cover write is in flight.
+      if (writeCount === 1) {
+        cancelBookOrbitLibrarySync();
+      }
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/login')) {
+        return new Response(JSON.stringify({ accessToken: 'tok' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/api/v1/libraries')) {
+        return new Response(JSON.stringify([{ id: 1, name: 'Main' }]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/api/v1/libraries/1/books')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              makeCard({
+                id: 130,
+                title: 'Cover Cancel Book',
+                coverVersion: 'v2',
+                files: [{ id: 1300, format: 'epub', role: 'primary' }],
+              }),
+            ],
+            total: 1,
+            page: 0,
+            size: 100,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/v1/books/130/cover')) {
+        return new Response(v2Bytes, {
+          status: 200,
+          headers: { 'Content-Type': 'image/jpeg' },
+        });
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    await syncBookOrbitLibrary(appService);
+
+    // Shelf metadata stayed at v1 AND the cover file on disk was restored to v1 bytes.
+    const finalBook = useLibraryStore.getState().library.find((b) => b.hash === bookHash);
+    expect(finalBook?.metadata?.bookOrbitCoverVersion).toBe('v1');
+    expect(new Uint8Array(writtenFiles.get(`${bookHash}/cover.png`)!)).toEqual(
+      new Uint8Array(v1Bytes),
+    );
+  });
+
+  it('requires confirmed persistence for auto-pair pending flag and preserves concurrent reader progress updates', async () => {
+    const serverUrl = 'https://bookorbit.example.com';
+    const serverKey = makeBookOrbitServerKey(serverUrl);
+    useSettingsStore.setState((s) => ({
+      settings: {
+        ...s.settings,
+        bookorbit: {
+          ...s.settings.bookorbit,
+          enabled: true,
+          syncLibrary: true,
+          serverUrl,
+          username: 'alice',
+          password: 'secret',
+        },
+      },
+    }));
+
+    const srcStr = makeBookOrbitEbookSource(131, 1310, serverKey);
+    const bookHash = md5(srcStr);
+    const existingBook: Book = {
+      hash: bookHash,
+      format: 'EPUB',
+      title: 'Pending Persistence Book',
+      author: 'Author',
+      downloadedAt: 1000,
+      coverDownloadedAt: 1000,
+      createdAt: 1000,
+      updatedAt: 1000,
+      deletedAt: null,
+      progress: [10, 100],
+      metadata: {
+        title: 'Pending Persistence Book',
+        author: 'Author',
+        language: 'en',
+        bookOrbitSource: srcStr,
+        bookOrbitServerUrl: serverUrl,
+        bookOrbitHasAudio: true,
+        bookOrbitAutoPairPending: true,
+        bookOrbitCoverVersion: 'v1',
+      },
+    };
+    useLibraryStore.setState({ library: [existingBook], libraryLoaded: true });
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/login')) {
+        return new Response(JSON.stringify({ accessToken: 'tok' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/api/v1/libraries')) {
+        return new Response(JSON.stringify([{ id: 1, name: 'Main' }]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/api/v1/libraries/1/books')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              makeCard({
+                id: 131,
+                title: 'Pending Persistence Book',
+                coverVersion: 'v1',
+                files: [
+                  { id: 1310, format: 'epub', role: 'primary' },
+                  { id: 1311, format: 'm4b', role: 'content' },
+                ],
+              }),
+            ],
+            total: 1,
+            page: 0,
+            size: 100,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    const { appService } = makeMockAppService();
+    vi.mocked(appService.loadBookConfig).mockResolvedValue({} as never);
+    mockAutoPair.mockResolvedValue(true);
+
+    // Case 1: saveLibraryBooks rejects when clearing pending -> store must keep pending=true.
+    vi.mocked(appService.saveLibraryBooks).mockImplementation(async (books, opts) => {
+      if (books.some((b) => b.hash === bookHash && !b.metadata?.bookOrbitAutoPairPending)) {
+        expect(opts).toEqual({ throwOnFailure: true });
+        throw new Error('disk full');
+      }
+    });
+
+    await syncBookOrbitLibrary(appService);
+    const afterFailedClear = useLibraryStore.getState().library.find((b) => b.hash === bookHash);
+    expect(afterFailedClear?.metadata?.bookOrbitAutoPairPending).toBe(true);
+
+    // Case 2: saveLibraryBooks succeeds while reader advances progress concurrently ->
+    // clearing pending must preserve the newer progress instead of publishing the stale snapshot.
+    vi.mocked(appService.saveLibraryBooks).mockImplementation(async (books, opts) => {
+      if (books.some((b) => b.hash === bookHash && !b.metadata?.bookOrbitAutoPairPending)) {
+        expect(opts).toEqual({ throwOnFailure: true });
+        const cur = useLibraryStore.getState().library;
+        useLibraryStore
+          .getState()
+          .setLibrary(
+            cur.map((b) =>
+              b.hash === bookHash ? { ...b, progress: [45, 100], updatedAt: 5000 } : b,
+            ),
+          );
+      }
+    });
+
+    await syncBookOrbitLibrary(appService);
+    const afterConcurrentAdvance = useLibraryStore
+      .getState()
+      .library.find((b) => b.hash === bookHash);
+    expect(afterConcurrentAdvance?.metadata?.bookOrbitAutoPairPending).toBeUndefined();
+    expect(afterConcurrentAdvance?.progress).toEqual([45, 100]);
+    expect(afterConcurrentAdvance?.updatedAt).toBe(5000);
   });
 });

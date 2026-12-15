@@ -71,6 +71,7 @@ vi.mock('@/services/constants', async (importOriginal) => ({
 }));
 
 const { useBooksSync } = await import('@/app/library/hooks/useBooksSync');
+const { transformBookFromDB } = await import('@/utils/transform');
 const { useLibraryStore } = await import('@/store/libraryStore');
 const { useSettingsStore } = await import('@/store/settingsStore');
 
@@ -308,6 +309,60 @@ describe('useBooksSync BookOrbit connection matching on cloud pull', () => {
     });
 
     expect(useLibraryStore.getState().library.some((b) => b.hash === 'bo-no-creds')).toBe(false);
+  });
+
+  it('rejects unscoped cloud BookOrbit audiobooks missing both serverUrl and serverKey, and transformBookFromDB scopes legacy paths using bookOrbitServerUrl', async () => {
+    setBookOrbitSettings({
+      enabled: true,
+      serverUrl: SERVER_A_URL,
+      apiKey: 'secret-api-key',
+    });
+    useLibraryStore.setState({ libraryLoaded: true });
+
+    const unscopedAudio = makeBook({
+      hash: 'bo-unscoped',
+      format: 'BOOKORBIT',
+      filePath: 'bookorbit://77',
+      duration: 3600,
+      uploadedAt: null,
+      updatedAt: 3000,
+      metadata: {
+        title: 'Unscoped Audiobook',
+        author: 'Author',
+        language: 'en',
+        bookOrbitSource: 'bookorbit://77',
+      },
+    });
+    syncState.syncedBooks = [
+      unscopedAudio,
+      makeBook({ hash: 'regular-control-3', uploadedAt: 2500, updatedAt: 3000 }),
+    ];
+
+    renderHook(() => useBooksSync());
+
+    await waitFor(() => {
+      expect(useLibraryStore.getState().library.some((b) => b.hash === 'regular-control-3')).toBe(
+        true,
+      );
+    });
+    expect(useLibraryStore.getState().library.some((b) => b.hash === 'bo-unscoped')).toBe(false);
+
+    const restored = transformBookFromDB({
+      book_hash: 'bo-restored',
+      format: 'BOOKORBIT',
+      title: 'Restored Audiobook',
+      author: 'Author',
+      metadata: JSON.stringify({
+        title: 'Restored Audiobook',
+        author: 'Author',
+        language: 'en',
+        bookOrbitSource: 'bookorbit://77',
+        bookOrbitServerUrl: SERVER_A_URL,
+      }),
+      created_at: new Date(1000).toISOString(),
+      updated_at: new Date(2000).toISOString(),
+    } as never);
+    expect(restored.filePath).toBe(makeBookOrbitAudioFilePath(77, SERVER_A_KEY));
   });
 });
 

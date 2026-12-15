@@ -1351,35 +1351,74 @@ const activeCoverClaims = new Map<string, number>();
  * auto-pair failures survive app restarts while successful pairings (and any
  * subsequent explicit user unpairs) are never re-paired.
  */
+const applyAutoPairPendingToBook = (book: Book, pending: boolean): Book => {
+  const nextMetadata: BookMetadata = {
+    ...(book.metadata ?? {
+      title: book.title,
+      author: book.author,
+      language: '',
+    }),
+  };
+  if (pending) {
+    nextMetadata.bookOrbitAutoPairPending = true;
+  } else {
+    delete nextMetadata.bookOrbitAutoPairPending;
+  }
+  return {
+    ...book,
+    metadata: nextMetadata,
+  };
+};
+
+const commitAutoPairPendingUpdates = async (
+  appService: AppService,
+  updates: Map<string, boolean>,
+): Promise<void> => {
+  if (updates.size === 0) return;
+  await enqueueLibraryWrite(async () => {
+    const latestLibrary = useLibraryStore.getState().library;
+    const toSave: Book[] = [];
+    const expectedByHash = new Map<string, { pending: boolean; expectedSource?: string }>();
+    for (const liveBook of latestLibrary) {
+      const pending = updates.get(liveBook.hash);
+      if (pending === undefined || liveBook.deletedAt) continue;
+      if (Boolean(liveBook.metadata?.bookOrbitAutoPairPending) === pending) continue;
+      toSave.push(applyAutoPairPendingToBook(liveBook, pending));
+      expectedByHash.set(liveBook.hash, {
+        pending,
+        expectedSource: liveBook.metadata?.bookOrbitSource,
+      });
+    }
+    if (toSave.length === 0) return;
+    try {
+      await appService.saveLibraryBooks(toSave, { throwOnFailure: true });
+    } catch (err) {
+      console.warn('[BookOrbit] Failed to persist auto-pair pending state:', err);
+      return;
+    }
+    // Re-read the live store after persistence and patch only the pending flag onto
+    // each matching current row so concurrent reader progress/status updates are preserved.
+    const postSaveLibrary = useLibraryStore.getState().library;
+    const patchedBooks = new Map<string, Book>();
+    for (const currentBook of postSaveLibrary) {
+      const expected = expectedByHash.get(currentBook.hash);
+      if (!expected || currentBook.deletedAt) continue;
+      if (currentBook.metadata?.bookOrbitSource !== expected.expectedSource) continue;
+      if (Boolean(currentBook.metadata?.bookOrbitAutoPairPending) === expected.pending) continue;
+      patchedBooks.set(currentBook.hash, applyAutoPairPendingToBook(currentBook, expected.pending));
+    }
+    if (patchedBooks.size > 0) {
+      publishBookOrbitLibraryPatch(postSaveLibrary, patchedBooks);
+    }
+  });
+};
+
 const updateBookOrbitAutoPairPending = async (
   appService: AppService,
   bookHash: string,
   pending: boolean,
 ): Promise<void> => {
-  await enqueueLibraryWrite(async () => {
-    const latestLibrary = useLibraryStore.getState().library;
-    const liveBook = latestLibrary.find((b) => b.hash === bookHash);
-    if (!liveBook || liveBook.deletedAt) return;
-    if (Boolean(liveBook.metadata?.bookOrbitAutoPairPending) === pending) return;
-    const nextMetadata: BookMetadata = {
-      ...(liveBook.metadata ?? {
-        title: liveBook.title,
-        author: liveBook.author,
-        language: '',
-      }),
-    };
-    if (pending) {
-      nextMetadata.bookOrbitAutoPairPending = true;
-    } else {
-      delete nextMetadata.bookOrbitAutoPairPending;
-    }
-    const updatedBook: Book = {
-      ...liveBook,
-      metadata: nextMetadata,
-    };
-    await appService.saveLibraryBooks([updatedBook]).catch(() => {});
-    publishBookOrbitLibraryPatch(latestLibrary, new Map([[updatedBook.hash, updatedBook]]));
-  });
+  await commitAutoPairPendingUpdates(appService, new Map([[bookHash, pending]]));
 };
 
 const claimCoverPath = (coverPath: string): void => {
@@ -1764,11 +1803,32 @@ const runBookOrbitLibrarySync = async (
           const liveSnapshot = useLibraryStore.getState().library;
           const liveByHash = new Map(liveSnapshot.map((b) => [b.hash, b]));
           const batchChanged = new Map<string, Book>();
+          const overwrittenBackups: Array<{ coverPath: string; prevBytes: ArrayBuffer }> = [];
+          const restoreOverwrittenCovers = async () => {
+            for (const { coverPath, prevBytes } of overwrittenBackups) {
+              await appService.writeFile(coverPath, 'Books', prevBytes).catch(() => {});
+            }
+          };
           for (const { hash, bytes } of batch) {
-            if (isAborted()) return;
+            if (isAborted()) {
+              await restoreOverwrittenCovers();
+              return;
+            }
             const liveBook = liveByHash.get(hash);
             if (!liveBook || liveBook.deletedAt != null || liveBook.coverUpdatedAt != null) {
               continue;
+            }
+            const coverPath = getCoverFilename(liveBook);
+            const prevBytes =
+              typeof appService.readFile === 'function'
+                ? await appService
+                    .readFile(coverPath, 'Books', 'binary')
+                    .then((data) => (data instanceof ArrayBuffer ? data : null))
+                    .catch(() => null)
+                : null;
+            if (isAborted()) {
+              await restoreOverwrittenCovers();
+              return;
             }
             const fields = await installBookOrbitCover(
               appService,
@@ -1777,7 +1837,16 @@ const runBookOrbitLibrarySync = async (
               abortController.signal,
               false,
             );
-            if (!fields || isAborted()) continue;
+            if (fields && prevBytes) {
+              overwrittenBackups.push({ coverPath, prevBytes });
+            }
+            if (!fields || isAborted()) {
+              if (isAborted()) {
+                await restoreOverwrittenCovers();
+                return;
+              }
+              continue;
+            }
             const targetCoverVersion = targetCoverVersionByHash.get(hash);
             const nextMeta: BookMetadata | undefined =
               targetCoverVersion !== undefined
@@ -1796,10 +1865,19 @@ const runBookOrbitLibrarySync = async (
               metadata: nextMeta,
             });
           }
-          if (batchChanged.size > 0 && !isAborted()) {
-            await appService.saveLibraryBooks(Array.from(batchChanged.values()), {
-              throwOnFailure: true,
-            });
+          if (isAborted()) {
+            await restoreOverwrittenCovers();
+            return;
+          }
+          if (batchChanged.size > 0) {
+            try {
+              await appService.saveLibraryBooks(Array.from(batchChanged.values()), {
+                throwOnFailure: true,
+              });
+            } catch (saveErr) {
+              await restoreOverwrittenCovers();
+              throw saveErr;
+            }
             publishBookOrbitLibraryPatch(liveSnapshot, batchChanged);
           }
         });
@@ -1855,21 +1933,10 @@ const runBookOrbitLibrarySync = async (
       }
     }
     if (clearedPendingHashes.length > 0) {
-      await enqueueLibraryWrite(async () => {
-        const latestLibrary = useLibraryStore.getState().library;
-        const clearedSet = new Set(clearedPendingHashes);
-        const changedBooks = new Map<string, Book>();
-        for (const liveBook of latestLibrary) {
-          if (!clearedSet.has(liveBook.hash) || liveBook.deletedAt) continue;
-          if (!liveBook.metadata?.bookOrbitAutoPairPending) continue;
-          const nextMetadata: BookMetadata = { ...liveBook.metadata };
-          delete nextMetadata.bookOrbitAutoPairPending;
-          changedBooks.set(liveBook.hash, { ...liveBook, metadata: nextMetadata });
-        }
-        if (changedBooks.size === 0) return;
-        await appService.saveLibraryBooks(Array.from(changedBooks.values())).catch(() => {});
-        publishBookOrbitLibraryPatch(latestLibrary, changedBooks);
-      });
+      const clearUpdates = new Map<string, boolean>(
+        clearedPendingHashes.map((hash) => [hash, false]),
+      );
+      await commitAutoPairPendingUpdates(appService, clearUpdates);
     }
 
     // Update lastLibrarySyncAt only if BookOrbit sync is still active, retrying

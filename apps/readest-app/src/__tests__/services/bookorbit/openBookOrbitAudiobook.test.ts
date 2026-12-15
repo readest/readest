@@ -44,6 +44,7 @@ const h = vi.hoisted(() => {
 
   class FakeAudiobookController {
     readonly kind = 'audiobook' as const;
+    state: 'stopped' | 'playing' | 'paused' = 'stopped';
     terminated = false;
     source: unknown;
     clock: MockClock;
@@ -572,5 +573,93 @@ describe('openBookOrbitAudiobookSession', () => {
     expect(first).toBeNull();
     expect(h.openBookOrbitMediaProxy).toHaveBeenCalledTimes(1);
     expect(h.openBookOrbitMediaProxy).not.toHaveBeenCalledWith(firstClient);
+  });
+
+  it('preserves paused intent across credential replacement and failed retry without disabling autoplay on fresh opens', async () => {
+    const appService = makeAppService();
+    const book = makeBook();
+
+    const oldClient = makeClient({ apiKey: 'bok_old_paused_key' });
+    h.currentClient = oldClient;
+    const first = await openBookOrbitAudiobookSession({ appService, book });
+    expect(first).not.toBeNull();
+    expect(first!.preservePaused).toBeUndefined();
+
+    const oldController = first!.controller as unknown as InstanceType<
+      typeof h.FakeAudiobookController
+    >;
+    oldController.state = 'paused';
+    oldController.playbackPosition = 600;
+
+    // First replacement attempt fails after stopping the paused controller.
+    const failingClient = makeClient({ apiKey: 'bok_bad_paused_key' });
+    failingClient.getManifest.mockRejectedValue(new Error('401 Unauthorized'));
+    h.currentClient = failingClient;
+    await expect(openBookOrbitAudiobookSession({ appService, book })).rejects.toThrow(
+      '401 Unauthorized',
+    );
+
+    // Retry with corrected credentials preserves paused intent and position.
+    const goodClient = makeClient({ apiKey: 'bok_good_paused_key' });
+    h.currentClient = goodClient;
+    const replaced = await openBookOrbitAudiobookSession({ appService, book });
+    expect(replaced).not.toBeNull();
+    expect(replaced!.preservePaused).toBe(true);
+
+    // Once claimed, a genuinely fresh open later does not set preservePaused.
+    h.resetSession();
+    const freshClient = makeClient({ apiKey: 'bok_good_paused_key' });
+    h.currentClient = freshClient;
+    const fresh = await openBookOrbitAudiobookSession({ appService, book });
+    expect(fresh).not.toBeNull();
+    expect(fresh!.preservePaused).toBeUndefined();
+  });
+
+  it('serializes media proxy registration so a superseded open cannot overwrite a newer grant', async () => {
+    const appService = makeAppService();
+    const book = makeBook();
+    const events: string[] = [];
+
+    let releaseFirstProxy!: () => void;
+    const firstClient = makeClient({ apiKey: 'bok_stale_proxy_key' });
+    const secondClient = makeClient({ apiKey: 'bok_fresh_proxy_key' });
+
+    h.openBookOrbitMediaProxy.mockImplementation((async (client?: unknown) => {
+      if (client === firstClient) {
+        events.push('first:start');
+        await new Promise<void>((resolve) => {
+          releaseFirstProxy = resolve;
+        });
+        events.push('first:end');
+        return (p: string) => `http://127.0.0.1/first/${p}`;
+      }
+      events.push('second:start');
+      events.push('second:end');
+      return (p: string) => `http://127.0.0.1/second/${p}`;
+    }) as never);
+
+    h.currentClient = firstClient;
+    const firstPromise = openBookOrbitAudiobookSession({ appService, book });
+
+    await vi.waitFor(() => {
+      expect(events).toEqual(['first:start']);
+    });
+
+    // While firstClient is inside openBookOrbitMediaProxy, secondClient starts.
+    h.currentClient = secondClient;
+    const secondPromise = openBookOrbitAudiobookSession({ appService, book });
+
+    // Let secondClient reach the serialized proxy queue; it must wait for firstClient to finish.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(events).toEqual(['first:start']);
+
+    releaseFirstProxy();
+    const [firstResult, secondResult] = await Promise.all([firstPromise, secondPromise]);
+
+    expect(firstResult).toBeNull();
+    expect(secondResult).not.toBeNull();
+    // Second registration ran strictly after first completed, so the newest credentials win.
+    expect(events).toEqual(['first:start', 'first:end', 'second:start', 'second:end']);
   });
 });

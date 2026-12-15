@@ -40,6 +40,8 @@ import {
 export interface BookOrbitAudiobookSession {
   bookKey: string;
   controller: AudiobookController;
+  /** True when replacing credentials for a paused session so PlayerRoute does not autoplay. */
+  preservePaused?: boolean;
 }
 
 /** Matches the ABS syncer: keep the row live in the store, write to disk rarely. */
@@ -50,10 +52,26 @@ const PERSIST_THROTTLE_MS = 15000;
  * created it, so reconnecting with replacement credentials invalidates the
  * cached controller instead of reusing one that still captures the old client.
  */
+interface PendingReplacementCheckpoint {
+  positionSec?: number;
+  preservePaused?: boolean;
+}
+
 const controllerConnectionKeys = new WeakMap<AudiobookController, string>();
+const controllerPreservedPaused = new WeakSet<AudiobookController>();
 const latestOpenSeqByHash = new Map<string, number>();
-const pendingReplacementPositionByHash = new Map<string, number>();
+const pendingReplacementByKey = new Map<string, PendingReplacementCheckpoint>();
+let proxySetupQueue: Promise<void> = Promise.resolve();
 let nextOpenSeq = 0;
+
+const enqueueProxySetup = <T>(fn: () => Promise<T>): Promise<T> => {
+  const next = proxySetupQueue.then(fn, fn);
+  proxySetupQueue = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+};
 
 const makeConnectionKey = (client: BookOrbitClient, configuredServerUrl: string): string => {
   const server = client.server;
@@ -157,26 +175,46 @@ export const openBookOrbitAudiobookSession = async (input: {
   }
 
   const connectionKey = makeConnectionKey(client, configuredServerUrl);
+  const replacementKey = `${configuredServerUrl}\0${book.hash}`;
   const openSeq = ++nextOpenSeq;
   latestOpenSeqByHash.set(book.hash, openSeq);
   let preservedPositionSec: number | undefined;
+  let preservePaused = false;
   const existing = ttsSessionManager.getSessionByHash(book.hash);
   if (existing && existing.controller.kind === 'audiobook' && !existing.controller.terminated) {
     const existingController = existing.controller as AudiobookController;
     if (controllerConnectionKeys.get(existingController) === connectionKey) {
-      pendingReplacementPositionByHash.delete(book.hash);
-      return { bookKey: existing.bookKey, controller: existingController };
+      pendingReplacementByKey.delete(replacementKey);
+      const keepPaused =
+        existingController.state === 'stopped' && controllerPreservedPaused.has(existingController);
+      return {
+        bookKey: existing.bookKey,
+        controller: existingController,
+        ...(keepPaused ? { preservePaused: true } : {}),
+      };
     }
     const livePosition = existingController.getPlaybackInfo()?.position;
-    if (typeof livePosition === 'number' && Number.isFinite(livePosition) && livePosition > 0) {
-      preservedPositionSec = livePosition;
-      pendingReplacementPositionByHash.set(book.hash, livePosition);
+    const wasPaused =
+      existingController.state === 'paused' ||
+      (existingController.state === 'stopped' && controllerPreservedPaused.has(existingController));
+    const checkpoint: PendingReplacementCheckpoint = {
+      ...(typeof livePosition === 'number' && Number.isFinite(livePosition) && livePosition > 0
+        ? { positionSec: livePosition }
+        : {}),
+      ...(wasPaused ? { preservePaused: true } : {}),
+    };
+    if (checkpoint.positionSec !== undefined || checkpoint.preservePaused) {
+      pendingReplacementByKey.set(replacementKey, checkpoint);
     } else {
-      pendingReplacementPositionByHash.delete(book.hash);
+      pendingReplacementByKey.delete(replacementKey);
     }
+    preservedPositionSec = checkpoint.positionSec;
+    preservePaused = Boolean(checkpoint.preservePaused);
     await ttsSessionManager.stopController(book.hash, existingController, 'user');
   } else {
-    preservedPositionSec = pendingReplacementPositionByHash.get(book.hash);
+    const checkpoint = pendingReplacementByKey.get(replacementKey);
+    preservedPositionSec = checkpoint?.positionSec;
+    preservePaused = Boolean(checkpoint?.preservePaused);
   }
 
   const manifest = await client.getManifest(bookId);
@@ -250,9 +288,15 @@ export const openBookOrbitAudiobookSession = async (input: {
   };
 
   const mimeByUrl = new Map(tracks.map((track) => [track.contentUrl, track.mimeType]));
-  if (latestOpenSeqByHash.get(book.hash) !== openSeq) return null;
-  const streamUrl = await openBookOrbitMediaProxy(client);
-  if (latestOpenSeqByHash.get(book.hash) !== openSeq) return null;
+  let superseded = false;
+  const streamUrl = await enqueueProxySetup(async () => {
+    if (latestOpenSeqByHash.get(book.hash) !== openSeq) {
+      superseded = true;
+      return null;
+    }
+    return openBookOrbitMediaProxy(client);
+  });
+  if (superseded || latestOpenSeqByHash.get(book.hash) !== openSeq) return null;
   recordDuration(appService, book.hash, totalDuration);
   const saveProgress = makeProgressSaver(appService, book.hash, totalDuration);
 
@@ -294,6 +338,9 @@ export const openBookOrbitAudiobookSession = async (input: {
     },
   });
   controllerConnectionKeys.set(controller, connectionKey);
+  if (preservePaused) {
+    controllerPreservedPaused.add(controller);
+  }
 
   const bookKey = `${book.hash}-${uniqueId()}`;
   const meta: TTSMediaBridgeMeta = {
@@ -306,7 +353,7 @@ export const openBookOrbitAudiobookSession = async (input: {
     getSectionLabel: () => controller.getCurrentChapter()?.title,
   };
   ttsSessionManager.claim(bookKey, controller, meta);
-  pendingReplacementPositionByHash.delete(book.hash);
+  pendingReplacementByKey.delete(replacementKey);
 
-  return { bookKey, controller };
+  return { bookKey, controller, ...(preservePaused ? { preservePaused: true } : {}) };
 };

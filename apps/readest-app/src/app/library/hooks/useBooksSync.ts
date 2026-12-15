@@ -391,6 +391,9 @@ export const useBooksSync = () => {
       if (bookServerUrl && bookServerUrl !== configuredUrl) return false;
       const parsedAudio = parseBookOrbitAudioSource(candidate.filePath);
       if (!parsedAudio) return false;
+      // Cloud-pulled BookOrbit audiobooks must carry an originating server identity
+      // so an unscoped ID from one device cannot resolve against a different server.
+      if (!bookServerUrl && !parsedAudio.serverKey) return false;
       if (
         parsedAudio.serverKey &&
         parsedAudio.serverKey !== makeBookOrbitServerKey(configuredUrl)

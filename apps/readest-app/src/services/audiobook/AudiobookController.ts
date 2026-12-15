@@ -345,6 +345,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   }
 
   #position(): number {
+    if (!this.#started) return this.#source.startAt;
     return this.#timeline.toGlobal(this.#trackIndex, this.#clock.currentTime);
   }
 

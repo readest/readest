@@ -11,7 +11,11 @@ import {
 import { DBBookConfig, DBBook, DBBookNote } from '@/types/records';
 import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
 import { restoreAbsBookFields } from './audiobook';
-import { parseBookOrbitAudioFilePath } from '@/services/bookorbit/audiobookId';
+import {
+  makeBookOrbitAudioFilePath,
+  makeBookOrbitServerKey,
+  parseBookOrbitAudioSource,
+} from '@/services/bookorbit/audiobookId';
 
 // Postgres text columns reject NUL. Kept here rather than in sanitize.ts, which
 // loads DOMPurify: the sync API route imports this module on every cold start.
@@ -201,12 +205,13 @@ export const transformBookFromDB = (dbBook: DBBook): Book => {
   if (book.format === 'ABS') {
     restoreAbsBookFields(book);
   }
-  if (
-    book.format === 'BOOKORBIT' &&
-    !book.filePath &&
-    parseBookOrbitAudioFilePath(book.metadata?.bookOrbitSource) !== null
-  ) {
-    book.filePath = book.metadata!.bookOrbitSource;
+  if (book.format === 'BOOKORBIT' && !book.filePath) {
+    const parsedAudio = parseBookOrbitAudioSource(book.metadata?.bookOrbitSource);
+    if (parsedAudio) {
+      const serverKey =
+        parsedAudio.serverKey ?? makeBookOrbitServerKey(book.metadata?.bookOrbitServerUrl);
+      book.filePath = makeBookOrbitAudioFilePath(parsedAudio.bookId, serverKey);
+    }
   }
   return book;
 };

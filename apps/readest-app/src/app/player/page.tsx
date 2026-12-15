@@ -247,7 +247,10 @@ const PlayerRoute = () => {
       // not a transient mid-playback value here), so this fires start()
       // exactly once, on first open, and never resumes audio the user has
       // since paused.
-      if (result.controller.state === 'stopped') {
+      if (
+        result.controller.state === 'stopped' &&
+        !('preservePaused' in result && result.preservePaused)
+      ) {
         void result.controller.start();
       }
     });
