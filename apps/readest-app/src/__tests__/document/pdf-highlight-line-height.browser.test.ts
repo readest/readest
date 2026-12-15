@@ -92,7 +92,7 @@ describe('PDF highlights stay within their line (#7853)', () => {
       await addTallFont(iframe.contentWindow as Window & typeof globalThis);
       const doc = iframe.contentDocument!;
       await page.onZoom({ doc, scale: 1, pageColors: undefined });
-      // Read Aloud adds a space at the end of each line.
+      // Read Aloud joins wrapped lines with a space before each line's <br>.
       Array.from(getSentences(doc, textWalker, undefined, 'word'));
 
       const spans = [...doc.querySelectorAll<HTMLElement>('.textLayer span')];
@@ -102,6 +102,12 @@ describe('PDF highlights stay within their line (#7853)', () => {
       // increasing exponentially", as in the report.
       const first = line('seeks new answers');
       const last = line('of change is');
+      // On an upright page that space sits in the line's .endOfLine.
+      if (index === 0) {
+        const end = first.nextElementSibling;
+        expect(end?.className).toBe('endOfLine');
+        expect(end?.textContent, 'the space Read Aloud added').toBe(' ');
+      }
       const range = doc.createRange();
       range.setStart(first.firstChild!, 0);
       range.setEnd(last.firstChild!, last.firstChild!.textContent!.length);
