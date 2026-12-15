@@ -8,6 +8,7 @@ import { MANIFEST_SCHEMA, SUPPORTED_SCHEMA_VERSION } from '@/services/bookorbit/
 import type { BookOrbitManifest } from '@/services/bookorbit/manifest';
 import { create } from 'zustand';
 import { useBookDataStore } from '@/store/bookDataStore';
+import { useLibraryStore } from '@/store/libraryStore';
 
 const mockReaderStore = create<{
   viewStates: Record<string, { viewSettings: { ttsUseNarration?: boolean } | null }>;
@@ -258,6 +259,81 @@ describe('autoPairBookOrbitAudiobook', () => {
     expect(saved.audiobook?.mappings).toEqual([
       { ebookChapterId: 'xhtml/p-001.xhtml', audioChapterId: 'ch_a' },
     ]);
+  });
+  it('serializes pairing writes with concurrent bookDataStore.saveConfig so neither progress nor pairing is lost', async () => {
+    let releaseFirstWrite!: () => void;
+    const firstWriteGate = new Promise<void>((resolve) => {
+      releaseFirstWrite = resolve;
+    });
+    const saveBookConfig = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        await firstWriteGate;
+      })
+      .mockResolvedValue(undefined);
+
+    useLibraryStore.setState({
+      library: [book],
+      hashIndex: new Map([['h1', 0]]),
+    });
+    useBookDataStore.setState({
+      booksData: {
+        h1: {
+          id: 'h1',
+          book,
+          file: null,
+          bookDoc: null,
+          isFixedLayout: false,
+          config: { updatedAt: 10, location: 'epubcfi(/6/2!/4/2/1:0)', viewSettings: {} } as never,
+        },
+      },
+    });
+    try {
+      const staleProgressSnapshot = {
+        updatedAt: 10,
+        location: 'epubcfi(/6/10!/4/2/1:0)',
+        viewSettings: {},
+      } as never;
+      const envConfig = {
+        getAppService: async () => ({
+          saveBookConfig,
+          saveLibraryBooks: vi.fn().mockResolvedValue(undefined),
+        }),
+      } as never;
+
+      // Start an auto-pair write first (blocked on saveBookConfig #1).
+      const deps = makeDeps({
+        appService: {
+          loadBookConfig: vi.fn().mockResolvedValue({ updatedAt: 1, viewSettings: {} }),
+          saveBookConfig,
+        },
+      } as never);
+      const pairPromise = autoPairBookOrbitAudiobook(deps);
+      // Wait a tick so autoPair enters the serialized queue and starts saveBookConfig #1.
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      // While autoPair's disk write is in flight, the reader saves progress with a pre-pairing snapshot.
+      const savePromise = useBookDataStore
+        .getState()
+        .saveConfig(envConfig, 'h1-view1', staleProgressSnapshot, {} as never);
+
+      releaseFirstWrite();
+      expect(await pairPromise).toBe(true);
+      await savePromise;
+
+      expect(saveBookConfig).toHaveBeenCalledTimes(2);
+      const [, secondSavedConfig] = saveBookConfig.mock.calls[1]!;
+      expect(secondSavedConfig.location).toBe('epubcfi(/6/10!/4/2/1:0)');
+      expect(secondSavedConfig.audiobook?.mappings).toEqual([
+        { ebookChapterId: 'c1', audioChapterId: 'ch_a' },
+      ]);
+      expect(secondSavedConfig.viewSettings?.ttsUseNarration).toBe(true);
+    } finally {
+      useBookDataStore.setState({ booksData: {} });
+      useLibraryStore.setState({ library: [], hashIndex: new Map() });
+    }
   });
 });
 

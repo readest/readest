@@ -13,7 +13,7 @@ import { matchBookOrbitAudiobook } from './audiobookId';
 import { BookOrbitClient } from './client';
 import type { BookOrbitManifest } from './manifest';
 import { buildBookOrbitPairing } from './pairing';
-import { useBookDataStore } from '@/store/bookDataStore';
+import { enqueueBookConfigWrite, useBookDataStore } from '@/store/bookDataStore';
 import type { Book, BookConfig } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
 
@@ -86,85 +86,87 @@ export const autoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<bo
     if (audiobook.chapters.length === 0) return false;
 
     const hasMappings = audiobook.mappings.length > 0;
-    // Re-read the latest live or persisted config right before writing so
-    // concurrent reading progress, notes, or manual pairings saved during TOC
-    // parsing / manifest fetch are not clobbered.
-    const latestConfig =
-      useBookDataStore.getState().getConfig(book.hash) ??
-      (await appService.loadBookConfig(book, settings));
-    const isLatestEmptyAutoPair = isEmptyBookOrbitAutoPairConfig(latestConfig);
-    if (latestConfig.audiobook && !isLatestEmptyAutoPair) return false;
-    // When chapter counts disagree, still persist the pre-populated files and
-    // chapters (without enabling ttsUseNarration) so AudiobookPairingDialog
-    // opens ready for manual anchor selection, while isEmptyBookOrbitAutoPairConfig
-    // above ensures future auto-pair retries are not blocked. Skip redundant
-    // writes when an empty BookOrbit pairing is already persisted.
-    if (!hasMappings && isLatestEmptyAutoPair) return false;
+    // Serialize the config read-modify-write + live store publication with
+    // bookDataStore.saveConfig so concurrent reader location/progress writes
+    // cannot interleave and either revert location or drop the pairing.
+    return await enqueueBookConfigWrite(book.hash, async () => {
+      const latestConfig =
+        useBookDataStore.getState().getConfig(book.hash) ??
+        (await appService.loadBookConfig(book, settings));
+      const isLatestEmptyAutoPair = isEmptyBookOrbitAutoPairConfig(latestConfig);
+      if (latestConfig.audiobook && !isLatestEmptyAutoPair) return false;
+      // When chapter counts disagree, still persist the pre-populated files and
+      // chapters (without enabling ttsUseNarration) so AudiobookPairingDialog
+      // opens ready for manual anchor selection, while isEmptyBookOrbitAutoPairConfig
+      // above ensures future auto-pair retries are not blocked. Skip redundant
+      // writes when an empty BookOrbit pairing is already persisted.
+      if (!hasMappings && isLatestEmptyAutoPair) return false;
 
-    const updatedAt = Date.now();
-    await appService.saveBookConfig(
-      book,
-      {
-        ...latestConfig,
-        audiobook,
-        ...(hasMappings
-          ? { viewSettings: { ...latestConfig.viewSettings, ttsUseNarration: true } }
-          : {}),
-        updatedAt,
-      } as BookConfig,
-      settings,
-    );
+      const updatedAt = Date.now();
+      await appService.saveBookConfig(
+        book,
+        {
+          ...latestConfig,
+          audiobook,
+          ...(hasMappings
+            ? { viewSettings: { ...latestConfig.viewSettings, ttsUseNarration: true } }
+            : {}),
+          updatedAt,
+        } as BookConfig,
+        settings,
+      );
 
-    // Publish the saved pairing into the live reader store when the book is
-    // open so the active reader sees it immediately and future auto-saves do
-    // not overwrite the pairing on disk.
-    let updatedLiveBookData = false;
-    useBookDataStore.setState((state) => {
-      const bookData = state.booksData[book.hash];
-      if (!bookData?.config) return state;
-      if (bookData.config.audiobook && !isEmptyBookOrbitAutoPairConfig(bookData.config)) {
-        return state;
-      }
-      updatedLiveBookData = true;
-      return {
-        booksData: {
-          ...state.booksData,
-          [book.hash]: {
-            ...bookData,
-            config: {
-              ...bookData.config,
-              audiobook,
-              ...(hasMappings
-                ? { viewSettings: { ...bookData.config.viewSettings, ttsUseNarration: true } }
-                : {}),
-              updatedAt,
+      // Publish the saved pairing into the live reader store when the book is
+      // open so the active reader sees it immediately and future auto-saves do
+      // not overwrite the pairing on disk.
+      let updatedLiveBookData = false;
+      useBookDataStore.setState((state) => {
+        const bookData = state.booksData[book.hash];
+        if (!bookData?.config) return state;
+        if (bookData.config.audiobook && !isEmptyBookOrbitAutoPairConfig(bookData.config)) {
+          return state;
+        }
+        updatedLiveBookData = true;
+        return {
+          booksData: {
+            ...state.booksData,
+            [book.hash]: {
+              ...bookData,
+              config: {
+                ...bookData.config,
+                audiobook,
+                ...(hasMappings
+                  ? { viewSettings: { ...bookData.config.viewSettings, ttsUseNarration: true } }
+                  : {}),
+                updatedAt,
+              },
             },
           },
-        },
-      };
-    });
-    if (hasMappings && updatedLiveBookData) {
-      const { useReaderStore } = await import('@/store/readerStore');
-      useReaderStore.setState((state) => {
-        let changed = false;
-        const nextViewStates = { ...state.viewStates };
-        for (const [bookKey, viewState] of Object.entries(state.viewStates)) {
-          if (
-            bookKey.split('-')[0] === book.hash &&
-            viewState?.viewSettings &&
-            viewState.viewSettings.ttsUseNarration !== true
-          ) {
-            nextViewStates[bookKey] = {
-              ...viewState,
-              viewSettings: { ...viewState.viewSettings, ttsUseNarration: true },
-            };
-            changed = true;
-          }
-        }
-        return changed ? { viewStates: nextViewStates } : state;
+        };
       });
-    }
-    return hasMappings;
+      if (hasMappings && updatedLiveBookData) {
+        const { useReaderStore } = await import('@/store/readerStore');
+        useReaderStore.setState((state) => {
+          let changed = false;
+          const nextViewStates = { ...state.viewStates };
+          for (const [bookKey, viewState] of Object.entries(state.viewStates)) {
+            if (
+              bookKey.split('-')[0] === book.hash &&
+              viewState?.viewSettings &&
+              viewState.viewSettings.ttsUseNarration !== true
+            ) {
+              nextViewStates[bookKey] = {
+                ...viewState,
+                viewSettings: { ...viewState.viewSettings, ttsUseNarration: true },
+              };
+              changed = true;
+            }
+          }
+          return changed ? { viewStates: nextViewStates } : state;
+        });
+      }
+      return hasMappings;
+    });
   } catch (error) {
     console.warn('[BookOrbit] auto-pairing the audiobook failed:', error);
     return false;

@@ -75,6 +75,27 @@ export const flushPendingLibrarySave = async () => {
   await saveLibraryAfterReading(librarySaveAppService);
 };
 
+const bookConfigWriteQueues = new Map<string, Promise<void>>();
+
+export const enqueueBookConfigWrite = <T>(bookHash: string, task: () => Promise<T>): Promise<T> => {
+  const prev = bookConfigWriteQueues.get(bookHash) ?? Promise.resolve();
+  const next = prev.catch(() => {}).then(task);
+  const tail = next.then(
+    () => {
+      if (bookConfigWriteQueues.get(bookHash) === tail) {
+        bookConfigWriteQueues.delete(bookHash);
+      }
+    },
+    () => {
+      if (bookConfigWriteQueues.get(bookHash) === tail) {
+        bookConfigWriteQueues.delete(bookHash);
+      }
+    },
+  );
+  bookConfigWriteQueues.set(bookHash, tail);
+  return next;
+};
+
 export interface BookData {
   /* Persistent data shared with different views of the same book */
   id: string;
@@ -168,51 +189,69 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
     settings: SystemSettings,
   ) => {
     const appService = await envConfig.getAppService();
-    const { library, hashIndex, setLibrary } = useLibraryStore.getState();
     const hash = bookKey.split('-')[0]!;
-    const idx = hashIndex.get(hash);
-    const now = Date.now();
-    if (idx === undefined) {
-      const deleted = deletedWhileReading.get(hash);
-      if (deleted && deleted.progress !== null) {
-        get().setConfig(bookKey, { updatedAt: now });
-        await appService.saveBookConfig(deleted, { ...config, updatedAt: now }, settings);
+    await enqueueBookConfigWrite(hash, async () => {
+      const { library, hashIndex, setLibrary } = useLibraryStore.getState();
+      const idx = hashIndex.get(hash);
+      const now = Date.now();
+      const liveConfig = get().getConfig(bookKey);
+      const preservedPairing =
+        !config.audiobook &&
+        liveConfig?.audiobook &&
+        liveConfig.updatedAt >= (config.updatedAt ?? 0)
+          ? {
+              audiobook: liveConfig.audiobook,
+              viewSettings: {
+                ...config.viewSettings,
+                ...(liveConfig.viewSettings?.ttsUseNarration !== undefined
+                  ? { ttsUseNarration: liveConfig.viewSettings.ttsUseNarration }
+                  : {}),
+              },
+            }
+          : {};
+      const configToSave = { ...config, ...preservedPairing, updatedAt: now };
+
+      if (idx === undefined) {
+        const deleted = deletedWhileReading.get(hash);
+        if (deleted && deleted.progress !== null) {
+          get().setConfig(bookKey, { updatedAt: now });
+          await appService.saveBookConfig(deleted, configToSave, settings);
+        }
+        return;
       }
-      return;
-    }
 
-    // Immutably move the book to the front of the library with updated
-    // progress and timestamps. We do NOT mutate the existing book object or
-    // the existing library array — Zustand subscribers see fresh references
-    // and the visibleLibrary cache stays in sync via setLibrary's full update.
-    const original = library[idx]!;
-    const updatedBook: Book = {
-      ...original,
-      progress: config.progress,
-      updatedAt: now,
-      downloadedAt: original.downloadedAt || now,
-    };
-    const newLibrary = [updatedBook, ...library.slice(0, idx), ...library.slice(idx + 1)];
-    // Before the stamped row is in the library, where a save another open book
-    // scheduled can pick it up.
-    readSinceLibrarySave.add(hash);
-    setLibrary(newLibrary);
+      // Immutably move the book to the front of the library with updated
+      // progress and timestamps. We do NOT mutate the existing book object or
+      // the existing library array — Zustand subscribers see fresh references
+      // and the visibleLibrary cache stays in sync via setLibrary's full update.
+      const original = library[idx]!;
+      const updatedBook: Book = {
+        ...original,
+        progress: config.progress,
+        updatedAt: now,
+        downloadedAt: original.downloadedAt || now,
+      };
+      const newLibrary = [updatedBook, ...library.slice(0, idx), ...library.slice(idx + 1)];
+      // Before the stamped row is in the library, where a save another open book
+      // scheduled can pick it up.
+      readSinceLibrarySave.add(hash);
+      setLibrary(newLibrary);
 
-    // Refresh updatedAt immutably via the store rather than mutating the
-    // caller-provided object. This notifies Zustand subscribers and works
-    // regardless of whether the caller passed the shared store config.
-    get().setConfig(bookKey, { updatedAt: now });
-    const configToSave = { ...config, updatedAt: now };
-    // Per-book config: still write eagerly — it's small (one book's
-    // settings + booknotes) and is the source of truth used by sync to
-    // reconstruct the shelf if library.json is missing or stale.
-    await appService.saveBookConfig(updatedBook, configToSave, settings);
-    // Marked again: another book's save may have used the mark up meanwhile.
-    readSinceLibrarySave.add(hash);
-    // Library JSON write: throttled (see scheduleLibrarySave docs) so a
-    // burst of saveConfig calls during reading doesn't fire IPC on every
-    // page turn.
-    scheduleLibrarySave(appService);
+      // Refresh updatedAt immutably via the store rather than mutating the
+      // caller-provided object. This notifies Zustand subscribers and works
+      // regardless of whether the caller passed the shared store config.
+      get().setConfig(bookKey, { updatedAt: now });
+      // Per-book config: still write eagerly — it's small (one book's
+      // settings + booknotes) and is the source of truth used by sync to
+      // reconstruct the shelf if library.json is missing or stale.
+      await appService.saveBookConfig(updatedBook, configToSave, settings);
+      // Marked again: another book's save may have used the mark up meanwhile.
+      readSinceLibrarySave.add(hash);
+      // Library JSON write: throttled (see scheduleLibrarySave docs) so a
+      // burst of saveConfig calls during reading doesn't fire IPC on every
+      // page turn.
+      scheduleLibrarySave(appService);
+    });
   },
   updateBooknotes: (key: string, booknotes: BookNote[]) => {
     let updatedConfig: BookConfig | undefined;
