@@ -86,14 +86,17 @@ export const loadEbookChapterIds = async (
   ]);
   const { DocumentLoader } = await import('@/libs/document');
   const { collectTopLevelChapterIds } = await import('./pairing');
-  const bookDoc = (
-    await new DocumentLoader(content.file, {
-      nativeFilePath: nativeFilePath ?? undefined,
-    }).open()
-  ).book;
-  // Top level only: the wizard's flattening pulls a story's sub-sections in as
-  // chapters of their own, which never correspond to audio chapters.
-  return collectTopLevelChapterIds(bookDoc.toc ?? []);
+  const { book: bookDoc } = await new DocumentLoader(content.file, {
+    nativeFilePath: nativeFilePath ?? undefined,
+  }).open();
+  try {
+    // Top level only: the wizard's flattening pulls a story's sub-sections in as
+    // chapters of their own, which never correspond to audio chapters.
+    return collectTopLevelChapterIds(bookDoc.toc ?? []);
+  } finally {
+    // A PDF's pdf.js worker outlives GC (#5387).
+    await bookDoc.destroy?.();
+  }
 };
 
 /**
