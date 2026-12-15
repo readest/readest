@@ -1,10 +1,13 @@
 interface DebounceOptions {
   emitLast?: boolean;
+  /** Runs a call that keeps being put off at most this many ms after the first one. */
+  maxWait?: number;
 }
 
 /**
  * Debounces a function by waiting `delay` ms after the last call before executing it.
  * If `emitLast` is false, it cancels the call instead of delaying it.
+ * With `maxWait`, calls that keep coming still run every `maxWait` ms.
  *
  * @returns A debounced function with additional `flush`, `cancel` and `pending` methods.
  */
@@ -19,12 +22,18 @@ export const debounce = <T extends (...args: Parameters<T>) => void | Promise<vo
 } => {
   let timeout: ReturnType<typeof setTimeout> | null = null;
   let lastArgs: Parameters<T> | null = null;
+  let firstCallAt = 0;
 
   const debounced = (...args: Parameters<T>): void => {
     lastArgs = args;
     if (timeout) {
       clearTimeout(timeout);
+    } else {
+      firstCallAt = Date.now();
     }
+    const { maxWait } = options;
+    const wait =
+      maxWait === undefined ? delay : Math.min(delay, firstCallAt + maxWait - Date.now());
 
     if (options.emitLast) {
       timeout = setTimeout(() => {
@@ -33,12 +42,12 @@ export const debounce = <T extends (...args: Parameters<T>) => void | Promise<vo
           lastArgs = null;
         }
         timeout = null;
-      }, delay);
+      }, wait);
     } else {
       timeout = setTimeout(() => {
         func(...args);
         timeout = null;
-      }, delay);
+      }, wait);
     }
   };
 

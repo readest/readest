@@ -157,6 +157,13 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
   // first pull that gets an answer: after it, the device has a position of
   // its own (the server's, or the one read here) and the timestamps decide.
   const noLocalProgressRef = useRef(false);
+  // Where the reader was when the first pull began. Reading on from there,
+  // also while a failed pull waits for the network, gives the device a
+  // position of its own.
+  const locationAtFirstPull = useRef<string | undefined>(undefined);
+  // Pulls can overlap (coming back online and to the window at once): an
+  // older one that fails must not undo a newer one.
+  const pullSeq = useRef(0);
   useEffect(() => {
     const config = getConfig(bookKey);
     if (config && !config.location) noLocalProgressRef.current = true;
@@ -482,55 +489,62 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
 
   const pushProgress = useMemo(
     () =>
-      debounce(async () => {
-        if (!bookKey || !appService || !kosyncClient || !hasPulledOnce.current) return;
-        const { settings } = useSettingsStore.getState();
-        const config = provider.selectConfig(settings);
-        if (
-          !config ||
-          config.checksumMethod !== checksumMethod ||
-          ['receive', 'disable'].includes(config.strategy)
-        )
-          return;
+      debounce(
+        async () => {
+          if (!bookKey || !appService || !kosyncClient || !hasPulledOnce.current) return;
+          const { settings } = useSettingsStore.getState();
+          const config = provider.selectConfig(settings);
+          if (
+            !config ||
+            config.checksumMethod !== checksumMethod ||
+            ['receive', 'disable'].includes(config.strategy)
+          )
+            return;
 
-        const generation = checksumGeneration.current;
-        const currentBook = getBookData(bookKey)?.book;
-        if (!currentBook || kosyncClient.getDocumentDigest(currentBook) !== documentDigest) return;
-        const push = async () => {
-          const progress = await generateKOProgress();
-          if (generation !== checksumGeneration.current || !progress?.koProgress) return;
-          const put = pendingPut.current.then(async () => {
-            if (generation !== checksumGeneration.current) return;
-            console.log('[KOSync] Pushing progress');
-            const sent = await kosyncClient.updateProgress(
-              currentBook,
-              progress.koProgress,
-              progress.percentage,
-            );
-            if (sent && generation === checksumGeneration.current) {
-              lastSentPosition.current = {
-                client: kosyncClient,
-                generation,
-                progress: progress.koProgress,
-                percentage: progress.percentage,
-              };
-            }
-            recordFlow({
-              connector: provider.name,
-              direction: 'push',
-              kind: 'progress',
-              bookTitle: currentBook.title,
-              count: sent ? 1 : 0,
-              error: kosyncClient.lastError ?? undefined,
+          const generation = checksumGeneration.current;
+          const currentBook = getBookData(bookKey)?.book;
+          if (!currentBook || kosyncClient.getDocumentDigest(currentBook) !== documentDigest)
+            return;
+          const push = async () => {
+            const progress = await generateKOProgress();
+            if (generation !== checksumGeneration.current || !progress?.koProgress) return;
+            const put = pendingPut.current.then(async () => {
+              if (generation !== checksumGeneration.current) return;
+              console.log('[KOSync] Pushing progress');
+              const sent = await kosyncClient.updateProgress(
+                currentBook,
+                progress.koProgress,
+                progress.percentage,
+              );
+              if (sent && generation === checksumGeneration.current) {
+                lastSentPosition.current = {
+                  client: kosyncClient,
+                  generation,
+                  progress: progress.koProgress,
+                  percentage: progress.percentage,
+                };
+              }
+              recordFlow({
+                connector: provider.name,
+                direction: 'push',
+                kind: 'progress',
+                bookTitle: currentBook.title,
+                count: sent ? 1 : 0,
+                error: kosyncClient.lastError ?? undefined,
+              });
             });
-          });
-          pendingPut.current = put.catch(() => undefined);
-          await put;
-        };
-        const task = push();
-        pendingResumePush.current = task.catch(() => undefined);
-        await task;
-      }, 5000),
+            pendingPut.current = put.catch(() => undefined);
+            await put;
+          };
+          const task = push();
+          pendingResumePush.current = task.catch(() => undefined);
+          await task;
+        },
+        5000,
+        // Read Aloud relocates on every sentence, which would put the push off
+        // until it stops (#8672).
+        { emitLast: true, maxWait: 30000 },
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [bookKey, appService, kosyncClient, documentDigest],
   );
@@ -556,11 +570,14 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       }
 
       setSyncState('checking');
-      const locationAtPull = getProgress(bookKey)?.location;
+      const pull = ++pullSeq.current;
+      if (noLocalProgressRef.current)
+        locationAtFirstPull.current ??= getProgress(bookKey)?.location;
       if (onResume) await pendingResumePush.current;
       await pendingPut.current;
       if (generation !== checksumGeneration.current) return;
       const remoteProgress = await kosyncClient.getProgress(book);
+      const pullError = kosyncClient.lastError;
       if (generation !== checksumGeneration.current) return;
       // Read after the answer: the reader may have decided while it was on
       // its way, as an earlier pull opened the dialog.
@@ -572,20 +589,29 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
         decision.username === config.username
           ? decision
           : null;
-      // Only the first answer after open can find the device without a
-      // position; from then on the timestamps decide, even if it was empty.
-      // Reading on while it was on its way gives the device a position too.
-      const noLocalProgress =
-        noLocalProgressRef.current && getProgress(bookKey)?.location === locationAtPull;
-      noLocalProgressRef.current = false;
       recordFlow({
         connector: provider.name,
         direction: 'pull',
         kind: 'progress',
         bookTitle: book.title,
         count: 0,
-        error: kosyncClient.lastError ?? undefined,
+        error: pullError ?? undefined,
       });
+      // A failed read is no answer: 'synced' would let the next page turn or
+      // leaving the window upload this position over a newer one (#8672).
+      if (!remoteProgress && pullError) {
+        if (pull !== pullSeq.current) return;
+        pushProgress.cancel();
+        setSyncState('error');
+        return;
+      }
+      // Only the first answer after open can find the device without a
+      // position; from then on the timestamps decide, even if it was empty.
+      // Reading on while it was on its way gives the device a position too.
+      const noLocalProgress =
+        noLocalProgressRef.current &&
+        getProgress(bookKey)?.location === locationAtFirstPull.current;
+      noLocalProgressRef.current = false;
       // A position may be a percentage alone (Grimmory's own reader, #7330).
       if (
         !remoteProgress ||
@@ -718,6 +744,15 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
     syncRefs.current.pullProgress();
   }, [appService, kosyncClient, progress?.location, documentDigest]);
 
+  // A pull that failed, or is still waiting on a connection that dropped,
+  // runs again when the network comes back.
+  useEffect(() => {
+    if (syncState !== 'error' && syncState !== 'checking') return;
+    const retry = () => syncRefs.current.pullProgress();
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [syncState]);
+
   // Push: auto-push progress when progress changes with a debounce
   useEffect(() => {
     if (syncState === 'synced' && progress) {
@@ -742,7 +777,7 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       hasPulledOnce.current = false;
       pullProgress({ onResume: true });
     } else {
-      if (syncState === 'checking' || syncState === 'deferred') return;
+      if (syncState !== 'synced') return;
       // Nothing is ever pending in manual mode, so this pair would be the one
       // automatic push that still got through — schedule then flush.
       if (provider.selectConfig(useSettingsStore.getState().settings)?.autoSync === false) return;
