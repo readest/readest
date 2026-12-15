@@ -862,6 +862,29 @@ describe('TTSController', () => {
       expect(String(vi.mocked(mockView.getCFI).mock.calls[0]![1])).toBe('Hello');
     });
 
+    test('the sentence tint covers a ruby word its range starts in', async () => {
+      // Read Aloud speaks a kana reading, so a sentence that opens on a word
+      // with furigana starts inside its <rt>, which the overlayer never paints.
+      document.body.innerHTML = '<p><ruby>彼<rt>かれ</rt></ruby>は走った。</p>';
+      const p = document.body.firstElementChild!;
+      const range = document.createRange();
+      range.setStart(p.querySelector('rt')!.firstChild!, 0);
+      range.setEnd(p.lastChild!, (p.lastChild as Text).length);
+      // Round-trip the range through the CFI, so the overlay gets what was resolved.
+      let resolved: Range | undefined;
+      vi.mocked(mockView.getCFI).mockImplementation((_index, r) => {
+        resolved = r as Range;
+        return 'cfi';
+      });
+      vi.mocked(mockView.resolveCFI).mockReturnValue({ index: 0, anchor: () => resolved! });
+
+      await armWithSentence(range);
+
+      const [key, tinted] = getOverlayer().add.mock.calls[0]!;
+      expect(key).toBe('tts-sentence');
+      expect(String(tinted)).toBe('彼かれは走った。');
+    });
+
     test('e-ink drops the sentence tint and keeps only the word highlight', async () => {
       // A translucent fill reads as a gray smear on e-ink and repaints the
       // panel every sentence; the word highlight alone is enough there.
@@ -2356,6 +2379,27 @@ describe('TTSController', () => {
       controller.toggleLoopPoint();
       expect(overlayer['remove']).toHaveBeenCalledWith('tts-loop');
       expect(overlayer['add']).not.toHaveBeenCalled();
+    });
+
+    test('the A-B tint covers a ruby word its sentence starts in', () => {
+      // A sentence that opens on a word with furigana starts inside its <rt>,
+      // which the overlayer never paints.
+      document.body.innerHTML = '<p><ruby>彼<rt>かれ</rt></ruby>は走った。</p>';
+      const p = document.body.firstElementChild!;
+      const content = (
+        mockView.renderer.getContents() as { doc: Document; overlayer: Mocked }[]
+      )[0]!;
+      content.doc = document;
+      const range = readingAt(CFI_A);
+      range.setStart(p.querySelector('rt')!.firstChild!, 0);
+      range.setEnd(p.lastChild!, (p.lastChild as Text).length);
+      vi.mocked(mockView.resolveCFI).mockReturnValue({ index: 0, anchor: () => range });
+
+      controller.toggleLoopPoint();
+
+      const [key, tinted] = content.overlayer['add']!.mock.calls.at(-1)!;
+      expect(key).toBe('tts-loop');
+      expect(String(tinted)).toBe('彼かれは走った。');
     });
 
     test('a paired audiobook ignores sentence-by-sentence', async () => {

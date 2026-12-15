@@ -32,7 +32,7 @@
     "test:browser:webkit": "dotenv -e .env -e .env.test.local -- vitest run --config vitest.browser.webkit.config.mts",
     "test:tauri": "bash scripts/test-tauri.sh",
     "test:android": "bash scripts/test-android.sh",
-    "test:pr:web:unit": "dotenv -e .env -e .env.test.local -- vitest run --maxWorkers=4",
+    "test:pr:web:unit": "dotenv -e .env -e .env.test.local -- vitest run --maxWorkers=4 --exclude \"extensions/send-to-readest/**\"",
     "test:pr:web": "pnpm test:pr:web:unit && pnpm test:browser && pnpm test:extension && pnpm build-browser-ext",
     "test:pr:tauri": "bash scripts/test-tauri.sh",
     "test:all": "pnpm test -- --watch=false && pnpm test:browser && bash scripts/test-tauri.sh",
