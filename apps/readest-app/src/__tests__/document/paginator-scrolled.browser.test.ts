@@ -546,15 +546,10 @@ describe('Paginator scrolled mode (browser)', () => {
     expect(last!.index).toBe(next);
   });
 
-  // Regression for issue #5635: the scrolled-mode relocate is a trailing-only
-  // debounce, so a scroll that never pauses (the Auto Scroll reading mode)
-  // reset the timer on every frame and reading progress never updated until
-  // the scrolling stopped. A continuous scroll burst must emit periodic
-  // 'scroll' relocates while it is still in progress.
-  // Reading forward in scrolled mode used to keep every section already read
-  // mounted. Over a long Auto Scroll session the WebContent process grew past
-  // WebKit's memory threshold and its 30s memory check ran a full GC on the
-  // main thread, so scrolling hitched every 30s.
+  // Regression for issue #8649: reading forward in scrolled mode kept every
+  // section already read mounted. Over a long Auto Scroll session the
+  // WebContent process grew past WebKit's memory threshold and its 30s memory
+  // check ran a full GC on the main thread, so scrolling hitched every 30s.
   it('should release sections left far behind while scrolling forward', async () => {
     paginator = createPaginator();
     paginator.open(book);
@@ -578,6 +573,11 @@ describe('Paginator scrolled mode (browser)', () => {
     expect(loadedIndices()).not.toContain(firstLinear);
   }, 30000);
 
+  // Regression for issue #5635: the scrolled-mode relocate is a trailing-only
+  // debounce, so a scroll that never pauses (the Auto Scroll reading mode)
+  // reset the timer on every frame and reading progress never updated until
+  // the scrolling stopped. A continuous scroll burst must emit periodic
+  // 'scroll' relocates while it is still in progress.
   it('should emit periodic relocates while a continuous scroll never pauses', async () => {
     paginator = createPaginator();
     paginator.open(book);
