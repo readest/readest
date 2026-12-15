@@ -105,6 +105,39 @@ describe('PDF pages drawn again for a zoom', () => {
     expect(await zoom(2).done).toEqual([2, 1, 0]);
   });
 
+  it('draws one page at a time', async () => {
+    type Page = { render: (...args: unknown[]) => { promise: Promise<void> } };
+    const { pdfjsLib } = globalThis as unknown as {
+      pdfjsLib: {
+        getDocument: (src: object) => {
+          promise: Promise<{ getPage: (n: number) => Promise<Page> }>;
+          destroy: () => void;
+        };
+      };
+    };
+    const data = new Uint8Array(await makeBlankPDF().arrayBuffer());
+    const task = pdfjsLib.getDocument({ data });
+    const pdf = await task.promise;
+    const page = Object.getPrototypeOf(await pdf.getPage(1)) as Page;
+    const render = page.render;
+    let drawing = 0;
+    let most = 0;
+    page.render = function (this: Page, ...args) {
+      const task = render.apply(this, args);
+      most = Math.max(most, ++drawing);
+      const done = () => drawing--;
+      task.promise.then(done, done);
+      return task;
+    };
+    try {
+      expect(await zoom(2).done).toEqual([2, 1, 0]);
+    } finally {
+      page.render = render;
+      task.destroy();
+    }
+    expect(most).toBe(1);
+  });
+
   it('draws the page in view first beside another book', async () => {
     const pane = document.createElement('div');
     pane.style.cssText = 'position: fixed; inset: 0 auto 0 0; width: 100px';

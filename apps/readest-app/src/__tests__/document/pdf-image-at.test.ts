@@ -162,6 +162,17 @@ describe('PDF getImageAt (#6558)', () => {
     expect(doc.getImageAt!(200, 1300)).toEqual(expect.any(Function));
   });
 
+  it('copies it at the new zoom while that zoom waits to be drawn', async () => {
+    operatorList = PHOTO;
+    const doc = await renderWith();
+    const drawn = zoomTo(2);
+    const copy = doc.getImageAt!(200, 1300)!;
+    await drawn;
+    renders = [];
+    await copy();
+    expect(renders[0]!.size).toEqual([400, 200]);
+  });
+
   it('renders just that region, in its original colors, on request', async () => {
     operatorList = PHOTO;
     const doc = await renderWith({ foreground: '#e0e0e0', background: '#222222' });
