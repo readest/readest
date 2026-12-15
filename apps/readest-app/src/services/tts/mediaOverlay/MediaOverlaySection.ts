@@ -122,11 +122,13 @@ const isRubyAnnotationNode = (node: Node): boolean => {
 
 const textRangeOf = (doc: Document, el: Element): Range | null => {
   const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  // A par that targets a reading itself keeps it; any other skips readings.
+  const skipsReadings = !isRubyAnnotationNode(el);
   let first: Text | null = null;
   let last: Text | null = null;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const text = node as Text;
-    if (isRubyAnnotationNode(text)) continue;
+    if (skipsReadings && isRubyAnnotationNode(text)) continue;
     if (!text.data.trim()) continue;
     first ??= text;
     last = text;
