@@ -412,6 +412,17 @@ const getColorStyles = (
     pre, span { /* inline code blocks */
       ${overrideColor ? `background-color: ${overrideBg} !important;` : ''}
     }${
+      overrideColor && !hasBackgroundTexture
+        ? `
+    /* A span's background is painted after the text of the line above, so at a
+       line height below the font's height it covers that line's descenders
+       (#8716). A span whose parent the rules above already fill needs none. */
+    :is(section, aside, blockquote, article, nav, header, footer, main, figure,
+    div, p, font, h1, h2, h3, h4, h5, h6, li, span, pre) > span {
+      background-color: transparent !important;
+    }`
+        : ''
+    }${
       overrideColor
         ? `
     /* A book's own cell, row and column colors and background images give
