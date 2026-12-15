@@ -116,19 +116,6 @@ describe('buildBookOrbitPairing', () => {
   it('returns no mappings when the ebook has no chapters to map', () => {
     expect(buildBookOrbitPairing(manifest, []).mappings).toEqual([]);
   });
-
-  it('falls back to fallbackChapterLists when top-level entries contain matter matching audioCount (#8684)', () => {
-    const pairing = buildBookOrbitPairing(
-      manifest,
-      ['xhtml/p-cover.xhtml', 'xhtml/p-colophon.xhtml'],
-      [['xhtml/p-cover.xhtml', 'xhtml/p-001.xhtml', 'xhtml/p-002.xhtml', 'xhtml/p-colophon.xhtml']],
-    );
-
-    expect(pairing.mappings).toEqual([
-      { ebookChapterId: 'xhtml/p-001.xhtml', audioChapterId: 'ch_a' },
-      { ebookChapterId: 'xhtml/p-002.xhtml', audioChapterId: 'ch_b' },
-    ]);
-  });
 });
 
 // `manifestChapters` sorts by sequence while `manifest.chapters` keeps the

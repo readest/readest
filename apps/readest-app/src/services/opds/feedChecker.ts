@@ -17,7 +17,7 @@ import { normalizeCustomHeaders } from '@/utils/customHeaders';
 import { allowsSelfSignedCertAt } from '@/utils/tls';
 import { pickAudioLinks } from './audiobook';
 import { getOPDSCoverHref } from './cover';
-import { classifyAcquisitionLink, isAudioLink, pickPreferredLink } from './formats';
+import { classifyAcquisitionLink, pickPreferredLink } from './formats';
 import { getOPDSBookMetadata, getOPDSLocalizedText } from './metadata';
 import type { OPDSSubscriptionState, PendingItem } from './types';
 import { MAX_CRAWL_DEPTH, MAX_FEEDS_PER_CRAWL, MAX_PAGES_PER_FEED } from './types';
@@ -51,7 +51,6 @@ function isSafeAcquisitionLink(link: AnyAcqLink): link is ValidAcqLink {
 export function getAcquisitionLinks(pub: OPDSPublication): ValidAcqLink[] {
   return pub.links
     .filter(isSafeAcquisitionLink)
-    .filter((link) => !isAudioLink(link))
     .filter((link) => classifyAcquisitionLink(link) !== 'unsupported');
 }
 
@@ -132,15 +131,12 @@ export function collectNewEntries(
 
     seenInBatch.add(entryId);
     const metadata = getOPDSBookMetadata(pub);
-    const audioHrefs = pickAudioLinks((pub.links ?? []).filter(isSafeAcquisitionLink))
-      .map((link) => resolveURL(link.href, baseURL))
-      .filter(Boolean);
     items.push({
       entryId,
       title: getOPDSLocalizedText(pub.metadata.title) || acqLink.title || 'Untitled',
       acquisitionHref: acqLink.href,
       coverHref: getOPDSCoverHref(pub),
-      audioHrefs: audioHrefs.length ? audioHrefs : undefined,
+      audioHrefs: pickAudioLinks(pub.links).map((link) => resolveURL(link.href ?? '', baseURL)),
       metadata: Object.keys(metadata).length ? metadata : undefined,
       mimeType: acqLink.type ?? 'application/octet-stream',
       updated: pub.metadata.updated,

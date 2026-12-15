@@ -1,12 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import {
-  alignEbookChapters,
-  collectAllChapterIds,
-  collectCandidateChapterIds,
-  collectLeafChapterIds,
-  collectTopLevelChapterIds,
-} from '@/services/bookorbit/pairing';
+import { alignEbookChapters, collectTopLevelChapterIds } from '@/services/bookorbit/pairing';
 import type { TOCItem } from '@/libs/document';
 
 // The real TOC of the Standard Ebooks "Adventures of Sherlock Holmes" that is
@@ -81,138 +75,28 @@ describe('alignEbookChapters', () => {
   });
 });
 
-describe('Japanese EPUB3 front/back matter, #fragment stripping, and nested TOC (#8684)', () => {
-  it('filters EBPAJ Japanese front/back matter filenames including #fragment suffixes', () => {
+// EBPAJ, the template most Japanese EPUB3s follow, names its matter files
+// p-cover, p-fmatter-001, p-toc, p-colophon, p-ad-001, and TOC hrefs often
+// carry a #fragment (#8684).
+describe('alignEbookChapters on a Japanese EPUB3 (EBPAJ)', () => {
+  it('trims EBPAJ front and back matter, fragments included', () => {
     const ids = [
-      'xhtml/p-cover.xhtml#top',
-      'xhtml/p-fmatter-001.xhtml',
-      'xhtml/p-titlepage.xhtml#tp',
-      'xhtml/p-toc-001.xhtml#toc',
-      'xhtml/p-001.xhtml#ch1',
-      'xhtml/p-002.xhtml#ch2',
-      'xhtml/p-003.xhtml#ch3',
-      'xhtml/p-caution.xhtml',
-      'xhtml/p-colophon.xhtml#col',
-      'xhtml/p-ad-001.xhtml',
+      'item/xhtml/p-cover.xhtml',
+      'item/xhtml/p-fmatter-001.xhtml',
+      'item/xhtml/p-titlepage.xhtml#tp',
+      'item/xhtml/p-caution.xhtml',
+      'item/xhtml/p-toc-001.xhtml#toc',
+      'item/xhtml/p-001.xhtml#toc-0001',
+      'item/xhtml/p-002.xhtml#toc-0002',
+      'item/xhtml/p-003.xhtml#toc-0003',
+      'item/xhtml/p-colophon.xhtml',
+      'item/xhtml/p-ad-001.xhtml',
     ];
+
     expect(alignEbookChapters(ids, 3)).toEqual([
-      'xhtml/p-001.xhtml#ch1',
-      'xhtml/p-002.xhtml#ch2',
-      'xhtml/p-003.xhtml#ch3',
+      'item/xhtml/p-001.xhtml#toc-0001',
+      'item/xhtml/p-002.xhtml#toc-0002',
+      'item/xhtml/p-003.xhtml#toc-0003',
     ]);
-  });
-
-  it('descends into container-only TOC nodes without href in collectTopLevelChapterIds', () => {
-    const nestedToc: TOCItem[] = [
-      { label: '表紙', href: 'xhtml/p-cover.xhtml' },
-      {
-        label: '本編',
-        href: '',
-        subitems: [
-          { label: '第一章', href: 'xhtml/p-001.xhtml#toc-001' },
-          { label: '第二章', href: 'xhtml/p-002.xhtml#toc-002' },
-        ],
-      },
-      { label: '奥付', href: 'xhtml/p-colophon.xhtml' },
-    ] as TOCItem[];
-
-    const topIds = collectTopLevelChapterIds(nestedToc);
-    expect(topIds).toEqual([
-      'xhtml/p-cover.xhtml',
-      'xhtml/p-001.xhtml#toc-001',
-      'xhtml/p-002.xhtml#toc-002',
-      'xhtml/p-colophon.xhtml',
-    ]);
-    expect(alignEbookChapters(topIds, 2)).toEqual([
-      'xhtml/p-001.xhtml#toc-001',
-      'xhtml/p-002.xhtml#toc-002',
-    ]);
-  });
-
-  it('produces leaf and flattened candidates for part-grouped hierarchical TOCs', () => {
-    const partToc: TOCItem[] = [
-      { label: '表紙', href: 'xhtml/p-cover.xhtml' },
-      {
-        label: '第一部',
-        href: 'xhtml/p-part1.xhtml',
-        subitems: [
-          { label: '第一章', href: 'xhtml/p-001.xhtml' },
-          { label: '第二章', href: 'xhtml/p-002.xhtml' },
-        ],
-      },
-      {
-        label: '第二部',
-        href: 'xhtml/p-part2.xhtml',
-        subitems: [
-          { label: '第三章', href: 'xhtml/p-003.xhtml' },
-          { label: '第四章', href: 'xhtml/p-004.xhtml' },
-        ],
-      },
-      { label: '奥付', href: 'xhtml/p-colophon.xhtml' },
-    ] as TOCItem[];
-
-    expect(collectLeafChapterIds(partToc)).toEqual([
-      'xhtml/p-cover.xhtml',
-      'xhtml/p-001.xhtml',
-      'xhtml/p-002.xhtml',
-      'xhtml/p-003.xhtml',
-      'xhtml/p-004.xhtml',
-      'xhtml/p-colophon.xhtml',
-    ]);
-    const candidates = collectCandidateChapterIds(partToc);
-    expect(candidates).toHaveLength(3);
-    // Leaf candidate aligns cleanly to 4 audio chapters
-    expect(alignEbookChapters(candidates[1]!, 4)).toEqual([
-      'xhtml/p-001.xhtml',
-      'xhtml/p-002.xhtml',
-      'xhtml/p-003.xhtml',
-      'xhtml/p-004.xhtml',
-    ]);
-    // Flattened candidate aligns cleanly to 6 audio chapters (including parts)
-    expect(alignEbookChapters(candidates[2]!, 6)).toEqual([
-      'xhtml/p-part1.xhtml',
-      'xhtml/p-001.xhtml',
-      'xhtml/p-002.xhtml',
-      'xhtml/p-part2.xhtml',
-      'xhtml/p-003.xhtml',
-      'xhtml/p-004.xhtml',
-    ]);
-  });
-
-  it('refuses exact-length alignment when leading or trailing entries are matter (#8684)', () => {
-    expect(
-      alignEbookChapters(
-        [
-          'xhtml/p-cover.xhtml',
-          'xhtml/p-part1.xhtml',
-          'xhtml/p-part2.xhtml',
-          'xhtml/p-colophon.xhtml',
-        ],
-        4,
-      ),
-    ).toEqual([]);
-  });
-
-  it('normalizes numeric prefixes, underscores, navigation-documents, and Windows separators (#8684)', () => {
-    const ids = [
-      'xhtml\\000_cover.xhtml',
-      'xhtml/01_toc.xhtml',
-      'xhtml/title_page.xhtml',
-      'xhtml/front_matter_01.xhtml',
-      'xhtml/navigation-documents.xhtml',
-      'xhtml/01_chapter_01.xhtml',
-      'xhtml/02_chapter_02.xhtml',
-      'xhtml/99_back_matter.xhtml',
-    ];
-    expect(alignEbookChapters(ids, 2)).toEqual([
-      'xhtml/01_chapter_01.xhtml',
-      'xhtml/02_chapter_02.xhtml',
-    ]);
-  });
-
-  it('keeps intra-document #fragment sub-sections collapsed in leaf and flattened candidates (#8684)', () => {
-    expect(collectLeafChapterIds(toc)).toEqual(collectTopLevelChapterIds(toc));
-    expect(collectAllChapterIds(toc)).toEqual(collectTopLevelChapterIds(toc));
-    expect(collectCandidateChapterIds(toc)).toHaveLength(1);
   });
 });

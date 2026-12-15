@@ -31,51 +31,6 @@ import { runWithConcurrency } from '@/utils/concurrency';
 import { uniqueId } from '@/utils/misc';
 
 const BOOK_PULL = { connector: 'opds', direction: 'pull', kind: 'books' } as const;
-const MAX_PERSISTED_AUDIO_HREFS = 5;
-
-/**
- * Deduplicate audio hrefs by origin + pathname (collapsing per-track query
- * variants such as `?fileId=N`) and bound the count persisted on FailedEntry.
- */
-function compactAudioHrefsForRetry(hrefs: string[]): string[] {
-  const seen = new Set<string>();
-  const compacted: string[] = [];
-  for (const href of hrefs) {
-    let key = href;
-    try {
-      const parsed = new URL(href);
-      key = `${parsed.origin}${parsed.pathname}`;
-    } catch {
-      // Keep raw href as key for non-absolute URLs.
-    }
-    if (seen.has(key)) continue;
-    seen.add(key);
-    compacted.push(href);
-    if (compacted.length >= MAX_PERSISTED_AUDIO_HREFS) break;
-  }
-  return compacted;
-}
-
-async function tryAutoPairBookOrbit(
-  item: PendingItem,
-  book: Book,
-  appService: AppService,
-): Promise<void> {
-  if (!item.audioHrefs?.length) return;
-  try {
-    const settings = useSettingsStore.getState().settings;
-    if (settings) {
-      await autoPairBookOrbitFromOPDS({
-        book,
-        audioHrefs: item.audioHrefs,
-        appService,
-        settings,
-      });
-    }
-  } catch (error) {
-    console.warn(`[OPDS] failed to auto-pair BookOrbit audiobook for "${item.title}":`, error);
-  }
-}
 
 interface FlowFailure {
   bookTitle?: string;
@@ -120,7 +75,6 @@ async function downloadAndImport(
   }
   if (existing) {
     console.log(`[OPDS] "${item.title}" already imported for this source — skipping re-download`);
-    await tryAutoPairBookOrbit(item, existing, appService);
     return { book: existing, downloaded: false };
   }
   const username = catalog.username ?? '';
@@ -214,7 +168,15 @@ async function downloadAndImport(
       console.warn(`[OPDS] failed to apply the feed cover for "${item.title}":`, error);
     }
   }
-  await tryAutoPairBookOrbit(item, book, appService);
+  // Same pairing as the catalog's download button (#8684).
+  if (item.audioHrefs) {
+    await autoPairBookOrbitFromOPDS(
+      book,
+      item.audioHrefs,
+      appService,
+      useSettingsStore.getState().settings,
+    );
+  }
   try {
     await upsertOPDSSourceMapping(appService, {
       catalogId: catalog.contentId || catalog.id,
@@ -269,7 +231,6 @@ async function syncCatalog(
     entryId: fe.entryId,
     title: fe.title,
     acquisitionHref: fe.href,
-    audioHrefs: fe.audioHrefs,
     mimeType: 'application/octet-stream',
     // Failures saved before baseURL was recorded fall back to the catalog root.
     baseURL: fe.baseURL ?? catalog.url,
@@ -340,9 +301,6 @@ async function syncCatalog(
               entryId: item.entryId,
               href: item.acquisitionHref,
               baseURL: item.baseURL,
-              ...(item.audioHrefs?.length
-                ? { audioHrefs: compactAudioHrefsForRetry(item.audioHrefs) }
-                : {}),
               title: item.title,
               attempts,
               lastAttemptAt: Date.now(),

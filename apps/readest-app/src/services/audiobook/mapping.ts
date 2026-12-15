@@ -19,12 +19,12 @@ export const collectAudiobookTextChapters = (toc: TOCItem[]): AudiobookTextChapt
 
   const visit = (items: TOCItem[]) => {
     for (const item of items) {
-      const href = item.href?.trim() ?? '';
+      const href = item.href.trim();
       if (href && !seenHrefs.has(href)) {
         seenHrefs.add(href);
         chapters.push({
           id: href,
-          label: item.label?.trim() || href,
+          label: item.label.trim() || href,
           href,
           ...(item.cfi ? { cfi: item.cfi } : {}),
         });

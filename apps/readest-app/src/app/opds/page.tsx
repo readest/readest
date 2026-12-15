@@ -683,10 +683,9 @@ export default function BrowserPage() {
             dstFilePath = newFilePath;
           }
 
-          const librarySnapshot = [...useLibraryStore.getState().library];
-          const snapshotSize = librarySnapshot.length;
+          const { library, setLibrary } = useLibraryStore.getState();
           try {
-            const book = await appService.importBook(dstFilePath, librarySnapshot);
+            const book = await appService.importBook(dstFilePath, library);
             const publicationCoverHref =
               downloadPublication && getOPDSCoverHref(downloadPublication);
             recordFlow({
@@ -727,20 +726,14 @@ export default function BrowserPage() {
             // A BookOrbit entry that offers both formats is one book: importing
             // the ebook is enough to know what the narration is, so pair them
             // outright rather than sending the user to the wizard (#6224).
-            // Await pairing before returning so tapping "Open & Read" right
-            // away cannot race with autoPair's saveBookConfig (#8684).
+            // Awaited: "Open & Read" appears when this returns, and a reader
+            // opened before the pairing is saved writes its config back
+            // without it (#8684).
             if (book && downloadPublication) {
               const audioHrefs = pickAudioLinks(downloadPublication.links ?? [])
                 .map((link) => resolveURL(link.href ?? '', state.baseURL))
                 .filter(Boolean);
-              if (audioHrefs.length > 0) {
-                await autoPairBookOrbitFromOPDS({
-                  book,
-                  audioHrefs,
-                  appService,
-                  settings: useSettingsStore.getState().settings,
-                });
-              }
+              await autoPairBookOrbitFromOPDS(book, audioHrefs, appService, settings);
             }
             if (book && catalogSourceId) {
               try {
@@ -756,30 +749,10 @@ export default function BrowserPage() {
             if (book) {
               queueOPDSBookUploads(!!user, useSettingsStore.getState().settings, [book]);
             }
-            // Re-read the live library after awaiting cover/pairing network
-            // calls so concurrent library sync/transfer updates are not lost,
-            // while handing back a new array so useLibraryFileSync sees the import (#7464).
-            const { library: currentLibrary, setLibrary } = useLibraryStore.getState();
-            const nextLibrary = [...currentLibrary];
-            if (book) {
-              const existingIdx = nextLibrary.findIndex((b) => b.hash === book.hash);
-              if (existingIdx !== -1) {
-                nextLibrary[existingIdx] = book;
-              } else {
-                nextLibrary.push(book);
-              }
-            }
-            for (const extra of librarySnapshot.slice(snapshotSize)) {
-              if (book && extra.hash === book.hash) continue;
-              const idx = nextLibrary.findIndex((b) => b.hash === extra.hash);
-              if (idx !== -1) {
-                nextLibrary[idx] = extra;
-              } else {
-                nextLibrary.push(extra);
-              }
-            }
-            setLibrary(nextLibrary);
-            await appService.saveLibraryBooks(nextLibrary);
+            // importBook appended to the store's own array: hand back a new
+            // one so useLibraryFileSync sees the import (#7464).
+            setLibrary([...library]);
+            await appService.saveLibraryBooks(library);
             return book;
           } catch (importError) {
             console.error('Import error:', importError);
@@ -805,6 +778,7 @@ export default function BrowserPage() {
       catalogSourceId,
       publication,
       getDownloadCredentials,
+      settings.bookorbit,
     ],
   );
 

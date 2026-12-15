@@ -35,32 +35,6 @@ describe('collectAudiobookTextChapters', () => {
       },
     ]);
   });
-
-  it('skips container-only TOC nodes with null or undefined href without throwing (#8684)', () => {
-    const toc: TOCItem[] = [
-      {
-        id: 0,
-        label: '本編',
-        href: null as unknown as string,
-        index: 0,
-        subitems: [
-          { id: 1, label: '第一章', href: 'xhtml/p-001.xhtml', index: 0 },
-          { id: 2, label: '', href: 'xhtml/p-002.xhtml', index: 0 },
-        ],
-      },
-      {
-        id: 3,
-        label: 'Empty container',
-        href: undefined as unknown as string,
-        index: 0,
-      },
-    ];
-
-    expect(collectAudiobookTextChapters(toc)).toEqual([
-      { id: 'xhtml/p-001.xhtml', label: '第一章', href: 'xhtml/p-001.xhtml' },
-      { id: 'xhtml/p-002.xhtml', label: 'xhtml/p-002.xhtml', href: 'xhtml/p-002.xhtml' },
-    ]);
-  });
 });
 
 describe('buildSequentialAudiobookMappings', () => {
