@@ -255,8 +255,8 @@ const loadModel = async (
   const gpu = await hasGpu();
   let helper: LineHelper | undefined;
   try {
-    if (!signal.aborted && !gpu && wantsHelper(runtime))
-      helper = new LineHelper(model.slice(0), characters);
+    // The local WASM session has copied the weights. Transfer the original buffer.
+    if (!signal.aborted && !gpu && wantsHelper(runtime)) helper = new LineHelper(model, characters);
   } catch {
     // Workers can't start workers here: the reader reads alone.
   }

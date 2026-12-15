@@ -57,10 +57,10 @@ const faint = (blocks: readonly OcrTextBlock[]) =>
 const ambiguousCaption = ({ confidence = 0, writingMode, lines }: OcrTextBlock) =>
   confidence < 90 || (writingMode === 'horizontal-tb' && (lines?.length ?? 0) > 1);
 
-// Extra blocks can be pronunciation guides. Long captions can hide a weak line in the average.
+// Enlarging artwork with no detected lines can turn stray marks into text.
 const needsEnlargement = (blocks: readonly OcrTextBlock[]) => {
   const min = blocks.length === 1 && (blocks[0]?.lines?.length ?? 0) <= 2 ? 90 : 97;
-  return !blocks.length || blocks.some((b) => b.text.length < 2 || (b.confidence ?? 0) < min);
+  return blocks.some((b) => b.text.length < 2 || (b.confidence ?? 0) < min);
 };
 
 const scaleImageDimension = (value: number, scale: number): number =>
@@ -366,6 +366,7 @@ export class TesseractOcrEngine {
       if (!other.incomplete && this.#mangaDetector !== null && this.#lineRecognizer !== null) {
         // A faint mark without a matching line at the smaller scale is often artwork.
         if (compact) {
+          if (!fragmented && !other.blocks.length) return result;
           const legible =
             scale >= 3
               ? other.blocks.some(hasOcrText) && other.blocks.every(clearBlock)
@@ -458,7 +459,18 @@ export class TesseractOcrEngine {
       ),
     );
     const crops = lineCrops.flat(2);
-    const read = await this.#readLines(crops, signal);
+    let read = await this.#readLines(crops, signal);
+    // A steeply tilted caption can be read backwards as a vertical column.
+    const single = crops.length === 1 ? crops[0] : undefined;
+    if (mode === 'compact' && this.#lineRecognizer && !read.size && single?.vertical) {
+      const [top, , , bottom] = detectedBlocks[0]!.lines[0]!.polygon;
+      if (top && bottom && top.x - bottom.x > (bottom.y - top.y) / 3) {
+        // Reverse whole RGBA pixels in the isolated crop, leaving the page intact.
+        const pixels = new Uint32Array(single.data.buffer).reverse();
+        read = await this.#readLines(crops, signal);
+        if (!read.size) pixels.reverse();
+      }
+    }
     // If the reader failed to start, give Tesseract the original larger crops.
     if (mode === 'compact' && this.#lineRecognizer === null && comicScale(prepared.page) < 3)
       return this.#recognizeLines(prepared, 'enlarged', signal);
