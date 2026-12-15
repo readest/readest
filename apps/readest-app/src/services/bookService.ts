@@ -896,6 +896,7 @@ export async function importBook(
         prevBookOrbitMeta.bookOrbitSource !== undefined ||
         prevBookOrbitMeta.bookOrbitServerUrl !== undefined ||
         prevBookOrbitMeta.bookOrbitHasAudio !== undefined ||
+        prevBookOrbitMeta.bookOrbitAutoPairPending !== undefined ||
         prevBookOrbitMeta.bookOrbitCoverVersion !== undefined ||
         prevBookOrbitMeta.bookOrbitFileHash !== undefined;
       if (!hasBoFields) return nextMeta;
@@ -910,6 +911,9 @@ export async function importBook(
       }
       if (prevBookOrbitMeta.bookOrbitHasAudio !== undefined) {
         base.bookOrbitHasAudio = prevBookOrbitMeta.bookOrbitHasAudio;
+      }
+      if (prevBookOrbitMeta.bookOrbitAutoPairPending !== undefined) {
+        base.bookOrbitAutoPairPending = prevBookOrbitMeta.bookOrbitAutoPairPending;
       }
       if (prevBookOrbitMeta.bookOrbitCoverVersion !== undefined) {
         base.bookOrbitCoverVersion = prevBookOrbitMeta.bookOrbitCoverVersion;
@@ -943,6 +947,7 @@ export async function importBook(
           delete cloned.bookOrbitSource;
           delete cloned.bookOrbitServerUrl;
           delete cloned.bookOrbitHasAudio;
+          delete cloned.bookOrbitAutoPairPending;
           delete cloned.bookOrbitCoverVersion;
           retiredMeta = cloned;
         }
@@ -1228,6 +1233,7 @@ export async function importBook(
         delete strippedMeta.bookOrbitSource;
         delete strippedMeta.bookOrbitServerUrl;
         delete strippedMeta.bookOrbitHasAudio;
+        delete strippedMeta.bookOrbitAutoPairPending;
         delete strippedMeta.bookOrbitCoverVersion;
         duplicate.metadata = strippedMeta;
       }
@@ -1548,6 +1554,7 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
       bookOrbitSource,
       bookOrbitServerUrl,
       bookOrbitHasAudio,
+      bookOrbitAutoPairPending,
       bookOrbitCoverVersion,
       bookOrbitFileHash,
       bookOrbitSyncRemoved,
@@ -1559,6 +1566,7 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
       ...(bookOrbitSource !== undefined && { bookOrbitSource }),
       ...(bookOrbitServerUrl !== undefined && { bookOrbitServerUrl }),
       ...(bookOrbitHasAudio !== undefined && { bookOrbitHasAudio }),
+      ...(bookOrbitAutoPairPending !== undefined && { bookOrbitAutoPairPending }),
       ...(bookOrbitCoverVersion !== undefined && { bookOrbitCoverVersion }),
       ...(bookOrbitFileHash !== undefined && { bookOrbitFileHash }),
       ...(bookOrbitSyncRemoved !== undefined && { bookOrbitSyncRemoved }),

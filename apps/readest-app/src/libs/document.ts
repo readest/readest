@@ -123,6 +123,10 @@ export type BookMetadata = {
   // True when the synced BookOrbit book also carries standalone audio assets
   // that can be auto-paired once the ebook is downloaded.
   bookOrbitHasAudio?: boolean;
+  // Persisted retry flag for downloaded EPUBs that newly gained companion audio
+  // or failed auto-pairing transiently; cleared once paired or when an existing
+  // audiobook config is detected so explicit unpairs are not re-paired.
+  bookOrbitAutoPairPending?: boolean;
   // BookOrbit's `coverVersion` token so cover refreshes are detected on resync.
   bookOrbitCoverVersion?: string;
   // Partial MD5 of a downloaded BookOrbit ebook file, used by KOReader/BookOrbit

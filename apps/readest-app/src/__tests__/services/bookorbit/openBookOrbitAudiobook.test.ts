@@ -532,5 +532,45 @@ describe('openBookOrbitAudiobookSession', () => {
     expect(first).toBeNull();
     expect(h.getActiveSession()?.controller).toBe(second!.controller);
     expect(h.claim).toHaveBeenCalledTimes(1);
+    expect(h.openBookOrbitMediaProxy).toHaveBeenCalledTimes(1);
+    expect(h.openBookOrbitMediaProxy).toHaveBeenCalledWith(secondClient);
+  });
+
+  it('does not overwrite media proxy credentials when superseded while fetching playback state', async () => {
+    const appService = makeAppService();
+    const book = makeBook();
+
+    let resolveFirstPlaybackState!: (value: {
+      assetId: string;
+      positionMs: number;
+      revision: number;
+    }) => void;
+    const firstClient = makeClient({ apiKey: 'bok_old_proxy_key' });
+    firstClient.getPlaybackState.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveFirstPlaybackState = resolve;
+        }),
+    );
+    h.currentClient = firstClient;
+    const firstOpenPromise = openBookOrbitAudiobookSession({ appService, book });
+
+    // Wait for firstClient to reach getPlaybackState before starting the newer open.
+    await vi.waitFor(() => {
+      expect(firstClient.getPlaybackState).toHaveBeenCalledTimes(1);
+    });
+
+    const secondClient = makeClient({ apiKey: 'bok_new_proxy_key' });
+    h.currentClient = secondClient;
+    const second = await openBookOrbitAudiobookSession({ appService, book });
+    expect(second).not.toBeNull();
+    expect(h.openBookOrbitMediaProxy).toHaveBeenCalledTimes(1);
+    expect(h.openBookOrbitMediaProxy).toHaveBeenCalledWith(secondClient);
+
+    resolveFirstPlaybackState({ assetId: 'asset-1', positionMs: 15_000, revision: 1 });
+    const first = await firstOpenPromise;
+    expect(first).toBeNull();
+    expect(h.openBookOrbitMediaProxy).toHaveBeenCalledTimes(1);
+    expect(h.openBookOrbitMediaProxy).not.toHaveBeenCalledWith(firstClient);
   });
 });

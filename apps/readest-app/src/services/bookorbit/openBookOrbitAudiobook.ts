@@ -250,6 +250,7 @@ export const openBookOrbitAudiobookSession = async (input: {
   };
 
   const mimeByUrl = new Map(tracks.map((track) => [track.contentUrl, track.mimeType]));
+  if (latestOpenSeqByHash.get(book.hash) !== openSeq) return null;
   const streamUrl = await openBookOrbitMediaProxy(client);
   if (latestOpenSeqByHash.get(book.hash) !== openSeq) return null;
   recordDuration(appService, book.hash, totalDuration);

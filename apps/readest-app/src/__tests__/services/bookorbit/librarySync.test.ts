@@ -30,7 +30,6 @@ import {
   mapBookOrbitReadStatus,
   reconcileBookOrbitBooks,
   removeBookOrbitLibraryBooks,
-  resetBookOrbitPendingAutoPairs,
   syncBookOrbitLibrary,
 } from '@/services/bookorbit/librarySync';
 import { pushStatsToBookOrbit } from '@/services/bookorbit/statsPush';
@@ -575,14 +574,12 @@ describe('BookOrbitClient REST & pagination', () => {
 describe('syncBookOrbitLibrary, removeBookOrbitLibraryBooks & downloadBookOrbitEbook', () => {
   beforeEach(() => {
     resetStores();
-    resetBookOrbitPendingAutoPairs();
     mockAutoPair.mockClear();
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
     cancelBookOrbitLibrarySync();
-    resetBookOrbitPendingAutoPairs();
   });
 
   it('respects empty libraryIds: [] by syncing 0 libraries and tombstoning stubs', async () => {
@@ -1243,7 +1240,8 @@ describe('Round 3 regression and end-to-end tests', () => {
     expect(synced42?.coverImageUrl).toContain('.png');
     expect(writtenFiles.size).toBe(1);
     expect(updated99?.metadata?.bookOrbitCoverVersion).toBe('v1');
-    expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(1);
+    expect(updated99?.metadata?.bookOrbitAutoPairPending).toBeUndefined();
+    expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(2);
     expect(appService.saveSettings).toHaveBeenCalledTimes(1);
     expect(useSettingsStore.getState().settings.bookorbit.lastLibrarySyncAt).toBeTypeOf('number');
     expect(mockAutoPair).toHaveBeenCalledTimes(1);
@@ -2658,8 +2656,13 @@ describe('Round 3 regression and end-to-end tests', () => {
     await syncBookOrbitLibrary(appService);
     expect(mockAutoPair).toHaveBeenCalledTimes(1);
     expect(useLibraryStore.getState().library[0]?.metadata?.bookOrbitHasAudio).toBe(true);
+    expect(useLibraryStore.getState().library[0]?.metadata?.bookOrbitAutoPairPending).toBe(true);
 
-    // Sync 2: bookOrbitHasAudio is already saved, yet sync retries pairing and succeeds.
+    // Simulate an app restart by reloading the persisted library snapshot into a fresh store.
+    const persistedAfterSync1 = structuredClone(useLibraryStore.getState().library);
+    useLibraryStore.setState({ library: persistedAfterSync1, libraryLoaded: true });
+
+    // Sync 2: bookOrbitHasAudio is already saved, yet persisted retry flag retries pairing and succeeds.
     mockAutoPair.mockImplementationOnce(async () => {
       pairedConfig = {
         audiobook: {
@@ -2671,6 +2674,9 @@ describe('Round 3 regression and end-to-end tests', () => {
     });
     await syncBookOrbitLibrary(appService);
     expect(mockAutoPair).toHaveBeenCalledTimes(2);
+    expect(
+      useLibraryStore.getState().library[0]?.metadata?.bookOrbitAutoPairPending,
+    ).toBeUndefined();
 
     // Sync 3: config now has the paired audiobook, so auto-pairing is skipped.
     await syncBookOrbitLibrary(appService);
