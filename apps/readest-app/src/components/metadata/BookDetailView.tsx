@@ -263,7 +263,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                   <MenuItem
                     noIcon
                     transient
-                    label={_('Remove from Cloud & Device')}
+                    label={isOPDSBackedBook(book) ? _('Delete') : _('Remove from Cloud & Device')}
                     onClick={onDelete}
                   />
                   {/* Offered only where a cloud-only removal means something: a

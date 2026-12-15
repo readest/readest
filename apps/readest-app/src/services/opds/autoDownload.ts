@@ -133,7 +133,9 @@ async function syncCatalog(
       for (const outcome of downloadResults) {
         const item = outcome.item;
         if ('result' in outcome) {
-          batchBooks.push(outcome.result.book);
+          if (outcome.result.downloaded) {
+            batchBooks.push(outcome.result.book);
+          }
           newKnownIds.push(item.entryId);
         } else {
           const attempts = (priorAttempts.get(item.entryId) ?? 0) + 1;

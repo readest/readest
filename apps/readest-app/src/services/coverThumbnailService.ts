@@ -28,7 +28,11 @@ const getVisibilityObserver = (): IntersectionObserver => {
         observer.unobserve(entry.target);
         if (callbacks) {
           for (const callback of [...callbacks]) {
-            callback();
+            try {
+              callback();
+            } catch {
+              // Isolate failing cover callbacks so remaining observers still run
+            }
           }
         }
       }
@@ -49,7 +53,11 @@ export const observeCoverForThumbnail = (
   onVisible: VisibilityCallback,
 ): (() => void) => {
   if (typeof IntersectionObserver === 'undefined') {
-    onVisible();
+    try {
+      onVisible();
+    } catch {
+      // Isolate callback error
+    }
     return () => {};
   }
 
@@ -80,7 +88,7 @@ export const getCoverThumbnailFilename = (book: Book): string =>
 
 export const buildCoverThumbnailRequests = (books: Book[]): CoverThumbnailRequest[] =>
   books
-    .filter((book) => !book.deletedAt)
+    .filter((book) => !book.deletedAt && !book.opdsSource?.virtual)
     .map((book) => ({
       bookHash: book.hash,
       coverHash: book.coverHash ?? null,

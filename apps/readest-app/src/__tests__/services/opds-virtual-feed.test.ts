@@ -24,6 +24,7 @@ import {
   isSameOriginAsCatalog,
   isVirtualOPDSBook,
   loadOPDSVirtualFeed,
+  MAX_VIRTUAL_ENTRIES_PER_CATALOG,
   pruneOPDSVirtualFeeds,
   resolveSafeHttpURL,
   saveOPDSVirtualFeed,
@@ -37,7 +38,11 @@ import {
   upsertOPDSSourceMapping,
   withOPDSDb,
 } from '@/services/opds/sourceMap';
-import { getOPDSCoverUrlKey, useOPDSVirtualLibraryStore } from '@/store/opdsVirtualLibraryStore';
+import {
+  getOPDSCoverUrlKey,
+  MAX_COVER_URLS,
+  useOPDSVirtualLibraryStore,
+} from '@/store/opdsVirtualLibraryStore';
 
 const mockedFetchFeed = vi.mocked(fetchFeed);
 
@@ -119,11 +124,9 @@ class InMemoryOPDSDatabase {
     }
 
     if (
-      normalized.startsWith(
-        'UPDATE opds_virtual_feeds SET next_page_url = ?, fetched_at = ? WHERE catalog_id = ?',
-      )
+      normalized.startsWith('UPDATE opds_virtual_feeds SET next_page_url = ? WHERE catalog_id = ?')
     ) {
-      const [next_page_url, fetched_at, catalog_id] = params as [string | null, number, string];
+      const [next_page_url, catalog_id] = params as [string | null, string];
       const existing = this.feeds.get(catalog_id);
       if (!existing) {
         return { rowsAffected: 0, lastInsertId: 0 };
@@ -131,7 +134,6 @@ class InMemoryOPDSDatabase {
       this.feeds.set(catalog_id, {
         ...existing,
         next_page_url,
-        fetched_at,
       });
       return { rowsAffected: 1, lastInsertId: 0 };
     }
@@ -207,26 +209,36 @@ class InMemoryOPDSDatabase {
       return { rowsAffected: count, lastInsertId: 0 };
     }
 
-    if (normalized.startsWith('INSERT OR IGNORE INTO opds_entry_mappings')) {
+    if (
+      normalized.startsWith('INSERT OR IGNORE INTO opds_entry_mappings') ||
+      (normalized.startsWith('INSERT INTO opds_entry_mappings') &&
+        normalized.includes('SELECT ?, entry_id'))
+    ) {
       const [newCatalogId, oldCatalogId] = params as [string, string];
+      const overwrite = normalized.includes('DO UPDATE');
       let count = 0;
       for (const row of Array.from(this.mappings.values())) {
         if (row.catalog_id !== oldCatalogId) continue;
         const key = `${newCatalogId}\0${row.entry_id}`;
-        if (!this.mappings.has(key)) {
+        if (overwrite || !this.mappings.has(key)) {
           this.mappings.set(key, { ...row, catalog_id: newCatalogId });
           count++;
         }
       }
       return { rowsAffected: count, lastInsertId: 0 };
     }
-    if (normalized.startsWith('INSERT OR IGNORE INTO opds_source_mappings')) {
+    if (
+      normalized.startsWith('INSERT OR IGNORE INTO opds_source_mappings') ||
+      (normalized.startsWith('INSERT INTO opds_source_mappings') &&
+        normalized.includes('SELECT ?, source_url'))
+    ) {
       const [newCatalogId, oldCatalogId] = params as [string, string];
+      const overwrite = normalized.includes('DO UPDATE');
       let count = 0;
       for (const row of Array.from(this.sourceMappings.values())) {
         if (row.catalog_id !== oldCatalogId) continue;
         const key = `${newCatalogId}\0${row.source_url}`;
-        if (!this.sourceMappings.has(key)) {
+        if (overwrite || !this.sourceMappings.has(key)) {
           this.sourceMappings.set(key, { ...row, catalog_id: newCatalogId });
           count++;
         }
@@ -336,7 +348,12 @@ class InMemoryOPDSDatabase {
       const positions = Array.from(this.entries.values())
         .filter((r) => r.catalog_id === catalogId)
         .map((r) => r.position);
-      return [{ max_pos: positions.length ? Math.max(...positions) : null }];
+      return [
+        {
+          max_pos: positions.length ? Math.max(...positions) : null,
+          entry_count: positions.length,
+        },
+      ];
     }
     if (normalized.includes('FROM opds_virtual_entries')) {
       const [catalogId] = params as [string];
@@ -638,13 +655,12 @@ describe('OPDS virtual feed & mappings', () => {
 
     expect(
       db.executedSql.some((s) =>
-        s.startsWith(
-          'UPDATE opds_virtual_feeds SET next_page_url = ?, fetched_at = ? WHERE catalog_id = ?',
-        ),
+        s.startsWith('UPDATE opds_virtual_feeds SET next_page_url = ? WHERE catalog_id = ?'),
       ),
     ).toBe(true);
     const loaded = await loadOPDSVirtualFeed(appService, 'cat-1');
     expect(loaded?.feedUrl).toBe('https://books.example.com/opds/new');
+    expect(loaded?.fetchedAt).toBe(1000);
     expect(loaded?.entries.map((e) => [e.entryId, e.position])).toEqual([
       ['urn:1', 0],
       ['urn:2', 1],
@@ -910,5 +926,233 @@ describe('OPDS virtual feed & mappings', () => {
     expect(await loadOPDSVirtualFeed(appService, 'cat-old')).toBeNull();
     const newFeed = await loadOPDSVirtualFeed(appService, 'cat-new');
     expect(newFeed?.entries.map((e) => [e.entryId, e.position])).toEqual([['urn:new-1', 0]]);
+  });
+
+  it('isolates malformed OPDS 2.0 entries and filters audio links before getEntryId in extractVirtualEntries', () => {
+    const feed = {
+      metadata: { title: 'Mixed OPDS 2.0' },
+      links: [],
+      publications: [
+        null,
+        {
+          metadata: { id: 101, title: 'Numeric ID Valid', published: 2026, language: [42, 'en'] },
+          links: [null, { rel: REL.ACQ, href: '/dl/101.epub', type: 999 }],
+          images: [],
+        },
+        {
+          // No explicit id: audio link (.mp3) must be filtered BEFORE getEntryId so EPUB URL is used
+          metadata: { title: 'Audio + EPUB' },
+          links: [
+            { rel: REL.ACQ, href: '/dl/audio.mp3', type: 'application/octet-stream' },
+            { rel: REL.ACQ, href: '/dl/ebook.epub', type: 'application/epub+zip' },
+          ],
+          images: [],
+        },
+        {
+          // Audio-only entry must be skipped
+          metadata: { id: 'urn:audio-only', title: 'Audiobook' },
+          links: [{ rel: REL.ACQ, href: '/dl/book.m4b', type: 'application/octet-stream' }],
+          images: [],
+        },
+        makePub('urn:good', 'Surviving Book', '/dl/good.epub'),
+      ],
+    } as unknown as OPDSFeed;
+
+    const entries = extractVirtualEntries('cat-1', feed, 'https://books.example.com/opds');
+    expect(entries.map((e) => e.entryId)).toEqual([
+      '101',
+      'https://books.example.com/dl/ebook.epub',
+      'urn:good',
+    ]);
+    expect(entries[0]!.mimeType).toBe('application/octet-stream');
+  });
+
+  it('records requested and redirected URLs in visitedUrls and detects redirected pagination cycles', async () => {
+    const catalog = makeCatalog();
+    mockedFetchFeed.mockResolvedValueOnce({
+      feed: {
+        metadata: { title: 'Redirected Page 2' },
+        links: [{ rel: 'next', href: 'https://books.example.com/opds/canonical-p2' }],
+        publications: [makePub('urn:p2', 'Book 2', '/dl/2.epub')],
+      },
+      baseURL: 'https://books.example.com/opds/canonical-p2',
+    });
+
+    const page = await fetchVirtualFeedPage(
+      catalog,
+      'https://books.example.com/opds/page/2',
+      new Set(['https://books.example.com/opds']),
+    );
+    expect(page?.nextPageUrl).toBeUndefined();
+    expect(page?.visitedUrls).toEqual(
+      expect.arrayContaining([
+        'https://books.example.com/opds',
+        'https://books.example.com/opds/page/2',
+        'https://books.example.com/opds/canonical-p2',
+      ]),
+    );
+  });
+
+  it('hashes authVersion in getOPDSCoverUrlKey so plaintext passwords/tokens never appear', () => {
+    const hash = getVirtualBookHash('cat-1', 'urn:1');
+    const secret = 'user:super-secret-password-123';
+    const key1 = getOPDSCoverUrlKey(hash, 'https://books.example.com/c.jpg', '2026-12-01', secret);
+    const key2 = getOPDSCoverUrlKey(
+      hash,
+      'https://books.example.com/c.jpg',
+      '2026-12-01',
+      'user:other-password',
+    );
+    const keyNoAuth = getOPDSCoverUrlKey(hash, 'https://books.example.com/c.jpg', '2026-12-01');
+
+    expect(key1).not.toContain(secret);
+    expect(key1).not.toContain('super-secret-password-123');
+    expect(key1).not.toBe(key2);
+    expect(key1).not.toBe(keyNoAuth);
+  });
+
+  it('preserves fetchedAt, records requested and redirected page URLs, and caps entries in appendEntries', () => {
+    const store = useOPDSVirtualLibraryStore.getState();
+    store.setFeed('cat-1', {
+      catalogId: 'cat-1',
+      feedUrl: 'https://books.example.com/opds',
+      nextPageUrl: 'https://books.example.com/opds/page/2',
+      fetchedAt: 1000,
+      entries: [
+        {
+          catalogId: 'cat-1',
+          entryId: 'urn:0',
+          position: 0,
+          title: 'Book 0',
+          author: '',
+          acquisitionUrl: 'https://books.example.com/0.epub',
+          mimeType: 'application/epub+zip',
+        },
+      ],
+    });
+
+    store.appendEntries(
+      'cat-1',
+      [
+        {
+          catalogId: 'cat-1',
+          entryId: 'urn:1',
+          position: 0,
+          title: 'Book 1',
+          author: '',
+          acquisitionUrl: 'https://books.example.com/1.epub',
+          mimeType: 'application/epub+zip',
+        },
+      ],
+      'https://books.example.com/opds/page/3',
+      9999,
+      'https://books.example.com/opds/page/2',
+      'https://books.example.com/opds/canonical-page-2',
+    );
+
+    const state = useOPDSVirtualLibraryStore.getState();
+    expect(state.feedsByCatalog['cat-1']?.fetchedAt).toBe(1000);
+    expect(state.visitedPagesByCatalog['cat-1']).toEqual([
+      'https://books.example.com/opds',
+      'https://books.example.com/opds/page/2',
+      'https://books.example.com/opds/canonical-page-2',
+    ]);
+
+    // Cap enforcement
+    const overflowEntries = Array.from(
+      { length: MAX_VIRTUAL_ENTRIES_PER_CATALOG + 50 },
+      (_, i) => ({
+        catalogId: 'cat-1',
+        entryId: `urn:cap:${i}`,
+        position: i,
+        title: `Book ${i}`,
+        author: '',
+        acquisitionUrl: `https://books.example.com/cap-${i}.epub`,
+        mimeType: 'application/epub+zip',
+      }),
+    );
+    store.appendEntries('cat-1', overflowEntries, 'https://books.example.com/opds/page/4', 12345);
+    const cappedState = useOPDSVirtualLibraryStore.getState();
+    expect(cappedState.feedsByCatalog['cat-1']?.entries).toHaveLength(
+      MAX_VIRTUAL_ENTRIES_PER_CATALOG,
+    );
+    expect(cappedState.feedsByCatalog['cat-1']?.nextPageUrl).toBeUndefined();
+  });
+
+  it('clears mappings in removeCatalog, supports invalidateCatalogCovers/removeMappingsByBookHash, and bounds coverUrls', () => {
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const store = useOPDSVirtualLibraryStore.getState();
+
+    const makeEntry = (catalogId: string, entryId: string) => ({
+      catalogId,
+      entryId,
+      position: 0,
+      title: entryId,
+      author: '',
+      acquisitionUrl: `https://books.example.com/${entryId}.epub`,
+      mimeType: 'application/epub+zip',
+      coverUrl: `https://books.example.com/${entryId}.jpg`,
+    });
+
+    store.setFeed('cat-1', {
+      catalogId: 'cat-1',
+      feedUrl: 'https://books.example.com/opds1',
+      fetchedAt: 1000,
+      entries: [makeEntry('cat-1', 'urn:1')],
+    });
+    store.setFeed('cat-2', {
+      catalogId: 'cat-2',
+      feedUrl: 'https://books.example.com/opds2',
+      fetchedAt: 1000,
+      entries: [makeEntry('cat-2', 'urn:2')],
+    });
+
+    store.recordEntryMapping('cat-1', 'urn:1', 'hash-1');
+    store.recordSourceMapping('cat-1', 'https://books.example.com/urn:1.epub', 'hash-1');
+    store.recordEntryMapping('cat-2', 'urn:2', 'hash-2');
+    store.recordSourceMapping('cat-2', 'https://books.example.com/urn:2.epub', 'hash-2');
+
+    const k1 = getOPDSCoverUrlKey(
+      getVirtualBookHash('cat-1', 'urn:1'),
+      'https://books.example.com/urn:1.jpg',
+      undefined,
+      'auth-v1',
+    );
+    const k2 = getOPDSCoverUrlKey(
+      getVirtualBookHash('cat-2', 'urn:2'),
+      'https://books.example.com/urn:2.jpg',
+    );
+    store.setCoverUrl(k1, 'blob:https://app/c1');
+    store.setCoverUrl(k2, 'blob:https://app/c2');
+
+    // invalidateCatalogCovers removes only cat-1 covers
+    store.invalidateCatalogCovers('cat-1');
+    expect(revokeSpy).toHaveBeenCalledWith('blob:https://app/c1');
+    expect(useOPDSVirtualLibraryStore.getState().coverUrls[k1]).toBeUndefined();
+    expect(useOPDSVirtualLibraryStore.getState().coverUrls[k2]).toBe('blob:https://app/c2');
+
+    // removeCatalog clears entryMappings and sourceMappings for cat-1
+    store.removeCatalog('cat-1');
+    expect(useOPDSVirtualLibraryStore.getState().entryMappings['cat-1']).toBeUndefined();
+    expect(useOPDSVirtualLibraryStore.getState().sourceMappings['cat-1']).toBeUndefined();
+    expect(useOPDSVirtualLibraryStore.getState().entryMappings['cat-2']).toEqual({
+      'urn:2': 'hash-2',
+    });
+
+    // removeMappingsByBookHash clears matching hash from both maps
+    store.removeMappingsByBookHash('hash-2');
+    expect(useOPDSVirtualLibraryStore.getState().entryMappings['cat-2']).toBeUndefined();
+    expect(useOPDSVirtualLibraryStore.getState().sourceMappings['cat-2']).toBeUndefined();
+
+    // coverUrls size is bounded to MAX_COVER_URLS
+    for (let i = 0; i < MAX_COVER_URLS + 25; i++) {
+      store.setCoverUrl(
+        `opds:hash-${i} https://example.com/${i}.jpg `,
+        `https://example.com/${i}.jpg`,
+      );
+    }
+    expect(Object.keys(useOPDSVirtualLibraryStore.getState().coverUrls)).toHaveLength(
+      MAX_COVER_URLS,
+    );
   });
 });

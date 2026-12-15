@@ -19,6 +19,7 @@ import { ShareApiError, createShare, revokeShare } from '@/libs/share';
 import { formatBytes } from '@/utils/book';
 import { useSettingsStore } from '@/store/settingsStore';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
+import { isOPDSBackedBook } from '@/services/opds/virtualBook';
 
 interface ShareBookDialogProps {
   isOpen: boolean;
@@ -97,6 +98,10 @@ const ShareBookDialog: React.FC<ShareBookDialogProps> = ({ isOpen, book, cfi, on
 
   const handleGenerate = async () => {
     if (!book || generating) return;
+    if (isOPDSBackedBook(book)) {
+      setErrorMessage(_('Could not create share link'));
+      return;
+    }
     setGenerating(true);
     setErrorMessage(null);
     try {

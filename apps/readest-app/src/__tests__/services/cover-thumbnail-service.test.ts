@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 describe('buildCoverThumbnailRequests', () => {
-  it('queues live books with their content-addressed cover hashes', () => {
+  it('queues live books with their content-addressed cover hashes and excludes deleted and virtual OPDS books', () => {
     const books = [
       makeBook({ coverHash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }),
       makeBook({
@@ -35,6 +35,30 @@ describe('buildCoverThumbnailRequests', () => {
         coverHash: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
         deletedAt: 3,
       }),
+      makeBook({
+        hash: '33333333333333333333333333333333',
+        coverHash: 'cccccccccccccccccccccccccccccccc',
+        opdsSource: {
+          catalogId: 'cat-1',
+          catalogName: 'Catalog 1',
+          entryId: 'entry-1',
+          acquisitionUrl: 'https://catalog.example.com/books/1.epub',
+          mimeType: 'application/epub+zip',
+          virtual: true,
+        },
+      }),
+      makeBook({
+        hash: '44444444444444444444444444444444',
+        coverHash: 'dddddddddddddddddddddddddddddddd',
+        opdsSource: {
+          catalogId: 'cat-1',
+          catalogName: 'Catalog 1',
+          entryId: 'entry-2',
+          acquisitionUrl: 'https://catalog.example.com/books/2.epub',
+          mimeType: 'application/epub+zip',
+          virtual: false,
+        },
+      }),
     ];
 
     expect(buildCoverThumbnailRequests(books)).toEqual([
@@ -45,6 +69,10 @@ describe('buildCoverThumbnailRequests', () => {
       {
         bookHash: 'fedcba9876543210fedcba9876543210',
         coverHash: null,
+      },
+      {
+        bookHash: '44444444444444444444444444444444',
+        coverHash: 'dddddddddddddddddddddddddddddddd',
       },
     ]);
   });
@@ -170,5 +198,57 @@ describe('observeCoverForThumbnail', () => {
     expect(cancelled).not.toHaveBeenCalled();
     expect(kept).toHaveBeenCalledOnce();
     expect(unobserve).toHaveBeenCalledWith(partialEl);
+  });
+
+  it('isolates throwing callbacks so subsequent callbacks and elements in the batch still run', async () => {
+    vi.resetModules();
+    let observerCallback: IntersectionObserverCallback | undefined;
+    const observe = vi.fn();
+    const unobserve = vi.fn();
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          observerCallback = callback;
+        }
+        observe = observe;
+        unobserve = unobserve;
+        disconnect = vi.fn();
+        takeRecords = () => [];
+        root = null;
+        rootMargin = '400px';
+        thresholds = [0];
+      },
+    );
+
+    const { observeCoverForThumbnail: observeFresh } = await import(
+      '@/services/coverThumbnailService'
+    );
+
+    const firstEl = document.createElement('div');
+    const secondEl = document.createElement('div');
+    const throwing = vi.fn(() => {
+      throw new Error('cover callback failure');
+    });
+    const siblingOnSameEl = vi.fn();
+    const callbackOnNextEl = vi.fn();
+
+    observeFresh(firstEl, throwing);
+    observeFresh(firstEl, siblingOnSameEl);
+    observeFresh(secondEl, callbackOnNextEl);
+
+    expect(() =>
+      observerCallback?.(
+        [
+          { target: firstEl, isIntersecting: true } as unknown as IntersectionObserverEntry,
+          { target: secondEl, isIntersecting: true } as unknown as IntersectionObserverEntry,
+        ],
+        { unobserve } as unknown as IntersectionObserver,
+      ),
+    ).not.toThrow();
+
+    expect(throwing).toHaveBeenCalledOnce();
+    expect(siblingOnSameEl).toHaveBeenCalledOnce();
+    expect(callbackOnNextEl).toHaveBeenCalledOnce();
   });
 });

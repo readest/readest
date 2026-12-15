@@ -5,6 +5,7 @@ import type { Book } from '@/types/book';
 import { useEnv } from '@/context/EnvContext';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useBookTransferActions } from '@/app/library/hooks/useBookTransferActions';
 import { useOPDSVirtualBooks } from '@/app/library/hooks/useOPDSVirtualBooks';
 import { isTauriAppPlatform } from '@/services/environment';
@@ -100,7 +101,7 @@ export function useOpenLaunchLinks() {
 
   // Opens a book, at `cfi` when given. Every branch that stays put releases the
   // Library gate; the ones that navigate away rely on its unmount release.
-  const openBook = async (bookHash: string, cfi?: string) => {
+  const openBook = async (bookHash: string, cfi?: string, autoplay = false) => {
     try {
       const book = getBookByHash(bookHash);
       if (!book) {
@@ -141,36 +142,46 @@ export function useOpenLaunchLinks() {
       let targetHash = book.hash;
       if (isOPDSBackedBook(book) && book.opdsSource) {
         const isVirtual = isVirtualOPDSBook(book);
-        const localAvailable = !isVirtual && (await appService?.isBookAvailable(book));
+        const localAvailable = !isVirtual && Boolean(await appService?.isBookAvailable(book));
         if (isVirtual || !localAvailable) {
           const { entryMappings } = useOPDSVirtualLibraryStore.getState();
           const sourceCatalogId = book.opdsSource.catalogId;
-          const matchedCatalog = useCustomOPDSStore
-            .getState()
-            .catalogs.find(
-              (c) => getOPDSCatalogKey(c) === sourceCatalogId || c.id === sourceCatalogId,
-            );
+          const storeCatalogs = useCustomOPDSStore.getState().catalogs;
+          const allCatalogs =
+            storeCatalogs.length > 0
+              ? storeCatalogs
+              : (useSettingsStore.getState().settings?.opdsCatalogs ?? []);
+          const matchedCatalog = allCatalogs.find(
+            (c) => getOPDSCatalogKey(c) === sourceCatalogId || c.id === sourceCatalogId,
+          );
           const catalogKey = matchedCatalog ? getOPDSCatalogKey(matchedCatalog) : undefined;
           const mappedHash =
             entryMappings[sourceCatalogId]?.[book.opdsSource.entryId] ??
             (catalogKey ? entryMappings[catalogKey]?.[book.opdsSource.entryId] : undefined);
-          if (mappedHash) {
-            if (mappedHash !== book.hash) {
-              const resolvedBook = useLibraryStore
+          const resolvedBook = mappedHash
+            ? useLibraryStore
                 .getState?.()
-                ?.library?.find((b) => b.hash === mappedHash && !b.deletedAt);
-              if (resolvedBook && !(await makeBookAvailable(resolvedBook))) {
-                releaseLaunchLinkGate();
-                return;
-              }
+                ?.library?.find((b) => b.hash === mappedHash && !b.deletedAt)
+            : undefined;
+          if (resolvedBook && (isVirtual || resolvedBook.hash !== book.hash)) {
+            if (resolvedBook.hash !== book.hash && !(await makeBookAvailable(resolvedBook))) {
+              releaseLaunchLinkGate();
+              return;
             }
-            targetHash = mappedHash;
-          } else if (isVirtual) {
+            targetHash = resolvedBook.hash;
+          } else {
+            eventDispatcher.dispatch('toast', {
+              type: 'error',
+              message: _('Failed to open the book file'),
+            });
             releaseLaunchLinkGate();
             return;
           }
         }
       }
+
+      // Android Auto cold-resume: start read-aloud once this book's view inits.
+      if (autoplay) setPendingTTSAutoplay(targetHash);
 
       // A mounted reader doesn't re-init on router.push, so switch the book in
       // place (useBooksManager focuses it if open), carrying the cfi.
@@ -195,11 +206,7 @@ export function useOpenLaunchLinks() {
       return {
         id: 'launchBookUrls',
         needsLibrary: true,
-        open: () => {
-          // Android Auto cold-resume: start read-aloud once this book's view inits.
-          if (book.autoplay) setPendingTTSAutoplay(book.bookHash);
-          return openBook(book.bookHash, book.cfi);
-        },
+        open: () => openBook(book.bookHash, book.cfi, book.autoplay),
       };
     }
     const annotation = parseAnnotationDeepLink(url);

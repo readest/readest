@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as sortable from '@dnd-kit/sortable';
 
 import { CatalogManager } from '@/app/opds/components/CatalogManager';
+import { DropdownProvider } from '@/context/DropdownContext';
 import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
@@ -267,7 +268,7 @@ describe('CatalogManager bookshelf toggle & validation error handling (#8688)', 
     fireEvent.click(toggle);
 
     await waitFor(() => {
-      expect(useCustomOPDSStore.getState().getCatalog('c1')!.showInBookshelf).toBeUndefined();
+      expect(useCustomOPDSStore.getState().getCatalog('c1')!.showInBookshelf).toBe(false);
     });
     expect(toggle).toHaveProperty('checked', false);
     expect(clearOPDSVirtualFeed).toHaveBeenCalledWith(
@@ -275,5 +276,100 @@ describe('CatalogManager bookshelf toggle & validation error handling (#8688)', 
       'c1',
     );
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('clear virtual feed'), dbError);
+  });
+
+  test('toggling Show in bookshelf ON enables it without clearing virtual feed', async () => {
+    seed([makeCatalog({})]);
+    render(<CatalogManager />);
+
+    const toggle = screen.getByRole('checkbox', { name: 'Show in bookshelf' });
+    expect(toggle).toHaveProperty('checked', false);
+
+    fireEvent.click(toggle);
+
+    await waitFor(() => {
+      expect(useCustomOPDSStore.getState().getCatalog('c1')!.showInBookshelf).toBe(true);
+    });
+    expect(toggle).toHaveProperty('checked', true);
+    expect(clearOPDSVirtualFeed).not.toHaveBeenCalled();
+  });
+
+  test('dialog showInBookshelf and bookshelfFeedUrl controls save and propagate explicit clears', async () => {
+    vi.mocked(validateOPDSURL).mockResolvedValue({ isValid: true });
+    seed([]);
+    render(
+      <DropdownProvider>
+        <CatalogManager />
+      </DropdownProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Catalog' }));
+    fireEvent.change(screen.getByPlaceholderText('My Calibre Library'), {
+      target: { value: 'Bookshelf Library' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('https://example.com/opds'), {
+      target: { value: 'https://bookshelf.example/opds' },
+    });
+
+    expect(screen.queryByLabelText('Bookshelf Feed URL (optional)')).toBeNull();
+    fireEvent.click(screen.getByLabelText(/Show in bookshelf/));
+
+    const feedUrlInput = await screen.findByLabelText('Bookshelf Feed URL (optional)');
+    fireEvent.change(feedUrlInput, {
+      target: { value: '  https://bookshelf.example/opds/recent  ' },
+    });
+    fireEvent.submit(feedUrlInput.closest('form')!);
+
+    await waitFor(() => {
+      const saved = useCustomOPDSStore.getState().getAvailableCatalogs()[0];
+      expect(saved?.showInBookshelf).toBe(true);
+      expect(saved?.bookshelfFeedUrl).toBe('https://bookshelf.example/opds/recent');
+    });
+
+    // Edit the catalog and clear bookshelfFeedUrl -> saves explicit '' and clears virtual feed
+    fireEvent.click(screen.getByRole('button', { name: 'Catalog actions' }));
+    fireEvent.click(await screen.findByText('Edit'));
+
+    const editFeedInput = await screen.findByLabelText('Bookshelf Feed URL (optional)');
+    fireEvent.change(editFeedInput, { target: { value: '' } });
+    fireEvent.submit(editFeedInput.closest('form')!);
+
+    await waitFor(() => {
+      const updated = useCustomOPDSStore.getState().getAvailableCatalogs()[0];
+      expect(updated?.showInBookshelf).toBe(true);
+      expect(updated?.bookshelfFeedUrl).toBe('');
+    });
+    expect(clearOPDSVirtualFeed).toHaveBeenCalledTimes(1);
+  });
+
+  test('editing credentials triggers clearOPDSVirtualFeed on bookshelf-enabled catalog', async () => {
+    vi.mocked(validateOPDSURL).mockResolvedValue({ isValid: true });
+    seed([
+      makeCatalog({
+        showInBookshelf: true,
+        username: 'alice',
+        password: 'old-password',
+      }),
+    ]);
+    render(
+      <DropdownProvider>
+        <CatalogManager />
+      </DropdownProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Catalog actions' }));
+    fireEvent.click(await screen.findByText('Edit'));
+
+    const passwordInput = await screen.findByPlaceholderText('Password');
+    fireEvent.change(passwordInput, { target: { value: 'new-password' } });
+    fireEvent.submit(passwordInput.closest('form')!);
+
+    await waitFor(() => {
+      expect(useCustomOPDSStore.getState().getCatalog('c1')!.password).toBe('new-password');
+    });
+    expect(clearOPDSVirtualFeed).toHaveBeenCalledWith(
+      expect.objectContaining({ isOnlineCatalogsAccessible: false }),
+      'c1',
+    );
   });
 });

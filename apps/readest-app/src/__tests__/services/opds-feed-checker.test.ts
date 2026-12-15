@@ -8,6 +8,9 @@ import {
   getNextPageUrl,
   findNewestFeedURL,
   checkCatalogFeed,
+  checkFeedForNewItems,
+  fetchFeed,
+  getSubsectionURLs,
   isValidOPDSJsonFeed,
   resolveSafeHttpURL,
 } from '@/services/opds/feedChecker';
@@ -1014,5 +1017,173 @@ describe('resolveSafeHttpURL and isValidOPDSJsonFeed', () => {
     expect(isValidOPDSJsonFeed({ publications: [] })).toBe(true);
     expect(isValidOPDSJsonFeed({ navigation: [] })).toBe(true);
     expect(isValidOPDSJsonFeed({ links: [] })).toBe(true);
+  });
+});
+
+describe('OPDS 2.0 malformed entries, unsafe URLs, and redirected crawl cycles', () => {
+  it('handles malformed OPDS 2.0 entries (null links, non-string type/id/metadata) without throwing', () => {
+    const malformedFeed = {
+      metadata: { title: 'Malformed OPDS 2.0' },
+      links: [null, { rel: 'next', href: 123 }],
+      navigation: [null, { href: 456, title: 789, type: 999 }],
+      publications: [
+        null,
+        {
+          metadata: {
+            id: 42,
+            title: 'Numeric ID Book',
+            published: 2026,
+            language: [123, 'en'],
+            identifier: 999,
+          },
+          links: [
+            null,
+            {
+              rel: 'http://opds-spec.org/acquisition',
+              href: '/dl/42.epub',
+              type: 12345,
+              title: 999,
+            },
+          ],
+          images: [],
+        },
+        {
+          metadata: { id: { bad: true }, title: 'Object ID Book' },
+          links: [
+            {
+              rel: 'http://opds-spec.org/acquisition',
+              href: '/dl/obj-id.epub',
+              type: 'application/epub+zip',
+            },
+          ],
+          images: [],
+        },
+        {
+          metadata: { id: 'urn:evil', title: 'Unsafe Scheme' },
+          links: [
+            {
+              rel: 'http://opds-spec.org/acquisition',
+              href: 'javascript:alert(1)',
+              type: 'application/epub+zip',
+            },
+          ],
+          images: [],
+        },
+      ],
+    } as unknown as OPDSFeed;
+
+    expect(getNextPageUrl(malformedFeed)).toBeUndefined();
+    expect(findNewestFeedURL(malformedFeed, 'https://example.com/opds')).toBeUndefined();
+    expect(getSubsectionURLs(malformedFeed, 'https://example.com/opds')).toEqual([]);
+
+    const items = collectNewEntries(malformedFeed, new Set(), 'https://example.com/opds');
+    expect(items).toHaveLength(2);
+    expect(items[0]!.entryId).toBe('42');
+    expect(items[0]!.mimeType).toBe('application/octet-stream');
+    expect(items[0]!.metadata?.language).toEqual(['en']);
+    expect(items[1]!.entryId).toBe('https://example.com/dl/obj-id.epub');
+
+    // getEntryId drops unsafe resolveURL fallback when acquisition href is unsafe
+    const unsafePub = {
+      metadata: { title: 'No ID Unsafe' },
+      links: [
+        {
+          rel: 'http://opds-spec.org/acquisition',
+          href: 'javascript:alert(1)',
+          type: 'application/epub+zip',
+        },
+      ],
+      images: [],
+    } as unknown as OPDSPublication;
+    expect(getEntryId(unsafePub, 'https://example.com/opds')).toBeUndefined();
+  });
+
+  it('detects redirected pagination cycles using post-redirect baseURL in crawlFeeds', async () => {
+    const { fetch } = await import('@tauri-apps/plugin-http');
+    const mockFetch = vi.mocked(fetch);
+    mockFetch.mockReset();
+
+    const makeRedirectedResponse = (body: string, finalUrl: string) => {
+      const res = new Response(body, {
+        status: 200,
+        headers: { 'x-final-url': finalUrl },
+      });
+      return res;
+    };
+
+    const page1 = JSON.stringify({
+      metadata: { title: 'Page 1' },
+      links: [{ rel: 'next', href: '/opds/page2-alias' }],
+      publications: [
+        {
+          metadata: { id: 'urn:p1', title: 'Book 1' },
+          links: [
+            {
+              rel: 'http://opds-spec.org/acquisition',
+              href: '/dl/1.epub',
+              type: 'application/epub+zip',
+            },
+          ],
+          images: [],
+        },
+      ],
+    });
+    const page2 = JSON.stringify({
+      metadata: { title: 'Page 2' },
+      // Points back to the post-redirect canonical URL of page 1
+      links: [{ rel: 'next', href: 'https://example.com/opds/canonical-p1' }],
+      publications: [
+        {
+          metadata: { id: 'urn:p2', title: 'Book 2' },
+          links: [
+            {
+              rel: 'http://opds-spec.org/acquisition',
+              href: '/dl/2.epub',
+              type: 'application/epub+zip',
+            },
+          ],
+          images: [],
+        },
+      ],
+    });
+
+    mockFetch
+      .mockResolvedValueOnce(makeRedirectedResponse(page1, 'https://example.com/opds/canonical-p1'))
+      .mockResolvedValueOnce(
+        makeRedirectedResponse(page2, 'https://example.com/opds/canonical-p2'),
+      );
+
+    const items = await checkFeedForNewItems(
+      { id: 'cat', name: 'Test', url: 'https://example.com/opds' },
+      { catalogId: 'cat', lastCheckedAt: 0, knownEntryIds: [], failedEntries: [] },
+    );
+    expect(items.map((i) => i.entryId)).toEqual(['urn:p1', 'urn:p2']);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('forwards optional AbortSignal in fetchFeed', async () => {
+    const { fetch } = await import('@tauri-apps/plugin-http');
+    const mockFetch = vi.mocked(fetch);
+    mockFetch.mockReset();
+    mockFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ publications: [] }), { status: 200 }),
+    );
+
+    const controller = new AbortController();
+    const res = await fetchFeed(
+      'https://example.com/opds',
+      '',
+      '',
+      {},
+      { id: 'c', name: 'C', url: 'https://example.com/opds' },
+      new Set(),
+      0,
+      controller.signal,
+    );
+    expect(res).not.toBeNull();
+    expect(mockFetch).toHaveBeenCalledWith(
+      'https://example.com/opds',
+      expect.objectContaining({ signal: controller.signal }),
+    );
   });
 });

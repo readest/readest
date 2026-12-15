@@ -12,7 +12,7 @@ import type {
 import { REL } from '@/types/opds';
 import { isWebAppPlatform } from '@/services/environment';
 import { fetchWithAuth } from '@/app/opds/utils/opdsReq';
-import { resolveURL, looksLikeXMLContent, parseOPDSXML } from '@/app/opds/utils/opdsUtils';
+import { looksLikeXMLContent, parseOPDSXML } from '@/app/opds/utils/opdsUtils';
 import { normalizeCustomHeaders } from '@/utils/customHeaders';
 import { allowsSelfSignedCertAt } from '@/utils/tls';
 import { getOPDSCoverHref } from './cover';
@@ -20,8 +20,12 @@ import { classifyAcquisitionLink, pickPreferredLink } from './formats';
 import { getOPDSBookMetadata, getOPDSLocalizedText } from './metadata';
 import type { OPDSSubscriptionState, PendingItem } from './types';
 import { MAX_CRAWL_DEPTH, MAX_FEEDS_PER_CRAWL, MAX_PAGES_PER_FEED } from './types';
+import { getLinkRels, isSameOriginAsCatalog, resolveSafeHttpURL } from './virtualBook';
+
+export { getLinkRels, isSameOriginAsCatalog, resolveSafeHttpURL };
 
 const SORT_NEW_REL = 'http://opds-spec.org/sort/new';
+const DEFAULT_FEED_TIMEOUT_MS = 30_000;
 
 // Title keywords that strongly indicate a "by newest" / "recently added"
 // navigation entry.
@@ -40,9 +44,41 @@ const SAFE_ACQ_RELS = [REL.ACQ, `${REL.ACQ}/open-access`];
 type AnyAcqLink = OPDSAcquisitionLink | OPDSStreamLink | OPDSGenericLink;
 type ValidAcqLink = OPDSAcquisitionLink & { href: string };
 
-import { getLinkRels, isSameOriginAsCatalog, resolveSafeHttpURL } from './virtualBook';
+const coerceEntryId = (raw: unknown): string =>
+  typeof raw === 'string'
+    ? raw.trim()
+    : typeof raw === 'number' && Number.isFinite(raw)
+      ? String(raw)
+      : '';
 
-export { getLinkRels, isSameOriginAsCatalog, resolveSafeHttpURL };
+export function sanitizePublicationMetadata(pub: OPDSPublication): OPDSPublication {
+  if (!pub?.metadata || typeof pub.metadata !== 'object') return pub;
+  const meta = pub.metadata as Record<string, unknown>;
+  const published = typeof meta['published'] === 'string' ? meta['published'] : undefined;
+  const identifier = typeof meta['identifier'] === 'string' ? meta['identifier'] : undefined;
+  const rawLang = meta['language'];
+  const language = Array.isArray(rawLang)
+    ? rawLang.filter((l): l is string => typeof l === 'string')
+    : typeof rawLang === 'string'
+      ? rawLang
+      : undefined;
+  if (
+    published === meta['published'] &&
+    identifier === meta['identifier'] &&
+    language === rawLang
+  ) {
+    return pub;
+  }
+  return {
+    ...pub,
+    metadata: {
+      ...pub.metadata,
+      published,
+      identifier,
+      language,
+    },
+  };
+}
 
 export function normalizeResponseBaseURL(
   responseUrl: string,
@@ -68,18 +104,41 @@ export function normalizeResponseBaseURL(
   }
 }
 
-function isSafeAcquisitionLink(link: AnyAcqLink): link is ValidAcqLink {
-  if (!link?.href) return false;
-  if (link.properties?.indirectAcquisition?.length) return false;
+function sanitizeSafeAcquisitionLink(link: AnyAcqLink | null | undefined): ValidAcqLink | null {
+  if (!link || typeof link !== 'object') return null;
+  if (typeof link.href !== 'string' || !link.href.trim()) return null;
+  if (
+    link.properties &&
+    typeof link.properties === 'object' &&
+    Array.isArray(link.properties.indirectAcquisition) &&
+    link.properties.indirectAcquisition.length > 0
+  ) {
+    return null;
+  }
   const rels = getLinkRels(link.rel);
-  return rels.some((r) => SAFE_ACQ_RELS.includes(r));
+  if (!rels.some((r) => SAFE_ACQ_RELS.includes(r))) return null;
+
+  const rawType = (link as { type?: unknown }).type;
+  const rawTitle = (link as { title?: unknown }).title;
+  const type = typeof rawType === 'string' ? rawType : undefined;
+  const title = typeof rawTitle === 'string' ? rawTitle : undefined;
+  if (type === rawType && title === rawTitle) {
+    return link as ValidAcqLink;
+  }
+  return { ...(link as ValidAcqLink), type, title };
 }
 
 export function getAcquisitionLinks(pub: OPDSPublication): ValidAcqLink[] {
-  if (!Array.isArray(pub?.links)) return [];
-  return pub.links
-    .filter(isSafeAcquisitionLink)
-    .filter((link) => classifyAcquisitionLink(link) !== 'unsupported');
+  if (!pub || typeof pub !== 'object' || !Array.isArray(pub.links)) return [];
+  const valid: ValidAcqLink[] = [];
+  for (const item of pub.links) {
+    const safeLink = sanitizeSafeAcquisitionLink(item);
+    if (!safeLink) continue;
+    if (classifyAcquisitionLink(safeLink) !== 'unsupported') {
+      valid.push(safeLink);
+    }
+  }
+  return valid;
 }
 
 /**
@@ -110,14 +169,15 @@ export function getAcquisitionLink(pub: OPDSPublication): ValidAcqLink | undefin
 
 /**
  * Derive a stable entry ID from a publication.
- * Primary: Atom <id>. Fallback: resolved acquisition URL.
+ * Primary: Atom <id>. Fallback: resolved safe HTTP(S) acquisition URL.
  */
 export function getEntryId(pub: OPDSPublication, baseURL: string): string | undefined {
-  const id = pub?.metadata?.id || pub?.metadata?.identifier;
+  if (!pub || typeof pub !== 'object') return undefined;
+  const meta = pub.metadata && typeof pub.metadata === 'object' ? pub.metadata : undefined;
+  const id = coerceEntryId(meta?.id) || coerceEntryId(meta?.identifier);
   if (id) return id;
   const acqLink = getAcquisitionLink(pub);
-  if (acqLink)
-    return resolveSafeHttpURL(acqLink.href, baseURL) ?? resolveURL(acqLink.href, baseURL);
+  if (acqLink) return resolveSafeHttpURL(acqLink.href, baseURL) ?? undefined;
   return undefined;
 }
 
@@ -125,8 +185,14 @@ export function getEntryId(pub: OPDSPublication, baseURL: string): string | unde
  * Extract the rel=next pagination URL from a feed.
  */
 export function getNextPageUrl(feed: OPDSFeed): string | undefined {
-  if (!Array.isArray(feed.links)) return undefined;
-  const nextLink = feed.links.find((link) => getLinkRels(link?.rel).includes('next'));
+  if (!feed || typeof feed !== 'object' || !Array.isArray(feed.links)) return undefined;
+  const nextLink = feed.links.find(
+    (link) =>
+      link &&
+      typeof link === 'object' &&
+      typeof link.href === 'string' &&
+      getLinkRels(link.rel).includes('next'),
+  );
   return nextLink?.href;
 }
 
@@ -150,6 +216,7 @@ export function collectNewEntries(
   const items: PendingItem[] = [];
   const seenInBatch = new Set<string>();
   for (const pub of allPubs) {
+    if (!pub || typeof pub !== 'object') continue;
     const entryId = getEntryId(pub, baseURL);
     if (!entryId) continue;
     if (knownIds.has(entryId)) continue;
@@ -157,18 +224,23 @@ export function collectNewEntries(
 
     const acqLink = getAcquisitionLink(pub);
     if (!acqLink) continue;
+    if (!resolveSafeHttpURL(acqLink.href, baseURL)) continue;
 
     seenInBatch.add(entryId);
-    const metadata = getOPDSBookMetadata(pub);
-    const updated =
-      pub?.metadata?.updated ?? (pub?.metadata as { modified?: string } | undefined)?.modified;
+    const metadata = getOPDSBookMetadata(sanitizePublicationMetadata(pub));
+    const rawUpdated =
+      pub?.metadata?.updated ?? (pub?.metadata as { modified?: unknown } | undefined)?.modified;
+    const updated = typeof rawUpdated === 'string' ? rawUpdated : undefined;
     items.push({
       entryId,
-      title: getOPDSLocalizedText(pub?.metadata?.title) || acqLink.title || 'Untitled',
+      title:
+        getOPDSLocalizedText(pub?.metadata?.title) ||
+        (typeof acqLink.title === 'string' ? acqLink.title : '') ||
+        'Untitled',
       acquisitionHref: acqLink.href,
       coverHref: getOPDSCoverHref(pub),
       metadata: Object.keys(metadata).length ? metadata : undefined,
-      mimeType: acqLink.type ?? 'application/octet-stream',
+      mimeType: typeof acqLink.type === 'string' ? acqLink.type : 'application/octet-stream',
       updated,
       baseURL,
     });
@@ -195,6 +267,7 @@ export async function fetchFeed(
   catalog: OPDSCatalog,
   visited: Set<string> = new Set(),
   depth = 0,
+  signal?: AbortSignal,
 ): Promise<{ feed: OPDSFeed; baseURL: string } | null> {
   const safeUrl = resolveSafeHttpURL(url, catalog.url);
   if (!safeUrl || visited.has(safeUrl)) return null;
@@ -206,29 +279,46 @@ export async function fetchFeed(
   const reqHeaders = sameOrigin ? customHeaders : {};
 
   const useProxy = isWebAppPlatform();
-  const res = await fetchWithAuth(
-    safeUrl,
-    reqUsername,
-    reqPassword,
-    useProxy,
-    {},
-    reqHeaders,
-    allowsSelfSignedCertAt(catalog, safeUrl),
-  );
-  if (!res.ok) {
-    console.error(`OPDS sync: failed to fetch ${safeUrl}: ${res.status} ${res.statusText}`);
-    return null;
+  const timeoutController = signal ? null : new AbortController();
+  const timeoutId = timeoutController
+    ? setTimeout(() => timeoutController.abort(), DEFAULT_FEED_TIMEOUT_MS)
+    : undefined;
+  const effectiveSignal = signal ?? timeoutController?.signal;
+
+  let res: Response;
+  let text: string;
+  try {
+    res = await fetchWithAuth(
+      safeUrl,
+      reqUsername,
+      reqPassword,
+      useProxy,
+      effectiveSignal ? { signal: effectiveSignal } : {},
+      reqHeaders,
+      allowsSelfSignedCertAt(catalog, safeUrl),
+    );
+    if (!res.ok) {
+      console.error(`OPDS sync: failed to fetch ${safeUrl}: ${res.status} ${res.statusText}`);
+      return null;
+    }
+    text = await res.text();
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
   }
 
   const baseURL = normalizeResponseBaseURL(res.url, safeUrl, res.headers?.get?.('x-final-url'));
-  const text = await res.text();
 
   if (looksLikeXMLContent(text)) {
     const doc = parseOPDSXML(text);
-    const { localName } = doc.documentElement;
+    const localName = doc?.documentElement?.localName;
 
     if (localName === 'feed') {
-      return { feed: getFeed(doc) as OPDSFeed, baseURL };
+      try {
+        return { feed: getFeed(doc) as OPDSFeed, baseURL };
+      } catch (error) {
+        console.error(`OPDS sync: failed to parse XML feed at ${safeUrl}:`, error);
+        return null;
+      }
     }
 
     // HTML auto-discovery (bounded to prevent cyclic redirects)
@@ -251,6 +341,7 @@ export async function fetchFeed(
             catalog,
             visited,
             depth + 1,
+            signal,
           );
         }
       }
@@ -279,7 +370,9 @@ function hasRel(item: LinkLike, target: string): boolean {
 }
 
 function isEligibleNewnessHeuristicCandidate(item: LinkLike): boolean {
-  if (item.type && !isOPDSCatalog(item.type)) return false;
+  if (item.type !== undefined) {
+    if (typeof item.type !== 'string' || !isOPDSCatalog(item.type)) return false;
+  }
   const rels = getLinkRels(item.rel);
   if (rels.some((r) => NEWNESS_SKIP_RELS.has(r))) return false;
   return true;
@@ -311,7 +404,8 @@ export function findNewestFeedURL(feed: OPDSFeed, baseURL: string): string | und
 
   // 1. Strong match by rel.
   for (const c of candidates) {
-    if (c.href && hasRel(c, SORT_NEW_REL)) {
+    if (!c || typeof c !== 'object') continue;
+    if (typeof c.href === 'string' && c.href && hasRel(c, SORT_NEW_REL)) {
       const safe = resolveSafeHttpURL(c.href, baseURL);
       if (safe) return safe;
     }
@@ -319,8 +413,11 @@ export function findNewestFeedURL(feed: OPDSFeed, baseURL: string): string | und
 
   // 2. Title keyword.
   for (const c of candidates) {
+    if (!c || typeof c !== 'object') continue;
     if (
+      typeof c.href === 'string' &&
       c.href &&
+      typeof c.title === 'string' &&
       c.title &&
       isEligibleNewnessHeuristicCandidate(c) &&
       NEWNESS_TITLE_RE.test(c.title)
@@ -332,7 +429,13 @@ export function findNewestFeedURL(feed: OPDSFeed, baseURL: string): string | und
 
   // 3. Href shape — last resort for catalogs that don't label their links.
   for (const c of candidates) {
-    if (c.href && isEligibleNewnessHeuristicCandidate(c) && NEWNESS_HREF_RE.test(c.href)) {
+    if (!c || typeof c !== 'object') continue;
+    if (
+      typeof c.href === 'string' &&
+      c.href &&
+      isEligibleNewnessHeuristicCandidate(c) &&
+      NEWNESS_HREF_RE.test(c.href)
+    ) {
       const safe = resolveSafeHttpURL(c.href, baseURL);
       if (safe) return safe;
     }
@@ -368,10 +471,12 @@ const CRAWL_SKIP_RELS = [REL.FACET, 'self', 'start', 'up', 'top', 'search'];
 export function getSubsectionURLs(feed: OPDSFeed, baseURL: string): string[] {
   const urls: string[] = [];
   for (const item of Array.isArray(feed.navigation) ? feed.navigation : []) {
-    if (!item.href) continue;
+    if (!item || typeof item !== 'object') continue;
+    if (typeof item.href !== 'string' || !item.href) continue;
     const rels = getLinkRels(item.rel);
     if (rels.some((rel) => CRAWL_SKIP_RELS.includes(rel))) continue;
-    if (item.type && !isOPDSCatalog(item.type)) continue;
+    if (item.type !== undefined && (typeof item.type !== 'string' || !isOPDSCatalog(item.type)))
+      continue;
     const safe = resolveSafeHttpURL(item.href, baseURL);
     if (safe) urls.push(safe);
   }
@@ -404,6 +509,7 @@ async function crawlFeeds(
   const queue: Array<{ url: string; depth: number; page: number }> = [];
 
   const processFeed = (feed: OPDSFeed, baseURL: string, depth: number, page: number) => {
+    ctx.visited.add(baseURL);
     const newItems = collectNewEntries(feed, ctx.knownIds, baseURL);
     // Mark as known so a book listed by several crawled feeds is only
     // collected once.
@@ -412,8 +518,8 @@ async function crawlFeeds(
 
     const nextHref = getNextPageUrl(feed);
     if (nextHref && page < MAX_PAGES_PER_FEED) {
-      const nextURL = resolveURL(nextHref, baseURL);
-      if (!ctx.visited.has(nextURL)) {
+      const nextURL = resolveSafeHttpURL(nextHref, baseURL);
+      if (nextURL && !ctx.visited.has(nextURL)) {
         ctx.visited.add(nextURL);
         queue.push({ url: nextURL, depth, page: page + 1 });
       }
@@ -442,6 +548,7 @@ async function crawlFeeds(
     );
     fetches++;
     if (!next) continue;
+    ctx.visited.add(next.baseURL);
     processFeed(next.feed, next.baseURL, node.depth, node.page);
   }
   if (queue.length > 0) {
@@ -492,6 +599,7 @@ export async function checkFeedForNewItems(
 
   const root = await fetchFeed(catalog.url, username, password, customHeaders, catalog);
   if (!root) return [];
+  visited.add(root.baseURL);
 
   const ctx: CrawlContext = {
     catalog,
@@ -508,7 +616,10 @@ export async function checkFeedForNewItems(
     if (!visited.has(newestURL)) {
       visited.add(newestURL);
       const newest = await fetchFeed(newestURL, username, password, customHeaders, catalog);
-      if (newest && feedHasContent(newest.feed)) return crawlFeeds(newest, ctx);
+      if (newest) {
+        visited.add(newest.baseURL);
+        if (feedHasContent(newest.feed)) return crawlFeeds(newest, ctx);
+      }
     }
     // Broken or empty "by newest" feed: fall back to the root feed's own
     // publications, still without crawling navigation.

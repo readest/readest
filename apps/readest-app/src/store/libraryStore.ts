@@ -4,6 +4,7 @@ import { EnvConfigType, isTauriAppPlatform } from '@/services/environment';
 import { BOOK_UNGROUPED_NAME } from '@/services/constants';
 import { md5Fingerprint } from '@/utils/md5';
 import { isMainAppWindow } from '@/utils/window';
+import { isVirtualOPDSBook } from '@/services/opds/virtualBook';
 
 interface LibraryState {
   library: Book[]; // might contain deleted books
@@ -106,18 +107,21 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   setCheckLastOpenBooks: (check) => set({ checkLastOpenBooks: check }),
   setCheckPendingLaunchLink: (check) => set({ checkPendingLaunchLink: check }),
   setLibrary: (books) => {
+    const persistedBooks = books.filter((b) => !isVirtualOPDSBook(b));
     const coverThumbnails = new Map(get().coverThumbnails);
     const liveCoverHashes = new Map(
-      books.filter((book) => !book.deletedAt).map((book) => [book.hash, book.coverHash ?? null]),
+      persistedBooks
+        .filter((book) => !book.deletedAt)
+        .map((book) => [book.hash, book.coverHash ?? null]),
     );
     for (const [hash, thumbnail] of coverThumbnails) {
       if (liveCoverHashes.get(hash) !== thumbnail.coverHash) coverThumbnails.delete(hash);
     }
     set({
-      library: books,
+      library: persistedBooks,
       libraryLoaded: true,
-      hashIndex: buildHashIndex(books),
-      visibleLibrary: books.filter((b) => !b.deletedAt),
+      hashIndex: buildHashIndex(persistedBooks),
+      visibleLibrary: persistedBooks.filter((b) => !b.deletedAt),
       coverThumbnails,
     });
     get().refreshGroups();
@@ -185,7 +189,8 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     books: Book[],
     options?: { skipSave?: boolean },
   ) => {
-    if (!books?.length) return;
+    const persistedBooks = books?.filter((b) => !isVirtualOPDSBook(b)) ?? [];
+    if (!persistedBooks.length) return;
 
     // Hardening: if a caller (e.g. /send, the inbox drainer) hits us before
     // `setLibrary` has populated the store, merging against the empty
@@ -195,7 +200,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     const { libraryLoaded, refreshGroups } = get();
     if (!libraryLoaded) {
       const appService = await envConfig.getAppService();
-      library = await appService.loadLibraryBooks();
+      library = (await appService.loadLibraryBooks()).filter((b) => !isVirtualOPDSBook(b));
       set({
         library,
         libraryLoaded: true,
@@ -204,7 +209,9 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       });
     }
 
-    const newLibrary = Array.from(new Map([...library, ...books].map((b) => [b.hash, b])).values());
+    const newLibrary = Array.from(
+      new Map([...library, ...persistedBooks].map((b) => [b.hash, b])).values(),
+    );
     set({
       library: newLibrary,
       hashIndex: buildHashIndex(newLibrary),

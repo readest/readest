@@ -42,6 +42,7 @@ import { nextThemeMode } from '@/utils/ambientLight';
 import { saveViewSettings } from '@/helpers/settings';
 import { canToggleFullScreen, toggleFullScreen } from '@/utils/window';
 import { setCoverSpread } from '@/utils/spread';
+import { isOPDSBackedBook } from '@/services/opds/virtualBook';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
 
@@ -196,7 +197,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
 
   const handleShare = () => {
     setIsDropdownOpen?.(false);
-    if (!bookData?.book) return;
+    if (!bookData?.book || isOPDSBackedBook(bookData.book)) return;
     const progress = getProgress(bookKey);
     eventDispatcher.dispatch('show-share-dialog', {
       book: bookData.book,
@@ -638,9 +639,13 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
       <MenuItem label={_('Reading Statistics')} Icon={PiChartBar} onClick={openReadingStats} />
       <MenuItem label={_('Vocabulary')} Icon={PiCardsThree} onClick={openVocabulary} />
       <MenuItem label={_('Settings')} Icon={PiGear} onClick={openSettingsDialog} />
-      <hr aria-hidden='true' className='border-base-300 my-1' />
+      {!isOPDSBackedBook(bookData?.book) && (
+        <>
+          <hr aria-hidden='true' className='border-base-300 my-1' />
 
-      <MenuItem label={_('Share Book')} Icon={IoShareOutline} onClick={handleShare} />
+          <MenuItem label={_('Share Book')} Icon={IoShareOutline} onClick={handleShare} />
+        </>
+      )}
     </Menu>
   );
 };

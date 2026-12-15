@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { bookshelfStreamKeys, createBookFilter } from '@/app/library/utils/libraryUtils';
 import { buildBookshelfRows, type ShelfSection } from '@/app/library/components/BookshelfStream';
+import { shouldSortOPDSSection } from '@/app/library/components/Bookshelf';
+import { useLibraryStore } from '@/store/libraryStore';
+import { LibrarySortByType } from '@/types/settings';
+import type { EnvConfigType } from '@/services/environment';
 import {
   buildOPDSVirtualBooksByCatalog,
   dedupeOPDSPinnedCatalogs,
@@ -234,5 +238,126 @@ describe('opdsBookshelfUtils virtual OPDS dedup, search merge, selection, and em
     expect(shouldShowLibraryEmptyState(0, 1)).toBe(false);
     expect(shouldShowLibraryEmptyState(0, 0)).toBe(true);
     expect(shouldShowLibraryEmptyState(2, 0)).toBe(false);
+  });
+});
+
+describe('useLibraryStore virtual OPDS book persistence guards', () => {
+  const makeBook = (hash: string, overrides: Partial<Book> = {}): Book => ({
+    hash,
+    format: 'EPUB',
+    title: `Book ${hash}`,
+    author: 'Author',
+    createdAt: 1000,
+    updatedAt: 1000,
+    ...overrides,
+  });
+
+  const virtualBook = makeBook('opds:abc123/entry-1', {
+    opdsSource: {
+      catalogId: 'cat-1',
+      catalogName: 'Calibre',
+      entryId: 'entry-1',
+      acquisitionUrl: 'https://books.example.com/1.epub',
+      mimeType: 'application/epub+zip',
+      virtual: true,
+    },
+  });
+
+  const downloadedOpdsBook = makeBook('real-hash-1', {
+    downloadedAt: 2000,
+    opdsSource: {
+      catalogId: 'cat-1',
+      catalogName: 'Calibre',
+      entryId: 'entry-1',
+      acquisitionUrl: 'https://books.example.com/1.epub',
+      mimeType: 'application/epub+zip',
+      virtual: false,
+    },
+  });
+
+  beforeEach(() => {
+    useLibraryStore.setState({
+      library: [],
+      libraryLoaded: true,
+      hashIndex: new Map(),
+      visibleLibrary: [],
+      groups: {},
+    });
+  });
+
+  it('filters virtual OPDS books out of setLibrary', () => {
+    useLibraryStore.getState().setLibrary([virtualBook, downloadedOpdsBook]);
+    expect(useLibraryStore.getState().library.map((b) => b.hash)).toEqual(['real-hash-1']);
+    expect(useLibraryStore.getState().visibleLibrary.map((b) => b.hash)).toEqual(['real-hash-1']);
+  });
+
+  it('rejects virtual OPDS books in updateBooks without calling saveLibraryBooks', async () => {
+    const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+    const loadLibraryBooks = vi.fn().mockResolvedValue([]);
+    const envConfig = {
+      getAppService: vi.fn().mockResolvedValue({ saveLibraryBooks, loadLibraryBooks }),
+    } as unknown as EnvConfigType;
+
+    await useLibraryStore.getState().updateBooks(envConfig, [virtualBook]);
+    expect(useLibraryStore.getState().library).toEqual([]);
+    expect(saveLibraryBooks).not.toHaveBeenCalled();
+
+    await useLibraryStore.getState().updateBooks(envConfig, [virtualBook, downloadedOpdsBook]);
+    expect(useLibraryStore.getState().library.map((b) => b.hash)).toEqual(['real-hash-1']);
+    expect(saveLibraryBooks).toHaveBeenCalledTimes(1);
+    expect(saveLibraryBooks).toHaveBeenCalledWith([downloadedOpdsBook]);
+  });
+});
+
+describe('shouldSortOPDSSection', () => {
+  it('skips sorting for Custom sort regardless of direction or secondary sort', () => {
+    expect(
+      shouldSortOPDSSection({
+        by: LibrarySortByType.Custom,
+        ascending: false,
+        thenBy: 'none',
+      }),
+    ).toBe(false);
+    expect(
+      shouldSortOPDSSection({
+        by: LibrarySortByType.Custom,
+        ascending: true,
+        thenBy: LibrarySortByType.Title,
+      }),
+    ).toBe(false);
+  });
+
+  it('skips sorting for default Updated descending with no secondary sort', () => {
+    expect(
+      shouldSortOPDSSection({
+        by: LibrarySortByType.Updated,
+        ascending: false,
+        thenBy: 'none',
+      }),
+    ).toBe(false);
+  });
+
+  it('sorts when Updated is ascending, has a secondary sort, or uses another primary key', () => {
+    expect(
+      shouldSortOPDSSection({
+        by: LibrarySortByType.Updated,
+        ascending: true,
+        thenBy: 'none',
+      }),
+    ).toBe(true);
+    expect(
+      shouldSortOPDSSection({
+        by: LibrarySortByType.Updated,
+        ascending: false,
+        thenBy: LibrarySortByType.Title,
+      }),
+    ).toBe(true);
+    expect(
+      shouldSortOPDSSection({
+        by: LibrarySortByType.Title,
+        ascending: false,
+        thenBy: 'none',
+      }),
+    ).toBe(true);
   });
 });

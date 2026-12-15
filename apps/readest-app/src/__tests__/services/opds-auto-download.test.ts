@@ -820,4 +820,37 @@ describe('OPDS auto-download orchestrator', () => {
       true,
     );
   });
+
+  it('does not push skipped (downloaded: false) books into newBooks or onBooksImported', async () => {
+    freshStatePerLoad();
+    const catalogs: OPDSCatalog[] = [
+      { id: 'cat-1', name: 'Shelf', url: 'https://shelf.example.com/opds', autoDownload: true },
+    ];
+    vi.mocked(checkFeedForNewItems).mockResolvedValue([
+      {
+        entryId: 'urn:shelf:offloaded-1',
+        title: 'Already Imported Book',
+        acquisitionHref: '/dl/already.epub',
+        mimeType: 'application/epub+zip',
+        baseURL: 'https://shelf.example.com/opds',
+      },
+    ]);
+    vi.mocked(findBookByOPDSSources).mockResolvedValueOnce({
+      hash: 'existing-offloaded-hash',
+      title: 'Already Imported Book',
+      downloadedAt: null,
+    } as never);
+    const onBooksImported = vi.fn(async () => {});
+
+    const result = await syncSubscribedCatalogs(catalogs, appService, [], onBooksImported);
+
+    expect(downloadFile).not.toHaveBeenCalled();
+    expect(result.newBooks).toEqual([]);
+    expect(result.totalNewBooks).toBe(0);
+    expect(onBooksImported).not.toHaveBeenCalled();
+    const savedState = vi
+      .mocked(saveSubscriptionState)
+      .mock.calls.at(-1)![1] as OPDSSubscriptionState;
+    expect(savedState.knownEntryIds).toContain('urn:shelf:offloaded-1');
+  });
 });

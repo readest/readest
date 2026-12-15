@@ -13,6 +13,7 @@ import { useThemeStore } from '@/store/themeStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { LibrarySearchConfig, LibrarySearchTarget } from '@/types/book';
 import { useLibraryStore } from '@/store/libraryStore';
+import { isVirtualOPDSBook } from '@/services/opds/virtualBook';
 import { useTrafficLight } from '@/hooks/useTrafficLight';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import useShortcuts from '@/hooks/useShortcuts';
@@ -137,6 +138,9 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
 
   const windowButtonVisible = appService?.hasWindowBar && !isTrafficLightVisible;
   const currentBooksCount = currentBookshelf.length;
+  const searchableTextBooksCount = currentBookshelf.filter(
+    (book) => !isVirtualOPDSBook(book),
+  ).length;
 
   if (!insets) return null;
 
@@ -231,7 +235,9 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               }}
               placeholder={
                 searchTarget === 'text'
-                  ? _('Search contents in {{count}} Book(s)...', { count: currentBooksCount })
+                  ? _('Search contents in {{count}} Book(s)...', {
+                      count: searchableTextBooksCount,
+                    })
                   : currentBooksCount > 1
                     ? _('Search in {{count}} Book(s)...', {
                         count: currentBooksCount,

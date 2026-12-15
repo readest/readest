@@ -1,4 +1,5 @@
 import type { ClientOptions } from '@tauri-apps/plugin-http';
+import { isTauriAppPlatform } from '@/services/environment';
 
 /**
  * Per-server choice to accept self-signed or mismatched TLS certificates on
@@ -51,10 +52,11 @@ const SAFE_CROSS_ORIGIN_HEADERS = new Set([
 ]);
 
 /**
- * Fetches `url` under a server's certificate choice. An accepted self-signed
- * certificate covers the request's own origin only, so redirects are followed
- * here hop by hop: a hop to another origin is verified and sent without
- * credentials, as the HTTP client does for any cross-host redirect.
+ * Fetches `url` under a server's certificate choice. On Tauri (or whenever
+ * self-signed certificates are allowed), redirects are followed here hop by
+ * hop: hops within the starting origin apply `tlsFetchOptions(allowSelfSigned)`,
+ * and the first hop to another origin is verified and strips non-allowlisted
+ * headers (such as `Authorization`, `Cookie`, and custom credentials).
  */
 export const tlsFetch = async (
   fetch: TlsAwareFetch,
@@ -62,11 +64,12 @@ export const tlsFetch = async (
   init: RequestInit,
   allowSelfSigned: boolean,
 ): Promise<Response> => {
-  if (!allowSelfSigned) return fetch(url, init);
+  if (!allowSelfSigned && !isTauriAppPlatform()) return fetch(url, init);
   const start = url;
   let request = init;
+  const sameOriginOptions = tlsFetchOptions(allowSelfSigned);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const res = await fetch(url, { ...request, ...tlsFetchOptions(true), maxRedirections: 0 });
+    const res = await fetch(url, { ...request, ...sameOriginOptions, maxRedirections: 0 });
     if (!REDIRECT_STATUSES.has(res.status)) return res;
     const location = res.headers.get('Location');
     if (!location) return res;

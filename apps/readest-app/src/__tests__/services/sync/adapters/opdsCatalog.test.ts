@@ -6,6 +6,7 @@ import {
   OPDS_CATALOG_KIND,
   OPDS_CATALOG_SCHEMA_VERSION,
 } from '@/services/sync/adapters/opdsCatalog';
+import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import type { OPDSCatalog } from '@/types/opds';
 import type { FieldEnvelope, Hlc, ReplicaRow } from '@/types/replica';
 
@@ -80,7 +81,7 @@ describe('opdsCatalogAdapter', () => {
     expect(fromRow?.showInBookshelf).toBe(true);
     expect(fromRow?.bookshelfFeedUrl).toBe('https://example.com/opds/new');
 
-    // Explicit false / empty string pack as tombstones so toggling off syncs cross-device
+    // Explicit false / empty string survive round-trip so toggling off syncs cross-device
     const clearedFields = opdsCatalogAdapter.pack({
       ...sample,
       showInBookshelf: false,
@@ -89,20 +90,78 @@ describe('opdsCatalogAdapter', () => {
     expect(clearedFields['showInBookshelf']).toBe(false);
     expect(clearedFields['bookshelfFeedUrl']).toBe('');
     const clearedUnpacked = opdsCatalogAdapter.unpack(clearedFields);
-    expect(clearedUnpacked.showInBookshelf).toBeUndefined();
-    expect(clearedUnpacked.bookshelfFeedUrl).toBeUndefined();
+    expect(clearedUnpacked.showInBookshelf).toBe(false);
+    expect(clearedUnpacked.bookshelfFeedUrl).toBe('');
 
     const clearedRow = makeRow();
     clearedRow.fields_jsonb['showInBookshelf'] = env(false);
     clearedRow.fields_jsonb['bookshelfFeedUrl'] = env('');
     const fromClearedRow = opdsCatalogAdapter.unpackRow(clearedRow, '');
-    expect(fromClearedRow?.showInBookshelf).toBeUndefined();
-    expect(fromClearedRow?.bookshelfFeedUrl).toBeUndefined();
+    expect(fromClearedRow?.showInBookshelf).toBe(false);
+    expect(fromClearedRow?.bookshelfFeedUrl).toBe('');
 
     // Absent fields stay undefined
     const plain = opdsCatalogAdapter.unpackRow(makeRow(), '');
     expect(plain?.showInBookshelf).toBeUndefined();
     expect(plain?.bookshelfFeedUrl).toBeUndefined();
+  });
+
+  test('pack omits showInBookshelf and bookshelfFeedUrl when undefined and emits false/empty string when explicitly cleared', () => {
+    const untouchedFields = opdsCatalogAdapter.pack(sample);
+    expect(untouchedFields).not.toHaveProperty('showInBookshelf');
+    expect(untouchedFields).not.toHaveProperty('bookshelfFeedUrl');
+
+    const clearedFields = opdsCatalogAdapter.pack({
+      ...sample,
+      showInBookshelf: false,
+      bookshelfFeedUrl: '',
+    });
+    expect(clearedFields).toHaveProperty('showInBookshelf', false);
+    expect(clearedFields).toHaveProperty('bookshelfFeedUrl', '');
+  });
+
+  test('applyRemoteCatalog preserves local showInBookshelf and bookshelfFeedUrl when older client omits those keys', () => {
+    useCustomOPDSStore.setState({
+      catalogs: [
+        {
+          ...sample,
+          showInBookshelf: true,
+          bookshelfFeedUrl: 'https://example.com/opds/new',
+        },
+      ],
+      loading: false,
+    });
+
+    const olderClientRemote = opdsCatalogAdapter.unpackRow(
+      makeRow({
+        fields_jsonb: {
+          ...makeRow().fields_jsonb,
+          name: env('Renamed Library'),
+        },
+      }),
+      '',
+    )!;
+    expect(olderClientRemote.showInBookshelf).toBeUndefined();
+    expect(olderClientRemote.bookshelfFeedUrl).toBeUndefined();
+
+    useCustomOPDSStore.getState().applyRemoteCatalog(olderClientRemote);
+    const preserved = useCustomOPDSStore.getState().findByContentId('cid')!;
+    expect(preserved.name).toBe('Renamed Library');
+    expect(preserved.showInBookshelf).toBe(true);
+    expect(preserved.bookshelfFeedUrl).toBe('https://example.com/opds/new');
+
+    // Explicit false / '' from remote clears local values
+    const clearedRow = makeRow({
+      fields_jsonb: {
+        ...makeRow().fields_jsonb,
+        showInBookshelf: env(false),
+        bookshelfFeedUrl: env(''),
+      },
+    });
+    useCustomOPDSStore.getState().applyRemoteCatalog(opdsCatalogAdapter.unpackRow(clearedRow, '')!);
+    const cleared = useCustomOPDSStore.getState().findByContentId('cid')!;
+    expect(cleared.showInBookshelf).toBe(false);
+    expect(cleared.bookshelfFeedUrl).toBe('');
   });
 
   test('kind + schemaVersion are stable constants', () => {

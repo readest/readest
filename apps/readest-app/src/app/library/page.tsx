@@ -64,6 +64,8 @@ import { useLibraryFileSync } from './hooks/useLibraryFileSync';
 import { useBookTransferActions } from './hooks/useBookTransferActions';
 import { useOPDSVirtualBooks } from './hooks/useOPDSVirtualBooks';
 import { isOPDSBackedBook, isVirtualOPDSBook } from '@/services/opds/virtualBook';
+import { deleteOPDSMappingsByBookHash } from '@/services/opds/sourceMap';
+import { useOPDSVirtualLibraryStore } from '@/store/opdsVirtualLibraryStore';
 import { useAbsOfflineDownload } from './hooks/useAbsOfflineDownload';
 import { useAutoImportFolders } from './hooks/useAutoImportFolders';
 import { isBookDetailsPinned, useCanPinBookDetails } from './hooks/useBookTap';
@@ -1344,6 +1346,14 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           }
           await updateBook(envConfig, book);
           clearBookData(book.hash);
+          if (deleteAction === 'both' || deleteAction === 'purge') {
+            useOPDSVirtualLibraryStore.getState().removeMappingsByBookHash(book.hash);
+            if (appService) {
+              void deleteOPDSMappingsByBookHash(appService, book.hash).catch((error) => {
+                console.warn('[OPDS] failed to delete OPDS mappings for book:', error);
+              });
+            }
+          }
           if (syncBooks) pushLibrary();
         }
 
@@ -1354,7 +1364,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         // remote directory on its next run, so the removal is already covered.
         // ("Remove from Cloud Only" is not offered for those providers — see
         // BookDetailModal.)
-        if (deleteAction === 'cloud' || deleteAction === 'both' || deleteAction === 'purge') {
+        if (
+          !isOPDSBackedBook(book) &&
+          (deleteAction === 'cloud' || deleteAction === 'both' || deleteAction === 'purge')
+        ) {
           if (isReadestCloudStorageActive(useSettingsStore.getState().settings)) {
             const transferId = transferManager.queueDelete(book, 1, true);
             if (!transferId) {
@@ -2072,25 +2085,23 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     saveSysSettings(envConfig, 'libraryBookDetailsPinned', !isDetailsPinned);
   };
 
-  const isVirtualDetailsBook = isVirtualOPDSBook(showDetailsBook);
   const bookDetailProps = {
     onClose: () => setShowDetailsBook(null),
     onTogglePin: canPinDetails ? handleToggleDetailsPin : undefined,
     // Pinned with none picked, the shelf's first book is shown: editing it picks it.
-    onEditMetadata: isVirtualDetailsBook ? undefined : setShowDetailsBook,
-    handleBookUpload: isVirtualDetailsBook ? undefined : handleBookUpload,
+    onEditMetadata: setShowDetailsBook,
+    handleBookUpload,
     handleBookDownload,
-    handleBookDelete: isVirtualDetailsBook ? undefined : handleBookDelete('both'),
+    handleBookDelete: handleBookDelete('both'),
     // Readest storage only. A third-party provider mirrors the library, so
     // removing just its cloud copy is not expressible: the next sync would
     // upload the still-local book straight back (#5084).
-    handleBookDeleteCloudBackup:
-      !isVirtualDetailsBook && isReadestCloudStorageActive(settings)
-        ? handleBookDelete('cloud')
-        : undefined,
-    handleBookDeleteLocalCopy: isVirtualDetailsBook ? undefined : handleBookDelete('local'),
-    handleBookPurge: isVirtualDetailsBook ? undefined : handleBookDelete('purge'),
-    handleBookMetadataUpdate: isVirtualDetailsBook ? undefined : handleUpdateMetadata,
+    handleBookDeleteCloudBackup: isReadestCloudStorageActive(settings)
+      ? handleBookDelete('cloud')
+      : undefined,
+    handleBookDeleteLocalCopy: handleBookDelete('local'),
+    handleBookPurge: handleBookDelete('purge'),
+    handleBookMetadataUpdate: handleUpdateMetadata,
     handleBookOfflineDownload: isTauriAppPlatform() ? handleBookOfflineDownload : undefined,
     offlinePremiumLabel,
     onMetadataValueClick: handleMetadataValueClick,

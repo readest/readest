@@ -29,9 +29,13 @@ import {
   fetchCachedOPDSImageUrl,
   getOPDSCoverHref,
   getOPDSImageCacheFilename,
+  isOPDSBlobUrlRevoked,
+  isValidImageBytes,
   onOPDSBlobUrlEvicted,
   releaseOPDSBlobUrl,
+  retainOPDSBlobUrl,
 } from '@/services/opds/cover';
+import { setCachedBlobUrl } from '@/services/opds/blobUrlCache';
 import { downloadFile } from '@/libs/storage';
 import {
   probeAuth,
@@ -42,7 +46,23 @@ import {
 } from '@/app/opds/utils/opdsReq';
 import { isTauriAppPlatform } from '@/services/environment';
 
-const createMockAppService = (coverBytes = new Uint8Array([1, 2, 3]).buffer) =>
+const VALID_PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00])
+  .buffer;
+const VALID_JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]).buffer;
+const VALID_GIF_BYTES = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00]).buffer;
+const VALID_WEBP_BYTES = new Uint8Array([
+  0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+]).buffer;
+const VALID_AVIF_BYTES = new Uint8Array([
+  0x00, 0x00, 0x00, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66,
+]).buffer;
+const HTML_BYTES = new TextEncoder().encode(
+  '<!doctype html><html><body>Login</body></html>',
+).buffer;
+const SVG_BYTES = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>').buffer;
+const JSON_BYTES = new TextEncoder().encode('{"error":"unauthorized"}').buffer;
+
+const createMockAppService = (coverBytes: ArrayBuffer = VALID_PNG_BYTES) =>
   ({
     resolveFilePath: vi.fn(async (path: string) => `/cache/${path}`),
     readFile: vi.fn(async () => coverBytes),
@@ -68,6 +88,23 @@ const createBook = (): Book =>
   }) as Book;
 
 const publicationWith = (images: OPDSGenericLink[] | undefined) => ({ images });
+
+describe('isValidImageBytes', () => {
+  it('accepts PNG, JPEG, GIF, WebP, and AVIF signatures', () => {
+    expect(isValidImageBytes(VALID_PNG_BYTES)).toBe(true);
+    expect(isValidImageBytes(VALID_JPEG_BYTES)).toBe(true);
+    expect(isValidImageBytes(VALID_GIF_BYTES)).toBe(true);
+    expect(isValidImageBytes(VALID_WEBP_BYTES)).toBe(true);
+    expect(isValidImageBytes(VALID_AVIF_BYTES)).toBe(true);
+  });
+
+  it('rejects HTML, SVG, JSON, and empty buffers', () => {
+    expect(isValidImageBytes(HTML_BYTES)).toBe(false);
+    expect(isValidImageBytes(SVG_BYTES)).toBe(false);
+    expect(isValidImageBytes(JSON_BYTES)).toBe(false);
+    expect(isValidImageBytes(new ArrayBuffer(0))).toBe(false);
+  });
+});
 
 describe('getOPDSCoverHref', () => {
   it('prefers the full cover link over the thumbnail', () => {
@@ -218,6 +255,51 @@ describe('applyOPDSCover', () => {
     expect(appService.writeFile).not.toHaveBeenCalled();
     expect(book.coverHash).toBe('embedded-cover-hash');
   });
+
+  it('rejects HTML disguised as application/octet-stream and accepts PNG, JPEG, and WebP', async () => {
+    vi.mocked(downloadFile).mockResolvedValue({ 'content-type': 'application/octet-stream' });
+    const htmlApp = createMockAppService(HTML_BYTES);
+    const htmlBook = createBook();
+
+    const htmlApplied = await applyOPDSCover({
+      appService: htmlApp,
+      book: htmlBook,
+      coverUrl: 'https://cwa.example.com/cover/login',
+    });
+    expect(htmlApplied).toBe(false);
+    expect(htmlApp.writeFile).not.toHaveBeenCalled();
+    expect(htmlBook.coverHash).toBe('embedded-cover-hash');
+
+    for (const bytes of [VALID_PNG_BYTES, VALID_JPEG_BYTES, VALID_WEBP_BYTES]) {
+      const appService = createMockAppService(bytes);
+      const applied = await applyOPDSCover({
+        appService,
+        book: createBook(),
+        coverUrl: 'https://cwa.example.com/cover/valid',
+      });
+      expect(applied).toBe(true);
+      expect(appService.writeFile).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('scopes allowSelfSignedCert to same-origin cover URLs', async () => {
+    const appService = createMockAppService();
+
+    await applyOPDSCover({
+      appService,
+      book: createBook(),
+      coverUrl: 'https://cdn.other.com/cover.jpg',
+      catalogUrl: 'https://books.example.com/opds',
+      allowSelfSignedCert: true,
+    });
+
+    expect(downloadFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://cdn.other.com/cover.jpg',
+        skipSslVerification: false,
+      }),
+    );
+  });
 });
 
 describe('getOPDSImageCacheFilename', () => {
@@ -295,20 +377,20 @@ describe('fetchCachedOPDSImageUrl', () => {
     expect(downloadFile).not.toHaveBeenCalled();
   });
 
-  it('rejects HTML and 0-byte responses without committing to cache and cleans up temp file', async () => {
-    const appService = createMockAppService();
-    vi.mocked(downloadFile).mockResolvedValueOnce({ 'content-type': 'text/html; charset=utf-8' });
+  it('rejects HTML disguised as application/octet-stream and 0-byte responses without committing to cache', async () => {
+    const htmlApp = createMockAppService(HTML_BYTES);
+    vi.mocked(downloadFile).mockResolvedValueOnce({ 'content-type': 'application/octet-stream' });
 
     await expect(
       fetchCachedOPDSImageUrl({
-        appService,
+        appService: htmlApp,
         url: 'https://auth.example.com/login-redirect.jpg',
         username: 'u',
         password: 'p',
       }),
-    ).rejects.toThrow('Unexpected HTML response');
-    expect(appService.copyFile).not.toHaveBeenCalled();
-    expect(appService.deleteFile).toHaveBeenCalledTimes(1);
+    ).rejects.toThrow('Invalid image response');
+    expect(htmlApp.copyFile).not.toHaveBeenCalled();
+    expect(htmlApp.deleteFile).toHaveBeenCalledTimes(1);
 
     // 0-byte body rejection
     const emptyApp = createMockAppService(new ArrayBuffer(0));
@@ -323,6 +405,20 @@ describe('fetchCachedOPDSImageUrl', () => {
     ).rejects.toThrow('Empty response body');
     expect(emptyApp.copyFile).not.toHaveBeenCalled();
     expect(emptyApp.deleteFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts PNG, JPEG, and WebP bytes in fetchCachedOPDSImageUrl', async () => {
+    for (const [idx, bytes] of [VALID_PNG_BYTES, VALID_JPEG_BYTES, VALID_WEBP_BYTES].entries()) {
+      const appService = createMockAppService(bytes);
+      const resolved = await fetchCachedOPDSImageUrl({
+        appService,
+        url: `https://auth.example.com/magic-${idx}.img`,
+        username: 'u',
+        password: 'p',
+      });
+      expect(resolved).toMatch(/^asset:\/\//);
+      expect(appService.copyFile).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('bypasses fast path for self-signed HTTPS on Tauri and for embedded URL credentials', async () => {
@@ -395,7 +491,7 @@ describe('fetchCachedOPDSImageUrl', () => {
     expect(downloadFile).toHaveBeenCalledTimes(3);
   });
 
-  it('strips credentials and customHeaders when cover URL is cross-origin to catalogUrl', async () => {
+  it('strips credentials, customHeaders, and allowSelfSignedCert when cover URL is cross-origin to catalogUrl', async () => {
     const appService = createMockAppService();
     const url = await fetchCachedOPDSImageUrl({
       appService,
@@ -404,6 +500,7 @@ describe('fetchCachedOPDSImageUrl', () => {
       username: 'alice',
       password: 'secret',
       customHeaders: { 'X-Token': 'secret' },
+      allowSelfSignedCert: true,
     });
     expect(url).toBe('https://cdn.other.com/cover.jpg');
     expect(probeAuth).not.toHaveBeenCalled();
@@ -437,14 +534,20 @@ describe('fetchCachedOPDSImageUrl', () => {
     );
   });
 
-  it('coordinates single-owner blob: URL release and eviction notifications', async () => {
-    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  it('notifies eviction listeners before revoking, handles LRU eviction, and protects retained URLs', async () => {
+    const callOrder: string[] = [];
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation((u: string) => {
+      callOrder.push(`revoke:${u}`);
+    });
     const evicted: string[] = [];
-    const unsubscribe = onOPDSBlobUrlEvicted((u) => evicted.push(u));
+    const unsubscribe = onOPDSBlobUrlEvicted((u) => {
+      evicted.push(u);
+      callOrder.push(`evict:${u}`);
+    });
 
-    const blobUrl = 'blob:https://app.test/cover-single-owner-1';
+    const singleBlob = 'blob:https://app.test/cover-single-owner-1';
     const appService = createMockAppService();
-    vi.mocked(appService.getImageURL).mockResolvedValueOnce(blobUrl);
+    vi.mocked(appService.getImageURL).mockResolvedValueOnce(singleBlob);
 
     const resolved = await fetchCachedOPDSImageUrl({
       appService,
@@ -452,26 +555,57 @@ describe('fetchCachedOPDSImageUrl', () => {
       username: 'u',
       password: 'p',
     });
-    expect(resolved).toBe(blobUrl);
+    expect(resolved).toBe(singleBlob);
+    expect(isOPDSBlobUrlRevoked(singleBlob)).toBe(false);
 
-    // Releasing twice revokes the blob URL only once
-    releaseOPDSBlobUrl(blobUrl);
-    releaseOPDSBlobUrl(blobUrl);
+    // Force-releasing twice notifies and revokes the blob URL only once, with notify before revoke
+    releaseOPDSBlobUrl(singleBlob);
+    releaseOPDSBlobUrl(singleBlob);
+    expect(isOPDSBlobUrlRevoked(singleBlob)).toBe(true);
     expect(revokeSpy).toHaveBeenCalledTimes(1);
-    expect(revokeSpy).toHaveBeenCalledWith(blobUrl);
+    expect(revokeSpy).toHaveBeenCalledWith(singleBlob);
+    expect(evicted).toEqual([singleBlob]);
+    expect(callOrder.slice(0, 2)).toEqual([`evict:${singleBlob}`, `revoke:${singleBlob}`]);
 
     // Non-blob URLs are ignored safely
     releaseOPDSBlobUrl('asset:///cache/img.png');
     releaseOPDSBlobUrl(null);
     expect(revokeSpy).toHaveBeenCalledTimes(1);
 
+    // LRU eviction: retained URL must NOT be revoked while retained; oldest unreferenced URL IS evicted
+    const retainedUrl = 'blob:https://app.test/lru-retained';
+    const unreferencedOldest = 'blob:https://app.test/lru-oldest-unreferenced';
+    setCachedBlobUrl('lru-key-retained', retainedUrl);
+    retainOPDSBlobUrl(retainedUrl);
+    setCachedBlobUrl('lru-key-unreferenced', unreferencedOldest);
+
+    for (let i = 0; i < 200; i++) {
+      setCachedBlobUrl(`lru-fill-${i}`, `blob:https://app.test/lru-fill-${i}`);
+    }
+
+    expect(isOPDSBlobUrlRevoked(unreferencedOldest)).toBe(true);
+    expect(evicted).toContain(unreferencedOldest);
+    expect(revokeSpy).toHaveBeenCalledWith(unreferencedOldest);
+
+    expect(isOPDSBlobUrlRevoked(retainedUrl)).toBe(false);
+    expect(revokeSpy).not.toHaveBeenCalledWith(retainedUrl);
+
+    // Replacing a retained key defers revocation until released
+    const replacementUrl = 'blob:https://app.test/lru-retained-replacement';
+    setCachedBlobUrl('lru-key-retained', replacementUrl);
+    expect(isOPDSBlobUrlRevoked(retainedUrl)).toBe(false);
+    releaseOPDSBlobUrl(retainedUrl);
+    expect(isOPDSBlobUrlRevoked(retainedUrl)).toBe(true);
+    expect(evicted).toContain(retainedUrl);
+    expect(revokeSpy).toHaveBeenCalledWith(retainedUrl);
+
     unsubscribe();
     revokeSpy.mockRestore();
-    expect(evicted).toEqual([]);
   });
 
   it('bounds concurrent cover downloads to at most 6 active slots', async () => {
     const appService = createMockAppService();
+    let started = 0;
     let active = 0;
     let peak = 0;
     const resolvers: Array<() => void> = [];
@@ -479,6 +613,7 @@ describe('fetchCachedOPDSImageUrl', () => {
     vi.mocked(downloadFile).mockImplementation(
       () =>
         new Promise((resolve) => {
+          started++;
           active++;
           peak = Math.max(peak, active);
           resolvers.push(() => {
@@ -497,8 +632,9 @@ describe('fetchCachedOPDSImageUrl', () => {
       }),
     );
 
-    // Drain queued slots in waves as each batch resolves
-    for (let guard = 0; guard < 20 && resolvers.length < 10; guard++) {
+    // Drain queued slots in waves until all 10 downloads have started
+    let guard = 0;
+    while (started < 10 && guard++ < 100) {
       await new Promise((r) => setTimeout(r, 5));
       while (resolvers.length > 0) {
         resolvers.shift()!();
@@ -509,6 +645,7 @@ describe('fetchCachedOPDSImageUrl', () => {
     }
 
     await Promise.all(pending);
+    expect(started).toBe(10);
     expect(peak).toBeLessThanOrEqual(6);
     expect(peak).toBe(6);
   });

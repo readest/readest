@@ -54,9 +54,8 @@ const unwrapOpdsFields = (fields: FieldsObject): UnwrappedOpdsFields => {
         ? (customHeaders as Record<string, string>)
         : undefined,
     autoDownload: autoDownload === true ? true : undefined,
-    showInBookshelf: showInBookshelf === true ? true : undefined,
-    bookshelfFeedUrl:
-      typeof bookshelfFeedUrl === 'string' && bookshelfFeedUrl ? bookshelfFeedUrl : undefined,
+    showInBookshelf: typeof showInBookshelf === 'boolean' ? showInBookshelf : undefined,
+    bookshelfFeedUrl: typeof bookshelfFeedUrl === 'string' ? bookshelfFeedUrl : undefined,
     disabled: disabled === true ? true : undefined,
     allowSelfSignedCert: typeof allowSelfSignedCert === 'boolean' ? allowSelfSignedCert : undefined,
     addedAt: typeof addedAt === 'number' ? addedAt : undefined,
@@ -91,8 +90,9 @@ export const opdsCatalogAdapter: ReplicaAdapter<OPDSCatalog> = {
     if (catalog.icon !== undefined) fields['icon'] = catalog.icon;
     if (catalog.customHeaders !== undefined) fields['customHeaders'] = catalog.customHeaders;
     if (catalog.autoDownload !== undefined) fields['autoDownload'] = catalog.autoDownload;
-    fields['showInBookshelf'] = Boolean(catalog.showInBookshelf);
-    fields['bookshelfFeedUrl'] = catalog.bookshelfFeedUrl ?? '';
+    if (catalog.showInBookshelf !== undefined) fields['showInBookshelf'] = catalog.showInBookshelf;
+    if (catalog.bookshelfFeedUrl !== undefined)
+      fields['bookshelfFeedUrl'] = catalog.bookshelfFeedUrl;
     if (catalog.disabled !== undefined) fields['disabled'] = catalog.disabled;
     if (catalog.allowSelfSignedCert !== undefined)
       fields['allowSelfSignedCert'] = catalog.allowSelfSignedCert;
@@ -119,11 +119,10 @@ export const opdsCatalogAdapter: ReplicaAdapter<OPDSCatalog> = {
           ? (fields['customHeaders'] as Record<string, string>)
           : undefined,
       autoDownload: fields['autoDownload'] === true ? true : undefined,
-      showInBookshelf: fields['showInBookshelf'] === true ? true : undefined,
+      showInBookshelf:
+        typeof fields['showInBookshelf'] === 'boolean' ? fields['showInBookshelf'] : undefined,
       bookshelfFeedUrl:
-        typeof fields['bookshelfFeedUrl'] === 'string' && fields['bookshelfFeedUrl']
-          ? fields['bookshelfFeedUrl']
-          : undefined,
+        typeof fields['bookshelfFeedUrl'] === 'string' ? fields['bookshelfFeedUrl'] : undefined,
       disabled: fields['disabled'] === true ? true : undefined,
       allowSelfSignedCert:
         typeof fields['allowSelfSignedCert'] === 'boolean'

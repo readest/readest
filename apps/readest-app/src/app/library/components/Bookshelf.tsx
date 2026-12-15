@@ -98,6 +98,13 @@ import { createCollectionPack, READEST_PACK_MIME } from '@/services/pack/packSer
 import { useAuth } from '@/context/AuthContext';
 import GroupingModal from './GroupingModal';
 import TaggingModal from './TaggingModal';
+
+export function shouldSortOPDSSection(
+  sort: Pick<BookshelfDefinition['sort'], 'by' | 'ascending' | 'thenBy'>,
+): boolean {
+  if (sort.by === LibrarySortByType.Custom) return false;
+  return sort.by !== LibrarySortByType.Updated || sort.ascending || sort.thenBy !== 'none';
+}
 import SetStatusAlert from './SetStatusAlert';
 import { useOpenBook } from '../hooks/useOpenBook';
 import LibrarySearchResults from './LibrarySearchResults';
@@ -491,7 +498,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   const opdsSections = useMemo<ShelfSection[]>(() => {
     if (queryTerm || groupId || uniqueOPDSPinnedCatalogs.length === 0) return [];
     const layout = viewModeLayout(viewMode);
-    const shouldSort = globalSort.by !== LibrarySortByType.Updated || globalSort.ascending;
+    const shouldSort = shouldSortOPDSSection(globalSort);
     const opdsSorter = shouldSort
       ? createBookSorter(
           globalSort.by,
@@ -516,7 +523,14 @@ const Bookshelf: React.FC<BookshelfProps> = ({
         id: `opds:${catalogKey}`,
         name: catalog.name,
         layout,
-        sort: shouldSort ? globalSort : { ...defaultShelf.sort, by: LibrarySortByType.Updated },
+        sort: shouldSort
+          ? globalSort
+          : {
+              ...defaultShelf.sort,
+              by: LibrarySortByType.Updated,
+              ascending: false,
+              thenBy: 'none',
+            },
       };
       const headerAction = (
         <div key={`opds-header-action-${catalogKey}`} className='flex shrink-0 items-center gap-2'>
@@ -1668,6 +1682,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
             deviceOnlyHasNonCloud={getBooksToDelete()
               .filter(canRemoveFromDeviceOnly)
               .some((book) => !book.uploadedAt)}
+            hasCloudCopies={getBooksToDelete().some((book) => !!book.uploadedAt)}
             onCancel={() => {
               deletionRunRef.current++;
               setShowDeleteAlert(false);

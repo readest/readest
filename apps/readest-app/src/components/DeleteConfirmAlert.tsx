@@ -5,7 +5,7 @@ import Alert from './Alert';
 
 const OptionRow: React.FC<{
   label: string;
-  description: string;
+  description?: string;
   checked: boolean;
   destructive?: boolean;
   radioGroup?: string;
@@ -26,9 +26,11 @@ const OptionRow: React.FC<{
         <span className={clsx('text-sm font-medium', danger && 'not-eink:text-error')}>
           {label}
         </span>
-        <span id={descriptionId} className='text-neutral-content text-xs'>
-          {description}
-        </span>
+        {description && (
+          <span id={descriptionId} className='text-neutral-content text-xs'>
+            {description}
+          </span>
+        )}
       </div>
       <input
         type={radioGroup ? 'radio' : 'checkbox'}
@@ -48,7 +50,7 @@ const OptionRow: React.FC<{
           onChange(radioGroup ? true : !checked);
         }}
         aria-label={label}
-        aria-describedby={descriptionId}
+        aria-describedby={description ? descriptionId : undefined}
       />
     </label>
   );
@@ -76,6 +78,7 @@ const DeleteConfirmAlert: React.FC<{
   showPurgeToggle?: boolean;
   deviceOnlyCount?: number;
   deviceOnlyHasNonCloud?: boolean;
+  hasCloudCopies?: boolean;
   onCancel: () => void;
   onConfirm: (purgeData: boolean) => void;
   onConfirmDeviceOnly?: () => void;
@@ -85,6 +88,7 @@ const DeleteConfirmAlert: React.FC<{
   showPurgeToggle = false,
   deviceOnlyCount = 0,
   deviceOnlyHasNonCloud = false,
+  hasCloudCopies = true,
   onCancel,
   onConfirm,
   onConfirmDeviceOnly,
@@ -108,10 +112,12 @@ const DeleteConfirmAlert: React.FC<{
       {showScopeOptions && (
         <div role='radiogroup' aria-label={_('Removal scope')} className='flex flex-col gap-2'>
           <OptionRow
-            label={_('Remove from Cloud & Device')}
-            description={_(
-              'Delete the selected books from your library, including any cloud copies.',
-            )}
+            label={hasCloudCopies ? _('Remove from Cloud & Device') : _('Delete')}
+            description={
+              hasCloudCopies
+                ? _('Delete the selected books from your library, including any cloud copies.')
+                : undefined
+            }
             radioGroup={scopeGroup}
             checked={!deviceOnly}
             onChange={() => setDeviceOnly(false)}

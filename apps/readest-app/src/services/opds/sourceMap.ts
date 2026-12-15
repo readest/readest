@@ -148,6 +148,58 @@ export const listOPDSSourceMappings = async (
 };
 
 /**
+ * Delete all OPDS entry and source mapping rows belonging to a catalog.
+ */
+export const deleteOPDSCatalogMappings = async (
+  appService: AppService,
+  catalogId: string,
+): Promise<void> => {
+  if (!catalogId) return;
+
+  await withOPDSDb(appService, async (db) => {
+    await db.execute('BEGIN');
+    try {
+      await db.execute(`DELETE FROM opds_entry_mappings WHERE catalog_id = ?`, [catalogId]);
+      await db.execute(`DELETE FROM opds_source_mappings WHERE catalog_id = ?`, [catalogId]);
+      await db.execute('COMMIT');
+    } catch (error) {
+      try {
+        await db.execute('ROLLBACK');
+      } catch {
+        // Preserve primary error
+      }
+      throw error;
+    }
+  });
+};
+
+/**
+ * Delete all OPDS entry and source mapping rows referencing a book hash.
+ */
+export const deleteOPDSMappingsByBookHash = async (
+  appService: AppService,
+  bookHash: string,
+): Promise<void> => {
+  if (!bookHash) return;
+
+  await withOPDSDb(appService, async (db) => {
+    await db.execute('BEGIN');
+    try {
+      await db.execute(`DELETE FROM opds_entry_mappings WHERE book_hash = ?`, [bookHash]);
+      await db.execute(`DELETE FROM opds_source_mappings WHERE book_hash = ?`, [bookHash]);
+      await db.execute('COMMIT');
+    } catch (error) {
+      try {
+        await db.execute('ROLLBACK');
+      } catch {
+        // Preserve primary error
+      }
+      throw error;
+    }
+  });
+};
+
+/**
  * Migrate all OPDS mapping and virtual feed cache rows from `oldCatalogId` to
  * `newCatalogId` (e.g., when a local catalog adopts its cross-device `contentId`).
  */
@@ -163,10 +215,12 @@ export const migrateOPDSCatalogMappings = async (
     try {
       await db.execute(
         `
-          INSERT OR IGNORE INTO opds_entry_mappings (catalog_id, entry_id, book_hash)
+          INSERT INTO opds_entry_mappings (catalog_id, entry_id, book_hash)
           SELECT ?, entry_id, book_hash
           FROM opds_entry_mappings
           WHERE catalog_id = ?
+          ON CONFLICT(catalog_id, entry_id)
+          DO UPDATE SET book_hash = excluded.book_hash
         `,
         [newCatalogId, oldCatalogId],
       );
@@ -174,10 +228,12 @@ export const migrateOPDSCatalogMappings = async (
 
       await db.execute(
         `
-          INSERT OR IGNORE INTO opds_source_mappings (catalog_id, source_url, book_hash)
+          INSERT INTO opds_source_mappings (catalog_id, source_url, book_hash)
           SELECT ?, source_url, book_hash
           FROM opds_source_mappings
           WHERE catalog_id = ?
+          ON CONFLICT(catalog_id, source_url)
+          DO UPDATE SET book_hash = excluded.book_hash
         `,
         [newCatalogId, oldCatalogId],
       );

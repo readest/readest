@@ -15,7 +15,9 @@ import {
   getAcquisitionLink,
   getEntryId,
   getNextPageUrl,
+  sanitizePublicationMetadata,
 } from './feedChecker';
+import { isAudioLink } from './formats';
 import { getOPDSBookMetadata, getOPDSLocalizedText, type OPDSBookMetadata } from './metadata';
 import { withOPDSDb } from './sourceMap';
 import {
@@ -36,6 +38,8 @@ export {
   isSameOriginAsCatalog,
 };
 
+export const MAX_VIRTUAL_ENTRIES_PER_CATALOG = 1000;
+
 export interface OPDSVirtualEntry {
   catalogId: string;
   entryId: string;
@@ -52,6 +56,7 @@ export interface OPDSVirtualEntry {
 export interface OPDSVirtualFeedPage {
   feedUrl: string;
   nextPageUrl?: string;
+  visitedUrls?: string[];
   entries: OPDSVirtualEntry[];
   fetchedAt: number;
 }
@@ -199,45 +204,61 @@ export const extractVirtualEntries = (
   const seen = new Set<string>();
 
   for (const pub of allPubs) {
-    const entryId = getEntryId(pub, baseURL);
-    if (!entryId || seen.has(entryId)) continue;
+    if (!pub || typeof pub !== 'object') continue;
+    try {
+      const nonAudioLinks = Array.isArray(pub.links)
+        ? pub.links.filter((link) => {
+            if (!link || typeof link !== 'object') return false;
+            return !isAudioLink({
+              href: typeof link.href === 'string' ? link.href : undefined,
+              type: typeof link.type === 'string' ? link.type : undefined,
+              title: typeof link.title === 'string' ? link.title : undefined,
+            });
+          })
+        : pub.links;
+      const filteredPub = nonAudioLinks === pub.links ? pub : { ...pub, links: nonAudioLinks };
 
-    const nonAudioLinks = Array.isArray(pub.links)
-      ? pub.links.filter((link) => {
-          const mediaType = link?.type?.split(';')[0]?.trim().toLowerCase() ?? '';
-          return !mediaType.startsWith('audio/');
-        })
-      : pub.links;
-    const acqLink = getAcquisitionLink(
-      nonAudioLinks === pub.links ? pub : { ...pub, links: nonAudioLinks },
-    );
-    if (!acqLink) continue;
+      const entryId = getEntryId(filteredPub, baseURL);
+      if (!entryId || seen.has(entryId)) continue;
 
-    const acquisitionUrl = resolveSafeHttpURL(acqLink.href, baseURL);
-    if (!acquisitionUrl) continue;
+      const acqLink = getAcquisitionLink(filteredPub);
+      if (!acqLink) continue;
 
-    seen.add(entryId);
-    const metadata = getOPDSBookMetadata(pub);
-    const primaryLanguage = metadata.language ? getPrimaryLanguage(metadata.language) : undefined;
-    const title = getOPDSLocalizedText(pub?.metadata?.title)?.trim() || acqLink.title?.trim() || '';
-    const author = metadata.author ? formatAuthors(metadata.author, primaryLanguage) : '';
-    const coverHref = getOPDSCoverHref(pub);
-    const coverUrl = coverHref ? (resolveSafeHttpURL(coverHref, baseURL) ?? undefined) : undefined;
-    const updated =
-      pub?.metadata?.updated || (pub?.metadata as { modified?: string } | undefined)?.modified;
+      const acquisitionUrl = resolveSafeHttpURL(acqLink.href, baseURL);
+      if (!acquisitionUrl) continue;
 
-    entries.push({
-      catalogId,
-      entryId,
-      position: positionOffset + entries.length,
-      title,
-      author,
-      acquisitionUrl,
-      mimeType: acqLink.type ?? 'application/octet-stream',
-      coverUrl,
-      updated,
-      metadata: Object.keys(metadata).length ? metadata : undefined,
-    });
+      seen.add(entryId);
+      const metadata = getOPDSBookMetadata(sanitizePublicationMetadata(filteredPub));
+      const primaryLanguage = metadata.language ? getPrimaryLanguage(metadata.language) : undefined;
+      const title =
+        getOPDSLocalizedText(filteredPub?.metadata?.title)?.trim() ||
+        (typeof acqLink.title === 'string' ? acqLink.title.trim() : '') ||
+        '';
+      const author = metadata.author ? formatAuthors(metadata.author, primaryLanguage) : '';
+      const coverHref = getOPDSCoverHref(filteredPub);
+      const coverUrl = coverHref
+        ? (resolveSafeHttpURL(coverHref, baseURL) ?? undefined)
+        : undefined;
+      const rawUpdated =
+        filteredPub?.metadata?.updated ||
+        (filteredPub?.metadata as { modified?: unknown } | undefined)?.modified;
+      const updated = typeof rawUpdated === 'string' ? rawUpdated : undefined;
+
+      entries.push({
+        catalogId,
+        entryId,
+        position: positionOffset + entries.length,
+        title,
+        author,
+        acquisitionUrl,
+        mimeType: typeof acqLink.type === 'string' ? acqLink.type : 'application/octet-stream',
+        coverUrl,
+        updated,
+        metadata: Object.keys(metadata).length ? metadata : undefined,
+      });
+    } catch {
+      // Isolate malformed publication so one bad entry never fails the entire feed.
+    }
   }
 
   return entries;
@@ -259,6 +280,7 @@ export const fetchVirtualFeedPage = async (
   catalog: OPDSCatalog,
   pageUrl?: string,
   visitedUrls?: ReadonlySet<string>,
+  signal?: AbortSignal,
 ): Promise<OPDSVirtualFeedPage | null> => {
   const catalogId = getOPDSCatalogKey(catalog);
   const username = catalog.username ?? '';
@@ -272,7 +294,18 @@ export const fetchVirtualFeedPage = async (
   const visited = new Set<string>(visitedUrls);
   visited.add(targetUrl);
 
-  const fetched = await fetchFeed(targetUrl, username, password, customHeaders, catalog);
+  const fetched = signal
+    ? await fetchFeed(
+        targetUrl,
+        username,
+        password,
+        customHeaders,
+        catalog,
+        undefined,
+        undefined,
+        signal,
+      )
+    : await fetchFeed(targetUrl, username, password, customHeaders, catalog);
   if (!fetched) return null;
   visited.add(fetched.baseURL);
 
@@ -281,10 +314,24 @@ export const fetchVirtualFeedPage = async (
   if (!pageUrl && !catalog.bookshelfFeedUrl) {
     const newestUrl = findNewestFeedURL(fetched.feed, fetched.baseURL);
     if (newestUrl && newestUrl !== fetched.baseURL && newestUrl !== catalog.url) {
-      const newest = await fetchFeed(newestUrl, username, password, customHeaders, catalog);
-      if (newest && feedHasContent(newest.feed)) {
-        active = newest;
+      visited.add(newestUrl);
+      const newest = signal
+        ? await fetchFeed(
+            newestUrl,
+            username,
+            password,
+            customHeaders,
+            catalog,
+            undefined,
+            undefined,
+            signal,
+          )
+        : await fetchFeed(newestUrl, username, password, customHeaders, catalog);
+      if (newest) {
         visited.add(newest.baseURL);
+        if (feedHasContent(newest.feed)) {
+          active = newest;
+        }
       }
     }
   }
@@ -300,6 +347,7 @@ export const fetchVirtualFeedPage = async (
   return {
     feedUrl: active.baseURL,
     nextPageUrl,
+    visitedUrls: Array.from(visited),
     entries,
     fetchedAt: Date.now(),
   };
@@ -389,9 +437,10 @@ export const loadOPDSVirtualFeed = async (
 /**
  * Persist a virtual feed page to opds.db inside a transaction.
  * When `append` is false (default), replaces all cached entries for the catalog.
- * When `append` is true (pagination), updates `next_page_url` and `fetched_at`
- * (preserving root `feed_url` and aborting if the catalog was cleared) and
- * appends only newly inserted entries with contiguous `position` values.
+ * When `append` is true (pagination), updates `next_page_url` while preserving
+ * root `feed_url` and original `fetched_at` (aborting if the catalog was cleared)
+ * and appends only newly inserted entries with contiguous `position` values up to
+ * `MAX_VIRTUAL_ENTRIES_PER_CATALOG`.
  */
 export const saveOPDSVirtualFeed = async (
   appService: AppService,
@@ -408,10 +457,10 @@ export const saveOPDSVirtualFeed = async (
         const updateRes = await db.execute(
           `
             UPDATE opds_virtual_feeds
-            SET next_page_url = ?, fetched_at = ?
+            SET next_page_url = ?
             WHERE catalog_id = ?
           `,
-          [page.nextPageUrl ?? null, page.fetchedAt, catalogId],
+          [page.nextPageUrl ?? null, catalogId],
         );
         // If the catalog's feed row was cleared while this page was in flight,
         // abort without resurrecting stale entries.
@@ -419,13 +468,15 @@ export const saveOPDSVirtualFeed = async (
           return;
         }
 
-        const maxRows = await db.select<{ max_pos: number | null }>(
-          `SELECT MAX(position) AS max_pos FROM opds_virtual_entries WHERE catalog_id = ?`,
+        const statsRows = await db.select<{ max_pos: number | null; entry_count?: number }>(
+          `SELECT MAX(position) AS max_pos, COUNT(*) AS entry_count FROM opds_virtual_entries WHERE catalog_id = ?`,
           [catalogId],
         );
-        let nextPosition = maxRows[0]?.max_pos != null ? maxRows[0].max_pos + 1 : 0;
+        let nextPosition = statsRows[0]?.max_pos != null ? statsRows[0].max_pos + 1 : 0;
+        let currentCount = statsRows[0]?.entry_count ?? nextPosition;
 
         for (const entry of page.entries) {
+          if (currentCount >= MAX_VIRTUAL_ENTRIES_PER_CATALOG) break;
           const metadataJson = entry.metadata ? JSON.stringify(entry.metadata) : null;
           const insertRes = await db.execute(
             `
@@ -450,11 +501,13 @@ export const saveOPDSVirtualFeed = async (
           );
           if (insertRes.rowsAffected > 0) {
             nextPosition++;
+            currentCount++;
           }
         }
         return;
       }
 
+      const cappedEntries = page.entries.slice(0, MAX_VIRTUAL_ENTRIES_PER_CATALOG);
       await db.execute(`DELETE FROM opds_virtual_entries WHERE catalog_id = ?`, [catalogId]);
       await db.execute(
         `
@@ -469,8 +522,8 @@ export const saveOPDSVirtualFeed = async (
         [catalogId, page.feedUrl, page.nextPageUrl ?? null, page.fetchedAt],
       );
 
-      for (let i = 0; i < page.entries.length; i++) {
-        const entry = page.entries[i]!;
+      for (let i = 0; i < cappedEntries.length; i++) {
+        const entry = cappedEntries[i]!;
         const metadataJson = entry.metadata ? JSON.stringify(entry.metadata) : null;
         await db.execute(
           `

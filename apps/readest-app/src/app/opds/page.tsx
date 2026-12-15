@@ -19,6 +19,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { saveSysSettings } from '@/helpers/settings';
 import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import { queueOPDSBookUploads } from '@/services/opds/cloudUpload';
+import { sanitizeDownloadFilename } from '@/services/opds/download';
 import { useTransferManager } from '@/hooks/useTransferQueue';
 import { useTheme } from '@/hooks/useTheme';
 import { useLibrary } from '@/hooks/useLibrary';
@@ -117,18 +118,6 @@ interface HistoryEntry {
 const MAX_DISCOVERY_DEPTH = 3;
 
 const unwrapProxiedResponseURL = normalizeResponseBaseURL;
-
-const sanitizeProbedFilename = (filename: string | null | undefined): string | null => {
-  if (!filename) return null;
-  const base = filename
-    .replace(/^.*[\\/]/, '')
-    .replace(/[\x00-\x1f\x7f]/g, '')
-    .trim();
-  if (!base || base === '.' || base === '..' || base.includes('..') || base.includes(':')) {
-    return null;
-  }
-  return base;
-};
 
 export default function BrowserPage() {
   const _ = useTranslation();
@@ -727,53 +716,70 @@ export default function BrowserPage() {
           }
           return;
         } else {
+          const parsedUrl = new URL(url);
+          const hasEmbeddedCreds = Boolean(parsedUrl.username || parsedUrl.password);
+          if (hasEmbeddedCreds) {
+            parsedUrl.username = '';
+            parsedUrl.password = '';
+          }
+          const cleanUrl = parsedUrl.toString();
+
           const { username, password, customHeaders, certOwner, originUrl } = credentials;
-          const sameOrigin = !originUrl || isSameOriginAsCatalog(url, originUrl);
+          const sameOrigin = !originUrl || isSameOriginAsCatalog(cleanUrl, originUrl);
           const scopedUsername = sameOrigin ? username : '';
           const scopedPassword = sameOrigin ? password : '';
           const scopedCustomHeaders = sameOrigin ? customHeaders : {};
-          const useProxy = needsProxy(url);
-          const downloadUrl = useProxy ? getProxiedURL(url, true, scopedCustomHeaders) : url;
+          const useProxy = needsProxy(cleanUrl);
+          const downloadUrl = useProxy
+            ? getProxiedURL(cleanUrl, true, scopedCustomHeaders)
+            : cleanUrl;
           const headers: Record<string, string> = {
             'User-Agent': READEST_OPDS_USER_AGENT,
             Accept: '*/*',
             ...(!useProxy ? scopedCustomHeaders : {}),
           };
-          if (scopedUsername || scopedPassword) {
+          if (scopedUsername || scopedPassword || hasEmbeddedCreds) {
             const authHeader = await probeAuth(
               url,
               scopedUsername,
               scopedPassword,
               useProxy,
               scopedCustomHeaders,
-              allowsSelfSignedCertAt(certOwner, url),
+              allowsSelfSignedCertAt(certOwner, cleanUrl),
             );
             if (authHeader) {
               headers['Authorization'] = authHeader;
             }
           }
 
-          const pathname = decodeURIComponent(new URL(url).pathname);
+          const rawPathname = new URL(cleanUrl).pathname;
+          let pathname: string;
+          try {
+            pathname = decodeURIComponent(rawPathname);
+          } catch {
+            pathname = rawPathname;
+          }
           const ext = getFileExtFromMimeType(parsed?.mediaType) || getFileExtFromPath(pathname);
           const tempDir = `opds-dl-${uniqueId()}`;
           const stagingDir = `${tempDir}/staging`;
-          const fallbackBase =
-            sanitizeProbedFilename(pathname) ||
-            sanitizeProbedFilename(
+          const filename =
+            sanitizeDownloadFilename(pathname, ext) ||
+            sanitizeDownloadFilename(
               downloadPublication
                 ? getOPDSLocalizedText(downloadPublication.metadata.title)
                 : undefined,
+              ext,
             ) ||
-            'book';
-          const filename =
-            ext && !fallbackBase.toLowerCase().endsWith(`.${ext.toLowerCase()}`)
-              ? `${fallbackBase}.${ext}`
-              : fallbackBase;
-          await appService.createDir(stagingDir, 'Cache', true);
-          let dstFilePath = await appService.resolveFilePath(`${stagingDir}/${filename}`, 'Cache');
-          console.log('Downloading to:', url, dstFilePath);
+            (ext ? `book.${ext}` : 'book');
 
           try {
+            await appService.createDir(stagingDir, 'Cache', true);
+            let dstFilePath = await appService.resolveFilePath(
+              `${stagingDir}/${filename}`,
+              'Cache',
+            );
+            console.log('Downloading to:', cleanUrl, dstFilePath);
+
             const responseHeaders = await downloadFile({
               appService,
               dst: dstFilePath,
@@ -781,10 +787,13 @@ export default function BrowserPage() {
               url: downloadUrl,
               headers,
               singleThreaded: true,
-              skipSslVerification: allowsSelfSignedCertAt(certOwner, url),
+              skipSslVerification: allowsSelfSignedCertAt(certOwner, cleanUrl),
               onProgress,
             });
-            const probedFilename = sanitizeProbedFilename(await probeFilename(responseHeaders));
+            const probedFilename = sanitizeDownloadFilename(
+              await probeFilename(responseHeaders),
+              ext,
+            );
             if (probedFilename && probedFilename !== filename) {
               const importDir = `${tempDir}/import`;
               await appService.createDir(importDir, 'Cache', true);
@@ -876,9 +885,12 @@ export default function BrowserPage() {
                 try {
                   await upsertOPDSSourceMapping(appService, {
                     catalogId: catalogSourceId,
-                    sourceUrl: url,
+                    sourceUrl: cleanUrl,
                     bookHash: book.hash,
                   });
+                  useOPDSVirtualLibraryStore
+                    .getState()
+                    .recordSourceMapping(catalogSourceId, cleanUrl, book.hash);
                   const entryId = downloadPublication
                     ? getEntryId(downloadPublication, state.baseURL)
                     : undefined;
@@ -1279,26 +1291,44 @@ export default function BrowserPage() {
       })
       .map((link) => resolveURL(link.href!, state.baseURL));
 
-    if (libraryLoaded && appService && catalogSourceId && sourceUrls.length > 0) {
-      void findBookByOPDSSources(appService, {
-        catalogId: catalogSourceId,
-        sourceUrls,
-        library,
-      })
-        .then((book) => {
-          if (!cancelled && book) setExistingBookForPublication(book);
-        })
-        .catch((error) => {
-          // Best-effort lookup: if the source-map database is corrupt or
-          // unavailable (web OPFS), skip the "Open & Read" badge rather
-          // than emit an unhandled rejection on every page view.
-          console.warn('OPDS: source map lookup failed:', error);
-        });
+    const catalogSourceIds = [
+      ...new Set([catalog?.contentId, catalogId, catalogUrl].filter(Boolean) as string[]),
+    ];
+
+    if (libraryLoaded && appService && catalogSourceIds.length > 0 && sourceUrls.length > 0) {
+      void (async () => {
+        for (const sourceCatalogId of catalogSourceIds) {
+          const book = await findBookByOPDSSources(appService, {
+            catalogId: sourceCatalogId,
+            sourceUrls,
+            library,
+          });
+          if (cancelled) return;
+          if (book) {
+            setExistingBookForPublication(book);
+            return;
+          }
+        }
+      })().catch((error) => {
+        // Best-effort lookup: if the source-map database is corrupt or
+        // unavailable (web OPFS), skip the "Open & Read" badge rather
+        // than emit an unhandled rejection on every page view.
+        console.warn('OPDS: source map lookup failed:', error);
+      });
     }
     return () => {
       cancelled = true;
     };
-  }, [appService, catalogSourceId, publication, state.baseURL, library, libraryLoaded]);
+  }, [
+    appService,
+    catalog?.contentId,
+    catalogId,
+    catalogUrl,
+    publication,
+    state.baseURL,
+    library,
+    libraryLoaded,
+  ]);
 
   const handleOpenAddCatalog = useCallback(() => {
     const defaultName =

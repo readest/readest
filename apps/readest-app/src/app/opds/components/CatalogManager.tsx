@@ -55,7 +55,7 @@ import { SectionTitle } from '@/components/settings/primitives';
 import { deleteSubscriptionState, loadSubscriptionState } from '@/services/opds';
 import { getOPDSCatalogKey } from '@/services/opds/virtualBook';
 import { clearOPDSVirtualFeed } from '@/services/opds/virtualFeed';
-import { migrateOPDSCatalogMappings } from '@/services/opds/sourceMap';
+import { deleteOPDSCatalogMappings, migrateOPDSCatalogMappings } from '@/services/opds/sourceMap';
 import { useOPDSVirtualLibraryStore } from '@/store/opdsVirtualLibraryStore';
 import type { OPDSSubscriptionState } from '@/services/opds/types';
 import { getUnaddedPopularCatalogs, validateOPDSURL } from '../utils/opdsUtils';
@@ -130,6 +130,13 @@ async function validateOPDSCatalog(
  * a chance to undo an accidental enable before any actual download starts.
  */
 const AUTO_DOWNLOAD_DEBOUNCE_MS = 5000;
+
+const areCustomHeadersEqual = (a?: Record<string, string>, b?: Record<string, string>): boolean => {
+  const aEntries = a ? Object.entries(a) : [];
+  const bEntries = b ? Object.entries(b) : [];
+  if (aEntries.length !== bEntries.length) return false;
+  return aEntries.every(([key, value]) => b?.[key] === value);
+};
 
 const EMPTY_NEW_CATALOG = {
   name: '',
@@ -584,7 +591,7 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
         }
       }
 
-      const trimmedBookshelfFeedUrl = newCatalog.bookshelfFeedUrl.trim() || undefined;
+      const trimmedFeedUrl = newCatalog.bookshelfFeedUrl.trim();
       if (editingCatalogId) {
         const previous = useCustomOPDSStore.getState().getCatalog(editingCatalogId);
         const oldCatalogKey = previous ? getOPDSCatalogKey(previous) : undefined;
@@ -596,22 +603,25 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
         const catalogKeyChanged = Boolean(
           oldCatalogKey && newCatalogKey && oldCatalogKey !== newCatalogKey,
         );
+        const nextUsername = newCatalog.username || undefined;
+        const nextPassword = newCatalog.password || undefined;
+        const nextBookshelfFeedUrl =
+          trimmedFeedUrl || (previous?.bookshelfFeedUrl !== undefined ? '' : undefined);
         const shouldClearVirtualFeed =
           !!previous &&
           (!newCatalog.showInBookshelf ||
-            previous.bookshelfFeedUrl !== trimmedBookshelfFeedUrl ||
-            previous.url !== newCatalog.url);
-
-        if (shouldClearVirtualFeed && oldCatalogKey) {
-          useOPDSVirtualLibraryStore.getState().removeCatalog(oldCatalogKey);
-          if (appService) {
-            await clearOPDSVirtualFeed(appService, oldCatalogKey);
-          }
-        }
+            (previous.bookshelfFeedUrl || '') !== trimmedFeedUrl ||
+            previous.url !== newCatalog.url ||
+            (previous.username || undefined) !== nextUsername ||
+            (previous.password || undefined) !== nextPassword ||
+            !areCustomHeadersEqual(previous.customHeaders, customHeaders) ||
+            allowsSelfSignedCert(previous) !== newCatalog.allowSelfSignedCert);
 
         if (catalogKeyChanged && oldCatalogKey && newCatalogKey) {
+          let migratedMappings = false;
           if (appService) {
             await migrateOPDSCatalogMappings(appService, oldCatalogKey, newCatalogKey);
+            migratedMappings = true;
           }
           const affectedBooks = useLibraryStore
             .getState()
@@ -624,7 +634,21 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
               },
             }));
           if (affectedBooks.length > 0) {
-            await useLibraryStore.getState().updateBooks(envConfig, affectedBooks);
+            try {
+              await useLibraryStore.getState().updateBooks(envConfig, affectedBooks);
+            } catch (error) {
+              if (migratedMappings && appService) {
+                try {
+                  await migrateOPDSCatalogMappings(appService, newCatalogKey, oldCatalogKey);
+                } catch (rollbackError) {
+                  console.warn(
+                    '[OPDS] failed to roll back catalog mappings after updateBooks error:',
+                    rollbackError,
+                  );
+                }
+              }
+              throw error;
+            }
           }
         }
 
@@ -632,14 +656,26 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
           name: newCatalog.name,
           url: newCatalog.url,
           description: newCatalog.description || undefined,
-          username: newCatalog.username || undefined,
-          password: newCatalog.password || undefined,
+          username: nextUsername,
+          password: nextPassword,
           customHeaders,
           autoDownload: newCatalog.autoDownload || undefined,
-          showInBookshelf: newCatalog.showInBookshelf || undefined,
-          bookshelfFeedUrl: trimmedBookshelfFeedUrl,
+          showInBookshelf: newCatalog.showInBookshelf,
+          bookshelfFeedUrl: nextBookshelfFeedUrl,
           allowSelfSignedCert: newCatalog.allowSelfSignedCert,
         });
+        persistMutation();
+
+        if (shouldClearVirtualFeed && oldCatalogKey) {
+          useOPDSVirtualLibraryStore.getState().removeCatalog(oldCatalogKey);
+          if (appService) {
+            try {
+              await clearOPDSVirtualFeed(appService, oldCatalogKey);
+            } catch (error) {
+              console.warn('[OPDS] failed to clear virtual feed:', error);
+            }
+          }
+        }
       } else {
         useCustomOPDSStore.getState().addCatalog({
           id: Date.now().toString(),
@@ -651,11 +687,11 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
           customHeaders,
           autoDownload: newCatalog.autoDownload || undefined,
           showInBookshelf: newCatalog.showInBookshelf || undefined,
-          bookshelfFeedUrl: trimmedBookshelfFeedUrl,
+          bookshelfFeedUrl: trimmedFeedUrl || undefined,
           allowSelfSignedCert: newCatalog.allowSelfSignedCert,
         });
+        persistMutation();
       }
-      persistMutation();
 
       setNewCatalog(EMPTY_NEW_CATALOG);
       setUrlError('');
@@ -704,7 +740,12 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
       const catalogKey = getOPDSCatalogKey(target);
       useOPDSVirtualLibraryStore.getState().removeCatalog(catalogKey);
       if (appService) {
-        void clearOPDSVirtualFeed(appService, catalogKey);
+        void clearOPDSVirtualFeed(appService, catalogKey).catch((error) => {
+          console.warn('[OPDS] failed to clear virtual feed:', error);
+        });
+        void deleteOPDSCatalogMappings(appService, catalogKey).catch((error) => {
+          console.warn('[OPDS] failed to delete catalog mappings:', error);
+        });
       }
     }
     if (appService) {
@@ -723,6 +764,10 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
       const target = useCustomOPDSStore.getState().getCatalog(id);
       if (!target) return;
       const nextEnabled = !target.showInBookshelf;
+      useCustomOPDSStore.getState().updateCatalog(id, {
+        showInBookshelf: nextEnabled,
+      });
+      persistMutation();
       if (!nextEnabled) {
         const catalogKey = getOPDSCatalogKey(target);
         useOPDSVirtualLibraryStore.getState().removeCatalog(catalogKey);
@@ -734,10 +779,6 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
           }
         }
       }
-      useCustomOPDSStore.getState().updateCatalog(id, {
-        showInBookshelf: nextEnabled || undefined,
-      });
-      persistMutation();
     } finally {
       togglingBookshelfRef.current.delete(id);
     }

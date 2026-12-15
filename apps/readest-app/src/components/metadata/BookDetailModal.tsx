@@ -141,6 +141,11 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
 
   useEffect(() => {
     const fetchBookDetails = async () => {
+      if (isVirtualOPDSBook(book)) {
+        setBookMeta(book.metadata || null);
+        setFileSize(null);
+        return;
+      }
       const appService = await envConfig.getAppService();
       try {
         let details = book.metadata || null;
@@ -150,7 +155,8 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
         setBookMeta(details);
         const size = await appService.getBookFileSize(book);
         setFileSize(size);
-      } finally {
+      } catch {
+        setFileSize(null);
       }
     };
     fetchBookDetails();
@@ -184,6 +190,10 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   // Pinned, the panel stays as a local copy comes or goes: read what Export and Share can use.
   const refreshFileSize = async () => {
     if (!isPinned) return;
+    if (isVirtualOPDSBook(book)) {
+      setFileSize(null);
+      return;
+    }
     const appService = await envConfig.getAppService();
     setFileSize(await appService.getBookFileSize(book));
   };

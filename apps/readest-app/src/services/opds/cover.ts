@@ -17,13 +17,15 @@ import { getCoverFilename } from '@/utils/book';
 import { uniqueId } from '@/utils/misc';
 import {
   getCachedBlobUrl,
+  isOPDSBlobUrlRevoked,
   onOPDSBlobUrlEvicted,
   releaseOPDSBlobUrl,
+  retainOPDSBlobUrl,
   setCachedBlobUrl,
 } from './blobUrlCache';
 import { getLinkRels, isSameOriginAsCatalog, resolveSafeHttpURL } from './virtualBook';
 
-export { onOPDSBlobUrlEvicted, releaseOPDSBlobUrl };
+export { isOPDSBlobUrlRevoked, onOPDSBlobUrlEvicted, releaseOPDSBlobUrl, retainOPDSBlobUrl };
 
 const MAX_CONCURRENT_COVER_DOWNLOADS = 6;
 
@@ -69,26 +71,75 @@ const stripEmbeddedCredentials = (url: string): string => {
   return url;
 };
 
-const getResponseHeader = (
-  headers: Headers | Record<string, string> | undefined,
-  name: string,
-): string => {
-  if (!headers) return '';
-  if (typeof Headers !== 'undefined' && headers instanceof Headers) {
-    return headers.get(name) ?? '';
+const readAscii4 = (bytes: Uint8Array, offset: number): string =>
+  String.fromCharCode(bytes[offset]!, bytes[offset + 1]!, bytes[offset + 2]!, bytes[offset + 3]!);
+
+/**
+ * Validate image magic bytes (PNG, JPEG, GIF, WebP, or AVIF) so HTML/XML/JSON/SVG
+ * error or login pages — even when rewritten to `application/octet-stream` by a
+ * proxy — are never persisted as book covers.
+ */
+export const isValidImageBytes = (bytes: ArrayBuffer): boolean => {
+  if (!bytes || bytes.byteLength < 3) return false;
+  const view = new Uint8Array(bytes);
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    view.length >= 8 &&
+    view[0] === 0x89 &&
+    view[1] === 0x50 &&
+    view[2] === 0x4e &&
+    view[3] === 0x47 &&
+    view[4] === 0x0d &&
+    view[5] === 0x0a &&
+    view[6] === 0x1a &&
+    view[7] === 0x0a
+  ) {
+    return true;
   }
-  const target = name.toLowerCase();
-  for (const [k, v] of Object.entries(headers)) {
-    if (k.toLowerCase() === target) {
-      return typeof v === 'string' ? v : '';
+
+  // JPEG: FF D8 FF
+  if (view[0] === 0xff && view[1] === 0xd8 && view[2] === 0xff) {
+    return true;
+  }
+
+  // GIF: GIF87a or GIF89a
+  if (
+    view.length >= 6 &&
+    view[0] === 0x47 &&
+    view[1] === 0x49 &&
+    view[2] === 0x46 &&
+    view[3] === 0x38 &&
+    (view[4] === 0x37 || view[4] === 0x39) &&
+    view[5] === 0x61
+  ) {
+    return true;
+  }
+
+  // WebP: RIFF....WEBP
+  if (view.length >= 12 && readAscii4(view, 0) === 'RIFF' && readAscii4(view, 8) === 'WEBP') {
+    return true;
+  }
+
+  // AVIF: ISO BMFF ftyp box with major brand avif/avis, or mif1/msf1 with avif/avis compatible brand
+  if (view.length >= 12 && readAscii4(view, 4) === 'ftyp') {
+    const majorBrand = readAscii4(view, 8);
+    if (majorBrand === 'avif' || majorBrand === 'avis') {
+      return true;
+    }
+    if (majorBrand === 'mif1' || majorBrand === 'msf1') {
+      const boxSize = ((view[0]! << 24) | (view[1]! << 16) | (view[2]! << 8) | view[3]!) >>> 0;
+      const limit = Math.min(boxSize >= 16 ? boxSize : view.length, view.length, 64);
+      for (let offset = 16; offset + 4 <= limit; offset += 4) {
+        const brand = readAscii4(view, offset);
+        if (brand === 'avif' || brand === 'avis') {
+          return true;
+        }
+      }
     }
   }
-  return '';
-};
 
-const isHtmlContentType = (contentType: string): boolean => {
-  const mediaType = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
-  return mediaType === 'text/html' || mediaType === 'application/xhtml+xml';
+  return false;
 };
 
 /**
@@ -183,6 +234,7 @@ export const applyOPDSCover = async ({
   const effectiveUsername = sameOrigin ? username : '';
   const effectivePassword = sameOrigin ? password : '';
   const effectiveHeaders = sameOrigin ? customHeaders : {};
+  const effectiveAllowSelfSigned = sameOrigin && allowSelfSignedCert;
   const embeddedCreds = hasEmbeddedCredentials(safeCoverUrl);
 
   const useProxy = needsProxy(safeCoverUrl);
@@ -200,7 +252,7 @@ export const applyOPDSCover = async ({
       effectivePassword,
       useProxy,
       effectiveHeaders,
-      allowSelfSignedCert,
+      effectiveAllowSelfSigned,
     );
     if (authHeader) {
       headers['Authorization'] = authHeader;
@@ -209,7 +261,7 @@ export const applyOPDSCover = async ({
 
   const tmpPath = await appService.resolveFilePath(`opds_cover_${uniqueId()}`, 'Cache');
   try {
-    const responseHeaders = await downloadFile({
+    await downloadFile({
       appService,
       dst: tmpPath,
       cfp: '',
@@ -217,12 +269,10 @@ export const applyOPDSCover = async ({
       headers,
       singleThreaded: true,
       // Same per-catalog self-signed/private-CA opt-in the book download uses (#4988).
-      skipSslVerification: allowSelfSignedCert,
+      skipSslVerification: effectiveAllowSelfSigned,
     });
-    const contentType = getResponseHeader(responseHeaders, 'content-type');
-    if (isHtmlContentType(contentType)) return false;
     const bytes = (await appService.readFile(tmpPath, 'None', 'binary')) as ArrayBuffer;
-    if (!bytes?.byteLength) return false;
+    if (!bytes?.byteLength || !isValidImageBytes(bytes)) return false;
     await appService.writeFile(getCoverFilename(book), 'Books', bytes);
   } catch (error) {
     console.warn('[OPDS] failed to apply the feed cover:', error);
@@ -297,9 +347,10 @@ export const fetchCachedOPDSImageUrl = async ({
   const effectiveUsername = sameOrigin ? username : '';
   const effectivePassword = sameOrigin ? password : '';
   const effectiveHeaders = sameOrigin ? customHeaders : {};
+  const effectiveAllowSelfSigned = sameOrigin && allowSelfSignedCert;
   const embeddedCreds = hasEmbeddedCredentials(safeUrl);
   const needsSelfSignedNativeFetch =
-    isTauriAppPlatform() && allowSelfSignedCert && safeUrl.startsWith('https:');
+    isTauriAppPlatform() && effectiveAllowSelfSigned && safeUrl.startsWith('https:');
 
   if (
     !effectiveUsername &&
@@ -358,7 +409,7 @@ export const fetchCachedOPDSImageUrl = async ({
           effectivePassword,
           useProxy,
           effectiveHeaders,
-          allowSelfSignedCert,
+          effectiveAllowSelfSigned,
         );
         if (authHeader) {
           headers['Authorization'] = authHeader;
@@ -367,22 +418,21 @@ export const fetchCachedOPDSImageUrl = async ({
 
       const tmpPath = await appService.resolveFilePath(`opds_img_tmp_${uniqueId()}`, 'Cache');
       try {
-        const responseHeaders = await downloadFile({
+        await downloadFile({
           appService,
           dst: tmpPath,
           cfp: '',
           url: downloadUrl,
           singleThreaded: true,
-          skipSslVerification: allowSelfSignedCert,
+          skipSslVerification: effectiveAllowSelfSigned,
           headers,
         });
-        const contentType = getResponseHeader(responseHeaders, 'content-type');
-        if (isHtmlContentType(contentType)) {
-          throw new Error(`Unexpected HTML response for OPDS cover: ${contentType}`);
-        }
         const bytes = (await appService.readFile(tmpPath, 'None', 'binary')) as ArrayBuffer;
         if (!bytes?.byteLength) {
           throw new Error('Empty response body for OPDS cover');
+        }
+        if (!isValidImageBytes(bytes)) {
+          throw new Error('Invalid image response for OPDS cover');
         }
         await appService.copyFile(tmpPath, 'None', cachedPath, 'None');
       } finally {

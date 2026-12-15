@@ -549,8 +549,9 @@ export class FileSyncEngine {
    * the rest of the library.
    */
   async syncLibrary(books: Book[], options: SyncLibraryOptions): Promise<SyncLibraryResult> {
+    const syncableBooks = books.filter((b) => !isVirtualOPDSBook(b));
     const result: SyncLibraryResult = {
-      totalBooks: books.length,
+      totalBooks: syncableBooks.length,
       configsUploaded: 0,
       configsDownloaded: 0,
       filesUploaded: 0,
@@ -651,7 +652,7 @@ export class FileSyncEngine {
     const aborted = (): boolean => abort !== null;
 
     const allBooksMap = new Map<string, Book>();
-    for (const b of books) {
+    for (const b of syncableBooks) {
       allBooksMap.set(b.hash, b);
     }
 
@@ -750,7 +751,7 @@ export class FileSyncEngine {
     // The index's uploaded-file record already proves the file is on the remote,
     // so a book another device (or an earlier run) pushed gets stamped without
     // any request of its own.
-    for (const book of books) {
+    for (const book of syncableBooks) {
       if (uploadedHashes.has(book.hash)) stampCloudCopy(book.hash);
     }
 
@@ -1165,7 +1166,7 @@ export class FileSyncEngine {
     // the caller's array copy isn't — pushing it would re-upload a book we are
     // about to GC (#4860).
     const isEffectivelyDeleted = (b: Book): boolean => !!(allBooksMap.get(b.hash) ?? b).deletedAt;
-    const booksToPush = books.filter(
+    const booksToPush = syncableBooks.filter(
       (b) =>
         !isEffectivelyDeleted(b) &&
         !addedHashes.has(b.hash) &&
@@ -1361,7 +1362,7 @@ export class FileSyncEngine {
         result.failures > 0 ||
         !sameStringSet(nextUploadedHashes, remoteIndex.uploadedHashes ?? []) ||
         !sameStringSet(nextEmptyDirs, remoteIndex.emptyDirs ?? []) ||
-        books.some((b) => {
+        syncableBooks.some((b) => {
           const r = remoteAllByHash.get(b.hash);
           if (!r) return true;
           if (!!r.deletedAt !== !!b.deletedAt) return true;

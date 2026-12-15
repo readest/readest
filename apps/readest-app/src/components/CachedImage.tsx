@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { useState, useEffect, memo } from 'react';
 import { isWebAppPlatform } from '@/services/environment';
+import { onOPDSBlobUrlEvicted } from '@/services/opds/blobUrlCache';
 
 interface CachedImageProps {
   src: string | null;
@@ -25,6 +26,16 @@ interface CachedImageProps {
 
 const imageUrlCache = new Map<string, string>();
 const loadingPromises = new Map<string, Promise<string>>();
+
+if (typeof onOPDSBlobUrlEvicted === 'function') {
+  onOPDSBlobUrlEvicted((evictedUrl) => {
+    for (const [key, url] of imageUrlCache.entries()) {
+      if (url === evictedUrl) {
+        imageUrlCache.delete(key);
+      }
+    }
+  });
+}
 
 // '\n' cannot appear in a URL, so the key never collides with a plain URL key.
 const toCacheKey = (src: string, cacheVersion?: string) =>

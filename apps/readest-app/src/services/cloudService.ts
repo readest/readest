@@ -23,6 +23,7 @@ import { isBookFileContentSource, resolveBookContentSource } from './bookContent
 import { getAbsOfflineDir } from '@/utils/audiobook';
 import { isBookDataFileKey } from '@/utils/bookDataKey';
 import { getBookTranslationsDir } from '@/services/translators/bookSync';
+import { isOPDSBackedBook } from '@/services/opds/virtualBook';
 
 // A book's synced data (downloaded TTS packs) sits under its cloud folder by
 // content name, so it is found by listing, not by name. Best-effort.
@@ -220,6 +221,9 @@ export async function uploadBook(
   book: Book,
   onProgress?: ProgressHandler,
 ): Promise<void> {
+  if (isOPDSBackedBook(book)) {
+    throw new Error('OPDS-backed books cannot be uploaded to Readest Cloud');
+  }
   const completedFiles = { count: 0 };
   const coverExist = await fs.exists(getCoverFilename(book), 'Books');
 

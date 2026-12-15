@@ -1,4 +1,4 @@
-import { Dispatch, SetStateAction, useCallback } from 'react';
+import { Dispatch, SetStateAction, useCallback, useRef } from 'react';
 import { Book } from '@/types/book';
 import { useEnv } from '@/context/EnvContext';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -37,6 +37,7 @@ export const useMakeBookAvailable = ({
 }: UseMakeBookAvailableOptions) => {
   const { envConfig, appService } = useEnv();
   const updateBook = useLibraryStore((state) => state.updateBook);
+  const activeCountRef = useRef(0);
 
   return useCallback(
     async (book: Book) => {
@@ -62,7 +63,12 @@ export const useMakeBookAvailable = ({
         return true;
       }
       let available = false;
-      const loadingTimeout = setTimeout(() => setLoading(true), 200);
+      activeCountRef.current += 1;
+      const loadingTimeout = setTimeout(() => {
+        if (activeCountRef.current > 0) {
+          setLoading(true);
+        }
+      }, 200);
       try {
         available = await handleBookDownload(book, { queued: false });
         if (available && !isVirtualOpds && !isOPDSBackedBook(book)) {
@@ -70,7 +76,10 @@ export const useMakeBookAvailable = ({
         }
       } finally {
         if (loadingTimeout) clearTimeout(loadingTimeout);
-        setLoading(false);
+        activeCountRef.current = Math.max(0, activeCountRef.current - 1);
+        if (activeCountRef.current === 0) {
+          setLoading(false);
+        }
       }
       return available;
     },

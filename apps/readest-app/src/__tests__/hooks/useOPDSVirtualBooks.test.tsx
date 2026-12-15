@@ -190,10 +190,8 @@ describe('useOPDSVirtualBooks', () => {
 
     // 2. Unpin -> removes catalog from store; re-pin -> re-hydrates with stale cache and triggers refresh
     act(() => {
-      useSettingsStore.setState({
-        settings: {
-          opdsCatalogs: [{ ...cat, showInBookshelf: false }],
-        } as ReturnType<typeof useSettingsStore.getState>['settings'],
+      useCustomOPDSStore.setState({
+        catalogs: [{ ...cat, showInBookshelf: false }],
       });
     });
     await waitFor(() => {
@@ -206,10 +204,8 @@ describe('useOPDSVirtualBooks', () => {
     mocks.fetchVirtualFeedPage.mockResolvedValueOnce(refreshedPage);
 
     act(() => {
-      useSettingsStore.setState({
-        settings: {
-          opdsCatalogs: [{ ...cat, showInBookshelf: true }],
-        } as ReturnType<typeof useSettingsStore.getState>['settings'],
+      useCustomOPDSStore.setState({
+        catalogs: [{ ...cat, showInBookshelf: true }],
       });
     });
 
@@ -457,10 +453,8 @@ describe('useOPDSVirtualBooks', () => {
     mocks.fetchVirtualFeedPage.mockResolvedValueOnce(newPage);
 
     act(() => {
-      useSettingsStore.setState({
-        settings: {
-          opdsCatalogs: [{ ...cat, bookshelfFeedUrl: 'https://books.example.com/opds/recent' }],
-        } as ReturnType<typeof useSettingsStore.getState>['settings'],
+      useCustomOPDSStore.setState({
+        catalogs: [{ ...cat, bookshelfFeedUrl: 'https://books.example.com/opds/recent' }],
       });
     });
 
@@ -470,5 +464,233 @@ describe('useOPDSVirtualBooks', () => {
         useOPDSVirtualLibraryStore.getState().feedsByCatalog['content-cat-1']?.entries[0]?.entryId,
       ).toBe('e-recent');
     });
+  });
+
+  it('supersedes an in-flight refresh when bookshelfFeedUrl switches rapidly', async () => {
+    const cat = makeCatalog({ bookshelfFeedUrl: 'https://books.example.com/opds/feed-a' });
+    const setProgress = vi.fn();
+    mocks.loadOPDSVirtualFeed.mockResolvedValue(null);
+
+    let resolveFeedA!: (page: OPDSVirtualFeedPage | null) => void;
+    let resolveFeedB!: (page: OPDSVirtualFeedPage | null) => void;
+    mocks.fetchVirtualFeedPage
+      .mockImplementationOnce(
+        () =>
+          new Promise<OPDSVirtualFeedPage | null>((resolve) => {
+            resolveFeedA = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<OPDSVirtualFeedPage | null>((resolve) => {
+            resolveFeedB = resolve;
+          }),
+      );
+
+    useSettingsStore.setState({
+      settings: { opdsCatalogs: [cat] } as ReturnType<typeof useSettingsStore.getState>['settings'],
+    });
+
+    renderHook(() =>
+      useOPDSVirtualBooks({
+        envConfig,
+        appService,
+        libraryLoaded: true,
+        setBooksTransferProgress: setProgress,
+      }),
+    );
+
+    // Wait until feed-a is in-flight (loadingByCatalog=true, feedsByCatalog still undefined)
+    await waitFor(() => {
+      expect(mocks.fetchVirtualFeedPage).toHaveBeenCalledTimes(1);
+      expect(useOPDSVirtualLibraryStore.getState().loadingByCatalog['content-cat-1']).toBe(true);
+    });
+
+    // Switch bookshelfFeedUrl while feed-a is still loading
+    act(() => {
+      useCustomOPDSStore.setState({
+        catalogs: [{ ...cat, bookshelfFeedUrl: 'https://books.example.com/opds/feed-b' }],
+      });
+    });
+
+    await waitFor(() => {
+      expect(mocks.clearOPDSVirtualFeed).toHaveBeenCalledWith(appService, 'content-cat-1');
+      expect(mocks.fetchVirtualFeedPage).toHaveBeenCalledTimes(2);
+    });
+
+    // Resolve feed-b first
+    await act(async () => {
+      resolveFeedB(
+        makePage({
+          feedUrl: 'https://books.example.com/opds/feed-b',
+          entries: [makeEntry('e-feed-b', 0)],
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(
+        useOPDSVirtualLibraryStore.getState().feedsByCatalog['content-cat-1']?.entries[0]?.entryId,
+      ).toBe('e-feed-b');
+    });
+
+    // Now resolve the stale feed-a — must be ignored and must not overwrite feed-b
+    await act(async () => {
+      resolveFeedA(
+        makePage({
+          feedUrl: 'https://books.example.com/opds/feed-a',
+          entries: [makeEntry('e-stale-feed-a', 0)],
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(
+      useOPDSVirtualLibraryStore.getState().feedsByCatalog['content-cat-1']?.entries[0]?.entryId,
+    ).toBe('e-feed-b');
+  });
+
+  it('triggers a fresh virtual feed refresh when catalog credentials or TLS settings change', async () => {
+    const cat = makeCatalog({
+      username: 'alice',
+      password: 'old-password',
+      customHeaders: { 'X-Token': 'v1' },
+      allowSelfSignedCert: true,
+    });
+    const setProgress = vi.fn();
+    const initialFeed = makeFeed({ fetchedAt: Date.now() });
+    mocks.loadOPDSVirtualFeed.mockResolvedValueOnce(initialFeed);
+    useSettingsStore.setState({
+      settings: { opdsCatalogs: [cat] } as ReturnType<typeof useSettingsStore.getState>['settings'],
+    });
+
+    renderHook(() =>
+      useOPDSVirtualBooks({
+        envConfig,
+        appService,
+        libraryLoaded: true,
+        setBooksTransferProgress: setProgress,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(useOPDSVirtualLibraryStore.getState().feedsByCatalog['content-cat-1']).toEqual(
+        initialFeed,
+      );
+    });
+    expect(mocks.fetchVirtualFeedPage).not.toHaveBeenCalled();
+
+    const authedPage = makePage({ entries: [makeEntry('e-authed', 0)] });
+    mocks.fetchVirtualFeedPage.mockResolvedValueOnce(authedPage);
+
+    act(() => {
+      useCustomOPDSStore.setState({
+        catalogs: [{ ...cat, password: 'new-password' }],
+      });
+    });
+
+    await waitFor(() => {
+      expect(mocks.clearOPDSVirtualFeed).toHaveBeenCalledWith(appService, 'content-cat-1');
+      expect(mocks.fetchVirtualFeedPage).toHaveBeenCalledTimes(1);
+      expect(
+        useOPDSVirtualLibraryStore.getState().feedsByCatalog['content-cat-1']?.entries[0]?.entryId,
+      ).toBe('e-authed');
+    });
+  });
+
+  it('does not re-run loadCustomOPDSCatalogs on settings.opdsCatalogs mutation and preserves CRDT tombstones', async () => {
+    const cat = makeCatalog();
+    const setProgress = vi.fn();
+    const loadSpy = vi.spyOn(useCustomOPDSStore.getState(), 'loadCustomOPDSCatalogs');
+
+    useSettingsStore.setState({
+      settings: { opdsCatalogs: [cat] } as ReturnType<typeof useSettingsStore.getState>['settings'],
+    });
+
+    renderHook(() =>
+      useOPDSVirtualBooks({
+        envConfig,
+        appService,
+        libraryLoaded: true,
+        setBooksTransferProgress: setProgress,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(useCustomOPDSStore.getState().hasLoaded).toBe(true);
+    });
+    expect(loadSpy).toHaveBeenCalledTimes(1);
+
+    // Simulate a soft-deleted CRDT tombstone in memory alongside a settings.opdsCatalogs persistence mutation
+    const tombstone: OPDSCatalog = { ...cat, deletedAt: 12345 };
+    act(() => {
+      useCustomOPDSStore.setState({ catalogs: [tombstone] });
+      useSettingsStore.setState({
+        settings: { opdsCatalogs: [] } as unknown as ReturnType<
+          typeof useSettingsStore.getState
+        >['settings'],
+      });
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(loadSpy).toHaveBeenCalledTimes(1);
+    expect(useCustomOPDSStore.getState().catalogs).toEqual([tombstone]);
+    loadSpy.mockRestore();
+  });
+
+  it('prevents a slow loadOPDSVirtualFeed DB hydration from overwriting a newer live refresh', async () => {
+    const cat = makeCatalog();
+    const setProgress = vi.fn();
+
+    let resolveDbLoad!: (feed: OPDSVirtualFeedCache | null) => void;
+    mocks.loadOPDSVirtualFeed.mockImplementationOnce(
+      () =>
+        new Promise<OPDSVirtualFeedCache | null>((resolve) => {
+          resolveDbLoad = resolve;
+        }),
+    );
+
+    useSettingsStore.setState({
+      settings: { opdsCatalogs: [cat] } as ReturnType<typeof useSettingsStore.getState>['settings'],
+    });
+
+    const { result } = renderHook(() =>
+      useOPDSVirtualBooks({
+        envConfig,
+        appService,
+        libraryLoaded: true,
+        setBooksTransferProgress: setProgress,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(mocks.loadOPDSVirtualFeed).toHaveBeenCalledTimes(1);
+    });
+
+    // Trigger a live refresh while DB hydration is still pending
+    mocks.fetchVirtualFeedPage.mockResolvedValueOnce(
+      makePage({ entries: [makeEntry('e-live-refresh', 0)] }),
+    );
+    await act(async () => {
+      await result.current.refreshCatalog(cat);
+    });
+
+    expect(
+      useOPDSVirtualLibraryStore.getState().feedsByCatalog['content-cat-1']?.entries[0]?.entryId,
+    ).toBe('e-live-refresh');
+
+    // Now resolve the slow DB hydration with older cached data — must NOT overwrite live refresh
+    await act(async () => {
+      resolveDbLoad(makeFeed({ entries: [makeEntry('e-stale-db', 0)] }));
+      await Promise.resolve();
+    });
+
+    expect(
+      useOPDSVirtualLibraryStore.getState().feedsByCatalog['content-cat-1']?.entries[0]?.entryId,
+    ).toBe('e-live-refresh');
   });
 });

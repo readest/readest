@@ -210,11 +210,20 @@ fn request(
     request
 }
 
-/// Sends a request through `client`. With `verified` (the request accepts
-/// invalid certificates and `client` follows no redirects), redirects are
-/// followed here hop by hop: hops within the origin stay on `client`, and the
-/// first hop to another origin continues on the verified client without
-/// credentials, as reqwest does for any cross-host redirect.
+const SAFE_CROSS_ORIGIN_HEADERS: &[&str] = &[
+    "accept",
+    "accept-encoding",
+    "accept-language",
+    "user-agent",
+    "range",
+    "if-range",
+];
+
+/// Sends a request through `client`, following redirects hop by hop. Hops
+/// within the starting origin stay on `client` with the original headers; on
+/// the first hop to another origin, headers are stripped down to
+/// `SAFE_CROSS_ORIGIN_HEADERS` (and never restored on subsequent hops) and
+/// requests switch to `verified` when provided.
 async fn send(
     client: &reqwest::Client,
     verified: Option<&reqwest::Client>,
@@ -224,15 +233,17 @@ async fn send(
 ) -> Result<reqwest::Response> {
     use reqwest::StatusCode;
 
-    let Some(verified) = verified else {
-        return Ok(request(client, url, body, headers).send().await?);
-    };
     let start = reqwest::Url::parse(url).map_err(|e| Error::ContentLength(e.to_string()))?;
     let mut url = start.clone();
     // A request is a POST exactly when it carries a body (see `request`).
     let mut body = body;
+    let mut active_client = client;
+    let mut stripped_headers: Option<HashMap<String, String>> = None;
     for _ in 0..=10 {
-        let response = request(client, url.as_str(), body, headers).send().await?;
+        let active_headers = stripped_headers.as_ref().unwrap_or(headers);
+        let response = request(active_client, url.as_str(), body, active_headers)
+            .send()
+            .await?;
         let status = response.status();
         if !matches!(
             status,
@@ -259,26 +270,19 @@ async fn send(
             body = None;
         }
         url = next;
-        if url.origin() != start.origin() {
-            let headers: HashMap<String, String> = headers
-                .iter()
-                .filter(|(key, _)| {
-                    [
-                        "accept",
-                        "accept-encoding",
-                        "accept-language",
-                        "user-agent",
-                        "range",
-                        "if-range",
-                    ]
+        if stripped_headers.is_none() && url.origin() != start.origin() {
+            stripped_headers = Some(
+                headers
                     .iter()
-                    .any(|name| key.eq_ignore_ascii_case(name))
-                })
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect();
-            return Ok(request(verified, url.as_str(), body, &headers)
-                .send()
-                .await?);
+                    .filter(|(key, _)| {
+                        SAFE_CROSS_ORIGIN_HEADERS
+                            .iter()
+                            .any(|name| key.eq_ignore_ascii_case(name))
+                    })
+                    .map(|(key, value)| (key.clone(), value.clone()))
+                    .collect(),
+            );
+            active_client = verified.unwrap_or(client);
         }
     }
     Err(Error::ContentLength("too many redirects".into()))
@@ -419,15 +423,20 @@ async fn download_into_file(
     const PART_SIZE: u64 = 1024 * 1024;
 
     let relaxed = skip_ssl_verification.unwrap_or(false);
-    let mut builder = download_client()
+    let client = download_client()
         .danger_accept_invalid_certs(relaxed)
-        .danger_accept_invalid_hostnames(relaxed);
-    let mut verified = None;
-    if relaxed {
-        builder = builder.redirect(reqwest::redirect::Policy::none());
-        verified = Some(download_client().build()?);
-    }
-    let client = builder.build()?;
+        .danger_accept_invalid_hostnames(relaxed)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()?;
+    let verified = if relaxed {
+        Some(
+            download_client()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()?,
+        )
+    } else {
+        None
+    };
     let force_single = single_threaded.unwrap_or(false);
 
     async fn single_threaded_download(
@@ -1391,5 +1400,111 @@ mod tests {
         assert!(requests[1].starts_with("get /done "));
         assert!(requests[2].starts_with("get /book "), "{}", requests[2]);
         assert!(!requests[2].contains("secret"));
+    }
+
+    #[tokio::test]
+    async fn verified_download_strips_custom_headers_on_cross_origin_redirect() {
+        let dir = TestDir::new();
+        let path = dir.join("book.epub");
+        let (cdn_port, cdn_server) = serve(|_| vec![BOOK.to_string()]).await;
+        let (origin_port, origin_server) = serve(move |_| {
+            vec![
+                redirect("302 Found", "/moved"),
+                redirect("302 Found", &format!("http://127.0.0.1:{cdn_port}/book")),
+            ]
+        })
+        .await;
+        let headers = HashMap::from([
+            ("Authorization".to_string(), "Bearer secret-token".to_string()),
+            ("X-Api-Key".to_string(), "super-secret-key".to_string()),
+            ("Accept".to_string(), "application/epub+zip".to_string()),
+        ]);
+
+        download_to_path(
+            &format!("http://127.0.0.1:{origin_port}/get"),
+            &path,
+            headers,
+            None,
+            Some(true),
+            Some(false),
+            tauri::ipc::Channel::new(|_| Ok(())),
+        )
+        .await
+        .unwrap();
+
+        let origin_requests = finish_fixture(origin_server).await;
+        let cdn_requests = finish_fixture(cdn_server).await;
+        assert_eq!(std::fs::read(&path).unwrap(), b"book");
+        // Same-origin hops keep custom and auth headers.
+        assert!(origin_requests[0].contains("x-api-key: super-secret-key"));
+        assert!(origin_requests[1].contains("x-api-key: super-secret-key"));
+        // Cross-origin hop strips Authorization and X-Api-Key, keeping safe headers.
+        assert!(!cdn_requests[0].contains("authorization:"));
+        assert!(!cdn_requests[0].contains("x-api-key:"));
+        assert!(cdn_requests[0].contains("accept: application/epub+zip"));
+    }
+
+    #[tokio::test]
+    async fn stripped_headers_are_never_restored_when_redirecting_back_to_start_origin() {
+        let dir = TestDir::new();
+        let path = dir.join("book.epub");
+        let (origin_port, origin_server) = {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            (port, listener)
+        };
+        let (cdn_port, cdn_server) = serve(move |_| {
+            vec![redirect(
+                "302 Found",
+                &format!("http://127.0.0.1:{origin_port}/final"),
+            )]
+        })
+        .await;
+        let origin_task = tokio::spawn(async move {
+            let mut requests = Vec::new();
+            let responses = [
+                redirect("302 Found", &format!("http://127.0.0.1:{cdn_port}/hop")),
+                BOOK.to_string(),
+            ];
+            for response in responses {
+                let (mut stream, _) = tokio::time::timeout(
+                    std::time::Duration::from_secs(5),
+                    origin_server.accept(),
+                )
+                .await
+                .expect("HTTP fixture connection timed out")
+                .unwrap();
+                requests.push(read_request(&mut stream).await);
+                stream.write_all(response.as_bytes()).await.unwrap();
+            }
+            requests
+        });
+
+        let headers = HashMap::from([
+            ("Authorization".to_string(), "Bearer secret-token".to_string()),
+            ("X-Api-Key".to_string(), "super-secret-key".to_string()),
+            ("Accept".to_string(), "application/epub+zip".to_string()),
+        ]);
+
+        download_to_path(
+            &format!("http://127.0.0.1:{origin_port}/start"),
+            &path,
+            headers,
+            None,
+            Some(true),
+            Some(false),
+            tauri::ipc::Channel::new(|_| Ok(())),
+        )
+        .await
+        .unwrap();
+
+        let origin_requests = finish_fixture(origin_task).await;
+        let cdn_requests = finish_fixture(cdn_server).await;
+        assert_eq!(std::fs::read(&path).unwrap(), b"book");
+        assert!(origin_requests[0].contains("x-api-key: super-secret-key"));
+        assert!(!cdn_requests[0].contains("x-api-key:"));
+        assert!(!origin_requests[1].contains("authorization:"));
+        assert!(!origin_requests[1].contains("x-api-key:"));
+        assert!(origin_requests[1].contains("accept: application/epub+zip"));
     }
 }
