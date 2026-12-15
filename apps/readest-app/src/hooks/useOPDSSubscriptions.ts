@@ -66,18 +66,25 @@ export function useOPDSSubscriptions() {
               .filter((b) => b.deletedAt)
               .map((b) => [b.hash, b]),
           );
+          const updatedByHash = new Map<string, Book>();
           const merged = [
             ...uniqueNewBooks,
             ...currentLibrary.map((b) => {
               if (!b.deletedAt && retired.get(b.hash)) return retired.get(b.hash)!;
               const importedMatch = importedByHash.get(b.hash);
               if (!b.deletedAt && !b.uploadedAt && !b.opdsSource && importedMatch?.opdsSource) {
-                return { ...b, opdsSource: importedMatch.opdsSource };
+                const updated = { ...b, opdsSource: importedMatch.opdsSource };
+                updatedByHash.set(b.hash, updated);
+                return updated;
               }
               return b;
             }),
             ...[...retired.values()].filter((b) => !existingHashes.has(b.hash)),
           ];
+          for (let i = 0; i < librarySnapshot.length; i++) {
+            const replacement = updatedByHash.get(librarySnapshot[i]!.hash);
+            if (replacement) librarySnapshot[i] = replacement;
+          }
           useLibraryStore.getState().setLibrary(merged);
           await appService.saveLibraryBooks(merged);
         };
