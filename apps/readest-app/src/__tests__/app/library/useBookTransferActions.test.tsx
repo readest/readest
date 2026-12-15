@@ -496,6 +496,40 @@ describe('useBookTransferActions BookOrbit handling (#8704)', () => {
     expect(fakeAppService.downloadBook).toHaveBeenCalledTimes(1);
   });
 
+  it('does not fall back to Readest Cloud if the BookOrbit row was tombstoned while download was pending', async () => {
+    routing.readestEnabled = true;
+    const { useLibraryStore } = await import('@/store/libraryStore');
+    const boCloudBook = makeBook({
+      hash: 'tombstoned-bo-cloud',
+      title: 'Dune',
+      downloadedAt: null,
+      uploadedAt: 1234,
+      metadata: {
+        title: 'Dune',
+        author: 'Frank Herbert',
+        language: 'en',
+        bookOrbitSource: 'bookorbit-ebook://42/101',
+      },
+    });
+    useLibraryStore.setState({
+      library: [{ ...boCloudBook, deletedAt: 5000 }],
+      libraryLoaded: true,
+    });
+    mockDownloadBookOrbitEbook.mockResolvedValueOnce({ ok: false });
+
+    const fakeAppService = {
+      downloadBook: vi.fn(async () => true),
+      isBookAvailable: vi.fn(async () => false),
+    } as unknown as AppService;
+    const { result, updateBook } = setup(fakeAppService);
+    const ok = await result.current.handleBookDownload(boCloudBook, { queued: false });
+
+    expect(ok).toBe(false);
+    expect(fakeAppService.downloadBook).not.toHaveBeenCalled();
+    expect(updateBook).not.toHaveBeenCalled();
+    useLibraryStore.setState({ library: [], libraryLoaded: false });
+  });
+
   it('skips updateBook and dispatches info toast when downloadBookOrbitEbook returns { ok: true, deduplicated: true }', async () => {
     const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
     const boBook = makeBook({

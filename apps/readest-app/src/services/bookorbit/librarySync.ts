@@ -488,6 +488,7 @@ export const reconcileBookOrbitBooks = (
   }
 
   const seenHashes = new Set<string>();
+  const claimedMergedTargets = new Set<string>();
   const upserts: Book[] = [];
   const coverUpdatedExisting: Book[] = [];
   const coverTargets = new Map<string, number>();
@@ -592,23 +593,24 @@ export const reconcileBookOrbitBooks = (
               break;
             }
             if (cursor) {
-              if (cursor.deletedAt != null && !cursor.metadata?.bookOrbitSyncRemoved) {
-                seenHashes.add(cursor.hash);
-                continue;
-              }
-              if (cursor.deletedAt == null) {
-                const cursorSrc = parseBookOrbitEbookSource(cursor.metadata?.bookOrbitSource);
-                const cursorServerUrl = normalizeBookOrbitServerUrl(
-                  cursor.metadata?.bookOrbitServerUrl,
-                );
-                const boundToDifferentBook =
-                  cursorSrc !== null &&
-                  (cursorSrc.bookId !== card.id ||
-                    (serverKey && cursorSrc.serverKey && cursorSrc.serverKey !== serverKey) ||
-                    (normalizedServerUrl &&
-                      cursorServerUrl &&
-                      cursorServerUrl !== normalizedServerUrl));
-                if (!boundToDifferentBook) {
+              const cursorSrc = parseBookOrbitEbookSource(cursor.metadata?.bookOrbitSource);
+              const cursorServerUrl = normalizeBookOrbitServerUrl(
+                cursor.metadata?.bookOrbitServerUrl,
+              );
+              const boundToDifferentBook =
+                cursorSrc !== null &&
+                (cursorSrc.bookId !== card.id ||
+                  (serverKey && cursorSrc.serverKey && cursorSrc.serverKey !== serverKey) ||
+                  (normalizedServerUrl &&
+                    cursorServerUrl &&
+                    cursorServerUrl !== normalizedServerUrl));
+              if (!boundToDifferentBook) {
+                if (cursor.deletedAt != null && !cursor.metadata?.bookOrbitSyncRemoved) {
+                  seenHashes.add(cursor.hash);
+                  continue;
+                }
+                if (cursor.deletedAt == null && !claimedMergedTargets.has(cursor.hash)) {
+                  claimedMergedTargets.add(cursor.hash);
                   seenHashes.add(cursor.hash);
                   existing = cursor;
                 }
@@ -1991,6 +1993,7 @@ const runBookOrbitLibrarySync = async (
 
     return allCardsById.size;
   } catch (err) {
+    if (isAborted()) return 0;
     recordFlow({
       connector: 'bookorbit',
       direction: 'pull',

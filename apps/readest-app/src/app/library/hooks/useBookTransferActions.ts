@@ -4,6 +4,7 @@ import type { EnvConfigType } from '@/services/environment';
 import type { AppService } from '@/types/system';
 import { createProgressThrottle, toProgressPercent, type ProgressPayload } from '@/utils/transfer';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
 import { transferManager } from '@/services/transferManager';
@@ -162,6 +163,25 @@ export const useBookTransferActions = (
   const handleBookDownload = useCallback(
     async (book: Book, downloadOptions: BookDownloadOptions = {}) => {
       const { redownload = false, queued = false, silent = false } = downloadOptions;
+      let targetBook = book;
+      let fromBookOrbitFallback = false;
+      const resolveLiveFallbackRow = (
+        expectedSource: string | undefined,
+      ): Book | null | undefined => {
+        const { library: liveLibrary, libraryLoaded } = useLibraryStore.getState();
+        const liveRow = liveLibrary.find((b) => b.hash === book.hash);
+        if (libraryLoaded && !liveRow) return null;
+        if (
+          liveRow &&
+          (liveRow.deletedAt != null ||
+            liveRow.uploadedAt == null ||
+            liveRow.metadata?.bookOrbitSource !== expectedSource)
+        ) {
+          return null;
+        }
+        return liveRow;
+      };
+      const expectedBookOrbitSource = book.metadata?.bookOrbitSource;
       if (isBookOrbitEbook(book)) {
         const hasCloudCopy = book.uploadedAt != null;
         if (!appService) {
@@ -222,7 +242,32 @@ export const useBookTransferActions = (
           }
           if (bookOrbitOk) return true;
         }
+        const liveRow = resolveLiveFallbackRow(expectedBookOrbitSource);
+        if (liveRow === null) return false;
+        if (liveRow) {
+          targetBook = { ...liveRow };
+        }
+        fromBookOrbitFallback = true;
       }
+      const publishDownloadedBook = async (downloaded: Book): Promise<boolean> => {
+        if (!fromBookOrbitFallback) {
+          await updateBook(envConfig, downloaded);
+          return true;
+        }
+        const liveRow = resolveLiveFallbackRow(expectedBookOrbitSource);
+        if (liveRow === null) return false;
+        if (liveRow) {
+          await updateBook(envConfig, {
+            ...liveRow,
+            downloadedAt: downloaded.downloadedAt ?? liveRow.downloadedAt,
+            coverDownloadedAt: downloaded.coverDownloadedAt ?? liveRow.coverDownloadedAt,
+            coverImageUrl: downloaded.coverImageUrl ?? liveRow.coverImageUrl,
+          });
+          return true;
+        }
+        await updateBook(envConfig, downloaded);
+        return true;
+      };
       const settingsNow = useSettingsStore.getState().settings;
       const backends = getActiveFileSyncBackends(settingsNow);
       const readest = isReadestCloudEnabled(settingsNow);
@@ -235,12 +280,13 @@ export const useBookTransferActions = (
         const tracker = trackProgress(book.hash);
         let ok = false;
         try {
-          ok = await runFileBookDownload(envConfig, book, tracker.onProgress);
+          ok = await runFileBookDownload(envConfig, targetBook, tracker.onProgress);
         } finally {
           tracker.done();
         }
         if (ok) {
-          await updateBook(envConfig, book);
+          const published = await publishDownloadedBook(targetBook);
+          if (!published) return false;
           if (!silent) {
             eventDispatcher.dispatch('toast', {
               type: 'info',
@@ -287,10 +333,11 @@ export const useBookTransferActions = (
         }
         const tracker = trackProgress(book.hash);
         try {
-          await appService.downloadBook(book, false, redownload, tracker.onProgress);
-          recordFlow({ ...CLOUD_DOWNLOAD, bookTitle: book.title });
+          await appService.downloadBook(targetBook, false, redownload, tracker.onProgress);
+          recordFlow({ ...CLOUD_DOWNLOAD, bookTitle: targetBook.title });
           tracker.done();
-          await updateBook(envConfig, book);
+          const published = await publishDownloadedBook(targetBook);
+          if (!published) return false;
           if (!silent) {
             eventDispatcher.dispatch('toast', {
               type: 'info',

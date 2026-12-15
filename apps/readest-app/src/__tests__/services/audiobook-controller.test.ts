@@ -305,4 +305,27 @@ describe('AudiobookController', () => {
     expect(clock.currentTime).toBe(45);
     expect(controller.state).toBe('playing');
   });
+
+  it('keeps a failed pre-start seek load retryable on subsequent start() at the sought position', async () => {
+    controller = new AudiobookController({ ...source(), startAt: 15 }, clock);
+    const originalLoad = clock.load.bind(clock);
+    let failOnce = true;
+    clock.load = async (url, pos) => {
+      if (failOnce) {
+        failOnce = false;
+        throw new Error('network error');
+      }
+      return originalLoad(url, pos);
+    };
+
+    await expect(controller.seekToTime(45)).rejects.toThrow('network error');
+    expect(controller.getPlaybackInfo()?.position).toBe(45);
+    expect(controller.state).toBe('stopped');
+
+    // After network recovery, start() retries loading at the sought 45s position.
+    await controller.start();
+    expect(clock.url).toBe('http://x/f/1?token=t');
+    expect(clock.currentTime).toBe(45);
+    expect(controller.state).toBe('playing');
+  });
 });

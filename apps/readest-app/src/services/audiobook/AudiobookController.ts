@@ -87,6 +87,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   #state: PlaybackState = 'stopped';
   #terminated = false;
   #started = false;
+  #pendingStartAt: number | null = null;
   // Counts pause() calls, so start() can tell one landed while it awaited play().
   #pauses = 0;
   // Position to resume from after a transient clock error; also doubles as
@@ -195,9 +196,9 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       this.#retryTimer = null;
     }
     if (!this.#started) {
-      this.#started = true;
+      const startAt = this.#pendingStartAt ?? this.#source.startAt;
       try {
-        await this.#loadGlobal(this.#source.startAt);
+        await this.#loadGlobal(startAt);
       } catch {
         // Unrecoverable setup failure (e.g. the initial resolveUrl/load
         // rejects) — unlike a transient clock 'error' mid-playback, there is
@@ -270,6 +271,9 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     if (this.#started && trackIndex === this.#trackIndex) {
       this.#clock.currentTime = offset;
     } else {
+      if (!this.#started) {
+        this.#pendingStartAt = clamped;
+      }
       await this.#loadGlobal(clamped);
     }
     if (this.#state === 'playing') {
@@ -345,7 +349,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   }
 
   #position(): number {
-    if (!this.#started) return this.#source.startAt;
+    if (!this.#started) return this.#pendingStartAt ?? this.#source.startAt;
     return this.#timeline.toGlobal(this.#trackIndex, this.#clock.currentTime);
   }
 
@@ -354,13 +358,11 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     const track = this.#tracks[trackIndex];
     if (!track) return;
     this.#trackIndex = trackIndex;
-    // A load means the clock now holds a real position, whether it came from
-    // start() or a seek before start() was ever called. Marking #started here
-    // (not just in start()) lets a pre-start seekToTime() survive: without
-    // it, the next start() would see #started still false and reload
-    // source.startAt over the seek.
-    this.#started = true;
     await this.#clock.load(this.#source.resolveUrl(track.contentUrl), offset);
+    // Mark #started only after clock.load succeeds so a failed pre-start seek
+    // remains retryable on the next start() while #pendingStartAt retains the seek target.
+    this.#started = true;
+    this.#pendingStartAt = null;
   }
 
   #setState(next: PlaybackState): void {
