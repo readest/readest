@@ -98,18 +98,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       // search also matches the titles of the user's books; a search within
       // one book (bookHash) keeps to file keys. The title matches are capped
       // so the hash list stays inside a safe URL length.
-      const titled = bookHash
-        ? []
-        : ((
-            await supabase
-              .from('books')
-              .select('book_hash')
-              .eq('user_id', user.id)
-              .ilike('title', `%${search}%`)
-              .order('book_hash')
-              .limit(IN_CHUNK_SIZE)
-          ).data ?? []);
-      const hashes = titled.map((book) => quoteFilterValue(book.book_hash));
+      let hashes: string[] = [];
+      if (!bookHash) {
+        const { data: titled, error: titleError } = await supabase
+          .from('books')
+          .select('book_hash')
+          .eq('user_id', user.id)
+          .ilike('title', `%${search}%`)
+          .order('book_hash')
+          .limit(IN_CHUNK_SIZE);
+        if (titleError) {
+          console.error('Error matching book titles:', titleError);
+          return res.status(500).json({ error: 'Failed to retrieve files' });
+        }
+        hashes = titled.map((book) => quoteFilterValue(book.book_hash));
+      }
       query = hashes.length
         ? query.or(
             `file_key.ilike.${quoteFilterValue(`%${search}%`)},book_hash.in.(${hashes.join(',')})`,

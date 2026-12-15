@@ -27,6 +27,9 @@ const file = (key: string, book_hash: string | null, replica_id: string | null =
   deleted_at: null,
 });
 
+// Tables whose queries fail, as a PostgREST error would.
+const failing = new Set<string>();
+
 const tables: Record<string, Row[]> = {
   files: [
     file(`Readest/Books/${HASH}/${HASH}.epub`, HASH),
@@ -133,6 +136,7 @@ const makeQuery = (table: string) => {
     return builder;
   };
   builder['then'] = (resolve: (value: unknown) => void) => {
+    if (failing.has(table)) return resolve({ data: null, error: { message: 'down' }, count: null });
     const data = (tables[table] ?? [])
       .filter((row) => filters.every((f) => f(row)))
       .slice(0, limit);
@@ -154,7 +158,7 @@ vi.mock('@/utils/supabase', () => ({
 
 import handler from '@/pages/api/storage/list';
 
-const list = async (search?: string) => {
+const call = async (search?: string) => {
   const req = {
     method: 'GET',
     headers: { authorization: 'Bearer tok' },
@@ -165,13 +169,20 @@ const list = async (search?: string) => {
     json: vi.fn().mockReturnThis(),
   } as unknown as NextApiResponse;
   await handler(req, res);
-  expect((res.status as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toBe(200);
+  const status = (res.status as ReturnType<typeof vi.fn>).mock.calls[0]![0] as number;
   const body = (res.json as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { files: Row[] };
+  return { status, body };
+};
+
+const list = async (search?: string) => {
+  const { status, body } = await call(search);
+  expect(status).toBe(200);
   return new Map(body.files.map((f) => [String(f['file_key']).slice(USER.length + 1), f]));
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  failing.clear();
 });
 
 describe('GET /api/storage/list book titles', () => {
@@ -199,5 +210,10 @@ describe('GET /api/storage/list search', () => {
   it("still finds files by key, and not by another user's book title", async () => {
     expect([...(await list('ffff')).keys()]).toEqual([`Readest/Books/${ORPHAN}/${ORPHAN}.epub`]);
     expect([...(await list('Not yours')).keys()]).toEqual([]);
+  });
+
+  it('fails the listing when the title match fails, instead of finding nothing', async () => {
+    failing.add('books');
+    expect((await call('whale')).status).toBe(500);
   });
 });
