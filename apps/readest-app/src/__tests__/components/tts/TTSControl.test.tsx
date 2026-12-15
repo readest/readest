@@ -13,10 +13,11 @@ vi.mock('@/store/themeStore', () => ({
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({
     hoveredBookKey: '',
-    getViewSettings: () => ({ isEink: false, rtl: false }),
+    getViewSettings: () => ({ isEink: false, rtl: false, ...viewSettings }),
   }),
 }));
 
+const viewSettings: Record<string, unknown> = {};
 const ttsState: Record<string, unknown> = {};
 vi.mock('@/app/reader/hooks/useTTSControl', () => ({
   useTTSControl: () => ttsState,
@@ -52,12 +53,14 @@ vi.mock('@/app/reader/components/tts/TTSMiniPlayer', () => ({
     buffering,
     visible,
     skipInterval,
+    onHighlight,
     onPointerHoverChange,
   }: {
     onExpand: () => void;
     buffering: boolean;
     visible: boolean;
     skipInterval?: number;
+    onHighlight?: () => void;
     onPointerHoverChange: (inside: boolean) => void;
   }) => (
     <div
@@ -67,7 +70,20 @@ vi.mock('@/app/reader/components/tts/TTSMiniPlayer', () => ({
       aria-busy={buffering}
       onClick={onExpand}
       onPointerEnter={() => onPointerHoverChange(true)}
-    />
+    >
+      {onHighlight && (
+        // Stop the click here: the card's own onClick expands the sheet,
+        // which would unmount the card.
+        <button
+          type='button'
+          aria-label='mini-highlight'
+          onClick={(e) => {
+            e.stopPropagation();
+            onHighlight();
+          }}
+        />
+      )}
+    </div>
   ),
 }));
 
@@ -140,6 +156,7 @@ describe('TTSControl', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    delete viewSettings['paragraphMode'];
   });
 
   test('mounts the mini player while a session is active', () => {
@@ -230,9 +247,61 @@ describe('TTSControl', () => {
     }
   });
 
+  // #8498: the card offers Highlight exactly when the sheet does. A paired
+  // audiobook knows only the chapter playing, so it has nothing to highlight.
+  test('hands Highlight to the mini player only while a passage can be highlighted', () => {
+    const handleHighlight = vi.fn();
+    Object.assign(ttsState, {
+      handleHighlight,
+      getController: () => ({ supportsPassageHighlight: true }),
+    });
+    const { rerender } = render(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+    fireEvent.click(screen.getByLabelText('mini-highlight'));
+    expect(handleHighlight).toHaveBeenCalledOnce();
+
+    // Highlight acts in place: the card stays up, the sheet stays shut.
+    expect(screen.getByTestId('mini-player')).toBeTruthy();
+    expect(screen.queryByTestId('player-sheet')).toBeNull();
+
+    ttsState['getController'] = () => ({ supportsPassageHighlight: false });
+    rerender(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+    expect(screen.getByTestId('mini-player')).toBeTruthy();
+    expect(screen.queryByLabelText('mini-highlight')).toBeNull();
+  });
+
   test('shows the back-to-TTS-location pill when reading has drifted', () => {
     Object.assign(ttsState, { showBackToCurrentTTSLocation: true });
     render(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
     expect(screen.getByText('Back to Read Aloud')).toBeTruthy();
+  });
+
+  // The page behind the overlay can fall behind a voice the overlay follows. Its
+  // own pill, "Following audio" or "Resume audio", is in the same place.
+  test('leaves the back-to-TTS-location pill to Paragraph Mode', () => {
+    Object.assign(ttsState, { showBackToCurrentTTSLocation: true });
+    viewSettings['paragraphMode'] = { enabled: true };
+    const { rerender } = render(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+    expect(screen.queryByText('Back to Read Aloud')).toBeNull();
+
+    viewSettings['paragraphMode'] = { enabled: false };
+    rerender(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+    expect(screen.getByText('Back to Read Aloud')).toBeTruthy();
+  });
+
+  test('keeps the pill when Paragraph Mode closes while it fades out', () => {
+    vi.useFakeTimers();
+    try {
+      Object.assign(ttsState, { showBackToCurrentTTSLocation: true });
+      const { rerender } = render(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+      for (const enabled of [true, false]) {
+        viewSettings['paragraphMode'] = { enabled };
+        rerender(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+        act(() => vi.advanceTimersByTime(100));
+      }
+      act(() => vi.advanceTimersByTime(1000));
+      expect(screen.getByText('Back to Read Aloud')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

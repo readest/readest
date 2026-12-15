@@ -273,6 +273,20 @@ describe('isValidLang', () => {
     expect(isValidLang('zxx')).toBe(false); // no linguistic content
   });
 
+  it('should return false for special codes in any case or with subtags', () => {
+    // Language tags are case-insensitive; EPUB metadata can carry `UND`.
+    expect(isValidLang('UND')).toBe(false);
+    expect(isValidLang('Und')).toBe(false);
+    expect(isValidLang('und-Latn')).toBe(false);
+    expect(isValidLang('MUL')).toBe(false);
+    expect(isValidLang('ZXX')).toBe(false);
+  });
+
+  it('should still accept valid codes in upper case', () => {
+    expect(isValidLang('EN')).toBe(true);
+    expect(isValidLang('ENG')).toBe(true);
+  });
+
   it('should return false for undefined, empty, and falsy values', () => {
     expect(isValidLang(undefined)).toBe(false);
     expect(isValidLang('')).toBe(false);

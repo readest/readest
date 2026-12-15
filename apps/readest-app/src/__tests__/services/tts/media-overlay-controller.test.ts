@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { getSentences } from 'foliate-js/tts.js';
+import { textWalker } from 'foliate-js/text-walker.js';
 
 import { TTSController } from '@/services/tts/TTSController';
 import type { TTSClient, TTSMessageEvent } from '@/services/tts/TTSClient';
 import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
 import { useABSServerStore } from '@/store/absServerStore';
-import type { PairedAudiobook } from '@/types/book';
+import type { PairedAudiobook, PairedAudiobookAbsSource } from '@/types/book';
 import type { AppService } from '@/types/system';
 import type { FoliateView } from '@/types/view';
 
@@ -281,6 +283,117 @@ describe('narration selection', () => {
 
     expect(controller.narrationAvailable).toBe(false);
     expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+  });
+
+  // Readers who keep the audiobook elsewhere strip the audio from a read-aloud
+  // EPUB and leave its text and SMIL (#8598).
+  test('a book whose narration audio was stripped is synthesized, and offers no narrator', async () => {
+    const view = makeView([false, true, true]);
+    const getSize = vi.fn(() => 0);
+    Object.assign(view.book, { getSize });
+    const controller = new TTSController(null, view);
+    await controller.init();
+
+    expect(controller.narrationAvailable).toBe(false);
+    expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+    expect(getSize).toHaveBeenCalledWith('OEBPS/ch.mp3');
+    const voices = await controller.getVoices('en');
+    expect(voices.some((group) => group.engine === 'media-overlay')).toBe(false);
+  });
+
+  test('streams the audiobook in place of stripped audio, with the text highlighted', async () => {
+    useABSServerStore.setState({
+      servers: [{ id: 'srv1', name: 'Home', url: 'http://abs.local/', accessToken: 'tok-1' }],
+    });
+    const view = makeView([false, true]);
+    Object.assign(view.book, { getSize: () => 0 });
+    const controller = new TTSController(null, view);
+    const attachSource = vi.spyOn(controller.ttsMediaOverlayClient, 'attachSource');
+    const setSection = vi.spyOn(controller.ttsMediaOverlayClient, 'setSection');
+    controller.loadOverlayRecording = async () => ({
+      href: 'abs://srv1/item1',
+      offsets: new Map([['OEBPS/ch.mp3', 20]]),
+      narrator: 'Server Narrator',
+      source: ABS_PAIRED_AUDIOBOOK.source as PairedAudiobookAbsSource,
+    });
+    await controller.init();
+    await controller.initViewTTS(1);
+
+    expect(controller.narrationActive).toBe(true);
+    expect((await controller.getVoices('en'))[0]!.voices[0]!.name).toBe('Server Narrator');
+    expect(controller.ttsClient.getCapabilities().textHighlight).toBe(true);
+    await expect(
+      attachSource.mock.calls.at(-1)![0]!.resolveTracks!('abs://srv1/item1'),
+    ).resolves.toMatchObject([
+      { url: 'http://abs.local/api/items/item1/file/1?token=tok-1', startOffset: 0 },
+      { url: 'http://abs.local/api/items/item1/file/2?token=tok-1', startOffset: 20 },
+    ]);
+    // The clips, timed from the start of their own file, at their place in the audiobook.
+    const pars = setSection.mock.calls.at(-1)![0]!.pars;
+    expect(pars.map((p) => [p.audioHref, p.clipBegin, p.clipEnd])).toEqual([
+      ['abs://srv1/item1', 20, 23],
+      ['abs://srv1/item1', 23, 27],
+    ]);
+    useABSServerStore.setState({ servers: [] });
+  });
+
+  test('a server that never answers leaves the book to a synthesized voice', async () => {
+    vi.useFakeTimers();
+    try {
+      const view = makeView([true]);
+      Object.assign(view.book, { getSize: () => 0 });
+      const controller = new TTSController(null, view);
+      controller.loadOverlayRecording = () => new Promise(() => {});
+      let ready = false;
+      void controller.init().then(() => (ready = true));
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(ready).toBe(true);
+      expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a book with its own audio never asks for another recording', async () => {
+    const controller = new TTSController(null, makeView([true]));
+    const load = vi.fn(async () => null);
+    controller.loadOverlayRecording = load;
+    await controller.init();
+
+    expect(controller.narrationActive).toBe(true);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  test('a book that lost only some of its narration audio keeps its narrator', async () => {
+    const view = makeView([true, true]);
+    view.book.sections![1]!.mediaOverlay!.href = 'OEBPS/ch2.smil';
+    Object.assign(view.book, {
+      loadText: async (href: string) =>
+        href === 'OEBPS/ch2.smil' ? SMIL.replaceAll('ch.mp3', 'ch2.mp3') : SMIL,
+      getSize: (href: string) => (href === 'OEBPS/ch2.mp3' ? 4096 : 0),
+    });
+    const controller = new TTSController(null, view);
+    await controller.init();
+
+    expect(controller.narrationActive).toBe(true);
+  });
+
+  test('a book whose narration never finishes loading is synthesized', async () => {
+    vi.useFakeTimers();
+    try {
+      const view = makeView([true]);
+      Object.assign(view.book, { loadText: () => new Promise(() => {}) });
+      const controller = new TTSController(null, view);
+      let ready = false;
+      void controller.init().then(() => (ready = true));
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(ready).toBe(true);
+      expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('a paired audiobook is offered as narration without EPUB media overlays', async () => {
@@ -895,6 +1008,154 @@ describe('narration mark source and timeline', () => {
     await controller.initViewTTS(0);
 
     expect(controller.view.tts!.start()).toBe('<speak>text-source</speak>');
+  });
+});
+
+// A recording can be timed word by word. Its clips still drive playback and the
+// page highlight, but the transcript and Highlight Current Sentence are about
+// sentences (#8589).
+describe('word-timed narration', () => {
+  const WORDS = 'The fox ran home. Mr. Hale saw it.'.split(' ');
+
+  beforeEach(async () => {
+    const tts = await vi.importActual<typeof import('foliate-js/tts.js')>('foliate-js/tts.js');
+    const walker = await vi.importActual<typeof import('foliate-js/text-walker.js')>(
+      'foliate-js/text-walker.js',
+    );
+    vi.mocked(getSentences).mockImplementation(tts.getSentences);
+    vi.mocked(textWalker).mockImplementation(walker.textWalker);
+  });
+
+  afterEach(() => {
+    vi.mocked(getSentences).mockImplementation(function* () {});
+    vi.mocked(textWalker).mockReset();
+  });
+
+  const spans = WORDS.map((word, i) => `<span id="w${i}">${word}</span>`);
+  const makeController = async (html = `<p>${spans.join(' ')}</p>`, hideTranslation = false) => {
+    const view = makeView([true], [makeDoc(html)]);
+    view.book.loadText = vi.fn(
+      async () =>
+        `<smil xmlns="http://www.w3.org/ns/SMIL"><body>${WORDS.map((_, i) => par(`w${i}`, i, i + 1)).join('')}</body></smil>`,
+    );
+    const controller = new TTSController(null, view);
+    controller.setSkipEmbeddedTranslation(hideTranslation);
+    await controller.init();
+    await controller.initViewTTS(0);
+    return controller;
+  };
+  const speakWord = (controller: TTSController, index: number) =>
+    controller.dispatchSpeakMark({
+      offset: 0,
+      name: String(index),
+      text: WORDS[index]!,
+      language: 'en',
+    });
+
+  test('the transcript lists sentences and follows the one being read', async () => {
+    const controller = await makeController();
+
+    expect((await controller.getLyrics())!.lines).toEqual([
+      'The fox ran home.',
+      'Mr. Hale saw it.',
+    ]);
+    const active = WORDS.map((_, i) => {
+      speakWord(controller, i);
+      return controller.getCurrentLyricIndex();
+    });
+    expect(active).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
+  });
+
+  // The media notification's title. The controller announces a paragraph's first
+  // mark, and a paused step, itself; those flashed the bare word.
+  test('every announced mark carries its sentence', async () => {
+    const controller = await makeController();
+    const titles: string[] = [];
+    controller.addEventListener('tts-speak-mark', (e) => {
+      titles.push((e as CustomEvent<{ text: string }>).detail.text);
+    });
+
+    speakWord(controller, 0);
+    speakWord(controller, 5);
+    expect(titles).toEqual(['The fox ran home.', 'Mr. Hale saw it.']);
+
+    titles.length = 0;
+    controller.state = 'paused';
+    await controller.backward(true);
+    expect(titles.filter(Boolean)).toEqual(['Mr. Hale saw it.']);
+  });
+
+  test('a transcript line plays from its first word', async () => {
+    const controller = await makeController();
+    const from = vi.spyOn(controller.view.tts!, 'from');
+
+    await controller.seekToLyric(1);
+
+    expect((from.mock.calls[0]![0] as Range).toString()).toBe('Mr.');
+  });
+
+  test('Highlight Current Sentence saves the sentence, not the word', async () => {
+    const controller = await makeController();
+    speakWord(controller, 5);
+
+    expect(controller.getSpokenSentence()?.text).toBe('Mr. Hale saw it.');
+    const range = vi.mocked(controller.view.getCFI).mock.calls.at(-1)![1] as Range;
+    expect(range.toString().trim()).toBe('Mr. Hale saw it.');
+  });
+
+  test('Highlight Current Sentence leaves a footnote number out', async () => {
+    const controller = await makeController(
+      `<p>${spans.slice(0, 4).join(' ')}<sup><a href="#n">1</a></sup> ${spans.slice(4).join(' ')}</p>`,
+    );
+    speakWord(controller, 1);
+
+    expect(controller.getSpokenSentence()?.text).toBe('The fox ran home.');
+  });
+
+  test('a translation hidden in the book is not part of the sentence', async () => {
+    const controller = await makeController(
+      `<h1>${spans.slice(0, 3).join(' ')}<span class="immersive-translate-target-wrapper"> El zorro</span></h1><p>${spans.slice(3).join(' ')}</p>`,
+      true,
+    );
+
+    expect((await controller.getLyrics())!.lines[0]).toBe('The fox ran');
+  });
+
+  test('the A-B span marks the transcript lines its clips are in', async () => {
+    const controller = await makeController();
+    await controller.ensureTimeline();
+    // A CFI per word, so that A and B sort and resolve.
+    vi.mocked(controller.view.getCFI).mockImplementation(
+      (_index, range) => `epubcfi(/6/2!/4/${2 * WORDS.indexOf(range!.toString()) + 2})`,
+    );
+    vi.mocked(controller.view.resolveCFI).mockImplementation((cfi) => ({
+      index: 0,
+      anchor: (doc: Document) => {
+        const range = doc.createRange();
+        range.selectNodeContents(
+          doc.getElementById(`w${Number(cfi.match(/(\d+)\)$/)![1]) / 2 - 1}`)!,
+        );
+        return range;
+      },
+    }));
+
+    speakWord(controller, 5);
+    controller.toggleLoopPoint();
+    expect(controller.getLyricLoopRange()).toEqual({ start: 1, end: 1 });
+
+    speakWord(controller, 2);
+    controller.toggleLoopPoint();
+    expect(controller.getLyricLoopRange()).toEqual({ start: 0, end: 1 });
+  });
+
+  test('the page highlight and the scrubber stay on the word', async () => {
+    const controller = await makeController();
+    const timeline = await controller.ensureTimeline();
+    speakWord(controller, 5);
+
+    expect(timeline!.length).toBe(WORDS.length);
+    expect(controller.view.tts!.getLastRange()!.toString()).toBe('Hale');
+    expect(controller.getPlaybackInfo()?.position).toBe(5);
   });
 });
 

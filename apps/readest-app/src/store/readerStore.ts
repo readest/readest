@@ -81,9 +81,14 @@ interface ReaderStore {
      lives here rather than in FooterBar state so the TTS mini player can
      stack above the expanded panel. Persists across bar hide/show. */
   bottomBarTab: string;
+  /* How far the Paragraph Mode bar (with its display settings) reaches up
+     from the window's bottom edge while it shows, so the TTS mini player can
+     stack above it. Null while the bar is hidden. */
+  paragraphBar: { bookKey: string; height: number } | null;
   setBookKeys: (keys: string[]) => void;
   setHoveredBookKey: (key: string | null) => void;
   setBottomBarTab: (tab: string) => void;
+  setParagraphBar: (bar: { bookKey: string; height: number } | null) => void;
   setBookmarkRibbonVisibility: (key: string, visible: boolean) => void;
   setTTSEnabled: (key: string, enabled: boolean) => void;
   setDrawingEnabled: (key: string, enabled: boolean) => void;
@@ -181,9 +186,11 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
   bookKeys: [],
   hoveredBookKey: null,
   bottomBarTab: '',
+  paragraphBar: null,
   setBookKeys: (keys: string[]) => set({ bookKeys: keys }),
   setHoveredBookKey: (key: string | null) => set({ hoveredBookKey: key }),
   setBottomBarTab: (tab: string) => set({ bottomBarTab: tab }),
+  setParagraphBar: (bar) => set({ paragraphBar: bar }),
   getView: (key: string | null) => (key && get().viewStates[key]?.view) || null,
   setView: (key: string, view) =>
     set((state) => ({

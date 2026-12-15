@@ -42,6 +42,7 @@ interface PlayoutEvent {
   type: string;
   session: number;
   index?: number;
+  positionMs?: number;
 }
 
 // Matches NativeAudioPlayer: the JS clock is extrapolated between polls, so
@@ -106,6 +107,9 @@ export class NativeNarrationPlayer {
   #ended = false;
   #pollTimer: ReturnType<typeof setInterval> | null = null;
   #cache = { mediaSec: 0, playing: false, at: 0 };
+  // Android's media service resumed the player itself (#8141): the audio may
+  // have played on while this page was frozen.
+  #nativeResumed = false;
   #endedListeners = new Set<() => void>();
   #errorListeners = new Set<() => void>();
   #loopListeners = new Set<() => void>();
@@ -488,6 +492,10 @@ export class NativeNarrationPlayer {
     await invoke('plugin:native-tts|playout_control', { payload: { action: 'resume' } });
     this.#cache.playing = true;
     this.#cache.at = performance.now();
+    if (this.#nativeResumed) {
+      this.#nativeResumed = false;
+      await this.sync().catch(() => null);
+    }
     this.#startPolling();
   }
 
@@ -628,6 +636,19 @@ export class NativeNarrationPlayer {
       this.#ended = false;
       this.#cache.playing = !this.#userPaused;
       this.#cache.at = performance.now();
+    } else if (event.type === 'paused') {
+      // Android's media service paused the player itself, maybe while this
+      // page was frozen (#8141), and the Pause it relayed comes next: stop
+      // the clock where the audio stopped, not at the frozen time on top of
+      // the last poll. A file the player went on to meanwhile is read back.
+      if (event.index === this.#nativeIndex && event.positionMs !== undefined) {
+        this.#cache = { mediaSec: event.positionMs / 1000, playing: false, at: performance.now() };
+      } else {
+        void this.sync().catch(() => undefined);
+      }
+    } else if (event.type === 'resumed') {
+      // The same for a resume: play() reads where the audio has got to.
+      this.#nativeResumed = true;
     }
   }
 

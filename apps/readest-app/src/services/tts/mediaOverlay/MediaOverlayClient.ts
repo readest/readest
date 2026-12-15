@@ -169,6 +169,8 @@ export class MediaOverlayClient implements TTSClient {
   #playback = new AbortController();
   #player: NativeNarrationPlayer | null = null;
   #audio: NarrationClock | null = null;
+  // The last multi-track clock whose tracks stream through #player.
+  #nativeTracks: NarrationClock | null = null;
   #audioHref: string | null = null;
   #objectUrl: string | null = null;
   #audioLoad: {
@@ -340,11 +342,13 @@ export class MediaOverlayClient implements TTSClient {
     wanted.throwIfAborted();
     if (tracks?.length) {
       let player: NarrationTrackPlayer;
+      let native = false;
       if (this.#native && this.#player?.supportsStreaming) {
         // Same reasoning as the native branch below: never #releaseAudio here.
         this.#cancelHandover();
         this.#audio?.destroy?.();
         player = nativeTrackPlayer(this.#player, href);
+        native = true;
       } else {
         this.#releaseAudio();
         // A source with a blob loader may still resolve real URLs (BookOrbit
@@ -357,6 +361,7 @@ export class MediaOverlayClient implements TTSClient {
       const clock = new MultiTrackNarrationClock(tracks, player);
       await clock.setRate(this.#rate);
       this.#audio = clock;
+      this.#nativeTracks = native ? clock : null;
       this.#audioHref = href;
       this.#objectUrl = null;
       return clock;
@@ -796,6 +801,10 @@ export class MediaOverlayClient implements TTSClient {
   }
 
   async resume(): Promise<boolean> {
+    // A position is queued for the next utterance (a picked line paused while
+    // it loaded): that utterance seeks there and plays. Playing now would sound
+    // where the element was first.
+    if (this.#nextChunkPosition !== null) return true;
     await this.#audio?.play().catch(() => undefined);
     return true;
   }
@@ -885,6 +894,9 @@ export class MediaOverlayClient implements TTSClient {
       textHighlight: this.#source?.textHighlight !== false,
       // The next section's file is queued natively from its opening preload.
       ...(this.#player?.queuesNext ? { preloadsAudio: true } : {}),
+      ...(this.#audio && (this.#audio === this.#player || this.#audio === this.#nativeTracks)
+        ? { nativePlayout: true }
+        : {}),
     };
   }
 

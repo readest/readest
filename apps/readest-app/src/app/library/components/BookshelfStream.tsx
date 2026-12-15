@@ -214,6 +214,7 @@ export const BookshelfCarousel = ({
             );
           }}
           className='no-scrollbar overflow-x-auto overflow-y-hidden overscroll-x-contain'
+          data-shelf-viewport=''
           tabIndex={0}
           aria-label={_('Scroll books')}
         >

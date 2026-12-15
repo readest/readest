@@ -20,6 +20,7 @@ import {
   writeVocabularyFile,
 } from '@/services/vocabulary/persistence';
 import { useVocabularyStore } from '@/store/vocabularyStore';
+import { hasCustomHeaders } from '@/utils/customHeaders';
 
 /** Book file extensions for identifying book files in backup directories. */
 const BOOK_EXTS = new Set(Object.values(EXTS));
@@ -80,6 +81,7 @@ export const BACKUP_SETTINGS_BLACKLIST = [
   'readwise.lastSyncedAt',
   'hardcover.lastSyncedAt',
   'pagebound.lastSyncedAt',
+  'neodb.lastSyncedAt',
   'notion.lastSyncedAt',
   'googleDrive.deviceId',
   'googleDrive.lastSyncedAt',
@@ -108,6 +110,73 @@ export const BACKUP_SETTINGS_BLACKLIST = [
 ] as const;
 
 /**
+ * Each server's connection (address, custom headers, which can carry access
+ * secrets such as CF-Access-Client-Secret) with the credentials sent to it.
+ * A backup without credentials leaves out the connection too. On restore, a
+ * backup that has the credentials replaces the device's whole group; one
+ * without them, which before this list existed still kept the address,
+ * leaves it alone. Either way this device's credentials never go to a
+ * server from the backup. Whether the account is switched on goes with its
+ * credentials: on without them it reads as connected and can't sync.
+ */
+const BACKUP_SETTINGS_SERVER_CREDENTIALS = [
+  {
+    connection: ['kosync.enabled', 'kosync.serverUrl', 'kosync.customHeaders'],
+    credentials: ['kosync.username', 'kosync.userkey', 'kosync.password'],
+  },
+  {
+    connection: ['bookorbit.enabled', 'bookorbit.serverUrl', 'bookorbit.customHeaders'],
+    credentials: [
+      'bookorbit.username',
+      'bookorbit.userkey',
+      'bookorbit.password',
+      'bookorbit.apiKey',
+    ],
+  },
+  {
+    connection: ['grimmory.enabled', 'grimmory.serverUrl', 'grimmory.customHeaders'],
+    credentials: ['grimmory.username', 'grimmory.password'],
+  },
+  {
+    connection: ['readwise.enabled', 'readwise.baseUrl'],
+    credentials: ['readwise.accessToken'],
+  },
+  {
+    connection: ['hardcover.enabled'],
+    credentials: ['hardcover.accessToken', 'hardcover.oauth'],
+  },
+  {
+    connection: ['pagebound.enabled', 'pagebound.email'],
+    credentials: ['pagebound.refreshToken', 'pagebound.apiToken'],
+  },
+  {
+    connection: ['notion.enabled', 'notion.databaseId'],
+    credentials: ['notion.accessToken'],
+  },
+  // S3 access keys are strong, long-lived cloud credentials — strip them from
+  // unencrypted backup zips unless the user opts into including credentials.
+  {
+    connection: ['s3.enabled', 's3.endpoint', 's3.region', 's3.bucket'],
+    credentials: ['s3.accessKeyId', 's3.secretAccessKey'],
+  },
+  // Switched on without its sign-in, WebDAV would take over the library sync
+  // from Readest Cloud and sync nothing, so `enabled` goes with them.
+  {
+    connection: ['webdav.enabled', 'webdav.serverUrl', 'webdav.rootPath'],
+    credentials: ['webdav.username', 'webdav.password'],
+  },
+  {
+    connection: ['aiSettings.openrouterBaseUrl'],
+    credentials: ['aiSettings.openrouterApiKey'],
+  },
+  // The app (client) is registered on the server, so it goes with the token.
+  {
+    connection: ['neodb.enabled', 'neodb.server', 'neodb.username'],
+    credentials: ['neodb.accessToken', 'neodb.client'],
+  },
+] as const;
+
+/**
  * Credential dot-paths stripped from backups unless `includeCredentials`
  * is set. OPDS catalog, Audiobookshelf server, custom translator and custom
  * TTS credentials live inside the `opdsCatalogs` / `absServers` /
@@ -115,33 +184,35 @@ export const BACKUP_SETTINGS_BLACKLIST = [
  * `sanitizeSettingsForBackup`.
  */
 export const BACKUP_SETTINGS_CREDENTIAL_FIELDS = [
-  'kosync.username',
-  'kosync.userkey',
-  'kosync.password',
-  'bookorbit.username',
-  'bookorbit.userkey',
-  'bookorbit.password',
-  'bookorbit.apiKey',
-  'grimmory.username',
-  'grimmory.password',
-  // Custom headers can carry access secrets (e.g. CF-Access-Client-Secret).
-  'grimmory.customHeaders',
-  'readwise.accessToken',
-  'hardcover.accessToken',
-  'hardcover.oauth',
-  'pagebound.refreshToken',
-  'pagebound.apiToken',
-  'notion.accessToken',
-  // S3 access keys are strong, long-lived cloud credentials — strip them from
-  // unencrypted backup zips unless the user opts into including credentials.
-  's3.accessKeyId',
-  's3.secretAccessKey',
+  ...BACKUP_SETTINGS_SERVER_CREDENTIALS.flatMap((group) => [
+    ...group.connection,
+    ...group.credentials,
+  ]),
   'aiSettings.aiGatewayApiKey',
-  'aiSettings.openrouterApiKey',
+] as const;
+
+/**
+ * Lists whose entries hold the credentials sent to their own address. An entry
+ * restored without credentials keeps the ones this device has for the same
+ * address, or for the same entry when it has no address (DeepL).
+ */
+const BACKUP_SETTINGS_LIST_CREDENTIALS = [
+  { list: 'opdsCatalogs', address: 'url', credentials: ['username', 'password'] },
+  {
+    list: 'absServers',
+    address: 'url',
+    credentials: ['username', 'password', 'accessToken', 'refreshToken'],
+  },
+  { list: 'customTranslators', address: 'baseUrl', credentials: ['apiKey'] },
+  { list: 'customTTSServices', address: 'baseUrl', credentials: ['apiKey'] },
 ] as const;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Read a dot-path value from a deep object; undefined when the path is absent. */
+const getPath = (obj: Record<string, unknown>, path: string): unknown =>
+  path.split('.').reduce<unknown>((cur, part) => (isPlainObject(cur) ? cur[part] : undefined), obj);
 
 /** Delete a dot-path key from a deep object; no-op when the path is absent. */
 const deletePath = (obj: Record<string, unknown>, path: string): void => {
@@ -177,11 +248,14 @@ export function sanitizeSettingsForBackup(
     for (const path of BACKUP_SETTINGS_CREDENTIAL_FIELDS) {
       deletePath(clone, path);
     }
-    if (clone.notion) clone.notion.enabled = false;
     if (Array.isArray(clone.opdsCatalogs)) {
       clone.opdsCatalogs = clone.opdsCatalogs.map((catalog) => {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const { username: _username, password: _password, ...rest } = catalog;
+        const {
+          username: _username,
+          password: _password,
+          customHeaders: _customHeaders,
+          ...rest
+        } = catalog;
         return rest;
       });
     }
@@ -242,10 +316,33 @@ export function mergeRestoredSettings(
   current: SystemSettings,
   backup: Partial<SystemSettings>,
 ): SystemSettings {
-  const merged = deepMerge(
-    current as unknown as Record<string, unknown>,
-    backup as unknown as Record<string, unknown>,
-  ) as unknown as SystemSettings;
+  const base = structuredClone(current) as unknown as Record<string, unknown>;
+  const source = structuredClone(backup) as unknown as Record<string, unknown>;
+  for (const { connection, credentials } of BACKUP_SETTINGS_SERVER_CREDENTIALS) {
+    // Blank ones belong to an account the backup was made without.
+    const restored = credentials.some((path) => getPath(source, path));
+    for (const path of [...connection, ...credentials]) deletePath(restored ? base : source, path);
+  }
+  for (const { list, address, credentials } of BACKUP_SETTINGS_LIST_CREDENTIALS) {
+    const entries = source[list];
+    const own = base[list];
+    if (!Array.isArray(entries) || !Array.isArray(own)) continue;
+    // An OPDS catalog's custom headers can be its sign-in, or part of it.
+    const signIn = [...credentials, 'customHeaders'];
+    source[list] = entries.map((entry) => {
+      if (credentials.some((key) => entry[key])) return entry;
+      const signedIn = own.filter(
+        (o) =>
+          o[address] === entry[address] &&
+          (credentials.some((key) => o[key]) || hasCustomHeaders(o.customHeaders)),
+      );
+      const match =
+        signedIn.find((o) => o.id === entry.id) ?? (entry[address] ? signedIn[0] : undefined);
+      if (!match) return entry;
+      return { ...entry, ...Object.fromEntries(signIn.map((key) => [key, match[key]])) };
+    });
+  }
+  const merged = deepMerge(base, source) as unknown as SystemSettings;
   if (current.bookshelves || backup.bookshelves)
     merged.bookshelves = mergeBookshelfStates(current.bookshelves, backup.bookshelves);
   return merged;
@@ -301,6 +398,8 @@ export interface RevivedBook {
   book: Book;
   /** The book's metadata as stored in the backup. */
   backup: Book;
+  /** When the local copy was deleted: the tombstone the restore replaces. */
+  deletedAt: number;
 }
 
 /**
@@ -313,7 +412,11 @@ export interface RevivedBook {
  * `updatedAt` is bumped so the restore out-ranks the cloud's deletion
  * tombstone in the next sync's last-writer-wins merge. A single uniform
  * offset is applied to every revived book, so their relative `updatedAt`
- * order — and thus the library's "Updated" sort — is preserved exactly.
+ * order — and thus the library's "Updated" sort — is preserved. A book whose
+ * tombstone is newer than that (a delete that left `updatedAt` alone, such as
+ * an Audiobookshelf server removal) is lifted just above it instead, as the
+ * library save keeps a tombstone over an older row (#8531); a larger shared
+ * offset would future-date the other books.
  * `syncedAt` is cleared so the next push re-uploads them and corrects the
  * cloud rows. Mutates the `book` of each entry in place.
  */
@@ -326,8 +429,8 @@ export function reviveRestoredBooks(revived: RevivedBook[], now: number = Date.n
   // offset >= 1 guarantees every book out-ranks its (un-bumped) cloud copy
   // while a single shared offset keeps their relative order intact.
   const offset = Math.max(1, now - maxUpdatedAt);
-  for (const { book, backup } of revived) {
-    book.updatedAt += offset;
+  for (const { book, backup, deletedAt } of revived) {
+    book.updatedAt = Math.max(book.updatedAt + offset, deletedAt + 1);
     book.syncedAt = null;
     book.downloadedAt = backup.downloadedAt ?? book.downloadedAt ?? now;
     book.coverDownloadedAt = backup.coverDownloadedAt ?? book.coverDownloadedAt ?? now;
@@ -653,9 +756,12 @@ async function restoreLibraryEntries(
       // Merge book metadata (timestamps, deletedAt reconciliation). A book
       // deleted locally but present in the backup is "revived" — collect it
       // so its download state and updatedAt can be fixed up after the loop.
-      const wasRevived = !!existingBook.deletedAt && !backupBook.deletedAt;
+      // Read the tombstone first: the merge clears it.
+      const tombstone = backupBook.deletedAt ? null : existingBook.deletedAt;
       Object.assign(existingBook, mergeBookMetadata(existingBook, backupBook));
-      if (wasRevived) revivedBooks.push({ book: existingBook, backup: backupBook });
+      if (tombstone) {
+        revivedBooks.push({ book: existingBook, backup: backupBook, deletedAt: tombstone });
+      }
       booksUpdated++;
     } else {
       // Add new book: extract all files

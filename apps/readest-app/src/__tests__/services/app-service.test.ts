@@ -2,7 +2,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { BaseDir, FileSystem, ResolvedPath } from '@/types/system';
 import { DatabaseOpts, DatabaseService } from '@/types/database';
-import { SchemaType } from '@/services/database/migrate';
+import { migrate, SchemaType } from '@/services/database/migrate';
 
 // Mock all service dependencies
 vi.mock('@/services/settingsService', () => ({
@@ -13,6 +13,8 @@ vi.mock('@/services/settingsService', () => ({
   }),
   saveSettings: vi.fn().mockResolvedValue(undefined),
 }));
+
+vi.mock('@/utils/settingsSync', () => ({ broadcastGlobalSettings: vi.fn() }));
 
 vi.mock('@/services/libraryService', () => ({
   loadLibraryBooks: vi.fn().mockResolvedValue([{ title: 'Book1' }]),
@@ -62,12 +64,46 @@ vi.mock('@/services/tts/TTSSessionManager', () => ({
   },
 }));
 
-vi.mock('@/services/xray/store', () => ({
-  deleteXRay: vi.fn().mockResolvedValue(undefined),
+vi.mock('@/services/xray/xrayService', () => ({
+  purgeBookXRay: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('@/services/xray/xrayService', () => ({
-  stopXRayUpdate: vi.fn(),
+vi.mock('@/services/reedy/db/ReedyDb', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/reedy/db/ReedyDb')>()),
+  deleteReedyBookData: vi.fn().mockResolvedValue(undefined),
+}));
+
+// One chunk per section: the real chunker needs a DOM this node test doesn't have.
+vi.mock('@/services/reedy/retrieval/CfiChunker', () => ({
+  chunkSection: (_doc: Document, sectionIndex: number, title: string, bookHash: string) => [
+    {
+      id: '',
+      bookHash,
+      sectionIndex,
+      chapterTitle: title,
+      startCfi: '',
+      endCfi: '',
+      positionIndex: 0,
+      text: `Section ${sectionIndex}`,
+      tokenCount: 2,
+    },
+  ],
+}));
+
+vi.mock('@/services/ai/storage/aiStore', () => ({
+  aiStore: {
+    clearBook: vi.fn().mockResolvedValue(undefined),
+    clearBookConversations: vi.fn().mockResolvedValue(undefined),
+  },
+}));
+
+const mockClearAIChatBook = vi.fn();
+vi.mock('@/store/aiChatStore', () => ({
+  useAIChatStore: {
+    getState: vi.fn(() => ({
+      clearBook: mockClearAIChatBook,
+    })),
+  },
 }));
 
 vi.mock('@/services/fontService', () => ({
@@ -121,6 +157,7 @@ vi.mock('@/utils/permission', async (importOriginal) => {
 
 import { BaseAppService } from '@/services/appService';
 import * as Settings from '@/services/settingsService';
+import { broadcastGlobalSettings } from '@/utils/settingsSync';
 import * as BookSvc from '@/services/bookService';
 import * as CloudSvc from '@/services/cloudService';
 import * as LibrarySvc from '@/services/libraryService';
@@ -132,8 +169,13 @@ import { getDictionaryPluginControlStore } from '@/services/dictionaries/plugins
 import { ttsDownloadManager } from '@/services/tts/ttsDownloadManager';
 import { clearBookTTSDownloads } from '@/services/tts/providers/bookCacheStore';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
-import { deleteXRay } from '@/services/xray/store';
-import { stopXRayUpdate } from '@/services/xray/xrayService';
+import { purgeBookXRay } from '@/services/xray/xrayService';
+import { deleteReedyBookData, ReedyDb } from '@/services/reedy/db/ReedyDb';
+import { BookIndexer } from '@/services/reedy/retrieval/BookIndexer';
+import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
+import { getMigrations } from '@/services/database/migrations';
+import type { BookDoc } from '@/libs/document';
+import { aiStore } from '@/services/ai/storage/aiStore';
 import { requestStoragePermission } from '@/utils/permission';
 
 // Concrete test implementation of BaseAppService
@@ -611,6 +653,26 @@ describe('BaseAppService', () => {
       expect(Settings.saveSettings).toHaveBeenCalledWith(mockFs, settings);
     });
 
+    // Other windows re-read settings.json on this, so a window that loaded
+    // earlier doesn't write its stale copy back over the save (#8532).
+    test('saveSettings tells the other windows once the write is done', async () => {
+      let finishWrite!: () => void;
+      vi.mocked(Settings.saveSettings).mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          finishWrite = resolve;
+        }),
+      );
+      const settings = { localBooksDir: 'dir' } as Parameters<typeof service.saveSettings>[0];
+
+      const saving = service.saveSettings(settings);
+      await Promise.resolve();
+      expect(broadcastGlobalSettings).not.toHaveBeenCalled();
+      finishWrite();
+      await saving;
+
+      expect(broadcastGlobalSettings).toHaveBeenCalledWith(settings);
+    });
+
     test('getDefaultViewSettings passes the desktop-app flag for spread defaults', () => {
       service.isDesktopApp = true;
       const result = service.getDefaultViewSettings();
@@ -667,26 +729,209 @@ describe('BaseAppService', () => {
     test('drops the X-Ray only when the book is purged', async () => {
       await service.deleteBook(book, 'cloud');
       await service.deleteBook(book, 'local');
-      expect(deleteXRay).not.toHaveBeenCalled();
+      expect(purgeBookXRay).not.toHaveBeenCalled();
 
       await service.deleteBook(book, 'purge');
-      expect(deleteXRay).toHaveBeenCalledWith(service, 'book-hash');
-    });
-
-    // A book closed while its X-Ray was updating keeps updating, and would save it again.
-    test("stops the book's X-Ray update before dropping its X-Ray", async () => {
-      let stoppedFirst = false;
-      vi.mocked(deleteXRay).mockImplementationOnce(async () => {
-        stoppedFirst = vi.mocked(stopXRayUpdate).mock.calls.length > 0;
-      });
-      await service.deleteBook(book, 'purge');
-      expect(stopXRayUpdate).toHaveBeenCalledWith('book-hash');
-      expect(stoppedFirst).toBe(true);
+      expect(purgeBookXRay).toHaveBeenCalledWith(service, 'book-hash');
     });
 
     test('purges the book though its X-Ray could not be dropped', async () => {
-      vi.mocked(deleteXRay).mockRejectedValueOnce(new Error('database is locked'));
+      vi.mocked(purgeBookXRay).mockRejectedValueOnce(new Error('database is locked'));
       await expect(service.deleteBook(book, 'purge')).resolves.toBeUndefined();
+    });
+  });
+
+  describe('deleteBook AI data', () => {
+    const book = { hash: 'book-hash', title: 'Book' } as Parameters<
+      TestAppService['deleteBook']
+    >[0];
+
+    // #8463: the index run kept embedding after the purge and left the purged
+    // book's vectors in reedy.db.
+    test('leaves no Reedy rows for a book purged while it was indexing', async () => {
+      const db = await NodeDatabaseService.open(':memory:', { experimental: ['index_method'] });
+      await migrate(db, getMigrations('reedy'));
+      await new ReedyDb(db).ensureEmbeddingsTable(4);
+      vi.spyOn(service, 'openDatabase').mockResolvedValue(db);
+      const actual = await vi.importActual<typeof import('@/services/reedy/db/ReedyDb')>(
+        '@/services/reedy/db/ReedyDb',
+      );
+      vi.mocked(deleteReedyBookData).mockImplementationOnce(actual.deleteReedyBookData);
+      let answer!: () => void;
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      const embed = vi.fn(async (texts: string[]) => {
+        await answered;
+        return texts.map(() => [1, 0, 0, 0]);
+      });
+      const indexingBook = { ...book, hash: 'indexing-book' };
+      const bookDoc: BookDoc = {
+        metadata: { title: 'T', author: 'A', language: 'en' },
+        rendition: {},
+        dir: 'ltr',
+        sections: [0, 1].map((i) => ({
+          id: `s${i}`,
+          cfi: '',
+          size: 1,
+          linear: 'yes',
+          createDocument: async () => ({}) as Document,
+        })),
+        splitTOCHref: () => [],
+        getCover: async () => null,
+      };
+      const index = new BookIndexer(new ReedyDb(db))
+        .indexBook(bookDoc, indexingBook.hash, { id: 'fake', dim: 4, batchSize: 1, embed })
+        .catch(() => {});
+      await vi.waitFor(() => expect(embed).toHaveBeenCalled());
+
+      await service.deleteBook(indexingBook, 'purge');
+      // Wherever the purge's Reedy cleanup has got to, the request comes back.
+      await vi.mocked(deleteReedyBookData).mock.results[0]?.value;
+      answer();
+      await index;
+      await vi.waitFor(() => expect(deleteReedyBookData).toHaveBeenCalled());
+      await vi.mocked(deleteReedyBookData).mock.results[0]!.value;
+
+      const rows = async (table: string) =>
+        (
+          await db.select<{ n: number }>(`SELECT count(*) AS n FROM ${table} WHERE book_hash = ?`, [
+            indexingBook.hash,
+          ])
+        )[0]!.n;
+      expect({
+        chunks: await rows('reedy_book_chunks'),
+        vectors: await rows('reedy_book_chunk_embeddings'),
+        meta: await rows('reedy_book_meta'),
+      }).toEqual({ chunks: 0, vectors: 0, meta: 0 });
+      await db.close();
+    });
+
+    test('drains an aborted index before clearing a purged book', async () => {
+      const { runBookIndex, checkBookIndexAbort } = await import('@/services/ai/bookIndexJobs');
+      let release!: () => void;
+      let activeSignal!: AbortSignal;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const index = runBookIndex(book.hash, async (signal) => {
+        activeSignal = signal;
+        await pending;
+        checkBookIndexAbort(signal);
+      }).catch((error: Error) => error.name);
+      await Promise.resolve();
+      const purge = service.deleteBook(book, 'purge');
+      try {
+        await vi.waitFor(() => expect(activeSignal.aborted).toBe(true));
+        expect(aiStore.clearBook).not.toHaveBeenCalled();
+      } finally {
+        release();
+        await purge;
+      }
+      expect(await index).toBe('AbortError');
+      expect(aiStore.clearBook).toHaveBeenCalledWith(book.hash);
+    });
+
+    test('does not block purge on a Reedy write already waiting in the database queue', async () => {
+      const { runBookIndex, checkBookIndexAbort } = await import('@/services/ai/bookIndexJobs');
+      const isolatedBook = { ...book, hash: 'reedy-queued-book' };
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const index = runBookIndex(
+        isolatedBook.hash,
+        async (signal) => {
+          await pending;
+          checkBookIndexAbort(signal);
+        },
+        undefined,
+        'reedy',
+      ).catch((error: Error) => error.name);
+      await Promise.resolve();
+      try {
+        const purge = service.deleteBook(isolatedBook, 'purge').then(() => 'finished');
+        expect(
+          await Promise.race([
+            purge,
+            new Promise((resolve) => setTimeout(() => resolve('blocked'), 1000)),
+          ]),
+        ).toBe('finished');
+        expect(aiStore.clearBook).toHaveBeenCalledWith(isolatedBook.hash);
+        expect(deleteReedyBookData).not.toHaveBeenCalledWith(service, isolatedBook.hash);
+      } finally {
+        release();
+        expect(await index).toBe('AbortError');
+        await vi.waitFor(() =>
+          expect(deleteReedyBookData).toHaveBeenCalledWith(service, isolatedBook.hash),
+        );
+      }
+    });
+
+    test('drops Reedy and legacy AI data only when the book is purged', async () => {
+      await service.deleteBook(book, 'cloud');
+      await service.deleteBook(book, 'local');
+      await service.deleteBook(book, 'both');
+      expect(deleteReedyBookData).not.toHaveBeenCalled();
+      expect(aiStore.clearBook).not.toHaveBeenCalled();
+      expect(aiStore.clearBookConversations).not.toHaveBeenCalled();
+      expect(mockClearAIChatBook).not.toHaveBeenCalled();
+
+      await service.deleteBook(book, 'purge');
+      await vi.waitFor(() =>
+        expect(deleteReedyBookData).toHaveBeenCalledWith(service, 'book-hash'),
+      );
+      expect(aiStore.clearBook).toHaveBeenCalledWith('book-hash');
+      expect(aiStore.clearBookConversations).toHaveBeenCalledWith('book-hash');
+      expect(mockClearAIChatBook).toHaveBeenCalledWith('book-hash');
+    });
+
+    test('still clears legacy AI data if Reedy cleanup fails', async () => {
+      vi.mocked(deleteReedyBookData).mockRejectedValueOnce(new Error('reedy.db unavailable'));
+      await expect(service.deleteBook(book, 'purge')).resolves.toBeUndefined();
+      expect(aiStore.clearBook).toHaveBeenCalledWith('book-hash');
+      expect(aiStore.clearBookConversations).toHaveBeenCalledWith('book-hash');
+      expect(mockClearAIChatBook).toHaveBeenCalledWith('book-hash');
+    });
+
+    test('still resolves and runs remaining AI and Reedy cleanup if legacy AI index cleanup fails', async () => {
+      vi.mocked(aiStore.clearBook).mockRejectedValueOnce(new Error('indexedDB unavailable'));
+      await expect(service.deleteBook(book, 'purge')).resolves.toBeUndefined();
+      await vi.waitFor(() =>
+        expect(deleteReedyBookData).toHaveBeenCalledWith(service, 'book-hash'),
+      );
+      expect(aiStore.clearBookConversations).toHaveBeenCalledWith('book-hash');
+      expect(mockClearAIChatBook).toHaveBeenCalledWith('book-hash');
+    });
+
+    test('still clears in-memory AI chat state if legacy AI conversation cleanup fails', async () => {
+      vi.mocked(aiStore.clearBookConversations).mockRejectedValueOnce(
+        new Error('transaction aborted'),
+      );
+      await expect(service.deleteBook(book, 'purge')).resolves.toBeUndefined();
+      expect(aiStore.clearBook).toHaveBeenCalledWith('book-hash');
+      expect(mockClearAIChatBook).toHaveBeenCalledWith('book-hash');
+    });
+
+    test('finishes the purge while the Reedy cleanup still waits on reedy.db', async () => {
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      vi.mocked(deleteReedyBookData).mockReturnValueOnce(pending);
+      const isolatedBook = { ...book, hash: 'reedy-cleanup-book' };
+      const purge = service.deleteBook(isolatedBook, 'purge').then(() => 'finished');
+      const timer = new Promise((resolve) => setTimeout(() => resolve('still waiting'), 1000));
+      try {
+        expect(await Promise.race([purge, timer])).toBe('finished');
+        expect(aiStore.clearBookConversations).toHaveBeenCalledWith(isolatedBook.hash);
+        await vi.waitFor(() =>
+          expect(deleteReedyBookData).toHaveBeenCalledWith(service, isolatedBook.hash),
+        );
+      } finally {
+        release();
+        await purge;
+      }
     });
   });
 

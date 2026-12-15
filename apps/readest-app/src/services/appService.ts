@@ -23,6 +23,7 @@ import { getLibraryFilename, getLibraryBackupFilename } from '@/utils/book';
 import { getDirPath, getFilename } from '@/utils/path';
 
 import { getOSPlatform } from '@/utils/misc';
+import { broadcastGlobalSettings } from '@/utils/settingsSync';
 import { buildAbsEbookUrl, isAbsEbook, parseAbsFilePath } from '@/utils/audiobook';
 import { isStoragePermissionError, requestStoragePermission } from '@/utils/permission';
 import { ProgressHandler } from '@/utils/transfer';
@@ -300,6 +301,9 @@ export abstract class BaseAppService implements AppService {
 
   async saveSettings(settings: SystemSettings): Promise<void> {
     await Settings.saveSettings(this.fs, settings);
+    // Other windows re-read settings.json, so one that loaded earlier doesn't
+    // write its stale copy back over this save (#4580, #8532).
+    void broadcastGlobalSettings(settings);
   }
 
   getCoverImageUrl = (book: Book): string => BookSvc.getCoverImageUrl(this.coverCtx, book);
@@ -465,16 +469,30 @@ export abstract class BaseAppService implements AppService {
     // deletes keep it, as they keep the book's progress and notes.
     if (deleteAction === 'purge') {
       try {
-        const [{ deleteXRay }, { stopXRayUpdate }] = await Promise.all([
-          import('@/services/xray/store'),
-          import('@/services/xray/xrayService'),
-        ]);
-        // A book closed while its X-Ray updates keeps updating; a book key
-        // starts with the book's hash.
-        stopXRayUpdate(book.hash);
-        await deleteXRay(this, book.hash);
+        // A book closed while its X-Ray updates keeps updating, here or in
+        // its own reader window.
+        const { purgeBookXRay } = await import('@/services/xray/xrayService');
+        await purgeBookXRay(this, book.hash);
       } catch (err) {
         console.warn('Failed to delete the X-Ray of a purged book', err);
+      }
+      try {
+        const { purgeBookIndexes } = await import('@/services/ai/bookIndexJobs');
+        await purgeBookIndexes(this, book.hash);
+      } catch (err) {
+        console.warn('Failed to delete legacy AI index data for a purged book', err);
+      }
+      try {
+        const { aiStore } = await import('@/services/ai/storage/aiStore');
+        await aiStore.clearBookConversations(book.hash);
+      } catch (err) {
+        console.warn('Failed to delete legacy AI conversations for a purged book', err);
+      }
+      try {
+        const { useAIChatStore } = await import('@/store/aiChatStore');
+        useAIChatStore.getState().clearBook(book.hash);
+      } catch (err) {
+        console.warn('Failed to clear in-memory AI chat state for a purged book', err);
       }
     }
   }

@@ -45,7 +45,7 @@ const NavigationRow: React.FC<NavigationRowProps> = ({
       disabled={disabled}
       data-setting-id={dataSettingId}
       className={clsx(
-        'group flex w-full items-center gap-3 py-4 pe-4 text-left',
+        'group flex w-full items-center gap-3 py-4 pe-4 text-start',
         'transition-colors duration-150',
         'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset',
         disabled && 'cursor-not-allowed opacity-50',

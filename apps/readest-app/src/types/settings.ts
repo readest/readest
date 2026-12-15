@@ -236,6 +236,19 @@ export interface PageboundSettings {
   autoSync?: boolean;
 }
 
+export interface NeoDBSettings {
+  enabled: boolean;
+  /** Origin of the NeoDB server, e.g. https://neodb.social. */
+  server: string;
+  accessToken: string;
+  /** Display only: the account the token belongs to. */
+  username: string;
+  /** The app this device registered on `server` to sign in; absent for a pasted token. */
+  client?: { clientId: string; clientSecret: string };
+  lastSyncedAt: number;
+  autoSync?: boolean;
+}
+
 export interface NotionSettings {
   enabled: boolean;
   /** Notion integration token (`secret_...`). */
@@ -623,6 +636,13 @@ export interface SystemSettings {
   /** Show the recently-read carousel at the top of the library (issue #3797). */
   libraryRecentShelfEnabled: boolean;
   /**
+   * Book Details sits pinned beside the library shelf: a tap shows a book
+   * there and a double tap opens it (#7908). Ignored on a window under 840px.
+   */
+  libraryBookDetailsPinned: boolean;
+  /** Width of the pinned Book Details beside the shelf, in px. */
+  libraryBookDetailsWidth: number;
+  /**
    * Library page background texture, configured independently from the reader
    * background (issue #4743). When any of these is undefined the library
    * inherits the corresponding `globalViewSettings.background*` value, so an
@@ -687,6 +707,7 @@ export interface SystemSettings {
   readwise: ReadwiseSettings;
   hardcover: HardcoverSettings;
   pagebound: PageboundSettings;
+  neodb: NeoDBSettings;
   notion: NotionSettings;
   obsidian: ObsidianSettings;
   /** Optional by design — see {@link ReadestCloudSettings}. Never defaulted. */

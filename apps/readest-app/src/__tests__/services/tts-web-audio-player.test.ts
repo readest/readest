@@ -335,6 +335,68 @@ describe('WebAudioPlayer pause/resume and interruption', () => {
     expect(ctx.resumeCalls).toBe(before);
   });
 
+  test('a new session after a pause plays', async () => {
+    const { ctx, player } = setup();
+    await player.ensureContext();
+    player.startSession(() => {});
+    await player.pauseContext();
+    // Speaking again while paused, e.g. from a line of the lyrics view.
+    player.startSession(() => {});
+    await player.ensureContext();
+    expect(player.isUserPaused()).toBe(false);
+    expect(ctx.state).toBe('running');
+  });
+
+  test('a pause while the context resumes keeps it suspended', async () => {
+    const { ctx, player } = setup();
+    await player.ensureContext();
+    player.startSession(() => {});
+    await player.pauseContext();
+    let resumed!: () => void;
+    ctx.resumeGate = new Promise<void>((resolve) => {
+      resumed = resolve;
+    });
+    player.startSession(() => {});
+    const starting = player.ensureContext();
+    // Pause lands before the context is running again.
+    await player.pauseContext();
+    resumed();
+    await starting;
+    expect(ctx.state).toBe('suspended');
+  });
+
+  test('a pause while Play resumes the context keeps it suspended', async () => {
+    const { ctx, player } = setup();
+    await player.ensureContext();
+    player.startSession(() => {});
+    await player.pauseContext();
+    let resumed!: () => void;
+    ctx.resumeGate = new Promise<void>((resolve) => {
+      resumed = resolve;
+    });
+    const playing = player.resumeContext();
+    await player.pauseContext();
+    resumed();
+    await playing;
+    expect(ctx.state).toBe('suspended');
+  });
+
+  test('a pause while the context auto-resumes keeps it suspended', async () => {
+    const { ctx, player, onEvent } = setup();
+    await player.ensureContext();
+    const gen = player.startSession(onEvent);
+    player.scheduleChunk(gen, makeBuffer(2), { trimStartSec: 0, mediaScale: 1, gapSec: 0 });
+    let resumed!: () => void;
+    ctx.resumeGate = new Promise<void>((resolve) => {
+      resumed = resolve;
+    });
+    ctx.setState('interrupted');
+    await player.pauseContext();
+    resumed();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(ctx.state).toBe('suspended');
+  });
+
   test('resumeContext throws when the context refuses to run again', async () => {
     const { ctx, player } = setup();
     await player.ensureContext();

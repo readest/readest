@@ -155,6 +155,8 @@ export interface BookDoc {
   // manifest items.
   loadText?(href: string): Promise<string | null>;
   loadBlob?(href: string): Promise<Blob>;
+  // Bytes of a file in the container, 0 when it has none by that name.
+  getSize?(href: string): number;
   // Play media in place: a lazy slice, its byte window [start, end) on disk,
   // or a compressed ZIP entry's raw name for Linux native playout. Null when
   // the platform cannot play the entry directly.

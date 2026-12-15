@@ -257,13 +257,17 @@ describe('webDownload resume after a lost connection (#8128)', () => {
   });
 });
 
-type FakeEntry = { chunks: BlobPart[]; lastModified: number };
+type FakeEntry = { chunks: BlobPart[]; lastModified: number; writers: number };
 
 // A fake origin private file system: one `downloads` directory whose
-// writables commit on close(), as browsers do.
+// writables commit on close(), as browsers do. A writable holds its file until
+// it closes, or until a moment after its abort resolves, as in Chromium (#8480).
 const mockOPFS = ({ leftovers = {} as Record<string, number>, writable = true } = {}) => {
   const files = new Map<string, FakeEntry>(
-    Object.entries(leftovers).map(([name, lastModified]) => [name, { chunks: [], lastModified }]),
+    Object.entries(leftovers).map(([name, lastModified]) => [
+      name,
+      { chunks: [], lastModified, writers: 0 },
+    ]),
   );
   const fileHandle = (name: string) => {
     const entry = files.get(name)!;
@@ -273,14 +277,16 @@ const mockOPFS = ({ leftovers = {} as Record<string, number>, writable = true } 
       ...(writable && {
         createWritable: async () => {
           let pending: BlobPart[] = [];
+          entry.writers++;
           return {
             write: async (chunk: Uint8Array) => void pending.push(chunk.slice()),
             truncate: async () => void (pending = []),
             close: async () => {
               entry.chunks = pending;
               entry.lastModified = Date.now();
+              entry.writers--;
             },
-            abort: async () => {},
+            abort: async () => void setTimeout(() => entry.writers--, 10),
           };
         },
       }),
@@ -288,10 +294,15 @@ const mockOPFS = ({ leftovers = {} as Record<string, number>, writable = true } 
   };
   const dir = {
     getFileHandle: async (name: string) => {
-      if (!files.has(name)) files.set(name, { chunks: [], lastModified: Date.now() });
+      if (!files.has(name)) files.set(name, { chunks: [], lastModified: Date.now(), writers: 0 });
       return fileHandle(name);
     },
-    removeEntry: async (name: string) => void files.delete(name),
+    removeEntry: async (name: string) => {
+      if (files.get(name)?.writers) {
+        throw new DOMException('The file is in use.', 'NoModificationAllowedError');
+      }
+      files.delete(name);
+    },
     entries: async function* () {
       for (const name of [...files.keys()]) yield [name, fileHandle(name)] as const;
     },

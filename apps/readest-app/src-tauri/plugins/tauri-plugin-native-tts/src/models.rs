@@ -97,6 +97,8 @@ pub struct UpdateMediaSessionStateRequest {
     pub position: Option<f64>,
     pub duration: Option<f64>,
     pub can_highlight_passage: Option<bool>,
+    // Android: Play and Pause may act on the native playout player directly.
+    pub native_playout: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

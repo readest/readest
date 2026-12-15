@@ -245,6 +245,45 @@ describe('NativeAudiobookClock', () => {
     }
   });
 
+  // Android's media service pauses the player itself while the WebView is
+  // frozen (#8141). The page wakes with that event queued ahead of the Pause,
+  // whose position is synced to the server: it must be where the audio
+  // stopped, not the last poll plus the frozen time.
+  test('stops the clock where a native pause stopped the audio', async () => {
+    vi.useFakeTimers();
+    try {
+      const clock = new NativeAudiobookClock();
+      await clock.load('https://abs.example/f/1', 0);
+      await clock.play();
+      position = { session: 5, index: 0, positionMs: 10_000, playing: true };
+      await vi.advanceTimersByTimeAsync(250);
+
+      const answer = vi.mocked(invoke).getMockImplementation()!;
+      vi.mocked(invoke).mockImplementation((cmd, args) =>
+        cmd === 'plugin:native-tts|playout_position' ? new Promise(() => {}) : answer(cmd, args),
+      );
+      vi.advanceTimersByTime(60_000);
+      playoutEvents!({ type: 'paused', session: 5, index: 0, positionMs: 12_000 });
+      clock.pause();
+
+      expect(clock.currentTime).toBe(12);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // And for a native resume: the page wakes with it queued ahead of the Play,
+  // and the audio has played on meanwhile.
+  test('reads where the audio got to after a native resume', async () => {
+    const clock = new NativeAudiobookClock();
+    await clock.load('https://abs.example/f/1', 12);
+    position = { session: 5, index: 0, positionMs: 72_000, playing: true };
+    playoutEvents!({ type: 'resumed', session: 5, index: 0 });
+    await clock.play();
+
+    expect(clock.currentTime).toBeCloseTo(72, 1);
+  });
+
   test('freezes the clock when the native player reports no current item', async () => {
     const clock = new NativeAudiobookClock();
     await clock.load('https://abs.example/f/1', 0);

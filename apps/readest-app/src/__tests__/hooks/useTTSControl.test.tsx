@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import { useReducer, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // --- Dependency mocks (must be set up before importing the hook) ---
@@ -22,9 +22,29 @@ vi.mock('@/store/themeStore', () => ({
 
 // The renderer's own events: the view scrolling.
 const rendererEvents = new EventTarget();
+// What watches the view's size: jsdom has no ResizeObserver.
+const resizeObservers = new Set<() => void>();
+vi.stubGlobal(
+  'ResizeObserver',
+  class {
+    constructor(private callback: () => void) {}
+    // A ResizeObserver reports the size once when it starts watching.
+    observe() {
+      resizeObservers.add(this.callback);
+      this.callback();
+    }
+    disconnect() {
+      resizeObservers.delete(this.callback);
+    }
+  },
+);
+// The view's own events: a page getting a new overlayer.
+const viewEvents = new EventTarget();
 
 const mockView = {
   isConnected: true,
+  addEventListener: viewEvents.addEventListener.bind(viewEvents),
+  removeEventListener: viewEvents.removeEventListener.bind(viewEvents),
   book: {
     primaryLanguage: 'en',
     sections: [{ id: 0 }],
@@ -40,6 +60,7 @@ const mockView = {
     end: 0,
     containerPosition: 0,
     sideProp: 'height' as 'height' | 'width',
+    viewSize: 0,
     next: vi.fn(),
     goTo: vi.fn(),
     hasAttribute: vi.fn().mockReturnValue(false),
@@ -74,12 +95,14 @@ const mockViewSettings = {
   ttsParagraphGap: 0.3,
   ttsHighlightOptions: { style: 'highlight', color: '#ffff00' },
   ttsSkipInlineAnnotations: false,
+  hideEmbeddedTranslation: false,
   isEink: false,
   ttsMediaMetadata: 'sentence',
   translationEnabled: false,
   ttsReadAloudText: 'source',
   showHeader: false,
   marginTopPx: 0,
+  marginRightPx: 0,
   scrollingOverlap: 0,
 };
 
@@ -177,6 +200,7 @@ vi.mock('@/services/tts', () => ({
       updateHighlightOptions: vi.fn(),
       setHighlightGranularity: vi.fn(),
       setSkipInlineAnnotations: vi.fn(),
+      setSkipEmbeddedTranslation: vi.fn(),
       setCustomTTSServices: vi.fn(),
       setLang: vi.fn(),
       setRate: vi.fn(),
@@ -447,6 +471,37 @@ describe('useTTSControl concurrent tts-speak events', () => {
       // cleanly (otherwise the act() would never settle).
       while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
       await Promise.all([p1, p2]);
+    });
+  });
+});
+
+describe('useTTSControl with embedded translations hidden', () => {
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+    mockViewSettings.hideEmbeddedTranslation = true;
+  });
+  afterEach(() => {
+    cleanup();
+    mockViewSettings.hideEmbeddedTranslation = false;
+  });
+
+  // Hide Embedded Translation (#8535): Read Aloud skips what the page hides.
+  it('tells the new controller to skip them', async () => {
+    render(<Harness />);
+
+    await act(async () => {
+      const started = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+
+      expect(ttsControllerInstances).toHaveLength(1);
+      expect(
+        (ttsControllerInstances[0] as { setSkipEmbeddedTranslation: ReturnType<typeof vi.fn> })
+          .setSkipEmbeddedTranslation,
+      ).toHaveBeenCalledWith(true);
+
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await started;
     });
   });
 });
@@ -939,6 +994,78 @@ describe('useTTSControl handleStop resilience (#4676)', () => {
   });
 });
 
+// A PDF page drawn again in place (a resize, rotation or zoom) gets a new
+// overlayer with no relocate, which left Read Aloud's highlight off the page
+// until the next sentence (#8582).
+describe('useTTSControl when a page gets a new overlayer', () => {
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  const startSession = async () => {
+    render(<Harness />);
+    await act(async () => {
+      const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await p;
+    });
+    await act(async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    return ttsControllerInstances[0] as {
+      reapplyCurrentHighlight: ReturnType<typeof vi.fn>;
+      drawLoopRange: ReturnType<typeof vi.fn>;
+    };
+  };
+
+  // foliate emits create-overlay before the renderer holds the new overlayer,
+  // and attaches it right after.
+  const replaceOverlayer = async (onAttach: () => void) => {
+    await act(async () => {
+      viewEvents.dispatchEvent(new CustomEvent('create-overlay', { detail: { index: 0 } }));
+      onAttach();
+      for (let i = 0; i < 3; i++) await Promise.resolve();
+    });
+  };
+
+  it('redraws the A-B tint and the spoken highlight on the attached overlayer', async () => {
+    const controller = await startSession();
+    let attached = false;
+    const drawn: string[] = [];
+    controller.drawLoopRange.mockImplementation(() => drawn.push(`loop, attached: ${attached}`));
+    controller.reapplyCurrentHighlight.mockImplementation(() =>
+      drawn.push(`highlight, attached: ${attached}`),
+    );
+
+    await replaceOverlayer(() => {
+      attached = true;
+    });
+
+    expect(drawn).toEqual(['loop, attached: true', 'highlight, attached: true']);
+  });
+
+  it('draws nothing once Read Aloud has stopped', async () => {
+    const controller = await startSession();
+    await act(async () => {
+      await eventDispatcher.dispatch('tts-stop', { bookKey: 'book-1' });
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    controller.drawLoopRange.mockClear();
+    controller.reapplyCurrentHighlight.mockClear();
+
+    await replaceOverlayer(() => {});
+
+    expect(controller.drawLoopRange).not.toHaveBeenCalled();
+    expect(controller.reapplyCurrentHighlight).not.toHaveBeenCalled();
+  });
+});
+
 describe('useTTSControl handleHighlightMark cross-section navigation', () => {
   beforeEach(() => {
     ttsControllerInstances.length = 0;
@@ -1305,7 +1432,9 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
       mockView.book.rendition = undefined;
       mockViewSettings.showHeader = false;
       mockViewSettings.marginTopPx = 0;
+      mockViewSettings.marginRightPx = 0;
       mockView.renderer.sideProp = 'height';
+      mockView.renderer.viewSize = 0;
       mockView.renderer.start = 0;
       mockView.renderer.end = 0;
       mockView.renderer.containerPosition = 0;
@@ -1358,12 +1487,57 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
       expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
     });
 
+    // The lines kept above a chapter's first sentence are the end of the
+    // chapter before, which foliate then names as the one shown. That reads
+    // like the reader scrolling back into it (#8310), but the follow did it.
+    it('keeps following a chapter whose top it scrolled to', async () => {
+      let relocate = () => {};
+      const RelocatingHarness = () => {
+        const [, rerender] = useReducer((n: number) => n + 1, 0);
+        relocate = rerender;
+        return <ApiHarness />;
+      };
+      const handler = await setupAndCaptureHighlightHandler(
+        'tts-highlight-mark',
+        <RelocatingHarness />,
+      );
+      const controller = ttsControllerInstances[0] as unknown as {
+        isSoundingSentenceOnScreen: ReturnType<typeof vi.fn>;
+        getSectionIndex: ReturnType<typeof vi.fn>;
+      };
+      controller.isSoundingSentenceOnScreen.mockReturnValue(true);
+      controller.getSectionIndex.mockReturnValue(0);
+      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(490, 40) });
+
+      await act(async () => {
+        handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+      });
+      expect(mockView.renderer.containerPosition).toBe(1000 + 490 - 500 - 60);
+
+      mockView.renderer.primaryIndex = -1;
+      await act(async () => {
+        mockProgress = { ...mockProgress, location: { start: { cfi: 'a' }, end: { cfi: 'b' } } };
+        relocate();
+      });
+
+      expect(hookApi!.showBackToCurrentTTSLocation).toBe(false);
+    });
+
+    // Vertical text scrolls sideways, and foliate counts its start and end
+    // from the section's right edge: 2000px wide here (#8639).
+    const verticalTextAt = (x: number) => {
+      mockView.renderer.sideProp = 'width';
+      mockView.renderer.viewSize = 2000;
+      const range = textAt(0, 0);
+      range.getBoundingClientRect = () => ({ x, y: 40, width: 40, height: 300 }) as DOMRect;
+      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => range });
+      return range;
+    };
+
     it('leaves vertical text to foliate, which scrolls it sideways', async () => {
       const handler = await setupAndCaptureHighlightHandler();
-      mockView.renderer.sideProp = 'width';
-      const range = textAt(0, 0);
-      range.getBoundingClientRect = () => ({ x: 950, y: 40, width: 40, height: 300 }) as DOMRect;
-      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => range });
+      // 1360px to 1400px from the right edge: past the view's end at 976.
+      const range = verticalTextAt(600);
 
       await act(async () => {
         handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
@@ -1371,6 +1545,37 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
       expect(mockView.renderer.scrollToAnchor).toHaveBeenCalledWith(range);
       expect(mockView.renderer.containerPosition).toBe(1000);
+    });
+
+    it('holds still while vertical text is on screen', async () => {
+      const handler = await setupAndCaptureHighlightHandler();
+      // 760px to 800px from the right edge, inside 500px to 976px.
+      verticalTextAt(1200);
+
+      await act(async () => {
+        handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+      });
+
+      expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
+      expect(mockView.renderer.containerPosition).toBe(1000);
+    });
+
+    // The header is a strip at the right edge, as wide as the right margin,
+    // and foliate places followed text just past it. Counted as tall as a
+    // header at the top, that text was followed again with each sentence.
+    it('holds still on vertical text just past the header at the right edge', async () => {
+      const handler = await setupAndCaptureHighlightHandler();
+      mockViewSettings.showHeader = true;
+      mockViewSettings.marginTopPx = 44;
+      mockViewSettings.marginRightPx = 16;
+      // 519px to 559px from the section's right edge: 19px into the view.
+      verticalTextAt(1441);
+
+      await act(async () => {
+        handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+      });
+
+      expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
     });
 
     // The out-of-view check counts a header-sized band at the top as hidden.
@@ -1506,6 +1711,155 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
         expect(mockView.renderer.containerPosition).toBe(1000 + 966 - 500 - 60);
         expect(hookApi!.showBackToCurrentTTSLocation).toBe(false);
+      });
+    });
+
+    // Turning the phone or resizing the window keeps the view's top edge where
+    // it was on its page. That can leave the voice off screen, and in a PDF put
+    // a page the voice isn't on under the view's middle: the location reported
+    // then read as the reader leaving the voice.
+    describe('when the view changes size', () => {
+      const startPlaying = async () => {
+        await setupAndCaptureHighlightHandler('tts-highlight-word', <ApiHarness />);
+        const controller = ttsControllerInstances[0] as {
+          getCurrentPlaybackCfi: ReturnType<typeof vi.fn>;
+        };
+        controller.getCurrentPlaybackCfi.mockReturnValue('epubcfi(/6/4!/4/2)');
+        // The resize left the voice below the bottom.
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => textAt(966, 20) });
+      };
+      const resizeView = () =>
+        act(async () => {
+          resizeObservers.forEach((callback) => callback());
+        });
+
+      it('follows the voice back on screen', async () => {
+        await startPlaying();
+
+        await resizeView();
+
+        expect(mockView.renderer.containerPosition).toBe(1000 + 966 - 500 - 60);
+      });
+
+      it('follows the voice on a page after the one named as shown', async () => {
+        mockView.book.rendition = { layout: 'pre-paginated' };
+        await startPlaying();
+        const shown = document.implementation.createHTMLDocument();
+        mockView.renderer.getContents = () => [
+          { index: 0, doc: shown },
+          { index: 1, doc: document as unknown as Document },
+        ];
+        mockView.resolveCFI.mockReturnValue({
+          index: 1,
+          anchor: (doc: Document) => (doc === document ? textAt(966, 20) : null),
+        });
+
+        await resizeView();
+
+        expect(mockView.renderer.containerPosition).toBe(1000 + 966 - 500 - 60);
+      });
+
+      // The lines kept above a chapter's first sentence are the chapter before's,
+      // the one foliate then measures from: 8000px into it, text near the voice's
+      // own chapter's top read as far above the view, which went back a chapter.
+      it('goes to the voice in the chapter after the one named as shown', async () => {
+        await startPlaying();
+        mockView.renderer.start = 8000;
+        mockView.renderer.end = 8476;
+        const shown = document.implementation.createHTMLDocument();
+        mockView.renderer.getContents = () => [
+          { index: 0, doc: shown },
+          { index: 1, doc: document as unknown as Document },
+        ];
+        mockView.resolveCFI.mockReturnValue({ index: 1, anchor: () => textAt(50, 20) });
+
+        await resizeView();
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+        expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/4!/4/2)');
+      });
+
+      // Vertical text is measured from its right edge, and foliate places it:
+      // text on screen would jump to that edge on every step of a resize.
+      it('leaves vertical text alone', async () => {
+        mockView.renderer.sideProp = 'width';
+        await startPlaying();
+
+        await resizeView();
+
+        expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
+        expect(mockView.goTo).not.toHaveBeenCalled();
+      });
+
+      // Pages scrolled sideways turn to the voice with its next sentence.
+      it('leaves pages scrolled sideways alone', async () => {
+        mockView.book.rendition = { layout: 'pre-paginated' };
+        mockView.renderer.sideProp = 'width';
+        await startPlaying();
+        mockView.renderer.getContents = () => [
+          { index: 0, doc: document.implementation.createHTMLDocument() },
+          { index: 1, doc: document as unknown as Document },
+        ];
+        mockView.resolveCFI.mockReturnValue({ index: 1, anchor: () => textAt(966, 20) });
+
+        await resizeView();
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+        expect(mockView.goTo).not.toHaveBeenCalled();
+      });
+
+      it('stays where the reader scrolled', async () => {
+        await startPlaying();
+        await act(async () => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: { type: 'iframe-touchstart', bookKey: 'book-1' },
+            }),
+          );
+          rendererEvents.dispatchEvent(new Event('scroll'));
+        });
+
+        await resizeView();
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+      });
+
+      it('holds the view while text is selected', async () => {
+        await startPlaying();
+        document.getSelection()?.selectAllChildren(before);
+        try {
+          await resizeView();
+        } finally {
+          document.getSelection()?.removeAllRanges();
+        }
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+      });
+
+      it('holds the view while a note is being typed', async () => {
+        await startPlaying();
+        const editor = document.createElement('textarea');
+        editor.setAttribute('data-note-editor', '');
+        document.body.appendChild(editor);
+        editor.focus();
+        try {
+          await resizeView();
+        } finally {
+          editor.remove();
+        }
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+      });
+
+      // A paged view turns to the voice's page with its next sentence.
+      it('leaves a paged view alone', async () => {
+        await startPlaying();
+        mockView.renderer.scrolled = false;
+
+        await resizeView();
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+        expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
       });
     });
 
@@ -1647,6 +2001,202 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
           });
 
           expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/6!/4/2)');
+        });
+      });
+
+      // The scrolled strip loads pages screens ahead, so the page the voice
+      // reads on into is usually laid out already.
+      describe('reading on into the next page', () => {
+        // Pages 1500px long, one after another, in a view 476px high.
+        const PAGE = 1500;
+        const VIEW = 476;
+        const { renderer } = mockView;
+
+        const pageDoc = (index: number) =>
+          ({
+            getSelection: () => null,
+            defaultView: {
+              frameElement: {
+                offsetHeight: PAGE,
+                getBoundingClientRect: () => ({
+                  y: 50 + index * PAGE - renderer.containerPosition,
+                  height: PAGE,
+                }),
+              },
+            },
+          }) as unknown as Document;
+
+        beforeEach(() => {
+          vi.useFakeTimers({
+            toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'],
+          });
+          Object.defineProperties(renderer, {
+            start: { get: () => renderer.containerPosition, configurable: true },
+            end: { get: () => renderer.containerPosition + VIEW, configurable: true },
+            viewSize: { value: 3 * PAGE, configurable: true },
+          });
+          renderer.containerPosition = 1000;
+          renderer.hasAttribute = vi.fn((name: string) => name === 'animated');
+          renderer.getContents = () => [0, 1, 2].map((index) => ({ index, doc: pageDoc(index) }));
+          mockView.book.sections = [{ id: 0 }, { id: 1 }, { id: 2 }];
+        });
+
+        afterEach(() => {
+          // Let a glide still under way finish: the renderer is shared.
+          vi.advanceTimersByTime(1000);
+          vi.useRealTimers();
+          vi.restoreAllMocks();
+          Object.defineProperties(renderer, {
+            start: { value: 0, writable: true, configurable: true },
+            end: { value: 0, writable: true, configurable: true },
+          });
+          Reflect.deleteProperty(renderer, 'viewSize');
+          renderer.hasAttribute = vi.fn().mockReturnValue(false);
+          mockView.book.sections = [{ id: 0 }];
+        });
+
+        const readOnTo = async (index: number) => {
+          const onSectionChange = vi.mocked(TTSController).mock.calls.at(-1)![4] as (
+            index: number,
+          ) => Promise<void>;
+          await act(async () => {
+            await onSectionChange(index);
+          });
+        };
+        // `top`: how far down its page the text is.
+        const speakOn = async (handler: (e: Event) => void, index: number, top: number) => {
+          const range = textAt(top, 20);
+          Object.defineProperty(range, 'startContainer', {
+            value: { nodeType: Node.TEXT_NODE, parentElement: para, ownerDocument: pageDoc(index) },
+          });
+          mockView.resolveCFI.mockReturnValue({ index, anchor: () => range });
+          await act(async () => {
+            handler(
+              new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/6!/4/2)' } }),
+            );
+          });
+        };
+        const expectNoJump = () => {
+          expect(renderer.goTo).not.toHaveBeenCalled();
+          expect(mockView.goTo).not.toHaveBeenCalled();
+        };
+
+        it("glides to the page's top", async () => {
+          await setupAndCaptureHighlightHandler();
+          await readOnTo(1);
+
+          expect(renderer.containerPosition).toBe(1000);
+          vi.advanceTimersByTime(100);
+          expect(renderer.containerPosition).toBeGreaterThan(1000);
+          expect(renderer.containerPosition).toBeLessThan(PAGE);
+          vi.advanceTimersByTime(300);
+          expect(renderer.containerPosition).toBe(PAGE);
+          expectNoJump();
+        });
+
+        // A page that opens with a figure, say: the jump shows it too.
+        it("stays at the page's top for text on screen there", async () => {
+          const handler = await setupAndCaptureHighlightHandler();
+          await readOnTo(1);
+          vi.advanceTimersByTime(50);
+          await speakOn(handler, 1, 300);
+          vi.advanceTimersByTime(400);
+
+          expect(renderer.containerPosition).toBe(PAGE);
+          expectNoJump();
+        });
+
+        it('heads for the first words when they are out of view there', async () => {
+          const handler = await setupAndCaptureHighlightHandler();
+          await readOnTo(1);
+          vi.advanceTimersByTime(50);
+          await speakOn(handler, 1, 900);
+          vi.advanceTimersByTime(400);
+
+          // Three lines (3 x 20px) above the words.
+          expect(renderer.containerPosition).toBe(PAGE + 900 - 60);
+          expectNoJump();
+        });
+
+        // foliate names the page only once the view has stood still for a
+        // moment: the renderer still names the page before as shown.
+        it('follows within the page before it is named as shown', async () => {
+          const handler = await setupAndCaptureHighlightHandler();
+          await readOnTo(1);
+          vi.advanceTimersByTime(400);
+          await speakOn(handler, 1, 900);
+          vi.advanceTimersByTime(400);
+
+          expect(renderer.containerPosition).toBe(PAGE + 900 - 60);
+          expectNoJump();
+        });
+
+        // A page with nothing to read, or a word or two.
+        it('glides on to the page after one it is still gliding to', async () => {
+          await setupAndCaptureHighlightHandler();
+          await readOnTo(1);
+          vi.advanceTimersByTime(50);
+          await readOnTo(2);
+          vi.advanceTimersByTime(400);
+
+          expect(renderer.containerPosition).toBe(2 * PAGE);
+          expectNoJump();
+        });
+
+        it('jumps when the voice steps back a page during a glide', async () => {
+          await setupAndCaptureHighlightHandler();
+          renderer.primaryIndex = 1;
+          await readOnTo(2);
+          vi.advanceTimersByTime(50);
+          await readOnTo(0);
+
+          expect(renderer.goTo).toHaveBeenCalled();
+        });
+
+        // Aimed past the end of the book, the view would stop short at speed.
+        it('eases into the end of the book when the last page is short', async () => {
+          Object.defineProperty(renderer, 'viewSize', { value: PAGE + 300 });
+          await setupAndCaptureHighlightHandler();
+          await readOnTo(1);
+          vi.advanceTimersByTime(400);
+
+          expect(renderer.containerPosition).toBe(PAGE + 300 - VIEW);
+        });
+
+        // The layout changed right after the glide, as on a rotation.
+        it('turns back to the page once the view is moved off it', async () => {
+          const handler = await setupAndCaptureHighlightHandler();
+          await readOnTo(1);
+          vi.advanceTimersByTime(400);
+          renderer.containerPosition = 700;
+          await speakOn(handler, 1, 300);
+
+          expect(mockView.goTo).toHaveBeenCalledWith('epubcfi(/6/6!/4/2)');
+        });
+
+        it.each([
+          ['Paging Animation is off', () => renderer.hasAttribute.mockReturnValue(false)],
+          [
+            "the page isn't loaded",
+            () => {
+              renderer.getContents = () => [{ index: 0, doc: pageDoc(0) }];
+            },
+          ],
+          ['the window is hidden', () => vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)],
+          // Stepping back lands at the end of the page before, not at its top.
+          [
+            'the voice steps back a page',
+            () => {
+              renderer.primaryIndex = 2;
+            },
+          ],
+        ] as const)('jumps when %s', async (_, arrange) => {
+          await setupAndCaptureHighlightHandler();
+          arrange();
+          await readOnTo(1);
+
+          expect(renderer.goTo).toHaveBeenCalled();
+          expect(renderer.containerPosition).toBe(1000);
         });
       });
     });
@@ -2293,7 +2843,7 @@ describe('useTTSControl background session lifecycle', () => {
     expect(mockSessionManager.claim).toHaveBeenCalledWith(
       'book-1',
       ttsControllerInstances[0],
-      expect.objectContaining({ bookKey: 'book-1', title: 'T' }),
+      expect.objectContaining({ bookKey: 'book-1', title: 'T', nameBookWithAuthor: true }),
     );
   });
 
@@ -2393,6 +2943,7 @@ describe('useTTSControl background session lifecycle', () => {
     updateHighlightOptions: vi.fn(),
     setHighlightGranularity: vi.fn(),
     setSkipInlineAnnotations: vi.fn(),
+    setSkipEmbeddedTranslation: vi.fn(),
     setCustomTTSServices: vi.fn(),
     drawLoopRange: vi.fn(),
     getVoiceId: vi.fn().mockReturnValue(''),
@@ -2428,7 +2979,7 @@ describe('useTTSControl background session lifecycle', () => {
     expect(ttsControllerInstances).toHaveLength(0); // no new controller
     expect(mockSessionManager.adopt).toHaveBeenCalledWith(
       'book-1',
-      expect.objectContaining({ bookKey: 'book-1' }),
+      expect.objectContaining({ bookKey: 'book-1', nameBookWithAuthor: true }),
     );
     expect(liveController.attachView).toHaveBeenCalledWith(
       mockView,

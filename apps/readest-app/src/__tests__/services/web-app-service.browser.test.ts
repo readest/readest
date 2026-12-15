@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { cdp } from 'vitest/browser';
 import { WebAppService } from '@/services/webAppService';
 import { RemoteFile } from '@/utils/file';
 import { fsTests } from './suites/fs-tests';
@@ -65,14 +66,18 @@ const idbRecord = (path: string) =>
 const putIdbRecord = (path: string, content: string) =>
   withStore('readwrite', (store) => store.put({ path, content }));
 
-/** The text of the OPFS file at a resolved path, or null when there is none. */
-async function opfsText(path: string): Promise<string | null> {
+async function opfsFileHandle(path: string): Promise<FileSystemFileHandle> {
   const segments = path.split('/');
   const name = segments.pop()!;
+  let dir = await navigator.storage.getDirectory();
+  for (const segment of segments) dir = await dir.getDirectoryHandle(segment);
+  return dir.getFileHandle(name);
+}
+
+/** The text of the OPFS file at a resolved path, or null when there is none. */
+async function opfsText(path: string): Promise<string | null> {
   try {
-    let dir = await navigator.storage.getDirectory();
-    for (const segment of segments) dir = await dir.getDirectoryHandle(segment);
-    return await (await (await dir.getFileHandle(name)).getFile()).text();
+    return await (await (await opfsFileHandle(path)).getFile()).text();
   } catch {
     return null;
   }
@@ -189,6 +194,124 @@ describe('WebAppService', () => {
         service.writeFile('failed/old.epub', 'Books', new BrokenFile([], 'old.epub')),
       ).rejects.toThrow('connection lost');
       expect(await service.readFile('failed/old.epub', 'Books', 'text')).toBe('old bytes');
+    });
+
+    it('leaves no new file behind when its writable lets go of it late (#8480)', async () => {
+      // Chromium gives a failed writable's lock back a moment after pipeTo
+      // rejects, and removeEntry refuses a file a writable still holds. Under
+      // load the cleanup ran in that moment and the empty file stayed. A second
+      // writable that lets go 50 ms after the failure stands in for it.
+      class LateUnlockFile extends File {
+        override stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
+          return new ReadableStream({
+            pull: async (c) => {
+              const handle = await opfsFileHandle('Readest/Books/late/new.epub');
+              const other = await handle.createWritable();
+              setTimeout(() => void other.abort(), 50);
+              c.error(new Error('connection lost'));
+            },
+          });
+        }
+      }
+
+      await expect(
+        service.writeFile('late/new.epub', 'Books', new LateUnlockFile([], 'new.epub')),
+      ).rejects.toThrow('connection lost');
+      expect(await service.exists('late/new.epub', 'Books')).toBe(false);
+    });
+
+    it("keeps another write's file when a write to the same path fails", async () => {
+      // Folder imports of identical bytes write the same Books/<hash>/ files at
+      // once. The failed one's cleanup must not delete what the other saved.
+      class SlowBrokenFile extends File {
+        override stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
+          return new ReadableStream({
+            pull: (c) =>
+              new Promise((r) => setTimeout(r, 100)).then(() =>
+                c.error(new Error('connection lost')),
+              ),
+          });
+        }
+      }
+
+      const failed = service.writeFile(
+        'same/book.epub',
+        'Books',
+        new SlowBrokenFile([], 'book.epub'),
+      );
+      const saved = service.writeFile(
+        'same/book.epub',
+        'Books',
+        new File(['book bytes'], 'book.epub'),
+      );
+
+      await expect(failed).rejects.toThrow('connection lost');
+      await saved;
+      expect(await opfsText('Readest/Books/same/book.epub')).toBe('book bytes');
+    });
+  });
+
+  describe('when a write runs out of room', () => {
+    // Firefox holds a site to 10 GB of storage until it is granted persistent
+    // storage. A 1 MB quota override makes Chromium refuse the write the same
+    // way, and granting persist() lifts the override, as Firefox lifts its cap.
+    const setQuota = (quotaSize?: number) =>
+      cdp().send('Storage.overrideQuotaForOrigin', { origin: location.origin, quotaSize });
+    const book = () => new File([new Uint8Array(2 * 1024 * 1024)], 'book.pdf');
+
+    beforeEach(() => setQuota(1024 * 1024));
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      await setQuota();
+    });
+
+    it('asks for persistent storage and saves the book once it is granted', async () => {
+      vi.spyOn(navigator.storage, 'persisted').mockResolvedValue(false);
+      const persist = vi.spyOn(navigator.storage, 'persist').mockImplementation(async () => {
+        await setQuota();
+        return true;
+      });
+
+      await service.writeFile('full/book.pdf', 'Books', book());
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect((await service.stats('full/book.pdf', 'Books')).size).toBe(2 * 1024 * 1024);
+    });
+
+    it('fails with the quota error when persistent storage is refused', async () => {
+      vi.spyOn(navigator.storage, 'persisted').mockResolvedValue(false);
+      const persist = vi.spyOn(navigator.storage, 'persist').mockResolvedValue(false);
+
+      await expect(service.writeFile('full/book.pdf', 'Books', book())).rejects.toMatchObject({
+        name: 'QuotaExceededError',
+      });
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(await service.exists('full/book.pdf', 'Books')).toBe(false);
+    });
+
+    it('asks once for books imported together', async () => {
+      // Both writes fail before the answer comes back, as when the user is
+      // still reading the prompt.
+      let answer!: () => void;
+      const answered = new Promise<void>((resolve) => (answer = resolve));
+      const persisted = vi.spyOn(navigator.storage, 'persisted').mockImplementation(async () => {
+        if (persisted.mock.calls.length === 2) answer();
+        return false;
+      });
+      const persist = vi.spyOn(navigator.storage, 'persist').mockImplementation(async () => {
+        await answered;
+        await setQuota();
+        return true;
+      });
+
+      await Promise.all([
+        service.writeFile('a/book.pdf', 'Books', book()),
+        service.writeFile('b/book.pdf', 'Books', book()),
+      ]);
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(await service.exists('a/book.pdf', 'Books')).toBe(true);
+      expect(await service.exists('b/book.pdf', 'Books')).toBe(true);
     });
   });
 

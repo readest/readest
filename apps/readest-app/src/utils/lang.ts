@@ -114,8 +114,11 @@ export const isSameLang = (lang1?: string | null, lang2?: string | null): boolea
 export const isValidLang = (lang?: string) => {
   if (!lang) return false;
   if (typeof lang !== 'string') return false;
-  if (['und', 'mul', 'mis', 'zxx'].includes(lang)) return false;
+  // Compare the normalized code: language tags are case-insensitive, and
+  // `und`, `mul`, `mis` and `zxx` are themselves listed in ISO 639-2, so an
+  // `UND` or `und-Latn` that slipped past this check would count as valid.
   const code = normalizedLangCode(lang);
+  if (['und', 'mul', 'mis', 'zxx'].includes(code)) return false;
   return iso6392.some((l) => l.iso6391 === code || l.iso6392B === code || l.iso6392T === code);
 };
 

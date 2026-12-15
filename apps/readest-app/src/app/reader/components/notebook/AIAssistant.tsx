@@ -102,10 +102,29 @@ const AIAssistantChat = ({
 }) => {
   const {
     activeConversationId,
+    activeConversationBookHash,
+    currentBookHash,
     messages: storedMessages,
     addMessage,
     isLoadingHistory,
+    clearActiveConversation,
   } = useAIChatStore();
+
+  const activeBookHash = activeConversationBookHash ?? currentBookHash;
+  const isActiveForBook =
+    Boolean(bookHash) && Boolean(activeConversationId) && activeBookHash === bookHash;
+  const scopedConversationId = isActiveForBook ? activeConversationId : null;
+  const scopedMessages = useMemo(
+    () => (isActiveForBook ? storedMessages : []),
+    [isActiveForBook, storedMessages],
+  );
+  const scopedLoadingHistory = isActiveForBook ? isLoadingHistory : false;
+
+  useEffect(() => {
+    if (bookHash && activeConversationId !== null && activeBookHash !== bookHash) {
+      clearActiveConversation();
+    }
+  }, [activeConversationId, activeBookHash, bookHash, clearActiveConversation]);
 
   // use a ref to keep up-to-date options without triggering re-renders of the runtime
   const optionsRef = useRef({
@@ -141,20 +160,20 @@ const AIAssistantChat = ({
 
   // Create history adapter to load/persist messages
   const historyAdapter = useMemo<ThreadHistoryAdapter | undefined>(() => {
-    if (!activeConversationId) return undefined;
+    if (!scopedConversationId) return undefined;
 
     return {
       async load() {
         // storedMessages are already loaded by aiChatStore when conversation is selected
         return {
-          messages: convertToExportedMessages(storedMessages),
+          messages: convertToExportedMessages(scopedMessages),
         };
       },
       async append(item) {
         // item is ExportedMessageRepositoryItem - access the actual message via .message
         const msg = item.message;
         // Persist new messages to our store
-        if (activeConversationId && msg.role !== 'system') {
+        if (scopedConversationId && msg.role !== 'system') {
           const textContent = msg.content
             .filter(
               (part): part is { type: 'text'; text: string } =>
@@ -165,7 +184,7 @@ const AIAssistantChat = ({
 
           if (textContent) {
             await addMessage({
-              conversationId: activeConversationId,
+              conversationId: scopedConversationId,
               role: msg.role as 'user' | 'assistant',
               content: textContent,
             });
@@ -173,17 +192,17 @@ const AIAssistantChat = ({
         }
       },
     };
-  }, [activeConversationId, storedMessages, addMessage]);
+  }, [scopedConversationId, scopedMessages, addMessage]);
 
   return (
     <AIAssistantWithRuntime
       adapter={adapter}
       historyAdapter={historyAdapter}
       onResetIndex={onResetIndex}
-      isLoadingHistory={isLoadingHistory}
+      isLoadingHistory={scopedLoadingHistory}
       // A saved chat with no messages yet shows the empty state and its message box.
       hasActiveConversation={
-        !!activeConversationId && (storedMessages.length > 0 || isLoadingHistory)
+        !!scopedConversationId && (scopedMessages.length > 0 || scopedLoadingHistory)
       }
       sourceStore={sourceStore}
       currentTurnId={currentTurnId}
@@ -455,7 +474,9 @@ const LegacyAIAssistant = ({ bookKey }: AIAssistantProps) => {
   if (!backend) return null;
 
   return (
+    // A new chat per book; indexing state above stays across book switches.
     <AIAssistantChat
+      key={bookHash}
       aiSettings={aiSettings}
       bookHash={bookHash}
       bookTitle={bookTitle}

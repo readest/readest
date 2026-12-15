@@ -13,6 +13,10 @@ const INBOX_DIR = 'book-data-inbox';
 export const createReadestCloudDestination = (appService: AppService): BookDataDestination => {
   const cloudPathOf = (bookHash: string, kind: string, name: string) =>
     `${CLOUD_BOOKS_SUBDIR}/${bookHash}/${kind}/${name}`;
+  // An outbox file stays until its upload succeeds, so the files a cut-off
+  // upload left behind are this book kind's unfinished uploads. The book and
+  // kind are in the name: X-Ray's `<generation>.json` is in every book.
+  const outboxPrefixOf = (bookHash: string, kind: string) => `${bookHash}-${kind}-`;
 
   return {
     id: 'readest',
@@ -34,6 +38,17 @@ export const createReadestCloudDestination = (appService: AppService): BookDataD
         const name = at >= 0 ? file_key.slice(at + folder.length) : '';
         if (name && !name.includes('/')) names.add(name);
       }
+      // The upload route records a file's row before its bytes land, so an
+      // upload cut off midway (the app closed, or the network took the
+      // cleanup in `write` down with it) can be listed with nothing behind
+      // it (#8410). Leave it out, so push sends it again; once its row is
+      // gone, its outbox file has nothing left to fix.
+      const prefix = outboxPrefixOf(bookHash, kind);
+      const outbox = await appService.readDirectory(OUTBOX_DIR, 'Cache').catch(() => []);
+      for (const { path } of outbox) {
+        if (!path.startsWith(prefix) || names.delete(path.slice(prefix.length))) continue;
+        await appService.deleteFile(`${OUTBOX_DIR}/${path}`, 'Cache').catch(() => {});
+      }
       return hasBook ? names : null;
     },
     async read(bookHash, kind, name) {
@@ -50,19 +65,19 @@ export const createReadestCloudDestination = (appService: AppService): BookDataD
       }
     },
     async write(bookHash, kind, name, body) {
-      const lfp = `${OUTBOX_DIR}/${name}`;
+      const lfp = `${OUTBOX_DIR}/${outboxPrefixOf(bookHash, kind)}${name}`;
       const cfp = cloudPathOf(bookHash, kind, name);
       await appService.writeFile(lfp, 'Cache', body);
       try {
         await appService.uploadFileToCloud(lfp, cfp, 'Cache', () => {}, bookHash);
       } catch (err) {
         // The upload route records the file before its bytes land; drop that
-        // row so a listing never shows a file with nothing behind it.
+        // row so a listing never shows a file with nothing behind it. The
+        // outbox file stays: should the row stay too, `list` leaves it out.
         await deleteCloudFile(cfp).catch(() => {});
         throw err;
-      } finally {
-        await appService.deleteFile(lfp, 'Cache').catch(() => {});
       }
+      await appService.deleteFile(lfp, 'Cache').catch(() => {});
     },
   };
 };

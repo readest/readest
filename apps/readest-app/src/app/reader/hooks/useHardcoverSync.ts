@@ -26,6 +26,11 @@ const HARDCOVER_SYNC_DEBOUNCE_MS = 10000;
 const recordPush = (bookTitle: string, kind: FlowKind, count: number, error?: string) =>
   recordFlow({ connector: 'hardcover', direction: 'push', kind, bookTitle, count, error });
 
+// Notes pushes of one book run one at a time, across the Parallel Read panes
+// showing it: overlapping ones would each see the other's inserts as missing
+// and duplicate journal entries.
+const notesQueues = new Map<string, Promise<void>>();
+
 interface PushOptions {
   // Auto-sync runs silently (errors → console only) so we don't toast on every
   // page turn; manual menu actions stay loud.
@@ -59,7 +64,6 @@ export const useHardcoverSync = (bookKey: string) => {
   // One client (and map store) per book, so progress and notes pushes share
   // the cached user id and note mappings; rebuilt when the token changes.
   const clientRef = useRef<{ token: string; client: HardcoverClient } | null>(null);
-  const notesQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   const getClient = useCallback(async () => {
     const { settings } = useSettingsStore.getState();
@@ -93,13 +97,13 @@ export const useHardcoverSync = (bookKey: string) => {
     [bookKey, envConfig, getConfig, saveConfig, setConfig],
   );
 
-  // Notes pushes run one at a time: overlapping ones would each see the other's
-  // inserts as missing and duplicate journal entries.
   const pushNotes = useCallback(
     async (options?: PushOptions) => {
-      const previous = notesQueueRef.current;
+      const bookId = bookKey.split('-')[0]!;
+      const previous = notesQueues.get(bookId) ?? Promise.resolve();
       let release = () => {};
-      notesQueueRef.current = new Promise<void>((resolve) => (release = resolve));
+      const current = new Promise<void>((resolve) => (release = resolve));
+      notesQueues.set(bookId, current);
       await previous;
       try {
         const silent = options?.silent ?? false;
@@ -179,6 +183,7 @@ export const useHardcoverSync = (bookKey: string) => {
         }
       } finally {
         release();
+        if (notesQueues.get(bookId) === current) notesQueues.delete(bookId);
       }
     },
     [_, bookKey, getBookData, getClient, getConfig, rememberLink, updateLastSyncedAt],

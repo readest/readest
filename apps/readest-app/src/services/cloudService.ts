@@ -22,6 +22,7 @@ import { CLOUD_BOOKS_SUBDIR, CLOUD_REPLICAS_SUBDIR } from './constants';
 import { isBookFileContentSource, resolveBookContentSource } from './bookContent';
 import { getAbsOfflineDir } from '@/utils/audiobook';
 import { isBookDataFileKey } from '@/utils/bookDataKey';
+import { getBookTranslationsDir } from '@/services/translators/bookSync';
 
 // A book's synced data (downloaded TTS packs) sits under its cloud folder by
 // content name, so it is found by listing, not by name. Best-effort.
@@ -75,9 +76,11 @@ export async function deleteBook(
       // so backups and sync never pick it up); purge erases every trace of
       // the book, so drop it too. Non-purge deletes leave it: like
       // config.json, a re-downloaded book resumes with a warm audio cache.
-      const ttsCacheDir = `tts-cache/${book.hash}`;
-      if (await fs.exists(ttsCacheDir, 'Cache')) {
-        await fs.removeDir(ttsCacheDir, 'Cache', true);
+      // The same goes for its synced translation batches.
+      for (const cacheDir of [`tts-cache/${book.hash}`, getBookTranslationsDir(book.hash)]) {
+        if (await fs.exists(cacheDir, 'Cache')) {
+          await fs.removeDir(cacheDir, 'Cache', true);
+        }
       }
     }
 

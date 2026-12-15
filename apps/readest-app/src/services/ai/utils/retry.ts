@@ -3,6 +3,8 @@ export interface RetryOptions {
   baseDelayMs: number;
   maxDelayMs: number;
   onRetry?: (attempt: number, error: Error) => void;
+  /** Stops retrying, backoff included, once aborted. */
+  signal?: AbortSignal;
 }
 
 const DEFAULT_RETRY_OPTIONS: RetryOptions = {
@@ -25,12 +27,21 @@ export async function withRetry<T>(
       lastError = error as Error;
 
       // don't retry on abort
-      if (lastError.name === 'AbortError') throw lastError;
+      if (lastError.name === 'AbortError' || opts.signal?.aborted) throw lastError;
 
       if (attempt < opts.maxRetries) {
         const delay = Math.min(opts.baseDelayMs * Math.pow(2, attempt), opts.maxDelayMs);
         opts.onRetry?.(attempt + 1, lastError);
-        await new Promise((r) => setTimeout(r, delay));
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            clearTimeout(timer);
+            opts.signal?.removeEventListener('abort', done);
+            resolve();
+          };
+          const timer = setTimeout(done, delay);
+          opts.signal?.addEventListener('abort', done);
+        });
+        if (opts.signal?.aborted) throw lastError;
       }
     }
   }
@@ -49,7 +60,10 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, message?: string
         reject(new Error(message || `Timeout after ${ms}ms`));
       }, ms);
       // cleanup timeout if promise resolves first
-      promise.finally(() => clearTimeout(id));
+      promise.then(
+        () => clearTimeout(id),
+        () => clearTimeout(id),
+      );
     }),
   ]);
 }

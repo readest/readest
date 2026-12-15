@@ -994,6 +994,17 @@ describe('TTSController', () => {
       expect(String(getCFICalls[0]![1])).toBe('Hello brave world');
     });
 
+    test('reapplyCurrentHighlight keeps the sentence of a voice that reports no words', async () => {
+      await armWithSentence(makeSentenceRange());
+      controller.state = 'playing';
+      controller.prepareSpeakWords([]);
+      getOverlayer().add.mockClear();
+
+      controller.reapplyCurrentHighlight();
+
+      expect(addedKeys()).toEqual(['tts-sentence', 'tts-highlight']);
+    });
+
     test('dispatchSpeakWord emits tts-highlight-word for word-level page following', async () => {
       await armWithSentence(makeSentenceRange());
       controller.prepareSpeakWords(['Hello', 'brave', 'world']);
@@ -1346,6 +1357,40 @@ describe('TTSController', () => {
 
       expect(page.overlayer.add).toHaveBeenCalled();
       expect(nextPage.overlayer.add).not.toHaveBeenCalled();
+    });
+  });
+
+  // Vertical text scrolls sideways, and foliate counts its start and end from
+  // the section's right edge, while a rect counts from the left (#8639).
+  describe('isSoundingSentenceOnScreen in vertical text', () => {
+    const sentenceAt = (x: number) =>
+      ({
+        startContainer: document.body,
+        getClientRects: () => [{ x, y: 40, width: 30, height: 300 }],
+      }) as unknown as Range;
+
+    beforeEach(() => {
+      // A 1648px wide section, shown from 1077px to 2277px from its right
+      // edge: near its end, with the next section filling the rest.
+      Object.assign(mockView.renderer, {
+        scrolled: true,
+        sideProp: 'width',
+        start: 1077,
+        end: 2277,
+        viewSize: 1648,
+      });
+    });
+
+    test("counts a sentence near the view's right edge as on screen", () => {
+      // 1648 - 561 = 1087px from the right edge, 10px inside the view.
+      mockView.tts = { getLastRange: () => sentenceAt(531) } as unknown as FoliateView['tts'];
+      expect(controller.isSoundingSentenceOnScreen()).toBe(true);
+    });
+
+    test('counts a sentence scrolled past on the right as off screen', () => {
+      // 118px to 148px from the right edge, before the view's start.
+      mockView.tts = { getLastRange: () => sentenceAt(1500) } as unknown as FoliateView['tts'];
+      expect(controller.isSoundingSentenceOnScreen()).toBe(false);
     });
   });
 
@@ -2215,6 +2260,80 @@ describe('TTSController', () => {
       expect(controller.state).toBe('forward-paused');
     });
 
+    // A system voice plays out a sentence paused in its last second, so the
+    // first utterance ends after the Pause.
+    const pauseNearSentenceEnd = async () => {
+      let finishSentence!: () => void;
+      const sentenceEnd = new Promise<void>((resolve) => (finishSentence = resolve));
+      let count = 0;
+      controller.ttsClient.speak = vi.fn().mockImplementation(async function* (
+        _ssml: string,
+        _signal: AbortSignal,
+        preload?: boolean,
+      ): AsyncGenerator<TTSMessageEvent> {
+        if (preload || count++ > 0) return;
+        yield { code: 'boundary', mark: '0' };
+        await sentenceEnd;
+        yield { code: 'end' };
+      });
+      await controller.speak('<speak>hello</speak>');
+      await flush();
+      await controller.pause();
+      finishSentence();
+      await flush();
+      expect(controller.state).toBe('paused');
+      expect(spoken()).toHaveLength(1);
+    };
+
+    test('a sentence that ends while paused is followed by the next one on Play', async () => {
+      await pauseNearSentenceEnd();
+
+      await controller.resume();
+      await flush();
+
+      expect(spoken()).toEqual(['<speak>hello</speak>', '<speak>next</speak>']);
+    });
+
+    test('sentence-by-sentence, Play after a sentence ended while paused reads the next', async () => {
+      controller.pauseAfterSentence = true;
+      await pauseNearSentenceEnd();
+
+      await controller.resume();
+      await flush();
+
+      expect(tts['nextMark']).toHaveBeenCalledTimes(1);
+      expect(spoken()).toHaveLength(2);
+    });
+
+    test.each([
+      ['', false],
+      [', sentence-by-sentence too', true],
+    ])('Play after B ended while paused goes back to A%s', async (_, pauseAfterSentence) => {
+      controller.pauseAfterSentence = pauseAfterSentence;
+      readingAt(CFI_A);
+      controller.toggleLoopPoint();
+      readingAt(CFI_B);
+      controller.toggleLoopPoint();
+      await pauseNearSentenceEnd();
+
+      await controller.resume();
+      await flush();
+
+      expect(mockView.resolveCFI).toHaveBeenCalledWith(CFI_A);
+      expect(spoken()).toHaveLength(2);
+    });
+
+    test('Next Sentence after a sentence ended while paused moves on once, still paused', async () => {
+      await pauseNearSentenceEnd();
+
+      await controller.forward(true);
+      await flush();
+
+      expect(tts['nextMark']).toHaveBeenCalledTimes(1);
+      expect(spoken()).toHaveLength(1);
+      expect(controller.state).toBe('forward-paused');
+    });
+
     test('the A-B range is tinted in the book until the loop is cleared', () => {
       const content = (
         mockView.renderer.getContents() as { doc: Document; overlayer: Mocked }[]
@@ -2497,6 +2616,20 @@ describe('TTSController', () => {
 
       await vi.waitFor(() => expect(c.state).toBe('playing'), { timeout: 5000 });
       expect(startKeepAlive).not.toHaveBeenCalled();
+    });
+
+    // #8141: what ttsMediaBridge tells Android's media service, which pauses
+    // and resumes the native narration player itself while the page is frozen.
+    test('reports native playout from the active engine', async () => {
+      const c = await makeAndroidNativeController();
+      expect(c.nativePlayout).toBe(false);
+
+      vi.spyOn(c.ttsClient, 'getCapabilities').mockReturnValue({
+        ...c.ttsClient.getCapabilities(),
+        nativePlayout: true,
+      });
+
+      expect(c.nativePlayout).toBe(true);
     });
 
     test('does not start the keep-alive off Android', async () => {

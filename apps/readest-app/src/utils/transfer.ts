@@ -1,4 +1,5 @@
 import { invoke, Channel } from '@tauri-apps/api/core';
+import { removeEntryWhenUnlocked } from './opfs';
 
 export type UploadMethod = 'POST' | 'PUT';
 
@@ -190,7 +191,7 @@ const createTempFileSink = async (): Promise<DownloadSink | null> => {
       },
       dispose: async () => {
         if (!closed) await writable.abort().catch(() => {});
-        await dir.removeEntry(name).catch(() => {});
+        await removeEntryWhenUnlocked(dir, name);
       },
     };
   } catch (error) {

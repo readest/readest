@@ -12,6 +12,7 @@ import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { impactFeedback } from '@tauri-apps/plugin-haptics';
 import { eventDispatcher } from '@/utils/event';
 import { getHorizontalInsetStyle } from '@/utils/insets';
+import { focusEnd, hasTabStopAhead } from '@/utils/tabFocus';
 import { Overlay } from './Overlay';
 
 const VELOCITY_THRESHOLD = 0.5;
@@ -22,29 +23,6 @@ const SNAP_THRESHOLD = 0.2;
 const SWIPE_DISMISS_THRESHOLD = 8;
 // How long the modal takes to fade and scale away once `isOpen` goes false.
 const CLOSE_TRANSITION_MS = 300;
-
-// Elements that can take Tab focus; `tabIndex`, layout and visibility filter
-// the rest (`visibility: hidden` keeps a layout box but can't take focus).
-const TABBABLE =
-  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), ' +
-  'textarea:not(:disabled), iframe, summary, [contenteditable], [tabindex]';
-
-const getTabbables = (root: HTMLElement) =>
-  Array.from(root.querySelectorAll<HTMLElement>(TABBABLE)).filter(
-    (el) =>
-      el.tabIndex >= 0 &&
-      el.getClientRects().length > 0 &&
-      getComputedStyle(el).visibility !== 'hidden',
-  );
-
-const isSameRadioGroup = (a: Element, b: Element) =>
-  a instanceof HTMLInputElement &&
-  b instanceof HTMLInputElement &&
-  a.type === 'radio' &&
-  b.type === 'radio' &&
-  !!a.name &&
-  a.name === b.name &&
-  a.form === b.form;
 
 interface DialogProps {
   id?: string;
@@ -206,11 +184,6 @@ const Dialog: React.FC<DialogProps> = ({
   // button; a shorter one is dismissed by its handle, backdrop or own actions.
   const isFullHeightSheet = !isContentHeightSheet && (fullScreen || isFullHeightInMobile);
 
-  const focusEnd = (dialog: HTMLElement, last: boolean) => {
-    const tabbables = getTabbables(dialog);
-    (tabbables[last ? tabbables.length - 1 : 0] ?? dialog).focus();
-  };
-
   // `<dialog open>` without showModal() leaves the page behind it focusable, so
   // Tab would walk out to it (#8007). When nothing focusable lies ahead inside
   // the dialog, wrap to its other end. Only a Tab that starts inside acts: a
@@ -233,17 +206,7 @@ const Dialog: React.FC<DialogProps> = ({
       focusEnd(cover, event.shiftKey);
       return;
     }
-    const ahead = event.shiftKey
-      ? Node.DOCUMENT_POSITION_PRECEDING
-      : Node.DOCUMENT_POSITION_FOLLOWING;
-    // The rest of a radio group isn't a Tab stop: Tab leaves the group.
-    const hasNext = getTabbables(dialog).some(
-      (el) =>
-        el !== active &&
-        !isSameRadioGroup(el, active) &&
-        active.compareDocumentPosition(el) & ahead,
-    );
-    if (!hasNext) {
+    if (!hasTabStopAhead(dialog, active, event.shiftKey)) {
       event.preventDefault();
       focusEnd(dialog, event.shiftKey);
       return;

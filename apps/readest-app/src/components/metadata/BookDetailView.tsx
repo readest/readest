@@ -39,6 +39,10 @@ import BookCoverViewer, { useBookCoverViewer } from '@/components/BookCoverViewe
 import BookStatsSection from '@/components/stats/BookStatsSection';
 import Dropdown from '../Dropdown';
 import MenuItem from '../MenuItem';
+import { getBookAuthors } from '@/app/library/utils/libraryUtils';
+
+/** A chip value whose click opens the library's group of it. */
+export type MetadataValueType = 'tag' | 'subject' | 'author';
 
 interface BookDetailViewProps {
   book: Book;
@@ -59,7 +63,7 @@ interface BookDetailViewProps {
   onDownloadOffline?: () => void;
   /** Set when the offline download needs an upgrade; shown as a badge. */
   offlinePremiumLabel?: string;
-  onMetadataValueClick?: (type: 'tag' | 'subject', value: string) => void;
+  onMetadataValueClick?: (type: MetadataValueType, value: string) => void;
 }
 
 const BookDetailView: React.FC<BookDetailViewProps> = ({
@@ -87,16 +91,19 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
   const { skeuomorphicCovers } = useDefaultBookshelfCovers();
   const [subjectsExpanded, setSubjectsExpanded] = useState(false);
   const { coverSrc, openCoverViewer, closeCoverViewer } = useBookCoverViewer(book);
+  // The names Group by Author files the book under, so a chip finds its group.
+  const authors = getBookAuthors(book);
   const subjects = getContributorNames(metadata?.subject);
   const visibleSubjects = subjectsExpanded ? subjects : subjects.slice(0, 3);
 
-  const renderMetadataChip = (type: 'tag' | 'subject', value: string) => {
+  const renderMetadataChip = (type: MetadataValueType, value: string) => {
     const className = 'badge badge-outline h-auto min-h-6 whitespace-normal px-2 py-1 text-xs';
     return onMetadataValueClick ? (
       <button
         key={value}
         type='button'
-        className={`${className} hover:bg-base-200`}
+        // The hit area reaches 4px past the outline, above and below, for DESIGN.md's 32px minimum.
+        className={`${className} relative before:absolute before:inset-x-0 before:-inset-y-1 hover:bg-base-200`}
         onClick={() => onMetadataValueClick(type, value.trim())}
       >
         {value}
@@ -107,6 +114,48 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
       </span>
     );
   };
+
+  // The author line reads as it always has, and a click on a name in it opens that
+  // author's books, as the name's chip does. The chips are the keyboard path and the
+  // full-size target; a name here is inline text, so Tab skips it and it is as tall as
+  // its line.
+  const renderAuthorLine = (line: string) => {
+    if (!onMetadataValueClick) return line;
+    const parts: React.ReactNode[] = [];
+    let end = 0;
+    for (const name of authors) {
+      const start = line.indexOf(name, end);
+      if (start < 0) continue;
+      parts.push(
+        line.slice(end, start),
+        <span
+          key={start}
+          role='button'
+          tabIndex={-1}
+          className='cursor-pointer hover:underline'
+          onClick={() => onMetadataValueClick('author', name)}
+        >
+          {name}
+        </span>,
+      );
+      end = start + name.length;
+    }
+    parts.push(line.slice(end));
+    return parts;
+  };
+
+  // Clickable chips' hit areas reach 4px past them (renderMetadataChip): their rows get
+  // 8px between them, and 4px below the last, inside the section's overflow-hidden box.
+  const renderMetadataChips = (type: MetadataValueType, values: string[]) => (
+    <div
+      className={clsx(
+        'mt-1 flex flex-wrap gap-x-1',
+        onMetadataValueClick && values.length ? 'gap-y-2 pb-1' : 'gap-y-1',
+      )}
+    >
+      {values.length ? values.map((value) => renderMetadataChip(type, value)) : _('Unknown')}
+    </div>
+  );
 
   // Export and Share both read the book file off disk; `fileSize` is only
   // non-null when getBookFileSize could actually open the local copy.
@@ -142,11 +191,20 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
         {coverSrc && <BookCoverViewer src={coverSrc} onClose={closeCoverViewer} />}
         <div className='title-author flex h-32 flex-col justify-between'>
           <div>
-            <p className='text-base-content mb-2 line-clamp-2 break-words text-lg font-bold'>
+            {/* A title or name takes its own direction, so the ellipsis comes at its end in
+                either UI direction. match-parent keeps it next to the cover, where Blink
+                draws the ellipsis past the line: -me-5 pe-5 leaves room for it. */}
+            <p
+              dir='auto'
+              className='text-base-content -me-5 mb-2 line-clamp-2 break-words pe-5 text-lg font-bold [text-align:-webkit-match-parent] [text-align:match-parent]'
+            >
               {formatTitle(book.title).replace(/\u00A0/g, ' ') || _('Untitled')}
             </p>
-            <p className='text-neutral-content line-clamp-1'>
-              {formatAuthors(book.author, book.primaryLanguage) || _('Unknown')}
+            <p
+              dir='auto'
+              className='text-neutral-content -me-5 line-clamp-1 pe-5 [text-align:-webkit-match-parent] [text-align:match-parent]'
+            >
+              {renderAuthorLine(formatAuthors(book.author, book.primaryLanguage) || _('Unknown'))}
             </p>
           </div>
           <div className='flex flex-nowrap items-center gap-3 sm:gap-x-4'>
@@ -406,10 +464,17 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                   </div>
                 )}
                 {/*
-                  Subjects and Tags are full-width chip lists, so they close out
-                  the section: leaving them mid-grid pushed every following cell
-                  onto a fresh row and left holes in the two-column layout.
+                  Authors, Subjects and Tags are full-width chip lists, so they
+                  close out the section: leaving them mid-grid pushed every
+                  following cell onto a fresh row and left holes in the
+                  two-column layout.
                 */}
+                <div className='col-span-2 overflow-hidden sm:col-span-3'>
+                  <span className='font-bold'>
+                    {authors.length > 1 ? _('Authors') : _('Author')}
+                  </span>
+                  {renderMetadataChips('author', authors)}
+                </div>
                 <div className='col-span-2 overflow-hidden sm:col-span-3'>
                   <div className='flex items-center gap-1'>
                     <span className='font-bold'>{_('Subjects')}</span>
@@ -424,19 +489,11 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                       </button>
                     )}
                   </div>
-                  <div className='mt-1 flex flex-wrap gap-1'>
-                    {visibleSubjects.length
-                      ? visibleSubjects.map((subject) => renderMetadataChip('subject', subject))
-                      : _('Unknown')}
-                  </div>
+                  {renderMetadataChips('subject', visibleSubjects)}
                 </div>
                 <div className='col-span-2 overflow-hidden sm:col-span-3'>
                   <span className='font-bold'>{_('Tags')}</span>
-                  <div className='mt-1 flex flex-wrap gap-1'>
-                    {book.tags?.length
-                      ? book.tags.map((tag) => renderMetadataChip('tag', tag))
-                      : _('Unknown')}
-                  </div>
+                  {renderMetadataChips('tag', book.tags ?? [])}
                 </div>
               </div>
             </div>

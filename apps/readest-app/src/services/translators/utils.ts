@@ -83,6 +83,30 @@ function splitAtClauses(text: string, maxLength: number): string[] {
 }
 
 /**
+ * Splits text into sentences. `Intl.Segmenter` keeps `3.14` and `e.g. this` whole but
+ * ends a sentence at an initial before a capital, cutting `A. D. 90` into three (#8462).
+ * An initial is joined to what follows unless that starts a capitalized word, so
+ * `A. D. 90` stays whole while `200 B. C. There…` still ends the sentence.
+ */
+function splitIntoSentences(text: string): string[] {
+  const sentences: string[] = [];
+  const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+  for (const { segment } of segmenter.segment(text)) {
+    const last = sentences.length - 1;
+    if (
+      last >= 0 &&
+      /(?:^|\P{L})\p{Lu}\.\s*$/u.test(sentences[last]!) &&
+      !/^[^\p{L}\p{N}]*\p{Lu}\p{Ll}/u.test(segment)
+    ) {
+      sentences[last] += segment;
+    } else {
+      sentences.push(segment);
+    }
+  }
+  return sentences;
+}
+
+/**
  * Like `splitTextIntoChunks`, but packs whole sentences into chunks of at most `maxChunk`
  * and pre-splits only sentences longer than `maxSentence` at clause boundaries. Yandex
  * cuts long sentences mid-clause on its own; sending the clauses of such a sentence in
@@ -93,7 +117,7 @@ export function splitTextIntoSentenceChunks(
   maxChunk: number,
   maxSentence: number,
 ): string[] {
-  const sentences = text.match(/[^.!?]*[.!?]+["”’')\]]*|[^.!?]+/g) ?? [text];
+  const sentences = splitIntoSentences(text);
   const chunks: string[] = [];
   let current = '';
   const add = (piece: string, forceNew: boolean) => {

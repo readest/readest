@@ -113,9 +113,13 @@ vi.mock('@/services/tts/NativeTTSClient', () => ({
 
 // useEnv/useAuth throw outside their providers; stub them (test-side module
 // mocks, not a production seam). A null appService exercises the web/desktop
-// code paths in useTTSControl (no mobile/iOS branches).
+// code paths in useTTSControl (no mobile/iOS branches). The translator opens
+// the book's synced translations through envConfig: none are stored.
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ envConfig: {}, appService: null }),
+  useEnv: () => ({
+    envConfig: { getAppService: async () => ({ readDirectory: async () => [] }) },
+    appService: null,
+  }),
   EnvProvider: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('@/context/AuthContext', () => ({

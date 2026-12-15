@@ -12,6 +12,7 @@ import {
   useXRayStore,
 } from '@/services/xray/xrayService';
 import { inQuotes, type XRayQuote } from '@/services/xray/types';
+import { isSelfHosted } from '@/utils/access';
 import { useBookXRay } from '../../hooks/useBookXRay';
 
 const MENTIONS = 5;
@@ -78,19 +79,12 @@ export const XRayMentionList: React.FC<{ bookKey: string; names: readonly string
 };
 
 /** Reads the book into its X-Ray, stops that, and says how the last one ended. */
-export const XRayUpdateButton: React.FC<{ bookKey: string }> = ({ bookKey }) => {
+/** Why the last update failed, and a catch-up left to Update. */
+export const XRayUpdateNotes: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const _ = useTranslation();
   const update = useXRayStore((s) => s.updates[bookKey.split('-')[0]!]);
   return (
-    <div className='flex flex-col items-center gap-2'>
-      <button
-        type='button'
-        className='btn btn-sm btn-contrast'
-        onClick={() => (update?.running ? stopXRayUpdate(bookKey) : void updateXRay(bookKey))}
-      >
-        {update?.running && <span className='loading loading-spinner loading-xs eink:hidden' />}
-        {update?.running ? _('Stop') : _('Update X-Ray')}
-      </button>
+    <>
       {update?.error && (
         <p role='alert' className='text-error text-sm'>
           {_(update.error)}
@@ -100,6 +94,24 @@ export const XRayUpdateButton: React.FC<{ bookKey: string }> = ({ bookKey }) => 
       <p role='status' className='not-eink:opacity-70 empty:sr-only text-center text-sm'>
         {update?.behind && _('X-Ray is behind your page. Update X-Ray to catch up.')}
       </p>
+    </>
+  );
+};
+
+const XRayUpdateButton: React.FC<{ bookKey: string }> = ({ bookKey }) => {
+  const _ = useTranslation();
+  const running = useXRayStore((s) => s.updates[bookKey.split('-')[0]!]?.running);
+  return (
+    <div className='flex flex-col items-center gap-2'>
+      <button
+        type='button'
+        className='btn btn-sm btn-contrast'
+        onClick={() => (running ? stopXRayUpdate(bookKey) : void updateXRay(bookKey))}
+      >
+        {running && <span className='loading loading-spinner loading-xs eink:hidden' />}
+        {running ? _('Stop') : _('Update X-Ray')}
+      </button>
+      <XRayUpdateNotes bookKey={bookKey} />
     </div>
   );
 };
@@ -114,7 +126,9 @@ const XRayStatus: React.FC<{ bookKey: string; word?: string }> = ({ bookKey, wor
     <div className='flex min-h-full flex-col items-center justify-center gap-4 px-4 py-3 text-center'>
       <p className='not-eink:opacity-70 text-sm'>
         {!isXRayAvailable()
-          ? _('Add an OpenAI-compatible translator in Custom Translators to use it.')
+          ? isSelfHosted()
+            ? _('Add an OpenAI-compatible translator in Custom Translators to use it.')
+            : _('Sign in to use it.')
           : !spoilerFree
             ? xray
               ? _('No X-Ray match found.')

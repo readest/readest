@@ -19,6 +19,8 @@ const LEVEL_CLASSES = [
 
 interface ReadingHeatmapProps {
   daily: Map<string, number>;
+  /** The year shown first: this year unless given. */
+  initialYear?: number;
 }
 
 const getHalfYear = (year: number, startMonth: number) => {
@@ -31,10 +33,10 @@ const getHalfYear = (year: number, startMonth: number) => {
   return days;
 };
 
-const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({ daily }) => {
+const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({ daily, initialYear }) => {
   const _ = useTranslation();
   const currentYear = new Date().getFullYear();
-  const [year, setYear] = useState(currentYear);
+  const [year, setYear] = useState(initialYear ?? currentYear);
   const [selected, setSelected] = useState<string | null>(null);
   const pointerFocus = useRef(false);
 

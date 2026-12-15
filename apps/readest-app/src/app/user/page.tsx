@@ -10,6 +10,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { useThemeStore } from '@/store/themeStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useQuotaStats } from '@/hooks/useQuotaStats';
+import { useAICredits } from '@/hooks/useAICredits';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useUserActions } from '@/hooks/useUserActions';
 import { useAvailablePlans } from '@/hooks/useAvailablePlans';
@@ -45,6 +46,7 @@ import ProfileHeader from './components/Header';
 import UserInfo from './components/UserInfo';
 import UsageStats from './components/UsageStats';
 import PlansComparison from './components/PlansComparison';
+import PlansFaq from './components/PlansFaq';
 import AccountActions from './components/AccountActions';
 import StorageManager from './components/StorageManager';
 import SharedLinksSection from './components/SharedLinksSection';
@@ -173,7 +175,9 @@ const ProfilePage = () => {
     void loadGiftInfo();
   }, [refresh, loadGiftInfo]);
 
-  const { quotas, userProfilePlan = 'free', customizationPurchased } = useQuotaStats();
+  const { quotas: planQuotas, userProfilePlan = 'free', customizationPurchased } = useQuotaStats();
+  const aiCredits = useAICredits();
+  const quotas = aiCredits ? [...planQuotas, aiCredits] : planQuotas;
 
   // The Gift Card tile shows the lowest and the buy view sells at these, so
   // they load once here. An IAP build sells gifts through its store only:
@@ -540,6 +544,9 @@ const ProfilePage = () => {
                         onSubscribe={buyThroughIAP ? handleIAPSubscribe : handleStripeSubscribe}
                         onGiftCard={handleGiftCard}
                       />
+                    </div>
+                    <div className='px-6'>
+                      <PlansFaq />
                     </div>
                     <div className='flex flex-col gap-y-8 px-6'>
                       <AccountActions

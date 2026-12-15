@@ -14,7 +14,7 @@ export function useOPDSSubscriptions() {
   const _ = useTranslation();
   const { appService } = useEnv();
   const { user } = useAuth();
-  const { libraryLoaded } = useLibraryStore();
+  const libraryLoaded = useLibraryStore((s) => s.libraryLoaded);
   const isSyncingRef = useRef(false);
 
   const checkOPDSSubscriptions = useCallback(

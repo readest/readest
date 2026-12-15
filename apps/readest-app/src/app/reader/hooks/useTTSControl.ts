@@ -18,6 +18,7 @@ import {
   TTSVoicesGroup,
 } from '@/services/tts';
 import { DEFAULT_SENTENCE_GAP_SEC } from '@/services/tts/EdgeTTSClient';
+import { loadOverlayRecording } from '@/services/audiobookshelf/overlayRecording';
 import { resolveTargetLang } from '@/services/translators/utils';
 import { DEFAULT_PARAGRAPH_GAP_SEC, TTSLoopState } from '@/services/tts/TTSController';
 import { scaleGapForRate } from '@/services/tts/gap';
@@ -43,10 +44,12 @@ import { getAnnotationOverlayColor } from '../utils/annotatorUtil';
 import {
   followedContent,
   followInScrolledView,
+  glideToPage,
   isAtFollowPosition,
   isFollowGliding,
   isRendered,
   placesScrolledFollow,
+  showsPagesAround,
 } from '../utils/followRange';
 
 interface UseTTSControlProps {
@@ -379,11 +382,15 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
             author: bookData.book.author,
             coverImageUrl: bookData.book.coverImageUrl || null,
             metadataMode: getViewSettings(bookKey)?.ttsMediaMetadata ?? 'sentence',
+            nameBookWithAuthor: true,
             getSectionLabel: () => getProgress(bookKey)?.sectionLabel,
           });
         }
         controller.setSkipInlineAnnotations(
           getViewSettings(bookKey)?.ttsSkipInlineAnnotations ?? false,
+        );
+        controller.setSkipEmbeddedTranslation(
+          getViewSettings(bookKey)?.hideEmbeddedTranslation ?? false,
         );
         await controller.attachView(view, {
           bookKey,
@@ -713,10 +720,13 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     // voice can still show below it, or read as shown when measured against
     // that chapter, but following from there turns back to the voice's
     // chapter at once, undoing the scroll: it has been left behind (#8310).
+    // Read Aloud's own follow isn't that: at a chapter's top, the lines it
+    // keeps above the voice are the previous chapter's end.
     const view = getView(bookKey);
     const ttsSectionIndex = ttsController.getSectionIndex();
     const inOtherSection =
       !!view?.renderer.scrolled &&
+      !isAtFollowPosition(view) &&
       view.book.rendition?.layout !== 'pre-paginated' &&
       ttsSectionIndex !== null &&
       ttsSectionIndex !== view.renderer.primaryIndex;
@@ -755,6 +765,60 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progress]);
+
+  // A page drawn again in place, as a PDF page is on a resize, rotation or
+  // zoom, gets a new overlayer with no relocate, so the effect above doesn't
+  // redraw the voice's marks on it (#8582). foliate emits create-overlay just
+  // before it attaches that overlayer: draw once it is attached.
+  useEffect(() => {
+    const view = getView(bookKey);
+    if (!ttsController || !view) return;
+    const redraw = () =>
+      queueMicrotask(() => {
+        ttsController.drawLoopRange();
+        ttsController.reapplyCurrentHighlight();
+      });
+    view.addEventListener('create-overlay', redraw);
+    return () => view.removeEventListener('create-overlay', redraw);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ttsController, bookKey]);
+
+  // Turning the phone or resizing the window keeps a scrolled view's top edge
+  // where it was on its page. That can leave the voice off screen, and in a PDF
+  // put a page the voice isn't on under the view's middle: the location foliate
+  // reports once the view settles read as the reader leaving the voice. Follow
+  // it again first. This observer runs after foliate's, which keeps the top edge.
+  // Vertical text and pages scrolled sideways wait for the next sentence.
+  useEffect(() => {
+    const view = getView(bookKey);
+    if (!ttsController || !view) return;
+    const { renderer } = view;
+    const observer = new ResizeObserver(() => {
+      const viewSettings = getViewSettings(bookKey);
+      const cfi = ttsController.getCurrentPlaybackCfi();
+      if (!placesScrolledFollow(view) || !followingTTSLocationRef.current) return;
+      if (!cfi || !viewSettings) return;
+      const contents = renderer.getContents();
+      if (contents.some(({ doc }) => (doc.getSelection()?.toString().length ?? 0) > 0)) return;
+      if (isTypingNote()) return;
+      const { anchor, index } = view.resolveCFI(cfi);
+      // At a chapter's top, the chapter named as shown can be the one before,
+      // and text is measured from that one: go to the voice, as its mark does.
+      if (!showsPagesAround(view) && index !== renderer.primaryIndex) {
+        sectionChangingTimestampRef.current = Date.now();
+        jumpNextFollowRef.current = true;
+        view.goTo?.(cfi);
+        return;
+      }
+      // The voice's own page: the one named as shown can be another.
+      const doc = contents.find((x) => x.index === index)?.doc;
+      const range = doc && anchor(doc);
+      if (range && isRendered(range)) followInScrolledView(view, range, viewSettings, true);
+    });
+    observer.observe(renderer);
+    return () => observer.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ttsController, bookKey]);
 
   // Location tracking — keep followingTTSLocationRef in sync with showBackToCurrentTTSLocation
   useEffect(() => {
@@ -889,6 +953,23 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       const sections = view?.book.sections;
       if (!sections || sectionIndex < 0 || sectionIndex >= sections.length) return;
       sectionChangingTimestampRef.current = Date.now();
+      // Reading on into the next page of a scrolled strip, which loads pages
+      // screens ahead: glide there, or on from a page with little or nothing to
+      // read that the view is still gliding to. The first words are followed
+      // from where the glide leaves the view, so it is one move.
+      const page = view.renderer.getContents().find((x) => x.index === sectionIndex);
+      const pagesAhead = sectionIndex - view.renderer.primaryIndex;
+      if (
+        page &&
+        showsPagesAround(view) &&
+        (pagesAhead === 1 || (pagesAhead > 1 && isFollowGliding(view))) &&
+        view.renderer.hasAttribute('animated') &&
+        !document.hidden
+      ) {
+        jumpNextFollowRef.current = false;
+        glideToPage(view, page.doc);
+        return;
+      }
       jumpNextFollowRef.current = true;
       const resolved = view.resolveNavigation(sectionIndex);
       // Await so TTSController's `await onSectionChange` doesn't proceed to
@@ -950,6 +1031,12 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       viewSettings?.ttsSkipInlineAnnotations ?? false,
     );
   }, [viewSettings?.ttsSkipInlineAnnotations]);
+
+  useEffect(() => {
+    ttsControllerRef.current?.setSkipEmbeddedTranslation(
+      viewSettings?.hideEmbeddedTranslation ?? false,
+    );
+  }, [viewSettings?.hideEmbeddedTranslation]);
 
   // handleStop (defined before handleTTSSpeak/handleTTSStop which reference it)
   const handleStop = useCallback(
@@ -1077,12 +1164,16 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           handleSectionChange,
         );
         ttsController.setSkipInlineAnnotations(viewSettings.ttsSkipInlineAnnotations ?? false);
+        ttsController.setSkipEmbeddedTranslation(viewSettings.hideEmbeddedTranslation ?? false);
         ttsController.setCustomTTSServices(getEnabledCustomTTSServices);
         // The constructor takes the view directly (attachView, which also binds
         // this, only runs on the background-session reattach path), so set the
         // book key here or the per-book audio cache never gets a hash to open.
         ttsController.bookKey = bookKey;
         ttsController.pairedAudiobook = bookData.config?.audiobook;
+        const { book } = bookData;
+        ttsController.loadOverlayRecording = () =>
+          loadOverlayRecording(appService, book, view.book);
         ttsControllerRef.current = ttsController;
         setTtsController(ttsController);
         ttsSessionManager.claim(bookKey, ttsController, {
@@ -1091,6 +1182,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           author: bookData.book.author,
           coverImageUrl: bookData.book.coverImageUrl || null,
           metadataMode: viewSettings.ttsMediaMetadata ?? 'sentence',
+          nameBookWithAuthor: true,
           getSectionLabel: () => getProgress(bookKey)?.sectionLabel,
         });
         // Reflect a standing "End of Chapter" preference (or an already-armed

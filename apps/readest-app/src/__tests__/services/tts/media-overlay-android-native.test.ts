@@ -143,6 +143,35 @@ describe('MediaOverlayClient on Android Tauri', () => {
     expect(load).toMatchObject({ path: '/books/hash/book.epub', start: 1024, end: 9024 });
   });
 
+  // #8141: the media service pauses and resumes the native player itself
+  // while the WebView is frozen, but only once that player holds the audio.
+  test('reports native playout once the recording is in the native player', async () => {
+    await setup();
+    expect(client.getCapabilities().nativePlayout).toBeUndefined();
+
+    const utterance = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await utterance.next();
+
+    expect(client.getCapabilities().nativePlayout).toBe(true);
+  });
+
+  test('reports native playout for a multi-file audiobook streamed natively', async () => {
+    await setup({
+      loadBlob: vi.fn(async () => new Blob([new Uint8Array(8)])),
+      resolveTracks: vi.fn(async () => [
+        { url: 'https://abs/track1.mp3', startOffset: 0, duration: 30 },
+        { url: 'https://abs/track2.mp3', startOffset: 30, duration: 30 },
+      ]),
+    });
+    const utterance = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await utterance.next();
+
+    expect(controlCalls.find((call) => call['action'] === 'load')?.['path']).toBe(
+      'https://abs/track1.mp3',
+    );
+    expect(client.getCapabilities().nativePlayout).toBe(true);
+  });
+
   test('stages the entry when the player cannot open the book file', async () => {
     vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
       const payload = (args as { payload?: Record<string, unknown> })?.payload ?? {};

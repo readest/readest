@@ -80,7 +80,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   const _ = useTranslation();
   const { appService } = useEnv();
   const { systemUIVisible, statusBarHeight } = useThemeStore();
-  const { currentBookshelf } = useLibraryStore();
+  const currentBookshelf = useLibraryStore((s) => s.currentBookshelf);
 
   const headerRef = useRef<HTMLDivElement>(null);
   const { isTrafficLightVisible } = useTrafficLight(headerRef);
@@ -345,6 +345,9 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               role='region'
               aria-label={_('Search history')}
               className='settings-content absolute start-4 end-0 top-full z-20 mt-2'
+              // Keep focus in the field: WebKit doesn't focus a pressed button,
+              // so the field's blur would close the history before the click (#8494).
+              onMouseDown={(event) => event.preventDefault()}
             >
               <BoxedList cardClassName='rounded-lg' innerClassName='ps-0!'>
                 <div className='flex min-h-11 items-center justify-between gap-2 px-3'>
