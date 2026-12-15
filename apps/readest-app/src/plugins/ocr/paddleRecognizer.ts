@@ -255,7 +255,8 @@ const loadModel = async (
   const gpu = await hasGpu();
   let helper: LineHelper | undefined;
   try {
-    if (!gpu && wantsHelper(runtime)) helper = new LineHelper(model.slice(0), characters);
+    if (!signal.aborted && !gpu && wantsHelper(runtime))
+      helper = new LineHelper(model.slice(0), characters);
   } catch {
     // Workers can't start workers here: the reader reads alone.
   }

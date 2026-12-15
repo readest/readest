@@ -428,6 +428,9 @@ export class TesseractOcrEngine {
       if (this.#terminated) throw new Error('OCR engine has been terminated');
       const detector = this.#mangaDetector;
       this.#mangaDetector = null;
+      // The line reader was started alongside detection and won't be used again.
+      void this.#lineRecognizer?.terminate().catch(() => undefined);
+      this.#lineRecognizer = null;
       await detector?.terminate().catch(() => undefined);
       console.warn('Manga text detector unavailable; using whole-page Tesseract', error);
       return wholePage();
