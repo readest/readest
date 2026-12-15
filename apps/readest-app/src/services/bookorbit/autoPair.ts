@@ -34,22 +34,36 @@ export interface AutoPairDeps {
   shouldCommit?: () => boolean;
 }
 
-const inFlightAutoPairs = new Map<string, Promise<boolean>>();
+interface InFlightAutoPair {
+  promise: Promise<boolean>;
+  shouldCommits: Set<() => boolean>;
+}
+
+const inFlightAutoPairs = new Map<string, InFlightAutoPair>();
 
 /** True when a pairing was written, false when it was skipped for any reason. */
 export const autoPairBookOrbitAudiobook = (deps: AutoPairDeps): Promise<boolean> => {
+  const guard = deps.shouldCommit ?? (() => true);
   const existing = inFlightAutoPairs.get(deps.book.hash);
-  if (existing) return existing;
-  const run = runAutoPairBookOrbitAudiobook(deps).finally(() => {
-    if (inFlightAutoPairs.get(deps.book.hash) === run) {
+  if (existing) {
+    existing.shouldCommits.add(guard);
+    return existing.promise;
+  }
+  const shouldCommits = new Set<() => boolean>([guard]);
+  const isStillAllowed = () => Array.from(shouldCommits).some((fn) => fn());
+  const promise = runAutoPairBookOrbitAudiobook(deps, isStillAllowed).finally(() => {
+    if (inFlightAutoPairs.get(deps.book.hash)?.promise === promise) {
       inFlightAutoPairs.delete(deps.book.hash);
     }
   });
-  inFlightAutoPairs.set(deps.book.hash, run);
-  return run;
+  inFlightAutoPairs.set(deps.book.hash, { promise, shouldCommits });
+  return promise;
 };
 
-const runAutoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<boolean> => {
+const runAutoPairBookOrbitAudiobook = async (
+  deps: AutoPairDeps,
+  isStillAllowed: () => boolean,
+): Promise<boolean> => {
   const { book, bookId, loadManifest, loadTocChapterIds, appService, settings } = deps;
   if (book.format !== 'EPUB') return false;
   try {
@@ -58,14 +72,14 @@ const runAutoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<boolea
     // mappings by hand, and a re-import must not throw that away.
     if (config.audiobook) return false;
 
-    if (deps.shouldCommit && !deps.shouldCommit()) return false;
+    if (!isStillAllowed()) return false;
 
     const ebookChapterIds = await loadTocChapterIds(book);
     // With no TOC there is nothing to map the narration against; pairing the
     // audio to an empty list would produce an association that cannot narrate.
     if (ebookChapterIds.length === 0) return false;
 
-    if (deps.shouldCommit && !deps.shouldCommit()) return false;
+    if (!isStillAllowed()) return false;
 
     const manifest = await loadManifest(bookId);
     const audiobook = buildBookOrbitPairing(manifest, ebookChapterIds);
@@ -75,7 +89,7 @@ const runAutoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<boolea
     // reader updates (progress, view settings, annotations) are preserved.
     const freshConfig = await appService.loadBookConfig(book, settings, { strict: true });
     if (freshConfig.audiobook) return false;
-    if (deps.shouldCommit && !deps.shouldCommit()) return false;
+    if (!isStillAllowed()) return false;
 
     const nextViewSettings = { ...freshConfig.viewSettings, ttsUseNarration: true };
     const updatedAt = Date.now();

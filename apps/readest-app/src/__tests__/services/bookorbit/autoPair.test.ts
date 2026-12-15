@@ -173,4 +173,38 @@ describe('autoPairBookOrbitAudiobook', () => {
     expect(await autoPairBookOrbitAudiobook(deps)).toBe(false);
     expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
   });
+
+  it('commits when a cancelled caller is superseded by an active caller for the same hash', async () => {
+    let releaseManifest!: (m: typeof manifest) => void;
+    const manifestGate = new Promise<typeof manifest>((resolve) => {
+      releaseManifest = resolve;
+    });
+    let firstAllowed = true;
+    const book = {
+      hash: 'book-superseded-sync',
+      format: 'EPUB' as const,
+      title: 'The Hobbit',
+      author: 'Tolkien',
+      createdAt: 0,
+      updatedAt: 0,
+    };
+    const firstDeps = makeDeps({
+      book,
+      loadManifest: vi.fn().mockReturnValue(manifestGate),
+      shouldCommit: () => firstAllowed,
+    } as never);
+    const secondDeps = makeDeps({
+      book,
+      shouldCommit: () => true,
+    } as never);
+
+    const firstRun = autoPairBookOrbitAudiobook(firstDeps);
+    const secondRun = autoPairBookOrbitAudiobook(secondDeps);
+    firstAllowed = false;
+    releaseManifest(manifest);
+
+    expect(await firstRun).toBe(true);
+    expect(await secondRun).toBe(true);
+    expect(firstDeps.appService.saveBookConfig).toHaveBeenCalledTimes(1);
+  });
 });

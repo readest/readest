@@ -59,7 +59,9 @@ const makeValidEpubBytes = async (salt = 'default'): Promise<Uint8Array<ArrayBuf
   const writer = new ZipWriter(new Uint8ArrayWriter());
   await writer.add(
     'META-INF/container.xml',
-    new TextReader(`<container version="1.0"><!-- ${salt} --></container>`),
+    new TextReader(
+      `<container version="1.0"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles><!-- ${salt} --></container>`,
+    ),
   );
   return new Uint8Array(await writer.close());
 };

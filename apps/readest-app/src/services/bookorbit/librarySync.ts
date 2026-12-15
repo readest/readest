@@ -1146,23 +1146,24 @@ const validateDownloadedEbookContainer = async (
       full[1] === 0x4b &&
       ((full[2] === 0x03 && full[3] === 0x04) || (full[2] === 0x05 && full[3] === 0x06));
     if (!hasZipMagic) return false;
-    let zipReader: {
-      getEntries: () => Promise<Array<{ filename: string }>>;
-      close: () => Promise<void>;
-    } | null = null;
+    let closeZip: (() => Promise<void>) | null = null;
     try {
-      const { Uint8ArrayReader, ZipReader } = await import('@zip.js/zip.js');
-      zipReader = new ZipReader(new Uint8ArrayReader(full));
+      const { TextWriter, Uint8ArrayReader, ZipReader } = await import('@zip.js/zip.js');
+      const zipReader = new ZipReader(new Uint8ArrayReader(full));
+      closeZip = () => zipReader.close();
       const entries = await zipReader.getEntries();
       if (entries.length === 0) return false;
       if (format === 'EPUB') {
-        return entries.some((entry) => entry.filename === 'META-INF/container.xml');
+        const containerEntry = entries.find((entry) => entry.filename === 'META-INF/container.xml');
+        if (!containerEntry || containerEntry.directory || !containerEntry.getData) return false;
+        const containerXml = await containerEntry.getData(new TextWriter());
+        return /<rootfile\b[^>]*\bfull-path\s*=\s*["'][^"']+["']/i.test(containerXml);
       }
       return true;
     } catch {
       return false;
     } finally {
-      await zipReader?.close().catch(() => {});
+      await closeZip?.().catch(() => {});
     }
   }
   if (format === 'PDF') {
@@ -1408,7 +1409,7 @@ const isBookOrbitAutoPairStillValid = (
 interface AutoPairPendingUpdate {
   pending: boolean;
   expectedSource?: string;
-  shouldCommit?: () => boolean;
+  shouldCommit?: (liveBook: Book) => boolean;
 }
 
 const commitAutoPairPendingUpdates = async (
@@ -1423,7 +1424,7 @@ const commitAutoPairPendingUpdates = async (
     for (const liveBook of latestLibrary) {
       const update = updates.get(liveBook.hash);
       if (!update || liveBook.deletedAt) continue;
-      if (update.shouldCommit && !update.shouldCommit()) continue;
+      if (update.shouldCommit && !update.shouldCommit(liveBook)) continue;
       if (
         update.expectedSource !== undefined &&
         liveBook.metadata?.bookOrbitSource !== update.expectedSource
@@ -1452,7 +1453,6 @@ const commitAutoPairPendingUpdates = async (
     for (const currentBook of postSaveLibrary) {
       const expected = expectedByHash.get(currentBook.hash);
       if (!expected || currentBook.deletedAt) continue;
-      if (expected.shouldCommit && !expected.shouldCommit()) continue;
       if (currentBook.metadata?.bookOrbitSource !== expected.expectedSource) continue;
       if (Boolean(currentBook.metadata?.bookOrbitAutoPairPending) === expected.pending) continue;
       patchedBooks.set(currentBook.hash, applyAutoPairPendingToBook(currentBook, expected.pending));
@@ -1949,11 +1949,22 @@ const runBookOrbitLibrarySync = async (
     const latestSettingsForPair = useSettingsStore.getState().settings;
     const liveLibraryForPair = useLibraryStore.getState().library;
     const clearedPendingUpdates = new Map<string, AutoPairPendingUpdate>();
-    const markPendingCleared = (book: Book) => {
+    const markPendingCleared = (book: Book, requireIneligible = false) => {
       clearedPendingUpdates.set(book.hash, {
         pending: false,
         expectedSource: book.metadata?.bookOrbitSource,
-        shouldCommit: () => !isAborted(),
+        shouldCommit: (liveBook) => {
+          if (isAborted()) return false;
+          if (
+            requireIneligible &&
+            liveBook.format === 'EPUB' &&
+            liveBook.downloadedAt &&
+            liveBook.metadata?.bookOrbitHasAudio
+          ) {
+            return false;
+          }
+          return true;
+        },
       });
     };
     for (const book of liveLibraryForPair) {
@@ -1961,7 +1972,7 @@ const runBookOrbitLibrarySync = async (
       if (!book.metadata?.bookOrbitAutoPairPending) continue;
       if (book.deletedAt) continue;
       if (book.format !== 'EPUB' || !book.downloadedAt || !book.metadata.bookOrbitHasAudio) {
-        markPendingCleared(book);
+        markPendingCleared(book, true);
         continue;
       }
       const bookServerUrl = normalizeBookOrbitServerUrl(book.metadata.bookOrbitServerUrl);
@@ -2415,13 +2426,13 @@ const runDownloadBookOrbitEbook = async (
           await updateBookOrbitAutoPairPending(appService, updatedLocal.hash, false, pendingGuard);
         } else {
           const existingConfig = await appService
-            .loadBookConfig(updatedLocal, settings)
+            .loadBookConfig(updatedLocal, settings, { strict: true })
             .catch(() => null);
-          if (shouldCommitAutoPair()) {
+          if (existingConfig && shouldCommitAutoPair()) {
             await updateBookOrbitAutoPairPending(
               appService,
               updatedLocal.hash,
-              !existingConfig?.audiobook,
+              !existingConfig.audiobook,
               pendingGuard,
             );
           }
@@ -2546,13 +2557,13 @@ const runDownloadBookOrbitEbook = async (
         await updateBookOrbitAutoPairPending(appService, updatedBook.hash, false, pendingGuard);
       } else {
         const existingConfig = await appService
-          .loadBookConfig(updatedBook, settings)
+          .loadBookConfig(updatedBook, settings, { strict: true })
           .catch(() => null);
-        if (shouldCommitAutoPair()) {
+        if (existingConfig && shouldCommitAutoPair()) {
           await updateBookOrbitAutoPairPending(
             appService,
             updatedBook.hash,
-            !existingConfig?.audiobook,
+            !existingConfig.audiobook,
             pendingGuard,
           );
         }
