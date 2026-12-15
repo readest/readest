@@ -57,6 +57,12 @@ const faint = (blocks: readonly OcrTextBlock[]) =>
 const ambiguousCaption = ({ confidence = 0, writingMode, lines }: OcrTextBlock) =>
   confidence < 90 || (writingMode === 'horizontal-tb' && (lines?.length ?? 0) > 1);
 
+// Extra blocks can be pronunciation guides. Long captions can hide a weak line in the average.
+const needsEnlargement = (blocks: readonly OcrTextBlock[]) => {
+  const min = blocks.length === 1 && (blocks[0]?.lines?.length ?? 0) <= 2 ? 90 : 97;
+  return !blocks.length || blocks.some((b) => b.text.length < 2 || (b.confidence ?? 0) < min);
+};
+
 const scaleImageDimension = (value: number, scale: number): number =>
   Math.max(1, scale < 1 ? Math.floor(value * scale) : Math.round(value * scale));
 
@@ -351,18 +357,12 @@ export class TesseractOcrEngine {
     const retry =
       scale >= 3
         ? blocks.some(ambiguousCaption)
-        : fragmented ||
-          (compact
-            ? !blocks.length || blocks.some((b) => (b.confidence ?? 0) < 97 || b.text.length < 2)
-            : faint(blocks));
+        : fragmented || (compact ? needsEnlargement(blocks) : faint(blocks));
     if (!retry) return result;
 
     try {
-      const [other, stillFragmented] = await this.#recognizeLines(
-        prepared,
-        compact ? 'enlarged' : 'compact',
-        signal,
-      );
+      const retryMode = compact ? 'enlarged' : 'compact';
+      const [other, stillFragmented] = await this.#recognizeLines(prepared, retryMode, signal);
       if (!other.incomplete && this.#mangaDetector !== null && this.#lineRecognizer !== null) {
         // A faint mark without a matching line at the smaller scale is often artwork.
         if (compact) {
