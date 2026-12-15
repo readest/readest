@@ -210,8 +210,11 @@ export const extractVirtualEntries = (
       const nonAudioLinks = Array.isArray(pub.links)
         ? pub.links.filter((link) => {
             if (!link || typeof link !== 'object') return false;
+            if (typeof link.href !== 'string' || !resolveSafeHttpURL(link.href, baseURL)) {
+              return false;
+            }
             return !isAudioLink({
-              href: typeof link.href === 'string' ? link.href : undefined,
+              href: link.href,
               type: typeof link.type === 'string' ? link.type : undefined,
               title: typeof link.title === 'string' ? link.title : undefined,
             });
@@ -311,28 +314,38 @@ export const fetchVirtualFeedPage = async (
   visited.add(fetched.baseURL);
 
   let active = fetched;
+  let activeEntries: OPDSVirtualEntry[] | undefined;
 
   if (!pageUrl && !catalog.bookshelfFeedUrl) {
     const newestUrl = findNewestFeedURL(fetched.feed, fetched.baseURL);
     if (newestUrl && newestUrl !== fetched.baseURL && newestUrl !== catalog.url) {
       visited.add(newestUrl);
-      const newest = signal
-        ? await fetchFeed(
-            newestUrl,
-            username,
-            password,
-            customHeaders,
-            catalog,
-            undefined,
-            undefined,
-            signal,
-          )
-        : await fetchFeed(newestUrl, username, password, customHeaders, catalog);
-      if (newest) {
-        visited.add(newest.baseURL);
-        if (feedHasContent(newest.feed)) {
-          active = newest;
+      try {
+        const newest = signal
+          ? await fetchFeed(
+              newestUrl,
+              username,
+              password,
+              customHeaders,
+              catalog,
+              undefined,
+              undefined,
+              signal,
+            )
+          : await fetchFeed(newestUrl, username, password, customHeaders, catalog);
+        if (newest) {
+          visited.add(newest.baseURL);
+          if (feedHasContent(newest.feed)) {
+            const candidateEntries = extractVirtualEntries(catalogId, newest.feed, newest.baseURL);
+            if (candidateEntries.length > 0) {
+              active = newest;
+              activeEntries = candidateEntries;
+            }
+          }
         }
+      } catch (err) {
+        if (signal?.aborted) throw err;
+        // Fall back to the usable root feed when the optional newest-feed request fails.
       }
     }
   }
@@ -343,7 +356,7 @@ export const fetchVirtualFeedPage = async (
     resolvedNext && resolvedNext !== active.baseURL && !visited.has(resolvedNext)
       ? resolvedNext
       : undefined;
-  const entries = extractVirtualEntries(catalogId, active.feed, active.baseURL);
+  const entries = activeEntries ?? extractVirtualEntries(catalogId, active.feed, active.baseURL);
 
   return {
     feedUrl: active.baseURL,

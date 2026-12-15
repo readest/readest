@@ -47,14 +47,14 @@ const getCatalogQueryIds = (catalogs: OPDSCatalog[]): string[] =>
   );
 
 const getCatalogFeedSignature = (catalog: OPDSCatalog): string => {
-  const targetFeedUrl = catalog.bookshelfFeedUrl || catalog.url;
   const sortedHeaders = catalog.customHeaders
     ? Object.keys(catalog.customHeaders)
         .sort()
         .map((key) => [key, catalog.customHeaders![key]])
     : [];
   return JSON.stringify([
-    targetFeedUrl,
+    catalog.url,
+    catalog.bookshelfFeedUrl?.trim() || '',
     catalog.username ?? '',
     catalog.password ?? '',
     sortedHeaders,
@@ -180,13 +180,17 @@ export const useOPDSVirtualBooks = ({
         ) {
           return;
         }
-        useOPDSVirtualLibraryStore.getState().setFeed(catalogKey, {
-          catalogId: catalogKey,
-          feedUrl: page.feedUrl,
-          nextPageUrl: page.nextPageUrl,
-          fetchedAt: page.fetchedAt,
-          entries: page.entries,
-        });
+        useOPDSVirtualLibraryStore.getState().setFeed(
+          catalogKey,
+          {
+            catalogId: catalogKey,
+            feedUrl: page.feedUrl,
+            nextPageUrl: page.nextPageUrl,
+            fetchedAt: page.fetchedAt,
+            entries: page.entries,
+          },
+          page.visitedUrls,
+        );
       } catch (error) {
         if (
           useOPDSVirtualLibraryStore.getState().getRequestGen(catalogKey) !== gen ||

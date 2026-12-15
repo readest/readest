@@ -76,6 +76,26 @@ export const retainOPDSBlobUrl = (url: string | null | undefined): void => {
  * when no retainers remain. Notifies eviction listeners before revoking the
  * object URL, at most once per URL.
  */
+/**
+ * Evict an OPDS `blob:` URL from caches without consuming an active consumer's
+ * retain reference. If any mounted component still retains the URL, revocation
+ * is deferred until its last `releaseOPDSBlobUrl` call; otherwise it is revoked
+ * immediately.
+ */
+export const evictOPDSBlobUrl = (url: string | null | undefined): void => {
+  if (!url || !url.startsWith('blob:')) return;
+  for (const [key, cachedUrl] of webBlobUrlCache.entries()) {
+    if (cachedUrl === url) {
+      webBlobUrlCache.delete(key);
+    }
+  }
+  if ((blobRefCounts.get(url) ?? 0) > 0) {
+    deferredEvictionUrls.add(url);
+    return;
+  }
+  revokeBlobUrlOnce(url);
+};
+
 export const releaseOPDSBlobUrl = (url: string | null | undefined): void => {
   if (!url || !url.startsWith('blob:')) return;
 

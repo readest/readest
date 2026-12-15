@@ -85,7 +85,11 @@ export const tlsFetch = async (
     if (new URL(url).origin !== new URL(start).origin) {
       const headers: Record<string, string> = {};
       for (const [key, value] of new Headers(request.headers).entries()) {
-        if (SAFE_CROSS_ORIGIN_HEADERS.has(key.toLowerCase())) {
+        const lower = key.toLowerCase();
+        if (
+          SAFE_CROSS_ORIGIN_HEADERS.has(lower) ||
+          (lower === 'content-type' && request.body !== undefined)
+        ) {
           headers[key] = value;
         }
       }

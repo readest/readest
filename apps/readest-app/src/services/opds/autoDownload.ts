@@ -34,7 +34,10 @@ async function downloadAndImport(
   appService: AppService,
   books: Book[],
 ): Promise<{ book: Book; downloaded: boolean }> {
-  return downloadOPDSItem(item, catalog, appService, books, { requireLocalAvailability: false });
+  return downloadOPDSItem(item, catalog, appService, books, {
+    requireLocalAvailability: false,
+    attachOpdsSource: Boolean(catalog.showInBookshelf),
+  });
 }
 
 /**

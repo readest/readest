@@ -53,7 +53,7 @@ import { eventDispatcher } from '@/utils/event';
 import { stubTranslation as _ } from '@/utils/misc';
 import { SectionTitle } from '@/components/settings/primitives';
 import { deleteSubscriptionState, loadSubscriptionState } from '@/services/opds';
-import { getOPDSCatalogKey } from '@/services/opds/virtualBook';
+import { getOPDSCatalogKey, resolveSafeHttpURL } from '@/services/opds/virtualBook';
 import { clearOPDSVirtualFeed } from '@/services/opds/virtualFeed';
 import { deleteOPDSCatalogMappings, migrateOPDSCatalogMappings } from '@/services/opds/sourceMap';
 import { useOPDSVirtualLibraryStore } from '@/store/opdsVirtualLibraryStore';
@@ -592,6 +592,10 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
       }
 
       const trimmedFeedUrl = newCatalog.bookshelfFeedUrl.trim();
+      if (trimmedFeedUrl && !resolveSafeHttpURL(trimmedFeedUrl, newCatalog.url)) {
+        setUrlError(_('Invalid OPDS catalog. Please check the URL.'));
+        return;
+      }
       if (editingCatalogId) {
         const previous = useCustomOPDSStore.getState().getCatalog(editingCatalogId);
         const oldCatalogKey = previous ? getOPDSCatalogKey(previous) : undefined;
@@ -618,6 +622,16 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
             allowsSelfSignedCert(previous) !== newCatalog.allowSelfSignedCert);
 
         if (catalogKeyChanged && oldCatalogKey && newCatalogKey) {
+          const conflictingCatalog = useCustomOPDSStore
+            .getState()
+            .catalogs.find(
+              (c) =>
+                c.id !== editingCatalogId && !c.deletedAt && getOPDSCatalogKey(c) === newCatalogKey,
+            );
+          if (conflictingCatalog) {
+            setUrlError(_('A catalog with this URL already exists'));
+            return;
+          }
           let migratedMappings = false;
           if (appService) {
             await migrateOPDSCatalogMappings(appService, oldCatalogKey, newCatalogKey);
@@ -640,9 +654,13 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
             try {
               await useLibraryStore.getState().updateBooks(envConfig, affectedBooks);
             } catch (error) {
-              useLibraryStore.setState((state) => ({
-                library: state.library.map((book) => previousBooksByHash.get(book.hash) ?? book),
-              }));
+              const currentLibrary = useLibraryStore.getState().library;
+              useLibraryStore.getState().setLibrary(
+                currentLibrary.map((book) => {
+                  const prev = previousBooksByHash.get(book.hash);
+                  return prev ? { ...book, opdsSource: prev.opdsSource } : book;
+                }),
+              );
               if (migratedMappings && appService) {
                 try {
                   await migrateOPDSCatalogMappings(appService, newCatalogKey, oldCatalogKey);
@@ -1055,7 +1073,7 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
                       />
                       <div>
                         <span className='text-sm'>{_('Allow Self-Signed Certificate')}</span>
-                        <p className='text-base-content/60 text-xs'>
+                        <p className='text-xs'>
                           {_(
                             'Skips certificate checks for this server. Turn it off if the server has a valid certificate',
                           )}

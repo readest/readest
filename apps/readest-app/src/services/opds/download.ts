@@ -177,8 +177,9 @@ export async function downloadOPDSItem(
   const catalogKey = getOPDSCatalogKey(catalog);
   const inFlightKey = `${catalogKey}\0${cleanUrl}`;
 
-  const existingInFlight = inFlightDownloads.get(inFlightKey);
-  if (existingInFlight) {
+  while (true) {
+    const existingInFlight = inFlightDownloads.get(inFlightKey);
+    if (!existingInFlight) break;
     if (options?.attachOpdsSource) {
       existingInFlight.attachOpdsSource = true;
     }
@@ -190,6 +191,9 @@ export async function downloadOPDSItem(
       (Boolean(joined.book.downloadedAt) && (await appService.isBookAvailable(joined.book)))
     ) {
       return joined;
+    }
+    if (inFlightDownloads.get(inFlightKey) === existingInFlight) {
+      break;
     }
   }
 
@@ -224,7 +228,7 @@ export async function downloadOPDSItem(
         for (const catalogId of catalogIds) {
           const candidate = await findBookByOPDSSources(appService, {
             catalogId,
-            sourceUrls: [cleanUrl],
+            sourceUrls: hasEmbeddedCreds ? [cleanUrl, url] : [cleanUrl],
             library: books,
           });
           const isUsable =

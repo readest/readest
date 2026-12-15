@@ -4,9 +4,9 @@ import { MAX_VIRTUAL_ENTRIES_PER_CATALOG } from '@/services/opds/types';
 import type { OPDSVirtualEntry, OPDSVirtualFeedCache } from '@/services/opds/virtualFeed';
 import { getVirtualBookHash, normalizeOPDSSourceUrl } from '@/services/opds/virtualBook';
 import {
+  evictOPDSBlobUrl,
   isOPDSBlobUrlRevoked,
   onOPDSBlobUrlEvicted,
-  releaseOPDSBlobUrl,
 } from '@/services/opds/blobUrlCache';
 
 export const MAX_COVER_URLS = 500;
@@ -22,8 +22,8 @@ export const getOPDSCoverUrlKey = (
     : `${bookHash}\0${coverUrl ?? ''}\0${updated ?? ''}`;
 
 const revokeBlobUrl = (url: string | undefined) => {
-  if (url && typeof releaseOPDSBlobUrl === 'function') {
-    releaseOPDSBlobUrl(url);
+  if (url && typeof evictOPDSBlobUrl === 'function') {
+    evictOPDSBlobUrl(url);
   }
 };
 
@@ -56,7 +56,7 @@ interface OPDSVirtualLibraryState {
 
   bumpRequestGen: (catalogId: string) => number;
   getRequestGen: (catalogId: string) => number;
-  setFeed: (catalogId: string, feed: OPDSVirtualFeedCache) => void;
+  setFeed: (catalogId: string, feed: OPDSVirtualFeedCache, visitedUrls?: string[]) => void;
   appendEntries: (
     catalogId: string,
     entries: OPDSVirtualEntry[],
@@ -104,7 +104,7 @@ export const useOPDSVirtualLibraryStore = create<OPDSVirtualLibraryState>((set, 
 
   getRequestGen: (catalogId) => get().requestGenByCatalog[catalogId] ?? 0,
 
-  setFeed: (catalogId, feed) =>
+  setFeed: (catalogId, feed, visitedUrls) =>
     set((state) => {
       const cappedEntries =
         feed.entries.length > MAX_VIRTUAL_ENTRIES_PER_CATALOG
@@ -158,7 +158,12 @@ export const useOPDSVirtualLibraryStore = create<OPDSVirtualLibraryState>((set, 
         },
         visitedPagesByCatalog: {
           ...state.visitedPagesByCatalog,
-          [catalogId]: normalizedFeed.feedUrl ? [normalizedFeed.feedUrl] : [],
+          [catalogId]: Array.from(
+            new Set([
+              ...(visitedUrls ?? []).filter(Boolean),
+              ...(normalizedFeed.feedUrl ? [normalizedFeed.feedUrl] : []),
+            ]),
+          ),
         },
         errorsByCatalog: {
           ...state.errorsByCatalog,
