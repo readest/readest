@@ -135,6 +135,8 @@ const TITLE_HTML = `
   <p><a href="#ch1" class="toc" id="toc-link">Índice</a></p>
   <p class="soft" id="soft">Not important</p>
   <div class="box" id="box">Boxed</div>
+  <h3 class="accent" id="accent">Palette title</h3>
+  <p class="bad" id="bad">Unparsable color</p>
 `;
 
 const TITLE_CSS = transformStylesheet(
@@ -142,7 +144,10 @@ const TITLE_CSS = transformStylesheet(
   h2.titulo span { color:#8b0000!important }
   p a.toc { color: navy ! important; }
   p.soft { color: #1a3a6e; }
-  div.box { background-color: #aabbcc !important; border: 1px solid; border-color: #102030 !important; }`,
+  div.box { background-color: #aabbcc !important; color: #333 !important; border: 1px solid; border-color: #102030 !important; }
+  :root { --accent: #1a3a6e; }
+  h3.accent { color: var(--accent) !important; }
+  p.bad { color: #1a3a6e; color: notacolor !important; }`,
   800,
   600,
   false,
@@ -163,8 +168,11 @@ describe("Override Book Color beats a book's !important text colors in dark mode
     expect(color('title-span')).toBe(FG);
     expect(color('toc-link')).toBe(PRIMARY);
     expect(color('soft')).toBe(FG);
-    // only text colors change: the book's !important box colors still win
+    expect(color('accent')).toBe(FG);
+    // the override can't change a background the book pins with !important,
+    // so the text color paired with it stays too
     expect(style('box').backgroundColor).toBe('rgb(170, 187, 204)');
+    expect(color('box')).toBe('rgb(51, 51, 51)');
     expect(style('box').borderTopColor).toBe('rgb(16, 32, 48)');
   });
 
@@ -174,6 +182,9 @@ describe("Override Book Color beats a book's !important text colors in dark mode
     expect(color('title-span')).toBe('rgb(139, 0, 0)');
     expect(color('toc-link')).toBe('rgb(0, 0, 128)');
     expect(color('soft')).toBe('rgb(26, 58, 110)');
+    expect(color('accent')).toBe('rgb(26, 58, 110)');
+    // an unparsable !important color is still dropped, not turned into `unset`
+    expect(color('bad')).toBe('rgb(26, 58, 110)');
   });
 
   test('in a light theme, the book !important colors stay as they were', () => {

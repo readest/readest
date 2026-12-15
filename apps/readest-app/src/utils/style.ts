@@ -1587,15 +1587,25 @@ const scaleFontRelativeLengths = (css: string) => {
 
 // A book's `color: … !important` reads --override-text-color first, which
 // getStyles sets only while Override Book Color is on in a dark theme (#8697).
-// Unset, the book's own color is the fallback. A value already in var() is
-// skipped, so a second pass changes nothing.
+// Unset, the book's own color is the fallback, so only a color the engine
+// parses is wrapped: one it drops stays dropped. A block that pins its
+// background with !important keeps its text color too, as the override can't
+// change that background. A wrapped value is skipped, so a second pass
+// changes nothing.
+const PINNED_BACKGROUND = /(?:^|[\s;])background(?:-color)?\s*:[^;!]*!\s*important/i;
+const KEPT_COLOR =
+  /^(?:inherit|initial|unset|revert|revert-layer|currentcolor|transparent)$|^var\(--override-text-color\b/i;
 export const wrapImportantColors = (css: string) =>
-  css.replace(
-    /(^|[\s;{])color\s*:\s*([^;{}!]+?)\s*!\s*important/gi,
-    (decl: string, before: string, value: string) =>
-      /^(?:inherit|initial|unset|revert|revert-layer|currentcolor|transparent)$|var\(/i.test(value)
-        ? decl
-        : `${before}color: var(--override-text-color, ${value}) !important`,
+  css.replace(/[^{}]+/g, (block) =>
+    PINNED_BACKGROUND.test(block)
+      ? block
+      : block.replace(
+          /(^|[\s;])color\s*:\s*([^;!]+?)\s*!\s*important/gi,
+          (decl: string, before: string, value: string) =>
+            KEPT_COLOR.test(value) || !CSS.supports('color', value)
+              ? decl
+              : `${before}color: var(--override-text-color, ${value}) !important`,
+        ),
   );
 
 // `style` attributes don't pass through transformStylesheet.

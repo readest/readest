@@ -502,6 +502,7 @@ describe('transformStylesheet', () => {
         ['a.toc { color: navy ! important; }', 'navy'],
         ['.t { COLOR: rgb(26, 58, 110) !IMPORTANT }', 'rgb(26, 58, 110)'],
         ['.t { font-size: 1em;color: hsl(210 60% 30%) !important }', 'hsl(210 60% 30%)'],
+        ['h2.t span { color: var(--accent) !important }', 'var(--accent)'],
       ];
       for (const [css, value] of cases) {
         const result = transformStylesheet(css, VW, VH, VERTICAL);
@@ -518,7 +519,10 @@ describe('transformStylesheet', () => {
         '.t { color: inherit !important; }',
         '.t { color: currentColor !important; }',
         '.t { color: transparent !important; }',
-        '.t { color: var(--book-red) !important; }',
+        // the override can't change a background the book pins with
+        // !important, so its text color stays paired with it
+        '.t { background-color: #cccccc !important; color: #333 !important; }',
+        '.t { color: #333 !important; background: #fff url(a.png) !important; }',
       ]) {
         expect(transformStylesheet(css, VW, VH, VERTICAL)).not.toContain('--override-text-color');
       }
@@ -534,6 +538,8 @@ describe('transformStylesheet', () => {
         'color: var(--override-text-color, #1a3a6e) !important',
       );
       expect(wrapImportantColors('color: #1a3a6e')).toBe('color: #1a3a6e');
+      const pinned = 'background-color:#fff !important; color:#000 !important';
+      expect(wrapImportantColors(pinned)).toBe(pinned);
     });
   });
 
