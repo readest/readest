@@ -13,8 +13,12 @@ interface FileRecord {
   updated_at: string | null;
 }
 
+interface ListedFile extends FileRecord {
+  book_title: string | null;
+}
+
 interface ListFilesResponse {
-  files: FileRecord[];
+  files: ListedFile[];
   total: number;
   page: number;
   pageSize: number;
@@ -117,6 +121,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const replicaIds = Array.from(
       new Set((files || []).map((f) => f.replica_id).filter((id): id is string => !!id)),
     );
+    // Each book is labelled by the title of the user's book row: the KOReader
+    // and calibre plugins upload books as <hash>/<hash>.<ext>, so a file name
+    // can be a bare hash. The group expansion below only adds files of these
+    // same hashes, so the lookup runs alongside it.
+    const titleBatches = Promise.all(
+      chunkIds(bookHashes).map((batch) =>
+        supabase
+          .from('books')
+          .select('book_hash, title')
+          .eq('user_id', user.id)
+          .in('book_hash', batch),
+      ),
+    );
     let allRelatedFiles = files || [];
     if (bookHashes.length > 0 || replicaIds.length > 0) {
       const baseQuery = () =>
@@ -142,8 +159,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       allRelatedFiles = Array.from(fileMap.values());
     }
 
+    const titles = new Map<string, string>();
+    (await titleBatches).forEach(({ data }) =>
+      data?.forEach((book) => titles.set(book.book_hash, book.title)),
+    );
+
     const response: ListFilesResponse = {
-      files: allRelatedFiles,
+      files: allRelatedFiles.map((file) => ({
+        ...file,
+        book_title: (file.book_hash && titles.get(file.book_hash)) || null,
+      })),
       total,
       page,
       pageSize,
