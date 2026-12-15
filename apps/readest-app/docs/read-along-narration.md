@@ -253,8 +253,8 @@ item's audiobook, which is then read from the server as above. When the lengths
 differ by more than 3 s, Read Aloud plays the pairing chapter by chapter without
 highlights, as for any other ebook, or a synthetic voice when no chapter is
 mapped. Several local files play as one timeline, which on desktop and the web
-goes through the web view, so on standard Linux builds they need a format it
-decodes, such as MP3.
+goes through the web view; M4A or M4B files, which it can't decode on standard
+Linux builds, play chapter by chapter there instead.
 
 ### How it works
 

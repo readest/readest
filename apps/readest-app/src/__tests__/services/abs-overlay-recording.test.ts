@@ -221,6 +221,32 @@ describe('loadOverlayRecording', () => {
     });
   });
 
+  // Several local files play in the web view, which on standard Linux builds
+  // has no AAC: the native player still plays them chapter by chapter there.
+  it('leaves out local M4A files the web view has no decoder for', async () => {
+    vi.mocked(HTMLMediaElement.prototype.canPlayType).mockImplementation((type) =>
+      type.includes('mp4a') ? '' : 'probably',
+    );
+    const localM4a: PairedAudiobook = {
+      version: 1,
+      files: [
+        { id: 'f0', name: '01.m4a', path: 'h2/audiobook/01.m4a', duration: 10 },
+        { id: 'f1', name: '02.m4a', path: 'h2/audiobook/02.m4a', duration: 20 },
+      ],
+      chapters: [],
+      mappings: [],
+      createdAt: 1,
+    };
+    const epubBook = { hash: 'h2', format: 'EPUB' } as Book;
+
+    expect(await loadOverlayRecording({} as AppService, epubBook, bookDoc, localM4a)).toBeNull();
+    const mp3s: PairedAudiobook = {
+      ...localM4a,
+      files: localM4a.files.map((file) => ({ ...file, path: file.path.replace('.m4a', '.mp3') })),
+    };
+    expect(await loadOverlayRecording({} as AppService, epubBook, bookDoc, mp3s)).not.toBeNull();
+  });
+
   it('takes a paired recording only within the 3-second duration tolerance', async () => {
     const makeLocal = (duration: number): PairedAudiobook => ({
       version: 1,

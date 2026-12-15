@@ -6,7 +6,7 @@
 import type { BookDoc } from '@/libs/document';
 import { buildAbsPairingSource } from '@/services/audiobook/absPairing';
 import { createBookOrbitClient } from '@/services/bookorbit/createClient';
-import { hasMediaOverlays, type OverlayRecording } from '@/services/tts/mediaOverlay';
+import { audioType, hasMediaOverlays, type OverlayRecording } from '@/services/tts/mediaOverlay';
 import { findABSServerById } from '@/store/absServerStore';
 import type { ABSLibraryItem } from '@/types/audiobookshelf';
 import type { Book, PairedAudiobook } from '@/types/book';
@@ -30,6 +30,15 @@ const canDecode = (item: ABSLibraryItem): boolean => {
   });
 };
 
+// On desktop and the web, several local files play in the web view, which on
+// most Linux builds has no AAC; the native player still plays them there
+// chapter by chapter. An M4A or M4B is taken to hold AAC.
+const webViewPlays = (path: string): boolean => {
+  const type = audioType(path);
+  const codecs = type === 'audio/mp4' ? '; codecs="mp4a.40.2"' : '';
+  return new Audio().canPlayType(`${type}${codecs}`) !== '';
+};
+
 /**
  * A paired audiobook as the recording. A local pairing's files are laid end to
  * end; a streamed one is a single file on the item's timeline, cut at its
@@ -44,6 +53,8 @@ const loadPairedRecording = async (
     if (!server || server.deletedAt) return null;
   }
   if (source?.kind === 'bookorbit' && !createBookOrbitClient()) return null;
+  const localTracks = !source && files.length > 1;
+  if (localTracks && !files.every((file) => webViewPlays(file.path))) return null;
   const fileStarts = new Map<string, number>();
   let duration = 0;
   for (const file of files) {
@@ -61,7 +72,7 @@ const loadPairedRecording = async (
     offsets: timeline.offsets,
     ...(source ? { source } : {}),
     // Several local files play as one timeline, as a streamed item's tracks do.
-    ...(!source && files.length > 1
+    ...(localTracks
       ? {
           localTracks: files.map((file) => ({
             path: file.path,
