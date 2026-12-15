@@ -1,8 +1,4 @@
-import {
-  transformInlineDarkColors,
-  transformInlineFonts,
-  transformStylesheet,
-} from '@/utils/style';
+import { transformInlineFonts, transformStylesheet, wrapImportantColors } from '@/utils/style';
 import type { Transformer } from './types';
 
 // In paginated mode each column is a page, and a `page` break doesn't break a
@@ -52,7 +48,7 @@ export const styleTransformer: Transformer = {
         // value holds no raw `"`, so decoding and re-encoding is exact.
         const encoded = value.slice(1, -1);
         const css = quote === '"' ? encoded.replaceAll('&quot;', '"') : encoded;
-        const transformed = transformInlineDarkColors(transformInlineFonts(toColumnBreaks(css)));
+        const transformed = wrapImportantColors(transformInlineFonts(toColumnBreaks(css)));
         if (transformed === css) return attr;
         return (
           prefix +

@@ -1,6 +1,6 @@
 import { describe, test, expect, afterEach } from 'vitest';
 
-import { getStyles, ThemeCode } from '@/utils/style';
+import { getStyles, ThemeCode, transformStylesheet } from '@/utils/style';
 import { ViewSettings } from '@/types/book';
 import {
   DEFAULT_BOOK_FONT,
@@ -32,6 +32,7 @@ const baseSettings = {
 
 const FG = 'rgb(224, 224, 224)';
 const PRIMARY = 'rgb(119, 187, 238)';
+const LIGHTBLUE = 'rgb(173, 216, 230)';
 
 const themeCode = {
   bg: '#222222',
@@ -62,26 +63,27 @@ const BOOK_HTML = `
   <div><a href="#n6"><div id="div-in-link">Back</div></a></div>
   <p><span class="cite" id="span-around-link"><a href="#n7" id="link-in-span">[3]</a></span></p>
   <p>Text<a id="anchor"><span id="span-in-anchor">not a link</span></a></p>
-  <h1 id="plain-heading" style="color: #c00">Publisher Red Title</h1>
-  <h1><a href="#ch1" id="linked-heading">Linked Title</a></h1>
-  <a href="#ch2"><h2 id="heading-in-link">Title Inside Link</h2></a>
-  <p class="subtitle" id="subtitle" style="color: #06c">Publisher Blue Subtitle</p>
 `;
 
 const BOOK_CSS = '.c9 { color: #000; } .c1 { color: #7f7f7f; }';
 
 const added: Element[] = [];
 
-const render = (overrideColor: boolean) => {
+const render = (
+  overrideColor: boolean,
+  theme = themeCode,
+  html = BOOK_HTML,
+  bookCss = BOOK_CSS,
+) => {
   const settings = { ...baseSettings, overrideColor };
-  for (const css of [BOOK_CSS, getStyles(settings, themeCode)]) {
+  for (const css of [bookCss, getStyles(settings, theme)]) {
     const style = document.createElement('style');
     style.textContent = css;
     document.head.appendChild(style);
     added.push(style);
   }
   const container = document.createElement('div');
-  container.innerHTML = BOOK_HTML;
+  container.innerHTML = html;
   document.body.appendChild(container);
   added.push(container);
 };
@@ -113,20 +115,71 @@ describe('Override Book Color keeps link color inside links (#7573)', () => {
     expect(color('span-in-anchor')).toBe(FG);
   });
 
-  test('with Override Book Color off, dark-mode links use theme text color', () => {
+  test('with Override Book Color off, the book colors stay as they were', () => {
     render(false);
-    expect(color('bare')).toBe(FG);
+    expect(color('bare')).toBe(LIGHTBLUE);
     expect(color('span')).toBe('rgb(0, 0, 0)');
     expect(color('nested')).toBe('rgb(127, 127, 127)');
-    expect(color('sup')).toBe(FG);
+    expect(color('sup')).toBe(LIGHTBLUE);
     expect(color('plain-span')).toBe('rgb(0, 0, 0)');
     expect(color('span-in-anchor')).toBe(FG);
-    expect(color('linked-heading')).toBe(FG);
+  });
+});
+
+// A book's own `color: … !important` beat Override Book Color whenever its
+// selector was more specific than the override's bare element selectors, so
+// titles kept the publisher's dim blue on a dark page (#8697).
+const TITLE_HTML = `
+  <div class="class-0-238" id="title">Vocabulario</div>
+  <h2 class="titulo"><span id="title-span">Capítulo 1</span></h2>
+  <p><a href="#ch1" class="toc" id="toc-link">Índice</a></p>
+  <p class="soft" id="soft">Not important</p>
+  <div class="box" id="box">Boxed</div>
+`;
+
+const TITLE_CSS = transformStylesheet(
+  `div.class-0-238 { color: #1a3a6e !important; }
+  h2.titulo span { color:#8b0000!important }
+  p a.toc { color: navy ! important; }
+  p.soft { color: #1a3a6e; }
+  div.box { background-color: #aabbcc !important; border: 1px solid; border-color: #102030 !important; }`,
+  800,
+  600,
+  false,
+);
+
+const lightTheme = { ...themeCode, bg: '#ffffff', fg: '#171717', isDarkMode: false } as ThemeCode;
+
+const style = (id: string) => getComputedStyle(document.getElementById(id)!);
+
+describe("Override Book Color beats a book's !important text colors in dark mode (#8697)", () => {
+  afterEach(() => {
+    for (const el of added.splice(0)) el.remove();
   });
 
-  test('dark mode linked titles use theme text color, not primary', () => {
-    render(true);
-    expect(color('linked-heading')).toBe(FG);
-    expect(color('heading-in-link')).toBe(FG);
+  test('titles take the theme text color and links the link color', () => {
+    render(true, themeCode, TITLE_HTML, TITLE_CSS);
+    expect(color('title')).toBe(FG);
+    expect(color('title-span')).toBe(FG);
+    expect(color('toc-link')).toBe(PRIMARY);
+    expect(color('soft')).toBe(FG);
+    // only text colors change: the book's !important box colors still win
+    expect(style('box').backgroundColor).toBe('rgb(170, 187, 204)');
+    expect(style('box').borderTopColor).toBe('rgb(16, 32, 48)');
+  });
+
+  test('with Override Book Color off, the book colors stay as they were', () => {
+    render(false, themeCode, TITLE_HTML, TITLE_CSS);
+    expect(color('title')).toBe('rgb(26, 58, 110)');
+    expect(color('title-span')).toBe('rgb(139, 0, 0)');
+    expect(color('toc-link')).toBe('rgb(0, 0, 128)');
+    expect(color('soft')).toBe('rgb(26, 58, 110)');
+  });
+
+  test('in a light theme, the book !important colors stay as they were', () => {
+    render(true, lightTheme, TITLE_HTML, TITLE_CSS);
+    expect(color('title')).toBe('rgb(26, 58, 110)');
+    expect(color('title-span')).toBe('rgb(139, 0, 0)');
+    expect(color('toc-link')).toBe('rgb(0, 0, 128)');
   });
 });

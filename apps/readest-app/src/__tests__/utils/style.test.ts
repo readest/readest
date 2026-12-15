@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('@/utils/misc', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -13,8 +13,8 @@ import {
   applyViewportUnits,
   transformStylesheet,
   transformInlineFonts,
-  transformInlineDarkColors,
   getFootnoteStyles,
+  wrapImportantColors,
 } from '@/utils/style';
 
 describe('transformStylesheet', () => {
@@ -492,6 +492,51 @@ describe('transformStylesheet', () => {
     });
   });
 
+  // Override Book Color loses to a book's !important color on a more specific
+  // selector, so those colors read --override-text-color first (#8697).
+  describe('!important text colors read --override-text-color', () => {
+    it('wraps every !important text color shape', () => {
+      const cases: [string, string][] = [
+        ['div.class-0-238 { color: #1a3a6e !important; }', '#1a3a6e'],
+        ['h2.titulo span{color:#8b0000!important}', '#8b0000'],
+        ['a.toc { color: navy ! important; }', 'navy'],
+        ['.t { COLOR: rgb(26, 58, 110) !IMPORTANT }', 'rgb(26, 58, 110)'],
+        ['.t { font-size: 1em;color: hsl(210 60% 30%) !important }', 'hsl(210 60% 30%)'],
+      ];
+      for (const [css, value] of cases) {
+        const result = transformStylesheet(css, VW, VH, VERTICAL);
+        expect(result).toContain(`color: var(--override-text-color, ${value}) !important`);
+      }
+    });
+
+    it('leaves other colors and declarations alone', () => {
+      for (const css of [
+        '.t { color: #1a3a6e; }',
+        '.t { background-color: #f5f5f5 !important; }',
+        '.t { border-color: #1a3a6e !important; }',
+        '.t { -webkit-text-fill-color: #1a3a6e !important; }',
+        '.t { color: inherit !important; }',
+        '.t { color: currentColor !important; }',
+        '.t { color: transparent !important; }',
+        '.t { color: var(--book-red) !important; }',
+      ]) {
+        expect(transformStylesheet(css, VW, VH, VERTICAL)).not.toContain('--override-text-color');
+      }
+    });
+
+    it('wraps a color only once when transformed twice', () => {
+      const once = transformStylesheet('.t { color: #1a3a6e !important; }', VW, VH, VERTICAL);
+      expect(transformStylesheet(once, VW, VH, VERTICAL)).toBe(once);
+    });
+
+    it('wraps !important colors in style attributes', () => {
+      expect(wrapImportantColors('color: #1a3a6e !important')).toBe(
+        'color: var(--override-text-color, #1a3a6e) !important',
+      );
+      expect(wrapImportantColors('color: #1a3a6e')).toBe('color: #1a3a6e');
+    });
+  });
+
   describe('fixed-layout documents', () => {
     it('leaves authored colors alone so the page renders as authored (#5649)', () => {
       const css = '.text { color: #000000; } .named { color: black; }';
@@ -811,101 +856,6 @@ describe('transformStylesheet', () => {
       const result = transformStylesheet(css, VW, VH, VERTICAL);
       expect(result).toContain('background-color: #222');
       localStorage.removeItem('themeMode');
-    });
-  });
-
-  describe('dark mode dim text colors', () => {
-    afterEach(() => {
-      localStorage.removeItem('themeMode');
-      localStorage.removeItem('themeColor');
-    });
-
-    it('rewrites muted publisher title blues to theme fg', () => {
-      localStorage.setItem('themeMode', 'dark');
-      localStorage.setItem('themeColor', 'default');
-      const css = 'h2.titulo span { color: #1a3a6e !important; font-size: 1.4em; }';
-      const result = transformStylesheet(css, VW, VH, VERTICAL);
-      expect(result).toContain('color: var(--theme-fg-color) !important');
-      expect(result).not.toContain('#1a3a6e');
-    });
-
-    it('rewrites spaced rgb() publisher colors to theme fg', () => {
-      localStorage.setItem('themeMode', 'dark');
-      const css = 'h2 { color: rgb(26, 58, 110) !important; }';
-      const result = transformStylesheet(css, VW, VH, VERTICAL);
-      expect(result).toContain('color: var(--theme-fg-color) !important');
-      expect(result).not.toContain('rgb(26, 58, 110)');
-    });
-
-    it('rewrites named publisher colors such as blue and navy', () => {
-      localStorage.setItem('themeMode', 'dark');
-      const css = 'h2 { color: blue !important; } .t { color: navy; }';
-      const result = transformStylesheet(css, VW, VH, VERTICAL);
-      expect(result).toContain('color: var(--theme-fg-color) !important');
-      expect(result).toContain('color: var(--theme-fg-color)');
-      expect(result).not.toMatch(/color:\s*blue/i);
-      expect(result).not.toMatch(/color:\s*navy/i);
-    });
-
-    it('does not rewrite color mentions inside quoted content or comments', () => {
-      localStorage.setItem('themeMode', 'dark');
-      const css =
-        '.x::before { content: "Text color: blue"; } /* color: #1a3a6e */ h2 { color: blue; }';
-      const result = transformStylesheet(css, VW, VH, VERTICAL);
-      expect(result).toContain('content: "Text color: blue"');
-      expect(result).toContain('/* color: #1a3a6e */');
-      expect(result).toContain('color: var(--theme-fg-color)');
-      expect(result).not.toMatch(/h2\s*\{\s*color:\s*blue/i);
-    });
-
-    it('still rewrites named colors when a comment sits between the value and !important', () => {
-      localStorage.setItem('themeMode', 'dark');
-      const css = 'h2 { color: blue/**/ !important; }';
-      const result = transformStylesheet(css, VW, VH, VERTICAL);
-      expect(result).toContain('color: var(--theme-fg-color) !important');
-      expect(result).not.toMatch(/color:\s*blue/i);
-    });
-
-    it('leaves transparent rgba text colors alone', () => {
-      localStorage.setItem('themeMode', 'dark');
-      const css = '.ghost { color: rgba(26, 58, 110, 0); }';
-      const result = transformStylesheet(css, VW, VH, VERTICAL);
-      expect(result).toContain('rgba(26, 58, 110, 0)');
-      expect(result).not.toContain('var(--theme-fg-color)');
-    });
-
-    it('does not use lookbehind in the dim-color rewrite', () => {
-      localStorage.setItem('themeMode', 'dark');
-      const css = 'h2 { color: #1a3a6e; background-color: #222; }';
-      const result = transformStylesheet(css, VW, VH, VERTICAL);
-      expect(result).toContain('color: var(--theme-fg-color)');
-      expect(result).toContain('background-color: #222');
-      // Guard against re-introducing (?<!…) which fails Safari 15.2 / check:lookbehind-regex.
-      expect(result).not.toMatch(/\(\?<[!=]/);
-    });
-
-    it('leaves light text colors alone in dark mode', () => {
-      localStorage.setItem('themeMode', 'dark');
-      const css = 'h1.banner { color: #ffffff; background-color: #0069B7; }';
-      const result = transformStylesheet(css, VW, VH, VERTICAL);
-      expect(result).toContain('color: #ffffff');
-    });
-
-    it('does not rewrite dim colors in light mode', () => {
-      localStorage.setItem('themeMode', 'light');
-      const css = 'h2.titulo { color: #1a3a6e; }';
-      const result = transformStylesheet(css, VW, VH, VERTICAL);
-      expect(result).toContain('color: #1a3a6e');
-    });
-
-    it('rewrites dim inline text and light inline backgrounds together', () => {
-      localStorage.setItem('themeMode', 'dark');
-      localStorage.setItem('themeColor', 'default');
-      const result = transformInlineDarkColors('background-color:#f5f5f5;color:#333');
-      expect(result).toContain('color: var(--theme-fg-color)');
-      expect(result).not.toContain('#333');
-      expect(result).not.toContain('#f5f5f5');
-      expect(result).toMatch(/background-color:\s*#[0-9a-f]{6}/i);
     });
   });
 

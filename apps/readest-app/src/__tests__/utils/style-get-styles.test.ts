@@ -573,35 +573,6 @@ describe('getColorStyles branches (via getStyles)', () => {
     expect(css).not.toMatch(/section,.*\{[^}]*color: #000 !important/);
   });
 
-  it('forces linked heading color to theme fg in dark mode when overrideColor is on', () => {
-    const vs = makeViewSettings({ overrideColor: true });
-    const theme = makeThemeCode({
-      isDarkMode: true,
-      bg: '#222',
-      fg: '#e0e0e0',
-      primary: '#77bbee',
-    });
-    const css = getStyles(vs, theme);
-    expect(css).toContain(
-      'html body :is(h1, h2, h3, h4, h5, h6) a:any-link:not([epub\\:type~="noteref"]):not([role="doc-noteref"])',
-    );
-    expect(css).toMatch(
-      /a:any-link:not\(\[epub\\:type~="noteref"\]\):not\(\[role="doc-noteref"\]\)[\s\S]*?color: #e0e0e0 !important/,
-    );
-  });
-
-  it('does not emit linked-heading override when overrideColor is off', () => {
-    const vs = makeViewSettings({ overrideColor: false });
-    const theme = makeThemeCode({
-      isDarkMode: true,
-      bg: '#222',
-      fg: '#e0e0e0',
-      primary: '#77bbee',
-    });
-    const css = getStyles(vs, theme);
-    expect(css).not.toContain('html body :is(h1, h2, h3, h4, h5, h6) a:any-link');
-  });
-
   it('applies invert filter on images when isDarkMode and invertImgColorInDark are true', () => {
     const vs = makeViewSettings({ invertImgColorInDark: true });
     const theme = makeThemeCode({ isDarkMode: true, bg: '#1a1a1a', fg: '#e0e0e0' });
@@ -797,12 +768,11 @@ describe('getColorStyles branches (via getStyles)', () => {
     expect(css).not.toContain('background-color: #fff"]');
   });
 
-  it('applies theme fg on links in dark mode when overrideColor is false', () => {
+  it('applies dark mode link color lightblue when overrideColor is false', () => {
     const vs = makeViewSettings({ overrideColor: false });
     const theme = makeThemeCode({ isDarkMode: true, bg: '#1a1a1a', fg: '#e0e0e0' });
     const css = getStyles(vs, theme);
-    expect(css).toMatch(/a:any-link\s*\{[^}]*color: #e0e0e0 !important/);
-    expect(css).not.toContain('color: lightblue');
+    expect(css).toContain('color: lightblue');
   });
 
   it('applies primary color on links when overrideColor is true', () => {
@@ -817,11 +787,32 @@ describe('getColorStyles branches (via getStyles)', () => {
     expect(css).toContain('color: #ff6600 !important');
   });
 
-  it('does not force link color in light mode when overrideColor is false', () => {
+  it('sets --override-text-color only with overrideColor in dark mode (#8697)', () => {
+    const dark = makeThemeCode({
+      isDarkMode: true,
+      bg: '#1a1a1a',
+      fg: '#e0e0e0',
+      primary: '#ff6600',
+    });
+    const css = getStyles(makeViewSettings({ overrideColor: true }), dark);
+    expect(css).toMatch(/html \{[^}]*--override-text-color: #e0e0e0;/);
+    expect(css).toMatch(/a:any-link \{[^}]*--override-text-color: #ff6600;/);
+    for (const [overrideColor, isDarkMode] of [
+      [false, true],
+      [true, false],
+      [false, false],
+    ]) {
+      const theme = makeThemeCode({ ...dark, isDarkMode });
+      expect(getStyles(makeViewSettings({ overrideColor }), theme)).not.toContain(
+        '--override-text-color',
+      );
+    }
+  });
+
+  it('does not apply lightblue link color in light mode', () => {
     const vs = makeViewSettings({ overrideColor: false });
-    const theme = makeThemeCode({ isDarkMode: false, fg: '#111111' });
+    const theme = makeThemeCode({ isDarkMode: false });
     const css = getStyles(vs, theme);
-    expect(css).not.toMatch(/a:any-link\s*\{[^}]*color: #111111 !important/);
     expect(css).not.toContain('color: lightblue');
   });
 
