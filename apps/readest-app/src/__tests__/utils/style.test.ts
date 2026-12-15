@@ -14,6 +14,7 @@ import {
   transformStylesheet,
   transformInlineFonts,
   getFootnoteStyles,
+  wrapImportantColors,
 } from '@/utils/style';
 
 describe('transformStylesheet', () => {
@@ -488,6 +489,57 @@ describe('transformStylesheet', () => {
         const result = transformStylesheet(`a { color: ${color}; }`, VW, VH, VERTICAL);
         expect(result).toContain(`color: ${color};`);
       }
+    });
+  });
+
+  // Override Book Color loses to a book's !important color on a more specific
+  // selector, so those colors read --override-text-color first (#8697).
+  describe('!important text colors read --override-text-color', () => {
+    it('wraps every !important text color shape', () => {
+      const cases: [string, string][] = [
+        ['div.class-0-238 { color: #1a3a6e !important; }', '#1a3a6e'],
+        ['h2.titulo span{color:#8b0000!important}', '#8b0000'],
+        ['a.toc { color: navy ! important; }', 'navy'],
+        ['.t { COLOR: rgb(26, 58, 110) !IMPORTANT }', 'rgb(26, 58, 110)'],
+        ['.t { font-size: 1em;color: hsl(210 60% 30%) !important }', 'hsl(210 60% 30%)'],
+        ['h2.t span { color: var(--accent) !important }', 'var(--accent)'],
+      ];
+      for (const [css, value] of cases) {
+        const result = transformStylesheet(css, VW, VH, VERTICAL);
+        expect(result).toContain(`color: var(--override-text-color, ${value}) !important`);
+      }
+    });
+
+    it('leaves other colors and declarations alone', () => {
+      for (const css of [
+        '.t { color: #1a3a6e; }',
+        '.t { background-color: #f5f5f5 !important; }',
+        '.t { border-color: #1a3a6e !important; }',
+        '.t { -webkit-text-fill-color: #1a3a6e !important; }',
+        '.t { color: inherit !important; }',
+        '.t { color: currentColor !important; }',
+        '.t { color: transparent !important; }',
+        // the override can't change a background the book pins with
+        // !important, so its text color stays paired with it
+        '.t { background-color: #cccccc !important; color: #333 !important; }',
+        '.t { color: #333 !important; background: #fff url(a.png) !important; }',
+      ]) {
+        expect(transformStylesheet(css, VW, VH, VERTICAL)).not.toContain('--override-text-color');
+      }
+    });
+
+    it('wraps a color only once when transformed twice', () => {
+      const once = transformStylesheet('.t { color: #1a3a6e !important; }', VW, VH, VERTICAL);
+      expect(transformStylesheet(once, VW, VH, VERTICAL)).toBe(once);
+    });
+
+    it('wraps !important colors in style attributes', () => {
+      expect(wrapImportantColors('color: #1a3a6e !important')).toBe(
+        'color: var(--override-text-color, #1a3a6e) !important',
+      );
+      expect(wrapImportantColors('color: #1a3a6e')).toBe('color: #1a3a6e');
+      const pinned = 'background-color:#fff !important; color:#000 !important';
+      expect(wrapImportantColors(pinned)).toBe(pinned);
     });
   });
 
