@@ -195,9 +195,13 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
       const idx = hashIndex.get(hash);
       const now = Date.now();
       const liveConfig = get().getConfig(bookKey);
+      const isEmptyBookOrbitPairing =
+        config.audiobook?.source?.kind === 'bookorbit' &&
+        (config.audiobook.mappings?.length ?? 0) === 0;
       const preservedPairing =
-        !config.audiobook &&
+        (!config.audiobook || isEmptyBookOrbitPairing) &&
         liveConfig?.audiobook &&
+        (liveConfig.audiobook.mappings?.length ?? 0) > 0 &&
         liveConfig.updatedAt >= (config.updatedAt ?? 0)
           ? {
               audiobook: liveConfig.audiobook,

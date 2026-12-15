@@ -261,6 +261,10 @@ describe('autoPairBookOrbitAudiobook', () => {
     ]);
   });
   it('serializes pairing writes with concurrent bookDataStore.saveConfig so neither progress nor pairing is lost', async () => {
+    let markFirstWriteStarted!: () => void;
+    const firstWriteStarted = new Promise<void>((resolve) => {
+      markFirstWriteStarted = resolve;
+    });
     let releaseFirstWrite!: () => void;
     const firstWriteGate = new Promise<void>((resolve) => {
       releaseFirstWrite = resolve;
@@ -268,6 +272,7 @@ describe('autoPairBookOrbitAudiobook', () => {
     const saveBookConfig = vi
       .fn()
       .mockImplementationOnce(async () => {
+        markFirstWriteStarted();
         await firstWriteGate;
       })
       .mockResolvedValue(undefined);
@@ -309,10 +314,8 @@ describe('autoPairBookOrbitAudiobook', () => {
         },
       } as never);
       const pairPromise = autoPairBookOrbitAudiobook(deps);
-      // Wait a tick so autoPair enters the serialized queue and starts saveBookConfig #1.
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
+      // Wait until autoPair has entered the serialized queue and started saveBookConfig #1.
+      await firstWriteStarted;
 
       // While autoPair's disk write is in flight, the reader saves progress with a pre-pairing snapshot.
       const savePromise = useBookDataStore
