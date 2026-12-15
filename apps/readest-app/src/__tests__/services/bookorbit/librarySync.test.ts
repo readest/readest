@@ -3181,4 +3181,137 @@ describe('Round 3 regression and end-to-end tests', () => {
     expect(afterConcurrentAdvance?.progress).toEqual([45, 100]);
     expect(afterConcurrentAdvance?.updatedAt).toBe(5000);
   });
+
+  it('removeBookOrbitLibraryBooks propagates loadLibraryBooks failure when libraryLoaded stays false', async () => {
+    useLibraryStore.setState({
+      library: [],
+      libraryLoaded: false,
+    });
+    const { appService, savedLibraries } = makeMockAppService();
+    vi.mocked(appService.loadLibraryBooks).mockRejectedValueOnce(new Error('disk unreadable'));
+
+    await expect(
+      removeBookOrbitLibraryBooks(appService, { detachDownloaded: true }),
+    ).rejects.toThrow('disk unreadable');
+    expect(savedLibraries).toHaveLength(0);
+  });
+
+  it('removeBookOrbitLibraryBooks uses hydrated store if libraryLoaded turns true during failed disk read', async () => {
+    const srcStr = makeBookOrbitEbookSource(43, 102);
+    const hydratedStub: Book = {
+      hash: md5(srcStr),
+      format: 'EPUB',
+      title: 'Hydrated Stub',
+      author: 'A',
+      createdAt: 1000,
+      updatedAt: 1000,
+      deletedAt: null,
+      metadata: {
+        title: 'Hydrated Stub',
+        author: 'A',
+        language: 'en',
+        bookOrbitSource: srcStr,
+      },
+    };
+    useLibraryStore.setState({
+      library: [],
+      libraryLoaded: false,
+    });
+    const { appService, savedLibraries } = makeMockAppService();
+    vi.mocked(appService.loadLibraryBooks).mockImplementationOnce(async () => {
+      useLibraryStore.setState({
+        library: [hydratedStub],
+        libraryLoaded: true,
+      });
+      throw new Error('transient disk error');
+    });
+
+    await removeBookOrbitLibraryBooks(appService, { detachDownloaded: false });
+    expect(savedLibraries).toHaveLength(1);
+    expect(savedLibraries[0]?.[0]?.deletedAt).toBeTypeOf('number');
+  });
+
+  it('downloadBookOrbitEbook passes shouldCommit guard that blocks commit and pending flag after disconnect', async () => {
+    useSettingsStore.setState((s) => ({
+      settings: {
+        ...s.settings,
+        bookorbit: {
+          ...s.settings.bookorbit,
+          enabled: true,
+          syncLibrary: true,
+          serverUrl: 'https://bookorbit.example.com',
+          username: 'alice',
+          password: 'secret',
+        },
+      },
+    }));
+    const epubBytes = await makeValidEpubBytes('disconnect-guard');
+    const srcStr = makeBookOrbitEbookSource(132, 1320);
+    const stubHash = md5(srcStr);
+    const stub: Book = {
+      hash: stubHash,
+      format: 'EPUB',
+      title: 'Disconnect Race Book',
+      author: 'Author',
+      createdAt: 1000,
+      updatedAt: 1000,
+      deletedAt: null,
+      metadata: {
+        title: 'Disconnect Race Book',
+        author: 'Author',
+        language: 'en',
+        bookOrbitSource: srcStr,
+        bookOrbitHasAudio: true,
+      },
+    };
+    useLibraryStore.setState({
+      library: [stub],
+      libraryLoaded: true,
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/login')) {
+        return new Response(JSON.stringify({ accessToken: 'tok', refreshToken: 'ref' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/v1/books/files/1320/download')) {
+        return new Response(new Uint8Array(epubBytes), {
+          status: 200,
+          headers: { 'Content-Type': 'application/epub+zip' },
+        });
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    const { appService } = makeMockAppService();
+    let shouldCommitBeforeDisconnect: boolean | undefined;
+    let shouldCommitAfterDisconnect: boolean | undefined;
+    mockAutoPair.mockImplementationOnce(async (deps: { shouldCommit?: () => boolean }) => {
+      shouldCommitBeforeDisconnect = deps.shouldCommit?.();
+      // Simulate user clicking Disconnect while auto-pair manifest is in flight.
+      useSettingsStore.setState({
+        settings: {
+          ...useSettingsStore.getState().settings,
+          bookorbit: {
+            ...useSettingsStore.getState().settings.bookorbit,
+            enabled: false,
+            serverUrl: '',
+            syncLibrary: false,
+          },
+        } as never,
+      });
+      shouldCommitAfterDisconnect = deps.shouldCommit?.();
+      return false;
+    });
+
+    const res = await downloadBookOrbitEbook(appService, stub);
+    expect(res.ok).toBe(true);
+    expect(shouldCommitBeforeDisconnect).toBe(true);
+    expect(shouldCommitAfterDisconnect).toBe(false);
+    // Must not stamp bookOrbitAutoPairPending=true after disconnect.
+    const live = useLibraryStore.getState().library.find((b) => b.hash === stubHash);
+    expect(live?.metadata?.bookOrbitAutoPairPending).toBeUndefined();
+  });
 });

@@ -151,4 +151,26 @@ describe('autoPairBookOrbitAudiobook', () => {
     expect(await autoPairBookOrbitAudiobook(deps)).toBe(false);
     expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
   });
+
+  it('skips saving when shouldCommit flips to false while manifest is in flight', async () => {
+    let allowCommit = true;
+    const deps = makeDeps({
+      book: {
+        hash: 'book-disconnect-race',
+        format: 'EPUB',
+        title: 'The Hobbit',
+        author: 'Tolkien',
+        createdAt: 0,
+        updatedAt: 0,
+      },
+      loadManifest: vi.fn().mockImplementation(async () => {
+        allowCommit = false;
+        return manifest;
+      }),
+      shouldCommit: () => allowCommit,
+    } as never);
+
+    expect(await autoPairBookOrbitAudiobook(deps)).toBe(false);
+    expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
+  });
 });

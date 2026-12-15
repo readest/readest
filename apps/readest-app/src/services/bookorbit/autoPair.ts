@@ -30,6 +30,8 @@ export interface AutoPairDeps {
     saveBookConfig: (book: Book, config: BookConfig, settings?: SystemSettings) => Promise<void>;
   };
   settings: SystemSettings;
+  /** Optional guard checked before fetching or committing the pairing. */
+  shouldCommit?: () => boolean;
 }
 
 const inFlightAutoPairs = new Map<string, Promise<boolean>>();
@@ -56,10 +58,14 @@ const runAutoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<boolea
     // mappings by hand, and a re-import must not throw that away.
     if (config.audiobook) return false;
 
+    if (deps.shouldCommit && !deps.shouldCommit()) return false;
+
     const ebookChapterIds = await loadTocChapterIds(book);
     // With no TOC there is nothing to map the narration against; pairing the
     // audio to an empty list would produce an association that cannot narrate.
     if (ebookChapterIds.length === 0) return false;
+
+    if (deps.shouldCommit && !deps.shouldCommit()) return false;
 
     const manifest = await loadManifest(bookId);
     const audiobook = buildBookOrbitPairing(manifest, ebookChapterIds);
@@ -69,6 +75,7 @@ const runAutoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<boolea
     // reader updates (progress, view settings, annotations) are preserved.
     const freshConfig = await appService.loadBookConfig(book, settings, { strict: true });
     if (freshConfig.audiobook) return false;
+    if (deps.shouldCommit && !deps.shouldCommit()) return false;
 
     const nextViewSettings = { ...freshConfig.viewSettings, ttsUseNarration: true };
     const updatedAt = Date.now();
