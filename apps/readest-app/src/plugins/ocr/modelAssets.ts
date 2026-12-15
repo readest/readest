@@ -68,7 +68,7 @@ export const loadModelAsset = async (
     options.signal?.throwIfAborted();
   }
 
-  // Page turns share this download. Retry a stalled connection once, even if the page changes.
+  // Page turns share this download. Retry once on a stall or temporary server failure.
   for (let attempt = 0; ; attempt++) {
     options.signal?.throwIfAborted();
     const download = new AbortController();
@@ -83,6 +83,11 @@ export const loadModelAsset = async (
         credentials: 'omit',
         signal: download.signal,
       });
+      const transient = [408, 502, 503, 504].includes(response.status);
+      if (!attempt && transient && !response.headers.has('Retry-After')) {
+        download.abort();
+        continue;
+      }
       if (!response.ok) throw new Error(`Model download failed with HTTP ${response.status}`);
       const copy = storage && response.clone();
       const data = await readModel(response, asset, {
