@@ -2889,8 +2889,12 @@ describe('Round 3 regression and end-to-end tests', () => {
     };
     useLibraryStore.setState({ library: [existingBook], libraryLoaded: true });
 
-    const v1Bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).buffer;
-    const v2Bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 8, 7, 6]);
+    const v1Bytes = new Uint8Array([
+      0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1,
+    ]).buffer;
+    const v2Bytes = new Uint8Array([
+      0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 2, 3, 4, 5,
+    ]);
     const writtenFiles = new Map<string, ArrayBuffer>();
     writtenFiles.set(`${bookHash}/cover.png`, v1Bytes);
 
@@ -2951,12 +2955,109 @@ describe('Round 3 regression and end-to-end tests', () => {
 
     await syncBookOrbitLibrary(appService);
 
-    // Shelf metadata stayed at v1 AND the cover file on disk was restored to v1 bytes.
+    // Both the replacement write and the restoring write occurred, shelf metadata stayed at v1,
+    // and the cover file on disk was restored to v1 bytes.
+    expect(writeCount).toBe(2);
     const finalBook = useLibraryStore.getState().library.find((b) => b.hash === bookHash);
     expect(finalBook?.metadata?.bookOrbitCoverVersion).toBe('v1');
     expect(new Uint8Array(writtenFiles.get(`${bookHash}/cover.png`)!)).toEqual(
       new Uint8Array(v1Bytes),
     );
+  });
+
+  it('does not reattach a retired merged stub when the target local book is now bound to a different BookOrbit title', () => {
+    const serverUrl = 'https://bookorbit.example.com';
+    const serverKey = makeBookOrbitServerKey(serverUrl);
+    const srcA = makeBookOrbitEbookSource(201, 2010, serverKey);
+    const srcB = makeBookOrbitEbookSource(202, 2020, serverKey);
+    const stubAHash = md5(srcA);
+    const sharedLocalHash = 'local-shared-hash';
+
+    const retiredStubA: Book = {
+      hash: stubAHash,
+      format: 'EPUB',
+      title: 'Title A',
+      author: 'Author A',
+      createdAt: 1000,
+      updatedAt: 1000,
+      deletedAt: 2000,
+      metadata: {
+        title: 'Title A',
+        author: 'Author A',
+        language: 'en',
+        bookOrbitSource: srcA,
+        bookOrbitServerUrl: serverUrl,
+        bookOrbitSyncRemoved: true,
+        bookOrbitMergedHash: sharedLocalHash,
+      },
+    };
+    const liveBoundToB: Book = {
+      hash: sharedLocalHash,
+      format: 'EPUB',
+      title: 'Title B',
+      author: 'Author B',
+      downloadedAt: 3000,
+      createdAt: 1000,
+      updatedAt: 3000,
+      deletedAt: null,
+      metadata: {
+        title: 'Title B',
+        author: 'Author B',
+        language: 'en',
+        bookOrbitSource: srcB,
+        bookOrbitServerUrl: serverUrl,
+      },
+    };
+
+    const reconciled = reconcileBookOrbitBooks({
+      cards: [
+        makeCard({
+          id: 201,
+          title: 'Title A',
+          files: [{ id: 2010, format: 'epub', role: 'primary' }],
+        }),
+        makeCard({
+          id: 202,
+          title: 'Title B',
+          files: [{ id: 2020, format: 'epub', role: 'primary' }],
+        }),
+      ],
+      existingLibrary: [retiredStubA, liveBoundToB],
+      serverUrl,
+      now: 4000,
+    });
+
+    // Title B's live local book must remain bound to B, not overwritten with A.
+    const upsertedShared = reconciled.upserts.find((b) => b.hash === sharedLocalHash);
+    expect(
+      upsertedShared?.metadata?.bookOrbitSource ?? liveBoundToB.metadata?.bookOrbitSource,
+    ).toBe(srcB);
+    const upsertedA = reconciled.upserts.find((b) => b.metadata?.bookOrbitSource === srcA);
+    expect(upsertedA?.hash).toBe(stubAHash);
+  });
+
+  it('throws on stalled non-empty pagination when total is missing so unseen books are not removed', async () => {
+    const client = new BookOrbitClient(
+      {
+        serverUrl: 'https://bookorbit.example.com',
+        username: '',
+        password: '',
+        apiKey: 'bok_test',
+        allowSelfSignedCert: false,
+      },
+      { onTokensUpdated: () => {} },
+    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      return new Response(
+        JSON.stringify({
+          items: [makeCard({ id: 501, title: 'Repeated Page Book' })],
+          size: 1,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    await expect(client.getLibraryBooks(1, 1)).rejects.toThrow(/pagination stalled/i);
   });
 
   it('requires confirmed persistence for auto-pair pending flag and preserves concurrent reader progress updates', async () => {

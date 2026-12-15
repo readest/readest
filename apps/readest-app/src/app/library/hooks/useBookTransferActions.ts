@@ -163,51 +163,64 @@ export const useBookTransferActions = (
     async (book: Book, downloadOptions: BookDownloadOptions = {}) => {
       const { redownload = false, queued = false, silent = false } = downloadOptions;
       if (isBookOrbitEbook(book)) {
-        if (!appService) return false;
-        if (activeBookOrbitDownloadsRef.current.has(book.hash)) {
+        const hasCloudCopy = book.uploadedAt != null;
+        if (!appService) {
+          if (!hasCloudCopy) return false;
+        } else if (activeBookOrbitDownloadsRef.current.has(book.hash)) {
           try {
             const result = await downloadBookOrbitEbook(appService, book);
-            return result.ok;
+            if (result.ok) return true;
+            if (!hasCloudCopy) return false;
           } catch {
-            return false;
+            if (!hasCloudCopy) return false;
           }
-        }
-        activeBookOrbitDownloadsRef.current.add(book.hash);
-        const tracker = trackProgress(book.hash);
-        try {
-          const result = await downloadBookOrbitEbook(appService, book, tracker.onProgress);
-          tracker.done();
-          if (result.ok) {
-            // `downloadBookOrbitEbook` persists both regular and deduplicated updates
-            // atomically via `enqueueLibraryWrite`, so no second `updateBook` write is needed.
-            if (!silent) {
-              eventDispatcher.dispatch('toast', {
-                type: 'info',
-                timeout: 2000,
-                message: _('Book downloaded: {{title}}', { title: book.title }),
-              });
+        } else {
+          activeBookOrbitDownloadsRef.current.add(book.hash);
+          const tracker = trackProgress(book.hash);
+          let bookOrbitOk = false;
+          try {
+            const result = await downloadBookOrbitEbook(appService, book, tracker.onProgress);
+            tracker.done();
+            bookOrbitOk = result.ok;
+            if (result.ok) {
+              // `downloadBookOrbitEbook` persists both regular and deduplicated updates
+              // atomically via `enqueueLibraryWrite`, so no second `updateBook` write is needed.
+              if (!silent) {
+                eventDispatcher.dispatch('toast', {
+                  type: 'info',
+                  timeout: 2000,
+                  message: _('Book downloaded: {{title}}', { title: book.title }),
+                });
+              }
+              return true;
             }
-          } else if (!silent) {
-            eventDispatcher.dispatch('toast', {
-              type: 'error',
-              timeout: 2000,
-              message: _('Failed to download book: {{title}}', { title: book.title }),
-            });
+            if (!hasCloudCopy) {
+              if (!silent) {
+                eventDispatcher.dispatch('toast', {
+                  type: 'error',
+                  timeout: 2000,
+                  message: _('Failed to download book: {{title}}', { title: book.title }),
+                });
+              }
+              return false;
+            }
+          } catch (error) {
+            console.error('[BookOrbit] failed to download ebook:', error);
+            tracker.done();
+            if (!hasCloudCopy) {
+              if (!silent) {
+                eventDispatcher.dispatch('toast', {
+                  type: 'error',
+                  timeout: 2000,
+                  message: _('Failed to download book: {{title}}', { title: book.title }),
+                });
+              }
+              return false;
+            }
+          } finally {
+            activeBookOrbitDownloadsRef.current.delete(book.hash);
           }
-          return result.ok;
-        } catch (error) {
-          console.error('[BookOrbit] failed to download ebook:', error);
-          tracker.done();
-          if (!silent) {
-            eventDispatcher.dispatch('toast', {
-              type: 'error',
-              timeout: 2000,
-              message: _('Failed to download book: {{title}}', { title: book.title }),
-            });
-          }
-          return false;
-        } finally {
-          activeBookOrbitDownloadsRef.current.delete(book.hash);
+          if (bookOrbitOk) return true;
         }
       }
       const settingsNow = useSettingsStore.getState().settings;

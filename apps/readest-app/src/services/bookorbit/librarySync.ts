@@ -581,11 +581,11 @@ export const reconcileBookOrbitBooks = (
               existing.metadata.bookOrbitMergedHash,
             );
             while (cursor) {
-              seenHashes.add(cursor.hash);
               if (visited.has(cursor.hash)) break;
               visited.add(cursor.hash);
               const nextHash = cursor.metadata?.bookOrbitMergedHash;
               if (cursor.deletedAt != null && cursor.metadata?.bookOrbitSyncRemoved && nextHash) {
+                seenHashes.add(cursor.hash);
                 cursor = existingByHash.get(nextHash);
                 continue;
               }
@@ -593,10 +593,25 @@ export const reconcileBookOrbitBooks = (
             }
             if (cursor) {
               if (cursor.deletedAt != null && !cursor.metadata?.bookOrbitSyncRemoved) {
+                seenHashes.add(cursor.hash);
                 continue;
               }
               if (cursor.deletedAt == null) {
-                existing = cursor;
+                const cursorSrc = parseBookOrbitEbookSource(cursor.metadata?.bookOrbitSource);
+                const cursorServerUrl = normalizeBookOrbitServerUrl(
+                  cursor.metadata?.bookOrbitServerUrl,
+                );
+                const boundToDifferentBook =
+                  cursorSrc !== null &&
+                  (cursorSrc.bookId !== card.id ||
+                    (serverKey && cursorSrc.serverKey && cursorSrc.serverKey !== serverKey) ||
+                    (normalizedServerUrl &&
+                      cursorServerUrl &&
+                      cursorServerUrl !== normalizedServerUrl));
+                if (!boundToDifferentBook) {
+                  seenHashes.add(cursor.hash);
+                  existing = cursor;
+                }
               }
             }
           }
@@ -1837,15 +1852,22 @@ const runBookOrbitLibrarySync = async (
               abortController.signal,
               false,
             );
-            if (fields && prevBytes) {
-              overwrittenBackups.push({ coverPath, prevBytes });
-            }
-            if (!fields || isAborted()) {
+            if (!fields) {
+              if (prevBytes) {
+                await appService.writeFile(coverPath, 'Books', prevBytes).catch(() => {});
+              }
               if (isAborted()) {
                 await restoreOverwrittenCovers();
                 return;
               }
               continue;
+            }
+            if (prevBytes) {
+              overwrittenBackups.push({ coverPath, prevBytes });
+            }
+            if (isAborted()) {
+              await restoreOverwrittenCovers();
+              return;
             }
             const targetCoverVersion = targetCoverVersionByHash.get(hash);
             const nextMeta: BookMetadata | undefined =
@@ -1957,6 +1979,8 @@ const runBookOrbitLibrarySync = async (
         break;
       }
     }
+
+    if (isAborted()) return 0;
 
     recordFlow({
       connector: 'bookorbit',

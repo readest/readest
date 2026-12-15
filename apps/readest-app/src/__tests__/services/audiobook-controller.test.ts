@@ -288,4 +288,21 @@ describe('AudiobookController', () => {
     expect(clock.currentTime).toBe(50);
     expect(controller.state).toBe('playing');
   });
+
+  it('a same-track seek before start survives the initial load and updates getPlaybackInfo', async () => {
+    controller = new AudiobookController({ ...source(), startAt: 15 }, clock);
+    expect(controller.getPlaybackInfo()?.position).toBe(15);
+
+    await controller.seekToTime(45); // still inside track 1, before start() ever ran
+    expect(clock.url).toBe('http://x/f/1?token=t');
+    expect(clock.currentTime).toBe(45);
+    expect(controller.getPlaybackInfo()?.position).toBe(45);
+    expect(controller.state).toBe('stopped');
+
+    await controller.start();
+    // start() must play from 45s instead of resetting back to source.startAt (15s).
+    expect(clock.url).toBe('http://x/f/1?token=t');
+    expect(clock.currentTime).toBe(45);
+    expect(controller.state).toBe('playing');
+  });
 });

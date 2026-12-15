@@ -469,6 +469,33 @@ describe('useBookTransferActions BookOrbit handling (#8704)', () => {
     );
   });
 
+  it('falls back to Readest Cloud when a BookOrbit-linked book already has an uploaded Cloud copy', async () => {
+    routing.readestEnabled = true;
+    const boCloudBook = makeBook({
+      title: 'Dune',
+      downloadedAt: null,
+      uploadedAt: 1234,
+      metadata: {
+        title: 'Dune',
+        author: 'Frank Herbert',
+        language: 'en',
+        bookOrbitSource: 'bookorbit-ebook://42/101',
+      },
+    });
+    mockDownloadBookOrbitEbook.mockResolvedValueOnce({ ok: false });
+
+    const fakeAppService = {
+      downloadBook: vi.fn(async () => true),
+      isBookAvailable: vi.fn(async () => false),
+    } as unknown as AppService;
+    const { result } = setup(fakeAppService);
+    const ok = await result.current.handleBookDownload(boCloudBook, { queued: false });
+
+    expect(ok).toBe(true);
+    expect(mockDownloadBookOrbitEbook).toHaveBeenCalledTimes(1);
+    expect(fakeAppService.downloadBook).toHaveBeenCalledTimes(1);
+  });
+
   it('skips updateBook and dispatches info toast when downloadBookOrbitEbook returns { ok: true, deduplicated: true }', async () => {
     const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
     const boBook = makeBook({

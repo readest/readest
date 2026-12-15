@@ -595,13 +595,14 @@ export class BookOrbitClient {
           byId.set(item.id, item);
         }
       }
+      if (byId.size === prevCount) {
+        throw new Error(
+          `BookOrbit library ${libraryId} pagination stalled on page ${page} without making progress`,
+        );
+      }
       const effectiveSize =
         Number.isFinite(result.size) && result.size > 0 ? Math.min(size, result.size) : size;
-      if (
-        (!Number.isFinite(total) && result.items.length < effectiveSize) ||
-        byId.size === prevCount
-      )
-        break;
+      if (!Number.isFinite(total) && result.items.length < effectiveSize) break;
       page += 1;
     }
 
