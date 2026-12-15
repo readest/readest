@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import i18next from 'i18next';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { TranslationFunc } from '@/hooks/useTranslation';
+import ja from '../../../../../public/locales/ja/translation.json';
 
 // readest/readest#5830: share a passage as a quote card image.
 
@@ -13,6 +16,7 @@ const h = vi.hoisted(() => ({
   truncated: false,
   renderQuoteCard: vi.fn(),
   png: new Blob(['png'], { type: 'image/png' }),
+  translate: null as TranslationFunc | null,
 }));
 
 vi.mock('@/context/EnvContext', () => ({
@@ -27,8 +31,10 @@ vi.mock('@/context/EnvContext', () => ({
   }),
 }));
 vi.mock('@/hooks/useTranslation', () => ({
-  useTranslation: () => (key: string, options?: Record<string, string>) =>
-    key.replace(/{{(\w+)}}/g, (_, name: string) => options?.[name] ?? ''),
+  useTranslation: () => (key: string, options?: Record<string, number | string>) =>
+    h.translate
+      ? h.translate(key, options)
+      : key.replace(/{{(\w+)}}/g, (_, name: string) => String(options?.[name] ?? '')),
 }));
 vi.mock('@/components/Dialog', () => ({
   default: ({ isOpen, children }: { isOpen: boolean; children: React.ReactNode }) =>
@@ -79,6 +85,7 @@ beforeEach(() => {
   h.isMobileApp = false;
   h.isMacOSApp = true;
   h.truncated = false;
+  h.translate = null;
   h.renderQuoteCard.mockImplementation(async () => ({ truncated: h.truncated }));
   dispatch = vi.spyOn(eventDispatcher, 'dispatch');
   vi.stubGlobal('ClipboardItem', FakeClipboardItem);
@@ -181,5 +188,23 @@ describe('QuoteCardDialog (#5830)', () => {
     h.truncated = true;
     await open();
     expect(screen.getByText('The quote was shortened to fit the card.')).toBeTruthy();
+  });
+
+  test('resolves Cover with quoteCard context to 表紙 in Japanese', async () => {
+    const i18n = i18next.createInstance();
+    await i18n.init({
+      lng: 'ja',
+      keySeparator: false,
+      nsSeparator: false,
+      interpolation: { escapeValue: false },
+      resources: { ja: { translation: ja } },
+    });
+    h.translate = (key, options) => i18n.t(key, { defaultValue: key, ...options });
+
+    await open();
+    const coverRadio = screen.getByRole('radio', { name: '表紙' });
+    expect(screen.queryByRole('radio', { name: '全面表示' })).toBeNull();
+    await act(async () => fireEvent.click(coverRadio));
+    expect(lastStyle().layout).toBe('cover');
   });
 });

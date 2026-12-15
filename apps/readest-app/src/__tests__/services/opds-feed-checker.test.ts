@@ -753,6 +753,32 @@ describe('OPDS feed checker', () => {
       });
     });
 
+    // A BookOrbit entry offers its EPUB beside the audio, which it types as
+    // octet-stream and names only in the title (#6224). The audio links ride
+    // along so the import can pair the narration (#8684).
+    it('carries the entry audio links, resolved, beside the ebook', () => {
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <id>urn:test:feed</id>
+  <title>BookOrbit</title>
+  <entry>
+    <id>urn:bookorbit:9</id>
+    <title>Paired Novel</title>
+    <link href="/api/v1/opds/9/download?fileId=22" type="application/epub+zip"
+          rel="http://opds-spec.org/acquisition" title="EPUB"/>
+    <link href="/api/v1/opds/9/download?fileId=23" type="application/octet-stream"
+          rel="http://opds-spec.org/acquisition" title="MP3"/>
+  </entry>
+</feed>`;
+      const feed = getFeed(parseXML(xml)) as OPDSFeed;
+      const items = collectNewEntries(feed, new Set(), 'https://bookorbit.example.com/opds');
+      expect(items).toHaveLength(1);
+      expect(items[0]!.acquisitionHref).toBe('/api/v1/opds/9/download?fileId=22');
+      expect(items[0]!.audioHrefs).toEqual([
+        'https://bookorbit.example.com/api/v1/opds/9/download?fileId=23',
+      ]);
+    });
+
     it('leaves coverHref unset when the entry advertises no artwork', () => {
       const xml = makeAcquisitionFeed([{ id: 'urn:a', title: 'Issue 1', href: '/dl/a' }]);
       const doc = parseXML(xml);

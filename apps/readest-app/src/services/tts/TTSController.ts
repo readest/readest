@@ -110,6 +110,15 @@ const BUFFERING_SHOWN_AFTER_MS = 1000;
 // keeps a paused player in the foreground.
 const PAUSED_KEEP_ALIVE_MS = 10 * 60 * 1000;
 
+// getSentences enumerates every segment; parseSSMLMarks drops the ones that
+// carry no speech (punctuation- or symbol-only lines like "* * *", empty
+// separators). A section manifest lists only the speakable ones, or a section
+// with any such separator could never complete.
+const isSpeakable = (text: string) => {
+  const trimmed = text.trim();
+  return trimmed.length > 0 && !/^[\p{P}\p{S}]+$/u.test(trimmed);
+};
+
 const isSameRange = (a: Range, b: Range) =>
   a.startContainer.ownerDocument === b.startContainer.ownerDocument &&
   a.compareBoundaryPoints(Range.START_TO_START, b) === 0 &&
@@ -237,6 +246,9 @@ export class TTSController extends EventTarget {
   // chapter must never delay first audio.
   #sectionTimeline: SectionTimeline | null = null;
   #timelineSectionIndex: number = -1;
+  // The section manifest ordinal of each timeline sentence, -1 for one that
+  // is never spoken. Set with #sectionTimeline.
+  #manifestOrdinals: number[] = [];
   #currentSentenceIndex: number = -1;
   #seekByQueue: Promise<void> = Promise.resolve();
   // Set while an utterance has been handed to the client but no audio has been
@@ -1254,17 +1266,25 @@ export class TTSController extends EventTarget {
     this.#timelineSectionIndex = sectionIndex;
     // Tell the cache which sentences make up this section (ordinal-keyed);
     // once every ordinal has a recorded synthesis key, the section can be
-    // compacted into one pack file.
+    // compacted into one pack file. Only the speakable ones, exactly as a
+    // chapter download lists them: a different list would replace the
+    // download's manifest, and the downloaded chapter would read as partial.
+    const spoken: TimelineSentence[] = [];
+    this.#manifestOrdinals = sentences.map((s) => {
+      if (!isSpeakable(s.range.toString())) return -1;
+      spoken.push(s);
+      return spoken.length - 1;
+    });
     this.ttsClient.registerSectionManifest?.(
       sectionIndex,
-      sentences.map((s) => `${s.blockIndex}:${s.markName}`),
+      spoken.map((s) => `${s.blockIndex}:${s.markName}`),
     );
     // Off the critical path: pull cached per-sentence durations (downloaded
     // or previously played audio) into the duration store, so a fully cached
     // chapter reports a fully measured timeline — without this the buffered
     // bar showed an "unbuffered" tail on downloaded chapters until every
     // sentence had been replayed.
-    void this.#hydrateTimelineDurations(timeline, sentences, sectionIndex);
+    void this.#hydrateTimelineDurations(timeline, spoken, sectionIndex);
     return timeline;
   }
 
@@ -1326,16 +1346,7 @@ export class TTSController extends EventTarget {
           const supported = client.getGranularities();
           if (!supported.includes(granularity)) granularity = supported[0]!;
 
-          // getSentences enumerates EVERY segment; parseSSMLMarks drops the
-          // ones that carry no speech (punctuation- or symbol-only lines like
-          // "* * *", empty separators). The manifest must count only the
-          // recordable sentences, or a section with any such separator can
-          // never complete. Filter getSentences by the same rule so the
-          // meaningful segments line up 1:1 with the marks.
-          const isSpeakable = (text: string) => {
-            const trimmed = text.trim();
-            return trimmed.length > 0 && !/^[\p{P}\p{S}]+$/u.test(trimmed);
-          };
+          // Only speakable segments, so they line up 1:1 with the marks.
           const speakableSegs: { blockIndex: number; markName: string }[] = [];
           for (const entry of getSentences(doc, textWalker, nodeFilter, granularity)) {
             if (isSpeakable(entry.range.toString())) {
@@ -1641,7 +1652,7 @@ export class TTSController extends EventTarget {
     const { doc, index, overlayer } = content;
     if (!doc || index === undefined || index !== this.#ttsSectionIndex) return;
     try {
-      const cfi = this.view.getCFI(index, range);
+      const cfi = this.view.getCFI(index, expandRangeOverRuby(range));
       const visibleRange = this.view.resolveCFI(cfi).anchor(doc);
       if (!visibleRange) return;
       const { style, color } = this.options;
@@ -2495,7 +2506,9 @@ export class TTSController extends EventTarget {
         if (a) range.setStart(a.startContainer, a.startOffset);
         const b = index === end.sectionIndex && this.view.resolveCFI(end.cfi).anchor(doc);
         if (b) range.setEnd(b.endContainer, b.endOffset);
-        overlayer?.add(LOOP_KEY, range, drawLoopTint, { color: this.options.color });
+        overlayer?.add(LOOP_KEY, expandRangeOverRuby(range), drawLoopTint, {
+          color: this.options.color,
+        });
       } catch {}
     }
   }
@@ -2959,8 +2972,9 @@ export class TTSController extends EventTarget {
   dispatchSpeakMark(
     mark?: TTSMark,
     startingPlayback = false,
-  ): { sectionIndex: number; sentenceIndex: number } | null {
-    let located: { sectionIndex: number; sentenceIndex: number } | null = null;
+  ): { sectionIndex: number; ordinal: number } | null {
+    // Where the audible sentence sits in the section manifest, for the cache.
+    let located: { sectionIndex: number; ordinal: number } | null = null;
     this.#resetSpeakWords();
     // A recording can mark single words, but the notification names the sentence.
     const sentence = mark && this.#narratedSection?.sentenceByMark(mark.name);
@@ -2994,11 +3008,9 @@ export class TTSController extends EventTarget {
           // audible sentence for position reporting.
           this.#sectionTimeline.refresh();
           this.#currentSentenceIndex = this.#sectionTimeline.indexOfRange(range);
-          if (this.#currentSentenceIndex >= 0) {
-            located = {
-              sectionIndex: this.#ttsSectionIndex,
-              sentenceIndex: this.#currentSentenceIndex,
-            };
+          const ordinal = this.#manifestOrdinals[this.#currentSentenceIndex] ?? -1;
+          if (ordinal >= 0) {
+            located = { sectionIndex: this.#ttsSectionIndex, ordinal };
           }
         }
         const playbackRange =
@@ -3040,7 +3052,7 @@ export class TTSController extends EventTarget {
     overlayer?.remove(SENTENCE_KEY);
     if (!this.sentenceTint || !content?.doc || content.index !== this.#ttsSectionIndex) return;
     try {
-      const cfi = this.view.getCFI(content.index, range);
+      const cfi = this.view.getCFI(content.index, expandRangeOverRuby(range));
       const visibleRange = this.view.resolveCFI(cfi).anchor(content.doc);
       if (!visibleRange) return;
       overlayer?.add(SENTENCE_KEY, visibleRange, drawSentenceTint, { color: this.options.color });
