@@ -182,17 +182,9 @@ export const getSectionDocumentType = (type: string) =>
 // dropped. Rewriting each element to its local name in the same namespace leaves the
 // drawing identical and lets the sanitizer see the tags it knows.
 //
-// An attribute keeps its prefix when the name cannot lose it: `xlink:` and `xml:` are the
-// ones a name means something by, and `xmlns` is reserved, so `setAttributeNS` refuses a
-// bare `xmlns` outside the XMLNS namespace (`a:xmlns="metadata"` is valid XML).
-const PREFIX_KEPT_ON_ATTRIBUTE = ['xlink', 'xml', 'xmlns'];
-
-function keepsAttributePrefix(attr: Attr): boolean {
-  return (
-    !attr.prefix || attr.localName === 'xmlns' || PREFIX_KEPT_ON_ATTRIBUTE.includes(attr.prefix)
-  );
-}
-
+// Attributes are copied as they stand. Without its prefix, `x:href` in another namespace
+// would be named `href` too, and `getAttribute('href')` could then read it in place of the
+// real one, letting an external `<use>` pass `removeNonLocalUses`.
 function hasPrefixedElement(root: Element): boolean {
   return root.prefix !== null || [...root.getElementsByTagName('*')].some((el) => el.prefix);
 }
@@ -201,13 +193,7 @@ function dropElementPrefixes(root: Element): Element {
   const doc = root.ownerDocument;
   const rebuild = (el: Element): Element => {
     const clean = doc.createElementNS(el.namespaceURI, el.localName);
-    for (const attr of [...el.attributes]) {
-      if (keepsAttributePrefix(attr)) {
-        clean.setAttributeNodeNS(attr.cloneNode() as Attr);
-      } else {
-        clean.setAttributeNS(attr.namespaceURI, attr.localName, attr.value);
-      }
-    }
+    for (const attr of [...el.attributes]) clean.setAttributeNodeNS(attr.cloneNode() as Attr);
     for (const child of [...el.childNodes]) {
       clean.appendChild(child.nodeType === 1 ? rebuild(child as Element) : child.cloneNode(true));
     }

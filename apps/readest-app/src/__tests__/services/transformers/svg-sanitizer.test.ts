@@ -67,6 +67,15 @@ describe('SVG content document sanitization', () => {
     expect(doc.querySelector('text')?.textContent).toBe('Chapter');
   });
 
+  it('removes a prefixed <use> whose foreign-namespace attribute looks like a local href', () => {
+    const svg = `<s:svg xmlns:s="http://www.w3.org/2000/svg" xmlns:x="urn:x">
+      <s:use x:href="#a" href="https://evil.example/e.svg#b"/>
+    </s:svg>`;
+    const doc = new DOMParser().parseFromString(sanitizeSvg(svg), 'image/svg+xml');
+    expect(doc.querySelector('parsererror')).toBeNull();
+    expect(doc.querySelector('use')).toBeNull();
+  });
+
   it('keeps a prefixed attribute whose local name is the reserved xmlns', () => {
     const svg = `<s:svg xmlns:s="http://www.w3.org/2000/svg" xmlns:a="urn:meta" viewBox="0 0 40 40">
       <s:rect a:xmlns="metadata" width="40" height="40"/>
