@@ -23,6 +23,8 @@ const PHOTO = {
 type Viewport = { width: number; height: number; transform: number[]; offsetX: number };
 let operatorList: { fnArray: number[]; argsArray: unknown[][] };
 let renders: { canvasContext: CanvasRenderingContext2D; viewport: Viewport; size?: number[] }[];
+// Holds the next render open until it resolves.
+let heldRender: Promise<void> | null;
 
 vi.mock('@pdfjs/pdf.min.mjs', () => {
   class PDFDataRangeTransport {
@@ -57,7 +59,8 @@ vi.mock('@pdfjs/pdf.min.mjs', () => {
         // the canvas is released once rendered, so note its size now
         const { width, height } = params.canvasContext.canvas;
         renders.push({ ...params, size: [width, height] });
-        const task = { promise: Promise.resolve(), cancel: vi.fn() };
+        const task = { promise: heldRender ?? Promise.resolve(), cancel: vi.fn() };
+        heldRender = null;
         page._intentStates.set('display', { renderTasks: new Set([{ task }]), operatorList });
         return task;
       },
@@ -116,6 +119,7 @@ const png = new Blob(['png'], { type: 'image/png' });
 
 beforeEach(() => {
   renders = [];
+  heldRender = null;
   operatorList = { fnArray: [], argsArray: [] };
   vi.stubGlobal('devicePixelRatio', 1);
   vi.stubGlobal(
@@ -165,9 +169,24 @@ describe('PDF getImageAt (#6558)', () => {
   it('copies it at the new zoom while that zoom waits to be drawn', async () => {
     operatorList = PHOTO;
     const doc = await renderWith();
+    let release!: () => void;
+    heldRender = new Promise((resolve) => {
+      release = resolve;
+    });
     const drawn = zoomTo(2);
-    const copy = doc.getImageAt!(200, 1300)!;
-    await drawn;
+    let copy: () => Promise<Blob>;
+    try {
+      await vi.waitFor(() => expect(heldRender, 'the page is being drawn again').toBeNull());
+      copy = doc.getImageAt!(200, 1300)!;
+      renders = [];
+      await copy();
+      expect(renders[0]!.size).toEqual([400, 200]);
+    } finally {
+      // Pages are drawn one at a time, so a held one would hold up later tests.
+      release();
+      await drawn;
+    }
+    // And from a menu opened then, once the page is drawn.
     renders = [];
     await copy();
     expect(renders[0]!.size).toEqual([400, 200]);
@@ -220,6 +239,17 @@ describe('PDF getImageAt (#6558)', () => {
     await doc.getImageAt!(100, 650)!();
     expect(renders[0]!.viewport.width).toBeCloseTo(600 * scale, 6);
     expect(renders[0]!.size![0]).toBeGreaterThanOrEqual(200 * scale);
+  });
+
+  it('maps a point down the page by the bitmap height where the page bitmap is held back', async () => {
+    // Held back, the bitmap is 299x399 for a 1344x1792 page: a little more
+    // of it per CSS pixel down than across.
+    vi.stubGlobal('screen', { width: 200, height: 200 });
+    operatorList = PHOTO;
+    const doc = await renderWith();
+    await zoomTo(2.24);
+    expect(doc.getImageAt!(336, 1571)).toEqual(expect.any(Function));
+    expect(doc.getImageAt!(336, 1572)).toBeNull();
   });
 
   it('covers a page-sized scan too', async () => {

@@ -91,6 +91,35 @@ const zoom = (scale: number) => {
   return { before, done };
 };
 
+type Page = { render: (...args: unknown[]) => { promise: Promise<void> } };
+// Tells each page render as it starts, with how many are under way, by way of
+// pdf.js's page class, taken from a page of another document.
+const watchRenders = async (onStart: (drawing: number) => void) => {
+  const { pdfjsLib } = globalThis as unknown as {
+    pdfjsLib: {
+      getDocument: (src: object) => {
+        promise: Promise<{ getPage: (n: number) => Promise<Page> }>;
+        destroy: () => void;
+      };
+    };
+  };
+  const task = pdfjsLib.getDocument({ data: new Uint8Array(await makeBlankPDF().arrayBuffer()) });
+  const page = Object.getPrototypeOf(await (await task.promise).getPage(1)) as Page;
+  const render = page.render;
+  let drawing = 0;
+  page.render = function (this: Page, ...args) {
+    const renderTask = render.apply(this, args);
+    onStart(++drawing);
+    const done = () => drawing--;
+    renderTask.promise.then(done, done);
+    return renderTask;
+  };
+  return () => {
+    page.render = render;
+    task.destroy();
+  };
+};
+
 describe('PDF pages drawn again for a zoom', () => {
   it('shows the last drawing at the new size until then', async () => {
     const { before, done } = zoom(2);
@@ -106,34 +135,14 @@ describe('PDF pages drawn again for a zoom', () => {
   });
 
   it('draws one page at a time', async () => {
-    type Page = { render: (...args: unknown[]) => { promise: Promise<void> } };
-    const { pdfjsLib } = globalThis as unknown as {
-      pdfjsLib: {
-        getDocument: (src: object) => {
-          promise: Promise<{ getPage: (n: number) => Promise<Page> }>;
-          destroy: () => void;
-        };
-      };
-    };
-    const data = new Uint8Array(await makeBlankPDF().arrayBuffer());
-    const task = pdfjsLib.getDocument({ data });
-    const pdf = await task.promise;
-    const page = Object.getPrototypeOf(await pdf.getPage(1)) as Page;
-    const render = page.render;
-    let drawing = 0;
     let most = 0;
-    page.render = function (this: Page, ...args) {
-      const task = render.apply(this, args);
-      most = Math.max(most, ++drawing);
-      const done = () => drawing--;
-      task.promise.then(done, done);
-      return task;
-    };
+    const stop = await watchRenders((drawing) => {
+      most = Math.max(most, drawing);
+    });
     try {
       expect(await zoom(2).done).toEqual([2, 1, 0]);
     } finally {
-      page.render = render;
-      task.destroy();
+      stop();
     }
     expect(most).toBe(1);
   });
@@ -163,9 +172,22 @@ describe('PDF pages drawn again for a zoom', () => {
   });
 
   it('goes on when a page is taken away while it waits or draws', async () => {
-    zoom(2);
-    frames[2]!.remove();
-    frames[1]!.remove();
-    await expect.poll(() => getCanvas(0).width).toBe(400 * devicePixelRatio);
+    let started!: () => void;
+    const drawing = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const stop = await watchRenders(() => started());
+    try {
+      const { done } = zoom(2);
+      await drawing;
+      // The page in view is being drawn and the next one waits.
+      frames[2]!.remove();
+      frames[1]!.remove();
+      const width = () => getCanvas(0).width;
+      await expect.poll(width, 'the page left is drawn').toBe(400 * devicePixelRatio);
+      await done;
+    } finally {
+      stop();
+    }
   });
 });
