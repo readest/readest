@@ -475,6 +475,7 @@ export class MediaOverlayClient implements TTSClient {
     // element, and the reference is dropped below — silence it here or the
     // recording plays on under the engine that took over.
     this.#audio?.pause();
+    this.#audio?.destroy?.();
     this.#currentPar = null;
     this.#playedPar = null;
     this.#rolledInto = null;
@@ -496,7 +497,7 @@ export class MediaOverlayClient implements TTSClient {
   #parsFor(ssml: string): NarrationPar[] {
     const section = this.#section;
     if (!section) return [];
-    const { marks } = parseSSMLMarks(ssml, this.#lang);
+    const { marks } = parseSSMLMarks(ssml, this.#lang, { keepPunctuationMarks: true });
     const pars: NarrationPar[] = [];
     for (const mark of marks) {
       const par = section.parByMark(mark.name);
