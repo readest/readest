@@ -161,6 +161,9 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
   // also while a failed pull waits for the network, gives the device a
   // position of its own.
   const locationAtFirstPull = useRef<string | undefined>(undefined);
+  // Pulls can overlap (coming back online and to the window at once): an
+  // older one that fails must not undo a newer one.
+  const pullSeq = useRef(0);
   useEffect(() => {
     const config = getConfig(bookKey);
     if (config && !config.location) noLocalProgressRef.current = true;
@@ -567,6 +570,7 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       }
 
       setSyncState('checking');
+      const pull = ++pullSeq.current;
       if (noLocalProgressRef.current)
         locationAtFirstPull.current ??= getProgress(bookKey)?.location;
       if (onResume) await pendingResumePush.current;
@@ -596,6 +600,7 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       // A failed read is no answer: 'synced' would let the next page turn or
       // leaving the window upload this position over a newer one (#8672).
       if (!remoteProgress && pullError) {
+        if (pull !== pullSeq.current) return;
         pushProgress.cancel();
         setSyncState('error');
         return;
@@ -739,9 +744,10 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
     syncRefs.current.pullProgress();
   }, [appService, kosyncClient, progress?.location, documentDigest]);
 
-  // A pull that failed runs again when the network comes back.
+  // A pull that failed, or is still waiting on a connection that dropped,
+  // runs again when the network comes back.
   useEffect(() => {
-    if (syncState !== 'error') return;
+    if (syncState !== 'error' && syncState !== 'checking') return;
     const retry = () => syncRefs.current.pullProgress();
     window.addEventListener('online', retry);
     return () => window.removeEventListener('online', retry);

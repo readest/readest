@@ -1770,6 +1770,68 @@ describe('useKOSync — a pull that fails (#8672)', () => {
     expect(result.current.syncState).toBe('synced');
   });
 
+  test('an older pull that fails after a newer one succeeded does not stop uploads', async () => {
+    failPull();
+    const { result, rerender } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+
+    // Coming back online starts a pull that hangs; returning to the window
+    // starts another, which answers first.
+    let failOld: () => void = () => {};
+    h.getProgressMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          failOld = () => {
+            h.clientError = 'Connection error.';
+            resolve(null);
+          };
+        }),
+    );
+    await goOnline();
+    answerPull();
+    h.remote = { ...h.remote, timestamp: 1 };
+    await act(async () => {
+      h.activeCallback?.(true);
+      await flushMicrotasks();
+    });
+    expect(result.current.syncState).toBe('synced');
+
+    await act(async () => {
+      failOld();
+      await flushMicrotasks();
+    });
+    await turnPage(rerender);
+
+    expect(result.current.syncState).toBe('synced');
+    expect(h.updateProgressMock).toHaveBeenCalled();
+  });
+
+  test('a pull still waiting when the network comes back is started again', async () => {
+    let failFirst: () => void = () => {};
+    h.getProgressMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          failFirst = () => {
+            h.clientError = 'Connection error.';
+            resolve(null);
+          };
+        }),
+    );
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('checking');
+
+    answerPull();
+    await goOnline();
+    await act(async () => {
+      failFirst();
+      await flushMicrotasks();
+    });
+
+    expect(h.getProgressMock).toHaveBeenCalledTimes(2);
+    expect(result.current.syncState).toBe('synced');
+  });
+
   test('a book with no position here keeps what was read offline once the pull succeeds', async () => {
     // Created on this open: the local record is newer than the server's report.
     h.config = { updatedAt: Date.now(), xpointer: '', location: undefined };
