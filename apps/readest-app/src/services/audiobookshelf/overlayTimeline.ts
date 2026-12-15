@@ -147,10 +147,6 @@ export const loadOverlayTimeline = async (
 
 /** True when the recording is as long as the audiobook, so they can be taken as the same one. */
 export const matchesAudiobook = (timeline: OverlayTimeline, audiobookDuration: number): boolean =>
-  Number.isFinite(timeline.duration) &&
-  timeline.duration > 0 &&
-  Number.isFinite(audiobookDuration) &&
-  audiobookDuration > 0 &&
   Math.abs(timeline.duration - audiobookDuration) <= DURATION_TOLERANCE_SEC;
 
 /** The element being narrated at `seconds` into the audiobook. */

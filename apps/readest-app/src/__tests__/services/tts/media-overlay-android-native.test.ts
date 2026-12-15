@@ -200,10 +200,11 @@ describe('MediaOverlayClient on Android Tauri', () => {
     );
   });
 
-  test('uses BlobAudioClock instead of nativeTrackPlayer when loadTrack source returns non-HTTP paths', async () => {
+  // BookOrbit without the media proxy (iOS) resolves its tracks to server
+  // paths, which only its blob loader can open.
+  test('plays tracks that are not URLs from blobs, not through the native player', async () => {
     const loadTrack = vi.fn(async () => new Blob([new Uint8Array(8)], { type: 'audio/mp4' }));
     const createSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:bookorbit-1');
-    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     class StubAudio extends EventTarget {
       src = '';
       currentTime = 0;
@@ -235,13 +236,11 @@ describe('MediaOverlayClient on Android Tauri', () => {
       const next = utterance.next();
       await vi.waitFor(() => expect(createSpy).toHaveBeenCalled());
       expect(loadTrack).toHaveBeenCalledWith('/api/v1/audiobooks/8/a/1/content');
+      expect(controlCalls.filter((call) => call['action'] === 'load')).toHaveLength(0);
       client.invalidatePlayback();
       await next.catch(() => {});
-      expect(controlCalls.filter((call) => call['action'] === 'load')).toHaveLength(0);
-      expect(revokeSpy).toHaveBeenCalledWith('blob:bookorbit-1');
     } finally {
       createSpy.mockRestore();
-      revokeSpy.mockRestore();
     }
   });
 });

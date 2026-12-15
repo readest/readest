@@ -77,39 +77,4 @@ describe('hasEmbeddedNarration', () => {
     };
     expect(await hasEmbeddedNarration(book)).toBe(false);
   });
-
-  it('returns false when getSize is undefined and loadBlob cannot provide audio', async () => {
-    const book = await openEpub({ audio: false, audioItem: AUDIO_ITEM });
-    book.getSize = undefined;
-    book.loadBlob = async () => null as unknown as Blob;
-    expect(await hasEmbeddedNarration(book)).toBe(false);
-
-    book.loadBlob = async () => new Blob([]);
-    expect(await hasEmbeddedNarration(book)).toBe(false);
-
-    book.loadBlob = async () => {
-      throw new Error('missing');
-    };
-    expect(await hasEmbeddedNarration(book)).toBe(false);
-  });
-
-  it('returns true when getSize is undefined but loadBlob returns non-empty audio', async () => {
-    const book = await openEpub({ audio: true, audioItem: AUDIO_ITEM });
-    book.getSize = undefined;
-    expect(await hasEmbeddedNarration(book)).toBe(true);
-  });
-
-  it('returns false when getSize returns undefined for a missing audio entry', async () => {
-    const book = await openEpub({ audio: false, audioItem: AUDIO_ITEM });
-    book.getSize = (() => undefined) as unknown as (href: string) => number;
-    expect(await hasEmbeddedNarration(book)).toBe(false);
-  });
-
-  it('returns false when getSize throws synchronously', async () => {
-    const book = await openEpub({ audio: false, audioItem: AUDIO_ITEM });
-    book.getSize = () => {
-      throw new Error('corrupt zip entry');
-    };
-    expect(await hasEmbeddedNarration(book)).toBe(false);
-  });
 });

@@ -182,17 +182,7 @@ vi.mock('@/hooks/useTranslation', () => ({
 
 // Track TTSController instantiations — this is the assertion target.
 const ttsControllerInstances: unknown[] = [];
-const mockLoadOverlayRecording = vi.hoisted(() =>
-  vi.fn<
-    (
-      appService: unknown,
-      book: unknown,
-      bookDoc: unknown,
-      paired?: unknown,
-      onMismatch?: () => void,
-    ) => Promise<{ href: string; offsets: Map<string, number> } | null>
-  >(async () => null),
-);
+const mockLoadOverlayRecording = vi.hoisted(() => vi.fn(async () => null));
 vi.mock('@/services/audiobookshelf/overlayRecording', () => ({
   loadOverlayRecording: mockLoadOverlayRecording,
 }));
@@ -3299,138 +3289,49 @@ describe('useTTSControl quota toast', () => {
   });
 });
 
-describe('useTTSControl overlay mismatch warning toast', () => {
-  let dispatchSpy: ReturnType<typeof vi.spyOn>;
-  const pairedAudiobook = {
+describe('useTTSControl overlay recording', () => {
+  const audiobook = {
     version: 1 as const,
     files: [{ id: 'f0', name: 'book.m4b', path: 'book-1/audiobook/book.m4b', duration: 60 }],
     chapters: [{ id: 'f0:0', fileId: 'f0', label: 'Ch 1', start: 0, end: 60 }],
-    mappings: [{ ebookChapterId: 'ch1.xhtml', audioChapterId: 'f0:0' }],
+    mappings: [],
     createdAt: 100,
   };
 
   beforeEach(() => {
     ttsControllerInstances.length = 0;
     pendingInitResolvers.length = 0;
-    mockLoadOverlayRecording.mockReset().mockResolvedValue(null);
+    mockLoadOverlayRecording.mockClear();
     mockSessionManager.claim.mockClear();
     mockSessionManager.getSessionByHash.mockReturnValue(null);
     mockSessionManager.getActiveSession.mockReturnValue(null);
-    (mockBookData as { config?: { audiobook?: typeof pairedAudiobook } }).config = {
-      audiobook: pairedAudiobook,
-    };
-    (mockViewSettings as { ttsUseNarration?: boolean }).ttsUseNarration = undefined;
-    dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    (mockBookData as { config?: unknown }).config = { audiobook };
   });
 
   afterEach(() => {
-    dispatchSpy.mockRestore();
     delete (mockBookData as { config?: unknown }).config;
-    delete (mockViewSettings as { ttsUseNarration?: boolean }).ttsUseNarration;
     cleanup();
   });
 
-  const triggerSpeak = async (usesAudioTransport = true) => {
+  // An audio-stripped ebook paired with its audiobook reads it with highlights.
+  it('looks for the recording in the audiobook paired with the book', async () => {
+    render(<Harness />);
     await act(async () => {
       const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
       for (let i = 0; i < 10; i++) await Promise.resolve();
-      const controller = ttsControllerInstances.at(-1) as {
-        loadOverlayRecording?: () => Promise<unknown>;
-        usesAudioTransport: ReturnType<typeof vi.fn>;
-      };
-      controller.usesAudioTransport.mockReturnValue(usesAudioTransport);
-      await controller.loadOverlayRecording?.();
       while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
       await p;
     });
-  };
-
-  it('passes config.audiobook and warns about missing text highlighting on chapter-level fallback, deduplicated per pairing', async () => {
-    mockLoadOverlayRecording.mockImplementation(
-      async (_appService, _book, _bookDoc, _paired, onMismatch) => {
-        onMismatch?.();
-        return null;
-      },
-    );
-    render(<Harness />);
-    await triggerSpeak(true);
+    const controller = ttsControllerInstances[0] as {
+      loadOverlayRecording: () => Promise<unknown>;
+    };
+    await controller.loadOverlayRecording();
 
     expect(mockLoadOverlayRecording).toHaveBeenCalledWith(
       expect.anything(),
       mockBookData.book,
       mockView.book,
-      pairedAudiobook,
-      expect.any(Function),
-    );
-    const warningCalls = () =>
-      dispatchSpy.mock.calls.filter(
-        ([event, detail]: [string, { type?: string }]) =>
-          event === 'toast' && detail?.type === 'warning',
-      );
-    expect(warningCalls()).toHaveLength(1);
-    expect((warningCalls()[0]![1] as { message: string }).message).toContain(
-      'without text highlighting',
-    );
-
-    // Repeating start for the exact same pairing does not spam the toast.
-    await triggerSpeak(true);
-    expect(warningCalls()).toHaveLength(1);
-
-    // Pairing a different audiobook warns again.
-    (mockBookData as { config?: { audiobook?: typeof pairedAudiobook } }).config = {
-      audiobook: { ...pairedAudiobook, createdAt: 200 },
-    };
-    await triggerSpeak(true);
-    expect(warningCalls()).toHaveLength(2);
-  });
-
-  it('warns about synthesized voice fallback when paired audiobook has no audio transport', async () => {
-    mockLoadOverlayRecording.mockImplementation(
-      async (_appService, _book, _bookDoc, _paired, onMismatch) => {
-        onMismatch?.();
-        return null;
-      },
-    );
-    render(<Harness />);
-    await triggerSpeak(false);
-
-    expect(dispatchSpy).toHaveBeenCalledWith(
-      'toast',
-      expect.objectContaining({
-        type: 'warning',
-        message: expect.stringContaining('synthesized voice'),
-      }),
-    );
-  });
-
-  it('suppresses the warning toast when ttsUseNarration is false', async () => {
-    (mockViewSettings as { ttsUseNarration?: boolean }).ttsUseNarration = false;
-    mockLoadOverlayRecording.mockImplementation(
-      async (_appService, _book, _bookDoc, _paired, onMismatch) => {
-        onMismatch?.();
-        return null;
-      },
-    );
-    render(<Harness />);
-    await triggerSpeak(true);
-
-    expect(dispatchSpy).not.toHaveBeenCalledWith(
-      'toast',
-      expect.objectContaining({ type: 'warning' }),
-    );
-  });
-
-  it('does not dispatch a warning toast when timelines match', async () => {
-    mockLoadOverlayRecording.mockResolvedValue({
-      href: 'bookorbit://8',
-      offsets: new Map(),
-    });
-    render(<Harness />);
-    await triggerSpeak(false);
-
-    expect(dispatchSpy).not.toHaveBeenCalledWith(
-      'toast',
-      expect.objectContaining({ type: 'warning' }),
+      audiobook,
     );
   });
 });

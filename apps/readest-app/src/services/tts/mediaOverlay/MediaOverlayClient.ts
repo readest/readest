@@ -343,8 +343,12 @@ export class MediaOverlayClient implements TTSClient {
     if (tracks?.length) {
       let player: NarrationTrackPlayer;
       let native = false;
+      // A source with a blob loader may still resolve real URLs (BookOrbit
+      // does when the media proxy is up), and those stream and seek, so the
+      // blob clock is only for the tracks that are not URLs: the native player
+      // can't open BookOrbit's server paths either (iOS has no proxy).
       const loadTrack = this.#source.loadTrack;
-      const streamable = tracks.every((track) => /^https?:\/\//i.test(track.url));
+      const streamable = tracks.every((track) => /^https?:\/\//.test(track.url));
       if (this.#native && this.#player?.supportsStreaming && (!loadTrack || streamable)) {
         // Same reasoning as the native branch below: never #releaseAudio here.
         this.#cancelHandover();
@@ -353,9 +357,6 @@ export class MediaOverlayClient implements TTSClient {
         native = true;
       } else {
         this.#releaseAudio();
-        // A source with a blob loader may still resolve real URLs (BookOrbit
-        // does when the media proxy is up), and those stream and seek, so the
-        // blob clock is only for the tracks that are not URLs.
         player = loadTrack && !streamable ? new BlobAudioClock(loadTrack) : new HtmlAudioClock();
       }
       const clock = new MultiTrackNarrationClock(tracks, player);
@@ -475,8 +476,6 @@ export class MediaOverlayClient implements TTSClient {
     // element, and the reference is dropped below — silence it here or the
     // recording plays on under the engine that took over.
     this.#audio?.pause();
-    this.#audio?.destroy?.();
-    this.#nativeTracks = null;
     this.#currentPar = null;
     this.#playedPar = null;
     this.#rolledInto = null;

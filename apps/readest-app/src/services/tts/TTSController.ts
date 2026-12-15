@@ -326,7 +326,6 @@ export class TTSController extends EventTarget {
   loadOverlayRecording: (() => Promise<OverlayRecording | null>) | null = null;
   #overlayRecording: OverlayRecording | null = null;
   #pairedAudiobook: PairedAudiobook | null = null;
-  #shutdown = false;
 
   ttsLang: string = '';
   ttsRate: number = 1.0;
@@ -628,13 +627,11 @@ export class TTSController extends EventTarget {
     const availableClients: TTSClient[] = [];
     this.#availableClients = availableClients;
     const embeddedNarration = withinEngineTimeout(hasEmbeddedNarration(this.view?.book), false);
-    const overlayRecording = embeddedNarration.then((embedded) =>
-      embedded || this.#shutdown || !this.loadOverlayRecording
-        ? null
-        : withinEngineTimeout(
-            Promise.resolve().then(() => this.loadOverlayRecording!()),
-            null,
-          ),
+    const overlayRecording = withinEngineTimeout(
+      embeddedNarration.then((embedded) =>
+        embedded ? null : (this.loadOverlayRecording?.() ?? null),
+      ),
+      null,
     );
     // Started together: each can take seconds (Edge synthesizes a probe
     // sentence, system TTS waits for its voices), and play waits on them all.
@@ -691,7 +688,6 @@ export class TTSController extends EventTarget {
     // over the globally remembered preferred client.
     this.#embeddedNarration = await embeddedNarration;
     this.#overlayRecording = await overlayRecording;
-    if (this.#shutdown) return;
     if (this.narrationAvailable) {
       this.#attachNarrationSource(this.view.book);
       if (this.useNarration && (await this.ttsMediaOverlayClient.init())) {
@@ -705,7 +701,7 @@ export class TTSController extends EventTarget {
       this.#attached &&
       (this.#pairedAudiobookAvailable(this.view?.book) ||
         this.#embeddedNarration ||
-        (!!this.#overlayRecording && (!!this.#overlayRecording.source || !!this.appService)))
+        !!this.#overlayRecording)
     );
   }
 
@@ -741,9 +737,8 @@ export class TTSController extends EventTarget {
   }
 
   #usesPairedAudiobook(book: FoliateView['book']): boolean {
-    return (
-      !this.#overlayRecording && !this.#embeddedNarration && this.#pairedAudiobookAvailable(book)
-    );
+    // An audio-stripped ebook's own timings for the paired audiobook win.
+    return !this.#overlayRecording && this.#pairedAudiobookAvailable(book);
   }
 
   #attachNarrationSource(book: FoliateView['book']): void {
@@ -789,13 +784,11 @@ export class TTSController extends EventTarget {
         });
         return;
       }
-      if (this.appService) {
-        this.ttsMediaOverlayClient.attachSource({
-          ...(narrator ? { narrator } : {}),
-          ...this.#localAudioSource(localTracks),
-        });
-        return;
-      }
+      this.ttsMediaOverlayClient.attachSource({
+        ...(narrator ? { narrator } : {}),
+        ...this.#localAudioSource(localTracks),
+      });
+      return;
     }
     this.ttsMediaOverlayClient.attachBook(book);
   }
@@ -835,6 +828,9 @@ export class TTSController extends EventTarget {
     };
   }
 
+  // A paired audiobook on the device. Several files paired with an
+  // audio-stripped ebook play as one timeline: from their paths on mobile,
+  // through the loopback proxy on desktop, from blobs on the web.
   #localAudioSource(localTracks?: OverlayLocalTrack[]) {
     const appService = this.appService!;
     if (localTracks?.length) {
@@ -3250,7 +3246,6 @@ export class TTSController extends EventTarget {
   }
 
   async shutdown() {
-    this.#shutdown = true;
     stopAudioKeepAlive();
     await this.stop();
     // A controller replaced by a newer session leaves that session's text

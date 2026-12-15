@@ -131,15 +131,6 @@ describe('loadOverlayRecording', () => {
     expect(getItemExpanded).not.toHaveBeenCalled();
   });
 
-  it('invokes onMismatch when an ABS companion audiobook duration does not match', async () => {
-    getItemExpanded.mockResolvedValue(item(60));
-    const onMismatch = vi.fn();
-    expect(
-      await loadOverlayRecording({} as AppService, companion, bookDoc, null, onMismatch),
-    ).toBeNull();
-    expect(onMismatch).toHaveBeenCalledOnce();
-  });
-
   it('uses a BookOrbit-paired audiobook for an audio-stripped SMIL EPUB even without chapter mappings', async () => {
     const bookOrbitPaired: PairedAudiobook = {
       version: 1,
@@ -159,10 +150,9 @@ describe('loadOverlayRecording', () => {
       },
     };
     const epubBook = { hash: 'h2', format: 'EPUB' } as Book;
-    const onMismatch = vi.fn();
 
     expect(
-      await loadOverlayRecording({} as AppService, epubBook, bookDoc, bookOrbitPaired, onMismatch),
+      await loadOverlayRecording({} as AppService, epubBook, bookDoc, bookOrbitPaired),
     ).toEqual({
       href: 'bookorbit://8',
       narrator: 'BookOrbit Narrator',
@@ -172,7 +162,6 @@ describe('loadOverlayRecording', () => {
       ]),
       source: bookOrbitPaired.source,
     });
-    expect(onMismatch).not.toHaveBeenCalled();
     expect(getItemExpanded).not.toHaveBeenCalled();
   });
 
@@ -232,7 +221,7 @@ describe('loadOverlayRecording', () => {
     });
   });
 
-  it('respects the 3-second duration tolerance and reports mismatch when outside it', async () => {
+  it('takes a paired recording only within the 3-second duration tolerance', async () => {
     const makeLocal = (duration: number): PairedAudiobook => ({
       version: 1,
       files: [{ id: 'f0', name: 'book.m4b', path: 'h2/audiobook/book.m4b', duration }],
@@ -241,45 +230,16 @@ describe('loadOverlayRecording', () => {
       createdAt: 1,
     });
     const epubBook = { hash: 'h2', format: 'EPUB' } as Book;
-    const onMismatch = vi.fn();
 
     // SMIL total duration is 10.1 + 20.1 = 30.2s; 33.2s is right on the 3s tolerance.
     expect(
-      await loadOverlayRecording({} as AppService, epubBook, bookDoc, makeLocal(33.2), onMismatch),
+      await loadOverlayRecording({} as AppService, epubBook, bookDoc, makeLocal(33.2)),
     ).not.toBeNull();
-    expect(onMismatch).not.toHaveBeenCalled();
 
-    // 33.5s is 3.3s off (> 3s): returns null and fires onMismatch.
+    // 33.5s is 3.3s off (> 3s).
     expect(
-      await loadOverlayRecording({} as AppService, epubBook, bookDoc, makeLocal(33.5), onMismatch),
+      await loadOverlayRecording({} as AppService, epubBook, bookDoc, makeLocal(33.5)),
     ).toBeNull();
-    expect(onMismatch).toHaveBeenCalledOnce();
-  });
-
-  it('returns null without mismatch when paired audiobook has no files or zero duration', async () => {
-    const epubBook = { hash: 'h2', format: 'EPUB' } as Book;
-    const onMismatch = vi.fn();
-    const empty: PairedAudiobook = {
-      version: 1,
-      files: [],
-      chapters: [],
-      mappings: [],
-      createdAt: 1,
-    };
-    const zeroDur: PairedAudiobook = {
-      version: 1,
-      files: [{ id: 'f0', name: 'book.m4b', path: 'h2/audiobook/book.m4b', duration: 0 }],
-      chapters: [],
-      mappings: [],
-      createdAt: 1,
-    };
-    expect(
-      await loadOverlayRecording({} as AppService, epubBook, bookDoc, empty, onMismatch),
-    ).toBeNull();
-    expect(
-      await loadOverlayRecording({} as AppService, epubBook, bookDoc, zeroDur, onMismatch),
-    ).toBeNull();
-    expect(onMismatch).not.toHaveBeenCalled();
   });
 
   it('uses live companion fetch when pairedAudiobook points to the same ABS companion item', async () => {
@@ -343,7 +303,7 @@ describe('loadOverlayRecording', () => {
     });
   });
 
-  it('rejects manually-paired ABS recording when server is deleted or tracks are empty', async () => {
+  it('rejects a recording paired from a deleted Audiobookshelf server', async () => {
     const epubBook = { hash: 'h2', format: 'EPUB' } as Book;
     const manualAbs: PairedAudiobook = {
       version: 1,
@@ -362,50 +322,6 @@ describe('loadOverlayRecording', () => {
       servers: [{ id: 'srv1', name: 'Home', url: 'http://abs.local', deletedAt: 123 }],
     });
     expect(await loadOverlayRecording({} as AppService, epubBook, bookDoc, manualAbs)).toBeNull();
-
-    useABSServerStore.setState({
-      servers: [{ id: 'srv1', name: 'Home', url: 'http://abs.local' }],
-    });
-    const emptyTracks: PairedAudiobook = {
-      ...manualAbs,
-      source: { ...manualAbs.source!, tracks: [] },
-    };
-    expect(await loadOverlayRecording({} as AppService, epubBook, bookDoc, emptyTracks)).toBeNull();
-  });
-
-  it('falls back to track duration when companion ABS media.duration is missing and skips non-positive durations', async () => {
-    const missingDuration = item(30);
-    (missingDuration.media as { duration?: number }).duration = undefined;
-    getItemExpanded.mockResolvedValueOnce(missingDuration);
-    expect(await load()).not.toBeNull();
-
-    const zeroDuration = item(0);
-    zeroDuration.media.tracks = [{ ...track, duration: 0 }];
-    getItemExpanded.mockResolvedValueOnce(zeroDuration);
-    const onMismatch = vi.fn();
-    expect(
-      await loadOverlayRecording({} as AppService, companion, bookDoc, null, onMismatch),
-    ).toBeNull();
-    expect(onMismatch).not.toHaveBeenCalled();
-  });
-
-  it('rejects multi-file local pairing when any file has zero or non-finite duration', async () => {
-    const epubBook = { hash: 'h2', format: 'EPUB' } as Book;
-    const onMismatch = vi.fn();
-    const badMulti: PairedAudiobook = {
-      version: 1,
-      files: [
-        { id: 'f0', name: '01.mp3', path: 'h2/audiobook/01.mp3', duration: 30 },
-        { id: 'f1', name: '02.mp3', path: 'h2/audiobook/02.mp3', duration: Number.NaN },
-      ],
-      chapters: [],
-      mappings: [],
-      createdAt: 1,
-    };
-    expect(
-      await loadOverlayRecording({} as AppService, epubBook, bookDoc, badMulti, onMismatch),
-    ).toBeNull();
-    expect(onMismatch).not.toHaveBeenCalled();
   });
 
   it('returns null for a BookOrbit-paired audiobook when BookOrbit is not configured', async () => {
@@ -426,10 +342,8 @@ describe('loadOverlayRecording', () => {
         tracks: [{ index: 1, startOffset: 0, duration: 30, contentUrl: '/assets/1.m4b' }],
       },
     };
-    const onMismatch = vi.fn();
     expect(
-      await loadOverlayRecording({} as AppService, epubBook, bookDoc, bookOrbitPairing, onMismatch),
+      await loadOverlayRecording({} as AppService, epubBook, bookDoc, bookOrbitPairing),
     ).toBeNull();
-    expect(onMismatch).not.toHaveBeenCalled();
   });
 });

@@ -18,10 +18,9 @@ import { openBookOrbitMediaProxy } from './mediaProxy';
  */
 export const bookOrbitNarrationTracks = async (
   source: PairedAudiobookBookOrbitSource,
-): Promise<NarrationTrack[] | null> => {
+): Promise<NarrationTrack[]> => {
   const client = createBookOrbitClient();
-  if (!client) return null;
-  const streamUrl = await openBookOrbitMediaProxy(client);
+  const streamUrl = client ? await openBookOrbitMediaProxy(client) : null;
   return source.tracks.map((track) => ({
     url: streamUrl?.(track.contentUrl) ?? track.contentUrl,
     startOffset: track.startOffset,
