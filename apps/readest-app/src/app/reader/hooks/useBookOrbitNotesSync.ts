@@ -8,6 +8,7 @@ import { isBookOrbitPassEnabled, runBookOrbitNotesPass } from '@/services/bookor
 import { SYNC_NOTES_INTERVAL_SEC } from '@/services/constants';
 import { findTocItemBS } from '@/services/nav';
 import { useBookDataStore, useBookConfig } from '@/store/bookDataStore';
+import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -26,10 +27,11 @@ import { useWindowActiveChanged } from './useWindowActiveChanged';
  */
 export const useBookOrbitNotesSync = (bookKey: string) => {
   const _ = useTranslation();
-  const { appService } = useEnv();
+  const { envConfig, appService } = useEnv();
   const { settings } = useSettingsStore();
   const getConfig = useBookDataStore((s) => s.getConfig);
   const setConfig = useBookDataStore((s) => s.setConfig);
+  const saveConfig = useBookDataStore((s) => s.saveConfig);
   const getBookData = useBookDataStore((s) => s.getBookData);
   const { getView } = useReaderStore();
 
@@ -134,16 +136,30 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
   );
 
   const mergeNotes = useCallback(
-    (upserts: BookNote[], deleteNoteIds: string[]) => {
+    async (upserts: BookNote[], deleteNoteIds: string[]) => {
       const config = getConfig(bookKey);
-      if (!config) return;
+      // The pass acks what this merge takes, so a merge that can't be saved must fail.
+      if (!config) throw new Error('BookOrbit notes merge: book config is gone');
       const view = getView(bookKey);
       const byId = new Map((config.booknotes ?? []).map((note) => [note.id, note]));
+      // Deletes go first: a highlight deleted and made again at one position
+      // arrives as a delete and an add for the same note id.
+      const deletedNow = new Set<string>();
+      const now = Date.now();
+      for (const noteId of deleteNoteIds) {
+        const existing = byId.get(noteId);
+        if (existing && !existing.deletedAt) {
+          const removed = { ...existing, deletedAt: now, updatedAt: now };
+          byId.set(noteId, removed);
+          deletedNow.add(noteId);
+          if (removed.cfi) view?.addAnnotation(removed, true);
+        }
+      }
       const applied: BookNote[] = [];
       for (const upsert of upserts) {
         const existing = byId.get(upsert.id);
         if (existing) {
-          if (existing.updatedAt <= upsert.updatedAt) {
+          if (existing.updatedAt <= upsert.updatedAt || deletedNow.has(upsert.id)) {
             const merged = { ...existing, ...upsert };
             byId.set(upsert.id, merged);
             applied.push(merged);
@@ -153,16 +169,12 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
           applied.push(upsert);
         }
       }
-      const now = Date.now();
-      for (const noteId of deleteNoteIds) {
-        const existing = byId.get(noteId);
-        if (existing && !existing.deletedAt) {
-          const removed = { ...existing, deletedAt: now, updatedAt: now };
-          byId.set(noteId, removed);
-          if (removed.cfi) view?.addAnnotation(removed, true);
-        }
-      }
+      if (applied.length === 0 && deletedNow.size === 0) return;
       setConfig(bookKey, { booknotes: Array.from(byId.values()) });
+      const saved = getConfig(bookKey);
+      if (saved) {
+        await saveConfig(envConfig, bookKey, saved, useSettingsStore.getState().settings);
+      }
       for (const note of applied) {
         if (!note.deletedAt && note.cfi && note.type === 'annotation') {
           const index = getIndexFromCfi(note.cfi);
@@ -172,7 +184,7 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
         }
       }
     },
-    [bookKey, getConfig, setConfig, getView],
+    [bookKey, envConfig, getConfig, setConfig, saveConfig, getView],
   );
 
   const runPass = useCallback(async () => {
@@ -192,6 +204,8 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
     passRunning.current = true;
     const notes = { connector: 'bookorbit', kind: 'notes', bookTitle: book.title } as const;
     const counts = { pushed: 0, pulled: 0 };
+    // Finishing at 100% updates the library row, not bookData's copy of the book.
+    const status = useLibraryStore.getState().getBookByHash(book.hash) ?? book;
     try {
       await runBookOrbitNotesPass(
         {
@@ -201,8 +215,8 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
             hash: book.hash,
             title: book.title,
             author: book.author,
-            readingStatus: book.readingStatus,
-            readingStatusUpdatedAt: book.readingStatusUpdatedAt,
+            readingStatus: status.readingStatus,
+            readingStatusUpdatedAt: status.readingStatusUpdatedAt,
           },
           getNotes: () => getConfig(bookKey)?.booknotes ?? [],
           mergeNotes,

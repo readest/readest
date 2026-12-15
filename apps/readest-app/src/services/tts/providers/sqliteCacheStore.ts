@@ -370,7 +370,8 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
 
   // Ordered mark names for a section, from the timeline enumeration. An
   // identical re-registration keeps the recorded keys; a changed list (voice
-  // or text changes reshape marks rarely; section edits do) resets them.
+  // or text changes reshape marks rarely; section edits do) keeps the keys of
+  // the marks it still has.
   async registerSectionMarks(section: number, marks: string[]): Promise<void> {
     await this.#ensureSchema();
     const fingerprint = md5(JSON.stringify(marks));
@@ -384,20 +385,31 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
       fingerprint,
       this.#now(),
     ]);
+    // A recorded key belongs to its mark, not its ordinal: when marks move
+    // (a list that dropped a "****" separator), each keeps its own key.
+    const recorded = await this.#db.select<DatabaseRow & { mark: string; key: string }>(
+      'SELECT mark, key FROM manifest_marks WHERE section = ? AND key IS NOT NULL',
+      [section],
+    );
+    const keyOf = new Map(recorded.map((row) => [row.mark, row.key]));
     // Idempotent per row instead of DELETE-then-INSERT: two concurrent
     // registrations of the same section (live enumeration + a download, or a
     // re-run) would otherwise both delete and then collide on the
     // (section, ordinal) primary key. UPSERT keeps each ordinal unique and
-    // preserves a key already recorded for an unchanged mark; a trailing
-    // DELETE trims ordinals left over from a shorter new manifest.
+    // keeps the key in place for an unchanged mark (one recorded meanwhile
+    // too); a trailing DELETE trims ordinals left over from a shorter new
+    // manifest.
     // Many rows per statement: each is a round trip to the database worker.
     for (let start = 0; start < marks.length; start += BATCH_ROWS) {
       const batch = marks.slice(start, start + BATCH_ROWS);
       await this.#db.execute(
         `INSERT INTO manifest_marks (section, ordinal, mark, key)
-         VALUES ${batch.map(() => '(?, ?, ?, NULL)').join(', ')}
-         ON CONFLICT(section, ordinal) DO UPDATE SET mark = excluded.mark`,
-        batch.flatMap((mark, i) => [section, start + i, mark]),
+         VALUES ${batch.map(() => '(?, ?, ?, ?)').join(', ')}
+         ON CONFLICT(section, ordinal) DO UPDATE SET
+           key = CASE WHEN manifest_marks.mark = excluded.mark
+                      THEN manifest_marks.key ELSE excluded.key END,
+           mark = excluded.mark`,
+        batch.flatMap((mark, i) => [section, start + i, mark, keyOf.get(mark) ?? null]),
       );
     }
     await this.#db.execute('DELETE FROM manifest_marks WHERE section = ? AND ordinal >= ?', [
