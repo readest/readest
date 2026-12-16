@@ -10,7 +10,6 @@ import {
   copyFile,
   stat,
   BaseDirectory,
-  WriteFileOptions,
   DirEntry,
 } from '@tauri-apps/plugin-fs';
 import { invoke, convertFileSrc } from '@tauri-apps/api/core';
@@ -145,27 +144,8 @@ const forgetDirKnown = (base: BaseDir, dir: string) => {
   knownExistingDirs.delete(dirCacheKey(base, dir));
 };
 
-/**
- * Helper used by `writeFile` / `copyFile`. If we already know this
- * directory exists, returns immediately. Otherwise performs the normal
- * `exists` IPC + `createDir` fallback and records the result in the
- * cache so subsequent writes skip both round-trips.
- *
- * `dir` may be the empty string, which represents the BaseDir itself
- * (i.e. when writing a root-level file like `settings.json` whose
- * `getDirPath` is ""). On a fresh install the BaseDir may not exist
- * yet — the underlying Tauri `exists("", base)` / `createDir("", base,
- * recursive)` calls handle the empty path correctly by operating on
- * the BaseDir itself, so we must NOT short-circuit on empty string.
- */
-async function ensureDirExists(
-  self: {
-    exists: (path: string, base: BaseDir) => Promise<boolean>;
-    createDir: (path: string, base: BaseDir, recursive?: boolean) => Promise<void>;
-  },
-  dir: string,
-  base: BaseDir,
-): Promise<void> {
+// An empty directory means the base itself, which may still need creating on first use.
+async function ensureDirExists(self: FileSystem, dir: string, base: BaseDir) {
   const key = dirCacheKey(base, dir);
   if (knownExistingDirs.has(key)) return;
   if (!(await self.exists(dir, base))) {
@@ -306,6 +286,23 @@ const getPathResolver = ({
   };
 };
 
+// Older WebViews without Web Locks can still serialize imports in this window.
+let lastFileWrite = Promise.resolve();
+function withFileWrite({ fp, baseDir }: ResolvedPath, write: () => Promise<void>) {
+  if (globalThis.navigator?.locks) return navigator.locks.request(`file:${baseDir}:${fp}`, write);
+  lastFileWrite = lastFileWrite.then(write, write);
+  return lastFileWrite;
+}
+
+function copyNativeFile(src: string, from: number | null, dst: ResolvedPath) {
+  return withFileWrite(dst, () =>
+    copyFile(src, dst.fp, {
+      fromPathBaseDir: from || undefined,
+      toPathBaseDir: dst.baseDir || undefined,
+    }),
+  );
+}
+
 export const nativeFileSystem: FileSystem = {
   resolvePath: getPathResolver(),
 
@@ -397,34 +394,24 @@ export const nativeFileSystem: FileSystem = {
   },
   async copyFile(srcPath: string, srcBase: BaseDir, dstPath: string, dstBase: BaseDir) {
     try {
-      // Uses the in-process dir cache (see `knownExistingDirs` above) so a
-      // burst of copies into the same destination dir doesn't fire an
-      // `exists` IPC per file.
       await ensureDirExists(this, getDirPath(dstPath), dstBase);
     } catch (error) {
       console.log('Failed to create directory for copying file:', error);
     }
-    if (isContentURI(srcPath)) {
-      const prefix = await this.getPrefix(dstBase);
-      if (!prefix) {
-        throw new Error('Invalid base directory');
-      }
-      const res = await copyURIToPath({
-        uri: srcPath,
-        dst: await join(prefix, dstPath),
-      });
+    const dst = this.resolvePath(dstPath, dstBase);
+    if (!isContentURI(srcPath)) {
+      const src = this.resolvePath(srcPath, srcBase);
+      return copyNativeFile(src.fp, src.baseDir, dst);
+    }
+    const prefix = await this.getPrefix(dstBase);
+    if (!prefix) throw new Error('Invalid base directory');
+    return withFileWrite(dst, async () => {
+      const res = await copyURIToPath({ uri: srcPath, dst: await join(prefix, dstPath) });
       if (!res.success) {
         console.error('Failed to copy file:', res);
         throw new Error('Failed to copy file');
       }
-    } else {
-      const { fp: srcFp, baseDir: srcBaseDir } = this.resolvePath(srcPath, srcBase);
-      const { fp: dstFp, baseDir: dstBaseDir } = this.resolvePath(dstPath, dstBase);
-      const opts: { fromPathBaseDir?: number; toPathBaseDir?: number } = {};
-      if (srcBaseDir) opts.fromPathBaseDir = srcBaseDir;
-      if (dstBaseDir) opts.toPathBaseDir = dstBaseDir;
-      await copyFile(srcFp, dstFp, Object.keys(opts).length > 0 ? opts : undefined);
-    }
+    });
   },
   async readFile(path: string, base: BaseDir, mode: 'text' | 'binary') {
     const { fp, baseDir } = this.resolvePath(path, base);
@@ -434,48 +421,37 @@ export const nativeFileSystem: FileSystem = {
       : ((await readFile(fp, baseDir ? { baseDir } : undefined)).buffer as ArrayBuffer);
   },
   async writeFile(path: string, base: BaseDir, content: string | ArrayBuffer | File) {
-    // NOTE: this could be very slow for large files and might block the UI thread
-    // so do not use this for large files
-    const { fp, baseDir } = this.resolvePath(path, base);
-    // Skip the redundant `exists` IPC after the first write to this dir
-    // in the current session — `useProgressAutoSave` writes to the same
-    // per-book directory once every ~1.5s while the user is reading, so
-    // checking each time roughly doubles the IPC cost of saveBookConfig.
-    // See `knownExistingDirs` near the top of this file for the cache
-    // invariants.
+    const dst = this.resolvePath(path, base);
+    const options = dst.baseDir ? { baseDir: dst.baseDir } : undefined;
     await ensureDirExists(this, getDirPath(path), base);
+    if (typeof content === 'string') return writeTextFile(dst.fp, content, options);
+    if (!(content instanceof File)) return writeFile(dst.fp, new Uint8Array(content), options);
 
-    if (typeof content === 'string') {
-      return writeTextFile(fp, content, baseDir ? { baseDir } : undefined);
-    } else if (content instanceof File) {
-      // Fast path for NativeFile inputs (e.g. user-picked source on import):
-      // do a native filesystem copy at the Rust side rather than pumping
-      // ~1 MB chunks through the Tauri IPC bridge. On Android the stream
-      // path costs ~400 ms per IPC round-trip, which puts a 250 MB file
-      // at ~100 s; the native copy is bound by disk throughput instead.
+    // Keep large native imports off the IPC bridge, including Android content URIs (#8307).
+    if (content instanceof NativeFile) {
       try {
-        if (content instanceof NativeFile) {
-          const src = content.getNativeLocation();
-          // A book picked from Android's Internal storage is opened in place
-          // as a content:// URI, which the Rust copy rejects (#8307).
-          if (isContentURI(src.path)) return await this.copyFile(src.path, 'None', path, base);
-          const opts: { fromPathBaseDir?: number; toPathBaseDir?: number } = {};
-          if (src.baseDir != null) opts.fromPathBaseDir = src.baseDir;
-          if (baseDir) opts.toPathBaseDir = baseDir;
-          return await copyFile(src.path, fp, Object.keys(opts).length > 0 ? opts : undefined);
-        }
+        const src = content.getNativeLocation();
+        if (isContentURI(src.path)) return await this.copyFile(src.path, 'None', path, base);
+        return await copyNativeFile(src.path, src.baseDir, dst);
       } catch (error) {
         console.warn('Native copy failed, falling back to stream copy:', error);
       }
-      const writeOptions = {
-        write: true,
-        create: true,
-        baseDir: baseDir ? baseDir : undefined,
-      } as WriteFileOptions;
-      return await writeFile(fp, content.stream(), writeOptions);
-    } else {
-      return await writeFile(fp, new Uint8Array(content), baseDir ? { baseDir } : undefined);
     }
+
+    // The stream overload preserves the old tail and serializes each byte as JSON.
+    // Keep each file's chunks together even when two imports share a destination.
+    return withFileWrite(dst, async () => {
+      let append = false;
+      await content.stream().pipeTo(
+        new WritableStream<Uint8Array>({
+          async write(chunk) {
+            await writeFile(dst.fp, chunk, { ...options, append });
+            append = true;
+          },
+        }),
+      );
+      if (!append) await writeFile(dst.fp, new Uint8Array(), options);
+    });
   },
   async removeFile(path: string, base: BaseDir) {
     const { fp, baseDir } = this.resolvePath(path, base);

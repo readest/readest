@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import { join } from '@tauri-apps/api/path';
-import { mkdir, remove, writeTextFile, readTextFile } from '@tauri-apps/plugin-fs';
+import { mkdir, readFile, remove, writeTextFile, readTextFile } from '@tauri-apps/plugin-fs';
 import { NativeAppService } from '@/services/nativeAppService';
 import { fsTests } from './suites/fs-tests';
 import { libraryTests } from './suites/library-tests';
@@ -61,6 +61,15 @@ describe('NativeAppService', () => {
     await writeTextFile(filePath, 'wrapper-write');
     const content = await readTextFile(filePath);
     expect(content).toBe('wrapper-write');
+  });
+
+  it('replaces a longer file even when two imports write the same book', async () => {
+    const bytes = await readFile(await getBookFile('sample-alice.epub'));
+    const book = new File([bytes], 'alice.epub');
+    await service.copyFile(await getBookFile('sample-alice.pdf'), 'None', book.name, 'Books');
+    const save = () => service.writeFile(book.name, 'Books', book);
+    await Promise.all([save(), save()]);
+    expect(await service.readFile(book.name, 'Books', 'binary')).toEqual(bytes.buffer);
   });
 
   fsTests(() => service);
