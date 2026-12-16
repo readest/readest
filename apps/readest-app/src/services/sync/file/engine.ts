@@ -1184,6 +1184,10 @@ export class FileSyncEngine {
         (configChanged(b) || needsFilePush(b)),
     );
     result.totalBooks = booksToPush.length;
+    // Covers whose upload failed this run. The index keeps naming the cover the
+    // remote still holds, so peers don't adopt one that never arrived and the
+    // next run, still cover-newer, retries the upload (#8757).
+    const pendingCovers = new Set<string>();
 
     if (canPush && booksToPush.length > 0) {
       let pushStarted = 0;
@@ -1241,6 +1245,7 @@ export class FileSyncEngine {
                     syncedHashes.add(book.hash);
                   }
                 } catch (e) {
+                  pendingCovers.add(book.hash);
                   console.warn('file sync: cover failed', book.hash, e);
                 }
               }
@@ -1307,7 +1312,13 @@ export class FileSyncEngine {
           // TIED, is what emptied every peer's shelf (#5911 / #5912). Pure
           // in-memory over a map this push already walks: no request, no
           // library write, incremental sync stays O(changed).
-          indexByHash.set(rb.hash, resolvePublishedBook(local, rb));
+          const published = resolvePublishedBook(local, rb);
+          indexByHash.set(
+            rb.hash,
+            pendingCovers.has(rb.hash)
+              ? { ...published, coverHash: rb.coverHash, coverUpdatedAt: rb.coverUpdatedAt }
+              : published,
+          );
         }
       }
 

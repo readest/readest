@@ -248,4 +248,43 @@ describe('FileSyncEngine cover clock (#8757)', () => {
     expect(result.coversUploaded).toBe(1);
     expect(publishedRow(provider, 'h1')?.coverHash).toBe('newest');
   });
+
+  test('a failed cover upload stays pending until a later run uploads it', async () => {
+    const MINE = new ArrayBuffer(300);
+    const local = makeBook({ coverHash: 'mine', coverUpdatedAt: 900, metadataUpdatedAt: 900 });
+    const peerRow = makeBook({ coverHash: 'old-cover', coverUpdatedAt: 50, metadataUpdatedAt: 50 });
+    const provider = makeProvider(makeIndex([peerRow]));
+    // Each run reads back the index the previous run published.
+    let index = JSON.stringify(makeIndex([peerRow]));
+    provider.readText = vi.fn(async (path: string) =>
+      path.endsWith('library.json') ? index : null,
+    );
+    provider.writeText = vi.fn(async (path: string, text: string) => {
+      if (path.endsWith('library.json')) index = text;
+    });
+    let coverFails = true;
+    provider.writeBinary = vi.fn(async (path: string) => {
+      if (coverFails && path.endsWith(COVER)) throw new Error('network');
+    });
+    const store = makeStore({}, MINE);
+    const sync = () =>
+      new FileSyncEngine(provider, store).syncLibrary([local], {
+        strategy: 'silent',
+        syncBooks: false,
+        fullSync: false,
+        deviceId: 'phone',
+      });
+
+    await sync();
+    expect(coverWrites(provider)).toHaveLength(1);
+    // The remote still holds the old cover.png, so the index keeps naming it.
+    expect(publishedRow(provider, 'h1')?.coverHash).toBe('old-cover');
+    expect(publishedRow(provider, 'h1')?.coverUpdatedAt).toBe(50);
+
+    coverFails = false;
+    const result = await sync();
+    expect(result.coversUploaded).toBe(1);
+    expect(publishedRow(provider, 'h1')?.coverHash).toBe('mine');
+    expect(publishedRow(provider, 'h1')?.coverUpdatedAt).toBe(900);
+  });
 });
