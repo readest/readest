@@ -365,6 +365,54 @@ describe('searchLibraryBooks', () => {
     );
   });
 
+  // #8657: one write per section kept a first search of War and Peace about
+  // 10 s from its first result on web.
+  describe('stores extracted sections in batches', () => {
+    const rowsPerWrite = async (hash: string, md: string) => {
+      const service = makeService(new Map([[hash, makeFile(md)]]));
+      const openDatabase = vi.mocked(service.openDatabase);
+      const open = openDatabase.getMockImplementation()!;
+      const rows: number[] = [];
+      openDatabase.mockImplementation(async (...args) => {
+        const db = await open(...args);
+        return {
+          ...db,
+          execute: (sql, params) => {
+            // Four values a row, whichever statement writes the sections.
+            if (/^INSERT (OR REPLACE )?INTO search_sections/.test(sql)) {
+              rows.push(params!.length / 4);
+            }
+            return db.execute(sql, params);
+          },
+        };
+      });
+      const book = makeBook(hash, 'Batched');
+      for await (const event of searchLibraryBooks(service, [book], 'needle', { config })) {
+        void event;
+      }
+      const db = await service.openDatabase('library-search', `${hash}/search.db`, 'Books');
+      const stored = await db.select<{ idx: number }>('SELECT idx FROM search_sections');
+      return { rows, stored: stored.map(({ idx }) => idx).sort((a, b) => a - b) };
+    };
+
+    it('of up to 32 sections', async () => {
+      const md = Array.from({ length: 40 }, (_, i) => `# Chapter ${i}\n\nneedle ${i}`);
+      const { rows, stored } = await rowsPerWrite('batched', md.join('\n\n'));
+      expect(rows).toEqual([32, 8]);
+      expect(stored).toEqual([...Array(40).keys()]);
+    });
+
+    it('of fewer sections when their text is long', async () => {
+      const md = Array.from(
+        { length: 4 },
+        (_, i) => `# Chapter ${i}\n\nneedle ${'word '.repeat(40_000)}`,
+      );
+      const { rows, stored } = await rowsPerWrite('batched-long', md.join('\n\n'));
+      expect(rows).toEqual([3, 1]);
+      expect(stored).toEqual([0, 1, 2, 3]);
+    });
+  });
+
   it('checkpoints the wal into search.db after index population', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'library-search-db-'));
     try {
