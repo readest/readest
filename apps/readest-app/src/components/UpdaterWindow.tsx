@@ -603,7 +603,9 @@ export const UpdaterContent = ({
                   <button
                     className={clsx(
                       'btn btn-warning text-base-100 px-6 font-bold',
-                      (!update || isDownloading) && 'btn-disabled',
+                      // The dialog's one action: solid ink on e-ink while it
+                      // can be pressed, like the delete confirmation.
+                      !update || isDownloading ? 'btn-disabled' : 'eink-contrast',
                     )}
                     onClick={handleDownloadInstall}
                   >

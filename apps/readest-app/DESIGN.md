@@ -877,6 +877,8 @@ override layer in `src/styles/globals.css:484-622` that:
   single foreground color.
 - Inverts `btn-primary` and `btn-outline` to base-content bg + base-100 text
   (`btn-contrast` already renders this way in every mode).
+- Draws the other daisyUI button colors (`btn-warning`, `btn-error`, `btn-success`,
+  `btn-secondary`, …) as paper with a 1px base-content border and label, unless disabled.
 - Adds 1px contrast borders to `.eink-bordered`, `.modal-box`, `.menu-container`,
   `.popup-container`, `.alert`, `.opds-navigation .card`, `.booknote-item`,
   `.bookitem-main`.
@@ -895,7 +897,7 @@ What this means for new components:
 | Modal / Popup                        | (auto)                  | `modal-box` and `.popup-container` are handled in globals.css |
 | Active tab / selected segment        | `eink-bordered`         | Outline the active item instead of a grey fill                |
 | Grey plate behind an icon button     | `eink:bg-transparent`   | The icon (filled vs outline pin, ×) carries the state         |
-| Colored button (`btn-warning`, `btn-error`, …) | add `eink-contrast` | Only `btn-primary` and `btn-outline` are inked globally; other colors read grey |
+| Colored button (`btn-warning`, `btn-error`, …) | (auto); `eink-contrast` when it is the surface's one action | Paper with an ink rule by default, so it stays a step below a solid ink action beside it |
 | Tint on an `eink-bordered` element   | `not-eink:bg-base-content/10` | E-ink paints an unprefixed `bg-base-content*` solid ink over `eink-bordered`'s paper |
 
 Verification checklist before shipping a new UI:
