@@ -285,8 +285,10 @@ describe('TOC keyboard navigation (#7571)', () => {
   });
 });
 
-describe('TOC of a PDF opened near its end', () => {
-  it('lists the last pages when the thumbnails regroup into fewer rows', async () => {
+describe('TOC of a PDF without an outline', () => {
+  // The list is first laid out three thumbnails a row, then four once the TOC
+  // is measured. The row index of the current page changes with it.
+  it.each([121, 100, 70])('opens at page %i of 121 after the thumbnails regroup', async (page) => {
     const pages = 121;
     const pdf = {
       sections: Array.from({ length: pages }, () => ({})),
@@ -294,8 +296,8 @@ describe('TOC of a PDF opened near its end', () => {
       getPageThumbnail: async () => null,
     } as unknown as BookDoc;
     setBookProgress('book1', {
-      page: pages,
-      section: { current: pages - 1, total: pages },
+      page,
+      section: { current: page - 1, total: pages },
     } as unknown as BookProgress);
     // Wide enough for 4 thumbnails a row, once measured; the first layout has 3.
     render(
@@ -303,17 +305,19 @@ describe('TOC of a PDF opened near its end', () => {
         <TOCView bookKey='book1' bookDoc={pdf} toc={[]} />
       </div>,
     );
-    const lastPage = `button[aria-label="Page ${pages}"]`;
-    // Regrouped to 4 a row (pages 117 to 120 share a row; with 3 it ends at
-    // 117), and the list at the current page, not only rendering it ahead.
+    // A full row of 4 near the current page (117 to 120 for the last page);
+    // with 3 a row its first and last pages sit in different rows.
+    const first = Math.min(4 * Math.floor((page - 1) / 4), pages - 5) + 1;
+    // Regrouped to 4 a row, and the list at the current page, not only
+    // rendering it ahead.
     const settled = () => {
       const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
-      const top = (page: number) => box(`button[aria-label="Page ${page}"]`)?.top;
-      const page = box(lastPage);
+      const top = (n: number) => box(`button[aria-label="Page ${n}"]`)?.top;
+      const current = box(`button[aria-label="Page ${page}"]`);
       const view = box('[data-virtuoso-scroller]');
       return {
-        regrouped: top(117) !== undefined && top(117) === top(120),
-        inView: !!page && !!view && page.top >= view.top && page.bottom <= view.bottom,
+        regrouped: top(first) !== undefined && top(first) === top(first + 3),
+        inView: !!current && !!view && current.top >= view.top && current.bottom <= view.bottom,
       };
     };
     await expect.poll(settled).toEqual({ regrouped: true, inView: true });
