@@ -35,6 +35,13 @@ vi.mock('@/services/environment', () => ({ isTauriAppPlatform: () => h.android }
 vi.mock('@/utils/misc', () => ({ getOSPlatform: () => (h.android ? 'android' : 'unknown') }));
 
 const rect = { left: 0, top: 0, width: 400, height: 800 };
+const pen = {
+  strokeWidth: 1.6,
+  strokeColor: '#1a1a1a',
+  marker: false,
+  erasing: false,
+  excludes: [],
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -45,11 +52,12 @@ beforeEach(() => {
 describe('BooxHandwritingBackend', () => {
   it('re-issues startRawDrawing with the new region and pen', async () => {
     const backend = new BooxHandwritingBackend();
-    await backend.start(rect, (x, y) => [x, y], 1.6, '#1a1a1a');
+    await backend.start(rect, (x, y) => [x, y], pen);
     const moved = { left: 10, top: 20, width: 300, height: 600 };
-    await backend.update(moved, 6.4, '#1f6feb');
+    await backend.update(moved, { ...pen, strokeWidth: 6.4, strokeColor: '#1f6feb' });
     expect(h.startRawDrawing).toHaveBeenCalledTimes(2);
     expect(h.startRawDrawing).toHaveBeenLastCalledWith({
+      ...pen,
       ...moved,
       strokeWidth: 6.4,
       strokeColor: '#1f6feb',
@@ -58,19 +66,19 @@ describe('BooxHandwritingBackend', () => {
 
   it('does nothing before start or after stop', async () => {
     const backend = new BooxHandwritingBackend();
-    await backend.update(rect, 3.2, '#15803d');
-    await backend.start(rect, (x, y) => [x, y], 1.6, '#1a1a1a');
+    await backend.update(rect, { ...pen, strokeWidth: 3.2 });
+    await backend.start(rect, (x, y) => [x, y], pen);
     await backend.stop();
     h.startRawDrawing.mockClear();
-    await backend.update(rect, 3.2, '#15803d');
+    await backend.update(rect, { ...pen, strokeWidth: 3.2 });
     expect(h.startRawDrawing).not.toHaveBeenCalled();
   });
 
   it('subscribes to pen batches once per session', async () => {
     const backend = new BooxHandwritingBackend();
-    await backend.start(rect, (x, y) => [x, y], 1.6, '#1a1a1a');
-    await backend.update(rect, 3.2, '#15803d');
-    await backend.update(rect, 6.4, '#9333ea');
+    await backend.start(rect, (x, y) => [x, y], pen);
+    await backend.update(rect, { ...pen, strokeWidth: 3.2 });
+    await backend.update(rect, { ...pen, strokeWidth: 6.4 });
     expect(h.addPluginListener).toHaveBeenCalledTimes(1);
   });
 });
@@ -106,10 +114,51 @@ describe('HandwritingService on the BOOX path', () => {
     h.startRawDrawing.mockClear();
     service.setOptions({ color: '#c2410c', widthFraction: 0.008 });
     expect(h.startRawDrawing).toHaveBeenCalledWith({
+      ...pen,
       ...rect,
       strokeWidth: 0.008 * rect.width,
       strokeColor: '#c2410c',
     });
+  });
+
+  // The native pen paints over whatever is in its region, buttons included.
+  it('keeps the native pen off the drawing bars, measured afresh each time', async () => {
+    const service = await attach();
+    const dock = { left: 0, top: 740, width: 400, height: 60 };
+    let bars = [dock];
+    service.setObstructions(() => bars);
+    expect(h.startRawDrawing).toHaveBeenLastCalledWith(
+      expect.objectContaining({ excludes: [dock] }),
+    );
+    const popup = { left: 12, top: 660, width: 180, height: 72 };
+    bars = [dock, popup];
+    service.refreshObstructions();
+    expect(h.startRawDrawing).toHaveBeenLastCalledWith(
+      expect.objectContaining({ excludes: [dock, popup] }),
+    );
+  });
+
+  it('tells the native pen when it erases, so it paints no stroke', async () => {
+    const editor = new HandwritingEditor();
+    const service = await attach(editor);
+    const points = [
+      { x: 0, y: 0, pressure: 0.5 },
+      { x: 200, y: 400, pressure: 0.5 },
+    ];
+    h.onPenBatch!({ kind: 'DRAW_END', points });
+    service.setEraseMode(true);
+    expect(h.startRawDrawing).toHaveBeenLastCalledWith(expect.objectContaining({ erasing: true }));
+    h.onPenBatch!({ kind: 'DRAW_END', points });
+    expect(editor.strokes('page:1')).toHaveLength(0);
+    h.startRawDrawing.mockClear();
+    service.setEraseMode(true);
+    expect(h.startRawDrawing).not.toHaveBeenCalled();
+  });
+
+  it('tells the native pen when it is a marker', async () => {
+    const service = await attach();
+    service.setOptions({ tool: 'marker' });
+    expect(h.startRawDrawing).toHaveBeenLastCalledWith(expect.objectContaining({ marker: true }));
   });
 
   it('follows the page when its bounds change', async () => {

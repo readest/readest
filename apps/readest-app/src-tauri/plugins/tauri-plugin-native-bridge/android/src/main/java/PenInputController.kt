@@ -1,5 +1,6 @@
 package com.readest.native_bridge
 
+import android.view.MotionEvent
 import android.view.View
 
 /**
@@ -21,13 +22,24 @@ interface PenInputController {
     fun start(
         view: View,
         region: PenRegion,
-        strokeWidthPx: Float,
-        strokeColor: Int,
+        pen: PenStyle,
         onBatch: (List<PenPoint>, PenEventKind) -> Unit,
     )
 
     fun stop()
+
+    /** A touch that reached the WebView, so its effect can be let on screen. */
+    fun onViewTouch(event: MotionEvent) {}
 }
+
+/** [erasing] reports the pen's path and paints nothing. [excludes] are taps, not ink. */
+data class PenStyle(
+    val widthPx: Float,
+    val color: Int,
+    val marker: Boolean,
+    val erasing: Boolean,
+    val excludes: List<PenRegion>,
+)
 
 data class PenRegion(val left: Float, val top: Float, val width: Float, val height: Float)
 
@@ -42,8 +54,7 @@ object NoOpPenInputController : PenInputController {
     override fun start(
         view: View,
         region: PenRegion,
-        strokeWidthPx: Float,
-        strokeColor: Int,
+        pen: PenStyle,
         onBatch: (List<PenPoint>, PenEventKind) -> Unit,
     ) {}
     override fun stop() {}

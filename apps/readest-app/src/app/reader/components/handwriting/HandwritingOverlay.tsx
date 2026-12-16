@@ -85,6 +85,7 @@ const HandwritingOverlay: React.FC<HandwritingOverlayProps> = ({ bookKey, gridIn
       {hw.enabled && (
         <HandwritingDock
           bottomInset={gridInsets.bottom}
+          onLayoutChange={hw.refreshObstructions}
           erasing={hw.erasing}
           onToggleErase={() => hw.setErasing(!hw.erasing)}
           onUndo={hw.undo}

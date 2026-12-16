@@ -4,8 +4,12 @@ import {
   queryPenCapabilities,
   startRawDrawing,
   stopRawDrawing,
+  type StartRawDrawingRequest,
   type PenStrokeBatch,
 } from '@/utils/bridge';
+
+/** How the native pen draws, besides where; widths and excludes in CSS px. */
+export type BooxPen = Omit<StartRawDrawingRequest, keyof PageRect>;
 
 export type BooxBatchListener = (points: InkPoint[], kind: 'move' | 'end', erase: boolean) => void;
 
@@ -23,12 +27,7 @@ export class BooxHandwritingBackend {
     this.listener = listener;
   }
 
-  async start(
-    region: PageRect,
-    toPage: (x: number, y: number) => InkPoint,
-    strokeWidth: number,
-    strokeColor: string,
-  ) {
+  async start(region: PageRect, toPage: (x: number, y: number) => InkPoint, pen: BooxPen) {
     this.toPage = toPage;
     if (!this.unlisten) {
       const { addPluginListener } = await import('@tauri-apps/api/core');
@@ -39,13 +38,13 @@ export class BooxHandwritingBackend {
       );
       this.unlisten = () => void handle.unregister();
     }
-    await startRawDrawing({ ...region, strokeWidth, strokeColor });
+    await startRawDrawing({ ...region, ...pen });
   }
 
   /** Re-issue the session with a new region or pen; a no-op when stopped. */
-  async update(region: PageRect, strokeWidth: number, strokeColor: string) {
+  async update(region: PageRect, pen: BooxPen) {
     if (!this.unlisten) return;
-    await startRawDrawing({ ...region, strokeWidth, strokeColor });
+    await startRawDrawing({ ...region, ...pen });
   }
 
   async stop() {

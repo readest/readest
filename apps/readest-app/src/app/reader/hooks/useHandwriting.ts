@@ -83,6 +83,8 @@ export function useHandwriting(bookKey: string) {
   const inkSignatureRef = useRef('');
   const serviceRef = useRef<HandwritingService | null>(null);
   const [cellEl, setCellEl] = useState<HTMLDivElement | null>(null);
+  const cellElRef = useRef(cellEl);
+  cellElRef.current = cellEl;
   const [cellRect, setCellRect] = useState<PageRect>(EMPTY_RECT);
   const [pageRect, setPageRect] = useState<PageRect>(EMPTY_RECT);
   const [editorVersion, setEditorVersion] = useState(0);
@@ -324,6 +326,11 @@ export function useHandwriting(bookKey: string) {
         widthFraction: penWidth,
       });
       serviceRef.current.onNeedsRender(() => forceRender((n) => n + 1));
+      serviceRef.current.setObstructions(() =>
+        [...(cellElRef.current?.parentElement?.querySelectorAll('[data-ink-exclude]') ?? [])].map(
+          (el) => toRect(el.getBoundingClientRect()),
+        ),
+      );
     } else {
       serviceRef.current.setPage(pageKey);
       serviceRef.current.updateRect(pageRect);
@@ -440,6 +447,8 @@ export function useHandwriting(bookKey: string) {
     serviceRef.current?.setEraseMode(erasing);
   }, [erasing]);
 
+  const refreshObstructions = useCallback(() => serviceRef.current?.refreshObstructions(), []);
+
   /** Persist the tool choice globally, matching how highlight colors persist. */
   const saveReadSettings = useCallback(
     (changes: Partial<ReadSettings>) =>
@@ -482,6 +491,7 @@ export function useHandwriting(bookKey: string) {
     containerRef: setCellEl,
     attach,
     detach,
+    refreshObstructions,
     hitTest,
     turnPage,
     visible,

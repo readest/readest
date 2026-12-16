@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   RiEraserLine,
   RiArrowGoBackLine,
@@ -46,6 +46,8 @@ interface HandwritingDockProps {
   onSelectTool: (tool: InkTool) => void;
   /** Bottom safe-area inset, filled with the dock's own background. */
   bottomInset?: number;
+  /** The area the dock covers changed: its options opened or closed. */
+  onLayoutChange?: () => void;
 }
 
 /** Replaces the reader footer while drawing: tools, history, paging, save and close. */
@@ -65,9 +67,13 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
   tool,
   onSelectTool,
   bottomInset = 0,
+  onLayoutChange,
 }) => {
   const _ = useTranslation();
   const [optionsOpen, setOptionsOpen] = useState(false);
+  useEffect(() => {
+    onLayoutChange?.();
+  }, [optionsOpen, onLayoutChange]);
   const choose =
     <T,>(select: (value: T) => void) =>
     (value: T) => {
@@ -77,11 +83,15 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
 
   return (
     <div
+      data-ink-exclude
       className={clsx(BAR, 'bottom-0 box-content h-13 justify-between border-t px-3')}
       style={{ paddingBottom: bottomInset }}
     >
       {optionsOpen && (
-        <div className='eink-bordered bg-base-100 border-base-300/50 not-eink:shadow-md absolute bottom-full start-3 mb-2 rounded-2xl border px-3 py-2'>
+        <div
+          data-ink-exclude
+          className='eink-bordered bg-base-100 border-base-300/50 not-eink:shadow-md absolute bottom-full start-3 mb-2 rounded-2xl border px-3 py-2'
+        >
           <HandwritingOptions
             tool={tool}
             color={penColor}

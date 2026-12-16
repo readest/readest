@@ -789,6 +789,11 @@ export interface StartRawDrawingRequest {
   height: number;
   strokeWidth: number;
   strokeColor: string;
+  marker: boolean;
+  /** The pen erases: it reports its path but paints nothing. */
+  erasing: boolean;
+  /** Areas over the region that the pen taps instead of drawing on. */
+  excludes: { left: number; top: number; width: number; height: number }[];
 }
 
 export async function startRawDrawing(request: StartRawDrawingRequest): Promise<void> {
