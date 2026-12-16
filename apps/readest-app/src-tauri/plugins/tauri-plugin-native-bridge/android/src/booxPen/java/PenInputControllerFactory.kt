@@ -10,6 +10,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import com.onyx.android.sdk.api.device.epd.EpdController
+import com.onyx.android.sdk.api.device.epd.UpdateMode
 import com.onyx.android.sdk.data.note.TouchPoint
 import com.onyx.android.sdk.pen.RawInputCallback
 import com.onyx.android.sdk.pen.TouchHelper
@@ -32,6 +33,7 @@ private class BooxPenInputController : PenInputController {
     private var onBars = false
     private val main = Handler(Looper.getMainLooper())
     private val resume = Runnable { resumeInk() }
+    private val resetUpdateMode = Runnable { host?.let { EpdController.resetViewUpdateMode(it) } }
 
     /**
      * The SDK reaches BOOX's pen functions by reflection and looks them up once,
@@ -107,7 +109,7 @@ private class BooxPenInputController : PenInputController {
                 report(touchPointList, PenEventKind.DRAW_END)
             }
             override fun onPenUpRefresh(refreshRect: RectF) {
-                main.post { showPage() }
+                main.post { replaceInk() }
             }
             override fun onBeginRawErasing(b: Boolean, touchPoint: TouchPoint) {
                 main.post { pauseInk() }
@@ -142,6 +144,8 @@ private class BooxPenInputController : PenInputController {
 
     override fun stop() {
         main.removeCallbacks(resume)
+        main.removeCallbacks(resetUpdateMode)
+        resetUpdateMode.run()
         try {
             helper?.closeRawDrawing()
         } catch (e: Throwable) {
@@ -181,11 +185,20 @@ private class BooxPenInputController : PenInputController {
     }
 
     /**
-     * Lets the page on screen for long enough to repaint, then resumes the ink.
-     * The page painted the finished stroke while the screen was held back, and
-     * the panel never got that frame: it needs a new one, or the stroke vanishes
-     * with the SDK's ink until something else repaints.
+     * Swaps the SDK's ink for the page's own stroke. The page painted it while the
+     * screen was held back, so the panel needs that frame again; in this mode it
+     * gets through with the ink still up, and the stroke never blinks out.
      */
+    private fun replaceInk() {
+        val view = host ?: return
+        if (erasing) return showPage()
+        main.removeCallbacks(resetUpdateMode)
+        EpdController.setViewDefaultUpdateMode(view, UpdateMode.HAND_WRITING_REPAINT_MODE)
+        view.invalidate()
+        main.postDelayed(resetUpdateMode, PAGE_REPAINT_MS)
+    }
+
+    /** Lets the page on screen for long enough to repaint, then resumes the ink. */
     private fun showPage() {
         pauseInk()
         host?.invalidate()
