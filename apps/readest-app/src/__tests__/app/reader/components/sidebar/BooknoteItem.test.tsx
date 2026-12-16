@@ -1,5 +1,5 @@
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,7 @@ import { BooknoteTimeProvider } from '@/app/reader/components/sidebar/BooknoteTi
 import { BookNote } from '@/types/book';
 import { eventDispatcher } from '@/utils/event';
 import { NOTE_PREFIX } from '@/types/view';
+import { useGroupNotesStore } from '@/store/groupNotesStore';
 
 // vi.mock factories are hoisted above const initializers, so shared spies MUST
 // come from vi.hoisted() — plain top-level consts throw "cannot access before
@@ -105,11 +106,75 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.state.booknotes = [];
   mocks.appService.isIOSApp = false;
+  useGroupNotesStore.setState({ byBook: {} });
 });
+
+const readInGroup = () =>
+  useGroupNotesStore.setState({
+    byBook: {
+      'hash1-primary': {
+        data: { groups: [{ id: 'g1', name: 'Clube' }], members: [], notes: [] },
+        loading: false,
+        error: null,
+      },
+    },
+  });
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+describe('BooknoteItem privacy in a reading group', () => {
+  it('offers no privacy toggle for a book no group reads', () => {
+    renderItem(makeItem());
+    expect(screen.queryByRole('button', { name: 'Hide from group' })).toBeNull();
+  });
+
+  it('hides a highlight from the group and stamps it so the change syncs', () => {
+    readInGroup();
+    const item = makeItem();
+    mocks.state.booknotes = [item];
+    renderItem(item);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide from group' }));
+
+    const saved = mocks.updateBooknotes.mock.calls[0]![1] as BookNote[];
+    expect(saved[0]).toMatchObject({ id: 'note-1', private: true });
+    expect(saved[0]!.updatedAt).toBeGreaterThan(1000);
+    // Visibility merges on its own clock, so the change records when it was made.
+    expect(saved[0]!.privateUpdatedAt).toBe(saved[0]!.updatedAt);
+    expect(mocks.saveConfig).toHaveBeenCalled();
+  });
+
+  it('toggles privacy, not navigation, on Enter or Space at the button', () => {
+    readInGroup();
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    const item = makeItem();
+    mocks.state.booknotes = [item];
+    renderItem(item);
+    const button = screen.getByRole('button', { name: 'Hide from group' });
+
+    for (const key of ['Enter', ' ']) {
+      const event = createEvent.keyDown(button, { key });
+      fireEvent(button, event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(dispatch).not.toHaveBeenCalledWith('navigate', expect.anything());
+  });
+
+  it('shares a private highlight with the group again', () => {
+    readInGroup();
+    const item = makeItem({ private: true });
+    mocks.state.booknotes = [item];
+    renderItem(item);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share with group' }));
+
+    const saved = mocks.updateBooknotes.mock.calls[0]![1] as BookNote[];
+    expect(saved[0]).toMatchObject({ id: 'note-1', private: false });
+    expect(saved[0]!.privateUpdatedAt).toBe(saved[0]!.updatedAt);
+  });
 });
 
 describe('BooknoteItem', () => {

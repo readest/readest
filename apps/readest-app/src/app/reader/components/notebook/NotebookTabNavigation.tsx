@@ -10,6 +10,7 @@ import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { NotebookTab } from '@/store/notebookStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSidebarStore } from '@/store/sidebarStore';
+import { useGroupNotesStore } from '@/store/groupNotesStore';
 import { getNotebookTabs } from './notebookTabs';
 
 interface NotebookTabNavigationProps {
@@ -38,7 +39,10 @@ const NotebookTabNavigation: React.FC<NotebookTabNavigationProps> = ({
     (s) => !!bookKey && !!s.getViewSettings(bookKey)?.annotationToolbarItems?.includes('xray'),
   );
   const xrayEnabled = xrayProvider || xrayTool;
+  // The Group tab is there while one of the reader's reading groups reads the book.
+  const inGroup = useGroupNotesStore((s) => !!bookKey && !!s.byBook[bookKey]?.data?.groups.length);
   const tabs: NotebookTab[] = ['notes'];
+  if (inGroup || activeTab === 'group') tabs.push('group');
   if (aiEnabled) tabs.push('ai');
   tabs.push('dictionary');
   if (xrayEnabled || activeTab === 'xray') tabs.push('xray');

@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import NotebookTabNavigation from '@/app/reader/components/notebook/NotebookTabNavigation';
+import { useGroupNotesStore } from '@/store/groupNotesStore';
 
 const h = vi.hoisted(() => ({ aiEnabled: false, tools: [] as string[] }));
 
@@ -30,6 +31,7 @@ vi.mock('@/store/readerStore', () => ({
 beforeEach(() => {
   h.aiEnabled = false;
   h.tools = [];
+  useGroupNotesStore.setState({ byBook: {} });
 });
 
 afterEach(cleanup);
@@ -40,6 +42,32 @@ describe('NotebookTabNavigation design regression', () => {
   // The Dictionary tab keeps the latest lookup beside the notes (#7730), so the
   // footer always has two tabs to switch between.
   it('shows the Notes and Dictionary tabs when AI is disabled', () => {
+    render(<NotebookTabNavigation activeTab='notes' onTabChange={vi.fn()} />);
+
+    expect(tabNames()).toEqual(['Notes', 'Dictionary']);
+  });
+
+  it("shows the Group tab when one of the reader's groups reads the book", () => {
+    useGroupNotesStore.setState({
+      byBook: {
+        'book-1': {
+          data: { groups: [{ id: 'g1', name: 'Clube' }], members: [], notes: [] },
+          loading: false,
+          error: null,
+        },
+      },
+    });
+    render(<NotebookTabNavigation activeTab='notes' onTabChange={vi.fn()} />);
+
+    expect(tabNames()).toEqual(['Notes', 'Group', 'Dictionary']);
+  });
+
+  it('leaves the Group tab out for a book no group reads', () => {
+    useGroupNotesStore.setState({
+      byBook: {
+        'book-1': { data: { groups: [], members: [], notes: [] }, loading: false, error: null },
+      },
+    });
     render(<NotebookTabNavigation activeTab='notes' onTabChange={vi.fn()} />);
 
     expect(tabNames()).toEqual(['Notes', 'Dictionary']);

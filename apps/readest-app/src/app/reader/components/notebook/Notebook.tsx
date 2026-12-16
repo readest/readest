@@ -29,6 +29,7 @@ import {
 } from '../../hooks/useNotebookDocumentCoordinator';
 import AIAssistant from './AIAssistant';
 import DictionaryView from './DictionaryView';
+import GroupNotesView from './GroupNotesView';
 import NotebookHeader from './Header';
 import NotebookEditor from './NotebookEditor';
 import NotebookTabNavigation from './NotebookTabNavigation';
@@ -329,6 +330,8 @@ const Notebook: React.FC = () => {
           <div className='flex min-h-0 flex-1 flex-col'>
             <AIAssistant key={activeConversationId ?? 'new'} bookKey={sideBarBookKey} />
           </div>
+        ) : notebookActiveTab === 'group' ? (
+          <GroupNotesView key={sideBarBookKey} bookKey={sideBarBookKey} />
         ) : notebookActiveTab === 'dictionary' ? (
           <DictionaryView dir={panelDir} />
         ) : notebookActiveTab === 'xray' ? (

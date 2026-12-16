@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import React, { useMemo, useRef } from 'react';
-import { MdEdit, MdDelete, MdContentCopy } from 'react-icons/md';
+import { MdEdit, MdDelete, MdContentCopy, MdLock, MdLockOpen } from 'react-icons/md';
+import { useGroupNotesStore } from '@/store/groupNotesStore';
 import { PiBookmarkSimple, PiHighlighter, PiNotePencil, PiScribbleLoop } from 'react-icons/pi';
 
 import { getDirFromUILanguage } from '@/utils/rtl';
@@ -153,6 +154,26 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
     }
   };
 
+  // Only a highlight can be kept from a reading group, and only while a group
+  // reads the book; a note already private keeps its toggle to undo it.
+  const inGroup = useGroupNotesStore((s) => !!s.byBook[bookKey]?.data?.groups.length);
+  const canToggleGroupPrivacy =
+    (item.type === 'annotation' || item.type === 'excerpt') && (inGroup || !!item.private);
+
+  const toggleGroupPrivacy = () => {
+    const config = getConfig(bookKey);
+    if (!config) return;
+    const booknotes = (config.booknotes ?? []).map((b) => {
+      if (b.id !== item.id) return b;
+      const stamp = nextBooknoteStamp(b);
+      return { ...b, private: !item.private, privateUpdatedAt: stamp, updatedAt: stamp };
+    });
+    const updatedConfig = updateBooknotes(bookKey, booknotes);
+    if (updatedConfig) {
+      saveConfig(envConfig, bookKey, updatedConfig, settings);
+    }
+  };
+
   const editNote = (note: BookNote) => {
     setNotebookVisible(true);
     setNotebookEditAnnotation(note);
@@ -277,7 +298,10 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
         onToggleSelection
           ? undefined
           : (e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
+              // Enter or Space on an action button activates that button, not the row.
+              if (e.target !== e.currentTarget) {
+                e.stopPropagation();
+              } else if (e.key === 'Enter' || e.key === ' ') {
                 handleClickItem(e);
               } else {
                 e.stopPropagation();
@@ -392,6 +416,14 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
               {item.page ? _('p {{page}}' + ' · ', { page: item.page }) : ''}
             </span>
             <BooknoteTimeLabel createdAt={item.createdAt} />
+            {item.private && canToggleGroupPrivacy && (
+              <MdLock
+                className='shrink-0 text-gray-500'
+                size={14}
+                role='img'
+                aria-label={_('Hidden from group')}
+              />
+            )}
           </div>
           <div className={clsx('flex items-center justify-end gap-4', isEditable && 'w-full')}>
             <button
@@ -404,6 +436,20 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
             >
               <MdContentCopy size={size18} />
             </button>
+
+            {canToggleGroupPrivacy && (
+              <button
+                onClick={toggleGroupPrivacy}
+                className={clsx(
+                  'btn btn-ghost btn-xs text-base-content p-0 opacity-0 transition duration-300 ease-in-out hover:border-transparent hover:bg-transparent',
+                  actionButtonReveal,
+                )}
+                aria-label={item.private ? _('Share with group') : _('Hide from group')}
+                title={item.private ? _('Share with group') : _('Hide from group')}
+              >
+                {item.private ? <MdLock size={size18} /> : <MdLockOpen size={size18} />}
+              </button>
+            )}
 
             <button
               onClick={deleteNote.bind(null, item)}

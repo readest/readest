@@ -50,6 +50,7 @@ import PlansFaq from './components/PlansFaq';
 import AccountActions from './components/AccountActions';
 import StorageManager from './components/StorageManager';
 import SharedLinksSection from './components/SharedLinksSection';
+import ReadingGroupsSection from './components/ReadingGroupsSection';
 import { SyncPassphraseSection } from './components/SyncPassphraseSection';
 import { SyncDevicesSection } from './components/SyncDevicesSection';
 import { SyncCategoriesSection } from './components/SyncCategoriesSection';
@@ -76,6 +77,11 @@ const ProfilePage = () => {
   const [showStorageManager, setShowStorageManager] = useState(false);
   const [showSharedLinksManager, setShowSharedLinksManager] = useState(false);
   const searchParams = useSearchParams();
+  // An invite link (/g/<token>) opens here with the invite filled in.
+  const [groupInvite] = useState(() => searchParams?.get('invite') || undefined);
+  const [showGroupsManager, setShowGroupsManager] = useState(
+    () => searchParams?.get('section') === 'groups' || !!groupInvite,
+  );
   const [showSyncManager, setShowSyncManager] = useState(
     () => searchParams?.get('section') === 'sync',
   );
@@ -114,16 +120,18 @@ const ProfilePage = () => {
     if (isAuthenticated || signingOut) return;
 
     const timer = setTimeout(() => {
-      // A gift link comes back here after sign-in, with its code.
+      // A gift or group invite link comes back here after sign-in, with its code.
       const redirect = giftCode
         ? `/user?gift=${encodeURIComponent(giftCode)}`
-        : searchParams?.get('redirect') || '/library';
+        : groupInvite
+          ? `/user?invite=${encodeURIComponent(groupInvite)}`
+          : searchParams?.get('redirect') || '/library';
       // Replace, so leaving the login page goes back to the opener (#7567).
       router.replace(`/auth?redirect=${encodeURIComponent(redirect)}`);
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [mounted, user, token, appService, router, searchParams, signingOut, giftCode]);
+  }, [mounted, user, token, appService, router, searchParams, signingOut, giftCode, groupInvite]);
 
   useEffect(() => {
     if (!giftCode) return;
@@ -218,6 +226,8 @@ const ProfilePage = () => {
       refresh();
     } else if (showSharedLinksManager) {
       setShowSharedLinksManager(false);
+    } else if (showGroupsManager && searchParams?.get('section') !== 'groups' && !groupInvite) {
+      setShowGroupsManager(false);
     } else if (showSyncManager && searchParams?.get('section') !== 'sync') {
       // Back returns to the account page only when Manage Sync was opened
       // there. Opened at section=sync (the library's Sync Settings), Back
@@ -402,6 +412,9 @@ const ProfilePage = () => {
   const handleManageSharedLinks = () => {
     setShowSharedLinksManager(true);
   };
+  const handleManageReadingGroups = () => {
+    setShowGroupsManager(true);
+  };
   const handleManageSync = () => {
     setShowSyncManager(true);
   };
@@ -488,6 +501,7 @@ const ProfilePage = () => {
 
                     {!showStorageManager &&
                       !showSharedLinksManager &&
+                      !showGroupsManager &&
                       !showSyncManager &&
                       !giftView && <UsageStats quotas={quotas} />}
                   </div>
@@ -500,6 +514,10 @@ const ProfilePage = () => {
                 ) : showSharedLinksManager ? (
                   <div className='flex flex-col gap-y-8 px-6'>
                     <SharedLinksSection />
+                  </div>
+                ) : showGroupsManager ? (
+                  <div className='flex flex-col gap-y-8 px-6'>
+                    <ReadingGroupsSection userId={user.id} initialInvite={groupInvite} />
                   </div>
                 ) : showSyncManager ? (
                   <div className='flex flex-col gap-y-8 px-6'>
@@ -565,6 +583,7 @@ const ProfilePage = () => {
                         onManageSubscription={handleManageSubscription}
                         onManageStorage={handleManageStorage}
                         onManageSharedLinks={handleManageSharedLinks}
+                        onManageReadingGroups={handleManageReadingGroups}
                         onManageSync={handleManageSync}
                         onRedeemGiftCard={handleRedeemGiftCard}
                       />

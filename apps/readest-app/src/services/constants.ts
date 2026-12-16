@@ -1051,6 +1051,15 @@ export const SHARE_TOKEN_LENGTH = 22;
 export const SHARE_PRESIGN_TTL_SECONDS = 300;
 export const SHARE_CFI_MAX_LENGTH = 512;
 
+// Reading groups: members of a group see each other's notes in the books the
+// group reads. Invite links are bearer tokens, so they expire.
+export const GROUP_INVITE_EXPIRATION_DAYS = 7;
+export const GROUP_NAME_MAX_LENGTH = 100;
+export const GROUP_MAX_PER_USER = 50;
+export const GROUP_MAX_MEMBERS = 50;
+export const GROUP_MAX_BOOKS = 200;
+export const GROUP_MAX_PENDING_INVITES = 100;
+
 const LATEST_DOWNLOAD_BASE_URL = 'https://download.readest.com/releases';
 
 export const READEST_UPDATER_FILE = `${LATEST_DOWNLOAD_BASE_URL}/latest.json`;
