@@ -24,7 +24,11 @@ export const resolveDropboxAccountLabel = async (
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}` },
   });
-  if (!res.ok) return null;
+  if (!res.ok) {
+    // Raw tauriFetch frees its native response only once the body is read.
+    await res.arrayBuffer().catch(() => {});
+    return null;
+  }
   const body = (await res.json()) as { email?: string; name?: { display_name?: string } };
   return body.email ?? body.name?.display_name ?? null;
 };

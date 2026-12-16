@@ -81,6 +81,14 @@ describe('resolveDropboxAccountLabel', () => {
     const denied = (async () => new Response('', { status: 401 })) as unknown as FetchFn;
     expect(await resolveDropboxAccountLabel('T', denied)).toBeNull();
   });
+
+  test('reads an error reply to the end, so the native response is released', async () => {
+    // Native connect passes raw tauriFetch, which frees a response only at body EOF.
+    const reply = new Response('{"error_summary": "internal"}', { status: 500 });
+    const failing = (async () => reply) as unknown as FetchFn;
+    expect(await resolveDropboxAccountLabel('T', failing)).toBeNull();
+    expect(reply.bodyUsed).toBe(true);
+  });
 });
 
 describe('buildDropboxProvider', () => {
