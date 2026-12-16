@@ -9,7 +9,7 @@
  * Callers treat `null` as "this backend is unavailable" rather than surfacing a
  * half-built provider that would fail on first use.
  */
-import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
+import { bufferedTauriFetch } from '@/services/sync/providers/bufferedFetch';
 import { isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
 import type { FileSyncProvider } from '@/services/sync/file/provider';
 import { createGoogleDriveProvider, type FetchFn } from './GoogleDriveProvider';
@@ -50,7 +50,7 @@ export const getGoogleWebClientId = (): string | undefined =>
 
 /** Native `fetch` bypasses the WebView CSP for the googleapis.com hosts. */
 const resolveFetch = (): FetchFn =>
-  (isTauriAppPlatform() ? tauriFetch : globalThis.fetch) as unknown as FetchFn;
+  (isTauriAppPlatform() ? bufferedTauriFetch : globalThis.fetch) as unknown as FetchFn;
 
 export const buildGoogleDriveProvider = async (): Promise<FileSyncProvider | null> => {
   // Web: token from the full-page redirect flow, kept in sessionStorage, read by
