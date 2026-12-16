@@ -302,3 +302,57 @@ describe('getLocalMediaUrl (#6848)', () => {
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
 });
+
+describe('getMediaProxyBase - iOS explicit grant & custom headers', () => {
+  beforeEach(() => {
+    mocks.invoke.mockReset();
+    mocks.isTauriAppPlatform.mockReturnValue(true);
+    mocks.isIOSApp = false;
+    mocks.servers = [];
+    mocks.settingsServers = [];
+    mocks.bookorbit = undefined;
+  });
+
+  it.each([
+    {
+      label: 'routes explicit grant with custom headers through loopback proxy on iOS',
+      isIOS: true,
+      headers: { 'CF-Access-Client-Id': 'id-1' } as Record<string, string> | undefined,
+      expectHeadersKey: true,
+      expectedHeaders: { 'https://bo.example': { 'CF-Access-Client-Id': 'id-1' } },
+    },
+    {
+      label: 'omits headers payload when grant.headers is undefined',
+      isIOS: false,
+      headers: undefined,
+      expectHeadersKey: false,
+      expectedHeaders: undefined,
+    },
+    {
+      label: 'forwards empty headers object to clear stale custom headers',
+      isIOS: false,
+      headers: {},
+      expectHeadersKey: true,
+      expectedHeaders: { 'https://bo.example': {} },
+    },
+  ])('$label', async ({ isIOS, headers, expectHeadersKey, expectedHeaders }) => {
+    mocks.isIOSApp = isIOS;
+    mocks.invoke.mockResolvedValue('http://127.0.0.1:41234/s3cret');
+
+    const base = await getMediaProxyBase({
+      origin: 'https://bo.example',
+      authorization: 'Bearer tok',
+      headers,
+      allowSelfSignedCert: false,
+    });
+
+    expect(base).toBe('http://127.0.0.1:41234/s3cret');
+    const payload = mocks.invoke.mock.calls[0]![1] as Record<string, unknown>;
+    expect(payload['auth']).toEqual({ 'https://bo.example': 'Bearer tok' });
+    if (expectHeadersKey) {
+      expect(payload['headers']).toEqual(expectedHeaders);
+    } else {
+      expect('headers' in payload).toBe(false);
+    }
+  });
+});

@@ -58,9 +58,12 @@ type ProxyBody = BoxBody<Bytes, std::io::Error>;
 // How long to wait for the upstream to send response HEADERS. `connect_timeout`
 // on the client bounds only the TCP/TLS handshake; an upstream that completes
 // it then withholds headers would otherwise park `send()` (and the WebView
-// request) forever. The response BODY is never timed out - a long track stream
-// is expected.
-const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
+// request) forever. Slow NAS / reverse-proxy setups need more than 10s on cold
+// reads, while READ_TIMEOUT bounds per-chunk stalls without capping total
+// stream length.
+const HEADER_TIMEOUT: Duration = Duration::from_secs(30);
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
+const TCP_KEEPALIVE: Duration = Duration::from_secs(30);
 
 /// How the proxy may reach one upstream origin.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -68,6 +71,8 @@ struct Grant {
     /// `Authorization` header to send there (None for a server that
     /// authenticates another way).
     auth: Option<String>,
+    /// Extra HTTP headers (e.g. reverse-proxy auth) to forward to this origin.
+    headers: HashMap<String, String>,
     /// The user opted this server into self-signed/mismatched certificates.
     self_signed: bool,
 }
@@ -131,6 +136,7 @@ static PROXY: OnceCell<Proxy> = OnceCell::const_new();
 pub async fn get_media_proxy_base(
     origins: Vec<String>,
     auth: Option<HashMap<String, String>>,
+    headers: Option<HashMap<String, HashMap<String, String>>>,
     self_signed: Option<Vec<String>>,
 ) -> Result<String, String> {
     let proxy = proxy().await?;
@@ -139,6 +145,7 @@ pub async fn get_media_proxy_base(
             &mut allow,
             origins,
             auth.unwrap_or_default(),
+            headers.unwrap_or_default(),
             self_signed.unwrap_or_default(),
         );
     }
@@ -207,6 +214,7 @@ fn register(
     allow: &mut HashMap<String, Grant>,
     origins: Vec<String>,
     auth: HashMap<String, String>,
+    headers: HashMap<String, HashMap<String, String>>,
     self_signed: Vec<String>,
 ) {
     for origin in origins {
@@ -215,6 +223,9 @@ fn register(
     }
     for (origin, header) in auth {
         allow.entry(origin).or_default().auth = Some(header);
+    }
+    for (origin, custom_headers) in headers {
+        allow.entry(origin).or_default().headers = custom_headers;
     }
 }
 
@@ -237,6 +248,8 @@ impl Clients {
                 .danger_accept_invalid_hostnames(accept_invalid)
                 .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(Duration::from_secs(10))
+                .read_timeout(READ_TIMEOUT)
+                .tcp_keepalive(TCP_KEEPALIVE)
                 .build()
                 .map_err(|e| format!("media proxy: client: {e}"))
         };
@@ -499,6 +512,27 @@ async fn send_with_timeout(
     }
 }
 
+fn is_forbidden_custom_header(name: &str, has_auth: bool) -> bool {
+    if has_auth && name.eq_ignore_ascii_case("authorization") {
+        return true;
+    }
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "host"
+            | "range"
+            | "connection"
+            | "keep-alive"
+            | "proxy-authenticate"
+            | "proxy-authorization"
+            | "proxy-connection"
+            | "te"
+            | "trailer"
+            | "transfer-encoding"
+            | "upgrade"
+            | "content-length"
+    )
+}
+
 async fn forward(
     req: Request<Incoming>,
     secret: &str,
@@ -522,6 +556,22 @@ async fn forward(
     let host = target.host_str().unwrap_or_default().to_owned();
 
     let mut upstream = clients.for_grant(&grant).get(target.clone());
+    for (name, value) in &grant.headers {
+        if is_forbidden_custom_header(name, grant.auth.is_some()) {
+            continue;
+        }
+        match (
+            reqwest::header::HeaderName::from_bytes(name.as_bytes()),
+            reqwest::header::HeaderValue::from_str(value),
+        ) {
+            (Ok(header_name), Ok(header_value)) => {
+                upstream = upstream.header(header_name, header_value);
+            }
+            _ => {
+                log::warn!("media proxy: ignoring invalid custom header {name:?}");
+            }
+        }
+    }
     if let Some(value) = grant.auth {
         upstream = upstream.header(AUTHORIZATION, value);
     }
@@ -1086,6 +1136,7 @@ mod tests {
                 "http://books.example:13380".to_string(),
                 Grant {
                     auth: Some("Bearer jwt".to_string()),
+                    headers: HashMap::new(),
                     self_signed: false,
                 },
             ),
@@ -1113,15 +1164,59 @@ mod tests {
             &mut allow,
             vec![abs.clone(), home.clone()],
             HashMap::from([(home.clone(), "Bearer t".to_string())]),
+            HashMap::from([(
+                home.clone(),
+                HashMap::from([("X-Proxy-Auth".to_string(), "secret".to_string())]),
+            )]),
             vec![home.clone()],
         );
         assert!(!allow[&abs].self_signed);
         assert!(allow[&home].self_signed);
         assert_eq!(allow[&home].auth.as_deref(), Some("Bearer t"));
+        assert_eq!(
+            allow[&home].headers.get("X-Proxy-Auth").map(String::as_str),
+            Some("secret")
+        );
 
-        register(&mut allow, vec![home.clone()], HashMap::new(), vec![]);
+        register(
+            &mut allow,
+            vec![home.clone()],
+            HashMap::new(),
+            HashMap::new(),
+            vec![],
+        );
         assert!(!allow[&home].self_signed);
-        // The token registered earlier survives a call that doesn't resend it.
+        // The token and custom headers registered earlier survive a call that doesn't resend them.
         assert_eq!(allow[&home].auth.as_deref(), Some("Bearer t"));
+        assert_eq!(
+            allow[&home].headers.get("X-Proxy-Auth").map(String::as_str),
+            Some("secret")
+        );
+    }
+
+    #[test]
+    fn forbidden_custom_headers_are_filtered() {
+        for blocked in [
+            "Host",
+            "host",
+            "Range",
+            "Connection",
+            "Keep-Alive",
+            "Proxy-Authenticate",
+            "Proxy-Authorization",
+            "Proxy-Connection",
+            "TE",
+            "Trailer",
+            "Transfer-Encoding",
+            "Upgrade",
+            "Content-Length",
+        ] {
+            assert!(is_forbidden_custom_header(blocked, false), "{blocked}");
+            assert!(is_forbidden_custom_header(blocked, true), "{blocked}");
+        }
+        assert!(is_forbidden_custom_header("Authorization", true));
+        assert!(!is_forbidden_custom_header("Authorization", false));
+        assert!(!is_forbidden_custom_header("CF-Access-Client-Id", true));
+        assert!(!is_forbidden_custom_header("X-Proxy-Auth", true));
     }
 }

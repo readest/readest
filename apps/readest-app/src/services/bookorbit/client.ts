@@ -79,6 +79,35 @@ interface RequestOptions {
   body?: string;
 }
 
+const normalizeBaseUrl = (serverUrl: string): string => {
+  try {
+    const url = new URL(serverUrl);
+    return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return serverUrl.trim().replace(/\/+$/, '');
+  }
+};
+
+// Case-insensitive merge so later maps override earlier keys regardless of casing.
+const mergeHeaders = (
+  ...maps: Array<Record<string, string> | undefined>
+): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const map of maps) {
+    if (!map) continue;
+    for (const [key, value] of Object.entries(map)) {
+      const lower = key.toLowerCase();
+      for (const existing of Object.keys(out)) {
+        if (existing.toLowerCase() === lower) {
+          delete out[existing];
+        }
+      }
+      out[key] = value;
+    }
+  }
+  return out;
+};
+
 const boFetch = (
   url: string,
   init: RequestOptions,
@@ -106,7 +135,7 @@ export class BookOrbitClient {
   constructor(server: BookOrbitTarget, callbacks: { onTokensUpdated: (p: TokenPatch) => void }) {
     // An API key is the bearer itself (BookOrbit 3.8+), so it needs no login.
     this.#server = { ...server, accessToken: server.apiKey || server.accessToken };
-    this.#base = server.serverUrl.replace(/\/+$/, '');
+    this.#base = normalizeBaseUrl(server.serverUrl);
     this.#onTokensUpdated = callbacks.onTokensUpdated;
   }
 
@@ -129,6 +158,11 @@ export class BookOrbitClient {
     return this.#server.accessToken ?? '';
   }
 
+  // Normalized custom headers to forward on login, API, and proxy media requests.
+  get customHeaders(): Record<string, string> {
+    return normalizeCustomHeaders(this.#server.customHeaders);
+  }
+
   /**
    * Mint a fresh access token.
    *
@@ -147,14 +181,14 @@ export class BookOrbitClient {
       `${this.#base}${path}`,
       {
         ...init,
-        headers: {
-          Accept: 'application/json',
-          ...normalizeCustomHeaders(this.#server.customHeaders),
-          ...(this.#server.accessToken
+        headers: mergeHeaders(
+          { Accept: 'application/json' },
+          normalizeCustomHeaders(this.#server.customHeaders),
+          this.#server.accessToken
             ? { Authorization: `Bearer ${this.#server.accessToken}` }
-            : {}),
-          ...init.headers,
-        },
+            : undefined,
+          init.headers,
+        ),
       },
       this.#server.allowSelfSignedCert,
     );
@@ -198,7 +232,10 @@ export class BookOrbitClient {
       `${this.#base}/api/v1/auth/login`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: mergeHeaders(normalizeCustomHeaders(this.#server.customHeaders), {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        }),
         body: JSON.stringify({ username, password }),
       },
       this.#server.allowSelfSignedCert,
