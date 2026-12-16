@@ -3271,6 +3271,5 @@
   "Recognize Text": "Riconoscimento del testo",
   "Text Language": "Lingua del testo",
   "Recognizing text: {{progress}}%": "Riconoscimento del testo: {{progress}}%",
-  "Preparing text recognition...": "Preparazione del riconoscimento del testo...",
-  "Text recognition continues in the background.": "Il riconoscimento del testo continua in background."
+  "Preparing text recognition...": "Preparazione del riconoscimento del testo..."
 }

@@ -3113,6 +3113,5 @@
   "Recognize Text": "文字認識",
   "Text Language": "テキストの言語",
   "Recognizing text: {{progress}}%": "文字を認識中: {{progress}}%",
-  "Preparing text recognition...": "文字認識を準備中...",
-  "Text recognition continues in the background.": "文字認識はバックグラウンドで続行されます。"
+  "Preparing text recognition...": "文字認識を準備中..."
 }

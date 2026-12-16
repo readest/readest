@@ -29,30 +29,25 @@ it('shows preparation once, monotonic page progress, then keeps background pages
   });
   expect(dispatch.mock.calls[0]?.[1]).not.toHaveProperty('progress');
   progress('recognizing text', 0.6);
-  expect(dispatch.mock.calls[1]?.[1]).toMatchObject({ timeout: 0 });
+  expect(dispatch.mock.calls[1]?.[1]).toMatchObject({ progress: 60, timeout: 0 });
   progress('loading model', 0);
   progress('recognizing text', 0.2);
   progress('recognizing text', 1);
-  result.current.onPageRecognized();
+  result.current.dismiss();
   progress('recognizing text', 0);
-  result.current.onPageRecognized();
-  expect(dispatch.mock.calls.map((call) => (call[1] as { progress?: number }).progress)).toEqual([
-    undefined,
-    60,
-    99,
-    100,
-  ]);
-  expect(dispatch.mock.calls.at(-1)?.[1]).toMatchObject({
-    message: 'Text recognition continues in the background.',
-  });
+  result.current.dismiss();
+  expect(dispatch.mock.calls[2]?.[1]).toMatchObject({ progress: 99 });
+  expect(dispatch).toHaveBeenCalledTimes(4);
+  const { id } = dispatch.mock.calls[0]![1] as { id: string };
+  expect(dispatch).toHaveBeenLastCalledWith('toast-dismiss', { id });
   rerender({ enabled: false });
   rerender({ enabled: true });
   progress('loading model', 0);
-  expect(dispatch.mock.calls.filter(([event]) => event === 'toast')).toHaveLength(5);
+  expect(dispatch.mock.calls.filter(([event]) => event === 'toast')).toHaveLength(4);
   rerender({ enabled: false });
   rerender({ enabled: true });
-  result.current.onPageRecognized();
-  expect(dispatch.mock.calls.filter(([event]) => event === 'toast')).toHaveLength(5);
+  result.current.dismiss();
+  expect(dispatch.mock.calls.filter(([event]) => event === 'toast')).toHaveLength(4);
 });
 
 it('dismisses only its owned toast when disabled or unmounted', async () => {
@@ -67,7 +62,7 @@ it('dismisses only its owned toast when disabled or unmounted', async () => {
 
   await eventDispatcher.dispatch('toast-dismissed', { id: ocrToastId });
   result.current.onProgress({ status: 'recognizing text', progress: 0.6 });
-  result.current.onPageRecognized();
+  result.current.dismiss();
   expect(dispatch.mock.calls.filter(([event]) => event === 'toast')).toHaveLength(1);
 
   rerender({ enabled: false });

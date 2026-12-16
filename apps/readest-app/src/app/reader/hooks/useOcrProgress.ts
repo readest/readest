@@ -38,8 +38,9 @@ export const useOcrProgress = (enabled: boolean, language: string) => {
   return {
     onPageShown,
     dismiss: () => {
+      if (doneRef.current) return;
       doneRef.current = true;
-      void eventDispatcher.dispatch('toast-dismiss', { id: toastId });
+      if (progressRef.current >= 0) void eventDispatcher.dispatch('toast-dismiss', { id: toastId });
     },
     onProgress: ({
       status,
@@ -63,20 +64,6 @@ export const useOcrProgress = (enabled: boolean, language: string) => {
           ? _('Recognizing text: {{progress}}%', { progress: percentage })
           : _('Preparing text recognition...'),
         timeout: 0,
-      });
-    },
-    onPageRecognized: () => {
-      if (!enabled || doneRef.current) return;
-      doneRef.current = true;
-      if (progressRef.current < 0) return;
-      eventDispatcher.dispatch('toast', {
-        id: toastId,
-        type: 'info',
-        placement: 'top',
-        progress: 100,
-        message: _('Text recognition continues in the background.'),
-        className: 'whitespace-normal!',
-        timeout: 3000,
       });
     },
   };

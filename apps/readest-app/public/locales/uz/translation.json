@@ -3192,6 +3192,5 @@
   "Recognize Text": "Matnni aniqlash",
   "Text Language": "Matn tili",
   "Recognizing text: {{progress}}%": "Matn aniqlanmoqda: {{progress}}%",
-  "Preparing text recognition...": "Matnni aniqlash tayyorlanmoqda...",
-  "Text recognition continues in the background.": "Matnni aniqlash fonda davom etadi."
+  "Preparing text recognition...": "Matnni aniqlash tayyorlanmoqda..."
 }

@@ -3192,6 +3192,5 @@
   "Recognize Text": "පෙළ හඳුනාගැනීම",
   "Text Language": "පෙළේ භාෂාව",
   "Recognizing text: {{progress}}%": "පෙළ හඳුනාගනිමින්: {{progress}}%",
-  "Preparing text recognition...": "පෙළ හඳුනාගැනීම සූදානම් කරමින්...",
-  "Text recognition continues in the background.": "පෙළ හඳුනාගැනීම පසුබිමේ දිගටම සිදු වේ."
+  "Preparing text recognition...": "පෙළ හඳුනාගැනීම සූදානම් කරමින්..."
 }

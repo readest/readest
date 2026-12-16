@@ -3192,6 +3192,5 @@
   "Recognize Text": "Αναγνώριση κειμένου",
   "Text Language": "Γλώσσα κειμένου",
   "Recognizing text: {{progress}}%": "Αναγνώριση κειμένου: {{progress}}%",
-  "Preparing text recognition...": "Προετοιμασία αναγνώρισης κειμένου...",
-  "Text recognition continues in the background.": "Η αναγνώριση κειμένου συνεχίζεται στο παρασκήνιο."
+  "Preparing text recognition...": "Προετοιμασία αναγνώρισης κειμένου..."
 }

@@ -3192,6 +3192,5 @@
   "Recognize Text": "Szövegfelismerés",
   "Text Language": "Szöveg nyelve",
   "Recognizing text: {{progress}}%": "Szöveg felismerése: {{progress}}%",
-  "Preparing text recognition...": "Szövegfelismerés előkészítése...",
-  "Text recognition continues in the background.": "A szövegfelismerés a háttérben folytatódik."
+  "Preparing text recognition...": "Szövegfelismerés előkészítése..."
 }

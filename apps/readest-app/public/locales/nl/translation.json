@@ -3192,6 +3192,5 @@
   "Recognize Text": "Tekstherkenning",
   "Text Language": "Taal van de tekst",
   "Recognizing text: {{progress}}%": "Tekst herkennen: {{progress}}%",
-  "Preparing text recognition...": "Tekstherkenning voorbereiden...",
-  "Text recognition continues in the background.": "Tekstherkenning gaat door op de achtergrond."
+  "Preparing text recognition...": "Tekstherkenning voorbereiden..."
 }

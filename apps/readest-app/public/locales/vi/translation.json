@@ -3113,6 +3113,5 @@
   "Recognize Text": "Nhận dạng văn bản",
   "Text Language": "Ngôn ngữ văn bản",
   "Recognizing text: {{progress}}%": "Đang nhận dạng văn bản: {{progress}}%",
-  "Preparing text recognition...": "Đang chuẩn bị nhận dạng văn bản...",
-  "Text recognition continues in the background.": "Quá trình nhận dạng văn bản tiếp tục chạy trong nền."
+  "Preparing text recognition...": "Đang chuẩn bị nhận dạng văn bản..."
 }

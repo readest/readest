@@ -3508,6 +3508,5 @@
   "Recognize Text": "التعرف على النص",
   "Text Language": "لغة النص",
   "Recognizing text: {{progress}}%": "جارٍ التعرف على النص: {{progress}}%",
-  "Preparing text recognition...": "جاري تحضير التعرف على النص...",
-  "Text recognition continues in the background.": "يستمر التعرف على النص في الخلفية."
+  "Preparing text recognition...": "جاري تحضير التعرف على النص..."
 }

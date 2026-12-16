@@ -305,8 +305,7 @@ const FoliateViewer: React.FC<{
         timeout: 5000,
       });
     },
-    onPageRecognized:
-      bookDoc.sections?.length === 1 ? ocrProgress.dismiss : ocrProgress.onPageRecognized,
+    onPageRecognized: ocrProgress.dismiss,
   });
 
   useEffect(() => {

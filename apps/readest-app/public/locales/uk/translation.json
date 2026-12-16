@@ -3350,6 +3350,5 @@
   "Recognize Text": "Розпізнавання тексту",
   "Text Language": "Мова тексту",
   "Recognizing text: {{progress}}%": "Розпізнавання тексту: {{progress}}%",
-  "Preparing text recognition...": "Підготовка розпізнавання тексту...",
-  "Text recognition continues in the background.": "Розпізнавання тексту триває у фоновому режимі."
+  "Preparing text recognition...": "Підготовка розпізнавання тексту..."
 }

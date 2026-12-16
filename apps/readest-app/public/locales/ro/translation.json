@@ -3271,6 +3271,5 @@
   "Recognize Text": "Recunoașterea textului",
   "Text Language": "Limba textului",
   "Recognizing text: {{progress}}%": "Se recunoaște textul: {{progress}}%",
-  "Preparing text recognition...": "Se pregătește recunoașterea textului...",
-  "Text recognition continues in the background.": "Recunoașterea textului continuă în fundal."
+  "Preparing text recognition...": "Se pregătește recunoașterea textului..."
 }

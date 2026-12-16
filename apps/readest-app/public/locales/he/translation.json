@@ -3271,6 +3271,5 @@
   "Recognize Text": "זיהוי טקסט",
   "Text Language": "שפת הטקסט",
   "Recognizing text: {{progress}}%": "מזהה טקסט: {{progress}}%",
-  "Preparing text recognition...": "מכין את זיהוי הטקסט...",
-  "Text recognition continues in the background.": "זיהוי הטקסט ממשיך ברקע."
+  "Preparing text recognition...": "מכין את זיהוי הטקסט..."
 }

@@ -3192,6 +3192,5 @@
   "Recognize Text": "ტექსტის ამოცნობა",
   "Text Language": "ტექსტის ენა",
   "Recognizing text: {{progress}}%": "მიმდინარეობს ტექსტის ამოცნობა: {{progress}}%",
-  "Preparing text recognition...": "მიმდინარეობს ტექსტის ამოცნობის მომზადება...",
-  "Text recognition continues in the background.": "ტექსტის ამოცნობა ფონურ რეჟიმში გრძელდება."
+  "Preparing text recognition...": "მიმდინარეობს ტექსტის ამოცნობის მომზადება..."
 }

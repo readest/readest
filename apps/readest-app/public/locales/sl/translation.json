@@ -3350,6 +3350,5 @@
   "Recognize Text": "Prepoznavanje besedila",
   "Text Language": "Jezik besedila",
   "Recognizing text: {{progress}}%": "Prepoznavanje besedila: {{progress}}%",
-  "Preparing text recognition...": "Priprava prepoznavanja besedila...",
-  "Text recognition continues in the background.": "Prepoznavanje besedila se nadaljuje v ozadju."
+  "Preparing text recognition...": "Priprava prepoznavanja besedila..."
 }

@@ -89,11 +89,9 @@ export const Toast = () => {
   };
 
   useEffect(() => {
-    if (toastMessage) {
-      setTimeout(() => {
-        setIsVisible(true);
-      }, 0);
-    }
+    if (!toastMessage) return;
+    const show = setTimeout(() => setIsVisible(true), 0);
+    return () => clearTimeout(show);
   }, [toastMessage, toastCount]);
 
   useEffect(() => {
@@ -164,7 +162,10 @@ export const Toast = () => {
   const handleDismissOwnedToast = (event: CustomEvent) => {
     const id = event.detail?.id;
     if (typeof id !== 'string' || id !== toastIdRef.current) return;
-    handleDismiss();
+    // Free the area over the page as soon as its text can be selected.
+    toastIdRef.current = undefined;
+    setIsVisible(false);
+    setToastMessage('');
   };
 
   useEffect(() => {
@@ -251,7 +252,8 @@ export const Toast = () => {
           <button
             onClick={handleUserDismiss}
             className={clsx(
-              'shrink-0 rounded-lg p-1 transition-colors',
+              'shrink-0 rounded-lg transition-colors',
+              toastPlacement === 'top' ? '-m-2.5 p-3.5' : 'p-1',
               toastType === 'info'
                 ? toastTimeout === 0
                   ? 'hover:bg-base-300'

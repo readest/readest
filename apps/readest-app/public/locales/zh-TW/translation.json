@@ -3113,6 +3113,5 @@
   "Recognize Text": "文字辨識",
   "Text Language": "文字語言",
   "Recognizing text: {{progress}}%": "正在辨識文字：{{progress}}%",
-  "Preparing text recognition...": "正在準備文字辨識...",
-  "Text recognition continues in the background.": "文字辨識將在背景繼續。"
+  "Preparing text recognition...": "正在準備文字辨識..."
 }

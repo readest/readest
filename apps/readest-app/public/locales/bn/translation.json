@@ -3192,6 +3192,5 @@
   "Recognize Text": "টেক্সট শনাক্তকরণ",
   "Text Language": "টেক্সটের ভাষা",
   "Recognizing text: {{progress}}%": "টেক্সট শনাক্ত করা হচ্ছে: {{progress}}%",
-  "Preparing text recognition...": "টেক্সট শনাক্তকরণ প্রস্তুত করা হচ্ছে...",
-  "Text recognition continues in the background.": "টেক্সট শনাক্তকরণ ব্যাকগ্রাউন্ডে চলতে থাকবে।"
+  "Preparing text recognition...": "টেক্সট শনাক্তকরণ প্রস্তুত করা হচ্ছে..."
 }
