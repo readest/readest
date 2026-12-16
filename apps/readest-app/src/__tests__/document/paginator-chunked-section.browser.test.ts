@@ -21,7 +21,7 @@ const makeSection = (id: string, body: string, delay = 0) => {
     size: content.length,
     // a reader's loads take a while (unzipping, transforms)
     load: () => new Promise((resolve) => setTimeout(() => resolve(url), delay)),
-    loadContent: () => content,
+    loadContent: (): string | Promise<string> => content,
     unload: () => {},
   };
 };
@@ -407,5 +407,32 @@ describe('Paginator chunked section (browser)', () => {
     expect(index).toBe(1);
     expect(fraction).toBeGreaterThan(0.45);
     expect(fraction).toBeLessThan(0.55);
+  });
+
+  // readest#8748: the section before the page is loaded ahead of a turn back.
+  // Split, its last chunks can turn out empty: the preload goes on to the
+  // chunk that holds the text.
+  it('loads the wrapped text before the page past the chunks it leaves empty', async () => {
+    const body = `<div><div>${paragraphs(4500).join('\n')}</div></div>`;
+    const big = makeSection('big.html', body);
+    // Split after the first relocates, which can start a preload of their own
+    big.loadContent = () => new Promise((resolve) => setTimeout(() => resolve(html(body)), 1000));
+    open({
+      dir: 'ltr',
+      sections: [
+        makeSection('a.html', '<p id="a0">Before</p>'),
+        big,
+        makeSection('c.html', paragraphs(40).join('\n')),
+      ],
+    } as unknown as BookDoc);
+    await paginator.goTo({ index: 2, anchor: 0 });
+    await vi.waitFor(
+      () =>
+        expect(
+          paginator.getContents().some((c) => c.index === 1 && c.doc.body.textContent!.trim()),
+          'the wrapped text, loaded before c',
+        ).toBe(true),
+      { timeout: 4000 },
+    );
   });
 });

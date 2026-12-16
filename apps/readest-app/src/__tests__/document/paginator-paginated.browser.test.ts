@@ -790,13 +790,23 @@ describe('Paginator multi-view architecture (browser)', () => {
       }
       expect(loaded()).not.toContain(first);
 
+      // readest#8748: the sections released are loaded again ahead of the
+      // page, so turning back into one is a page turn, not a navigation, and
+      // a swipe on a section's first page still follows the finger.
+      const reasons: string[] = [];
+      paginator.addEventListener('relocate', (e) => {
+        reasons.push((e as CustomEvent<{ reason: string }>).detail.reason);
+      });
       for (let i = 0; i < 300 && paginator.primaryIndex > first; i++) {
         await paginator.prev();
         const now = at();
         expectOneTurn(last, now, -1);
+        // Nothing is before the book's first page (sample-alice's cover).
+        if (!paginator.atStart) expectDragFollows();
         last = now;
       }
       expect(paginator.primaryIndex).toBe(first);
+      expect(reasons).not.toContain('navigation');
     };
 
     it.each([2, 1])(
@@ -814,6 +824,49 @@ describe('Paginator multi-view architecture (browser)', () => {
         turnAwayAndBack(makeBook(writingMode, dir), columns, [...back]),
       90000,
     );
+
+    // readest#8748: opened partway, the section before the one opened is
+    // loaded too, and the first turn back is a page turn onto its last page.
+    it.each([
+      2, 1,
+    ])('turns back from the section a book opened at (%i columns)', async (columns) => {
+      paginator = createPaginator();
+      paginator.setAttribute('max-column-count', String(columns));
+      paginator.open(book);
+      const linear = book
+        .sections!.map((s, i) => (s.linear !== 'no' ? i : -1))
+        .filter((i) => i >= 0);
+      const index = linear[Math.floor(linear.length / 2)]!;
+      const stabilized = waitForStabilized(paginator);
+      await paginator.goTo({ index, anchor: 0 });
+      await stabilized;
+      await waitForFillComplete(paginator);
+      expect(paginator.getContents().map((c) => c.index)).toContain(
+        linear[linear.indexOf(index) - 1],
+      );
+      // The section went in before the page without moving it, not even
+      // by a column of a spread
+      expect(paginator.primaryIndex).toBe(index);
+      expect(paginator.start).toBe(0);
+      // A restyle reflows every section, those loaded before it too: the
+      // page stays the section's first, on its side of a spread
+      for (const size of [17, 19, 21]) {
+        paginator.setStyles!(`html, body { font-size: ${size}px !important; }`);
+        await new Promise((r) => setTimeout(r, 600));
+        expect(paginator.primaryIndex).toBe(index);
+        expect(paginator.start).toBe(0);
+      }
+
+      const reasons: string[] = [];
+      paginator.addEventListener('relocate', (e) => {
+        reasons.push((e as CustomEvent<{ reason: string }>).detail.reason);
+      });
+      const position = paginator.containerPosition;
+      await paginator.prev();
+      expect(paginator.primaryIndex).toBe(linear[linear.indexOf(index) - 1]);
+      expect(paginator.containerPosition).toBe(position - paginator.size);
+      expect(reasons).not.toContain('navigation');
+    }, 30000);
   });
 
   describe('Adjacent section lifecycle', () => {
