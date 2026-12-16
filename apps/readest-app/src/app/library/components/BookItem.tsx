@@ -303,9 +303,11 @@ const BookItem: React.FC<BookItemProps> = ({
                 ))}
               </div>
             )}
+            {/* Badges keep an 8px gap. Two buttons side by side sit 44px
+                center to center, so their 44px hit areas meet and don't overlap. */}
             <div
-              className='flex shrink-0 items-center justify-center'
-              style={{ columnGap: `${44 - iconSize15}px` }}
+              className='flex shrink-0 items-center justify-center gap-x-2'
+              style={{ '--action-gap': `${36 - iconSize15}px` } as React.CSSProperties}
             >
               {!appService?.isMobile && (
                 <button
@@ -355,7 +357,7 @@ const BookItem: React.FC<BookItemProps> = ({
                     (book.uploadedAt && !book.downloadedAt)) && (
                     <button
                       aria-label={!book.uploadedAt ? _('Upload Book') : _('Download Book')}
-                      className='show-cloud-button touch-target'
+                      className='show-cloud-button touch-target [.show-detail-button+&]:ms-(--action-gap)'
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => {
                         if (!user) {
