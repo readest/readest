@@ -105,6 +105,8 @@ export const applyBookmarkResult = async (
       page: resolved.page ?? add.pageno ?? undefined,
       createdAt: now,
       updatedAt: now,
+      // Lands on the tombstone of a bookmark deleted here at the same position.
+      deletedAt: null,
     });
     applied.push({
       serverId: add.serverId,

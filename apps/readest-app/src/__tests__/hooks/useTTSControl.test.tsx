@@ -64,6 +64,7 @@ const mockView = {
     next: vi.fn(),
     goTo: vi.fn(),
     hasAttribute: vi.fn().mockReturnValue(false),
+    getAttribute: vi.fn().mockReturnValue(null),
     addEventListener: rendererEvents.addEventListener.bind(rendererEvents),
     removeEventListener: rendererEvents.removeEventListener.bind(rendererEvents),
   },
@@ -181,6 +182,11 @@ vi.mock('@/hooks/useTranslation', () => ({
 
 // Track TTSController instantiations — this is the assertion target.
 const ttsControllerInstances: unknown[] = [];
+const mockLoadOverlayRecording = vi.hoisted(() => vi.fn(async () => null));
+vi.mock('@/services/audiobookshelf/overlayRecording', () => ({
+  loadOverlayRecording: mockLoadOverlayRecording,
+}));
+
 // Gate init() calls so that handleTTSSpeak stays suspended inside an `await`.
 // This is the exact point where a second concurrent invocation would otherwise
 // race ahead and construct a second TTSController. The test releases all
@@ -255,7 +261,8 @@ vi.mock('@/services/tts', () => ({
 // jsdom reports every rect as zero, so the layout probe cannot answer here.
 // What this suite covers is the follow loop; where the page break falls is
 // covered by src/__tests__/utils/ttsPageFollow.test.ts.
-vi.mock('@/utils/ttsPageFollow', () => ({
+vi.mock('@/utils/ttsPageFollow', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/ttsPageFollow')>()),
   pageBreakFraction: vi.fn(() => null),
 }));
 
@@ -353,6 +360,7 @@ import { TTSController } from '@/services/tts';
 import { ttsMediaBridge } from '@/services/tts/ttsMediaBridge';
 import { eventDispatcher } from '@/utils/event';
 import { pageBreakFraction } from '@/utils/ttsPageFollow';
+import { getTextSubRange } from '@/services/tts/wordHighlight';
 import { useReaderStore } from '@/store/readerStore';
 import { useNotebookDocumentStore } from '@/store/notebookDocumentStore';
 import NotebookEditor from '@/app/reader/components/notebook/NotebookEditor';
@@ -1243,6 +1251,74 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
       expect(mockView.renderer.next).not.toHaveBeenCalled();
     } finally {
+      mockView.renderer.end = 0;
+      mockView.renderer.next = vi.fn();
+      vi.useRealTimers();
+    }
+  });
+
+  // A right-to-left book is laid out from the section's right edge: the page
+  // being read is at the right (#8685). Sizes are from an Arabic book on dev-web.
+  it('turns a right-to-left page only when the voice reaches its edge', async () => {
+    vi.useFakeTimers();
+    const { pageBreakFraction: measureBreak } =
+      await vi.importActual<typeof import('@/utils/ttsPageFollow')>('@/utils/ttsPageFollow');
+    const docElement = document.documentElement;
+    const text = document.body.appendChild(document.createTextNode('sentence'));
+    try {
+      const handler = await setupAndCaptureHighlightHandler();
+      const controller = ttsControllerInstances[0] as unknown as {
+        getSentenceProgress: ReturnType<typeof vi.fn>;
+        state: string;
+      };
+      controller.state = 'playing';
+
+      mockView.renderer.sideProp = 'width';
+      mockView.renderer.end = 1006;
+      mockView.renderer.getAttribute.mockImplementation((name: string) =>
+        name === 'dir' ? 'rtl' : null,
+      );
+      docElement.getBoundingClientRect = () => ({ right: 4527 }) as DOMRect;
+      // Each character 8px left of the one before it, from 819px into the page:
+      // the 25th character of 47 is the first laid out past its left edge.
+      vi.mocked(getTextSubRange).mockImplementation(
+        (_range, offset) =>
+          ({
+            getBoundingClientRect: () =>
+              ({
+                x: 3700 - offset * 8,
+                y: 40,
+                width: 8,
+                height: 16,
+                right: 3708 - offset * 8,
+              }) as DOMRect,
+          }) as Range,
+      );
+      vi.mocked(pageBreakFraction).mockImplementation(measureBreak);
+      const sentence = new Range();
+      sentence.setStart(text, 0);
+      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => sentence });
+
+      controller.getSentenceProgress.mockReturnValue(0.4);
+      await act(async () => {
+        handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(400);
+      });
+      expect(mockView.renderer.next).not.toHaveBeenCalled();
+
+      controller.getSentenceProgress.mockReturnValue(0.6);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(400);
+      });
+      expect(mockView.renderer.next).toHaveBeenCalled();
+    } finally {
+      text.remove();
+      delete (docElement as Partial<HTMLElement>).getBoundingClientRect;
+      vi.mocked(getTextSubRange).mockImplementation(() => null);
+      mockView.renderer.getAttribute.mockReturnValue(null);
+      mockView.renderer.sideProp = 'height';
       mockView.renderer.end = 0;
       mockView.renderer.next = vi.fn();
       vi.useRealTimers();
@@ -3210,5 +3286,52 @@ describe('useTTSControl quota toast', () => {
     (call![1] as () => void)();
     expect(dispatchSpy).toHaveBeenCalledWith('toast', expect.objectContaining({ type: 'error' }));
     dispatchSpy.mockRestore();
+  });
+});
+
+describe('useTTSControl overlay recording', () => {
+  const audiobook = {
+    version: 1 as const,
+    files: [{ id: 'f0', name: 'book.m4b', path: 'book-1/audiobook/book.m4b', duration: 60 }],
+    chapters: [{ id: 'f0:0', fileId: 'f0', label: 'Ch 1', start: 0, end: 60 }],
+    mappings: [],
+    createdAt: 100,
+  };
+
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+    mockLoadOverlayRecording.mockClear();
+    mockSessionManager.claim.mockClear();
+    mockSessionManager.getSessionByHash.mockReturnValue(null);
+    mockSessionManager.getActiveSession.mockReturnValue(null);
+    (mockBookData as { config?: unknown }).config = { audiobook };
+  });
+
+  afterEach(() => {
+    delete (mockBookData as { config?: unknown }).config;
+    cleanup();
+  });
+
+  // An audio-stripped ebook paired with its audiobook reads it with highlights.
+  it('looks for the recording in the audiobook paired with the book', async () => {
+    render(<Harness />);
+    await act(async () => {
+      const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await p;
+    });
+    const controller = ttsControllerInstances[0] as {
+      loadOverlayRecording: () => Promise<unknown>;
+    };
+    await controller.loadOverlayRecording();
+
+    expect(mockLoadOverlayRecording).toHaveBeenCalledWith(
+      expect.anything(),
+      mockBookData.book,
+      mockView.book,
+      audiobook,
+    );
   });
 });

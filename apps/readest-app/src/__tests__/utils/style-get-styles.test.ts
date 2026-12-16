@@ -787,6 +787,28 @@ describe('getColorStyles branches (via getStyles)', () => {
     expect(css).toContain('color: #ff6600 !important');
   });
 
+  it('sets --override-text-color only with overrideColor in dark mode (#8697)', () => {
+    const dark = makeThemeCode({
+      isDarkMode: true,
+      bg: '#1a1a1a',
+      fg: '#e0e0e0',
+      primary: '#ff6600',
+    });
+    const css = getStyles(makeViewSettings({ overrideColor: true }), dark);
+    expect(css).toMatch(/html \{[^}]*--override-text-color: #e0e0e0;/);
+    expect(css).toMatch(/a:any-link \{[^}]*--override-text-color: #ff6600;/);
+    for (const [overrideColor, isDarkMode] of [
+      [false, true],
+      [true, false],
+      [false, false],
+    ]) {
+      const theme = makeThemeCode({ ...dark, isDarkMode });
+      expect(getStyles(makeViewSettings({ overrideColor }), theme)).not.toContain(
+        '--override-text-color',
+      );
+    }
+  });
+
   it('does not apply lightblue link color in light mode', () => {
     const vs = makeViewSettings({ overrideColor: false });
     const theme = makeThemeCode({ isDarkMode: false });

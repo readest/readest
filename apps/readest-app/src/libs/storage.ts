@@ -279,6 +279,8 @@ export interface FileRecord {
   replica_id: string | null;
   created_at: string;
   updated_at: string | null;
+  // The title of the user's book with this hash; absent from older servers.
+  book_title?: string | null;
 }
 
 export interface ListFilesParams {

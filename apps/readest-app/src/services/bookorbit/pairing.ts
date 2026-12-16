@@ -58,11 +58,17 @@ const MATTER = [
   'acknowledgments',
   'toc',
   'contents',
+  // EBPAJ, the layout most Japanese EPUB3s follow: p-fmatter-001, p-caution, p-ad-001.
+  'fmatter',
+  'caution',
+  'ad',
 ];
 
 const isMatter = (id: string): boolean => {
-  const name = (id.split('/').pop() ?? id).replace(/\.x?html?$/i, '').toLowerCase();
-  return MATTER.includes(name);
+  const path = id.split('#')[0]!;
+  const name = (path.split('/').pop() ?? path).replace(/\.x?html?$/i, '').toLowerCase();
+  // EBPAJ names a file p-<kind>, numbered when there are several (p-toc-001).
+  return MATTER.includes(name.replace(/^p-/, '').replace(/-\d+$/, ''));
 };
 
 /**
