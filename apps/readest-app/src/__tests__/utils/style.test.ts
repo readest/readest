@@ -169,16 +169,6 @@ describe('transformStylesheet', () => {
   });
 
   describe('vw/vh replacement', () => {
-    it('anchors vertical-book vh to the margin-free available height', () => {
-      const css = '.note { height: 17vh; } .gap { margin-top: -0.5vh; } .w { width: 10vw; }';
-      const vertical = transformStylesheet(css, VW, VH, true);
-      expect(vertical).toContain('height: calc(17*var(--available-height,800)*0.01px)');
-      expect(vertical).toContain('margin-top: calc(-0.5*var(--available-height,800)*0.01px)');
-      expect(vertical).toContain('width: calc(10*var(--readest-vw,10px))');
-      const horizontal = transformStylesheet(css, VW, VH, false);
-      expect(horizontal).toContain('height: calc(17*var(--readest-vh,8px))');
-    });
-
     it('resolves vw against the live reader width with an initial fallback', () => {
       const css = '.w { width: 10vw; }';
       const result = transformStylesheet(css, VW, VH, VERTICAL);
@@ -266,12 +256,12 @@ describe('transformStylesheet', () => {
 
     it('mirrors the reading area onto a section and skips one without a root', () => {
       const doc = document.implementation.createHTMLDocument();
-      applyViewportUnits(doc, 600, 900);
+      applyViewportUnits(doc, 600, 900, false);
       expect(doc.documentElement.style.getPropertyValue('--readest-vw')).toBe('6px');
       expect(doc.documentElement.style.getPropertyValue('--readest-vh')).toBe('9px');
       // A section document can briefly have no root while the reader remounts.
       const rootless = document.implementation.createDocument(null, null);
-      expect(() => applyViewportUnits(rootless, 600, 900)).not.toThrow();
+      expect(() => applyViewportUnits(rootless, 600, 900, false)).not.toThrow();
     });
   });
 

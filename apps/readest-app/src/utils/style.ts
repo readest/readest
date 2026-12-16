@@ -1917,20 +1917,6 @@ export const transformStylesheet = (
     if (!length) return token;
     const axis = length[2]!.toLowerCase();
     const unit = (axis === 'vw' ? vw : vh) / 100;
-    // In vertical books an authored percentage padding resolves against the
-    // inline size, i.e. the page height *after* the reader's top/bottom
-    // margins. foliate-js exposes exactly that page height as
-    // `--available-height` on the document root. `vh` used to resolve against
-    // view.clientHeight (margins included), so increasing the top margin
-    // shrank a percentage band but not a `vh` box and the two drifted apart.
-    // Anchor vh to the same variable so authored ratios hold at every margin.
-    // Horizontal books are untouched: the two units live on different axes.
-    // The fallback is the full reader height for frames before the paginator
-    // publishes the variable; at-rule conditions cannot read variables and
-    // keep their resolved px value.
-    if (axis === 'vh' && vertical && !inCondition) {
-      return `calc(${length[1]}*var(--available-height,${vh})*0.01px)`;
-    }
     return inCondition
       ? `${Number(length[1]) * unit}px`
       : `calc(${length[1]}*var(--readest-${axis},${unit}px))`;
@@ -2105,12 +2091,25 @@ export const applyEinkModeAttribute = (document: Document, isEink: boolean) => {
 };
 
 // The reading area's size, for the vw/vh lengths transformStylesheet rewrites.
-export const applyViewportUnits = (document: Document, width: number, height: number) => {
+// In a vertical section a percentage padding resolves against the page height
+// after the reader's top and bottom margins, which the paginator keeps in
+// `--available-height`; vh follows it there, so a book that mixes the two
+// keeps its proportions at every margin (#8734). The section's own direction
+// decides: a vertical book can hold horizontal sections.
+export const applyViewportUnits = (
+  document: Document,
+  width: number,
+  height: number,
+  vertical: boolean,
+) => {
   // A section document can briefly have no root while the reader remounts.
   const root = document.documentElement as HTMLElement | null;
   if (!root || width <= 0 || height <= 0) return;
   root.style.setProperty('--readest-vw', `${width / 100}px`);
-  root.style.setProperty('--readest-vh', `${height / 100}px`);
+  root.style.setProperty(
+    '--readest-vh',
+    vertical ? `calc(var(--available-height, ${height}) * 0.01px)` : `${height / 100}px`,
+  );
 };
 
 /**
