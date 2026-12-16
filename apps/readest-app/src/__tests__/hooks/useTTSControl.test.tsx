@@ -182,6 +182,11 @@ vi.mock('@/hooks/useTranslation', () => ({
 
 // Track TTSController instantiations — this is the assertion target.
 const ttsControllerInstances: unknown[] = [];
+const mockLoadOverlayRecording = vi.hoisted(() => vi.fn(async () => null));
+vi.mock('@/services/audiobookshelf/overlayRecording', () => ({
+  loadOverlayRecording: mockLoadOverlayRecording,
+}));
+
 // Gate init() calls so that handleTTSSpeak stays suspended inside an `await`.
 // This is the exact point where a second concurrent invocation would otherwise
 // race ahead and construct a second TTSController. The test releases all
@@ -3281,5 +3286,52 @@ describe('useTTSControl quota toast', () => {
     (call![1] as () => void)();
     expect(dispatchSpy).toHaveBeenCalledWith('toast', expect.objectContaining({ type: 'error' }));
     dispatchSpy.mockRestore();
+  });
+});
+
+describe('useTTSControl overlay recording', () => {
+  const audiobook = {
+    version: 1 as const,
+    files: [{ id: 'f0', name: 'book.m4b', path: 'book-1/audiobook/book.m4b', duration: 60 }],
+    chapters: [{ id: 'f0:0', fileId: 'f0', label: 'Ch 1', start: 0, end: 60 }],
+    mappings: [],
+    createdAt: 100,
+  };
+
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+    mockLoadOverlayRecording.mockClear();
+    mockSessionManager.claim.mockClear();
+    mockSessionManager.getSessionByHash.mockReturnValue(null);
+    mockSessionManager.getActiveSession.mockReturnValue(null);
+    (mockBookData as { config?: unknown }).config = { audiobook };
+  });
+
+  afterEach(() => {
+    delete (mockBookData as { config?: unknown }).config;
+    cleanup();
+  });
+
+  // An audio-stripped ebook paired with its audiobook reads it with highlights.
+  it('looks for the recording in the audiobook paired with the book', async () => {
+    render(<Harness />);
+    await act(async () => {
+      const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await p;
+    });
+    const controller = ttsControllerInstances[0] as {
+      loadOverlayRecording: () => Promise<unknown>;
+    };
+    await controller.loadOverlayRecording();
+
+    expect(mockLoadOverlayRecording).toHaveBeenCalledWith(
+      expect.anything(),
+      mockBookData.book,
+      mockView.book,
+      audiobook,
+    );
   });
 });

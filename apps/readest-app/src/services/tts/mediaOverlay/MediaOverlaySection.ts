@@ -7,7 +7,9 @@
 // text-to-audio alignment is needed anywhere.
 
 import type { BookDoc } from '@/libs/document';
-import type { PairedAudiobookAbsSource } from '@/types/book';
+import type { PairedAudiobookAbsSource, PairedAudiobookBookOrbitSource } from '@/types/book';
+import { expandRangeOverRuby } from '@/utils/ruby';
+import { getTextFromRange } from '@/utils/sel';
 import { normalizeLyricText } from '@/utils/ttsLyrics';
 import { createTTSNodeFilter } from '../nodeFilter';
 import type { TimelineSentence } from '../SectionTimeline';
@@ -40,13 +42,24 @@ export interface NarrationSentence {
 
 export type NarrationTextTiming = 'exact' | 'approximate';
 
-// One streamed recording that plays in place of the audio files a book's Media
-// Overlays name, for a book that came without them (#8598).
+export interface OverlayLocalTrack {
+  path: string;
+  startOffset: number;
+  duration: number;
+}
+
+// One external recording (Audiobookshelf, BookOrbit, or local paired audiobook)
+// that plays in place of the audio files a book's Media Overlays name, for a
+// read-aloud EPUB that came without embedded audio (#8598, #8658).
 export interface OverlayRecording {
   href: string;
   // Where each of those files starts in it, in seconds.
   offsets: Map<string, number>;
-  source: PairedAudiobookAbsSource;
+  source?: PairedAudiobookAbsSource | PairedAudiobookBookOrbitSource;
+  // Multi-file local paired audiobook tracks mapped onto one global timeline.
+  // Absent for single-file local audiobooks (played directly via `href`) and
+  // for streamed sources (whose tracks live on `source`).
+  localTracks?: OverlayLocalTrack[];
   narrator?: string;
 }
 
@@ -113,12 +126,20 @@ const blockAncestor = (el: Element): Element => {
 // TTS ranges come from its text walker and are always text-node-based; these
 // have to match. Returns null for an element with no readable text (a narrated
 // image), which `mediaRangeOf` covers instead.
+const isRubyAnnotationNode = (node: Node): boolean => {
+  const el = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+  return Boolean(el?.closest('rt, rp, rtc'));
+};
+
 const textRangeOf = (doc: Document, el: Element): Range | null => {
   const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  // A par that targets a reading itself keeps it; any other skips readings.
+  const skipsReadings = !isRubyAnnotationNode(el);
   let first: Text | null = null;
   let last: Text | null = null;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const text = node as Text;
+    if (skipsReadings && isRubyAnnotationNode(text)) continue;
     if (!text.data.trim()) continue;
     first ??= text;
     last = text;
@@ -212,23 +233,45 @@ const keepNarratedNotes =
 // edits are slow in a document with a live range per clip.
 const sentenceText = (range: Range, filter: TextFilter): string => {
   const { startContainer, startOffset, endContainer, endOffset } = range;
-  const walker = document.createTreeWalker(
+  if (startContainer === endContainer && startContainer.nodeType === Node.TEXT_NODE) {
+    if (isRubyAnnotationNode(startContainer)) return '';
+    return normalizeLyricText((startContainer.nodeValue ?? '').slice(startOffset, endOffset));
+  }
+  const doc = startContainer.ownerDocument ?? document;
+  const walker = doc.createTreeWalker(
     range.commonAncestorContainer,
     NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
     (node) => {
       if (node.nodeType !== Node.ELEMENT_NODE || (node as Element).localName === 'br') {
         return NodeFilter.FILTER_ACCEPT;
       }
-      return (node as Element).closest('ruby') ? NodeFilter.FILTER_SKIP : filter(node);
+      const el = node as Element;
+      if (/^(rt|rp|rtc)$/i.test(el.localName)) return NodeFilter.FILTER_REJECT;
+      return el.closest('ruby') ? NodeFilter.FILTER_SKIP : filter(node);
     },
   );
-  walker.currentNode = startContainer;
+  // Start beside the range's first node, not at the top of its ancestor: in a
+  // chapter with no paragraphs that is the whole chapter, for every sentence.
+  const first =
+    startContainer.nodeType === Node.TEXT_NODE
+      ? startContainer
+      : startContainer.childNodes[startOffset];
+  walker.currentNode = first ? (first.previousSibling ?? first.parentNode!) : startContainer;
   let text = '';
-  for (let node: Node | null = startContainer; node; node = walker.nextNode()) {
-    const value = node.nodeValue ?? ' ';
-    const start = node === startContainer ? startOffset : 0;
-    text += value.slice(start, node === endContainer ? endOffset : undefined);
-    if (node === endContainer) break;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const pos = range.comparePoint(node, 0);
+    if (pos > 0) break;
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (pos < 0 && node !== startContainer) continue;
+      if (!isRubyAnnotationNode(node)) {
+        const value = node.nodeValue ?? '';
+        const start = node === startContainer ? startOffset : 0;
+        text += value.slice(start, node === endContainer ? endOffset : undefined);
+      }
+      if (node === endContainer) break;
+    } else if (pos === 0) {
+      text += ' ';
+    }
   }
   return normalizeLyricText(text);
 };
@@ -245,7 +288,9 @@ const areSentences = (clips: string[], text: string, segmenter: Intl.Segmenter):
   }
   end = 0;
   return clips.every((clip) => {
-    end += countLetters(clip);
+    const letters = countLetters(clip);
+    if (letters === 0) return false;
+    end += letters;
     return ends.has(end);
   });
 };
@@ -412,7 +457,9 @@ export const loadMediaOverlaySection = async (
     const textRange = textRangeOf(doc, el);
     const range = textRange ?? mediaRangeOf(doc, el);
     if (!range) continue;
-    const text = textRange ? range.toString().trim() : describeMedia(el);
+    const text = textRange
+      ? getTextFromRange(textRange, isRubyAnnotationNode(el) ? [] : ['rt', 'rp', 'rtc']).trim()
+      : describeMedia(el);
 
     clipIds.add(smilPar.textId);
     const blockEl = blockAncestor(el);
@@ -439,9 +486,8 @@ export const loadMediaOverlaySection = async (
     const { getSentences } = await import('foliate-js/tts.js');
     const { textWalker } = await import('foliate-js/text-walker.js');
     const filter = keepNarratedNotes(nodeFilter, clipIds);
-    const ranges = Array.from(
-      getSentences(doc, textWalker, filter, 'sentence'),
-      ({ range }) => range,
+    const ranges = Array.from(getSentences(doc, textWalker, filter, 'sentence'), ({ range }) =>
+      expandRangeOverRuby(range),
     );
     sentences = joinClips(pars, ranges, filter);
   } catch (e) {

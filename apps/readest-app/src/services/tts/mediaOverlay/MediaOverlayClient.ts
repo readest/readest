@@ -343,7 +343,13 @@ export class MediaOverlayClient implements TTSClient {
     if (tracks?.length) {
       let player: NarrationTrackPlayer;
       let native = false;
-      if (this.#native && this.#player?.supportsStreaming) {
+      // A source with a blob loader may still resolve real URLs (BookOrbit
+      // does when the media proxy is up), and those stream and seek, so the
+      // blob clock is only for the tracks that are not URLs: the native player
+      // can't open BookOrbit's server paths either (iOS has no proxy).
+      const loadTrack = this.#source.loadTrack;
+      const streamable = tracks.every((track) => /^https?:\/\//.test(track.url));
+      if (this.#native && this.#player?.supportsStreaming && (!loadTrack || streamable)) {
         // Same reasoning as the native branch below: never #releaseAudio here.
         this.#cancelHandover();
         this.#audio?.destroy?.();
@@ -351,11 +357,6 @@ export class MediaOverlayClient implements TTSClient {
         native = true;
       } else {
         this.#releaseAudio();
-        // A source with a blob loader may still resolve real URLs (BookOrbit
-        // does when the media proxy is up), and those stream and seek, so the
-        // blob clock is only for the tracks that are not URLs.
-        const loadTrack = this.#source.loadTrack;
-        const streamable = tracks.every((track) => /^https?:\/\//.test(track.url));
         player = loadTrack && !streamable ? new BlobAudioClock(loadTrack) : new HtmlAudioClock();
       }
       const clock = new MultiTrackNarrationClock(tracks, player);
@@ -475,6 +476,7 @@ export class MediaOverlayClient implements TTSClient {
     // element, and the reference is dropped below — silence it here or the
     // recording plays on under the engine that took over.
     this.#audio?.pause();
+    this.#audio?.destroy?.();
     this.#currentPar = null;
     this.#playedPar = null;
     this.#rolledInto = null;
@@ -496,7 +498,7 @@ export class MediaOverlayClient implements TTSClient {
   #parsFor(ssml: string): NarrationPar[] {
     const section = this.#section;
     if (!section) return [];
-    const { marks } = parseSSMLMarks(ssml, this.#lang);
+    const { marks } = parseSSMLMarks(ssml, this.#lang, { keepPunctuationMarks: true });
     const pars: NarrationPar[] = [];
     for (const mark of marks) {
       const par = section.parByMark(mark.name);

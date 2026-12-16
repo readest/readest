@@ -657,7 +657,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
   const getAnnotationText = useCallback(
     async (range: Range) => {
-      transformCtx['content'] = getTextFromRange(range, ['rt']);
+      transformCtx['content'] = getTextFromRange(range, ['rt', 'rp', 'rtc']);
       return await transformContent(transformCtx);
     },
     [primaryLang, transformCtx],
