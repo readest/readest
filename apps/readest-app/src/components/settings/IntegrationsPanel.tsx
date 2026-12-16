@@ -694,6 +694,8 @@ const IntegrationsPanel: React.FC = () => {
     lastError: dropboxLastError,
     syncBooks: settings.dropbox?.syncBooks ?? false,
     booksBackedUpElsewhere: booksBackedUpBy('dropbox'),
+    // Web Dropbox loses its sessionStorage token with the tab.
+    needsReauth: !canBackendRun('dropbox'),
   });
   const readestStatus = getReadestCloudRowStatus(_, {
     signedIn: !!user,
