@@ -24,6 +24,8 @@ const PAGE_MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
 
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
+  // Limit the files buffered alongside the OCR runtimes during installation.
+  precacheOptions: { concurrency: 5 },
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,
