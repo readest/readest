@@ -218,7 +218,8 @@ export const reconcileBookOrbitBooks = (input: {
         format: nextFormat,
         title,
         author,
-        sourceTitle: title,
+        // The local file and the cloud object are named from sourceTitle.
+        sourceTitle: existing.sourceTitle || existing.title,
         primaryLanguage: card.language?.trim() || existing.primaryLanguage,
         progress,
         readingStatus: nextStatus,

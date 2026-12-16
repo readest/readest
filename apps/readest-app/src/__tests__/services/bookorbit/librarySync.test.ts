@@ -203,6 +203,24 @@ describe('BookOrbit bookshelf sync', () => {
     });
   });
 
+  it('keeps the file name of a book it links, so its local and cloud copies stay found', () => {
+    const uploaded = makeBook({ title: 'Custom', sourceTitle: 'Original', uploadedAt: 300 });
+    const legacy = makeBook({ hash: 'legacy-1', title: 'Legacy Title', downloadedAt: 300 });
+    const { upserts } = reconcileBookOrbitBooks({
+      cards: [
+        makeCard({ title: 'Server Title' }),
+        makeCard({
+          id: 43,
+          title: 'Server Title',
+          files: [{ id: 102, format: 'epub', role: 'primary', fileHash: 'legacy-1' }],
+        }),
+      ],
+      library: [uploaded, legacy],
+      now: 500,
+    });
+    expect(upserts.map((b) => b.sourceTitle)).toEqual(['Original', 'Legacy Title']);
+  });
+
   it('detaches a Readest Cloud book the server no longer has instead of deleting it', () => {
     const cloudBook = makeBook({
       uploadedAt: 300,
