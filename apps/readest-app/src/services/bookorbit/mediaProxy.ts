@@ -90,7 +90,7 @@ export const refreshBookOrbitMediaProxy = (client?: BookOrbitClient): Promise<bo
 
 /**
  * A function turning an asset's server-relative path into a streamable URL, or
- * null where the proxy is unavailable (the web build or a proxy that failed
+ * null where the proxy is unavailable (the web build, iOS, a proxy that failed
  * to start) and the caller must fall back to fetching whole tracks.
  */
 export const openBookOrbitMediaProxy = async (

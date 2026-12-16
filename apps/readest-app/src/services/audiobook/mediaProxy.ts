@@ -100,20 +100,16 @@ export interface MediaProxyGrant {
 /**
  * Base URL of the loopback media proxy, or null where the direct URL is the
  * right one: the web (fetch and media share one TLS policy, nothing to
- * bridge), iOS when no explicit `grant` is passed (Audiobookshelf's AVPlayer
- * clocks take the direct query-token URL, whereas sources with a `grant` such
- * as BookOrbit still use the loopback proxy for bearer/custom headers), and a
- * proxy that failed to start. Callers then fall back to direct/blob playback.
+ * bridge), iOS (its AVPlayer clocks - NativeAudiobookClock and the narration
+ * player - take the direct URL), and a proxy that failed to start. Callers
+ * then stream directly, as before.
  *
  * `grant` adds one more origin for this call, for a source that is not
  * Audiobookshelf. The allowlist is merged on every call, so granting again
  * with a fresh credential replaces the one it supersedes.
  */
 export const getMediaProxyBase = async (grant?: MediaProxyGrant): Promise<string | null> => {
-  // On iOS, Audiobookshelf streams directly through AVPlayer (query token),
-  // while sources that pass an explicit grant (e.g. BookOrbit, which requires
-  // proxy-side bearer/custom headers) still route through the loopback proxy.
-  if (!isTauriAppPlatform() || (getInitializedAppService()?.isIOSApp && !grant)) return null;
+  if (!isTauriAppPlatform() || getInitializedAppService()?.isIOSApp) return null;
   try {
     // A certificate belongs to the origin, so servers sharing one share its
     // policy: an origin any of them verifies is verified for all of them, in

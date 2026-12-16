@@ -160,7 +160,7 @@ export class BookOrbitClient {
 
   // Normalized custom headers to forward on login, API, and proxy media requests.
   get customHeaders(): Record<string, string> {
-    return normalizeCustomHeaders(this.#server.customHeaders);
+    return mergeHeaders(normalizeCustomHeaders(this.#server.customHeaders));
   }
 
   /**

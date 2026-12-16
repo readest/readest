@@ -224,7 +224,8 @@ describe('BookOrbitClient - subpath URLs & customHeaders', () => {
       {
         ...server,
         customHeaders: {
-          'CF-Access-Client-Id': 'id-1',
+          'CF-Access-Client-Id': 'old',
+          'cf-access-client-id': 'id-1',
           authorization: 'Bearer spoofed',
           'content-type': 'text/plain',
           accept: 'text/html',
@@ -234,7 +235,7 @@ describe('BookOrbitClient - subpath URLs & customHeaders', () => {
     );
 
     expect(client.customHeaders).toEqual({
-      'CF-Access-Client-Id': 'id-1',
+      'cf-access-client-id': 'id-1',
       authorization: 'Bearer spoofed',
       'content-type': 'text/plain',
       accept: 'text/html',
@@ -244,14 +245,14 @@ describe('BookOrbitClient - subpath URLs & customHeaders', () => {
     expect(res.status).toBe(200);
 
     const loginHeaders = fetchMock.mock.calls[1]![1].headers as Record<string, string>;
-    expect(loginHeaders['CF-Access-Client-Id']).toBe('id-1');
+    expect(loginHeaders['cf-access-client-id']).toBe('id-1');
     expect(loginHeaders['Content-Type']).toBe('application/json');
     expect(loginHeaders['content-type']).toBeUndefined();
     expect(loginHeaders['Accept']).toBe('application/json');
     expect(loginHeaders['accept']).toBeUndefined();
 
     const retryHeaders = fetchMock.mock.calls[2]![1].headers as Record<string, string>;
-    expect(retryHeaders['CF-Access-Client-Id']).toBe('id-1');
+    expect(retryHeaders['cf-access-client-id']).toBe('id-1');
     expect(retryHeaders['Authorization']).toBe('Bearer fresh');
     expect(retryHeaders['authorization']).toBeUndefined();
   });

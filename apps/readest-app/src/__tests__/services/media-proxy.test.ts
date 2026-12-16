@@ -303,7 +303,7 @@ describe('getLocalMediaUrl (#6848)', () => {
   });
 });
 
-describe('getMediaProxyBase - iOS explicit grant & custom headers', () => {
+describe('getMediaProxyBase - custom headers forwarding', () => {
   beforeEach(() => {
     mocks.invoke.mockReset();
     mocks.isTauriAppPlatform.mockReturnValue(true);
@@ -315,28 +315,24 @@ describe('getMediaProxyBase - iOS explicit grant & custom headers', () => {
 
   it.each([
     {
-      label: 'routes explicit grant with custom headers through loopback proxy on iOS',
-      isIOS: true,
+      label: 'forwards custom headers alongside authorization',
       headers: { 'CF-Access-Client-Id': 'id-1' } as Record<string, string> | undefined,
       expectHeadersKey: true,
       expectedHeaders: { 'https://bo.example': { 'CF-Access-Client-Id': 'id-1' } },
     },
     {
       label: 'omits headers payload when grant.headers is undefined',
-      isIOS: false,
       headers: undefined,
       expectHeadersKey: false,
       expectedHeaders: undefined,
     },
     {
       label: 'forwards empty headers object to clear stale custom headers',
-      isIOS: false,
       headers: {},
       expectHeadersKey: true,
       expectedHeaders: { 'https://bo.example': {} },
     },
-  ])('$label', async ({ isIOS, headers, expectHeadersKey, expectedHeaders }) => {
-    mocks.isIOSApp = isIOS;
+  ])('$label', async ({ headers, expectHeadersKey, expectedHeaders }) => {
     mocks.invoke.mockResolvedValue('http://127.0.0.1:41234/s3cret');
 
     const base = await getMediaProxyBase({

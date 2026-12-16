@@ -8,13 +8,11 @@
 // Where the loopback media proxy is available the tracks stream through it:
 // it is a real origin, so `Range` works and only the part being listened to is
 // fetched. BookOrbit's own URL cannot be given to a media element at all
-// (`Cross-Origin-Resource-Policy: same-origin`), so on iOS it streams via the
-// loopback proxy + NativeAudiobookClock, and elsewhere (the web build, or when
-// the proxy cannot start) BlobAudioClock fetches one whole track at a time
-// through the client and releases the previous one. See ./mediaProxy.
+// (`Cross-Origin-Resource-Policy: same-origin`), so elsewhere -- the web build,
+// iOS -- BlobAudioClock fetches one whole track at a time through the client
+// and releases the previous one. See ./mediaProxy.
 import { BlobAudioClock, HtmlAudioClock } from '@/services/audiobook/AudiobookClock';
 import { AudiobookController } from '@/services/audiobook/AudiobookController';
-import { NativeAudiobookClock } from '@/services/audiobook/NativeAudiobookClock';
 import type { AudiobookSource } from '@/services/audiobook/AudiobookController';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import type { TTSMediaBridgeMeta } from '@/services/tts/ttsMediaBridge';
@@ -194,9 +192,7 @@ export const openBookOrbitAudiobookSession = async (input: {
   };
 
   const clock = streamUrl
-    ? appService.isIOSApp
-      ? new NativeAudiobookClock()
-      : new HtmlAudioClock()
+    ? new HtmlAudioClock()
     : new BlobAudioClock(async (contentPath) => {
         const res = await client.fetchAsset(contentPath);
         if (!res.ok) throw new Error(`BookOrbit asset fetch failed: ${res.status}`);
