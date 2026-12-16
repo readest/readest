@@ -137,9 +137,12 @@ describe('WebAppService', () => {
       await service.deleteDir('old', 'Books', true);
 
       expect(scan).not.toHaveBeenCalled();
+      const read = vi.spyOn(IDBObjectStore.prototype, 'get');
       expect(await service.exists('old', 'Books')).toBe(false);
       expect(await service.exists('old/\uffffbook.txt', 'Books')).toBe(false);
       expect(await service.exists('old0', 'Books')).toBe(true);
+      expect(await service.exists('old0/book.txt', 'Books')).toBe(true);
+      expect(read).not.toHaveBeenCalled();
       expect(await (await service.openFile('old0/book.txt', 'Books')).text()).toBe(text);
       expect(await service.readFile('old0/book.txt', 'Books', 'text')).toBe(text);
     });

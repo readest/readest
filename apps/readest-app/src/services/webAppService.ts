@@ -236,13 +236,9 @@ const indexedDBFileSystem: Omit<FileSystem, 'copyFile'> = {
   async exists(path: string, base: BaseDir) {
     const { fp } = this.resolvePath(path, base);
     const db = await openIndexedDB();
-
     return new Promise<boolean>((resolve, reject) => {
-      const transaction = db.transaction('files', 'readonly');
-      const store = transaction.objectStore('files');
-      const request = store.get(fp);
-
-      request.onsuccess = () => resolve(!!request.result);
+      const request = db.transaction('files').objectStore('files').getKey(fp);
+      request.onsuccess = () => resolve(request.result !== undefined);
       request.onerror = () => reject(request.error);
     });
   },
