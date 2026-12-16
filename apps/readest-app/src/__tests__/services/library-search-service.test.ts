@@ -611,8 +611,9 @@ describe('searchLibraryBooks', () => {
         return {
           ...db,
           execute: (sql, params) => {
-            if (sql.startsWith('INSERT INTO search_sections')) {
-              written.sections.push(params![0] as number);
+            if (sql.startsWith('INSERT OR REPLACE INTO search_sections')) {
+              for (let i = 0; i < params!.length; i += 4)
+                written.sections.push(params![i] as number);
             }
             // Nodes are written several rows per statement, 7 values a row.
             if (sql.startsWith('INSERT INTO search_nodes')) written.nodes += params!.length / 7;
