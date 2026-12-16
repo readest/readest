@@ -134,6 +134,32 @@ fn a_tap_in_an_iframe_reaches_its_document_in_frame_coordinates() {
     );
 }
 
+/// A frame scaled to fit, as foliate-js scales a fixed-layout page (a comic): 100x50 at (100, 50),
+/// scaled 2x about its centre, so on screen it spans (50, 25) to (250, 125). Its left and right
+/// halves are #a and #b.
+const SCALED: &str = r#"<!DOCTYPE html><html><body style="margin: 0">
+<iframe style="position: absolute; left: 100px; top: 50px; border: 0; width: 100px; height: 50px; transform: scale(2)" srcdoc="<body style='margin: 0; display: flex'><div id='a' style='width: 50px; height: 50px'></div><div id='b' style='width: 50px; height: 50px'></div></body>"></iframe>
+</body></html>"#;
+
+#[test]
+fn a_tap_in_a_scaled_iframe_reaches_its_document_in_frame_coordinates() {
+    let config = DocumentConfig {
+        viewport: Some(Viewport::new(300, 200, 1.0, ColorScheme::Light)),
+        ..DocumentConfig::default()
+    };
+    let mut doc = QjsDocument::from_html(SCALED, config);
+    doc.inner_mut().resolve(0.0);
+    doc.eval(
+        "const d = document.querySelector('iframe').contentDocument;
+        d.addEventListener('click', (e) => console.log('click', e.target.id, e.clientX, e.clientY));",
+        "test",
+    );
+    // client (190, 65) is frame ((190 - 50) / 2, (65 - 25) / 2) = (70, 20), in #b
+    doc.handle_ui_event(finger(190.0, 65.0, true));
+    doc.handle_ui_event(finger(190.0, 65.0, false));
+    assert_eq!(logs(&mut doc), ["click b 70 20"]);
+}
+
 #[test]
 fn keys_reach_the_focused_iframes_document() {
     let mut doc = load();

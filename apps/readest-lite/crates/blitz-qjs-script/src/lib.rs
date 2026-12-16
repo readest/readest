@@ -397,6 +397,8 @@ struct FrameAt {
     /// The content box's client position.
     x: f32,
     y: f32,
+    /// The iframe's transform scale: foliate-js scales a fixed-layout page's frame to fit.
+    scale: (f32, f32),
     scroll: (f32, f32),
 }
 
@@ -405,21 +407,37 @@ impl FrameAt {
         let d = doc.inner();
         let node = d.get_node(iframe)?;
         let frame = (node.subdoc()? as &dyn std::any::Any).downcast_ref::<FrameDoc>()?;
+        // The transformed border box, against the untransformed one for the scale.
         let rect = d.get_client_bounding_rect(iframe)?;
         let l = node.final_layout();
+        let scale = |on_screen: f64, laid_out: f32| {
+            if laid_out > 0.0 && on_screen > 0.0 {
+                on_screen as f32 / laid_out
+            } else {
+                1.0
+            }
+        };
+        let (sx, sy) = (
+            scale(rect.width, l.size.width),
+            scale(rect.height, l.size.height),
+        );
         let sub = frame.0.borrow();
         let scroll = sub.viewport_scroll();
         Some(Self {
             doc: frame.0.clone(),
             id: sub.id(),
-            x: rect.x as f32 + l.border.left + l.padding.left,
-            y: rect.y as f32 + l.border.top + l.padding.top,
+            x: rect.x as f32 + (l.border.left + l.padding.left) * sx,
+            y: rect.y as f32 + (l.border.top + l.padding.top) * sy,
+            scale: (sx, sy),
             scroll: (scroll.x as f32, scroll.y as f32),
         })
     }
 
     fn coords(&self, c: &PointerCoords) -> PointerCoords {
-        let (x, y) = (c.client_x - self.x, c.client_y - self.y);
+        let (x, y) = (
+            (c.client_x - self.x) / self.scale.0,
+            (c.client_y - self.y) / self.scale.1,
+        );
         PointerCoords {
             client_x: x,
             client_y: y,
