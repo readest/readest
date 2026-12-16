@@ -34,7 +34,7 @@
  */
 
 import { AwsClient } from 'aws4fetch';
-import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
+import { bufferedTauriFetch } from '@/services/sync/providers/bufferedFetch';
 import { isTauriAppPlatform } from '@/services/environment';
 import { tauriDownload, tauriUpload } from '@/utils/transfer';
 import type { ProgressHandler } from '@/utils/transfer';
@@ -433,7 +433,7 @@ class S3ProviderImpl {
 }
 
 const resolveFetch = (): S3FetchFn =>
-  (isTauriAppPlatform() ? tauriFetch : globalThis.fetch.bind(globalThis)) as S3FetchFn;
+  (isTauriAppPlatform() ? bufferedTauriFetch : globalThis.fetch.bind(globalThis)) as S3FetchFn;
 
 /**
  * Build an S3-compatible {@link FileSyncProvider}. Public methods are wrapped
