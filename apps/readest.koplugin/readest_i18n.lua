@@ -34,6 +34,10 @@ local function loadPoFile(path)
     end
 
     for line in file:lines() do
+        -- Android and Kindle keep the CR from Windows checkouts. A leftover
+        -- CR makes the blank line between entries fail to match, so the
+        -- catalog never loads and the plugin stays in English.
+        if line:sub(-1) == "\r" then line = line:sub(1, -2) end
         if line == "" then
             flush()
         elseif not line:match("^#") then
