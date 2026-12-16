@@ -364,6 +364,9 @@ export class BookOrbitClient {
       if (!Number.isFinite(total) && res.items.length < effectiveSize) break;
       page += 1;
     }
+    if (page >= MAX_LIBRARY_PAGES && byId.size < total) {
+      throw new Error(`BookOrbit library ${libraryId} exceeded ${MAX_LIBRARY_PAGES} pages`);
+    }
 
     return Array.from(byId.values());
   }

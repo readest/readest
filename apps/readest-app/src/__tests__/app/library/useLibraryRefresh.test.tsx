@@ -70,6 +70,7 @@ for (const [stage, fullRefresh] of [false, true].entries()) {
       await refresh();
       expect(h.login).not.toHaveBeenCalled();
       expect(h.opds).toHaveBeenCalledWith(true);
+      expect(h.bookorbit).toHaveBeenCalledTimes(1);
       expect(h.pull).toHaveBeenCalledWith(fullRefresh, true);
     });
 

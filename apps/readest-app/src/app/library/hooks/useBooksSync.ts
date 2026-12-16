@@ -62,7 +62,10 @@ export const useBooksSync = () => {
     const newBooks = library
       // Demo books are the sample shelf we hand anonymous web visitors, not the
       // user's content — they never go to the cloud (issue #5049).
-      .filter((book) => !isDemoBook(book) && !isBookOrbitSyncedBook(book))
+      .filter(
+        (book) =>
+          !isDemoBook(book) && !(isBookOrbitSyncedBook(book) && !book.syncedAt && !book.uploadedAt),
+      )
       .filter(
         (book) =>
           !book.syncedAt ||

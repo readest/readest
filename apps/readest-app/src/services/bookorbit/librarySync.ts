@@ -1,5 +1,4 @@
 import { recordFlow } from '@/services/sync/dataFlow/log';
-import { createBookOrbitClient } from '@/services/bookorbit/createClient';
 import type {
   BookOrbitBookCard,
   BookOrbitBookFileRef,
@@ -18,6 +17,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 
 const BOOKORBIT_EBOOK_SOURCE_PREFIX = 'bookorbit:ebook:';
 const LIBRARY_PULL = { connector: 'bookorbit', direction: 'pull', kind: 'books' } as const;
+let syncGeneration = 0;
 
 const EBOOK_FORMAT_MAP: Record<string, BookFormat> = {
   epub: 'EPUB',
@@ -75,27 +75,19 @@ export const mapBookOrbitReadStatus = (
   if (!status) return undefined;
   if (status === 'reading' || status === 'rereading') return 'reading';
   if (status === 'read' || status === 'skimmed') return 'finished';
+  if (status === 'abandoned') return 'abandoned';
   return 'unread';
 };
 
 const normalizeStringList = (values?: string[] | null): string[] | undefined => {
-  if (!values?.length) return undefined;
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const raw of values) {
-    const trimmed = typeof raw === 'string' ? raw.trim() : '';
-    if (!trimmed || seen.has(trimmed)) continue;
-    seen.add(trimmed);
-    out.push(trimmed);
-  }
+  const out = [
+    ...new Set((values ?? []).map((v) => (typeof v === 'string' ? v.trim() : '')).filter(Boolean)),
+  ];
   return out.length ? out : undefined;
 };
 
-const stringArrayEqual = (a?: readonly unknown[], b?: readonly unknown[]): boolean => {
-  const left = a ?? [];
-  const right = b ?? [];
-  return left.length === right.length && left.every((val, idx) => val === right[idx]);
-};
+const stringArrayEqual = (a?: readonly unknown[], b?: readonly unknown[]): boolean =>
+  (a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((val, idx) => val === b?.[idx]);
 
 const applyBookOrbitMetadata = (
   base: BookMetadata | undefined,
@@ -108,20 +100,14 @@ const applyBookOrbitMetadata = (
   },
   keepMetadata: boolean,
 ): BookMetadata => {
-  const next: Record<string, unknown> = { ...(base ?? {}) };
-  next['bookOrbitSource'] = fields.bookOrbitSource;
-  if (fields.bookOrbitFileHash) {
-    next['bookOrbitFileHash'] = fields.bookOrbitFileHash;
-  } else {
-    delete next['bookOrbitFileHash'];
-  }
+  const next: Record<string, unknown> = { ...base, bookOrbitSource: fields.bookOrbitSource };
+  if (fields.bookOrbitFileHash) next['bookOrbitFileHash'] = fields.bookOrbitFileHash;
+  else delete next['bookOrbitFileHash'];
   if (!keepMetadata) {
-    if (fields.series !== undefined) next['series'] = fields.series;
-    else delete next['series'];
-    if (fields.seriesIndex !== undefined) next['seriesIndex'] = fields.seriesIndex;
-    else delete next['seriesIndex'];
-    if (fields.subject !== undefined) next['subject'] = fields.subject;
-    else delete next['subject'];
+    for (const key of ['series', 'seriesIndex', 'subject'] as const) {
+      if (fields[key] !== undefined) next[key] = fields[key];
+      else delete next[key];
+    }
   }
   return next as BookMetadata;
 };
@@ -152,6 +138,7 @@ export const reconcileBookOrbitBooks = (input: {
 
   const upserts: Book[] = [];
   const seenBookIds = new Set<number>();
+  const matchedHashes = new Set<string>();
 
   for (const card of cards) {
     const selected = selectPrimaryEbookFile(card.files);
@@ -189,6 +176,7 @@ export const reconcileBookOrbitBooks = (input: {
       existingByBookId.get(card.id) ?? (fileHash ? existingByHash.get(fileHash) : undefined);
 
     if (existing) {
+      matchedHashes.add(existing.hash);
       const keepMetadata = !!existing.metadataUpdatedAt;
       const title = keepMetadata ? existing.title : serverTitle;
       const author = keepMetadata ? existing.author : serverAuthor;
@@ -205,9 +193,12 @@ export const reconcileBookOrbitBooks = (input: {
           existing.metadata?.seriesIndex !== seriesIndex ||
           !sameSubject ||
           !stringArrayEqual(existing.tags, serverTags));
+      const nextFormat = existing.downloadedAt ? existing.format : format;
       const rowChanged =
         existing.title !== title ||
         existing.author !== author ||
+        existing.format !== nextFormat ||
+        existing.progress !== progress ||
         existing.readingStatus !== nextStatus ||
         (existing.deletedAt ?? null) !== null ||
         existing.metadata?.bookOrbitSource !== source ||
@@ -217,6 +208,7 @@ export const reconcileBookOrbitBooks = (input: {
 
       const updated: Book = {
         ...existing,
+        format: nextFormat,
         title,
         author,
         sourceTitle: title,
@@ -272,7 +264,7 @@ export const reconcileBookOrbitBooks = (input: {
 
   const tombstoneHashes: string[] = [];
   for (const [bookId, book] of existingByBookId) {
-    if (seenBookIds.has(bookId) || book.deletedAt) continue;
+    if (seenBookIds.has(bookId) || matchedHashes.has(book.hash) || book.deletedAt) continue;
     if (book.downloadedAt) {
       // Keep locally downloaded files intact; just detach BookOrbit sync identity.
       upserts.push({
@@ -312,10 +304,12 @@ export const downloadBookOrbitCover = async (
 };
 
 export const syncBookOrbitLibrary = async (appService: AppService): Promise<void> => {
+  const gen = syncGeneration;
   const { settings, setSettings, saveSettings } = useSettingsStore.getState();
   const bo = settings.bookorbit;
-  if (!bo?.enabled || !bo.syncLibrary) return;
+  if (!bo?.enabled || !bo.syncLibrary || !useLibraryStore.getState().libraryLoaded) return;
 
+  const { createBookOrbitClient } = await import('@/services/bookorbit/createClient');
   const client = createBookOrbitClient();
   if (!client) return;
 
@@ -330,25 +324,46 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   const cards = cardLists.flat();
 
   const now = Date.now();
-  const { library } = useLibraryStore.getState();
-  const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({ cards, library, now });
-
-  for (const book of upserts) {
+  const initial = reconcileBookOrbitBooks({
+    cards,
+    library: useLibraryStore.getState().library,
+    now,
+  });
+  const coverMap = new Map<
+    string,
+    Pick<Book, 'coverHash' | 'coverImageUrl' | 'coverDownloadedAt'>
+  >();
+  for (const book of initial.upserts) {
     const parsed = parseBookOrbitEbookSource(book.metadata?.bookOrbitSource);
-    if (!parsed) continue;
-    if (await appService.exists(getCoverFilename(book), 'Books')) continue;
-    await downloadBookOrbitCover(appService, client, book, parsed.bookId);
+    if (!parsed || (await appService.exists(getCoverFilename(book), 'Books'))) continue;
+    if (await downloadBookOrbitCover(appService, client, book, parsed.bookId)) {
+      coverMap.set(book.hash, {
+        coverHash: book.coverHash,
+        coverImageUrl: book.coverImageUrl,
+        coverDownloadedAt: book.coverDownloadedAt,
+      });
+    }
   }
 
-  const merged = new Map(useLibraryStore.getState().library.map((book) => [book.hash, book]));
-  for (const book of upserts) merged.set(book.hash, book);
+  const latestBo = useSettingsStore.getState().settings.bookorbit;
+  if (gen !== syncGeneration || !latestBo?.enabled || !latestBo.syncLibrary) return;
+
+  const live = useLibraryStore.getState();
+  if (!live.libraryLoaded) return;
+  const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
+    cards,
+    library: live.library,
+    now,
+  });
+  const merged = new Map(live.library.map((book) => [book.hash, book]));
+  for (const book of upserts) merged.set(book.hash, { ...book, ...coverMap.get(book.hash) });
   for (const hash of tombstoneHashes) {
     const existing = merged.get(hash);
     if (existing) merged.set(hash, { ...existing, deletedAt: now });
   }
   const newLibrary = Array.from(merged.values());
 
-  useLibraryStore.getState().setLibrary(newLibrary);
+  live.setLibrary(newLibrary);
   await appService.saveLibraryBooks(newLibrary);
 
   const latestSettings = useSettingsStore.getState().settings;
@@ -369,6 +384,7 @@ export const downloadBookOrbitEbook = async (
 ): Promise<boolean> => {
   const parsed = parseBookOrbitEbookSource(book.metadata?.bookOrbitSource);
   if (!parsed) return false;
+  const { createBookOrbitClient } = await import('@/services/bookorbit/createClient');
   const client = createBookOrbitClient();
   if (!client) return false;
 
@@ -392,6 +408,7 @@ export const downloadBookOrbitEbook = async (
 
 /** Remove undownloaded BookOrbit virtual entries and detach local copies. */
 export const removeBookOrbitLibraryBooks = async (appService: AppService): Promise<void> => {
+  syncGeneration += 1;
   const now = Date.now();
   const { library } = useLibraryStore.getState();
   let changed = false;

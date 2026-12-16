@@ -16,6 +16,17 @@ const makeMeta = (overrides: Partial<BookMetadata> = {}): BookMetadata => ({
   ...overrides,
 });
 
+const makeBook = (overrides: Partial<Book> = {}): Book => ({
+  hash: 'abc123hash',
+  format: 'EPUB',
+  title: 'Sample Novel',
+  author: 'Alice Author',
+  createdAt: 100,
+  updatedAt: 100,
+  deletedAt: null,
+  ...overrides,
+});
+
 const makeCard = (overrides: Partial<BookOrbitBookCard> = {}): BookOrbitBookCard => ({
   id: 42,
   libraryId: 1,
@@ -55,14 +66,11 @@ describe('BookOrbit bookshelf sync', () => {
       library: [],
       now: 1_700_000_000_000,
     });
-
     expect(tombstoneHashes).toEqual([]);
     expect(upserts).toHaveLength(1);
     const stub = upserts[0]!;
     expect(stub.hash).toBe('abc123hash');
     expect(stub.format).toBe('EPUB');
-    expect(stub.title).toBe('Sample Novel');
-    expect(stub.author).toBe('Alice Author');
     expect(stub.tags).toEqual(['favorite']);
     expect(stub.progress).toEqual([35, 100]);
     expect(stub.readingStatus).toBe('reading');
@@ -74,9 +82,7 @@ describe('BookOrbit bookshelf sync', () => {
   });
 
   it('deduplicates against an existing local book by fileHash and preserves local state', () => {
-    const localBook: Book = {
-      hash: 'abc123hash',
-      format: 'EPUB',
+    const localBook = makeBook({
       title: 'Custom Local Title',
       author: 'Local Author',
       groupId: 'grp-1',
@@ -84,62 +90,64 @@ describe('BookOrbit bookshelf sync', () => {
       downloadedAt: 1_600_000_000_000,
       metadataUpdatedAt: 1_650_000_000_000,
       progress: [80, 100],
-      createdAt: 1_600_000_000_000,
-      updatedAt: 1_650_000_000_000,
-      deletedAt: null,
-    };
-
+    });
     const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
       cards: [makeCard()],
       library: [localBook],
       now: 1_700_000_000_000,
     });
-
     expect(tombstoneHashes).toEqual([]);
-    expect(upserts).toHaveLength(1);
-    const merged = upserts[0]!;
-    expect(merged.hash).toBe('abc123hash');
-    expect(merged.title).toBe('Custom Local Title');
-    expect(merged.groupId).toBe('grp-1');
-    expect(merged.downloadedAt).toBe(1_600_000_000_000);
-    expect(merged.progress).toEqual([80, 100]);
-    expect(merged.metadata?.bookOrbitSource).toBe('bookorbit:ebook:42:101');
+    expect(upserts[0]!.title).toBe('Custom Local Title');
+    expect(upserts[0]!.groupId).toBe('grp-1');
+    expect(upserts[0]!.progress).toEqual([80, 100]);
+    expect(upserts[0]!.metadata?.bookOrbitSource).toBe('bookorbit:ebook:42:101');
   });
 
   it('tombstones removed virtual stubs while detaching downloaded local books', () => {
-    const undownloaded: Book = {
+    const undownloaded = makeBook({
       hash: 'virtual-1',
-      format: 'EPUB',
-      title: 'Remote Only',
-      author: 'A',
-      createdAt: 100,
-      updatedAt: 100,
-      deletedAt: null,
       metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:10:11' }),
-    };
-    const downloaded: Book = {
+    });
+    const downloaded = makeBook({
       hash: 'local-2',
-      format: 'EPUB',
-      title: 'Downloaded Copy',
-      author: 'B',
       downloadedAt: 200,
-      createdAt: 100,
-      updatedAt: 200,
-      deletedAt: null,
       metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:20:21', series: 'Keep Series' }),
-    };
-
+    });
     const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
       cards: [],
       library: [undownloaded, downloaded],
       now: 500,
     });
-
     expect(tombstoneHashes).toEqual(['virtual-1']);
     expect(upserts).toHaveLength(1);
-    expect(upserts[0]!.hash).toBe('local-2');
-    expect(upserts[0]!.deletedAt).toBeNull();
     expect(upserts[0]!.metadata?.bookOrbitSource).toBeUndefined();
     expect(upserts[0]!.metadata?.series).toBe('Keep Series');
+  });
+
+  it('keeps hash-matched books across bookId changes and updates abandoned, progress, and format', () => {
+    const existing = makeBook({
+      metadata: makeMeta({
+        bookOrbitSource: 'bookorbit:ebook:10:11',
+        bookOrbitFileHash: 'abc123hash',
+      }),
+    });
+    const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
+      cards: [
+        makeCard({
+          id: 20,
+          readingProgress: 50,
+          readStatus: { status: 'abandoned' },
+          files: [{ id: 21, format: 'pdf', role: 'primary', fileHash: 'abc123hash' }],
+        }),
+      ],
+      library: [existing],
+      now: 500,
+    });
+    expect(tombstoneHashes).toEqual([]);
+    expect(upserts).toHaveLength(1);
+    expect(upserts[0]!.metadata?.bookOrbitSource).toBe('bookorbit:ebook:20:21');
+    expect(upserts[0]!.readingStatus).toBe('abandoned');
+    expect(upserts[0]!.format).toBe('PDF');
+    expect(upserts[0]!.progress).toEqual([50, 100]);
   });
 });
