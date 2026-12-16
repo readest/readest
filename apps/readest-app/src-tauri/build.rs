@@ -47,6 +47,7 @@ fn main() {
             "get_explorer_thumbnails_enabled",
             "set_explorer_thumbnails_enabled",
             "read_dir",
+            "write_file_atomic",
             "write_backup_zip",
             "tts_write_pack",
             "extract_backup_zip",
