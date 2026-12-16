@@ -3273,5 +3273,11 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest accesează doar fișierele pe care le creează în Dropbox-ul tău.",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Sincronizează-ți biblioteca, progresul citirii și evidențierile cu Dropbox-ul tău.",
-  "Sync with Dropbox": "Sincronizare cu Dropbox"
+  "Sync with Dropbox": "Sincronizare cu Dropbox",
+  "Text recognition failed on page {{page}}": "Recunoașterea textului a eșuat la pagina {{page}}",
+  "Text recognition failed": "Recunoașterea textului a eșuat",
+  "Recognize Text": "Recunoașterea textului",
+  "Text Language": "Limba textului",
+  "Recognizing text: {{progress}}%": "Se recunoaște textul: {{progress}}%",
+  "Preparing text recognition...": "Se pregătește recunoașterea textului..."
 }

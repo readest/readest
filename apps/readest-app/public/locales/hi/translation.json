@@ -3194,5 +3194,11 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest केवल उन्हीं फ़ाइलों तक पहुँचता है जिन्हें वह आपके Dropbox में बनाता है।",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "अपनी लाइब्रेरी, पढ़ने की प्रगति और हाइलाइट्स को अपने Dropbox से सिंक करें।",
-  "Sync with Dropbox": "Dropbox के साथ सिंक करें"
+  "Sync with Dropbox": "Dropbox के साथ सिंक करें",
+  "Text recognition failed on page {{page}}": "पृष्ठ {{page}} पर टेक्स्ट पहचान विफल रही",
+  "Text recognition failed": "टेक्स्ट पहचान विफल रही",
+  "Recognize Text": "टेक्स्ट पहचान",
+  "Text Language": "टेक्स्ट की भाषा",
+  "Recognizing text: {{progress}}%": "टेक्स्ट पहचाना जा रहा है: {{progress}}%",
+  "Preparing text recognition...": "टेक्स्ट पहचान की तैयारी हो रही है..."
 }

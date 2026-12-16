@@ -3194,5 +3194,11 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest உங்கள் Dropbox இல் தானே உருவாக்கும் கோப்புகளை மட்டுமே அணுகும்.",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "உங்கள் நூலகம், வாசிப்பு முன்னேற்றம் மற்றும் சிறப்பம்சங்களை உங்கள் Dropbox உடன் ஒத்திசைக்கவும்.",
-  "Sync with Dropbox": "Dropbox உடன் ஒத்திசைக்கவும்"
+  "Sync with Dropbox": "Dropbox உடன் ஒத்திசைக்கவும்",
+  "Text recognition failed on page {{page}}": "பக்கம் {{page}} இல் உரை அறிதல் தோல்வியடைந்தது",
+  "Text recognition failed": "உரை அறிதல் தோல்வியடைந்தது",
+  "Recognize Text": "உரை அறிதல்",
+  "Text Language": "உரையின் மொழி",
+  "Recognizing text: {{progress}}%": "உரை அறியப்படுகிறது: {{progress}}%",
+  "Preparing text recognition...": "உரை அறிதலுக்குத் தயாராகிறது..."
 }

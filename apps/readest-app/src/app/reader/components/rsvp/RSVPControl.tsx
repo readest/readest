@@ -33,6 +33,7 @@ import { BookNote, PageInfo } from '@/types/book';
 import { TOCItem } from '@/libs/document';
 import { Insets } from '@/types/misc';
 import { FoliateView } from '@/types/view';
+import { OCR_TEXT_LAYER_SELECTOR } from '@/app/reader/utils/ocrTextLayer';
 import { initJieba } from '@/utils/jieba';
 import RSVPOverlay from './RSVPOverlay';
 import RSVPInPage from './RSVPInPage';
@@ -45,6 +46,10 @@ const PDF_TEXT_PROBE_PAGES = 10;
 // A scanned PDF has no text layer. Look at the next few pages before starting,
 // instead of turning through every page of it looking for words.
 const pdfHasText = async (view: FoliateView) => {
+  const hasRecognizedText = view.renderer
+    .getContents()
+    .some(({ doc }) => doc?.querySelector(OCR_TEXT_LAYER_SELECTOR)?.textContent);
+  if (hasRecognizedText) return true;
   const start = view.renderer.primaryIndex;
   for (const section of view.book.sections.slice(start, start + PDF_TEXT_PROBE_PAGES)) {
     const doc = await section.createDocument();

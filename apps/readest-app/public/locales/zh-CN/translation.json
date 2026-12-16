@@ -3115,5 +3115,11 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest 只会访问它在您的 Dropbox 中创建的文件。",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "将您的书库、阅读进度和高亮与您的 Dropbox 同步。",
-  "Sync with Dropbox": "与 Dropbox 同步"
+  "Sync with Dropbox": "与 Dropbox 同步",
+  "Text recognition failed on page {{page}}": "第 {{page}} 页文字识别失败",
+  "Text recognition failed": "文字识别失败",
+  "Recognize Text": "文字识别",
+  "Text Language": "文本语言",
+  "Recognizing text: {{progress}}%": "正在识别文字：{{progress}}%",
+  "Preparing text recognition...": "正在准备文字识别..."
 }

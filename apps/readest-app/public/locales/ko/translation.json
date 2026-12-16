@@ -3115,5 +3115,11 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest는 Dropbox에서 직접 만든 파일에만 접근합니다.",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "라이브러리, 읽기 진행 상황, 하이라이트를 Dropbox와 동기화합니다.",
-  "Sync with Dropbox": "Dropbox와 동기화"
+  "Sync with Dropbox": "Dropbox와 동기화",
+  "Text recognition failed on page {{page}}": "{{page}} 페이지의 텍스트 인식에 실패했습니다",
+  "Text recognition failed": "텍스트 인식에 실패했습니다",
+  "Recognize Text": "텍스트 인식",
+  "Text Language": "텍스트 언어",
+  "Recognizing text: {{progress}}%": "텍스트 인식 중: {{progress}}%",
+  "Preparing text recognition...": "텍스트 인식 준비 중..."
 }

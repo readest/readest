@@ -3117,5 +3117,11 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readestがアクセスするのは、Dropbox内に作成したファイルのみです。",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "ライブラリ、読書進捗、ハイライトをDropboxと同期します。",
-  "Sync with Dropbox": "Dropboxと同期"
+  "Sync with Dropbox": "Dropboxと同期",
+  "Text recognition failed on page {{page}}": "{{page}} ページの文字認識に失敗しました",
+  "Text recognition failed": "文字認識に失敗しました",
+  "Recognize Text": "文字認識",
+  "Text Language": "テキストの言語",
+  "Recognizing text: {{progress}}%": "文字を認識中: {{progress}}%",
+  "Preparing text recognition...": "文字認識を準備中..."
 }

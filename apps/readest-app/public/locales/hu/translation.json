@@ -3194,5 +3194,11 @@
   "Readest only accesses the files it creates in your Dropbox.": "A Readest csak azokhoz a fájlokhoz fér hozzá, amelyeket ő hozott létre a Dropboxában.",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Szinkronizálja könyvtárát, olvasási haladását és kiemeléseit a Dropboxával.",
-  "Sync with Dropbox": "Dropbox szinkronizálása"
+  "Sync with Dropbox": "Dropbox szinkronizálása",
+  "Text recognition failed on page {{page}}": "A szövegfelismerés nem sikerült ezen az oldalon: {{page}}",
+  "Text recognition failed": "A szövegfelismerés nem sikerült",
+  "Recognize Text": "Szövegfelismerés",
+  "Text Language": "Szöveg nyelve",
+  "Recognizing text: {{progress}}%": "Szöveg felismerése: {{progress}}%",
+  "Preparing text recognition...": "Szövegfelismerés előkészítése..."
 }

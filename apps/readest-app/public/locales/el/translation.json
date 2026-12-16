@@ -3194,5 +3194,11 @@
   "Readest only accesses the files it creates in your Dropbox.": "Το Readest έχει πρόσβαση μόνο στα αρχεία που δημιουργεί στο Dropbox σας.",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Συγχρονίστε τη βιβλιοθήκη, την πρόοδο ανάγνωσης και τις επισημάνσεις σας με το Dropbox σας.",
-  "Sync with Dropbox": "Συγχρονισμός με Dropbox"
+  "Sync with Dropbox": "Συγχρονισμός με Dropbox",
+  "Text recognition failed on page {{page}}": "Η αναγνώριση κειμένου απέτυχε στη σελίδα {{page}}",
+  "Text recognition failed": "Η αναγνώριση κειμένου απέτυχε",
+  "Recognize Text": "Αναγνώριση κειμένου",
+  "Text Language": "Γλώσσα κειμένου",
+  "Recognizing text: {{progress}}%": "Αναγνώριση κειμένου: {{progress}}%",
+  "Preparing text recognition...": "Προετοιμασία αναγνώρισης κειμένου..."
 }

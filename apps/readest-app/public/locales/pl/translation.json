@@ -3352,5 +3352,11 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest ma dostęp tylko do plików, które sam tworzy w Twoim Dropboxie.",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Synchronizuj bibliotekę, postęp czytania i zaznaczenia ze swoim Dropboxem.",
-  "Sync with Dropbox": "Synchronizuj z Dropboxem"
+  "Sync with Dropbox": "Synchronizuj z Dropboxem",
+  "Text recognition failed on page {{page}}": "Rozpoznawanie tekstu nie powiodło się na stronie {{page}}",
+  "Text recognition failed": "Rozpoznawanie tekstu nie powiodło się",
+  "Recognize Text": "Rozpoznawanie tekstu",
+  "Text Language": "Język tekstu",
+  "Recognizing text: {{progress}}%": "Rozpoznawanie tekstu: {{progress}}%",
+  "Preparing text recognition...": "Przygotowywanie rozpoznawania tekstu..."
 }

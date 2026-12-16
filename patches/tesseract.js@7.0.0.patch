@@ -1,0 +1,15 @@
+diff --git a/src/createWorker.js b/src/createWorker.js
+index 89b53b8..6405c60 100644
+--- a/src/createWorker.js
++++ b/src/createWorker.js
+@@ -127,5 +127,9 @@ module.exports = async (langs = 'eng', oem = OEM.LSTM_ONLY, _options = {}, confi
+       id: jobId,
+       action: 'initialize',
+-      payload: { langs: _langs, oem: _oem, config: _config },
++      payload: {
++        langs: Array.isArray(_langs) ? _langs.map((l) => (typeof l === 'string' ? l : l.code)) : _langs,
++        oem: _oem,
++        config: _config,
++      },
+     }))
+   );

@@ -3352,5 +3352,11 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest dostopa le do datotek, ki jih sam ustvari v vašem Dropboxu.",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Sinhronizirajte knjižnico, napredek branja in označbe s svojim Dropboxom.",
-  "Sync with Dropbox": "Sinhroniziraj z Dropboxom"
+  "Sync with Dropbox": "Sinhroniziraj z Dropboxom",
+  "Text recognition failed on page {{page}}": "Prepoznavanje besedila na strani {{page}} ni uspelo",
+  "Text recognition failed": "Prepoznavanje besedila ni uspelo",
+  "Recognize Text": "Prepoznavanje besedila",
+  "Text Language": "Jezik besedila",
+  "Recognizing text: {{progress}}%": "Prepoznavanje besedila: {{progress}}%",
+  "Preparing text recognition...": "Priprava prepoznavanja besedila..."
 }

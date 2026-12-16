@@ -3115,5 +3115,11 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest chỉ truy cập các tệp do chính nó tạo trong Dropbox của bạn.",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Đồng bộ thư viện, tiến trình đọc và điểm nổi bật của bạn với Dropbox của bạn.",
-  "Sync with Dropbox": "Đồng bộ với Dropbox"
+  "Sync with Dropbox": "Đồng bộ với Dropbox",
+  "Text recognition failed on page {{page}}": "Không thể nhận dạng văn bản ở trang {{page}}",
+  "Text recognition failed": "Không thể nhận dạng văn bản",
+  "Recognize Text": "Nhận dạng văn bản",
+  "Text Language": "Ngôn ngữ văn bản",
+  "Recognizing text: {{progress}}%": "Đang nhận dạng văn bản: {{progress}}%",
+  "Preparing text recognition...": "Đang chuẩn bị nhận dạng văn bản..."
 }
