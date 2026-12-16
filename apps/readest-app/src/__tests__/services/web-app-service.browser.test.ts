@@ -118,12 +118,22 @@ describe('WebAppService', () => {
       expect(await opfsText('Readest/notes.json')).toBeNull();
     });
 
-    it('still reads a book saved in IndexedDB before', async () => {
-      await putIdbRecord('Readest/Books/old/book.txt', 'old bytes');
+    it('deletes only the selected IndexedDB folder', async ({ onTestFinished }) => {
+      const text = await (await getBookFile('sample-alice.txt')).text();
+      await putIdbRecord('Readest/Books/old', '');
+      await putIdbRecord('Readest/Books/old/book.txt', text);
+      await putIdbRecord('Readest/Books/old0/book.txt', text);
+      const scan = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+      onTestFinished(() => scan.mockRestore());
 
-      expect(await service.exists('old/book.txt', 'Books')).toBe(true);
-      expect(await (await service.openFile('old/book.txt', 'Books')).text()).toBe('old bytes');
-      expect(await service.readFile('old/book.txt', 'Books', 'text')).toBe('old bytes');
+      await service.deleteDir('old', 'Books', true);
+
+      expect(scan).not.toHaveBeenCalled();
+      expect(await service.exists('old', 'Books')).toBe(false);
+      expect(await service.exists('old/book.txt', 'Books')).toBe(false);
+      expect(await service.exists('old0/book.txt', 'Books')).toBe(true);
+      expect(await (await service.openFile('old0/book.txt', 'Books')).text()).toBe(text);
+      expect(await service.readFile('old0/book.txt', 'Books', 'text')).toBe(text);
     });
 
     it('moves a book saved in IndexedDB to OPFS when it is written again', async () => {
