@@ -223,11 +223,12 @@ class LineHelper {
 }
 
 /** Splits crops in two shares of about the same work, by the width each is read at. */
-const halve = (crops: readonly MangaTextCrop[]): [number[], number[]] => {
+const halve = (crops: readonly MangaTextCrop[], start: number): [number[], number[]] => {
   const shares: [number[], number[]] = [[], []];
   const work = [0, 0];
-  const widths = crops.map((crop) => getLineWidth(crop));
-  for (const index of Array.from(crops.keys()).sort((a, b) => widths[b]! - widths[a]!)) {
+  const widths = crops.map(getLineWidth);
+  const pending = Array.from(crops.keys()).slice(start);
+  for (const index of pending.sort((a, b) => widths[b]! - widths[a]!)) {
     const share = work[0]! <= work[1]! ? 0 : 1;
     shares[share].push(index);
     work[share]! += widths[index]!;
@@ -297,34 +298,48 @@ export class PaddleRecognizer {
   ): Promise<Array<MangaRecognition | null>> {
     return this.#model.use(async (model) => {
       const { helper } = model;
-      // While the second model loads, the first one can already read.
-      if (helper?.state !== 'ready' || crops.length < 2)
-        return this.#recognize(model, crops, options);
-      const results: Array<MangaRecognition | null> = crops.map(() => null);
+      const { signal, onProgress } = options;
+      const local = (lines: readonly MangaTextCrop[], report?: typeof onProgress) =>
+        readLines(model, lines, this.#reader.spaced, { signal, onProgress: report }, () =>
+          this.#model.throwIfTerminated(),
+        );
+      if (!helper || helper.state === 'stopped' || crops.length < 2)
+        return local(crops, onProgress);
+
+      // If the helper starts mid-page, split only the lines that are still unread.
+      const results: Array<MangaRecognition | null> = [];
+      while (helper.state !== 'ready' && results.length < crops.length) {
+        results.push(...(await local([crops[results.length]!])));
+        onProgress?.(results.length);
+      }
+      const done = results.length;
+      if (done === crops.length) return results;
+
       const counts = [0, 0];
       const read = async (indexes: number[], share: number, reader?: LineHelper) => {
+        if (!indexes.length) return;
         const lines = indexes.map((index) => crops[index]!);
-        const onProgress = (count: number) => {
+        const report = (count: number) => {
           counts[share] = Math.max(counts[share]!, count);
-          options.onProgress?.(counts[0]! + counts[1]!);
+          onProgress?.(done + counts[0]! + counts[1]!);
         };
-        const read = await (reader
-          ? reader.read(lines, this.#reader.spaced, { signal: options.signal, onProgress })
-          : this.#recognize(model, lines, { ...options, onProgress }));
-        for (const [position, index] of indexes.entries()) results[index] = read[position]!;
+        const found = await (reader
+          ? reader.read(lines, this.#reader.spaced, { signal, onProgress: report })
+          : local(lines, report));
+        for (const [position, index] of indexes.entries()) results[index] = found[position]!;
       };
-      const [mine, theirs] = halve(crops);
+      const [mine, theirs] = halve(crops, done);
       // The model isn't released before both shares end.
       const [own, helped] = await Promise.allSettled([
         read(mine, 0).catch((error: unknown) => {
-          if (!options.signal?.aborted) helper.terminate();
+          if (!signal?.aborted) helper.terminate();
           throw error;
         }),
         read(theirs, 1, helper),
       ]);
       if (own.status === 'rejected') throw own.reason;
       if (helped.status === 'rejected') {
-        options.signal?.throwIfAborted();
+        signal?.throwIfAborted();
         console.warn('OCR helper failed', helped.reason);
         await read(theirs, 1);
       }
@@ -334,15 +349,5 @@ export class PaddleRecognizer {
 
   terminate(): Promise<void> {
     return this.#model.terminate();
-  }
-
-  #recognize(
-    model: LineModel,
-    crops: readonly MangaTextCrop[],
-    options: MangaRecognitionOptions,
-  ): Promise<Array<MangaRecognition | null>> {
-    return readLines(model, crops, this.#reader.spaced, options, () =>
-      this.#model.throwIfTerminated(),
-    );
   }
 }
