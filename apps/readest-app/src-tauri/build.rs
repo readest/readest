@@ -205,14 +205,20 @@ fn build_windows_thumbnail() {
         .join("extensions")
         .join("windows-thumbnail");
     let dll_crate_manifest = dll_crate_dir.join("Cargo.toml");
+    let dll_target_dir = dll_crate_dir.join("target");
     let profile = env::var("PROFILE").unwrap_or_else(|_| "debug".into());
 
     let mut cmd = Command::new(env::var("CARGO").unwrap_or("cargo".into()));
+    // --target-dir overrides a custom CARGO_TARGET_DIR, CARGO_BUILD_TARGET_DIR or
+    // build.target-dir. Sharing that dir with the outer build would wait forever on its
+    // lock, and the DLL is looked up below under the crate's own target dir.
     cmd.arg("build")
         .arg("--package")
         .arg("windows_thumbnail")
         .arg("--manifest-path")
-        .arg(&dll_crate_manifest);
+        .arg(&dll_crate_manifest)
+        .arg("--target-dir")
+        .arg(&dll_target_dir);
 
     if profile == "release" {
         cmd.arg("--release");
