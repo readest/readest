@@ -284,26 +284,22 @@ const hasUnreadBaseText = (
   }
   return false;
 };
-const isActiveRubyAnnotation = (
-  doc: Document,
-  activeRuby: Element,
-  el: Element,
-  active: Range,
-): boolean => {
-  if (!activeRuby.contains(el) || !el.closest('rt, rtc')) return false;
+const isActiveRubyAnnotation = (doc: Document, el: Element, active: Range): boolean => {
+  const owningRuby = el.closest('ruby');
+  if (!owningRuby?.contains(active.endContainer) || !el.closest('rt, rtc')) return false;
   // Grouped HTML5 ruby: pair <rt> with <rb> by index when counts align.
-  const rbs = Array.from(activeRuby.querySelectorAll('rb')).filter(
-    (rb) => rb.closest('ruby') === activeRuby,
+  const rbs = Array.from(owningRuby.querySelectorAll('rb')).filter(
+    (rb) => rb.closest('ruby') === owningRuby,
   );
   const rtc = el.closest('rtc');
-  const rts = Array.from((rtc ?? activeRuby).querySelectorAll('rt')).filter((rt) =>
-    rtc ? rt.closest('rtc') === rtc : rt.closest('ruby, rtc') === activeRuby,
+  const rts = Array.from((rtc ?? owningRuby).querySelectorAll('rt')).filter((rt) =>
+    rtc ? rt.closest('rtc') === rtc : rt.closest('ruby, rtc') === owningRuby,
   );
   if (rbs.length > 0 && rbs.length === rts.length) {
     const idx = rts.indexOf(el.closest('rt') as HTMLElement);
     if (idx !== -1) return !hasUnreadBaseText(doc, rbs[idx]!, active);
   }
-  return !hasUnreadBaseText(doc, activeRuby, active, el);
+  return !hasUnreadBaseText(doc, owningRuby, active, el);
 };
 
 export const collectRubyAnnotationRects = (
@@ -323,12 +319,10 @@ export const collectRubyAnnotationRects = (
       ancestorEl?.closest?.('svg, math') ?? startEl?.closest?.('svg, math') ?? null;
     if (!doc.querySelector(RUBY_INERT_SEL) && !enclosingGraphic) return [];
 
-    const activeRuby = activeRange
-      ? (toEl(activeRange.endContainer)?.closest?.('ruby') ?? null)
-      : null;
+    const hasActiveRuby = Boolean(activeRange && toEl(activeRange.endContainer)?.closest?.('ruby'));
     const isActive =
-      activeRuby && activeRange
-        ? (el: Element) => isActiveRubyAnnotation(doc, activeRuby, el, activeRange)
+      hasActiveRuby && activeRange
+        ? (el: Element) => isActiveRubyAnnotation(doc, el, activeRange)
         : () => false;
     const directExcluded = ancestorEl?.closest?.(RUBY_INERT_SEL) ?? null;
     const matched: Element[] = [];

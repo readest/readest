@@ -203,6 +203,26 @@ describe('collectRubyAnnotationRects', () => {
     expect(lefts(buildAheadRange(document, a2)!, a2)).toEqual([70, 110, 130]);
   });
 
+  test('nested ruby: read outer annotation stays visible while unread outer base stays masked', () => {
+    setRoot(1000, 200);
+    document.body.innerHTML =
+      '<p><ruby><ruby id="i1">漢<rt id="r1">かん</rt></ruby><rt id="o1">Kan</rt></ruby></p>' +
+      '<p><ruby><ruby id="i2">漢<rt id="r2">かん</rt></ruby>字<rt id="o2">Kanji</rt></ruby></p>';
+    mockRects(
+      [],
+      ['r1', 'o1', 'r2', 'o2'].map((id, i) => [
+        document.getElementById(id)!,
+        [r(10 + i * 20, 0, 20, 10)],
+      ]),
+    );
+    const b1 = document.getElementById('i1')!.firstChild!;
+    const a1 = mkRange(b1, 0, b1, 1);
+    expect(lefts(buildAheadRange(document, a1)!, a1)).toEqual([50, 70]);
+    const b2 = document.getElementById('i2')!.firstChild!;
+    const a2 = mkRange(b2, 0, b2, 1);
+    expect(lefts(buildAheadRange(document, a2)!, a2)).toEqual([70]);
+  });
+
   test('media elements: ahead canvas/video/math masked, partial svg masks only unread leaves', () => {
     setRoot(1000, 200);
     document.body.innerHTML =
