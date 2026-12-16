@@ -1,4 +1,4 @@
-import { type FrameLocator, type Locator, type Page, expect } from '@playwright/test';
+import { type Frame, type Locator, type Page, expect } from '@playwright/test';
 import { BasePage } from './BasePage';
 
 /**
@@ -355,15 +355,18 @@ export class ReaderPage extends BasePage {
    * The reader prerenders adjacent sections into separate iframes, so this
    * scans every `.foliate-viewer iframe` and returns the one holding a `<p>`
    * whose bounding box actually falls inside the viewport.
+   *
+   * It holds each iframe by its element, not by its place among them: a
+   * section preloaded before the page goes in front of the others.
    */
-  private async visibleSectionFrame(): Promise<FrameLocator> {
+  private async visibleSectionFrame(): Promise<Frame> {
     const viewport = this.page.viewportSize() ?? { width: 1280, height: 720 };
     for (let attempt = 0; attempt < 30; attempt += 1) {
-      const iframes = this.page.locator('.foliate-viewer iframe');
-      const frameCount = await iframes.count();
-      for (let i = 0; i < frameCount; i += 1) {
-        const paragraphs = iframes.nth(i).contentFrame().locator('p');
+      for (const iframe of await this.page.locator('.foliate-viewer iframe').elementHandles()) {
         // A frame may be detaching mid-navigation; skip it if so.
+        const frame = await iframe.contentFrame().catch(() => null);
+        if (!frame) continue;
+        const paragraphs = frame.locator('p');
         const paragraphCount = await paragraphs.count().catch(() => 0);
         for (let j = 0; j < Math.min(paragraphCount, 30); j += 1) {
           const box = await paragraphs
@@ -381,7 +384,7 @@ export class ReaderPage extends BasePage {
             box.y < viewport.height &&
             box.y + box.height > 0
           ) {
-            return iframes.nth(i).contentFrame();
+            return frame;
           }
         }
       }

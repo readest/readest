@@ -1313,7 +1313,9 @@ export async function saveBookConfig(
   } else {
     serializedConfig = serializeRawConfig(config);
   }
-  await fs.writeFile(getConfigFilename(book), 'Books', serializedConfig);
+  // Rewritten on every page turn: written in place, a power cut could empty it
+  // and lose the book's notes and bookmarks (#8714).
+  await fs.writeFile(getConfigFilename(book), 'Books', serializedConfig, { atomic: true });
 }
 
 export async function loadBookNav(fs: FileSystem, book: Book): Promise<BookNav | null> {

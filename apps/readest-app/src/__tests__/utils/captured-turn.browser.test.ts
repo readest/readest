@@ -702,6 +702,48 @@ describe('CapturedPageTurn (browser)', () => {
     expect(capture).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a Curl turn visible when it claims a warm-up still in flight', async () => {
+    // A rapid key press lands while the idle warm-up is capturing. The turn
+    // takes that surface, so the warm-up's neighbour previews must not hide
+    // it: the page would change with no sheet over it (readest#8779).
+    const png = await makePngBuffer();
+    let resolveCapture!: (image: ArrayBuffer) => void;
+    capture.mockImplementationOnce(
+      () =>
+        new Promise<ArrayBuffer>((resolve) => {
+          resolveCapture = resolve;
+        }),
+    );
+    const opacityAtNavigation: string[] = [];
+    navigate.mockImplementation(async () => {
+      const overlay = host.querySelector<HTMLElement>('[data-captured-turn-prepared]');
+      opacityAtNavigation.push(overlay?.style.opacity ?? 'none');
+    });
+    const previewing = new CapturedPageTurn(
+      {
+        getHostElement: () => host,
+        getContentRect: contentRect,
+        capture,
+        navigate,
+        prepareAdjacent: async () => [null, null],
+      },
+      { duration: 40 },
+    );
+    try {
+      const warming = previewing.prepareCapture('curl');
+      await vi.waitFor(() => expect(capture).toHaveBeenCalledOnce());
+      const turning = previewing.turn(true, false, 'curl');
+      resolveCapture(png);
+      await warming;
+
+      expect(await turning).toBe(true);
+      expect(capture).toHaveBeenCalledOnce();
+      expect(opacityAtNavigation).toEqual(['1']);
+    } finally {
+      previewing.dispose();
+    }
+  });
+
   it('does not let a late mismatched warm-up replace the active turn surface', async () => {
     const png = await makePngBuffer();
     let resolveWarmCapture!: (image: ArrayBuffer) => void;
