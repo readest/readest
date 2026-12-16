@@ -16,6 +16,7 @@ import { getFallbackCoverColor } from '@/utils/cover';
 import { getInitializedAppService } from '@/services/environment';
 import { observeCoverForThumbnail } from '@/services/coverThumbnailService';
 import { useDefaultBookshelfCovers } from '@/hooks/useDefaultBookshelfCovers';
+import { useBookCoverUrl } from '@/hooks/useBookCoverUrl';
 import { useLibraryStore } from '@/store/libraryStore';
 
 export const HideBookCoversContext = createContext<boolean | undefined>(undefined);
@@ -65,11 +66,19 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
       reportedThumbnail ?? getInitializedAppService()?.getCoverThumbnailUrl(book) ?? null;
     const usableThumbnail = matchingThumbnail === failedThumbnailUrl ? null : matchingThumbnail;
     const metadataCoverImageUrl = book.metadata?.coverImageUrl || null;
-    const coverImageUrl = metadataCoverImageUrl || usableThumbnail || book.coverImageUrl || null;
     const shelfHideCovers = useContext(HideBookCoversContext);
     const defaultShelfCovers = useDefaultBookshelfCovers();
     const hideCovers = shelfHideCovers ?? defaultShelfCovers.hideCovers;
-    const displayCoverUrl = hideCovers ? null : coverImageUrl;
+    const localCover = useBookCoverUrl(
+      hideCovers || metadataCoverImageUrl || usableThumbnail ? null : book,
+      coverRef,
+    );
+    const coverImageUrl = metadataCoverImageUrl || usableThumbnail || localCover;
+    const displayCoverUrl = hideCovers || coverImageUrl === '_blank' ? null : coverImageUrl;
+    const ratioKey =
+      book.coverImageUrl === undefined && localCover
+        ? `${book.hash}:${book.coverHash ?? ''}`
+        : displayCoverUrl;
     const shelfPlainCovers = useContext(PlainPlaceholderCoversContext);
     // Hidden covers and the plain option share the neutral title panel.
     const plainFallback =
@@ -83,8 +92,7 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
       setImageError(false);
       const img = e.currentTarget;
       if (onAspectRatioChange && img.naturalWidth > 0 && img.naturalHeight > 0) {
-        if (displayCoverUrl)
-          coverAspectRatios.set(displayCoverUrl, img.naturalWidth / img.naturalHeight);
+        if (ratioKey) coverAspectRatios.set(ratioKey, img.naturalWidth / img.naturalHeight);
         onAspectRatioChange(img.naturalWidth / img.naturalHeight);
       }
     };
@@ -114,9 +122,9 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
 
     useLayoutEffect(() => {
       // A hidden cover drops the shape of the one shown before it.
-      const ratio = displayCoverUrl ? coverAspectRatios.get(displayCoverUrl) : null;
+      const ratio = ratioKey ? coverAspectRatios.get(ratioKey) : null;
       if (ratio !== undefined) onAspectRatioChange?.(ratio);
-    }, [displayCoverUrl]);
+    }, [ratioKey]);
 
     // A thumbnail reported after a failed load may sit at the same path, now written.
     useEffect(() => {

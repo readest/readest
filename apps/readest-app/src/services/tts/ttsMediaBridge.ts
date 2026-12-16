@@ -14,6 +14,7 @@
 import { eventDispatcher } from '@/utils/event';
 import { MEDIA_HIGHLIGHT_KEY } from '@/utils/shortcutKeys';
 import { buildTTSMediaMetadata } from '@/utils/ttsMetadata';
+import { readWebCover } from '@/services/webBookCovers';
 import { fetchImageAsBase64 } from '@/utils/image';
 import { getMediaSession, TauriMediaSession } from '@/libs/mediaSession';
 import { isTauriAppPlatform } from '@/services/environment';
@@ -315,7 +316,9 @@ export class TTSMediaBridge {
   ): Promise<void> {
     let artwork = '';
     try {
-      artwork = await fetchImageAsBase64(meta.coverImageUrl || '/icon.png');
+      const cover =
+        meta.coverImageUrl || (await readWebCover({ hash: meta.bookKey.split('-')[0]! }));
+      artwork = await fetchImageAsBase64(cover || '/icon.png');
     } catch {
       try {
         artwork = await fetchImageAsBase64('/icon.png');

@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import React from 'react';
 
 import { MdCheck } from 'react-icons/md';
+import { BookCoverImage } from '@/components/BookCoverImage';
 import { useEnv } from '@/context/EnvContext';
 import { useBookDataStore, useBookData, useBookConfig } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
@@ -234,15 +235,12 @@ const BookMenu: React.FC<BookMenuProps> = ({
               <MenuItem
                 key={book.hash}
                 Icon={
-                  <img
-                    src={book.coverImageUrl!}
+                  <BookCoverImage
+                    book={book}
                     alt={book.title}
                     width={56}
                     height={80}
                     className='aspect-auto max-h-8 max-w-4 rounded-xs shadow-md'
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).style.display = 'none';
-                    }}
                   />
                 }
                 label={book.title}
