@@ -1634,6 +1634,33 @@ describe('TTSController', () => {
       expect(stopKeepAlive).toHaveBeenCalled();
     });
 
+    test('with Hide Text Ahead on, the section it parks on stays masked from its start', async () => {
+      const overlayers = [0, 1].map(() => {
+        const keys = new Map<string, string>();
+        return {
+          keys,
+          add: vi.fn((key: string, range: Range) => keys.set(key, String(range))),
+          remove: vi.fn((key: string) => keys.delete(key)),
+        };
+      });
+      const docs = overlayers.map(() => {
+        const doc = document.implementation.createHTMLDocument('');
+        doc.body.innerHTML = '<p>Some text.</p>';
+        return doc;
+      });
+      vi.mocked(mockView.renderer.getContents).mockReturnValue(
+        docs.map((doc, index) => ({ doc, index, overlayer: overlayers[index] })) as never,
+      );
+      await arriveAtSectionEnd();
+      controller.setHideTextAhead(true, { maskColor: '#fefefe' });
+      controller.stopAtChapterEnd = true;
+
+      await controller.forward(false, true);
+
+      expect(controller.state).toBe('forward-paused');
+      expect(overlayers[1]!.keys.get('ahead-mask')).toBe('Some text.');
+    });
+
     test('paused cross-section navigation publishes the section Play will resume from', async () => {
       await controller.init();
       await controller.initViewTTS(0);
@@ -3342,6 +3369,99 @@ describe('TTSController', () => {
       content.overlayer.remove.mockClear();
       await controller.shutdown();
       expect(content.overlayer.remove).toHaveBeenCalledWith('ahead-mask');
+    });
+
+    describe('Hide Text Ahead with real ranges', () => {
+      // An overlayer that keeps what is drawn on it, by key, bottom to top:
+      // like foliate's, it draws a key added again over the others.
+      const keepingOverlayer = () => {
+        const keys = new Map<string, string>();
+        return {
+          keys,
+          add: vi.fn((key: string, range: Range) => {
+            keys.delete(key);
+            keys.set(key, String(range));
+          }),
+          remove: vi.fn((key: string) => keys.delete(key)),
+        };
+      };
+      let overlayer: ReturnType<typeof keepingOverlayer>;
+      let sentence: Range;
+
+      beforeEach(async () => {
+        document.body.innerHTML = '<p>Hello brave world. Next one.</p>';
+        const text = document.querySelector('p')!.firstChild as Text;
+        sentence = document.createRange();
+        sentence.setStart(text, 0);
+        sentence.setEnd(text, 18);
+        overlayer = keepingOverlayer();
+        vi.mocked(mockView.renderer.getContents).mockReturnValue([
+          { doc: document, index: 0, overlayer },
+        ] as never);
+        // CFIs round-trip the ranges they were made from.
+        const byCfi: Range[] = [];
+        mockView.getCFI = vi.fn((_index: number, range: Range) =>
+          String(byCfi.push(range) - 1),
+        ) as unknown as typeof mockView.getCFI;
+        mockView.resolveCFI = vi.fn((cfi: string) => ({
+          anchor: () => byCfi[Number(cfi)],
+        })) as unknown as typeof mockView.resolveCFI;
+        await controller.initViewTTS(0);
+        controller.ttsClient.getCapabilities = vi.fn().mockReturnValue({
+          wordBoundaries: true,
+          mediaClock: true,
+          gapControl: false,
+          liveRateChange: false,
+        }) as unknown as typeof controller.ttsClient.getCapabilities;
+        mockView.tts = {
+          setMark: vi.fn().mockReturnValue(sentence),
+          getLastRange: vi.fn().mockImplementation(() => sentence.cloneRange()),
+        } as unknown as FoliateView['tts'];
+        controller.setHideTextAhead(true, { maskColor: '#fefefe' });
+      });
+      const mark = { offset: 0, name: '0', text: 'Hello brave world.', language: 'en' };
+
+      test('word mode masks the rest of the section once per sentence, then only the sentence', () => {
+        controller.setHighlightGranularity('word');
+        controller.dispatchSpeakMark(mark);
+        controller.prepareSpeakWords(['Hello', 'brave', 'world']);
+        controller.dispatchSpeakWord(0);
+        controller.dispatchSpeakWord(1);
+        const masks = overlayer.add.mock.calls
+          .filter(([key]) => key.startsWith('ahead-mask'))
+          .map(([key, range]) => [key, String(range)]);
+        expect(masks.slice(-4)).toEqual([
+          ['ahead-mask', ' Next one.'],
+          ['ahead-mask-head', 'Hello brave world.'],
+          ['ahead-mask-head', ' brave world.'],
+          ['ahead-mask-head', ' world.'],
+        ]);
+      });
+
+      test('word mode masks the unread words over the sentence tint, from the mark on', () => {
+        controller.sentenceTint = true;
+        controller.setHighlightGranularity('word');
+        const maskedOverTint = () => {
+          const order = [...overlayer.keys.keys()];
+          return order.indexOf('ahead-mask-head') > order.indexOf('tts-sentence');
+        };
+        controller.dispatchSpeakMark(mark);
+        expect(maskedOverTint()).toBe(true);
+        controller.prepareSpeakWords(['Hello', 'brave', 'world']);
+        controller.dispatchSpeakWord(0);
+        expect(maskedOverTint()).toBe(true);
+      });
+
+      test('a sentence marked in sentence mode stays readable after switching to word mode', () => {
+        controller.setHighlightGranularity('sentence');
+        controller.dispatchSpeakMark(mark);
+        controller.setHighlightGranularity('word');
+        controller.state = 'playing';
+        // A page turn mid-sentence re-applies the highlight.
+        controller.reapplyCurrentHighlight();
+        expect(overlayer.keys.get('ahead-mask')).toBe(' Next one.');
+        expect(overlayer.keys.has('ahead-mask-head')).toBe(false);
+      });
     });
   });
 });

@@ -3187,5 +3187,7 @@
   "Unable to register Readest with this server. Check the server address.": "ثبت Readest در این سرور ممکن نیست. نشانی سرور را بررسی کنید.",
   "The sign-in didn’t finish. Start it again from Settings.": "ورود کامل نشد. آن را از تنظیمات دوباره شروع کنید.",
   "Sign-in did not complete in time": "ورود به‌موقع کامل نشد",
-  "Updating X-Ray…": "در حال به‌روزرسانی X-Ray…"
+  "Updating X-Ray…": "در حال به‌روزرسانی X-Ray…",
+  "Hide Text Ahead of Highlight": "پنهان کردن متنِ جلوتر از هایلایت",
+  "Gradually reveal text as Read Aloud reaches it": "متن را به‌تدریج، هم‌زمان با رسیدن خواندن با صدای بلند به آن، نمایش می‌دهد"
 }

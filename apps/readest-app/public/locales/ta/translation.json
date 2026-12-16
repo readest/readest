@@ -3187,5 +3187,7 @@
   "Unable to register Readest with this server. Check the server address.": "இந்தச் சேவையகத்தில் Readest-ஐப் பதிவு செய்ய முடியவில்லை. சேவையக முகவரியைச் சரிபார்க்கவும்.",
   "The sign-in didn’t finish. Start it again from Settings.": "உள்நுழைவு முடிவடையவில்லை. அமைப்புகளிலிருந்து மீண்டும் தொடங்கவும்.",
   "Sign-in did not complete in time": "உள்நுழைவு நேரத்திற்குள் முடிவடையவில்லை",
-  "Updating X-Ray…": "X-Ray புதுப்பிக்கப்படுகிறது…"
+  "Updating X-Ray…": "X-Ray புதுப்பிக்கப்படுகிறது…",
+  "Hide Text Ahead of Highlight": "சிறப்பித்தலுக்கு அடுத்துள்ள உரையை மறை",
+  "Gradually reveal text as Read Aloud reaches it": "உரக்க வாசித்தல் அடையும்போது உரையைப் படிப்படியாகக் காட்டு"
 }

@@ -43,7 +43,7 @@ describe('aheadMask', () => {
     const dims = Array.from(g.querySelectorAll('rect')).map(
       (e) => `${e.getAttribute('x')},${e.getAttribute('width')},${e.getAttribute('height')}`,
     );
-    expect(dims).toEqual(['10,90,20', '5,10,20']);
+    expect(dims).toEqual(['9,91,21', '4,12,22']);
     const skip = drawAheadMask([r(0, 0, 50, 20)], { skipRangeRects: true });
     expect(skip.querySelectorAll('rect')).toHaveLength(0);
   });
@@ -61,7 +61,7 @@ describe('aheadMask', () => {
     expect(resolvePageMaskColor(document, fb, mode === 1, mode === 2, mode === 3)).toBe(exp);
   });
 
-  test('buildAheadRange handles mid-text, visibleRange capping, media tail, and end', () => {
+  test('buildAheadRange handles mid-text, an end range, media tail, and end', () => {
     document.body.innerHTML = '<p>Alpha Beta Gamma</p>';
     const t = document.querySelector('p')!.firstChild!;
     expect(buildAheadRange(document, mk(t, 0, t, 5), mk(t, 0, t, 10))?.toString()).toBe(' Beta');
@@ -119,12 +119,75 @@ describe('aheadMask', () => {
     const t = document.querySelector('p')!.firstChild!;
     applyAheadMask(view, mk(t, 0, t, 6), 0, '#fafafa');
     applyAheadMask(view, mk(t, 0, t, 6), 0, '#fafafa');
-    expect(ol0.add).toHaveBeenCalledTimes(2);
+    expect(ol0.add).toHaveBeenCalledTimes(1);
     expect(ol1.add).toHaveBeenCalledTimes(1);
     applyAheadMask(view, mk(t, 0, t, 6), 0, '#101010');
     expect(ol1.add).toHaveBeenCalledTimes(2);
     clearAheadMask(view);
     expect(ol0.remove).toHaveBeenCalledWith(AHEAD_MASK_KEY);
     expect(ol1.remove).toHaveBeenCalledWith(AHEAD_MASK_KEY);
+  });
+
+  test('grows each rect toward the unread text after it, so descenders and hyphens stay hidden', () => {
+    const dims = (g: SVGElement) =>
+      Array.from(g.querySelectorAll('rect')).map((e) =>
+        ['x', 'y', 'width', 'height'].map((a) => e.getAttribute(a)).join(','),
+      );
+    // Horizontal lines continue to the right and below.
+    const across = drawAheadMask([r(10.4, 20.6, 100, 20)], {
+      grow: { block: 'bottom', inline: 'right' },
+    });
+    expect(dims(across)).toEqual(['9,19,112,28']);
+    // Vertical-rl lines continue downward and to the left.
+    const down = drawAheadMask([r(100, 10, 20, 100)], {
+      grow: { block: 'left', inline: 'bottom' },
+    });
+    expect(dims(down)).toEqual(['94,9,27,111']);
+  });
+
+  test('masks the rest of the section once per sentence and only the sentence per word', () => {
+    document.body.innerHTML = '<p>One two three. Four five.</p><p>Six seven.</p>';
+    const t = document.querySelector('p')!.firstChild!;
+    const sentence = mk(t, 0, t, 14);
+    const ol = { add: vi.fn(), remove: vi.fn() };
+    const view: AheadMaskView = {
+      renderer: {
+        getContents: () => [
+          { doc: document, index: 0, overlayer: ol as unknown as AheadMaskOverlayer },
+        ],
+      },
+    };
+    applyAheadMask(view, mk(t, 0, t, 3), 0, '#fff', { sentenceRange: sentence });
+    applyAheadMask(view, mk(t, 4, t, 7), 0, '#fff', { sentenceRange: sentence });
+    expect(ol.add.mock.calls.map((c) => [c[0], String(c[1])])).toEqual([
+      ['ahead-mask', ' Four five.Six seven.'],
+      ['ahead-mask-head', ' two three.'],
+      ['ahead-mask-head', ' three.'],
+    ]);
+    expect(ol.add.mock.calls[0]![3].grow).toEqual({ block: 'bottom', inline: 'right' });
+    // The sentence's last word leaves nothing of it to hide.
+    ol.add.mockClear();
+    applyAheadMask(view, mk(t, 8, t, 14), 0, '#fff', { sentenceRange: sentence });
+    expect(ol.add).not.toHaveBeenCalled();
+    expect(ol.remove).toHaveBeenLastCalledWith('ahead-mask-head');
+    clearAheadMask(view);
+    expect(ol.remove).toHaveBeenCalledWith('ahead-mask');
+  });
+
+  test('masks an unread iframe, which the overlayer does not split out', () => {
+    document.body.innerHTML = '<p>Spoken.</p>\n<iframe></iframe>';
+    document.querySelector('iframe')!.getClientRects = () => [r(0, 50, 300, 150)] as never;
+    const t = document.querySelector('p')!.firstChild!;
+    const ol = { add: vi.fn(), remove: vi.fn() };
+    const view: AheadMaskView = {
+      renderer: {
+        getContents: () => [
+          { doc: document, index: 0, overlayer: ol as unknown as AheadMaskOverlayer },
+        ],
+      },
+    };
+    applyAheadMask(view, mk(t, 0, t, 7), 0, '#fff');
+    const opts = ol.add.mock.calls[0]![3] as { getExtraRects: () => AheadMaskRect[] };
+    expect(opts.getExtraRects().map((x) => x.top)).toEqual([50]);
   });
 });

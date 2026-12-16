@@ -3187,5 +3187,7 @@
   "Unable to register Readest with this server. Check the server address.": "මෙම සේවාදායකයේ Readest ලියාපදිංචි කළ නොහැක. සේවාදායක ලිපිනය පරීක්ෂා කරන්න.",
   "The sign-in didn’t finish. Start it again from Settings.": "පුරනය අවසන් නොවීය. සැකසුම් වෙතින් නැවත ආරම්භ කරන්න.",
   "Sign-in did not complete in time": "පුරනය නියමිත වේලාවට අවසන් නොවීය",
-  "Updating X-Ray…": "X-Ray යාවත්කාලීන වෙමින්…"
+  "Updating X-Ray…": "X-Ray යාවත්කාලීන වෙමින්…",
+  "Hide Text Ahead of Highlight": "ඉස්මතු කිරීමෙන් ඉදිරියේ ඇති පෙළ සඟවන්න",
+  "Gradually reveal text as Read Aloud reaches it": "ශබ්ද නඟා කියවීම ළඟා වන විට පෙළ ක්‍රමයෙන් පෙන්වන්න"
 }

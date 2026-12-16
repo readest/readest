@@ -17,7 +17,9 @@ vi.mock('@/context/AuthContext', () => ({
 }));
 
 vi.mock('@/store/themeStore', () => ({
-  useThemeStore: () => ({ isDarkMode: false }),
+  useThemeStore: Object.assign(() => ({ isDarkMode: false }), {
+    getState: () => ({ isDarkMode: false }),
+  }),
 }));
 
 // The renderer's own events: the view scrolling.
@@ -3019,6 +3021,7 @@ describe('useTTSControl background session lifecycle', () => {
     getSpokenSentence: vi.fn().mockReturnValue(null),
     updateHighlightOptions: vi.fn(),
     setHighlightGranularity: vi.fn(),
+    setHideTextAhead: vi.fn(),
     setSkipInlineAnnotations: vi.fn(),
     setSkipEmbeddedTranslation: vi.fn(),
     setCustomTTSServices: vi.fn(),

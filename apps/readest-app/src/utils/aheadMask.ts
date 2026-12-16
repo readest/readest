@@ -1,10 +1,13 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 export const AHEAD_MASK_KEY = 'ahead-mask';
-const MEDIA_SEL = 'img, svg, canvas, video, math';
+// The unread rest of the sentence being spoken, redrawn per word while the
+// rest of the section keeps its mask until the next sentence.
+const AHEAD_MASK_HEAD_KEY = 'ahead-mask-head';
+const MEDIA_SEL = 'img, svg, canvas, video, math, iframe';
 const LEAF_SEL = 'path, rect, circle, ellipse, line, polyline, polygon, use, image, mspace';
 const RUBY_SKIP_SEL = 'rt, rp, rtc';
 const RUBY_INERT_SEL = `rt, rtc, [cfi-inert], ${MEDIA_SEL}`;
-const NON_TEXT_SEL = `${MEDIA_SEL}, iframe, object, embed, hr, input, textarea, select, button`;
+const NON_TEXT_SEL = `${MEDIA_SEL}, object, embed, hr, input, textarea, select, button`;
 const SPLIT_SKIP_SEL = 'rt, rp, rtc, video, canvas, [cfi-inert]';
 const NON_OPAQUE_RE =
   /^(?:transparent|none|initial|inherit|unset|revert|currentcolor)$|\b(?:var|env|calc|color-mix|light-dark)\(/i;
@@ -15,8 +18,11 @@ export type AheadMaskRect = AheadMaskPageBounds & {
   height: number;
   page?: AheadMaskPageBounds | null;
 };
+type Side = 'top' | 'right' | 'bottom' | 'left';
 export type AheadMaskDrawOptions = {
   color?: string;
+  // The sides where the next line (block) and the next glyph (inline) follow.
+  grow?: { block: Side; inline: Side };
   opacity?: number;
   extraRects?: AheadMaskRect[];
   getExtraRects?: () => AheadMaskRect[];
@@ -30,29 +36,39 @@ export type AheadMaskView = {
   renderer: { getContents: () => { doc?: Document; index?: number; overlayer?: unknown }[] };
 };
 export type ApplyAheadMaskOptions = {
-  visibleRange?: Range | null;
+  // The sentence being spoken, when the active range is a word inside it.
+  sentenceRange?: Range | null;
   unstyledPdf?: boolean;
   invertedPdf?: boolean;
   overlayDarkPdf?: boolean;
-  key?: string;
 };
 export const drawAheadMask = (
   rects: AheadMaskRect[],
   opts: AheadMaskDrawOptions = {},
 ): SVGElement => {
-  const { color = '#ffffff', opacity = 1, extraRects, getExtraRects, skipRangeRects } = opts;
+  const { color = '#ffffff', opacity = 1, extraRects, getExtraRects, skipRangeRects, grow } = opts;
   const g = document.createElementNS(SVG_NS, 'g');
   g.setAttribute('fill', color);
   g.setAttribute('fill-opacity', String(opacity));
   g.style.pointerEvents = 'none';
   const extra = getExtraRects ? getExtraRects() : extraRects;
   const all = skipRangeRects ? (extra ?? []) : extra?.length ? [...rects, ...extra] : rects;
+  const vertical = grow?.block === 'left' || grow?.block === 'right';
   for (const r of all) {
+    // Glyph ink reaches past a text rect: descenders below it, an automatic
+    // hyphen after it, antialiased edges around it. Grow the rect toward the
+    // unread text that follows, and by a pixel elsewhere.
+    const line = vertical ? r.width : r.height;
+    const pad = { top: 1, right: 1, bottom: 1, left: 1 };
+    if (grow) {
+      pad[grow.block] = Math.min(line * 0.3, 8);
+      pad[grow.inline] = Math.min(line * 0.5, 12);
+    }
     const p = r.page;
-    const x = p ? Math.max(r.left, p.left) : r.left;
-    const y = p ? Math.max(r.top, p.top) : r.top;
-    const w = (p ? Math.min(r.right, p.right) : r.right) - x;
-    const h = (p ? Math.min(r.bottom, p.bottom) : r.bottom) - y;
+    const x = Math.floor(p ? Math.max(r.left - pad.left, p.left) : r.left - pad.left);
+    const y = Math.floor(p ? Math.max(r.top - pad.top, p.top) : r.top - pad.top);
+    const w = Math.ceil(p ? Math.min(r.right + pad.right, p.right) : r.right + pad.right) - x;
+    const h = Math.ceil(p ? Math.min(r.bottom + pad.bottom, p.bottom) : r.bottom + pad.bottom) - y;
     if (w <= 0 || h <= 0) continue;
     const el = document.createElementNS(SVG_NS, 'rect');
     el.setAttribute('x', `${x}`);
@@ -138,22 +154,15 @@ const hasMaskableContent = (range: Range): boolean => {
     return false;
   }
 };
-export const buildAheadRange = (
-  doc: Document,
-  activeRange: Range,
-  visibleRange?: Range | null,
-): Range | null => {
+// From the end of `from` to the end of `until`, or of the document.
+export const buildAheadRange = (doc: Document, from: Range, until?: Range | null): Range | null => {
   const root = doc.body ?? doc.documentElement;
-  if (!root?.contains(activeRange.endContainer)) return null;
+  if (!root?.contains(from.endContainer)) return null;
   try {
     const ahead = doc.createRange();
-    ahead.setStart(activeRange.endContainer, activeRange.endOffset);
-    if (visibleRange && root.contains(visibleRange.endContainer)) {
-      if (ahead.compareBoundaryPoints(Range.START_TO_END, visibleRange) <= 0) return null;
-      ahead.setEnd(visibleRange.endContainer, visibleRange.endOffset);
-    } else {
-      ahead.setEnd(root, root.childNodes.length);
-    }
+    ahead.setStart(from.endContainer, from.endOffset);
+    if (until) ahead.setEnd(until.endContainer, until.endOffset);
+    else ahead.setEnd(root, root.childNodes.length);
     return hasMaskableContent(ahead) ? ahead : null;
   } catch {
     return null;
@@ -199,7 +208,7 @@ const pushRects = (
 const hasOverlayerSplitContent = (doc: Document, range: Range): boolean => {
   const root = toEl(range.commonAncestorContainer) ?? doc.body ?? doc.documentElement;
   if (!root || root.closest(SPLIT_SKIP_SEL)) return false;
-  for (const el of root.querySelectorAll('img, svg, iframe')) {
+  for (const el of root.querySelectorAll('img, svg')) {
     if (
       !el.closest(SPLIT_SKIP_SEL) &&
       range.intersectsNode(el) &&
@@ -302,10 +311,21 @@ export const collectRubyAnnotationRects = (
     return [];
   }
 };
-const fullMaskCache = new WeakMap<AheadMaskOverlayer, Map<string, string>>();
-const clearFullMask = (ol: AheadMaskOverlayer, key: string) => {
-  fullMaskCache.get(ol)?.delete(key);
-  ol.remove(key);
+// Where each overlayer's section mask starts, so a word that leaves it
+// unchanged doesn't redraw the rest of the section.
+const drawnFrom = new WeakMap<AheadMaskOverlayer, { node: Node; offset: number; color: string }>();
+const removeMasks = (ol: AheadMaskOverlayer) => {
+  drawnFrom.delete(ol);
+  ol.remove(AHEAD_MASK_KEY);
+  ol.remove(AHEAD_MASK_HEAD_KEY);
+};
+const growthOf = (doc: Document): NonNullable<AheadMaskDrawOptions['grow']> => {
+  const style = doc.defaultView?.getComputedStyle(doc.body ?? doc.documentElement);
+  const mode = style?.writingMode ?? '';
+  const rtl = style?.direction === 'rtl';
+  if (mode.startsWith('vertical') || mode.startsWith('sideways'))
+    return { block: mode.endsWith('lr') ? 'right' : 'left', inline: rtl ? 'top' : 'bottom' };
+  return { block: 'bottom', inline: rtl ? 'left' : 'right' };
 };
 const applyMask = (
   ol: AheadMaskOverlayer,
@@ -326,23 +346,40 @@ const applyMask = (
     cached = null;
     return next ?? collectRubyAnnotationRects(doc, range, activeRange);
   };
-  ol.add(key, range, drawAheadMask, { color, opacity: 1, getExtraRects, skipRangeRects });
+  const grow = growthOf(doc);
+  ol.add(key, range, drawAheadMask, { color, opacity: 1, getExtraRects, skipRangeRects, grow });
   return true;
 };
-const maskFullDoc = (doc: Document, ol: AheadMaskOverlayer, color: string, key: string) => {
+// Mask from the end of `from` to the end of the section.
+const maskFrom = (
+  ol: AheadMaskOverlayer,
+  doc: Document,
+  from: Range,
+  color: string,
+  activeRange?: Range | null,
+) => {
+  const last = drawnFrom.get(ol);
+  const { endContainer: node, endOffset: offset } = from;
+  if (last?.node === node && last.offset === offset && last.color === color) return;
+  drawnFrom.delete(ol);
+  const ahead = buildAheadRange(doc, from);
+  if (!ahead) return ol.remove(AHEAD_MASK_KEY);
+  if (applyMask(ol, doc, ahead, color, AHEAD_MASK_KEY, activeRange))
+    drawnFrom.set(ol, { node, offset, color });
+};
+const maskFullDoc = (doc: Document, ol: AheadMaskOverlayer, color: string) => {
   const root = doc.body ?? doc.documentElement;
-  if (!root?.childNodes.length) return clearFullMask(ol, key);
-  const cache = fullMaskCache.get(ol);
-  if (cache?.get(key) === color) return;
+  if (!root) return removeMasks(ol);
+  ol.remove(AHEAD_MASK_HEAD_KEY);
+  const start = doc.createRange();
+  start.setStart(root, 0);
+  maskFrom(ol, doc, start, color);
+};
+const endsBefore = (range: Range, other: Range): boolean => {
   try {
-    const full = doc.createRange();
-    full.selectNodeContents(root);
-    if (!hasMaskableContent(full) || !applyMask(ol, doc, full, color, key))
-      return void cache?.delete(key);
-    if (cache) cache.set(key, color);
-    else fullMaskCache.set(ol, new Map([[key, color]]));
+    return range.compareBoundaryPoints(Range.END_TO_END, other) < 0;
   } catch {
-    clearFullMask(ol, key);
+    return false;
   }
 };
 export const applyAheadMask = (
@@ -352,7 +389,7 @@ export const applyAheadMask = (
   fallbackBg?: string,
   opts: ApplyAheadMaskOptions = {},
 ): void => {
-  const { visibleRange, unstyledPdf, invertedPdf, overlayDarkPdf, key = AHEAD_MASK_KEY } = opts;
+  const { sentenceRange, unstyledPdf, invertedPdf, overlayDarkPdf } = opts;
   const activeDoc = activeRange.endContainer.ownerDocument;
   const activeFrame = activeDoc?.defaultView?.frameElement ?? null;
   let seenActiveDoc = false;
@@ -362,25 +399,30 @@ export const applyAheadMask = (
     const color = resolvePageMaskColor(doc, fallbackBg, unstyledPdf, invertedPdf, overlayDarkPdf);
     if (doc === activeDoc) {
       seenActiveDoc = true;
-      fullMaskCache.get(ol)?.delete(key);
-      const ahead = buildAheadRange(doc, activeRange, visibleRange);
-      if (!ahead) ol.remove(key);
-      else applyMask(ol, doc, ahead, color, key, activeRange);
+      // A word inside the sentence: the mask after the sentence stays, and
+      // only the rest of the sentence is drawn again.
+      const sentence =
+        sentenceRange && sentenceRange.endContainer.ownerDocument === doc ? sentenceRange : null;
+      const inSentence = !!sentence && endsBefore(activeRange, sentence);
+      maskFrom(ol, doc, inSentence ? sentence : activeRange, color, activeRange);
+      const head = inSentence ? buildAheadRange(doc, activeRange, sentence) : null;
+      if (!head || !applyMask(ol, doc, head, color, AHEAD_MASK_HEAD_KEY, activeRange))
+        ol.remove(AHEAD_MASK_HEAD_KEY);
     } else if (typeof index === 'number' && index > activeSectionIndex) {
-      maskFullDoc(doc, ol, color, key);
+      maskFullDoc(doc, ol, color);
     } else if (index === activeSectionIndex) {
       const f = doc.defaultView?.frameElement ?? null;
       const pos = activeFrame && f ? activeFrame.compareDocumentPosition(f) : 1;
       const isAhead = pos & 1 ? seenActiveDoc : Boolean(pos & Node.DOCUMENT_POSITION_FOLLOWING);
-      if (isAhead) maskFullDoc(doc, ol, color, key);
-      else clearFullMask(ol, key);
+      if (isAhead) maskFullDoc(doc, ol, color);
+      else removeMasks(ol);
     } else {
-      clearFullMask(ol, key);
+      removeMasks(ol);
     }
   }
 };
-export const clearAheadMask = (view: AheadMaskView, key = AHEAD_MASK_KEY): void => {
+export const clearAheadMask = (view: AheadMaskView): void => {
   for (const { overlayer } of view.renderer.getContents()) {
-    if (overlayer) clearFullMask(overlayer as AheadMaskOverlayer, key);
+    if (overlayer) removeMasks(overlayer as AheadMaskOverlayer);
   }
 };

@@ -3266,5 +3266,7 @@
   "Unable to register Readest with this server. Check the server address.": "Readest nu a putut fi înregistrat pe acest server. Verifică adresa serverului.",
   "The sign-in didn’t finish. Start it again from Settings.": "Conectarea nu s-a încheiat. Reia-o din Setări.",
   "Sign-in did not complete in time": "Conectarea nu s-a încheiat la timp",
-  "Updating X-Ray…": "Se actualizează X-Ray…"
+  "Updating X-Ray…": "Se actualizează X-Ray…",
+  "Hide Text Ahead of Highlight": "Ascunde textul de după evidențiere",
+  "Gradually reveal text as Read Aloud reaches it": "Dezvăluie treptat textul pe măsură ce citirea cu voce tare ajunge la el"
 }

@@ -3110,5 +3110,7 @@
   "Unable to register Readest with this server. Check the server address.": "このサーバーにReadestを登録できません。サーバーURLを確認してください。",
   "The sign-in didn’t finish. Start it again from Settings.": "サインインが完了しませんでした。設定からもう一度始めてください。",
   "Sign-in did not complete in time": "サインインが時間内に完了しませんでした",
-  "Updating X-Ray…": "X-Rayを更新中…"
+  "Updating X-Ray…": "X-Rayを更新中…",
+  "Hide Text Ahead of Highlight": "ハイライトより先のテキストを隠す",
+  "Gradually reveal text as Read Aloud reaches it": "読み上げが進むにつれてテキストを表示します"
 }
