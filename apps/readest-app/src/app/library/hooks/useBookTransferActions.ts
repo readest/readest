@@ -14,6 +14,7 @@ import {
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { runFileBookDownload, runFileBookUpload } from '@/services/sync/file/runLibrarySync';
 import { recordFlow } from '@/services/sync/dataFlow/log';
+import { downloadBookOrbitEbook, isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
 
 /**
  * One throttle runs per in-flight transfer, and every emit re-renders the
@@ -93,6 +94,7 @@ export const useBookTransferActions = (
 
   const handleBookUpload = useCallback(
     async (book: Book, _syncBooks = true) => {
+      if (isBookOrbitSyncedBook(book)) return false;
       const settingsNow = useSettingsStore.getState().settings;
       const backends = getActiveFileSyncBackends(settingsNow);
       const readest = isReadestCloudEnabled(settingsNow);
@@ -151,6 +153,33 @@ export const useBookTransferActions = (
   const handleBookDownload = useCallback(
     async (book: Book, downloadOptions: BookDownloadOptions = {}) => {
       const { redownload = false, queued = false, silent = false } = downloadOptions;
+      if (isBookOrbitSyncedBook(book) && appService) {
+        const tracker = trackProgress(book.hash);
+        try {
+          const ok = await downloadBookOrbitEbook(appService, book);
+          tracker.done();
+          if (ok) {
+            await updateBook(envConfig, book);
+            if (!silent) {
+              eventDispatcher.dispatch('toast', {
+                type: 'info',
+                timeout: 2000,
+                message: _('Book downloaded: {{title}}', { title: book.title }),
+              });
+            }
+          }
+          return ok;
+        } catch {
+          tracker.done();
+          if (!silent) {
+            eventDispatcher.dispatch('toast', {
+              type: 'error',
+              message: _('Failed to download book: {{title}}', { title: book.title }),
+            });
+          }
+          return false;
+        }
+      }
       const settingsNow = useSettingsStore.getState().settings;
       const backends = getActiveFileSyncBackends(settingsNow);
       const readest = isReadestCloudEnabled(settingsNow);

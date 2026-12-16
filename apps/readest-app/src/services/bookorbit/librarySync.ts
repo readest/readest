@@ -1,0 +1,413 @@
+import { recordFlow } from '@/services/sync/dataFlow/log';
+import { createBookOrbitClient } from '@/services/bookorbit/createClient';
+import type {
+  BookOrbitBookCard,
+  BookOrbitBookFileRef,
+  BookOrbitClient,
+  BookOrbitReadStatus,
+} from '@/services/bookorbit/client';
+import type { BookMetadata } from '@/libs/document';
+import type { Book, BookFormat, ReadingStatus } from '@/types/book';
+import type { AppService } from '@/types/system';
+import type { EnvConfigType } from '@/services/environment';
+import { getCoverFilename, getDir, getLocalBookFilename } from '@/utils/book';
+import { md5 } from '@/utils/md5';
+import { stubTranslation as _ } from '@/utils/misc';
+import { useLibraryStore } from '@/store/libraryStore';
+import { useSettingsStore } from '@/store/settingsStore';
+
+const BOOKORBIT_EBOOK_SOURCE_PREFIX = 'bookorbit:ebook:';
+const LIBRARY_PULL = { connector: 'bookorbit', direction: 'pull', kind: 'books' } as const;
+
+const EBOOK_FORMAT_MAP: Record<string, BookFormat> = {
+  epub: 'EPUB',
+  pdf: 'PDF',
+  mobi: 'MOBI',
+  azw3: 'AZW3',
+  azw: 'AZW',
+  cbz: 'CBZ',
+  fb2: 'FB2',
+  txt: 'TXT',
+};
+
+export const makeBookOrbitEbookSource = (bookId: number, fileId: number): string =>
+  `${BOOKORBIT_EBOOK_SOURCE_PREFIX}${bookId}:${fileId}`;
+
+export const parseBookOrbitEbookSource = (
+  source: string | undefined,
+): { bookId: number; fileId: number } | null => {
+  if (!source || !source.startsWith(BOOKORBIT_EBOOK_SOURCE_PREFIX)) return null;
+  const parts = source.slice(BOOKORBIT_EBOOK_SOURCE_PREFIX.length).split(':');
+  if (parts.length !== 2 || !/^\d+$/.test(parts[0]!) || !/^\d+$/.test(parts[1]!)) return null;
+  const bookId = Number(parts[0]);
+  const fileId = Number(parts[1]);
+  return bookId > 0 && fileId > 0 ? { bookId, fileId } : null;
+};
+
+export const isBookOrbitSyncedBook = (book: Pick<Book, 'metadata'>): boolean =>
+  parseBookOrbitEbookSource(book.metadata?.bookOrbitSource) !== null;
+
+export const mapBookOrbitFormat = (format: unknown): BookFormat | null => {
+  if (typeof format !== 'string') return null;
+  const norm = format.trim().toLowerCase();
+  if (!norm) return null;
+  return EBOOK_FORMAT_MAP[norm] ?? null;
+};
+
+const selectPrimaryEbookFile = (
+  files: BookOrbitBookFileRef[] | undefined,
+): { file: BookOrbitBookFileRef; format: BookFormat } | null => {
+  if (!files?.length) return null;
+  let fallback: { file: BookOrbitBookFileRef; format: BookFormat } | null = null;
+  for (const file of files) {
+    if (!Number.isSafeInteger(file.id) || file.id <= 0) continue;
+    const format = mapBookOrbitFormat(file.format);
+    if (!format) continue;
+    if (file.role === 'primary') return { file, format };
+    if (!fallback) fallback = { file, format };
+  }
+  return fallback;
+};
+
+export const mapBookOrbitReadStatus = (
+  status: BookOrbitReadStatus | undefined,
+): ReadingStatus | undefined => {
+  if (!status) return undefined;
+  if (status === 'reading' || status === 'rereading') return 'reading';
+  if (status === 'read' || status === 'skimmed') return 'finished';
+  return 'unread';
+};
+
+const normalizeStringList = (values?: string[] | null): string[] | undefined => {
+  if (!values?.length) return undefined;
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of values) {
+    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out.length ? out : undefined;
+};
+
+const stringArrayEqual = (a?: readonly unknown[], b?: readonly unknown[]): boolean => {
+  const left = a ?? [];
+  const right = b ?? [];
+  return left.length === right.length && left.every((val, idx) => val === right[idx]);
+};
+
+const applyBookOrbitMetadata = (
+  base: BookMetadata | undefined,
+  fields: {
+    bookOrbitSource: string;
+    bookOrbitFileHash?: string;
+    series?: string;
+    seriesIndex?: number;
+    subject?: string[];
+  },
+  keepMetadata: boolean,
+): BookMetadata => {
+  const next: Record<string, unknown> = { ...(base ?? {}) };
+  next['bookOrbitSource'] = fields.bookOrbitSource;
+  if (fields.bookOrbitFileHash) {
+    next['bookOrbitFileHash'] = fields.bookOrbitFileHash;
+  } else {
+    delete next['bookOrbitFileHash'];
+  }
+  if (!keepMetadata) {
+    if (fields.series !== undefined) next['series'] = fields.series;
+    else delete next['series'];
+    if (fields.seriesIndex !== undefined) next['seriesIndex'] = fields.seriesIndex;
+    else delete next['seriesIndex'];
+    if (fields.subject !== undefined) next['subject'] = fields.subject;
+    else delete next['subject'];
+  }
+  return next as BookMetadata;
+};
+
+const stripBookOrbitMetadata = (metadata: BookMetadata | undefined): BookMetadata | undefined => {
+  if (!metadata) return undefined;
+  const next: Record<string, unknown> = { ...metadata };
+  delete next['bookOrbitSource'];
+  delete next['bookOrbitFileHash'];
+  return Object.keys(next).length ? (next as BookMetadata) : undefined;
+};
+
+/** Pure: compute the library delta for BookOrbit ebooks. Exported for tests. */
+export const reconcileBookOrbitBooks = (input: {
+  cards: BookOrbitBookCard[];
+  library: Book[];
+  now: number;
+}): { upserts: Book[]; tombstoneHashes: string[] } => {
+  const { cards, library, now } = input;
+
+  const existingByBookId = new Map<number, Book>();
+  const existingByHash = new Map<string, Book>();
+  for (const book of library) {
+    const parsed = parseBookOrbitEbookSource(book.metadata?.bookOrbitSource);
+    if (parsed) existingByBookId.set(parsed.bookId, book);
+    if (!book.deletedAt) existingByHash.set(book.hash, book);
+  }
+
+  const upserts: Book[] = [];
+  const seenBookIds = new Set<number>();
+
+  for (const card of cards) {
+    const selected = selectPrimaryEbookFile(card.files);
+    if (!selected) continue;
+
+    seenBookIds.add(card.id);
+    const { file, format } = selected;
+    const source = makeBookOrbitEbookSource(card.id, file.id);
+    const fileHash = file.fileHash?.trim() || undefined;
+    const serverTitle = card.title?.trim() || _('Untitled');
+    const serverAuthor = (card.authors ?? [])
+      .map((a) => a.trim())
+      .filter(Boolean)
+      .join(', ');
+    const series = card.seriesName?.trim() || undefined;
+    const parsedIdx =
+      typeof card.seriesIndex === 'number'
+        ? card.seriesIndex
+        : typeof card.seriesIndex === 'string' && card.seriesIndex.trim() !== ''
+          ? Number(card.seriesIndex)
+          : undefined;
+    const seriesIndex =
+      parsedIdx !== undefined && Number.isFinite(parsedIdx) ? parsedIdx : undefined;
+    const serverTags = normalizeStringList(card.tags);
+    const serverSubjects = normalizeStringList([...(card.genres ?? []), ...(card.tags ?? [])]);
+    const readingStatus = mapBookOrbitReadStatus(card.readStatus?.status);
+    const serverProgress: Book['progress'] =
+      typeof card.readingProgress === 'number' &&
+      Number.isFinite(card.readingProgress) &&
+      card.readingProgress > 0
+        ? [Math.round(Math.min(100, card.readingProgress)), 100]
+        : undefined;
+
+    const existing =
+      existingByBookId.get(card.id) ?? (fileHash ? existingByHash.get(fileHash) : undefined);
+
+    if (existing) {
+      const keepMetadata = !!existing.metadataUpdatedAt;
+      const title = keepMetadata ? existing.title : serverTitle;
+      const author = keepMetadata ? existing.author : serverAuthor;
+      const tags = keepMetadata ? existing.tags : serverTags;
+      const progress = existing.progress ?? serverProgress;
+      const nextStatus = existing.readingStatus ?? readingStatus;
+
+      const sameSubject = Array.isArray(existing.metadata?.subject)
+        ? stringArrayEqual(existing.metadata.subject, serverSubjects)
+        : !existing.metadata?.subject && !serverSubjects;
+      const metaChanged =
+        !keepMetadata &&
+        (existing.metadata?.series !== series ||
+          existing.metadata?.seriesIndex !== seriesIndex ||
+          !sameSubject ||
+          !stringArrayEqual(existing.tags, serverTags));
+      const rowChanged =
+        existing.title !== title ||
+        existing.author !== author ||
+        existing.readingStatus !== nextStatus ||
+        (existing.deletedAt ?? null) !== null ||
+        existing.metadata?.bookOrbitSource !== source ||
+        existing.metadata?.bookOrbitFileHash !== fileHash;
+
+      if (!rowChanged && !metaChanged) continue;
+
+      const updated: Book = {
+        ...existing,
+        title,
+        author,
+        sourceTitle: title,
+        primaryLanguage: card.language?.trim() || existing.primaryLanguage,
+        progress,
+        readingStatus: nextStatus,
+        deletedAt: null,
+        updatedAt: rowChanged ? now : existing.updatedAt,
+        metadata: applyBookOrbitMetadata(
+          existing.metadata,
+          {
+            bookOrbitSource: source,
+            bookOrbitFileHash: fileHash,
+            series,
+            seriesIndex,
+            subject: serverSubjects,
+          },
+          keepMetadata,
+        ),
+      };
+      if (tags !== undefined) updated.tags = tags;
+      else delete updated.tags;
+      upserts.push(updated);
+    } else {
+      const stub: Book = {
+        hash: fileHash ?? md5(source),
+        format,
+        title: serverTitle,
+        author: serverAuthor,
+        sourceTitle: serverTitle,
+        primaryLanguage: card.language?.trim() || undefined,
+        ...(serverTags ? { tags: serverTags } : {}),
+        ...(serverProgress ? { progress: serverProgress } : {}),
+        ...(readingStatus ? { readingStatus } : {}),
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+        metadata: applyBookOrbitMetadata(
+          undefined,
+          {
+            bookOrbitSource: source,
+            bookOrbitFileHash: fileHash,
+            series,
+            seriesIndex,
+            subject: serverSubjects,
+          },
+          false,
+        ),
+      };
+      upserts.push(stub);
+    }
+  }
+
+  const tombstoneHashes: string[] = [];
+  for (const [bookId, book] of existingByBookId) {
+    if (seenBookIds.has(bookId) || book.deletedAt) continue;
+    if (book.downloadedAt) {
+      // Keep locally downloaded files intact; just detach BookOrbit sync identity.
+      upserts.push({
+        ...book,
+        updatedAt: now,
+        metadata: stripBookOrbitMetadata(book.metadata),
+      });
+    } else {
+      tombstoneHashes.push(book.hash);
+    }
+  }
+
+  return { upserts, tombstoneHashes };
+};
+
+export const downloadBookOrbitCover = async (
+  appService: AppService,
+  client: BookOrbitClient,
+  book: Book,
+  bookId: number,
+): Promise<boolean> => {
+  try {
+    const res = await client.fetchCover(bookId);
+    if (!res.ok) return false;
+    const bytes = await res.arrayBuffer();
+    if (!bytes.byteLength) return false;
+    await appService.createDir(getDir(book), 'Books', true);
+    await appService.writeFile(getCoverFilename(book), 'Books', bytes);
+    book.coverHash = await appService.computeCoverHash(book);
+    book.coverImageUrl = await appService.generateCoverImageUrl(book);
+    book.coverDownloadedAt = Date.now();
+    return true;
+  } catch (error) {
+    console.warn(`[BookOrbit] failed to download cover for "${book.title}":`, error);
+    return false;
+  }
+};
+
+export const syncBookOrbitLibrary = async (appService: AppService): Promise<void> => {
+  const { settings, setSettings, saveSettings } = useSettingsStore.getState();
+  const bo = settings.bookorbit;
+  if (!bo?.enabled || !bo.syncLibrary) return;
+
+  const client = createBookOrbitClient();
+  if (!client) return;
+
+  const libraries = await client.getLibraries();
+  const selectedLibraries = bo.libraryIds
+    ? libraries.filter((lib) => bo.libraryIds!.includes(lib.id))
+    : libraries;
+
+  const cardLists = await Promise.all(
+    selectedLibraries.map((lib) => client.getLibraryBooks(lib.id)),
+  );
+  const cards = cardLists.flat();
+
+  const now = Date.now();
+  const { library } = useLibraryStore.getState();
+  const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({ cards, library, now });
+
+  for (const book of upserts) {
+    const parsed = parseBookOrbitEbookSource(book.metadata?.bookOrbitSource);
+    if (!parsed) continue;
+    if (await appService.exists(getCoverFilename(book), 'Books')) continue;
+    await downloadBookOrbitCover(appService, client, book, parsed.bookId);
+  }
+
+  const merged = new Map(useLibraryStore.getState().library.map((book) => [book.hash, book]));
+  for (const book of upserts) merged.set(book.hash, book);
+  for (const hash of tombstoneHashes) {
+    const existing = merged.get(hash);
+    if (existing) merged.set(hash, { ...existing, deletedAt: now });
+  }
+  const newLibrary = Array.from(merged.values());
+
+  useLibraryStore.getState().setLibrary(newLibrary);
+  await appService.saveLibraryBooks(newLibrary);
+
+  const latestSettings = useSettingsStore.getState().settings;
+  const updatedSettings = {
+    ...latestSettings,
+    bookorbit: { ...latestSettings.bookorbit, lastLibrarySyncAt: now },
+  };
+  setSettings(updatedSettings);
+  const envConfig: EnvConfigType = { getAppService: async () => appService };
+  await saveSettings(envConfig, updatedSettings);
+
+  recordFlow({ ...LIBRARY_PULL, count: 0 });
+};
+
+export const downloadBookOrbitEbook = async (
+  appService: AppService,
+  book: Book,
+): Promise<boolean> => {
+  const parsed = parseBookOrbitEbookSource(book.metadata?.bookOrbitSource);
+  if (!parsed) return false;
+  const client = createBookOrbitClient();
+  if (!client) return false;
+
+  const res = await client.fetchBookFile(parsed.fileId);
+  if (!res.ok) {
+    throw new Error(`BookOrbit file download failed: ${res.status}`);
+  }
+  const bytes = await res.arrayBuffer();
+  if (!bytes.byteLength) {
+    throw new Error('BookOrbit returned an empty ebook file');
+  }
+
+  await appService.createDir(getDir(book), 'Books', true);
+  await appService.writeFile(getLocalBookFilename(book), 'Books', bytes);
+  const now = Date.now();
+  book.downloadedAt = now;
+  book.updatedAt = now;
+  recordFlow({ ...LIBRARY_PULL, bookTitle: book.title });
+  return true;
+};
+
+/** Remove undownloaded BookOrbit virtual entries and detach local copies. */
+export const removeBookOrbitLibraryBooks = async (appService: AppService): Promise<void> => {
+  const now = Date.now();
+  const { library } = useLibraryStore.getState();
+  let changed = false;
+  const newLibrary = library.map((book) => {
+    if (!isBookOrbitSyncedBook(book) || book.deletedAt) return book;
+    changed = true;
+    if (book.downloadedAt) {
+      return {
+        ...book,
+        updatedAt: now,
+        metadata: stripBookOrbitMetadata(book.metadata),
+      };
+    }
+    return { ...book, deletedAt: now };
+  });
+  if (!changed) return;
+  useLibraryStore.getState().setLibrary(newLibrary);
+  await appService.saveLibraryBooks(newLibrary);
+};

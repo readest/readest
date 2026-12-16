@@ -119,6 +119,9 @@ export type BookMetadata = {
   // Sync Info to match the other reader's file. Overrides the File Name
   // Format, and syncs here so every Readest device sends the same name (#7864).
   kosyncFilename?: string;
+  // BookOrbit bookshelf sync identity (`bookorbit:ebook:<bookId>:<fileId>`).
+  bookOrbitSource?: string;
+  bookOrbitFileHash?: string;
 };
 
 export type BookMediaSource =

@@ -211,3 +211,26 @@ describe('BookOrbitClient (API) – TLS certificate checks', () => {
     expect(fetchMock.mock.calls[1]![1]).toHaveProperty('danger');
   });
 });
+
+describe('BookOrbitClient library endpoints', () => {
+  it('lists libraries and paginates books until total is reached', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json([{ id: 1, name: 'Main' }]))
+      .mockResolvedValueOnce(
+        json({ items: [{ id: 10, title: 'Book A' }], total: 2, page: 0, size: 1 }),
+      )
+      .mockResolvedValueOnce(
+        json({ items: [{ id: 11, title: 'Book B' }], total: 2, page: 1, size: 1 }),
+      );
+    const client = new BookOrbitClient(
+      { ...server, apiKey: 'bok_key', password: '' },
+      { onTokensUpdated: vi.fn() },
+    );
+
+    const libs = await client.getLibraries();
+    const books = await client.getLibraryBooks(1, 1);
+
+    expect(libs).toEqual([{ id: 1, name: 'Main' }]);
+    expect(books.map((b) => b.id)).toEqual([10, 11]);
+  });
+});
