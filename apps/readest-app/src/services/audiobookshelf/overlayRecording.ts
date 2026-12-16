@@ -156,6 +156,7 @@ export const loadOverlayRecording = async (
     bookDoc,
     parsed.serverId,
     parsed.itemId,
+    paired?.narrator,
   );
   if (downloaded) return downloaded;
   const server = findABSServerById(parsed.serverId);

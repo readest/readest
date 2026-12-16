@@ -420,6 +420,31 @@ describe('loadOverlayRecording', () => {
     expect(getItemExpanded).not.toHaveBeenCalled();
   });
 
+  it("keeps the narrator of a pairing with the item's own downloaded audiobook", async () => {
+    const ownPairing: PairedAudiobook = {
+      version: 1,
+      narrator: 'Jane Reader',
+      files: [{ id: 'abs', name: 'Two Chapters', path: 'abs://srv1/item1', duration: 30 }],
+      chapters: [],
+      mappings: [],
+      createdAt: 1,
+      source: {
+        kind: 'audiobookshelf',
+        serverId: 'srv1',
+        itemId: 'item1',
+        tracks: [{ index: 1, startOffset: 0, duration: 30, contentUrl: '/file/1' }],
+      },
+    };
+    const recording = await loadOverlayRecording(
+      downloaded('item1'),
+      companion,
+      bookDoc,
+      ownPairing,
+    );
+    expect(recording?.localTracks).toEqual(offlineTracks);
+    expect(recording?.narrator).toBe('Jane Reader');
+  });
+
   it('reads along from a downloaded audiobook paired from Audiobookshelf (#8659)', async () => {
     const paired: PairedAudiobook = {
       version: 1,
