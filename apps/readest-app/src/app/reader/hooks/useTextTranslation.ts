@@ -14,6 +14,7 @@ import { getLocale } from '@/utils/misc';
 import { getDirFromLanguage } from '@/utils/rtl';
 import { getTranslators } from '@/services/translators';
 import {
+  decodeTranslatedText,
   extractSourcePayload,
   sanitizeTranslatedMarkup,
   splitMarkupIntoChunks,
@@ -467,7 +468,8 @@ export function useTextTranslation(
 
       const translated = await translate(useMarkup ? markupChunks : [text]);
       if (!mountedRef.current || generation !== translationGeneration.current) return;
-      const translatedText = translated.join('');
+      const joined = translated.join('');
+      const translatedText = useMarkup ? joined : decodeTranslatedText(joined);
       if (!translatedText || text === translatedText) return;
 
       let content: DocumentFragment | undefined;

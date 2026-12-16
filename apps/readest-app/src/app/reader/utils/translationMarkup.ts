@@ -138,6 +138,19 @@ export const sanitizeTranslatedMarkup = (
   return (fragment.textContent ?? '').trim() ? fragment : null;
 };
 
+/**
+ * Decodes the entities in a plain-text translation once, keeping anything
+ * tag-like literal. Translators can answer in HTML: Readest's DeepL service
+ * returns `c&#39;est` for `c'est` (#6316, #8721). Decoded in the app's own HTML
+ * document: in an XHTML book section innerHTML is parsed as XML, which throws on
+ * a bare `&` or on `&nbsp;`.
+ */
+export const decodeTranslatedText = (text: string): string => {
+  const decoder = document.createElement('textarea');
+  decoder.innerHTML = text.replaceAll('<', '&lt;');
+  return decoder.value;
+};
+
 /** Tags the sanitizer will keep — exported for tests and documentation. */
 export const SANITIZER_ALLOWED_TAGS = INLINE_FORMATTING_TAGS;
 
