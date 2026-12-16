@@ -935,7 +935,13 @@ export async function POST(req: NextRequest) {
             (dbRec as DBBookConfig).tts_packs;
           // A pack-only seed must not outrank the reader's saved position.
           // Keep it just above epoch so the initial since=0 pull includes it.
-          dbRec.updated_at = new Date(packOnly ? 1 : Date.now()).toISOString();
+          // A book row keeps the device's stamp (never later than now): the
+          // device merges this reply over its copy by updated_at, and a
+          // server stamp outranked an upload that finished during the push.
+          // Book pulls key on synced_at, so peers still get the row.
+          const now = Date.now();
+          const stamp = table === 'books' ? Math.min(ms(dbRec.updated_at) || now, now) : now;
+          dbRec.updated_at = new Date(packOnly ? 1 : stamp).toISOString();
           toInsert.push(dbRec);
         } else {
           const clientUpdatedAt = dbRec.updated_at ? new Date(dbRec.updated_at).getTime() : 0;
