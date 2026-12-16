@@ -3188,6 +3188,6 @@
   "The sign-in didn’t finish. Start it again from Settings.": "Die Anmeldung wurde nicht abgeschlossen. Starte sie in den Einstellungen erneut.",
   "Sign-in did not complete in time": "Die Anmeldung wurde nicht rechtzeitig abgeschlossen",
   "Updating X-Ray…": "X-Ray wird aktualisiert…",
-  "Hide Text Ahead of Highlight": "Text vor der Hervorhebung ausblenden",
+  "Hide Text Ahead of Highlight": "Text nach der Hervorhebung ausblenden",
   "Gradually reveal text as Read Aloud reaches it": "Text schrittweise einblenden, während er vorgelesen wird"
 }

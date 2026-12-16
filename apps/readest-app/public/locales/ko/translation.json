@@ -3109,6 +3109,6 @@
   "The sign-in didn’t finish. Start it again from Settings.": "로그인이 완료되지 않았습니다. 설정에서 다시 시작하세요.",
   "Sign-in did not complete in time": "로그인이 제시간에 완료되지 않았습니다",
   "Updating X-Ray…": "X-Ray 업데이트 중…",
-  "Hide Text Ahead of Highlight": "하이라이트 앞쪽 텍스트 숨기기",
+  "Hide Text Ahead of Highlight": "하이라이트 이후 텍스트 숨기기",
   "Gradually reveal text as Read Aloud reaches it": "소리 내어 읽기가 진행되는 대로 텍스트를 차례로 표시합니다"
 }

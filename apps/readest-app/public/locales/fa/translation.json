@@ -3188,6 +3188,6 @@
   "The sign-in didn’t finish. Start it again from Settings.": "ورود کامل نشد. آن را از تنظیمات دوباره شروع کنید.",
   "Sign-in did not complete in time": "ورود به‌موقع کامل نشد",
   "Updating X-Ray…": "در حال به‌روزرسانی X-Ray…",
-  "Hide Text Ahead of Highlight": "پنهان کردن متنِ جلوتر از هایلایت",
+  "Hide Text Ahead of Highlight": "پنهان کردن متنِ بعد از هایلایت",
   "Gradually reveal text as Read Aloud reaches it": "متن را به‌تدریج، هم‌زمان با رسیدن خواندن با صدای بلند به آن، نمایش می‌دهد"
 }

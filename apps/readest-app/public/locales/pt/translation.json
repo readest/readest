@@ -3267,6 +3267,6 @@
   "The sign-in didn’t finish. Start it again from Settings.": "O início de sessão não terminou. Inicie-o novamente nas Definições.",
   "Sign-in did not complete in time": "O início de sessão não foi concluído a tempo",
   "Updating X-Ray…": "A atualizar o X-Ray…",
-  "Hide Text Ahead of Highlight": "Ocultar o texto à frente do destaque",
+  "Hide Text Ahead of Highlight": "Ocultar o texto depois do destaque",
   "Gradually reveal text as Read Aloud reaches it": "Revela o texto gradualmente à medida que a leitura em voz alta o alcança"
 }
