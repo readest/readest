@@ -82,6 +82,15 @@ export const pagePlacement = (view: FoliateView, range: Range) => {
 const scrollsVerticalText = ({ renderer, book }: FoliateView) =>
   renderer.scrolled && renderer.sideProp === 'width' && book.rendition?.layout !== 'pre-paginated';
 
+// Pages read right to left are laid out from the section's right edge, and
+// foliate counts their start and end from it too (#8655). The paginator sets
+// dir="rtl" on itself only for these pages.
+const pagesRightToLeft = ({ renderer, book }: FoliateView) =>
+  !renderer.scrolled &&
+  renderer.sideProp === 'width' &&
+  book.rendition?.layout !== 'pre-paginated' &&
+  renderer.getAttribute('dir') === 'rtl';
+
 // Where a rect of the text lies along the scroll axis, counted as the renderer
 // counts its start and end, given where the text's page is placed. A rect
 // counts from the left.
@@ -91,7 +100,7 @@ export const spanAlongScroll = (
   { offset, scale }: { offset: number; scale: number },
 ) => {
   const { sideProp, viewSize } = view.renderer;
-  if (scrollsVerticalText(view)) {
+  if (scrollsVerticalText(view) || pagesRightToLeft(view)) {
     return { from: viewSize - rect.x - rect.width, to: viewSize - rect.x };
   }
   const from = offset + rect[sideProp === 'height' ? 'y' : 'x'] * scale;
