@@ -1,6 +1,7 @@
 'use client';
 
 import '@/utils/polyfill';
+import '@/utils/overlayScrollbars';
 import i18n from '@/i18n/i18n';
 import { useEffect, useState } from 'react';
 import { IconContext } from 'react-icons';
