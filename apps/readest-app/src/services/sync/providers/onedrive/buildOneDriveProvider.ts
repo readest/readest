@@ -9,7 +9,7 @@
  * Callers treat `null` as "this backend is unavailable" rather than surfacing a
  * half-built provider that would fail on first use.
  */
-import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
+import { bufferedTauriFetch } from '@/services/sync/providers/bufferedFetch';
 import { isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
 import type { FileSyncProvider } from '@/services/sync/file/provider';
 import { createOneDriveProvider, type FetchFn } from './OneDriveProvider';
@@ -32,7 +32,7 @@ export const getMicrosoftClientId = (): string | undefined =>
 
 /** Native `fetch` bypasses the WebView CSP for the graph.microsoft.com host. */
 const resolveFetch = (): FetchFn =>
-  (isTauriAppPlatform() ? tauriFetch : globalThis.fetch) as unknown as FetchFn;
+  (isTauriAppPlatform() ? bufferedTauriFetch : globalThis.fetch) as unknown as FetchFn;
 
 export const buildOneDriveProvider = async (): Promise<FileSyncProvider | null> => {
   // Web: token from the full-page redirect auth-code+PKCE flow, kept in

@@ -133,22 +133,19 @@ export const beginSearchIndex = async (
   return { sections: new Set(), nodes: 0 };
 };
 
-// DELETE+INSERT rather than UPDATE: Tantivy-era wasm builds have a known
-// UPDATE regression (see reedy migration notes), and rebuilds always replace.
-export const writeSearchIndexSection = async (
+// A retry can revisit an existing idx. Replace it in the same statement so
+// an interrupted write never leaves a hole in a previously indexed range.
+export const writeSearchIndexSections = async (
   db: DatabaseService,
-  idx: number,
-  label: string,
-  text: string,
+  sections: SearchIndexSection[],
 ): Promise<void> => {
-  const folded = foldForPrefilter(text);
-  await db.execute('DELETE FROM search_sections WHERE idx = ?', [idx]);
-  await db.execute('INSERT INTO search_sections (idx, label, text, folded) VALUES (?, ?, ?, ?)', [
-    idx,
-    label,
-    text,
-    folded === text ? null : folded,
-  ]);
+  await db.execute(
+    `INSERT OR REPLACE INTO search_sections (idx, label, text, folded) VALUES ${sections.map(() => '(?, ?, ?, ?)').join(', ')}`,
+    sections.flatMap(({ idx, label, text }) => {
+      const folded = foldForPrefilter(text);
+      return [idx, label, text, folded === text ? null : folded];
+    }),
+  );
 };
 
 // Turso is WAL-only (PRAGMA journal_mode = DELETE is ignored) and implements

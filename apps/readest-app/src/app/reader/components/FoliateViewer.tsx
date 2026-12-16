@@ -641,7 +641,10 @@ const FoliateViewer: React.FC<{
           invalidateChapterScreens();
           if (entry && !getBookData(bookKey)?.isFixedLayout) {
             const { width, height } = entry.contentRect;
-            for (const { doc } of el.renderer.getContents()) applyViewportUnits(doc, width, height);
+            for (const { doc } of el.renderer.getContents()) {
+              const vertical = !!doc.body && getDirection(doc).vertical;
+              applyViewportUnits(doc, width, height, vertical);
+            }
           }
           if (isLandscapeBox(el) === landscape) return;
           landscape = !landscape;
@@ -781,7 +784,7 @@ const FoliateViewer: React.FC<{
 
       if (!bookData?.isFixedLayout) {
         const view = viewRef.current;
-        if (view) applyViewportUnits(detail.doc, view.clientWidth, view.clientHeight);
+        if (view) applyViewportUnits(detail.doc, view.clientWidth, view.clientHeight, newVertical);
         mountAdditionalFonts(detail.doc, isCJKLang(bookData.book?.primaryLanguage));
       }
 

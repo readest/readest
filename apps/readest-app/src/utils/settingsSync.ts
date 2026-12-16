@@ -53,6 +53,8 @@ export interface CloudSyncProviderFlags {
   onedrive?: { enabled: boolean; providerSelectedAt?: number };
   /** Optional: absent on payloads from pre-iCloud windows (treated as unchanged). */
   icloud?: { enabled: boolean; providerSelectedAt?: number };
+  /** Optional: absent on payloads from pre-Dropbox windows (treated as unchanged). */
+  dropbox?: { enabled: boolean; providerSelectedAt?: number };
   /**
    * Optional in two senses: absent on payloads from pre-#5062 windows, and
    * absent when the source window has never had the slice written. `enabled`
@@ -125,6 +127,7 @@ export const mergeSyncedGlobalSettings = (
   merged.s3 = keepLocal(fromDisk.s3, local.s3, providerFields);
   merged.onedrive = keepLocal(fromDisk.onedrive, local.onedrive, providerFields);
   merged.icloud = keepLocal(fromDisk.icloud, local.icloud, providerFields);
+  merged.dropbox = keepLocal(fromDisk.dropbox, local.dropbox, providerFields);
   merged.readestCloud = local.readestCloud;
   merged.bookshelves = mergeBookshelfStates(local.bookshelves, fromDisk.bookshelves);
   if (payload.cloudSyncProviders) {
@@ -138,6 +141,9 @@ export const mergeSyncedGlobalSettings = (
     }
     if (payload.cloudSyncProviders.icloud) {
       merged.icloud = { ...merged.icloud, ...payload.cloudSyncProviders.icloud };
+    }
+    if (payload.cloudSyncProviders.dropbox) {
+      merged.dropbox = { ...merged.dropbox, ...payload.cloudSyncProviders.dropbox };
     }
     if (payload.cloudSyncProviders.readestCloud) {
       merged.readestCloud = {
@@ -194,6 +200,10 @@ export const broadcastGlobalSettings = async (
         icloud: {
           enabled: !!settings.icloud?.enabled,
           providerSelectedAt: settings.icloud?.providerSelectedAt,
+        },
+        dropbox: {
+          enabled: !!settings.dropbox?.enabled,
+          providerSelectedAt: settings.dropbox?.providerSelectedAt,
         },
       };
       if (settings.readestCloud) {

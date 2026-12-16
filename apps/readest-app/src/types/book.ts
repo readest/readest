@@ -487,6 +487,8 @@ export interface TTSConfig {
   ttsSkipInlineAnnotations: boolean;
   // Sentence-by-sentence Read Aloud: pause after every sentence (#5233).
   ttsPauseAfterSentence: boolean;
+  // Progressive reveal: mask unread text ahead of the active highlight.
+  ttsHideTextAhead: boolean;
 }
 
 export interface TranslatorConfig {

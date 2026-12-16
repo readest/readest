@@ -1,3 +1,4 @@
+import { imageBlob } from '@/utils/image';
 import { BookFormat } from '@/types/book';
 import { Collection, Contributor, Identifier, LanguageMap } from '@/utils/book';
 import { configureZip } from '@/utils/zip';
@@ -881,23 +882,12 @@ export const getMimeTypeFromFileExt = (ext: string): string => {
   return 'application/octet-stream';
 };
 
-export const convertBlobUrlToDataUrl = async (blobUrl: string): Promise<string> => {
-  try {
-    const response = await fetch(blobUrl);
-    if (!response.ok) {
-      throw new Error(
-        `Failed to fetch blob from "${blobUrl}": ${response.status} ${response.statusText}`,
-      );
-    }
-    const blob = await response.blob();
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result as string);
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
-  } catch (error) {
-    console.error('Failed to convert blob to data URL:', error);
-    throw error;
-  }
+export const convertBlobUrlToDataUrl = async (source: string | Blob): Promise<string> => {
+  const blob = await imageBlob(source);
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
 };

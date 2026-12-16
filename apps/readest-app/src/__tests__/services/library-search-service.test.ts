@@ -365,6 +365,54 @@ describe('searchLibraryBooks', () => {
     );
   });
 
+  // #8657: one write per section kept a first search of War and Peace about
+  // 10 s from its first result on web.
+  describe('stores extracted sections in batches', () => {
+    const rowsPerWrite = async (hash: string, md: string) => {
+      const service = makeService(new Map([[hash, makeFile(md)]]));
+      const openDatabase = vi.mocked(service.openDatabase);
+      const open = openDatabase.getMockImplementation()!;
+      const rows: number[] = [];
+      openDatabase.mockImplementation(async (...args) => {
+        const db = await open(...args);
+        return {
+          ...db,
+          execute: (sql, params) => {
+            // Four values a row, whichever statement writes the sections.
+            if (/^INSERT (OR REPLACE )?INTO search_sections/.test(sql)) {
+              rows.push(params!.length / 4);
+            }
+            return db.execute(sql, params);
+          },
+        };
+      });
+      const book = makeBook(hash, 'Batched');
+      for await (const event of searchLibraryBooks(service, [book], 'needle', { config })) {
+        void event;
+      }
+      const db = await service.openDatabase('library-search', `${hash}/search.db`, 'Books');
+      const stored = await db.select<{ idx: number }>('SELECT idx FROM search_sections');
+      return { rows, stored: stored.map(({ idx }) => idx).sort((a, b) => a - b) };
+    };
+
+    it('of up to 32 sections', async () => {
+      const md = Array.from({ length: 40 }, (_, i) => `# Chapter ${i}\n\nneedle ${i}`);
+      const { rows, stored } = await rowsPerWrite('batched', md.join('\n\n'));
+      expect(rows).toEqual([32, 8]);
+      expect(stored).toEqual([...Array(40).keys()]);
+    });
+
+    it('of fewer sections when their text is long', async () => {
+      const md = Array.from(
+        { length: 4 },
+        (_, i) => `# Chapter ${i}\n\nneedle ${'word '.repeat(40_000)}`,
+      );
+      const { rows, stored } = await rowsPerWrite('batched-long', md.join('\n\n'));
+      expect(rows).toEqual([3, 1]);
+      expect(stored).toEqual([0, 1, 2, 3]);
+    });
+  });
+
   it('checkpoints the wal into search.db after index population', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'library-search-db-'));
     try {
@@ -598,21 +646,21 @@ describe('searchLibraryBooks', () => {
     const md = '# One\nneedle one\n\n# Two\nneedle two\n\n# Three\nneedle three';
 
     // Stops the first search once section 0 is in search.db, then records
-    // what each later search writes there: section indices and node count.
+    // the section indices in each insert and the number of nodes written.
     const interrupt = async (hash: string) => {
       const book = makeBook(hash, 'Interrupted');
       const files = new Map<string, File | null>([[hash, makeFile(md)]]);
       const service = makeService(files);
       const openDatabase = vi.mocked(service.openDatabase);
       const open = openDatabase.getMockImplementation()!;
-      const written = { sections: [] as number[], nodes: 0 };
+      const written = { sections: [] as number[][], nodes: 0 };
       openDatabase.mockImplementation(async (...args) => {
         const db = await open(...args);
         return {
           ...db,
           execute: (sql, params) => {
-            if (sql.startsWith('INSERT INTO search_sections')) {
-              written.sections.push(params![0] as number);
+            if (sql.startsWith('INSERT OR REPLACE INTO search_sections')) {
+              written.sections.push(params!.filter((_, i) => i % 4 === 0) as number[]);
             }
             // Nodes are written several rows per statement, 7 values a row.
             if (sql.startsWith('INSERT INTO search_nodes')) written.nodes += params!.length / 7;
@@ -623,7 +671,7 @@ describe('searchLibraryBooks', () => {
       for await (const event of searchLibraryBooks(service, [book], 'needle', { config })) {
         if (event.type === 'progress' && event.sectionsCompleted === 1) break;
       }
-      expect(written).toEqual({ sections: [0], nodes: 3 });
+      expect(written).toEqual({ sections: [[0]], nodes: 3 });
       written.sections = [];
       written.nodes = 0;
       const search = async () => {
@@ -639,7 +687,7 @@ describe('searchLibraryBooks', () => {
     it('resumes from the sections it already stored', async () => {
       const { files, written, search } = await interrupt('resumed');
       const events = await search();
-      expect(written).toEqual({ sections: [1, 2], nodes: 0 });
+      expect(written).toEqual({ sections: [[1, 2]], nodes: 0 });
       const results = events.filter((event) => event.type === 'result');
       expect(results.map(({ result }) => result.index)).toEqual([0, 1, 2]);
       expect(results[0]!.result.subitems[0]!.excerpt.post).toContain('one');
@@ -655,7 +703,7 @@ describe('searchLibraryBooks', () => {
       const db = await service.openDatabase('library-search', 'resumed-nodes/search.db', 'Books');
       await db.execute('DELETE FROM search_nodes WHERE node_id = 2');
       await search();
-      expect(written).toEqual({ sections: [1, 2], nodes: 3 });
+      expect(written).toEqual({ sections: [[1, 2]], nodes: 3 });
     });
 
     // search.db is a cache: failing to read it back must not fail the search.
@@ -683,7 +731,7 @@ describe('searchLibraryBooks', () => {
       expect(results.map(({ result }) => result.index)).toEqual([0, 1, 2]);
       expect(events.at(-1)).toMatchObject({ type: 'completed', matchCount: 3 });
       // Stored again from the book, in the search.db the search opened and closes.
-      expect(written).toEqual({ sections: [0, 1, 2], nodes: 3 });
+      expect(written).toEqual({ sections: [[0, 1, 2]], nodes: 3 });
       expect(closed).toBe(1);
     });
 
@@ -691,7 +739,7 @@ describe('searchLibraryBooks', () => {
       const { files, written, search } = await interrupt('resumed-edited');
       files.set('resumed-edited', makeFile(md.replace('needle one', 'needle one, edited')));
       const events = await search();
-      expect(written).toEqual({ sections: [0, 1, 2], nodes: 3 });
+      expect(written).toEqual({ sections: [[0, 1, 2]], nodes: 3 });
       const first = events.find((event) => event.type === 'result');
       expect(first?.result.subitems[0]?.excerpt.post).toContain('edited');
     });
@@ -704,7 +752,7 @@ describe('searchLibraryBooks', () => {
         sections: {},
       });
       await search();
-      expect(written).toEqual({ sections: [0, 1, 2], nodes: 1 });
+      expect(written).toEqual({ sections: [[0, 1, 2]], nodes: 1 });
     });
   });
 

@@ -46,6 +46,7 @@ vi.mock('@pdfjs/pdf.min.mjs', () => {
     }),
     render: ({ viewport }: { viewport: Viewport }) => {
       renders.push(viewport);
+      if (renders.length > 50) throw new Error('drawn over and over');
       if (nextRender) {
         const task = nextRender;
         nextRender = null;
@@ -71,6 +72,7 @@ vi.mock('@pdfjs/pdf.min.mjs', () => {
   };
   class TextLayer {
     render = async () => {};
+    update = () => {};
   }
   class AnnotationLayer {
     render = async () => {};
@@ -153,7 +155,7 @@ const setup = async ({
     host.dispatchEvent(new Event('scroll'));
     await vi.advanceTimersByTimeAsync(1000);
   };
-  return { doc, host, iframe, scroll };
+  return { doc, host, iframe, scrollTo, scroll, onZoom };
 };
 
 const canvases = (doc: Document) => [...doc.querySelectorAll<HTMLCanvasElement>('#canvas canvas')];
@@ -195,6 +197,27 @@ describe('PDF detail canvas (#7100)', () => {
     expect(viewport.offsetY).toBeCloseTo(-SCROLL.y * dpr, 6);
   });
 
+  it('waits for the page to be drawn at a new zoom', async () => {
+    vi.useFakeTimers();
+    const { doc, scroll, onZoom } = await setup({ dpr: 3, userAgent: IPHONE_UA });
+    let finish!: () => void;
+    nextRender = {
+      promise: new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+      cancel: () => {},
+    };
+    const drawn = onZoom({ doc, scale: ZOOM * 2, pageColors: null });
+    await scroll({ x: 600, y: 1000 });
+    expect(canvases(doc), 'a detail of the old size over the stretched page').toHaveLength(1);
+
+    finish();
+    await drawn;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(canvases(doc)).toHaveLength(2);
+    expect(renders[renders.length - 1]!.scale).toBeCloseTo(ZOOM * 2 * 3, 6);
+  });
+
   it('cuts the coarse page away under the detail canvas', async () => {
     // Readest blends PDF canvases into the theme with mix-blend-mode, so the
     // page under the detail would otherwise show through as a blurry halo.
@@ -225,6 +248,35 @@ describe('PDF detail canvas (#7100)', () => {
     expect(parseFloat(detail!.style.left)).toBe(100);
     expect(parseFloat(detail!.style.top)).toBe(1200);
     expect(detail!.width).toBe(SCREEN.width * dpr);
+  });
+
+  it('keeps the last detail until the next one is drawn', async () => {
+    vi.useFakeTimers();
+    const { doc, scroll } = await setup({ dpr: 3, userAgent: IPHONE_UA });
+    const [, detail] = canvases(doc);
+    let finish!: () => void;
+    nextRender = {
+      promise: new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+      cancel: () => {},
+    };
+    await scroll({ x: 100, y: 1200 });
+    expect(canvases(doc).slice(1), 'the page must not turn coarse in between').toEqual([detail]);
+    finish();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(canvases(doc)).toHaveLength(2);
+    expect(parseFloat(canvases(doc)[1]!.style.left)).toBe(100);
+  });
+
+  it('draws the detail again on a screen of another pixel density', async () => {
+    vi.useFakeTimers();
+    const { doc, scroll } = await setup({ dpr: 3, userAgent: IPHONE_UA });
+    vi.stubGlobal('devicePixelRatio', 4);
+    await scroll(SCROLL);
+    const [, detail, extra] = canvases(doc);
+    expect(extra).toBeUndefined();
+    expect(detail!.width).toBe(SCREEN.width * 4);
   });
 
   it('drops the detail canvas when the page is hidden', async () => {
@@ -263,6 +315,105 @@ describe('PDF detail canvas (#7100)', () => {
     });
     const [, detail] = canvases(doc);
     expect(detail!.width, 'the detail must cover every device pixel column on screen').toBe(1080);
+  });
+
+  it('covers a desktop page too large to draw whole at the full device pixel ratio', async () => {
+    vi.useFakeTimers();
+    const screen = { width: 1512, height: 982 };
+    vi.stubGlobal('screen', screen);
+    const { doc } = await setup({ dpr: 2, userAgent: DESKTOP_UA, zoom: 7, screen });
+    expect(canvases(doc)).toHaveLength(2);
+    expect(canvases(doc)[1]!.width).toBe(screen.width * 2);
+    expect(renders[renders.length - 1]!.scale).toBeCloseTo(7 * 2, 6);
+  });
+
+  it('draws a desktop page sharp ahead of the reader scrolling', async () => {
+    vi.useFakeTimers();
+    const screen = { width: 1512, height: 982 };
+    vi.stubGlobal('screen', screen);
+    const { doc, host, scrollTo } = await setup({ dpr: 2, userAgent: DESKTOP_UA, zoom: 7, screen });
+    const scroll = async (y: number) => {
+      scrollTo({ x: 300, y });
+      host.dispatchEvent(new Event('scroll'));
+      await vi.advanceTimersByTimeAsync(0);
+      const detail = canvases(doc)[1]!;
+      const top = parseFloat(detail.style.top);
+      return { detail, above: y - top, below: top + detail.height / 2 - (y + screen.height) };
+    };
+
+    const first = await scroll(1500);
+    expect(first.above).toBeGreaterThan(300);
+    expect(first.below).toBeGreaterThan(300);
+    expect(first.detail.width * first.detail.height).toBeLessThan(
+      3.01 * screen.width * 2 * screen.height * 2,
+    );
+
+    expect((await scroll(1600)).detail, 'enough is left below').toBe(first.detail);
+    const next = await scroll(1700);
+    expect(next.detail).not.toBe(first.detail);
+    expect(next.below).toBeGreaterThan(300);
+  });
+
+  it('draws a desktop page sharp before it scrolls in', async () => {
+    vi.useFakeTimers();
+    const screen = { width: 1512, height: 982 };
+    vi.stubGlobal('screen', screen);
+    const { doc, scroll } = await setup({ dpr: 2, userAgent: DESKTOP_UA, zoom: 7, screen });
+    await scroll({ x: 300, y: -screen.height - 100 });
+    expect(canvases(doc)).toHaveLength(2);
+    await scroll({ x: 300, y: -screen.height * 2 });
+    expect(canvases(doc)).toHaveLength(1);
+  });
+
+  it('lets a desktop detail finish while it still covers the screen', async () => {
+    vi.useFakeTimers();
+    const screen = { width: 1512, height: 982 };
+    vi.stubGlobal('screen', screen);
+    const { doc, host, scrollTo } = await setup({ dpr: 2, userAgent: DESKTOP_UA, zoom: 7, screen });
+    const scroll = async (y: number) => {
+      scrollTo({ x: 300, y });
+      host.dispatchEvent(new Event('scroll'));
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    let finish!: () => void;
+    const cancel = vi.fn();
+    nextRender = {
+      promise: new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+      cancel,
+    };
+    await scroll(1500);
+    await scroll(1750);
+    expect(cancel).not.toHaveBeenCalled();
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    const { top, height } = canvases(doc)[1]!.style;
+    const below = parseFloat(top) + parseFloat(height) - (1750 + screen.height);
+    expect(below, 'and draws the next one right after').toBeGreaterThan(300);
+  });
+
+  it('draws a desktop detail once where its edge is rounded at a fractional dpr', async () => {
+    vi.useFakeTimers();
+    const screen = { width: 1536, height: 864 };
+    vi.stubGlobal('screen', screen);
+    const zoom = 1796.8 / PAGE_W;
+    const { scroll } = await setup({ dpr: 1.25, userAgent: DESKTOP_UA, zoom, screen });
+    const count = renders.length;
+    await scroll({ x: 258.4, y: 320 });
+    expect(renders.length - count).toBe(1);
+  });
+
+  it('leaves the detail of a book beside the scrolled one alone', async () => {
+    vi.useFakeTimers();
+    const screen = { width: 1512, height: 982 };
+    vi.stubGlobal('screen', screen);
+    const beside = await setup({ dpr: 2, userAgent: DESKTOP_UA, zoom: 7, screen });
+    const [, detail] = canvases(beside.doc);
+    const { doc, scroll } = await setup({ dpr: 2, userAgent: DESKTOP_UA, zoom: 7, screen });
+    await scroll({ x: 300, y: 1500 });
+    expect(canvases(doc)[1]!.width).toBeGreaterThan(screen.width * 2);
+    expect(canvases(beside.doc)[1]).toBe(detail);
   });
 
   it('adds nothing where the page bitmap already matches the screen', async () => {
@@ -323,6 +474,7 @@ describe('PDF detail canvas (#7100)', () => {
   it('cancels a pending detail crop when the page starts moving', async () => {
     vi.useFakeTimers();
     const { doc, host, scroll } = await setup({ dpr: 3, userAgent: IPHONE_UA });
+    const [, detail] = canvases(doc);
     let finish!: () => void;
     const cancel = vi.fn();
     nextRender = {
@@ -340,10 +492,10 @@ describe('PDF detail canvas (#7100)', () => {
     ).toHaveBeenCalledOnce();
     finish();
     await vi.advanceTimersByTimeAsync(200);
-    expect(canvases(doc)).toHaveLength(1);
-    expect(canvases(doc)[0]!.style.clipPath).toBe('');
+    expect(canvases(doc).slice(1)).toEqual([detail]);
     delete host.dataset['pageTurnView'];
     await vi.advanceTimersByTimeAsync(200);
     expect(canvases(doc)).toHaveLength(2);
+    expect(parseFloat(canvases(doc)[1]!.style.left)).toBe(420);
   });
 });

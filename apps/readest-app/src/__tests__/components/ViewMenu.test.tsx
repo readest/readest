@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import i18next from 'i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TranslationFunc } from '@/hooks/useTranslation';
+import ja from '../../../public/locales/ja/translation.json';
 
 import ViewMenu from '@/app/reader/components/ViewMenu';
 
@@ -98,8 +101,11 @@ vi.mock('@/store/settingsStore', () => {
   useSettingsStore.getState = () => ({ settings: { alwaysShowStatusBar: false } });
   return { useSettingsStore };
 });
+const mockTranslateRef = vi.hoisted(() => ({
+  fn: ((key: string) => key) as TranslationFunc,
+}));
 vi.mock('@/hooks/useTranslation', () => ({
-  useTranslation: () => (key: string) => key,
+  useTranslation: () => mockTranslateRef.fn,
 }));
 vi.mock('@/hooks/useResponsiveSize', () => ({
   useResponsiveSize: (n: number) => n,
@@ -453,5 +459,34 @@ describe('ViewMenu zoom after a resize', () => {
 
     fireEvent.click(screen.getByTitle('Zoom In'));
     expect(mockView.renderer.setAttribute).toHaveBeenCalledWith('scale-factor', 197.5);
+  });
+});
+
+describe('ViewMenu contrast control translation', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBookData.isFixedLayout = true;
+    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
+  });
+
+  afterEach(() => {
+    cleanup();
+    mockTranslateRef.fn = (key) => key;
+  });
+
+  it('uses the control context for the Contrast tooltip in Japanese', async () => {
+    const i18n = i18next.createInstance();
+    await i18n.init({
+      lng: 'ja',
+      keySeparator: false,
+      nsSeparator: false,
+      interpolation: { escapeValue: false },
+      resources: { ja: { translation: ja } },
+    });
+    mockTranslateRef.fn = (key, options) => i18n.t(key, { defaultValue: key, ...options });
+
+    render(<ViewMenu bookKey='book-1' />);
+
+    expect(screen.getByTitle('コントラスト')).toBeTruthy();
   });
 });

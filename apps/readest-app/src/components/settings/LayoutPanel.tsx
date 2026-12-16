@@ -10,7 +10,8 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResetViewSettings } from '@/hooks/useResetSettings';
 import { isCJKEnv } from '@/utils/misc';
-import { getStyles } from '@/utils/style';
+import { applyViewportUnits, getStyles } from '@/utils/style';
+import { getDirection } from '@/libs/document';
 import { getMaxInlineSize } from '@/utils/config';
 import { saveViewSettings } from '@/helpers/settings';
 import { getBookDirFromWritingMode, getBookLangCode } from '@/utils/book';
@@ -358,6 +359,12 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
         const newViewSettings = getViewSettings(bookKey)!;
         view.renderer.setStyles?.(getStyles(newViewSettings));
         view.book.dir = getBookDirFromWritingMode(writingMode);
+        // The open sections turn without reloading, so their vh basis
+        // follows the new direction here (#8734).
+        for (const { doc } of view.renderer.getContents()) {
+          const vertical = !!doc.body && getDirection(doc).vertical;
+          applyViewportUnits(doc, view.clientWidth, view.clientHeight, vertical);
+        }
       }
       if (
         prevWritingMode !== writingMode &&

@@ -300,7 +300,7 @@ export class BufferedTTSClient implements TTSClient {
           if (located && meta.req && this.provider instanceof CachingProvider) {
             // The sentence audibly played: record its cache key against the
             // section manifest so a fully covered section can compact.
-            void this.provider.recordMark(located.sectionIndex, located.sentenceIndex, meta.req);
+            void this.provider.recordMark(located.sectionIndex, located.ordinal, meta.req);
           }
           this.#startWordTracking(generation, event.index, meta);
           yield {

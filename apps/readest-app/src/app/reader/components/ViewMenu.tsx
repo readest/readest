@@ -402,7 +402,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
           </div>
 
           <div
-            title={_('Contrast')}
+            title={_('Contrast', { context: 'control' })}
             className={clsx('mt-2 flex items-center justify-between rounded-md')}
           >
             <button

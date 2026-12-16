@@ -1,6 +1,6 @@
 import { describe, test, expect, afterEach } from 'vitest';
 
-import { getStyles, ThemeCode } from '@/utils/style';
+import { getStyles, ThemeCode, transformStylesheet } from '@/utils/style';
 import { ViewSettings } from '@/types/book';
 import {
   DEFAULT_BOOK_FONT,
@@ -69,16 +69,21 @@ const BOOK_CSS = '.c9 { color: #000; } .c1 { color: #7f7f7f; }';
 
 const added: Element[] = [];
 
-const render = (overrideColor: boolean) => {
+const render = (
+  overrideColor: boolean,
+  theme = themeCode,
+  html = BOOK_HTML,
+  bookCss = BOOK_CSS,
+) => {
   const settings = { ...baseSettings, overrideColor };
-  for (const css of [BOOK_CSS, getStyles(settings, themeCode)]) {
+  for (const css of [bookCss, getStyles(settings, theme)]) {
     const style = document.createElement('style');
     style.textContent = css;
     document.head.appendChild(style);
     added.push(style);
   }
   const container = document.createElement('div');
-  container.innerHTML = BOOK_HTML;
+  container.innerHTML = html;
   document.body.appendChild(container);
   added.push(container);
 };
@@ -118,5 +123,74 @@ describe('Override Book Color keeps link color inside links (#7573)', () => {
     expect(color('sup')).toBe(LIGHTBLUE);
     expect(color('plain-span')).toBe('rgb(0, 0, 0)');
     expect(color('span-in-anchor')).toBe(FG);
+  });
+});
+
+// A book's own `color: … !important` beat Override Book Color whenever its
+// selector was more specific than the override's bare element selectors, so
+// titles kept the publisher's dim blue on a dark page (#8697).
+const TITLE_HTML = `
+  <div class="class-0-238" id="title">Vocabulario</div>
+  <h2 class="titulo"><span id="title-span">Capítulo 1</span></h2>
+  <p><a href="#ch1" class="toc" id="toc-link">Índice</a></p>
+  <p class="soft" id="soft">Not important</p>
+  <div class="box" id="box">Boxed</div>
+  <h3 class="accent" id="accent">Palette title</h3>
+  <p class="bad" id="bad">Unparsable color</p>
+`;
+
+const TITLE_CSS = transformStylesheet(
+  `div.class-0-238 { color: #1a3a6e !important; }
+  h2.titulo span { color:#8b0000!important }
+  p a.toc { color: navy ! important; }
+  p.soft { color: #1a3a6e; }
+  div.box { background-color: #aabbcc !important; color: #333 !important; border: 1px solid; border-color: #102030 !important; }
+  :root { --accent: #1a3a6e; }
+  h3.accent { color: var(--accent) !important; }
+  p.bad { color: #1a3a6e; color: notacolor !important; }`,
+  800,
+  600,
+  false,
+);
+
+const lightTheme = { ...themeCode, bg: '#ffffff', fg: '#171717', isDarkMode: false } as ThemeCode;
+
+const style = (id: string) => getComputedStyle(document.getElementById(id)!);
+
+describe("Override Book Color beats a book's !important text colors in dark mode (#8697)", () => {
+  afterEach(() => {
+    for (const el of added.splice(0)) el.remove();
+  });
+
+  test('titles take the theme text color and links the link color', () => {
+    render(true, themeCode, TITLE_HTML, TITLE_CSS);
+    expect(color('title')).toBe(FG);
+    expect(color('title-span')).toBe(FG);
+    expect(color('toc-link')).toBe(PRIMARY);
+    expect(color('soft')).toBe(FG);
+    expect(color('accent')).toBe(FG);
+    // the override can't change a background the book pins with !important,
+    // so the text color paired with it stays too
+    expect(style('box').backgroundColor).toBe('rgb(170, 187, 204)');
+    expect(color('box')).toBe('rgb(51, 51, 51)');
+    expect(style('box').borderTopColor).toBe('rgb(16, 32, 48)');
+  });
+
+  test('with Override Book Color off, the book colors stay as they were', () => {
+    render(false, themeCode, TITLE_HTML, TITLE_CSS);
+    expect(color('title')).toBe('rgb(26, 58, 110)');
+    expect(color('title-span')).toBe('rgb(139, 0, 0)');
+    expect(color('toc-link')).toBe('rgb(0, 0, 128)');
+    expect(color('soft')).toBe('rgb(26, 58, 110)');
+    expect(color('accent')).toBe('rgb(26, 58, 110)');
+    // an unparsable !important color is still dropped, not turned into `unset`
+    expect(color('bad')).toBe('rgb(26, 58, 110)');
+  });
+
+  test('in a light theme, the book !important colors stay as they were', () => {
+    render(true, lightTheme, TITLE_HTML, TITLE_CSS);
+    expect(color('title')).toBe('rgb(26, 58, 110)');
+    expect(color('title-span')).toBe('rgb(139, 0, 0)');
+    expect(color('toc-link')).toBe('rgb(0, 0, 128)');
   });
 });

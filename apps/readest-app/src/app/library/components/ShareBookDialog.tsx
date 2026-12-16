@@ -7,6 +7,7 @@ import {
   IoLinkOutline,
   IoShareSocialOutline,
 } from 'react-icons/io5';
+import { BookCoverImage } from '@/components/BookCoverImage';
 import Dialog from '@/components/Dialog';
 import SegmentedControl from '@/components/SegmentedControl';
 import { recordFlow } from '@/services/sync/dataFlow/log';
@@ -264,19 +265,15 @@ const ShareBookDialog: React.FC<ShareBookDialogProps> = ({ isOpen, book, cfi, on
             physical book rather than a bordered thumbnail. Author + format
             collapse into a single muted line for cleaner hierarchy. */}
         <div className='flex items-center gap-4'>
-          {book.coverImageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={book.coverImageUrl}
-              alt=''
-              className='h-28 w-20 shrink-0 rounded-lg object-cover shadow-md'
-              loading='lazy'
-            />
-          ) : (
+          <BookCoverImage
+            book={book}
+            className='h-28 w-20 shrink-0 rounded-lg object-cover shadow-md'
+            loading='lazy'
+          >
             <div className='bg-base-200 flex h-28 w-20 shrink-0 items-center justify-center rounded-lg shadow-md'>
               <IoLinkOutline className='text-base-content/30 h-8 w-8' aria-hidden='true' />
             </div>
-          )}
+          </BookCoverImage>
           <div className='min-w-0 flex-1'>
             <div className='text-base-content line-clamp-2 text-lg font-semibold leading-tight'>
               {book.title}

@@ -161,6 +161,24 @@ describe('getFlowConnectors', () => {
     expect(readFlowState().checks.gdrive).toMatchObject({ ok: false, message: 'Sign-in expired' });
   });
 
+  it('keeps showing web Dropbox when its token is gone, as needing attention', async () => {
+    h.web = true;
+    const ctx = context({
+      plan: 'plus',
+      settings: settings({ dropbox: { enabled: true } }),
+    });
+
+    const dropbox = byId(ctx, 'dropbox');
+    expect(dropbox).toBeDefined();
+    await runConnectionCheck(dropbox!);
+    h.web = false;
+
+    expect(readFlowState().checks.dropbox).toMatchObject({
+      ok: false,
+      message: 'Sign-in expired',
+    });
+  });
+
   it('fails the BookOrbit check without the plugin API only when notes need it', async () => {
     vi.spyOn(BookOrbitClient.prototype, 'connect').mockResolvedValue({
       success: true,

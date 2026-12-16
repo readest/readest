@@ -14,6 +14,7 @@ import { getLocale } from '@/utils/misc';
 import { getDirFromLanguage } from '@/utils/rtl';
 import { getTranslators } from '@/services/translators';
 import {
+  decodeTranslatedText,
   extractSourcePayload,
   sanitizeTranslatedMarkup,
   splitMarkupIntoChunks,
@@ -236,15 +237,16 @@ export function useTextTranslation(
 
   // `translationProvider` is a loose string in settings, so match by name
   // rather than narrowing to TranslatorName.
-  const translatorPreservesMarkup = !!getTranslators().find(
-    (translator) => translator.name === provider,
-  )?.preservesMarkup;
+  const providerInfo = getTranslators().find((translator) => translator.name === provider);
+  const translatorPreservesMarkup = !!providerInfo?.preservesMarkup;
+  const translatorAnswersInHtml = !!providerInfo?.answersInHtml;
   const translationRef = useRef({
     translate,
     provider,
     targetLang,
     promptId,
     translatorPreservesMarkup,
+    translatorAnswersInHtml,
   });
   const observerRefs = useRef<IntersectionObserver[]>([]);
   const translatedElements = useRef<HTMLElement[]>([]);
@@ -448,7 +450,8 @@ export function useTextTranslation(
     let pendingDOMUpdate = false;
     try {
       if (!enabled.current) return;
-      const { translate, targetLang, translatorPreservesMarkup } = translationRef.current;
+      const { translate, targetLang, translatorPreservesMarkup, translatorAnswersInHtml } =
+        translationRef.current;
       const payload = extractSourcePayload(el);
       const text = payload.text.replaceAll('\n', '').trim();
       if (!text || el.classList.contains('translation-target')) return;
@@ -467,7 +470,11 @@ export function useTextTranslation(
 
       const translated = await translate(useMarkup ? markupChunks : [text]);
       if (!mountedRef.current || generation !== translationGeneration.current) return;
-      const translatedText = translated.join('');
+      const joined = translated.join('');
+      // A plain-text reply is drawn as text; one that came back HTML-encoded
+      // (`c&#39;est`) is decoded first.
+      const translatedText =
+        !useMarkup && translatorAnswersInHtml ? decodeTranslatedText(joined) : joined;
       if (!translatedText || text === translatedText) return;
 
       let content: DocumentFragment | undefined;
@@ -591,6 +598,7 @@ export function useTextTranslation(
       targetLang,
       promptId,
       translatorPreservesMarkup,
+      translatorAnswersInHtml,
     };
     if (!viewSettings) return;
 

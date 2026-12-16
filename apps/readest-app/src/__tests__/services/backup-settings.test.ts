@@ -261,6 +261,12 @@ describe('sanitizeSettingsForBackup - blacklist', () => {
     expect(BACKUP_SETTINGS_BLACKLIST).toContain('icloud.lastSyncedAt');
     expect(BACKUP_SETTINGS_BLACKLIST).toContain('icloud.providerSelectedAt');
   });
+
+  it('blacklists dropbox device-local fields', () => {
+    expect(BACKUP_SETTINGS_BLACKLIST).toContain('dropbox.deviceId');
+    expect(BACKUP_SETTINGS_BLACKLIST).toContain('dropbox.lastSyncedAt');
+    expect(BACKUP_SETTINGS_BLACKLIST).toContain('dropbox.providerSelectedAt');
+  });
 });
 
 describe('sanitizeSettingsForBackup - credentials', () => {

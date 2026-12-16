@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SearchBar from '@/app/reader/components/sidebar/SearchBar';
@@ -291,6 +291,28 @@ describe('SearchBar', () => {
     await settle();
 
     expect(mocks.searchLibraryBooks).toHaveBeenCalledTimes(3);
+  });
+
+  // Enter runs the search waiting out the typing pause at once (#8657), and
+  // only once. An Enter that confirms an input method's text is the IME's:
+  // WebKit ends the composition first, so that Enter has only keyCode 229.
+  it("starts a pending search on Enter, once, but not on an input method's Enter", async () => {
+    const bar = await renderBar();
+    mocks.searchTerm = 'rabbit';
+    bar.rerender(<SearchBar isVisible bookKey='book-1' onHideSearchBar={vi.fn()} />);
+    const input = document.querySelector('input.search-input') as HTMLInputElement;
+
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+    expect(mocks.searchLibraryBooks).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(mocks.searchLibraryBooks).toHaveBeenCalledTimes(2);
+    expect(mocks.searchLibraryBooks.mock.lastCall![2]).toBe('rabbit');
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await settle();
+    expect(mocks.searchLibraryBooks).toHaveBeenCalledTimes(2);
   });
 
   it('does not reuse a completed search that had no reader view', async () => {

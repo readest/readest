@@ -55,6 +55,12 @@ export async function resolveBookContentSource(
   }
 
   if (isAbsEbook(book)) {
+    // The download was named after sourceTitle, which opening the book and the
+    // library sync each rewrite (#8765), so find it by its extension instead.
+    if (book.absDownloadedAt) {
+      const downloaded = await resolveLegacyManagedSource(fs, book);
+      if (downloaded) return downloaded;
+    }
     const parsed = parseAbsFilePath(book.filePath);
     if (parsed) {
       const server = findABSServerById(parsed.serverId);

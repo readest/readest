@@ -74,6 +74,7 @@ packageExtensionsChecksum: sha256-KW6oyz4ULWfVWl38hBK30iAj42IWIDG0bl1fvGhvNrw=
 patchedDependencies:
   '@ai-sdk/provider-utils@4.0.57': d133f4100de3ea1efe5738900131161d41615fb3e9747933a01106420c5997e5
   '@assistant-ui/react@0.11.58': ebf0d45258276e4fea3fb9728bc087d5c74382e910b180b7492ffd33a8609d73
+  '@tauri-apps/plugin-http@2.6.0': 67041fd5391b540d861d4088d78a5f0a76ad881c1be4b3247a09c574335d47cb
   '@vercel/og@1.0.3': 0e67e00049808bfeccc71fed5880e3ba4217b58633428be0d6d1e39b10543a25
   '@vitest/browser-playwright@4.1.12': ba80dfa02a2f596312c409dc49a59fee424d13d3b6dc65816dc633db49230d91
   deepmerge@4.3.1: 3a78b283db9691f1d71631db26faf16bad45184cf2146bd7760f87d7754fe9d1
@@ -246,7 +247,7 @@ importers:
         version: 2.3.3
       '@tauri-apps/plugin-http':
         specifier: ^2.6.0
-        version: 2.6.0
+        version: 2.6.0(patch_hash=67041fd5391b540d861d4088d78a5f0a76ad881c1be4b3247a09c574335d47cb)
       '@tauri-apps/plugin-log':
         specifier: ^2.9.1
         version: 2.9.1
@@ -12011,7 +12012,7 @@ snapshots:
     dependencies:
       '@tauri-apps/api': 2.11.1
 
-  '@tauri-apps/plugin-http@2.6.0':
+  '@tauri-apps/plugin-http@2.6.0(patch_hash=67041fd5391b540d861d4088d78a5f0a76ad881c1be4b3247a09c574335d47cb)':
     dependencies:
       '@tauri-apps/api': 2.11.1
 
