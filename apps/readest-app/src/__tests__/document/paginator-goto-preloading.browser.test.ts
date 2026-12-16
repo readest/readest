@@ -211,4 +211,40 @@ describe('paginator jumps into a section still preloading (browser)', () => {
     expect(relocations.at(-1)).toContain('b page 5');
     expect(reasons).not.toContain('navigation');
   });
+
+  // A jump clears the views apart from its target, and until the target
+  // loads none are left: a load the fill started before can't go in then,
+  // or the target would join it past the sections between them
+  it('leaves out a section the fill was loading when a jump cleared the views', async () => {
+    const gated = (name: string) => {
+      const section = makeSection(pages(name, 2));
+      const src = section.load();
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      return { section: { ...section, load: () => gate.then(() => src) }, release };
+    };
+    const b = gated('b');
+    const d = gated('d');
+    const { el } = open([
+      makeSection(pages('a', 2)),
+      b.section,
+      makeSection(pages('c', 2)),
+      d.section,
+      makeSection(pages('e', 2)),
+    ]);
+    await el.goTo({ index: 0 });
+    const jump = el.goTo({ index: 3 });
+    // b's load ends just before the target's
+    b.release();
+    d.release();
+    await jump;
+    await new Promise((r) => setTimeout(r, 1000));
+    const loaded = el
+      .getContents()
+      .map((c) => c.index as number)
+      .sort((x, y) => x - y);
+    expect(loaded).toContain(3);
+    // no section left out between those loaded
+    expect(loaded).toEqual(loaded.map((_, i) => loaded[0]! + i));
+  });
 });

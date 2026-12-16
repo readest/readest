@@ -155,8 +155,13 @@ describe('paginator loads the section before the page (browser)', () => {
     try {
       // Back to b's first page: on the way, a's load waits for the finger
       while (el.primaryIndex === 1 && !el.atStart && el.start > 0) await el.prev();
+      expect(el.primaryIndex).toBe(1);
+      expect(el.start).toBe(0);
       const turned = await Promise.race([el.prev().then(() => 'turned'), sleep(3000)]);
       expect(turned).toBe('turned');
+      // onto a's last page
+      expect(el.primaryIndex).toBe(0);
+      expect(el.page).toBe(el.pages - 1);
     } finally {
       fireTouch(el, 'touchend');
     }
