@@ -155,3 +155,51 @@ describe('ink after a paragraph that ends in a space (#8027)', () => {
     expect(placed!.every(finite), 'placed points are finite').toBe(true);
   });
 });
+
+describe('a stroke stays where it was drawn until the text moves', () => {
+  const LINES = {
+    body: '<p style="margin:0">A White Rabbit with pink eyes<br>ran close by her and away</p>',
+    style: 'line-height:24px',
+  };
+
+  // An H: the first upright is drawn over a word, the crossbar clear of the
+  // text. Strokes drawn together share an anchor, here a whole word.
+  it('keeps a crossbar next to the upright it is drawn with', async () => {
+    const { text, anchoring } = await setup(LINES);
+    const word = text.ownerDocument.createRange();
+    word.setStart(text, 2);
+    word.setEnd(text, 7);
+    const box = word.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const upright = toPage([0, 10, 20, 30, 40].map((d) => [x, box.top + d]));
+    const pinned = anchoring.pin(upright)!;
+    expect(pinned.shape, 'the upright is fitted to the word').toBe('box');
+    const bar = toPage([0, 5, 10, 15].map((d) => [560 + d, 300]));
+
+    const joined = anchoring.pin(bar, pinned.anchor)!;
+
+    expect(joined.anchor, 'the bar joins the upright').toBe(pinned.anchor);
+    expect(asDrawn(anchoring.place(joined)!, bar), 'the bar is where it was drawn').toBe(true);
+  });
+
+  // Halfway between the lines a hand's wobble is nearer now to one, now to the other.
+  it('does not stretch a wobbly line between two lines of text along them', async () => {
+    const { doc, anchoring } = await setup(LINES);
+    const range = doc.createRange();
+    range.selectNodeContents(doc.querySelector('p')!);
+    const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+    const top = rects[0]!;
+    const bottom = rects[rects.length - 1]!;
+    const middle = (top.top + top.height / 2 + bottom.top + bottom.height / 2) / 2;
+    const drawn = toPage(
+      [0, 10, 20, 30, 40, 50, 60].map((d, i) => [80 + d, middle + (i % 2 ? 4 : -4)]),
+    );
+
+    const placed = anchoring.place(anchoring.pin(drawn)!)!;
+
+    expect(placed, 'in one piece').toHaveLength(1);
+    const xs = placed[0]!.map(([x]) => x * PAGE.width);
+    expect(Math.min(...xs)).toBeCloseTo(80, 0);
+    expect(Math.max(...xs)).toBeCloseTo(140, 0);
+  });
+});
