@@ -303,11 +303,14 @@ const BookItem: React.FC<BookItemProps> = ({
                 ))}
               </div>
             )}
-            <div className='flex shrink-0 items-center justify-center gap-x-2'>
+            <div
+              className='flex shrink-0 items-center justify-center'
+              style={{ columnGap: `${44 - iconSize15}px` }}
+            >
               {!appService?.isMobile && (
                 <button
                   aria-label={_('Show Book Details')}
-                  className='show-detail-button -m-2 p-2 sm:opacity-0 sm:group-hover:opacity-100'
+                  className='show-detail-button touch-target sm:opacity-0 sm:group-hover:opacity-100'
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => {
                     showBookDetailsModal(book);
@@ -351,7 +354,7 @@ const BookItem: React.FC<BookItemProps> = ({
                   (!book.uploadedAt || (book.uploadedAt && !book.downloadedAt)) && (
                     <button
                       aria-label={!book.uploadedAt ? _('Upload Book') : _('Download Book')}
-                      className='show-cloud-button -m-2 p-2'
+                      className='show-cloud-button touch-target'
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => {
                         if (!user) {
