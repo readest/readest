@@ -11,7 +11,8 @@ import { getImageSize } from '@/utils/image';
 type PageSizes = Record<string, [number, number]>;
 
 const PROBE_SIZE = 1024;
-const HEAD_LIMIT = 64 * 1024;
+// The native limit: JPEG metadata can run past 64 KB.
+const HEAD_LIMIT = 256 * 1024;
 
 const isWide = async (file: Blob, entry?: Entry) => {
   const { offset = 0, compressedSize = file.size, compressionMethod: method = 0 } = entry ?? {};
@@ -22,9 +23,9 @@ const isWide = async (file: Blob, entry?: Entry) => {
   const start = offset + skip;
   const first = new Uint8Array(header.buffer).subarray(skip, skip + compressedSize);
 
-  // Seek past JPEG metadata up to the native limit. Bound deflate input and output separately.
+  // Seek past stored JPEG metadata. Bound deflate input and output separately.
   const cursor = { offset: 0 };
-  const end = Math.min(compressedSize, method ? HEAD_LIMIT : 256 * 1024);
+  const end = Math.min(compressedSize, HEAD_LIMIT);
   const head = method ? new Uint8Array(HEAD_LIMIT) : null;
   let length = 0;
   const inflate =
