@@ -116,6 +116,18 @@ msgstr "Dossier de téléchargement…"
 msgid "Pick a folder for downloaded books"
 msgstr "Choisissez un dossier pour les livres téléchargés"
 
+msgid "Ask for a folder"
+msgstr "Demander un dossier"
+
+msgid "Each download"
+msgstr "À chaque téléchargement"
+
+msgid "Saved folder"
+msgstr "Dossier enregistré"
+
+msgid "Choose a folder for this download"
+msgstr "Choisissez un dossier pour ce téléchargement"
+
 msgid "Sign in to Readest to open the Library"
 msgstr "Connectez-vous à Readest pour ouvrir la bibliothèque"
 

@@ -636,7 +636,8 @@ On tap:
 | **Sync now**         | (action; pulls then pushes even with Auto sync off) | — | refreshes the library and reports success/failure |
 | **Download progress** | (action; visible while downloads are running) | — | reopens the shared queue dialog |
 | **Rescan library**   | (action)                                                             | —                                                  | triggers full sidecar walk                   |
-| **Download folder…** | (action)                                                             | —                                                  | opens PathChooser                            |
+| **Ask for a folder** | Each download / Saved folder                                         | Saved folder                                       | `ask_download_folder`                        |
+| **Download folder…** | (action)                                                             | —                                                  | opens PathChooser; also the folder offered when asking |
 
 On any change: invalidate `getGroups` cache, re-query `listBooks(filters)`,
 re-assign the menu's `item_table`, call `Menu:updateItems()`. Menu rebuilds

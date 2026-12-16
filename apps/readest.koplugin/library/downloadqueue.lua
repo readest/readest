@@ -128,15 +128,50 @@ local function next_book(job)
     end)
 end
 
-function M.start(books, opts)
-    local download_dir = opts.settings.library_download_dir
-        or G_reader_settings:readSetting("home_dir")
-    if not download_dir or download_dir == "" then
+local function saved_download_dir(settings)
+    local dir = settings and settings.library_download_dir
+    if type(dir) == "string" and dir ~= "" then return dir end
+    dir = G_reader_settings:readSetting("home_dir")
+    if type(dir) == "string" and dir ~= "" then return dir end
+    return nil
+end
+
+local function remember_download_dir(opts, path)
+    if not opts.settings or opts.settings.library_download_dir == path then return end
+    opts.settings.library_download_dir = path
+    G_reader_settings:saveSetting("readest_sync", opts.settings)
+end
+
+-- Ask once per new queue. Books added to a download already in progress
+-- keep that queue's folder.
+local function choose_download_dir(opts, launch)
+    if opts.settings and opts.settings.ask_download_folder then
+        local PathChooser = require("ui/widget/pathchooser")
+        UIManager:show(PathChooser:new{
+            title = _("Choose a folder for this download"),
+            path = saved_download_dir(opts.settings)
+                or require("datastorage"):getDataDir(),
+            select_directory = true,
+            select_file = false,
+            onConfirm = function(path)
+                if type(path) ~= "string" or path == "" then return end
+                remember_download_dir(opts, path)
+                launch(path)
+            end,
+        })
+        return
+    end
+    local download_dir = saved_download_dir(opts.settings)
+    if not download_dir then
         UIManager:show(InfoMessage:new{
             text = _("Set Home folder in File Manager first to enable downloads."), timeout = 3,
         })
         return
     end
+    launch(download_dir)
+end
+
+function M.start(books, opts)
     if #books == 0 then
         UIManager:show(InfoMessage:new{ text = _("No books to download."), timeout = 3 })
         return
@@ -145,27 +180,34 @@ function M.start(books, opts)
         M.cancel()
         return
     end
-    local is_new = not active
-    if is_new then
-        active = {
-            opts = opts, user_id = opts.settings.user_id, download_dir = download_dir,
-            books = {}, seen = {}, index = 1, done = 0, failed = 0, bytes = 0,
-            on_open = opts.on_open,
-        }
-    else
-        active.on_open = nil
-    end
-    for _, book in ipairs(books) do
-        if book.local_present ~= 1 and not active.seen[book.hash] then
-            active.seen[book.hash] = true
-            active.books[#active.books + 1] = book
+    local function launch(download_dir)
+        local is_new = not active
+        if is_new then
+            active = {
+                opts = opts, user_id = opts.settings.user_id, download_dir = download_dir,
+                books = {}, seen = {}, index = 1, done = 0, failed = 0, bytes = 0,
+                on_open = opts.on_open,
+            }
+        else
+            active.on_open = nil
+        end
+        for _, book in ipairs(books) do
+            if book.local_present ~= 1 and not active.seen[book.hash] then
+                active.seen[book.hash] = true
+                active.books[#active.books + 1] = book
+            end
+        end
+        M.show()
+        if is_new then
+            local job = active
+            UIManager:nextTick(function() next_book(job) end)
         end
     end
-    M.show()
-    if is_new then
-        local job = active
-        UIManager:nextTick(function() next_book(job) end)
+    if active and active.user_id == opts.settings.user_id and not active.cancelled then
+        launch(active.download_dir)
+        return
     end
+    choose_download_dir(opts, launch)
 end
 
 return M

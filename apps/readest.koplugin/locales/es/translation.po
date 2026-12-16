@@ -116,6 +116,18 @@ msgstr "Carpeta de descargas…"
 msgid "Pick a folder for downloaded books"
 msgstr "Elige una carpeta para los libros descargados"
 
+msgid "Ask for a folder"
+msgstr "Pedir una carpeta"
+
+msgid "Each download"
+msgstr "En cada descarga"
+
+msgid "Saved folder"
+msgstr "Carpeta guardada"
+
+msgid "Choose a folder for this download"
+msgstr "Elige una carpeta para esta descarga"
+
 msgid "Sign in to Readest to open the Library"
 msgstr "Inicia sesión en Readest para abrir la biblioteca"
 

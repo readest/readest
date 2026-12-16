@@ -134,6 +134,34 @@ describe("library download queue", function()
         assert.are.equal(0, #calls)
         assert.is_false(queue.isRunning())
     end)
+    it("asks for a folder before starting when that setting is on", function()
+        opts.settings.ask_download_folder = true
+        local picker
+        local saved_chooser = package.loaded["ui/widget/pathchooser"]
+        package.loaded["ui/widget/pathchooser"] = {
+            new = function(_, options)
+                picker = options
+                return options
+            end,
+        }
+        finally(function()
+            package.loaded["ui/widget/pathchooser"] = saved_chooser
+        end)
+        queue.start(books(), opts)
+        stubs.UIManager:drain()
+        assert.are.equal(0, #calls)
+        assert.is_false(queue.isRunning())
+        picker.onConfirm("/series/one")
+        stubs.UIManager:drain()
+        assert.same({"h1"}, calls)
+        assert.are.equal("/series/one", pending[1].opts.download_dir)
+        assert.are.equal("/series/one", opts.settings.library_download_dir)
+        assert.are.equal("/series/one", G_reader_settings:readSetting("readest_sync").library_download_dir)
+        local shown = #stubs.UIManager._shown
+        queue.start({{hash = "h3", title = "Three"}}, opts)
+        assert.are.equal(shown, #stubs.UIManager._shown)
+        assert.are.equal("/series/one", pending[1].opts.download_dir)
+    end)
     it("does not auto-open a completed book after choosing background", function()
         local opened = false
         opts.on_open = function() opened = true end
