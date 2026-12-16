@@ -8,7 +8,7 @@ import { SystemSettings } from '@/types/settings';
 import type { PageStatEvent, StatBook } from '@/types/statistics';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
 import { getBookDirOfPath, getLibraryFilename, getLocalBookFilename } from '@/utils/book';
-import { getAbsOfflineDir, getBookOrbitOfflineDir } from '@/utils/audiobook';
+import { getAbsOfflineDir } from '@/utils/audiobook';
 import { stampBookConfigSchema } from '@/utils/serializer';
 import { configureZip } from '@/utils/zip';
 import { mergeEntries } from '@/services/vocabulary/entry';
@@ -25,13 +25,9 @@ import { hasCustomHeaders } from '@/utils/customHeaders';
 /** Book file extensions for identifying book files in backup directories. */
 const BOOK_EXTS = new Set(Object.values(EXTS));
 
-const isOfflineAudiobookEntry = (entryName: string): boolean => {
+const isAbsOfflineEntry = (entryName: string): boolean => {
   const dir = getBookDirOfPath(entryName);
-  return (
-    !!dir &&
-    (entryName.startsWith(`${getAbsOfflineDir(dir)}/`) ||
-      entryName.startsWith(`${getBookOrbitOfflineDir(dir)}/`))
-  );
+  return !!dir && entryName.startsWith(`${getAbsOfflineDir(dir)}/`);
 };
 
 /** Root-level zip entry name for the backed-up global settings snapshot. */
@@ -532,9 +528,9 @@ async function collectBackupEntries(
   const bookFiles = files
     .filter((file) => file.size > 0 && isExported(file.path))
     .map((file) => ({ file, entryName: file.path.replace(/\\/g, '/') }))
-    // Offline Audiobookshelf and BookOrbit audio (#6256, #8659) is
-    // re-downloadable and can run to gigabytes, each file read into memory here.
-    .filter(({ entryName }) => !isOfflineAudiobookEntry(entryName))
+    // Offline Audiobookshelf audio (#6256) is re-downloadable and can run to
+    // gigabytes, each file read into memory here.
+    .filter(({ entryName }) => !isAbsOfflineEntry(entryName))
     // A restore killed mid-file leaves its `.part` temp file behind.
     .filter(({ entryName }) => !entryName.endsWith('.part'));
   // A book's search index is rebuilt from its file on demand, so leave it out

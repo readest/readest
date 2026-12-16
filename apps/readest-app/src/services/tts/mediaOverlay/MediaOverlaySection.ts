@@ -61,8 +61,6 @@ export interface OverlayRecording {
   // for streamed sources (whose tracks live on `source`).
   localTracks?: OverlayLocalTrack[];
   narrator?: string;
-  // Owning book hash for paired offline copies (e.g. BookOrbit-paired EPUB).
-  bookHash?: string;
 }
 
 const SSML_NS = 'http://www.w3.org/2001/10/synthesis';

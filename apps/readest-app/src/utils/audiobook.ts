@@ -69,9 +69,6 @@ export const isAbsOfflineCapable = (book: {
 /** Books-relative folder holding an ABS audiobook downloaded for offline use. */
 export const getAbsOfflineDir = (bookHash: string): string => `${bookHash}/abs-offline`;
 
-// Books-relative folder holding a BookOrbit audiobook downloaded for offline use.
-export const getBookOrbitOfflineDir = (bookHash: string): string => `${bookHash}/bookorbit-offline`;
-
 /** Builds the synthetic filePath for an ABS book: `abs://<serverId>/<itemId>`. */
 export const makeAbsFilePath = (serverId: string, itemId: string): string =>
   `${ABS_FILE_SCHEME}${serverId}/${itemId}`;

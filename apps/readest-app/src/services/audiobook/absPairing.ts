@@ -138,7 +138,6 @@ export const absNarrationTracks = (
 ): NarrationTrack[] | null => {
   const server = findABSServerById(source.serverId);
   if (!server) return null;
-  if (source.tracks.some((track) => !track.contentUrl.startsWith('/'))) return null;
   return source.tracks.map((track) => {
     const upstream = buildAbsMediaUrl(server, track.contentUrl);
     return {

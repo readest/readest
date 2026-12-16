@@ -416,28 +416,4 @@ describe('paired audiobook storage', () => {
 
     expect(storage.deleteDir).not.toHaveBeenCalled();
   });
-
-  it('cleans up offline BookOrbit copy on switch/unpair but keeps it on same-book remap', async () => {
-    const bo = (bookId: number): PairedAudiobook => ({
-      ...streamed,
-      title: 'Sample Book',
-      offlineDownloadedAt: 100,
-      source: {
-        kind: 'bookorbit',
-        bookId,
-        tracks: [{ index: 1, startOffset: 0, duration: 60, contentUrl: '/assets/1.m4b' }],
-      },
-    });
-    const noop = vi.fn().mockResolvedValue(undefined);
-    const storage = { ...makeStorage(), exists: vi.fn().mockResolvedValue(true) };
-    await persistStreamedPairedAudiobook(storage, 'book-hash', bo(7), bo(7), noop);
-    expect(storage.deleteDir).not.toHaveBeenCalled();
-
-    await persistStreamedPairedAudiobook(storage, 'book-hash', bo(8), bo(7), noop);
-    expect(storage.deleteDir).toHaveBeenCalledWith('book-hash/bookorbit-offline', 'Books', true);
-
-    const missing = { ...makeStorage(), exists: vi.fn().mockResolvedValue(false) };
-    await removePairedAudiobook(missing, 'book-hash', bo(8), noop);
-    expect(missing.deleteDir).not.toHaveBeenCalled();
-  });
 });

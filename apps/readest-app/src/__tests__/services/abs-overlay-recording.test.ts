@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BookDoc } from '@/libs/document';
-import { registerOfflineNarrationProvider } from '@/services/audiobook/offlineNarration';
 import { loadOverlayRecording } from '@/services/audiobookshelf/overlayRecording';
 import { useABSServerStore } from '@/store/absServerStore';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -63,9 +62,8 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   getItemExpanded.mockReset().mockResolvedValue(item());
   createBookOrbitClient.mockReset().mockReturnValue({});
-  registerOfflineNarrationProvider('bookorbit', null);
-  useLibraryStore.setState({ library: [], libraryLoaded: true });
   useABSServerStore.setState({ servers: [{ id: 'srv1', name: 'Home', url: 'http://abs.local' }] });
+  useLibraryStore.setState({ library: [] });
 });
 
 describe('loadOverlayRecording', () => {
@@ -376,75 +374,57 @@ describe('loadOverlayRecording', () => {
       await loadOverlayRecording({} as AppService, epubBook, bookDoc, bookOrbitPairing),
     ).toBeNull();
   });
-
-  const setOfflineAbsBook = (itemId = 'item1') =>
+  // The item's audiobook tile, downloaded for offline use (#6256): its tracks
+  // sit in the Books dir, listed by a manifest written once all have landed.
+  const downloaded = (itemId: string, codec = 'aac') => {
     useLibraryStore.setState({
       library: [
         {
           hash: 'abs-book',
           format: 'ABS',
           filePath: `abs://srv1/${itemId}`,
-          absDownloadedAt: 1000,
+          absDownloadedAt: 1,
         } as Book,
       ],
-      libraryLoaded: true,
     });
+    const manifest = {
+      itemId,
+      duration: 30,
+      chapters: item().media.chapters,
+      tracks: [{ ...track, codec, contentUrl: 'abs-book/abs-offline/1-book.m4b' }],
+    };
+    return {
+      readFile: vi.fn(async (path: string) => {
+        if (path !== 'abs-book/abs-offline/manifest.json') throw new Error('not found');
+        return JSON.stringify(manifest);
+      }),
+    } as unknown as AppService;
+  };
+  const offlineTracks = [{ path: 'abs-book/abs-offline/1-book.m4b', startOffset: 0, duration: 30 }];
 
-  const makeOfflineAbsApp = (codec = 'aac', size = 1024) =>
-    ({
-      exists: vi.fn(async () => true),
-      readFile: vi.fn(async () =>
-        JSON.stringify({
-          version: 1,
-          duration: 30,
-          tracks: [
-            {
-              index: 1,
-              startOffset: 0,
-              duration: 30,
-              contentUrl: 'abs-book/abs-offline/1.m4b',
-              mimeType: 'audio/mp4',
-              codec,
-            },
-          ],
-          chapters: [
-            { id: 0, start: 0, end: 10, title: 'One' },
-            { id: 1, start: 10, end: 30, title: 'Two' },
-          ],
-        }),
-      ),
-      stats: vi.fn(async () => ({ size })),
-    }) as unknown as AppService;
-
-  it('prefers intact offline ABS download, rejects undecodable codec, and falls back on 0-byte track', async () => {
-    setOfflineAbsBook();
+  it("reads along from the item's downloaded audiobook with no server to reach (#8659)", async () => {
+    const appService = downloaded('item1');
+    getItemExpanded.mockRejectedValue(new Error('offline'));
+    expect(await loadOverlayRecording(appService, companion, bookDoc)).toEqual({
+      href: 'abs://srv1/item1',
+      offsets: new Map([
+        ['OEBPS/Audio/1.mp3', 0],
+        ['OEBPS/Audio/2.mp3', 10],
+      ]),
+      localTracks: offlineTracks,
+    });
     useABSServerStore.setState({ servers: [] });
-
-    const offlineRec = await loadOverlayRecording(makeOfflineAbsApp(), companion, bookDoc);
-    expect(offlineRec?.offsets.get('OEBPS/Audio/2.mp3')).toBe(10);
-    expect(getItemExpanded).not.toHaveBeenCalled();
-
-    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation((t) =>
-      t.includes('alac') ? '' : 'probably',
+    expect((await loadOverlayRecording(appService, companion, bookDoc))?.localTracks).toEqual(
+      offlineTracks,
     );
-    expect(await loadOverlayRecording(makeOfflineAbsApp('alac'), companion, bookDoc)).toBeNull();
     expect(getItemExpanded).not.toHaveBeenCalled();
-
-    useABSServerStore.setState({
-      servers: [{ id: 'srv1', name: 'Home', url: 'http://abs.local' }],
-    });
-
-    const fallbackRec = await loadOverlayRecording(makeOfflineAbsApp('aac', 0), companion, bookDoc);
-    expect(getItemExpanded).toHaveBeenCalledWith('item1');
-    expect(fallbackRec?.source?.tracks[0]?.contentUrl).toBe('/file/1');
   });
 
-  it('resolves ABS-paired and BookOrbit-paired EPUBs offline via ABS manifest and provider hook', async () => {
-    setOfflineAbsBook('item2');
-    useABSServerStore.setState({ servers: [] });
-    const pairedAbs: PairedAudiobook = {
+  it('reads along from a downloaded audiobook paired from Audiobookshelf (#8659)', async () => {
+    const paired: PairedAudiobook = {
       version: 1,
-      files: [{ id: 'abs', name: 'Sample Book', path: 'abs://srv1/item2', duration: 30 }],
+      narrator: 'Jane Reader',
+      files: [{ id: 'abs', name: 'Other', path: 'abs://srv1/item2', duration: 30 }],
       chapters: [],
       mappings: [],
       createdAt: 1,
@@ -455,41 +435,29 @@ describe('loadOverlayRecording', () => {
         tracks: [{ index: 1, startOffset: 0, duration: 30, contentUrl: '/file/2' }],
       },
     };
-    const absRec = await loadOverlayRecording(
-      makeOfflineAbsApp(),
-      { hash: 'h2', format: 'EPUB' } as Book,
-      bookDoc,
-      pairedAbs,
-    );
-    expect(absRec?.offsets.get('OEBPS/Audio/2.mp3')).toBe(10);
-
-    createBookOrbitClient.mockReturnValue(null);
-    registerOfflineNarrationProvider('bookorbit', {
-      findManifest: async () => ({
-        duration: 30,
-        chapters: [{ start: 0 }, { start: 10 }],
-        tracks: [{ startOffset: 0, duration: 30, contentUrl: 'h2/bookorbit-offline/1.m4b' }],
-      }),
+    useABSServerStore.setState({ servers: [] });
+    const epubBook = { hash: 'h2', format: 'EPUB' } as Book;
+    expect(await loadOverlayRecording(downloaded('item2'), epubBook, bookDoc, paired)).toEqual({
+      href: 'abs://srv1/item2',
+      offsets: new Map([
+        ['OEBPS/Audio/1.mp3', 0],
+        ['OEBPS/Audio/2.mp3', 10],
+      ]),
+      localTracks: offlineTracks,
+      narrator: 'Jane Reader',
     });
-    const pairedBo: PairedAudiobook = {
-      version: 1,
-      files: [{ id: 'bookorbit', name: 'Two Chapters', path: 'bookorbit://8', duration: 30 }],
-      chapters: [],
-      mappings: [],
-      createdAt: 1,
-      source: {
-        kind: 'bookorbit',
-        bookId: 8,
-        tracks: [{ index: 1, startOffset: 0, duration: 30, contentUrl: '/assets/1.m4b' }],
-      },
-    };
-    const boRec = await loadOverlayRecording(
-      makeOfflineAbsApp(),
-      { hash: 'h2', format: 'EPUB' } as Book,
-      bookDoc,
-      pairedBo,
+  });
+
+  it('takes only a download of the same item, in a codec the app decodes', async () => {
+    const other = downloaded('item2');
+    expect((await loadOverlayRecording(other, companion, bookDoc))?.source?.kind).toBe(
+      'audiobookshelf',
     );
-    expect(boRec?.bookHash).toBe('h2');
-    expect(boRec?.offsets.get('OEBPS/Audio/2.mp3')).toBe(10);
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation((type) =>
+      type.includes('alac') ? '' : 'probably',
+    );
+    expect(
+      (await loadOverlayRecording(downloaded('item1', 'alac'), companion, bookDoc))?.source?.kind,
+    ).toBe('audiobookshelf');
   });
 });

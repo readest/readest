@@ -20,7 +20,7 @@ import { ClosableFile } from '@/utils/file';
 import { ProgressHandler } from '@/utils/transfer';
 import { CLOUD_BOOKS_SUBDIR, CLOUD_REPLICAS_SUBDIR } from './constants';
 import { isBookFileContentSource, resolveBookContentSource } from './bookContent';
-import { getAbsOfflineDir, getBookOrbitOfflineDir } from '@/utils/audiobook';
+import { getAbsOfflineDir } from '@/utils/audiobook';
 import { isBookDataFileKey } from '@/utils/bookDataKey';
 import { getBookTranslationsDir } from '@/services/translators/bookSync';
 
@@ -90,12 +90,6 @@ export async function deleteBook(
       const offlineDir = getAbsOfflineDir(book.hash);
       if (await fs.exists(offlineDir, 'Books')) {
         await fs.removeDir(offlineDir, 'Books', true);
-      }
-    }
-    if (deleteAction !== 'purge') {
-      const bookOrbitOfflineDir = getBookOrbitOfflineDir(book.hash);
-      if (await fs.exists(bookOrbitOfflineDir, 'Books')) {
-        await fs.removeDir(bookOrbitOfflineDir, 'Books', true);
       }
     }
     book.absDownloadedAt = null;

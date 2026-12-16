@@ -133,8 +133,6 @@ describe('addBackupEntriesToZip - only live library books are exported (#5837)',
       { path: `${LIVE_HASH}/cover.png`, size: 200 },
       { path: `${LIVE_HASH}/abs-offline/1-01.mp3`, size: 7_000_000 },
       { path: `${LIVE_HASH}\\abs-offline\\manifest.json`, size: 900 },
-      { path: `${LIVE_HASH}/bookorbit-offline/1-01.m4b`, size: 5_000_000 },
-      { path: `${LIVE_HASH}\\bookorbit-offline\\manifest.json`, size: 600 },
     ];
     const { writer, names } = makeCapturingWriter();
 
