@@ -49,6 +49,40 @@ const isRightToLeft = (...languages: Array<string | undefined>): boolean => {
   return RIGHT_TO_LEFT.has(language?.trim().replaceAll('_', '-').toLowerCase().split('-')[0] ?? '');
 };
 
+// A comic archive can contain scans of printed books. Ignore short captions
+// when looking for columns or long rows of print across a wide folio.
+const scanLayout = (blocks: readonly ComicTextBlock[], { width, height }: OcrImagePage) => {
+  const rows = blocks
+    .filter(({ vertical, box }) => !vertical && box.yMax - box.yMin > height / 2)
+    .flatMap(({ lines }) => lines);
+  if (width > 3 * height && rows.filter(({ box }) => box.xMax - box.xMin > width / 2).length >= 3)
+    return 'folio';
+  // Ignore the gutter and any offset in the margins of a bound book.
+  if (rows.length < 12) return 'comic';
+  const start = Math.min(...rows.map(({ box }) => box.xMin));
+  const end = Math.max(...rows.map(({ box }) => box.xMax));
+  const third = (end - start) / 3;
+  const centers = rows.map(({ box }) => (box.xMin + box.xMax) / 2);
+  const left = centers.filter((x) => x < start + third).length;
+  const right = centers.filter((x) => x > end - third).length;
+  return Math.min(left, right) >= Math.max(6, rows.length / 4) ? 'columns' : 'comic';
+};
+
+// Adjacent recognition crops include padding. Split the overlap so a tap on
+// one line can't select the next. Vertical columns run from right to left.
+const lineBoxes = ({ lines, vertical }: ComicTextBlock) => {
+  const boxes = lines.map(({ box }) => ({ ...box }));
+  const low = vertical ? 'xMin' : 'yMin';
+  const high = vertical ? 'xMax' : 'yMax';
+  for (let i = 1; i < boxes.length; i++) {
+    const a = boxes[vertical ? i : i - 1]!;
+    const b = boxes[vertical ? i - 1 : i]!;
+    if (a.xMin >= b.xMax || b.xMin >= a.xMax || a.yMin >= b.yMax || b.yMin >= a.yMax) continue;
+    if (a[low] < b[low] && a[high] < b[high]) a[high] = b[low] = (a[high] + b[low]) / 2;
+  }
+  return boxes;
+};
+
 const CLEAR_TEXT = 70;
 const clearBlock = ({ confidence = 0 }: OcrTextBlock) => confidence >= CLEAR_TEXT;
 const faint = (blocks: readonly OcrTextBlock[]) =>
@@ -448,6 +482,15 @@ export class TesseractOcrEngine {
       return this.#mangaMode ? [{ ...result, blocks: [] }] : wholePage();
     }
 
+    const layout =
+      this.#mangaMode && !this.#lineReader ? scanLayout(detectedBlocks, prepared.page) : 'comic';
+    // Reading across a gutter interleaves the columns. Let Tesseract segment
+    // them together, falling back to the detected lines if it finds no text.
+    if (layout === 'columns') {
+      const page = await this.#recognizeWholePage(prepared, signal, 0);
+      if (page.blocks.length) return [page];
+    }
+    const bubbles = this.#mangaMode && layout === 'comic';
     const imageData = readCanvasRgba(prepared.image);
     // A long Japanese line is read in parts; elsewhere a cut could split a word.
     const lineCrops = detectedBlocks.map((block) =>
@@ -484,7 +527,7 @@ export class TesseractOcrEngine {
     let incomplete = false;
     try {
       if (mode === 'page' || !this.#lineRecognizer)
-        await this.#readWithTesseract(rest, read, signal);
+        await this.#readWithTesseract(rest, read, bubbles ? MINIMUM_LINE_CONFIDENCE : 0, signal);
     } catch (error) {
       signal?.throwIfAborted();
       if (this.#terminated || !read.size) throw error;
@@ -500,10 +543,10 @@ export class TesseractOcrEngine {
         chunks.flatMap((crop) => read.get(crop) ?? []),
       );
       // A document's lines are apart, so that each lies over the printed one.
-      const groups = this.#mangaMode
+      const groups = bubbles
         ? [{ lines, box: block.box }]
-        : lines.map((line, index) => ({ lines: [line], box: block.lines[index]!.box }));
-      const fontSize = this.#mangaMode ? getMangaFontSize(block) : undefined;
+        : lineBoxes(block).map((box, index) => ({ lines: [lines[index]!], box }));
+      const fontSize = bubbles ? getMangaFontSize(block) : undefined;
       for (const [groupIndex, { lines, box }] of groups.entries()) {
         const readLines = lines.filter((chunks) => chunks.length);
         if (!readLines.length) continue;
@@ -513,7 +556,7 @@ export class TesseractOcrEngine {
         );
         blocks.push({
           // A bubble of manga is one sentence; the lines of a document are read together.
-          id: this.#mangaMode ? `bubble-${blockIndex}` : `line-${blockIndex}-${groupIndex}`,
+          id: bubbles ? `bubble-${blockIndex}` : `line-${blockIndex}-${groupIndex}`,
           text: textLines.join(wordSeparator),
           lines: textLines,
           ...(fontSize === undefined ? {} : { fontSize }),
@@ -571,10 +614,9 @@ export class TesseractOcrEngine {
   async #readWithTesseract(
     crops: readonly MangaTextCrop[],
     read: Map<MangaTextCrop, MangaRecognition>,
+    minimum: number,
     signal?: AbortSignal,
   ): Promise<void> {
-    // Documents keep faint lines, as when Tesseract reads the whole page.
-    const minimum = this.#mangaMode ? MINIMUM_LINE_CONFIDENCE : 0;
     for (const [index, crop] of crops.entries()) {
       await yieldToCancellation(signal);
       this.#mangaLineProgress = { index, total: crops.length };
@@ -598,11 +640,12 @@ export class TesseractOcrEngine {
   async #recognizeWholePage(
     prepared: { image: ImageLike; page: OcrImagePage },
     signal?: AbortSignal,
+    minimumConfidence = this.#mangaMode ? MINIMUM_LINE_CONFIDENCE : 0,
   ): Promise<OcrPage> {
     const read = async (mode: PSM) =>
       adaptTesseractPage(
         await this.#runTesseract(prepared.image, mode, { text: false, blocks: true }, signal),
-        { ...prepared.page, minimumConfidence: this.#mangaMode ? MINIMUM_LINE_CONFIDENCE : 0 },
+        { ...prepared.page, minimumConfidence },
       );
     let result = await read(PSM.AUTO);
     // Automatic segmentation can miss widely spaced columns or Tibetan woodblocks.
