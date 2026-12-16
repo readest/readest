@@ -123,6 +123,23 @@ describe('ReadingStatsTracker while TTS plays', () => {
     expect(mocks.db.recordEvents).toHaveBeenCalled();
   });
 
+  it('keeps a long page read whole and stops counting after five idle minutes', async () => {
+    // A large screen holds more than two minutes of text (#8738).
+    const { rerender, unmount } = mount();
+    await settle(250_000);
+    setPage(1);
+    rerender(<ReadingStatsTracker bookKey={BOOK_KEY} />);
+    await settle(600_000);
+    unmount();
+    await settle();
+
+    const saved = mocks.db.recordEvents.mock.calls.flatMap(([, events]) => events);
+    expect(saved.map((e) => [e.page, e.duration])).toEqual([
+      [1, 250],
+      [2, 300],
+    ]);
+  });
+
   // A page of `words` words followed by the next page's text.
   const pageOf = (words: number) => {
     const doc = new Window().document as unknown as Document;
@@ -140,9 +157,9 @@ describe('ReadingStatsTracker while TTS plays', () => {
 
   it.each([
     [80, 20_000],
-    // A desktop two-page spread read at 250 words/min outlasts the idle timeout,
-    // which has already saved that page: the next page carries it.
-    [750, 180_000],
+    // A two-page spread on a large desktop screen read at 250 words/min outlasts
+    // the idle timeout, which has already saved that page: the next page carries it.
+    [1500, 360_000],
   ])('saves the %i words passed during a forward turn after %i ms with a page event', async (words, ms) => {
     const openPage = pageOf(words);
     const startTimeMs = Date.now();
@@ -165,7 +182,7 @@ describe('ReadingStatsTracker while TTS plays', () => {
     // An idle pause saved page 1 before midnight, so page 2 carries page 1's
     // sample with its own, which starts after midnight.
     const midnight = new Date(2026, 10, 30).getTime();
-    vi.setSystemTime(midnight - 170_000);
+    vi.setSystemTime(midnight - 350_000);
     const doc = new Window().document as unknown as Document;
     const page = 'word '.repeat(500);
     const text = doc.createTextNode(page.repeat(3));
@@ -179,7 +196,7 @@ describe('ReadingStatsTracker while TTS plays', () => {
     };
     openPage(0);
     const { rerender, unmount } = mount();
-    await settle(180_000);
+    await settle(360_000);
     openPage(1);
     rerender(<ReadingStatsTracker bookKey={BOOK_KEY} />);
     await settle(60_000);
@@ -193,7 +210,7 @@ describe('ReadingStatsTracker while TTS plays', () => {
     const sample = { lang: 'en', unit: 'words', count: 500 };
     expect(saved.filter((e) => e.speed).map((e) => e.speed)).toEqual([
       [
-        { ...sample, durationMs: 180_000, startTimeMs: midnight - 170_000 },
+        { ...sample, durationMs: 360_000, startTimeMs: midnight - 350_000 },
         { ...sample, durationMs: 60_000, startTimeMs: midnight + 10_000 },
       ],
     ]);
@@ -316,8 +333,8 @@ describe('ReadingStatsTracker while TTS plays', () => {
   it('keeps all the time of a long RSVP page instead of capping it', async () => {
     const { unmount } = mount();
     await settle();
-    // 250 words at 100 words/min, all on page 3.
-    for (let i = 0; i < 250; i++) {
+    // 600 words at 100 words/min, all on page 3.
+    for (let i = 0; i < 600; i++) {
       await showWord(0.025, `0:${i}`);
       await settle(600);
     }
@@ -326,8 +343,8 @@ describe('ReadingStatsTracker while TTS plays', () => {
     await settle();
 
     const saved = savedEvents().filter((e) => e.page === 3);
-    expect(saved.reduce((sum, e) => sum + e.duration, 0)).toBe(150);
-    expect(Math.max(...saved.map((e) => e.duration))).toBeLessThanOrEqual(120);
+    expect(saved.reduce((sum, e) => sum + e.duration, 0)).toBe(360);
+    expect(Math.max(...saved.map((e) => e.duration))).toBeLessThanOrEqual(300);
   });
 
   it('keeps the time read on a page before RSVP starts on it', async () => {
