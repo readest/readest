@@ -38,6 +38,10 @@ const SESSION_CHUNK = 128 * MiB;
 const MAX_BACKOFF_RETRIES = 4;
 const BASE_BACKOFF_MS = 500;
 
+/** Worth retrying: rate limits, server errors and write contention, which also comes back as a 409. */
+const isTransient = (status: number, reply: string): boolean =>
+  status === 429 || status >= 500 || (status === 409 && /too_many_write_operations/.test(reply));
+
 /** Readest paths are rooted at '/'; Dropbox names the app folder root "". */
 export const toDropboxPath = (path: string): string => {
   const segments = path.split('/').filter(Boolean);
@@ -205,19 +209,21 @@ class DropboxProviderImpl {
         arg: unknown,
         range?: { offset: number; length: number },
       ) => {
-        const headers = {
-          Authorization: `Bearer ${await this.auth.getAccessToken()}`,
-          'Content-Type': 'application/octet-stream',
-          'Dropbox-API-Arg': headerSafeJson(arg),
-        };
-        await tauriUpload(
-          `${DROPBOX_CONTENT}/${endpoint}`,
-          localPath,
-          'POST',
-          undefined,
-          headers as unknown as Map<string, string>,
-          range,
-        );
+        await this.withNativeRetry(async () => {
+          const headers = {
+            Authorization: `Bearer ${await this.auth.getAccessToken()}`,
+            'Content-Type': 'application/octet-stream',
+            'Dropbox-API-Arg': headerSafeJson(arg),
+          };
+          await tauriUpload(
+            `${DROPBOX_CONTENT}/${endpoint}`,
+            localPath,
+            'POST',
+            undefined,
+            headers as unknown as Map<string, string>,
+            range,
+          );
+        });
       };
       if (size <= MAX_SINGLE_UPLOAD) {
         await send('files/upload', commitInfo(remotePath));
@@ -243,10 +249,12 @@ class DropboxProviderImpl {
     onProgress?: ProgressHandler,
   ): Promise<boolean> {
     try {
-      await tauriDownload(`${DROPBOX_CONTENT}/files/download`, localPath, onProgress, {
-        Authorization: `Bearer ${await this.auth.getAccessToken()}`,
-        'Dropbox-API-Arg': headerSafeJson({ path: toDropboxPath(remotePath) }),
-      });
+      await this.withNativeRetry(async () =>
+        tauriDownload(`${DROPBOX_CONTENT}/files/download`, localPath, onProgress, {
+          Authorization: `Bearer ${await this.auth.getAccessToken()}`,
+          'Dropbox-API-Arg': headerSafeJson({ path: toDropboxPath(remotePath) }),
+        }),
+      );
       return true;
     } catch (e) {
       console.warn('DropboxProvider.downloadStream failed', remotePath, e);
@@ -301,6 +309,28 @@ class DropboxProviderImpl {
     return (await res.json()) as T;
   }
 
+  /**
+   * Run a native transfer, retrying the transient failures {@link request}
+   * retries. The native side rejects with "request failed with status code
+   * <n>: <reply>", and only the reply carries retry_after.
+   */
+  private async withNativeRetry(transfer: () => Promise<unknown>): Promise<void> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await transfer();
+        return;
+      } catch (e) {
+        const failed = /status code (\d{3}): ([\s\S]*)/.exec(String(e));
+        const reply = failed?.[2] ?? '';
+        if (!failed || !isTransient(Number(failed[1]), reply) || attempt >= MAX_BACKOFF_RETRIES) {
+          throw e;
+        }
+        const retryAfter = Number(/"retry_after":\s*(\d+)/.exec(reply)?.[1]) || 0;
+        await this.sleep(retryAfter > 0 ? retryAfter * 1000 : BASE_BACKOFF_MS * 2 ** attempt);
+      }
+    }
+  }
+
   /** POST with a bearer token; resolves only on 2xx, throws DropboxHttpError otherwise. */
   private async request(
     url: string,
@@ -329,12 +359,7 @@ class DropboxProviderImpl {
       } catch {
         // 400s and some 5xx answer in plain text.
       }
-      // Write contention also comes back as a 409 WriteError, which Dropbox says to retry.
-      const transient =
-        res.status === 429 ||
-        res.status >= 500 ||
-        (res.status === 409 && /too_many_write_operations/.test(reply.error_summary ?? ''));
-      if (transient && attempt < MAX_BACKOFF_RETRIES) {
+      if (isTransient(res.status, reply.error_summary ?? '') && attempt < MAX_BACKOFF_RETRIES) {
         // Browsers hide Retry-After from CORS callers; the 429 body carries it too.
         const retryAfter = Number(res.headers.get('Retry-After')) || reply.error?.retry_after || 0;
         await this.sleep(retryAfter > 0 ? retryAfter * 1000 : BASE_BACKOFF_MS * 2 ** attempt);

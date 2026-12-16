@@ -101,8 +101,25 @@ describe('DropboxProvider — streaming', () => {
   });
 
   test('uploadStream reports a failed native upload as false', async () => {
-    vi.mocked(tauriUpload).mockRejectedValueOnce(new Error('HTTP 500'));
+    vi.mocked(tauriUpload).mockRejectedValueOnce('request failed with status code 400: bad');
     expect(await make().uploadStream!(BOOK, '/local/book.epub')).toBe(false);
+    expect(tauriUpload).toHaveBeenCalledTimes(1);
+  });
+
+  test("uploadStream retries a native 429 after the reply's retry_after", async () => {
+    // The native transfer rejects with the status and Dropbox's JSON reply.
+    vi.mocked(tauriUpload).mockRejectedValueOnce(
+      'request failed with status code 429: {"error_summary": "too_many_write_operations/..", "error": {"reason": {".tag": "too_many_write_operations"}, "retry_after": 2}}',
+    );
+    const sleep = vi.fn(async () => {});
+    const provider = createDropboxProvider(
+      { getAccessToken: async () => 'TOKEN' },
+      vi.fn() as unknown as FetchFn,
+      { sleep },
+    );
+    expect(await provider.uploadStream!(BOOK, '/local/book.epub')).toBe(true);
+    expect(tauriUpload).toHaveBeenCalledTimes(2);
+    expect(sleep.mock.calls.map((c) => (c as unknown[])[0])).toEqual([2000]);
   });
 
   test('downloadStream GETs the file straight to disk with the path in Dropbox-API-Arg', async () => {
@@ -119,7 +136,16 @@ describe('DropboxProvider — streaming', () => {
   });
 
   test('downloadStream reports a failed download as false', async () => {
-    vi.mocked(tauriDownload).mockRejectedValueOnce(new Error('HTTP 409'));
+    vi.mocked(tauriDownload).mockRejectedValueOnce(
+      'request failed with status code 409: {"error_summary": "path/not_found/.."}',
+    );
     expect(await make().downloadStream!(BOOK, '/local/book.epub')).toBe(false);
+    expect(tauriDownload).toHaveBeenCalledTimes(1);
+  });
+
+  test('downloadStream retries a native 503', async () => {
+    vi.mocked(tauriDownload).mockRejectedValueOnce('request failed with status code 503: busy');
+    expect(await make().downloadStream!(BOOK, '/local/book.epub')).toBe(true);
+    expect(tauriDownload).toHaveBeenCalledTimes(2);
   });
 });
