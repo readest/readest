@@ -209,13 +209,10 @@ fn build_windows_thumbnail() {
     let profile = env::var("PROFILE").unwrap_or_else(|_| "debug".into());
 
     let mut cmd = Command::new(env::var("CARGO").unwrap_or("cargo".into()));
-    // Explicitly set --target-dir (and clear target-dir env overrides) so the nested
-    // cargo build does not deadlock on the outer cargo's lock and always writes the DLL
-    // where candidate_paths expects it, even if CARGO_TARGET_DIR, CARGO_BUILD_TARGET_DIR,
-    // or Cargo's build.target-dir config is set.
-    cmd.env_remove("CARGO_TARGET_DIR")
-        .env_remove("CARGO_BUILD_TARGET_DIR")
-        .arg("build")
+    // --target-dir overrides a custom CARGO_TARGET_DIR, CARGO_BUILD_TARGET_DIR or
+    // build.target-dir. Sharing that dir with the outer build would wait forever on its
+    // lock, and the DLL is looked up below under the crate's own target dir.
+    cmd.arg("build")
         .arg("--package")
         .arg("windows_thumbnail")
         .arg("--manifest-path")
