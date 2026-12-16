@@ -3189,5 +3189,10 @@
   "Sign-in did not complete in time": "ورود به‌موقع کامل نشد",
   "Updating X-Ray…": "در حال به‌روزرسانی X-Ray…",
   "Hide Text Ahead of Highlight": "پنهان کردن متنِ بعد از هایلایت",
-  "Gradually reveal text as Read Aloud reaches it": "متن را به‌تدریج، هم‌زمان با رسیدن خواندن با صدای بلند به آن، نمایش می‌دهد"
+  "Gradually reveal text as Read Aloud reaches it": "متن را به‌تدریج، هم‌زمان با رسیدن خواندن با صدای بلند به آن، نمایش می‌دهد",
+  "Use Dropbox": "استفاده از Dropbox",
+  "Readest only accesses the files it creates in your Dropbox.": "Readest فقط به فایل‌هایی دسترسی دارد که خودش در Dropbox شما ایجاد می‌کند.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "کتابخانه، وضعیت مطالعه و هایلایت‌های خود را با Dropbox خود همگام‌سازی کنید.",
+  "Sync with Dropbox": "همگام‌سازی با Dropbox"
 }

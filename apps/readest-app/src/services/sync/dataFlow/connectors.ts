@@ -219,9 +219,9 @@ const cloudConnectors = ({ settings, signedIn, plan }: ConnectorContext): FlowCo
       },
     });
   }
-  // Web Google Drive can't run once its token is gone, but it's still set up.
+  // Web Google Drive and Dropbox can't run once their token is gone, but they're still set up.
   const backends = getActiveFileSyncBackends(settings, plan).filter(
-    (kind) => kind === 'gdrive' || canBackendRun(kind),
+    (kind) => kind === 'gdrive' || kind === 'dropbox' || canBackendRun(kind),
   );
   for (const kind of backends) {
     const slice = settings[settingsKeyForBackend(kind)];

@@ -3189,5 +3189,10 @@
   "Sign-in did not complete in time": "შესვლა დროულად არ დასრულდა",
   "Updating X-Ray…": "X-Ray-ის განახლება მიმდინარეობს…",
   "Hide Text Ahead of Highlight": "მარკირების შემდეგი ტექსტის დამალვა",
-  "Gradually reveal text as Read Aloud reaches it": "ტექსტი თანდათან ჩნდება, როცა ხმამაღლა კითხვა მას მიაღწევს"
+  "Gradually reveal text as Read Aloud reaches it": "ტექსტი თანდათან ჩნდება, როცა ხმამაღლა კითხვა მას მიაღწევს",
+  "Use Dropbox": "Dropbox-ის გამოყენება",
+  "Readest only accesses the files it creates in your Dropbox.": "Readest მხოლოდ იმ ფაილებზე წვდება, რომლებსაც თავად ქმნის თქვენს Dropbox-ში.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "დაასინქრონეთ თქვენი ბიბლიოთეკა, კითხვის პროგრესი და მარკირებები თქვენს Dropbox-თან.",
+  "Sync with Dropbox": "სინქრონიზაცია Dropbox-თან"
 }

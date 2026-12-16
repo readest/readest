@@ -3268,5 +3268,10 @@
   "Sign-in did not complete in time": "ההתחברות לא הושלמה בזמן",
   "Updating X-Ray…": "מעדכן את X-Ray…",
   "Hide Text Ahead of Highlight": "הסתרת הטקסט שאחרי ההדגשה",
-  "Gradually reveal text as Read Aloud reaches it": "חושף את הטקסט בהדרגה ככל שההקראה מגיעה אליו"
+  "Gradually reveal text as Read Aloud reaches it": "חושף את הטקסט בהדרגה ככל שההקראה מגיעה אליו",
+  "Use Dropbox": "השתמש ב-Dropbox",
+  "Readest only accesses the files it creates in your Dropbox.": "Readest ניגש רק לקבצים שהוא יוצר ב-Dropbox שלך.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "סנכרן את הספרייה, התקדמות הקריאה וההדגשות שלך עם Dropbox שלך.",
+  "Sync with Dropbox": "סנכרון עם Dropbox"
 }

@@ -3189,5 +3189,10 @@
   "Sign-in did not complete in time": "Inloggningen slutfördes inte i tid",
   "Updating X-Ray…": "Uppdaterar X-Ray…",
   "Hide Text Ahead of Highlight": "Dölj texten efter markeringen",
-  "Gradually reveal text as Read Aloud reaches it": "Visar texten gradvis i takt med uppläsningen"
+  "Gradually reveal text as Read Aloud reaches it": "Visar texten gradvis i takt med uppläsningen",
+  "Use Dropbox": "Använd Dropbox",
+  "Readest only accesses the files it creates in your Dropbox.": "Readest kommer bara åt de filer som appen skapar i din Dropbox.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "Synka ditt bibliotek, dina läsframsteg och markeringar med din Dropbox.",
+  "Sync with Dropbox": "Synka med Dropbox"
 }

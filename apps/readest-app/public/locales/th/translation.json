@@ -3110,5 +3110,10 @@
   "Sign-in did not complete in time": "การลงชื่อเข้าใช้ไม่เสร็จภายในเวลาที่กำหนด",
   "Updating X-Ray…": "กำลังอัปเดต X-Ray…",
   "Hide Text Ahead of Highlight": "ซ่อนข้อความที่อยู่ถัดจากไฮไลต์",
-  "Gradually reveal text as Read Aloud reaches it": "ค่อย ๆ แสดงข้อความเมื่อการอ่านออกเสียงอ่านมาถึง"
+  "Gradually reveal text as Read Aloud reaches it": "ค่อย ๆ แสดงข้อความเมื่อการอ่านออกเสียงอ่านมาถึง",
+  "Use Dropbox": "ใช้ Dropbox",
+  "Readest only accesses the files it creates in your Dropbox.": "Readest จะเข้าถึงเฉพาะไฟล์ที่สร้างขึ้นเองใน Dropbox ของคุณเท่านั้น",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "ซิงค์คลังหนังสือ ความคืบหน้าการอ่าน และไฮไลต์ของคุณกับ Dropbox ของคุณ",
+  "Sync with Dropbox": "ซิงค์กับ Dropbox"
 }
