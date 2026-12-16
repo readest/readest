@@ -250,9 +250,10 @@ const getOcrSize = (width: number, height: number) => {
 const drawPage = (
   image: CanvasImageSource,
   { width, height }: { width: number; height: number },
+  willReadFrequently = false,
 ): OcrCanvas => {
   const canvas = createOcrCanvas(width, height);
-  const context = canvas.getContext('2d');
+  const context = canvas.getContext('2d', { willReadFrequently });
   if (!context) throw new Error('OCR could not prepare the page canvas');
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = 'high';
@@ -286,15 +287,17 @@ const prepareMangaImage = async (
   image: OcrCanvas | ImageBitmap | string,
   page: OcrImagePage,
   loadImage: MangaImageLoader,
+  mangaMode: boolean,
 ): Promise<PreparedMangaImage> => {
   const loaded = typeof image === 'string' ? await loadImage(image) : image;
   const source = 'image' in loaded ? loaded.image : loaded;
   try {
     const size = getOcrSize(loaded.width, loaded.height);
     const unchanged = size.width === loaded.width && size.height === loaded.height;
-    // Draw a transferred bitmap directly at OCR size, even for a zoomed scan.
+    // Comics read pixels back for detection. Request a CPU canvas on the first
+    // draw because GPU resampling can shift the detected line boxes.
     return {
-      image: unchanged && isOcrCanvas(source) ? source : drawPage(source, size),
+      image: unchanged && isOcrCanvas(source) ? source : drawPage(source, size, mangaMode),
       page: { ...page, ...size },
     };
   } finally {
@@ -353,7 +356,7 @@ export class TesseractOcrEngine {
     signal?: AbortSignal,
   ): Promise<OcrPage> {
     signal?.throwIfAborted();
-    const prepared = await prepareMangaImage(image, page, this.#loadMangaImage);
+    const prepared = await prepareMangaImage(image, page, this.#loadMangaImage, this.#mangaMode);
     signal?.throwIfAborted();
     if (this.#terminated) throw new Error('OCR engine has been terminated');
     if (!this.#mangaMode && !this.#lineReader) {
