@@ -327,6 +327,8 @@ export class TTSController extends EventTarget {
   loadOverlayRecording: (() => Promise<OverlayRecording | null>) | null = null;
   #overlayRecording: OverlayRecording | null = null;
   #pairedAudiobook: PairedAudiobook | null = null;
+  #usingOfflineNarration = false;
+  #bypassOfflineNarration = false;
 
   ttsLang: string = '';
   ttsRate: number = 1.0;
@@ -743,6 +745,8 @@ export class TTSController extends EventTarget {
   }
 
   #attachNarrationSource(book: FoliateView['book']): void {
+    this.#usingOfflineNarration = false;
+    this.#bypassOfflineNarration = false;
     const bookHash = this.bookKey?.split('-')[0] || undefined;
     if (this.#usesPairedAudiobook(book) && this.#pairedAudiobook && this.appService) {
       const narrator = this.#pairedAudiobook.narrator;
@@ -808,7 +812,7 @@ export class TTSController extends EventTarget {
     const isMobileNative = !!(this.appService?.isIOSApp || this.appService?.isAndroidApp);
     return {
       resolveTracks: async () => {
-        if (this.appService) {
+        if (this.appService && !this.#bypassOfflineNarration) {
           try {
             const { findOfflineAbsManifest, resolveOfflineNarrationTracks } = await import(
               '@/services/audiobook/offlineNarration'
@@ -823,23 +827,45 @@ export class TTSController extends EventTarget {
                 this.appService,
                 offline.manifest.tracks,
               );
-              if (localTracks) return localTracks;
+              if (localTracks) {
+                this.#usingOfflineNarration = true;
+                return localTracks;
+              }
             }
           } catch (error) {
-            console.warn(
-              'Failed to resolve offline Audiobookshelf narration tracks, falling back to stream',
-              error,
-            );
+            console.warn('Offline ABS narration unavailable, falling back to stream', error);
           }
         }
-        const [{ absNarrationTracks }, { getMediaProxyBase }] = await Promise.all([
-          import('@/services/audiobook/absPairing'),
-          import('@/services/audiobook/mediaProxy'),
-        ]);
-        return absNarrationTracks(source, await getMediaProxyBase());
+        this.#usingOfflineNarration = false;
+        const [{ absNarrationTracks, buildAbsPairingSource }, { getMediaProxyBase }] =
+          await Promise.all([
+            import('@/services/audiobook/absPairing'),
+            import('@/services/audiobook/mediaProxy'),
+          ]);
+        const proxyBase = await getMediaProxyBase();
+        const direct = absNarrationTracks(source, proxyBase);
+        if (
+          direct ||
+          !this.appService ||
+          source.tracks.every((t) => t.contentUrl.startsWith('/'))
+        ) {
+          return direct;
+        }
+        // Companion recording built from an offline manifest holds Books-relative
+        // paths; rebuild server-relative tracks if that download was removed.
+        const { findABSServerById } = await import('@/store/absServerStore');
+        const server = findABSServerById(source.serverId);
+        if (!server || server.deletedAt) return null;
+        try {
+          const { createAbsClient } = await import('@/services/audiobookshelf/createClient');
+          const item = await createAbsClient(this.appService, server).getItemExpanded(
+            source.itemId,
+          );
+          return absNarrationTracks(buildAbsPairingSource(item, server.id).source, proxyBase);
+        } catch {
+          return null;
+        }
       },
-      // Omit loadTrack on mobile native so MediaOverlayClient hands absolute
-      // local paths directly to NativeNarrationPlayer instead of BlobAudioClock.
       ...(isMobileNative
         ? {}
         : {
@@ -862,7 +888,7 @@ export class TTSController extends EventTarget {
   #bookOrbitStream(source: PairedAudiobookBookOrbitSource, bookHash?: string) {
     return {
       resolveTracks: async () => {
-        if (this.appService) {
+        if (this.appService && !this.#bypassOfflineNarration) {
           try {
             const { findOfflineProviderManifest, resolveOfflineNarrationTracks } = await import(
               '@/services/audiobook/offlineNarration'
@@ -873,15 +899,16 @@ export class TTSController extends EventTarget {
                 this.appService,
                 manifest.tracks,
               );
-              if (localTracks) return localTracks;
+              if (localTracks) {
+                this.#usingOfflineNarration = true;
+                return localTracks;
+              }
             }
           } catch (error) {
-            console.warn(
-              'Failed to resolve offline BookOrbit narration tracks, falling back to stream',
-              error,
-            );
+            console.warn('Offline BookOrbit narration unavailable, falling back to stream', error);
           }
         }
+        this.#usingOfflineNarration = false;
         return (await import('@/services/bookorbit/narration')).bookOrbitNarrationTracks(source);
       },
       loadTrack: async (path: string) => {
@@ -2409,6 +2436,21 @@ export class TTSController extends EventTarget {
             this.#terminate('error');
             await this.stop();
           }
+        } else if (
+          lastCode === 'error' &&
+          this.ttsClient === this.ttsMediaOverlayClient &&
+          this.#usingOfflineNarration &&
+          !this.#bypassOfflineNarration &&
+          !signal.aborted &&
+          this.state === 'playing' &&
+          !oneTime
+        ) {
+          // Corrupt/unplayable offline track: bypass offline and retry once on stream.
+          this.#bypassOfflineNarration = true;
+          this.#usingOfflineNarration = false;
+          this.ttsMediaOverlayClient.invalidatePlayback();
+          resolve();
+          await this.speak(ssml, oneTime);
         } else if (
           lastCode === 'error' &&
           !canSkipOnError &&
