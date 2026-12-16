@@ -1661,6 +1661,44 @@ describe('TTSController', () => {
       expect(overlayers[1]!.keys.get('ahead-mask')).toBe('Some text.');
     });
 
+    test('with Hide Text Ahead on, narration that skips an unnarrated section masks the one it parks on', async () => {
+      const overlayer = {
+        keys: new Map<string, string>(),
+        add: vi.fn((key: string, range: Range) => overlayer.keys.set(key, String(range))),
+        remove: vi.fn((key: string) => overlayer.keys.delete(key)),
+      };
+      const doc = document.implementation.createHTMLDocument('');
+      doc.body.innerHTML = '<p id="s1">Some text.</p>';
+      const contents: unknown[] = [
+        { doc: document, index: 0, overlayer: { add: vi.fn(), remove: vi.fn() } },
+      ];
+      vi.mocked(mockView.renderer.getContents).mockImplementation(() => contents as never);
+      await arriveAtSectionEnd();
+      // Section 1 has no narration; section 2 is rendered once the view goes there.
+      const book = mockView.book as unknown as {
+        sections: { mediaOverlay?: { href: string; id: string } }[];
+        loadText: (href: string) => Promise<string>;
+      };
+      book.sections[2]!.mediaOverlay = { href: 'c2.smil', id: 'm2' };
+      book.loadText = async () =>
+        '<smil xmlns="http://www.w3.org/ns/SMIL" version="3.0"><body><par><text src="c2.xhtml#s1"/><audio src="c2.mp3" clipBegin="0s" clipEnd="1s"/></par></body></smil>';
+      controller.onSectionChange = async (index) => {
+        if (index === 2) contents.push({ doc, index: 2, overlayer });
+      };
+      Object.defineProperty(controller, 'narrationActive', { get: () => true });
+      controller.setHideTextAhead(true, { maskColor: '#fefefe' });
+      controller.stopAtChapterEnd = true;
+
+      try {
+        await controller.forward(false, true);
+
+        expect(controller.state).toBe('forward-paused');
+        expect(overlayer.keys.get('ahead-mask')).toBe('Some text.');
+      } finally {
+        delete book.sections[2]!.mediaOverlay;
+      }
+    });
+
     test('paused cross-section navigation publishes the section Play will resume from', async () => {
       await controller.init();
       await controller.initViewTTS(0);
@@ -3450,6 +3488,26 @@ describe('TTSController', () => {
         controller.prepareSpeakWords(['Hello', 'brave', 'world']);
         controller.dispatchSpeakWord(0);
         expect(maskedOverTint()).toBe(true);
+      });
+
+      test('a section the view opens while paused is masked as unread', () => {
+        controller.setHighlightGranularity('sentence');
+        controller.dispatchSpeakMark(mark);
+        controller.state = 'paused';
+        const ahead = document.implementation.createHTMLDocument('');
+        ahead.body.innerHTML = '<p>Later chapter.</p>';
+        const aheadOverlayer = keepingOverlayer();
+        vi.mocked(mockView.renderer.getContents).mockReturnValue([
+          { doc: ahead, index: 2, overlayer: aheadOverlayer },
+        ] as never);
+        Object.assign(mockView.renderer, { primaryIndex: 2 });
+        try {
+          // create-overlay re-applies the highlight for the new section.
+          controller.reapplyCurrentHighlight();
+          expect(aheadOverlayer.keys.get('ahead-mask')).toBe('Later chapter.');
+        } finally {
+          Object.assign(mockView.renderer, { primaryIndex: 0 });
+        }
       });
 
       test('a sentence marked in sentence mode stays readable after switching to word mode', () => {

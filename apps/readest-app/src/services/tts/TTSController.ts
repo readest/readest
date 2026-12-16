@@ -995,6 +995,11 @@ export class TTSController extends EventTarget {
       if (!content) return;
       const { doc, index, overlayer } = content;
       if (!doc || index === undefined || index !== this.#ttsSectionIndex) {
+        // The view is away from the spoken section: no highlight to draw, but
+        // what it shows is still masked by where reading is.
+        if (this.#hideTextAhead && this.#ttsSectionIndex >= 0) {
+          this.#applyAheadMask(range, this.#ttsSectionIndex);
+        }
         return;
       }
       try {
@@ -1896,12 +1901,14 @@ export class TTSController extends EventTarget {
 
     if (!(await this.#initTTSForSection(nextIndex))) return false;
     // Until its first sentence is marked, all of the new section is unread.
-    const doc = this.#hideTextAhead ? this.#getLiveSectionDoc(nextIndex) : undefined;
+    // Narration may have stepped past nextIndex to a narrated section.
+    const index = this.#ttsSectionIndex;
+    const doc = this.#hideTextAhead ? this.#getLiveSectionDoc(index) : undefined;
     const root = doc?.body ?? doc?.documentElement;
     if (doc && root) {
       const start = doc.createRange();
       start.setStart(root, 0);
-      this.#applyAheadMask(start, nextIndex);
+      this.#applyAheadMask(start, index);
     }
     return true;
   }
