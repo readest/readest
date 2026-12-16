@@ -98,9 +98,9 @@ export const loadModelAsset = async (
           options.onProgress?.(loaded);
         },
       });
-      // Keep the compressed copy only after checking the unpacked bytes.
+      // Closing the book can stop the worker as soon as it returns its first result.
       if (copy && storage) {
-        void storage
+        await storage
           .open(MODEL_CACHE)
           .then((cache) => cache.put(url, copy))
           .catch((error) => console.warn('Model was not kept', error));

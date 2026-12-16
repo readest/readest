@@ -32,7 +32,7 @@ it('downloads a model once, and again when the kept copy is damaged', async () =
   const load = async () => new TextDecoder().decode(await loadModelAsset(asset));
 
   expect(await load()).toBe(model);
-  await vi.waitFor(() => expect(kept.size).toBe(1));
+  expect(kept.size).toBe(1);
   expect(await load()).toBe(model);
   expect(fetch).toHaveBeenCalledTimes(1);
 
