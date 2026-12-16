@@ -416,6 +416,55 @@ describe('mixed bookshelf stream in Chromium', () => {
       });
     });
   }
+  it("keeps a carousel book's 44px action hit areas inside the scroller on a phone", async () => {
+    await page.viewport(375, 900);
+    const noop = () => {};
+    const transfer = async () => true;
+    const { container } = render(
+      <div style={{ width: 375, height: 900 }}>
+        <BookshelfStream
+          sections={[section('Recent', 'carousel', 3)]}
+          autoColumns={false}
+          fixedColumns={3}
+          renderItem={(item, mode) => (
+            <BookshelfItem
+              item={item}
+              mode={mode}
+              coverFit='crop'
+              isSelectMode={false}
+              itemSelected={false}
+              transferProgress={null}
+              setLoading={noop}
+              toggleSelection={noop}
+              handleGroupBooks={noop}
+              handleBookDownload={transfer}
+              handleBookUpload={transfer}
+              handleBookDelete={transfer}
+              handleSetSelectMode={noop}
+              handleShowDetailsBook={noop}
+              handleLibraryNavigation={noop}
+              handleUpdateReadingStatus={noop}
+              showTimeRemaining={false}
+            />
+          )}
+        />
+      </div>,
+    );
+    await waitFor(() =>
+      expect(
+        container.querySelectorAll('[data-shelf-layout="carousel"] .book-item button').length,
+      ).toBeGreaterThan(0),
+    );
+    const scroller = container.querySelector('[data-shelf-viewport]')!.getBoundingClientRect();
+    for (const button of container.querySelectorAll<HTMLElement>(
+      '[data-shelf-layout="carousel"] .book-item button',
+    )) {
+      const box = button.getBoundingClientRect();
+      const height = Math.max(box.height, parseFloat(getComputedStyle(button, '::before').height));
+      const bottom = box.top + box.height / 2 + height / 2;
+      expect(bottom, button.getAttribute('aria-label')!).toBeLessThanOrEqual(scroller.bottom + 0.5);
+    }
+  });
   it('keeps virtual row measurements correct while scrolling a scaled preview', async () => {
     const { container } = render(
       <div style={{ width: 900, height: 600 }}>
