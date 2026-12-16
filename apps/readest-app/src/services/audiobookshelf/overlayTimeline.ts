@@ -113,9 +113,12 @@ export const buildOverlayTimeline = (
   );
 
 /** Where the audiobook's chapters and tracks start, the places a file can have been cut. */
-export const audiobookStarts = ({ media }: ABSLibraryItem): number[] => [
-  ...(media.chapters ?? []).map((chapter) => chapter.start),
-  ...(media.tracks ?? []).map((track) => track.startOffset),
+export const audiobookStarts = ({
+  chapters,
+  tracks,
+}: Pick<ABSLibraryItem['media'], 'chapters' | 'tracks'>): number[] => [
+  ...(chapters ?? []).map((chapter) => chapter.start),
+  ...(tracks ?? []).map((track) => track.startOffset),
 ];
 
 /**
