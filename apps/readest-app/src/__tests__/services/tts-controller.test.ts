@@ -184,6 +184,13 @@ function createMockAppService(isAndroid = false, isIOS = false): AppService {
   } as unknown as AppService;
 }
 
+// A real Range over `text`, as foliate's TTS hands back.
+function rangeOf(text: string): Range {
+  const range = document.createRange();
+  range.selectNodeContents(document.createTextNode(text));
+  return range;
+}
+
 // --- Tests ---
 
 describe('TTSController', () => {
@@ -862,6 +869,29 @@ describe('TTSController', () => {
       expect(String(vi.mocked(mockView.getCFI).mock.calls[0]![1])).toBe('Hello');
     });
 
+    test('the sentence tint covers a ruby word its range starts in', async () => {
+      // Read Aloud speaks a kana reading, so a sentence that opens on a word
+      // with furigana starts inside its <rt>, which the overlayer never paints.
+      document.body.innerHTML = '<p><ruby>彼<rt>かれ</rt></ruby>は走った。</p>';
+      const p = document.body.firstElementChild!;
+      const range = document.createRange();
+      range.setStart(p.querySelector('rt')!.firstChild!, 0);
+      range.setEnd(p.lastChild!, (p.lastChild as Text).length);
+      // Round-trip the range through the CFI, so the overlay gets what was resolved.
+      let resolved: Range | undefined;
+      vi.mocked(mockView.getCFI).mockImplementation((_index, r) => {
+        resolved = r as Range;
+        return 'cfi';
+      });
+      vi.mocked(mockView.resolveCFI).mockReturnValue({ index: 0, anchor: () => resolved! });
+
+      await armWithSentence(range);
+
+      const [key, tinted] = getOverlayer().add.mock.calls[0]!;
+      expect(key).toBe('tts-sentence');
+      expect(String(tinted)).toBe('彼かれは走った。');
+    });
+
     test('e-ink drops the sentence tint and keeps only the word highlight', async () => {
       // A translucent fill reads as a gray smear on e-ink and repaints the
       // panel every sentence; the word highlight alone is enough there.
@@ -1271,9 +1301,7 @@ describe('TTSController', () => {
   test('does not save the outgoing text under the next section while it opens', async () => {
     await controller.initViewTTS(0);
     vi.mocked(mockView.tts!.next).mockReturnValue(undefined);
-    vi.mocked(mockView.tts!.getLastRange).mockReturnValue({
-      toString: () => 'Outgoing passage',
-    } as Range);
+    vi.mocked(mockView.tts!.getLastRange).mockReturnValue(rangeOf('Outgoing passage'));
     expect(controller.getSpokenSentence()?.text).toBe('Outgoing passage');
 
     let releaseSection!: () => void;
@@ -1398,7 +1426,7 @@ describe('TTSController', () => {
     test('returns the trimmed text and cfi of the current sentence', async () => {
       await controller.initViewTTS(0);
       mockView.tts = {
-        getLastRange: vi.fn().mockReturnValue({ toString: () => '  A spoken sentence.  ' }),
+        getLastRange: vi.fn().mockReturnValue(rangeOf('  A spoken sentence.  ')),
       } as unknown as FoliateView['tts'];
       vi.mocked(mockView.getCFI).mockReturnValue('cfi-current');
 
@@ -1425,7 +1453,7 @@ describe('TTSController', () => {
     test('returns null when getCFI throws', async () => {
       await controller.initViewTTS(0);
       mockView.tts = {
-        getLastRange: vi.fn().mockReturnValue({ toString: () => 'x' }),
+        getLastRange: vi.fn().mockReturnValue(rangeOf('x')),
       } as unknown as FoliateView['tts'];
       vi.mocked(mockView.getCFI).mockImplementation(() => {
         throw new Error('cfi failure');
@@ -1437,7 +1465,7 @@ describe('TTSController', () => {
     test('returns null when the sentence text is only whitespace', async () => {
       await controller.initViewTTS(0);
       mockView.tts = {
-        getLastRange: vi.fn().mockReturnValue({ toString: () => '   ' }),
+        getLastRange: vi.fn().mockReturnValue(rangeOf('   ')),
       } as unknown as FoliateView['tts'];
       vi.mocked(mockView.getCFI).mockReturnValue('cfi-current');
 
@@ -1449,7 +1477,7 @@ describe('TTSController', () => {
     test('returns null for a paired audiobook', async () => {
       await controller.initViewTTS(0);
       mockView.tts = {
-        getLastRange: vi.fn().mockReturnValue({ toString: () => 'A whole mapped chapter.' }),
+        getLastRange: vi.fn().mockReturnValue(rangeOf('A whole mapped chapter.')),
       } as unknown as FoliateView['tts'];
       vi.mocked(mockView.getCFI).mockReturnValue('cfi-chapter');
       controller.ttsClient.getCapabilities = vi.fn().mockReturnValue({
@@ -2356,6 +2384,27 @@ describe('TTSController', () => {
       controller.toggleLoopPoint();
       expect(overlayer['remove']).toHaveBeenCalledWith('tts-loop');
       expect(overlayer['add']).not.toHaveBeenCalled();
+    });
+
+    test('the A-B tint covers a ruby word its sentence starts in', () => {
+      // A sentence that opens on a word with furigana starts inside its <rt>,
+      // which the overlayer never paints.
+      document.body.innerHTML = '<p><ruby>彼<rt>かれ</rt></ruby>は走った。</p>';
+      const p = document.body.firstElementChild!;
+      const content = (
+        mockView.renderer.getContents() as { doc: Document; overlayer: Mocked }[]
+      )[0]!;
+      content.doc = document;
+      const range = readingAt(CFI_A);
+      range.setStart(p.querySelector('rt')!.firstChild!, 0);
+      range.setEnd(p.lastChild!, (p.lastChild as Text).length);
+      vi.mocked(mockView.resolveCFI).mockReturnValue({ index: 0, anchor: () => range });
+
+      controller.toggleLoopPoint();
+
+      const [key, tinted] = content.overlayer['add']!.mock.calls.at(-1)!;
+      expect(key).toBe('tts-loop');
+      expect(String(tinted)).toBe('彼かれは走った。');
     });
 
     test('a paired audiobook ignores sentence-by-sentence', async () => {

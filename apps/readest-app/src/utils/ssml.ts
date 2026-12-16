@@ -99,18 +99,26 @@ export const parseSSMLLang = (ssml: string, primaryLang?: string): string => {
   return inferLangFromScript(unescapeXMLText(text), lang);
 };
 
-const isValidMark = (mark: string) => {
+const isValidMark = (mark: string, keepPunctuationMarks = false) => {
   const trimmed = mark.trim();
   if (!trimmed || trimmed.length === 0) {
     return false;
   }
-  if (/^[\p{P}\p{S}]+$/u.test(trimmed)) {
+  if (!keepPunctuationMarks && /^[\p{P}\p{S}]+$/u.test(trimmed)) {
     return false;
   }
   return true;
 };
 
-export const parseSSMLMarks = (ssml: string, primaryLang?: string) => {
+export interface ParseSSMLMarksOptions {
+  keepPunctuationMarks?: boolean;
+}
+
+export const parseSSMLMarks = (
+  ssml: string,
+  primaryLang?: string,
+  options?: ParseSSMLMarksOptions,
+) => {
   const defaultLang = parseSSMLLang(ssml, primaryLang) || 'en';
   ssml = ssml.replace(/<speak[^>]*>/i, '').replace(/<\/speak>/i, '');
 
@@ -141,7 +149,7 @@ export const parseSSMLMarks = (ssml: string, primaryLang?: string) => {
       const text = cleanTextContent(rawText);
       const key = `${activeMark}\u0000${scope}`;
       scopeText.set(key, (scopeText.get(key) ?? '') + unescapeXMLText(rawText));
-      if (text && activeMark && isValidMark(text)) {
+      if (text && activeMark && isValidMark(text, options?.keepPunctuationMarks)) {
         const offset = plainText.length;
         plainText += text;
         marks.push({ offset, name: activeMark, text, language: currentLang });

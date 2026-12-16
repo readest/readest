@@ -476,6 +476,39 @@ describe('TTSController lyrics', () => {
     await controller.ensureTimeline();
     expect(await controller.getLyricPage(99)).toBeNull();
   });
+
+  test('the seek preview covers a ruby word its sentence starts in', async () => {
+    // Read Aloud speaks a kana reading, so a sentence that opens on a word
+    // with furigana starts inside its <rt>, which the overlayer never paints.
+    sectionDoc = new DOMParser().parseFromString(
+      '<!DOCTYPE html><html lang="ja"><body><p><ruby>彼<rt>かれ</rt></ruby>は走った。</p></body></html>',
+      'text/html',
+    );
+    const p = sectionDoc.querySelector('p')!;
+    const range = sectionDoc.createRange();
+    range.setStart(p.querySelector('rt')!.firstChild!, 0);
+    range.setEnd(p.lastChild!, (p.lastChild as Text).length);
+    sentenceRanges = [range];
+    const view = makeView();
+    // Round-trip the range through the CFI, so the overlay gets what was resolved.
+    let resolved: Range | undefined;
+    view.getCFI = vi.fn((_index: number, r?: Range) => {
+      resolved = r;
+      return 'cfi';
+    });
+    view.resolveCFI = vi.fn(() => ({ index: 0, anchor: () => resolved! }));
+    controller = new TTSController(null, view);
+    await controller.init();
+    await controller.initViewTTS(0);
+    await controller.ensureTimeline();
+
+    controller.previewSeekTime(0);
+
+    const { overlayer } = view.renderer.getContents()[0] as { overlayer: { add: Mock } };
+    const [key, previewed] = overlayer.add.mock.calls.at(-1)!;
+    expect(key).toBe('tts-seek-preview');
+    expect(String(previewed)).toBe('彼かれは走った。');
+  });
 });
 
 // Web novels break scenes with a "****" paragraph. Foliate enumerates it as a

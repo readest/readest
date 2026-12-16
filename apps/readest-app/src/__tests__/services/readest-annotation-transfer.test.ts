@@ -268,6 +268,20 @@ describe('convertAnnotationExportToBookNotes', () => {
     expect(result.notes[0]!.cfi).toBe(cfiFor(1, CHAPTER_TWO, 'memorable phrase'));
   });
 
+  it('re-anchors into the right page of a book whose sections carry no CFI (PDF)', async () => {
+    // foliate-js's PDF pages have no `cfi`; the reader keys them by fake CFI.
+    const sections = makeBookDoc().sections!.map(({ cfi: _cfi, ...section }) => section);
+    const bookDoc = { sections } as unknown as BookDoc;
+    const entry = makeEntry({
+      cfi: cfiFor(0, CHAPTER_ONE, 'quick brown fox'),
+      text: 'memorable phrase',
+    });
+    const result = await convertAnnotationExportToBookNotes(makePayload([entry]), bookDoc);
+
+    expect(result.reanchored).toBe(1);
+    expect(result.notes[0]!.cfi).toBe(cfiFor(1, CHAPTER_TWO, 'memorable phrase'));
+  });
+
   it('drops annotations whose text is nowhere in the book', async () => {
     const entry = makeEntry({ text: 'a sentence this book never contains' });
     const result = await convertAnnotationExportToBookNotes(makePayload([entry]), makeBookDoc());

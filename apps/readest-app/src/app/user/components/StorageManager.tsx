@@ -497,7 +497,7 @@ const StorageManager = () => {
                           <div className='flex flex-col'>
                             <div className='flex items-center gap-2'>
                               <span className='text-base-content block max-w-full truncate font-medium'>
-                                {getFileName(mainFile.file_key)}
+                                {mainFile.book_title || getFileName(mainFile.file_key)}
                               </span>
                               {hasMultipleFiles && (
                                 <span className='text-base-content/60 shrink-0 whitespace-nowrap text-xs'>
