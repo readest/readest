@@ -104,7 +104,10 @@ describe('a section measured on one open (browser)', () => {
     await open(cache);
     close();
     const pages = await open(cache);
-    const doc = (paginator!.getContents() as { doc: Document }[])[0]!.doc;
+    // the chapter, not the section before it that loads in front of it
+    const { doc } = (paginator!.getContents() as { doc: Document; index: number }[]).find(
+      (c) => c.index === chapter,
+    )!;
     const first = doc.body.firstElementChild!;
     for (let i = 0; i < 40; i++) first.append(doc.createElement('p'), 'More text. '.repeat(30));
     measures = 0;
