@@ -791,7 +791,10 @@ export class FileSyncEngine {
           // Re-pull the cover so a changed cover travels with the metadata. The
           // subsequent push-side pushBookCover HEAD/size short-circuit then
           // matches (local now equals remote), so we never bounce it back up.
-          if (bytesMayHaveMoved) {
+          // Not when this device holds the newer cover edit (arguments swapped
+          // on purpose): the remote cover.png is the older one then, and the
+          // push loop uploads ours over it (#8757).
+          if (bytesMayHaveMoved && !isRemoteCoverNewer(rb, local)) {
             let coverSaved = false;
             try {
               const coverBytes = await this.pullBookCover(rb.hash);

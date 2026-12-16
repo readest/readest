@@ -55,10 +55,10 @@ const makeProvider = (
   deleteDir: vi.fn(async () => {}),
 });
 
-// The local cover.png starts as the old cover; a pull overwrites it, as the
-// real app store does.
-const makeStore = (overrides: Partial<LocalStore> = {}): LocalStore => {
-  let cover = OLD_COVER;
+// The local cover.png starts as the old cover unless given; a pull overwrites
+// it, as the real app store does.
+const makeStore = (overrides: Partial<LocalStore> = {}, initial = OLD_COVER): LocalStore => {
+  let cover = initial;
   return {
     ...baseStore(overrides),
     loadBookCover: async () => ({ bytes: cover, size: cover.byteLength }),
@@ -204,6 +204,31 @@ describe('FileSyncEngine cover clock (#8757)', () => {
 
     expect(coverWrites(provider)).toHaveLength(0);
     expect(publishedRow(provider, 'h1')?.coverHash).toBe('new-cover');
+  });
+
+  test('a peer row newer on another clock never pulls its older cover over a newer local one', async () => {
+    // B set a cover while offline; A then read the book and synced, so the
+    // index row wins on updatedAt but still carries A's older cover.png.
+    const MINE = new ArrayBuffer(300);
+    const local = makeBook({ updatedAt: 100, coverHash: 'mine', coverUpdatedAt: 900 });
+    const peerRow = makeBook({ updatedAt: 800, coverHash: 'old-cover', coverUpdatedAt: 50 });
+    const provider = makeProvider(makeIndex([peerRow]));
+    const saveBookCover = vi.fn(async (_book: Book, _bytes: ArrayBuffer) => {});
+    const store = makeStore({ saveBookCover }, MINE);
+
+    const engine = new FileSyncEngine(provider, store);
+    await engine.syncLibrary([local], {
+      strategy: 'silent',
+      syncBooks: false,
+      fullSync: false,
+      deviceId: 'phone',
+    });
+
+    expect(saveBookCover).not.toHaveBeenCalled();
+    const writes = coverWrites(provider);
+    expect(writes).toHaveLength(1);
+    expect((writes[0]![1] as ArrayBuffer).byteLength).toBe(MINE.byteLength);
+    expect(publishedRow(provider, 'h1')?.coverHash).toBe('mine');
   });
 
   test('the device holding the newer cover still pushes it', async () => {
