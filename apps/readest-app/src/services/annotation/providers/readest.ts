@@ -227,11 +227,11 @@ export const resolveCfi = (bookDoc: BookDoc, cfi: string): ResolvedCfi | null =>
 };
 
 /** Turn a matched Range into the indirect CFI the reader stores. */
-const buildCfi = (section: SectionItem, range: Range): string | null => {
+const buildCfi = (section: SectionItem, index: number, range: Range): string | null => {
   try {
     const rangeCfi = CFI.fromRange(range);
     if (!rangeCfi) return null;
-    return CFI.joinIndir(section.cfi ?? CFI.fake.fromIndex(0), rangeCfi);
+    return CFI.joinIndir(section.cfi ?? CFI.fake.fromIndex(index), rangeCfi);
   } catch {
     return null;
   }
@@ -320,7 +320,7 @@ export const convertAnnotationExportToBookNotes = async (
       if (!doc) continue;
       try {
         for (const match of matcher(doc, text)) {
-          const cfi = buildCfi(sections[index]!, match.range);
+          const cfi = buildCfi(sections[index]!, index, match.range);
           if (cfi) return cfi;
         }
       } catch (error) {
