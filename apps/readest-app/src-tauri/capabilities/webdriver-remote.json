@@ -19,6 +19,7 @@
     "allow-allow-paths-in-scopes",
     "allow-optimize-cover-thumbnails",
     "allow-read-dir",
+    "allow-write-file-atomic",
     "allow-write-backup-zip",
     "allow-extract-backup-zip",
     "allow-parse-epub-metadata",
