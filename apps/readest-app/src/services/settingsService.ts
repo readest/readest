@@ -201,29 +201,24 @@ export async function loadSettings(ctx: Context): Promise<SystemSettings> {
 
   if (settings.bookshelves) settings.bookshelves = mergeBookshelfStates(settings.bookshelves);
 
-  if (!settings.kosync.deviceId) {
-    settings.kosync.deviceId = uuidv4();
-    await saveSettings(ctx.fs, settings);
+  let needsSave =
+    !settings.kosync.deviceId || !settings.bookorbit.deviceId || !settings.replicaDeviceId;
+  if (needsSave) {
+    // A fresh install still shares the nested defaults.
+    settings.kosync = { ...settings.kosync, deviceId: settings.kosync.deviceId || uuidv4() };
+    settings.bookorbit = {
+      ...settings.bookorbit,
+      deviceId: settings.bookorbit.deviceId || uuidv4(),
+    };
+    settings.replicaDeviceId ||= uuidv4();
   }
 
-  if (!settings.bookorbit.deviceId) {
-    settings.bookorbit.deviceId = uuidv4();
-    await saveSettings(ctx.fs, settings);
+  // Persist fresh IDs before the iOS keychain check can yield to another load.
+  if (ctx.isIOSApp) {
+    if (needsSave) await saveSettings(ctx.fs, settings);
+    needsSave = await ensureDeviceIdentity(settings);
   }
-
-  if (!settings.replicaDeviceId) {
-    settings.replicaDeviceId = uuidv4();
-    await saveSettings(ctx.fs, settings);
-  }
-
-  // iOS device-to-device migration copies settings.json, sync IDs included (#7558).
-  if (ctx.isIOSApp && (await ensureDeviceIdentity(settings))) {
-    await saveSettings(ctx.fs, settings);
-  }
-
-  if (migrateBookshelfSettings(settings)) {
-    await saveSettings(ctx.fs, settings);
-  }
+  if (migrateBookshelfSettings(settings) || needsSave) await saveSettings(ctx.fs, settings);
 
   return settings;
 }
