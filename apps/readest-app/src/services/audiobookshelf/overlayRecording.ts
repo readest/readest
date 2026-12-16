@@ -8,11 +8,13 @@ import { buildAbsPairingSource } from '@/services/audiobook/absPairing';
 import { createBookOrbitClient } from '@/services/bookorbit/createClient';
 import { audioType, hasMediaOverlays, type OverlayRecording } from '@/services/tts/mediaOverlay';
 import { findABSServerById } from '@/store/absServerStore';
-import type { ABSLibraryItem } from '@/types/audiobookshelf';
+import { useLibraryStore } from '@/store/libraryStore';
+import type { ABSTrack } from '@/types/audiobookshelf';
 import type { Book, PairedAudiobook } from '@/types/book';
 import type { AppService } from '@/types/system';
-import { isAbsEbook, parseAbsFilePath } from '@/utils/audiobook';
+import { isAbsEbook, makeAbsFilePath, parseAbsFilePath } from '@/utils/audiobook';
 import { createAbsClient } from './createClient';
+import { loadAbsOfflineManifest } from './offline';
 import { audiobookStarts, loadOverlayTimeline, matchesAudiobook } from './overlayTimeline';
 
 // What canPlayType calls the codecs it has another name for than ffprobe.
@@ -21,9 +23,9 @@ const MP4_CODECS: Record<string, string> = { aac: 'mp4a.40.2', ac3: 'ac-3', eac3
 // An M4B can hold codecs the app doesn't decode (AAC on most Linux builds, ALAC
 // and Dolby in Chromium). The codec is named because for a bare `audio/mp4`
 // canPlayType says "maybe" whatever is inside.
-const canDecode = (item: ABSLibraryItem): boolean => {
+const canDecode = (tracks: ABSTrack[]): boolean => {
   const audio = new Audio();
-  return (item.media.tracks ?? []).every(({ codec, mimeType }) => {
+  return tracks.every(({ codec, mimeType }) => {
     const codecs =
       mimeType === 'audio/mp4' && codec ? `; codecs="${MP4_CODECS[codec] ?? codec}"` : '';
     return audio.canPlayType(`${mimeType}${codecs}`) !== '';
@@ -40,15 +42,56 @@ const webViewPlays = (path: string): boolean => {
 };
 
 /**
+ * The item's audiobook downloaded for offline use (#6256), so the ebook reads
+ * along with no server to reach (#8659). Its tracks play from the Books dir
+ * as a local pairing's files do.
+ */
+const loadDownloadedRecording = async (
+  appService: AppService,
+  bookDoc: BookDoc,
+  serverId: string,
+  itemId: string,
+  narrator?: string,
+): Promise<OverlayRecording | null> => {
+  const href = makeAbsFilePath(serverId, itemId);
+  const download = useLibraryStore
+    .getState()
+    .library.find((book) => book.filePath === href && book.absDownloadedAt);
+  const manifest = download && (await loadAbsOfflineManifest(appService, download.hash));
+  if (!manifest || !canDecode(manifest.tracks)) return null;
+  const timeline = await loadOverlayTimeline(bookDoc, audiobookStarts(manifest));
+  if (!timeline || !matchesAudiobook(timeline, manifest.duration)) return null;
+  return {
+    href,
+    offsets: timeline.offsets,
+    localTracks: manifest.tracks.map(({ contentUrl, startOffset, duration }) => ({
+      path: contentUrl,
+      startOffset,
+      duration,
+    })),
+    ...(narrator ? { narrator } : {}),
+  };
+};
+
+/**
  * A paired audiobook as the recording. A local pairing's files are laid end to
  * end; a streamed one is a single file on the item's timeline, cut at its
  * tracks.
  */
 const loadPairedRecording = async (
+  appService: AppService,
   bookDoc: BookDoc,
   { files, chapters, source, narrator }: PairedAudiobook,
 ): Promise<OverlayRecording | null> => {
   if (source?.kind === 'audiobookshelf') {
+    const downloaded = await loadDownloadedRecording(
+      appService,
+      bookDoc,
+      source.serverId,
+      source.itemId,
+      narrator,
+    );
+    if (downloaded) return downloaded;
     const server = findABSServerById(source.serverId);
     if (!server || server.deletedAt) return null;
   }
@@ -104,15 +147,25 @@ export const loadOverlayRecording = async (
     paired?.source?.kind === 'audiobookshelf' &&
     paired.source.serverId === parsed?.serverId &&
     paired.source.itemId === parsed?.itemId;
-  if (paired && !(parsed?.companion && ownItem)) return loadPairedRecording(bookDoc, paired);
+  if (paired && !(parsed?.companion && ownItem)) {
+    return loadPairedRecording(appService, bookDoc, paired);
+  }
   if (!parsed?.companion) return null;
+  const downloaded = await loadDownloadedRecording(
+    appService,
+    bookDoc,
+    parsed.serverId,
+    parsed.itemId,
+    paired?.narrator,
+  );
+  if (downloaded) return downloaded;
   const server = findABSServerById(parsed.serverId);
   if (!server || server.deletedAt) return null;
   try {
     const item = await createAbsClient(appService, server).getItemExpanded(parsed.itemId);
-    if (!canDecode(item)) return null;
+    if (!canDecode(item.media.tracks ?? [])) return null;
     const { source, files, narrator } = buildAbsPairingSource(item, server.id);
-    const timeline = await loadOverlayTimeline(bookDoc, audiobookStarts(item));
+    const timeline = await loadOverlayTimeline(bookDoc, audiobookStarts(item.media));
     if (!timeline || !matchesAudiobook(timeline, item.media.duration ?? 0)) return null;
     return { href: files[0]!.path, offsets: timeline.offsets, source, narrator };
   } catch (error) {
