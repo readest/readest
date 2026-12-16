@@ -396,10 +396,10 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
         config.viewSettings?.sortedTOC ?? false,
         config.viewSettings?.convertChineseVariant ?? 'none',
       );
-      if (!bookDoc.metadata.title && file) {
+      if (file && (!bookDoc.metadata.title || bookDoc.metadata.title === file.name)) {
         bookDoc.metadata.title = getBaseFilename(file.name);
       }
-      book.sourceTitle = formatTitle(bookDoc.metadata.title);
+      book.sourceTitle ||= formatTitle(bookDoc.metadata.title);
       // Correct language codes mistakenly set with language names
       if (typeof bookDoc.metadata?.language === 'string') {
         if (bookDoc.metadata.language in SUPPORTED_LANGNAMES) {

@@ -165,8 +165,7 @@ describe('ABS ebook content source', () => {
     expect(fs.openFile).toHaveBeenCalledWith(path, 'None', undefined, expect.any(Function));
   });
 
-  // The download is named after sourceTitle, which the reader then sets to the
-  // EPUB's own title and the library sync sets back to the server's (#8765).
+  // Older readers replaced the server title with the EPUB title on open (#8765).
   const downloadedUnderServerTitle = () => {
     const book = { ...absEbook(), sourceTitle: 'EPUB Title', absDownloadedAt: 1 };
     const fs = makeFs({ existing: [['bookhash/Server Title.abs', 'Books']] });

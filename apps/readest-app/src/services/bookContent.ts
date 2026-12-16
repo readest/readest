@@ -2,7 +2,7 @@ import type { Book } from '@/types/book';
 import type { FileSystem } from '@/types/system';
 import { EXTS } from '@/libs/document';
 import { getDir, getLocalBookFilename } from '@/utils/book';
-import { isContentURI, isValidURL } from '@/utils/misc';
+import { isContentURI, isValidURL, makeSafeFilename } from '@/utils/misc';
 import { isPseStreamFileName } from './opds/pseStream';
 import { isFeedBookUrl } from '@/services/rss/feedBookUrl';
 import { findABSServerById } from '@/store/absServerStore';
@@ -34,10 +34,15 @@ async function resolveLegacyManagedSource(
 ): Promise<BookContentSource | null> {
   try {
     const bookDir = getDir(book);
-    const files = await fs.readDir(bookDir, 'Books');
-    const bookFile = files.find((f) => f.path.endsWith(`.${EXTS[book.format]}`));
-    if (!bookFile) return null;
-    return { kind: 'managed', path: `${bookDir}/${bookFile.path}`, base: 'Books', legacy: true };
+    const ext = `.${EXTS[book.format]}`;
+    // Older readers sometimes saved the full filename as the source title.
+    const name = makeSafeFilename(book.sourceTitle || '');
+    const file =
+      name.endsWith(ext) && (await fs.exists(`${bookDir}/${name}`, 'Books').catch(() => false))
+        ? name
+        : (await fs.readDir(bookDir, 'Books')).find((f) => f.path.endsWith(ext))?.path;
+    if (!file) return null;
+    return { kind: 'managed', path: `${bookDir}/${file}`, base: 'Books', legacy: true };
   } catch {
     return null;
   }
@@ -55,8 +60,7 @@ export async function resolveBookContentSource(
   }
 
   if (isAbsEbook(book)) {
-    // The download was named after sourceTitle, which opening the book and the
-    // library sync each rewrite (#8765), so find it by its extension instead.
+    // Older readers and library sync can change sourceTitle after download (#8765).
     if (book.absDownloadedAt) {
       const downloaded = await resolveLegacyManagedSource(fs, book);
       if (downloaded) return downloaded;
@@ -77,20 +81,9 @@ export async function resolveBookContentSource(
     }
   }
 
-  if (book.filePath) {
-    // Android "Open with Readest" hands us a content:// URI as the
-    // book.filePath (e.g. content://media/external/file/1322). Tauri's
-    // fs.exists() doesn't understand content URIs and returns false,
-    // which would route us to `missing` here even though the URI is
-    // perfectly readable through appService.openFile (which copies the
-    // content to Cache on demand). Skip the existence probe for URIs
-    // we know openFile knows how to resolve.
-    if (isContentURI(book.filePath)) {
-      return { kind: 'external', path: book.filePath, base: 'None' };
-    }
-    if (await fs.exists(book.filePath, 'None')) {
-      return { kind: 'external', path: book.filePath, base: 'None' };
-    }
+  // Android's content:// URIs can be opened but Tauri's exists() cannot stat them.
+  if (book.filePath && (isContentURI(book.filePath) || (await fs.exists(book.filePath, 'None')))) {
+    return { kind: 'external', path: book.filePath, base: 'None' };
   }
 
   if (book.url) {
@@ -105,6 +98,5 @@ export async function resolveBookContentSource(
     }
   }
 
-  const legacyManagedSource = await resolveLegacyManagedSource(fs, book);
-  return legacyManagedSource ?? { kind: 'missing' };
+  return (await resolveLegacyManagedSource(fs, book)) ?? { kind: 'missing' };
 }
