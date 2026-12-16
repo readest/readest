@@ -80,6 +80,28 @@ describe('BookOrbitClient', () => {
     expect(onTokensUpdated).toHaveBeenCalledWith({ accessToken: 'fresh-token' });
   });
 
+  // A reverse proxy in front of the server (Cloudflare Access and the like)
+  // refuses any request without its own headers, signing in included.
+  it('sends the custom headers when signing in', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json({ message: 'Unauthorized' }, 401))
+      .mockResolvedValueOnce(json({ accessToken: 'fresh-token', user: {} }))
+      .mockResolvedValueOnce(json(manifest));
+    const client = new BookOrbitClient(
+      { ...server, customHeaders: { 'CF-Access-Client-Id': 'id-1' } },
+      { onTokensUpdated: vi.fn() },
+    );
+
+    await client.getManifest(9);
+
+    const [url, init] = fetchMock.mock.calls[1]!;
+    expect(url).toBe('http://localhost:13380/api/v1/auth/login');
+    expect(init.headers).toMatchObject({
+      'CF-Access-Client-Id': 'id-1',
+      'Content-Type': 'application/json',
+    });
+  });
+
   it('logs in once when concurrent requests all see 401', async () => {
     fetchMock.mockImplementation(
       async (url: string, init?: { headers?: Record<string, string> }) => {

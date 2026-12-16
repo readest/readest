@@ -61,7 +61,7 @@ export const getRemoteBookFilename = (book: Book) => {
 export const getLocalBookFilename = (book: Book) => {
   return `${book.hash}/${makeSafeFilename(book.sourceTitle || book.title)}.${EXTS[book.format]}`;
 };
-export const getCoverFilename = (book: Book) => {
+export const getCoverFilename = (book: Pick<Book, 'hash'>) => {
   return `${book.hash}/cover.png`;
 };
 export const getConfigFilename = (book: Book) => {

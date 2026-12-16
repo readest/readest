@@ -16,7 +16,7 @@ describe('TrackerCore', () => {
   it('caps duration at maxEventSeconds', () => {
     const t = new TrackerCore(cfg);
     t.onPage(1, 10, 0);
-    const out = t.onPage(2, 10, 10_000); // way over the 120s cap
+    const out = t.onPage(2, 10, 10_000); // way over the 300s cap
     expect(out[0]!.duration).toBe(cfg.maxEventSeconds);
   });
 

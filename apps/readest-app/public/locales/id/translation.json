@@ -3108,5 +3108,7 @@
   "Unable to register Readest with this server. Check the server address.": "Tidak dapat mendaftarkan Readest di server ini. Periksa alamat server.",
   "The sign-in didn’t finish. Start it again from Settings.": "Proses masuk tidak selesai. Mulai lagi dari Pengaturan.",
   "Sign-in did not complete in time": "Proses masuk tidak selesai tepat waktu",
-  "Updating X-Ray…": "Memperbarui X-Ray…"
+  "Updating X-Ray…": "Memperbarui X-Ray…",
+  "Hide Text Ahead of Highlight": "Sembunyikan teks setelah sorotan",
+  "Gradually reveal text as Read Aloud reaches it": "Tampilkan teks secara bertahap saat Baca Nyaring mencapainya"
 }

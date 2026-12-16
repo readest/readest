@@ -2,7 +2,7 @@ import React from 'react';
 import { MdClose } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
 import { TTSHighlightGranularity } from '@/services/tts/types';
-import { BoxedList, SettingsRow, SettingsSelect } from '../primitives';
+import { BoxedList, SettingsRow, SettingsSelect, SettingsSwitchRow } from '../primitives';
 import ColorInput from './ColorInput';
 
 export type TTSHighlightStyle =
@@ -21,6 +21,8 @@ interface TTSHighlightStyleEditorProps {
   onStyleChange: (style: TTSHighlightStyle) => void;
   onColorChange: (color: string) => void;
   onCustomColorsChange: (colors: string[]) => void;
+  hideTextAhead?: boolean;
+  onHideTextAheadChange?: (hide: boolean) => void;
   'data-setting-id'?: string;
 }
 
@@ -33,6 +35,8 @@ const TTSHighlightStyleEditor: React.FC<TTSHighlightStyleEditorProps> = ({
   onStyleChange,
   onColorChange,
   onCustomColorsChange,
+  hideTextAhead = false,
+  onHideTextAheadChange,
   'data-setting-id': dataSettingId,
 }) => {
   const _ = useTranslation();
@@ -138,6 +142,16 @@ const TTSHighlightStyleEditor: React.FC<TTSHighlightStyleEditorProps> = ({
           ))}
         </div>
       </SettingsRow>
+
+      {onHideTextAheadChange && (
+        <SettingsSwitchRow
+          label={_('Hide Text Ahead of Highlight')}
+          description={_('Gradually reveal text as Read Aloud reaches it')}
+          checked={hideTextAhead}
+          onChange={() => onHideTextAheadChange(!hideTextAhead)}
+          data-setting-id='settings.tts.hideTextAhead'
+        />
+      )}
     </BoxedList>
   );
 };

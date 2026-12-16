@@ -172,6 +172,27 @@ describe('getMediaProxyBase (#6216)', () => {
     expect(mocks.invoke.mock.calls[1]![1]).toMatchObject({ selfSigned: [] });
   });
 
+  // Keyed by origin like the bearer. An empty set still goes, so headers the
+  // user removed stop being sent; a call without any keeps the registered set.
+  it("passes a grant's headers keyed by its origin, an empty set included", async () => {
+    mocks.invoke.mockResolvedValue('http://127.0.0.1:41234/s3cret');
+    const { getMediaProxyBase: fresh } = await import('@/services/audiobook/mediaProxy');
+
+    await fresh({
+      origin: 'https://home.example',
+      authorization: 'Bearer t',
+      headers: { 'CF-Access-Client-Id': 'id-1' },
+    });
+    await fresh({ origin: 'https://home.example', headers: {} });
+    await fresh();
+
+    expect(mocks.invoke.mock.calls.map((call) => call[1].headers)).toEqual([
+      { 'https://home.example': { 'CF-Access-Client-Id': 'id-1' } },
+      { 'https://home.example': {} },
+      undefined,
+    ]);
+  });
+
   // Signed in with an API key and no password (#7508), BookOrbit is just as
   // configured, so its certificate choice must still hold.
   it('keeps a BookOrbit origin verified when it signs in with an API key', async () => {

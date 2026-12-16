@@ -3187,5 +3187,7 @@
   "Unable to register Readest with this server. Check the server address.": "Nem sikerült regisztrálni a Readestet ezen a szerveren. Ellenőrizze a szerver címét.",
   "The sign-in didn’t finish. Start it again from Settings.": "A bejelentkezés nem fejeződött be. Kezdje újra a Beállításokban.",
   "Sign-in did not complete in time": "A bejelentkezés nem fejeződött be időben",
-  "Updating X-Ray…": "X-Ray frissítése folyamatban…"
+  "Updating X-Ray…": "X-Ray frissítése folyamatban…",
+  "Hide Text Ahead of Highlight": "A kiemelés utáni szöveg elrejtése",
+  "Gradually reveal text as Read Aloud reaches it": "Fokozatosan felfedi a szöveget, ahogy a felolvasás odaér"
 }

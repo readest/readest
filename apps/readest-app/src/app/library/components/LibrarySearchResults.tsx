@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 
+import { BookCoverImage } from '@/components/BookCoverImage';
 import { useTranslation } from '@/hooks/useTranslation';
 import {
   createLibrarySearchSession,
@@ -91,18 +92,11 @@ const ResultCover = ({ book }: { book: Book }) => (
     <span className='text-base-content/50 text-[10px] font-semibold'>
       {(book.title ?? '').trim().charAt(0)}
     </span>
-    {book.coverImageUrl && (
-      /* eslint-disable-next-line @next/next/no-img-element */
-      <img
-        src={book.coverImageUrl}
-        alt=''
-        loading='lazy'
-        className='absolute inset-0 h-full w-full object-cover'
-        onError={(event) => {
-          event.currentTarget.style.display = 'none';
-        }}
-      />
-    )}
+    <BookCoverImage
+      book={book}
+      loading='lazy'
+      className='absolute inset-0 h-full w-full object-cover'
+    />
   </span>
 );
 

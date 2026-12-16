@@ -686,7 +686,11 @@ export abstract class BaseAppService implements AppService {
   }
 
   async loadLibraryBooks(): Promise<Book[]> {
-    return LibrarySvc.loadLibraryBooks(this.fs, this.generateCoverImageUrl.bind(this));
+    // Native cover URLs are paths. Web covers require a file read, so views load them on demand.
+    return LibrarySvc.loadLibraryBooks(
+      this.fs,
+      this.appPlatform === 'web' ? undefined : this.getCoverImageUrl,
+    );
   }
 
   requestCoverThumbnail(_book: Book): void {
