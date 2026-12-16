@@ -256,12 +256,12 @@ describe('transformStylesheet', () => {
 
     it('mirrors the reading area onto a section and skips one without a root', () => {
       const doc = document.implementation.createHTMLDocument();
-      applyViewportUnits(doc, 600, 900);
+      applyViewportUnits(doc, 600, 900, false);
       expect(doc.documentElement.style.getPropertyValue('--readest-vw')).toBe('6px');
       expect(doc.documentElement.style.getPropertyValue('--readest-vh')).toBe('9px');
       // A section document can briefly have no root while the reader remounts.
       const rootless = document.implementation.createDocument(null, null);
-      expect(() => applyViewportUnits(rootless, 600, 900)).not.toThrow();
+      expect(() => applyViewportUnits(rootless, 600, 900, false)).not.toThrow();
     });
   });
 

@@ -267,8 +267,17 @@ export async function processDiscordCover(coverUrl: string, iconUrl: string): Pr
   }
 }
 
+export async function imageBlob(source: string | Blob): Promise<Blob> {
+  if (typeof source !== 'string') return source;
+  const response = await fetch(source);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch image: ${response.status} ${response.statusText}`);
+  }
+  return response.blob();
+}
+
 export async function fetchImageAsBase64(
-  url: string,
+  source: string | Blob,
   options: {
     targetWidth?: number;
     format?: 'image/jpeg' | 'image/png' | 'image/webp';
@@ -276,68 +285,23 @@ export async function fetchImageAsBase64(
   } = {},
 ): Promise<string> {
   const { targetWidth = 256, format = 'image/jpeg', quality = 0.85 } = options;
-
+  const url = URL.createObjectURL(await imageBlob(source));
   try {
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`Failed to fetch image: ${response.status} ${response.statusText}`);
-    }
-    const blob = await response.blob();
-
     const img = new Image();
-    img.crossOrigin = 'anonymous';
-
-    return new Promise((resolve, reject) => {
-      img.onload = () => {
-        try {
-          const aspectRatio = img.height / img.width;
-          const newWidth = targetWidth;
-          const newHeight = Math.round(newWidth * aspectRatio);
-
-          const canvas = document.createElement('canvas');
-          const ctx = canvas.getContext('2d');
-
-          if (!ctx) {
-            reject(new Error('Failed to get canvas context'));
-            return;
-          }
-
-          canvas.width = newWidth;
-          canvas.height = newHeight;
-
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
-
-          ctx.drawImage(img, 0, 0, newWidth, newHeight);
-
-          const base64 = canvas.toDataURL(format, quality);
-          resolve(base64);
-        } catch (error) {
-          reject(new Error(`Failed to scale image: ${error}`));
-        }
-      };
-
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
       img.onerror = () => reject(new Error('Failed to load image for scaling'));
-
-      const objectUrl = URL.createObjectURL(blob);
-      img.src = objectUrl;
-
-      const cleanup = () => URL.revokeObjectURL(objectUrl);
-      const originalOnload = img.onload;
-      const originalOnerror = img.onerror;
-
-      img.onload = function (ev) {
-        cleanup();
-        if (originalOnload) originalOnload.call(this, ev);
-      };
-
-      img.onerror = function (ev) {
-        cleanup();
-        if (originalOnerror) originalOnerror.call(this, ev);
-      };
+      img.src = url;
     });
-  } catch (error) {
-    console.error('Error fetching and encoding image:', error);
-    throw error;
+    const canvas = document.createElement('canvas');
+    canvas.width = targetWidth;
+    canvas.height = Math.round((targetWidth * img.height) / img.width);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Failed to get canvas context');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL(format, quality);
+  } finally {
+    URL.revokeObjectURL(url);
   }
 }

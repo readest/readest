@@ -46,6 +46,7 @@ const refresh = async (): Promise<void> => {
     await getMediaProxyBase({
       origin,
       authorization: `Bearer ${client.accessToken}`,
+      headers: client.customHeaders,
       allowSelfSignedCert: client.allowSelfSignedCert,
     });
   } catch {
@@ -76,6 +77,7 @@ export const openBookOrbitMediaProxy = async (
   const base = await getMediaProxyBase({
     origin,
     authorization: `Bearer ${client.accessToken}`,
+    headers: client.customHeaders,
     allowSelfSignedCert: client.allowSelfSignedCert,
   });
   if (!base) return null;
@@ -84,5 +86,6 @@ export const openBookOrbitMediaProxy = async (
   // can request bytes long after the track was loaded, and the timer is one
   // login every ten minutes against the user's own server.
   if (!refreshTimer) refreshTimer = setInterval(() => void refresh(), PROXY_REFRESH_MS);
-  return (contentPath: string) => proxiedMediaUrl(base, `${origin}${contentPath}`);
+  // The server URL, not its origin: a server under a subpath serves its assets there too.
+  return (contentPath: string) => proxiedMediaUrl(base, `${client.serverUrl}${contentPath}`);
 };

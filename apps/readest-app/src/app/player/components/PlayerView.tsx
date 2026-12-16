@@ -14,6 +14,7 @@ import {
 } from 'react-icons/md';
 import { TbRewindBackward15, TbRewindForward30 } from 'react-icons/tb';
 
+import { BookCoverImage } from '@/components/BookCoverImage';
 import type { Book } from '@/types/book';
 import type { ABSChapter, ABSEpisode, ABSMediaProgress } from '@/types/audiobookshelf';
 import type { AudiobookController } from '@/services/audiobook/AudiobookController';
@@ -76,7 +77,6 @@ const PlayerView = ({
     episodes: ABSEpisode[];
     progressByEpisodeId: Map<string, ABSMediaProgress>;
   } | null>(null);
-  const [coverFailed, setCoverFailed] = useState(false);
   const [isPlaying, setIsPlaying] = useState(controller.state === 'playing');
   const [currentChapter, setCurrentChapter] = useState<ABSChapter | null>(
     controller.getCurrentChapter(),
@@ -258,19 +258,14 @@ const PlayerView = ({
     <div className='bg-base-100 flex h-full w-full flex-col overflow-hidden'>
       <PlayerHeader title={headingTitle} subtitle={headingSubtitle} onGoBack={onGoBack} />
       <div className='flex w-full flex-1 flex-col items-center gap-4 overflow-y-auto px-4 pb-6 pt-2'>
-        {book.coverImageUrl && !coverFailed ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={book.coverImageUrl}
-            alt=''
-            className='not-eink:shadow-lg eink-bordered mt-4 h-56 w-56 rounded-2xl object-cover'
-            onError={() => setCoverFailed(true)}
-          />
-        ) : (
+        <BookCoverImage
+          book={book}
+          className='not-eink:shadow-lg eink-bordered mt-4 h-56 w-56 rounded-2xl object-cover'
+        >
           <div className='eink-bordered bg-base-200 text-base-content/40 mt-4 flex h-56 w-56 items-center justify-center rounded-2xl'>
             <MdMenuBook size={iconSize32 * 1.5} />
           </div>
-        )}
+        </BookCoverImage>
         <div className='flex w-full flex-col items-center gap-0.5 text-center'>
           <span className='line-clamp-2 text-lg font-semibold'>{headingTitle}</span>
           <span className='text-base-content/70 line-clamp-1 text-sm'>{headingSubtitle}</span>
