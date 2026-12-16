@@ -621,6 +621,17 @@ function ReadestSync:addToMainMenu(menu_items)
                 end,
             },
             {
+                text = _("Ask for a folder on each download"),
+                checked_func = function()
+                    return self.settings.ask_download_folder == true
+                end,
+                callback = function()
+                    self.settings.ask_download_folder = self.settings.ask_download_folder ~= true
+                    G_reader_settings:saveSetting("readest_sync", self.settings)
+                end,
+                separator = true,
+            },
+            {
                 text = _("Push stats now"),
                 enabled_func = function()
                     return self.settings.access_token ~= nil and self.settings.user_id ~= nil

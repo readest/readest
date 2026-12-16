@@ -128,6 +128,9 @@ msgstr "Dossier enregistré"
 msgid "Choose a folder for this download"
 msgstr "Choisissez un dossier pour ce téléchargement"
 
+msgid "Ask for a folder on each download"
+msgstr "Demander un dossier à chaque téléchargement"
+
 msgid "Sign in to Readest to open the Library"
 msgstr "Connectez-vous à Readest pour ouvrir la bibliothèque"
 

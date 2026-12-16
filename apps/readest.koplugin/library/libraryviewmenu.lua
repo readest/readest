@@ -45,7 +45,6 @@ local DEFAULTS = {
     library_group_by       = "groups",
     library_sort_by        = "last_read_at",
     library_sort_ascending = false,
-    ask_download_folder    = false,
 }
 
 -- ---------------------------------------------------------------------------
@@ -165,11 +164,6 @@ function M.show(opts)
                     end,
                 },
             },
-            { { text = _("Ask for a folder"), enabled = false } },
-            row(opts, "ask_download_folder", {
-                { label = _("Each download"), value = true },
-                { label = _("Saved folder"), value = false },
-            }),
         },
     }
     -- Wrap every actionable callback with `UIManager:close(dialog)` so each
