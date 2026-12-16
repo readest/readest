@@ -363,7 +363,15 @@ export class CapturedPageTurn {
         target.dpr,
         style,
       );
-      if (surface && style === 'curl' && this.#host.prepareAdjacent && !surface.adjacentAbort) {
+      // A turn that joined this warm-up may already own the surface. Hiding
+      // it here would turn the page under an invisible sheet (#8779).
+      if (
+        surface &&
+        this.#preparedSurface === surface &&
+        style === 'curl' &&
+        this.#host.prepareAdjacent &&
+        !surface.adjacentAbort
+      ) {
         const abort = new AbortController();
         surface.adjacentAbort = abort;
         // Hide the idle outgoing texture during off-screen page previews.
