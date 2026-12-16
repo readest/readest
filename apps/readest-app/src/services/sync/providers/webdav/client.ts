@@ -1,5 +1,6 @@
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { isTauriAppPlatform } from '@/services/environment';
+import { bufferBody } from '@/services/sync/providers/bufferedFetch';
 
 /**
  * Minimal WebDAV client used by the Integrations panel.
@@ -180,18 +181,14 @@ const timeoutForMethod = (method: string): number =>
  * and a plain 'Request timed out' error is thrown — call sites wrap it into
  * the WebDAVRequestError taxonomy as a NETWORK failure.
  *
- * Tauri's http plugin holds each response, and the connection under it, until
- * its body is read to the end or cancelled. So the body is cancelled here
- * unless the caller reads it (`readBody`) and the status is 2xx; otherwise
- * every status-only request would leak a socket until the app runs out of
- * file descriptors.
+ * On Tauri the body is then read in full (see `bufferBody`), after the
+ * deadline, so the deadline still bounds only the wait for headers.
  */
 const fetchWithTimeout = async (
   fetchFn: ReturnType<typeof getFetch>,
   url: string,
   init: RequestInit,
   timeoutMs: number,
-  readBody = false,
 ): Promise<Response> => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -204,8 +201,7 @@ const fetchWithTimeout = async (
   } finally {
     clearTimeout(timer);
   }
-  if (!readBody || !response.ok) await response.body?.cancel().catch(() => {});
-  return response;
+  return isTauriAppPlatform() ? bufferBody(response) : response;
 };
 
 /**
@@ -381,7 +377,6 @@ export const listDirectory = async (
         body: PROPFIND_BODY,
       },
       METADATA_TIMEOUT_MS,
-      true,
     );
   } catch (e) {
     throw new WebDAVRequestError(
@@ -470,7 +465,7 @@ const requestWithMethod = async (
   config: WebDAVConfig,
   path: string,
   method: string,
-  init: { headers?: Record<string, string>; body?: BodyInit | null; readBody?: boolean } = {},
+  init: { headers?: Record<string, string>; body?: BodyInit | null } = {},
 ): Promise<Response> => {
   const url = buildUrl(config.serverUrl, path);
   const fetchFn = getFetch();
@@ -489,11 +484,11 @@ const requestWithMethod = async (
         url,
         { method, headers, body: init.body ?? null },
         timeoutForMethod(method),
-        init.readBody,
       );
       if (attempt + 1 >= attempts || ![408, 429, 500, 502, 503, 504].includes(response.status)) {
         return response;
       }
+      await response.body?.cancel();
     } catch (e) {
       if (attempt + 1 >= attempts) {
         throw new WebDAVRequestError(
@@ -513,7 +508,7 @@ const requestWithMethod = async (
  * non-2xx surfaces as a `WebDAVRequestError` with the status attached.
  */
 export const getFile = async (config: WebDAVConfig, path: string): Promise<string | null> => {
-  const response = await requestWithMethod(config, path, 'GET', { readBody: true });
+  const response = await requestWithMethod(config, path, 'GET');
   if (response.status === 404) return null;
   if (response.status === 401 || response.status === 403) {
     throw new WebDAVRequestError('Authentication failed', response.status, 'AUTH_FAILED');
@@ -531,7 +526,7 @@ export const getFileBinary = async (
   config: WebDAVConfig,
   path: string,
 ): Promise<ArrayBuffer | null> => {
-  const response = await requestWithMethod(config, path, 'GET', { readBody: true });
+  const response = await requestWithMethod(config, path, 'GET');
   if (response.status === 404) return null;
   if (response.status === 401 || response.status === 403) {
     throw new WebDAVRequestError('Authentication failed', response.status, 'AUTH_FAILED');
