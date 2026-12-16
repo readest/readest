@@ -87,6 +87,7 @@ const createTextBlock = (
     along / length,
   );
   const element = doc.createElement('span');
+  element.dir = 'auto';
   element.setAttribute('data-readest-ocr-block-id', block.id);
   Object.assign(element.style, {
     position: 'absolute',
