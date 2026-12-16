@@ -343,7 +343,11 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
     const parsed = parseBookOrbitEbookSource(book.metadata?.bookOrbitSource);
     if (parsed) known.add(parsed.fileId);
   }
-  if (cards.some((card) => !card.files?.some((file) => known.has(file.id)))) {
+  const isNew = (card: BookOrbitBookCard) => {
+    const selected = selectPrimaryEbookFile(card.files);
+    return !!selected && !known.has(selected.file.id);
+  };
+  if (cards.some(isNew)) {
     const { BookOrbitClient } = await import('@/services/bookorbit/BookOrbitClient');
     const hashes = await new BookOrbitClient(bo).getFileHashes();
     for (const file of cards.flatMap((card) => card.files ?? [])) {

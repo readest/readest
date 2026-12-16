@@ -20,6 +20,7 @@ const server = vi.hoisted(() => ({
   // Real list cards carry no fileHash; the KOReader catalog manifest has it.
   cards: [] as BookOrbitBookCard[],
   hashes: new Map<number, string>(),
+  manifestReads: 0,
 }));
 
 vi.mock('@/services/bookorbit/createClient', () => ({
@@ -32,7 +33,10 @@ vi.mock('@/services/bookorbit/createClient', () => ({
 
 vi.mock('@/services/bookorbit/BookOrbitClient', () => ({
   BookOrbitClient: class {
-    getFileHashes = async () => server.hashes;
+    getFileHashes = async () => {
+      server.manifestReads++;
+      return server.hashes;
+    };
   },
 }));
 
@@ -307,6 +311,22 @@ describe('BookOrbit bookshelf sync against the store', () => {
     expect(live.map((b) => [b.hash, b.metadata?.bookOrbitSource])).toEqual([
       ['new-file-hash', 'bookorbit:ebook:42:102'],
     ]);
+  });
+
+  it('reads the catalog only while a listed file is new to the shelf', async () => {
+    enableSync();
+    useLibraryStore.setState({ library: [], libraryLoaded: true });
+    server.cards = [
+      makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] }),
+      makeCard({ id: 43, files: [{ id: 103, format: 'mp3', role: 'primary' }] }),
+    ];
+    server.hashes = new Map([[101, 'file-hash']]);
+    server.manifestReads = 0;
+
+    await syncBookOrbitLibrary(makeAppService());
+    await syncBookOrbitLibrary(makeAppService());
+
+    expect(server.manifestReads).toBe(1);
   });
 
   it('keeps Readest Cloud books when sync is turned off', async () => {
