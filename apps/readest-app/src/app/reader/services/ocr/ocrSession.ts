@@ -73,8 +73,8 @@ export class OcrSession {
   readonly #options: OcrSessionOptions;
   readonly #pages = new Map<number, CachedOcrPage>();
   readonly #pending = new Map<number, PendingOcrPage>();
-  readonly #documents = new Map<number, Document>();
-  readonly #lifetime = new AbortController();
+  readonly #documents = new Map<number, { doc: Document; detach: () => void }>();
+  #terminated = false;
   #engine: OcrEngine | null = null;
   #engineTermination: Promise<void> = Promise.resolve();
   #active?: { pageIndex: number; controller: AbortController };
@@ -90,7 +90,7 @@ export class OcrSession {
     pageIndex: number,
     { priority = false }: OcrProcessOptions = {},
   ): Promise<OcrPage | null> {
-    if (this.#lifetime.signal.aborted) return null;
+    if (this.#terminated) return null;
     this.#registerDocument(doc, pageIndex);
     if (priority) {
       this.#currentPageIndex = pageIndex;
@@ -140,26 +140,29 @@ export class OcrSession {
   }
 
   async setEnabled(enabled: boolean): Promise<void> {
-    if (this.#lifetime.signal.aborted || this.#enabled === enabled) return;
+    if (this.#terminated || this.#enabled === enabled) return;
     this.#enabled = enabled;
     if (!enabled) return this.#stop();
     await Promise.all(
-      [...this.#documents].map(([index, doc]) =>
+      [...this.#documents].map(([index, { doc }]) =>
         this.processDocument(doc, index, { priority: index === this.#currentPageIndex }),
       ),
     );
   }
 
   terminate(): Promise<void> {
-    this.#lifetime.abort();
+    this.#terminated = true;
     this.#pages.clear();
     const stopped = this.#stop();
+    for (const { detach } of this.#documents.values()) detach();
     this.#documents.clear();
     return stopped;
   }
 
   #registerDocument(doc: Document, pageIndex: number): void {
-    if (this.#documents.get(pageIndex) === doc) return;
+    const previous = this.#documents.get(pageIndex);
+    if (previous?.doc === doc) return;
+    previous?.detach();
     const cached = this.#pages.get(pageIndex);
     if (
       cached &&
@@ -168,16 +171,16 @@ export class OcrSession {
     ) {
       this.#pages.delete(pageIndex);
     }
-    this.#documents.set(pageIndex, doc);
-    doc.defaultView?.addEventListener(
-      'pagehide',
-      () => {
-        if (this.#documents.get(pageIndex) !== doc) return;
-        this.#documents.delete(pageIndex);
-        this.#cancel(pageIndex);
-      },
-      { once: true, signal: this.#lifetime.signal },
-    );
+    const view = doc.defaultView;
+    const hide = () => {
+      this.#documents.delete(pageIndex);
+      this.#cancel(pageIndex);
+    };
+    view?.addEventListener('pagehide', hide, { once: true });
+    this.#documents.set(pageIndex, {
+      doc,
+      detach: () => view?.removeEventListener('pagehide', hide),
+    });
   }
 
   async #readImage(image: PageImage, pageIndex: number, signal: AbortSignal) {
@@ -222,7 +225,7 @@ export class OcrSession {
       this.#active = { pageIndex, controller };
       const { signal } = controller;
       const currentDocument = () => {
-        const doc = this.#documents.get(pageIndex);
+        const doc = this.#documents.get(pageIndex)?.doc;
         return !signal.aborted && doc && sameImage(task.image, getPageImage(doc)) ? doc : null;
       };
       let page: OcrPage | null = null;
@@ -261,7 +264,7 @@ export class OcrSession {
   }
 
   #stop(): Promise<void> {
-    for (const doc of this.#documents.values()) removeOcrTextLayer(doc);
+    for (const { doc } of this.#documents.values()) removeOcrTextLayer(doc);
     for (const index of this.#pending.keys()) this.#cancel(index);
     // The next engine reads again what this one could only read in part.
     for (const [pageIndex, { page }] of this.#pages)
