@@ -29,6 +29,7 @@ import {
   configChanged,
   mergeBookConfig,
   mergeBookMetadata,
+  isRemoteCoverNewer,
   resolvePublishedBook,
   shouldApplyRemoteBookMetadata,
 } from './merge';
@@ -791,12 +792,24 @@ export class FileSyncEngine {
           // subsequent push-side pushBookCover HEAD/size short-circuit then
           // matches (local now equals remote), so we never bounce it back up.
           if (bytesMayHaveMoved) {
+            let coverSaved = false;
             try {
               const coverBytes = await this.pullBookCover(rb.hash);
-              if (coverBytes) await this.store.saveBookCover(merged, coverBytes);
+              if (coverBytes) {
+                await this.store.saveBookCover(merged, coverBytes);
+                coverSaved = true;
+              }
             } catch (e) {
               noteAbort(e);
               console.warn('file sync: metadata cover pull failed', rb.hash, e);
+            }
+            // Only adopt a peer's newer cover identity once its bytes are on
+            // disk. Otherwise the row would name a cover this device doesn't
+            // hold, the next run would not retry the pull, and the push loop
+            // would treat the stale local cover.png as current (#8757).
+            if (!coverSaved && isRemoteCoverNewer(local, rb)) {
+              merged.coverHash = local.coverHash;
+              merged.coverUpdatedAt = local.coverUpdatedAt;
             }
           }
           // Incremental only: the per-book push loop below skips remote-newer
@@ -1212,14 +1225,21 @@ export class FileSyncEngine {
               // Covers ride along with the config-level sync, NOT with syncBooks:
               // the receiving device can't regenerate them without the book bytes.
               // Failures here are warnings, not hard failures.
-              try {
-                const coverResult = await this.pushBookCover(book);
-                if (coverResult.uploaded) {
-                  result.coversUploaded += 1;
-                  syncedHashes.add(book.hash);
+              // Never push over a newer cover edit from a peer (#8757). The
+              // size-only idempotency check in pushBookCover cannot tell which
+              // copy is newer, and Full Sync reaches every book, so without this
+              // a device holding an old cover.png overwrote the new one.
+              const coverRow = allBooksMap.get(book.hash) ?? book;
+              if (!isRemoteCoverNewer(coverRow, remoteByHash.get(book.hash))) {
+                try {
+                  const coverResult = await this.pushBookCover(book);
+                  if (coverResult.uploaded) {
+                    result.coversUploaded += 1;
+                    syncedHashes.add(book.hash);
+                  }
+                } catch (e) {
+                  console.warn('file sync: cover failed', book.hash, e);
                 }
-              } catch (e) {
-                console.warn('file sync: cover failed', book.hash, e);
               }
             }
             if (needsFilePush(book)) {
