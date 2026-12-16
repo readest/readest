@@ -189,12 +189,17 @@ describe('WebAppService', () => {
       await expect(write('failed/old.txt')).rejects.toThrow('connection lost');
       expect(await service.readFile('failed/old.txt', 'Books', 'text')).toBe(saved);
 
+      // A lookup that fails for another reason than NotFoundError (#8792)
+      // doesn't say the file is new: the failed write keeps it, and a good one saves.
       const lookup = vi.spyOn(FileSystemDirectoryHandle.prototype, 'getFileHandle');
       onTestFinished(() => lookup.mockRestore());
       const interrupted = new DOMException('lookup interrupted', 'AbortError');
       lookup.mockRejectedValueOnce(interrupted);
-      await expect(write('failed/old.txt')).rejects.toBe(interrupted);
+      await expect(write('failed/old.txt')).rejects.toThrow('connection lost');
       expect(await opfsText('Readest/Books/failed/old.txt')).toBe(saved);
+      lookup.mockRejectedValueOnce(interrupted);
+      await service.writeFile('failed/old.txt', 'Books', 'new bytes');
+      expect(await opfsText('Readest/Books/failed/old.txt')).toBe('new bytes');
     });
 
     it('leaves no new file behind when its writable lets go of it late (#8480)', async () => {
