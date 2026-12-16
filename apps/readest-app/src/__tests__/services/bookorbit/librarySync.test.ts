@@ -225,6 +225,31 @@ describe('BookOrbit bookshelf sync', () => {
     expect(upserts.map((b) => b.sourceTitle)).toEqual(['Original', 'Legacy Title']);
   });
 
+  it('detaches the user copy of a book whose server file was replaced', () => {
+    const uploaded = makeBook({
+      hash: 'file-hash',
+      uploadedAt: 300,
+      metadata: makeMeta({
+        bookOrbitSource: 'bookorbit:ebook:42:101',
+        bookOrbitFileHash: 'file-hash',
+      }),
+    });
+    const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
+      cards: [
+        makeCard({
+          files: [{ id: 102, format: 'pdf', role: 'primary', fileHash: 'new-file-hash' }],
+        }),
+      ],
+      library: [uploaded],
+      now: 500,
+    });
+    expect(upserts.map((b) => [b.hash, b.format, b.metadata?.bookOrbitSource ?? null])).toEqual([
+      ['file-hash', 'EPUB', null],
+      ['new-file-hash', 'PDF', 'bookorbit:ebook:42:102'],
+    ]);
+    expect(tombstoneHashes).toEqual([]);
+  });
+
   it('brings a removed entry back under the hash of its replaced file', () => {
     const removed = makeBook({
       hash: 'old-file-hash',
@@ -338,16 +363,28 @@ describe('BookOrbit bookshelf sync against the store', () => {
         bookOrbitFileHash: 'file-hash',
       }),
     });
-    useLibraryStore.setState({ library: [stub], libraryLoaded: true });
-    server.cards = [makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] })];
+    const linked = makeBook({
+      hash: 'local-hash',
+      downloadedAt: 200,
+      metadata: makeMeta({
+        bookOrbitSource: 'bookorbit:ebook:43:102',
+        bookOrbitFileHash: 'local-hash',
+      }),
+    });
+    useLibraryStore.setState({ library: [stub, linked], libraryLoaded: true });
+    server.cards = [
+      makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] }),
+      makeCard({ id: 43, files: [{ id: 102, format: 'epub', role: 'primary' }] }),
+    ];
     server.hashes = new Map();
     server.manifestReads = 0;
 
     await syncBookOrbitLibrary(makeAppService());
 
     const live = useLibraryStore.getState().library.filter((b) => !b.deletedAt);
-    expect(live.map((b) => [b.hash, b.metadata?.bookOrbitFileHash])).toEqual([
-      ['file-hash', 'file-hash'],
+    expect(live.map((b) => [b.hash, b.metadata?.bookOrbitSource])).toEqual([
+      ['file-hash', 'bookorbit:ebook:42:101'],
+      ['local-hash', 'bookorbit:ebook:43:102'],
     ]);
     expect(server.manifestReads).toBe(0);
   });

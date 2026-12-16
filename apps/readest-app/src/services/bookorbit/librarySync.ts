@@ -181,11 +181,16 @@ export const reconcileBookOrbitBooks = (input: {
         ? [Math.round(Math.min(100, card.readingProgress)), 100]
         : undefined;
 
-    // An entry with no copy anywhere follows the server's file: when the file
-    // is replaced, list the new one under its own hash.
+    // When the server replaces a book's file, list the new one under its own
+    // hash. An entry with no copy anywhere goes; the user's copy keeps its file
+    // and is detached.
     const byId = existingByBookId.get(card.id);
-    const replaced = byId && isBookOrbitOnly(byId) && byId.hash !== hash;
-    if (replaced && !byId.deletedAt) tombstoneHashes.push(byId.hash);
+    const replaced = byId && byId.hash !== hash;
+    if (replaced && !byId.deletedAt) {
+      if (isBookOrbitOnly(byId)) tombstoneHashes.push(byId.hash);
+      else
+        upserts.push({ ...byId, updatedAt: now, metadata: stripBookOrbitMetadata(byId.metadata) });
+    }
     // A row already holding this hash is that book: a local or cloud copy of
     // the file, or one detached when sync was last turned off.
     const existing = (replaced ? undefined : byId) ?? existingByHash.get(hash);
