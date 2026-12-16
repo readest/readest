@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { MdClose, MdPauseCircleFilled, MdPlayCircleFilled } from 'react-icons/md';
+import { BookCoverImage } from '@/components/BookCoverImage';
 import { ttsSessionManager, TTSSession } from '@/services/tts';
 import { asAudiobookController } from '@/services/audiobook/AudiobookController';
 import { resumePlayback } from '@/services/playback/playbackSource';
@@ -138,7 +139,6 @@ const NowPlayingBar = ({ isSelectMode }: NowPlayingBarProps) => {
     getBookData(session.bookKey)?.book ??
     useLibraryStore.getState().getBookByHash(session.bookHash);
   const title = book?.title ?? '';
-  const coverImageUrl = book?.coverImageUrl;
   const isAudiobookSession = !!asAudiobookController(session.controller);
 
   const handleToggle = () => {
@@ -190,14 +190,7 @@ const NowPlayingBar = ({ isSelectMode }: NowPlayingBarProps) => {
           'focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-hidden',
         )}
       >
-        {coverImageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={coverImageUrl}
-            alt=''
-            className='h-10 w-10 shrink-0 rounded-full object-cover'
-          />
-        ) : null}
+        <BookCoverImage book={book} className='h-10 w-10 shrink-0 rounded-full object-cover' />
         <span className='min-w-0 flex-1 truncate text-sm'>{title}</span>
         {timerLabel && (
           <span className='shrink-0 text-xs tabular-nums opacity-70'>{timerLabel}</span>
