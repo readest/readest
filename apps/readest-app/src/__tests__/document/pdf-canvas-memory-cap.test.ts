@@ -18,10 +18,11 @@
 //   * to MAX_RENDER_DPR (a 3x phone rasterises at 2x, still retina)
 //   * further, so the bitmap area stays within MAX_CANVAS_PIXELS (large tablet
 //     pages don't blow the budget)
-// Desktop browsers have no per-process ceiling, so they are NOT clamped: doing so
+// Desktop browsers have no per-process ceiling, so that budget is not for them: it
 // only cost sharpness, and a page filling a desktop window exceeds the mobile
 // pixel budget immediately, so its raster was upscaled to the screen and PDF text
-// came out visibly blurry (#5251).
+// came out visibly blurry (#5251). They are held to three screens instead, which
+// only a page zoomed in on exceeds.
 //
 // The CSS box is always the un-scaled display size, so text and annotation
 // layers stay in real display coordinates.
@@ -223,7 +224,8 @@ describe('PDF raster sharpness on desktop (#5251)', () => {
   const dpr = 2;
   const zoom = 2.37;
 
-  it('rasterises at the full device pixel ratio, however large the page', async () => {
+  it('rasterises a page fitted to the window at the full device pixel ratio', async () => {
+    vi.stubGlobal('screen', { width: 1512, height: 982 });
     const { canvas, renderDpr, displayW } = await renderPageCanvas(dpr, zoom);
     expect(canvas).toBeTruthy();
 
@@ -237,6 +239,15 @@ describe('PDF raster sharpness on desktop (#5251)', () => {
     // Still no document scaling: the CSS box stays the display size.
     expect(displayW).toBeCloseTo(PAGE_W * zoom, 0);
     expect(canvas.ownerDocument.documentElement.style.transform).toBe('');
+  });
+
+  it('holds a page zoomed in on to three screens', async () => {
+    vi.stubGlobal('screen', { width: 1512, height: 982 });
+    const { canvas, displayW } = await renderPageCanvas(dpr, 7);
+    const screens = (canvas.width * canvas.height) / (1512 * dpr * 982 * dpr);
+    expect(screens).toBeLessThanOrEqual(3);
+    expect(screens).toBeGreaterThan(2.9);
+    expect(displayW).toBeCloseTo(PAGE_W * 7, 0);
   });
 
   it('keeps the memory budget on a mobile WebView at the same size', async () => {

@@ -116,7 +116,7 @@ export const useABSProgressSync = (bookKey: string) => {
         const bookDoc = getBookData(bookKey)?.bookDoc;
         if (!bookDoc?.sections?.some((section) => section.mediaOverlay?.href)) return null;
         const item = await target.client.getItemExpanded(target.itemId);
-        const timeline = await loadOverlayTimeline(bookDoc, audiobookStarts(item));
+        const timeline = await loadOverlayTimeline(bookDoc, audiobookStarts(item.media));
         const duration = item.media.duration;
         if (!timeline || !duration || !matchesAudiobook(timeline, duration)) return null;
         overlayMatched.current = true;
