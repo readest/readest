@@ -6,7 +6,8 @@
  * daisyUI colors kept their fill under an ink label: the update dialog's
  * yellow "DOWNLOAD & INSTALL" read light grey on yellow in dark themes.
  * They are paper with an ink rule now, and the update dialog's one action
- * is solid ink.
+ * is solid ink. Off e-ink, that button's label was the theme's paper, white
+ * on yellow in light themes.
  *
  * Assert resolved colors in Chromium with the real stylesheet.
  */
@@ -157,6 +158,8 @@ describe.each(THEMES)('colored buttons on e-ink in %s (#8698)', (theme) => {
 });
 
 describe.each([
+  ['default-light', false],
+  ['default-dark', false],
   ['default-light', true],
   ['default-dark', true],
 ] as const)('the update dialog in %s (e-ink: %s)', (theme, eink) => {

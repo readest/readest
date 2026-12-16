@@ -602,7 +602,7 @@ export const UpdaterContent = ({
                 <div className={clsx('card-actions', isDownloading && 'hidden sm:flex')}>
                   <button
                     className={clsx(
-                      'btn btn-warning text-base-100 px-6 font-bold',
+                      'btn btn-warning px-6 font-bold',
                       // The dialog's one action: solid ink on e-ink while it
                       // can be pressed, like the delete confirmation.
                       !update || isDownloading ? 'btn-disabled' : 'eink-contrast',
