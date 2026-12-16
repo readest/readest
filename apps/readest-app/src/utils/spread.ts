@@ -4,80 +4,79 @@ import type { Entry } from '@zip.js/zip.js';
 
 import type { BookDoc, SectionItem } from '@/libs/document';
 import { isTauriAppPlatform } from '@/services/environment';
+import { runWithConcurrency } from '@/utils/concurrency';
 import { RemoteFile } from '@/utils/file';
 import { getImageSize } from '@/utils/image';
 
-/** `[width, height]` in pixels of each image in a comic archive, by path. */
 type PageSizes = Record<string, [number, number]>;
 
-// A page is read a step at a time until its size parses: a JPEG keeps the size
-// behind its metadata segments, often tens of kilobytes in.
-const HEAD_STEP = 16 * 1024;
+const PROBE_SIZE = 1024;
 const HEAD_LIMIT = 64 * 1024;
 
-const readPageSize = async (file: File, entry: Entry): Promise<[number, number] | null> => {
-  const { offset, compressionMethod, compressedSize } = entry;
-  if (entry.encrypted || (compressionMethod !== 0 && compressionMethod !== 8)) return null;
-  // The local header's name and extra field can differ in length from the
-  // central directory's, so the data offset comes from the local header.
-  const header = new DataView(await file.slice(offset, offset + 30).arrayBuffer());
-  const start = offset + 30 + header.getUint16(26, true) + header.getUint16(28, true);
-  const end = start + Math.min(compressedSize, HEAD_LIMIT);
-  // The limit holds for the inflated bytes too: output past it is dropped.
-  const head = new Uint8Array(HEAD_LIMIT);
+const isWide = async (file: Blob, entry?: Entry) => {
+  const { offset = 0, compressedSize = file.size, compressionMethod: method = 0 } = entry ?? {};
+  if (entry?.encrypted || (method !== 0 && method !== 8)) return false;
+  // The local name and extra lengths can differ from the central directory.
+  const header = new DataView(await file.slice(offset, offset + PROBE_SIZE).arrayBuffer());
+  const skip = entry ? 30 + header.getUint16(26, true) + header.getUint16(28, true) : 0;
+  const start = offset + skip;
+  const first = new Uint8Array(header.buffer).subarray(skip, skip + compressedSize);
+
+  // Seek past JPEG metadata up to the native limit. Bound deflate input and output separately.
+  const cursor = { offset: 0 };
+  const end = Math.min(compressedSize, method ? HEAD_LIMIT : 256 * 1024);
+  const head = method ? new Uint8Array(HEAD_LIMIT) : null;
   let length = 0;
-  const append = (chunk: Uint8Array) => {
-    const kept = chunk.subarray(0, HEAD_LIMIT - length);
-    head.set(kept, length);
-    length += kept.length;
-  };
-  const inflate = compressionMethod === 8 ? new Inflate(append) : null;
-  for (let pos = start; pos < end && length < HEAD_LIMIT; pos += HEAD_STEP) {
-    const chunk = new Uint8Array(
-      await file.slice(pos, Math.min(pos + HEAD_STEP, end)).arrayBuffer(),
-    );
-    if (!inflate) append(chunk);
-    // A push inflates all it is given, and deflate can expand a thousandfold,
-    // so feed it a kilobyte at a time.
-    for (let i = 0; inflate && i < chunk.length && length < HEAD_LIMIT; i += 1024) {
-      inflate.push(chunk.subarray(i, i + 1024));
+  const inflate =
+    head &&
+    new Inflate((chunk) => {
+      const kept = chunk.subarray(0, HEAD_LIMIT - length);
+      head.set(kept, length);
+      length += kept.length;
+    });
+  while (cursor.offset < end && length < HEAD_LIMIT) {
+    const pos = cursor.offset;
+    const next = Math.min(end, pos + (inflate ? 16 * 1024 : PROBE_SIZE));
+    const bytes =
+      pos === 0 && first.length >= 30
+        ? first
+        : new Uint8Array(await file.slice(start + pos, start + next).arrayBuffer());
+    if (inflate) {
+      // A kilobyte of deflate can expand a thousandfold.
+      for (let i = 0; i < bytes.length && length < HEAD_LIMIT; i += 1024) {
+        inflate.push(bytes.subarray(i, i + 1024));
+      }
+      cursor.offset += bytes.length;
     }
-    const size = getImageSize(head.subarray(0, length));
-    if (size) return [size.width, size.height];
+    const size = head ? getImageSize(head.subarray(0, length)) : getImageSize(bytes, cursor);
+    if (size) return size.width > size.height;
+    if (pos === cursor.offset) break;
   }
-  return null;
+  return false;
 };
 
 type Section = Pick<SectionItem, 'id' | 'pageSpread'>;
 
-// The native app measures the pages in Rust. On the web an in-memory file is
-// read here; a streamed one is left alone, as each page would cost a request.
-const getPageSizes = async (
-  file: File,
-  entries: Entry[],
-  nativeFilePath?: string,
-): Promise<PageSizes> => {
+/** Paths of the pages in a comic archive that are wider than they are tall. */
+export const measureWidePages = async (file: File, entries: Entry[], nativeFilePath?: string) => {
   if (isTauriAppPlatform()) {
-    if (!nativeFilePath) return {};
-    return invoke<PageSizes>('get_comic_page_sizes', { filePath: nativeFilePath }).catch(
-      () => ({}),
+    if (!nativeFilePath) return [];
+    const sizes: PageSizes = await invoke<PageSizes>('get_comic_page_sizes', {
+      filePath: nativeFilePath,
+    }).catch(() => ({}));
+    return Object.entries(sizes).flatMap(([path, [width, height]]) =>
+      width > height ? [path] : [],
     );
   }
-  if (file instanceof RemoteFile) return {};
-  const sizes: PageSizes = {};
+  if (file instanceof RemoteFile) return [];
+  // The ZIP loader uses the last entry when a name occurs twice.
+  const pages = new Map<string, Entry>();
   for (const entry of entries) {
-    if (!/\.(jpe?g|png|gif|bmp|webp)$/i.test(entry.filename)) continue;
-    const size = await readPageSize(file, entry).catch(() => null);
-    if (size) sizes[entry.filename] = size;
+    if (/\.(jpe?g|png|gif|bmp|webp)$/i.test(entry.filename)) pages.set(entry.filename, entry);
   }
-  return sizes;
+  const results = await runWithConcurrency([...pages.values()], 4, (entry) => isWide(file, entry));
+  return results.flatMap((row) => ('result' in row && row.result ? [row.item.filename] : []));
 };
-
-/** Paths of the pages in a comic archive that are wider than they are tall. */
-export const measureWidePages = async (file: File, entries: Entry[], nativeFilePath?: string) =>
-  Object.entries(await getPageSizes(file, entries, nativeFilePath))
-    .filter(([, [width, height]]) => width > height)
-    .map(([path]) => path);
 
 export interface WidePagesOptions {
   /** The wide pages an earlier open found: no page is measured up front. */
@@ -90,16 +89,8 @@ export interface WidePagesOptions {
 export const getWidePages = (sections: Section[]) =>
   sections.filter((section) => section.pageSpread === 'center').map((section) => section.id);
 
-/**
- * Lays out each wide page of a comic on its own. A double-page spread is
- * usually stored as one wide image; paired with the next page it would show at
- * half size and push every later page onto the wrong side.
- *
- * The returned loader measures each page as its image loads. A streamed comic
- * can only be measured then, and the renderer regroups the spreads when a page
- * it loads comes back wide; `onFound` then gets every wide page so far. Once
- * the book is built, `attach` marks the pages already known to be wide.
- */
+// A wide image occupies both pages. For streamed comics and failed probes,
+// detect it as the image loads so the renderer can regroup later pages.
 export const trackWidePages = <L extends { loadBlob: (name: string) => Promise<unknown> | null }>(
   loader: L,
   onFound?: (ids: string[]) => void,
@@ -112,8 +103,7 @@ export const trackWidePages = <L extends { loadBlob: (name: string) => Promise<u
         const blob = await loader.loadBlob(name);
         const section = sections.find((s) => s.id === name);
         if (blob instanceof Blob && section && section.pageSpread !== 'center') {
-          const size = getImageSize(new Uint8Array(await blob.slice(0, HEAD_LIMIT).arrayBuffer()));
-          if (size && size.width > size.height) {
+          if (await isWide(blob).catch(() => false)) {
             section.pageSpread = 'center';
             onFound?.(getWidePages(sections));
           }

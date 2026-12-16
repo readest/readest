@@ -2,6 +2,7 @@
 // #6210: a comic's double-page spread is usually stored as one wide image.
 // Paired with the next page it shows at half size and shifts every later page
 // to the wrong side, so a wide page is laid out as a spread of its own.
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 
@@ -103,6 +104,15 @@ describe('CBZ double-page spreads (#6210)', () => {
       '03.png': undefined,
       '04.png': 'center',
     });
+  });
+
+  it('reads the sizes of all seven scans from small prefixes', async () => {
+    const data = readFileSync(new URL('../fixtures/data/sample-metadata.cbz', import.meta.url));
+    const sizes = vi.mocked(getImageSize).mockClear().mock;
+    await new DocumentLoader(new File([data], 'sample.cbz'), { widePages: {} }).open();
+    expect(sizes.results.filter(({ value }) => value)).toHaveLength(7);
+    // One PNG needs a full 16 KB deflate block. The other six scans need only their headers.
+    expect(sizes.calls.reduce((sum, [bytes]) => sum + bytes.length, 0)).toBeLessThan(32 * 1024);
   });
 
   it('stops inflating a page at the header limit', async () => {
