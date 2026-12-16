@@ -39,6 +39,11 @@ mod backup_zip;
 #[path = "../../../readest-app/src-tauri/src/dir_scanner.rs"]
 #[rustfmt::skip]
 mod dir_scanner;
+// readest-app's Read Aloud pack writer: compaction writes a chapter's pack from the book's TTS
+// cache database in Rust. Without it a chapter of cached sentences stays unpacked.
+#[path = "../../../readest-app/src-tauri/src/tts_pack.rs"]
+#[rustfmt::skip]
+mod tts_pack;
 
 /// The path check cover_thumbnail.rs takes from readest-app's transfer_file.rs.
 mod transfer_file {
@@ -195,7 +200,8 @@ fn main() {
             dir_scanner::read_dir,
             backup_zip::write_backup_zip,
             backup_zip::extract_backup_zip,
-            cover_thumbnail::optimize_cover_thumbnails
+            cover_thumbnail::optimize_cover_thumbnails,
+            tts_pack::tts_write_pack
         ])
         .setup(|app| {
             // Books opened with the app: readable through the fs plugin, and handed to the

@@ -40,6 +40,10 @@ tauri-plugin-turso = { path = "../../readest-app/src-tauri/plugins/tauri-plugin-
 [target.'cfg(target_env = "musl")'.dependencies]
 mimalloc = { version = "=0.1.52", default-features = false, features = ["override", "v2"] }
 
+# readest-app's tts_pack.rs tests run on tokio.
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
+
 [build-dependencies]
 tauri-build = { path = "../vendor/tauri/crates/tauri-build" }
 
