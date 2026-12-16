@@ -91,7 +91,10 @@ export interface MediaProxyGrant {
    * reaches the DOM and a refreshed token leaves the track URL untouched.
    */
   authorization?: string;
-  // Extra HTTP headers (e.g. reverse-proxy auth) forwarded proxy-side alongside authorization.
+  /**
+   * Extra headers to send there (a reverse proxy's own auth). Replaces the
+   * set registered before; `{}` clears it.
+   */
   headers?: Record<string, string>;
   /** The server accepts a self-signed certificate (see `allowsSelfSignedCert`). */
   allowSelfSignedCert?: boolean;
@@ -123,11 +126,11 @@ export const getMediaProxyBase = async (grant?: MediaProxyGrant): Promise<string
     }
     const selfSigned = [...origins].filter((origin) => !strict.has(origin));
     const auth = grant?.authorization ? { [grant.origin]: grant.authorization } : undefined;
-    const headers = grant?.headers !== undefined ? { [grant.origin]: grant.headers } : undefined;
+    const headers = grant?.headers ? { [grant.origin]: grant.headers } : undefined;
     return await invoke<string>('get_media_proxy_base', {
       origins: [...origins],
       auth,
-      ...(headers !== undefined ? { headers } : {}),
+      headers,
       selfSigned,
     });
   } catch (error) {

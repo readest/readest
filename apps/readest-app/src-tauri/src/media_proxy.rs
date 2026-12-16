@@ -58,12 +58,9 @@ type ProxyBody = BoxBody<Bytes, std::io::Error>;
 // How long to wait for the upstream to send response HEADERS. `connect_timeout`
 // on the client bounds only the TCP/TLS handshake; an upstream that completes
 // it then withholds headers would otherwise park `send()` (and the WebView
-// request) forever. Slow NAS / reverse-proxy setups need more than 10s on cold
-// reads, while READ_TIMEOUT bounds per-chunk stalls without capping total
-// stream length.
-const HEADER_TIMEOUT: Duration = Duration::from_secs(30);
-const READ_TIMEOUT: Duration = Duration::from_secs(30);
-const TCP_KEEPALIVE: Duration = Duration::from_secs(30);
+// request) forever. The response BODY is never timed out - a long track stream
+// is expected.
+const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How the proxy may reach one upstream origin.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -71,7 +68,8 @@ struct Grant {
     /// `Authorization` header to send there (None for a server that
     /// authenticates another way).
     auth: Option<String>,
-    /// Extra HTTP headers (e.g. reverse-proxy auth) to forward to this origin.
+    /// Other headers to send there: what a reverse proxy in front of the
+    /// server may require (Cloudflare Access and the like).
     headers: HashMap<String, String>,
     /// The user opted this server into self-signed/mismatched certificates.
     self_signed: bool,
@@ -127,7 +125,8 @@ static PROXY: OnceCell<Proxy> = OnceCell::const_new();
 /// Base URL (`http://127.0.0.1:<port>/<secret>`) of the media proxy, started
 /// on first use and kept for the life of the process. `origins` are the
 /// configured server origins the caller may stream from, `auth` the
-/// `Authorization` header to send to any of them that needs one, and
+/// `Authorization` header to send to any of them that needs one, `headers` any
+/// other headers to send there (an origin listed replaces its set), and
 /// `self_signed` the origins the user opted into self-signed certificates. All
 /// are merged into the allowlist on every call, so a server added mid-session
 /// is reachable without restarting the proxy, a refreshed token replaces the
@@ -224,8 +223,8 @@ fn register(
     for (origin, header) in auth {
         allow.entry(origin).or_default().auth = Some(header);
     }
-    for (origin, custom_headers) in headers {
-        allow.entry(origin).or_default().headers = custom_headers;
+    for (origin, set) in headers {
+        allow.entry(origin).or_default().headers = set;
     }
 }
 
@@ -248,8 +247,6 @@ impl Clients {
                 .danger_accept_invalid_hostnames(accept_invalid)
                 .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(Duration::from_secs(10))
-                .read_timeout(READ_TIMEOUT)
-                .tcp_keepalive(TCP_KEEPALIVE)
                 .build()
                 .map_err(|e| format!("media proxy: client: {e}"))
         };
@@ -512,27 +509,6 @@ async fn send_with_timeout(
     }
 }
 
-fn is_forbidden_custom_header(name: &str, has_auth: bool) -> bool {
-    if has_auth && name.eq_ignore_ascii_case("authorization") {
-        return true;
-    }
-    matches!(
-        name.to_ascii_lowercase().as_str(),
-        "host"
-            | "range"
-            | "connection"
-            | "keep-alive"
-            | "proxy-authenticate"
-            | "proxy-authorization"
-            | "proxy-connection"
-            | "te"
-            | "trailer"
-            | "transfer-encoding"
-            | "upgrade"
-            | "content-length"
-    )
-}
-
 async fn forward(
     req: Request<Incoming>,
     secret: &str,
@@ -557,20 +533,7 @@ async fn forward(
 
     let mut upstream = clients.for_grant(&grant).get(target.clone());
     for (name, value) in &grant.headers {
-        if is_forbidden_custom_header(name, grant.auth.is_some()) {
-            continue;
-        }
-        match (
-            reqwest::header::HeaderName::from_bytes(name.as_bytes()),
-            reqwest::header::HeaderValue::from_str(value),
-        ) {
-            (Ok(header_name), Ok(header_value)) => {
-                upstream = upstream.header(header_name, header_value);
-            }
-            _ => {
-                log::warn!("media proxy: ignoring invalid custom header {name:?}");
-            }
-        }
+        upstream = upstream.header(name, value);
     }
     if let Some(value) = grant.auth {
         upstream = upstream.header(AUTHORIZATION, value);
@@ -799,6 +762,63 @@ mod tests {
         assert_eq!(res.headers()[CONTENT_TYPE], "audio/mpeg");
         assert_eq!(res.headers()[ACCEPT_RANGES], "bytes");
         assert_eq!(res.bytes().await.unwrap().as_ref(), &track()[100..200]);
+    }
+
+    /// A reverse proxy in front of the server (Cloudflare Access and the like)
+    /// refuses a request without its own header, so the origin's headers go
+    /// upstream along with its bearer.
+    #[tokio::test]
+    async fn sends_the_origins_headers_upstream() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                tokio::spawn(async move {
+                    let gate = service_fn(|req: Request<Incoming>| async move {
+                        let headers = req.headers();
+                        let passed = headers.get("x-proxy-auth").is_some_and(|v| v == "s3cret")
+                            && headers
+                                .get(AUTHORIZATION)
+                                .is_some_and(|v| v == "Bearer jwt");
+                        Ok::<_, Infallible>(
+                            Response::builder()
+                                .status(if passed { 200 } else { 403 })
+                                .body(Full::new(Bytes::new()))
+                                .unwrap(),
+                        )
+                    });
+                    let _ = http1::Builder::new()
+                        .serve_connection(TokioIo::new(stream), gate)
+                        .await;
+                });
+            }
+        });
+        let track_url =
+            format!("http://127.0.0.1:{port}/bookorbit/api/v1/audiobooks/8/assets/a/content");
+        let origins: Origins = Arc::new(RwLock::new(HashMap::from([(
+            origin_of(&track_url),
+            Grant {
+                auth: Some("Bearer jwt".to_string()),
+                headers: HashMap::from([("X-Proxy-Auth".to_string(), "s3cret".to_string())]),
+                self_signed: false,
+            },
+        )])));
+        let clients = Clients {
+            verified: test_client(),
+            self_signed: test_client(),
+        };
+        let base = start(clients, origins, Arc::new(RwLock::new(HashMap::new())))
+            .await
+            .unwrap();
+
+        let res = test_client()
+            .get(proxied(&base, &track_url))
+            .send()
+            .await
+            .unwrap();
+
+        assert_eq!(res.status(), 200);
     }
 
     #[tokio::test]
@@ -1136,8 +1156,7 @@ mod tests {
                 "http://books.example:13380".to_string(),
                 Grant {
                     auth: Some("Bearer jwt".to_string()),
-                    headers: HashMap::new(),
-                    self_signed: false,
+                    ..Grant::default()
                 },
             ),
         ]));
@@ -1160,23 +1179,19 @@ mod tests {
         let mut allow = HashMap::new();
         let abs = "https://abs.example".to_string();
         let home = "https://home.example".to_string();
+        let gate = HashMap::from([("X-Proxy-Auth".to_string(), "s3cret".to_string())]);
         register(
             &mut allow,
             vec![abs.clone(), home.clone()],
             HashMap::from([(home.clone(), "Bearer t".to_string())]),
-            HashMap::from([(
-                home.clone(),
-                HashMap::from([("X-Proxy-Auth".to_string(), "secret".to_string())]),
-            )]),
+            HashMap::from([(home.clone(), gate.clone())]),
             vec![home.clone()],
         );
         assert!(!allow[&abs].self_signed);
         assert!(allow[&home].self_signed);
         assert_eq!(allow[&home].auth.as_deref(), Some("Bearer t"));
-        assert_eq!(
-            allow[&home].headers.get("X-Proxy-Auth").map(String::as_str),
-            Some("secret")
-        );
+        assert_eq!(allow[&home].headers, gate);
+        assert!(allow[&abs].headers.is_empty());
 
         register(
             &mut allow,
@@ -1186,37 +1201,19 @@ mod tests {
             vec![],
         );
         assert!(!allow[&home].self_signed);
-        // The token and custom headers registered earlier survive a call that doesn't resend them.
+        // The token and headers registered earlier survive a call that doesn't
+        // resend them (Audiobookshelf's calls carry neither).
         assert_eq!(allow[&home].auth.as_deref(), Some("Bearer t"));
-        assert_eq!(
-            allow[&home].headers.get("X-Proxy-Auth").map(String::as_str),
-            Some("secret")
-        );
-    }
+        assert_eq!(allow[&home].headers, gate);
 
-    #[test]
-    fn forbidden_custom_headers_are_filtered() {
-        for blocked in [
-            "Host",
-            "host",
-            "Range",
-            "Connection",
-            "Keep-Alive",
-            "Proxy-Authenticate",
-            "Proxy-Authorization",
-            "Proxy-Connection",
-            "TE",
-            "Trailer",
-            "Transfer-Encoding",
-            "Upgrade",
-            "Content-Length",
-        ] {
-            assert!(is_forbidden_custom_header(blocked, false), "{blocked}");
-            assert!(is_forbidden_custom_header(blocked, true), "{blocked}");
-        }
-        assert!(is_forbidden_custom_header("Authorization", true));
-        assert!(!is_forbidden_custom_header("Authorization", false));
-        assert!(!is_forbidden_custom_header("CF-Access-Client-Id", true));
-        assert!(!is_forbidden_custom_header("X-Proxy-Auth", true));
+        // An empty set clears them: the user removed the headers.
+        register(
+            &mut allow,
+            vec![home.clone()],
+            HashMap::new(),
+            HashMap::from([(home.clone(), HashMap::new())]),
+            vec![],
+        );
+        assert!(allow[&home].headers.is_empty());
     }
 }

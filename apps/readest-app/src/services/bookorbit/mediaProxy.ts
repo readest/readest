@@ -34,58 +34,25 @@ const originOf = (serverUrl: string): string | null => {
   }
 };
 
-const normalizeBaseUrl = (serverUrl: string): string => {
-  try {
-    const url = new URL(serverUrl);
-    return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
-  } catch {
-    return serverUrl.trim().replace(/\/+$/, '');
-  }
-};
-
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
-const refreshInFlightByOrigin = new Map<string, Promise<boolean>>();
 
-// Stops the background proxy refresh interval (used by tests for teardown).
-export const stopBookOrbitMediaProxyRefresh = (): void => {
-  if (refreshTimer !== null) {
-    clearInterval(refreshTimer);
-    refreshTimer = null;
+/** Re-register the origin with a freshly minted token. */
+const refresh = async (): Promise<void> => {
+  const client = createBookOrbitClient();
+  const origin = client && originOf(client.serverUrl);
+  if (!client || !origin) return;
+  try {
+    await client.refreshAccessToken();
+    await getMediaProxyBase({
+      origin,
+      authorization: `Bearer ${client.accessToken}`,
+      headers: client.customHeaders,
+      allowSelfSignedCert: client.allowSelfSignedCert,
+    });
+  } catch {
+    // A server that is briefly unreachable keeps the token it has; the next
+    // tick tries again.
   }
-};
-
-const registerClientWithProxy = (client: BookOrbitClient, origin: string): Promise<string | null> =>
-  getMediaProxyBase({
-    origin,
-    authorization: `Bearer ${client.accessToken}`,
-    headers: client.customHeaders,
-    allowSelfSignedCert: client.allowSelfSignedCert,
-  });
-
-// Re-authenticate and re-register the origin, deduped per origin across concurrent callers.
-export const refreshBookOrbitMediaProxy = (client?: BookOrbitClient): Promise<boolean> => {
-  const target = client ?? createBookOrbitClient();
-  const origin = target && originOf(target.serverUrl);
-  if (!target || !origin) return Promise.resolve(false);
-  const existing = refreshInFlightByOrigin.get(origin);
-  if (existing) return existing;
-  const run = (async () => {
-    try {
-      await target.refreshAccessToken();
-      const base = await registerClientWithProxy(target, origin);
-      return base !== null;
-    } catch {
-      // A server that is briefly unreachable keeps the token it has; the next
-      // tick or retry tries again.
-      return false;
-    }
-  })().finally(() => {
-    if (refreshInFlightByOrigin.get(origin) === run) {
-      refreshInFlightByOrigin.delete(origin);
-    }
-  });
-  refreshInFlightByOrigin.set(origin, run);
-  return run;
 };
 
 /**
@@ -107,21 +74,18 @@ export const openBookOrbitMediaProxy = async (
       return null;
     }
   }
-  const base = await registerClientWithProxy(client, origin);
+  const base = await getMediaProxyBase({
+    origin,
+    authorization: `Bearer ${client.accessToken}`,
+    headers: client.customHeaders,
+    allowSelfSignedCert: client.allowSelfSignedCert,
+  });
   if (!base) return null;
 
   // Kept for the life of the process rather than per session: a media element
   // can request bytes long after the track was loaded, and the timer is one
   // login every ten minutes against the user's own server.
-  if (!refreshTimer) {
-    refreshTimer = setInterval(() => void refreshBookOrbitMediaProxy(), PROXY_REFRESH_MS);
-    if (typeof refreshTimer === 'object' && 'unref' in refreshTimer) {
-      refreshTimer.unref();
-    }
-  }
-  const baseUrl = normalizeBaseUrl(client.serverUrl);
-  return (contentPath: string) => {
-    const path = contentPath.startsWith('/') ? contentPath : `/${contentPath}`;
-    return proxiedMediaUrl(base, `${baseUrl}${path}`);
-  };
+  if (!refreshTimer) refreshTimer = setInterval(() => void refresh(), PROXY_REFRESH_MS);
+  // The server URL, not its origin: a server under a subpath serves its assets there too.
+  return (contentPath: string) => proxiedMediaUrl(base, `${client.serverUrl}${contentPath}`);
 };

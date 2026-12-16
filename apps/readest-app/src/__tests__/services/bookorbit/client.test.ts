@@ -80,6 +80,28 @@ describe('BookOrbitClient', () => {
     expect(onTokensUpdated).toHaveBeenCalledWith({ accessToken: 'fresh-token' });
   });
 
+  // A reverse proxy in front of the server (Cloudflare Access and the like)
+  // refuses any request without its own headers, signing in included.
+  it('sends the custom headers when signing in', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json({ message: 'Unauthorized' }, 401))
+      .mockResolvedValueOnce(json({ accessToken: 'fresh-token', user: {} }))
+      .mockResolvedValueOnce(json(manifest));
+    const client = new BookOrbitClient(
+      { ...server, customHeaders: { 'CF-Access-Client-Id': 'id-1' } },
+      { onTokensUpdated: vi.fn() },
+    );
+
+    await client.getManifest(9);
+
+    const [url, init] = fetchMock.mock.calls[1]!;
+    expect(url).toBe('http://localhost:13380/api/v1/auth/login');
+    expect(init.headers).toMatchObject({
+      'CF-Access-Client-Id': 'id-1',
+      'Content-Type': 'application/json',
+    });
+  });
+
   it('logs in once when concurrent requests all see 401', async () => {
     fetchMock.mockImplementation(
       async (url: string, init?: { headers?: Record<string, string> }) => {
@@ -187,83 +209,5 @@ describe('BookOrbitClient (API) – TLS certificate checks', () => {
 
     expect(fetchMock.mock.calls[0]![1]).not.toHaveProperty('danger');
     expect(fetchMock.mock.calls[1]![1]).toHaveProperty('danger');
-  });
-});
-
-describe('BookOrbitClient - subpath URLs & customHeaders', () => {
-  it.each([
-    ['https://example.com/bookorbit', 'https://example.com/bookorbit/api/v1/audiobooks/9/manifest'],
-    [
-      'https://example.com/bookorbit///',
-      'https://example.com/bookorbit/api/v1/audiobooks/9/manifest',
-    ],
-    [
-      'https://example.com/nested/sub/path/',
-      'https://example.com/nested/sub/path/api/v1/audiobooks/9/manifest',
-    ],
-    [
-      'https://example.com/bookorbit/?debug=1#top',
-      'https://example.com/bookorbit/api/v1/audiobooks/9/manifest',
-    ],
-  ])('normalizes serverUrl %s to %s', async (serverUrl, expected) => {
-    fetchMock.mockResolvedValueOnce(json(manifest));
-    const client = new BookOrbitClient({ ...server, serverUrl }, { onTokensUpdated: vi.fn() });
-
-    await client.getManifest(9);
-
-    expect(fetchMock.mock.calls[0]![0]).toBe(expected);
-  });
-
-  it('forwards customHeaders on login and API requests with case-insensitive override', async () => {
-    fetchMock
-      .mockResolvedValueOnce(json({}, 401))
-      .mockResolvedValueOnce(json({ accessToken: 'fresh' }))
-      .mockResolvedValueOnce(new Response('audio', { status: 200 }));
-
-    const client = new BookOrbitClient(
-      {
-        ...server,
-        customHeaders: {
-          'CF-Access-Client-Id': 'old',
-          'cf-access-client-id': 'id-1',
-          authorization: 'Bearer spoofed',
-          'content-type': 'text/plain',
-          accept: 'text/html',
-        },
-      },
-      { onTokensUpdated: vi.fn() },
-    );
-
-    expect(client.customHeaders).toEqual({
-      'cf-access-client-id': 'id-1',
-      authorization: 'Bearer spoofed',
-      'content-type': 'text/plain',
-      accept: 'text/html',
-    });
-
-    const res = await client.fetchAsset('/api/v1/audiobooks/9/assets/a/content');
-    expect(res.status).toBe(200);
-
-    const loginHeaders = fetchMock.mock.calls[1]![1].headers as Record<string, string>;
-    expect(loginHeaders['cf-access-client-id']).toBe('id-1');
-    expect(loginHeaders['Content-Type']).toBe('application/json');
-    expect(loginHeaders['content-type']).toBeUndefined();
-    expect(loginHeaders['Accept']).toBe('application/json');
-    expect(loginHeaders['accept']).toBeUndefined();
-
-    const retryHeaders = fetchMock.mock.calls[2]![1].headers as Record<string, string>;
-    expect(retryHeaders['cf-access-client-id']).toBe('id-1');
-    expect(retryHeaders['Authorization']).toBe('Bearer fresh');
-    expect(retryHeaders['authorization']).toBeUndefined();
-  });
-
-  it('returns non-401 upstream errors from fetchAsset without triggering login', async () => {
-    fetchMock.mockResolvedValueOnce(new Response('upstream down', { status: 503 }));
-    const client = new BookOrbitClient(server, { onTokensUpdated: vi.fn() });
-
-    const res = await client.fetchAsset('/api/v1/audiobooks/9/assets/a/content');
-
-    expect(res.status).toBe(503);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
