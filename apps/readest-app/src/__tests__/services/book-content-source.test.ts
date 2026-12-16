@@ -7,6 +7,7 @@ import {
   loadBookContent,
 } from '@/services/bookService';
 import { resolveBookContentSource } from '@/services/bookContent';
+import { deleteBook } from '@/services/cloudService';
 import { useABSServerStore } from '@/store/absServerStore';
 import { getLocalBookFilename } from '@/utils/book';
 import type { Book } from '@/types/book';
@@ -162,5 +163,47 @@ describe('ABS ebook content source', () => {
     await loadBookContent(fs, absEbook());
 
     expect(fs.openFile).toHaveBeenCalledWith(path, 'None', undefined, expect.any(Function));
+  });
+
+  // The download is named after sourceTitle, which the reader then sets to the
+  // EPUB's own title and the library sync sets back to the server's (#8765).
+  const downloadedUnderServerTitle = () => {
+    const book = { ...absEbook(), sourceTitle: 'EPUB Title', absDownloadedAt: 1 };
+    const fs = makeFs({ existing: [['bookhash/Server Title.abs', 'Books']] });
+    vi.mocked(fs.readDir).mockResolvedValue([
+      { path: 'cover.png', size: 1 },
+      { path: 'config.json', size: 1 },
+      { path: 'Server Title.abs', size: 1 },
+    ]);
+    return { book, fs };
+  };
+
+  test('opens a download saved under another title instead of streaming (#8765)', async () => {
+    const { book, fs } = downloadedUnderServerTitle();
+
+    const source = await resolveBookContentSource(fs, book);
+
+    expect(source).toMatchObject({
+      kind: 'managed',
+      path: 'bookhash/Server Title.abs',
+      base: 'Books',
+    });
+  });
+
+  test('Remove Offline Download deletes a download saved under another title (#8765)', async () => {
+    const { book, fs } = downloadedUnderServerTitle();
+
+    await deleteBook(fs, book, 'local');
+
+    expect(fs.removeFile).toHaveBeenCalledWith('bookhash/Server Title.abs', 'Books');
+    expect(book.absDownloadedAt).toBeNull();
+  });
+
+  test('streams a book with no offline download, whatever its folder holds', async () => {
+    const { book, fs } = downloadedUnderServerTitle();
+
+    const source = await resolveBookContentSource(fs, { ...book, absDownloadedAt: null });
+
+    expect(source).toMatchObject({ kind: 'url', path });
   });
 });
