@@ -271,6 +271,7 @@ describe('cloudService', () => {
         // The user's original "read in place" file lives outside Books/<hash>/
         // and must be left untouched — deleting a book from Readest never
         // removes the user's source file.
+        expect(mockFs.exists).not.toHaveBeenCalledWith(book.filePath, 'None');
         expect(mockFs.removeFile).not.toHaveBeenCalledWith('/Users/me/Library/sample.epub', 'None');
         // ...but the app-generated metadata sidecar directory is still wiped.
         expect(mockFs.removeDir).toHaveBeenCalledWith(book.hash, 'Books', true);
@@ -282,6 +283,7 @@ describe('cloudService', () => {
 
         await deleteBook(mockFs, book, 'purge');
 
+        expect(mockFs.readDir).not.toHaveBeenCalled();
         expect(mockFs.removeDir).not.toHaveBeenCalled();
         expect(book.downloadedAt).toBeNull();
       });
