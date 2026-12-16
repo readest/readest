@@ -74,6 +74,22 @@ describe('BooxHandwritingBackend', () => {
     expect(h.startRawDrawing).not.toHaveBeenCalled();
   });
 
+  it('starts with the latest pen when it changes while the session opens', async () => {
+    const backend = new BooxHandwritingBackend();
+    const started = backend.start(rect, (x, y) => [x, y], pen);
+    await backend.update(rect, { ...pen, erasing: true });
+    await started;
+    expect(h.startRawDrawing).toHaveBeenLastCalledWith({ ...pen, ...rect, erasing: true });
+  });
+
+  it('does not draw when stopped while the session opens', async () => {
+    const backend = new BooxHandwritingBackend();
+    const started = backend.start(rect, (x, y) => [x, y], pen);
+    await backend.stop();
+    await started;
+    expect(h.startRawDrawing).not.toHaveBeenCalled();
+  });
+
   it('subscribes to pen batches once per session', async () => {
     const backend = new BooxHandwritingBackend();
     await backend.start(rect, (x, y) => [x, y], pen);

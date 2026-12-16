@@ -22,6 +22,8 @@ export class BooxHandwritingBackend {
   private toPage: ((x: number, y: number) => InkPoint) | null = null;
   private listener: BooxBatchListener | null = null;
   private unlisten: (() => void) | null = null;
+  /** What to draw with; null when stopped. */
+  private request: StartRawDrawingRequest | null = null;
 
   onBatch(listener: BooxBatchListener) {
     this.listener = listener;
@@ -29,6 +31,7 @@ export class BooxHandwritingBackend {
 
   async start(region: PageRect, toPage: (x: number, y: number) => InkPoint, pen: BooxPen) {
     this.toPage = toPage;
+    this.request = { ...region, ...pen };
     if (!this.unlisten) {
       const { addPluginListener } = await import('@tauri-apps/api/core');
       const handle = await addPluginListener<PenStrokeBatch>(
@@ -36,21 +39,26 @@ export class BooxHandwritingBackend {
         'pen-stroke-batch',
         (batch) => this.handleBatch(batch),
       );
+      // Stopped meanwhile.
+      if (!this.request) return void handle.unregister();
       this.unlisten = () => void handle.unregister();
     }
-    await startRawDrawing({ ...region, ...pen });
+    // Not the arguments: the pen may have changed while the listener registered.
+    await startRawDrawing(this.request);
   }
 
   /** Re-issue the session with a new region or pen; a no-op when stopped. */
   async update(region: PageRect, pen: BooxPen) {
-    if (!this.unlisten) return;
-    await startRawDrawing({ ...region, ...pen });
+    if (!this.request) return;
+    this.request = { ...region, ...pen };
+    if (this.unlisten) await startRawDrawing(this.request);
   }
 
   async stop() {
     this.unlisten?.();
     this.unlisten = null;
     this.toPage = null;
+    this.request = null;
     await stopRawDrawing();
   }
 
