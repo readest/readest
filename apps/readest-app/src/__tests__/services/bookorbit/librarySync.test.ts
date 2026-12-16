@@ -329,6 +329,85 @@ describe('BookOrbit bookshelf sync against the store', () => {
     expect(server.manifestReads).toBe(1);
   });
 
+  it('keeps each entry under its file hash on a pass that does not read the catalog', async () => {
+    enableSync();
+    const stub = makeBook({
+      hash: 'file-hash',
+      metadata: makeMeta({
+        bookOrbitSource: 'bookorbit:ebook:42:101',
+        bookOrbitFileHash: 'file-hash',
+      }),
+    });
+    useLibraryStore.setState({ library: [stub], libraryLoaded: true });
+    server.cards = [makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] })];
+    server.hashes = new Map();
+    server.manifestReads = 0;
+
+    await syncBookOrbitLibrary(makeAppService());
+
+    const live = useLibraryStore.getState().library.filter((b) => !b.deletedAt);
+    expect(live.map((b) => [b.hash, b.metadata?.bookOrbitFileHash])).toEqual([
+      ['file-hash', 'file-hash'],
+    ]);
+    expect(server.manifestReads).toBe(0);
+  });
+
+  it('moves an entry listed before the server had its hash to the file hash', async () => {
+    enableSync();
+    const stub = makeBook({
+      hash: 'source-hash',
+      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:42:101' }),
+    });
+    useLibraryStore.setState({ library: [stub], libraryLoaded: true });
+    server.cards = [makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] })];
+    server.hashes = new Map([[101, 'file-hash']]);
+
+    await syncBookOrbitLibrary(makeAppService());
+
+    const live = useLibraryStore.getState().library.filter((b) => !b.deletedAt);
+    expect(live.map((b) => b.hash)).toEqual(['file-hash']);
+  });
+
+  describe('with an older removed entry for the same book', () => {
+    const live = () =>
+      makeBook({
+        hash: 'file-hash',
+        metadata: makeMeta({
+          bookOrbitSource: 'bookorbit:ebook:42:101',
+          bookOrbitFileHash: 'file-hash',
+        }),
+      });
+    const removed = () =>
+      makeBook({
+        hash: 'source-hash',
+        deletedAt: 300,
+        metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:42:101' }),
+      });
+
+    it('reuses the live entry hash instead of reading the catalog', async () => {
+      enableSync();
+      useLibraryStore.setState({ library: [live(), removed()], libraryLoaded: true });
+      server.cards = [makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] })];
+      server.hashes = new Map([[101, 'file-hash']]);
+      server.manifestReads = 0;
+
+      await syncBookOrbitLibrary(makeAppService());
+
+      expect(server.manifestReads).toBe(0);
+    });
+
+    it('removes the live entry when the server no longer lists the book', async () => {
+      enableSync();
+      useLibraryStore.setState({ library: [live(), removed()], libraryLoaded: true });
+      server.cards = [];
+
+      await syncBookOrbitLibrary(makeAppService());
+
+      const kept = useLibraryStore.getState().library.filter((b) => !b.deletedAt);
+      expect(kept.map((b) => b.hash)).toEqual([]);
+    });
+  });
+
   it('keeps Readest Cloud books when sync is turned off', async () => {
     const cloudBook = makeBook({
       hash: 'cloud-1',

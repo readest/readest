@@ -137,7 +137,9 @@ export const reconcileBookOrbitBooks = (input: {
   const existingByHash = new Map<string, Book>();
   for (const book of library) {
     const parsed = parseBookOrbitEbookSource(book.metadata?.bookOrbitSource);
-    if (parsed) existingByBookId.set(parsed.bookId, book);
+    // A replaced file leaves a removed entry for the same book: prefer the live one.
+    const prev = parsed && existingByBookId.get(parsed.bookId);
+    if (parsed && (!prev || prev.deletedAt)) existingByBookId.set(parsed.bookId, book);
     if (!book.deletedAt) existingByHash.set(book.hash, book);
   }
 
@@ -336,23 +338,26 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   );
   const cards = cardLists.flat();
 
-  // The listing has no file hashes. Read them for files not on the shelf yet,
-  // so a new entry gets the id BookOrbit and a local copy of the file share.
-  const known = new Set<number>();
+  // The listing has no file hashes. Reuse the hash each listed file was given
+  // and read the catalog only for a file without one, so a new entry gets the
+  // id BookOrbit and a local copy of the file share.
+  const knownHashes = new Map<number, string>();
   for (const book of useLibraryStore.getState().library) {
     const parsed = parseBookOrbitEbookSource(book.metadata?.bookOrbitSource);
-    if (parsed) known.add(parsed.fileId);
+    const fileHash = book.metadata?.bookOrbitFileHash;
+    if (parsed && fileHash) knownHashes.set(parsed.fileId, fileHash);
   }
-  const isNew = (card: BookOrbitBookCard) => {
+  const needsHash = (card: BookOrbitBookCard) => {
     const selected = selectPrimaryEbookFile(card.files);
-    return !!selected && !known.has(selected.file.id);
+    return !!selected && !knownHashes.has(selected.file.id);
   };
-  if (cards.some(isNew)) {
+  let hashes: Map<number, string> | undefined;
+  if (cards.some(needsHash)) {
     const { BookOrbitClient } = await import('@/services/bookorbit/BookOrbitClient');
-    const hashes = await new BookOrbitClient(bo).getFileHashes();
-    for (const file of cards.flatMap((card) => card.files ?? [])) {
-      file.fileHash ??= hashes.get(file.id);
-    }
+    hashes = await new BookOrbitClient(bo).getFileHashes();
+  }
+  for (const file of cards.flatMap((card) => card.files ?? [])) {
+    file.fileHash ??= hashes?.get(file.id) ?? knownHashes.get(file.id);
   }
 
   const now = Date.now();
