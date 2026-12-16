@@ -31,7 +31,9 @@ vi.mock('@/store/bookDataStore', () => ({
 vi.mock('@/store/readerProgressStore', () => ({ useBookProgress: () => null }));
 vi.mock('@/hooks/useTranslator', () => ({ useTranslator: () => ({ translate }) }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (text: string) => text }));
-vi.mock('@/services/translators', () => ({ getTranslators: () => [] }));
+vi.mock('@/services/translators', () => ({
+  getTranslators: () => [{ name: 'deepl', answersInHtml: true }],
+}));
 
 describe('groupTextNodesByDocument', () => {
   it('keeps text nodes from separate iframe documents in separate observer groups', () => {
@@ -358,9 +360,8 @@ describe('useTextTranslation', () => {
     vi.unstubAllGlobals();
   });
 
-  // #8721: Readest's DeepL service answers in HTML, `c&#39;est` for `c'est`. The
-  // plain-text path inserted that string as text, so the entity showed literally.
-  it('decodes entities in a plain-text translation and keeps markup-like text literal', async () => {
+  // Draws one paragraph's translation and returns the drawn text.
+  const drawTranslation = async (provider: string, reply: string) => {
     let onIntersect: IntersectionObserverCallback = () => {};
     vi.stubGlobal(
       'IntersectionObserver',
@@ -372,24 +373,42 @@ describe('useTextTranslation', () => {
         disconnect() {}
       },
     );
-    translate.mockImplementationOnce(async () => [
-      'Je suppose que c&#39;est &quot;juste&quot; R&amp;D, &lt;b&gt; ou <i>pas</i>.',
-    ]);
+    viewSettings.translationProvider = provider;
+    translate.mockImplementationOnce(async () => [reply]);
     const view = document.createElement('div');
     view.innerHTML = '<p>I guess that&#39;s just R&amp;D.</p>';
     const paragraph = view.querySelector('p')!;
+    try {
+      renderHook(() => useTextTranslation('book-1', view));
+      onIntersect(
+        [{ isIntersecting: true, target: paragraph } as unknown as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      );
+      await waitFor(() => expect(paragraph.querySelector('.translation-target')).not.toBeNull());
+      const target = paragraph.querySelector('.translation-target')!;
+      expect(target.querySelector('b, i')).toBeNull();
+      return target.textContent;
+    } finally {
+      viewSettings.translationProvider = 'bing';
+      vi.unstubAllGlobals();
+    }
+  };
 
-    renderHook(() => useTextTranslation('book-1', view));
-    onIntersect(
-      [{ isIntersecting: true, target: paragraph } as unknown as IntersectionObserverEntry],
-      {} as IntersectionObserver,
+  // #8721: Readest's DeepL service answers in HTML, `c&#39;est` for `c'est`. The
+  // plain-text path inserted that string as text, so the entity showed literally.
+  it('decodes a plain-text reply from a provider that answers in HTML', async () => {
+    const drawn = await drawTranslation(
+      'deepl',
+      'Je suppose que c&#39;est &quot;juste&quot; R&amp;D, &lt;b&gt; ou <i>pas</i>.',
     );
+    expect(drawn).toBe('Je suppose que c\'est "juste" R&D, <b> ou <i>pas</i>.');
+  });
 
-    await waitFor(() => expect(paragraph.querySelector('.translation-target')).not.toBeNull());
-    const target = paragraph.querySelector('.translation-target')!;
-    expect(target.textContent).toBe('Je suppose que c\'est "juste" R&D, <b> ou <i>pas</i>.');
-    expect(target.querySelector('b, i')).toBeNull();
-    vi.unstubAllGlobals();
+  // A plain-text reply is text: decoding it would turn `&not…` into `¬…` and
+  // `&amp;` into `&`.
+  it('draws a reply from a plain-text provider as it came', async () => {
+    const reply = 'Voir https://example.com/?a=1&notebook=2 et &amp; &copy2026.';
+    expect(await drawTranslation('bing', reply)).toBe(reply);
   });
 
   it('drops the DOM work when a translation resolves after unmount', async () => {

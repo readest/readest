@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, renderHook } from '@testing-library/react';
 
-// #8721: a plain-text translation is decoded before it is drawn. Book sections
+// #8721: DeepL's HTML-encoded plain-text reply is decoded before it is drawn. Book sections
 // are usually XHTML, where innerHTML is parsed as XML: decoding there would throw
 // on a bare `&` or on `&nbsp;` and drop the paragraph's translation.
 const translate = vi.hoisted(() =>
@@ -23,7 +23,9 @@ vi.mock('@/store/bookDataStore', () => ({
 vi.mock('@/store/readerProgressStore', () => ({ useBookProgress: () => null }));
 vi.mock('@/hooks/useTranslator', () => ({ useTranslator: () => ({ translate }) }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (text: string) => text }));
-vi.mock('@/services/translators', () => ({ getTranslators: () => [] }));
+vi.mock('@/services/translators', () => ({
+  getTranslators: () => [{ name: 'deepl', answersInHtml: true }],
+}));
 
 import { useTextTranslation } from '@/app/reader/hooks/useTextTranslation';
 
