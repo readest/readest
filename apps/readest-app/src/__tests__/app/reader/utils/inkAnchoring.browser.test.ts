@@ -202,4 +202,25 @@ describe('a stroke stays where it was drawn until the text moves', () => {
     expect(Math.min(...xs)).toBeCloseTo(80, 0);
     expect(Math.max(...xs)).toBeCloseTo(140, 0);
   });
+
+  // The mark's word goes on on the next line, and the pen runs past the first one's end.
+  it('keeps an underline past the end of a line whose word breaks', async () => {
+    const { text, anchoring } = await setup({
+      body: '<p style="margin:0;width:100px;word-break:break-all">Extraordinarily</p>',
+      style: 'line-height:24px',
+    });
+    const range = text.ownerDocument.createRange();
+    range.selectNodeContents(text);
+    const [first, second] = [...range.getClientRects()];
+    expect(second, 'the word breaks across two lines').toBeDefined();
+    const y = first!.bottom - 2;
+    const drawn = toPage([20, 40, 60, 80, first!.right + 6].map((x) => [x, y]));
+
+    const placed = anchoring.place(anchoring.pin(drawn)!)!;
+
+    expect(placed, 'in one piece').toHaveLength(1);
+    const last = placed[0]!.at(-1)!;
+    expect(last[0] * PAGE.width).toBeCloseTo(first!.right + 6, 0);
+    expect(last[1] * PAGE.height).toBeCloseTo(y, 0);
+  });
 });

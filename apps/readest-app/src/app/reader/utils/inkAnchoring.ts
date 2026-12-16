@@ -186,8 +186,12 @@ export const createInkAnchoring = (
       : null;
   };
 
-  /** The words and elements found at the samples, or null when there are none. */
-  const rangeOf = (samples: InkPoint[], at: (x: number, y: number) => Range | null) => {
+  /** The content found at the samples, grown to whole words, or null when there is none. */
+  const rangeOf = (
+    samples: InkPoint[],
+    at: (x: number, y: number) => Range | null,
+    wholeWords = true,
+  ) => {
     let first: Range | null = null;
     let last: Range | null = null;
     for (const [x, y] of samples) {
@@ -198,7 +202,7 @@ export const createInkAnchoring = (
     }
     if (!first || !last) return null;
     const range = spanning(first, last);
-    expandToWords(range);
+    if (wholeWords) expandToWords(range);
     return range;
   };
 
@@ -227,10 +231,14 @@ export const createInkAnchoring = (
       .map(middleOf)
       .sort((a, b) => a - b);
     const line = middles[Math.floor(middles.length / 2)];
-    return rangeOf(samples, (x, y) => {
+    const onLine = (x: number, y: number) => {
       const hit = coveredAt(x, y);
       return hit && Math.abs(middleOf(hit) - line!) < boxOf(hit)!.height / 2 ? hit : null;
-    });
+    };
+    const range = rangeOf(samples, onLine);
+    // A word broken across lines would bring in the next line, where the end
+    // of a mark drawn past this one would land.
+    return range && linesOf(range).length > 1 ? rangeOf(samples, onLine, false) : range;
   };
 
   /**
