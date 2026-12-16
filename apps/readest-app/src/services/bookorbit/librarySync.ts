@@ -185,7 +185,11 @@ export const reconcileBookOrbitBooks = (input: {
     // hash. An entry with no copy anywhere goes; the user's copy keeps its file
     // and is detached.
     const byId = existingByBookId.get(card.id);
-    const replaced = byId && byId.hash !== hash;
+    // The user's copy counts as replaced only when the file id changes, not
+    // when the server first reports a hash for the same file.
+    const byIdFileId = parseBookOrbitEbookSource(byId?.metadata?.bookOrbitSource)?.fileId;
+    const replaced =
+      byId && byId.hash !== hash && (isBookOrbitOnly(byId) || byIdFileId !== file.id);
     if (replaced && !byId.deletedAt) {
       if (isBookOrbitOnly(byId)) tombstoneHashes.push(byId.hash);
       else

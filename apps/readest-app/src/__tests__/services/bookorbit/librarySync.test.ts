@@ -445,6 +445,25 @@ describe('BookOrbit bookshelf sync against the store', () => {
     });
   });
 
+  it('keeps a downloaded entry linked when the server first reports its file hash', async () => {
+    enableSync();
+    const downloaded = makeBook({
+      hash: 'source-hash',
+      downloadedAt: 200,
+      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:42:101' }),
+    });
+    useLibraryStore.setState({ library: [downloaded], libraryLoaded: true });
+    server.cards = [makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] })];
+    server.hashes = new Map([[101, 'file-hash']]);
+
+    await syncBookOrbitLibrary(makeAppService());
+
+    const live = useLibraryStore.getState().library.filter((b) => !b.deletedAt);
+    expect(live.map((b) => [b.hash, b.metadata?.bookOrbitSource])).toEqual([
+      ['source-hash', 'bookorbit:ebook:42:101'],
+    ]);
+  });
+
   it('keeps Readest Cloud books when sync is turned off', async () => {
     const cloudBook = makeBook({
       hash: 'cloud-1',
