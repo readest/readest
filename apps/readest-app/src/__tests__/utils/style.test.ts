@@ -168,6 +168,16 @@ describe('transformStylesheet', () => {
   });
 
   describe('vw/vh replacement', () => {
+    it('anchors vertical-book vh to the margin-free available height', () => {
+      const css = '.note { height: 17vh; } .gap { margin-top: -0.5vh; } .w { width: 10vw; }';
+      const vertical = transformStylesheet(css, VW, VH, true);
+      expect(vertical).toContain('height: calc(17*var(--available-height,800)*0.01px)');
+      expect(vertical).toContain('margin-top: calc(-0.5*var(--available-height,800)*0.01px)');
+      expect(vertical).toContain('width: calc(10*var(--readest-vw,10px))');
+      const horizontal = transformStylesheet(css, VW, VH, false);
+      expect(horizontal).toContain('height: calc(17*var(--readest-vh,8px))');
+    });
+
     it('resolves vw against the live reader width with an initial fallback', () => {
       const css = '.w { width: 10vw; }';
       const result = transformStylesheet(css, VW, VH, VERTICAL);
