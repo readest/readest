@@ -121,7 +121,8 @@ describe('WebAppService', () => {
     it('deletes only the selected IndexedDB folder', async ({ onTestFinished }) => {
       const text = await (await getBookFile('sample-alice.txt')).text();
       await putIdbRecord('Readest/Books/old', '');
-      await putIdbRecord('Readest/Books/old/book.txt', text);
+      await putIdbRecord('Readest/Books/old/\uffffbook.txt', text);
+      await putIdbRecord('Readest/Books/old0', '');
       await putIdbRecord('Readest/Books/old0/book.txt', text);
       const scan = vi.spyOn(IDBObjectStore.prototype, 'getAll');
       onTestFinished(() => scan.mockRestore());
@@ -130,8 +131,8 @@ describe('WebAppService', () => {
 
       expect(scan).not.toHaveBeenCalled();
       expect(await service.exists('old', 'Books')).toBe(false);
-      expect(await service.exists('old/book.txt', 'Books')).toBe(false);
-      expect(await service.exists('old0/book.txt', 'Books')).toBe(true);
+      expect(await service.exists('old/\uffffbook.txt', 'Books')).toBe(false);
+      expect(await service.exists('old0', 'Books')).toBe(true);
       expect(await (await service.openFile('old0/book.txt', 'Books')).text()).toBe(text);
       expect(await service.readFile('old0/book.txt', 'Books', 'text')).toBe(text);
     });
