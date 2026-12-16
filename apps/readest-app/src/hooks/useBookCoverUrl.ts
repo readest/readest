@@ -4,16 +4,24 @@ import { readWebCover } from '@/services/webBookCovers';
 import { observeCoverForThumbnail } from '@/services/coverThumbnailService';
 
 export function useBookCoverUrl(book?: Book | null, target?: RefObject<Element | null>) {
-  const [loaded, setLoaded] = useState<{ book: Book; url: string }>();
+  // Keyed by the cover, not the Book object: a progress or status save replaces
+  // the object, and must not blank and read again a cover that did not change.
+  const hash = book?.hash;
+  const coverHash = book?.coverHash;
+  const key =
+    book && !book.deletedAt && book.coverImageUrl === undefined
+      ? `${hash}:${coverHash ?? ''}`
+      : null;
+  const [loaded, setLoaded] = useState<{ key: string; url: string }>();
   useEffect(() => {
-    if (!book || book.deletedAt || book.coverImageUrl !== undefined) return;
+    if (!key || !hash) return;
     let url: string | undefined;
     let active = true;
     const load = () => {
-      void readWebCover(book)?.then((file) => {
+      void readWebCover({ hash, coverHash })?.then((file) => {
         if (!active || !file) return;
         url = URL.createObjectURL(file);
-        setLoaded({ book, url });
+        setLoaded({ key, url });
       });
     };
     const stop = target?.current ? observeCoverForThumbnail(target.current, load) : load();
@@ -25,9 +33,7 @@ export function useBookCoverUrl(book?: Book | null, target?: RefObject<Element |
         setLoaded(undefined);
       }
     };
-  }, [book, book?.hash, book?.coverHash, book?.coverImageUrl, book?.deletedAt, target]);
+  }, [key, hash, coverHash, target]);
 
-  return book && book.coverImageUrl === undefined && loaded?.book === book
-    ? loaded.url
-    : (book?.coverImageUrl ?? null);
+  return key && loaded?.key === key ? loaded.url : (book?.coverImageUrl ?? null);
 }
