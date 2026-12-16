@@ -218,4 +218,22 @@ describe('DropboxProvider', () => {
     await provider.writeText('/Readest/x.json', '{}');
     expect(sleep.mock.calls.map((c) => (c as unknown[])[0])).toEqual([3000]);
   });
+
+  test('retries a write that Dropbox refuses as a 409 too_many_write_operations', async () => {
+    // WriteError.too_many_write_operations: "Please retry this request."
+    const sleep = vi.fn(async () => {});
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        json(
+          { error_summary: 'path/too_many_write_operations/..', error: { '.tag': 'path' } },
+          409,
+        ),
+      )
+      .mockResolvedValueOnce(json({ '.tag': 'file', name: 'x.json' }));
+    const provider = createDropboxProvider(auth, fetchMock as unknown as FetchFn, { sleep });
+    await provider.writeText('/Readest/x.json', '{}');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledTimes(1);
+  });
 });

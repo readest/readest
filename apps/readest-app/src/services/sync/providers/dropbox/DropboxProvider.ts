@@ -4,8 +4,9 @@
  * its root). Dropbox API v2 is path-addressed like OneDrive's Graph: metadata
  * calls POST JSON to api.dropboxapi.com, bytes go to content.dropboxapi.com
  * with the arguments in the `Dropbox-API-Arg` header. Endpoint errors come back
- * as 409 with an `error_summary` such as `path/not_found/...`. 429/5xx and
- * thrown transports are retried with Retry-After-aware backoff.
+ * as 409 with an `error_summary` such as `path/not_found/...`. 429/5xx, a 409
+ * too_many_write_operations and thrown transports are retried with
+ * Retry-After-aware backoff.
  */
 import { stat } from '@tauri-apps/plugin-fs';
 import { isTauriAppPlatform } from '@/services/environment';
@@ -328,7 +329,11 @@ class DropboxProviderImpl {
       } catch {
         // 400s and some 5xx answer in plain text.
       }
-      const transient = res.status === 429 || res.status >= 500;
+      // Write contention also comes back as a 409 WriteError, which Dropbox says to retry.
+      const transient =
+        res.status === 429 ||
+        res.status >= 500 ||
+        (res.status === 409 && /too_many_write_operations/.test(reply.error_summary ?? ''));
       if (transient && attempt < MAX_BACKOFF_RETRIES) {
         // Browsers hide Retry-After from CORS callers; the 429 body carries it too.
         const retryAfter = Number(res.headers.get('Retry-After')) || reply.error?.retry_after || 0;
