@@ -173,4 +173,42 @@ describe('paginator jumps into a section still preloading (browser)', () => {
     expect(relocations.at(-1)).toContain('a page 2');
     expect(unloads, 'the load of c, released').toBe(1);
   });
+
+  // readest#8748: a jump drops the preload of the section before the page,
+  // and its own fill doesn't run while that one does. Turning back from the
+  // start of the loaded sections still slides onto the section before.
+  it('turns back onto the section before after a jump drops its preload', async () => {
+    const b = makeSection(pages('b', 6));
+    // b takes a while to fetch, as a reader's unzip does
+    const bSrc = b.load();
+    let fetched!: () => void;
+    let fetches = 0;
+    const gate = new Promise<void>((r) => (fetched = r));
+    const load = () => {
+      fetches++;
+      return gate.then(() => bSrc);
+    };
+    const { el, relocations } = open([
+      makeSection(pages('a', 6)),
+      { ...b, load },
+      makeSection(pages('c', 12)),
+      makeSection(pages('d', 6)),
+    ]);
+    const reasons: string[] = [];
+    el.addEventListener('relocate', (e) => reasons.push((e as CustomEvent).detail.reason));
+    await el.goTo({ index: 2 });
+    expect(el.columnCount).toBe(2);
+    // the fill fetches b to load it before c
+    await vi.waitFor(() => expect(fetches).toBe(1));
+    await el.goTo({ index: 2 });
+    reasons.length = 0;
+    const turned = el.prev();
+    fetched();
+    await turned;
+    // onto b's last page
+    expect(el.primaryIndex).toBe(1);
+    expect(el.page).toBe(el.pages - 1);
+    expect(relocations.at(-1)).toContain('b page 5');
+    expect(reasons).not.toContain('navigation');
+  });
 });
