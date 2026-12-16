@@ -420,12 +420,25 @@ export const nativeFileSystem: FileSystem = {
       ? (readTextFile(fp, baseDir ? { baseDir } : undefined) as Promise<string>)
       : ((await readFile(fp, baseDir ? { baseDir } : undefined)).buffer as ArrayBuffer);
   },
-  async writeFile(path: string, base: BaseDir, content: string | ArrayBuffer | File) {
+  async writeFile(
+    path: string,
+    base: BaseDir,
+    content: string | ArrayBuffer | File,
+    options?: { atomic?: boolean },
+  ) {
     const dst = this.resolvePath(path, base);
-    const options = dst.baseDir ? { baseDir: dst.baseDir } : undefined;
+    const fileOptions = dst.baseDir ? { baseDir: dst.baseDir } : undefined;
     await ensureDirExists(this, getDirPath(path), base);
-    if (typeof content === 'string') return writeTextFile(dst.fp, content, options);
-    if (!(content instanceof File)) return writeFile(dst.fp, new Uint8Array(content), options);
+    if (typeof content === 'string') {
+      if (options?.atomic) {
+        // The plugin truncates the file in place, which a power cut can leave
+        // empty; the command writes a synced temp file and renames it over.
+        const target = await join(await this.getPrefix(base), path);
+        return invoke('write_file_atomic', { path: target, contents: content });
+      }
+      return writeTextFile(dst.fp, content, fileOptions);
+    }
+    if (!(content instanceof File)) return writeFile(dst.fp, new Uint8Array(content), fileOptions);
 
     // Keep large native imports off the IPC bridge, including Android content URIs (#8307).
     if (content instanceof NativeFile) {
@@ -445,12 +458,12 @@ export const nativeFileSystem: FileSystem = {
       await content.stream().pipeTo(
         new WritableStream<Uint8Array>({
           async write(chunk) {
-            await writeFile(dst.fp, chunk, { ...options, append });
+            await writeFile(dst.fp, chunk, { ...fileOptions, append });
             append = true;
           },
         }),
       );
-      if (!append) await writeFile(dst.fp, new Uint8Array(), options);
+      if (!append) await writeFile(dst.fp, new Uint8Array(), fileOptions);
     });
   },
   async removeFile(path: string, base: BaseDir) {
