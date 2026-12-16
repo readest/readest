@@ -743,6 +743,25 @@ describe('applyImageStyle', () => {
     expect(img.classList.contains('has-text-siblings')).toBe(false);
   });
 
+  // calibre books end a paragraph with `<span>text</span><img class="calibreN">`,
+  // where the class makes the picture a block or floats it (#8807)
+  it.each([
+    ['a block', 'display: block'],
+    ['a floated', 'float: left'],
+  ])('does not add has-text-siblings to %s image beside a text span (#8807)', (_, css) => {
+    document.body.innerHTML = `<p><span>Text.</span><img src="pic.png" style="${css}"></p>`;
+    applyImageStyle(document);
+    const img = document.querySelector('img')!;
+    expect(img.classList.contains('has-text-siblings')).toBe(false);
+  });
+
+  it('still adds has-text-siblings to an inline-block image beside text (#8807)', () => {
+    document.body.innerHTML = '<p>前<img src="glyph.png" style="display: inline-block">後</p>';
+    applyImageStyle(document);
+    const img = document.querySelector('img')!;
+    expect(img.classList.contains('has-text-siblings')).toBe(true);
+  });
+
   it('sets pointer-events: none on img[zy-enlarge-src="none"] and keeps the attribute', () => {
     document.body.innerHTML = '<img zy-enlarge-src="none" src="a.png" />';
 

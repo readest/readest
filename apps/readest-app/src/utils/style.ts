@@ -2383,13 +2383,20 @@ export const applyImageStyle = (document: Document, isDarkMode = false, isFixedL
       // also inside a calc() (serialized as e.g. `calc(30% - 1px)`).
       const width = img.computedStyleMap?.().get('width');
       const percentSized = !!width && width.toString().includes('%');
-      inlineWithText = (hasTextSiblings || isGaiji) && !percentSized;
+      // A picture the book makes a block or floats is never on the line of
+      // the text beside it in the markup (#8807).
+      const style = win.getComputedStyle(img);
+      const float = style.getPropertyValue('float');
+      const onTextLine =
+        (style.display === '' || style.display.startsWith('inline')) &&
+        (float === '' || float === 'none');
+      inlineWithText = ((hasTextSiblings && onTextLine) || isGaiji) && !percentSized;
       if (inlineWithText) {
         // Only supply Readest's baseline default when the book leaves
         // vertical-align at its initial value; an author-set value (e.g. a CJK
         // glyph-substitution image nudged with `vertical-align: -0.15em`) must
         // win. Empty string covers environments that report unset props as ''.
-        const valign = win.getComputedStyle(img).verticalAlign;
+        const valign = style.verticalAlign;
         keepBaseline = valign === '' || valign === 'baseline';
         // The div block rule keeps to what has-text-siblings meant before #7437
         // widened it: a text node in the parent and no <br>.
