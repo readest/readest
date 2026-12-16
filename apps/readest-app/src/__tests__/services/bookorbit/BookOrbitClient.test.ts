@@ -181,3 +181,35 @@ describe('BookOrbitClient – TLS certificate checks', () => {
     expect(fetchMock.mock.calls[1]![1]).toHaveProperty('danger');
   });
 });
+
+describe('BookOrbitClient – catalog file hashes', () => {
+  it('walks every manifest page and maps each file id to its hash', async () => {
+    const fetchMock = setFetch(async (url: unknown) =>
+      String(url).includes('cursor=')
+        ? jsonResponse(200, {
+            items: [{ id: 2, files: [{ id: 20, fileHash: 'b'.repeat(32) }] }],
+            hasNext: false,
+            nextCursor: null,
+          })
+        : jsonResponse(200, {
+            items: [{ id: 1, files: [{ id: 10, fileHash: 'a'.repeat(32) }, { id: 11 }] }],
+            hasNext: true,
+            nextCursor: 'next/page',
+          }),
+    );
+    // A public server on web: the library listing already talks to it directly,
+    // and the catalog is not on the web proxy's endpoint list.
+    const client = new BookOrbitClient(makeConfig({ serverUrl: 'https://books.example.com' }));
+
+    const hashes = await client.getFileHashes();
+
+    expect([...hashes]).toEqual([
+      [10, 'a'.repeat(32)],
+      [20, 'b'.repeat(32)],
+    ]);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      'https://books.example.com/api/v1/koreader/plugin/catalog/manifest?size=200',
+      'https://books.example.com/api/v1/koreader/plugin/catalog/manifest?size=200&cursor=next%2Fpage',
+    ]);
+  });
+});

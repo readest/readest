@@ -1,13 +1,40 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Book } from '@/types/book';
 import type { BookMetadata } from '@/libs/document';
 import type { BookOrbitBookCard } from '@/services/bookorbit/client';
+import type { AppService } from '@/types/system';
+import type { SystemSettings } from '@/types/settings';
+import { md5 } from '@/utils/md5';
+import { useLibraryStore } from '@/store/libraryStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import {
   isBookOrbitSyncedBook,
   makeBookOrbitEbookSource,
   parseBookOrbitEbookSource,
   reconcileBookOrbitBooks,
+  removeBookOrbitLibraryBooks,
+  syncBookOrbitLibrary,
 } from '@/services/bookorbit/librarySync';
+
+const server = vi.hoisted(() => ({
+  // Real list cards carry no fileHash; the KOReader catalog manifest has it.
+  cards: [] as BookOrbitBookCard[],
+  hashes: new Map<number, string>(),
+}));
+
+vi.mock('@/services/bookorbit/createClient', () => ({
+  createBookOrbitClient: () => ({
+    getLibraries: async () => [{ id: 1, name: 'Main' }],
+    getLibraryBooks: async () => server.cards,
+    fetchCover: async () => new Response(null, { status: 404 }),
+  }),
+}));
+
+vi.mock('@/services/bookorbit/BookOrbitClient', () => ({
+  BookOrbitClient: class {
+    getFileHashes = async () => server.hashes;
+  },
+}));
 
 const makeMeta = (overrides: Partial<BookMetadata> = {}): BookMetadata => ({
   title: 'Untitled',
@@ -149,5 +176,102 @@ describe('BookOrbit bookshelf sync', () => {
     expect(upserts[0]!.readingStatus).toBe('abandoned');
     expect(upserts[0]!.format).toBe('PDF');
     expect(upserts[0]!.progress).toEqual([50, 100]);
+  });
+
+  it('keeps a detached downloaded copy when sync is turned back on', () => {
+    // Turning sync off leaves a downloaded book with its hash and no BookOrbit identity.
+    const detached = makeBook({
+      hash: md5('bookorbit:ebook:42:101'),
+      downloadedAt: 200,
+      groupId: 'grp-1',
+      readingStatus: 'finished',
+      progress: [99, 100],
+    });
+    const { upserts } = reconcileBookOrbitBooks({
+      cards: [makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] })],
+      library: [detached],
+      now: 500,
+    });
+    expect(upserts).toHaveLength(1);
+    expect(upserts[0]).toMatchObject({
+      hash: detached.hash,
+      downloadedAt: 200,
+      groupId: 'grp-1',
+      readingStatus: 'finished',
+      progress: [99, 100],
+      createdAt: 100,
+    });
+  });
+
+  it('detaches a Readest Cloud book the server no longer has instead of deleting it', () => {
+    const cloudBook = makeBook({
+      uploadedAt: 300,
+      syncedAt: 300,
+      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:10:11' }),
+    });
+    const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
+      cards: [],
+      library: [cloudBook],
+      now: 500,
+    });
+    expect(tombstoneHashes).toEqual([]);
+    expect(upserts).toHaveLength(1);
+    expect(upserts[0]!.metadata?.bookOrbitSource).toBeUndefined();
+    expect(upserts[0]!.deletedAt).toBeNull();
+  });
+});
+
+describe('BookOrbit bookshelf sync against the store', () => {
+  const makeAppService = () =>
+    ({
+      exists: vi.fn(async () => true),
+      saveLibraryBooks: vi.fn(async () => {}),
+      saveSettings: vi.fn(async () => {}),
+    }) as unknown as AppService;
+
+  const enableSync = () => {
+    const settings = useSettingsStore.getState().settings ?? ({} as SystemSettings);
+    useSettingsStore.setState({
+      settings: {
+        ...settings,
+        bookorbit: { ...settings.bookorbit, enabled: true, syncLibrary: true },
+      } as SystemSettings,
+    });
+  };
+
+  it('keys a new entry by the file hash from the catalog, so a local copy is not listed twice', async () => {
+    enableSync();
+    const localBook = makeBook({ downloadedAt: 50 });
+    useLibraryStore.setState({ library: [localBook], libraryLoaded: true });
+    server.cards = [makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] })];
+    server.hashes = new Map([[101, localBook.hash]]);
+
+    await syncBookOrbitLibrary(makeAppService());
+
+    const library = useLibraryStore.getState().library;
+    expect(library.map((b) => b.hash)).toEqual([localBook.hash]);
+    expect(library[0]!.metadata?.bookOrbitSource).toBe('bookorbit:ebook:42:101');
+    expect(library[0]!.downloadedAt).toBe(50);
+  });
+
+  it('keeps Readest Cloud books when sync is turned off', async () => {
+    const cloudBook = makeBook({
+      hash: 'cloud-1',
+      uploadedAt: 300,
+      syncedAt: 300,
+      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:10:11' }),
+    });
+    const stub = makeBook({
+      hash: 'stub-1',
+      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:20:21' }),
+    });
+    useLibraryStore.setState({ library: [cloudBook, stub], libraryLoaded: true });
+
+    await removeBookOrbitLibraryBooks(makeAppService());
+
+    const byHash = new Map(useLibraryStore.getState().library.map((b) => [b.hash, b]));
+    expect(byHash.get('cloud-1')!.deletedAt).toBeNull();
+    expect(byHash.get('cloud-1')!.metadata?.bookOrbitSource).toBeUndefined();
+    expect(byHash.get('stub-1')!.deletedAt).not.toBeNull();
   });
 });

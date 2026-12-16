@@ -112,6 +112,11 @@ const applyBookOrbitMetadata = (
   return next as BookMetadata;
 };
 
+// A row only BookOrbit put here: no local file, no cloud copy, never synced.
+// Anything else is the user's book too, so it is detached, never deleted.
+const isBookOrbitOnly = (book: Book): boolean =>
+  !book.downloadedAt && !book.uploadedAt && !book.syncedAt;
+
 const stripBookOrbitMetadata = (metadata: BookMetadata | undefined): BookMetadata | undefined => {
   if (!metadata) return undefined;
   const next: Record<string, unknown> = { ...metadata };
@@ -148,6 +153,7 @@ export const reconcileBookOrbitBooks = (input: {
     const { file, format } = selected;
     const source = makeBookOrbitEbookSource(card.id, file.id);
     const fileHash = file.fileHash?.trim() || undefined;
+    const hash = fileHash ?? md5(source);
     const serverTitle = card.title?.trim() || _('Untitled');
     const serverAuthor = (card.authors ?? [])
       .map((a) => a.trim())
@@ -172,8 +178,9 @@ export const reconcileBookOrbitBooks = (input: {
         ? [Math.round(Math.min(100, card.readingProgress)), 100]
         : undefined;
 
-    const existing =
-      existingByBookId.get(card.id) ?? (fileHash ? existingByHash.get(fileHash) : undefined);
+    // A row already holding this hash is that book: a local or cloud copy of
+    // the file, or one detached when sync was last turned off.
+    const existing = existingByBookId.get(card.id) ?? existingByHash.get(hash);
 
     if (existing) {
       matchedHashes.add(existing.hash);
@@ -234,7 +241,7 @@ export const reconcileBookOrbitBooks = (input: {
       upserts.push(updated);
     } else {
       const stub: Book = {
-        hash: fileHash ?? md5(source),
+        hash,
         format,
         title: serverTitle,
         author: serverAuthor,
@@ -265,8 +272,8 @@ export const reconcileBookOrbitBooks = (input: {
   const tombstoneHashes: string[] = [];
   for (const [bookId, book] of existingByBookId) {
     if (seenBookIds.has(bookId) || matchedHashes.has(book.hash) || book.deletedAt) continue;
-    if (book.downloadedAt) {
-      // Keep locally downloaded files intact; just detach BookOrbit sync identity.
+    if (!isBookOrbitOnly(book)) {
+      // Keep the user's copy (on this device or in the cloud); just detach it.
       upserts.push({
         ...book,
         updatedAt: now,
@@ -322,6 +329,21 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
     selectedLibraries.map((lib) => client.getLibraryBooks(lib.id)),
   );
   const cards = cardLists.flat();
+
+  // The listing has no file hashes. Read them for books not on the shelf yet,
+  // so a new entry gets the id BookOrbit and a local copy of the file share.
+  const known = new Set<number>();
+  for (const book of useLibraryStore.getState().library) {
+    const parsed = parseBookOrbitEbookSource(book.metadata?.bookOrbitSource);
+    if (parsed) known.add(parsed.bookId);
+  }
+  if (cards.some((card) => !known.has(card.id))) {
+    const { BookOrbitClient } = await import('@/services/bookorbit/BookOrbitClient');
+    const hashes = await new BookOrbitClient(bo).getFileHashes();
+    for (const file of cards.flatMap((card) => card.files ?? [])) {
+      file.fileHash ??= hashes.get(file.id);
+    }
+  }
 
   const now = Date.now();
   const initial = reconcileBookOrbitBooks({
@@ -406,7 +428,7 @@ export const downloadBookOrbitEbook = async (
   return true;
 };
 
-/** Remove undownloaded BookOrbit virtual entries and detach local copies. */
+/** Remove BookOrbit-only entries and detach the user's own copies. */
 export const removeBookOrbitLibraryBooks = async (appService: AppService): Promise<void> => {
   syncGeneration += 1;
   const now = Date.now();
@@ -415,7 +437,7 @@ export const removeBookOrbitLibraryBooks = async (appService: AppService): Promi
   const newLibrary = library.map((book) => {
     if (!isBookOrbitSyncedBook(book) || book.deletedAt) return book;
     changed = true;
-    if (book.downloadedAt) {
+    if (!isBookOrbitOnly(book)) {
       return {
         ...book,
         updatedAt: now,

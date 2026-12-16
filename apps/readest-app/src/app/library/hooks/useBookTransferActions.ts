@@ -153,6 +153,8 @@ export const useBookTransferActions = (
   const handleBookDownload = useCallback(
     async (book: Book, downloadOptions: BookDownloadOptions = {}) => {
       const { redownload = false, queued = false, silent = false } = downloadOptions;
+      // Without a BookOrbit account on this device (a book matched on another
+      // device and synced here), fall through to the cloud and file mirrors.
       if (isBookOrbitSyncedBook(book) && appService) {
         const tracker = trackProgress(book.hash);
         try {
@@ -167,8 +169,8 @@ export const useBookTransferActions = (
                 message: _('Book downloaded: {{title}}', { title: book.title }),
               });
             }
+            return true;
           }
-          return ok;
         } catch {
           tracker.done();
           if (!silent) {

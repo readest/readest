@@ -50,6 +50,7 @@ export interface BookOrbitBookFileRef {
   format: string | null;
   role: string;
   sizeBytes?: number | null;
+  // Not in the library listing: filled in from the KOReader catalog manifest.
   fileHash?: string | null;
 }
 
@@ -338,7 +339,9 @@ export class BookOrbitClient {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ page, size }),
+          // Only a nested `pagination` pages: the server drops unknown keys and
+          // answers page 0 of 50 to anything else.
+          body: JSON.stringify({ pagination: { page, size } }),
         },
       );
       if (!res || !Array.isArray(res.items)) {
