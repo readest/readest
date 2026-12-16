@@ -474,8 +474,13 @@ export class TesseractOcrEngine {
     // If the reader failed to start, give Tesseract the original larger crops.
     if (mode === 'compact' && this.#lineRecognizer === null && comicScale(prepared.page) < 3)
       return this.#recognizeLines(prepared, 'enlarged', signal);
-    // The reader's pass takes the first half of the progress, and Tesseract the rest.
-    const rest = crops.filter((crop) => !read.has(crop));
+    // Once we can read the page, only fill gaps in split Japanese lines.
+    // Starting Tesseract for isolated marks often turns artwork into text.
+    const candidates =
+      mode === 'page' && this.#mangaMode && this.#japanese && read.size
+        ? lineCrops.flat().flatMap((line) => (line.length > 1 ? line : []))
+        : crops;
+    const rest = candidates.filter((crop) => !read.has(crop));
     let incomplete = false;
     try {
       if (mode === 'page' || !this.#lineRecognizer)
