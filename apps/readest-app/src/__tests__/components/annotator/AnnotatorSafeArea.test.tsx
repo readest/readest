@@ -15,7 +15,9 @@ const h = vi.hoisted(() => ({
     copyToNotebook: false,
     rtl: false,
     vertical: false,
+    ttsPlayerStyle: 'full',
   },
+  viewStates: {} as Record<string, { ttsEnabled?: boolean }>,
   view: {
     addAnnotation: vi.fn(),
     deselect: () => {},
@@ -27,6 +29,7 @@ const h = vi.hoisted(() => ({
   setSelection: null as null | ((selection: TextSelection) => void),
   // The rects the toolbar is positioned against, and where it renders.
   rects: [] as Rect[],
+  dir: 'up' as Position['dir'],
   toolbar: null as null | Position,
   // The toolbar's size, as placed and as rendered.
   placedSizes: [] as [number, number][],
@@ -91,6 +94,9 @@ vi.mock('@/store/readerStore', () => {
     getView: () => h.view,
     getViewsById: () => [],
     getViewSettings: () => h.viewSettings,
+    get viewStates() {
+      return h.viewStates;
+    },
   };
   return {
     useReaderStore: (selector?: (value: typeof state) => unknown) =>
@@ -169,7 +175,7 @@ vi.mock('@/utils/sel', async (importOriginal) => {
     ...actual,
     getPosition: (_target: unknown, rect: Rect) => {
       h.rects.push(rect);
-      return { point: { x: 120, y: 200 }, dir: 'up' as const };
+      return { point: { x: 120, y: 200 }, dir: h.dir };
     },
     getPopupPosition: (_target: unknown, _rect: Rect, width: number, height: number) => {
       h.placedSizes.push([width, height]);
@@ -222,6 +228,9 @@ afterEach(() => {
   h.placedSizes = [];
   h.rendered = null;
   h.viewSettings.annotationToolbarItems = ['copy'];
+  h.viewSettings.ttsPlayerStyle = 'full';
+  h.viewStates = {};
+  h.dir = 'up';
 });
 
 test('places the selection toolbar inside the safe area off the Duo', () => {
@@ -257,6 +266,81 @@ test('places the selection toolbar inside the safe area off the Duo', () => {
   expect(h.rects.at(-1)).toEqual({ left: 0, top: 59, right: 393, bottom: 818 });
   // Placed relative to the safe region, then shifted back to cell coordinates.
   expect(h.toolbar?.point).toEqual({ x: 120, y: 140 + 59 });
+});
+
+// #8829: the toolbar sits over the Minimal Read Aloud player (z-[43] over its
+// z-40) and took the taps meant for Pause. While Read Aloud runs, it is placed
+// above the band the player keeps clear, as the page text is.
+test.each([
+  ['minimal', true, 852 - (16 + 56 + 34 * 0.33)],
+  ['minimal', false, 818],
+  ['full', true, 818],
+])('keeps the toolbar clear of the %s player (Read Aloud on: %s)', (style, tts, bottom) => {
+  h.viewSettings.ttsPlayerStyle = style;
+  h.viewStates = { 'book-1': { ttsEnabled: tts } };
+  const gridCell = document.createElement('div');
+  gridCell.id = 'gridcell-book-1';
+  gridCell.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, right: 393, bottom: 852, width: 393, height: 852 }) as DOMRect;
+  document.body.appendChild(gridCell);
+  render(
+    <Annotator
+      bookKey='book-1'
+      contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
+      gridInsets={{ top: 59, right: 0, bottom: 34, left: 0 }}
+    />,
+  );
+  const doc = document.implementation.createHTMLDocument('page');
+  doc.body.innerHTML = '<p>a passage</p>';
+  const range = doc.createRange();
+  range.selectNodeContents(doc.body.firstChild!);
+  act(() =>
+    h.setSelection!({
+      key: 'book-1',
+      text: 'a passage',
+      page: 1,
+      range,
+      index: 2,
+      cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:9)',
+    }),
+  );
+
+  expect(h.rects.at(-1)).toEqual({ left: 0, top: 59, right: 393, bottom });
+  expect(h.toolbar?.point).toEqual({ x: 120, y: 140 + 59 });
+});
+
+// #8829: a toolbar that opens downward draws the style/color strip below
+// itself, so the two are clamped as one block, or the strip hangs past the
+// bounds onto the Read Aloud player.
+test.each([
+  ['down', ['copy', 'highlight'], 44 + 44],
+  ['up', ['copy', 'highlight'], 44],
+  ['down', ['copy'], 44],
+])('clamps a %s toolbar of %j with its style strip', (dir, items, height) => {
+  h.dir = dir as Position['dir'];
+  h.viewSettings.annotationToolbarItems = items;
+  const gridCell = document.createElement('div');
+  gridCell.id = 'gridcell-book-1';
+  gridCell.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, right: 393, bottom: 852, width: 393, height: 852 }) as DOMRect;
+  document.body.appendChild(gridCell);
+  render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+  const doc = document.implementation.createHTMLDocument('page');
+  doc.body.innerHTML = '<p>a passage</p>';
+  const range = doc.createRange();
+  range.selectNodeContents(doc.body.firstChild!);
+  act(() =>
+    h.setSelection!({
+      key: 'book-1',
+      text: 'a passage',
+      page: 1,
+      range,
+      index: 2,
+      cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:9)',
+    }),
+  );
+
+  expect(h.placedSizes[0]?.[1]).toBe(height);
 });
 
 // #8013: on a phone, the tools past the ninth scrolled out of sight with no
