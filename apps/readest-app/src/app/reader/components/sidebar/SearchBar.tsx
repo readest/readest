@@ -482,7 +482,10 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
           spellCheck={false}
           onChange={(e) => setSearchTerm(bookKey, e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) pendingSearch.flush();
+            // WebKit ends the composition before the Enter that confirms it.
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+              pendingSearch.flush();
+            }
           }}
           placeholder={
             searchMode === 'regex'
