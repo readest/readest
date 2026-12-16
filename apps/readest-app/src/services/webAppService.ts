@@ -380,11 +380,10 @@ const writeWebFile = async (path: string, base: BaseDir, content: string | Array
   // would otherwise delete the file another write just saved there.
   await navigator.locks.request(`opfs:${fp}`, async () => {
     const dir = await getOpfsDir(root, segments, true);
-    const existed = await dir.getFileHandle(name).then(
-      () => true,
-      () => false,
-    );
-    const handle = await dir.getFileHandle(name, { create: true });
+    const existing = await dir.getFileHandle(name).catch((error) => {
+      if (error.name !== 'NotFoundError') throw error;
+    });
+    const handle = existing ?? (await dir.getFileHandle(name, { create: true }));
     try {
       // A File streams from disk, and a RemoteFile has its bytes only in stream().
       // The writable replaces the old file only once it closes.
@@ -392,7 +391,7 @@ const writeWebFile = async (path: string, base: BaseDir, content: string | Array
       await source.pipeTo(await handle.createWritable());
     } catch (error) {
       // An empty new file would pass exists() and hide a copy in IndexedDB.
-      if (!existed) await removeEntryWhenUnlocked(dir, name);
+      if (!existing) await removeEntryWhenUnlocked(dir, name);
       throw error;
     }
   });

@@ -176,24 +176,25 @@ describe('WebAppService', () => {
       expect(await opfsText('Readest/Books/url/a.epub')).toBe('remote bytes');
     });
 
-    it('leaves no new file behind when a write fails', async () => {
-      class BrokenFile extends File {
-        override stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
-          return new ReadableStream({ pull: (c) => c.error(new Error('connection lost')) });
-        }
-      }
+    it('removes only newly created files when a write fails', async ({ onTestFinished }) => {
+      const book = await getBookFile('sample-alice.txt');
+      const saved = await book.text();
+      await service.writeFile('failed/old.txt', 'Books', book);
+      book.stream = () =>
+        new ReadableStream({ pull: (c) => c.error(new Error('connection lost')) });
+      const write = (path: string) => service.writeFile(path, 'Books', book);
 
-      await expect(
-        service.writeFile('failed/new.epub', 'Books', new BrokenFile([], 'new.epub')),
-      ).rejects.toThrow('connection lost');
-      expect(await service.exists('failed/new.epub', 'Books')).toBe(false);
+      await expect(write('failed/new.txt')).rejects.toThrow('connection lost');
+      expect(await service.exists('failed/new.txt', 'Books')).toBe(false);
+      await expect(write('failed/old.txt')).rejects.toThrow('connection lost');
+      expect(await service.readFile('failed/old.txt', 'Books', 'text')).toBe(saved);
 
-      // A file saved before keeps its bytes.
-      await service.writeFile('failed/old.epub', 'Books', 'old bytes');
-      await expect(
-        service.writeFile('failed/old.epub', 'Books', new BrokenFile([], 'old.epub')),
-      ).rejects.toThrow('connection lost');
-      expect(await service.readFile('failed/old.epub', 'Books', 'text')).toBe('old bytes');
+      const lookup = vi.spyOn(FileSystemDirectoryHandle.prototype, 'getFileHandle');
+      onTestFinished(() => lookup.mockRestore());
+      const interrupted = new DOMException('lookup interrupted', 'AbortError');
+      lookup.mockRejectedValueOnce(interrupted);
+      await expect(write('failed/old.txt')).rejects.toBe(interrupted);
+      expect(await opfsText('Readest/Books/failed/old.txt')).toBe(saved);
     });
 
     it('leaves no new file behind when its writable lets go of it late (#8480)', async () => {
