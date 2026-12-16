@@ -190,16 +190,18 @@ describe('WebAppService', () => {
       expect(await service.readFile('failed/old.txt', 'Books', 'text')).toBe(saved);
 
       // A lookup that fails for another reason than NotFoundError (#8792)
-      // doesn't say the file is new: the failed write keeps it, and a good one saves.
+      // can't tell whether the file is there, so the write stops before it.
       const lookup = vi.spyOn(FileSystemDirectoryHandle.prototype, 'getFileHandle');
       onTestFinished(() => lookup.mockRestore());
       const interrupted = new DOMException('lookup interrupted', 'AbortError');
       lookup.mockRejectedValueOnce(interrupted);
-      await expect(write('failed/old.txt')).rejects.toThrow('connection lost');
+      await expect(write('failed/old.txt')).rejects.toBe(interrupted);
       expect(await opfsText('Readest/Books/failed/old.txt')).toBe(saved);
+      // An empty new file would hide a book saved in IndexedDB before.
+      await putIdbRecord('Readest/Books/failed/idb.txt', 'old bytes');
       lookup.mockRejectedValueOnce(interrupted);
-      await service.writeFile('failed/old.txt', 'Books', 'new bytes');
-      expect(await opfsText('Readest/Books/failed/old.txt')).toBe('new bytes');
+      await expect(write('failed/idb.txt')).rejects.toBe(interrupted);
+      expect(await service.readFile('failed/idb.txt', 'Books', 'text')).toBe('old bytes');
     });
 
     it('leaves no new file behind when its writable lets go of it late (#8480)', async () => {
