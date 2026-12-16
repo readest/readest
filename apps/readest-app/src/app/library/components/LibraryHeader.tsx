@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { useMediaQuery } from 'react-responsive';
 import { FaChevronDown, FaSearch } from 'react-icons/fa';
 import { MdClose, MdHistory, MdManageSearch } from 'react-icons/md';
 import { PiPlus } from 'react-icons/pi';
@@ -87,6 +88,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   const iconSize18 = useResponsiveSize(18);
   const { safeAreaInsets: insets, isIPhoneDuo } = useThemeStore();
   const isRtl = getDirFromUILanguage() === 'rtl';
+  const isPhone = useMediaQuery({ maxWidth: 480 });
 
   useShortcuts({
     onToggleSelectMode,
@@ -230,13 +232,15 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                 }
               }}
               placeholder={
-                searchTarget === 'text'
-                  ? _('Search contents in {{count}} Book(s)...', { count: currentBooksCount })
-                  : currentBooksCount > 1
-                    ? _('Search in {{count}} Book(s)...', {
-                        count: currentBooksCount,
-                      })
-                    : _('Search Books...')
+                isPhone
+                  ? _('Search...')
+                  : searchTarget === 'text'
+                    ? _('Search contents in {{count}} Book(s)...', { count: currentBooksCount })
+                    : currentBooksCount > 1
+                      ? _('Search in {{count}} Book(s)...', {
+                          count: currentBooksCount,
+                        })
+                      : _('Search Books...')
               }
               onChange={handleSearchChange}
               spellCheck='false'
