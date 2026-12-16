@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import { md5 } from 'js-md5';
 import { join } from '@tauri-apps/api/path';
 import { mkdir, readFile, remove, writeTextFile, readTextFile } from '@tauri-apps/plugin-fs';
 import { NativeAppService } from '@/services/nativeAppService';
@@ -63,13 +64,14 @@ describe('NativeAppService', () => {
     expect(content).toBe('wrapper-write');
   });
 
-  it('replaces a longer file even when two imports write the same book', async () => {
+  it('replaces a longer stream with a file or its buffered bytes', async () => {
+    const pdf = await readFile(await getBookFile('sample-alice.pdf'));
     const bytes = await readFile(await getBookFile('sample-alice.epub'));
-    const book = new File([bytes], 'alice.epub');
-    await service.copyFile(await getBookFile('sample-alice.pdf'), 'None', book.name, 'Books');
-    const save = () => service.writeFile(book.name, 'Books', book);
-    await Promise.all([save(), save()]);
-    expect(await service.readFile(book.name, 'Books', 'binary')).toEqual(bytes.buffer);
+    const save = (content: File | ArrayBuffer) => service.writeFile('alice', 'Books', content);
+    for (const replacement of [new File([bytes], 'alice.epub'), bytes.buffer]) {
+      await Promise.all([save(new File([pdf], 'alice.pdf')), save(replacement)]);
+      expect(md5(await service.readFile('alice', 'Books', 'binary'))).toBe(md5(bytes));
+    }
   });
 
   fsTests(() => service);

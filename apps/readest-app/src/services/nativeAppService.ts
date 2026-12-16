@@ -104,32 +104,10 @@ const safeDecodePath = (input: string) => {
 };
 
 /**
- * In-process cache of directories we've already verified (or just created)
- * in this app session.
- *
- * Why: `writeFile` / `copyFile` defensively call `fs.exists(dir)` before
- * every write to make sure the parent directory exists. On the hot path
- * for `saveBookConfig` (fires roughly once every 1.5s while the user is
- * reading via `useProgressAutoSave`) the parent is always the same book
- * directory that's been there since the book was opened — so the
- * `exists` IPC is pure overhead.
- *
- * The cost shows up clearly in Chrome DevTools' Bottom-Up profile of a
- * release Android build: the `A` (= `plugin:fs|exists`) branch following
- * each `sendIpcMessage` accounts for ~50% of the IPC time during a
- * reading session, doubling the per-save IPC cost.
- *
- * Cache semantics:
- *   - Key = `${base}:${dirPath}` (BaseDir + normalized directory path).
- *   - Membership = "this process has at some point seen the directory
- *     exist". We do NOT track deletions performed outside the app, but
- *     the directories that matter for the read-path (per-book config
- *     dirs, library dir) are created by the app and only deleted via
- *     `removeDir` / book removal, both of which clear the relevant
- *     entries below.
- *   - On a fresh app start the cache is empty, so the first write to a
- *     directory still does the original `exists`+`createDir` dance —
- *     this is a perf cache, not a correctness shortcut.
+ * A directory lookup on every autosave doubled IPC time on Android. Cache
+ * directories the app creates or verifies until removal or a root change.
+ * Changes outside the app are not tracked. The first lookup belongs inside
+ * the destination lock so a later write cannot overtake it.
  */
 const knownExistingDirs = new Set<string>();
 const dirCacheKey = (base: BaseDir, dir: string) => `${base}:${dir}`;
@@ -286,21 +264,33 @@ const getPathResolver = ({
   };
 };
 
-// Older WebViews without Web Locks can still serialize imports in this window.
-let lastFileWrite = Promise.resolve();
+// Older WebViews can still serialize writes to the same file within this window.
+const pendingWrites = new Map<string, Promise<void>>();
 function withFileWrite({ fp, baseDir }: ResolvedPath, write: () => Promise<void>) {
-  if (globalThis.navigator?.locks) return navigator.locks.request(`file:${baseDir}:${fp}`, write);
-  lastFileWrite = lastFileWrite.then(write, write);
-  return lastFileWrite;
+  const key = `file:${baseDir}:${fp}`;
+  if (globalThis.navigator?.locks) return navigator.locks.request(key, write);
+  const next = (pendingWrites.get(key) ?? Promise.resolve()).then(write, write);
+  pendingWrites.set(key, next);
+  return next.finally(() => {
+    if (pendingWrites.get(key) === next) pendingWrites.delete(key);
+  });
 }
 
 function copyNativeFile(src: string, from: number | null, dst: ResolvedPath) {
-  return withFileWrite(dst, () =>
-    copyFile(src, dst.fp, {
-      fromPathBaseDir: from || undefined,
-      toPathBaseDir: dst.baseDir || undefined,
-    }),
-  );
+  return copyFile(src, dst.fp, {
+    fromPathBaseDir: from || undefined,
+    toPathBaseDir: dst.baseDir || undefined,
+  });
+}
+
+// Android opens picked files in place. The filesystem plugin rejects content URIs (#8307).
+async function copyContentURI(uri: string, prefix: string, path: string) {
+  if (!prefix) throw new Error('Invalid base directory');
+  const res = await copyURIToPath({ uri, dst: await join(prefix, path) });
+  if (!res.success) {
+    console.error('Failed to copy file:', res);
+    throw new Error('Failed to copy file');
+  }
 }
 
 export const nativeFileSystem: FileSystem = {
@@ -393,24 +383,17 @@ export const nativeFileSystem: FileSystem = {
     }
   },
   async copyFile(srcPath: string, srcBase: BaseDir, dstPath: string, dstBase: BaseDir) {
-    try {
-      await ensureDirExists(this, getDirPath(dstPath), dstBase);
-    } catch (error) {
-      console.log('Failed to create directory for copying file:', error);
-    }
     const dst = this.resolvePath(dstPath, dstBase);
-    if (!isContentURI(srcPath)) {
+    return withFileWrite(dst, async () => {
+      try {
+        await ensureDirExists(this, getDirPath(dstPath), dstBase);
+      } catch (error) {
+        console.log('Failed to create directory for copying file:', error);
+      }
+      if (isContentURI(srcPath))
+        return copyContentURI(srcPath, await this.getPrefix(dstBase), dstPath);
       const src = this.resolvePath(srcPath, srcBase);
       return copyNativeFile(src.fp, src.baseDir, dst);
-    }
-    const prefix = await this.getPrefix(dstBase);
-    if (!prefix) throw new Error('Invalid base directory');
-    return withFileWrite(dst, async () => {
-      const res = await copyURIToPath({ uri: srcPath, dst: await join(prefix, dstPath) });
-      if (!res.success) {
-        console.error('Failed to copy file:', res);
-        throw new Error('Failed to copy file');
-      }
     });
   },
   async readFile(path: string, base: BaseDir, mode: 'text' | 'binary') {
@@ -428,32 +411,33 @@ export const nativeFileSystem: FileSystem = {
   ) {
     const dst = this.resolvePath(path, base);
     const fileOptions = dst.baseDir ? { baseDir: dst.baseDir } : undefined;
-    await ensureDirExists(this, getDirPath(path), base);
-    if (typeof content === 'string') {
-      if (options?.atomic) {
-        // The plugin truncates the file in place, which a power cut can leave
-        // empty; the command writes a synced temp file and renames it over.
-        const target = await join(await this.getPrefix(base), path);
-        return invoke('write_file_atomic', { path: target, contents: content });
-      }
-      return writeTextFile(dst.fp, content, fileOptions);
-    }
-    if (!(content instanceof File)) return writeFile(dst.fp, new Uint8Array(content), fileOptions);
-
-    // Keep large native imports off the IPC bridge, including Android content URIs (#8307).
-    if (content instanceof NativeFile) {
-      try {
-        const src = content.getNativeLocation();
-        if (isContentURI(src.path)) return await this.copyFile(src.path, 'None', path, base);
-        return await copyNativeFile(src.path, src.baseDir, dst);
-      } catch (error) {
-        console.warn('Native copy failed, falling back to stream copy:', error);
-      }
-    }
-
-    // The stream overload preserves the old tail and serializes each byte as JSON.
-    // Keep each file's chunks together even when two imports share a destination.
     return withFileWrite(dst, async () => {
+      await ensureDirExists(this, getDirPath(path), base);
+      if (typeof content === 'string') {
+        if (options?.atomic) {
+          // The plugin truncates the file in place, which a power cut can leave
+          // empty; the command writes a synced temp file and renames it over.
+          const target = await join(await this.getPrefix(base), path);
+          return invoke('write_file_atomic', { path: target, contents: content });
+        }
+        return writeTextFile(dst.fp, content, fileOptions);
+      }
+      if (!(content instanceof File))
+        return writeFile(dst.fp, new Uint8Array(content), fileOptions);
+
+      // Keep native copies and their stream fallback in the same write.
+      if (content instanceof NativeFile) {
+        try {
+          const src = content.getNativeLocation();
+          if (isContentURI(src.path))
+            return await copyContentURI(src.path, await this.getPrefix(base), path);
+          return await copyNativeFile(src.path, src.baseDir, dst);
+        } catch (error) {
+          console.warn('Native copy failed, falling back to stream copy:', error);
+        }
+      }
+
+      // The stream overload preserves the old tail and serializes each byte as JSON.
       let append = false;
       await content.stream().pipeTo(
         new WritableStream<Uint8Array>({
