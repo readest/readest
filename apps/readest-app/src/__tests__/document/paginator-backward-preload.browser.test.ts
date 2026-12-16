@@ -70,7 +70,7 @@ describe('paginator loads the section before the page (browser)', () => {
     );
   };
 
-  it('leaves blank pages only before the first section loaded through a restyle', async () => {
+  it('keeps the page through restyles with sections loaded before it', async () => {
     // b and c are short: both go in before the page
     const { el } = open(
       [text('a', 40), text('b', 40), text('c', 40), text('d', 200)].map(makeSection),
@@ -78,12 +78,14 @@ describe('paginator loads the section before the page (browser)', () => {
     await el.goTo({ index: 3 });
     expect(el.columnCount).toBe(2);
     await vi.waitFor(() => expect(loaded(el)).toEqual(expect.arrayContaining([1, 2, 3])));
+    await sleep(300);
+    // A zoom reflows b and c too, and can change which side of a spread each
+    // of them ends on: the page stays d's first
     for (const size of [13, 14, 15, 16, 17, 18, 19, 20]) {
       el.setStyles!(`html, body { font-size: ${size}px !important; }`);
       await sleep(400);
-      const contents = el.getContents().sort((x, y) => (x.index as number) - (y.index as number));
-      for (const { index, doc } of contents.slice(1))
-        expect(doc.documentElement.style.transform, `${size}px: section ${index}`).toBe('');
+      expect(el.primaryIndex, `${size}px`).toBe(3);
+      expect(el.start, `${size}px`).toBe(0);
     }
   }, 30000);
 
@@ -164,6 +166,51 @@ describe('paginator loads the section before the page (browser)', () => {
       expect(el.page).toBe(el.pages - 1);
     } finally {
       fireTouch(el, 'touchend');
+    }
+  });
+
+  it('turns back onto the section before once it renders', async () => {
+    const a = makeSection(pages('a', 6));
+    const aSrc = a.load();
+    // Hold a's iframe load: its view stays blank until released
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const add = HTMLIFrameElement.prototype.addEventListener;
+    HTMLIFrameElement.prototype.addEventListener = function (
+      this: HTMLIFrameElement,
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      if (type === 'load' && typeof listener === 'function') {
+        const onLoad = listener;
+        listener = (e: Event) => {
+          if (this.src === aSrc) void gate.then(() => onLoad.call(this, e));
+          else onLoad.call(this, e);
+        };
+      }
+      if (listener) add.call(this, type, listener, options);
+    } as typeof add;
+    try {
+      const { el, reasons } = open([a, makeSection(pages('b', 6))]);
+      await el.goTo({ index: 1 });
+      await vi.waitFor(() => expect(loaded(el)).toContain(0));
+      await sleep(300);
+      reasons.length = 0;
+      const turn = el.prev();
+      await sleep(300);
+      // not onto a's blank view
+      expect(el.primaryIndex).toBe(1);
+      expect(el.start).toBe(0);
+      release();
+      await turn;
+      await sleep(300);
+      expect(el.primaryIndex).toBe(0);
+      expect(el.page).toBe(el.pages - 1);
+      expect(reasons).not.toContain('navigation');
+    } finally {
+      HTMLIFrameElement.prototype.addEventListener = add;
+      release();
     }
   });
 
