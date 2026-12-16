@@ -864,6 +864,8 @@ export interface PairedAudiobook {
   mappings: AudiobookChapterMapping[];
   createdAt: number;
   source?: PairedAudiobookAbsSource | PairedAudiobookBookOrbitSource;
+  // Timestamp when a paired remote audiobook was downloaded for offline use.
+  offlineDownloadedAt?: number;
 }
 
 export interface BookDataRecord {

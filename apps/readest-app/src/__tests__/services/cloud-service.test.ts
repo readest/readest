@@ -136,9 +136,24 @@ describe('cloudService', () => {
       });
 
       test('leaves the folders of other formats alone', async () => {
-        await deleteBook(mockFs, createMockBook(), 'local');
+        const book = createMockBook();
+        vi.mocked(mockFs.exists).mockImplementation(
+          async (path) => path !== `${book.hash}/bookorbit-offline`,
+        );
+        await deleteBook(mockFs, book, 'local');
 
         expect(mockFs.removeDir).not.toHaveBeenCalled();
+      });
+
+      test('removes an offline BookOrbit download folder when present (#8659)', async () => {
+        const book = createMockBook();
+        await deleteBook(mockFs, book, 'local');
+
+        expect(mockFs.removeDir).toHaveBeenCalledWith(
+          `${book.hash}/bookorbit-offline`,
+          'Books',
+          true,
+        );
       });
 
       test('only deletes book file, not cover (local action)', async () => {

@@ -137,7 +137,8 @@ const nativeTrackPlayer = (player: NativeNarrationPlayer, href: string): Narrati
   get paused() {
     return player.paused;
   },
-  load: (url, startAt) => player.loadPath(href, url, startAt),
+  load: (url, startAt) =>
+    player.loadPath(href, url.startsWith('file://') ? url.slice(7) : url, startAt),
   play: () => player.play(),
   pause: () => player.pause(),
   seek: (seconds) => player.seek(seconds),
@@ -348,8 +349,9 @@ export class MediaOverlayClient implements TTSClient {
       // blob clock is only for the tracks that are not URLs: the native player
       // can't open BookOrbit's server paths either (iOS has no proxy).
       const loadTrack = this.#source.loadTrack;
-      const streamable = tracks.every((track) => /^https?:\/\//.test(track.url));
-      if (this.#native && this.#player?.supportsStreaming && (!loadTrack || streamable)) {
+      const streamable = tracks.every((track) => /^(https?|asset):\/\//.test(track.url));
+      const nativePlayable = streamable || tracks.every((track) => track.url.startsWith('file://'));
+      if (this.#native && this.#player?.supportsStreaming && (!loadTrack || nativePlayable)) {
         // Same reasoning as the native branch below: never #releaseAudio here.
         this.#cancelHandover();
         this.#audio?.destroy?.();
@@ -361,6 +363,10 @@ export class MediaOverlayClient implements TTSClient {
       }
       const clock = new MultiTrackNarrationClock(tracks, player);
       await clock.setRate(this.#rate);
+      if (wanted.aborted) {
+        clock.destroy();
+        wanted.throwIfAborted();
+      }
       this.#audio = clock;
       this.#nativeTracks = native ? clock : null;
       this.#audioHref = href;
@@ -482,6 +488,7 @@ export class MediaOverlayClient implements TTSClient {
     this.#rolledInto = null;
     this.#leaveLoadBehind();
     this.#audio = null;
+    this.#nativeTracks = null;
     this.#audioHref = null;
     if (this.#objectUrl) {
       URL.revokeObjectURL(this.#objectUrl);
