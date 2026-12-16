@@ -26,6 +26,7 @@ object PenInputControllerFactory {
 
 private class BooxPenInputController : PenInputController {
     private var helper: TouchHelper? = null
+    private var host: View? = null
     private var erasing = false
     private var excludes: List<Rect> = emptyList()
     private var onBars = false
@@ -120,11 +121,13 @@ private class BooxPenInputController : PenInputController {
             }
         }
         try {
+            host = view
             erasing = pen.erasing
             excludes = pen.excludes.map { it.toRect() }
             helper = TouchHelper.create(view, callback)
                 .setStrokeWidth(pen.widthPx)
-                .setStrokeColor(if (pen.marker) withAlpha(pen.color, MARKER_ALPHA) else pen.color)
+                // Opaque for the marker too: the SDK paints nothing in a translucent color.
+                .setStrokeColor(pen.color)
                 .setLimitRect(region.toRect(), excludes)
                 .openRawDrawing()
             if (pen.marker) helper?.setStrokeStyle(TouchHelper.STROKE_STYLE_MARKER)
@@ -145,6 +148,7 @@ private class BooxPenInputController : PenInputController {
             Log.w(TAG, "closeRawDrawing failed: ${e.message}")
         } finally {
             helper = null
+            host = null
         }
     }
 
@@ -176,24 +180,25 @@ private class BooxPenInputController : PenInputController {
         if (!erasing) helper?.setRawDrawingRenderEnabled(true)
     }
 
-    /** Lets the page on screen for long enough to repaint, then resumes the ink. */
+    /**
+     * Lets the page on screen for long enough to repaint, then resumes the ink.
+     * The page painted the finished stroke while the screen was held back, and
+     * the panel never got that frame: it needs a new one, or the stroke vanishes
+     * with the SDK's ink until something else repaints.
+     */
     private fun showPage() {
         pauseInk()
+        host?.invalidate()
         main.postDelayed(resume, PAGE_REPAINT_MS)
     }
 
     private fun PenRegion.toRect() =
         Rect(left.toInt(), top.toInt(), (left + width).toInt(), (top + height).toInt())
 
-    private fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
-
     companion object {
         private const val TAG = "BooxPenController"
 
         /** Time for the WebView to paint and the panel to show it. */
         private const val PAGE_REPAINT_MS = 600L
-
-        /** The marker's opacity on the page (MARKER_OPACITY in renderer.ts). */
-        private const val MARKER_ALPHA = 115
     }
 }
