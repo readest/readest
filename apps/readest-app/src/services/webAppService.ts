@@ -498,14 +498,8 @@ export class WebAppService extends BaseAppService {
   override hasSafeAreaInset = isPWA();
 
   override async init() {
-    await this.loadSettings();
-    await this.prepareBooksDir();
-    await this.runMigrations();
-  }
-
-  override async runMigrations() {
+    const settings = await this.loadSettings();
     try {
-      const settings = await this.loadSettings();
       const lastMigrationVersion = settings.migrationVersion || 0;
 
       await super.runMigrations(lastMigrationVersion, settings);
