@@ -315,6 +315,73 @@ describe('WebAppService', () => {
     });
   });
 
+  describe('the file database connection (#8778)', () => {
+    /** Deletes the file database, as another tab clearing site data does. */
+    const deleteFileDatabase = () =>
+      new Promise<'deleted' | 'blocked'>((resolve, reject) => {
+        const request = indexedDB.deleteDatabase('AppFileSystem');
+        request.onsuccess = () => resolve('deleted');
+        request.onblocked = () => resolve('blocked');
+        request.onerror = () => reject(request.error);
+      });
+    const countOpens = () => {
+      const open = vi.spyOn(indexedDB, 'open');
+      return () => open.mock.calls.filter(([name]) => name === 'AppFileSystem').length;
+    };
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('reuses the open connection for later operations', async () => {
+      await service.writeFile('a.json', 'Data', 'a');
+      const opens = countOpens();
+
+      await Promise.all([
+        service.readFile('a.json', 'Data', 'text'),
+        service.exists('a.json', 'Data'),
+        service.stats('a.json', 'Data'),
+        service.writeFile('b.json', 'Data', 'b'),
+      ]);
+
+      expect(await service.readFile('b.json', 'Data', 'text')).toBe('b');
+      expect(opens()).toBe(0);
+    });
+
+    it('lets another tab delete the database, then opens it once for the next writes', async () => {
+      await service.writeFile('a.json', 'Data', 'a');
+
+      expect(await deleteFileDatabase()).toBe('deleted');
+      const opens = countOpens();
+      await Promise.all([
+        service.writeFile('b.json', 'Data', 'b'),
+        service.writeFile('c.json', 'Data', 'c'),
+      ]);
+
+      expect(opens()).toBe(1);
+      expect(await service.readFile('c.json', 'Data', 'text')).toBe('c');
+      expect(await service.exists('a.json', 'Data')).toBe(false);
+    });
+
+    it('opens the database again after an open fails', async () => {
+      // A newer version on disk makes the open fail.
+      expect(await deleteFileDatabase()).toBe('deleted');
+      await new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('AppFileSystem', 2);
+        request.onsuccess = () => {
+          request.result.close();
+          resolve();
+        };
+        request.onerror = () => reject(request.error);
+      });
+      await expect(service.writeFile('a.json', 'Data', 'a')).rejects.toMatchObject({
+        name: 'VersionError',
+      });
+
+      expect(await deleteFileDatabase()).toBe('deleted');
+      await service.writeFile('a.json', 'Data', 'a');
+      expect(await service.readFile('a.json', 'Data', 'text')).toBe('a');
+    });
+  });
+
   it('should resolve file paths with base prefix', async () => {
     const resolved = await service.resolveFilePath('test.json', 'Books');
     expect(resolved).toBe('Readest/Books/test.json');
