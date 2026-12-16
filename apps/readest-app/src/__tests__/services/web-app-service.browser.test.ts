@@ -99,16 +99,23 @@ describe('WebAppService', () => {
   });
 
   describe('book files in OPFS (#8367)', () => {
-    it('saves a book file in OPFS instead of IndexedDB', async () => {
-      await service.writeFile('h1/book.epub', 'Books', new File(['book bytes'], 'book.epub'));
+    afterEach(() => vi.restoreAllMocks());
 
-      expect(await opfsText('Readest/Books/h1/book.epub')).toBe('book bytes');
-      expect(await idbRecord('Readest/Books/h1/book.epub')).toBeUndefined();
-      const file = await service.openFile('h1/book.epub', 'Books');
-      expect(file.name).toBe('book.epub');
-      expect(await file.text()).toBe('book bytes');
-      expect(await service.readFile('h1/book.epub', 'Books', 'text')).toBe('book bytes');
-      expect((await service.stats('h1/book.epub', 'Books')).size).toBe(10);
+    it('writes a local book directly to OPFS in Chromium', async () => {
+      const source = await getBookFile('sample-alice.txt');
+      const text = await source.text();
+      const write = vi.spyOn(FileSystemWritableFileStream.prototype, 'write');
+      await service.writeFile('h1/book.txt', 'Books', source);
+
+      if (navigator.userAgent.includes('Chrome/'))
+        expect(write).toHaveBeenCalledExactlyOnceWith(source);
+      expect(await opfsText('Readest/Books/h1/book.txt')).toBe(text);
+      expect(await idbRecord('Readest/Books/h1/book.txt')).toBeUndefined();
+      const file = await service.openFile('h1/book.txt', 'Books');
+      expect(file.name).toBe('book.txt');
+      expect(await file.text()).toBe(text);
+      expect(await service.readFile('h1/book.txt', 'Books', 'text')).toBe(text);
+      expect((await service.stats('h1/book.txt', 'Books')).size).toBe(source.size);
     });
 
     it('keeps other folders in IndexedDB', async () => {
