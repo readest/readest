@@ -22,9 +22,35 @@ const pageCacheKey = ({ origin, pathname }: URL) => `${origin}/${pathname.split(
 
 const PAGE_MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
 
+// Only readers who download a text detector or a line reader need ONNX.
+// Keep the CPU fallback available offline even if the GPU later disappears.
+const onnx = new Map<string, string>();
+const precacheEntries = self.__SW_MANIFEST?.filter((entry) => {
+  if (typeof entry === 'string' || !entry.revision) return true;
+  if (!/^\/vendor\/onnxruntime\/.*\.wasm$/.test(entry.url)) return true;
+  onnx.set(entry.url, entry.revision);
+  return false;
+});
+
+const ONNX_PREFIX = 'readest-onnx-';
+const onnxCache = ONNX_PREFIX + [...onnx.values()].join('');
+const cacheOnnx = async () => {
+  if (!onnx.size || !(await caches.has('readest-ocr-models'))) return;
+  const models = await caches.open('readest-ocr-models');
+  if (!(await models.keys()).some(({ url }) => url.endsWith('.onnx'))) return;
+  const cache = await caches.open(onnxCache);
+  const missing = new Set(onnx.keys());
+  for (const request of await cache.keys()) missing.delete(new URL(request.url).pathname);
+  if (missing.size)
+    await cache.addAll([...missing].map((url) => new Request(url, { cache: 'reload' })));
+};
+
+// A failed upgrade must leave the working cache intact. On a first visit,
+// retry a missing fallback the next time the reader loads either runtime.
+const fillOnnxCache = () => cacheOnnx().catch(() => undefined);
+
 const serwist = new Serwist({
-  precacheEntries: self.__SW_MANIFEST,
-  // Limit the files buffered alongside the OCR runtimes during installation.
+  precacheEntries,
   precacheOptions: { concurrency: 5 },
   skipWaiting: true,
   clientsClaim: true,
@@ -41,6 +67,15 @@ const serwist = new Serwist({
     ],
   },
   runtimeCaching: [
+    {
+      matcher: ({ url }) =>
+        url.origin === self.location.origin && !url.search && onnx.has(url.pathname),
+      handler: new CacheFirst({
+        cacheName: onnxCache,
+        fetchOptions: { cache: 'reload' },
+        plugins: [{ handlerDidComplete: fillOnnxCache }],
+      }),
+    },
     {
       matcher: ({ url, request }) => isClientRoute(url) && request.mode === 'navigate',
       handler: new NetworkFirst({
@@ -140,12 +175,18 @@ const serwist = new Serwist({
 // the browser may stop the worker between install and activate.
 const REPLACING_MARKER = 'replacing-service-worker';
 self.addEventListener('install', (event) => {
-  if (self.registration.active) event.waitUntil(caches.open(REPLACING_MARKER));
+  if (self.registration.active)
+    event.waitUntil(Promise.all([caches.open(REPLACING_MARKER), cacheOnnx()]));
 });
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      if (!(await caches.has(REPLACING_MARKER))) return;
+      // The first recognition can finish before the worker controls the page.
+      if (!(await caches.has(REPLACING_MARKER))) return fillOnnxCache();
+      if (onnx.size) {
+        for (const name of await caches.keys())
+          if (name.startsWith(ONNX_PREFIX) && name !== onnxCache) await caches.delete(name);
+      }
       const savedKinds = (await (await caches.open(PAGES_CACHE_NAME.html)).keys())
         .map(({ url }) => new URL(url))
         .filter(isAppPage)
