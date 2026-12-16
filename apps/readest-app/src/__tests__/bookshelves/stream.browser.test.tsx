@@ -457,7 +457,7 @@ describe('mixed bookshelf stream in Chromium', () => {
       it(`keeps 44px book action targets apart in an auto grid at ${width}px${narrated ? ', narrated' : ''}`, async () => {
         await page.viewport(width, 900);
         const grid: ShelfSection = {
-          definition: createBookshelf('books', 'books'),
+          definition: { ...createBookshelf('books', 'books'), layout: 'grid' },
           items: books(12).map((book) => ({ ...book, hasNarration: narrated || undefined })),
         };
         const { container } = render(
@@ -473,6 +473,7 @@ describe('mixed bookshelf stream in Chromium', () => {
         await waitFor(() =>
           expect(container.querySelectorAll('.book-item').length).toBeGreaterThan(3),
         );
+        expect(container.querySelector('[data-shelf-layout="grid"]')).toBeTruthy();
         const firstRowTop = container.querySelector('.book-item')!.getBoundingClientRect().top;
         const targets = [...container.querySelectorAll<HTMLElement>('.book-item button')]
           .filter(

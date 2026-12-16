@@ -136,7 +136,7 @@ const BookItem: React.FC<BookItemProps> = ({
       className={clsx(
         'book-item flex',
         mode === 'grid' && 'h-full flex-col justify-end',
-        mode === 'list' && 'min-h-28 flex-row gap-4 overflow-hidden',
+        mode === 'list' && 'min-h-28 flex-row gap-4',
         mode === 'list' ? 'library-list-item' : 'library-grid-item',
         appService?.hasContextMenu ? 'cursor-pointer' : '',
       )}
@@ -214,7 +214,9 @@ const BookItem: React.FC<BookItemProps> = ({
           className={clsx(
             'flex w-full flex-col p-0',
             mode === 'grid' && 'pt-2',
-            mode === 'list' && 'gap-1 py-0',
+            // min-w-0 keeps long text from widening the row, so the row needs no
+            // clip that would cut the 44px targets of its last icons.
+            mode === 'list' && 'min-w-0 gap-1 py-0',
           )}
         >
           <div className={clsx('min-w-0 flex-1', mode === 'list' && 'flex flex-col gap-1')}>

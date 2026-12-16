@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
+import { page } from 'vitest/browser';
 import type { Book } from '@/types/book';
 import BookItem from '@/app/library/components/BookItem';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -41,12 +42,12 @@ const hitArea = (button: HTMLElement) => {
   return { left: cx - w / 2, right: cx + w / 2, width: w, height: h };
 };
 
-const renderBook = () =>
+const renderBook = (mode: 'grid' | 'list' = 'grid') =>
   render(
-    <div style={{ width: 160 }}>
+    <div style={{ width: mode === 'grid' ? 160 : 358 }}>
       <BookItem
         book={book}
-        mode='grid'
+        mode={mode}
         coverFit='crop'
         isSelectMode={false}
         bookSelected={false}
@@ -81,5 +82,61 @@ describe("the actions under a book's title", () => {
     expect(details.right, 'details hit area ends before upload starts').toBeLessThanOrEqual(
       upload.left + 0.5,
     );
+  });
+
+  it('keeps the whole 44px targets inside a list row on a phone', () => {
+    renderBook('list');
+    for (const name of ['Show Book Details', 'Upload Book']) {
+      const button = screen.getByRole('button', { name });
+      const area = hitArea(button);
+      const box = button.getBoundingClientRect();
+      const top = box.top + box.height / 2 - area.height / 2;
+      for (let ancestor = button.parentElement; ancestor; ancestor = ancestor.parentElement) {
+        const style = getComputedStyle(ancestor);
+        const edge = ancestor.getBoundingClientRect();
+        if (style.overflowX !== 'visible') {
+          expect(area.right, `${name} end`).toBeLessThanOrEqual(edge.right + 0.5);
+        }
+        if (style.overflowY !== 'visible') {
+          expect(top + area.height, `${name} bottom`).toBeLessThanOrEqual(edge.bottom + 0.5);
+        }
+      }
+    }
+  });
+
+  it.each([
+    [390, 358],
+    [1024, 900],
+  ])('keeps a long unbroken title and many tags inside a list row at %ipx', async (viewport, width) => {
+    await page.viewport(viewport, 800);
+    const long = {
+      ...book,
+      title: 'M'.repeat(200),
+      tags: Array.from({ length: 20 }, (_, i) => `tag${i}`),
+    };
+    const { container } = render(
+      <div style={{ width }}>
+        <BookItem
+          book={long}
+          mode='list'
+          coverFit='crop'
+          isSelectMode={false}
+          bookSelected={false}
+          transferProgress={null}
+          handleBookUpload={vi.fn()}
+          handleBookDownload={vi.fn()}
+          showBookDetailsModal={vi.fn()}
+          showTimeRemaining={false}
+        />
+      </div>,
+    );
+    const edge = container.firstElementChild!.getBoundingClientRect().right + 0.5;
+    const title = screen.getByRole('heading', { name: long.title });
+    const upload = screen.getByRole('button', { name: 'Upload Book' });
+    expect(
+      container.querySelector('.book-item')!.getBoundingClientRect().right,
+    ).toBeLessThanOrEqual(edge);
+    expect(title.getBoundingClientRect().right).toBeLessThanOrEqual(edge);
+    expect(upload.getBoundingClientRect().right).toBeLessThanOrEqual(edge);
   });
 });
