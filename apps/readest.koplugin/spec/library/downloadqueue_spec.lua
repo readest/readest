@@ -152,6 +152,7 @@ describe("library download queue", function()
         assert.are.equal(0, #calls)
         assert.is_false(queue.isRunning())
         picker.onConfirm("/series/one")
+        picker.close_callback()
         stubs.UIManager:drain()
         assert.same({"h1"}, calls)
         assert.are.equal("/series/one", pending[1].opts.download_dir)
@@ -161,6 +162,64 @@ describe("library download queue", function()
         queue.start({{hash = "h3", title = "Three"}}, opts)
         assert.are.equal(shown, #stubs.UIManager._shown)
         assert.are.equal("/series/one", pending[1].opts.download_dir)
+    end)
+    it("keeps a second request behind the folder picker already open", function()
+        opts.settings.ask_download_folder = true
+        local pickers = 0
+        local picker
+        local saved_chooser = package.loaded["ui/widget/pathchooser"]
+        package.loaded["ui/widget/pathchooser"] = {
+            new = function(_, options)
+                pickers = pickers + 1
+                picker = options
+                return options
+            end,
+        }
+        finally(function()
+            package.loaded["ui/widget/pathchooser"] = saved_chooser
+        end)
+        queue.start({{hash = "h1", title = "One"}}, opts)
+        queue.start({{hash = "h2", title = "Two"}}, opts)
+        assert.are.equal(1, pickers)
+        assert.are.equal(0, #calls)
+        picker.onConfirm("/series/one")
+        picker.close_callback()
+        stubs.UIManager:drain()
+        assert.same({"h1"}, calls)
+        assert.are.equal("/series/one", pending[1].opts.download_dir)
+        pending[1].cb(true, "/series/one/one.epub")
+        stubs.UIManager:drain()
+        assert.same({"h1", "h2"}, calls)
+        assert.are.equal("/series/one", pending[2].opts.download_dir)
+        assert.are.equal("/series/one", opts.settings.library_download_dir)
+    end)
+    it("drops books waiting on a folder picker that is dismissed", function()
+        opts.settings.ask_download_folder = true
+        local pickers = 0
+        local picker
+        local saved_chooser = package.loaded["ui/widget/pathchooser"]
+        package.loaded["ui/widget/pathchooser"] = {
+            new = function(_, options)
+                pickers = pickers + 1
+                picker = options
+                return options
+            end,
+        }
+        finally(function()
+            package.loaded["ui/widget/pathchooser"] = saved_chooser
+        end)
+        queue.start({{hash = "h1", title = "One"}}, opts)
+        queue.start({{hash = "h2", title = "Two"}}, opts)
+        picker.close_callback()
+        stubs.UIManager:drain()
+        assert.are.equal(0, #calls)
+        assert.is_false(queue.isRunning())
+        queue.start({{hash = "h3", title = "Three"}}, opts)
+        assert.are.equal(2, pickers)
+        picker.onConfirm("/series/three")
+        stubs.UIManager:drain()
+        assert.same({"h3"}, calls)
+        assert.are.equal("/series/three", pending[1].opts.download_dir)
     end)
     it("does not auto-open a completed book after choosing background", function()
         local opened = false

@@ -8,7 +8,7 @@ local _ = require("readest_i18n")
 local T = require("ffi/util").template
 
 local M = {}
-local active, dialog
+local active, dialog, pending
 
 local function hide()
     if dialog then
@@ -142,10 +142,40 @@ local function remember_download_dir(opts, path)
     G_reader_settings:saveSetting("readest_sync", opts.settings)
 end
 
--- Ask once per new queue. Books added to a download already in progress
--- keep that queue's folder.
+-- Ask once per new queue. Another request that arrives while the picker is
+-- open joins that choice instead of opening a second picker. Books added to
+-- a download already in progress keep that queue's folder.
 local function choose_download_dir(opts, launch)
     if opts.settings and opts.settings.ask_download_folder then
+        if pending then
+            if pending.user_id ~= opts.settings.user_id then
+                pending.dismiss()
+                return
+            end
+            pending.launches[#pending.launches + 1] = launch
+            return
+        end
+        local batch = {
+            user_id = opts.settings.user_id,
+            launches = { launch },
+            settled = false,
+        }
+        function batch.dismiss()
+            if batch.settled then return end
+            batch.settled = true
+            if pending == batch then pending = nil end
+        end
+        function batch.confirm(path)
+            if batch.settled then return end
+            batch.settled = true
+            if pending == batch then pending = nil end
+            if type(path) ~= "string" or path == "" then return end
+            remember_download_dir(opts, path)
+            for _, start in ipairs(batch.launches) do
+                start(path)
+            end
+        end
+        pending = batch
         local PathChooser = require("ui/widget/pathchooser")
         UIManager:show(PathChooser:new{
             title = _("Choose a folder for this download"),
@@ -153,11 +183,10 @@ local function choose_download_dir(opts, launch)
                 or require("datastorage"):getDataDir(),
             select_directory = true,
             select_file = false,
-            onConfirm = function(path)
-                if type(path) ~= "string" or path == "" then return end
-                remember_download_dir(opts, path)
-                launch(path)
-            end,
+            onConfirm = batch.confirm,
+            -- PathChooser closes itself after onConfirm, so this also runs
+            -- once a choice has already been applied.
+            close_callback = batch.dismiss,
         })
         return
     end
