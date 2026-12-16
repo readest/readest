@@ -447,6 +447,12 @@ const ttsPanelItems = [
     section: 'Highlight',
   },
   {
+    id: 'settings.tts.hideTextAhead',
+    labelKey: _('Hide Text Ahead of Highlight'),
+    keywords: ['tts', 'hide', 'text', 'ahead', 'reveal'],
+    section: 'Highlight',
+  },
+  {
     id: 'settings.tts.mediaMetadata',
     labelKey: _('TTS Media Info Update Frequency'),
     keywords: ['tts', 'media', 'metadata', 'bluetooth', 'notification', 'chapter', 'paragraph'],

@@ -205,6 +205,7 @@ vi.mock('@/services/tts', () => ({
       initViewTTS: vi.fn().mockResolvedValue(undefined),
       updateHighlightOptions: vi.fn(),
       setHighlightGranularity: vi.fn(),
+      setHideTextAhead: vi.fn(),
       setSkipInlineAnnotations: vi.fn(),
       setSkipEmbeddedTranslation: vi.fn(),
       setCustomTTSServices: vi.fn(),
@@ -3332,6 +3333,36 @@ describe('useTTSControl overlay recording', () => {
       mockBookData.book,
       mockView.book,
       audiobook,
+    );
+  });
+});
+
+describe('useTTSControl hide text ahead (#8715)', () => {
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+    mockSessionManager.getSessionByHash.mockReturnValue(null);
+    mockSessionManager.getActiveSession.mockReturnValue(null);
+    (mockViewSettings as { ttsHideTextAhead?: boolean }).ttsHideTextAhead = true;
+  });
+
+  afterEach(() => {
+    delete (mockViewSettings as { ttsHideTextAhead?: boolean }).ttsHideTextAhead;
+    cleanup();
+  });
+
+  it('forwards ttsHideTextAhead and mask options to TTSController on speak', async () => {
+    render(<Harness />);
+    await act(async () => {
+      const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await p;
+    });
+    const controller = ttsControllerInstances[0] as { setHideTextAhead: ReturnType<typeof vi.fn> };
+    expect(controller.setHideTextAhead).toHaveBeenCalledWith(
+      true,
+      expect.objectContaining({ unstyledPdf: expect.any(Boolean) }),
     );
   });
 });

@@ -75,11 +75,37 @@ const TTS_BUFFERING_POLL_MS = 400;
 // open beside the page, so the page keeps up with the voice (#7663).
 const isTypingNote = () => !!document.activeElement?.hasAttribute('data-note-editor');
 
+const getAheadMaskPdfModes = (
+  vs:
+    | { applyThemeToPDF?: boolean; overrideColor?: boolean; invertImgColorInDark?: boolean }
+    | null
+    | undefined,
+  dark: boolean,
+  bg: string | undefined,
+  supportsFilter: boolean,
+) => {
+  const hasFilter = supportsFilter && !!vs?.applyThemeToPDF;
+  const overlayDarkPdf =
+    dark &&
+    !!vs?.overrideColor &&
+    !vs?.invertImgColorInDark &&
+    !hasFilter &&
+    bg?.toLowerCase() !== '#000000';
+  const invertedPdf = dark && !!vs?.invertImgColorInDark && !hasFilter;
+  const unstyledPdf = !(
+    hasFilter ||
+    (!dark && !!vs?.overrideColor) ||
+    invertedPdf ||
+    overlayDarkPdf
+  );
+  return { unstyledPdf, invertedPdf, overlayDarkPdf };
+};
+
 export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProps) => {
   const _ = useTranslation();
   const { appService, envConfig } = useEnv();
   const { user } = useAuth();
-  const { isDarkMode } = useThemeStore();
+  const { isDarkMode, themeCode } = useThemeStore();
   const getBookData = useBookDataStore((s) => s.getBookData);
   const getView = useReaderStore((s) => s.getView);
   const getProgress = useReaderStore((s) => s.getProgress);
@@ -396,6 +422,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           bookKey,
           preprocessCallback: preprocessSSMLForTTS,
           onSectionChange: handleSectionChange,
+          getVisibleRange: () => (getProgress(bookKey)?.range as Range | undefined) ?? null,
         });
         ttsMediaBridge.refreshPlaybackState(controller);
         const speakingLang = controller.getSpeakingLang();
@@ -883,7 +910,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     view.renderer.goTo?.(resolved);
   };
 
-  const viewSettings = getViewSettings(bookKey);
+  const viewSettings =
+    useReaderStore((s) => s.viewStates?.[bookKey]?.viewSettings) ?? getViewSettings(bookKey);
   const bookData = getBookData(bookKey);
   const ttsTime = useMemo(() => {
     const rate = viewSettings?.ttsRate ?? 1;
@@ -1005,9 +1033,11 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           viewSettings!.isEink && !viewSettings!.isColorEink,
         ),
       );
+      ttsControllerRef.current.reapplyCurrentHighlight?.();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    ttsController,
     viewSettings?.ttsHighlightOptions,
     viewSettings?.isEink,
     viewSettings?.isColorEink,
@@ -1015,16 +1045,37 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   ]);
 
   useEffect(() => {
-    if (ttsControllerRef.current && viewSettings?.ttsHighlightGranularity) {
-      ttsControllerRef.current.setHighlightGranularity(viewSettings.ttsHighlightGranularity);
+    if (ttsController && viewSettings?.ttsHighlightGranularity) {
+      ttsController.setHighlightGranularity(viewSettings.ttsHighlightGranularity);
     }
-  }, [viewSettings?.ttsHighlightGranularity]);
+  }, [ttsController, viewSettings?.ttsHighlightGranularity]);
 
   // Keyed on the controller too, so a new or adopted session picks it up.
   useEffect(() => {
     if (!ttsController) return;
     ttsController.pauseAfterSentence = viewSettings?.ttsPauseAfterSentence ?? false;
   }, [ttsController, viewSettings?.ttsPauseAfterSentence]);
+
+  const supportsFilter = appService?.supportsCanvasContext2DFilter !== false;
+  const pdfModes = getAheadMaskPdfModes(viewSettings, isDarkMode, themeCode?.bg, supportsFilter);
+  const prevOverrideColorRef = useRef(viewSettings?.overrideColor);
+  useEffect(() => {
+    const forceReapply = prevOverrideColorRef.current !== viewSettings?.overrideColor;
+    prevOverrideColorRef.current = viewSettings?.overrideColor;
+    ttsController?.setHideTextAhead?.(!!viewSettings?.ttsHideTextAhead, {
+      maskColor: themeCode?.bg,
+      ...pdfModes,
+      forceReapply,
+    });
+  }, [
+    ttsController,
+    viewSettings?.ttsHideTextAhead,
+    themeCode?.bg,
+    pdfModes.unstyledPdf,
+    pdfModes.invertedPdf,
+    pdfModes.overlayDarkPdf,
+    viewSettings?.overrideColor,
+  ]);
 
   useEffect(() => {
     setLoopState(ttsController?.loopState ?? 'off');
@@ -1167,6 +1218,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           preprocessSSMLForTTS,
           handleSectionChange,
         );
+        ttsController.getVisibleRange = () =>
+          (getProgress(bookKey)?.range as Range | undefined) ?? null;
         ttsController.setSkipInlineAnnotations(viewSettings.ttsSkipInlineAnnotations ?? false);
         ttsController.setSkipEmbeddedTranslation(viewSettings.hideEmbeddedTranslation ?? false);
         ttsController.setCustomTTSServices(getEnabledCustomTTSServices);
@@ -1226,7 +1279,15 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
                 speechSection?.doc.body?.textContent || '',
               )
             : bookData.book.primaryLanguage;
-        ttsController.sentenceTint = !viewSettings.isEink;
+        const latestVs = getViewSettings(bookKey) ?? viewSettings;
+        const themeState = useThemeStore.getState?.();
+        const curBg = themeState?.themeCode?.bg ?? themeCode?.bg;
+        const curDark = themeState?.isDarkMode ?? isDarkMode;
+        ttsController.sentenceTint = !latestVs.isEink;
+        ttsController.setHideTextAhead?.(!!latestVs.ttsHideTextAhead, {
+          maskColor: curBg,
+          ...getAheadMaskPdfModes(latestVs, curDark, curBg, supportsFilter),
+        });
         ttsController.updateHighlightOptions(
           getTTSHighlightOptions(
             viewSettings.ttsHighlightOptions,

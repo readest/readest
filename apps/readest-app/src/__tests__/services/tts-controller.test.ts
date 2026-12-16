@@ -3313,5 +3313,35 @@ describe('TTSController', () => {
       controller.reapplyCurrentHighlight();
       expect(content.overlayer.add).toHaveBeenCalled();
     });
+
+    test('setHideTextAhead applies ahead-mask on highlight and clears on disable and shutdown', async () => {
+      await controller.initViewTTS(0);
+      const content = (
+        mockView.renderer.getContents() as unknown as {
+          doc: Document;
+          overlayer: { add: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn> };
+        }[]
+      )[0]!;
+      content.doc = document;
+      content.doc.body.innerHTML = '<p>First sentence. Second sentence.</p>';
+      const text = content.doc.querySelector('p')!.firstChild!;
+      const activeRange = content.doc.createRange();
+      activeRange.setStart(text, 0);
+      activeRange.setEnd(text, 5);
+      mockView.resolveCFI = vi.fn(() => ({
+        anchor: () => activeRange,
+      })) as unknown as typeof mockView.resolveCFI;
+      controller.setHideTextAhead(true, { maskColor: '#fefefe' });
+      expect(content.overlayer.add.mock.calls.map((c) => c[0])).toContain('ahead-mask');
+
+      content.overlayer.remove.mockClear();
+      controller.setHideTextAhead(false);
+      expect(content.overlayer.remove).toHaveBeenCalledWith('ahead-mask');
+
+      controller.setHideTextAhead(true, { maskColor: '#fefefe' });
+      content.overlayer.remove.mockClear();
+      await controller.shutdown();
+      expect(content.overlayer.remove).toHaveBeenCalledWith('ahead-mask');
+    });
   });
 });
