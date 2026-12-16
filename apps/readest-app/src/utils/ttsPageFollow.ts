@@ -16,6 +16,17 @@
 // sentence's *text*, which is the unit that tracks how long the narrator spends
 // on it. Nothing is assumed about line width, column count or glyph size.
 
+// Where a character's box lies along the axis the pages advance on, on the
+// scale of the renderer's `start` and `end`. Pages read right to left are laid
+// out from the document's right edge, so there the paginator measures from that
+// edge (paginator.js), not from the left like `rect.x`.
+export const pageAxisOffset = (
+  rect: Pick<DOMRect, 'x' | 'y' | 'right'>,
+  docRect: Pick<DOMRect, 'right'>,
+  axis: 'x' | 'y',
+  rtl: boolean,
+): number => (axis === 'x' && rtl ? docRect.right - rect.right : rect[axis]);
+
 // Fraction of a sentence's text that is readable on the current page, i.e. how
 // far through the sentence the reading position is when it leaves the page.
 // `isBeyondPage` measures one character against the page edge; it flips exactly

@@ -1,9 +1,18 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { autoPairBookOrbitAudiobook } from '@/services/bookorbit/autoPair';
+import { autoPairBookOrbitAudiobook, loadEbookChapterIds } from '@/services/bookorbit/autoPair';
 import { MANIFEST_SCHEMA, SUPPORTED_SCHEMA_VERSION } from '@/services/bookorbit/manifest';
 import type { BookOrbitManifest } from '@/services/bookorbit/manifest';
 import type { Book } from '@/types/book';
+
+const mockOpen = vi.hoisted(() => vi.fn());
+vi.mock('@/libs/document', () => ({
+  DocumentLoader: class {
+    open() {
+      return mockOpen();
+    }
+  },
+}));
 
 const manifest: BookOrbitManifest = {
   schema: MANIFEST_SCHEMA,
@@ -89,5 +98,21 @@ describe('autoPairBookOrbitAudiobook', () => {
 
     expect(await autoPairBookOrbitAudiobook(deps)).toBe(false);
     expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
+  });
+});
+
+describe('loadEbookChapterIds', () => {
+  // A PDF's pdf.js worker outlives GC, so the document opened to read the TOC
+  // must be released (#5387). Auto-download reads one per paired book.
+  it('releases the document it opened', async () => {
+    const destroy = vi.fn();
+    mockOpen.mockResolvedValue({ book: { toc: [{ label: 'One', href: 'one.xhtml' }], destroy } });
+    const appService = {
+      loadBookContent: vi.fn().mockResolvedValue({ file: new File([''], 'b.epub') }),
+      resolveNativeBookFilePath: vi.fn().mockResolvedValue(null),
+    };
+
+    expect(await loadEbookChapterIds(appService, book)).toEqual(['one.xhtml']);
+    expect(destroy).toHaveBeenCalledTimes(1);
   });
 });

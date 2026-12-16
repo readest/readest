@@ -435,6 +435,82 @@ describe('runBookOrbitNotesPass', () => {
     expect(request.keys[0].dt).toBe('2026-07-30 01:02:03');
     expect(request.keys[0].dt).not.toBe(formatKoDatetime(remoteBorn.createdAt));
   });
+
+  // BookOrbit deletes an acked note that a later complete key list leaves out,
+  // so a pull lost to a kill before it was saved is deleted on every device.
+  describe('acks a pull only once it is saved', () => {
+    const annotationAdd = {
+      serverId: 12,
+      version: 1,
+      datetime: '2026-08-02 09:00:00',
+      datetimeUpdated: null,
+      drawer: 'lighten',
+      color: 'yellow',
+      text: 'from server',
+      note: null,
+      chapter: null,
+      posFormat: 'xpointer' as const,
+      pos0: '/body/DocFragment[7]/body/p[1]/text().0',
+      pos1: null,
+      pageno: null,
+    };
+    const bookmarkAdd = {
+      serverId: 3,
+      pos: '/body/DocFragment[6]/body/p[1]/text().0',
+      pageno: null,
+      title: 'Chapter 2',
+    };
+
+    const pulling = (mergeNotes: NotesPassDeps['mergeNotes']) => {
+      const deps = makeDeps({ mergeNotes });
+      const annotations = emptyExchangeResponse();
+      annotations.results[0]!.toApply.add = [annotationAdd];
+      (deps.client.exchangeAnnotations as ReturnType<typeof vi.fn>).mockResolvedValue(annotations);
+      const bookmarks = emptyBookmarkResponse();
+      bookmarks.results[0]!.toApply.add = [bookmarkAdd];
+      (deps.client.exchangeBookmarks as ReturnType<typeof vi.fn>).mockResolvedValue(bookmarks);
+      (deps.client.getVersion as ReturnType<typeof vi.fn>).mockResolvedValue({
+        pluginVersion: '1',
+        serverVersion: '1',
+        capabilities: ['bookmarkSync'],
+      });
+      return deps;
+    };
+
+    it('waits for mergeNotes to finish before acking annotations and bookmarks', async () => {
+      const saves: (() => void)[] = [];
+      const mergeNotes = vi.fn(() => new Promise<void>((resolve) => saves.push(resolve)));
+      const deps = pulling(mergeNotes);
+      const pass = runBookOrbitNotesPass(deps);
+
+      await vi.waitFor(() => expect(saves.length).toBeGreaterThan(0));
+      expect(deps.client.ackAnnotations).not.toHaveBeenCalled();
+      saves[0]!();
+      await vi.waitFor(() => expect(saves).toHaveLength(2));
+      expect(deps.client.ackAnnotations).toHaveBeenCalledTimes(1);
+      expect(deps.client.ackBookmarks).not.toHaveBeenCalled();
+      saves[1]!();
+      await pass;
+      expect(deps.client.ackBookmarks).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not ack or advance the watermark when saving the pull fails', async () => {
+      const deps = pulling(vi.fn(async () => Promise.reject(new Error('disk full'))));
+      await expect(runBookOrbitNotesPass(deps)).rejects.toThrow('disk full');
+      expect(deps.client.ackAnnotations).not.toHaveBeenCalled();
+      expect(deps.store.setWatermark).not.toHaveBeenCalled();
+    });
+  });
+
+  it('merges only the notes that gained an xpointer, so a failed conversion writes nothing', async () => {
+    const needs = makeNote({ id: 'needs', xpointer0: undefined });
+    const deps = makeDeps({
+      getNotes: () => [needs],
+      populateXPointers: vi.fn(async (notes: BookNote[]) => notes),
+    });
+    await runBookOrbitNotesPass(deps);
+    expect(deps.mergeNotes).not.toHaveBeenCalled();
+  });
 });
 
 describe('isBookOrbitPassEnabled', () => {

@@ -199,4 +199,48 @@ describe('MediaOverlayClient on Android Tauri', () => {
       /mo-narration-.*\.m4b$/,
     );
   });
+
+  // BookOrbit without the media proxy (iOS) resolves its tracks to server
+  // paths, which only its blob loader can open.
+  test('plays tracks that are not URLs from blobs, not through the native player', async () => {
+    const loadTrack = vi.fn(async () => new Blob([new Uint8Array(8)], { type: 'audio/mp4' }));
+    const createSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:bookorbit-1');
+    class StubAudio extends EventTarget {
+      src = '';
+      currentTime = 0;
+      playbackRate = 1;
+      preservesPitch = true;
+      paused = true;
+      readyState = 2;
+      play = vi.fn(async () => {
+        this.paused = false;
+      });
+      pause = vi.fn(() => {
+        this.paused = true;
+      });
+      load = vi.fn();
+      removeAttribute = vi.fn();
+    }
+    vi.stubGlobal('Audio', StubAudio);
+    try {
+      await setup({
+        loadBlob: vi.fn(async () => {
+          throw new Error('BookOrbit server not found');
+        }),
+        resolveTracks: vi.fn(async () => [
+          { url: '/api/v1/audiobooks/8/a/1/content', startOffset: 0, duration: 10 },
+        ]),
+        loadTrack,
+      });
+      const utterance = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+      const next = utterance.next();
+      await vi.waitFor(() => expect(createSpy).toHaveBeenCalled());
+      expect(loadTrack).toHaveBeenCalledWith('/api/v1/audiobooks/8/a/1/content');
+      expect(controlCalls.filter((call) => call['action'] === 'load')).toHaveLength(0);
+      client.invalidatePlayback();
+      await next.catch(() => {});
+    } finally {
+      createSpy.mockRestore();
+    }
+  });
 });
