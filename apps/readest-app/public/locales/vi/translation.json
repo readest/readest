@@ -3110,5 +3110,10 @@
   "Sign-in did not complete in time": "Đăng nhập không hoàn tất kịp thời",
   "Updating X-Ray…": "Đang cập nhật X-Ray…",
   "Hide Text Ahead of Highlight": "Ẩn văn bản sau phần đánh dấu",
-  "Gradually reveal text as Read Aloud reaches it": "Hiện dần văn bản khi Đọc to đọc đến"
+  "Gradually reveal text as Read Aloud reaches it": "Hiện dần văn bản khi Đọc to đọc đến",
+  "Use Dropbox": "Dùng Dropbox",
+  "Readest only accesses the files it creates in your Dropbox.": "Readest chỉ truy cập các tệp do chính nó tạo trong Dropbox của bạn.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "Đồng bộ thư viện, tiến trình đọc và điểm nổi bật của bạn với Dropbox của bạn.",
+  "Sync with Dropbox": "Đồng bộ với Dropbox"
 }

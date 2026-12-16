@@ -3347,5 +3347,10 @@
   "Sign-in did not complete in time": "Prijava se ni dokončala pravočasno",
   "Updating X-Ray…": "Posodabljanje X-Ray…",
   "Hide Text Ahead of Highlight": "Skrij besedilo za označenim",
-  "Gradually reveal text as Read Aloud reaches it": "Postopoma razkriva besedilo, ko ga doseže glasno branje"
+  "Gradually reveal text as Read Aloud reaches it": "Postopoma razkriva besedilo, ko ga doseže glasno branje",
+  "Use Dropbox": "Uporabi Dropbox",
+  "Readest only accesses the files it creates in your Dropbox.": "Readest dostopa le do datotek, ki jih sam ustvari v vašem Dropboxu.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "Sinhronizirajte knjižnico, napredek branja in označbe s svojim Dropboxom.",
+  "Sync with Dropbox": "Sinhroniziraj z Dropboxom"
 }

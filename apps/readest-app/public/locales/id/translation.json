@@ -3110,5 +3110,10 @@
   "Sign-in did not complete in time": "Proses masuk tidak selesai tepat waktu",
   "Updating X-Ray…": "Memperbarui X-Ray…",
   "Hide Text Ahead of Highlight": "Sembunyikan teks setelah sorotan",
-  "Gradually reveal text as Read Aloud reaches it": "Tampilkan teks secara bertahap saat Baca Nyaring mencapainya"
+  "Gradually reveal text as Read Aloud reaches it": "Tampilkan teks secara bertahap saat Baca Nyaring mencapainya",
+  "Use Dropbox": "Gunakan Dropbox",
+  "Readest only accesses the files it creates in your Dropbox.": "Readest hanya mengakses file yang dibuatnya di Dropbox Anda.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "Sinkronkan perpustakaan, progres membaca, dan sorotan Anda dengan Dropbox Anda.",
+  "Sync with Dropbox": "Sinkronkan dengan Dropbox"
 }

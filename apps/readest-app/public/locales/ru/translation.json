@@ -3347,5 +3347,10 @@
   "Sign-in did not complete in time": "Вход не завершён вовремя",
   "Updating X-Ray…": "Обновление X-Ray…",
   "Hide Text Ahead of Highlight": "Скрывать текст после выделения",
-  "Gradually reveal text as Read Aloud reaches it": "Постепенно открывает текст по мере чтения вслух"
+  "Gradually reveal text as Read Aloud reaches it": "Постепенно открывает текст по мере чтения вслух",
+  "Use Dropbox": "Использовать Dropbox",
+  "Readest only accesses the files it creates in your Dropbox.": "Readest получает доступ только к тем файлам, которые сам создаёт в вашем Dropbox.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "Синхронизируйте свою библиотеку, прогресс чтения и выделения с вашим Dropbox.",
+  "Sync with Dropbox": "Синхронизировать с Dropbox"
 }

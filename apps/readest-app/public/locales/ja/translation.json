@@ -3112,5 +3112,10 @@
   "Sign-in did not complete in time": "サインインが時間内に完了しませんでした",
   "Updating X-Ray…": "X-Rayを更新中…",
   "Hide Text Ahead of Highlight": "ハイライト以降のテキストを隠す",
-  "Gradually reveal text as Read Aloud reaches it": "読み上げが進むにつれてテキストを表示します"
+  "Gradually reveal text as Read Aloud reaches it": "読み上げが進むにつれてテキストを表示します",
+  "Use Dropbox": "Dropboxを使用",
+  "Readest only accesses the files it creates in your Dropbox.": "Readestがアクセスするのは、Dropbox内に作成したファイルのみです。",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "ライブラリ、読書進捗、ハイライトをDropboxと同期します。",
+  "Sync with Dropbox": "Dropboxと同期"
 }

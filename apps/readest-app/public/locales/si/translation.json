@@ -3189,5 +3189,10 @@
   "Sign-in did not complete in time": "පුරනය නියමිත වේලාවට අවසන් නොවීය",
   "Updating X-Ray…": "X-Ray යාවත්කාලීන වෙමින්…",
   "Hide Text Ahead of Highlight": "ඉස්මතු කිරීමෙන් පසු ඇති පෙළ සඟවන්න",
-  "Gradually reveal text as Read Aloud reaches it": "ශබ්ද නඟා කියවීම ළඟා වන විට පෙළ ක්‍රමයෙන් පෙන්වන්න"
+  "Gradually reveal text as Read Aloud reaches it": "ශබ්ද නඟා කියවීම ළඟා වන විට පෙළ ක්‍රමයෙන් පෙන්වන්න",
+  "Use Dropbox": "Dropbox භාවිතා කරන්න",
+  "Readest only accesses the files it creates in your Dropbox.": "Readest ප්‍රවේශ වන්නේ ඔබේ Dropbox හි එය සාදන ගොනුවලට පමණි.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "ඔබේ පුස්තකාලය, කියවීමේ ප්‍රගතිය සහ ඉස්මතු කිරීම් ඔබේ Dropbox සමඟ සමමුහුර්ත කරන්න.",
+  "Sync with Dropbox": "Dropbox සමඟ සමමුහුර්ත කරන්න"
 }

@@ -19,9 +19,14 @@ vi.mock('@/services/sync/providers/icloud/buildICloudProvider', () => ({
   buildICloudProvider: vi.fn(),
 }));
 
+vi.mock('@/services/sync/providers/dropbox/buildDropboxProvider', () => ({
+  buildDropboxProvider: vi.fn(),
+}));
+
 import { buildGoogleDriveProvider } from '@/services/sync/providers/gdrive/buildGoogleDriveProvider';
 import { buildOneDriveProvider } from '@/services/sync/providers/onedrive/buildOneDriveProvider';
 import { buildICloudProvider } from '@/services/sync/providers/icloud/buildICloudProvider';
+import { buildDropboxProvider } from '@/services/sync/providers/dropbox/buildDropboxProvider';
 import {
   checkFileSyncBackend,
   createFileSyncProvider,
@@ -230,6 +235,16 @@ describe('per-backend provider cache', () => {
   test('returns null when the icloud builder reports unavailable', async () => {
     vi.mocked(buildICloudProvider).mockResolvedValue(null);
     expect(await createFileSyncProvider('icloud', {})).toBeNull();
+  });
+
+  test('builds the dropbox provider through its builder and memoises it', async () => {
+    const fake = { rootPath: '/' } as FileSyncProvider;
+    vi.mocked(buildDropboxProvider).mockResolvedValue(fake);
+    const first = await createFileSyncProvider('dropbox', {});
+    expect(first?.rootPath).toBe(fake.rootPath);
+    expect(await createFileSyncProvider('dropbox', {})).toBe(first);
+    expect(buildDropboxProvider).toHaveBeenCalledTimes(1);
+    expect(buildGoogleDriveProvider).not.toHaveBeenCalled();
   });
 
   test('reset clears every backend', async () => {
