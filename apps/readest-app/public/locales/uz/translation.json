@@ -3187,5 +3187,7 @@
   "Unable to register Readest with this server. Check the server address.": "Readest’ni bu serverda roʻyxatdan oʻtkazib boʻlmadi. Server manzilini tekshiring.",
   "The sign-in didn’t finish. Start it again from Settings.": "Kirish yakunlanmadi. Uni Sozlamalardan qaytadan boshlang.",
   "Sign-in did not complete in time": "Kirish oʻz vaqtida yakunlanmadi",
-  "Updating X-Ray…": "X-Ray yangilanmoqda…"
+  "Updating X-Ray…": "X-Ray yangilanmoqda…",
+  "Hide Text Ahead of Highlight": "Belgilashdan keyingi matnni yashirish",
+  "Gradually reveal text as Read Aloud reaches it": "Ovoz chiqarib oʻqish yetib borgani sari matnni asta-sekin ochadi"
 }

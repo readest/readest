@@ -24,6 +24,7 @@ import {
 } from './types';
 import { createTTSNodeFilter } from './nodeFilter';
 import { expandRangeOverRuby } from '@/utils/ruby';
+import { applyAheadMask, clearAheadMask } from '@/utils/aheadMask';
 import { getTextFromRange } from '@/utils/sel';
 import { WebSpeechClient } from './WebSpeechClient';
 import { NativeTTSClient } from './NativeTTSClient';
@@ -219,6 +220,12 @@ export class TTSController extends EventTarget {
   // one instead of reading on. Like A-B repeat it steps by sentence mark, so a
   // paired audiobook (whose marks are chapters) ignores both.
   pauseAfterSentence: boolean = false;
+  // Hide Text Ahead of Highlight: an opaque mask over the unread text.
+  #hideTextAhead = false;
+  #aheadMaskColor = '#ffffff';
+  #aheadMaskPdf = { unstyledPdf: false, invertedPdf: false, overlayDarkPdf: false };
+  // The spoken sentence as drawn on the page, which word masks stay within.
+  #aheadSentence: Range | null = null;
   #loopA: TTSLoopPoint | null = null;
   #loopB: TTSLoopPoint | null = null;
   // The A-B span as narration clips, for the section it was resolved in.
@@ -286,6 +293,9 @@ export class TTSController extends EventTarget {
   // successful dispatchSpeakMark, populated by prepareSpeakWords when a TTS
   // client has word-boundary metadata for the chunk.
   #speakWordsArmed = false;
+  // Whether the current sentence was marked in word mode, so that its words
+  // reveal it one by one.
+  #markInWordMode = false;
   #speakWordBaseRange: Range | null = null;
   #speakWordOffsets: (TTSWordOffset | null)[] = [];
   #speakWordRanges: (Range | null | undefined)[] = [];
@@ -985,6 +995,11 @@ export class TTSController extends EventTarget {
       if (!content) return;
       const { doc, index, overlayer } = content;
       if (!doc || index === undefined || index !== this.#ttsSectionIndex) {
+        // The view is away from the spoken section: no highlight to draw, but
+        // what it shows is still masked by where reading is.
+        if (this.#hideTextAhead && this.#ttsSectionIndex >= 0) {
+          this.#applyAheadMask(range, this.#ttsSectionIndex);
+        }
         return;
       }
       try {
@@ -995,12 +1010,26 @@ export class TTSController extends EventTarget {
         // then dereference a null range. Skip instead.
         if (!visibleRange) return;
         const { style, color } = this.options;
+        if (this.#hideTextAhead) {
+          this.#applyAheadMask(
+            visibleRange,
+            index,
+            this.#wordHighlightActive ? this.#aheadSentence : null,
+          );
+        }
         overlayer?.remove(HIGHLIGHT_KEY);
         overlayer?.add(HIGHLIGHT_KEY, visibleRange, Overlayer[style], { color });
       } catch (e) {
         console.error('Failed to highlight range', e);
       }
     };
+  }
+
+  #applyAheadMask(anchor: Range, sectionIndex: number, sentenceRange: Range | null = null) {
+    applyAheadMask(this.view, anchor, sectionIndex, this.#aheadMaskColor, {
+      sentenceRange,
+      ...this.#aheadMaskPdf,
+    });
   }
 
   // Clear the TTS highlight from EVERY live view, not just the primary one.
@@ -1024,6 +1053,24 @@ export class TTSController extends EventTarget {
 
   setHighlightGranularity(granularity: TTSHighlightGranularity) {
     this.#highlightGranularity = granularity;
+  }
+
+  setHideTextAhead(
+    enabled: boolean,
+    options: {
+      maskColor?: string;
+      unstyledPdf?: boolean;
+      invertedPdf?: boolean;
+      overlayDarkPdf?: boolean;
+    } = {},
+  ) {
+    const { maskColor, ...pdf } = options;
+    this.#hideTextAhead = enabled;
+    if (maskColor) this.#aheadMaskColor = maskColor;
+    this.#aheadMaskPdf = { ...this.#aheadMaskPdf, ...pdf };
+    if (!this.#attached) return;
+    if (enabled) this.reapplyCurrentHighlight();
+    else clearAheadMask(this.view);
   }
 
   // The user's enabled custom TTS services, read live; set before init().
@@ -1852,7 +1899,18 @@ export class TTSController extends EventTarget {
       return false;
     }
 
-    return await this.#initTTSForSection(nextIndex);
+    if (!(await this.#initTTSForSection(nextIndex))) return false;
+    // Until its first sentence is marked, all of the new section is unread.
+    // Narration may have stepped past nextIndex to a narrated section.
+    const index = this.#ttsSectionIndex;
+    const doc = this.#hideTextAhead ? this.#getLiveSectionDoc(index) : undefined;
+    const root = doc?.body ?? doc?.documentElement;
+    if (doc && root) {
+      const start = doc.createRange();
+      start.setStart(root, 0);
+      this.#applyAheadMask(start, index);
+    }
+    return true;
   }
 
   async #initTTSForPrevSection(): Promise<boolean> {
@@ -3002,6 +3060,7 @@ export class TTSController extends EventTarget {
         this.#suppressMarkHighlight = false;
         if (range) this.#lastSetMark = { name: mark.name, range };
         this.#speakWordsArmed = !!range;
+        this.#markInWordMode = wordMode;
         if (wordMode && range) {
           // The previous sentence's last word is no longer sounding.
           this.#getSpeakingContent()?.overlayer?.remove(HIGHLIGHT_KEY);
@@ -3054,12 +3113,24 @@ export class TTSController extends EventTarget {
     const content = this.#getSpeakingContent();
     const overlayer = content?.overlayer;
     overlayer?.remove(SENTENCE_KEY);
-    if (!this.sentenceTint || !content?.doc || content.index !== this.#ttsSectionIndex) return;
+    if (!(this.sentenceTint || this.#hideTextAhead)) return;
+    if (!content?.doc || content.index !== this.#ttsSectionIndex) return;
     try {
       const cfi = this.view.getCFI(content.index, expandRangeOverRuby(range));
       const visibleRange = this.view.resolveCFI(cfi).anchor(content.doc);
       if (!visibleRange) return;
-      overlayer?.add(SENTENCE_KEY, visibleRange, drawSentenceTint, { color: this.options.color });
+      this.#aheadSentence = visibleRange;
+      if (this.sentenceTint) {
+        overlayer?.add(SENTENCE_KEY, visibleRange, drawSentenceTint, { color: this.options.color });
+      }
+      // Once its words are known the word highlight moves the mask; until
+      // then a sentence marked in word mode is still all unread. Drawn over
+      // the tint, as each word's mask is.
+      if (this.#hideTextAhead && !this.#wordHighlightActive) {
+        const anchor = visibleRange.cloneRange();
+        if (this.#markInWordMode) anchor.collapse(true);
+        this.#applyAheadMask(anchor, content.index, visibleRange);
+      }
     } catch (e) {
       console.error('Failed to tint sentence', e);
     }
@@ -3260,6 +3331,7 @@ export class TTSController extends EventTarget {
     // and highlights on the shared view alone.
     const ownsView = !this.view.tts || this.view.tts === this.#tts;
     if (ownsView) this.#clearAllHighlights();
+    if (ownsView && this.#attached) clearAheadMask(this.view);
     this.#ttsSectionIndex = -1;
     this.#sectionTimeline = null;
     this.#timelineSectionIndex = -1;

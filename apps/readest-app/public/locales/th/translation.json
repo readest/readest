@@ -3108,5 +3108,7 @@
   "Unable to register Readest with this server. Check the server address.": "ไม่สามารถลงทะเบียน Readest กับเซิร์ฟเวอร์นี้ได้ ตรวจสอบที่อยู่เซิร์ฟเวอร์",
   "The sign-in didn’t finish. Start it again from Settings.": "การลงชื่อเข้าใช้ไม่เสร็จสมบูรณ์ เริ่มใหม่จากการตั้งค่า",
   "Sign-in did not complete in time": "การลงชื่อเข้าใช้ไม่เสร็จภายในเวลาที่กำหนด",
-  "Updating X-Ray…": "กำลังอัปเดต X-Ray…"
+  "Updating X-Ray…": "กำลังอัปเดต X-Ray…",
+  "Hide Text Ahead of Highlight": "ซ่อนข้อความที่อยู่ถัดจากไฮไลต์",
+  "Gradually reveal text as Read Aloud reaches it": "ค่อย ๆ แสดงข้อความเมื่อการอ่านออกเสียงอ่านมาถึง"
 }

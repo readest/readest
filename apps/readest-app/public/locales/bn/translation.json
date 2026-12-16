@@ -3187,5 +3187,7 @@
   "Unable to register Readest with this server. Check the server address.": "এই সার্ভারে Readest নিবন্ধন করা যায়নি। সার্ভারের ঠিকানা যাচাই করুন।",
   "The sign-in didn’t finish. Start it again from Settings.": "সাইন ইন সম্পূর্ণ হয়নি। সেটিংস থেকে আবার শুরু করুন।",
   "Sign-in did not complete in time": "সাইন ইন সময়মতো সম্পূর্ণ হয়নি",
-  "Updating X-Ray…": "X-Ray আপডেট হচ্ছে…"
+  "Updating X-Ray…": "X-Ray আপডেট হচ্ছে…",
+  "Hide Text Ahead of Highlight": "হাইলাইটের পরের লেখা লুকান",
+  "Gradually reveal text as Read Aloud reaches it": "জোরে পড়া যেমন এগোয়, লেখা ধীরে ধীরে দেখান"
 }

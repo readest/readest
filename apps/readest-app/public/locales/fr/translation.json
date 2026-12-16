@@ -3266,5 +3266,7 @@
   "Unable to register Readest with this server. Check the server address.": "Impossible d'enregistrer Readest sur ce serveur. Vérifiez l'adresse du serveur.",
   "The sign-in didn’t finish. Start it again from Settings.": "La connexion n'a pas abouti. Recommencez depuis les Paramètres.",
   "Sign-in did not complete in time": "La connexion ne s'est pas terminée à temps",
-  "Updating X-Ray…": "Mise à jour de X-Ray…"
+  "Updating X-Ray…": "Mise à jour de X-Ray…",
+  "Hide Text Ahead of Highlight": "Masquer le texte après la surbrillance",
+  "Gradually reveal text as Read Aloud reaches it": "Révèle le texte au fur et à mesure de la lecture à voix haute"
 }
