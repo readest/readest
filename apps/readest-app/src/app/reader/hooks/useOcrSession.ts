@@ -11,6 +11,7 @@ interface UseOcrSessionOptions {
   language?: string | readonly string[];
   mangaFallback?: boolean;
   mangaMode?: boolean;
+  pageCount?: number;
   renderPdfPage?: BookDoc['getPageThumbnail'];
   getDocuments?: () => readonly { doc?: Document; index?: number }[];
   onProgress?: (progress: OcrEngineProgress) => void;
@@ -111,6 +112,7 @@ export const useOcrSession = (options: UseOcrSessionOptions): ProcessDocument =>
       .then(([{ OcrSession }, { OcrPluginEngine }]) => {
         if (closed) return;
         session = new OcrSession({
+          pageCount: latest.current.pageCount,
           renderPdfPage,
           createEngine: () =>
             new OcrPluginEngine({

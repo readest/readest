@@ -17,6 +17,7 @@ export interface OcrEngine {
 
 interface OcrSessionOptions {
   createEngine: () => OcrEngine;
+  pageCount?: number;
   renderPdfPage?: BookDoc['getPageThumbnail'];
   onError?: (error: unknown, pageIndex: number) => void;
   onPageRecognized?: (page: OcrPage) => void;
@@ -247,6 +248,8 @@ export class OcrSession {
         }
       }
     }
+    // When the whole book fits in the cache, revisits need only the text.
+    if (this.#pages.size === this.#options.pageCount) void this.#releaseEngine();
   }
 
   #cachePage(pageIndex: number, page: CachedOcrPage): void {
@@ -260,20 +263,20 @@ export class OcrSession {
   #stop(): Promise<void> {
     for (const doc of this.#documents.values()) removeOcrTextLayer(doc);
     for (const index of this.#pending.keys()) this.#cancel(index);
-    const engine = this.#engine;
-    this.#engine = null;
     // The next engine reads again what this one could only read in part.
     for (const [pageIndex, { page }] of this.#pages)
       if (page.incomplete) this.#pages.delete(pageIndex);
-    if (!engine) return this.#engineTermination;
-    const termination = this.#engineTermination.then(async () => {
-      try {
-        await engine.terminate();
-      } catch (error) {
-        console.warn('Failed to release OCR engine', error);
-      }
-    });
-    this.#engineTermination = termination;
-    return termination;
+    return this.#releaseEngine();
+  }
+
+  #releaseEngine(): Promise<void> {
+    const engine = this.#engine;
+    if (engine) {
+      this.#engine = null;
+      this.#engineTermination = this.#engineTermination
+        .then(() => engine.terminate())
+        .catch((error) => console.warn('Failed to release OCR engine', error));
+    }
+    return this.#engineTermination;
   }
 }

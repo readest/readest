@@ -281,6 +281,7 @@ const FoliateViewer: React.FC<{
     language: ocrLanguage || bookDoc.metadata.language,
     mangaFallback: bookFormat === 'CBZ' || (bookFormat === 'PDF' && bookDoc.dir === 'rtl'),
     mangaMode: bookFormat === 'CBZ',
+    pageCount: bookDoc.sections?.length,
     renderPdfPage: bookFormat === 'PDF' ? bookDoc.getPageThumbnail : undefined,
     getDocuments: getOnDeviceTextDocuments,
     onProgress: ocrProgress.onProgress,
@@ -304,7 +305,8 @@ const FoliateViewer: React.FC<{
         timeout: 5000,
       });
     },
-    onPageRecognized: ocrProgress.onPageRecognized,
+    onPageRecognized:
+      bookDoc.sections?.length === 1 ? ocrProgress.dismiss : ocrProgress.onPageRecognized,
   });
 
   useEffect(() => {
