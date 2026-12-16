@@ -199,7 +199,7 @@ const pushRects = (
 const hasOverlayerSplitContent = (doc: Document, range: Range): boolean => {
   const root = toEl(range.commonAncestorContainer) ?? doc.body ?? doc.documentElement;
   if (!root || root.closest(SPLIT_SKIP_SEL)) return false;
-  for (const el of root.querySelectorAll('img, svg')) {
+  for (const el of root.querySelectorAll('img, svg, iframe')) {
     if (
       !el.closest(SPLIT_SKIP_SEL) &&
       range.intersectsNode(el) &&

@@ -1064,8 +1064,13 @@ export class TTSController extends EventTarget {
     if (this.#highlightGranularity === granularity) return;
     this.#highlightGranularity = granularity;
     if (granularity === 'sentence') {
-      this.#resetSpeakWords();
+      // Keep prepared word offsets for the current chunk so switching back to
+      // word mode resumes highlighting immediately without waiting for the next chunk.
+      this.#wordHighlightActive = false;
+      this.#lastSpeakWordRange = null;
       this.#clearHighlightKey(SENTENCE_KEY);
+    } else if (this.#speakWordBaseRange && this.#speakWordOffsets.length > 0) {
+      this.#wordHighlightActive = true;
     }
     this.reapplyCurrentHighlight();
   }
@@ -3375,8 +3380,8 @@ export class TTSController extends EventTarget {
     stopAudioKeepAlive();
     // A controller replaced by a newer session leaves that session's text
     // and highlights on the shared view alone.
-    const ownsView = !this.view.tts || this.view.tts === this.#tts;
-    if (ownsView) this.#clearAllHighlights();
+    const retiringTts = this.#tts;
+    if (!this.view.tts || this.view.tts === retiringTts) this.#clearAllHighlights();
     await this.stop();
     this.#ttsSectionIndex = -1;
     this.#sectionTimeline = null;
@@ -3385,7 +3390,9 @@ export class TTSController extends EventTarget {
     this.#ttsDoc = null;
     this.#tts = null;
     this.#mediaOverlaySection = null;
-    if (ownsView) this.view.tts = null;
+    // Recheck ownership after awaiting stop(): a newer controller may have
+    // installed its own view.tts while this teardown was settling.
+    if (!this.view.tts || this.view.tts === retiringTts) this.view.tts = null;
     if (this.ttsWebClient.initialized) {
       await this.ttsWebClient.shutdown();
     }
