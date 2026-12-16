@@ -77,6 +77,17 @@ function openIndexedDB() {
   return opening;
 }
 
+async function deleteStoredFiles(...keys: (string | IDBKeyRange)[]) {
+  const db = await openIndexedDB();
+  return new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction('files', 'readwrite');
+    const store = transaction.objectStore('files');
+    for (const key of keys) store.delete(key);
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
 const indexedDBFileSystem: Omit<FileSystem, 'copyFile'> = {
   resolvePath,
   async getPrefix(base: BaseDir) {
@@ -173,44 +184,19 @@ const indexedDBFileSystem: Omit<FileSystem, 'copyFile'> = {
       transaction.onerror = () => reject(transaction.error);
     });
   },
-  async removeFile(path: string, base: BaseDir) {
-    const { fp } = this.resolvePath(path, base);
-    const db = await openIndexedDB();
-
-    return new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction('files', 'readwrite');
-      const store = transaction.objectStore('files');
-
-      store.delete(fp);
-
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error);
-    });
+  removeFile(path: string, base: BaseDir) {
+    return deleteStoredFiles(this.resolvePath(path, base).fp);
   },
   async createDir(path: string, base: BaseDir) {
     return await this.writeFile(path, base, '');
   },
-  async removeDir(path: string, base: BaseDir) {
+  removeDir(path: string, base: BaseDir) {
     const { fp } = this.resolvePath(path, base);
-    const db = await openIndexedDB();
-
-    return new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction('files', 'readwrite');
-      const store = transaction.objectStore('files');
-      const request = store.getAll();
-
-      request.onsuccess = () => {
-        const files = request.result as { path: string }[];
-        files.forEach((file) => {
-          if (file.path.startsWith(fp)) {
-            store.delete(file.path);
-          }
-        });
-      };
-
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error);
-    });
+    if (!fp) return deleteStoredFiles(IDBKeyRange.lowerBound(''));
+    const dir = fp.replace(/\/$/, '');
+    // Delete the marker and its descendants without reading any book bytes.
+    // '0' immediately follows '/' in key order, so a sibling like book0 survives.
+    return deleteStoredFiles(fp, IDBKeyRange.bound(`${dir}/`, `${dir}0`, false, true));
   },
   async readDir(path: string, base: BaseDir) {
     const { fp } = this.resolvePath(path, base);
