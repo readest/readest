@@ -99,16 +99,23 @@ describe('WebAppService', () => {
   });
 
   describe('book files in OPFS (#8367)', () => {
-    it('saves a book file in OPFS instead of IndexedDB', async () => {
-      await service.writeFile('h1/book.epub', 'Books', new File(['book bytes'], 'book.epub'));
+    afterEach(() => vi.restoreAllMocks());
 
-      expect(await opfsText('Readest/Books/h1/book.epub')).toBe('book bytes');
-      expect(await idbRecord('Readest/Books/h1/book.epub')).toBeUndefined();
-      const file = await service.openFile('h1/book.epub', 'Books');
-      expect(file.name).toBe('book.epub');
-      expect(await file.text()).toBe('book bytes');
-      expect(await service.readFile('h1/book.epub', 'Books', 'text')).toBe('book bytes');
-      expect((await service.stats('h1/book.epub', 'Books')).size).toBe(10);
+    it('writes a local book directly to OPFS in Chromium', async () => {
+      const source = await getBookFile('sample-alice.txt');
+      const text = await source.text();
+      const write = vi.spyOn(FileSystemWritableFileStream.prototype, 'write');
+      await service.writeFile('h1/book.txt', 'Books', source);
+
+      if (navigator.userAgent.includes('Chrome/'))
+        expect(write).toHaveBeenCalledExactlyOnceWith(source);
+      expect(await opfsText('Readest/Books/h1/book.txt')).toBe(text);
+      expect(await idbRecord('Readest/Books/h1/book.txt')).toBeUndefined();
+      const file = await service.openFile('h1/book.txt', 'Books');
+      expect(file.name).toBe('book.txt');
+      expect(await file.text()).toBe(text);
+      expect(await service.readFile('h1/book.txt', 'Books', 'text')).toBe(text);
+      expect((await service.stats('h1/book.txt', 'Books')).size).toBe(source.size);
     });
 
     it('keeps other folders in IndexedDB', async () => {
@@ -118,12 +125,23 @@ describe('WebAppService', () => {
       expect(await opfsText('Readest/notes.json')).toBeNull();
     });
 
-    it('still reads a book saved in IndexedDB before', async () => {
-      await putIdbRecord('Readest/Books/old/book.txt', 'old bytes');
+    it('deletes only the selected IndexedDB folder', async ({ onTestFinished }) => {
+      const text = await (await getBookFile('sample-alice.txt')).text();
+      await putIdbRecord('Readest/Books/old', '');
+      await putIdbRecord('Readest/Books/old/\uffffbook.txt', text);
+      await putIdbRecord('Readest/Books/old0', '');
+      await putIdbRecord('Readest/Books/old0/book.txt', text);
+      const scan = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+      onTestFinished(() => scan.mockRestore());
 
-      expect(await service.exists('old/book.txt', 'Books')).toBe(true);
-      expect(await (await service.openFile('old/book.txt', 'Books')).text()).toBe('old bytes');
-      expect(await service.readFile('old/book.txt', 'Books', 'text')).toBe('old bytes');
+      await service.deleteDir('old', 'Books', true);
+
+      expect(scan).not.toHaveBeenCalled();
+      expect(await service.exists('old', 'Books')).toBe(false);
+      expect(await service.exists('old/\uffffbook.txt', 'Books')).toBe(false);
+      expect(await service.exists('old0', 'Books')).toBe(true);
+      expect(await (await service.openFile('old0/book.txt', 'Books')).text()).toBe(text);
+      expect(await service.readFile('old0/book.txt', 'Books', 'text')).toBe(text);
     });
 
     it('moves a book saved in IndexedDB to OPFS when it is written again', async () => {
@@ -176,24 +194,32 @@ describe('WebAppService', () => {
       expect(await opfsText('Readest/Books/url/a.epub')).toBe('remote bytes');
     });
 
-    it('leaves no new file behind when a write fails', async () => {
-      class BrokenFile extends File {
-        override stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
-          return new ReadableStream({ pull: (c) => c.error(new Error('connection lost')) });
-        }
-      }
+    it('removes only newly created files when a write fails', async ({ onTestFinished }) => {
+      const book = await getBookFile('sample-alice.txt');
+      const saved = await book.text();
+      await service.writeFile('failed/old.txt', 'Books', book);
+      book.stream = () =>
+        new ReadableStream({ pull: (c) => c.error(new Error('connection lost')) });
+      const write = (path: string) => service.writeFile(path, 'Books', book);
 
-      await expect(
-        service.writeFile('failed/new.epub', 'Books', new BrokenFile([], 'new.epub')),
-      ).rejects.toThrow('connection lost');
-      expect(await service.exists('failed/new.epub', 'Books')).toBe(false);
+      await expect(write('failed/new.txt')).rejects.toThrow('connection lost');
+      expect(await service.exists('failed/new.txt', 'Books')).toBe(false);
+      await expect(write('failed/old.txt')).rejects.toThrow('connection lost');
+      expect(await service.readFile('failed/old.txt', 'Books', 'text')).toBe(saved);
 
-      // A file saved before keeps its bytes.
-      await service.writeFile('failed/old.epub', 'Books', 'old bytes');
-      await expect(
-        service.writeFile('failed/old.epub', 'Books', new BrokenFile([], 'old.epub')),
-      ).rejects.toThrow('connection lost');
-      expect(await service.readFile('failed/old.epub', 'Books', 'text')).toBe('old bytes');
+      // A lookup that fails for another reason than NotFoundError (#8792)
+      // can't tell whether the file is there, so the write stops before it.
+      const lookup = vi.spyOn(FileSystemDirectoryHandle.prototype, 'getFileHandle');
+      onTestFinished(() => lookup.mockRestore());
+      const interrupted = new DOMException('lookup interrupted', 'AbortError');
+      lookup.mockRejectedValueOnce(interrupted);
+      await expect(write('failed/old.txt')).rejects.toBe(interrupted);
+      expect(await opfsText('Readest/Books/failed/old.txt')).toBe(saved);
+      // An empty new file would hide a book saved in IndexedDB before.
+      await putIdbRecord('Readest/Books/failed/idb.txt', 'old bytes');
+      lookup.mockRejectedValueOnce(interrupted);
+      await expect(write('failed/idb.txt')).rejects.toBe(interrupted);
+      expect(await service.readFile('failed/idb.txt', 'Books', 'text')).toBe('old bytes');
     });
 
     it('leaves no new file behind when its writable lets go of it late (#8480)', async () => {

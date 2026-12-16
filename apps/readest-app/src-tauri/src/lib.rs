@@ -32,6 +32,7 @@ use tauri_plugin_sign_in_with_apple as _;
 
 #[cfg(desktop)]
 use tauri::{Listener, Url};
+mod atomic_write;
 mod backup_zip;
 #[cfg(target_os = "macos")]
 mod browser_cookies_macos;
@@ -692,6 +693,7 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             windows::set_explorer_thumbnails_enabled,
             dir_scanner::read_dir,
+            atomic_write::write_file_atomic,
             backup_zip::write_backup_zip,
             tts_pack::tts_write_pack,
             backup_zip::extract_backup_zip,

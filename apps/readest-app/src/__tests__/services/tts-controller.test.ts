@@ -1422,6 +1422,44 @@ describe('TTSController', () => {
     });
   });
 
+  // Pages read right to left are laid out from the section's right edge, and
+  // foliate counts their start and end from it, while a rect counts from the
+  // left (#8655).
+  describe('isSoundingSentenceOnScreen on pages read right to left', () => {
+    // A sentence on the section's first page: the rightmost 1000px of a
+    // six-page, 6000px wide section, so 700px to 960px from its right edge.
+    const firstPageSentence = {
+      startContainer: document.body,
+      getClientRects: () => [{ x: 5040, y: 40, width: 260, height: 20 }],
+    } as unknown as Range;
+
+    const showPage = (page: number) =>
+      Object.assign(mockView.renderer, {
+        scrolled: false,
+        sideProp: 'width',
+        viewSize: 6000,
+        start: page * 1000,
+        end: (page + 1) * 1000,
+        getAttribute: (name: string) => (name === 'dir' ? 'rtl' : null),
+      });
+
+    beforeEach(() => {
+      mockView.tts = { getLastRange: () => firstPageSentence } as unknown as FoliateView['tts'];
+    });
+
+    test('counts a sentence on the page shown as on screen', () => {
+      showPage(0);
+      expect(controller.isSoundingSentenceOnScreen()).toBe(true);
+    });
+
+    // The last page is the first one mirrored: measured from the left, the
+    // sentence seemed to be on it, which hid "Back to Read Aloud" there.
+    test("counts a sentence on the section's first page as off screen on its last page", () => {
+      showPage(5);
+      expect(controller.isSoundingSentenceOnScreen()).toBe(false);
+    });
+  });
+
   describe('getSpokenSentence', () => {
     test('returns the trimmed text and cfi of the current sentence', async () => {
       await controller.initViewTTS(0);
