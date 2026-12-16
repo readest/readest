@@ -152,21 +152,22 @@ const containsMatcher = (text: string): ((value: string) => boolean) => {
   return (value) => value.toLowerCase().includes(needle);
 };
 
+export const regexMatcher = (text: string): ((value: string) => boolean) => {
+  try {
+    const pattern = new RegExp(text, 'i');
+    return (value) => pattern.test(value);
+  } catch {
+    // An unfinished pattern while typing: match it as plain text.
+    return containsMatcher(text);
+  }
+};
+
 const valueMatcher = (raw: string): ((value: string) => boolean) => {
   if (raw.startsWith('=')) {
     const exact = raw.slice(1).trim().toLowerCase();
     return (value) => value.trim().toLowerCase() === exact;
   }
-  if (raw.startsWith('~')) {
-    try {
-      const pattern = new RegExp(raw.slice(1), 'i');
-      return (value) => pattern.test(value);
-    } catch {
-      // An unfinished pattern while typing: match it as plain text.
-      return containsMatcher(raw.slice(1));
-    }
-  }
-  return containsMatcher(raw);
+  return raw.startsWith('~') ? regexMatcher(raw.slice(1)) : containsMatcher(raw);
 };
 
 const isOperator = (token: Token | undefined, op: 'and' | 'or' | 'not'): boolean =>
