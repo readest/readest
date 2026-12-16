@@ -3108,5 +3108,7 @@
   "Unable to register Readest with this server. Check the server address.": "Tidak dapat mendaftarkan Readest dengan pelayan ini. Semak alamat pelayan.",
   "The sign-in didn’t finish. Start it again from Settings.": "Log masuk tidak selesai. Mulakan semula dari Tetapan.",
   "Sign-in did not complete in time": "Log masuk tidak selesai dalam masa",
-  "Updating X-Ray…": "Sedang mengemas kini X-Ray…"
+  "Updating X-Ray…": "Sedang mengemas kini X-Ray…",
+  "Hide Text Ahead of Highlight": "Sembunyikan teks selepas tonjolan",
+  "Gradually reveal text as Read Aloud reaches it": "Dedahkan teks secara beransur-ansur apabila Baca Lantang sampai kepadanya"
 }

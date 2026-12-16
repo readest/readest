@@ -3187,5 +3187,7 @@
   "Unable to register Readest with this server. Check the server address.": "Readest-ის რეგისტრაცია ამ სერვერზე ვერ მოხერხდა. შეამოწმეთ სერვერის მისამართი.",
   "The sign-in didn’t finish. Start it again from Settings.": "შესვლა არ დასრულდა. დაიწყეთ ხელახლა პარამეტრებიდან.",
   "Sign-in did not complete in time": "შესვლა დროულად არ დასრულდა",
-  "Updating X-Ray…": "X-Ray-ის განახლება მიმდინარეობს…"
+  "Updating X-Ray…": "X-Ray-ის განახლება მიმდინარეობს…",
+  "Hide Text Ahead of Highlight": "მარკირების შემდეგი ტექსტის დამალვა",
+  "Gradually reveal text as Read Aloud reaches it": "ტექსტი თანდათან ჩნდება, როცა ხმამაღლა კითხვა მას მიაღწევს"
 }

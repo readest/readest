@@ -71,8 +71,15 @@ vi.mock('@/services/tts/providers/bookCacheStore', () => ({
 }));
 
 vi.mock('@/components/settings/theme/TTSHighlightStyleEditor', () => ({
-  default: ({ onCustomColorsChange }: { onCustomColorsChange: (colors: string[]) => void }) => (
-    <button onClick={() => onCustomColorsChange(['#123456'])}>Add TTS color</button>
+  default: (p: {
+    onCustomColorsChange: (c: string[]) => void;
+    hideTextAhead?: boolean;
+    onHideTextAheadChange?: (h: boolean) => void;
+  }) => (
+    <>
+      <button onClick={() => p.onCustomColorsChange(['#123456'])}>Add TTS color</button>
+      <button onClick={() => p.onHideTextAheadChange?.(!p.hideTextAhead)}>Toggle ahead</button>
+    </>
   ),
 }));
 
@@ -348,5 +355,40 @@ describe('TTSPanel custom highlight colors (#7490)', () => {
     expect(next.globalReadSettings.customTtsHighlightColors).toEqual(['#123456']);
     expect(previous.globalReadSettings.customTtsHighlightColors).toEqual([]);
     expect(store.saveSettings).toHaveBeenLastCalledWith({}, next);
+  });
+});
+
+describe('TTSPanel hide text ahead (#8715)', () => {
+  afterEach(cleanup);
+
+  it('persists ttsHideTextAhead toggle and resets it to false', () => {
+    let resetFn: (() => void) | undefined;
+    vi.mocked(saveViewSettings).mockClear();
+    render(
+      <TTSPanel
+        bookKey='book-1'
+        onRegisterReset={(fn) => {
+          resetFn = fn;
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByText('Toggle ahead'));
+    expect(saveViewSettings).toHaveBeenCalledWith(
+      {},
+      'book-1',
+      'ttsHideTextAhead',
+      true,
+      false,
+      false,
+    );
+    resetFn?.();
+    expect(saveViewSettings).toHaveBeenCalledWith(
+      {},
+      'book-1',
+      'ttsHideTextAhead',
+      false,
+      false,
+      false,
+    );
   });
 });

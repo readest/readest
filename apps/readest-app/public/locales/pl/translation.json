@@ -3345,5 +3345,7 @@
   "Unable to register Readest with this server. Check the server address.": "Nie można zarejestrować Readest na tym serwerze. Sprawdź adres serwera.",
   "The sign-in didn’t finish. Start it again from Settings.": "Logowanie nie zostało ukończone. Rozpocznij je ponownie w Ustawieniach.",
   "Sign-in did not complete in time": "Logowanie nie zostało ukończone na czas",
-  "Updating X-Ray…": "Aktualizowanie X-Ray…"
+  "Updating X-Ray…": "Aktualizowanie X-Ray…",
+  "Hide Text Ahead of Highlight": "Ukryj tekst za wyróżnieniem",
+  "Gradually reveal text as Read Aloud reaches it": "Stopniowo odsłania tekst w miarę czytania na głos"
 }

@@ -3187,5 +3187,7 @@
   "Unable to register Readest with this server. Check the server address.": "Readest bu sunucuya kaydedilemedi. Sunucu adresini kontrol edin.",
   "The sign-in didn’t finish. Start it again from Settings.": "Oturum açma tamamlanmadı. Ayarlar'dan yeniden başlatın.",
   "Sign-in did not complete in time": "Oturum açma zamanında tamamlanmadı",
-  "Updating X-Ray…": "X-Ray güncelleniyor…"
+  "Updating X-Ray…": "X-Ray güncelleniyor…",
+  "Hide Text Ahead of Highlight": "Vurgunun ilerisindeki metni gizle",
+  "Gradually reveal text as Read Aloud reaches it": "Sesli okuma ilerledikçe metni kademeli olarak gösterir"
 }
