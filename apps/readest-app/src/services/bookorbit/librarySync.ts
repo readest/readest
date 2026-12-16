@@ -142,6 +142,7 @@ export const reconcileBookOrbitBooks = (input: {
   }
 
   const upserts: Book[] = [];
+  const tombstoneHashes: string[] = [];
   const seenBookIds = new Set<number>();
   const matchedHashes = new Set<string>();
 
@@ -178,9 +179,14 @@ export const reconcileBookOrbitBooks = (input: {
         ? [Math.round(Math.min(100, card.readingProgress)), 100]
         : undefined;
 
+    // An entry with no copy anywhere follows the server's file: when the file
+    // is replaced, list the new one under its own hash.
+    const byId = existingByBookId.get(card.id);
+    const replaced = byId && isBookOrbitOnly(byId) && byId.hash !== hash;
+    if (replaced && !byId.deletedAt) tombstoneHashes.push(byId.hash);
     // A row already holding this hash is that book: a local or cloud copy of
     // the file, or one detached when sync was last turned off.
-    const existing = existingByBookId.get(card.id) ?? existingByHash.get(hash);
+    const existing = (replaced ? undefined : byId) ?? existingByHash.get(hash);
 
     if (existing) {
       matchedHashes.add(existing.hash);
@@ -270,7 +276,6 @@ export const reconcileBookOrbitBooks = (input: {
     }
   }
 
-  const tombstoneHashes: string[] = [];
   for (const [bookId, book] of existingByBookId) {
     if (seenBookIds.has(bookId) || matchedHashes.has(book.hash) || book.deletedAt) continue;
     if (!isBookOrbitOnly(book)) {
@@ -331,14 +336,14 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   );
   const cards = cardLists.flat();
 
-  // The listing has no file hashes. Read them for books not on the shelf yet,
+  // The listing has no file hashes. Read them for files not on the shelf yet,
   // so a new entry gets the id BookOrbit and a local copy of the file share.
   const known = new Set<number>();
   for (const book of useLibraryStore.getState().library) {
     const parsed = parseBookOrbitEbookSource(book.metadata?.bookOrbitSource);
-    if (parsed) known.add(parsed.bookId);
+    if (parsed) known.add(parsed.fileId);
   }
-  if (cards.some((card) => !known.has(card.id))) {
+  if (cards.some((card) => !card.files?.some((file) => known.has(file.id)))) {
     const { BookOrbitClient } = await import('@/services/bookorbit/BookOrbitClient');
     const hashes = await new BookOrbitClient(bo).getFileHashes();
     for (const file of cards.flatMap((card) => card.files ?? [])) {

@@ -221,6 +221,25 @@ describe('BookOrbit bookshelf sync', () => {
     expect(upserts.map((b) => b.sourceTitle)).toEqual(['Original', 'Legacy Title']);
   });
 
+  it('brings a removed entry back under the hash of its replaced file', () => {
+    const removed = makeBook({
+      hash: 'old-file-hash',
+      deletedAt: 300,
+      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:42:101' }),
+    });
+    const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
+      cards: [
+        makeCard({
+          files: [{ id: 102, format: 'epub', role: 'primary', fileHash: 'new-file-hash' }],
+        }),
+      ],
+      library: [removed],
+      now: 500,
+    });
+    expect(upserts.map((b) => [b.hash, b.deletedAt])).toEqual([['new-file-hash', null]]);
+    expect(tombstoneHashes).toEqual([]);
+  });
+
   it('detaches a Readest Cloud book the server no longer has instead of deleting it', () => {
     const cloudBook = makeBook({
       uploadedAt: 300,
@@ -270,6 +289,24 @@ describe('BookOrbit bookshelf sync against the store', () => {
     expect(library.map((b) => b.hash)).toEqual([localBook.hash]);
     expect(library[0]!.metadata?.bookOrbitSource).toBe('bookorbit:ebook:42:101');
     expect(library[0]!.downloadedAt).toBe(50);
+  });
+
+  it('lists a replaced file under its own hash while the entry has no copy yet', async () => {
+    enableSync();
+    const stub = makeBook({
+      hash: 'old-file-hash',
+      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:42:101' }),
+    });
+    useLibraryStore.setState({ library: [stub], libraryLoaded: true });
+    server.cards = [makeCard({ files: [{ id: 102, format: 'epub', role: 'primary' }] })];
+    server.hashes = new Map([[102, 'new-file-hash']]);
+
+    await syncBookOrbitLibrary(makeAppService());
+
+    const live = useLibraryStore.getState().library.filter((b) => !b.deletedAt);
+    expect(live.map((b) => [b.hash, b.metadata?.bookOrbitSource])).toEqual([
+      ['new-file-hash', 'bookorbit:ebook:42:102'],
+    ]);
   });
 
   it('keeps Readest Cloud books when sync is turned off', async () => {

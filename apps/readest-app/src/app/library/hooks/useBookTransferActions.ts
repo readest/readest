@@ -154,7 +154,8 @@ export const useBookTransferActions = (
     async (book: Book, downloadOptions: BookDownloadOptions = {}) => {
       const { redownload = false, queued = false, silent = false } = downloadOptions;
       // Without a BookOrbit account on this device (a book matched on another
-      // device and synced here), fall through to the cloud and file mirrors.
+      // device and synced here), or when its server fails, fall through to the
+      // cloud and file mirrors.
       if (isBookOrbitSyncedBook(book) && appService) {
         const tracker = trackProgress(book.hash);
         try {
@@ -173,13 +174,16 @@ export const useBookTransferActions = (
           }
         } catch {
           tracker.done();
-          if (!silent) {
-            eventDispatcher.dispatch('toast', {
-              type: 'error',
-              message: _('Failed to download book: {{title}}', { title: book.title }),
-            });
+          // A copy in Readest Cloud or a file mirror can still be fetched.
+          if (!book.uploadedAt) {
+            if (!silent) {
+              eventDispatcher.dispatch('toast', {
+                type: 'error',
+                message: _('Failed to download book: {{title}}', { title: book.title }),
+              });
+            }
+            return false;
           }
-          return false;
         }
       }
       const settingsNow = useSettingsStore.getState().settings;
