@@ -41,8 +41,12 @@ const resolvePath = (path: string, base: BaseDir): ResolvedPath => {
 const dbName = 'AppFileSystem';
 const dbVersion = 1;
 
-async function openIndexedDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+// Share the pending open too: a shelf requests many covers in the same turn.
+let connection: Promise<IDBDatabase> | undefined;
+
+function openIndexedDB() {
+  if (connection) return connection;
+  const opening = new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(dbName, dbVersion);
 
     request.onupgradeneeded = () => {
@@ -52,12 +56,28 @@ async function openIndexedDB(): Promise<IDBDatabase> {
       }
     };
 
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      const release = () => {
+        if (connection === opening) connection = undefined;
+      };
+      db.onclose = release;
+      db.onversionchange = () => {
+        release();
+        db.close();
+      };
+      resolve(db);
+    };
     request.onerror = () => reject(request.error);
   });
+  connection = opening;
+  opening.catch(() => {
+    connection = undefined;
+  });
+  return opening;
 }
 
-const indexedDBFileSystem: FileSystem = {
+const indexedDBFileSystem: Omit<FileSystem, 'copyFile'> = {
   resolvePath,
   async getPrefix(base: BaseDir) {
     const { basePrefix, fp } = this.resolvePath('', base);
@@ -96,29 +116,6 @@ const indexedDBFileSystem: FileSystem = {
       const content = await this.readFile(path, base, 'binary');
       return new File([content], filename || getPathFilename(path));
     }
-  },
-  async copyFile(srcPath: string, srcBase: BaseDir, dstPath: string, dstBase: BaseDir) {
-    const { fp: srcFp } = this.resolvePath(srcPath, srcBase);
-    const { fp: dstFp } = this.resolvePath(dstPath, dstBase);
-    const db = await openIndexedDB();
-
-    return new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction('files', 'readwrite');
-      const store = transaction.objectStore('files');
-      const getRequest = store.get(srcFp);
-
-      getRequest.onsuccess = () => {
-        const data = getRequest.result;
-        if (data) {
-          store.put({ path: dstFp, content: data.content });
-          resolve();
-        } else {
-          reject(new Error(`File not found: ${srcFp}`));
-        }
-      };
-
-      getRequest.onerror = () => reject(getRequest.error);
-    });
   },
   async readFile(path: string, base: BaseDir, mode: 'text' | 'binary') {
     const { fp } = this.resolvePath(path, base);
@@ -162,11 +159,10 @@ const indexedDBFileSystem: FileSystem = {
   },
   async writeFile(path: string, base: BaseDir, content: string | ArrayBuffer | File) {
     const { fp } = this.resolvePath(path, base);
-    const db = await openIndexedDB();
-
     if (content instanceof File) {
       content = await content.arrayBuffer();
     }
+    const db = await openIndexedDB();
     return new Promise<void>((resolve, reject) => {
       const transaction = db.transaction('files', 'readwrite');
       const store = transaction.objectStore('files');
