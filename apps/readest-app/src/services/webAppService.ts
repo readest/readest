@@ -385,12 +385,21 @@ const writeWebFile = async (path: string, base: BaseDir, content: string | Array
       () => false,
     );
     const handle = await dir.getFileHandle(name, { create: true });
+    let direct: FileSystemWritableFileStream | undefined;
     try {
-      // A File streams from disk, and a RemoteFile has its bytes only in stream().
-      // The writable replaces the old file only once it closes.
-      const source = content instanceof File ? content.stream() : new Blob([content]).stream();
-      await source.pipeTo(await handle.createWritable());
+      // Chromium copies a local File faster in one write. Firefox streams faster,
+      // and a RemoteFile has its bytes only in stream().
+      const localFile = content instanceof File && content.stream === File.prototype.stream;
+      if (localFile && navigator.userAgent.includes('Chrome/')) {
+        direct = await handle.createWritable();
+        await direct.write(content);
+        await direct.close();
+      } else {
+        const source = content instanceof File ? content.stream() : new Blob([content]).stream();
+        await source.pipeTo(await handle.createWritable());
+      }
     } catch (error) {
+      await direct?.abort().catch(() => {});
       // An empty new file would pass exists() and hide a copy in IndexedDB.
       if (!existed) await removeEntryWhenUnlocked(dir, name);
       throw error;
