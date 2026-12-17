@@ -81,6 +81,7 @@ export interface FileSystem {
   ): Promise<void>;
   removeFile(path: string, base: BaseDir): Promise<void>;
   readDir(path: string, base: BaseDir, extensions?: string[]): Promise<FileItem[]>;
+  findFileByExtension?(path: string, base: BaseDir, extension: string): Promise<string | undefined>;
   createDir(path: string, base: BaseDir, recursive?: boolean): Promise<void>;
   removeDir(path: string, base: BaseDir, recursive?: boolean): Promise<void>;
   exists(path: string, base: BaseDir): Promise<boolean>;

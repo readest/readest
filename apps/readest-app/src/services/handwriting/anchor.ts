@@ -151,18 +151,20 @@ const lineStarts = (lines: AnchorBox[]) => {
   return { starts, total };
 };
 
-/** Flow: [position along the text (0..1), offset from its line in line heights]. */
+/**
+ * Flow: [position along the text (0..1), offset from its line in line heights].
+ * A flow mark is flat, so all of it belongs to the line it is nearest to.
+ */
 export const toFlow = (points: InkPoint[], lines: AnchorBox[]): InkPoint[] => {
   const { starts, total } = lineStarts(lines);
-  return points.map(([x, y, p]) => {
-    let i = 0;
-    for (let j = 1; j < lines.length; j++) {
-      const centre = (l: AnchorBox) => Math.abs(y - (l.top + l.height / 2));
-      if (centre(lines[j]!) < centre(lines[i]!)) i = j;
-    }
-    const line = lines[i]!;
-    return withPressure([(starts[i]! + x - line.left) / total, (y - line.top) / line.height], p);
-  });
+  const middle = points.reduce((sum, [, y]) => sum + y, 0) / points.length;
+  const distance = (l: AnchorBox) => Math.abs(middle - (l.top + l.height / 2));
+  let i = 0;
+  for (let j = 1; j < lines.length; j++) if (distance(lines[j]!) < distance(lines[i]!)) i = j;
+  const line = lines[i]!;
+  return points.map(([x, y, p]) =>
+    withPressure([(starts[i]! + x - line.left) / total, (y - line.top) / line.height], p),
+  );
 };
 
 /**

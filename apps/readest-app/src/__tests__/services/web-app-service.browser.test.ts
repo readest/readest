@@ -116,6 +116,24 @@ describe('WebAppService', () => {
       expect(opened.book?.metaHash).toBe(book.metaHash);
     });
 
+    it('finds a renamed book in IndexedDB without reading the contents of its folder', async ({
+      onTestFinished,
+    }) => {
+      const source = await getBookFile('sample-alice.epub');
+      const book = (await service.importBook(source, []))!;
+      await service.deleteFile(getLocalBookFilename(book), 'Books');
+      const path = 'Readest/Books/' + book.hash + '/original.epub';
+      const content = await source.arrayBuffer();
+      await withStore('readwrite', (store) => store.put({ path, content }));
+      onTestFinished(() => service.deleteDir(book.hash, 'Books'));
+
+      const scan = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+      const { file } = await service.loadBookContent(book);
+      expect(file.name).toBe('original.epub');
+      expect(new Uint8Array(await file.arrayBuffer())).toEqual(new Uint8Array(content));
+      expect(scan).not.toHaveBeenCalled();
+    });
+
     it('writes a local book directly to OPFS in Chromium', async () => {
       const source = await getBookFile('sample-alice.txt');
       const text = await source.text();
