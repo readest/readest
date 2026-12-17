@@ -34,10 +34,16 @@ export const getBookDocPageCount = (bookDoc: BookDoc, format: BookFormat): numbe
   return Math.ceil(getLinearSize(bookDoc) / LOCATION_SIZE) || undefined;
 };
 
-/** The book fraction at `location` (0-based, may be fractional) of a reflowable book. */
-export const getLocationFraction = (bookDoc: BookDoc, location: number): number | undefined => {
+/**
+ * The book fraction at the middle of location `index` (0-based) of a
+ * reflowable book. The last location can be short: its middle stays inside it,
+ * where 1 would be the last spine item, linear or not.
+ */
+export const getLocationMiddleFraction = (bookDoc: BookDoc, index: number): number | undefined => {
   const size = getLinearSize(bookDoc);
-  return size > 0 ? Math.min((location * LOCATION_SIZE) / size, 1) : undefined;
+  if (size <= 0) return undefined;
+  const start = index * LOCATION_SIZE;
+  return (start + Math.min(start + LOCATION_SIZE, size)) / 2 / size;
 };
 
 export { getBookPageCount } from '@/services/bookshelves/fields';

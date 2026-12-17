@@ -650,6 +650,21 @@ describe('useHardcoverSync manual pull (#8725)', () => {
     expect(h.goToFractionMock).toHaveBeenCalledWith(84750 / 148501);
   });
 
+  test('aims inside the last page when it is shorter than the others', async () => {
+    // Page 100 holds bytes 148,500 to 148,501: its middle, not the book's end,
+    // which a non-linear appendix after it would take.
+    h.state.linearSize = 148501;
+    h.pullProgressMock.mockResolvedValueOnce({
+      link: h.resolvedLink,
+      progress: { current: 300, total: 300, unit: 'pages' },
+    });
+    const { result } = renderHook(() => useHardcoverSync('h1-view1'));
+
+    await pull();
+    act(() => result.current.resolvePull(true));
+    expect(h.goToFractionMock).toHaveBeenCalledWith(148500.5 / 148501);
+  });
+
   test('compares with where the reader is once Hardcover answers', async () => {
     // Page 32 is Hardcover's 96 of 300, but the reader turned to page 60 while
     // the request was out.
@@ -693,6 +708,35 @@ describe('useHardcoverSync manual pull (#8725)', () => {
     await pull();
     expect(result.current.pullPrompt).toBeNull();
     expect(h.hints).toEqual(['Reading Progress Synced']);
+  });
+
+  test('Auto Sync writes nothing back from the page a pull found the reader already on', async () => {
+    // Page 2 of 69 is where Hardcover's 2 of 92 maps to, but pushes 3.
+    h.settings.hardcover.autoSync = true;
+    h.state.isFixedLayout = true;
+    h.state.local = { ...h.state.local, section: { current: 0, total: 69 } };
+    h.pullProgressMock.mockResolvedValueOnce({
+      link: h.resolvedLink,
+      progress: { current: 2, total: 92, unit: 'pages' },
+    });
+    const { rerender } = renderHook(() => useHardcoverSync('h1-view1'));
+    await advance(HARDCOVER_SYNC_DEBOUNCE_MS + 100);
+    h.pushProgressMock.mockClear();
+
+    // The reader turns to page 2 and pulls before Auto Sync pushes it.
+    h.state.progress = { location: 'page-2' };
+    h.state.local = { ...h.state.local, section: { current: 1, total: 69 } };
+    rerender();
+    await pull();
+    expect(h.hints).toEqual(['Reading Progress Synced']);
+    await advance(HARDCOVER_SYNC_DEBOUNCE_MS + 100);
+    expect(h.pushProgressMock).not.toHaveBeenCalled();
+
+    h.state.progress = { location: 'page-3' };
+    h.state.local = { ...h.state.local, section: { current: 2, total: 69 } };
+    rerender();
+    await advance(HARDCOVER_SYNC_DEBOUNCE_MS + 100);
+    expect(h.pushProgressMock).toHaveBeenCalledTimes(1);
   });
 
   test('Auto Sync writes nothing back while the reader stays on the pulled page', async () => {

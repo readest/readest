@@ -19,7 +19,7 @@ import {
 import { recordFlow } from '@/services/sync/dataFlow/log';
 import type { FlowKind } from '@/services/sync/dataFlow/types';
 import { BookNote, BookProgress, HardcoverBookLink } from '@/types/book';
-import { getLocationFraction } from '@/utils/book';
+import { getLocationMiddleFraction } from '@/utils/book';
 import { formatProgressPercentage, getLocalProgressPreview } from './kosyncPreview';
 
 // The "currently reading" status + reading-session progress Hardcover tracks
@@ -318,12 +318,14 @@ export const useHardcoverSync = (bookKey: string) => {
           (pushed(first + 1) <= progress.current && progress.current <= pushed(last + 1)) ||
           (first <= page && page <= last)
         ) {
+          // As after going there: Auto Sync leaves Hardcover alone on this screen.
+          pulledPageRef.current = first;
           eventDispatcher.dispatch('hint', { bookKey, message: _('Reading Progress Synced') });
           return;
         }
         // Fixed layout goes to the page itself. A reflowable page is a
         // location of foliate's byte grid: go to its middle on that grid.
-        const middle = bookData.bookDoc && getLocationFraction(bookData.bookDoc, page + 0.5);
+        const middle = bookData.bookDoc && getLocationMiddleFraction(bookData.bookDoc, page);
         target = isFixedLayout
           ? { index: page }
           : { fraction: middle ?? (page + 0.5) / pageInfo.total };
