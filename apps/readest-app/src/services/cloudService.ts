@@ -48,18 +48,11 @@ export async function deleteBook(
   deleteAction: DeleteAction,
 ): Promise<void> {
   if (deleteAction === 'local' || deleteAction === 'both' || deleteAction === 'purge') {
-    const source = await resolveBookContentSource(fs, book);
-    // Only remove files Readest itself created. A 'managed' source lives under
-    // our Books/<hash>/ dir (a copy we made on import), so it is ours to delete.
-    // An 'external' source is the user's own file at a user-controlled location
-    // (book.filePath, base 'None') — e.g. a "Read books in place" import or a
-    // transiently-opened file. Deleting a book from Readest must NEVER remove
-    // that source file; doing so silently destroyed users' originals.
-    if (source.kind === 'managed' && deleteAction !== 'purge') {
-      // Purge wipes the whole directory below, so skip the per-file removal.
-      if (await fs.exists(source.path, source.base)) {
-        await fs.removeFile(source.path, source.base);
-      }
+    // Purge removes the whole folder below. For other deletions, remove only
+    // Readest's copy, never the user's original file opened in place.
+    const source = deleteAction === 'purge' ? null : await resolveBookContentSource(fs, book);
+    if (source?.kind === 'managed' && (await fs.exists(source.path, source.base))) {
+      await fs.removeFile(source.path, source.base);
     }
 
     // Purge erases the entire app-generated Books/<hash>/ directory — the

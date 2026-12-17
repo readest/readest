@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { useMediaQuery } from 'react-responsive';
 import { FaChevronDown, FaSearch } from 'react-icons/fa';
 import { MdClose, MdHistory, MdManageSearch } from 'react-icons/md';
 import { PiPlus } from 'react-icons/pi';
@@ -87,6 +88,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   const iconSize18 = useResponsiveSize(18);
   const { safeAreaInsets: insets, isIPhoneDuo } = useThemeStore();
   const isRtl = getDirFromUILanguage() === 'rtl';
+  const isPhone = useMediaQuery({ maxWidth: 480 });
 
   useShortcuts({
     onToggleSelectMode,
@@ -230,13 +232,15 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                 }
               }}
               placeholder={
-                searchTarget === 'text'
-                  ? _('Search contents in {{count}} Book(s)...', { count: currentBooksCount })
-                  : currentBooksCount > 1
-                    ? _('Search in {{count}} Book(s)...', {
-                        count: currentBooksCount,
-                      })
-                    : _('Search Books...')
+                isPhone
+                  ? _('Search...')
+                  : searchTarget === 'text'
+                    ? _('Search contents in {{count}} Book(s)...', { count: currentBooksCount })
+                    : currentBooksCount > 1
+                      ? _('Search in {{count}} Book(s)...', {
+                          count: currentBooksCount,
+                        })
+                      : _('Search Books...')
               }
               onChange={handleSearchChange}
               spellCheck='false'
@@ -246,7 +250,9 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                   ? 'pe-20'
                   : searchQuery
                     ? 'pe-40 max-[361px]:pe-28'
-                    : 'pe-32',
+                    : isPhone
+                      ? 'pe-30'
+                      : 'pe-32',
                 'bg-base-300/45 border-0',
                 'font-sans text-sm font-light',
                 'placeholder:text-base-content/50 truncate',
@@ -327,7 +333,10 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                   onClick={onToggleSelectMode}
                   aria-label={_('Select Books')}
                   title={_('Select Books')}
-                  className='touch-target focus-visible:ring-base-content/15 ms-3 flex h-8 min-h-8 w-8 items-center justify-center rounded-full focus-visible:outline-hidden focus-visible:ring-2'
+                  className={clsx(
+                    'touch-target focus-visible:ring-base-content/15 flex h-8 min-h-8 w-8 items-center justify-center rounded-full focus-visible:outline-hidden focus-visible:ring-2',
+                    isPhone ? 'ms-1' : 'ms-3',
+                  )}
                 >
                   {isSelectMode ? (
                     <PiSelectionAllFill role='none' className='text-base-content/60 h-6 w-6' />

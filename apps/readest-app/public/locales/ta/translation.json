@@ -3194,5 +3194,6 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest உங்கள் Dropbox இல் தானே உருவாக்கும் கோப்புகளை மட்டுமே அணுகும்.",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "உங்கள் நூலகம், வாசிப்பு முன்னேற்றம் மற்றும் சிறப்பம்சங்களை உங்கள் Dropbox உடன் ஒத்திசைக்கவும்.",
-  "Sync with Dropbox": "Dropbox உடன் ஒத்திசைக்கவும்"
+  "Sync with Dropbox": "Dropbox உடன் ஒத்திசைக்கவும்",
+  "Failed to disconnect": "துண்டிக்க முடியவில்லை"
 }

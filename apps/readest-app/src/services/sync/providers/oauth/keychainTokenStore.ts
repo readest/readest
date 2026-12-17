@@ -4,9 +4,9 @@
  * the persisted refresh token after launch. Keyed by a caller-supplied storage
  * key so each provider owns a distinct slot; `label` names the provider in
  * error/log messages. `load` is fail-soft (a keychain error reads as "not
- * connected"); `save` is fail-loud (the connect flow must know the token did not
- * persist). No ephemeral fallback for the refresh token — a provider is simply
- * unavailable where secure storage is.
+ * connected"); `save` and `clear` are fail-loud (connect must know the token did
+ * not persist, Disconnect that it is still stored). No ephemeral fallback for the
+ * refresh token — a provider is simply unavailable where secure storage is.
  */
 import { isTauriAppPlatform } from '@/services/environment';
 import {
@@ -65,10 +65,9 @@ export class KeychainTokenPersistence implements TokenPersistence {
   }
 
   async clear(): Promise<void> {
-    try {
-      await clearSecureItem({ key: this.key });
-    } catch (err) {
-      console.warn(`[${this.label}] token clear failed`, err);
+    const res = await clearSecureItem({ key: this.key });
+    if (!res.success) {
+      throw new Error(`OS keychain kept the ${this.label} token: ${res.error ?? 'unknown error'}`);
     }
   }
 }

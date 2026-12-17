@@ -159,6 +159,7 @@ const setup = async ({
 };
 
 const canvases = (doc: Document) => [...doc.querySelectorAll<HTMLCanvasElement>('#canvas canvas')];
+const boxOf = (canvas: HTMLCanvasElement) => canvas.parentElement!.style;
 
 afterEach(() => {
   nextRender = null;
@@ -186,9 +187,9 @@ describe('PDF detail canvas (#7100)', () => {
     expect(detail!.height).toBe(SCREEN.height * dpr);
     expect(parseFloat(detail!.style.width)).toBe(SCREEN.width);
     expect(parseFloat(detail!.style.height)).toBe(SCREEN.height);
-    expect(parseFloat(detail!.style.left)).toBe(SCROLL.x);
-    expect(parseFloat(detail!.style.top)).toBe(SCROLL.y);
-    expect(detail!.style.pointerEvents).toBe('none');
+    expect(parseFloat(boxOf(detail!).left)).toBe(SCROLL.x);
+    expect(parseFloat(boxOf(detail!).top)).toBe(SCROLL.y);
+    expect(boxOf(detail!).pointerEvents).toBe('none');
 
     // It is rendered at zoom x dpr, shifted to the visible region.
     const viewport = renders[renders.length - 1]!;
@@ -218,23 +219,15 @@ describe('PDF detail canvas (#7100)', () => {
     expect(renders[renders.length - 1]!.scale).toBeCloseTo(ZOOM * 2 * 3, 6);
   });
 
-  it('cuts the coarse page away under the detail canvas', async () => {
+  it('keeps the coarse page from showing through the detail canvas', async () => {
     // Readest blends PDF canvases into the theme with mix-blend-mode, so the
     // page under the detail would otherwise show through as a blurry halo.
     vi.useFakeTimers();
-    const { doc, iframe, scroll } = await setup({ dpr: 3, userAgent: IPHONE_UA });
-    const [base] = canvases(doc);
-    const { x, y } = SCROLL;
-    const [r, b] = [x + SCREEN.width, y + SCREEN.height];
-    // The whole page, minus the screen-sized hole the detail canvas fills.
-    expect(base!.style.clipPath).toMatch(
-      /^polygon\(evenodd, 0(px)? 0(px)?, 100% 0(px)?, 100% 100%/,
-    );
-    expect(base!.style.clipPath).toContain(
-      `${x}px ${y}px, ${r}px ${y}px, ${r}px ${b}px, ${x}px ${b}px, ${x}px ${y}px)`,
-    );
-    iframe.style.visibility = 'hidden';
-    await scroll(SCROLL);
+    const { doc } = await setup({ dpr: 3, userAgent: IPHONE_UA });
+    const [base, detail] = canvases(doc);
+    expect(boxOf(detail!).isolation).toBe('isolate');
+    expect(boxOf(detail!).backgroundColor).toBe('inherit');
+    // A clipped page went missing in squares while zooming on Android.
     expect(base!.style.clipPath).toBe('');
   });
 
@@ -245,8 +238,8 @@ describe('PDF detail canvas (#7100)', () => {
     await scroll({ x: 100, y: 1200 });
     const [, detail, extra] = canvases(doc);
     expect(extra).toBeUndefined();
-    expect(parseFloat(detail!.style.left)).toBe(100);
-    expect(parseFloat(detail!.style.top)).toBe(1200);
+    expect(parseFloat(boxOf(detail!).left)).toBe(100);
+    expect(parseFloat(boxOf(detail!).top)).toBe(1200);
     expect(detail!.width).toBe(SCREEN.width * dpr);
   });
 
@@ -266,7 +259,48 @@ describe('PDF detail canvas (#7100)', () => {
     finish();
     await vi.advanceTimersByTimeAsync(1);
     expect(canvases(doc)).toHaveLength(2);
-    expect(parseFloat(canvases(doc)[1]!.style.left)).toBe(100);
+    expect(parseFloat(boxOf(canvases(doc)[1]!).left)).toBe(100);
+  });
+
+  it('keeps the page sharp during a pinch, and follows it afterwards', async () => {
+    vi.useFakeTimers();
+    const { doc, iframe, scroll } = await setup({ dpr: 3, userAgent: IPHONE_UA });
+    const [, detail] = canvases(doc);
+    const renderer = document.createElement('div');
+    const root = renderer.attachShadow({ mode: 'open' });
+    iframe.getRootNode = () => root;
+    renderer.toggleAttribute('pinching', true);
+    await scroll({ x: 100, y: 1200 });
+    expect(canvases(doc)[1]).toBe(detail);
+    renderer.toggleAttribute('pinching', false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(canvases(doc)).toHaveLength(2);
+    expect(parseFloat(boxOf(canvases(doc)[1]!).left)).toBe(100);
+  });
+
+  it('keeps the detail a pinch began with when the next one is drawn meanwhile', async () => {
+    vi.useFakeTimers();
+    const { doc, iframe, scroll } = await setup({ dpr: 3, userAgent: IPHONE_UA });
+    const [, detail] = canvases(doc);
+    const renderer = document.createElement('div');
+    const root = renderer.attachShadow({ mode: 'open' });
+    iframe.getRootNode = () => root;
+    let finish!: () => void;
+    nextRender = {
+      promise: new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+      cancel: () => {},
+    };
+    await scroll({ x: 100, y: 1200 });
+    renderer.toggleAttribute('pinching', true);
+    finish();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(canvases(doc).slice(1)).toEqual([detail]);
+    renderer.toggleAttribute('pinching', false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(canvases(doc)).toHaveLength(2);
+    expect(parseFloat(boxOf(canvases(doc)[1]!).left)).toBe(100);
   });
 
   it('draws the detail again on a screen of another pixel density', async () => {
@@ -294,7 +328,6 @@ describe('PDF detail canvas (#7100)', () => {
     // The 1900.8 px page now ends about 99 px above the screen.
     await scroll({ x: 0, y: 2000 });
     expect(canvases(doc)).toHaveLength(1);
-    expect(canvases(doc)[0]!.style.clipPath).toBe('');
   });
 
   it('reaches the screen edge when the viewport is a fraction of a CSS pixel wide', async () => {
@@ -337,7 +370,7 @@ describe('PDF detail canvas (#7100)', () => {
       host.dispatchEvent(new Event('scroll'));
       await vi.advanceTimersByTimeAsync(0);
       const detail = canvases(doc)[1]!;
-      const top = parseFloat(detail.style.top);
+      const top = parseFloat(boxOf(detail).top);
       return { detail, above: y - top, below: top + detail.height / 2 - (y + screen.height) };
     };
 
@@ -388,8 +421,9 @@ describe('PDF detail canvas (#7100)', () => {
     expect(cancel).not.toHaveBeenCalled();
     finish();
     await vi.advanceTimersByTimeAsync(0);
-    const { top, height } = canvases(doc)[1]!.style;
-    const below = parseFloat(top) + parseFloat(height) - (1750 + screen.height);
+    const detail = canvases(doc)[1]!;
+    const below =
+      parseFloat(boxOf(detail).top) + parseFloat(detail.style.height) - (1750 + screen.height);
     expect(below, 'and draws the next one right after').toBeGreaterThan(300);
   });
 
@@ -422,18 +456,16 @@ describe('PDF detail canvas (#7100)', () => {
     expect(canvases(doc)).toHaveLength(1);
   });
 
-  it('keeps the outgoing detail and its base mask fixed while a page turns', async () => {
+  it('keeps the outgoing detail fixed while a page turns', async () => {
     vi.useFakeTimers();
     const { doc, host, scroll } = await setup({ dpr: 3, userAgent: IPHONE_UA });
-    const [base, detail] = canvases(doc);
-    const mask = base!.style.clipPath;
+    const [, detail] = canvases(doc);
     const count = renders.length;
     host.dataset['pageTurnView'] = 'outgoing';
     await scroll({ x: 420, y: 600 });
     expect(canvases(doc)[1], 'a swipe must not replace the sharp detail with a moving crop').toBe(
       detail,
     );
-    expect(base!.style.clipPath).toBe(mask);
     expect(renders).toHaveLength(count);
     // Cancellation returns the page to its original pan; no new raster is needed.
     await scroll(SCROLL);
@@ -456,18 +488,14 @@ describe('PDF detail canvas (#7100)', () => {
     host.dataset['pageTurnView'] = 'incoming';
     iframe.style.visibility = 'visible';
     await scroll({ x: -250, y: 0 });
-    expect(
-      canvases(doc),
-      '100% swipes must not cut a partial viewport hole into the page',
-    ).toHaveLength(1);
-    expect(canvases(doc)[0]!.style.clipPath).toBe('');
+    expect(canvases(doc), '100% swipes must not draw a partial crop over the page').toHaveLength(1);
     // Landing itself must resume detail rendering, without requiring another scroll.
     iframe.getBoundingClientRect = () =>
       new DOMRect(0, 0, SCREEN.width, (PAGE_H * SCREEN.width) / PAGE_W);
     delete host.dataset['pageTurnView'];
     await vi.advanceTimersByTimeAsync(200);
     expect(canvases(doc)).toHaveLength(2);
-    expect(parseFloat(canvases(doc)[1]!.style.left)).toBe(0);
+    expect(parseFloat(boxOf(canvases(doc)[1]!).left)).toBe(0);
     expect(canvases(doc)[1]!.width).toBe(SCREEN.width * 3);
   });
 
@@ -496,6 +524,6 @@ describe('PDF detail canvas (#7100)', () => {
     delete host.dataset['pageTurnView'];
     await vi.advanceTimersByTimeAsync(200);
     expect(canvases(doc)).toHaveLength(2);
-    expect(parseFloat(canvases(doc)[1]!.style.left)).toBe(420);
+    expect(parseFloat(boxOf(canvases(doc)[1]!).left)).toBe(420);
   });
 });

@@ -2,7 +2,7 @@ import type { Book } from '@/types/book';
 import type { FileSystem } from '@/types/system';
 import { EXTS } from '@/libs/document';
 import { getDir, getLocalBookFilename } from '@/utils/book';
-import { isContentURI, isValidURL } from '@/utils/misc';
+import { isContentURI, isValidURL, makeSafeFilename } from '@/utils/misc';
 import { isPseStreamFileName } from './opds/pseStream';
 import { isFeedBookUrl } from '@/services/rss/feedBookUrl';
 import { findABSServerById } from '@/store/absServerStore';
@@ -34,10 +34,15 @@ async function resolveLegacyManagedSource(
 ): Promise<BookContentSource | null> {
   try {
     const bookDir = getDir(book);
-    const files = await fs.readDir(bookDir, 'Books');
-    const bookFile = files.find((f) => f.path.endsWith(`.${EXTS[book.format]}`));
-    if (!bookFile) return null;
-    return { kind: 'managed', path: `${bookDir}/${bookFile.path}`, base: 'Books', legacy: true };
+    const ext = `.${EXTS[book.format]}`;
+    // Older readers sometimes saved the full filename as the source title.
+    const name = makeSafeFilename(book.sourceTitle || '');
+    const file =
+      name.endsWith(ext) && (await fs.exists(`${bookDir}/${name}`, 'Books').catch(() => false))
+        ? name
+        : (await fs.readDir(bookDir, 'Books')).find((f) => f.path.endsWith(ext))?.path;
+    if (!file) return null;
+    return { kind: 'managed', path: `${bookDir}/${file}`, base: 'Books', legacy: true };
   } catch {
     return null;
   }

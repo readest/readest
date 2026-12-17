@@ -3194,5 +3194,6 @@
   "Readest only accesses the files it creates in your Dropbox.": "A Readest csak azokhoz a fájlokhoz fér hozzá, amelyeket ő hozott létre a Dropboxában.",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Szinkronizálja könyvtárát, olvasási haladását és kiemeléseit a Dropboxával.",
-  "Sync with Dropbox": "Dropbox szinkronizálása"
+  "Sync with Dropbox": "Dropbox szinkronizálása",
+  "Failed to disconnect": "A leválasztás nem sikerült"
 }
