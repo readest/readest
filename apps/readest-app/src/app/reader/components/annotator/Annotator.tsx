@@ -401,7 +401,12 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const popupPadding = useResponsiveSize(10);
   const trianglePadding = popupPadding * 2 + 6;
   const maxWidth = window.innerWidth - 2 * popupPadding;
-  const maxHeight = window.innerHeight - 2 * popupPadding;
+  // While the Read Aloud band is kept clear, a popup gets only the room above
+  // it: sized to the window, a tall one was pushed past the top edge.
+  const maxHeight =
+    window.innerHeight -
+    2 * popupPadding -
+    (miniPlayerClearance > gridInsets.bottom ? gridInsets.top + miniPlayerClearance : 0);
   const dictPopupWidth = Math.min(480, maxWidth);
   // Tall enough to fit a header + 2-3 expanded cards comfortably. The popup
   // shows all enabled providers stacked (no tabs) so it needs more vertical

@@ -309,6 +309,61 @@ test.each([
   expect(h.toolbar?.point).toEqual({ x: 120, y: 140 + 59 });
 });
 
+// #8834 review: on a phone in landscape the band above the Minimal player
+// left less room than the translator's 265px, which was then pushed past the
+// top edge. While the band is kept clear, the lookup popups fit above it; with
+// Read Aloud off they keep their sizes.
+test.each([
+  [true, [236.08, 236.08, 200]],
+  [false, [340, 265, 200]],
+])('fits the lookup popups above the player in a short window (Read Aloud on: %s)', (tts, heights) => {
+  const innerHeight = window.innerHeight;
+  Object.defineProperty(window, 'innerHeight', { value: 360, writable: true, configurable: true });
+  h.viewSettings.ttsPlayerStyle = 'minimal';
+  h.viewStates = { 'book-1': { ttsEnabled: tts } };
+  const gridCell = document.createElement('div');
+  gridCell.id = 'gridcell-book-1';
+  gridCell.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, right: 800, bottom: 360, width: 800, height: 360 }) as DOMRect;
+  document.body.appendChild(gridCell);
+  render(
+    <Annotator
+      bookKey='book-1'
+      contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
+      gridInsets={{ top: 24, right: 0, bottom: 24, left: 0 }}
+    />,
+  );
+  const doc = document.implementation.createHTMLDocument('page');
+  doc.body.innerHTML = '<p>a passage</p>';
+  const range = doc.createRange();
+  range.selectNodeContents(doc.body.firstChild!);
+  act(() =>
+    h.setSelection!({
+      key: 'book-1',
+      text: 'a passage',
+      page: 1,
+      range,
+      index: 2,
+      cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:9)',
+    }),
+  );
+  Object.defineProperty(window, 'innerHeight', {
+    value: innerHeight,
+    writable: true,
+    configurable: true,
+  });
+
+  // Dictionary, translator and proofread, after the toolbar.
+  const placed = h.placedSizes.slice(-3).map(([, height]) => height);
+  placed.forEach((height, i) => expect(height).toBeCloseTo(heights[i]!, 5));
+  const bounds = h.rects.at(-1)!;
+  if (tts) {
+    for (const height of placed) {
+      expect(height + 2 * 10).toBeLessThanOrEqual(bounds.bottom - bounds.top);
+    }
+  }
+});
+
 // The settings writer changes viewSettings in place, so a switch of player
 // style while Read Aloud runs must still move the bounds (#8829).
 test('follows a player style switched in place while Read Aloud is on', () => {
