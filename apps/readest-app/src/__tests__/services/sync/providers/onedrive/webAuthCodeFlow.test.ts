@@ -162,6 +162,11 @@ describe('web token store', () => {
     expect(hasValidWebOneDriveToken(1_000)).toBe(true); // not yet expired
     expect(hasValidWebOneDriveToken(9_000)).toBe(false); // expired
   });
+
+  test('hasValidWebOneDriveToken counts a refresh token past the access token expiry', () => {
+    saveWebOneDriveToken({ accessToken: 'AT', refreshToken: 'RT', expiresAt: 5_000 });
+    expect(hasValidWebOneDriveToken(9_000)).toBe(true);
+  });
 });
 
 describe('webOneDriveTokenPersistence', () => {
