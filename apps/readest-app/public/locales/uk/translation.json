@@ -3353,5 +3353,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Синхронізуйте свою бібліотеку, проґрес читання та виділення з вашим Dropbox.",
   "Sync with Dropbox": "Синхронізувати з Dropbox",
-  "Failed to disconnect": "Не вдалося відключитися"
+  "Failed to disconnect": "Не вдалося відключитися",
+  "Only on this device": "Лише на цьому пристрої",
+  "Only in the cloud": "Лише в хмарі"
 }

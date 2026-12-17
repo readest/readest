@@ -3195,5 +3195,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "کتابخانه، وضعیت مطالعه و هایلایت‌های خود را با Dropbox خود همگام‌سازی کنید.",
   "Sync with Dropbox": "همگام‌سازی با Dropbox",
-  "Failed to disconnect": "قطع اتصال انجام نشد"
+  "Failed to disconnect": "قطع اتصال انجام نشد",
+  "Only on this device": "فقط روی این دستگاه",
+  "Only in the cloud": "فقط در فضای ابری"
 }

@@ -3274,5 +3274,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Synchronisez votre bibliothèque, votre progression de lecture et vos surlignages avec votre Dropbox.",
   "Sync with Dropbox": "Synchroniser avec Dropbox",
-  "Failed to disconnect": "Échec de la déconnexion"
+  "Failed to disconnect": "Échec de la déconnexion",
+  "Only on this device": "Uniquement sur cet appareil",
+  "Only in the cloud": "Uniquement dans le cloud"
 }

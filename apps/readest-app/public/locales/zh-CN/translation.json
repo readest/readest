@@ -3116,5 +3116,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "将您的书库、阅读进度和高亮与您的 Dropbox 同步。",
   "Sync with Dropbox": "与 Dropbox 同步",
-  "Failed to disconnect": "断开连接失败"
+  "Failed to disconnect": "断开连接失败",
+  "Only on this device": "仅在此设备上",
+  "Only in the cloud": "仅在云端"
 }
