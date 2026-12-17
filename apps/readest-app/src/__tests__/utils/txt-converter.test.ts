@@ -36,10 +36,11 @@ type TxtConverterFlowPrivateAPI = TxtConverterPrivateAPI & {
     metadata: TestMetadata,
     option: { linesBetweenSegments: number; fallbackParagraphsPerChapter: number },
   ): number;
-  iterateSegmentsFromTextChunks(
-    chunks: Iterable<string>,
+  iterateSegmentsFromFile(
+    file: File,
+    encoding: string,
     linesBetweenSegments: number,
-  ): Generator<string>;
+  ): AsyncGenerator<string>;
   detectEncodingFromFile(file: File): Promise<string | undefined>;
   extractChaptersFromFileBySegments(
     file: File,
@@ -214,13 +215,33 @@ describe('TxtToEpubConverter', () => {
     }
   });
 
-  it('iterateSegmentsFromTextChunks should split by 8 newlines across chunk boundaries', () => {
+  it.each([
+    ['eight line feeds', '\n'.repeat(8)],
+    ['eight CRLFs', '\r\n'.repeat(8)],
+    ['a long dash divider', '-'.repeat(40) + '\r\n'],
+  ] as const)('splits %s across chunks without leaving a partial divider', async (_, divider) => {
     const converter = new TxtToEpubConverter() as unknown as TxtConverterFlowPrivateAPI;
-    const chunks = ['Segment A\n\n\n\n', '\n\n\n\nSegment B'];
-
-    const segments = Array.from(converter.iterateSegmentsFromTextChunks(chunks, 8));
-
-    expect(segments).toEqual(['Segment A', 'Segment B']);
+    const book = readFileSync(
+      new URL('../fixtures/data/sample-alice.txt', import.meta.url),
+      'utf8',
+    );
+    const chapter = book.indexOf('Chapter 1');
+    const front = book.slice(0, chapter).trimEnd();
+    const body = book.slice(chapter);
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(front + divider.slice(0, -1)));
+        controller.enqueue(encoder.encode(divider.slice(-1) + body));
+        controller.close();
+      },
+    });
+    const file = { stream: () => stream } as File;
+    const segments = [];
+    for await (const segment of converter.iterateSegmentsFromFile(file, 'utf-8', 8)) {
+      segments.push(segment);
+    }
+    expect(segments).toEqual([front, body]);
   });
 
   // #7435: a header of links can run past the first 8192 characters.
@@ -392,14 +413,44 @@ describe('TxtToEpubConverter', () => {
     await expect(converter.convert({ file: brokenFile })).rejects.toThrow('No chapters detected');
   });
 
+  it('reads each chunk once instead of searching the earlier text again', async () => {
+    const converter = new TxtToEpubConverter() as unknown as TxtConverterFlowPrivateAPI;
+    const book = readFileSync(
+      new URL('../fixtures/data/sample-alice.txt', import.meta.url),
+      'utf8',
+    );
+    const body = book.slice(book.indexOf('Chapter 1'));
+    const bytes = new TextEncoder().encode(body);
+    const stream = new ReadableStream({
+      start(controller) {
+        for (let i = 0; i < bytes.length; i += 4096)
+          controller.enqueue(bytes.subarray(i, i + 4096));
+        controller.close();
+      },
+    });
+    const file = { stream: () => stream } as File;
+    // Count the characters searched for a divider. split() runs a sticky copy
+    // of the expression over its own text, so only count the other searches.
+    let searched = 0;
+    const exec = RegExp.prototype.exec;
+    vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function (this: RegExp, text: string) {
+      if (!this.sticky) searched += text.length;
+      return exec.call(this, text);
+    });
+    const segments = [];
+    try {
+      for await (const segment of converter.iterateSegmentsFromFile(file, 'utf-8', 8)) {
+        segments.push(segment);
+      }
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(segments).toEqual([body]);
+    expect(searched).toBeLessThan(2 * body.length);
+  });
+
   it('iterateSegmentsFromFile should cancel stream on early return', async () => {
-    const converter = new TxtToEpubConverter() as unknown as TxtConverterFlowPrivateAPI & {
-      iterateSegmentsFromFile(
-        file: File,
-        encoding: string,
-        linesBetweenSegments: number,
-      ): AsyncGenerator<string>;
-    };
+    const converter = new TxtToEpubConverter() as unknown as TxtConverterFlowPrivateAPI;
     const encoder = new TextEncoder();
     let cancelled = false;
 
