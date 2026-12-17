@@ -24,7 +24,7 @@ import { isAbsEbook, isAudiobook } from '@/utils/audiobook';
 import { formatAuthors, formatDescription, formatSeries } from '@/utils/book';
 import { splitDuration } from '@/utils/time';
 import { INDETERMINATE_PROGRESS } from '@/utils/transfer';
-import { getBookTags } from '../utils/libraryUtils';
+import { getBookTags, showsReadingProgress } from '../utils/libraryUtils';
 import ReadingProgress from './ReadingProgress';
 import BookCover from '@/components/BookCover';
 
@@ -307,12 +307,10 @@ const BookItem: React.FC<BookItemProps> = ({
               // has something to say.
               mode === 'grid' &&
                 !(
-                  book.progress ||
-                  book.readingStatus ||
                   isAbsBook ||
-                  pageCount ||
                   book.hasNarration ||
-                  book.absDownloadedAt
+                  book.absDownloadedAt ||
+                  showsReadingProgress(book, pageCount)
                 ) &&
                 'max-sm:hidden',
             )}

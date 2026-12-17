@@ -189,6 +189,45 @@ describe('a book card in a phone grid', () => {
     expect(getComputedStyle(row).display).toBe('none');
   });
 
+  // The row shows exactly when ReadingProgress has something in it: an unread
+  // book has no Unread badge, so without a page count its row stays hidden.
+  it.each([
+    ['an unread book', { readingStatus: 'unread' }, undefined, false],
+    ['an unread book with a page count', { readingStatus: 'unread' }, 320, true],
+    ['a book with no page total', { progress: [0, 0] }, undefined, false],
+    ['a book in progress', { progress: [12, 300] }, undefined, true],
+    ['an On hold book', { readingStatus: 'abandoned' }, undefined, true],
+    ['a finished book', { readingStatus: 'finished' }, undefined, true],
+  ] as [
+    string,
+    Partial<Book>,
+    number | undefined,
+    boolean,
+  ][])('shows the row for %s only when it has text', async (_label, props, pageCount, visible) => {
+    await page.viewport(390, 844);
+    const { container } = render(
+      <div style={{ width: 110 }}>
+        <BookItem
+          book={{ ...book, ...props }}
+          mode='grid'
+          coverFit='crop'
+          isSelectMode={false}
+          bookSelected={false}
+          transferProgress={null}
+          handleBookUpload={vi.fn()}
+          handleBookDownload={vi.fn()}
+          showBookDetailsModal={vi.fn()}
+          showTimeRemaining={false}
+          pageCount={pageCount}
+        />
+      </div>,
+    );
+    const row = textBlock(container).lastElementChild as HTMLElement;
+
+    expect(row.textContent!.trim() !== '', 'row text').toBe(visible);
+    expect(row.checkVisibility(), 'row shown').toBe(visible);
+  });
+
   it('keeps the buttons and no badge on a tablet', async () => {
     await page.viewport(768, 1024);
     renderBook();
