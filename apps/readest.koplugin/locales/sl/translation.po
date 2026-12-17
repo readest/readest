@@ -41,11 +41,14 @@ msgstr "Prenesenih %1 od %2 (preskočenih %3)."
 msgid "Downloaded %1 of %2."
 msgstr "Prenesenih %1 od %2."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "Najprej v upravitelju datotek nastavite domačo mapo, da omogočite prenose."
-
 msgid "No books to download."
 msgstr "Ni knjig za prenos."
+
+msgid "Pick a folder for downloaded books"
+msgstr "Izberite mapo za prenesene knjige"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "Najprej v upravitelju datotek nastavite domačo mapo, da omogočite prenose."
 
 msgid "Library view"
 msgstr "Pogled knjižnice"
@@ -95,6 +98,15 @@ msgstr "Padajoče"
 msgid "Ascending"
 msgstr "Naraščajoče"
 
+msgid "Download to"
+msgstr "Prenesi v"
+
+msgid "Download folder"
+msgstr "Mapa za prenose"
+
+msgid "Ask each time"
+msgstr "Vprašaj vsakič"
+
 msgid "Actions"
 msgstr "Dejanja"
 
@@ -112,9 +124,6 @@ msgstr "Znova preglej knjižnico"
 
 msgid "Download folder…"
 msgstr "Mapa za prenose…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "Izberite mapo za prenesene knjige"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "Prijavite se v Readest, da odprete knjižnico"

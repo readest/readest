@@ -41,11 +41,14 @@ msgstr "%2 में से %1 डाउनलोड हुई (%3 छोड़�
 msgid "Downloaded %1 of %2."
 msgstr "%2 में से %1 डाउनलोड हुई।"
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "डाउनलोड सक्षम करने के लिए पहले फ़ाइल प्रबंधक में होम फ़ोल्डर सेट करें।"
-
 msgid "No books to download."
 msgstr "डाउनलोड करने के लिए कोई पुस्तक नहीं है।"
+
+msgid "Pick a folder for downloaded books"
+msgstr "डाउनलोड की गई पुस्तकों के लिए फ़ोल्डर चुनें"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "डाउनलोड सक्षम करने के लिए पहले फ़ाइल प्रबंधक में होम फ़ोल्डर सेट करें।"
 
 msgid "Library view"
 msgstr "लाइब्रेरी दृश्य"
@@ -95,6 +98,15 @@ msgstr "अवरोही"
 msgid "Ascending"
 msgstr "आरोही"
 
+msgid "Download to"
+msgstr "यहाँ डाउनलोड करें"
+
+msgid "Download folder"
+msgstr "डाउनलोड फ़ोल्डर"
+
+msgid "Ask each time"
+msgstr "हर बार पूछें"
+
 msgid "Actions"
 msgstr "क्रियाएँ"
 
@@ -112,9 +124,6 @@ msgstr "लाइब्रेरी पुनः स्कैन करें"
 
 msgid "Download folder…"
 msgstr "डाउनलोड फ़ोल्डर…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "डाउनलोड की गई पुस्तकों के लिए फ़ोल्डर चुनें"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "लाइब्रेरी खोलने के लिए Readest में साइन इन करें"
