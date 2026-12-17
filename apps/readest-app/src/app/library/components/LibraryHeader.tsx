@@ -250,7 +250,9 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                   ? 'pe-20'
                   : searchQuery
                     ? 'pe-40 max-[361px]:pe-28'
-                    : 'pe-32',
+                    : isPhone
+                      ? 'pe-30'
+                      : 'pe-32',
                 'bg-base-300/45 border-0',
                 'font-sans text-sm font-light',
                 'placeholder:text-base-content/50 truncate',
@@ -331,7 +333,10 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                   onClick={onToggleSelectMode}
                   aria-label={_('Select Books')}
                   title={_('Select Books')}
-                  className='touch-target focus-visible:ring-base-content/15 ms-3 flex h-8 min-h-8 w-8 items-center justify-center rounded-full focus-visible:outline-hidden focus-visible:ring-2'
+                  className={clsx(
+                    'touch-target focus-visible:ring-base-content/15 flex h-8 min-h-8 w-8 items-center justify-center rounded-full focus-visible:outline-hidden focus-visible:ring-2',
+                    isPhone ? 'ms-1' : 'ms-3',
+                  )}
                 >
                   {isSelectMode ? (
                     <PiSelectionAllFill role='none' className='text-base-content/60 h-6 w-6' />
