@@ -147,15 +147,24 @@ describe('Fish Audio in Custom TTS', () => {
     expect(boundaries.map((b) => b.text)).toEqual(['I', 'can’t', 'say', 'Anne’s', 'name']);
   });
 
-  it('reads the text in square brackets instead of taking it as a voice direction', async () => {
+  it('reads the text in square or angle brackets instead of taking it as a voice direction', async () => {
     fetchMock.mockResolvedValue(sse([{ audio_base64: b64([1]), chunk_seq: 0 }]));
     await provider.synthesize(
-      req('voice-1', 'He saluted [the captain] and left.'),
+      req('voice-1', 'He saluted [the captain] and his friend<s> and left </quietly>.'),
       new AbortController().signal,
     );
     expect(JSON.parse(fetchMock.mock.calls[0]![1].body).text).toBe(
-      'He saluted  the captain  and left.',
+      'He saluted  the captain  and his friend s  and left  quietly .',
     );
+  });
+
+  it.each([
+    'He wrote 3 < 5 and 7 > 2.',
+    'If x<y, then z>w.',
+  ])('leaves the signs of a comparison for the voice to say: %s', async (text) => {
+    fetchMock.mockResolvedValue(sse([{ audio_base64: b64([1]), chunk_seq: 0 }]));
+    await provider.synthesize(req('voice-1', text), new AbortController().signal);
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body).text).toBe(text);
   });
 
   it('fails a stream that carried no audio', async () => {
