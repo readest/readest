@@ -139,4 +139,32 @@ describe("the actions under a book's title", () => {
     expect(title.getBoundingClientRect().right).toBeLessThanOrEqual(edge);
     expect(upload.getBoundingClientRect().right).toBeLessThanOrEqual(edge);
   });
+
+  // The row no longer clips, so its status line has to fit: an On hold book
+  // with a page count at an iPad Slide Over width pushed the icons past the
+  // row and scrolled the shelf sideways.
+  it("keeps an On hold book's status, page count and icons inside a list row at 320px", async () => {
+    await page.viewport(320, 800);
+    const { container } = render(
+      <div style={{ width: 288 }}>
+        <BookItem
+          book={{ ...book, readingStatus: 'abandoned', progress: [45, 1234] }}
+          mode='list'
+          coverFit='crop'
+          isSelectMode={false}
+          bookSelected={false}
+          transferProgress={null}
+          handleBookUpload={vi.fn()}
+          handleBookDownload={vi.fn()}
+          showBookDetailsModal={vi.fn()}
+          showTimeRemaining={false}
+          pageCount={1234}
+        />
+      </div>,
+    );
+    const edge = container.firstElementChild!.getBoundingClientRect().right + 0.5;
+    const upload = screen.getByRole('button', { name: 'Upload Book' });
+    expect(upload.getBoundingClientRect().right, 'Upload Book end').toBeLessThanOrEqual(edge);
+    expect(hitArea(upload).right, 'Upload Book target end').toBeLessThanOrEqual(edge + 16);
+  });
 });
