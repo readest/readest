@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   durations: null as number[] | null,
   library: [] as Array<Record<string, unknown>>,
   clockOptions: undefined as unknown,
+  hooks: null as { onEnd?: (position: number | null) => void } | null,
 }));
 
 vi.mock('@/services/tts/TTSSessionManager', () => ({
@@ -47,8 +48,9 @@ vi.mock('@/services/audiobook/AudiobookController', () => ({
   AudiobookController: class {
     kind = 'audiobook';
     terminated = false;
-    constructor(source: { startAt: number }) {
+    constructor(source: { startAt: number }, _clock: unknown, hooks: typeof h.hooks) {
       h.startAt = source.startAt;
+      h.hooks = hooks;
     }
     getCurrentChapter() {
       return null;
@@ -158,6 +160,27 @@ describe('library duration', () => {
     await openOpdsAudiobookSession({ appService, book });
 
     expect(h.library[0]!['duration']).toBe(20);
+  });
+});
+
+// #8872: a session that never loaded a track has no position of its own.
+describe('session end', () => {
+  it('keeps the saved progress when the session ends with no position', async () => {
+    h.library = [{ hash: 'h1', title: 'T', progress: [13, 60] }];
+    await openOpdsAudiobookSession({ appService, book: makeBook([13, 60]) as never });
+
+    h.hooks!.onEnd!(null);
+
+    expect(h.library[0]!['progress']).toEqual([13, 60]);
+  });
+
+  it('saves the position the session ends at', async () => {
+    h.library = [{ hash: 'h1', title: 'T', progress: [13, 60] }];
+    await openOpdsAudiobookSession({ appService, book: makeBook([13, 60]) as never });
+
+    h.hooks!.onEnd!(15);
+
+    expect(h.library[0]!['progress']).toEqual([15, 20]);
   });
 });
 
