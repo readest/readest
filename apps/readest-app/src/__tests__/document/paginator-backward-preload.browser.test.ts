@@ -427,6 +427,30 @@ describe('paginator loads the section before the page (browser)', () => {
       expect(c.loads()).toBe(1);
     });
 
+    // Each turn into another section runs a preload of its own: one that ends
+    // while the section before still loads doesn't end the wait for it
+    it('waits for the section before after turns into other sections meanwhile', async () => {
+      const sections = Array.from({ length: 16 }, (_, i) => makeSection(pages(`s${i}`, 1)));
+      const s6 = hold(sections[6]!);
+      const { el, reasons } = open(sections);
+      el.setAttribute('max-column-count', '1');
+      el.setAttribute('animated', '');
+      await el.goTo({ index: 12 });
+      await vi.waitFor(() => expect(loaded(el)).toContain(7));
+      await sleep(300);
+      reasons.length = 0;
+      // Back to the first loaded page while 6, the section before it, loads
+      for (let i = 0; i < 10 && el.primaryIndex > 7; i++) await el.prev();
+      expect(el.primaryIndex).toBe(7);
+      expect(s6.loads()).toBe(1);
+      await sleep(300);
+      await swipe(el, -1);
+      await sleep(300);
+      s6.release();
+      await vi.waitFor(() => expect(el.primaryIndex).toBe(6), { timeout: 3000 });
+      expect(reasons).not.toContain('navigation');
+    });
+
     it('lands a turn it catches before it waits', async () => {
       const { el, a } = await openOnB();
       await el.next();
