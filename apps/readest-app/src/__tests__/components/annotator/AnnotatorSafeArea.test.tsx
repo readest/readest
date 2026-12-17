@@ -309,22 +309,35 @@ test.each([
   expect(h.toolbar?.point).toEqual({ x: 120, y: 140 + 59 });
 });
 
-// #8834 review: on a phone in landscape the band above the Minimal player
-// left less room than the translator's 265px, which was then pushed past the
-// top edge. While the band is kept clear, the lookup popups fit above it; with
-// Read Aloud off they keep their sizes.
+// #8834 review: on a phone in landscape, or in the lower of two stacked books,
+// the band above the Minimal player left less room than a lookup popup, which
+// was then pushed past the cell's top edge. While the band is kept clear, the
+// lookup popups fit above it in the cell; with Read Aloud off they keep their
+// sizes.
 test.each([
-  [true, [236.08, 236.08, 200]],
-  [false, [340, 265, 200]],
-])('fits the lookup popups above the player in a short window (Read Aloud on: %s)', (tts, heights) => {
+  [true, 360, 360, [236.08, 236.08, 200]],
+  [false, 360, 360, [340, 265, 200]],
+  [true, 800, 400, [276.08, 265, 200]],
+])('fits the lookup popups above the player (Read Aloud on: %s, window %i, cell %i)', (tts, windowHeight, cellHeight, heights) => {
   const innerHeight = window.innerHeight;
-  Object.defineProperty(window, 'innerHeight', { value: 360, writable: true, configurable: true });
+  Object.defineProperty(window, 'innerHeight', {
+    value: windowHeight,
+    writable: true,
+    configurable: true,
+  });
   h.viewSettings.ttsPlayerStyle = 'minimal';
   h.viewStates = { 'book-1': { ttsEnabled: tts } };
   const gridCell = document.createElement('div');
   gridCell.id = 'gridcell-book-1';
   gridCell.getBoundingClientRect = () =>
-    ({ left: 0, top: 0, right: 800, bottom: 360, width: 800, height: 360 }) as DOMRect;
+    ({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: cellHeight,
+      width: 800,
+      height: cellHeight,
+    }) as DOMRect;
   document.body.appendChild(gridCell);
   render(
     <Annotator
