@@ -215,6 +215,18 @@ export class ReaderPage extends BasePage {
     return { before, after };
   }
 
+  /** Settings -> Layout -> Writing Mode -> Vertical Direction. */
+  async setVerticalWritingMode(): Promise<void> {
+    await this.openSettings();
+    await this.page.locator('[data-tab="Layout"]').click();
+    const row = this.page.locator('[data-setting-id="settings.layout.writingMode"]');
+    const vertical = row.getByTitle('Vertical Direction');
+    await vertical.click();
+    await vertical.and(this.page.locator('.btn-active')).waitFor();
+    await row.press('Escape');
+    await row.waitFor({ state: 'hidden' });
+  }
+
   /**
    * Add an annotation tool to the selection toolbar via
    * Settings -> Behavior -> Customize Toolbar, by its chip label.
@@ -454,6 +466,35 @@ export class ReaderPage extends BasePage {
       );
     });
     await this.annotationPopup.waitFor({ state: 'visible' });
+  }
+
+  /**
+   * Select everything inside the first element matching `selector` in the
+   * book and raise the annotation popup. Returns the selected text as the
+   * section shows it.
+   */
+  async selectElement(selector: string): Promise<string> {
+    const target = this.page.frameLocator('.foliate-viewer iframe').locator(selector).first();
+    const shown = await target.evaluate((target) => {
+      const range = document.createRange();
+      range.selectNodeContents(target);
+      const selection = document.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+
+      const rect = range.getClientRects()[0] ?? range.getBoundingClientRect();
+      document.dispatchEvent(
+        new PointerEvent('pointerup', {
+          clientX: rect.left + rect.width / 2,
+          clientY: rect.top + Math.min(20, rect.height / 2),
+          bubbles: true,
+          pointerType: 'mouse',
+        }),
+      );
+      return range.toString();
+    });
+    await this.annotationPopup.waitFor({ state: 'visible' });
+    return shown;
   }
 
   /**

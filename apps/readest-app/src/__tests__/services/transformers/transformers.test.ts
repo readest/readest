@@ -546,6 +546,53 @@ describe('punctuationTransformer', () => {
     });
   });
 
+  // What a selection gives back must be what the book has (#8873): the page
+  // shows the forward transform, and the annotator reverses it.
+  describe('vertical conversion round trip', () => {
+    const settings = {
+      replaceQuotationMarks: true,
+      convertChineseVariant: 'none' as const,
+      vertical: true,
+    } as ViewSettings;
+    const roundTrip = async (content: string, userLocale: string) => {
+      const shown = await punctuationTransformer.transform(
+        makeCtx({ content, viewSettings: settings, userLocale }),
+      );
+      return punctuationTransformer.transform(
+        makeCtx({
+          content: shown,
+          viewSettings: settings,
+          userLocale,
+          reversePunctuationTransform: true,
+        }),
+      );
+    };
+
+    for (const userLocale of ['en-US', 'zh-CN', 'zh-TW', 'zh_TW', 'zh-Hant', 'ja']) {
+      for (const content of [
+        '他說：「外『內』外」。',
+        '「AI」',
+        '『外「內」外』',
+        '她答：“好‘的’好”。',
+        '‘好“的”好’',
+        '「引用」和“引用”',
+      ]) {
+        test(`gives back ${content} with the ${userLocale} locale`, async () => {
+          expect(await roundTrip(content, userLocale)).toBe(content);
+        });
+      }
+    }
+
+    test('leaves corner brackets as they are', async () => {
+      for (const userLocale of ['en-US', 'zh-TW']) {
+        const result = await punctuationTransformer.transform(
+          makeCtx({ content: '「外『內』外」', viewSettings: settings, userLocale }),
+        );
+        expect(result).toBe('「外『內』外」');
+      }
+    });
+  });
+
   describe('combined variant and vertical conversion', () => {
     const settings = {
       replaceQuotationMarks: true,
@@ -554,11 +601,11 @@ describe('punctuationTransformer', () => {
     } as ViewSettings;
 
     test('applies variant conversion first, then vertical conversion', async () => {
-      // s2t converts "\u201C" -> "\u300C" (「), then vertical Hans converts "\u300C" -> "\uFE41" (﹁)
+      // s2t converts "\u201C" -> "\u300C" (「), which the vertical map leaves alone
       const result = await punctuationTransformer.transform(
         makeCtx({ content: '\u201C', viewSettings: settings }),
       );
-      expect(result).toBe('\uFE41');
+      expect(result).toBe('\u300C');
     });
   });
 

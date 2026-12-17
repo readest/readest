@@ -33,3 +33,10 @@ export const SAMPLE_PDF = path.join(
  * spine items (cover, colophon, three chapters) so TOC jumps land in prose.
  */
 export const ADAPTIVE_EPUB = path.join(fixturesDir, 'books/orientation-bilingual.epub');
+
+/**
+ * A 2 KB one-chapter Traditional Chinese EPUB (`zh-Hant`) for the quotation
+ * marks vertical layout replaces: a paragraph with nested corner quotes, one
+ * with corner quotes inside a `<span>`, and one with nested curly quotes.
+ */
+export const VERTICAL_QUOTES_EPUB = path.join(fixturesDir, 'books/vertical-quotes.epub');

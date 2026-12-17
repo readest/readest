@@ -1,14 +1,13 @@
 import type { Transformer } from './types';
 
+// Only curly quotes are replaced: a font draws 「」『』 in their vertical forms
+// already, and leaving them as they are is what lets the reverse transform
+// give back the book's own characters (#8873).
 const verticalQuotationsMapHans: Record<string, string> = {
   '“': '﹃',
   '”': '﹄',
   '‘': '﹁',
   '’': '﹂',
-  '「': '﹁',
-  '」': '﹂',
-  '『': '﹃',
-  '』': '﹄',
 };
 
 const verticalQuotationsMapHant: Record<string, string> = {
@@ -16,10 +15,6 @@ const verticalQuotationsMapHant: Record<string, string> = {
   '”': '﹂',
   '‘': '﹃',
   '’': '﹄',
-  '「': '﹁',
-  '」': '﹂',
-  '『': '﹃',
-  '』': '﹄',
 };
 
 const quotationsMapHans2Hant = {
