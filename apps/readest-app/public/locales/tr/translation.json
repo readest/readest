@@ -3195,5 +3195,6 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Kütüphanenizi, okuma ilerlemenizi ve vurgularınızı Dropbox'ınızla senkronize edin.",
   "Sync with Dropbox": "Dropbox ile senkronize et",
-  "Failed to disconnect": "Bağlantı kesilemedi"
+  "Failed to disconnect": "Bağlantı kesilemedi",
+  "Hardcover has no reading progress for this book.": "Hardcover'da bu kitap için okuma ilerlemesi yok."
 }

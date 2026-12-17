@@ -3353,5 +3353,6 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Синхронізуйте свою бібліотеку, проґрес читання та виділення з вашим Dropbox.",
   "Sync with Dropbox": "Синхронізувати з Dropbox",
-  "Failed to disconnect": "Не вдалося відключитися"
+  "Failed to disconnect": "Не вдалося відключитися",
+  "Hardcover has no reading progress for this book.": "У Hardcover немає прогресу читання для цієї книги."
 }

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useEnv } from '@/context/EnvContext';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBookDataStore, useBookConfig } from '@/store/bookDataStore';
 import { useHardcoverSyncStore } from '@/store/hardcoverSyncStore';
 import { useBookProgress } from '@/store/readerProgressStore';
+import { useReaderStore } from '@/store/readerStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
 import { debounce } from '@/utils/debounce';
@@ -18,6 +19,7 @@ import {
 import { recordFlow } from '@/services/sync/dataFlow/log';
 import type { FlowKind } from '@/services/sync/dataFlow/types';
 import { BookNote, HardcoverBookLink } from '@/types/book';
+import { formatProgressPercentage, getLocalProgressPreview } from './kosyncPreview';
 
 // The "currently reading" status + reading-session progress Hardcover tracks
 // doesn't need second-by-second accuracy, so the auto-sync debounce is coarse.
@@ -30,6 +32,14 @@ const recordPush = (bookTitle: string, kind: FlowKind, count: number, error?: st
 // showing it: overlapping ones would each see the other's inserts as missing
 // and duplicate journal entries.
 const notesQueues = new Map<string, Promise<void>>();
+
+/** A Hardcover position a manual pull found, shown in the sync conflict prompt. */
+export interface HardcoverPullPrompt {
+  /** Where to go in this book. */
+  fraction: number;
+  local: { preview: string };
+  remote: { device: string; preview: string };
+}
 
 interface PushOptions {
   // Auto-sync runs silently (errors → console only) so we don't toast on every
@@ -44,6 +54,9 @@ export const useHardcoverSync = (bookKey: string) => {
   const getBookData = useBookDataStore((s) => s.getBookData);
   const setConfig = useBookDataStore((s) => s.setConfig);
   const saveConfig = useBookDataStore((s) => s.saveConfig);
+  const getView = useReaderStore((s) => s.getView);
+  const getProgress = useReaderStore((s) => s.getProgress);
+  const [pullPrompt, setPullPrompt] = useState<HardcoverPullPrompt | null>(null);
   // Reactive page-turn signal — drives the auto-push effect below. The host
   // (Annotator) already subscribes to this, so it adds no extra renders.
   const progress = useBookProgress(bookKey);
@@ -245,6 +258,107 @@ export const useHardcoverSync = (bookKey: string) => {
     [_, bookKey, getBookData, getClient, getConfig, rememberLink, updateLastSyncedAt],
   );
 
+  // Manual "Pull Progress" (#8725): asks before moving, so a Hardcover behind
+  // this device can't take the reader back by accident.
+  const pullProgress = useCallback(async () => {
+    const config = getConfig(bookKey);
+    const bookData = getBookData(bookKey);
+    const book = bookData?.book;
+    const local = getProgress(bookKey);
+    if (!config || !book || !local) return;
+
+    const client = await getClient();
+    if (!client) {
+      eventDispatcher.dispatch('toast', {
+        message: _('Configure Hardcover in Settings first.'),
+        type: 'info',
+      });
+      return;
+    }
+
+    try {
+      const { link, progress } = await client.pullProgress(book, config);
+      await rememberLink(link);
+      if (!progress) {
+        eventDispatcher.dispatch('toast', {
+          message: _('Hardcover has no reading progress for this book.'),
+          type: 'info',
+        });
+        return;
+      }
+
+      const fraction = progress.current / progress.total;
+      const isFixedLayout = !!bookData.isFixedLayout;
+      const pageInfo = isFixedLayout ? local.section : local.pageinfo;
+      let target = fraction;
+      if (pageInfo?.total) {
+        // Read back the way pushProgress writes: page k (1-based) of this book
+        // is Hardcover's round(k / total * its total). A pushed page then comes
+        // back to the same page, and the shown pages that would push Hardcover's
+        // number are where the reader already is.
+        const pushed = (page: number) => Math.round((page / pageInfo.total) * progress.total);
+        const first = pageInfo.current + 1;
+        const last = (pageInfo.next ?? pageInfo.current) + 1;
+        if (pushed(first) <= progress.current && progress.current <= pushed(last)) {
+          eventDispatcher.dispatch('hint', { bookKey, message: _('Reading Progress Synced') });
+          return;
+        }
+        const page = Math.min(Math.max(Math.round(fraction * pageInfo.total), 1), pageInfo.total);
+        target = (page - 0.5) / pageInfo.total;
+      }
+      const percentage = formatProgressPercentage(fraction);
+      setPullPrompt({
+        fraction: target,
+        local: { preview: getLocalProgressPreview(local, isFixedLayout, _) },
+        remote: {
+          device: _('Hardcover'),
+          preview:
+            progress.unit === 'pages'
+              ? _('Page {{page}} of {{total}} ({{percentage}}%)', {
+                  page: progress.current,
+                  total: progress.total,
+                  percentage,
+                })
+              : _('Approximately {{percentage}}%', { percentage }),
+        },
+      });
+    } catch (error) {
+      console.error('Hardcover progress pull failed:', error);
+      const message = error instanceof Error ? error.message : String(error);
+      if (!(error instanceof HardcoverUnmatchedError)) {
+        recordFlow({
+          connector: 'hardcover',
+          direction: 'pull',
+          kind: 'progress',
+          bookTitle: book.title,
+          count: 0,
+          error: message,
+        });
+      }
+      eventDispatcher.dispatch('toast', {
+        message:
+          error instanceof HardcoverAuthError
+            ? _('Authentication failed. Reconnect in Settings.')
+            : _('Hardcover progress sync failed: {{error}}', { error: message }),
+        type: 'error',
+      });
+    }
+  }, [_, bookKey, getBookData, getClient, getConfig, getProgress, rememberLink]);
+
+  const resolvePull = (goThere: boolean) => {
+    if (goThere && pullPrompt) {
+      getView(bookKey)?.goToFraction(pullPrompt.fraction);
+      recordFlow({
+        connector: 'hardcover',
+        direction: 'pull',
+        kind: 'progress',
+        bookTitle: getBookData(bookKey)?.book?.title,
+      });
+      eventDispatcher.dispatch('hint', { bookKey, message: _('Reading Progress Synced') });
+    }
+    setPullPrompt(null);
+  };
+
   // Debounced, silent auto-pushers. Settings are read at call time so a freshly
   // toggled Auto Sync (or a disconnect) takes effect without rebuilding these.
   const debouncedAutoPushProgress = useMemo(
@@ -267,8 +381,8 @@ export const useHardcoverSync = (bookKey: string) => {
     [pushNotes],
   );
 
-  // Manual "Push Progress" / "Push Notes" from BookMenu — force a sync now, with
-  // toasts, regardless of the Auto Sync toggle.
+  // Manual "Push Progress" / "Push Notes" / "Pull Progress" from BookMenu — force
+  // a sync now, with toasts, regardless of the Auto Sync toggle.
   useEffect(() => {
     const handlePushNotes = async (event: CustomEvent) => {
       if (event.detail.bookKey !== bookKey) return;
@@ -280,14 +394,21 @@ export const useHardcoverSync = (bookKey: string) => {
       await pushProgress({ silent: event.detail.silent });
     };
 
+    const handlePullProgress = async (event: CustomEvent) => {
+      if (event.detail.bookKey !== bookKey) return;
+      await pullProgress();
+    };
+
     eventDispatcher.on('hardcover-push-notes', handlePushNotes);
     eventDispatcher.on('hardcover-push-progress', handlePushProgress);
+    eventDispatcher.on('hardcover-pull-progress', handlePullProgress);
 
     return () => {
       eventDispatcher.off('hardcover-push-notes', handlePushNotes);
       eventDispatcher.off('hardcover-push-progress', handlePushProgress);
+      eventDispatcher.off('hardcover-pull-progress', handlePullProgress);
     };
-  }, [bookKey, pushNotes, pushProgress]);
+  }, [bookKey, pullProgress, pushNotes, pushProgress]);
 
   // Flush any pending auto-push when the book closes (ReaderContent dispatches
   // 'flush-hardcover-sync' before teardown) so a quick close doesn't drop it.
@@ -324,5 +445,5 @@ export const useHardcoverSync = (bookKey: string) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config?.booknotes]);
 
-  return { pushNotes, pushProgress };
+  return { pushNotes, pushProgress, pullPrompt, resolvePull };
 };

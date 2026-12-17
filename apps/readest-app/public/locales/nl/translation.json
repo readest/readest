@@ -3195,5 +3195,6 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Synchroniseer je bibliotheek, leesvoortgang en markeringen met je Dropbox.",
   "Sync with Dropbox": "Synchroniseren met Dropbox",
-  "Failed to disconnect": "Verbinding verbreken mislukt"
+  "Failed to disconnect": "Verbinding verbreken mislukt",
+  "Hardcover has no reading progress for this book.": "Hardcover heeft geen leesvoortgang voor dit boek."
 }

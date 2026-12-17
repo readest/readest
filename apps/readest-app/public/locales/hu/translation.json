@@ -3195,5 +3195,6 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Szinkronizálja könyvtárát, olvasási haladását és kiemeléseit a Dropboxával.",
   "Sync with Dropbox": "Dropbox szinkronizálása",
-  "Failed to disconnect": "A leválasztás nem sikerült"
+  "Failed to disconnect": "A leválasztás nem sikerült",
+  "Hardcover has no reading progress for this book.": "A Hardcoveren nincs olvasási előrehaladás ehhez a könyvhöz."
 }

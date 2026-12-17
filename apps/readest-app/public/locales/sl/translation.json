@@ -3353,5 +3353,6 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Sinhronizirajte knjižnico, napredek branja in označbe s svojim Dropboxom.",
   "Sync with Dropbox": "Sinhroniziraj z Dropboxom",
-  "Failed to disconnect": "Prekinitev povezave ni uspela"
+  "Failed to disconnect": "Prekinitev povezave ni uspela",
+  "Hardcover has no reading progress for this book.": "Hardcover nima napredka branja za to knjigo."
 }

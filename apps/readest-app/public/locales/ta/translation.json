@@ -3195,5 +3195,6 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "உங்கள் நூலகம், வாசிப்பு முன்னேற்றம் மற்றும் சிறப்பம்சங்களை உங்கள் Dropbox உடன் ஒத்திசைக்கவும்.",
   "Sync with Dropbox": "Dropbox உடன் ஒத்திசைக்கவும்",
-  "Failed to disconnect": "துண்டிக்க முடியவில்லை"
+  "Failed to disconnect": "துண்டிக்க முடியவில்லை",
+  "Hardcover has no reading progress for this book.": "Hardcover-இல் இந்தப் புத்தகத்திற்கு வாசிப்பு முன்னேற்றம் இல்லை."
 }

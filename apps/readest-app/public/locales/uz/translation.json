@@ -3195,5 +3195,6 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Kutubxonangiz, oʻqish jarayoni va belgilashlaringizni Dropbox bilan sinxronlang.",
   "Sync with Dropbox": "Dropbox bilan sinxronlash",
-  "Failed to disconnect": "Uzib boʻlmadi"
+  "Failed to disconnect": "Uzib boʻlmadi",
+  "Hardcover has no reading progress for this book.": "Hardcover’da bu kitob uchun o‘qish jarayoni yo‘q."
 }

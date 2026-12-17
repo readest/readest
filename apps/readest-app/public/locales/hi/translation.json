@@ -3195,5 +3195,6 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "अपनी लाइब्रेरी, पढ़ने की प्रगति और हाइलाइट्स को अपने Dropbox से सिंक करें।",
   "Sync with Dropbox": "Dropbox के साथ सिंक करें",
-  "Failed to disconnect": "डिस्कनेक्ट करने में विफल"
+  "Failed to disconnect": "डिस्कनेक्ट करने में विफल",
+  "Hardcover has no reading progress for this book.": "Hardcover में इस पुस्तक की कोई पठन प्रगति नहीं है।"
 }

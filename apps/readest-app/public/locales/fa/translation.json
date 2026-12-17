@@ -3195,5 +3195,6 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "کتابخانه، وضعیت مطالعه و هایلایت‌های خود را با Dropbox خود همگام‌سازی کنید.",
   "Sync with Dropbox": "همگام‌سازی با Dropbox",
-  "Failed to disconnect": "قطع اتصال انجام نشد"
+  "Failed to disconnect": "قطع اتصال انجام نشد",
+  "Hardcover has no reading progress for this book.": "Hardcover هیچ پیشرفت مطالعه‌ای برای این کتاب ندارد."
 }

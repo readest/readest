@@ -3274,5 +3274,6 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Sincroniza tu biblioteca, progreso de lectura y resaltados con tu Dropbox.",
   "Sync with Dropbox": "Sincronizar con Dropbox",
-  "Failed to disconnect": "Error al desconectar"
+  "Failed to disconnect": "Error al desconectar",
+  "Hardcover has no reading progress for this book.": "Hardcover no tiene progreso de lectura para este libro."
 }
