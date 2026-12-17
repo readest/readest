@@ -81,9 +81,13 @@ export class PersistedOAuth {
         ).catch(async (e: unknown) => {
           // Revoked or past its lifetime, the refresh token can never work again:
           // forget it, so the session reads as expired and asks for a reconnect.
+          // A reconnect may have stored a new one meanwhile; that one stays.
           if (e instanceof TokenEndpointError && e.code === 'invalid_grant') {
             this.tokens = null;
-            await this.deps.persistence.clear().catch(() => {});
+            const stored = await this.deps.persistence.load();
+            if (stored?.refreshToken === refreshToken) {
+              await this.deps.persistence.clear().catch(() => {});
+            }
           }
           throw e;
         });

@@ -169,6 +169,28 @@ describe('PersistedOAuth', () => {
     }
   });
 
+  test('keeps a token a reconnect saved while the rejected refresh was in flight', async () => {
+    const persistence = makePersistence({ accessToken: 'old', refreshToken: 'R1', expiresAt: 0 });
+    const reconnected = { accessToken: 'new', refreshToken: 'R2', expiresAt: 9_999 };
+    const fetchFn = vi.fn(async () => {
+      await persistence.save(reconnected);
+      return json({ error: 'invalid_grant' }, 400);
+    });
+    const auth = new PersistedOAuth({
+      clientId: 'cid',
+      tokenEndpoint: TOKEN_ENDPOINT,
+      fetchFn: fetchFn as unknown as FetchFn,
+      persistence,
+      providerLabel: 'Test',
+      resolveAccountLabel: stubResolveAccountLabel,
+      now: () => 500,
+    });
+
+    await expect(auth.getAccessToken()).rejects.toThrow('invalid_grant');
+    expect(persistence.clear).not.toHaveBeenCalled();
+    expect(await persistence.load()).toEqual(reconnected);
+  });
+
   test('accountLabel delegates to the injected resolver with the current access token', async () => {
     const resolveAccountLabel = vi.fn(async (accessToken: string) => `label-for-${accessToken}`);
     const auth = new PersistedOAuth({
