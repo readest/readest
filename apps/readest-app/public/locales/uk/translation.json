@@ -3352,5 +3352,6 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest має доступ лише до файлів, які сам створює у вашому Dropbox.",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Синхронізуйте свою бібліотеку, проґрес читання та виділення з вашим Dropbox.",
-  "Sync with Dropbox": "Синхронізувати з Dropbox"
+  "Sync with Dropbox": "Синхронізувати з Dropbox",
+  "Failed to disconnect": "Не вдалося відключитися"
 }

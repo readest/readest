@@ -48,12 +48,26 @@ import {
   type TouchDetail,
 } from '@/app/reader/hooks/useTouchInterceptor';
 
-type Touch = { clientX: number; clientY: number; screenX: number; screenY: number };
-const touch = (screenX: number, screenY: number): Touch => ({
+type Touch = {
+  identifier: number;
+  clientX: number;
+  clientY: number;
+  screenX: number;
+  screenY: number;
+};
+const touch = (screenX: number, screenY: number, identifier = 0): Touch => ({
+  identifier,
   clientX: screenX,
   clientY: screenY,
   screenX,
   screenY,
+});
+// A touch forwarded from a page, in a window whose top left is at (0, -50) of it
+const pageTouch = (screenX: number, screenY: number) => ({
+  ...touch(screenX, screenY),
+  clientX: screenX - 1000,
+  windowX: screenX,
+  windowY: screenY - 50,
 });
 const touchEvent = (touches: Touch[], timeStamp = 0, changedTouches: Touch[] = touches) => ({
   timeStamp,
@@ -64,6 +78,12 @@ const directTouchEvent = (touches: Touch[], timeStamp = 0, changedTouches: Touch
   ...touchEvent(touches, timeStamp, changedTouches),
   preventDefault: vi.fn(),
 });
+const postFromPage = (type: string, touches: Touch[], timeStamp: number) =>
+  window.dispatchEvent(
+    new MessageEvent('message', {
+      data: { type, bookKey: 'book-1', ...touchEvent(touches, timeStamp) },
+    }),
+  );
 
 type Handlers = ReturnType<typeof useTouchEvent>;
 
@@ -191,8 +211,173 @@ describe('useTouchEvent pinch vs two-finger scroll', () => {
     h.current.onTouchMove(touchEvent([touch(120, 300), touch(280, 300)], 48));
     h.current.onTouchEnd(touchEvent([], 64));
 
-    expect(pinchZoom).toHaveBeenCalledWith(1.13);
+    expect(pinchZoom.mock.calls.map(([ratio]) => ratio)).toEqual([1, 1.13, 1]);
     expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  test('a pinch zooms at the fingers and moves the page along with them', () => {
+    const h = renderTouchHook();
+    h.current.onTouchStart(touchEvent([pageTouch(150, 300), pageTouch(250, 300)], 0));
+    h.current.onTouchMove(touchEvent([pageTouch(120, 300), pageTouch(280, 300)], 16));
+    expect(pinchZoom).toHaveBeenLastCalledWith(1, { x: 200, y: 250 });
+    h.current.onTouchMove(touchEvent([pageTouch(130, 320), pageTouch(310, 340)], 32));
+    expect(pinchZoom).toHaveBeenLastCalledWith(1.13, { x: 220, y: 280 });
+  });
+
+  test('the finger left of a pinch moves the page until it lifts too', () => {
+    const h = renderTouchHook();
+    h.current.onTouchStart(touchEvent([touch(150, 300), touch(250, 300, 1)], 0));
+    h.current.onTouchMove(touchEvent([touch(120, 300), touch(280, 300, 1)], 16));
+    h.current.onTouchMove(touchEvent([touch(100, 300), touch(300, 300, 1)], 32));
+    h.current.onTouchEnd(touchEvent([touch(300, 300, 1)], 48, [touch(100, 300)]));
+    h.current.onTouchMove(touchEvent([touch(260, 330, 1)], 64));
+    expect(pinchZoom).toHaveBeenLastCalledWith(1.25, { x: 160, y: 330 });
+    expect(pinchEnd).not.toHaveBeenCalled();
+
+    h.current.onTouchEnd(touchEvent([], 80, [touch(260, 330, 1)]));
+    expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(true);
+    expect(mocks.dispatch).toHaveBeenCalledWith('pinch-zoom', {
+      bookKey: 'book-1',
+      zoomLevel: 125,
+    });
+  });
+
+  // Committing there laid the pages out again, with both fingers on them.
+  test('a finger put back down carries on the same pinch', () => {
+    const h = renderTouchHook();
+    h.current.onTouchStart(touchEvent([touch(150, 300), touch(250, 300, 1)], 0));
+    h.current.onTouchMove(touchEvent([touch(120, 300), touch(280, 300, 1)], 16));
+    h.current.onTouchMove(touchEvent([touch(100, 300), touch(300, 300, 1)], 32));
+    h.current.onTouchEnd(touchEvent([touch(300, 300, 1)], 48, [touch(100, 300)]));
+    h.current.onTouchStart(touchEvent([touch(300, 300, 1), touch(200, 300)], 64));
+    h.current.onTouchMove(touchEvent([touch(300, 300, 1), touch(200, 300)], 80));
+    expect(pinchZoom).toHaveBeenLastCalledWith(1.25, { x: 200, y: 300 });
+    // 1.6 times as far apart, about the new middle at 250
+    h.current.onTouchMove(touchEvent([touch(330, 300, 1), touch(170, 300)], 96));
+    expect(pinchZoom).toHaveBeenLastCalledWith(2, { x: 170, y: 300 });
+    expect(pinchEnd).not.toHaveBeenCalled();
+    h.current.onTouchEnd(touchEvent([], 112));
+    expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(true);
+    expect(mocks.dispatch).toHaveBeenLastCalledWith('pinch-zoom', {
+      bookKey: 'book-1',
+      zoomLevel: 200,
+    });
+  });
+
+  // The frame that gets the touches stops sending them once its finger lifts,
+  // so the one on the other page can't carry on.
+  test('a pinch across two pages ends with the first finger', () => {
+    const h = renderTouchHook();
+    h.current.onTouchStart(touchEvent([touch(150, 300)], 0));
+    h.current.onTouchMove(touchEvent([touch(150, 300), touch(250, 300, 1)], 16));
+    h.current.onTouchMove(touchEvent([touch(120, 300), touch(280, 300, 1)], 32));
+    h.current.onTouchMove(touchEvent([touch(100, 300), touch(300, 300, 1)], 48));
+    h.current.onTouchEnd(touchEvent([touch(300, 300, 1)], 64, [touch(100, 300)]));
+    expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(true);
+
+    // Put back down, the finger on the first page gets a touchstart again.
+    h.current.onTouchStart(
+      touchEvent([touch(150, 300), touch(300, 300, 1)], 80, [touch(150, 300)]),
+    );
+    h.current.onTouchMove(touchEvent([touch(100, 300), touch(300, 300, 1)], 96));
+    h.current.onTouchEnd(touchEvent([touch(300, 300, 1)], 112, [touch(100, 300)]));
+    expect(pinchEnd).toHaveBeenCalledTimes(2);
+  });
+
+  // No touchend comes for the finger on the other page. Taking the one still
+  // down for both of them moved the page by half the distance between them.
+  test('a pinch across two pages carries on with the first finger', () => {
+    const h = renderTouchHook();
+    h.current.onTouchStart(touchEvent([touch(150, 300)], 0));
+    h.current.onTouchMove(touchEvent([touch(150, 300), touch(250, 300, 1)], 16));
+    h.current.onTouchMove(touchEvent([touch(120, 300), touch(280, 300, 1)], 32));
+    h.current.onTouchMove(touchEvent([touch(100, 300), touch(300, 300, 1)], 48));
+    h.current.onTouchMove(touchEvent([touch(101, 300)], 64));
+    expect(pinchZoom).toHaveBeenLastCalledWith(1.25, { x: 200, y: 300 });
+    h.current.onTouchMove(touchEvent([touch(111, 320)], 80));
+    expect(pinchZoom).toHaveBeenLastCalledWith(1.25, { x: 210, y: 320 });
+    h.current.onTouchEnd(touchEvent([], 96, [touch(111, 320)]));
+    expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  // A finger on the other page put down again before the first one moves shows
+  // up only as another finger in the pair.
+  test('a pinch across two pages carries on when the other finger is put down again', () => {
+    const h = renderTouchHook();
+    h.current.onTouchStart(touchEvent([touch(150, 300)], 0));
+    h.current.onTouchMove(touchEvent([touch(150, 300), touch(250, 300, 1)], 16));
+    h.current.onTouchMove(touchEvent([touch(120, 300), touch(280, 300, 1)], 32));
+    h.current.onTouchMove(touchEvent([touch(100, 300), touch(300, 300, 1)], 48));
+    expect(pinchZoom).toHaveBeenLastCalledWith(1.25, { x: 200, y: 300 });
+    h.current.onTouchMove(touchEvent([touch(100, 300), touch(200, 300, 2)], 64));
+    expect(pinchZoom).toHaveBeenLastCalledWith(1.25, { x: 200, y: 300 });
+    // Twice as far apart, about the new middle at 150
+    h.current.onTouchMove(touchEvent([touch(50, 300), touch(250, 300, 2)], 80));
+    expect(pinchZoom).toHaveBeenLastCalledWith(2.5, { x: 250, y: 300 });
+  });
+
+  // The page that got a two-finger scroll can be taken away before its end.
+  test('a one-finger swipe after a two-finger scroll whose end got lost turns the page', () => {
+    const h = renderTouchHook();
+    const details: TouchDetail[] = [];
+    const unregister = registerTouchInterceptor('book-1', (_bookKey, detail) => {
+      details.push(detail);
+      return false;
+    });
+    h.current.onTouchStart(touchEvent([touch(100, 300), touch(200, 300, 1)], 0));
+    h.current.onTouchMove(touchEvent([touch(100, 220), touch(200, 220, 1)], 16));
+    h.current.onTouchStart(touchEvent([touch(300, 300, 2)], 100));
+    h.current.onTouchMove(touchEvent([touch(200, 300, 2)], 116));
+    h.current.onTouchEnd(touchEvent([], 132, [touch(150, 300, 2)]));
+    unregister();
+    expect(details.map((d) => d.phase)).toEqual(['start', 'move', 'end']);
+    expect(pinchZoom).not.toHaveBeenCalled();
+  });
+
+  // Scrolled pages take no input while they move, so the main window gets the
+  // touches, and `targetTouches` has only the finger on one of the pages.
+  test('two fingers on two pages that still move zoom', () => {
+    const h = renderTouchHook();
+    const [first, second] = [document.createElement('div'), document.createElement('div')];
+    const currentTarget = document.createElement('div');
+    currentTarget.append(first, second);
+    const event = (touches: Touch[], changed = touches) =>
+      ({
+        ...directTouchEvent([touches.at(-1)!], 0, changed),
+        touches: touches.map((t) => ({ ...t, target: t.identifier ? second : first })),
+        currentTarget,
+      }) as unknown as React.TouchEvent<HTMLDivElement>;
+    h.current.onTouchStart(event([touch(150, 300)]));
+    h.current.onTouchStart(event([touch(150, 300), touch(250, 300, 1)], [touch(250, 300, 1)]));
+    h.current.onTouchMove(event([touch(120, 300), touch(280, 300, 1)]));
+    h.current.onTouchMove(event([touch(100, 300), touch(300, 300, 1)]));
+    expect(pinchZoom).toHaveBeenLastCalledWith(1.25, { x: 200, y: 300 });
+  });
+
+  test('two fingers that first slide together can still pinch', () => {
+    const h = renderTouchHook();
+    h.current.onTouchStart(touchEvent([touch(150, 300), touch(250, 300, 1)], 0));
+    h.current.onTouchMove(touchEvent([touch(150, 280), touch(250, 280, 1)], 16));
+    h.current.onTouchMove(touchEvent([touch(120, 280), touch(280, 280, 1)], 32));
+    h.current.onTouchMove(touchEvent([touch(100, 280), touch(300, 280, 1)], 48));
+    expect(pinchZoom).toHaveBeenLastCalledWith(1.25, { x: 200, y: 280 });
+  });
+
+  test('the last touch in a page, reported late, leaves a pinch outside it alone', () => {
+    const h = renderTouchHook();
+    const before = performance.now();
+    h.current.onTouchStart(directTouchEvent([touch(150, 300)]));
+    h.current.onTouchStart(directTouchEvent([touch(150, 300), touch(250, 300, 1)]));
+    h.current.onTouchMove(directTouchEvent([touch(120, 300), touch(280, 300, 1)]));
+    postFromPage('iframe-touchstart', [touch(50, 300), touch(60, 300, 1)], before);
+    postFromPage('iframe-touchend', [], before);
+    postFromPage('iframe-touchcancel', [], before);
+    expect(pinchEnd).not.toHaveBeenCalled();
+    h.current.onTouchMove(directTouchEvent([touch(100, 300), touch(300, 300, 1)]));
+    expect(pinchZoom).toHaveBeenLastCalledWith(1.25, expect.anything());
+
+    postFromPage('iframe-touchend', [], performance.now() + 1000);
+    expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   test('a cancelled pinch ends without a commit', () => {

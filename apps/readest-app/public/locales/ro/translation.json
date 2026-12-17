@@ -3273,5 +3273,6 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest accesează doar fișierele pe care le creează în Dropbox-ul tău.",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Sincronizează-ți biblioteca, progresul citirii și evidențierile cu Dropbox-ul tău.",
-  "Sync with Dropbox": "Sincronizare cu Dropbox"
+  "Sync with Dropbox": "Sincronizare cu Dropbox",
+  "Failed to disconnect": "Nu s-a putut deconecta"
 }
