@@ -147,4 +147,21 @@ describe('RSVPOverlay — context panel paging', () => {
     goTo(120);
     expect(lineOf(container, 120).line).toBe(1);
   });
+
+  // A short window (e.g. split screen in landscape) leaves the panel less
+  // than two lines tall: the word's line goes to the top, inside the panel.
+  test('keeps the word whole in a panel under two lines tall', async () => {
+    await page.viewport(412, 240);
+    const { container, goTo } = renderOverlay();
+    const panel = container.querySelector<HTMLElement>('[data-testid="rsvp-context-panel"]')!;
+    const scroller = panel.parentElement!;
+    expect(scroller.clientHeight).toBeLessThan(2 * parseFloat(getComputedStyle(panel).lineHeight));
+    for (let i = 1; i < 60; i++) {
+      goTo(i);
+      const word = panel.querySelector(`[data-rsvp-word-index="${i}"]`)!.getBoundingClientRect();
+      const box = scroller.getBoundingClientRect();
+      expect(word.top, `word ${i}`).toBeGreaterThanOrEqual(box.top);
+      expect(word.bottom, `word ${i}`).toBeLessThanOrEqual(box.top + scroller.clientHeight);
+    }
+  });
 });
