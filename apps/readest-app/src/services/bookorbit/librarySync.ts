@@ -30,6 +30,33 @@ const EBOOK_FORMAT_MAP: Record<string, BookFormat> = {
   txt: 'TXT',
 };
 
+const AUDIO_FORMATS = new Set(['m4b', 'mp3', 'm4a', 'opus', 'ogg', 'flac']);
+const AUTO_PAIR_MANIFEST_TIMEOUT_MS = 15_000;
+
+const withTimeout = <T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`${label} timed out after ${timeoutMs}ms`)),
+      timeoutMs,
+    );
+  });
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+};
+
+const hasBookOrbitAudiobook = (files: BookOrbitBookFileRef[] | undefined): boolean =>
+  !!files?.some(
+    (file) =>
+      file != null &&
+      Number.isSafeInteger(file.id) &&
+      file.id > 0 &&
+      (file.role === 'content' || file.role === 'primary') &&
+      typeof file.format === 'string' &&
+      AUDIO_FORMATS.has(file.format.trim().toLowerCase()),
+  );
+
 export const makeBookOrbitEbookSource = (bookId: number, fileId: number): string =>
   `${BOOKORBIT_EBOOK_SOURCE_PREFIX}${bookId}:${fileId}`;
 
@@ -94,6 +121,7 @@ const applyBookOrbitMetadata = (
   fields: {
     bookOrbitSource: string;
     bookOrbitFileHash?: string;
+    bookOrbitHasAudiobook?: boolean;
     series?: string;
     seriesIndex?: number;
     subject?: string[];
@@ -103,6 +131,8 @@ const applyBookOrbitMetadata = (
   const next: Record<string, unknown> = { ...base, bookOrbitSource: fields.bookOrbitSource };
   if (fields.bookOrbitFileHash) next['bookOrbitFileHash'] = fields.bookOrbitFileHash;
   else delete next['bookOrbitFileHash'];
+  if (fields.bookOrbitHasAudiobook) next['bookOrbitHasAudiobook'] = true;
+  else delete next['bookOrbitHasAudiobook'];
   if (!keepMetadata) {
     for (const key of ['series', 'seriesIndex', 'subject'] as const) {
       if (fields[key] !== undefined) next[key] = fields[key];
@@ -122,6 +152,7 @@ const stripBookOrbitMetadata = (metadata: BookMetadata | undefined): BookMetadat
   const next: Record<string, unknown> = { ...metadata };
   delete next['bookOrbitSource'];
   delete next['bookOrbitFileHash'];
+  delete next['bookOrbitHasAudiobook'];
   return Object.keys(next).length ? (next as BookMetadata) : undefined;
 };
 
@@ -156,6 +187,7 @@ export const reconcileBookOrbitBooks = (input: {
 
     seenBookIds.add(card.id);
     const { file, format } = selected;
+    const hasAudiobook = hasBookOrbitAudiobook(card.files);
     const source = makeBookOrbitEbookSource(card.id, file.id);
     const fileHash = file.fileHash?.trim() || undefined;
     const hash = fileHash ?? md5(source);
@@ -219,6 +251,8 @@ export const reconcileBookOrbitBooks = (input: {
           !sameSubject ||
           !stringArrayEqual(existing.tags, serverTags));
       const nextFormat = existing.downloadedAt ? existing.format : format;
+      const audiobookFlagChanged =
+        Boolean(existing.metadata?.bookOrbitHasAudiobook) !== hasAudiobook;
       const rowChanged =
         existing.title !== title ||
         existing.author !== author ||
@@ -229,7 +263,7 @@ export const reconcileBookOrbitBooks = (input: {
         existing.metadata?.bookOrbitSource !== source ||
         existing.metadata?.bookOrbitFileHash !== fileHash;
 
-      if (!rowChanged && !metaChanged) continue;
+      if (!rowChanged && !metaChanged && !audiobookFlagChanged) continue;
 
       const updated: Book = {
         ...existing,
@@ -248,6 +282,7 @@ export const reconcileBookOrbitBooks = (input: {
           {
             bookOrbitSource: source,
             bookOrbitFileHash: fileHash,
+            bookOrbitHasAudiobook: hasAudiobook,
             series,
             seriesIndex,
             subject: serverSubjects,
@@ -277,6 +312,7 @@ export const reconcileBookOrbitBooks = (input: {
           {
             bookOrbitSource: source,
             bookOrbitFileHash: fileHash,
+            bookOrbitHasAudiobook: hasAudiobook,
             series,
             seriesIndex,
             subject: serverSubjects,
@@ -457,6 +493,30 @@ export const downloadBookOrbitEbook = async (
   book.downloadedAt = now;
   book.updatedAt = now;
   recordFlow({ ...LIBRARY_PULL, bookTitle: book.title });
+
+  if (book.metadata?.bookOrbitHasAudiobook && book.format === 'EPUB') {
+    try {
+      const { autoPairBookOrbitAudiobook, loadEbookChapterIds } = await import(
+        '@/services/bookorbit/autoPair'
+      );
+      await autoPairBookOrbitAudiobook({
+        book,
+        bookId: parsed.bookId,
+        loadManifest: (id) =>
+          withTimeout(
+            client.getManifest(id),
+            AUTO_PAIR_MANIFEST_TIMEOUT_MS,
+            'BookOrbit audiobook manifest request',
+          ),
+        loadTocChapterIds: (target) => loadEbookChapterIds(appService, target),
+        appService,
+        settings: useSettingsStore.getState().settings,
+      });
+    } catch (error) {
+      console.warn('[BookOrbit] auto-pairing after bookshelf download failed:', error);
+    }
+  }
+
   return true;
 };
 

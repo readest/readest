@@ -1,13 +1,19 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { Book } from '@/types/book';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Book, BookConfig } from '@/types/book';
 import type { BookMetadata } from '@/libs/document';
 import type { BookOrbitBookCard } from '@/services/bookorbit/client';
+import {
+  MANIFEST_SCHEMA,
+  SUPPORTED_SCHEMA_VERSION,
+  type BookOrbitManifest,
+} from '@/services/bookorbit/manifest';
 import type { AppService } from '@/types/system';
 import type { SystemSettings } from '@/types/settings';
 import { md5 } from '@/utils/md5';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import {
+  downloadBookOrbitEbook,
   isBookOrbitSyncedBook,
   makeBookOrbitEbookSource,
   parseBookOrbitEbookSource,
@@ -21,6 +27,20 @@ const server = vi.hoisted(() => ({
   cards: [] as BookOrbitBookCard[],
   hashes: new Map<number, string>(),
   manifestReads: 0,
+  fetchBookFile: vi.fn(async (_fileId: number) => new Response(new Uint8Array([1, 2, 3]))),
+  getManifest: vi.fn(async (_bookId: number): Promise<BookOrbitManifest> => {
+    throw new Error('BookOrbit GET /api/v1/audiobooks/manifest failed: 404');
+  }),
+  mockOpen: vi.fn(),
+}));
+
+vi.mock('@/libs/document', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/document')>()),
+  DocumentLoader: class {
+    open() {
+      return server.mockOpen();
+    }
+  },
 }));
 
 vi.mock('@/services/bookorbit/createClient', () => ({
@@ -28,6 +48,8 @@ vi.mock('@/services/bookorbit/createClient', () => ({
     getLibraries: async () => [{ id: 1, name: 'Main' }],
     getLibraryBooks: async () => server.cards,
     fetchCover: async () => new Response(null, { status: 404 }),
+    fetchBookFile: (fileId: number) => server.fetchBookFile(fileId),
+    getManifest: (bookId: number) => server.getManifest(bookId),
   }),
 }));
 
@@ -549,5 +571,311 @@ describe('BookOrbit bookshelf sync against the store', () => {
     expect(byHash.get('cloud-1')!.deletedAt).toBeNull();
     expect(byHash.get('cloud-1')!.metadata?.bookOrbitSource).toBeUndefined();
     expect(byHash.get('stub-1')!.deletedAt).not.toBeNull();
+  });
+});
+
+describe('BookOrbit bookshelf download auto-pairing', () => {
+  beforeEach(() => {
+    server.fetchBookFile.mockReset();
+    server.getManifest.mockReset();
+    server.mockOpen.mockReset();
+  });
+
+  const makeManifest = (bookId = 42): BookOrbitManifest => ({
+    schema: MANIFEST_SCHEMA,
+    schemaVersion: SUPPORTED_SCHEMA_VERSION,
+    revision: 'a'.repeat(64),
+    book: { id: bookId, title: 'Sample Novel', authors: ['Alice Author'], narrators: [] },
+    assets: [
+      {
+        assetId: 'aud_0',
+        sequence: 0,
+        format: 'm4b',
+        durationMs: 120_000,
+        sizeBytes: 1024,
+        etag: 'etag-0',
+      },
+    ],
+    chapters: [
+      {
+        id: 'ch_1',
+        title: 'Chapter 1',
+        assetId: 'aud_0',
+        sequence: 0,
+        startMs: 0,
+        endMs: 120_000,
+        assetOffsetMs: 0,
+      },
+    ],
+  });
+
+  const makeDownloadAppService = (initialConfig: Partial<BookConfig> = {}) => {
+    const saveBookConfig = vi.fn().mockResolvedValue(undefined);
+    const loadBookContent = vi.fn().mockResolvedValue({ file: new File(['epub'], 'sample.epub') });
+    const appService = {
+      createDir: vi.fn().mockResolvedValue(undefined),
+      writeFile: vi.fn().mockResolvedValue(undefined),
+      loadBookConfig: vi.fn().mockResolvedValue({
+        updatedAt: 1,
+        viewSettings: {},
+        ...initialConfig,
+      }),
+      saveBookConfig,
+      loadBookContent,
+      resolveNativeBookFilePath: vi.fn().mockResolvedValue(null),
+    } as unknown as AppService;
+    return { appService, saveBookConfig, loadBookContent };
+  };
+
+  it('tracks audiobook availability from card files and strips it on detach', () => {
+    const { upserts: paired } = reconcileBookOrbitBooks({
+      cards: [
+        makeCard({
+          files: [
+            { id: 101, format: 'epub', role: 'primary', fileHash: 'abc123hash' },
+            { id: 102, format: 'm4b', role: 'content' },
+          ],
+        }),
+      ],
+      library: [],
+      now: 1000,
+    });
+    expect(paired[0]!.metadata?.bookOrbitHasAudiobook).toBe(true);
+
+    // Removing the audio file on the server clears the flag on the next sync.
+    const { upserts: ebookOnly } = reconcileBookOrbitBooks({
+      cards: [
+        makeCard({ files: [{ id: 101, format: 'epub', role: 'primary', fileHash: 'abc123hash' }] }),
+      ],
+      library: [paired[0]!],
+      now: 2000,
+    });
+    expect(ebookOnly[0]!.metadata?.bookOrbitHasAudiobook).toBeUndefined();
+    expect(ebookOnly[0]!.updatedAt).toBe(paired[0]!.updatedAt);
+
+    // Detaching a downloaded book strips bookOrbitHasAudiobook along with bookOrbitSource.
+    const downloaded = { ...paired[0]!, downloadedAt: 1500 };
+    const { upserts: detached } = reconcileBookOrbitBooks({
+      cards: [],
+      library: [downloaded],
+      now: 3000,
+    });
+    expect(detached[0]!.metadata?.bookOrbitHasAudiobook).toBeUndefined();
+  });
+
+  it('updates bookOrbitHasAudiobook on false -> true transitions even when metadata is locally edited, and ignores supplement audio', () => {
+    // Supplement audio files are not audiobook content assets.
+    const { upserts: supplementOnly } = reconcileBookOrbitBooks({
+      cards: [
+        makeCard({
+          files: [
+            { id: 101, format: 'epub', role: 'primary', fileHash: 'abc123hash' },
+            { id: 103, format: 'mp3', role: 'supplement' },
+          ],
+        }),
+      ],
+      library: [],
+      now: 1000,
+    });
+    expect(supplementOnly[0]!.metadata?.bookOrbitHasAudiobook).toBeUndefined();
+
+    // Existing ebook-only book with local metadata edits gains a content audio file later.
+    const edited = { ...supplementOnly[0]!, metadataUpdatedAt: 1500 };
+    const { upserts: gainedAudio } = reconcileBookOrbitBooks({
+      cards: [
+        makeCard({
+          files: [
+            { id: 101, format: 'epub', role: 'primary', fileHash: 'abc123hash' },
+            { id: 104, format: ' MP3 ', role: 'content' },
+          ],
+        }),
+      ],
+      library: [edited],
+      now: 2000,
+    });
+    expect(gainedAudio[0]!.metadata?.bookOrbitHasAudiobook).toBe(true);
+    expect(gainedAudio[0]!.updatedAt).toBe(edited.updatedAt);
+  });
+
+  it('strips bookOrbitHasAudiobook when removing BookOrbit library books from a downloaded copy', async () => {
+    const ownedCopy = makeBook({
+      hash: 'owned-paired',
+      downloadedAt: 1000,
+      metadata: makeMeta({
+        bookOrbitSource: 'bookorbit:ebook:42:101',
+        bookOrbitHasAudiobook: true,
+      }),
+    });
+    useLibraryStore.setState({ library: [ownedCopy], libraryLoaded: true });
+    const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+
+    await removeBookOrbitLibraryBooks({ saveLibraryBooks } as unknown as AppService);
+
+    const remaining = useLibraryStore.getState().library.find((b) => b.hash === 'owned-paired');
+    expect(remaining?.deletedAt).toBeNull();
+    expect(remaining?.metadata?.bookOrbitSource).toBeUndefined();
+    expect(remaining?.metadata?.bookOrbitHasAudiobook).toBeUndefined();
+  });
+
+  it('auto-pairs the BookOrbit audiobook and enables narration on ebook download', async () => {
+    server.fetchBookFile.mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])));
+    server.getManifest.mockResolvedValueOnce(makeManifest(42));
+    const destroy = vi.fn();
+    server.mockOpen.mockResolvedValueOnce({
+      book: { toc: [{ label: 'Chapter 1', href: 'ch1.xhtml' }], destroy },
+    });
+
+    const { appService, saveBookConfig } = makeDownloadAppService();
+    const book = makeBook({
+      metadata: makeMeta({
+        bookOrbitSource: 'bookorbit:ebook:42:101',
+        bookOrbitHasAudiobook: true,
+      }),
+    });
+
+    const ok = await downloadBookOrbitEbook(appService, book);
+
+    expect(ok).toBe(true);
+    expect(server.fetchBookFile).toHaveBeenCalledWith(101);
+    expect(server.getManifest).toHaveBeenCalledWith(42);
+    expect(book.downloadedAt).toBeDefined();
+    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(saveBookConfig).toHaveBeenCalledTimes(1);
+    const [, savedConfig] = saveBookConfig.mock.calls[0]!;
+    expect(savedConfig.audiobook?.source).toMatchObject({ kind: 'bookorbit', bookId: 42 });
+    expect(savedConfig.audiobook?.mappings).toEqual([
+      { ebookChapterId: 'ch1.xhtml', audioChapterId: 'ch_1' },
+    ]);
+    expect(savedConfig.viewSettings?.ttsUseNarration).toBe(true);
+  });
+
+  it('preserves an existing audiobook pairing when re-downloading', async () => {
+    server.fetchBookFile.mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])));
+    server.getManifest.mockClear();
+
+    const { appService, saveBookConfig, loadBookContent } = makeDownloadAppService({
+      audiobook: { version: 1 } as BookConfig['audiobook'],
+    });
+    const book = makeBook({
+      metadata: makeMeta({
+        bookOrbitSource: 'bookorbit:ebook:42:101',
+        bookOrbitHasAudiobook: true,
+      }),
+    });
+
+    const ok = await downloadBookOrbitEbook(appService, book);
+
+    expect(ok).toBe(true);
+    expect(loadBookContent).not.toHaveBeenCalled();
+    expect(server.getManifest).not.toHaveBeenCalled();
+    expect(saveBookConfig).not.toHaveBeenCalled();
+  });
+
+  it('skips auto-pairing for ebook-only books without querying the manifest', async () => {
+    server.fetchBookFile.mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])));
+    server.getManifest.mockClear();
+
+    const { appService, saveBookConfig, loadBookContent } = makeDownloadAppService();
+    const book = makeBook({
+      metadata: makeMeta({
+        bookOrbitSource: 'bookorbit:ebook:42:101',
+      }),
+    });
+
+    const ok = await downloadBookOrbitEbook(appService, book);
+
+    expect(ok).toBe(true);
+    expect(loadBookContent).not.toHaveBeenCalled();
+    expect(server.getManifest).not.toHaveBeenCalled();
+    expect(saveBookConfig).not.toHaveBeenCalled();
+  });
+
+  it('still completes the ebook download when fetching the audiobook manifest fails', async () => {
+    server.fetchBookFile.mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])));
+    server.getManifest.mockRejectedValueOnce(new Error('BookOrbit GET manifest failed: 503'));
+    const destroy = vi.fn();
+    server.mockOpen.mockResolvedValueOnce({
+      book: { toc: [{ label: 'Chapter 1', href: 'ch1.xhtml' }], destroy },
+    });
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      const { appService, saveBookConfig } = makeDownloadAppService();
+      const book = makeBook({
+        metadata: makeMeta({
+          bookOrbitSource: 'bookorbit:ebook:42:101',
+          bookOrbitHasAudiobook: true,
+        }),
+      });
+
+      const ok = await downloadBookOrbitEbook(appService, book);
+
+      expect(ok).toBe(true);
+      expect(book.downloadedAt).toBeDefined();
+      expect(saveBookConfig).not.toHaveBeenCalled();
+      expect(destroy).toHaveBeenCalledTimes(1);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('skips auto-pairing for non-EPUB formats even when bookOrbitHasAudiobook is set', async () => {
+    server.fetchBookFile.mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])));
+
+    const { appService, saveBookConfig, loadBookContent } = makeDownloadAppService();
+    const pdfBook = makeBook({
+      format: 'PDF',
+      metadata: makeMeta({
+        bookOrbitSource: 'bookorbit:ebook:42:101',
+        bookOrbitHasAudiobook: true,
+      }),
+    });
+
+    const ok = await downloadBookOrbitEbook(appService, pdfBook);
+
+    expect(ok).toBe(true);
+    expect(pdfBook.downloadedAt).toBeDefined();
+    expect(loadBookContent).not.toHaveBeenCalled();
+    expect(server.getManifest).not.toHaveBeenCalled();
+    expect(saveBookConfig).not.toHaveBeenCalled();
+  });
+
+  it('completes the ebook download when the audiobook manifest request stalls past the deadline', async () => {
+    vi.useFakeTimers();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      server.fetchBookFile.mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])));
+      server.getManifest.mockReturnValueOnce(new Promise(() => {}));
+      const destroy = vi.fn();
+      server.mockOpen.mockResolvedValueOnce({
+        book: { toc: [{ label: 'Chapter 1', href: 'ch1.xhtml' }], destroy },
+      });
+
+      const { appService, saveBookConfig } = makeDownloadAppService();
+      const book = makeBook({
+        metadata: makeMeta({
+          bookOrbitSource: 'bookorbit:ebook:42:101',
+          bookOrbitHasAudiobook: true,
+        }),
+      });
+
+      let settled = false;
+      const pending = downloadBookOrbitEbook(appService, book).finally(() => {
+        settled = true;
+      });
+      // The deadline starts with the manifest request, after autoPair's dynamic import.
+      await vi.waitFor(() => expect(server.getManifest).toHaveBeenCalledWith(42));
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(settled, 'the download should finish once the manifest deadline passes').toBe(true);
+      const ok = await pending;
+
+      expect(ok).toBe(true);
+      expect(book.downloadedAt).toBeDefined();
+      expect(destroy).toHaveBeenCalledTimes(1);
+      expect(saveBookConfig).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });
