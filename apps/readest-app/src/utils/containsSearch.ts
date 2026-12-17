@@ -10,7 +10,10 @@ interface FoldedText {
 }
 
 const endsBeforeCombiningMark = (text: string, end: number) => /^\p{M}/u.test(text.slice(end));
-const mayShrinkOnFold = /[\u00AD\p{M}\u{10000}-\u{10FFFF}]/u;
+// What folding can shorten: a dropped soft hyphen and, without matchDiacritics,
+// a stripped mark or a CJK compatibility ideograph NFD maps into the BMP.
+const shrinksOnFold = (value: string, matchDiacritics: boolean) =>
+  matchDiacritics ? value.includes('\u00AD') : /[\u00AD\p{M}\u{2F800}-\u{2FA1F}]/u.test(value);
 
 export const foldValue = (
   value: string,
@@ -31,10 +34,11 @@ export const foldValue = (
 
 const foldText = (value: string, options: ContainsSearchOptions, locale?: string): FoldedText => {
   const folded = foldValue(value, options, locale);
-  // Equal lengths mean aligned offsets only if no character can shrink: a dropped
-  // soft hyphen, a combining mark, or a supplementary-plane decomposition can
+  // Equal lengths mean aligned offsets only if nothing shrank: a shrink can
   // cancel out a fold that lengthens (İ -> i + U+0307, 가 -> ᄀ + ᅡ).
-  if (folded.length === value.length && !mayShrinkOnFold.test(value)) return { value: folded };
+  if (folded.length === value.length && !shrinksOnFold(value, options.matchDiacritics)) {
+    return { value: folded };
+  }
 
   const starts: number[] = [];
   const ends: number[] = [];
