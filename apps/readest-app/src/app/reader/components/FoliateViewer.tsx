@@ -1499,17 +1499,6 @@ const FoliateViewer: React.FC<{
     footnotePopupShown,
   ]);
 
-  // Android (#5427): useTextSelector keeps the system selection toolbar
-  // natively suppressed while reader text is selected. If the reader closes
-  // with a live selection, no selectionchange fires to lift the flag — reset
-  // it here so selection menus elsewhere in the app are not muted.
-  useEffect(() => {
-    if (!appService?.isAndroidApp) return;
-    return () => {
-      setSelectionSuppressed({ target: 'menu', suppressed: false }).catch(() => {});
-    };
-  }, [appService?.isAndroidApp]);
-
   useEffect(() => {
     if (viewRef.current && viewRef.current.renderer) {
       const renderer = viewRef.current.renderer;

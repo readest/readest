@@ -27,7 +27,7 @@ import {
 } from 'react-icons/io5';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useEnv } from '@/context/EnvContext';
-import { setSelectionSuppressed } from '@/utils/bridge';
+import { holdSystemSelectionMenuOff } from '@/hooks/useSystemSelectionMenu';
 import { getPopupPosition, Position } from '@/utils/sel';
 import { Overlay } from '@/components/Overlay';
 import DictionarySheet from '@/app/reader/components/annotator/DictionarySheet';
@@ -699,11 +699,9 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
   const isAndroidApp = !!appService?.isAndroidApp;
   useEffect(() => {
     if (contextCollapsed) return;
-    let menuSuppressed = false;
+    const menuHolder = {};
     const syncMenu = (suppressed: boolean) => {
-      if (!isAndroidApp || menuSuppressed === suppressed) return;
-      menuSuppressed = suppressed;
-      setSelectionSuppressed({ target: 'menu', suppressed }).catch(() => {});
+      if (isAndroidApp) holdSystemSelectionMenuOff(menuHolder, suppressed);
     };
     const handleSelectionChange = () => {
       const selection = window.getSelection();
