@@ -77,14 +77,20 @@ function openIndexedDB() {
   return opening;
 }
 
-async function deleteStoredFiles(...keys: (string | IDBKeyRange)[]) {
+async function updateStoredFiles(write: (store: IDBObjectStore) => void) {
   const db = await openIndexedDB();
   return new Promise<void>((resolve, reject) => {
     const transaction = db.transaction('files', 'readwrite');
-    const store = transaction.objectStore('files');
-    for (const key of keys) store.delete(key);
+    write(transaction.objectStore('files'));
     transaction.oncomplete = () => resolve();
-    transaction.onabort = () => reject(transaction.error);
+    transaction.onabort = () =>
+      reject(transaction.error ?? new DOMException('Write aborted', 'AbortError'));
+  });
+}
+
+function deleteStoredFiles(...keys: (string | IDBKeyRange)[]) {
+  return updateStoredFiles((store) => {
+    for (const key of keys) store.delete(key);
   });
 }
 
@@ -170,19 +176,8 @@ const indexedDBFileSystem: Omit<FileSystem, 'copyFile'> = {
   },
   async writeFile(path: string, base: BaseDir, content: string | ArrayBuffer | File) {
     const { fp } = this.resolvePath(path, base);
-    if (content instanceof File) {
-      content = await content.arrayBuffer();
-    }
-    const db = await openIndexedDB();
-    return new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction('files', 'readwrite');
-      const store = transaction.objectStore('files');
-
-      store.put({ path: fp, content });
-
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error);
-    });
+    const data = content instanceof File ? await content.arrayBuffer() : content;
+    return updateStoredFiles((store) => store.put({ path: fp, content: data }));
   },
   removeFile(path: string, base: BaseDir) {
     return deleteStoredFiles(this.resolvePath(path, base).fp);
@@ -393,13 +388,11 @@ const writeWebFile = async (path: string, base: BaseDir, content: string | Array
 let persistRequest: Promise<boolean> | null = null;
 /** Whether the site has persistent storage, asking for it when it has not. */
 const requestPersistence = async () => {
+  if (!navigator.storage?.persist) return false;
   if (await navigator.storage.persisted()) return true;
-  persistRequest ??= navigator.storage
-    .persist()
-    .catch(() => false)
-    .finally(() => {
-      persistRequest = null;
-    });
+  persistRequest ??= navigator.storage.persist().finally(() => {
+    persistRequest = null;
+  });
   return persistRequest;
 };
 
@@ -432,7 +425,7 @@ const webFileSystem: FileSystem = {
       // Firefox holds a site to 10 GB until it has persistent storage: ask for
       // it when a write runs out of room, and write once more if it is granted.
       if ((error as DOMException | null)?.name !== 'QuotaExceededError') throw error;
-      if (!(await requestPersistence())) throw error;
+      if (!(await requestPersistence().catch(() => false))) throw error;
       await writeWebFile(path, base, content);
     }
   },
