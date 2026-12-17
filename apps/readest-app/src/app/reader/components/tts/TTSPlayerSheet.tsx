@@ -9,6 +9,7 @@ import {
   MdKeyboardArrowRight,
   MdKeyboardDoubleArrowLeft,
   MdKeyboardDoubleArrowRight,
+  MdMenuBook,
   MdOutlinePause,
   MdPlayArrow,
   MdOutlineFileDownload,
@@ -599,7 +600,17 @@ const TTSPlayerSheet = ({
                 'not-eink:shadow-lg eink-bordered w-auto shrink-0 rounded-xl object-cover',
                 showLyrics ? 'h-12' : 'h-32',
               )}
-            />
+            >
+              {/* A book with no cover (an imported TXT) keeps the cover's place. */}
+              <div
+                className={clsx(
+                  'eink-bordered bg-base-200 text-base-content/40 flex aspect-[2/3] shrink-0 items-center justify-center rounded-xl',
+                  showLyrics ? 'h-12' : 'h-32',
+                )}
+              >
+                <MdMenuBook size={showLyrics ? iconSize18 : iconSize32} />
+              </div>
+            </BookCoverImage>
             <div
               className={clsx(
                 'flex min-w-0 flex-col gap-0.5',
