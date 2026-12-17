@@ -132,7 +132,7 @@ const readingConnectors = ({ settings, envConfig }: ConnectorContext): FlowConne
     connectors.push({
       id: 'hardcover',
       title: _('Hardcover'),
-      sources: [],
+      sources: ['progress'],
       sinks: ['progress', 'notes'],
       check: async () => {
         const mapStore = new HardcoverSyncMapStore(await envConfig.getAppService());

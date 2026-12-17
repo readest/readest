@@ -53,6 +53,7 @@ import { useTextSelector } from '../../hooks/useTextSelector';
 import { useXRayAutoUpdate } from '../../hooks/useXRayAutoUpdate';
 import { useXRayNames } from '../../hooks/useXRayNames';
 import { useSaveBooknoteNoteText } from '../../hooks/useSaveBooknoteNoteText';
+import KOSyncConflictResolver from '../KOSyncResolver';
 import { placeToolbar, Point, Position, Rect, TextSelection } from '@/utils/sel';
 import {
   getPopupPosition,
@@ -169,7 +170,7 @@ const isSameRange = (a: Range, b: Range) =>
 // A page turn writes the book's progress and location. What follows them, drawing the shown page's
 // annotations, the BookOrbit and Grimmory notes passes and the Hardcover, Pagebound and NeoDB
 // position pushes, lives here, so a turn re-renders this and not the annotator with its popups and
-// toolbars.
+// toolbars. It also asks before a Hardcover pull moves the reader.
 const PositionFollowers: React.FC<{
   bookKey: string;
   annotationIndex: AnnotationIndex;
@@ -181,7 +182,7 @@ const PositionFollowers: React.FC<{
   useXRayNames(bookKey, getView(bookKey), progress?.location, contentEpoch);
   useBookOrbitNotesSync(bookKey);
   useGrimmoryNotesSync(bookKey);
-  useHardcoverSync(bookKey);
+  const { pullPrompt, resolvePull } = useHardcoverSync(bookKey);
   usePageboundSync(bookKey);
   useNeoDBSync(bookKey);
 
@@ -219,7 +220,14 @@ const PositionFollowers: React.FC<{
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progress, annotationIndex, contentEpoch]);
 
-  return null;
+  return pullPrompt ? (
+    <KOSyncConflictResolver
+      details={pullPrompt}
+      onResolveWithLocal={() => resolvePull(false)}
+      onResolveWithRemote={() => resolvePull(true)}
+      onClose={() => resolvePull(false)}
+    />
+  ) : null;
 };
 
 // Below `sm` (or short landscape) the note editor and the dictionary are bottom

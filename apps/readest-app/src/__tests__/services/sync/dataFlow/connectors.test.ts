@@ -102,14 +102,23 @@ describe('getFlowConnectors', () => {
     const ctx = context({
       settings: settings({
         readwise: { enabled: true, accessToken: 't' },
-        hardcover: { enabled: true, accessToken: 't' },
         notion: { enabled: true, accessToken: 't', databaseId: 'd' },
       }),
     });
 
     expect(byId(ctx, 'readwise')).toMatchObject({ sources: [], sinks: ['notes'] });
-    expect(byId(ctx, 'hardcover')).toMatchObject({ sources: [], sinks: ['progress', 'notes'] });
     expect(byId(ctx, 'notion')).toMatchObject({ sources: [], sinks: ['notes'] });
+  });
+
+  it('shows progress coming in from Hardcover, which a manual pull brings (#8725)', () => {
+    const ctx = context({
+      settings: settings({ hardcover: { enabled: true, accessToken: 't' } }),
+    });
+
+    expect(byId(ctx, 'hardcover')).toMatchObject({
+      sources: ['progress'],
+      sinks: ['progress', 'notes'],
+    });
   });
 
   it('shows Obsidian as a place notes go, once it has a folder', () => {

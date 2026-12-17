@@ -18,6 +18,18 @@ vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string) => s,
 }));
 
+const { mockEnv, setSelectionSuppressed } = vi.hoisted(() => ({
+  mockEnv: { appService: { isAndroidApp: false } },
+  setSelectionSuppressed: vi.fn(() => Promise.resolve()),
+}));
+
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => mockEnv }));
+
+vi.mock('@/utils/bridge', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/bridge')>()),
+  setSelectionSuppressed,
+}));
+
 vi.mock('@/store/themeStore', () => ({
   useThemeStore: () => ({
     themeCode: { primary: '#000', bg: '#fff', fg: '#111' },
@@ -621,6 +633,55 @@ describe('RSVPOverlay — dictionary lookup (#4475)', () => {
 
     expect(container.querySelector('[data-testid="rsvp-dict-sheet"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="rsvp-dict-popup"]')).toBeNull();
+  });
+
+  // Android sends no touchend once a long press has selected a word: the page
+  // gets touchcancel. The selection alone must bring up Look up.
+  test('a selection made without a touchend reveals Look up', () => {
+    const { container } = renderOverlay(wordsState());
+    const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
+    mockSelection('serendipity', panel);
+    fireEvent(document, new Event('selectionchange'));
+    expect(container.querySelector('[aria-label="Look up"]')).not.toBeNull();
+  });
+
+  test('Look up survives the selection collapsing as it is tapped', () => {
+    const { container } = renderOverlay(wordsState());
+    const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
+    mockSelection('serendipity', panel);
+    fireEvent(document, new Event('selectionchange'));
+    mockSelection('', null);
+    fireEvent(document, new Event('selectionchange'));
+    fireEvent.click(container.querySelector('[aria-label="Look up"]') as HTMLElement);
+    const popup = container.querySelector('[data-testid="rsvp-dict-popup"]');
+    expect(popup?.getAttribute('data-word')).toBe('serendipity');
+  });
+
+  test("keeps Android's selection menu off a context selection, and only then", () => {
+    mockEnv.appService.isAndroidApp = true;
+    try {
+      const { container, unmount } = renderOverlay(wordsState());
+      const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
+      mockSelection('serendipity', panel);
+      fireEvent(document, new Event('selectionchange'));
+      expect(setSelectionSuppressed).toHaveBeenLastCalledWith({ target: 'menu', suppressed: true });
+      mockSelection('', null);
+      fireEvent(document, new Event('selectionchange'));
+      expect(setSelectionSuppressed).toHaveBeenLastCalledWith({
+        target: 'menu',
+        suppressed: false,
+      });
+      mockSelection('serendipity', panel);
+      fireEvent(document, new Event('selectionchange'));
+      unmount();
+      expect(setSelectionSuppressed).toHaveBeenLastCalledWith({
+        target: 'menu',
+        suppressed: false,
+      });
+    } finally {
+      mockEnv.appService.isAndroidApp = false;
+      setSelectionSuppressed.mockClear();
+    }
   });
 
   test('an active selection suppresses word-click seeking', () => {

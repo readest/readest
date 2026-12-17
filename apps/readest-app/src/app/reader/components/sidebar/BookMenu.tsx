@@ -164,6 +164,10 @@ const BookMenu: React.FC<BookMenuProps> = ({
     eventDispatcher.dispatch('hardcover-push-progress', { bookKey: sideBarBookKey });
     setIsDropdownOpen?.(false);
   };
+  const handlePullHardcoverProgress = () => {
+    eventDispatcher.dispatch('hardcover-pull-progress', { bookKey: sideBarBookKey });
+    setIsDropdownOpen?.(false);
+  };
   // Hosted by ReaderContent (like the audiobook dialog) so the picker
   // outlives this dropdown.
   const handleLinkHardcoverBook = () => {
@@ -316,6 +320,7 @@ const BookMenu: React.FC<BookMenuProps> = ({
         <MenuItem label={_('Hardcover Sync')} detailsOpen={false} buttonClass='py-2'>
           <ul className='flex flex-col ps-1'>
             <MenuItem label={_('Push Progress')} noIcon onClick={handlePushHardcoverProgress} />
+            <MenuItem label={_('Pull Progress')} noIcon onClick={handlePullHardcoverProgress} />
             <MenuItem label={_('Push Notes')} noIcon onClick={handlePushHardcoverNotes} />
             <MenuItem
               label={_('Link Book')}

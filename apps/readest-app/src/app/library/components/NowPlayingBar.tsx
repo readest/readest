@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { MdClose, MdPauseCircleFilled, MdPlayCircleFilled } from 'react-icons/md';
+import { MdClose, MdMenuBook, MdPauseCircleFilled, MdPlayCircleFilled } from 'react-icons/md';
 import { BookCoverImage } from '@/components/BookCoverImage';
 import { ttsSessionManager, TTSSession } from '@/services/tts';
 import { asAudiobookController } from '@/services/audiobook/AudiobookController';
@@ -190,7 +190,11 @@ const NowPlayingBar = ({ isSelectMode }: NowPlayingBarProps) => {
           'focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-hidden',
         )}
       >
-        <BookCoverImage book={book} className='h-10 w-10 shrink-0 rounded-full object-cover' />
+        <BookCoverImage book={book} className='h-10 w-10 shrink-0 rounded-full object-cover'>
+          <div className='eink-bordered bg-base-200 text-base-content/40 flex h-10 w-10 shrink-0 items-center justify-center rounded-full'>
+            <MdMenuBook size={size20} />
+          </div>
+        </BookCoverImage>
         <span className='min-w-0 flex-1 truncate text-sm'>{title}</span>
         {timerLabel && (
           <span className='shrink-0 text-xs tabular-nums opacity-70'>{timerLabel}</span>
