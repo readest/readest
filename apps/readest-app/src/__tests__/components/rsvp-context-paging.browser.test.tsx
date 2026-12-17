@@ -148,6 +148,22 @@ describe('RSVPOverlay — context panel paging', () => {
     expect(lineOf(container, 120).line).toBe(1);
   });
 
+  // A selection still being dragged (no mouseup or touchend yet) holds the
+  // panel still, so the text under the finger doesn't move.
+  test('a live selection in the panel holds the paging', async () => {
+    await page.viewport(412, 915);
+    const { container, goTo } = renderOverlay();
+    const panel = container.querySelector<HTMLElement>('[data-testid="rsvp-context-panel"]')!;
+    const range = document.createRange();
+    range.selectNodeContents(panel.querySelector('[data-rsvp-word-index="3"]')!);
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(range);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    for (let i = 1; i < 80; i++) goTo(i);
+    expect(panel.parentElement!.scrollTop).toBe(0);
+    document.getSelection()!.removeAllRanges();
+  });
+
   // A short window (e.g. split screen in landscape) leaves the panel less
   // than two lines tall: the word's line goes to the top, inside the panel.
   test('keeps the word whole in a panel under two lines tall', async () => {
