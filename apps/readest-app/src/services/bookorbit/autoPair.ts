@@ -48,13 +48,18 @@ export const autoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<bo
     const audiobook = buildBookOrbitPairing(manifest, ebookChapterIds);
     if (audiobook.chapters.length === 0) return false;
 
+    // Re-read config after async TOC/manifest work so concurrent sync pulls
+    // (progress, notes) are not overwritten by the pre-manifest snapshot, and
+    // preserve config.updatedAt so local-only pairing never advances LWW.
+    const latest = await appService.loadBookConfig(book, settings);
+    if (latest.audiobook) return false;
+
     await appService.saveBookConfig(
       book,
       {
-        ...config,
+        ...latest,
         audiobook,
-        viewSettings: { ...config.viewSettings, ttsUseNarration: true },
-        updatedAt: Date.now(),
+        viewSettings: { ...latest.viewSettings, ttsUseNarration: true },
       } as BookConfig,
       settings,
     );
@@ -84,18 +89,23 @@ export const loadEbookChapterIds = async (
     appService.loadBookContent(book),
     appService.resolveNativeBookFilePath(book),
   ]);
-  const { DocumentLoader } = await import('@/libs/document');
-  const { collectTopLevelChapterIds } = await import('./pairing');
-  const { book: bookDoc } = await new DocumentLoader(content.file, {
-    nativeFilePath: nativeFilePath ?? undefined,
-  }).open();
+  const closeFile = () => (content.file as { close?: () => Promise<void> }).close?.();
   try {
-    // Top level only: the wizard's flattening pulls a story's sub-sections in as
-    // chapters of their own, which never correspond to audio chapters.
-    return collectTopLevelChapterIds(bookDoc.toc ?? []);
+    const { DocumentLoader } = await import('@/libs/document');
+    const { collectTopLevelChapterIds } = await import('./pairing');
+    const { book: bookDoc } = await new DocumentLoader(content.file, {
+      nativeFilePath: nativeFilePath ?? undefined,
+    }).open();
+    try {
+      // Top level only: the wizard's flattening pulls a story's sub-sections in as
+      // chapters of their own, which never correspond to audio chapters.
+      return collectTopLevelChapterIds(bookDoc?.toc ?? []);
+    } finally {
+      // A PDF's pdf.js worker outlives GC (#5387).
+      await bookDoc?.destroy?.();
+    }
   } finally {
-    // A PDF's pdf.js worker outlives GC (#5387).
-    await bookDoc.destroy?.();
+    await closeFile();
   }
 };
 

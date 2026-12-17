@@ -906,7 +906,10 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
         viewSettings && distance === undefined && !boundary && !autoScrolling
           ? getCapturedTurnStyle(viewSettings, isFixedLayout())
           : null;
-      if (!viewSettings || !style || isCapturedSurfaceBlockedByOverlay()) {
+      // A zoom preview holds transforms on the page, and its commit would cancel
+      // an animated turn.
+      const zooming = view.renderer.hasAttribute('pinching');
+      if (!viewSettings || !style || zooming || isCapturedSurfaceBlockedByOverlay()) {
         return forward ? originals.next(distance) : originals.prev(distance);
       }
       const programmaticTurn = Symbol('captured-turn');

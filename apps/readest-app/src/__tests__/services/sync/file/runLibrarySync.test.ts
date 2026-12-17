@@ -61,6 +61,10 @@ vi.mock('@/services/sync/providers/dropbox/webAuthCodeFlow', async (importOrigin
   ...(await importOriginal<typeof import('@/services/sync/providers/dropbox/webAuthCodeFlow')>()),
   hasValidWebDropboxToken: vi.fn(() => false),
 }));
+vi.mock('@/services/sync/providers/onedrive/webAuthCodeFlow', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/sync/providers/onedrive/webAuthCodeFlow')>()),
+  hasValidWebOneDriveToken: vi.fn(() => false),
+}));
 // jsdom is neither an iOS nor a macOS Tauri app, so the real gate would say
 // false anyway; the mock makes the platform dependency explicit and togglable.
 vi.mock('@/services/sync/providers/icloud/buildICloudProvider', () => ({
@@ -72,6 +76,7 @@ import { readFlowState } from '@/services/sync/dataFlow/log';
 import { isWebAppPlatform } from '@/services/environment';
 import { hasValidWebDriveToken } from '@/services/sync/providers/gdrive/auth/webTokenStore';
 import { hasValidWebDropboxToken } from '@/services/sync/providers/dropbox/webAuthCodeFlow';
+import { hasValidWebOneDriveToken } from '@/services/sync/providers/onedrive/webAuthCodeFlow';
 import {
   canBackendRun,
   getReadyFileSyncBackends,
@@ -431,6 +436,15 @@ describe('getReadyFileSyncBackends', () => {
     expect(getReadyFileSyncBackends(withDropbox)).toEqual(['webdav', 'gdrive']);
     vi.mocked(hasValidWebDropboxToken).mockReturnValue(true);
     expect(getReadyFileSyncBackends(withDropbox)).toEqual(['webdav', 'gdrive', 'dropbox']);
+  });
+
+  test('drops web OneDrive while its sessionStorage token is gone, like Drive', () => {
+    const withOneDrive = { ...settings, onedrive: { enabled: true } } as SystemSettings;
+    vi.mocked(hasValidWebOneDriveToken).mockReturnValue(false);
+    expect(canBackendRun('onedrive')).toBe(false);
+    expect(getReadyFileSyncBackends(withOneDrive)).toEqual(['webdav', 'gdrive']);
+    vi.mocked(hasValidWebOneDriveToken).mockReturnValue(true);
+    expect(getReadyFileSyncBackends(withOneDrive)).toEqual(['webdav', 'gdrive', 'onedrive']);
   });
 
   test('native (non-web) keeps gdrive regardless of the web token', () => {

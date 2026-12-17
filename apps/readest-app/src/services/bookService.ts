@@ -1,5 +1,5 @@
 import { SystemSettings } from '@/types/settings';
-import { FileSystem, AppPlatform, BaseDir, OsPlatform } from '@/types/system';
+import { FileSystem, AppPlatform, AppService, BaseDir, OsPlatform } from '@/types/system';
 import {
   Book,
   BookConfig,
@@ -1443,28 +1443,24 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
   }
 }
 
+export async function openBookExport(fs: FileSystem, book: Book) {
+  const { source, file } = await openBookFileContent(fs, book);
+  const filename = `${makeSafeFilename(book.title)}.${book.format.toLowerCase()}`;
+  return { source, file, filename, mimeType: file.type || 'application/octet-stream' };
+}
+
 export async function exportBook(
   fs: FileSystem,
   book: Book,
-  resolveFilePath: (path: string, base: BaseDir) => Promise<string>,
-  copyFile: (srcPath: string, srcBase: BaseDir, dstPath: string, dstBase: BaseDir) => Promise<void>,
-  saveFile: (
-    filename: string,
-    content: ArrayBuffer,
-    options?: { filePath?: string; mimeType?: string },
-  ) => Promise<boolean>,
-): Promise<boolean> {
-  const { source, file } = await openBookFileContent(fs, book);
+  app: Pick<AppService, 'resolveFilePath' | 'copyFile' | 'saveFile'>,
+) {
+  const { source, file, filename, mimeType } = await openBookExport(fs, book);
   const content = await file.arrayBuffer();
-  const filename = `${makeSafeFilename(book.title)}.${book.format.toLowerCase()}`;
-  const mimeType = file.type || 'application/octet-stream';
-  if (source.kind === 'url') {
-    return await saveFile(filename, content, { mimeType });
-  }
-  let filePath = await resolveFilePath(source.path, source.base);
+  if (source.kind === 'url') return app.saveFile(filename, content, { mimeType });
+  let filePath = await app.resolveFilePath(source.path, source.base);
   if (getFilename(filePath) !== filename) {
-    await copyFile(source.path, source.base, filename, 'Temp');
-    filePath = await resolveFilePath(filename, 'Temp');
+    await app.copyFile(source.path, source.base, filename, 'Temp');
+    filePath = await app.resolveFilePath(filename, 'Temp');
   }
-  return await saveFile(filename, content, { filePath, mimeType });
+  return app.saveFile(filename, content, { filePath, mimeType });
 }

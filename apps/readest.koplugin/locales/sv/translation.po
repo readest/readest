@@ -41,11 +41,14 @@ msgstr "Laddade ned %1 av %2 (hoppade över %3)."
 msgid "Downloaded %1 of %2."
 msgstr "Laddade ned %1 av %2."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "Ange startmappen i filhanteraren först för att aktivera nedladdningar."
-
 msgid "No books to download."
 msgstr "Inga böcker att ladda ned."
+
+msgid "Pick a folder for downloaded books"
+msgstr "Välj en mapp för nedladdade böcker"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "Ange startmappen i filhanteraren först för att aktivera nedladdningar."
 
 msgid "Library view"
 msgstr "Biblioteksvy"
@@ -95,6 +98,15 @@ msgstr "Fallande"
 msgid "Ascending"
 msgstr "Stigande"
 
+msgid "Download to"
+msgstr "Ladda ner till"
+
+msgid "Download folder"
+msgstr "Nedladdningsmapp"
+
+msgid "Ask each time"
+msgstr "Fråga varje gång"
+
 msgid "Actions"
 msgstr "Åtgärder"
 
@@ -112,9 +124,6 @@ msgstr "Skanna biblioteket igen"
 
 msgid "Download folder…"
 msgstr "Nedladdningsmapp …"
-
-msgid "Pick a folder for downloaded books"
-msgstr "Välj en mapp för nedladdade böcker"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "Logga in på Readest för att öppna biblioteket"

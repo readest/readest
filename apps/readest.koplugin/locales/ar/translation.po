@@ -41,11 +41,14 @@ msgstr "تم تنزيل %1 من %2 (تم تخطّي %3)."
 msgid "Downloaded %1 of %2."
 msgstr "تم تنزيل %1 من %2."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "حدد المجلد الرئيسي في مدير الملفات أولاً لتفعيل التنزيلات."
-
 msgid "No books to download."
 msgstr "لا توجد كتب للتنزيل."
+
+msgid "Pick a folder for downloaded books"
+msgstr "اختر مجلداً للكتب المنزّلة"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "حدد المجلد الرئيسي في مدير الملفات أولاً لتفعيل التنزيلات."
 
 msgid "Library view"
 msgstr "عرض المكتبة"
@@ -95,6 +98,15 @@ msgstr "تنازلي"
 msgid "Ascending"
 msgstr "تصاعدي"
 
+msgid "Download to"
+msgstr "التنزيل إلى"
+
+msgid "Download folder"
+msgstr "مجلد التنزيل"
+
+msgid "Ask each time"
+msgstr "السؤال في كل مرة"
+
 msgid "Actions"
 msgstr "إجراءات"
 
@@ -112,9 +124,6 @@ msgstr "إعادة فحص المكتبة"
 
 msgid "Download folder…"
 msgstr "مجلد التنزيل…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "اختر مجلداً للكتب المنزّلة"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "سجّل دخولك إلى Readest لفتح المكتبة"

@@ -41,11 +41,14 @@ msgstr "%2 tadan %1 tasi yuklab olindi (%3 tasi oʻtkazib yuborildi)."
 msgid "Downloaded %1 of %2."
 msgstr "%2 tadan %1 tasi yuklab olindi."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "Yuklab olishlarni yoqish uchun avval Fayl menejerida bosh sahifa jildini belgilang."
-
 msgid "No books to download."
 msgstr "Yuklab olish uchun kitob yoʻq."
+
+msgid "Pick a folder for downloaded books"
+msgstr "Yuklab olingan kitoblar uchun jildni tanlang"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "Yuklab olishlarni yoqish uchun avval Fayl menejerida bosh sahifa jildini belgilang."
 
 msgid "Library view"
 msgstr "Kutubxona koʻrinishi"
@@ -95,6 +98,15 @@ msgstr "Kamayish boʻyicha"
 msgid "Ascending"
 msgstr "Oʻsish boʻyicha"
 
+msgid "Download to"
+msgstr "Yuklab olish joyi"
+
+msgid "Download folder"
+msgstr "Yuklab olish jildi"
+
+msgid "Ask each time"
+msgstr "Har safar so‘rash"
+
 msgid "Actions"
 msgstr "Amallar"
 
@@ -112,9 +124,6 @@ msgstr "Kutubxonani qayta skanerlash"
 
 msgid "Download folder…"
 msgstr "Yuklab olish jildi…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "Yuklab olingan kitoblar uchun jildni tanlang"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "Kutubxonani ochish uchun Readest-ga kiring"

@@ -40,4 +40,26 @@ describe("library sync menus", function()
         for _, name in ipairs(names) do package.loaded[name] = saved[name] end
         assert.is_true(ok, tostring(err))
     end)
+
+    it("offers asking for a folder on each download, off by default", function()
+        local names = { "ui/widget/buttondialog", "ui/widget/pathchooser", "library.libraryviewmenu" }
+        local saved = {}
+        for _, name in ipairs(names) do saved[name] = package.loaded[name] end
+        finally(function()
+            for _, name in ipairs(names) do package.loaded[name] = saved[name] end
+        end)
+        package.loaded[names[1]] = { new = function(_, o) return o end }
+        package.loaded[names[2]] = {}
+        package.loaded[names[3]] = nil
+        local settings = {}
+        require("library.libraryviewmenu").show({ settings = settings })
+        local buttons = {}
+        for _, row in ipairs(stubs.UIManager._shown[1].buttons) do
+            for _, button in ipairs(row) do buttons[button.text] = button end
+        end
+        assert.is_not_nil(buttons["✓ Download folder"])
+        buttons["Ask each time"].callback()
+        assert.is_true(settings.library_ask_download_folder)
+        assert.is_true(G_reader_settings:readSetting("readest_sync").library_ask_download_folder)
+    end)
 end)

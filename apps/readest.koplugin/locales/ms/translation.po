@@ -41,11 +41,14 @@ msgstr "%1 daripada %2 dimuat turun (%3 dilangkau)."
 msgid "Downloaded %1 of %2."
 msgstr "%1 daripada %2 dimuat turun."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "Tetapkan folder Utama dalam Pengurus Fail dahulu untuk membolehkan muat turun."
-
 msgid "No books to download."
 msgstr "Tiada buku untuk dimuat turun."
+
+msgid "Pick a folder for downloaded books"
+msgstr "Pilih folder untuk buku yang dimuat turun"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "Tetapkan folder Utama dalam Pengurus Fail dahulu untuk membolehkan muat turun."
 
 msgid "Library view"
 msgstr "Paparan Pustaka"
@@ -95,6 +98,15 @@ msgstr "Menurun"
 msgid "Ascending"
 msgstr "Menaik"
 
+msgid "Download to"
+msgstr "Muat turun ke"
+
+msgid "Download folder"
+msgstr "Folder muat turun"
+
+msgid "Ask each time"
+msgstr "Tanya setiap kali"
+
 msgid "Actions"
 msgstr "Tindakan"
 
@@ -112,9 +124,6 @@ msgstr "Imbas semula pustaka"
 
 msgid "Download folder…"
 msgstr "Folder muat turun…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "Pilih folder untuk buku yang dimuat turun"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "Log masuk ke Readest untuk membuka Pustaka"

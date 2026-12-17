@@ -3194,5 +3194,6 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest kommer bara åt de filer som appen skapar i din Dropbox.",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Synka ditt bibliotek, dina läsframsteg och markeringar med din Dropbox.",
-  "Sync with Dropbox": "Synka med Dropbox"
+  "Sync with Dropbox": "Synka med Dropbox",
+  "Failed to disconnect": "Kunde inte koppla från"
 }
