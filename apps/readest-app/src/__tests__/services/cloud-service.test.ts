@@ -210,6 +210,8 @@ describe('cloudService', () => {
         await deleteBook(mockFs, book, 'purge');
 
         expect(mockFs.removeDir).toHaveBeenCalledWith(book.hash, 'Books', true);
+        // The folder removal covers the book file, so purge never looks it up.
+        expect(mockFs.exists).not.toHaveBeenCalledWith(`${book.hash}/${book.title}.epub`, 'Books');
       });
 
       test('removes the per-book TTS audio cache (#tts-cache)', async () => {
