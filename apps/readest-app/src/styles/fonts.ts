@@ -284,6 +284,10 @@ export function createFontCSS(font: CustomFont): string {
   const fontStyle = font.style || 'normal';
   const fontWeight = font.weight || 400;
   const variable = font.variable || false;
+  // A variable font leaves its weight to the font's own axis range. Its style
+  // is still named when it is not upright: an italic variable file imported
+  // next to the roman one of the same family is otherwise a second upright
+  // face, and whichever mounts last renders both styles (#8851).
   if (!font.blobUrl) {
     throw new Error(`Blob URL not available for font: ${font.name}`);
   }
@@ -291,7 +295,7 @@ export function createFontCSS(font: CustomFont): string {
   const css = `
     @font-face {
       font-family: "${fontFamily}";
-      ${variable ? '' : `font-style: ${fontStyle};`}
+      ${variable && fontStyle === 'normal' ? '' : `font-style: ${fontStyle};`}
       ${variable ? '' : `font-weight: ${fontWeight};`}
       src: url("${font.blobUrl}") format("${cssFormat}");
       font-display: swap;

@@ -201,3 +201,10 @@ export interface BookStateEntry {
   status?: 'reading' | 'complete' | 'abandoned';
   statusModified?: string;
 }
+
+/** One page of GET /koreader/plugin/catalog/manifest, trimmed to what Readest reads. */
+export interface CatalogManifestPage {
+  items?: { id: number; files?: { id: number; fileHash?: string | null }[] }[];
+  hasNext: boolean;
+  nextCursor: string | null;
+}

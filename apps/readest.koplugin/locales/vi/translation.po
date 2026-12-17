@@ -41,11 +41,14 @@ msgstr "Đã tải %1 trên %2 (bỏ qua %3)."
 msgid "Downloaded %1 of %2."
 msgstr "Đã tải %1 trên %2."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "Đặt thư mục Home trong Trình quản lý tệp trước để bật tải xuống."
-
 msgid "No books to download."
 msgstr "Không có sách nào để tải xuống."
+
+msgid "Pick a folder for downloaded books"
+msgstr "Chọn thư mục cho sách đã tải xuống"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "Đặt thư mục Home trong Trình quản lý tệp trước để bật tải xuống."
 
 msgid "Library view"
 msgstr "Xem thư viện"
@@ -95,6 +98,15 @@ msgstr "Giảm dần"
 msgid "Ascending"
 msgstr "Tăng dần"
 
+msgid "Download to"
+msgstr "Tải xuống vào"
+
+msgid "Download folder"
+msgstr "Thư mục tải xuống"
+
+msgid "Ask each time"
+msgstr "Hỏi mỗi lần"
+
 msgid "Actions"
 msgstr "Tác vụ"
 
@@ -112,9 +124,6 @@ msgstr "Quét lại thư viện"
 
 msgid "Download folder…"
 msgstr "Thư mục tải xuống…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "Chọn thư mục cho sách đã tải xuống"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "Đăng nhập Readest để mở thư viện"

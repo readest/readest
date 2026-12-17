@@ -41,11 +41,14 @@ msgstr "ดาวน์โหลด %1 จาก %2 แล้ว (ข้าม %
 msgid "Downloaded %1 of %2."
 msgstr "ดาวน์โหลด %1 จาก %2 แล้ว"
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "ตั้งค่าโฟลเดอร์หลักในตัวจัดการไฟล์ก่อนเพื่อเปิดใช้งานการดาวน์โหลด"
-
 msgid "No books to download."
 msgstr "ไม่มีหนังสือให้ดาวน์โหลด"
+
+msgid "Pick a folder for downloaded books"
+msgstr "เลือกโฟลเดอร์สำหรับหนังสือที่ดาวน์โหลด"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "ตั้งค่าโฟลเดอร์หลักในตัวจัดการไฟล์ก่อนเพื่อเปิดใช้งานการดาวน์โหลด"
 
 msgid "Library view"
 msgstr "มุมมองคลัง"
@@ -95,6 +98,15 @@ msgstr "จากมากไปน้อย"
 msgid "Ascending"
 msgstr "จากน้อยไปมาก"
 
+msgid "Download to"
+msgstr "ดาวน์โหลดไปที่"
+
+msgid "Download folder"
+msgstr "โฟลเดอร์ดาวน์โหลด"
+
+msgid "Ask each time"
+msgstr "ถามทุกครั้ง"
+
 msgid "Actions"
 msgstr "การกระทำ"
 
@@ -112,9 +124,6 @@ msgstr "สแกนคลังใหม่"
 
 msgid "Download folder…"
 msgstr "โฟลเดอร์ดาวน์โหลด…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "เลือกโฟลเดอร์สำหรับหนังสือที่ดาวน์โหลด"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "ลงชื่อเข้าใช้ Readest เพื่อเปิดคลัง"

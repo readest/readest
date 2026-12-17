@@ -3,6 +3,7 @@
 // Paired with the next page it shows at half size and shifts every later page
 // to the wrong side, so a wide page is laid out as a spread of its own.
 import { readFileSync } from 'node:fs';
+import { unzipSync } from 'fflate';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 
@@ -78,6 +79,23 @@ const loadPage = (book: BookDoc, index: number) =>
 
 const pageSpreads = (book: BookDoc) =>
   Object.fromEntries(book.sections.map((section) => [section.id, section.pageSpread]));
+
+it.each([
+  false,
+  true,
+])('reads a stored cover in one range after its header (native: %s)', async (native) => {
+  const comic = readFileSync(new URL('../fixtures/data/sample-metadata.cbz', import.meta.url));
+  const image = unzipSync(comic)['0000_cover.jpeg']!;
+  const file = await makeCbz([['cover.jpeg', image, 0]]);
+  if (native) Object.assign(file, { open: vi.fn() });
+  const { book } = await new DocumentLoader(file, {
+    nativeFilePath: native ? '/books/spreads.cbz' : undefined,
+  }).open();
+  const slices = vi.spyOn(file, 'slice');
+  const cover = await book.getCover();
+  expect(Buffer.compare(Buffer.from(await cover!.arrayBuffer()), image)).toBe(0);
+  expect(slices.mock.calls.length).toBeLessThanOrEqual(2);
+});
 
 describe('CBZ double-page spreads (#6210)', () => {
   afterEach(() => {

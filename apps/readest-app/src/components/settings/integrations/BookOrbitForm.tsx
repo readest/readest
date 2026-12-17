@@ -6,7 +6,11 @@ import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
+import { MdCloudSync } from 'react-icons/md';
 import { BookOrbitClient } from '@/services/bookorbit/BookOrbitClient';
+import type { BookOrbitLibrary } from '@/services/bookorbit/client';
+import { createBookOrbitClient } from '@/services/bookorbit/createClient';
+import { removeBookOrbitLibraryBooks } from '@/services/bookorbit/librarySync';
 import { KOSyncStrategy } from '@/types/settings';
 import { debounce } from '@/utils/debounce';
 import { getOSPlatform } from '@/utils/misc';
@@ -53,6 +57,8 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
   const [allowSelfSignedCert, setAllowSelfSignedCert] = useState(
     allowsSelfSignedCert(settings.bookorbit),
   );
+  const [libraries, setLibraries] = useState<BookOrbitLibrary[] | null>(null);
+  const [libError, setLibError] = useState('');
 
   useEffect(() => {
     const formatOsName = (name: string): string => {
@@ -83,6 +89,27 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
   }, [settings.bookorbit.deviceName, osName]);
 
   const isConfigured = useMemo(() => !!settings.bookorbit.userkey, [settings.bookorbit.userkey]);
+  const hasRestAuth = Boolean(settings.bookorbit.password || settings.bookorbit.apiKey);
+
+  useEffect(() => {
+    if (!isConfigured || !settings.bookorbit.syncLibrary || !hasRestAuth) return;
+    let cancelled = false;
+    setLibError('');
+    const client = createBookOrbitClient();
+    if (!client) return;
+    client
+      .getLibraries()
+      .then((libs) => {
+        if (!cancelled) setLibraries(libs);
+      })
+      .catch(() => {
+        if (!cancelled) setLibError(_('Failed to load libraries from the server.'));
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isConfigured, settings.bookorbit.syncLibrary, settings.bookorbit.serverUrl, hasRestAuth]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const debouncedSaveDeviceName = useCallback(
@@ -179,13 +206,42 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
       password: '',
       apiKey: '',
       enabled: false,
+      syncLibrary: false,
+      libraryIds: undefined,
+      lastLibrarySyncAt: undefined,
     };
     const newSettings = { ...settings, bookorbit };
     setSettings(newSettings);
     await saveSettings(envConfig, newSettings);
+    if (appService) await removeBookOrbitLibraryBooks(appService);
+    setLibraries(null);
     setUsername('');
     setHeaderError('');
     eventDispatcher.dispatch('toast', { message: _('Disconnected'), type: 'info' });
+  };
+
+  const handleToggleSyncLibrary = async () => {
+    const nextEnabled = !settings.bookorbit.syncLibrary;
+    const bookorbit = { ...settings.bookorbit, syncLibrary: nextEnabled };
+    const newSettings = { ...settings, bookorbit };
+    setSettings(newSettings);
+    await saveSettings(envConfig, newSettings);
+    if (nextEnabled) {
+      void eventDispatcher.dispatch('sync-bookorbit-library', {});
+    } else if (appService) {
+      await removeBookOrbitLibraryBooks(appService);
+    }
+  };
+
+  const handleToggleLibraryId = async (libraryId: number) => {
+    if (!libraries) return;
+    const current = settings.bookorbit.libraryIds ?? libraries.map((lib) => lib.id);
+    const next = current.includes(libraryId)
+      ? current.filter((id) => id !== libraryId)
+      : [...current, libraryId];
+    const newSettings = { ...settings, bookorbit: { ...settings.bookorbit, libraryIds: next } };
+    setSettings(newSettings);
+    await saveSettings(envConfig, newSettings);
   };
 
   const handleToggleEnabled = async () => {
@@ -289,6 +345,13 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
               checked={settings.bookorbit.syncBookStates}
               onChange={handleToggleField('syncBookStates')}
             />
+            {hasRestAuth && (
+              <SettingsSwitchRow
+                label={_('Libraries to Sync')}
+                checked={!!settings.bookorbit.syncLibrary}
+                onChange={handleToggleSyncLibrary}
+              />
+            )}
             <SettingsRow label={_('Device Name')} className='-me-2'>
               <input
                 type='text'
@@ -299,6 +362,55 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
               />
             </SettingsRow>
           </BoxedList>
+
+          {hasRestAuth && settings.bookorbit.syncLibrary && (
+            <div className='space-y-2'>
+              <div className='flex items-center justify-between'>
+                <SectionTitle>{_('Libraries to Sync')}</SectionTitle>
+                <button
+                  type='button'
+                  onClick={() => void eventDispatcher.dispatch('sync-bookorbit-library', {})}
+                  className='btn btn-ghost btn-sm h-8 min-h-8 gap-1.5'
+                >
+                  <MdCloudSync className='h-4 w-4' />
+                  {_('Sync Now')}
+                </button>
+              </div>
+              <p className='text-base-content/65 px-4 text-[0.85em]'>
+                {settings.bookorbit.lastLibrarySyncAt
+                  ? _('Last synced {{time}}', {
+                      time: new Date(settings.bookorbit.lastLibrarySyncAt).toLocaleString(),
+                    })
+                  : _('Never synced')}
+              </p>
+              {libError ? (
+                <p className='text-error px-4 text-[0.85em]'>{libError}</p>
+              ) : libraries === null ? (
+                <div className='flex justify-center py-4'>
+                  <span className='loading loading-spinner loading-sm' />
+                </div>
+              ) : libraries.length === 0 ? (
+                <p className='text-base-content/65 px-4 text-[0.85em]'>
+                  {_('No book libraries found on this server.')}
+                </p>
+              ) : (
+                <BoxedList>
+                  {libraries.map((library) => {
+                    const selected =
+                      settings.bookorbit.libraryIds ?? libraries.map((lib) => lib.id);
+                    return (
+                      <SettingsSwitchRow
+                        key={library.id}
+                        label={library.name}
+                        checked={selected.includes(library.id)}
+                        onChange={() => void handleToggleLibraryId(library.id)}
+                      />
+                    );
+                  })}
+                </BoxedList>
+              )}
+            </div>
+          )}
 
           <SelfSignedCertSwitch
             checked={allowsSelfSignedCert(settings.bookorbit)}

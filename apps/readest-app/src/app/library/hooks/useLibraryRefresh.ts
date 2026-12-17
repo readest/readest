@@ -2,6 +2,7 @@ import type { RefObject } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { useABSSync } from '@/hooks/useABSSync';
+import { useBookOrbitLibrarySync } from '@/hooks/useBookOrbitLibrarySync';
 import { useOPDSSubscriptions } from '@/hooks/useOPDSSubscriptions';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -16,6 +17,7 @@ export function useLibraryRefresh(
   const router = useAppRouter();
   const { checkOPDSSubscriptions } = useOPDSSubscriptions();
   const { checkABSServers } = useABSSync();
+  const { checkBookOrbitLibrary } = useBookOrbitLibrarySync();
 
   const refresh = async (fullRefresh: boolean) => {
     const { settings } = useSettingsStore.getState();
@@ -32,6 +34,7 @@ export function useLibraryRefresh(
     await pullLibrary(fullRefresh, true);
     await checkOPDSSubscriptions(true);
     await checkABSServers();
+    await checkBookOrbitLibrary();
   };
 
   usePullToRefresh(

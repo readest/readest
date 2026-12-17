@@ -211,3 +211,35 @@ describe('BookOrbitClient (API) – TLS certificate checks', () => {
     expect(fetchMock.mock.calls[1]![1]).toHaveProperty('danger');
   });
 });
+
+describe('BookOrbitClient library endpoints', () => {
+  // BookOrbit's BookQueryPipe is a zod object: it drops unknown keys, so only a
+  // nested `pagination` pages and anything else gets page 0 of 50.
+  const serverBooksPage = (init: RequestInit | undefined, totalBooks: number) => {
+    const body = JSON.parse(String(init?.body ?? '{}'));
+    const page = body.pagination?.page ?? 0;
+    const size = body.pagination?.size ?? 50;
+    const ids = Array.from({ length: totalBooks }, (_, i) => i + 1);
+    const items = ids.slice(page * size, (page + 1) * size).map((id) => ({ id, title: `B${id}` }));
+    return json({ items, total: totalBooks, page, size });
+  };
+
+  it('lists libraries and reads every page of a library past the server default of 50', async () => {
+    fetchMock.mockResolvedValueOnce(json([{ id: 1, name: 'Main' }]));
+    const client = new BookOrbitClient(
+      { ...server, apiKey: 'bok_key', password: '' },
+      { onTokensUpdated: vi.fn() },
+    );
+    expect(await client.getLibraries()).toEqual([{ id: 1, name: 'Main' }]);
+
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) =>
+      serverBooksPage(init, 120),
+    );
+    const books = await client.getLibraryBooks(1);
+
+    expect(books.map((b) => b.id)).toEqual(Array.from({ length: 120 }, (_, i) => i + 1));
+    expect(JSON.parse(String(fetchMock.mock.calls[2]![1].body))).toEqual({
+      pagination: { page: 1, size: 100 },
+    });
+  });
+});
