@@ -31,6 +31,7 @@ const h = vi.hoisted(() => ({
   signIn: vi.fn(),
   back: vi.fn(),
   requests: [] as Record<string, string>[],
+  usernames: [] as (string | undefined)[],
 }));
 
 vi.mock('next/navigation', () => ({
@@ -74,13 +75,14 @@ vi.mock('@/app/opds/utils/opdsReq', async (importOriginal) => ({
   fetchWithAuth: vi.fn(
     async (
       _url: string,
-      _username?: string,
+      username?: string,
       _password?: string,
       _useProxy?: boolean,
       _options?: RequestInit,
       customHeaders: Record<string, string> = {},
     ) => {
       h.requests.push(customHeaders);
+      h.usernames.push(username);
       const res =
         customHeaders['Authorization'] === 'Bearer AT'
           ? new Response(FEED, { status: 200 })
@@ -98,12 +100,15 @@ vi.mock('@/app/opds/utils/opdsAuthSession', () => ({ signInToOPDSCatalog: h.sign
 const { default: BrowserPage } = await import('@/app/opds/page');
 const { useLibraryStore } = await import('@/store/libraryStore');
 const { useSettingsStore } = await import('@/store/settingsStore');
+const { useCustomOPDSStore } = await import('@/store/customOPDSStore');
 const { eventDispatcher } = await import('@/utils/event');
 
 beforeEach(() => {
   h.signIn.mockReset();
   h.back.mockReset();
   h.requests = [];
+  h.usernames = [];
+  useCustomOPDSStore.setState({ catalogs: [] });
   useLibraryStore.getState().setLibrary([] as Book[]);
   const { settings, setSettings } = useSettingsStore.getState();
   setSettings({
@@ -145,5 +150,61 @@ describe('OPDS sign-in (#8711)', () => {
     expect(screen.getByRole('button', { name: 'Sign In' })).toBeTruthy();
     expect(useSettingsStore.getState().settings.opdsCatalogs![0]!.accessToken).toBeUndefined();
     toast.mockRestore();
+  });
+
+  // Saved Basic credentials would replace the token, and the feed would ask
+  // for the sign-in again.
+  it('sends the token instead of the saved password', async () => {
+    const { settings, setSettings } = useSettingsStore.getState();
+    setSettings({
+      ...settings,
+      opdsCatalogs: [
+        { id: 'cat-1', name: 'eBooks.com', url: FEED_URL, username: 'reader', password: 'pw' },
+      ],
+    });
+    h.signIn.mockResolvedValue('AT');
+    render(<BrowserPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign In' }));
+
+    expect(await screen.findByText('feed loaded')).toBeTruthy();
+    expect(h.usernames[0]).toBe('reader');
+    expect(h.usernames.at(-1)).toBe('');
+  });
+
+  it('drops a sign-in that ends after the page is left', async () => {
+    let finish!: (token: string) => void;
+    h.signIn.mockReturnValue(new Promise<string>((resolve) => (finish = resolve)));
+    const { unmount } = render(<BrowserPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign In' }));
+    const requests = h.requests.length;
+    unmount();
+    finish('AT');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(h.requests).toHaveLength(requests);
+  });
+
+  // A sync gives a catalog added on this device its synced id.
+  it('saves the token on a catalog a sync re-keyed during the sign-in', async () => {
+    let finish!: (token: string) => void;
+    h.signIn.mockReturnValue(new Promise<string>((resolve) => (finish = resolve)));
+    render(<BrowserPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign In' }));
+    const store = useCustomOPDSStore.getState();
+    await store.loadCustomOPDSCatalogs({ getAppService: async () => appService } as never);
+    const { contentId } = useCustomOPDSStore.getState().catalogs[0]!;
+    store.applyRemoteCatalog({ id: contentId!, contentId, name: 'eBooks.com', url: FEED_URL });
+    finish('AT');
+
+    expect(await screen.findByText('feed loaded')).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(useCustomOPDSStore.getState().catalogs[0]).toMatchObject({
+        id: contentId,
+        accessToken: 'AT',
+      }),
+    );
   });
 });

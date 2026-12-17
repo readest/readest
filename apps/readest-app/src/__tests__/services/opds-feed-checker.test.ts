@@ -74,13 +74,16 @@ describe('checkCatalogFeed', () => {
   });
 
   // #8711: a catalog signed in through its OPDS Authentication Document.
-  it("sends the catalog's sign-in token", async () => {
+  // Its saved username and password would replace the token with Basic.
+  it("sends the catalog's sign-in token, not its saved password", async () => {
     const { fetch } = await import('@tauri-apps/plugin-http');
     vi.mocked(fetch).mockResolvedValue(new Response(makeAcquisitionFeed([]), { status: 200 }));
     await checkCatalogFeed({
       id: 'c',
       name: 'C',
       url: 'https://example.com/opds',
+      username: 'reader',
+      password: 'secret',
       accessToken: 'AT',
     });
     const init = vi.mocked(fetch).mock.calls.at(-1)![1]!;

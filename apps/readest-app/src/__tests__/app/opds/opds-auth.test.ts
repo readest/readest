@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildOPDSAuthorizeURL,
+  getOPDSCatalogAuth,
   isOPDSAuthCallbackUrl,
   parseOPDSAuthCallback,
   parseOPDSAuthDocument,
   readOPDSAuthDocument,
-  withBearerToken,
 } from '@/app/opds/utils/opdsAuth';
 
 // The document eBooks.com's bookshelf feed answers an anonymous request with
@@ -202,17 +202,41 @@ describe('parseOPDSAuthCallback', () => {
   });
 });
 
-describe('withBearerToken', () => {
-  it('sends the token in place of any other Authorization header', () => {
-    expect(withBearerToken({ authorization: 'Basic old', 'X-Key': 'k' }, 'AT')).toEqual({
-      'X-Key': 'k',
-      Authorization: 'Bearer AT',
+describe('getOPDSCatalogAuth', () => {
+  const catalog = {
+    url: FEED_URL,
+    username: 'reader',
+    password: 'secret',
+    customHeaders: { authorization: 'Basic old', 'X-Key': 'k' },
+  };
+
+  // Saved Basic credentials would replace the token on the way out.
+  it("sends a signed-in catalog's token in place of its saved password", () => {
+    expect(
+      getOPDSCatalogAuth({ ...catalog, accessToken: 'AT' }, `${FEED_URL}/books/1.epub`),
+    ).toEqual({
+      username: '',
+      password: '',
+      customHeaders: { 'X-Key': 'k', Authorization: 'Bearer AT' },
     });
   });
 
-  it('leaves the headers alone without a token', () => {
-    const headers = { 'X-Key': 'k' };
-    expect(withBearerToken(headers, undefined)).toBe(headers);
+  // A feed can link covers and downloads to any host.
+  it('keeps the token to the catalog origin', () => {
+    expect(
+      getOPDSCatalogAuth(
+        { url: FEED_URL, customHeaders: { 'X-Key': 'k' }, accessToken: 'AT' },
+        'https://covers.example.net/1.jpg',
+      ),
+    ).toEqual({ username: '', password: '', customHeaders: { 'X-Key': 'k' } });
+  });
+
+  it('leaves a catalog without a sign-in as it was', () => {
+    expect(getOPDSCatalogAuth(catalog, 'https://covers.example.net/1.jpg')).toEqual({
+      username: 'reader',
+      password: 'secret',
+      customHeaders: { authorization: 'Basic old', 'X-Key': 'k' },
+    });
   });
 });
 

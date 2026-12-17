@@ -6,7 +6,7 @@
  * page opens in the browser, which hands an access token back on the callback
  * every OPDS client shares, and the token goes out as a Bearer header.
  */
-import { normalizeCustomHeaders, type CustomHeaders } from '@/utils/customHeaders';
+import { normalizeCustomHeaders } from '@/utils/customHeaders';
 import { isRedirectTarget } from '@/services/sync/providers/oauth/parseRedirect';
 import type { OPDSCatalog } from '@/types/opds';
 
@@ -111,14 +111,39 @@ export const parseOPDSAuthCallback = (
 export const isOPDSAuthCallbackUrl = (url: string): boolean =>
   url.toLowerCase().startsWith('opds:');
 
-export const withBearerToken = (headers: CustomHeaders, token?: string | null): CustomHeaders => {
-  if (!token) return headers;
-  const others = Object.entries(headers).filter(([key]) => key.toLowerCase() !== 'authorization');
-  return { ...Object.fromEntries(others), Authorization: `Bearer ${token}` };
+export const isSameOrigin = (a: string, b: string): boolean => {
+  try {
+    return new URL(a).origin === new URL(b).origin;
+  } catch {
+    return false;
+  }
 };
 
-/** The headers every request to the catalog carries: its own plus its sign-in. */
-export const getOPDSCatalogHeaders = (
-  catalog?: Pick<OPDSCatalog, 'customHeaders' | 'accessToken'>,
-): CustomHeaders =>
-  withBearerToken(normalizeCustomHeaders(catalog?.customHeaders), catalog?.accessToken);
+export type OPDSCatalogAuth = Pick<
+  OPDSCatalog,
+  'url' | 'username' | 'password' | 'customHeaders' | 'accessToken'
+>;
+
+/**
+ * What a request to `url` carries for a catalog. A signed-in catalog sends its
+ * token instead of its saved username and password, and only to its own
+ * origin: a feed can link covers and downloads to any host.
+ */
+export const getOPDSCatalogAuth = (catalog: OPDSCatalogAuth | undefined, url: string) => {
+  const customHeaders = normalizeCustomHeaders(catalog?.customHeaders);
+  if (!catalog?.accessToken) {
+    return { username: catalog?.username ?? '', password: catalog?.password ?? '', customHeaders };
+  }
+  if (!isSameOrigin(catalog.url, url)) return { username: '', password: '', customHeaders };
+  const others = Object.entries(customHeaders).filter(
+    ([key]) => key.toLowerCase() !== 'authorization',
+  );
+  return {
+    username: '',
+    password: '',
+    customHeaders: {
+      ...Object.fromEntries(others),
+      Authorization: `Bearer ${catalog.accessToken}`,
+    },
+  };
+};

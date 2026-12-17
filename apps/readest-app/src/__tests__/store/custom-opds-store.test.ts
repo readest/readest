@@ -131,6 +131,32 @@ describe('customOPDSStore', () => {
     });
   });
 
+  // #8711: adding a catalog that is already there replaces it; the token from
+  // its sign-in, kept only on this device, stays.
+  describe('addCatalog over an existing catalog', () => {
+    test('keeps its sign-in token', () => {
+      const { addCatalog } = useCustomOPDSStore.getState();
+      addCatalog({ id: 'l1', name: 'Shelf', url: 'https://example.com/opds', accessToken: 'AT' });
+      const again = addCatalog({ id: 'l2', name: 'Shelf', url: 'https://EXAMPLE.com/opds' });
+      expect(again.accessToken).toBe('AT');
+      expect(useCustomOPDSStore.getState().catalogs).toHaveLength(1);
+    });
+
+    // Removing a catalog is how its sign-in ends.
+    test('not once it was removed', () => {
+      const { addCatalog, removeCatalog } = useCustomOPDSStore.getState();
+      const cat = addCatalog({
+        id: 'l1',
+        name: 'Shelf',
+        url: 'https://example.com/opds',
+        accessToken: 'AT',
+      });
+      removeCatalog(cat.id);
+      const again = addCatalog({ id: 'l2', name: 'Shelf', url: 'https://example.com/opds' });
+      expect(again.accessToken).toBeUndefined();
+    });
+  });
+
   describe('updateCatalog', () => {
     test('publishes the upsert for non-URL patches', () => {
       const cat = useCustomOPDSStore.getState().addCatalog({
@@ -157,6 +183,23 @@ describe('customOPDSStore', () => {
         .updateCatalog(cat.id, { url: 'https://other.example/opds' });
       expect(updated!.contentId).toBe(computeOpdsCatalogContentId('https://other.example/opds'));
       expect(updated!.contentId).not.toBe(cat.contentId);
+    });
+
+    // #8711: the sign-in token belongs to the catalog's origin; an edit that
+    // moves the catalog elsewhere would hand it to the new host.
+    test('drops the sign-in token when the URL moves to another origin', () => {
+      const { addCatalog, updateCatalog } = useCustomOPDSStore.getState();
+      const cat = addCatalog({
+        id: 'l1',
+        name: 'Shelf',
+        url: 'https://example.com/opds',
+        accessToken: 'AT',
+      });
+      expect(updateCatalog(cat.id, { name: 'My shelf' })!.accessToken).toBe('AT');
+      expect(updateCatalog(cat.id, { url: 'https://example.com/opds/v2' })!.accessToken).toBe('AT');
+      expect(
+        updateCatalog(cat.id, { url: 'https://other.example/opds' })!.accessToken,
+      ).toBeUndefined();
     });
 
     test('no-op on tombstoned entry', () => {

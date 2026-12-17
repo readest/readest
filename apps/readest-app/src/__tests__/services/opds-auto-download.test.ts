@@ -72,6 +72,7 @@ import { upsertOPDSSourceMapping } from '@/services/opds/sourceMap';
 import { applyOPDSCover } from '@/services/opds/cover';
 import { autoPairBookOrbitFromOPDS } from '@/services/bookorbit/autoPair';
 import { downloadFile } from '@/libs/storage';
+import { probeAuth } from '@/app/opds/utils/opdsReq';
 import { MAX_RETRY_ATTEMPTS, PERSIST_BATCH_SIZE } from '@/services/opds/types';
 
 const createMockAppService = () =>
@@ -221,29 +222,36 @@ describe('OPDS auto-download orchestrator', () => {
   });
 
   // #8711: a catalog signed in through its OPDS Authentication Document.
-  it("downloads with the catalog's sign-in token", async () => {
-    vi.mocked(checkFeedForNewItems).mockResolvedValue([
-      {
-        entryId: 'urn:shelf:1',
-        title: 'Issue 1',
-        acquisitionHref: 'https://shelf.example.com/dl/1.epub',
-        mimeType: 'application/epub+zip',
-        baseURL: 'https://shelf.example.com/opds',
-      },
-    ]);
+  // Not its saved password, and not to a host the feed links elsewhere.
+  it("downloads with the catalog's sign-in token on its own origin only", async () => {
+    vi.mocked(checkFeedForNewItems).mockResolvedValue(
+      ['https://shelf.example.com/dl/1.epub', 'https://cdn.example.net/dl/2.epub'].map(
+        (acquisitionHref, i) => ({
+          entryId: `urn:shelf:${i}`,
+          title: `Issue ${i}`,
+          acquisitionHref,
+          mimeType: 'application/epub+zip',
+          baseURL: 'https://shelf.example.com/opds',
+        }),
+      ),
+    );
     const catalog: OPDSCatalog = {
       id: 'cat-1',
       name: 'Shelf',
       url: 'https://shelf.example.com/opds',
+      username: 'reader',
+      password: 'secret',
       autoDownload: true,
       accessToken: 'AT',
     };
 
     vi.mocked(downloadFile).mockClear();
+    vi.mocked(probeAuth).mockClear();
     await syncSubscribedCatalogs([catalog], appService, []);
-    expect(vi.mocked(downloadFile).mock.calls[0]![0].headers).toMatchObject({
-      Authorization: 'Bearer AT',
-    });
+    const headers = vi.mocked(downloadFile).mock.calls.map(([{ headers }]) => headers);
+    expect(headers[0]).toMatchObject({ Authorization: 'Bearer AT' });
+    expect(headers[1]).not.toHaveProperty('Authorization');
+    expect(probeAuth).not.toHaveBeenCalled();
   });
 
   it('applies the feed-provided cover to the imported book (issue #5270)', async () => {

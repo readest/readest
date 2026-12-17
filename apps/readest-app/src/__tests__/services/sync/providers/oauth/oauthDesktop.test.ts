@@ -167,20 +167,49 @@ describe('openDesktopAuthSession', () => {
     expect(redirect).toBe('opds://authorize/#access_token=AT&state=S');
   });
 
-  test('stops waiting when the browser cannot be opened', async () => {
+  // A redirect that answers another sign-in (an earlier Sign In click's
+  // browser tab) would end this one with a state mismatch.
+  test('waits for the redirect carrying its own state', async () => {
+    let onUrl!: (url: string) => void;
+    const deps = baseDeps({
+      subscribeRedirects: vi.fn(async (cb) => {
+        onUrl = cb;
+        return () => {};
+      }),
+      openDefaultBrowser: vi.fn(async () => {
+        queueMicrotask(() => {
+          onUrl('opds://authorize/#access_token=OLD&state=EARLIER');
+          onUrl('opds://authorize/?error=access_denied&state=EARLIER');
+          onUrl('opds://authorize/#access_token=AT&state=S');
+        });
+      }),
+    });
+
+    expect(
+      await openDesktopAuthSession(
+        'https://auth.example/authorize?state=S',
+        'opds://authorize/',
+        deps,
+      ),
+    ).toBe('opds://authorize/#access_token=AT&state=S');
+  });
+
+  test('stops waiting at once when the browser cannot be opened', async () => {
     const unlisten = vi.fn();
     const deps = baseDeps({
       subscribeRedirects: vi.fn(async () => unlisten),
       openDefaultBrowser: vi.fn(async () => {
         throw new Error('no browser');
       }),
-      connectDeadlineMs: 20,
+      fallbackDelayMs: 10,
     });
 
     await expect(
       openDesktopAuthSession('https://auth.example/authorize', 'opds://authorize/', deps),
     ).rejects.toThrow('no browser');
-    await delay(40);
     expect(unlisten).toHaveBeenCalled();
+    // The cold-browser fallback would open the page for a sign-in nobody awaits.
+    await delay(30);
+    expect(deps.spawnFreshBrowser).not.toHaveBeenCalled();
   });
 });
