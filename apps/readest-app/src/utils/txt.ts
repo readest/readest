@@ -824,7 +824,7 @@ export class TxtToEpubConverter {
 
   private async createEpub(chapters: Chapter[], metadata: Metadata): Promise<Blob> {
     await configureZip();
-    const { BlobWriter, TextReader, ZipWriter } = await import('@zip.js/zip.js');
+    const { BlobWriter, TextReader, Uint8ArrayReader, ZipWriter } = await import('@zip.js/zip.js');
     const { bookTitle, author, language, identifier } = metadata;
 
     const zipWriter = new ZipWriter(new BlobWriter('application/epub+zip'), {
@@ -917,6 +917,8 @@ export class TxtToEpubConverter {
     // Add chapter files. Drop each chapter body from the chapters array before
     // zip.js buffers the entry so the full HTML corpus is not retained beside
     // BlobWriter's growing archive (folder TXT import converts many books).
+    const encoder = new TextEncoder();
+    let lastYield = performance.now();
     for (let i = 0; i < chapters.length; i++) {
       const chapter = chapters[i]!;
       const lang = language;
@@ -932,9 +934,16 @@ export class TxtToEpubConverter {
           <body>${body}</body>
         </html>`.trim();
 
+      // Avoid a Blob round trip for every short chapter. Keep the asynchronous
+      // reader for long chapters and yield regularly during main thread imports.
+      const now = performance.now();
+      const useBlob = chapterContent.length > 64 * 1024 || now - lastYield >= 8;
+      if (useBlob) lastYield = now;
       await zipWriter.add(
         `OEBPS/chapter${i + 1}.xhtml`,
-        new TextReader(chapterContent),
+        useBlob
+          ? new TextReader(chapterContent)
+          : new Uint8ArrayReader(encoder.encode(chapterContent)),
         zipWriteOptions,
       );
     }
