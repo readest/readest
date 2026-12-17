@@ -31,6 +31,20 @@ const EBOOK_FORMAT_MAP: Record<string, BookFormat> = {
 };
 
 const AUDIO_FORMATS = new Set(['m4b', 'mp3', 'm4a', 'opus', 'ogg', 'flac']);
+const AUTO_PAIR_MANIFEST_TIMEOUT_MS = 15_000;
+
+const withTimeout = <T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`${label} timed out after ${timeoutMs}ms`)),
+      timeoutMs,
+    );
+  });
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+};
 
 const hasBookOrbitAudiobook = (files: BookOrbitBookFileRef[] | undefined): boolean =>
   !!files?.some(
@@ -488,7 +502,12 @@ export const downloadBookOrbitEbook = async (
       await autoPairBookOrbitAudiobook({
         book,
         bookId: parsed.bookId,
-        loadManifest: (id) => client.getManifest(id),
+        loadManifest: (id) =>
+          withTimeout(
+            client.getManifest(id),
+            AUTO_PAIR_MANIFEST_TIMEOUT_MS,
+            'BookOrbit audiobook manifest request',
+          ),
         loadTocChapterIds: (target) => loadEbookChapterIds(appService, target),
         appService,
         settings: useSettingsStore.getState().settings,
