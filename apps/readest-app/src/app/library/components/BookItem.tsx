@@ -20,7 +20,7 @@ import { navigateToLogin } from '@/utils/nav';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
-import { isAudiobook } from '@/utils/audiobook';
+import { isAbsEbook, isAudiobook } from '@/utils/audiobook';
 import { formatAuthors, formatDescription, formatSeries } from '@/utils/book';
 import { splitDuration } from '@/utils/time';
 import { INDETERMINATE_PROGRESS } from '@/utils/transfer';
@@ -211,23 +211,28 @@ const BookItem: React.FC<BookItemProps> = ({
               </span>
             </div>
           )}
-          {mode === 'grid' && !isSelectMode && hasCloudAction && (
-            // On a phone the grid shows the cloud state as a badge on the cover
-            // instead of a button under the title. Upload and Download stay in
-            // Book Details and the select bar.
-            <span
-              role='img'
-              aria-label={isCloudOnly ? _('Only in the cloud') : _('Only on this device')}
-              title={isCloudOnly ? _('Only in the cloud') : _('Only on this device')}
-              className='book-cloud-badge eink-bordered bg-base-100/90 text-base-content absolute bottom-1 end-1 flex size-5 items-center justify-center rounded-full shadow-sm sm:hidden'
-            >
-              {isCloudOnly ? (
-                <LiaCloudDownloadAltSolid className='size-3.5' />
-              ) : (
-                <LiaCloudUploadAltSolid className='size-3.5' />
-              )}
-            </span>
-          )}
+          {mode === 'grid' &&
+            !coverOnly &&
+            !isSelectMode &&
+            hasCloudAction &&
+            !isAbsEbook(book) && (
+              // On a phone the grid shows the cloud state as a badge on the cover
+              // instead of a button under the title. Upload and Download stay in
+              // Book Details and the select bar. An Audiobookshelf ebook streams
+              // from its server, so it is never only on this device.
+              <span
+                role='img'
+                aria-label={isCloudOnly ? _('Only in the cloud') : _('Only on this device')}
+                title={isCloudOnly ? _('Only in the cloud') : _('Only on this device')}
+                className='book-cloud-badge eink-bordered bg-base-100/90 text-base-content absolute bottom-1 end-1 flex size-5 items-center justify-center rounded-full shadow-sm sm:hidden'
+              >
+                {isCloudOnly ? (
+                  <LiaCloudDownloadAltSolid className='size-3.5' />
+                ) : (
+                  <LiaCloudUploadAltSolid className='size-3.5' />
+                )}
+              </span>
+            )}
           {seriesIndex !== undefined && (
             <span className='eink-bordered bg-base-100/90 text-base-content absolute end-1 top-1 rounded-sm px-1 text-[10px] font-semibold leading-4 shadow-sm'>
               #{seriesIndex}
@@ -306,7 +311,8 @@ const BookItem: React.FC<BookItemProps> = ({
                   book.readingStatus ||
                   isAbsBook ||
                   pageCount ||
-                  book.hasNarration
+                  book.hasNarration ||
+                  book.absDownloadedAt
                 ) &&
                 'max-sm:hidden',
             )}
