@@ -107,15 +107,22 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
   // KOReader position; fill the cache before building keys. The enriched
   // notes are overlaid locally so this pass doesn't depend on the merge
   // having landed in the store yet.
-  let notes = deps.getNotes();
-  const needsPointers = notes.filter((note) => !note.deletedAt && note.cfi && !note.xpointer0);
+  const needsPointers = deps
+    .getNotes()
+    .filter((note) => !note.deletedAt && note.cfi && !note.xpointer0);
+  const gainedById = new Map<string, BookNote>();
   if (needsPointers.length > 0) {
     const enriched = await deps.populateXPointers(needsPointers);
     const gained = enriched.filter((note) => note.xpointer0);
     if (gained.length > 0) await deps.mergeNotes(gained, []);
-    const enrichedById = new Map(enriched.map((note) => [note.id, note]));
-    notes = notes.map((note) => enrichedById.get(note.id) ?? note);
+    for (const note of gained) gainedById.set(note.id, note);
   }
+  // Each phase reads the notes right before runPhase stamps its start, with no
+  // await between. A change made while the pass is out then either goes in
+  // this phase or is newer than the watermark and goes in the next pass; read
+  // any earlier, it would be older than the watermark and never sent (#8871).
+  const currentNotes = () =>
+    deps.getNotes().map((note) => (note.xpointer0 ? note : (gainedById.get(note.id) ?? note)));
 
   const identities = await store.getIdentities(hash);
   const identityOf = (note: BookNote): string =>
@@ -159,12 +166,13 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
 
   // Annotations.
   {
+    const watermark = await store.getWatermark(hash, 'annotations');
     const { request, keyToNote } = buildAnnotationExchangeBook(
       hash,
-      notes,
+      currentNotes(),
       identityOf,
       deps.chapterForNote,
-      await store.getWatermark(hash, 'annotations'),
+      watermark,
       Number.MAX_SAFE_INTEGER,
     );
     await runPhase<KoAnnotation>({
@@ -212,12 +220,13 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
     .then((version) => version.capabilities)
     .catch((): string[] => []);
   if (capabilities.includes('bookmarkSync')) {
+    const watermark = await store.getWatermark(hash, 'bookmarks');
     const { request, keyToNote } = buildBookmarkExchangeBook(
       hash,
-      notes,
+      currentNotes(),
       identityOf,
       deps.chapterForNote,
-      await store.getWatermark(hash, 'bookmarks'),
+      watermark,
       Number.MAX_SAFE_INTEGER,
     );
     await runPhase<KoBookmark>({

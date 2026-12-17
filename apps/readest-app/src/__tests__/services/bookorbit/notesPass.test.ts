@@ -502,6 +502,105 @@ describe('runBookOrbitNotesPass', () => {
     });
   });
 
+  // A watermark that passes a change the pass never read loses it for good:
+  // BookOrbit takes new and edited notes only from `changes` (#8871).
+  describe('sends what changed while the pass was out', () => {
+    const changesSent = (mock: unknown) =>
+      (mock as ReturnType<typeof vi.fn>).mock.calls.flatMap(
+        (call) => (call[0] as { changes: { pos?: string; note?: string }[] }[])[0]!.changes,
+      );
+
+    it('a bookmark added during the highlight exchange', async () => {
+      let clock = NOW;
+      const notes = [makeNote({ id: 'hl' })];
+      const deps = makeDeps({ getNotes: () => [...notes], now: () => clock });
+      (deps.client.getVersion as ReturnType<typeof vi.fn>).mockResolvedValue({
+        pluginVersion: '1',
+        serverVersion: '1',
+        capabilities: ['bookmarkSync'],
+      });
+      (deps.client.exchangeAnnotations as ReturnType<typeof vi.fn>).mockImplementationOnce(
+        async () => {
+          clock += 1000;
+          notes.push(
+            makeNote({
+              id: 'bm',
+              type: 'bookmark',
+              xpointer0: '/body/DocFragment[4]/body/p[5]/text().0',
+              createdAt: clock,
+              updatedAt: clock,
+            }),
+          );
+          clock += 1000;
+          return emptyExchangeResponse();
+        },
+      );
+
+      await runBookOrbitNotesPass(deps);
+      clock += 1000;
+      await runBookOrbitNotesPass(deps);
+
+      expect(changesSent(deps.client.exchangeBookmarks).map((c) => c.pos)).toContain(
+        '/body/DocFragment[4]/body/p[5]/text().0',
+      );
+    });
+
+    it('a highlight edited while the pass reads its state', async () => {
+      let clock = NOW;
+      const notes = [makeNote({ id: 'hl', note: 'before' })];
+      const store = makeStore();
+      (store.getIdentities as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => {
+        clock += 1000;
+        notes[0] = { ...notes[0]!, note: 'edited mid-pass', updatedAt: clock };
+        clock += 1000;
+        return new Map();
+      });
+      const deps = makeDeps({ getNotes: () => [...notes], now: () => clock, store });
+
+      await runBookOrbitNotesPass(deps);
+      clock += 1000;
+      await runBookOrbitNotesPass(deps);
+
+      expect(changesSent(deps.client.exchangeAnnotations).map((c) => c.note)).toContain(
+        'edited mid-pass',
+      );
+    });
+
+    it('a highlight edited after the pass filled its xpointer', async () => {
+      let clock = NOW;
+      const notes = [makeNote({ id: 'hl', note: 'before', xpointer0: undefined })];
+      const store = makeStore();
+      (store.getIdentities as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => {
+        clock += 1000;
+        notes[0] = { ...notes[0]!, note: 'edited mid-pass', updatedAt: clock };
+        clock += 1000;
+        return new Map();
+      });
+      const deps = makeDeps({
+        getNotes: () => [...notes],
+        now: () => clock,
+        store,
+        populateXPointers: async (needs) =>
+          needs.map((note) => ({ ...note, xpointer0: '/body/DocFragment[4]/body/p[2]/text().0' })),
+        // Lands in the store, as the reader's merge does.
+        mergeNotes: vi.fn(async (upserts: BookNote[]) => {
+          for (const upsert of upserts) {
+            const i = notes.findIndex((note) => note.id === upsert.id);
+            notes[i] = { ...notes[i]!, ...upsert };
+          }
+        }),
+      });
+
+      await runBookOrbitNotesPass(deps);
+      clock += 1000;
+      await runBookOrbitNotesPass(deps);
+
+      expect(changesSent(deps.client.exchangeAnnotations).map((c) => c.note)).toContain(
+        'edited mid-pass',
+      );
+    });
+  });
+
   it('merges only the notes that gained an xpointer, so a failed conversion writes nothing', async () => {
     const needs = makeNote({ id: 'needs', xpointer0: undefined });
     const deps = makeDeps({
