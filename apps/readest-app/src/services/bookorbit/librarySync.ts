@@ -147,6 +147,7 @@ export const reconcileBookOrbitBooks = (input: {
   const tombstoneHashes: string[] = [];
   const seenBookIds = new Set<number>();
   const matchedHashes = new Set<string>();
+  const replacedBooks: Book[] = [];
 
   for (const card of cards) {
     const selected = selectPrimaryEbookFile(card.files);
@@ -190,11 +191,7 @@ export const reconcileBookOrbitBooks = (input: {
     const byIdFileId = parseBookOrbitEbookSource(byId?.metadata?.bookOrbitSource)?.fileId;
     const replaced =
       byId && byId.hash !== hash && (isBookOrbitOnly(byId) || byIdFileId !== file.id);
-    if (replaced && !byId.deletedAt) {
-      if (isBookOrbitOnly(byId)) tombstoneHashes.push(byId.hash);
-      else
-        upserts.push({ ...byId, updatedAt: now, metadata: stripBookOrbitMetadata(byId.metadata) });
-    }
+    if (replaced && !byId.deletedAt) replacedBooks.push(byId);
     // A row already holding this hash is that book: a local or cloud copy of
     // the file, or one detached when sync was last turned off.
     const existing = (replaced ? undefined : byId) ?? existingByHash.get(hash);
@@ -285,6 +282,13 @@ export const reconcileBookOrbitBooks = (input: {
       };
       upserts.push(stub);
     }
+  }
+
+  // A replaced file can move to another listed book, which then holds the entry.
+  for (const book of replacedBooks) {
+    if (matchedHashes.has(book.hash)) continue;
+    if (isBookOrbitOnly(book)) tombstoneHashes.push(book.hash);
+    else upserts.push({ ...book, updatedAt: now, metadata: stripBookOrbitMetadata(book.metadata) });
   }
 
   for (const [bookId, book] of existingByBookId) {

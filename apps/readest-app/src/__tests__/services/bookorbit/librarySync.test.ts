@@ -244,8 +244,8 @@ describe('BookOrbit bookshelf sync', () => {
       now: 500,
     });
     expect(upserts.map((b) => [b.hash, b.format, b.metadata?.bookOrbitSource ?? null])).toEqual([
-      ['file-hash', 'EPUB', null],
       ['new-file-hash', 'PDF', 'bookorbit:ebook:42:102'],
+      ['file-hash', 'EPUB', null],
     ]);
     expect(tombstoneHashes).toEqual([]);
   });
@@ -267,6 +267,47 @@ describe('BookOrbit bookshelf sync', () => {
     });
     expect(upserts.map((b) => [b.hash, b.deletedAt])).toEqual([['new-file-hash', null]]);
     expect(tombstoneHashes).toEqual([]);
+  });
+
+  describe('when the server moves a file to another book and gives the first one a new file', () => {
+    const cards = [
+      makeCard({
+        id: 42,
+        files: [{ id: 102, format: 'epub', role: 'primary', fileHash: 'new-file-hash' }],
+      }),
+      makeCard({
+        id: 43,
+        title: 'Other Book',
+        files: [{ id: 101, format: 'epub', role: 'primary', fileHash: 'moved-hash' }],
+      }),
+    ];
+    const linked = { bookOrbitSource: 'bookorbit:ebook:42:101', bookOrbitFileHash: 'moved-hash' };
+
+    it('keeps the entry, now listed under the book that has its file', () => {
+      const stub = makeBook({ hash: 'moved-hash', metadata: makeMeta(linked) });
+      const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
+        cards,
+        library: [stub],
+        now: 500,
+      });
+      expect(tombstoneHashes).toEqual([]);
+      expect(upserts.map((b) => [b.hash, b.metadata?.bookOrbitSource])).toEqual([
+        ['new-file-hash', 'bookorbit:ebook:42:102'],
+        ['moved-hash', 'bookorbit:ebook:43:101'],
+      ]);
+    });
+
+    it("keeps the user's copy linked to the book that has its file", () => {
+      const copy = makeBook({ hash: 'moved-hash', downloadedAt: 300, metadata: makeMeta(linked) });
+      const { upserts } = reconcileBookOrbitBooks({
+        cards: [...cards].reverse(),
+        library: [copy],
+        now: 500,
+      });
+      expect(
+        upserts.filter((b) => b.hash === 'moved-hash').map((b) => b.metadata?.bookOrbitSource),
+      ).toEqual(['bookorbit:ebook:43:101']);
+    });
   });
 
   it('detaches a Readest Cloud book the server no longer has instead of deleting it', () => {
