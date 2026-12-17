@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { EnvConfigType } from '@/services/environment';
 import type { OPDSCatalog } from '@/types/opds';
+import { isSameOrigin } from '@/app/opds/utils/opdsAuth';
 import { useSettingsStore } from './settingsStore';
 import { getReplicaPersistEnv } from '@/services/sync/replicaPersist';
 import { publishReplicaDelete, publishReplicaUpsert } from '@/services/sync/replicaPublish';
@@ -151,6 +152,8 @@ export const useCustomOPDSStore = create<OPDSStoreState>((set, get) => ({
       input.reincarnation ?? existing?.reincarnation ?? Math.random().toString(36).slice(2);
     const catalog: OPDSCatalog = {
       ...input,
+      // Adding a catalog again keeps the sign-in only this device has (#8711).
+      accessToken: input.accessToken ?? (existing?.deletedAt ? undefined : existing?.accessToken),
       // A catalog accepts self-signed certificates unless the user turns it off.
       allowSelfSignedCert: input.allowSelfSignedCert ?? true,
       contentId,
@@ -182,6 +185,8 @@ export const useCustomOPDSStore = create<OPDSStoreState>((set, get) => ({
       // preserve the existing one so we keep the same server row.
       if (patch.url && patch.url !== old.url) {
         updated.contentId = computeOpdsCatalogContentId(patch.url);
+        // The sign-in token belongs to the old host (#8711).
+        if (!isSameOrigin(patch.url, old.url)) updated.accessToken = undefined;
       }
       return {
         catalogs: state.catalogs.map((c, i) => (i === idx ? updated! : c)),
@@ -238,6 +243,8 @@ export const useCustomOPDSStore = create<OPDSStoreState>((set, get) => ({
           ...catalog,
           username: catalog.username ?? old.username,
           password: catalog.password ?? old.password,
+          // Never synced, so only this device has it; removing ends it.
+          accessToken: old.deletedAt ? undefined : old.accessToken,
           // Preserve the previously-applied cipher fingerprint when
           // the orchestrator didn't attach a fresh one (e.g., row
           // carried no cipher fields, or every decrypt failed).

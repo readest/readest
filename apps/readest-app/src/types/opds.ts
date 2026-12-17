@@ -30,6 +30,11 @@ export interface OPDSCatalog {
   icon?: string;
   username?: string;
   password?: string;
+  /**
+   * Bearer token from signing in through the catalog's OPDS Authentication
+   * Document (#8711). Kept on this device: it never syncs.
+   */
+  accessToken?: string;
   customHeaders?: Record<string, string>;
   autoDownload?: boolean;
   /**

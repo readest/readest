@@ -5,7 +5,7 @@ import { downloadFile } from '@/libs/storage';
 import { getFileExtFromMimeType } from '@/libs/document';
 import { needsProxy, getProxiedURL, probeAuth, probeFilename } from '@/app/opds/utils/opdsReq';
 import { resolveURL, parseMediaType, getFileExtFromPath } from '@/app/opds/utils/opdsUtils';
-import { normalizeCustomHeaders } from '@/utils/customHeaders';
+import { getOPDSCatalogAuth } from '@/app/opds/utils/opdsAuth';
 import { allowsSelfSignedCertAt } from '@/utils/tls';
 import { recordFlow } from '@/services/sync/dataFlow/log';
 import { READEST_OPDS_USER_AGENT } from '@/services/constants';
@@ -77,9 +77,7 @@ async function downloadAndImport(
     console.log(`[OPDS] "${item.title}" already imported for this source — skipping re-download`);
     return { book: existing, downloaded: false };
   }
-  const username = catalog.username ?? '';
-  const password = catalog.password ?? '';
-  const customHeaders = normalizeCustomHeaders(catalog.customHeaders);
+  const { username, password, customHeaders } = getOPDSCatalogAuth(catalog, url);
   const allowSelfSignedCert = allowsSelfSignedCertAt(catalog, url);
   const useProxy = needsProxy(url);
 
@@ -159,9 +157,7 @@ async function downloadAndImport(
         appService,
         book,
         coverUrl,
-        username,
-        password,
-        customHeaders,
+        ...getOPDSCatalogAuth(catalog, coverUrl),
         allowSelfSignedCert: allowsSelfSignedCertAt(catalog, coverUrl),
       });
     } catch (error) {

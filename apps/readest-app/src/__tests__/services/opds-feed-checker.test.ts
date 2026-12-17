@@ -72,6 +72,23 @@ describe('checkCatalogFeed', () => {
   it('fails on JSON that is not a feed', async () => {
     expect(await answering('{}')).toBe(false);
   });
+
+  // #8711: a catalog signed in through its OPDS Authentication Document.
+  // Its saved username and password would replace the token with Basic.
+  it("sends the catalog's sign-in token, not its saved password", async () => {
+    const { fetch } = await import('@tauri-apps/plugin-http');
+    vi.mocked(fetch).mockResolvedValue(new Response(makeAcquisitionFeed([]), { status: 200 }));
+    await checkCatalogFeed({
+      id: 'c',
+      name: 'C',
+      url: 'https://example.com/opds',
+      username: 'reader',
+      password: 'secret',
+      accessToken: 'AT',
+    });
+    const init = vi.mocked(fetch).mock.calls.at(-1)![1]!;
+    expect((init.headers as Record<string, string>)['Authorization']).toBe('Bearer AT');
+  });
 });
 
 describe('OPDS feed checker', () => {

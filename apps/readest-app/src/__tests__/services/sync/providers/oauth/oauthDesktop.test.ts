@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, test, vi } from 'vitest';
 import {
+  openDesktopAuthSession,
   runDesktopDeepLinkOAuth,
   type DesktopDeepLinkDeps,
 } from '@/services/sync/providers/oauth/oauthDesktop';
@@ -137,5 +138,123 @@ describe('runDesktopDeepLinkOAuth', () => {
     await expect(runDesktopDeepLinkOAuth(CONFIG, exchangeFetch(), deps)).rejects.toThrow(
       'Sign-in did not complete in time',
     );
+  });
+});
+
+describe('openDesktopAuthSession', () => {
+  test('opens the page and resolves with the redirect routed back to it', async () => {
+    let onUrl!: (url: string) => void;
+    const deps = baseDeps({
+      subscribeRedirects: vi.fn(async (cb) => {
+        onUrl = cb;
+        return () => {};
+      }),
+      openDefaultBrowser: vi.fn(async () => {
+        queueMicrotask(() => {
+          onUrl('readest://book/abc');
+          onUrl('opds://authorize/#access_token=AT&state=S');
+        });
+      }),
+    });
+
+    const redirect = await openDesktopAuthSession(
+      'https://auth.example/authorize?state=S',
+      'opds://authorize/',
+      deps,
+    );
+
+    expect(deps.openDefaultBrowser).toHaveBeenCalledWith('https://auth.example/authorize?state=S');
+    expect(redirect).toBe('opds://authorize/#access_token=AT&state=S');
+  });
+
+  // A redirect that answers another sign-in (an earlier Sign In click's
+  // browser tab) would end this one with a state mismatch.
+  test('waits for the redirect carrying its own state', async () => {
+    let onUrl!: (url: string) => void;
+    const deps = baseDeps({
+      subscribeRedirects: vi.fn(async (cb) => {
+        onUrl = cb;
+        return () => {};
+      }),
+      openDefaultBrowser: vi.fn(async () => {
+        queueMicrotask(() => {
+          onUrl('opds://authorize/#access_token=OLD&state=EARLIER');
+          onUrl('opds://authorize/?error=access_denied&state=EARLIER');
+          onUrl('opds://authorize/#access_token=AT&state=S');
+        });
+      }),
+    });
+
+    expect(
+      await openDesktopAuthSession(
+        'https://auth.example/authorize?state=S',
+        'opds://authorize/',
+        deps,
+      ),
+    ).toBe('opds://authorize/#access_token=AT&state=S');
+  });
+
+  // The page abandons a sign-in when it is left or started again.
+  test('stops waiting, and opens no fallback browser, once aborted', async () => {
+    const unlisten = vi.fn();
+    const deps = baseDeps({
+      subscribeRedirects: vi.fn(async () => unlisten),
+      fallbackDelayMs: 10,
+    });
+    const abort = new AbortController();
+
+    const session = openDesktopAuthSession(
+      'https://auth.example/authorize',
+      'opds://authorize/',
+      deps,
+      abort.signal,
+    );
+    await delay(0);
+    abort.abort(new Error('left'));
+    await expect(session).rejects.toThrow('left');
+    expect(unlisten).toHaveBeenCalled();
+    await delay(30);
+    expect(deps.spawnFreshBrowser).not.toHaveBeenCalled();
+  });
+
+  // Abandoned while the browser is still starting: the caller hears at once,
+  // and nothing is left rejecting unobserved.
+  test('ends at once when aborted before the browser has opened', async () => {
+    const unlisten = vi.fn();
+    const deps = baseDeps({
+      subscribeRedirects: vi.fn(async () => unlisten),
+      openDefaultBrowser: vi.fn(() => new Promise<void>(() => {})),
+    });
+    const abort = new AbortController();
+
+    const session = openDesktopAuthSession(
+      'https://auth.example/authorize',
+      'opds://authorize/',
+      deps,
+      abort.signal,
+    );
+    await delay(0);
+    abort.abort(new Error('left'));
+    await expect(session).rejects.toThrow('left');
+    expect(unlisten).toHaveBeenCalled();
+  });
+
+  test('stops waiting at once when the browser cannot be opened', async () => {
+    const unlisten = vi.fn();
+    const deps = baseDeps({
+      subscribeRedirects: vi.fn(async () => unlisten),
+      openDefaultBrowser: vi.fn(async () => {
+        throw new Error('no browser');
+      }),
+      fallbackDelayMs: 10,
+    });
+
+    await expect(
+      openDesktopAuthSession('https://auth.example/authorize', 'opds://authorize/', deps),
+    ).rejects.toThrow('no browser');
+    expect(unlisten).toHaveBeenCalled();
+    // The cold-browser fallback would open the page for a sign-in nobody awaits.
+    await delay(30);
+    expect(deps.spawnFreshBrowser).not.toHaveBeenCalled();
   });
 });

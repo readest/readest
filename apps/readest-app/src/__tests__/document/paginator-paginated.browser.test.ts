@@ -779,11 +779,25 @@ describe('Paginator multi-view architecture (browser)', () => {
         swipe.scrollBy(-back[0], -back[1]);
       };
 
+      // A turn can outrun the next section's load onto its blank placeholder.
+      // The page relocates once the section renders, at its first page: with
+      // two columns that can be the spread before, beside the end of the
+      // section before. A turn made on the placeholder meanwhile stays put
+      // (foliate-js#202). So turn on once the page has relocated, as a reader
+      // turns on once it shows, and turn again when it was held or put back.
+      let relocates = 0;
+      paginator.addEventListener('relocate', () => relocates++);
       let last = at();
       for (let i = 0; i < 300 && loaded().includes(first); i++) {
+        const count = relocates;
         await paginator.next();
+        if (paginator.atEnd) break; // book end
+        await vi.waitFor(
+          () => expect(relocates, 'the page relocates once it renders').toBeGreaterThan(count),
+          { timeout: 5000 },
+        );
         const now = at();
-        if (now.index === last.index && now.page === last.page) break; // book end
+        if (now.index === last.index && now.page === last.page) continue;
         expectOneTurn(last, now, 1);
         expectDragFollows();
         last = now;

@@ -131,6 +131,32 @@ describe('customOPDSStore', () => {
     });
   });
 
+  // #8711: adding a catalog that is already there replaces it; the token from
+  // its sign-in, kept only on this device, stays.
+  describe('addCatalog over an existing catalog', () => {
+    test('keeps its sign-in token', () => {
+      const { addCatalog } = useCustomOPDSStore.getState();
+      addCatalog({ id: 'l1', name: 'Shelf', url: 'https://example.com/opds', accessToken: 'AT' });
+      const again = addCatalog({ id: 'l2', name: 'Shelf', url: 'https://EXAMPLE.com/opds' });
+      expect(again.accessToken).toBe('AT');
+      expect(useCustomOPDSStore.getState().catalogs).toHaveLength(1);
+    });
+
+    // Removing a catalog is how its sign-in ends.
+    test('not once it was removed', () => {
+      const { addCatalog, removeCatalog } = useCustomOPDSStore.getState();
+      const cat = addCatalog({
+        id: 'l1',
+        name: 'Shelf',
+        url: 'https://example.com/opds',
+        accessToken: 'AT',
+      });
+      removeCatalog(cat.id);
+      const again = addCatalog({ id: 'l2', name: 'Shelf', url: 'https://example.com/opds' });
+      expect(again.accessToken).toBeUndefined();
+    });
+  });
+
   describe('updateCatalog', () => {
     test('publishes the upsert for non-URL patches', () => {
       const cat = useCustomOPDSStore.getState().addCatalog({
@@ -157,6 +183,23 @@ describe('customOPDSStore', () => {
         .updateCatalog(cat.id, { url: 'https://other.example/opds' });
       expect(updated!.contentId).toBe(computeOpdsCatalogContentId('https://other.example/opds'));
       expect(updated!.contentId).not.toBe(cat.contentId);
+    });
+
+    // #8711: the sign-in token belongs to the catalog's origin; an edit that
+    // moves the catalog elsewhere would hand it to the new host.
+    test('drops the sign-in token when the URL moves to another origin', () => {
+      const { addCatalog, updateCatalog } = useCustomOPDSStore.getState();
+      const cat = addCatalog({
+        id: 'l1',
+        name: 'Shelf',
+        url: 'https://example.com/opds',
+        accessToken: 'AT',
+      });
+      expect(updateCatalog(cat.id, { name: 'My shelf' })!.accessToken).toBe('AT');
+      expect(updateCatalog(cat.id, { url: 'https://example.com/opds/v2' })!.accessToken).toBe('AT');
+      expect(
+        updateCatalog(cat.id, { url: 'https://other.example/opds' })!.accessToken,
+      ).toBeUndefined();
     });
 
     test('no-op on tombstoned entry', () => {
@@ -229,6 +272,46 @@ describe('customOPDSStore', () => {
       expect(merged?.username).toBe('alice');
       expect(merged?.password).toBe('hunter2');
       expect(publishReplicaUpsert).not.toHaveBeenCalled();
+    });
+
+    // #8711: the token from an OPDS sign-in never syncs, so a remote update
+    // can't carry it and must not drop it.
+    test('keeps the device-local sign-in token when overlaying a remote update', () => {
+      const local = useCustomOPDSStore.getState().addCatalog({
+        id: 'l1',
+        name: 'Local',
+        url: 'https://example.com/opds',
+        accessToken: 'AT',
+      });
+      useCustomOPDSStore.getState().applyRemoteCatalog({
+        id: local.contentId!,
+        contentId: local.contentId,
+        name: 'Renamed remotely',
+        url: 'https://example.com/opds',
+      });
+      const merged = useCustomOPDSStore.getState().findByContentId(local.contentId!);
+      expect(merged?.name).toBe('Renamed remotely');
+      expect(merged?.accessToken).toBe('AT');
+    });
+
+    // Removing a catalog ends its sign-in, even if a pull revives the row.
+    test('brings back no sign-in token for a catalog removed here', () => {
+      const { addCatalog, removeCatalog, applyRemoteCatalog, findByContentId } =
+        useCustomOPDSStore.getState();
+      const local = addCatalog({
+        id: 'l1',
+        name: 'Local',
+        url: 'https://example.com/opds',
+        accessToken: 'AT',
+      });
+      removeCatalog(local.id);
+      applyRemoteCatalog({
+        id: local.contentId!,
+        contentId: local.contentId,
+        name: 'Local',
+        url: 'https://example.com/opds',
+      });
+      expect(findByContentId(local.contentId!)?.accessToken).toBeUndefined();
     });
   });
 

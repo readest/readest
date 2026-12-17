@@ -185,6 +185,36 @@ describe('TxtToEpubConverter', () => {
     }
   });
 
+  it('writes short chapters without a Blob round trip', async () => {
+    const chapterBlobs: string[] = [];
+    vi.stubGlobal(
+      'Blob',
+      class extends Blob {
+        constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+          super(parts, options);
+          if (typeof parts?.[0] === 'string' && parts[0].includes('<body>')) {
+            chapterBlobs.push(parts[0]);
+          }
+        }
+      },
+    );
+    // Hold the clock so no chapter is written through a Blob to yield.
+    vi.spyOn(performance, 'now').mockReturnValue(0);
+    try {
+      const book = readFileSync(
+        new URL('../fixtures/data/sample-alice.txt', import.meta.url),
+        'utf8',
+      );
+      const converter = new TxtToEpubConverter();
+      const result = await converter.convert({ file: new File([book], 'alice.txt') });
+      expect(result.chapterCount).toBeGreaterThan(10);
+      expect(chapterBlobs).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+
   it.each([
     ['eight line feeds', '\n'.repeat(8)],
     ['eight CRLFs', '\r\n'.repeat(8)],

@@ -497,12 +497,25 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
     }
   }, [state]);
 
-  // Auto-scroll: keep highlighted word in view. Suppressed while the user is
-  // selecting text or has the dictionary open, so the panel does not yank the
-  // selection out from under them (#4475).
+  // Auto-scroll the context a window at a time: the highlighted word reads down
+  // from the second line, and once it reaches the second-to-last line (or
+  // leaves the view) its line becomes the second line again; in a panel under
+  // two lines tall (a short window) it goes to the top line instead. Suppressed
+  // while the user is selecting text or has the dictionary open, so the panel
+  // does not yank the selection out from under them (#4475).
   useEffect(() => {
     if (contextCollapsed || lookup || dict) return;
-    contextWordRef.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    const word = contextWordRef.current;
+    const scroller = contextPanelRef.current?.parentElement;
+    if (!word || !scroller) return;
+    const lineHeight = parseFloat(getComputedStyle(contextPanelRef.current!).lineHeight);
+    const rect = word.getBoundingClientRect();
+    const lineTop =
+      rect.top + rect.height / 2 - lineHeight / 2 - scroller.getBoundingClientRect().top;
+    const line = Math.round(lineTop / lineHeight);
+    const lines = Math.round(scroller.clientHeight / lineHeight);
+    const target = scroller.clientHeight < 2 * lineHeight ? 0 : lineHeight;
+    if (line < 1 || line >= lines - 2) scroller.scrollTop += lineTop - target;
   }, [state.currentIndex, contextCollapsed, lookup, dict]);
 
   useEffect(() => {
@@ -678,12 +691,14 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
   }, []);
 
   // Android sends no touchend once a long press has selected a word (the page
-  // gets touchcancel), so the pill follows the selection itself. A collapse
-  // leaves the pill: tapping it collapses the selection too. Android's floating
-  // menu is kept off the selection, as on the book page and in Paragraph Mode,
-  // so it doesn't cover the pill.
+  // gets touchcancel), so the pill follows the selection itself, and goes when
+  // the selection leaves the panel (pressing the pill keeps it, see below).
+  // Android's floating menu is kept off the selection, as on the book page and
+  // in Paragraph Mode, so it doesn't cover the pill. Hiding the context removes
+  // the selected text without a selectionchange, so both go with it.
   const isAndroidApp = !!appService?.isAndroidApp;
   useEffect(() => {
+    if (contextCollapsed) return;
     let menuSuppressed = false;
     const syncMenu = (suppressed: boolean) => {
       if (!isAndroidApp || menuSuppressed === suppressed) return;
@@ -698,13 +713,15 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
         !!contextPanelRef.current?.contains(selection.anchorNode);
       syncMenu(inPanel);
       if (inPanel) handleContextSelection();
+      else setLookup(null);
     };
     document.addEventListener('selectionchange', handleSelectionChange);
     return () => {
       document.removeEventListener('selectionchange', handleSelectionChange);
       syncMenu(false);
+      setLookup(null);
     };
-  }, [isAndroidApp, handleContextSelection]);
+  }, [isAndroidApp, handleContextSelection, contextCollapsed]);
 
   const openLookup = useCallback(() => {
     if (!lookup) return;
@@ -1576,6 +1593,9 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
             backgroundColor: accentColor,
             color: bgColor,
           }}
+          // Pressing the pill would collapse the selection and take the pill
+          // away before the click.
+          onMouseDown={(e) => e.preventDefault()}
           onClick={openLookup}
         >
           <IoSearch className='h-4 w-4' />
