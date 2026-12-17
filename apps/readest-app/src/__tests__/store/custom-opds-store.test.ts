@@ -293,6 +293,26 @@ describe('customOPDSStore', () => {
       expect(merged?.name).toBe('Renamed remotely');
       expect(merged?.accessToken).toBe('AT');
     });
+
+    // Removing a catalog ends its sign-in, even if a pull revives the row.
+    test('brings back no sign-in token for a catalog removed here', () => {
+      const { addCatalog, removeCatalog, applyRemoteCatalog, findByContentId } =
+        useCustomOPDSStore.getState();
+      const local = addCatalog({
+        id: 'l1',
+        name: 'Local',
+        url: 'https://example.com/opds',
+        accessToken: 'AT',
+      });
+      removeCatalog(local.id);
+      applyRemoteCatalog({
+        id: local.contentId!,
+        contentId: local.contentId,
+        name: 'Local',
+        url: 'https://example.com/opds',
+      });
+      expect(findByContentId(local.contentId!)?.accessToken).toBeUndefined();
+    });
   });
 
   describe('softDeleteByContentId', () => {

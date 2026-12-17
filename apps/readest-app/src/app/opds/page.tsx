@@ -176,7 +176,7 @@ export default function BrowserPage() {
   const customHeadersRef = useRef<Record<string, string>>({});
   // A sign-in token, and the URL of the catalog or feed whose origin it is for.
   const signInRef = useRef<{ url: string; accessToken?: string }>({ url: '' });
-  const signInAttemptRef = useRef(0);
+  const signInAbortRef = useRef<AbortController | null>(null);
   // The saved catalog whose certificate choice applies (to its own origin).
   const certOwnerRef = useRef<SelfSignedCertOption & { url?: string }>({});
   const startURLRef = useRef<string | null | undefined>(undefined);
@@ -487,11 +487,12 @@ export default function BrowserPage() {
 
   const handleSignIn = useCallback(async () => {
     if (!authRequest) return;
-    // Clicking again starts a new sign-in; an older one that ends later is ignored.
-    const attempt = ++signInAttemptRef.current;
+    // Clicking again starts a new sign-in and abandons the one under way.
+    signInAbortRef.current?.abort();
+    const { signal } = (signInAbortRef.current = new AbortController());
     try {
-      const token = await signInToOPDSCatalog(authRequest.doc);
-      if (attempt !== signInAttemptRef.current) return;
+      const token = await signInToOPDSCatalog(authRequest.doc, signal);
+      if (signal.aborted) return;
       // The token is for the origin that asked for it.
       signInRef.current = { url: authRequest.url, accessToken: token };
       const catalogUrl = certOwnerRef.current.url;
@@ -510,22 +511,17 @@ export default function BrowserPage() {
           await saveCustomOPDSCatalogs(envConfig);
         }
       }
-      if (attempt !== signInAttemptRef.current) return;
+      if (signal.aborted) return;
       loadOPDS(authRequest.url, authRequest.options);
     } catch (e) {
-      if (attempt !== signInAttemptRef.current) return;
+      if (signal.aborted) return;
       console.warn('OPDS sign-in failed:', e);
       eventDispatcher.dispatch('toast', { type: 'error', message: _('Failed to connect') });
     }
   }, [authRequest, envConfig, loadOPDS, _]);
 
   // Leaving the sign-in view, or the page, abandons a sign-in still under way.
-  useEffect(
-    () => () => {
-      signInAttemptRef.current++;
-    },
-    [viewMode, authRequest],
-  );
+  useEffect(() => () => signInAbortRef.current?.abort(), [viewMode, authRequest]);
 
   const handleNavigate = useCallback(
     (url: string, isSearch = false) => {

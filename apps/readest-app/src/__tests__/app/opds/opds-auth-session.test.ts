@@ -25,6 +25,8 @@ const DOC: OPDSAuthDocument = {
   authenticate: 'https://auth.ebooks.com/connect/authorize?scope=library%20download',
 };
 
+const SIGNAL = new AbortController().signal;
+
 /** The provider's answer to an authorize URL: the token on the shared callback. */
 const callbackFor = (authUrl: string, token = 'AT') =>
   `opds://authorize/#access_token=${token}&token_type=Bearer&state=${new URL(authUrl).searchParams.get('state')}`;
@@ -40,10 +42,13 @@ describe('signInToOPDSCatalog', () => {
     h.os = 'windows';
     h.openDesktopAuthSession.mockImplementation(async (url: string) => callbackFor(url));
 
-    expect(await signInToOPDSCatalog(DOC)).toBe('AT');
-    const [authUrl, redirectUri] = h.openDesktopAuthSession.mock.calls[0]!;
+    const { signal } = new AbortController();
+    expect(await signInToOPDSCatalog(DOC, signal)).toBe('AT');
+    const [authUrl, redirectUri, , abort] = h.openDesktopAuthSession.mock.calls[0]!;
     expect(new URL(authUrl).searchParams.get('redirect_uri')).toBe('opds://authorize/');
     expect(redirectUri).toBe('opds://authorize/');
+    // Leaving the sign-in ends the wait for its browser.
+    expect(abort).toBe(signal);
   });
 
   it('signs in through a Custom Tab on Android', async () => {
@@ -52,7 +57,7 @@ describe('signInToOPDSCatalog', () => {
       redirectUrl: callbackFor(authUrl),
     }));
 
-    expect(await signInToOPDSCatalog(DOC)).toBe('AT');
+    expect(await signInToOPDSCatalog(DOC, SIGNAL)).toBe('AT');
     expect(h.authWithCustomTab.mock.calls[0]![0].callbackUrl).toBe('opds://authorize/');
   });
 
@@ -62,7 +67,7 @@ describe('signInToOPDSCatalog', () => {
       redirectUrl: callbackFor(authUrl),
     }));
 
-    expect(await signInToOPDSCatalog(DOC)).toBe('AT');
+    expect(await signInToOPDSCatalog(DOC, SIGNAL)).toBe('AT');
     expect(h.authWithSafari.mock.calls[0]![0].callbackScheme).toBe('opds');
   });
 
@@ -73,9 +78,9 @@ describe('signInToOPDSCatalog', () => {
       firstUrl = url;
       return callbackFor(url);
     });
-    await signInToOPDSCatalog(DOC);
+    await signInToOPDSCatalog(DOC, SIGNAL);
 
     h.openDesktopAuthSession.mockImplementationOnce(async () => callbackFor(firstUrl));
-    await expect(signInToOPDSCatalog(DOC)).rejects.toThrow(/another sign-in/);
+    await expect(signInToOPDSCatalog(DOC, SIGNAL)).rejects.toThrow(/another sign-in/);
   });
 });

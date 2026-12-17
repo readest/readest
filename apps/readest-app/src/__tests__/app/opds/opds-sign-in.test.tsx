@@ -184,6 +184,8 @@ describe('OPDS sign-in (#8711)', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(h.requests).toHaveLength(requests);
+    // And the browser session behind it stops waiting.
+    expect((h.signIn.mock.calls[0]![1] as AbortSignal).aborted).toBe(true);
   });
 
   // A sync gives a catalog added on this device its synced id.

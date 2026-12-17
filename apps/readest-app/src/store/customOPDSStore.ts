@@ -243,8 +243,8 @@ export const useCustomOPDSStore = create<OPDSStoreState>((set, get) => ({
           ...catalog,
           username: catalog.username ?? old.username,
           password: catalog.password ?? old.password,
-          // Never synced, so only this device has it.
-          accessToken: old.accessToken,
+          // Never synced, so only this device has it; removing ends it.
+          accessToken: old.deletedAt ? undefined : old.accessToken,
           // Preserve the previously-applied cipher fingerprint when
           // the orchestrator didn't attach a fresh one (e.g., row
           // carried no cipher fields, or every decrypt failed).

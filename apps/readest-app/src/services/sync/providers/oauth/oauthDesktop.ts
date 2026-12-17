@@ -212,14 +212,17 @@ const awaitRedirectWithFallback = (
 /**
  * Open `authUrl` in the default browser and resolve with the redirect the OS
  * routes back to `redirectUri`, for a sign-in that ends there rather than in a
- * code exchange (the OPDS implicit grant, #8711). Same fallback and deadline.
+ * code exchange (the OPDS implicit grant, #8711). Same fallback and deadline;
+ * `signal` abandons the sign-in.
  */
 export const openDesktopAuthSession = async (
   authUrl: string,
   redirectUri: string,
   deps: DesktopDeepLinkDeps = defaultDesktopDeepLinkDeps,
+  signal?: AbortSignal,
 ): Promise<string> => {
   const launch = new AbortController();
+  signal?.addEventListener('abort', () => launch.abort(signal.reason), { once: true });
   const redirect = awaitRedirectWithFallback(redirectUri, Promise.resolve(authUrl), deps, {
     // An earlier sign-in's browser tab can still answer; only this one ends it.
     state: new URL(authUrl).searchParams.get('state'),

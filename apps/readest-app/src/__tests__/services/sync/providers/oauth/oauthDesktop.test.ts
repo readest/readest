@@ -194,6 +194,29 @@ describe('openDesktopAuthSession', () => {
     ).toBe('opds://authorize/#access_token=AT&state=S');
   });
 
+  // The page abandons a sign-in when it is left or started again.
+  test('stops waiting, and opens no fallback browser, once aborted', async () => {
+    const unlisten = vi.fn();
+    const deps = baseDeps({
+      subscribeRedirects: vi.fn(async () => unlisten),
+      fallbackDelayMs: 10,
+    });
+    const abort = new AbortController();
+
+    const session = openDesktopAuthSession(
+      'https://auth.example/authorize',
+      'opds://authorize/',
+      deps,
+      abort.signal,
+    );
+    await delay(0);
+    abort.abort(new Error('left'));
+    await expect(session).rejects.toThrow('left');
+    expect(unlisten).toHaveBeenCalled();
+    await delay(30);
+    expect(deps.spawnFreshBrowser).not.toHaveBeenCalled();
+  });
+
   test('stops waiting at once when the browser cannot be opened', async () => {
     const unlisten = vi.fn();
     const deps = baseDeps({
