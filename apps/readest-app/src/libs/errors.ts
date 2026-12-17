@@ -1,5 +1,6 @@
 export type SyncErrorCode =
   | 'TIMEOUT'
+  | 'RATE_LIMITED'
   | 'AUTH'
   | 'QUOTA_EXCEEDED'
   | 'CLOCK_SKEW'

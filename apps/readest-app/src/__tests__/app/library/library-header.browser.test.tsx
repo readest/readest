@@ -126,14 +126,21 @@ describe('library search history layout', () => {
 });
 
 describe('library search actions', () => {
-  it('keeps native window button clearance in a narrow RTL window', async () => {
-    await page.viewport(390, 900);
-    document.documentElement.dir = 'rtl';
-    platform.trafficLightVisible = true;
-    const { container } = renderHeader();
-    const header = container.querySelector('.titlebar')!;
-    expect(getComputedStyle(header).paddingLeft).toBe('64px');
-  });
+  for (const width of [390, 1200]) {
+    it(`keeps native window button clearance and the start padding at ${width}px in RTL`, async () => {
+      await page.viewport(width, 900);
+      document.documentElement.dir = 'rtl';
+      const start = getComputedStyle(renderHeader().container.querySelector('.titlebar')!);
+      const startPadding = start.paddingRight;
+      cleanup();
+      platform.trafficLightVisible = true;
+      const header = getComputedStyle(renderHeader().container.querySelector('.titlebar')!);
+      expect(header.paddingLeft).toBe('64px');
+      // The traffic lights take the left (end) side; the right (start) side
+      // keeps the padding it has without them.
+      expect(header.paddingRight).toBe(startPadding);
+    });
+  }
   for (const width of [320, 360]) {
     for (const dir of ['ltr', 'rtl']) {
       it(`keeps narrow search actions reachable at ${width}px in ${dir}`, async () => {
@@ -179,6 +186,7 @@ describe('library search actions', () => {
           expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
         });
       }
+      if (width <= 480) continue;
       it(`centers Select Books between Import and the input end at ${width}px in ${dir}`, async () => {
         await page.viewport(width, 900);
         document.documentElement.dir = dir;
@@ -202,6 +210,33 @@ describe('library search actions', () => {
         );
       });
     }
+  }
+  for (const dir of ['ltr', 'rtl']) {
+    it(`brings Select Books closer to Import on a phone in ${dir}`, async () => {
+      document.documentElement.dir = dir;
+      const distanceAt = async (width: number) => {
+        await page.viewport(width, 900);
+        const { getByRole } = renderHeader();
+        const plusButton = getByRole('button', { name: 'Import Books' });
+        const selectButton = getByRole('button', { name: 'Select Books' });
+        const plus = plusButton.getBoundingClientRect();
+        const select = selectButton.getBoundingClientRect();
+        // A tap anywhere on either button still lands on that button.
+        for (const button of [plusButton, selectButton]) {
+          const box = button.getBoundingClientRect();
+          const y = (box.top + box.bottom) / 2;
+          for (let x = box.left + 0.5; x < box.right; x += 1) {
+            expect(document.elementFromPoint(x, y)?.closest('button')).toBe(button);
+          }
+        }
+        cleanup();
+        return Math.abs((select.left + select.right - plus.left - plus.right) / 2);
+      };
+      const wide = await distanceAt(768);
+      for (const width of [320, 390]) {
+        expect(await distanceAt(width)).toBeLessThan(wide);
+      }
+    });
   }
 });
 

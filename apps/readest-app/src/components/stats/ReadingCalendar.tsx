@@ -345,7 +345,7 @@ const ReadingCalendar: React.FC<ReadingCalendarProps> = ({ db, daily }) => {
             onClick={() => changeMonth(-1)}
             className='btn btn-ghost btn-circle size-11 min-h-11 p-0 disabled:bg-transparent'
           >
-            <MdChevronLeft className='size-5 rtl:rotate-180' />
+            <MdChevronLeft className='size-5 rtl:-scale-x-100' />
           </button>
           <button
             type='button'
@@ -354,7 +354,7 @@ const ReadingCalendar: React.FC<ReadingCalendarProps> = ({ db, daily }) => {
             onClick={() => changeMonth(1)}
             className='btn btn-ghost btn-circle size-11 min-h-11 p-0 disabled:bg-transparent'
           >
-            <MdChevronRight className='size-5 rtl:rotate-180' />
+            <MdChevronRight className='size-5 rtl:-scale-x-100' />
           </button>
           <button
             type='button'
@@ -488,9 +488,7 @@ const ReadingCalendar: React.FC<ReadingCalendarProps> = ({ db, daily }) => {
               {!!speed && (
                 <p className='flex flex-wrap gap-x-2'>
                   <span>{_('Reading Speed')}</span>
-                  <span dir='auto' className='tabular-nums'>
-                    {speed}
-                  </span>
+                  <span className='flex flex-col items-start tabular-nums'>{speed}</span>
                 </p>
               )}
             </div>

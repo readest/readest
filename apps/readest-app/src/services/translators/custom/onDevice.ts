@@ -1,6 +1,11 @@
 import { type as osType } from '@tauri-apps/plugin-os';
 import { isTauriAppPlatform } from '@/services/environment';
-import { cancelOnDeviceLLM, getOnDeviceLLMStatus, onDeviceLLMGenerate } from '@/utils/bridge';
+import {
+  cancelOnDeviceLLM,
+  getOnDeviceLLMStatus,
+  type OnDeviceLLMFormat,
+  onDeviceLLMGenerate,
+} from '@/utils/bridge';
 import { stubTranslation as _, uniqueId } from '@/utils/misc';
 import type { CustomTranslator } from '@/types/translation';
 
@@ -93,6 +98,7 @@ export const generateOnDeviceText = async (
     prompt: string;
     maxOutputTokens?: number;
     abortSignal: AbortSignal;
+    format?: OnDeviceLLMFormat;
     onText?: (text: string) => void | Promise<void>;
   },
 ): Promise<string> => {
@@ -108,6 +114,7 @@ export const generateOnDeviceText = async (
       prompt: options.prompt,
       temperature: config.temperature,
       maxTokens: options.maxOutputTokens,
+      format: options.format,
     });
     abortSignal.throwIfAborted();
     await options.onText?.(text);

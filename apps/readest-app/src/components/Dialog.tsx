@@ -2,7 +2,7 @@ import clsx from 'clsx';
 import React, { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { OverlayScrollbarsComponent } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
-import { MdArrowBackIosNew, MdArrowForwardIos } from 'react-icons/md';
+import { MdArrowBackIosNew } from 'react-icons/md';
 import { useEnv } from '@/context/EnvContext';
 import { useDrag } from '@/hooks/useDrag';
 import { useThemeStore } from '@/store/themeStore';
@@ -10,9 +10,9 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useDeviceControlStore } from '@/store/deviceStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { impactFeedback } from '@tauri-apps/plugin-haptics';
-import { getDirFromUILanguage } from '@/utils/rtl';
 import { eventDispatcher } from '@/utils/event';
 import { getHorizontalInsetStyle } from '@/utils/insets';
+import { focusEnd, hasTabStopAhead } from '@/utils/tabFocus';
 import { Overlay } from './Overlay';
 
 const VELOCITY_THRESHOLD = 0.5;
@@ -23,29 +23,6 @@ const SNAP_THRESHOLD = 0.2;
 const SWIPE_DISMISS_THRESHOLD = 8;
 // How long the modal takes to fade and scale away once `isOpen` goes false.
 const CLOSE_TRANSITION_MS = 300;
-
-// Elements that can take Tab focus; `tabIndex`, layout and visibility filter
-// the rest (`visibility: hidden` keeps a layout box but can't take focus).
-const TABBABLE =
-  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), ' +
-  'textarea:not(:disabled), iframe, summary, [contenteditable], [tabindex]';
-
-const getTabbables = (root: HTMLElement) =>
-  Array.from(root.querySelectorAll<HTMLElement>(TABBABLE)).filter(
-    (el) =>
-      el.tabIndex >= 0 &&
-      el.getClientRects().length > 0 &&
-      getComputedStyle(el).visibility !== 'hidden',
-  );
-
-const isSameRadioGroup = (a: Element, b: Element) =>
-  a instanceof HTMLInputElement &&
-  b instanceof HTMLInputElement &&
-  a.type === 'radio' &&
-  b.type === 'radio' &&
-  !!a.name &&
-  a.name === b.name &&
-  a.form === b.form;
 
 interface DialogProps {
   id?: string;
@@ -126,7 +103,6 @@ const Dialog: React.FC<DialogProps> = ({
   // A mobile sheet sized by its content (a confirmation) rests at the bottom,
   // short of the screen's top, like a snapped one.
   const [isContentHeightSheet, setIsContentHeightSheet] = useState(false);
-  const [isRtl] = useState(() => getDirFromUILanguage() === 'rtl');
   const dialogRef = useRef<HTMLDialogElement>(null);
   // Where the finger sits relative to the sheet's top edge, so the sheet slides
   // with it instead of snapping its top edge under it — the drag handle sits at
@@ -208,11 +184,6 @@ const Dialog: React.FC<DialogProps> = ({
   // button; a shorter one is dismissed by its handle, backdrop or own actions.
   const isFullHeightSheet = !isContentHeightSheet && (fullScreen || isFullHeightInMobile);
 
-  const focusEnd = (dialog: HTMLElement, last: boolean) => {
-    const tabbables = getTabbables(dialog);
-    (tabbables[last ? tabbables.length - 1 : 0] ?? dialog).focus();
-  };
-
   // `<dialog open>` without showModal() leaves the page behind it focusable, so
   // Tab would walk out to it (#8007). When nothing focusable lies ahead inside
   // the dialog, wrap to its other end. Only a Tab that starts inside acts: a
@@ -235,17 +206,7 @@ const Dialog: React.FC<DialogProps> = ({
       focusEnd(cover, event.shiftKey);
       return;
     }
-    const ahead = event.shiftKey
-      ? Node.DOCUMENT_POSITION_PRECEDING
-      : Node.DOCUMENT_POSITION_FOLLOWING;
-    // The rest of a radio group isn't a Tab stop: Tab leaves the group.
-    const hasNext = getTabbables(dialog).some(
-      (el) =>
-        el !== active &&
-        !isSameRadioGroup(el, active) &&
-        active.compareDocumentPosition(el) & ahead,
-    );
-    if (!hasNext) {
+    if (!hasTabStopAhead(dialog, active, event.shiftKey)) {
       event.preventDefault();
       focusEnd(dialog, event.shiftKey);
       return;
@@ -481,7 +442,6 @@ const Dialog: React.FC<DialogProps> = ({
         'modal sm:min-w-90 z-50 h-full w-full items-start! bg-transparent! sm:w-full sm:items-center!',
         className,
       )}
-      dir={isRtl ? 'rtl' : undefined}
     >
       <Overlay
         captureBlocking={isOpen}
@@ -557,11 +517,7 @@ const Dialog: React.FC<DialogProps> = ({
                   isFullHeightSheet ? 'flex' : 'hidden',
                 )}
               >
-                {isRtl ? (
-                  <MdArrowForwardIos size={iconSize22} />
-                ) : (
-                  <MdArrowBackIosNew size={iconSize22} />
-                )}
+                <MdArrowBackIosNew size={iconSize22} className='rtl:-scale-x-100' />
               </button>
               <div className='z-15 pointer-events-none absolute inset-0 flex h-11 items-center justify-center'>
                 <span className='line-clamp-1 text-center font-bold'>{title ?? ''}</span>
@@ -572,7 +528,7 @@ const Dialog: React.FC<DialogProps> = ({
                 onClick={onClose}
                 disabled={!dismissible}
                 className={
-                  'bg-base-300/65 eink:bg-transparent btn btn-ghost btn-circle ml-auto hidden h-6 min-h-6 w-6 focus:outline-hidden sm:flex'
+                  'bg-base-300/65 eink:bg-transparent btn btn-ghost btn-circle ms-auto hidden h-6 min-h-6 w-6 focus:outline-hidden sm:flex'
                 }
               >
                 <svg

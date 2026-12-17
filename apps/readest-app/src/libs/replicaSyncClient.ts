@@ -26,6 +26,8 @@ const statusToDefaultCode = (status: number): SyncErrorCode => {
   if (status === 409) return 'CLOCK_SKEW';
   if (status === 413) return 'VALIDATION';
   if (status === 422) return 'VALIDATION';
+  // Throttled: retry later as is, never read as a row rejection.
+  if (status === 429) return 'RATE_LIMITED';
   if (status >= 500) return 'SERVER';
   return 'VALIDATION';
 };

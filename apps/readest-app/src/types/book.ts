@@ -6,7 +6,7 @@ import { TTSHighlightGranularity } from '@/services/tts/types';
 import { TTSMediaMetadataMode } from '@/services/tts/types';
 import { TTSPlayerStyle } from '@/services/tts/types';
 import type { AnnotationLinkType } from '@/utils/deeplink';
-import { AnnotationToolType } from './annotator';
+import { AnnotationToolbarItem, AnnotationToolType } from './annotator';
 
 export type BookFormat =
   | 'EPUB'
@@ -19,6 +19,8 @@ export type BookFormat =
   | 'FBZ'
   | 'TXT'
   | 'MD'
+  // A zip of one Markdown file and its images: a TextPack, or a plain .zip (#8341)
+  | 'TEXTBUNDLE'
   | 'HTML'
   // Streaming audiobook from an Audiobookshelf server; filePath is abs://<serverId>/<itemId>
   | 'ABS'
@@ -327,6 +329,8 @@ export interface BookStyle {
   textIndent: number;
   fullJustification: boolean;
   hyphenation: boolean;
+  /* Hide runs of <br> and blank paragraphs. Set per book. */
+  removeBlankLines: boolean;
   theme: string;
   backgroundTextureId: string;
   backgroundOpacity: number;
@@ -343,6 +347,8 @@ export interface BookStyle {
   dialogueHighlightWeight: 'normal' | 'slightly-heavier' | 'bold';
   userStylesheet: string;
   userUIStylesheet: string;
+  // When a book's own stylesheets were last applied: the clock they sync on (#8245).
+  userStylesheetsUpdatedAt?: number;
 
   overrideFont: boolean;
   overrideLayout: boolean;
@@ -457,6 +463,9 @@ export interface ViewConfig {
   readingRulerStyle: 'band' | 'line';
   readingRulerLineColor: string;
   readingRulerLineThickness: number;
+
+  /** The X-Ray keeps to what was read; off for a book, it covers the whole book (#8229). */
+  xraySpoilerFree: boolean;
 }
 
 export interface TTSConfig {
@@ -478,6 +487,8 @@ export interface TTSConfig {
   ttsSkipInlineAnnotations: boolean;
   // Sentence-by-sentence Read Aloud: pause after every sentence (#5233).
   ttsPauseAfterSentence: boolean;
+  // Progressive reveal: mask unread text ahead of the active highlight.
+  ttsHideTextAhead: boolean;
 }
 
 export interface TranslatorConfig {
@@ -496,6 +507,10 @@ export interface TranslatorConfig {
   translationFontSize: number;
   /** Translated text color as a hex string; '' follows the book. */
   translationColor: string;
+  /** Translated text opacity, from MIN_TRANSLATION_OPACITY to 1. */
+  translationOpacity: number;
+  /** Hide the translations a bilingual book carries (Immersive Translate exports). */
+  hideEmbeddedTranslation: boolean;
 }
 
 export type TranslationFont = '' | 'serif' | 'sans-serif' | 'monospace';
@@ -541,7 +556,7 @@ export interface AnnotatorConfig {
   // Hand the word back selected, with the toolbar, when an instant dictionary
   // lookup closes (#6213). Off: closing it returns straight to reading (#6454).
   keepSelectionAfterLookup: boolean;
-  annotationToolbarItems: AnnotationToolType[];
+  annotationToolbarItems: AnnotationToolbarItem[];
   copyToNotebook: boolean;
   // Copy puts the book, chapter and page after the passage (#7926).
   copyWithCitation: boolean;
@@ -716,6 +731,16 @@ export interface PageboundBookLink {
   title: string;
 }
 
+/** The NeoDB edition this file syncs to; device-local like `hardcover`. */
+export interface NeoDBBookLink {
+  /** Catalog items are per server, so a link only holds on the server it came from. */
+  server: string;
+  uuid: string;
+  title: string;
+  /** The NeoDB note posted for each highlight, by highlight id: the only notes a sync may change. */
+  notes?: Record<string, string>;
+}
+
 export interface BookConfig {
   schemaVersion?: number;
   bookHash?: string;
@@ -737,6 +762,7 @@ export interface BookConfig {
   audiobook?: PairedAudiobook;
   hardcover?: HardcoverBookLink;
   pagebound?: PageboundBookLink;
+  neodb?: NeoDBBookLink;
   /**
    * Downloaded read-aloud packs each sync destination holds, by destination
    * id. Both syncs carry it and merge it as a union, never by updatedAt, so
@@ -758,6 +784,13 @@ export interface BookConfig {
    * like widePages: it depends on this screen's zoom and size.
    */
   panX?: number;
+  /**
+   * The size of the view a fixed-layout book's zoom applies to. A manual zoom
+   * keeps its glyph size when the view changes size (#8379), so the renderer
+   * scales the saved zoom from this box to the one the book reopens in.
+   * Device-local like panX.
+   */
+  zoomBox?: { width: number; height: number };
 
   lastSyncedAtConfig?: number;
   lastSyncedAtNotes?: number;

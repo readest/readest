@@ -14,7 +14,7 @@
 
 import { describe, it, expect, afterEach, beforeAll, vi } from 'vitest';
 import { render, cleanup, fireEvent, screen } from '@testing-library/react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string) => s,
@@ -67,6 +67,46 @@ describe('Alert width stability', () => {
     expect(alertWidth()).toBe(before);
   });
 
+  it('keeps scope selection safe and the dialog stable in a narrow RTL e-ink view', async () => {
+    await page.viewport(360, 640);
+    const onConfirm = vi.fn();
+    const onConfirmDeviceOnly = vi.fn();
+    render(
+      <div data-eink='true' dir='rtl'>
+        <AlertBar>
+          <DeleteConfirmAlert
+            title='Confirm Deletion'
+            message='Are you sure to delete 4 selected books?'
+            showPurgeToggle
+            deviceOnlyCount={3}
+            onCancel={vi.fn()}
+            onConfirm={onConfirm}
+            onConfirmDeviceOnly={onConfirmDeviceOnly}
+          />
+        </AlertBar>
+      </div>,
+    );
+
+    const before = alertWidth();
+    const library = screen.getByRole<HTMLInputElement>('radio', {
+      name: 'Remove from Cloud & Device',
+    });
+    const device = screen.getByRole<HTMLInputElement>('radio', { name: 'Remove from Device Only' });
+    library.focus();
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    expect(device.checked).toBe(true);
+    expect(library.checked).toBe(false);
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onConfirmDeviceOnly).not.toHaveBeenCalled();
+    expect(alertWidth()).toBe(before);
+    expect(before).toBeLessThanOrEqual(360);
+
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    expect(onConfirmDeviceOnly).toHaveBeenCalledOnce();
+    expect(onConfirm).not.toHaveBeenCalled();
+    await page.viewport(1024, 768);
+  });
+
   it('sizes the delete popup like every other alert', () => {
     const { unmount } = render(
       <AlertBar>
@@ -110,5 +150,39 @@ describe('Alert width stability', () => {
       </AlertBar>,
     );
     expect(alertWidth()).toBe(short);
+  });
+});
+
+// #8150: daisyUI draws an unselected radio's ring at 20% ink, which nearly
+// vanishes on a grayscale e-ink panel. The scope choice must stay readable there.
+describe('Delete scope radios on e-ink', () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute('data-eink');
+    document.documentElement.removeAttribute('data-theme');
+  });
+
+  it('draws the unselected radio ring in full ink', () => {
+    document.documentElement.setAttribute('data-theme', 'default-light');
+    document.documentElement.setAttribute('data-eink', 'true');
+    render(
+      <AlertBar>
+        <DeleteConfirmAlert
+          title='Confirm Deletion'
+          message='Are you sure to delete 4 selected books?'
+          deviceOnlyCount={3}
+          onCancel={vi.fn()}
+          onConfirm={vi.fn()}
+          onConfirmDeviceOnly={vi.fn()}
+        />
+      </AlertBar>,
+    );
+    const ink = document.createElement('div');
+    ink.className = 'text-base-content';
+    document.body.appendChild(ink);
+    const inkColor = getComputedStyle(ink).color;
+    ink.remove();
+
+    const unselected = screen.getByRole('radio', { name: 'Remove from Device Only' });
+    expect(getComputedStyle(unselected).borderTopColor).toBe(inkColor);
   });
 });

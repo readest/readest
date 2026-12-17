@@ -135,6 +135,16 @@ const CJK_VOLUME_HEADING = new RegExp(
   `第[ 　]*[${CJK_NUMBER_CHARS}][ 　${CJK_NUMBER_CHARS}]*(卷|本|册|冊|部)`,
 );
 
+// A byte order mark names the encoding outright, so it is read before any
+// guessing. UTF-16 text that is mostly ASCII is also valid UTF-8 once the BOM
+// is skipped (every other byte is NUL), so the UTF-8 checks would claim it.
+const encodingFromBom = (bytes: Uint8Array): string | undefined => {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return 'utf-16le';
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return 'utf-16be';
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return 'utf-8';
+  return undefined;
+};
+
 export class TxtToEpubConverter {
   public async convert(options: Txt2EpubOptions): Promise<ConversionResult> {
     if (options.file.size <= LARGE_TXT_THRESHOLD_BYTES) {
@@ -380,6 +390,8 @@ export class TxtToEpubConverter {
     const headSampleSize = Math.min(file.size, ENCODING_HEAD_SAMPLE_BYTES);
     const headBuffer = await file.slice(0, headSampleSize).arrayBuffer();
     const headSample = new Uint8Array(headBuffer);
+    const bomEncoding = encodingFromBom(headSample);
+    if (bomEncoding) return bomEncoding;
 
     try {
       this.assertStrictUtf8Sample(headSample);
@@ -414,18 +426,6 @@ export class TxtToEpubConverter {
         console.log('Treating as UTF-8 despite some invalid sequences');
         return 'utf-8';
       }
-    }
-
-    if (headSample[0] === 0xff && headSample[1] === 0xfe) {
-      return 'utf-16le';
-    }
-
-    if (headSample[0] === 0xfe && headSample[1] === 0xff) {
-      return 'utf-16be';
-    }
-
-    if (headSample[0] === 0xef && headSample[1] === 0xbb && headSample[2] === 0xbf) {
-      return 'utf-8';
     }
 
     const sample = headSample.slice(0, Math.min(1024, headSample.length));
@@ -611,7 +611,10 @@ export class TxtToEpubConverter {
         const chunks = paragraphs.slice(i, i + fallbackParagraphsPerChapter);
         const formattedSegment = this.formatSegment(chunks.join('\n'));
         const title = `${chapterOffset + chapters.length + 1}`;
-        const content = `<h2>${title}</h2><p>${formattedSegment}</p>`;
+        // `title` is only a TOC placeholder: a TXT without any chapter heading
+        // has no real titles, and writing the index into the body put a stray
+        // "1" at the top of the book that read-aloud then spoke.
+        const content = `<p>${formattedSegment}</p>`;
         chapters.push({ title, content, isVolume: false, detected: false });
       }
       return chapters;
@@ -749,15 +752,15 @@ export class TxtToEpubConverter {
       const cjkNumber = `第[ 　${CJK_NUMBER_DIGITS}][ 　${CJK_NUMBER_CHARS}]*`;
       // Tier 1 — chapter units. Real headings; a title may attach directly
       // (第一章天地初开) or after a separator.
-      const chapterUnit = String.raw`[章节節回讲講篇话話](?:[：:、 　\(\)0-9]*[^\n-]{0,36})`;
+      const chapterUnit = String.raw`[章节節回讲講篇话話](?:[：:、 　\(\)0-9]*[^\n]{0,36})`;
       // Tier 2 — volume/measure-word units. These double as 量词 in prose
       // (第一封信 "the first letter", 第四本书 "the fourth book"), so a title only
       // counts when introduced by a separator (：:、, space, parens) or the line
       // ends — never a bare noun directly after the unit. See issue #4658.
-      const volumeUnit = String.raw`[卷本册冊部封](?:[：:、 　\(\)][：:、 　\(\)0-9]*[^\n-]{0,36})?`;
+      const volumeUnit = String.raw`[卷本册冊部封](?:[：:、 　\(\)][：:、 　\(\)0-9]*[^\n]{0,36})?`;
       const numberedHeading = String.raw`${cjkNumber}(?:${chapterUnit}|${volumeUnit})(?!\S)`;
-      const prefaceHeading = String.raw`(?:楔子|前言|简介|引言|序言|序章|总论|概论|后记|番外篇|番外|外传)(?:[：: 　][^\n-]{0,36})?(?!\S)`;
-      const englishHeading = String.raw`chapter[\s.]*[0-9]+(?:[：:. 　]+[^\n-]{0,50})?(?!\S)`;
+      const prefaceHeading = String.raw`(?:楔子|前言|简介|引言|序言|序章|总论|概论|后记|番外篇|番外|外传)(?:[：: 　][^\n]{0,36})?(?!\S)`;
+      const englishHeading = String.raw`chapter[\s.]*[0-9]+(?:[：:. 　]+[^\n]{0,50})?(?!\S)`;
       chapterRegexps.push(
         new RegExp(
           String.raw`(?:^|\n)\s*(` +
@@ -771,7 +774,7 @@ export class TxtToEpubConverter {
           String.raw`(?:^|\n)\s*` +
             '(' +
             [
-              String.raw`[一二三四五六七八九十][零〇一二三四五六七八九十百千万]?[：:、 　][^\n-]{0,36}(?=\n|$)`,
+              String.raw`[一二三四五六七八九十][零〇一二三四五六七八九十百千万]?[：:、 　][^\n]{0,36}(?=\n|$)`,
               String.raw`[0-9]+[^\n]{0,16}(?=\n|$)`,
             ].join('|') +
             ')',
@@ -966,6 +969,8 @@ export class TxtToEpubConverter {
   private detectEncoding(buffer: ArrayBuffer): string | undefined {
     const utf8HeadSampleSize = Math.min(buffer.byteLength, 64 * 1024);
     const utf8HeadSample = buffer.slice(0, utf8HeadSampleSize);
+    const bomEncoding = encodingFromBom(new Uint8Array(utf8HeadSample));
+    if (bomEncoding) return bomEncoding;
 
     try {
       this.assertStrictUtf8Sample(new Uint8Array(utf8HeadSample));
@@ -1003,20 +1008,6 @@ export class TxtToEpubConverter {
         return 'utf-8';
       }
       // If UTF-8 decoding fails, try to detect other encodings
-    }
-
-    const headerBytes = new Uint8Array(buffer.slice(0, 4));
-
-    if (headerBytes[0] === 0xff && headerBytes[1] === 0xfe) {
-      return 'utf-16le';
-    }
-
-    if (headerBytes[0] === 0xfe && headerBytes[1] === 0xff) {
-      return 'utf-16be';
-    }
-
-    if (headerBytes[0] === 0xef && headerBytes[1] === 0xbb && headerBytes[2] === 0xbf) {
-      return 'utf-8';
     }
 
     // Analyze a sample of the content to guess between common East Asian encodings

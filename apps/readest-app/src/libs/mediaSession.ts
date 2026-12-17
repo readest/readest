@@ -14,6 +14,10 @@ export interface PlaybackState {
   playing: boolean;
   position?: number; // in milliseconds
   duration?: number; // in milliseconds
+  canHighlightPassage?: boolean;
+  // Android: Play and Pause may act on the native playout player directly,
+  // for a WebView frozen in the background (#8141). Omitted = unchanged.
+  nativePlayout?: boolean;
 }
 
 export interface MediaSessionState {
@@ -154,6 +158,13 @@ export class TauriMediaSession {
         },
       );
       listeners.push(seekListener);
+
+      const highlightListener = await addPluginListener(
+        'native-tts',
+        'media-session-highlight-passage',
+        () => (this.handlers['highlightpassage'] as (() => void) | undefined)?.(),
+      );
+      listeners.push(highlightListener);
     } catch (error) {
       // Registration failed partway. The listeners already registered are
       // unreachable from here on (eventListeners is only assigned on success),

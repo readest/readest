@@ -35,6 +35,7 @@ import type { SystemSettings } from '@/types/settings';
 import type { EnvConfigType } from '@/services/environment';
 import { useSettingsStore } from '@/store/settingsStore';
 import { publishReplicaUpsert } from '@/services/sync/replicaPublish';
+import { getReplicaSync } from '@/services/sync/replicaSync';
 import {
   SETTINGS_DICTIONARY_FIELDS,
   SETTINGS_ENCRYPTED_FIELDS,
@@ -280,6 +281,16 @@ export const publishSettingsIfChanged = (settings: SystemSettings): Promise<void
   const done = () => inFlightPasses.delete(pass);
   pass.then(done, done);
   return pass;
+};
+
+/**
+ * Push the settings changes published so far, for a caller about to reload
+ * the page: the reload would drop the passes still running and the debounced
+ * push of their row.
+ */
+export const flushSettingsPublish = async (): Promise<void> => {
+  await Promise.allSettled([...inFlightPasses]);
+  await getReplicaSync()?.manager.flush();
 };
 
 /**

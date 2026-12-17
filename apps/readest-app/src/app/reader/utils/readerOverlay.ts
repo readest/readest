@@ -36,6 +36,13 @@ const READER_CONTROLS_SELECTOR = READER_OVERLAYS.map(
 export const hasReaderControlsOverlay = () =>
   typeof document !== 'undefined' && document.querySelector(READER_CONTROLS_SELECTOR) !== null;
 
+// This book's Paragraph Mode overlay, unless a menu or dialog is open over it.
+export const getReadingSurfaceModal = (bookKey: string) => {
+  if (hasReaderControlsOverlay()) return null;
+  const surfaces = document.querySelectorAll<HTMLElement>('[data-reading-surface]');
+  return Array.from(surfaces).find((surface) => surface.dataset['bookKey'] === bookKey) ?? null;
+};
+
 const listeners = new Set<() => void>();
 let observer: MutationObserver | null = null;
 

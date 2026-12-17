@@ -39,9 +39,33 @@ const getSubscriptionPlan = (subscription: Stripe.Subscription): UserPlan => {
   return product?.metadata?.plan || 'free';
 };
 
+// Switching plans bills the difference at once. Paid by bank debit (ACH), that
+// payment stays `processing` for days and Stripe marks the subscription
+// `past_due` until it clears, while a new subscription paid the same way is
+// `active` from the start. Keep the plan while the payment is in flight;
+// `invoice.paid` or `invoice.payment_failed` resolves it again once it settles.
+const isLatestPaymentProcessing = async (stripe: Stripe, sub: Stripe.Subscription) => {
+  const invoice = sub.latest_invoice;
+  if (!invoice || typeof invoice === 'string') return false;
+  const intents = (invoice.payments?.data ?? [])
+    .filter((p) => p.status === 'open')
+    .flatMap((p) => p.payment.payment_intent ?? []);
+  const statuses = await Promise.all(
+    intents.map(async (pi) =>
+      typeof pi === 'string' ? (await stripe.paymentIntents.retrieve(pi)).status : pi.status,
+    ),
+  );
+  return statuses.includes('processing');
+};
+
+const isEntitledSubscription = async (stripe: Stripe, sub: Stripe.Subscription) =>
+  ['active', 'trialing'].includes(sub.status) ||
+  (sub.status === 'past_due' && (await isLatestPaymentProcessing(stripe, sub)));
+
 /**
  * Resolve the highest plan among a customer's currently active (or trialing)
- * Stripe subscriptions. Returns `'free'` when none are active. This keeps the
+ * Stripe subscriptions, counting a past_due one whose payment is still
+ * processing. Returns `'free'` when none are entitled. This keeps the
  * `plans` table correct regardless of the order in which subscription webhooks
  * arrive when multiple subscriptions overlap.
  */
@@ -53,10 +77,12 @@ export const getHighestActivePlan = async (
     customer: customerId,
     status: 'all',
     limit: 100,
+    expand: ['data.latest_invoice.payments'],
   });
-  const activeSubscriptions = subscriptions.filter((sub) =>
-    ['active', 'trialing'].includes(sub.status),
+  const entitled = await Promise.all(
+    subscriptions.map((sub) => isEntitledSubscription(stripe, sub)),
   );
+  const activeSubscriptions = subscriptions.filter((_, i) => entitled[i]);
   const plans = await Promise.all(
     activeSubscriptions.map(async (sub) => {
       const detailed = await stripe.subscriptions.retrieve(sub.id, {

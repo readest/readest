@@ -264,4 +264,21 @@ export function bookTests(
       expect(book!.updatedAt).toBe(oldUpdatedAt);
     });
   });
+
+  describe('Extract cover (#8299)', () => {
+    it('reads the cover embedded in the book file, not the stored cover.png', async () => {
+      const service = getService();
+      const book = await service.importBook(await getBookFile('sample-alice.epub'), []);
+      // Native import stores a downscaled cover.png, so compare with the file's own cover.
+      const { file } = await service.loadBookContent(book!);
+      const { book: bookDoc } = await new DocumentLoader(file).open();
+      const embedded = await (await bookDoc.getCover())!.arrayBuffer();
+      await service.writeFile(`${book!.hash}/cover.png`, 'Books', new Uint8Array([1, 2, 3]).buffer);
+
+      const cover = await service.extractBookCover(book!);
+
+      expect(cover?.size).toBe(embedded.byteLength);
+      expect(new Uint8Array(await cover!.arrayBuffer())).toEqual(new Uint8Array(embedded));
+    });
+  });
 }

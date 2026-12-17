@@ -83,6 +83,31 @@ describe('Proofread selection shortcut (#4717)', () => {
   });
 });
 
+describe('Translated text shortcuts (#8535)', () => {
+  it('binds Shift+T and Alt/Opt+Shift+Up/Down', async () => {
+    const { matchesShortcut } = await import('../../utils/shortcutKeys');
+    const shortcuts = await getDefaults();
+    const press = (key: string, mods: { alt?: boolean; shift?: boolean } = {}) => ({
+      key,
+      ctrlKey: false,
+      metaKey: false,
+      altKey: !!mods.alt,
+      shiftKey: !!mods.shift,
+    });
+    const actionsFor = (event: ReturnType<typeof press>) =>
+      Object.entries(shortcuts)
+        .filter(([, entry]) => matchesShortcut(event, entry.keys))
+        .map(([action]) => action);
+    expect(actionsFor(press('T', { shift: true }))).toEqual(['onToggleEmbeddedTranslation']);
+    expect(actionsFor(press('ArrowUp', { alt: true, shift: true }))).toEqual([
+      'onIncreaseTranslationOpacity',
+    ]);
+    expect(actionsFor(press('ArrowDown', { alt: true, shift: true }))).toEqual([
+      'onDecreaseTranslationOpacity',
+    ]);
+  });
+});
+
 describe('No identical keybinding lists across actions (#3675)', () => {
   // Pre-existing pairs where two actions intentionally share the exact
   // same key list — both handlers guard on runtime context.
@@ -99,6 +124,8 @@ describe('No identical keybinding lists across actions (#3675)', () => {
     const shortcuts = await getDefaults();
     const keyListToActions = new Map<string, string[]>();
     for (const [name, entry] of Object.entries(shortcuts)) {
+      // Unbound actions share no key.
+      if (entry.keys.length === 0) continue;
       const id = [...entry.keys].sort().join(',').toLowerCase();
       const actions = keyListToActions.get(id) ?? [];
       actions.push(name);
@@ -302,6 +329,7 @@ describe('Default bindings that always fire', () => {
     'onTTSGoNextParagraph',
     'onTTSGoPreviousParagraph',
     'onTTSHighlightSentence',
+    'onTTSHighlightParagraph',
     'onReloadPage',
     'onGoLeft',
     'onGoRight',
@@ -320,6 +348,9 @@ describe('Default bindings that always fire', () => {
     'onZoomIn',
     'onZoomOut',
     'onResetZoom',
+    'onToggleEmbeddedTranslation',
+    'onIncreaseTranslationOpacity',
+    'onDecreaseTranslationOpacity',
   ] as const;
 
   it('no action shadows a later one', async () => {

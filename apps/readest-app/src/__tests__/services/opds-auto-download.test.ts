@@ -42,6 +42,10 @@ vi.mock('@/services/opds/cover', () => ({
   applyOPDSCover: vi.fn().mockResolvedValue(true),
 }));
 
+vi.mock('@/services/bookorbit/autoPair', () => ({
+  autoPairBookOrbitFromOPDS: vi.fn().mockResolvedValue(true),
+}));
+
 vi.mock('@/services/opds/subscriptionState', () => ({
   loadSubscriptionState: vi.fn().mockResolvedValue({
     catalogId: 'cat-1',
@@ -66,6 +70,7 @@ import { checkFeedForNewItems } from '@/services/opds/feedChecker';
 import { saveSubscriptionState, loadSubscriptionState } from '@/services/opds/subscriptionState';
 import { upsertOPDSSourceMapping } from '@/services/opds/sourceMap';
 import { applyOPDSCover } from '@/services/opds/cover';
+import { autoPairBookOrbitFromOPDS } from '@/services/bookorbit/autoPair';
 import { downloadFile } from '@/libs/storage';
 import { MAX_RETRY_ATTEMPTS, PERSIST_BATCH_SIZE } from '@/services/opds/types';
 
@@ -781,5 +786,36 @@ describe('OPDS auto-download orchestrator', () => {
     // Third strike: permanently skipped, not queued for a fourth attempt.
     expect(savedState.failedEntries.map((fe) => fe.entryId)).not.toContain('urn:shelf:doomed');
     expect(savedState.knownEntryIds).toContain('urn:shelf:doomed');
+  });
+
+  // Auto-download imports a BookOrbit entry the same way the catalog's
+  // download button does, so it pairs the narration the same way (#8684).
+  it('pairs the BookOrbit audiobook of an auto-downloaded entry', async () => {
+    freshStatePerLoad();
+    vi.mocked(downloadFile).mockResolvedValue({ 'content-disposition': '' });
+    const audioHref = 'https://bo.example.com/api/v1/opds/42/download?fileId=2';
+    vi.mocked(checkFeedForNewItems).mockResolvedValue([
+      {
+        entryId: 'urn:bo:42',
+        title: 'Paired Novel',
+        acquisitionHref: '/api/v1/opds/42/download?fileId=1',
+        audioHrefs: [audioHref],
+        mimeType: 'application/epub+zip',
+        baseURL: 'https://bo.example.com/opds',
+      },
+    ]);
+    const catalogs: OPDSCatalog[] = [
+      { id: 'cat-1', name: 'BookOrbit', url: 'https://bo.example.com/opds', autoDownload: true },
+    ];
+
+    const result = await syncSubscribedCatalogs(catalogs, appService, []);
+
+    expect(result.totalNewBooks).toBe(1);
+    expect(autoPairBookOrbitFromOPDS).toHaveBeenCalledWith(
+      expect.objectContaining({ hash: 'abc123' }),
+      [audioHref],
+      appService,
+      expect.anything(),
+    );
   });
 });

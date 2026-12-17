@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { SystemSettings } from '@/types/settings';
+import { AppService } from '@/types/system';
 import { Book, BookConfig, BookFormat, BookNote } from '@/types/book';
 import { EnvConfigType } from '@/services/environment';
 import { BookDoc } from '@/libs/document';
@@ -32,18 +33,37 @@ import { useLibraryStore } from './libraryStore';
 // happens via flushPendingLibrarySave() on hook unmount + window blur.
 const LIBRARY_SAVE_THROTTLE_MS = 30_000;
 let librarySaveTimeoutId: ReturnType<typeof setTimeout> | null = null;
-let librarySaveAppService: { saveLibraryBooks: (books: Book[]) => Promise<void> } | null = null;
-const scheduleLibrarySave = (appService: {
-  saveLibraryBooks: (books: Book[]) => Promise<void>;
-}) => {
+type LibrarySaver = Pick<AppService, 'saveLibraryBooks'>;
+let librarySaveAppService: LibrarySaver | null = null;
+// The books read since the last save. One deleted meanwhile in another window
+// or tab stays deleted, and is dropped from this one's copy of the library, so
+// no later save brings it back either.
+let readSinceLibrarySave = new Set<string>();
+// The tombstones of those. Purging clears the progress of the row and removes
+// the config; any other delete keeps the config for when the book comes back.
+const deletedWhileReading = new Map<string, Book>();
+const saveLibraryAfterReading = (appService: LibrarySaver) => {
+  const hashes = readSinceLibrarySave;
+  readSinceLibrarySave = new Set();
+  return appService.saveLibraryBooks(useLibraryStore.getState().library, {
+    reading: {
+      hashes,
+      onDeleted: (tombstone) => {
+        const { library, setLibrary } = useLibraryStore.getState();
+        setLibrary(library.filter((book) => book.hash !== tombstone.hash));
+        deletedWhileReading.set(tombstone.hash, tombstone);
+      },
+    },
+  });
+};
+const scheduleLibrarySave = (appService: LibrarySaver) => {
   librarySaveAppService = appService;
   if (librarySaveTimeoutId != null) return;
   librarySaveTimeoutId = setTimeout(() => {
     librarySaveTimeoutId = null;
     const svc = librarySaveAppService;
     if (!svc) return;
-    const { library } = useLibraryStore.getState();
-    svc.saveLibraryBooks(library).catch((err) => {
+    saveLibraryAfterReading(svc).catch((err) => {
       console.warn('Throttled library save failed:', err);
     });
   }, LIBRARY_SAVE_THROTTLE_MS);
@@ -52,8 +72,7 @@ export const flushPendingLibrarySave = async () => {
   if (librarySaveTimeoutId == null || !librarySaveAppService) return;
   clearTimeout(librarySaveTimeoutId);
   librarySaveTimeoutId = null;
-  const { library } = useLibraryStore.getState();
-  await librarySaveAppService.saveLibraryBooks(library);
+  await saveLibraryAfterReading(librarySaveAppService);
 };
 
 export interface BookData {
@@ -152,13 +171,20 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
     const { library, hashIndex, setLibrary } = useLibraryStore.getState();
     const hash = bookKey.split('-')[0]!;
     const idx = hashIndex.get(hash);
-    if (idx === undefined) return;
+    const now = Date.now();
+    if (idx === undefined) {
+      const deleted = deletedWhileReading.get(hash);
+      if (deleted && deleted.progress !== null) {
+        get().setConfig(bookKey, { updatedAt: now });
+        await appService.saveBookConfig(deleted, { ...config, updatedAt: now }, settings);
+      }
+      return;
+    }
 
     // Immutably move the book to the front of the library with updated
     // progress and timestamps. We do NOT mutate the existing book object or
     // the existing library array — Zustand subscribers see fresh references
     // and the visibleLibrary cache stays in sync via setLibrary's full update.
-    const now = Date.now();
     const original = library[idx]!;
     const updatedBook: Book = {
       ...original,
@@ -167,6 +193,9 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
       downloadedAt: original.downloadedAt || now,
     };
     const newLibrary = [updatedBook, ...library.slice(0, idx), ...library.slice(idx + 1)];
+    // Before the stamped row is in the library, where a save another open book
+    // scheduled can pick it up.
+    readSinceLibrarySave.add(hash);
     setLibrary(newLibrary);
 
     // Refresh updatedAt immutably via the store rather than mutating the
@@ -178,6 +207,8 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
     // settings + booknotes) and is the source of truth used by sync to
     // reconstruct the shelf if library.json is missing or stale.
     await appService.saveBookConfig(updatedBook, configToSave, settings);
+    // Marked again: another book's save may have used the mark up meanwhile.
+    readSinceLibrarySave.add(hash);
     // Library JSON write: throttled (see scheduleLibrarySave docs) so a
     // burst of saveConfig calls during reading doesn't fire IPC on every
     // page turn.

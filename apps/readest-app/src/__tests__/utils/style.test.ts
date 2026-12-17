@@ -14,6 +14,7 @@ import {
   transformStylesheet,
   transformInlineFonts,
   getFootnoteStyles,
+  wrapImportantColors,
 } from '@/utils/style';
 
 describe('transformStylesheet', () => {
@@ -255,12 +256,12 @@ describe('transformStylesheet', () => {
 
     it('mirrors the reading area onto a section and skips one without a root', () => {
       const doc = document.implementation.createHTMLDocument();
-      applyViewportUnits(doc, 600, 900);
+      applyViewportUnits(doc, 600, 900, false);
       expect(doc.documentElement.style.getPropertyValue('--readest-vw')).toBe('6px');
       expect(doc.documentElement.style.getPropertyValue('--readest-vh')).toBe('9px');
       // A section document can briefly have no root while the reader remounts.
       const rootless = document.implementation.createDocument(null, null);
-      expect(() => applyViewportUnits(rootless, 600, 900)).not.toThrow();
+      expect(() => applyViewportUnits(rootless, 600, 900, false)).not.toThrow();
     });
   });
 
@@ -491,6 +492,57 @@ describe('transformStylesheet', () => {
     });
   });
 
+  // Override Book Color loses to a book's !important color on a more specific
+  // selector, so those colors read --override-text-color first (#8697).
+  describe('!important text colors read --override-text-color', () => {
+    it('wraps every !important text color shape', () => {
+      const cases: [string, string][] = [
+        ['div.class-0-238 { color: #1a3a6e !important; }', '#1a3a6e'],
+        ['h2.titulo span{color:#8b0000!important}', '#8b0000'],
+        ['a.toc { color: navy ! important; }', 'navy'],
+        ['.t { COLOR: rgb(26, 58, 110) !IMPORTANT }', 'rgb(26, 58, 110)'],
+        ['.t { font-size: 1em;color: hsl(210 60% 30%) !important }', 'hsl(210 60% 30%)'],
+        ['h2.t span { color: var(--accent) !important }', 'var(--accent)'],
+      ];
+      for (const [css, value] of cases) {
+        const result = transformStylesheet(css, VW, VH, VERTICAL);
+        expect(result).toContain(`color: var(--override-text-color, ${value}) !important`);
+      }
+    });
+
+    it('leaves other colors and declarations alone', () => {
+      for (const css of [
+        '.t { color: #1a3a6e; }',
+        '.t { background-color: #f5f5f5 !important; }',
+        '.t { border-color: #1a3a6e !important; }',
+        '.t { -webkit-text-fill-color: #1a3a6e !important; }',
+        '.t { color: inherit !important; }',
+        '.t { color: currentColor !important; }',
+        '.t { color: transparent !important; }',
+        // the override can't change a background the book pins with
+        // !important, so its text color stays paired with it
+        '.t { background-color: #cccccc !important; color: #333 !important; }',
+        '.t { color: #333 !important; background: #fff url(a.png) !important; }',
+      ]) {
+        expect(transformStylesheet(css, VW, VH, VERTICAL)).not.toContain('--override-text-color');
+      }
+    });
+
+    it('wraps a color only once when transformed twice', () => {
+      const once = transformStylesheet('.t { color: #1a3a6e !important; }', VW, VH, VERTICAL);
+      expect(transformStylesheet(once, VW, VH, VERTICAL)).toBe(once);
+    });
+
+    it('wraps !important colors in style attributes', () => {
+      expect(wrapImportantColors('color: #1a3a6e !important')).toBe(
+        'color: var(--override-text-color, #1a3a6e) !important',
+      );
+      expect(wrapImportantColors('color: #1a3a6e')).toBe('color: #1a3a6e');
+      const pinned = 'background-color:#fff !important; color:#000 !important';
+      expect(wrapImportantColors(pinned)).toBe(pinned);
+    });
+  });
+
   describe('fixed-layout documents', () => {
     it('leaves authored colors alone so the page renders as authored (#5649)', () => {
       const css = '.text { color: #000000; } .named { color: black; }';
@@ -558,6 +610,23 @@ describe('transformStylesheet', () => {
       expect(result).toContain('height: calc(var(--full-height) * 1px) !important');
       expect(result).toContain('min-height: calc(var(--full-height) * 1px) !important');
       expect(result).toContain('max-height: calc(var(--full-height) * 1px) !important');
+    });
+
+    it('repeats the side bleed only in later rules for the same selector', () => {
+      const css = [
+        '.band { width: 90%; }',
+        '.band { duokan-bleed: lefttopright; }',
+        '.band  { width: 116% !important; margin-top: -4% !important; margin-left: -8% !important; }',
+        '.band img { width: 116% !important; }',
+      ].join('\n');
+      const rules = transformStylesheet(css, VW, VH, VERTICAL).split('\n');
+      const sides =
+        /margin-left: calc\(-1 \* var\(--page-margin-left\)\) !important; margin-right: .*width: calc\(var\(--full-width\) \* 1px\) !important; }$/;
+      expect(rules[0]).toBe('.band { width: 90%; }');
+      expect(rules[1]).toContain('margin-top: calc(-1 * var(--page-margin-top)) !important');
+      expect(rules[2]).toMatch(sides);
+      expect(rules[2]).not.toContain('--page-margin-top');
+      expect(rules[3]).toBe('.band img { width: 116% !important; }');
     });
 
     it('does not add bleed styles when vertical is true', () => {

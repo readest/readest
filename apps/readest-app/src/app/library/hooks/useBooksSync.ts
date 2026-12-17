@@ -32,8 +32,15 @@ export const useBooksSync = () => {
   const _ = useTranslation();
   const { user } = useAuth();
   const { envConfig, appService } = useEnv();
-  const { library, isSyncing, libraryLoaded } = useLibraryStore();
-  const { setLibrary, setIsSyncing, setIsPullingLibrary, setSyncProgress } = useLibraryStore();
+  // Field selectors: the library page runs this hook, and a whole-store read
+  // re-rendered the page on each cover thumbnail and sync step (#8489).
+  const library = useLibraryStore((s) => s.library);
+  const isSyncing = useLibraryStore((s) => s.isSyncing);
+  const libraryLoaded = useLibraryStore((s) => s.libraryLoaded);
+  const setLibrary = useLibraryStore((s) => s.setLibrary);
+  const setIsSyncing = useLibraryStore((s) => s.setIsSyncing);
+  const setIsPullingLibrary = useLibraryStore((s) => s.setIsPullingLibrary);
+  const setSyncProgress = useLibraryStore((s) => s.setSyncProgress);
   const { useSyncInited, syncedBooks, syncBooks, lastSyncedAtBooks } = useSync();
   const isPullingRef = useRef(false);
   // A library change that lands while a sync is in flight must not be lost.
@@ -259,10 +266,14 @@ export const useBooksSync = () => {
         if (coverRefreshHashes.has(oldBook.hash)) {
           oldBook.coverImageUrl = await appService?.generateCoverImageUrl(oldBook);
         }
+        // A newer local copy holds a change the cloud row lacks (an upload
+        // that finished while this row's push was in flight): leave it
+        // unsynced so the next push carries it. The pull cursor is server
+        // time and may already be past the change's local stamp.
         const mergedBook =
           matchingBook.updatedAt >= oldBook.updatedAt
             ? { ...oldBook, ...matchingBook, syncedAt: Date.now() }
-            : { ...matchingBook, ...oldBook, syncedAt: Date.now() };
+            : { ...matchingBook, ...oldBook, syncedAt: null };
         // Status is resolved by its own timestamp, independent of the row's
         // updatedAt (which page-turn progress dominates) — see #4634.
         const status = pickFresherReadingStatus(oldBook, matchingBook);

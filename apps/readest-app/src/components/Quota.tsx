@@ -3,6 +3,8 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { formatDuration } from '@/utils/duration';
 
+const DAY_MINUTES = 24 * 60;
+
 type QuotaProps = {
   quotas: {
     name: string;
@@ -46,6 +48,13 @@ const Quota: React.FC<QuotaProps> = ({ quotas, showProgress, className, labelCla
         const totalMinutes = showResetRow
           ? Math.floor(Math.max(0, quota.resetAt! - now) / 60_000)
           : 0;
+        // Past a day it counts in days, as for a weekly reset: "70h 30m" reads badly.
+        const days = Math.floor(totalMinutes / DAY_MINUTES);
+        const hours = Math.floor((totalMinutes % DAY_MINUTES) / 60);
+        let resetIn = formatDuration(totalMinutes, _);
+        if (days > 0) {
+          resetIn = hours ? _('{{days}}d {{hours}}h', { days, hours }) : _('{{days}}d', { days });
+        }
 
         return (
           <div key={quota.name} className='w-full'>
@@ -57,7 +66,7 @@ const Quota: React.FC<QuotaProps> = ({ quotas, showProgress, className, labelCla
             >
               {showProgress && (
                 <div
-                  className={`absolute left-0 top-0 h-full ${bgColor}`}
+                  className={`absolute start-0 top-0 h-full ${bgColor}`}
                   style={{ width: `${usagePercentage}%` }}
                 ></div>
               )}
@@ -71,7 +80,7 @@ const Quota: React.FC<QuotaProps> = ({ quotas, showProgress, className, labelCla
                 <span className='truncate' title={quota.tooltip}>
                   {quota.name}
                 </span>
-                <div className='text-right text-sm'>
+                <div dir='ltr' className='text-right text-sm'>
                   {quota.used} / {quota.total} {quota.unit}
                 </div>
               </div>
@@ -84,7 +93,7 @@ const Quota: React.FC<QuotaProps> = ({ quotas, showProgress, className, labelCla
                 )}
               >
                 <span>{_('{{percentage}}% used', { percentage: usagePercentageRounded })}</span>
-                <span>{_('Resets in {{time}}', { time: formatDuration(totalMinutes, _) })}</span>
+                <span>{_('Resets in {{time}}', { time: resetIn })}</span>
               </div>
             )}
           </div>

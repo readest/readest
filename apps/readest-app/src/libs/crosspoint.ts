@@ -1,6 +1,7 @@
 import { md5 } from 'js-md5';
 import { NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { BookFormat } from '@/types/book';
 import { isAbsEbook } from '@/utils/audiobook';
 
 // Server side of the CrossPoint SD plugin (routes under /api/crosspoint). A
@@ -175,7 +176,7 @@ export const resolveDocument = async (
 };
 
 // The books row stores metadata as a JSON string.
-const parseMetadata = (value: unknown) => {
+export const parseMetadata = (value: unknown) => {
   try {
     return typeof value === 'string' ? JSON.parse(value) : value;
   } catch {
@@ -186,39 +187,48 @@ const parseMetadata = (value: unknown) => {
 const normalizeText = (value: unknown) =>
   typeof value === 'string' ? value.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase() : '';
 
-/**
- * Links a copy to the library EPUB or Audiobookshelf ebook with its title.
- * When titles collide, the book must also share the copy's first author, and
- * of several such books (the same book imported twice, another edition) the
- * most recently read one wins. No book when the copy is Readest's own file or
- * none fits.
- */
-export const linkCopy = async (
+export interface LibraryBook {
+  book_hash: string;
+  title: string;
+  author: string;
+  metadata: unknown;
+}
+
+// The user's EPUBs and Audiobookshelf entries titled like `title` (and the
+// book with id `document`, when given): commas and parentheses are or()
+// syntax, and %, *, \ and " are pattern or quoting characters, so each
+// becomes a one-character wildcard. The exact comparison happens in pickByTitle.
+const booksTitled = (
   supabase: SupabaseClient,
   userId: string,
-  document: string,
-  metadata: unknown,
-): Promise<Link> => {
-  const { title, authors } = (metadata ?? {}) as Record<string, unknown>;
-  const wanted = normalizeText(title);
-  if (!wanted) return NO_LINK;
-  // Commas and parentheses are or() syntax, and %, *, \ and " are pattern or
-  // quoting characters: each becomes a one-character wildcard. The exact
-  // comparison happens below.
-  const pattern = String(title)
-    .trim()
-    .replace(/[,()%*\\"]/g, '_');
-  const { data, error } = await supabase
+  title: string,
+  document?: string,
+) => {
+  const pattern = title.trim().replace(/[,()%*\\"]/g, '_');
+  const filters = [`source_title.ilike.${pattern}`, `title.ilike.${pattern}`];
+  return supabase
     .from('books')
     .select('book_hash, title, source_title, author, updated_at, format, metadata')
     .eq('user_id', userId)
-    .or(`book_hash.eq.${document},source_title.ilike.${pattern},title.ilike.${pattern}`)
+    .or([...(document ? [`book_hash.eq.${document}`] : []), ...filters].join(','))
     .in('format', ['EPUB', 'ABS'])
     .is('deleted_at', null);
-  if (error) return { bookHash: null, error };
-  if (!data || data.some((book) => book.book_hash === document)) return NO_LINK;
+};
+
+/**
+ * Of the books booksTitled found, the EPUB or Audiobookshelf ebook a reader's
+ * copy titled `title` by `authors` is. When titles collide, the book must also
+ * share the copy's first author, and of several such books (the same book
+ * imported twice, another edition) the most recently read one wins.
+ */
+const pickByTitle = (
+  books: (LibraryBook & { source_title?: unknown; updated_at?: unknown; format: BookFormat })[],
+  title: unknown,
+  authors: unknown,
+) => {
+  const wanted = normalizeText(title);
   // An Audiobookshelf audiobook of the same title is not the copy's book.
-  let matches = data.filter(
+  let matches = books.filter(
     (book) =>
       (book.format === 'EPUB' ||
         isAbsEbook({ format: book.format, metadata: parseMetadata(book.metadata) })) &&
@@ -232,8 +242,39 @@ export const linkCopy = async (
   if (matches.length > 1) {
     matches = author ? matches.filter((book) => firstAuthor(book) === author) : [];
   }
-  const [book] = matches.sort((a, b) => recent(b) - recent(a));
-  return book ? saveLink(supabase, userId, document, book.book_hash as string) : NO_LINK;
+  return matches.sort((a, b) => recent(b) - recent(a))[0] ?? null;
+};
+
+/** The library book a reader's book titled `title` by `authors` is, or null. */
+export const findBookByTitle = async (
+  supabase: SupabaseClient,
+  userId: string,
+  title: unknown,
+  authors: unknown,
+): Promise<{ book: LibraryBook | null; error: unknown }> => {
+  if (!normalizeText(title)) return { book: null, error: null };
+  const { data, error } = await booksTitled(supabase, userId, String(title));
+  if (error) return { book: null, error };
+  return { book: pickByTitle(data ?? [], title, authors), error: null };
+};
+
+/**
+ * Links a copy to the library EPUB or Audiobookshelf ebook with its title
+ * (pickByTitle). No book when the copy is Readest's own file or none fits.
+ */
+export const linkCopy = async (
+  supabase: SupabaseClient,
+  userId: string,
+  document: string,
+  metadata: unknown,
+): Promise<Link> => {
+  const { title, authors } = (metadata ?? {}) as Record<string, unknown>;
+  if (!normalizeText(title)) return NO_LINK;
+  const { data, error } = await booksTitled(supabase, userId, String(title), document);
+  if (error) return { bookHash: null, error };
+  if (!data || data.some((book) => book.book_hash === document)) return NO_LINK;
+  const book = pickByTitle(data, title, authors);
+  return book ? saveLink(supabase, userId, document, book.book_hash) : NO_LINK;
 };
 
 /** A book config's `[current, total]` progress, stored as a JSON string. */

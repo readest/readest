@@ -1,4 +1,5 @@
 import { getPdfCaretPosition, getPdfTextFromRange, getPdfTextLayer } from '@/utils/pdfText';
+import { findZhWord, isJiebaReady } from '@/utils/jieba';
 
 export interface Frame {
   top: number;
@@ -634,11 +635,36 @@ export const snapRangeToWords = (range: Range): void => {
   snapEndToWordBoundary();
 };
 
+// Android ships ICU without its Chinese dictionary, so Intl.Segmenter and the
+// WebView's own long-press split Chinese into single characters (#8018).
+export const splitsChineseByCharacter = (): boolean =>
+  typeof Intl !== 'undefined' &&
+  !!Intl.Segmenter &&
+  [...new Intl.Segmenter('zh', { granularity: 'word' }).segment('思考')].length > 1;
+
+// Widen a range on Chinese text to the word around it, where the platform
+// splits Chinese by character. Null when there is nothing to widen.
+export const widenToChineseWord = (range: Range, lang?: string): Range | null => {
+  if (!lang?.startsWith('zh') || !isJiebaReady() || !splitsChineseByCharacter()) return null;
+  const node = range.startContainer;
+  if (node !== range.endContainer || node.nodeType !== Node.TEXT_NODE) return null;
+  const text = node.textContent ?? '';
+  const { startOffset, endOffset } = range;
+  if (!/^\p{Script=Han}+$/u.test(text.slice(startOffset, endOffset))) return null;
+  const word = findZhWord(text, startOffset, endOffset);
+  if (!word || (word[0] === startOffset && word[1] === endOffset)) return null;
+  const widened = range.cloneRange();
+  widened.setStart(node, word[0]);
+  widened.setEnd(node, word[1]);
+  return widened;
+};
+
 // Expand a caret position (a text node + offset) to the word-like segment that
 // contains it — the same word a native double-click would select. Returns null
 // when the position isn't inside word-like text (whitespace, punctuation, a
-// non-text node). CJK is segmented via Intl.Segmenter, matching snapRangeToWords.
-export const getWordRangeAt = (node: Node, offset: number): Range | null => {
+// non-text node). CJK is segmented via Intl.Segmenter, matching snapRangeToWords,
+// and in a Chinese book (`lang`) widened where that splits it by character.
+export const getWordRangeAt = (node: Node, offset: number, lang?: string): Range | null => {
   if (node.nodeType !== Node.TEXT_NODE) return null;
   if (typeof Intl === 'undefined' || !Intl.Segmenter) return null;
   const text = node.textContent ?? '';
@@ -660,7 +686,8 @@ export const getWordRangeAt = (node: Node, offset: number): Range | null => {
       } catch {
         return null;
       }
-      return range.collapsed ? null : range;
+      if (range.collapsed) return null;
+      return widenToChineseWord(range, lang) ?? range;
     }
   }
   return null;
@@ -692,9 +719,14 @@ export const getCaretPointFromPoint = (
   return { node, offset };
 };
 
-export const getWordRangeFromPoint = (doc: Document, x: number, y: number): Range | null => {
+export const getWordRangeFromPoint = (
+  doc: Document,
+  x: number,
+  y: number,
+  lang?: string,
+): Range | null => {
   const point = getCaretPointFromPoint(doc, x, y);
-  return point ? getWordRangeAt(point.node, point.offset) : null;
+  return point ? getWordRangeAt(point.node, point.offset, lang) : null;
 };
 
 interface SelectedTextSlice {
@@ -1111,13 +1143,13 @@ export const getTextFromRange = (range: Range, rejectTags: string[] = []): strin
     fragment,
     NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
     {
-      acceptNode: (node) => {
-        const parent = node.parentElement;
-        if (rejectTags.includes(parent?.tagName.toLowerCase() || '')) {
-          return NodeFilter.FILTER_REJECT;
-        }
-        return NodeFilter.FILTER_ACCEPT;
-      },
+      // Rejecting the element skips all of it: markup nested in an <rt>, or
+      // the <rt>s inside an <rtc>.
+      acceptNode: (node) =>
+        node.nodeType === Node.ELEMENT_NODE &&
+        rejectTags.includes((node as Element).tagName.toLowerCase())
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT,
     },
   );
 
@@ -1158,11 +1190,11 @@ const isBoldWeight = (weight: string) =>
 // line break at each block boundary or <br>. getTextFromRange keeps raw
 // text-node values, whose source-formatting newlines would read as paragraph
 // breaks.
-export const getRenderedRunsFromRange = (range: Range): TextRun[] => {
+export const getRenderedRunsFromRange = (range: Range, excludeSelector?: string): TextRun[] => {
   const doc = range.startContainer.ownerDocument;
   const win = doc?.defaultView;
   if (!doc || !win || getPdfTextLayer(range)) {
-    return [{ text: getTextFromRange(range, ['rt']), bold: false, italic: false }];
+    return [{ text: getTextFromRange(range, ['rt', 'rp', 'rtc']), bold: false, italic: false }];
   }
 
   const styleOf = (el: Element) => win.getComputedStyle(el);
@@ -1215,6 +1247,8 @@ export const getRenderedRunsFromRange = (range: Range): TextRun[] => {
   };
 
   const root = range.commonAncestorContainer;
+  const rootElement = root.nodeType === Node.ELEMENT_NODE ? (root as Element) : root.parentElement;
+  if (excludeSelector && rootElement?.closest(excludeSelector)) return runs;
   if (root.nodeType === Node.TEXT_NODE) {
     addText(root as Text);
     return runs;
@@ -1224,7 +1258,11 @@ export const getRenderedRunsFromRange = (range: Range): TextRun[] => {
       if (!range.intersectsNode(node)) return NodeFilter.FILTER_REJECT;
       if (node.nodeType === Node.ELEMENT_NODE) {
         const el = node as Element;
-        if (/^(rt|rp)$/i.test(el.tagName) || styleOf(el).display === 'none') {
+        if (
+          (excludeSelector && el.matches(excludeSelector)) ||
+          /^(rt|rp|rtc)$/i.test(el.tagName) ||
+          styleOf(el).display === 'none'
+        ) {
           return NodeFilter.FILTER_REJECT;
         }
       }
@@ -1241,7 +1279,7 @@ export const getRenderedRunsFromRange = (range: Range): TextRun[] => {
   return runs;
 };
 
-export const getRenderedTextFromRange = (range: Range): string =>
-  getRenderedRunsFromRange(range)
+export const getRenderedTextFromRange = (range: Range, excludeSelector?: string): string =>
+  getRenderedRunsFromRange(range, excludeSelector)
     .map((run) => run.text)
     .join('');

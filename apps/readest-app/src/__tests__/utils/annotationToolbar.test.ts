@@ -11,6 +11,9 @@ import {
   reorderToolbar,
   shouldShowHighlightOptions,
   supportsProofread,
+  getToolbarGrid,
+  getToolbarItems,
+  getToolbarGroupStarts,
 } from '@/utils/annotationToolbar';
 
 describe('annotationToolbar helpers', () => {
@@ -156,6 +159,40 @@ describe('annotationToolbar helpers', () => {
   });
 });
 
+describe('toolbar separators', () => {
+  test('the default toolbar has none', () => {
+    expect(DEFAULT_ANNOTATION_TOOLBAR_ITEMS).not.toContain('separator');
+  });
+
+  test('getToolbarItems keeps every separator in place and drops tools not offered here', () => {
+    expect(
+      getToolbarItems(['copy', 'separator', 'share', 'separator', 'highlight'], false),
+    ).toEqual(['copy', 'separator', 'separator', 'highlight']);
+  });
+
+  test('separators are not tools: the tool list and the tray leave them out', () => {
+    const items = ['copy', 'separator', 'highlight'] as const;
+    expect(getToolbarToolTypes([...items], true)).toEqual(['copy', 'highlight']);
+    expect(getAvailableToolTypes([...items], true)).not.toContain('separator');
+  });
+
+  test('getToolbarGroupStarts names each tool that follows a separator', () => {
+    expect(
+      getToolbarGroupStarts(
+        ['separator', 'copy', 'highlight', 'separator', 'separator', 'search', 'separator'],
+        true,
+      ),
+    ).toEqual(new Set(['search']));
+  });
+
+  test('a separator beside a tool not offered here still splits the tools around it', () => {
+    expect(getToolbarGroupStarts(['copy', 'separator', 'share', 'highlight'], false)).toEqual(
+      new Set(['highlight']),
+    );
+    expect(getToolbarGroupStarts(['share', 'separator', 'copy'], false)).toEqual(new Set());
+  });
+});
+
 describe('supportsProofread', () => {
   // Proofread rewrites the rendered text through the content transformers, so
   // it works on every reflowable format -- not just EPUB, which is all the
@@ -207,5 +244,22 @@ describe('shouldShowHighlightOptions (#5983)', () => {
 
   test('hidden with no selection', () => {
     expect(shouldShowHighlightOptions(toolbarWithHighlight, null)).toBe(false);
+  });
+});
+
+// #8013: past what fits, the tools scrolled out of sight with no scrollbar.
+describe('getToolbarGrid', () => {
+  test('keeps one row while the 32px tools fit', () => {
+    // A 360px phone leaves a 335px toolbar: nine tools and its padding.
+    expect(getToolbarGrid(9, 335)).toEqual({ rows: 1, columns: 9 });
+    expect(getToolbarGrid(8, 300)).toEqual({ rows: 1, columns: 8 });
+    expect(getToolbarGrid(0, 300)).toEqual({ rows: 1, columns: 0 });
+  });
+
+  test('wraps the rest onto rows of even length', () => {
+    expect(getToolbarGrid(10, 335)).toEqual({ rows: 2, columns: 5 });
+    expect(getToolbarGrid(9, 300)).toEqual({ rows: 2, columns: 5 });
+    expect(getToolbarGrid(16, 300)).toEqual({ rows: 2, columns: 8 });
+    expect(getToolbarGrid(16, 200)).toEqual({ rows: 4, columns: 4 });
   });
 });

@@ -25,7 +25,12 @@ export async function guardedFetchText(url: string): Promise<string> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
-    const res = await doFetch(target, { method: 'GET', signal: ctrl.signal });
+    // A same-origin feed is fetched directly; keep it out of the service worker cache.
+    const res = await doFetch(target, {
+      method: 'GET',
+      signal: ctrl.signal,
+      cache: target === url ? 'no-store' : 'default',
+    });
     if (!res.ok) throw new Error(`Fetch failed: ${res.status} ${res.statusText}`);
     const text = await res.text();
     if (text.length > MAX_BYTES) throw new Error('Response too large');

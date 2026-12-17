@@ -4,28 +4,45 @@ import { useOverlayScrollbars } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
 import * as CFI from 'foliate-js/epubcfi.js';
 import { PiMagnifyingGlass, PiNotePencil } from 'react-icons/pi';
-import { RiBookmark3Line, RiBookmarkLine } from 'react-icons/ri';
+import { RiBookmark3Line, RiBookmarkLine, RiDeleteBinLine } from 'react-icons/ri';
+import { FiCopy } from 'react-icons/fi';
 
-import { useBookConfig } from '@/store/bookDataStore';
+import { useBookConfig, useBookDataStore } from '@/store/bookDataStore';
+import { useEnv } from '@/context/EnvContext';
+import { useReaderStore } from '@/store/readerStore';
+import { useSettingsStore } from '@/store/settingsStore';
+import { writeTextToClipboard } from '@/utils/clipboard';
+import { nextBooknoteStamp } from '@/utils/booknoteStamp';
+import {
+  expandAllRenderedSections,
+  removeGlobalAnnotationOverlays,
+} from '../../utils/globalAnnotations';
 import { useBookProgress } from '@/store/readerProgressStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { findTocItemBS } from '@/services/nav';
 import { findNearestCfi } from '@/utils/cfi';
 import { TOCItem } from '@/libs/document';
+import type { FoliateView } from '@/types/view';
 import {
   BookNote,
   BooknoteGroup,
+  DEFAULT_HIGHLIGHT_COLORS,
   BookNoteType,
   HighlightColor,
   HighlightStyle,
 } from '@/types/book';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { eventDispatcher } from '@/utils/event';
 import {
   filterBooknotes,
   isAnnotationEntry,
   collectAnnotationFacets,
   summarizeAnnotationHub,
+  getHighlightColorHex,
+  getHighlightColorLabel,
+  isDefaultHighlightColor,
+  removeBookNoteOverlays,
   AnnotationFilterKind,
 } from '../../utils/annotatorUtil';
 import AnnotationsToolbar from './AnnotationsToolbar';
@@ -49,6 +66,9 @@ const BooknoteView: React.FC<{
   toc: TOCItem[];
 }> = ({ type, bookKey, toc }) => {
   const _ = useTranslation();
+  const iconSize16 = useResponsiveSize(16);
+  const { envConfig } = useEnv();
+  const { settings } = useSettingsStore();
   const { setActiveBooknoteType, setBooknoteResults, isSearchBarVisible, setSearchBarVisible } =
     useSidebarStore();
   const config = useBookConfig(bookKey)!;
@@ -60,6 +80,23 @@ const BooknoteView: React.FC<{
   const [query, setQuery] = useState('');
   const [excludedColors, setExcludedColors] = useState<HighlightColor[]>([]);
   const [excludedStyles, setExcludedStyles] = useState<HighlightStyle[]>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<string> | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const selecting = selectedIds !== null;
+  // The same view serves whichever book the sidebar shows.
+  useEffect(() => {
+    setSelectedIds(null);
+    setConfirmDelete(false);
+  }, [bookKey]);
+  const toggleSelected = useCallback((id: string) => {
+    setConfirmDelete(false);
+    setSelectedIds((ids) => {
+      if (!ids) return null;
+      const next = new Set(ids);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }, []);
 
   // Debounce the query the same 300 ms the Notebook SearchBar uses, so
   // typing doesn't regroup/re-sort hundreds of notes per keystroke.
@@ -161,6 +198,67 @@ const BooknoteView: React.FC<{
     }
     return rows;
   }, [sortedGroups]);
+
+  const selectedNotes = flatItems.flatMap((row) =>
+    row.kind === 'note' && selectedIds?.has(row.item.id) ? [row.item] : [],
+  );
+  const colorOptions = [
+    ...DEFAULT_HIGHLIGHT_COLORS,
+    ...(settings.globalReadSettings?.userHighlightColors ?? []).map((entry) => entry.hex),
+  ] as HighlightColor[];
+  const closeSelection = () => {
+    setSelectedIds(null);
+    setConfirmDelete(false);
+  };
+
+  const copySelected = async () => {
+    const text = selectedNotes
+      .map((note) => [note.text, note.note].filter((value) => value?.trim()).join('\n\n'))
+      .filter(Boolean)
+      .join('\n\n---\n\n');
+    if (!text) return;
+    const copied = await writeTextToClipboard(text);
+    void eventDispatcher.dispatch('toast', {
+      type: copied ? 'info' : 'error',
+      message: copied ? _('Copied to clipboard') : _('Could not copy annotations'),
+    });
+  };
+
+  const updateSelected = (update: (note: BookNote, views: (FoliateView | null)[]) => BookNote) => {
+    const store = useBookDataStore.getState();
+    const current = store.getConfig(bookKey)?.booknotes;
+    if (!current) return;
+    const ids = new Set(selectedNotes.map((note) => note.id));
+    const views = useReaderStore.getState().getViewsById(bookKey.split('-')[0]!);
+    const notes = current.map((note) =>
+      note.deletedAt || note.type !== 'annotation' || !ids.has(note.id)
+        ? note
+        : update(note, views),
+    );
+    const updated = store.updateBooknotes(bookKey, notes);
+    if (updated) void store.saveConfig(envConfig, bookKey, updated, settings);
+    closeSelection();
+  };
+
+  const deleteSelected = () =>
+    updateSelected((note, views) => {
+      views.forEach((view) => removeBookNoteOverlays(view, note));
+      return { ...note, deletedAt: nextBooknoteStamp(note) };
+    });
+
+  const recolorSelected = (color: HighlightColor) =>
+    updateSelected((note, views) => {
+      if (!note.style || note.color === color) return note;
+      const updated = { ...note, color, updatedAt: nextBooknoteStamp(note) };
+      for (const view of views) {
+        if (!view) continue;
+        view.addAnnotation(note, true);
+        if (note.global) removeGlobalAnnotationOverlays(view, note);
+        view.addAnnotation(updated);
+        if (updated.global) expandAllRenderedSections(view, updated);
+      }
+      return updated;
+    });
 
   // Nearest cfi for "current" highlight; sortedGroups identity tracks content
   // changes so stale cached cfis aren't kept after a delete/edit.
@@ -286,7 +384,7 @@ const BooknoteView: React.FC<{
       window.removeEventListener('resize', updateHeight);
       resizeObserver?.disconnect();
     };
-  }, []);
+  }, [selecting, confirmDelete]);
 
   // When the nearest cfi changes (progress moved or notes changed), scroll
   // the virtualized list so the active note stays in view. We replace the
@@ -303,6 +401,8 @@ const BooknoteView: React.FC<{
       lastScrolledCfiRef.current = null;
       return;
     }
+    // Selecting keeps the target, so the list stays where the reader left it.
+    if (selecting) return;
     if (nearestIndex < 0) return;
     if (nearestCfi === lastScrolledCfiRef.current) return;
     lastScrolledCfiRef.current = nearestCfi;
@@ -339,7 +439,7 @@ const BooknoteView: React.FC<{
         });
       });
     }
-  }, [nearestCfi, nearestIndex, isFiltering, scroller]);
+  }, [nearestCfi, nearestIndex, isFiltering, selecting, scroller]);
 
   const renderItem = useCallback(
     (index: number) => {
@@ -362,11 +462,24 @@ const BooknoteView: React.FC<{
             isNearest={row.item.cfi === nearestCfi}
             onClick={handleBrowseBookNotes}
             inlineNoteEditing={type === 'annotation'}
+            selected={selectedIds?.has(row.item.id)}
+            onToggleSelection={
+              selecting && row.item.type === 'annotation' ? toggleSelected : undefined
+            }
           />
         </ul>
       );
     },
-    [flatItems, bookKey, nearestCfi, handleBrowseBookNotes, type],
+    [
+      flatItems,
+      bookKey,
+      nearestCfi,
+      handleBrowseBookNotes,
+      type,
+      selectedIds,
+      selecting,
+      toggleSelected,
+    ],
   );
 
   // Always mount the listHostRef host so the height-measurement effect (and
@@ -402,7 +515,103 @@ const BooknoteView: React.FC<{
           onToggleColor={toggleColor}
           onToggleStyle={toggleStyle}
           onResetFilters={resetFilters}
+          onSelect={
+            !selecting && liveAnnotations.some((note) => note.type === 'annotation')
+              ? () => setSelectedIds(new Set())
+              : undefined
+          }
         />
+      )}
+      {type === 'annotation' && selecting && (
+        <div className='flex flex-col gap-1.5 px-3 pb-2'>
+          <div className='flex h-8 items-center gap-1'>
+            <span
+              role='status'
+              className='text-base-content/60 min-w-0 flex-1 truncate text-xs tabular-nums'
+            >
+              {_('{{count}} selected', { count: selectedNotes.length })}
+            </span>
+            <button
+              type='button'
+              className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0'
+              aria-label={_('Copy')}
+              title={_('Copy')}
+              disabled={!selectedNotes.some(({ text, note }) => text?.trim() || note?.trim())}
+              onClick={() => void copySelected()}
+            >
+              <FiCopy size={iconSize16} />
+            </button>
+            <button
+              type='button'
+              className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0'
+              aria-label={_('Delete')}
+              title={_('Delete')}
+              disabled={selectedNotes.length === 0}
+              onClick={() => setConfirmDelete(true)}
+            >
+              <RiDeleteBinLine size={iconSize16} className='text-error' />
+            </button>
+            <button
+              type='button'
+              className='btn btn-ghost btn-sm h-8 min-h-8 px-2 font-normal'
+              onClick={closeSelection}
+            >
+              {_('Done')}
+            </button>
+          </div>
+          <div
+            role='group'
+            aria-label={_('Change Highlight Color')}
+            className='flex flex-wrap items-center gap-1.5'
+          >
+            {colorOptions.map((color) => {
+              const label =
+                getHighlightColorLabel(settings, color) ||
+                (isDefaultHighlightColor(color) ? _(color) : color);
+              return (
+                <button
+                  key={color}
+                  type='button'
+                  aria-label={label}
+                  title={label}
+                  disabled={!selectedNotes.some((note) => note.style)}
+                  onClick={() => recolorSelected(color)}
+                  className='eink-bordered btn btn-ghost h-6 min-h-6 w-6 rounded-full p-0'
+                >
+                  <span
+                    className='h-3.5 w-3.5 rounded-full'
+                    style={{ backgroundColor: getHighlightColorHex(settings, color) ?? color }}
+                  />
+                </button>
+              );
+            })}
+          </div>
+          {confirmDelete && selectedNotes.length > 0 && (
+            <div
+              role='group'
+              aria-label={_('Delete Selected Annotations?')}
+              className='eink-bordered flex flex-col gap-1 rounded border p-2 text-xs'
+            >
+              <span>{_('Delete Selected Annotations?')}</span>
+              <div className='flex flex-wrap justify-end gap-1'>
+                <button
+                  type='button'
+                  className='btn btn-ghost btn-sm px-2'
+                  onClick={() => setConfirmDelete(false)}
+                >
+                  {_('Cancel')}
+                </button>
+                <button
+                  type='button'
+                  className='btn btn-contrast btn-sm px-2'
+                  onClick={deleteSelected}
+                >
+                  {_('Confirm Delete')}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
       <div ref={listHostRef}>
         {isEmpty && isFiltering ? (

@@ -61,6 +61,42 @@ const renderItem: React.ComponentProps<typeof BookshelfStream>['renderItem'] = (
     {'title' in item ? item.title : item.name}
   </button>
 );
+const noopItem = () => {};
+const transferItem = async () => true;
+const renderBookshelfItem: React.ComponentProps<typeof BookshelfStream>['renderItem'] = (
+  item,
+  mode,
+) => (
+  <BookshelfItem
+    item={item}
+    mode={mode}
+    coverFit='crop'
+    isSelectMode={false}
+    itemSelected={false}
+    transferProgress={null}
+    setLoading={noopItem}
+    toggleSelection={noopItem}
+    handleGroupBooks={noopItem}
+    handleBookDownload={transferItem}
+    handleBookUpload={transferItem}
+    handleBookDelete={transferItem}
+    handleSetSelectMode={noopItem}
+    handleShowDetailsBook={noopItem}
+    handleLibraryNavigation={noopItem}
+    handleUpdateReadingStatus={noopItem}
+    showTimeRemaining={false}
+  />
+);
+// The box a tap lands on: the button, grown by its ::before.
+const hitArea = (button: HTMLElement) => {
+  const box = button.getBoundingClientRect();
+  const before = getComputedStyle(button, '::before');
+  const w = Math.max(box.width, parseFloat(before.width) || 0);
+  const h = Math.max(box.height, parseFloat(before.height) || 0);
+  const x = box.left + box.width / 2;
+  const y = box.top + box.height / 2;
+  return { left: x - w / 2, right: x + w / 2, top: y - h / 2, bottom: y + h / 2, width: w };
+};
 describe('mixed bookshelf stream in Chromium', () => {
   it('hides native scrollbars and keeps shelf width stable through overlay initialization', async () => {
     const { container } = render(
@@ -416,6 +452,71 @@ describe('mixed bookshelf stream in Chromium', () => {
       });
     });
   }
+  for (const width of [390, 768, 1440]) {
+    for (const narrated of [false, true]) {
+      it(`keeps 44px book action targets apart in an auto grid at ${width}px${narrated ? ', narrated' : ''}`, async () => {
+        await page.viewport(width, 900);
+        const grid: ShelfSection = {
+          definition: { ...createBookshelf('books', 'books'), layout: 'grid' },
+          items: books(12).map((book) => ({ ...book, hasNarration: narrated || undefined })),
+        };
+        const { container } = render(
+          <div style={{ width, height: 900 }}>
+            <BookshelfStream
+              sections={[grid]}
+              autoColumns
+              fixedColumns={3}
+              renderItem={renderBookshelfItem}
+            />
+          </div>,
+        );
+        await waitFor(() =>
+          expect(container.querySelectorAll('.book-item').length).toBeGreaterThan(3),
+        );
+        expect(container.querySelector('[data-shelf-layout="grid"]')).toBeTruthy();
+        const firstRowTop = container.querySelector('.book-item')!.getBoundingClientRect().top;
+        const targets = [...container.querySelectorAll<HTMLElement>('.book-item button')]
+          .filter(
+            (button) => button.closest('.book-item')!.getBoundingClientRect().top === firstRowTop,
+          )
+          .map((button) => ({ name: button.getAttribute('aria-label'), ...hitArea(button) }))
+          .sort((a, b) => a.left - b.left);
+        expect(targets.length).toBeGreaterThan(3);
+        for (const [index, target] of targets.entries()) {
+          expect(target.width, `${target.name} ${index}`).toBeGreaterThanOrEqual(44);
+          const next = targets[index + 1];
+          if (next)
+            expect(target.right, `${target.name} ${index}`).toBeLessThanOrEqual(next.left + 0.5);
+        }
+      });
+    }
+  }
+  it("keeps a carousel book's 44px action hit areas inside the scroller on a phone", async () => {
+    await page.viewport(375, 900);
+    const { container } = render(
+      <div style={{ width: 375, height: 900 }}>
+        <BookshelfStream
+          sections={[section('Recent', 'carousel', 3)]}
+          autoColumns={false}
+          fixedColumns={3}
+          renderItem={renderBookshelfItem}
+        />
+      </div>,
+    );
+    await waitFor(() =>
+      expect(
+        container.querySelectorAll('[data-shelf-layout="carousel"] .book-item button').length,
+      ).toBeGreaterThan(0),
+    );
+    const scroller = container.querySelector('[data-shelf-viewport]')!.getBoundingClientRect();
+    for (const button of container.querySelectorAll<HTMLElement>(
+      '[data-shelf-layout="carousel"] .book-item button',
+    )) {
+      expect(hitArea(button).bottom, button.getAttribute('aria-label')!).toBeLessThanOrEqual(
+        scroller.bottom + 0.5,
+      );
+    }
+  });
   it('keeps virtual row measurements correct while scrolling a scaled preview', async () => {
     const { container } = render(
       <div style={{ width: 900, height: 600 }}>
@@ -683,6 +784,90 @@ describe('mixed bookshelf stream in Chromium', () => {
     const changed = render(stream(250));
     await waitFor(() => expect(visibleId(changed.container)).toBe('reading:0'));
     expect(scrollerOf(changed.container).scrollTop).toBe(0);
+  });
+  it('restores the exact row after switching scrollKey into a sub-group and returning', async () => {
+    const renderTallItem: React.ComponentProps<typeof BookshelfStream>['renderItem'] = (
+      item,
+      _mode,
+      shelf,
+    ) => (
+      <button
+        tabIndex={0}
+        data-book={'hash' in item ? item.hash : item.id}
+        data-section={shelf.id}
+        className='eink-bordered w-full border p-2'
+        style={{ height: 340 }}
+      >
+        {'title' in item ? item.title : item.name}
+      </button>
+    );
+    const stream = (scrollKey: string, count: number, columns = 5) => (
+      <div style={{ width: 900, height: 600 }}>
+        <BookshelfStream
+          sections={[section('all', 'grid', count)]}
+          autoColumns={false}
+          fixedColumns={columns}
+          renderItem={renderTallItem}
+          scrollKey={scrollKey}
+        />
+      </div>
+    );
+    const scrollerOf = (root: HTMLElement) =>
+      root.querySelector<HTMLElement>('[data-virtuoso-scroller]')!;
+    const firstVisible = (root: HTMLElement) => {
+      const top = scrollerOf(root).getBoundingClientRect().top;
+      return Array.from(root.querySelectorAll<HTMLElement>('[data-book]')).find(
+        (el) => el.getBoundingClientRect().bottom > top,
+      );
+    };
+    const visibleId = (root: HTMLElement) => {
+      const el = firstVisible(root);
+      return el && `${el.dataset['section']}:${el.dataset['book']}`;
+    };
+    const view = render(stream('test-all', 300));
+    await waitFor(() => expect(scrollerOf(view.container).scrollHeight).toBeGreaterThan(10000));
+    const rootScroller = scrollerOf(view.container);
+    rootScroller.scrollTop = 4500;
+    fireEvent.scroll(rootScroller);
+    await waitFor(() => expect(visibleId(view.container)).toMatch(/^all:\d{2,}$/));
+    const scrollTop = rootScroller.scrollTop;
+    const expectedBook = visibleId(view.container);
+
+    // Drill into a folder tall enough to scroll while BookshelfStream stays
+    // mounted: it opens at its top, not at the parent's offset.
+    view.rerender(stream('test-group=clarke', 60));
+    await waitFor(() => expect(visibleId(view.container)).toBe('all:0'));
+    const groupScroller = scrollerOf(view.container);
+    expect(groupScroller.scrollHeight).toBeGreaterThan(groupScroller.clientHeight * 2);
+    expect(groupScroller.scrollTop).toBe(0);
+
+    // Return to "All": Virtuoso restores measured row heights + offset cleanly.
+    view.rerender(stream('test-all', 300));
+    await waitFor(() => expect(scrollerOf(view.container).scrollTop).toBe(scrollTop));
+    expect(visibleId(view.container)).toBe(expectedBook);
+
+    // Changing sort or view with the same navigationKey updates items in-place without remounting or resetting scroll.
+    const sortedSections = [{ ...section('all', 'grid', 300), items: books(300).reverse() }];
+    view.rerender(
+      <div style={{ width: 900, height: 600 }}>
+        <BookshelfStream
+          sections={sortedSections}
+          autoColumns={false}
+          fixedColumns={5}
+          renderItem={renderTallItem}
+          scrollKey='test-all&sort=author&order=desc'
+          navigationKey='test-all'
+        />
+      </div>,
+    );
+    await waitFor(() => expect(scrollerOf(view.container).scrollTop).toBe(scrollTop));
+
+    // The column count changed while inside the group (a resize, a rotated
+    // tablet): the snapshot no longer fits the rows, so the offset comes back.
+    view.rerender(stream('test-group=clarke', 60));
+    await waitFor(() => expect(visibleId(view.container)).toBe('all:0'));
+    view.rerender(stream('test-all', 300, 4));
+    await waitFor(() => expect(scrollerOf(view.container).scrollTop).toBe(scrollTop));
   });
   it('keeps very large carousels horizontally virtualized and scrollable', async () => {
     document.documentElement.setAttribute('data-eink', 'true');

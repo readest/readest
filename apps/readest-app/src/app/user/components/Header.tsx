@@ -38,7 +38,7 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({ onGoBack }) => {
           'btn btn-ghost pointer-events-auto h-12 min-h-12 w-12 p-0 sm:h-8 sm:min-h-8 sm:w-8',
         )}
       >
-        <IoArrowBack className='text-base-content' />
+        <IoArrowBack className='text-base-content rtl:-scale-x-100' />
       </button>
 
       {appService?.hasWindowBar && (

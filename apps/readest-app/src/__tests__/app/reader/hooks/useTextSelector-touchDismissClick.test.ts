@@ -97,7 +97,7 @@ const tapUntilClick = async (
   result.current.handlePointerDown(document, 0, ev);
   result.current.handleTouchStart();
   await result.current.handlePointerUp(document, 0, ev);
-  result.current.handleTouchEnd(document, 0);
+  result.current.handleTouchEnd();
   if (clearedAt === 'release') clearSelection(result);
   result.current.handleMouseDown(new MouseEvent('mousedown', { button: 0, detail: 1 }));
   clearSelection(result);

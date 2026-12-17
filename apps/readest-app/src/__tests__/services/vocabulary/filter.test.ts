@@ -50,7 +50,7 @@ describe('filterEntries', () => {
     expect(filterEntries(entries, { state: 'none' }).map((e) => e.key)).toEqual(['ball']);
   });
   it('filters by book', () => {
-    expect(filterEntries(entries, { bookHash: 'd' }).map((e) => e.key)).toEqual([
+    expect(filterEntries(entries, { bookHashes: new Set(['d']) }).map((e) => e.key)).toEqual([
       'spice',
       'sandworm',
     ]);

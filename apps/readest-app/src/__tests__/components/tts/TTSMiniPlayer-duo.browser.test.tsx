@@ -74,6 +74,7 @@ const renderCard = (width: number, height: number, gridInsets: Insets) => {
         onTogglePlay={() => {}}
         onBackward={() => {}}
         onForward={() => {}}
+        onSeekRelative={() => {}}
         onStop={() => {}}
         onExpand={() => {}}
         onGetPlaybackInfo={() => ({ position: 10, duration: 100, measuredFraction: 0.4 })}

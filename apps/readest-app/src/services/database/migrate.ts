@@ -16,7 +16,15 @@ export type SchemaType = string;
 export interface MigrateOptions {
   /** Name of the tracking table. @default '__migrations' */
   table?: string;
+  /**
+   * Identifies the database file. Calls in this JS context (one window) that
+   * share a key run one at a time, so two opens of one file there can't both
+   * apply the same pending migration.
+   */
+  key?: string;
 }
+
+const running = new Map<string, Promise<void>>();
 
 /**
  * Run pending migrations against a DatabaseService instance.
@@ -32,6 +40,23 @@ export async function migrate(
   db: DatabaseService,
   migrations: MigrationEntry[],
   options: MigrateOptions = {},
+): Promise<void> {
+  const { key } = options;
+  if (!key) return runMigrations(db, migrations, options);
+  const prior = running.get(key) ?? Promise.resolve();
+  const current = prior.catch(() => {}).then(() => runMigrations(db, migrations, options));
+  running.set(key, current);
+  try {
+    await current;
+  } finally {
+    if (running.get(key) === current) running.delete(key);
+  }
+}
+
+async function runMigrations(
+  db: DatabaseService,
+  migrations: MigrationEntry[],
+  options: MigrateOptions,
 ): Promise<void> {
   const targetVersion = migrations.length;
   if (targetVersion === 0) return;

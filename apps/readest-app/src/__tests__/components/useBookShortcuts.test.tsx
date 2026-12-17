@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { Profiler } from 'react';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import useBookShortcuts from '@/app/reader/hooks/useBookShortcuts';
 import { eventDispatcher } from '@/utils/event';
@@ -48,7 +48,13 @@ const currentViewSettings = {
   vertical: false,
   rtl: false,
   paragraphMode: { enabled: false },
+  translationOpacity: 1,
+  hideEmbeddedTranslation: false,
 };
+
+// The other book in Parallel Read, which the sidebar isn't showing (#8213).
+const otherBookData = { isFixedLayout: false };
+const otherViewSettings = { defaultFontSize: 20, zoomLevel: 100 };
 
 const sideBarState = {
   isSideBarPinned: false,
@@ -65,13 +71,14 @@ const mockGetConfig = vi.fn(() => ({
   viewSettings: { sideBarTab: currentSideBarTab },
 }));
 const mockSetConfig = vi.fn();
+const mockSetViewSettings = vi.fn();
 
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({
     getView: () => mockView,
     getViewState: () => currentViewState,
-    getViewSettings: () => currentViewSettings,
-    setViewSettings: vi.fn(),
+    getViewSettings: (key: string) => (key === 'book-2' ? otherViewSettings : currentViewSettings),
+    setViewSettings: (...args: unknown[]) => mockSetViewSettings(...args),
     setHoveredBookKey: mockSetHoveredBookKey,
   }),
 }));
@@ -117,7 +124,7 @@ vi.mock('@/store/bookDataStore', async () => {
   return {
     useBookDataStore: create(() => ({
       booksData: {},
-      getBookData: () => currentBookData,
+      getBookData: (key: string) => (key === 'book-2' ? otherBookData : currentBookData),
       getConfig: (...args: unknown[]) => (mockGetConfig as (...a: unknown[]) => unknown)(...args),
       setConfig: (...args: unknown[]) => mockSetConfig(...args),
     })),
@@ -170,6 +177,8 @@ vi.mock('@/services/constants', () => ({
   MIN_FONT_SIZE: 8,
   FONT_SIZE_STEP: 1,
   DEFAULT_BOOK_FONT: { defaultFontSize: 16 },
+  MIN_TRANSLATION_OPACITY: 0.1,
+  TRANSLATION_OPACITY_STEP: 0.1,
 }));
 
 vi.mock('@/app/reader/hooks/useBooksManager', () => ({
@@ -197,6 +206,9 @@ describe('useBookShortcuts', () => {
     currentBookData.isFixedLayout = false;
     currentViewSettings.defaultFontSize = 16;
     currentViewSettings.zoomLevel = 100;
+    otherBookData.isFixedLayout = false;
+    otherViewSettings.defaultFontSize = 20;
+    otherViewSettings.zoomLevel = 100;
     globalViewSettings.defaultFontSize = 16;
     mockView.book.dir = 'ltr';
     sideBarState.isSideBarPinned = false;
@@ -372,6 +384,34 @@ describe('useBookShortcuts', () => {
     }
   });
 
+  describe('zoom gestures on the other book in Parallel Read (#8213)', () => {
+    it('steps the font size of the reflowable book under the gesture', () => {
+      currentBookData.isFixedLayout = true;
+      render(<Harness />);
+      eventDispatcher.dispatch('zoom-in', { bookKey: 'book-2', factor: 1 });
+
+      expect(mockSaveViewSettings).toHaveBeenCalledExactlyOnceWith(
+        { appPlatform: 'web' },
+        'book-2',
+        'defaultFontSize',
+        21,
+        true,
+      );
+      expect(mockSetViewSettings).not.toHaveBeenCalled();
+    });
+
+    it('scales the fixed-layout book under the gesture', () => {
+      otherBookData.isFixedLayout = true;
+      render(<Harness />);
+      eventDispatcher.dispatch('zoom-out', { bookKey: 'book-2', factor: 1 });
+
+      expect(mockSetViewSettings).toHaveBeenCalledExactlyOnceWith('book-2', otherViewSettings);
+      expect(otherViewSettings.zoomLevel).toBe(90);
+      expect(currentViewSettings.zoomLevel).toBe(100);
+      expect(mockSaveViewSettings).not.toHaveBeenCalled();
+    });
+  });
+
   describe('zoom shortcuts on reflowable books (#5694)', () => {
     it('steps the font size up and keeps the change on the book', () => {
       render(<Harness />);
@@ -500,6 +540,97 @@ describe('useBookShortcuts', () => {
       expect(mockView.history.back).not.toHaveBeenCalled();
       expect(event.defaultPrevented).toBe(false);
     });
+  });
+});
+
+// Bilingual EPUBs carry their own translations (#8535): Shift+T shows or hides
+// them, and Alt/Opt+Shift+Up/Down step the opacity of all translated text.
+describe('translated text shortcuts', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    currentViewSettings.translationOpacity = 1;
+    currentViewSettings.hideEmbeddedTranslation = false;
+  });
+
+  afterEach(cleanup);
+
+  // The shortcuts save one at a time, after the saves queued before them.
+  const savesDone = () => new Promise((resolve) => setTimeout(resolve));
+
+  it('toggles the embedded translation', async () => {
+    render(<Harness />);
+    expect(shortcutState.actions?.['onToggleEmbeddedTranslation']?.()).toBe(true);
+    await savesDone();
+    expect(mockSaveViewSettings).toHaveBeenCalledWith(
+      { appPlatform: 'web' },
+      'book-1',
+      'hideEmbeddedTranslation',
+      true,
+    );
+
+    currentViewSettings.hideEmbeddedTranslation = true;
+    shortcutState.actions?.['onToggleEmbeddedTranslation']?.();
+    await savesDone();
+    expect(mockSaveViewSettings).toHaveBeenLastCalledWith(
+      { appPlatform: 'web' },
+      'book-1',
+      'hideEmbeddedTranslation',
+      false,
+    );
+  });
+
+  it('steps the opacity down and up by 10%', async () => {
+    currentViewSettings.translationOpacity = 0.3;
+    render(<Harness />);
+    shortcutState.actions?.['onDecreaseTranslationOpacity']?.();
+    await savesDone();
+    expect(mockSaveViewSettings).toHaveBeenLastCalledWith(
+      { appPlatform: 'web' },
+      'book-1',
+      'translationOpacity',
+      0.2,
+    );
+    shortcutState.actions?.['onIncreaseTranslationOpacity']?.();
+    await savesDone();
+    expect(mockSaveViewSettings).toHaveBeenLastCalledWith(
+      { appPlatform: 'web' },
+      'book-1',
+      'translationOpacity',
+      0.4,
+    );
+  });
+
+  // In parallel read a global save writes the other book's settings first and
+  // updates this book only after that write: a held key presses again meanwhile.
+  it('steps from the value the last press saved, while that save is running', async () => {
+    currentViewSettings.translationOpacity = 0.3;
+    let finishSave = () => {};
+    const slowSave = (_env: unknown, _bookKey: string, key: string, value: number) =>
+      new Promise<void>((resolve) => {
+        finishSave = () => {
+          Object.assign(currentViewSettings, { [key]: value });
+          resolve();
+        };
+      });
+    mockSaveViewSettings.mockImplementationOnce(slowSave).mockImplementationOnce(slowSave);
+    render(<Harness />);
+    shortcutState.actions?.['onDecreaseTranslationOpacity']?.();
+    shortcutState.actions?.['onDecreaseTranslationOpacity']?.();
+    await waitFor(() => expect(mockSaveViewSettings).toHaveBeenCalled());
+    finishSave();
+    await waitFor(() => expect(mockSaveViewSettings).toHaveBeenCalledTimes(2));
+    finishSave();
+    expect(mockSaveViewSettings.mock.calls.map((call) => call[3])).toEqual([0.2, 0.1]);
+  });
+
+  it('keeps the opacity between 10% and 100%', async () => {
+    render(<Harness />);
+    shortcutState.actions?.['onIncreaseTranslationOpacity']?.();
+    await savesDone();
+    currentViewSettings.translationOpacity = 0.1;
+    shortcutState.actions?.['onDecreaseTranslationOpacity']?.();
+    await savesDone();
+    expect(mockSaveViewSettings).not.toHaveBeenCalled();
   });
 });
 

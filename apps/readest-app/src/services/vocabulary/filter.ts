@@ -2,7 +2,7 @@ import type { VocabularyEntry, VocabularyState } from './types';
 
 export interface VocabularyFilter {
   state?: VocabularyState;
-  bookHash?: string;
+  bookHashes?: ReadonlySet<string>;
   lang?: string;
   query?: string;
 }
@@ -25,7 +25,7 @@ const compareEntries: Record<VocabularySort, (a: VocabularyEntry, b: VocabularyE
 /** Live entries matching the filter, ordered by most recent lookup by default. */
 export const filterEntries = (
   entries: VocabularyEntry[],
-  { state, bookHash, lang, query }: VocabularyFilter,
+  { state, bookHashes, lang, query }: VocabularyFilter,
   sort: VocabularySort = 'recent',
 ): VocabularyEntry[] => {
   const q = query?.trim().toLowerCase();
@@ -35,24 +35,62 @@ export const filterEntries = (
         !e.deletedAt &&
         (!state || e.state === state) &&
         (!lang || e.lang === lang) &&
-        (!bookHash || e.occurrences.some((o) => o.bookHash === bookHash)) &&
+        (!bookHashes || e.occurrences.some((o) => !!o.bookHash && bookHashes.has(o.bookHash))) &&
         (!q || e.word.toLowerCase().includes(q) || !!e.hint?.toLowerCase().includes(q)),
     )
     .sort(compareEntries[sort]);
 };
 
-/** Books that have captured words, for the book filter. */
-export const listBooks = (entries: VocabularyEntry[]): { hash: string; title: string }[] => {
-  const books = new Map<string, string>();
+interface VocabularyBook {
+  hash: string;
+  title: string;
+  author?: string;
+}
+
+/** Books that have captured words, keyed by their original editions. */
+export const listBooks = (entries: VocabularyEntry[]): VocabularyBook[] => {
+  const books = new Map<string, VocabularyBook>();
   for (const e of entries) {
     if (e.deletedAt) continue;
-    for (const o of e.occurrences) {
-      if (o.bookHash && !books.has(o.bookHash)) books.set(o.bookHash, o.bookTitle || o.bookHash);
+    for (const { bookHash, bookTitle, bookAuthor } of e.occurrences) {
+      if (!bookHash) continue;
+      const saved = books.get(bookHash);
+      if (saved && (saved.author || !bookTitle?.trim() || !bookAuthor?.trim())) continue;
+      const author = bookTitle?.trim() && bookAuthor?.trim();
+      books.set(bookHash, {
+        hash: bookHash,
+        title: bookTitle?.trim() || bookHash,
+        ...(author ? { author } : {}),
+      });
     }
   }
-  return [...books]
-    .map(([hash, title]) => ({ hash, title }))
-    .sort((a, b) => a.title.localeCompare(b.title));
+  return [...books.values()].sort((a, b) => a.title.localeCompare(b.title));
+};
+
+/** Group reimported editions in the picker while keeping their occurrence hashes. */
+export const listBookGroups = (books: VocabularyBook[]) => {
+  const groups = new Map<
+    string,
+    { id: string; title: string; author?: string; hashes: Set<string> }
+  >();
+  const titleCounts = new Map<string, number>();
+  const normalize = (text: string) => text.normalize('NFC').toLowerCase();
+  for (const { hash, title, author } of books) {
+    const titleKey = normalize(title);
+    const id = author ? JSON.stringify([titleKey, normalize(author)]) : hash;
+    const existing = groups.get(id);
+    if (existing) {
+      existing.hashes.add(hash);
+    } else {
+      groups.set(id, { id, title, author, hashes: new Set([hash]) });
+      titleCounts.set(titleKey, (titleCounts.get(titleKey) ?? 0) + 1);
+    }
+  }
+  return [...groups.values()].map(({ id, title, author, hashes }) => ({
+    id,
+    label: author && (titleCounts.get(normalize(title)) ?? 0) > 1 ? `${title} · ${author}` : title,
+    hashes,
+  }));
 };
 
 /** The languages live words are filed under, for the language filter. */

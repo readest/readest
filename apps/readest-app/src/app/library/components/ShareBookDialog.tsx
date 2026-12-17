@@ -7,6 +7,7 @@ import {
   IoLinkOutline,
   IoShareSocialOutline,
 } from 'react-icons/io5';
+import { BookCoverImage } from '@/components/BookCoverImage';
 import Dialog from '@/components/Dialog';
 import SegmentedControl from '@/components/SegmentedControl';
 import { recordFlow } from '@/services/sync/dataFlow/log';
@@ -264,19 +265,15 @@ const ShareBookDialog: React.FC<ShareBookDialogProps> = ({ isOpen, book, cfi, on
             physical book rather than a bordered thumbnail. Author + format
             collapse into a single muted line for cleaner hierarchy. */}
         <div className='flex items-center gap-4'>
-          {book.coverImageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={book.coverImageUrl}
-              alt=''
-              className='h-28 w-20 shrink-0 rounded-lg object-cover shadow-md'
-              loading='lazy'
-            />
-          ) : (
+          <BookCoverImage
+            book={book}
+            className='h-28 w-20 shrink-0 rounded-lg object-cover shadow-md'
+            loading='lazy'
+          >
             <div className='bg-base-200 flex h-28 w-20 shrink-0 items-center justify-center rounded-lg shadow-md'>
               <IoLinkOutline className='text-base-content/30 h-8 w-8' aria-hidden='true' />
             </div>
-          )}
+          </BookCoverImage>
           <div className='min-w-0 flex-1'>
             <div className='text-base-content line-clamp-2 text-lg font-semibold leading-tight'>
               {book.title}
@@ -365,13 +362,15 @@ const ShareBookDialog: React.FC<ShareBookDialogProps> = ({ isOpen, book, cfi, on
 
             {/* URL pill: softer than a bordered input, with the copy button
                 as an inline action chip. */}
-            <div className='bg-base-200/60 flex items-center gap-2 rounded-2xl p-2 pl-4'>
+            <div className='bg-base-200/60 flex items-center gap-2 rounded-2xl p-2 ps-4'>
               <input
                 type='text'
                 readOnly
                 value={created.url}
                 aria-label={_('Share URL')}
-                className='text-base-content min-w-0 flex-1 bg-transparent font-mono text-xs outline-hidden'
+                // A URL reads left to right in an RTL UI too.
+                dir='ltr'
+                className='text-base-content min-w-0 flex-1 bg-transparent font-mono text-xs outline-hidden rtl:text-right'
                 onFocus={(e) => e.currentTarget.select()}
               />
               <button

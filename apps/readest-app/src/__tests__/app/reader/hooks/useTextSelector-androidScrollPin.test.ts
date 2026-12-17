@@ -141,4 +141,22 @@ describe('useTextSelector Android selection scroll pin', () => {
     result.current.handleRendererRelocate(relocate('container-scroll'));
     expect(h.view.renderer.containerPosition).toBe(910);
   });
+
+  // A touch selection is published only when the finger lifts (#8220); the
+  // drag before it scrolls the container just the same.
+  test('pins the container while a touch selection waits for the release', () => {
+    const { result } = setup();
+    result.current.handleTouchStart();
+    select();
+    result.current.handleSelectionchange(doc, 0);
+
+    h.view.renderer.containerPosition = 1500;
+    result.current.handleScroll();
+    expect(h.view.renderer.containerPosition).toBe(1200);
+
+    result.current.handleTouchEnd();
+    h.view.renderer.containerPosition = 1500;
+    result.current.handleScroll();
+    expect(h.view.renderer.containerPosition).toBe(1200);
+  });
 });

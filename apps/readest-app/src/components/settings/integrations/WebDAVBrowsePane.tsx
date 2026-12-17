@@ -494,7 +494,7 @@ const WebDAVBrowsePane: React.FC<WebDAVBrowsePaneProps> = ({ settings, onUpdateS
             title={_('Up')}
             aria-label={_('Up')}
           >
-            <MdArrowBack className='h-4 w-4' />
+            <MdArrowBack className='h-4 w-4 rtl:-scale-x-100' />
           </button>
           <span className='truncate text-sm' title={currentPath}>
             {cleanupMode
@@ -674,7 +674,7 @@ const WebDAVBrowsePane: React.FC<WebDAVBrowsePaneProps> = ({ settings, onUpdateS
                         : undefined
                     }
                     className={clsx(
-                      'group flex w-full items-center gap-3 px-4 py-3 text-left',
+                      'group flex w-full items-center gap-3 px-4 py-3 text-start',
                       'transition-colors duration-150',
                       rowClickable ? 'hover:bg-base-200/60 cursor-pointer' : 'cursor-default',
                       // Selected-row tint, kept subtle so the action

@@ -81,9 +81,14 @@ interface ReaderStore {
      lives here rather than in FooterBar state so the TTS mini player can
      stack above the expanded panel. Persists across bar hide/show. */
   bottomBarTab: string;
+  /* How far the Paragraph Mode bar (with its display settings) reaches up
+     from the window's bottom edge while it shows, so the TTS mini player can
+     stack above it. Null while the bar is hidden. */
+  paragraphBar: { bookKey: string; height: number } | null;
   setBookKeys: (keys: string[]) => void;
   setHoveredBookKey: (key: string | null) => void;
   setBottomBarTab: (tab: string) => void;
+  setParagraphBar: (bar: { bookKey: string; height: number } | null) => void;
   setBookmarkRibbonVisibility: (key: string, visible: boolean) => void;
   setTTSEnabled: (key: string, enabled: boolean) => void;
   setDrawingEnabled: (key: string, enabled: boolean) => void;
@@ -107,6 +112,7 @@ interface ReaderStore {
   getViews: () => FoliateView[];
   getViewsById: (id: string) => FoliateView[];
   setViewSettings: (key: string, viewSettings: ViewSettings) => void;
+  setTTSLocation: (key: string, ttsLocation: string) => void;
   getViewSettings: (key: string) => ViewSettings | null;
 
   initViewState: (
@@ -124,6 +130,34 @@ interface ReaderStore {
   setViewInited: (key: string, inited: boolean) => void;
   setPreviewMode: (key: string, previewMode: boolean) => void;
   recreateViewer: (envConfig: EnvConfigType, key: string) => void;
+}
+
+/** Writes a primary view's settings to its book's config. False when the book isn't loaded. */
+function saveBookViewSettings(key: string, viewState: ViewState, viewSettings: ViewSettings) {
+  const id = key.split('-')[0]!;
+  const bookData = useBookDataStore.getState().booksData[id];
+  if (!bookData) return false;
+  if (viewState.isPrimary) {
+    useBookDataStore.setState((state) => ({
+      booksData: {
+        ...state.booksData,
+        [id]: {
+          ...bookData,
+          config: {
+            ...bookData.config,
+            updatedAt: Date.now(),
+            // The sidebar tab is written to the book config only, so keep
+            // it rather than the live copy's stale value (#6836).
+            viewSettings: {
+              ...viewSettings,
+              sideBarTab: bookData.config?.viewSettings?.sideBarTab ?? viewSettings.sideBarTab,
+            },
+          },
+        },
+      },
+    }));
+  }
+  return true;
 }
 
 /** `state` with `patch` applied to `key`'s view state: unchanged (so no subscriber is notified)
@@ -152,9 +186,11 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
   bookKeys: [],
   hoveredBookKey: null,
   bottomBarTab: '',
+  paragraphBar: null,
   setBookKeys: (keys: string[]) => set({ bookKeys: keys }),
   setHoveredBookKey: (key: string | null) => set({ hoveredBookKey: key }),
   setBottomBarTab: (tab: string) => set({ bottomBarTab: tab }),
+  setParagraphBar: (bar) => set({ paragraphBar: bar }),
   getView: (key: string | null) => (key && get().viewStates[key]?.view) || null,
   setView: (key: string, view) =>
     set((state) => ({
@@ -360,7 +396,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
         config.viewSettings?.sortedTOC ?? false,
         config.viewSettings?.convertChineseVariant ?? 'none',
       );
-      if (!bookDoc.metadata.title && file) {
+      if (file && (!bookDoc.metadata.title || bookDoc.metadata.title === file.name)) {
         bookDoc.metadata.title = getBaseFilename(file.name);
       }
       book.sourceTitle = formatTitle(bookDoc.metadata.title);
@@ -460,30 +496,8 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
   getViewSettings: (key: string) => get().viewStates[key]?.viewSettings || null,
   setViewSettings: (key: string, viewSettings: ViewSettings) => {
     if (!key) return;
-    const id = key.split('-')[0]!;
-    const bookData = useBookDataStore.getState().booksData[id];
     const viewState = get().viewStates[key];
-    if (!viewState || !bookData) return;
-    if (viewState.isPrimary) {
-      useBookDataStore.setState((state) => ({
-        booksData: {
-          ...state.booksData,
-          [id]: {
-            ...bookData,
-            config: {
-              ...bookData.config,
-              updatedAt: Date.now(),
-              // The sidebar tab is written to the book config only, so keep
-              // it rather than the live copy's stale value (#6836).
-              viewSettings: {
-                ...viewSettings,
-                sideBarTab: bookData.config?.viewSettings?.sideBarTab ?? viewSettings.sideBarTab,
-              },
-            },
-          },
-        },
-      }));
-    }
+    if (!viewState || !saveBookViewSettings(key, viewState, viewSettings)) return;
     set((state) => ({
       viewStates: {
         ...state.viewStates,
@@ -493,6 +507,16 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
         },
       },
     }));
+  },
+  // Read Aloud's position moves on with every sentence, and nothing on screen
+  // shows it. It goes into the view settings the reader holds and the book's
+  // config only: a new view state would re-render the whole reader as each
+  // sentence starts, holding up the frames the view glides in.
+  setTTSLocation: (key: string, ttsLocation: string) => {
+    const viewState = get().viewStates[key];
+    if (!viewState?.viewSettings) return;
+    viewState.viewSettings.ttsLocation = ttsLocation;
+    saveBookViewSettings(key, viewState, viewState.viewSettings);
   },
   // Delegates to the standalone readerProgressStore so that progress reads
   // do not subscribe the caller to readerStore. Most call sites need a
@@ -589,8 +613,10 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
   setAutoScrollEnabled: (key: string, enabled: boolean) =>
     set((state) => withViewState(state, key, { autoScrollEnabled: enabled })),
 
+  // Translation resets loading from timers and cleanups that can run after the
+  // book closed; recreating its view state then blocks the next open.
   setIsLoading: (key: string, loading: boolean) =>
-    set((state) => withViewState(state, key, { loading: loading })),
+    set((state) => (state.viewStates[key] ? withViewState(state, key, { loading }) : state)),
 
   setIsSyncing: (key: string, syncing: boolean) =>
     set((state) => withViewState(state, key, { syncing: syncing })),

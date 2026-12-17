@@ -3,6 +3,7 @@ import { useReaderStore } from '@/store/readerStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { eventDispatcher } from '@/utils/event';
 import { MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL } from '@/services/constants';
+import type { FoliateView } from '@/types/view';
 import { createWheelGestureDetector } from '@/app/reader/utils/wheelGesture';
 import {
   beginLayeredTurnTouch,
@@ -20,11 +21,29 @@ import {
 } from './useTouchInterceptor';
 import { hasVerticalPanning } from './usePagination';
 
+const WHEEL_PINCH_SETTLE_MS = 120;
+// WKWebView sends a trackpad pinch as ctrl+wheel with deltaY = -100 times the
+// gesture's magnification, so exp(-deltaY / 100) scales the page with the
+// fingers, as Preview does (#8359). A Ctrl+wheel mouse notch (40-120) is
+// capped to one 10% step.
+const WHEEL_PINCH_MAX_DELTA = 10;
+// Notches come slower than trackpad events; wait for the next one, so the pages
+// are not drawn again in the middle of the zoom.
+const WHEEL_NOTCH_SETTLE_MS = 300;
+
 export const useMouseEvent = (
   bookKey: string,
   handlePageFlip: (msg: MessageEvent | React.MouseEvent<HTMLDivElement, MouseEvent>) => void,
 ) => {
-  const { hoveredBookKey } = useReaderStore();
+  const { hoveredBookKey, getView, getViewSettings } = useReaderStore();
+  const getBookData = useBookDataStore((state) => state.getBookData);
+  const wheelPinch = useRef<{
+    renderer: FoliateView['renderer'];
+    startZoom: number;
+    zoomLevel: number;
+    point: { x: number; y: number };
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
   // Keep the latest handlePageFlip in a ref so the wheel-driven flip path
   // always invokes the most recent closure, independent of when listeners
   // were registered.
@@ -40,6 +59,64 @@ export const useMouseEvent = (
   if (!wheelDetectorRef.current) {
     wheelDetectorRef.current = createWheelGestureDetector();
   }
+  const finishWheelPinch = (commit: boolean) => {
+    const gesture = wheelPinch.current;
+    if (!gesture) return;
+    wheelPinch.current = null;
+    clearTimeout(gesture.timer);
+    const zoomLevel = Math.round(gesture.zoomLevel);
+    const changed =
+      commit &&
+      zoomLevel !== Math.round(gesture.startZoom) &&
+      getView(bookKey)?.renderer === gesture.renderer &&
+      getViewSettings(bookKey)?.zoomLevel === gesture.startZoom;
+    gesture.renderer.pinchEnd?.(changed);
+    if (changed) {
+      eventDispatcher.dispatch('pinch-zoom', { bookKey, zoomLevel });
+    }
+  };
+  const previewWheelPinch = (
+    deltaY: number,
+    { windowX: x, windowY: y }: { windowX: number; windowY: number },
+  ) => {
+    if (!getBookData(bookKey)?.isFixedLayout) return false;
+    const renderer = getView(bookKey)?.renderer;
+    const startZoom = getViewSettings(bookKey)?.zoomLevel;
+    if (!renderer?.pinchZoom || !renderer.pinchEnd || !startZoom) return false;
+
+    const current = wheelPinch.current;
+    if (current && (current.renderer !== renderer || current.startZoom !== startZoom)) {
+      finishWheelPinch(false);
+    }
+    const previous = wheelPinch.current;
+    const delta = Math.max(-WHEEL_PINCH_MAX_DELTA, Math.min(WHEEL_PINCH_MAX_DELTA, deltaY));
+    const zoomLevel = Math.max(
+      MIN_ZOOM_LEVEL,
+      Math.min(MAX_ZOOM_LEVEL, (previous?.zoomLevel ?? startZoom) * Math.exp(-delta / 100)),
+    );
+    if (!previous && zoomLevel === startZoom) return true;
+    if (previous) clearTimeout(previous.timer);
+    // The spot under the pointer stays there, also where the pointer moved
+    // between notches: the preview's point moves so as to keep it.
+    let point = { x, y };
+    if (previous) {
+      const step = zoomLevel / previous.zoomLevel;
+      point = { x: x + step * (previous.point.x - x), y: y + step * (previous.point.y - y) };
+    }
+    const isNotch = Math.abs(deltaY) >= WHEEL_PINCH_MAX_DELTA;
+    const glide =
+      isNotch &&
+      !renderer.hasAttribute('eink') &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    renderer.pinchZoom(zoomLevel / startZoom, point, glide);
+    const timer = setTimeout(
+      () => finishWheelPinch(true),
+      isNotch ? WHEEL_NOTCH_SETTLE_MS : WHEEL_PINCH_SETTLE_MS,
+    );
+    wheelPinch.current = { renderer, startZoom, zoomLevel, point, timer };
+    return true;
+  };
+
   const handleMouseEvent = (msg: MessageEvent | React.MouseEvent<HTMLDivElement, MouseEvent>) => {
     if (msg instanceof MessageEvent) {
       if (msg.data && msg.data.bookKey === bookKey) {
@@ -48,10 +125,12 @@ export const useMouseEvent = (
             // Pinch/ctrl-wheel zoom is not a page-turn gesture — drop any
             // travel accumulated so far so it can't bleed into a later flip.
             wheelDetectorRef.current!.reset();
-            if (msg.data.deltaY > 0) {
-              eventDispatcher.dispatch('zoom-out', { factor: Math.abs(msg.data.deltaY) / 100 });
-            } else if (msg.data.deltaY < 0) {
-              eventDispatcher.dispatch('zoom-in', { factor: Math.abs(msg.data.deltaY) / 100 });
+            const deltaY = msg.data.deltaY;
+            if (!deltaY || previewWheelPinch(deltaY, msg.data)) return;
+            if (deltaY > 0) {
+              eventDispatcher.dispatch('zoom-out', { bookKey, factor: Math.abs(deltaY) / 100 });
+            } else {
+              eventDispatcher.dispatch('zoom-in', { bookKey, factor: Math.abs(deltaY) / 100 });
             }
           } else if (msg.data.nativeScrollY) {
             // The page scrolls within itself (fit-width or zoomed PDF): this
@@ -90,6 +169,11 @@ export const useMouseEvent = (
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookKey, hoveredBookKey]);
 
+  useEffect(() => {
+    return () => finishWheelPinch(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookKey]);
+
   return {
     onClick: handlePageFlip,
     onWheel: handleMouseEvent,
@@ -127,10 +211,14 @@ export const useOpenMediaEvent = (
 };
 
 interface IframeTouch {
+  identifier: number;
   clientX: number;
   clientY: number;
   screenX: number;
   screenY: number;
+  // Where the touch is in the main window, on a touch forwarded from a page.
+  windowX?: number;
+  windowY?: number;
 }
 
 interface IframeTouchEvent {
@@ -139,14 +227,22 @@ interface IframeTouchEvent {
   changedTouches?: IframeTouch[];
 }
 
+// The fingers on the book. Beside the pages, and over scrolled pages that take no
+// input while they move, the touches come from the main window, where fingers on
+// two pages have two targets.
+const getTouches = (e: IframeTouchEvent | React.TouchEvent<HTMLDivElement>): IframeTouch[] =>
+  'touches' in e
+    ? Array.from(e.touches).filter(({ target }) => e.currentTarget.contains(target as Node))
+    : e.targetTouches;
+
 // A two-finger gesture only becomes a pinch once the fingers' separation
 // changes by at least this many pixels AND that change outweighs how far the
 // pair has travelled together. On touchscreen laptops (e.g. Surface) users
 // scroll with two fingers moving the same direction, which nudges the spacing
 // a little; the deadzone keeps that from being read as an accidental zoom.
 const PINCH_ACTIVATION_THRESHOLD = 24;
-// Once the pair has translated this far together we lock the gesture as a
-// two-finger scroll and stop looking for a pinch for the rest of it.
+// Once the pair has translated this far together it is a two-finger scroll so
+// far, and only what the fingers do from there on can make it a pinch.
 const TWO_FINGER_PAN_THRESHOLD = 12;
 
 export const useTouchEvent = (bookKey: string) => {
@@ -197,6 +293,16 @@ export const useTouchEvent = (bookKey: string) => {
   const initialPinchDistRef = useRef(0);
   const initialZoomRef = useRef(100);
   const lastPinchRatioRef = useRef(1);
+  // The fingers whose touchstart came through, see onTouchMove.
+  const knownTouchesRef = useRef(new Set<number>());
+  // Where the middle of the fingers was in the main window when the touches in
+  // initialTouch0Ref and initialTouch1Ref were taken, and where it is now.
+  const pinchOriginRef = useRef({ x: 0, y: 0 });
+  const pinchPointRef = useRef({ x: 0, y: 0 });
+  // How far off a finger that came back down put that middle, at a ratio of 1.
+  const pinchOffsetRef = useRef({ x: 0, y: 0 });
+  // When a finger last landed outside the pages, see handleTouch.
+  const directTouchTimeRef = useRef(0);
 
   const getTouchDistance = (t0: IframeTouch, t1: IframeTouch) => {
     // Use screenX/screenY instead of clientX/clientY because pinchZoom
@@ -271,6 +377,25 @@ export const useTouchEvent = (bookKey: string) => {
     return true;
   };
 
+  const commitPinch = () => {
+    isPinchingRef.current = false;
+    const renderer = getView(bookKey)?.renderer;
+    if (!renderer) return;
+    const newZoom = Math.round(initialZoomRef.current * lastPinchRatioRef.current);
+    const clampedZoom = Math.max(MIN_ZOOM_LEVEL, Math.min(MAX_ZOOM_LEVEL, newZoom));
+    renderer.pinchEnd?.(clampedZoom !== initialZoomRef.current);
+    eventDispatcher.dispatch('pinch-zoom', { bookKey, zoomLevel: clampedZoom });
+  };
+
+  // The finger left down carries the page on, and can be joined by another. The
+  // zoom commits when it lifts too.
+  const keepFinger = (touch: IframeTouch) => {
+    initialTouch0Ref.current = touch;
+    initialTouch1Ref.current = touch;
+    pinchOriginRef.current = pinchPointRef.current;
+    pinchOffsetRef.current = { x: 0, y: 0 };
+  };
+
   const startFixedLayoutPinch = (
     e: IframeTouchEvent | React.TouchEvent<HTMLDivElement>,
     t0: IframeTouch,
@@ -282,22 +407,40 @@ export const useTouchEvent = (bookKey: string) => {
     // first finger already claimed would otherwise sit frozen over the
     // page until the next touchstart (readest#6239).
     cancelClaimedSingleTouch(e, t0);
-    pinchPendingRef.current = true;
-    isPinchingRef.current = false;
+    const middle = {
+      x: ((t0.windowX ?? t0.clientX) + (t1.windowX ?? t1.clientX)) / 2,
+      y: ((t0.windowY ?? t0.clientY) + (t1.windowY ?? t1.clientY)) / 2,
+    };
+    if (!isPinchingRef.current) {
+      pinchPendingRef.current = true;
+      initialZoomRef.current = getViewSettings(bookKey)?.zoomLevel ?? 100;
+      lastPinchRatioRef.current = 1;
+      pinchPointRef.current = middle;
+    }
+    // A finger put back down carries on from the zoom and place reached.
+    const ratio = lastPinchRatioRef.current;
     initialTouch0Ref.current = t0;
     initialTouch1Ref.current = t1;
-    initialPinchDistRef.current = getTouchDistance(t0, t1);
-    initialZoomRef.current = getViewSettings(bookKey)?.zoomLevel ?? 100;
-    lastPinchRatioRef.current = 1;
+    initialPinchDistRef.current = getTouchDistance(t0, t1) / ratio;
+    pinchOriginRef.current = middle;
+    pinchOffsetRef.current = {
+      x: (pinchPointRef.current.x - middle.x) / ratio,
+      y: (pinchPointRef.current.y - middle.y) / ratio,
+    };
     clearSingleTouchState();
     return true;
   };
 
   const onTouchStart = (e: IframeTouchEvent | React.TouchEvent<HTMLDivElement>) => {
+    const touches = getTouches(e);
     layeredTurnOwnedRef.current = false;
     layeredTurnCandidateRef.current = false;
-    const t0 = e.targetTouches[0] as IframeTouch | undefined;
-    const t1 = e.targetTouches[1] as IframeTouch | undefined;
+    const t0 = touches[0];
+    const t1 = touches[1];
+    if ('preventDefault' in e) directTouchTimeRef.current = performance.now();
+    if (!t1) knownTouchesRef.current.clear();
+    for (const { identifier } of Array.from(e.changedTouches ?? []))
+      knownTouchesRef.current.add(identifier);
     if (reflowableMultiTouchRef.current) {
       cancelLayeredTurnTouch(bookKey);
       return;
@@ -314,6 +457,10 @@ export const useTouchEvent = (bookKey: string) => {
       cancelLayeredTurnTouch(bookKey);
       return;
     }
+    // The end of the last pinch or two-finger scroll got lost, with a page that
+    // was taken away.
+    if (isPinchingRef.current) commitPinch();
+    pinchPendingRef.current = false;
     layeredTurnCandidateRef.current = isLayeredTurnCandidate();
     touchStartRef.current = t0;
     touchStartTimeRef.current = 'timeStamp' in e ? e.timeStamp : Date.now();
@@ -329,22 +476,41 @@ export const useTouchEvent = (bookKey: string) => {
   };
 
   const onTouchMove = (e: IframeTouchEvent | React.TouchEvent<HTMLDivElement>) => {
-    const t0 = e.targetTouches[0] as IframeTouch | undefined;
-    const t1 = e.targetTouches[1] as IframeTouch | undefined;
+    const touches = getTouches(e);
+    const t0 = touches[0];
+    const t1 = touches[1];
     if (reflowableMultiTouchRef.current || latchReflowableMultiTouch(e, t0, t1)) return;
-    if ((pinchPendingRef.current || isPinchingRef.current) && t0 && t1) {
-      if (pinchPendingRef.current) {
-        const init0 = initialTouch0Ref.current;
-        const init1 = initialTouch1Ref.current;
-        if (!init0 || !init1) return;
+    if (t0 && (isPinchingRef.current || pinchPendingRef.current)) {
+      const init0 = initialTouch0Ref.current;
+      const init1 = initialTouch1Ref.current;
+      if (!init0 || !init1) return;
+      // A finger put back down, on another page (see below), maybe before the
+      // other one moved.
+      const ids = [t0, t1].map((t) => t?.identifier);
+      if (
+        t1 &&
+        (init0 === init1 || !ids.includes(init0.identifier) || !ids.includes(init1.identifier))
+      ) {
+        startFixedLayoutPinch(e, t0, t1);
+        return;
+      }
+      // The one on the other page lifted, which only shows here.
+      if (!t1 && init0 !== init1) {
+        keepFinger(t0);
+        return;
+      }
+      if (pinchPendingRef.current && !t1) return;
+      // How far the finger pair, or the finger left of it, has slid (midpoint
+      // travel).
+      const last = t1 ?? t0;
+      const panX = (t0.screenX - init0.screenX + (last.screenX - init1.screenX)) / 2;
+      const panY = (t0.screenY - init0.screenY + (last.screenY - init1.screenY)) / 2;
+      if (pinchPendingRef.current && t1) {
         const currentDist = getTouchDistance(t0, t1);
         const separationDelta = Math.abs(currentDist - initialPinchDistRef.current);
-        // How far the finger pair has slid together (midpoint travel). A pinch
-        // keeps the midpoint roughly still while the separation changes; a
-        // two-finger scroll moves the midpoint while the separation barely
-        // shifts.
-        const panX = (t0.screenX - init0.screenX + (t1.screenX - init1.screenX)) / 2;
-        const panY = (t0.screenY - init0.screenY + (t1.screenY - init1.screenY)) / 2;
+        // A pinch keeps the midpoint roughly still while the separation
+        // changes; a two-finger scroll moves the midpoint while the separation
+        // barely shifts.
         const panDist = Math.sqrt(panX * panX + panY * panY);
         if (separationDelta >= PINCH_ACTIVATION_THRESHOLD && separationDelta > panDist) {
           // Confirmed pinch. Re-baseline the distance so the zoom starts at 1x
@@ -353,32 +519,42 @@ export const useTouchEvent = (bookKey: string) => {
           isPinchingRef.current = true;
           initialPinchDistRef.current = currentDist;
         } else if (panDist >= TWO_FINGER_PAN_THRESHOLD && panDist >= separationDelta) {
-          // Two-finger scroll — bow out and let the page scroll natively.
-          pinchPendingRef.current = false;
+          // Two-finger scroll, which the renderer moves the page for. Look for
+          // a pinch from here on.
+          initialTouch0Ref.current = t0;
+          initialTouch1Ref.current = t1;
+          initialPinchDistRef.current = currentDist;
+          pinchOriginRef.current = {
+            x: pinchOriginRef.current.x + panX,
+            y: pinchOriginRef.current.y + panY,
+          };
           return;
         } else {
           return; // not enough movement to decide yet
         }
       }
-      const currentDist = getTouchDistance(t0, t1);
-      if (initialPinchDistRef.current > 0) {
-        const rawRatio = currentDist / initialPinchDistRef.current;
+      if (t1 && initialPinchDistRef.current > 0) {
+        const rawRatio = getTouchDistance(t0, t1) / initialPinchDistRef.current;
         // Clamp the live preview to the same bounds the release commits, so the
         // page never previews past the zoom limit.
         const committed = Math.max(
           MIN_ZOOM_LEVEL,
           Math.min(MAX_ZOOM_LEVEL, Math.round(initialZoomRef.current * rawRatio)),
         );
-        const ratio = committed / initialZoomRef.current;
-        lastPinchRatioRef.current = ratio;
-        const renderer = getView(bookKey)?.renderer;
-        renderer?.pinchZoom?.(ratio);
+        lastPinchRatioRef.current = committed / initialZoomRef.current;
       }
+      const ratio = lastPinchRatioRef.current;
+      pinchPointRef.current = {
+        x: pinchOriginRef.current.x + panX + pinchOffsetRef.current.x * ratio,
+        y: pinchOriginRef.current.y + panY + pinchOffsetRef.current.y * ratio,
+      };
+      getView(bookKey)?.renderer?.pinchZoom?.(ratio, pinchPointRef.current);
       return;
     }
     // Each page of a spread is its own iframe, and the browser sends a touch
     // sequence only to its first finger's frame: a second finger on the other
-    // page gets no touchstart and first shows up here.
+    // page gets no touchstart and first shows up here. Nor does it get a
+    // touchend, or any event once the first finger has lifted.
     if (t0 && t1 && touchStartRef.current && startFixedLayoutPinch(e, t0, t1)) return;
     if (!touchStartRef.current) return;
     const touch = t0;
@@ -434,9 +610,12 @@ export const useTouchEvent = (bookKey: string) => {
   };
 
   const onTouchEnd = (e: IframeTouchEvent | React.TouchEvent<HTMLDivElement>) => {
+    const touches = getTouches(e);
+    for (const { identifier } of Array.from(e.changedTouches ?? []))
+      knownTouchesRef.current.delete(identifier);
     layeredTurnCandidateRef.current = false;
     if (reflowableMultiTouchRef.current) {
-      if (e.targetTouches.length === 0) {
+      if (touches.length === 0) {
         reflowableMultiTouchRef.current = false;
         cancelLayeredTurnTouch(bookKey);
         clearSingleTouchState();
@@ -444,30 +623,26 @@ export const useTouchEvent = (bookKey: string) => {
       return;
     }
     if (isPinchingRef.current || pinchPendingRef.current) {
-      const t0 = e.targetTouches[0] as IframeTouch | undefined;
-      const t1 = e.targetTouches[1] as IframeTouch | undefined;
+      const t0 = touches[0];
+      const t1 = touches[1];
       if (t0 && t1) return; // still two fingers down
-      const wasPinching = isPinchingRef.current;
-      isPinchingRef.current = false;
+      if (t0 && knownTouchesRef.current.has(t0.identifier)) {
+        keepFinger(t0);
+        return;
+      }
+      // Only commit a zoom if a pinch was actually confirmed. A gesture that
+      // stayed pending (jitter) or resolved to a scroll leaves zoom untouched.
+      if (isPinchingRef.current) commitPinch();
       pinchPendingRef.current = false;
       initialTouch0Ref.current = null;
       initialTouch1Ref.current = null;
-      // Only commit a zoom if a pinch was actually confirmed. A gesture that
-      // stayed pending (jitter) or resolved to a scroll leaves zoom untouched.
-      const renderer = getView(bookKey)?.renderer;
-      if (wasPinching && renderer && initialPinchDistRef.current > 0) {
-        renderer.pinchEnd?.();
-        const newZoom = Math.round(initialZoomRef.current * lastPinchRatioRef.current);
-        const clampedZoom = Math.max(MIN_ZOOM_LEVEL, Math.min(MAX_ZOOM_LEVEL, newZoom));
-        eventDispatcher.dispatch('pinch-zoom', { zoomLevel: clampedZoom });
-      }
       touchStartRef.current = null;
       touchEndRef.current = null;
       layeredTurnOwnedRef.current = false;
       cancelLayeredTurnTouch(bookKey);
       return;
     }
-    if (e.targetTouches.length === 0) endLayeredTurnTouch(bookKey);
+    if (touches.length === 0) endLayeredTurnTouch(bookKey);
     if (!touchStartRef.current) {
       layeredTurnOwnedRef.current = false;
       return;
@@ -476,7 +651,7 @@ export const useTouchEvent = (bookKey: string) => {
     // A single-finger touchend has no active targetTouches. changedTouches
     // carries the actual release point; using the last move instead made fast
     // and slow curls commit differently and under-reported the gesture time.
-    const touch = e.changedTouches?.[0] ?? e.targetTouches[0];
+    const touch = e.changedTouches?.[0] ?? touches[0];
     if (touch) {
       touchEndRef.current = touch;
     }
@@ -576,17 +751,18 @@ export const useTouchEvent = (bookKey: string) => {
   };
 
   const onTouchCancel = (e: IframeTouchEvent | React.TouchEvent<HTMLDivElement>) => {
+    const touches = getTouches(e);
     layeredTurnCandidateRef.current = false;
     const preventCompatibilityClick = touchConsumedRef.current || layeredTurnOwnedRef.current;
     cancelLayeredTurnTouch(bookKey);
     if (preventCompatibilityClick) preventDirectTouchDefault(e);
     if (reflowableMultiTouchRef.current) {
-      if (e.targetTouches.length === 0) reflowableMultiTouchRef.current = false;
+      if (touches.length === 0) reflowableMultiTouchRef.current = false;
       clearSingleTouchState();
       return;
     }
     if (isPinchingRef.current || pinchPendingRef.current) {
-      getView(bookKey)?.renderer.pinchEnd?.();
+      getView(bookKey)?.renderer.pinchEnd?.(false);
       isPinchingRef.current = false;
       pinchPendingRef.current = false;
       initialTouch0Ref.current = null;
@@ -596,7 +772,7 @@ export const useTouchEvent = (bookKey: string) => {
     const touchStart = touchStartRef.current;
     const touch =
       (e.changedTouches?.[0] as IframeTouch | undefined) ??
-      (e.targetTouches[0] as IframeTouch | undefined) ??
+      touches[0] ??
       touchEndRef.current ??
       touchStart;
     const endTime = 'timeStamp' in e ? e.timeStamp : Date.now();
@@ -617,6 +793,9 @@ export const useTouchEvent = (bookKey: string) => {
 
   const handleTouch = (msg: MessageEvent) => {
     if (msg.data && msg.data.bookKey === bookKey) {
+      // On a busy device, the end of a touch in a page can arrive once the next
+      // one has started outside it, and would end that one.
+      if (msg.data.timeStamp <= directTouchTimeRef.current) return;
       if (msg.data.type === 'iframe-touchstart') {
         onTouchStart(msg.data);
       } else if (msg.data.type === 'iframe-touchmove') {

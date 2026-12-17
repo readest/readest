@@ -117,7 +117,7 @@ export class HandwritingService {
     this.options = { ...DEFAULT_OPTIONS, ...options };
   }
 
-  /** The in-progress stroke alone, for views that render committed ink per page. */
+  /** The in-progress stroke; committed ink is painted in the pages it is on. */
   liveStrokes(): InkStroke[] {
     if (this.live.length === 0 || this.liveErase) return [];
     return [this.liveStroke()];
@@ -148,16 +148,6 @@ export class HandwritingService {
   /** Marker ink says so; pen ink stays as it always was stored. */
   private toolField() {
     return this.options.tool === 'marker' ? { tool: 'marker' as const } : {};
-  }
-
-  /** Strokes to render right now, including the in-progress live stroke. */
-  strokesForRender(): InkStroke[] {
-    const committed = this.editor
-      .strokes(this.page)
-      .flatMap((stroke) => (this.place(stroke) ?? []).map((points) => ({ ...stroke, points })));
-    if (this.live.length === 0) return [...committed];
-    if (this.liveErase) return [...committed];
-    return [...committed, this.liveStroke()];
   }
 
   onNeedsRender(fn: () => void) {
@@ -232,10 +222,9 @@ export class HandwritingService {
     return hasInk;
   }
 
-  /** Swap in the anchoring for the current layout and repaint. */
+  /** Swap in the anchoring for the current layout: new strokes and taps go by it. */
   setAnchoring(anchoring: InkAnchoring | null) {
     this.anchoring = anchoring;
-    this.onRender?.();
   }
 
   /** Where a stored stroke is drawn now, page-normalized; null when hidden. */

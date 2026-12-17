@@ -354,9 +354,8 @@ describe('Android: app handles for fixed-layout pages in scroll mode', () => {
     nativeSelect(pageA, 0, 5);
     result.current.handleSelectionchange(pageA.doc, 1);
     await flush();
-    expect(setSelection).toHaveBeenLastCalledWith(
-      expect.objectContaining({ text: 'first', handlesSuppressed: false }),
-    );
+    expect(setSelection).not.toHaveBeenCalled();
+    result.current.handleTouchEnd();
     await result.current.handlePointerUp(pageA.doc, 1);
     await flush();
     expect(setSelection).toHaveBeenLastCalledWith(
@@ -372,6 +371,7 @@ describe('Android: app handles for fixed-layout pages in scroll mode', () => {
     nativeSelect(pageA, 0, 5);
     result.current.handleSelectionchange(pageA.doc, 1);
     await flush();
+    result.current.handleTouchEnd();
     await result.current.handlePointerUp(pageA.doc, 1);
     await flush();
     expect(setSelection).not.toHaveBeenCalledWith(

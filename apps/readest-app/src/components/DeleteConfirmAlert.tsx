@@ -1,15 +1,17 @@
 import clsx from 'clsx';
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import Alert from './Alert';
 
-const ToggleRow: React.FC<{
+const OptionRow: React.FC<{
   label: string;
   description: string;
   checked: boolean;
   destructive?: boolean;
+  radioGroup?: string;
   onChange: (checked: boolean) => void;
-}> = ({ label, description, checked, destructive = false, onChange }) => {
+}> = ({ label, description, checked, destructive = false, radioGroup, onChange }) => {
+  const descriptionId = useId();
   const danger = checked && destructive;
   return (
     <label
@@ -24,23 +26,29 @@ const ToggleRow: React.FC<{
         <span className={clsx('text-sm font-medium', danger && 'not-eink:text-error')}>
           {label}
         </span>
-        <span className='text-neutral-content text-xs'>{description}</span>
+        <span id={descriptionId} className='text-neutral-content text-xs'>
+          {description}
+        </span>
       </div>
       <input
-        type='checkbox'
-        className={clsx('toggle toggle-sm shrink-0', danger && 'not-eink:toggle-error')}
+        type={radioGroup ? 'radio' : 'checkbox'}
+        name={radioGroup}
+        className={clsx(
+          'shrink-0',
+          radioGroup ? 'radio radio-sm eink:border-base-content' : 'toggle toggle-sm',
+          danger && 'not-eink:toggle-error',
+        )}
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        // Alert confirms on any Enter. On a focused toggle, Enter flips it
-        // instead, so it can't run a delete the toggle was meant to change.
-        // The capture phase runs before Alert's listener on the surface.
+        // Choose the focused option on Enter before Alert can confirm it.
         onKeyDownCapture={(e) => {
           if (e.key !== 'Enter') return;
           e.preventDefault();
           e.stopPropagation();
-          onChange(!checked);
+          onChange(radioGroup ? true : !checked);
         }}
         aria-label={label}
+        aria-describedby={descriptionId}
       />
     </label>
   );
@@ -58,11 +66,9 @@ const ToggleRow: React.FC<{
  * red button + relabel so the irreversible choice reads clearly even on e-ink
  * where colour alone is not enough.
  *
- * The bulk delete also offers "Remove from Device Only" (#7318) for the
- * `deviceOnlyCount` selected books that have a cloud copy. Turning it on
- * replaces the delete with `onConfirmDeviceOnly`, which keeps every book in
- * the library, so the delete message and purge toggle are hidden while it is
- * on.
+ * Bulk deletion also offers a device-only scope for the `deviceOnlyCount`
+ * selected books that can be downloaded again. That scope uses
+ * `onConfirmDeviceOnly`, which keeps every book in the library.
  */
 const DeleteConfirmAlert: React.FC<{
   title: string;
@@ -84,31 +90,44 @@ const DeleteConfirmAlert: React.FC<{
   const _ = useTranslation();
   const [purgeData, setPurgeData] = useState(false);
   const [deviceOnly, setDeviceOnly] = useState(false);
-  const showDeviceOnlyToggle = !!onConfirmDeviceOnly && deviceOnlyCount > 0;
+  const scopeGroup = useId();
+  const showScopeOptions = !!onConfirmDeviceOnly && deviceOnlyCount > 0;
 
   return (
     <Alert
-      title={title}
-      // The toggle's own text says what a device-only removal does.
+      title={deviceOnly ? _('Confirm Removal') : title}
+      // The device-only option gives its own count.
       message={deviceOnly ? undefined : message}
       confirmLabel={deviceOnly ? _('Remove') : purgeData ? _('Purge & Delete') : _('Delete')}
       confirmButtonClassName={purgeData && !deviceOnly ? 'btn-error' : 'btn-warning'}
       onCancel={onCancel}
       onConfirm={() => (deviceOnly ? onConfirmDeviceOnly?.() : onConfirm(purgeData))}
     >
-      {showDeviceOnlyToggle && (
-        <ToggleRow
-          label={_('Remove from Device Only')}
-          description={_(
-            'Remove the downloaded files of {{count}} book(s) and keep them in the cloud.',
-            { count: deviceOnlyCount },
-          )}
-          checked={deviceOnly}
-          onChange={setDeviceOnly}
-        />
+      {showScopeOptions && (
+        <div role='radiogroup' aria-label={_('Removal scope')} className='flex flex-col gap-2'>
+          <OptionRow
+            label={_('Remove from Cloud & Device')}
+            description={_(
+              'Delete the selected books from your library, including any cloud copies.',
+            )}
+            radioGroup={scopeGroup}
+            checked={!deviceOnly}
+            onChange={() => setDeviceOnly(false)}
+          />
+          <OptionRow
+            label={_('Remove from Device Only')}
+            description={_(
+              'Remove the downloaded files of {{count}} book(s) and keep them in the cloud.',
+              { count: deviceOnlyCount },
+            )}
+            radioGroup={scopeGroup}
+            checked={deviceOnly}
+            onChange={() => setDeviceOnly(true)}
+          />
+        </div>
       )}
       {showPurgeToggle && !deviceOnly && (
-        <ToggleRow
+        <OptionRow
           label={_('Purge all reading data')}
           description={
             purgeData

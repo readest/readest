@@ -7,12 +7,14 @@ import {
   RiBook3Line,
   RiBookOpenLine,
   RiBookReadLine,
+  RiBookMarkedLine,
   RiBookShelfLine,
   RiBookmark3Line,
   RiCheckLine,
   RiCloudFill,
   RiCloudLine,
   RiDatabase2Line,
+  RiDropboxLine,
   RiFileList3Line,
   RiGoogleLine,
   RiHeadphoneLine,
@@ -61,6 +63,7 @@ const ICONS: Record<ConnectorId, React.ElementType> = {
   readwise: RiBookReadLine,
   hardcover: RiBook3Line,
   pagebound: RiBookmark3Line,
+  neodb: RiBookMarkedLine,
   notion: RiFileList3Line,
   obsidian: RiMarkdownLine,
   audiobookshelf: RiHeadphoneLine,
@@ -72,6 +75,7 @@ const ICONS: Record<ConnectorId, React.ElementType> = {
   s3: RiDatabase2Line,
   onedrive: RiMicrosoftLine,
   icloud: RiAppleLine,
+  dropbox: RiDropboxLine,
 };
 
 const HEALTH_ICONS = { ok: RiCheckLine, failed: RiAlertLine, unknown: RiSubtractLine };

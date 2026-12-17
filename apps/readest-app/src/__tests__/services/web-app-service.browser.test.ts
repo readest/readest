@@ -1,5 +1,11 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { zipSync } from 'fflate';
+import { cdp } from 'vitest/browser';
 import { WebAppService } from '@/services/webAppService';
+import { useBookDataStore } from '@/store/bookDataStore';
+import { useLibraryStore } from '@/store/libraryStore';
+import { useReaderStore } from '@/store/readerStore';
+import { RemoteFile } from '@/utils/file';
 import { fsTests } from './suites/fs-tests';
 import { libraryTests } from './suites/library-tests';
 import { bookTests } from './suites/book-tests';
@@ -11,40 +17,416 @@ async function getBookFile(name: string): Promise<File> {
   return new File([blob], name, { type: blob.type });
 }
 
-/** Clear all records from the IndexedDB object store without deleting the database. */
-async function clearStore() {
-  return new Promise<void>((resolve, reject) => {
+async function withStore<T>(
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open('AppFileSystem', 1);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains('files')) {
-        db.createObjectStore('files', { keyPath: 'path' });
-      }
-    };
-    request.onsuccess = () => {
-      const db = request.result;
-      const tx = db.transaction('files', 'readwrite');
-      tx.objectStore('files').clear();
-      tx.oncomplete = () => {
-        db.close();
-        resolve();
-      };
-      tx.onerror = () => {
-        db.close();
-        reject(tx.error);
-      };
-    };
+    request.onupgradeneeded = () => request.result.createObjectStore('files', { keyPath: 'path' });
+    request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction('files', mode);
+      const request = run(tx.objectStore('files'));
+      tx.oncomplete = () => resolve(request.result);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** The IndexedDB record at a resolved path, as books were saved before OPFS. */
+const idbRecord = (path: string) =>
+  withStore<{ path: string } | undefined>('readonly', (store) => store.get(path));
+const putIdbRecord = (path: string, content: string) =>
+  withStore('readwrite', (store) => store.put({ path, content }));
+
+async function opfsFileHandle(path: string): Promise<FileSystemFileHandle> {
+  const segments = path.split('/');
+  const name = segments.pop()!;
+  let dir = await navigator.storage.getDirectory();
+  for (const segment of segments) dir = await dir.getDirectoryHandle(segment);
+  return dir.getFileHandle(name);
+}
+
+/** The text of the OPFS file at a resolved path, or null when there is none. */
+async function opfsText(path: string): Promise<string | null> {
+  try {
+    return await (await (await opfsFileHandle(path)).getFile()).text();
+  } catch {
+    return null;
+  }
+}
+
+async function clearOpfs() {
+  const root = await navigator.storage.getDirectory();
+  await root.removeEntry('Readest', { recursive: true }).catch(() => {});
 }
 
 describe('WebAppService', () => {
   let service: WebAppService;
 
   beforeEach(async () => {
-    await clearStore();
+    await withStore('readwrite', (store) => store.clear());
+    await clearOpfs();
     service = new WebAppService();
     await service.init();
+  });
+
+  describe('book files in OPFS (#8367)', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('reopens a comic saved under its filename without scanning the folder', async ({
+      onTestFinished,
+    }) => {
+      // One 1×1 PNG page and no ComicInfo.xml: the loader titles it "Weird Tales.cbz".
+      const png = Uint8Array.from(
+        atob(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+        ),
+        (c) => c.charCodeAt(0),
+      );
+      const cbz = new File([zipSync({ '001.png': png })], 'Weird Tales.cbz');
+      const book = (await service.importBook(cbz, []))!;
+      const key = `${book.hash}-1`;
+      const library = useLibraryStore.getState();
+      const reader = useReaderStore.getState();
+      const { getBookData, clearBookData } = useBookDataStore.getState();
+      // Older readers saved the comic's filename as its source title.
+      library.setLibrary([{ ...book, sourceTitle: 'Weird Tales.cbz' }]);
+      onTestFinished(async () => {
+        reader.clearViewState(key);
+        await getBookData(key)?.bookDoc?.destroy?.();
+        clearBookData(book.hash);
+        useLibraryStore.setState(library);
+      });
+      const scan = vi.spyOn(service.fs, 'readDir');
+
+      await reader.initViewState({ getAppService: async () => service }, book.hash, key);
+
+      const opened = getBookData(key)!;
+      expect(scan).not.toHaveBeenCalled();
+      expect(opened.bookDoc?.metadata.title).toBe('Weird Tales');
+      expect(opened.book?.sourceTitle).toBe('Weird Tales');
+      expect(opened.book?.metaHash).toBe(book.metaHash);
+    });
+
+    it('writes a local book directly to OPFS in Chromium', async () => {
+      const source = await getBookFile('sample-alice.txt');
+      const text = await source.text();
+      const write = vi.spyOn(FileSystemWritableFileStream.prototype, 'write');
+      await service.writeFile('h1/book.txt', 'Books', source);
+
+      if (navigator.userAgent.includes('Chrome/'))
+        expect(write).toHaveBeenCalledExactlyOnceWith(source);
+      expect(await opfsText('Readest/Books/h1/book.txt')).toBe(text);
+      expect(await idbRecord('Readest/Books/h1/book.txt')).toBeUndefined();
+      const file = await service.openFile('h1/book.txt', 'Books');
+      expect(file.name).toBe('book.txt');
+      expect(await file.text()).toBe(text);
+      expect(await service.readFile('h1/book.txt', 'Books', 'text')).toBe(text);
+      expect((await service.stats('h1/book.txt', 'Books')).size).toBe(source.size);
+    });
+
+    it('keeps other folders in IndexedDB', async () => {
+      await service.writeFile('notes.json', 'Data', '{}');
+
+      expect(await idbRecord('Readest/notes.json')).toBeDefined();
+      expect(await opfsText('Readest/notes.json')).toBeNull();
+    });
+
+    it('deletes only the selected IndexedDB folder', async ({ onTestFinished }) => {
+      const text = await (await getBookFile('sample-alice.txt')).text();
+      await putIdbRecord('Readest/Books/old', '');
+      await putIdbRecord('Readest/Books/old/\uffffbook.txt', text);
+      await putIdbRecord('Readest/Books/old0', '');
+      await putIdbRecord('Readest/Books/old0/book.txt', text);
+      const scan = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+      onTestFinished(() => scan.mockRestore());
+
+      await service.deleteDir('old', 'Books', true);
+
+      expect(scan).not.toHaveBeenCalled();
+      const read = vi.spyOn(IDBObjectStore.prototype, 'get');
+      expect(await service.exists('old', 'Books')).toBe(false);
+      expect(await service.exists('old/\uffffbook.txt', 'Books')).toBe(false);
+      expect(await service.exists('old0', 'Books')).toBe(true);
+      expect(await service.exists('old0/book.txt', 'Books')).toBe(true);
+      expect(read).not.toHaveBeenCalled();
+      expect(await (await service.openFile('old0/book.txt', 'Books')).text()).toBe(text);
+      expect(await service.readFile('old0/book.txt', 'Books', 'text')).toBe(text);
+    });
+
+    it('moves a book saved in IndexedDB to OPFS when it is written again', async () => {
+      await putIdbRecord('Readest/Books/old/config.json', '{"v":1}');
+
+      await service.writeFile('old/config.json', 'Books', '{"v":2}');
+
+      expect(await idbRecord('Readest/Books/old/config.json')).toBeUndefined();
+      expect(await service.readFile('old/config.json', 'Books', 'text')).toBe('{"v":2}');
+    });
+
+    it('lists and deletes a book folder across both stores', async () => {
+      await putIdbRecord('Readest/Books/mixed/cover.png', 'old cover');
+      await service.writeFile('mixed/book.epub', 'Books', 'new book');
+      await service.copyFile('mixed/book.epub', 'Books', 'moved/book.epub', 'Books');
+
+      const items = await service.readDirectory('mixed', 'Books');
+      expect(items.map((item) => item.path).sort()).toEqual(['book.epub', 'cover.png']);
+      expect(await opfsText('Readest/Books/moved/book.epub')).toBe('new book');
+
+      await service.deleteDir('mixed', 'Books', true);
+
+      expect(await service.exists('mixed/book.epub', 'Books')).toBe(false);
+      expect(await service.exists('mixed/cover.png', 'Books')).toBe(false);
+      expect(await opfsText('Readest/Books/mixed/book.epub')).toBeNull();
+      expect(await service.readDirectory('mixed', 'Books')).toEqual([]);
+    });
+
+    it('saves a book opened from a URL with its bytes', async () => {
+      const bytes = new TextEncoder().encode('remote bytes');
+      const fetcher = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'HEAD') {
+          return new Response(null, { headers: { 'content-length': `${bytes.length}` } });
+        }
+        const range = new Headers(init?.headers).get('Range')!.replace('bytes=', '');
+        const [start, end] = range.split('-').map(Number);
+        return new Response(bytes.slice(start, end! + 1), { status: 206 });
+      }) as typeof fetch;
+      // A RemoteFile holds no bytes of its own: they come from its stream().
+      const remote = await new RemoteFile(
+        'https://books.test/a.epub',
+        'a.epub',
+        '',
+        0,
+        fetcher,
+      ).open();
+
+      await service.writeFile('url/a.epub', 'Books', remote);
+
+      expect(await opfsText('Readest/Books/url/a.epub')).toBe('remote bytes');
+    });
+
+    it('removes only newly created files when a write fails', async ({ onTestFinished }) => {
+      const book = await getBookFile('sample-alice.txt');
+      const saved = await book.text();
+      await service.writeFile('failed/old.txt', 'Books', book);
+      book.stream = () =>
+        new ReadableStream({ pull: (c) => c.error(new Error('connection lost')) });
+      const write = (path: string) => service.writeFile(path, 'Books', book);
+
+      await expect(write('failed/new.txt')).rejects.toThrow('connection lost');
+      expect(await service.exists('failed/new.txt', 'Books')).toBe(false);
+      await expect(write('failed/old.txt')).rejects.toThrow('connection lost');
+      expect(await service.readFile('failed/old.txt', 'Books', 'text')).toBe(saved);
+
+      // A lookup that fails for another reason than NotFoundError (#8792)
+      // can't tell whether the file is there, so the write stops before it.
+      const lookup = vi.spyOn(FileSystemDirectoryHandle.prototype, 'getFileHandle');
+      onTestFinished(() => lookup.mockRestore());
+      const interrupted = new DOMException('lookup interrupted', 'AbortError');
+      lookup.mockRejectedValueOnce(interrupted);
+      await expect(write('failed/old.txt')).rejects.toBe(interrupted);
+      expect(await opfsText('Readest/Books/failed/old.txt')).toBe(saved);
+      // An empty new file would hide a book saved in IndexedDB before.
+      await putIdbRecord('Readest/Books/failed/idb.txt', 'old bytes');
+      lookup.mockRejectedValueOnce(interrupted);
+      await expect(write('failed/idb.txt')).rejects.toBe(interrupted);
+      expect(await service.readFile('failed/idb.txt', 'Books', 'text')).toBe('old bytes');
+    });
+
+    it('leaves no new file behind when its writable lets go of it late (#8480)', async () => {
+      // Chromium gives a failed writable's lock back a moment after pipeTo
+      // rejects, and removeEntry refuses a file a writable still holds. Under
+      // load the cleanup ran in that moment and the empty file stayed. A second
+      // writable that lets go 50 ms after the failure stands in for it.
+      class LateUnlockFile extends File {
+        override stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
+          return new ReadableStream({
+            pull: async (c) => {
+              const handle = await opfsFileHandle('Readest/Books/late/new.epub');
+              const other = await handle.createWritable();
+              setTimeout(() => void other.abort(), 50);
+              c.error(new Error('connection lost'));
+            },
+          });
+        }
+      }
+
+      await expect(
+        service.writeFile('late/new.epub', 'Books', new LateUnlockFile([], 'new.epub')),
+      ).rejects.toThrow('connection lost');
+      expect(await service.exists('late/new.epub', 'Books')).toBe(false);
+    });
+
+    it("keeps another write's file when a write to the same path fails", async () => {
+      // Folder imports of identical bytes write the same Books/<hash>/ files at
+      // once. The failed one's cleanup must not delete what the other saved.
+      class SlowBrokenFile extends File {
+        override stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
+          return new ReadableStream({
+            pull: (c) =>
+              new Promise((r) => setTimeout(r, 100)).then(() =>
+                c.error(new Error('connection lost')),
+              ),
+          });
+        }
+      }
+
+      const failed = service.writeFile(
+        'same/book.epub',
+        'Books',
+        new SlowBrokenFile([], 'book.epub'),
+      );
+      const saved = service.writeFile(
+        'same/book.epub',
+        'Books',
+        new File(['book bytes'], 'book.epub'),
+      );
+
+      await expect(failed).rejects.toThrow('connection lost');
+      await saved;
+      expect(await opfsText('Readest/Books/same/book.epub')).toBe('book bytes');
+    });
+  });
+
+  describe('when a write runs out of room', () => {
+    // Firefox holds a site to 10 GB of storage until it is granted persistent
+    // storage. A 1 MB quota override makes Chromium refuse the write the same
+    // way, and granting persist() lifts the override, as Firefox lifts its cap.
+    const { origin } = location;
+    const setQuota = (quotaSize?: number) =>
+      cdp().send('Storage.overrideQuotaForOrigin', { origin, quotaSize });
+    const book = () => new File([new Uint8Array(2 * 1024 * 1024)], 'book.pdf');
+
+    beforeEach(() => setQuota(1024 * 1024));
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      await setQuota();
+    });
+
+    it.each(['Books', 'Data'] as const)('retries the %s write after a grant', async (base) => {
+      // Make IndexedDB see the new quota even if the database was already open.
+      await cdp().send('Storage.clearDataForOrigin', { origin, storageTypes: 'indexeddb' });
+      const file = await getBookFile('sample-war-peace.mobi');
+      vi.spyOn(navigator.storage, 'persisted').mockResolvedValue(false);
+      const persist = vi.spyOn(navigator.storage, 'persist').mockImplementation(async () => {
+        await setQuota();
+        return true;
+      });
+
+      await service.writeFile(file.name, base, file);
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect((await service.stats(file.name, base)).size).toBe(file.size);
+    });
+
+    it('fails with the quota error when persistent storage is refused', async () => {
+      vi.spyOn(navigator.storage, 'persisted').mockResolvedValue(false);
+      const persist = vi.spyOn(navigator.storage, 'persist').mockResolvedValue(false);
+
+      await expect(service.writeFile('full/book.pdf', 'Books', book())).rejects.toMatchObject({
+        name: 'QuotaExceededError',
+      });
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(await service.exists('full/book.pdf', 'Books')).toBe(false);
+    });
+
+    it('asks once for books imported together', async () => {
+      // Both writes fail before the answer comes back, as when the user is
+      // still reading the prompt.
+      let answer!: () => void;
+      const answered = new Promise<void>((resolve) => (answer = resolve));
+      const persisted = vi.spyOn(navigator.storage, 'persisted').mockImplementation(async () => {
+        if (persisted.mock.calls.length === 2) answer();
+        return false;
+      });
+      const persist = vi.spyOn(navigator.storage, 'persist').mockImplementation(async () => {
+        await answered;
+        await setQuota();
+        return true;
+      });
+
+      await Promise.all([
+        service.writeFile('a/book.pdf', 'Books', book()),
+        service.writeFile('b/book.pdf', 'Books', book()),
+      ]);
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(await service.exists('a/book.pdf', 'Books')).toBe(true);
+      expect(await service.exists('b/book.pdf', 'Books')).toBe(true);
+    });
+  });
+
+  describe('the file database connection (#8778)', () => {
+    /** Deletes the file database, as another tab clearing site data does. */
+    const deleteFileDatabase = () =>
+      new Promise<'deleted' | 'blocked'>((resolve, reject) => {
+        const request = indexedDB.deleteDatabase('AppFileSystem');
+        request.onsuccess = () => resolve('deleted');
+        request.onblocked = () => resolve('blocked');
+        request.onerror = () => reject(request.error);
+      });
+    const countOpens = () => {
+      const open = vi.spyOn(indexedDB, 'open');
+      return () => open.mock.calls.filter(([name]) => name === 'AppFileSystem').length;
+    };
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('reuses the open connection for later operations', async () => {
+      await service.writeFile('a.json', 'Data', 'a');
+      const opens = countOpens();
+
+      await Promise.all([
+        service.readFile('a.json', 'Data', 'text'),
+        service.exists('a.json', 'Data'),
+        service.stats('a.json', 'Data'),
+        service.writeFile('b.json', 'Data', 'b'),
+      ]);
+
+      expect(await service.readFile('b.json', 'Data', 'text')).toBe('b');
+      expect(opens()).toBe(0);
+    });
+
+    it('lets another tab delete the database, then opens it once for the next writes', async () => {
+      await service.writeFile('a.json', 'Data', 'a');
+
+      expect(await deleteFileDatabase()).toBe('deleted');
+      const opens = countOpens();
+      await Promise.all([
+        service.writeFile('b.json', 'Data', 'b'),
+        service.writeFile('c.json', 'Data', 'c'),
+      ]);
+
+      expect(opens()).toBe(1);
+      expect(await service.readFile('c.json', 'Data', 'text')).toBe('c');
+      expect(await service.exists('a.json', 'Data')).toBe(false);
+    });
+
+    it('opens the database again after an open fails', async () => {
+      // A newer version on disk makes the open fail.
+      expect(await deleteFileDatabase()).toBe('deleted');
+      await new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('AppFileSystem', 2);
+        request.onsuccess = () => {
+          request.result.close();
+          resolve();
+        };
+        request.onerror = () => reject(request.error);
+      });
+      await expect(service.writeFile('a.json', 'Data', 'a')).rejects.toMatchObject({
+        name: 'VersionError',
+      });
+
+      expect(await deleteFileDatabase()).toBe('deleted');
+      await service.writeFile('a.json', 'Data', 'a');
+      expect(await service.readFile('a.json', 'Data', 'text')).toBe('a');
+    });
   });
 
   it('should resolve file paths with base prefix', async () => {

@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import { useCallback, useEffect, useState } from 'react';
+import { useMediaQuery } from 'react-responsive';
 
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBookData, useBookConfig } from '@/store/bookDataStore';
@@ -8,6 +9,7 @@ import { useSidebarStore } from '@/store/sidebarStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
 import { getBookDirFromLanguage } from '@/utils/book';
+import { getDirFromUILanguage } from '@/utils/rtl';
 import { getPanelHorizontalInsetStyle, getPanelTopInset } from '@/utils/insets';
 import { useEnv } from '@/context/EnvContext';
 import { useSwipeToDismiss } from '@/hooks/useSwipeToDismiss';
@@ -25,6 +27,13 @@ import SearchResults from './SearchResults';
 const MIN_SIDEBAR_WIDTH = 0.05;
 const MAX_SIDEBAR_WIDTH = 0.45;
 
+// The screen's orientation, not the viewport's: Android's on-screen keyboard
+// can shorten a portrait phone's viewport until it is wider than tall.
+const isLandscapeScreen = () =>
+  screen.orientation
+    ? screen.orientation.type.startsWith('landscape')
+    : window.innerWidth > window.innerHeight;
+
 const SideBar = ({}) => {
   const _ = useTranslation();
   const { appService } = useEnv();
@@ -39,6 +48,11 @@ const SideBar = ({}) => {
   const { getView, getViewSettings } = useReaderStore();
   const isMobile = window.innerWidth < 640;
   const [isFullHeightInMobile, setIsFullHeightInMobile] = useState(isMobile);
+  // A phone in landscape leaves the TOC little height, so the book card gives
+  // way and the Book Menu offers Book Details instead (#8351).
+  const isShortHeight = useMediaQuery({ maxHeight: 639 });
+  const [landscapeScreen, setLandscapeScreen] = useState(isLandscapeScreen);
+  const isShortWindow = isShortHeight && landscapeScreen;
   const {
     sideBarWidth,
     isSideBarPinned,
@@ -102,6 +116,18 @@ const SideBar = ({}) => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSideBarVisible]);
+
+  // A small phone stays under 640 px tall both ways, so a rotation changes
+  // only the orientation.
+  useEffect(() => {
+    const update = () => setLandscapeScreen(isLandscapeScreen());
+    screen.orientation?.addEventListener('change', update);
+    window.addEventListener('resize', update);
+    return () => {
+      screen.orientation?.removeEventListener('change', update);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
 
   useEffect(() => {
     eventDispatcher.on('search-term', onSearchEvent);
@@ -187,7 +213,7 @@ const SideBar = ({}) => {
 
   const handleSearchResultClick = (cfi: string) => {
     onNavigateEvent();
-    getView(sideBarBookKey)?.goTo(cfi, { focus: true, step: true });
+    getView(sideBarBookKey)?.goTo(cfi, { focus: true, step: 'search' });
   };
 
   const bookData = useBookData(sideBarBookKey);
@@ -200,6 +226,9 @@ const SideBar = ({}) => {
   }
   const { book, bookDoc } = bookData;
   const languageDir = getBookDirFromLanguage(bookDoc.metadata.language);
+  // The panel takes the book's `dir`, but its screen edge follows the UI: the
+  // left, or the right in an RTL UI.
+  const uiRtl = getDirFromUILanguage() === 'rtl';
   // On the annotations tab the header search icon drives the annotation
   // search in the toolbar instead of the in-book text search.
   const isAnnotationsTab = bookConfig?.viewSettings?.sideBarTab === 'annotations';
@@ -218,10 +247,13 @@ const SideBar = ({}) => {
           'sidebar-container flex min-w-60 select-none flex-col',
           'full-height transition-[padding-top] duration-300',
           viewSettings?.isEink ? 'bg-base-100' : 'bg-base-200',
-          appService?.hasRoundedWindow && 'rounded-window-top-left rounded-window-bottom-left',
+          appService?.hasRoundedWindow &&
+            (uiRtl
+              ? 'rounded-window-top-right rounded-window-bottom-right'
+              : 'rounded-window-top-left rounded-window-bottom-left'),
           isSideBarPinned ? 'z-20' : 'z-[45] shadow-2xl',
-          // Physical edge: the sidebar sits on the left whatever the book's `dir`.
-          viewSettings?.isEink && 'border-base-content border-r',
+          // Physical edge: the rule faces the page whatever the book's `dir`.
+          viewSettings?.isEink && clsx('border-base-content', uiRtl ? 'border-l' : 'border-r'),
         )}
         role='navigation'
         aria-label={_('Sidebar')}
@@ -238,8 +270,13 @@ const SideBar = ({}) => {
             safeAreaInsets,
           })}px`,
           // iPhone Duo's status-bar strip reports as a large left/right inset
-          // (#6307). A side panel is only padded on its screen edge (left).
-          ...getPanelHorizontalInsetStyle(safeAreaInsets, isIPhoneDuo, isMobile, 'left'),
+          // (#6307). A side panel is only padded on its screen edge.
+          ...getPanelHorizontalInsetStyle(
+            safeAreaInsets,
+            isIPhoneDuo,
+            isMobile,
+            uiRtl ? 'right' : 'left',
+          ),
         }}
       >
         <style jsx>{`
@@ -255,7 +292,8 @@ const SideBar = ({}) => {
         `}</style>
         <div
           className={clsx(
-            'drag-bar absolute -right-2 top-0 h-full w-0.5 cursor-col-resize bg-transparent p-1',
+            'drag-bar absolute top-0 h-full w-0.5 cursor-col-resize bg-transparent p-1',
+            uiRtl ? '-left-2' : '-right-2',
             isMobile && 'hidden',
           )}
           role='slider'
@@ -286,6 +324,7 @@ const SideBar = ({}) => {
             bookKey={sideBarBookKey!}
             isPinned={isSideBarPinned}
             isSearchBarVisible={isSearchBarVisible}
+            showBookDetails={isShortWindow}
             onClose={() => setSideBarVisible(false)}
             onTogglePin={handleSideBarTogglePin}
             onToggleSearchBar={handleToggleSearchBar}
@@ -301,9 +340,11 @@ const SideBar = ({}) => {
               onHideSearchBar={handleHideSearchBar}
             />
           </div>
-          <div className='border-base-300/50 border-b px-3'>
-            <BookCard book={book} />
-          </div>
+          {!isShortWindow && (
+            <div className='border-base-300/50 eink:border-base-content border-b px-3'>
+              <BookCard book={book} />
+            </div>
+          )}
         </div>
         {isSearchBarVisible && !isAnnotationsTab && searchResults && searchTerm ? (
           <SearchResults

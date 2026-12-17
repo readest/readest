@@ -4,7 +4,7 @@ import { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
 import { useReaderStore } from '@/store/readerStore';
-import { useBookProgressValue } from '@/store/readerProgressStore';
+import { useBookProgressValue, usePagePreview } from '@/store/readerProgressStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
 import {
@@ -51,7 +51,10 @@ const SectionInfo: React.FC<SectionInfoProps> = ({
   const _ = useTranslation();
   const { appService } = useEnv();
   // Subscribed here, not in the cell: a turn into the next section re-renders the title alone.
-  const section = useBookProgressValue(bookKey, (p) => p.sectionLabel);
+  const liveSection = useBookProgressValue(bookKey, (p) => p.sectionLabel);
+  // The page a native turn is capturing under its cover, as in ProgressBar.
+  const preview = usePagePreview(bookKey);
+  const section = preview ? preview.progress.sectionLabel : liveSection;
   const { hoveredBookKey, getView, getViewSettings, setHoveredBookKey } = useReaderStore();
   const { systemUIVisible, statusBarHeight, isIPhoneDuo } = useThemeStore();
   const getBookData = useBookDataStore((s) => s.getBookData);
@@ -188,7 +191,14 @@ const SectionInfo: React.FC<SectionInfoProps> = ({
         <span
           aria-label={section ? _('Section Title') + `: ${section}` : ''}
           className={clsx(
-            'text-center',
+            // With the reading ruler on, the title paints above its dim panels
+            // and band (z-[5]), like the footer, while the band keeps its
+            // z-auto hit-testing: a ruler handle reaching into it and the
+            // handwriting canvas (a later z-auto sibling) still take their
+            // input there. A blended title stays under the ruler: differenced
+            // against the dimmed page it would turn gray on gray.
+            'pointer-events-none text-center',
+            viewSettings.readingRulerEnabled && !blended && 'z-[6]',
             isVertical ? '' : 'line-clamp-1',
             // Shrink-wraps around the title (the span is a flex item), so the
             // header never becomes the full-width opaque bar of #4157.

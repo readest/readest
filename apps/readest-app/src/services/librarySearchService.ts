@@ -34,8 +34,9 @@ import {
   openLibrarySearchDb,
   readSearchIndexMeta,
   writeSearchIndexNodes,
-  writeSearchIndexSection,
+  writeSearchIndexSections,
   type SearchIndexSection,
+  type StoredSearchIndex,
 } from './librarySearchIndex';
 import { hydrateBookNav, isBookNavCacheCurrent, type BookNav } from './nav';
 import { createLibrarySearchWorker } from './librarySearchWorker';
@@ -606,6 +607,11 @@ export async function* searchLibraryBooks(
     };
   };
 
+  const loadSections = (db: DatabaseService) =>
+    config.mode === 'contains' || config.mode === 'whole-words'
+      ? loadSearchIndexCandidates(db, query)
+      : loadSearchIndexSections(db);
+
   const yieldSlice = async () => {
     if (performance.now() - sliceStarted >= 8) {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -618,6 +624,17 @@ export async function* searchLibraryBooks(
     let file: File | null = null;
     let bookDoc: SearchableBookDoc | null = null;
     let indexDb: DatabaseService | null = null;
+    const pending: SearchIndexSection[] = [];
+    let pendingLength = 0;
+    let indexComplete = true;
+    const flushSections = async () => {
+      if (!indexDb || !pending.length) return;
+      await writeSearchIndexSections(indexDb, pending).catch(() => {
+        indexComplete = false;
+      });
+      pending.length = 0;
+      pendingLength = 0;
+    };
     const ownsIndexDb = !options.session;
     try {
       yield { type: 'book-started', book, bookIndex, totalBooks: books.length };
@@ -658,46 +675,36 @@ export async function* searchLibraryBooks(
       let bookMatches = 0;
       let bookTruncated = false;
 
+      const match = async ({ idx, label, text }: SearchIndexSection, language = locale) => {
+        if (options.sectionIndex != null && options.sectionIndex !== idx) return;
+        const remaining = maxResultsPerBook - bookMatches;
+        if (remaining <= 0) {
+          bookTruncated = true;
+          return;
+        }
+        const outcome = await matchSectionText(book, idx, text, language, remaining);
+        if (signal?.aborted) return;
+        if (outcome.truncated) bookTruncated = true;
+        if (!outcome.matches.length) return;
+        const subitems = toSubitems(config.mode, idx, text, outcome.matches);
+        bookMatches += subitems.length;
+        totalMatches += subitems.length;
+        return { type: 'result' as const, book, result: { index: idx, label, subitems } };
+      };
+
       if (indexDb && isSearchIndexFresh(meta, localSize) && nodesFresh) {
         // Indexed path: search cached text; the book file is never opened.
         // Results resolve against the session's document, which another
         // session's rebuild may have left behind the file.
         if (options.session && localSize != null) await options.session.refresh(book, localSize);
-        const usePrefilter = config.mode === 'contains' || config.mode === 'whole-words';
-        let sections: SearchIndexSection[] = usePrefilter
-          ? await loadSearchIndexCandidates(indexDb, query)
-          : await loadSearchIndexSections(indexDb);
-        if (options.sectionIndex != null) {
-          sections = sections.filter((section) => section.idx === options.sectionIndex);
-        }
+        const sections = await loadSections(indexDb);
         if (signal?.aborted) return;
         const totalSections = meta!.totalSections;
         for (const section of sections) {
           if (signal?.aborted) return;
-          const remaining = maxResultsPerBook - bookMatches;
-          if (remaining <= 0) {
-            bookTruncated = true;
-            break;
-          }
-          const outcome = await matchSectionText(
-            book,
-            section.idx,
-            section.text,
-            locale,
-            remaining,
-          );
+          const result = await match(section);
           if (signal?.aborted) return;
-          if (outcome.truncated) bookTruncated = true;
-          if (outcome.matches.length) {
-            const subitems = toSubitems(config.mode, section.idx, section.text, outcome.matches);
-            bookMatches += subitems.length;
-            totalMatches += subitems.length;
-            yield {
-              type: 'result',
-              book,
-              result: { index: section.idx, label: section.label, subitems },
-            };
-          }
+          if (result) yield result;
           if (bookTruncated) break;
           await yieldSlice();
         }
@@ -757,14 +764,29 @@ export async function* searchLibraryBooks(
         const acceptNode = makeAcceptNode(book);
         const tocProgress = await createTOCProgress(bookDoc);
         const totalSections = bookDoc.sections.length;
+        let stored: StoredSearchIndex = { sections: new Set(), nodes: 0 };
         if (indexDb) {
           // The opened file's own size, which matches the text indexed even if
           // the file changed again after it was measured above.
-          await beginSearchIndex(indexDb, file.size, totalSections, usedNavHash).catch(() => {
-            indexDb = null;
-          });
+          stored = await beginSearchIndex(indexDb, file.size, totalSections, usedNavHash).catch(
+            () => {
+              indexDb = null;
+              return stored;
+            },
+          );
         }
-        let indexComplete = true;
+        // Text an interrupted build already stored is matched from search.db
+        // instead of being extracted again; a stored section missing here
+        // can't match. If it can't be read, every section is extracted and
+        // stored again.
+        const storedSections = new Map<number, SearchIndexSection>();
+        if (indexDb && stored.sections.size) {
+          const sections = await loadSections(indexDb).catch(() => {
+            stored = { sections: new Set(), nodes: 0 };
+            return [];
+          });
+          for (const section of sections) storedSections.set(section.idx, section);
+        }
         if (indexDb) {
           const doc = bookDoc;
           const idToIndex = new Map(
@@ -775,14 +797,20 @@ export async function* searchLibraryBooks(
             return id == null ? undefined : idToIndex.get(String(id));
           };
           const nodes = buildSearchIndexNodes(doc.toc, resolveSection, totalSections);
-          await writeSearchIndexNodes(indexDb, nodes).catch(() => {
-            indexComplete = false;
-          });
+          // Kept nodes come from the same TOC; fewer means the interrupted
+          // build stopped while writing them.
+          if (stored.nodes !== nodes.length) {
+            await writeSearchIndexNodes(indexDb, nodes).catch(() => {
+              indexComplete = false;
+            });
+          }
         }
 
         for (const [sectionIndex, section] of bookDoc.sections.entries()) {
           if (signal?.aborted) return;
-          if (typeof section.createDocument === 'function') {
+          let entry = storedSections.get(sectionIndex);
+          let language = locale;
+          if (!stored.sections.has(sectionIndex) && typeof section.createDocument === 'function') {
             const doc = await section.createDocument();
             if (signal?.aborted) return;
             if (doc) {
@@ -791,47 +819,25 @@ export async function* searchLibraryBooks(
                 doc,
                 acceptNode,
               );
-              const sectionLocale = doc.body?.lang || doc.documentElement?.lang || locale;
-              const label = tocProgress?.getProgress(sectionIndex, null)?.label ?? '';
+              language = doc.body?.lang || doc.documentElement?.lang || locale;
+              entry = {
+                idx: sectionIndex,
+                text: prepared.text,
+                label: tocProgress?.getProgress(sectionIndex, null)?.label ?? '',
+              };
               if (indexDb) {
-                await writeSearchIndexSection(indexDb, sectionIndex, label, prepared.text).catch(
-                  () => {
-                    indexComplete = false;
-                  },
-                );
-              }
-              const remaining = maxResultsPerBook - bookMatches;
-              if (options.sectionIndex != null && options.sectionIndex !== sectionIndex) {
-                // Scoped search: this section is only extracted for the index.
-              } else if (remaining <= 0) {
-                bookTruncated = true;
-              } else {
-                const outcome = await matchSectionText(
-                  book,
-                  sectionIndex,
-                  prepared.text,
-                  sectionLocale,
-                  remaining,
-                );
-                if (signal?.aborted) return;
-                if (outcome.truncated) bookTruncated = true;
-                if (outcome.matches.length) {
-                  const subitems = toSubitems(
-                    config.mode,
-                    sectionIndex,
-                    prepared.text,
-                    outcome.matches,
-                  );
-                  bookMatches += subitems.length;
-                  totalMatches += subitems.length;
-                  yield {
-                    type: 'result',
-                    book,
-                    result: { index: sectionIndex, label, subitems },
-                  };
-                }
+                // Limit both the number of parameters and the text held between writes.
+                pending.push(entry);
+                pendingLength += entry.text.length;
+                if (pending.length >= 32 || pendingLength >= 512 * 1024) await flushSections();
               }
             }
+          }
+          if (signal?.aborted) return;
+          if (entry) {
+            const result = await match(entry, language);
+            if (signal?.aborted) return;
+            if (result) yield result;
           }
           if (signal?.aborted) return;
           const sectionsCompleted = sectionIndex + 1;
@@ -849,6 +855,7 @@ export async function* searchLibraryBooks(
           await yieldSlice();
         }
 
+        await flushSections();
         if (indexDb && indexComplete) {
           await completeSearchIndex(indexDb).catch(() => {});
         }
@@ -877,6 +884,8 @@ export async function* searchLibraryBooks(
         ...((error as { code?: string })?.code ? { code: (error as { code: string }).code } : {}),
       };
     } finally {
+      // A cancelled search can resume from the sections it already extracted.
+      await flushSections();
       if (!options.session) await closeBook(bookDoc, file);
       if (ownsIndexDb && indexDb) {
         await checkpointSearchIndex(indexDb);

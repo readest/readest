@@ -40,6 +40,8 @@ export interface ABSTrack {
   duration: number; // seconds
   contentUrl: string; // server-relative, e.g. /api/items/<id>/file/<ino>
   mimeType: string;
+  /** As ffprobe names it, e.g. `aac` or `mp3`. */
+  codec?: string;
   /** The audio file's name, e.g. `20686-01.mp3`. */
   title?: string;
   /** The audio file on the server; `size` in bytes. */
@@ -66,6 +68,13 @@ export interface ABSEpisode {
   audioTrack?: ABSTrack;
 }
 
+/** Series entry returned in expanded Audiobookshelf book metadata. */
+export interface ABSSeries {
+  id?: string;
+  name: string;
+  sequence?: string | null;
+}
+
 /** Subset of a library item (list or expanded) we consume. */
 export interface ABSLibraryItem {
   id: string;
@@ -79,6 +88,9 @@ export interface ABSLibraryItem {
       language?: string | null;
       narratorName?: string | null; // minified book items
       narrators?: string[]; // expanded book items
+      seriesName?: string | null; // minified book items
+      series?: ABSSeries[] | ABSSeries | null; // expanded book items
+      genres?: string[] | null;
     };
     duration?: number;
     numTracks?: number;
@@ -88,6 +100,9 @@ export interface ABSLibraryItem {
     tracks?: ABSTrack[];
     chapters?: ABSChapter[];
     episodes?: ABSEpisode[];
+    tags?: string[] | null;
+    /** Primary ebook's format, on minified book items from the library list endpoint. */
+    ebookFormat?: string | null;
     /** Primary ebook file, present for ebook-backed book items. */
     ebookFile?: {
       ino?: string;

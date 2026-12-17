@@ -96,8 +96,12 @@ describe('paginator page progression direction (browser)', () => {
     return el.pages;
   };
 
+  // The section in view: the one before it can be loaded first
+  const primaryDoc = (el: Renderer) =>
+    el.getContents().find((c) => c.index === el.primaryIndex)!.doc;
+
   const styleOf = (el: Renderer, selector: string) => {
-    const { doc } = el.getContents()[0]!;
+    const doc = primaryDoc(el);
     return doc.defaultView!.getComputedStyle(doc.querySelector(selector)!);
   };
 
@@ -105,7 +109,7 @@ describe('paginator page progression direction (browser)', () => {
    *  live section, in screen pixels. Inside the visible page it lands within
    *  [0, host width). */
   const offsetOf = (el: Renderer, selector: string) => {
-    const { doc } = el.getContents()[0]!;
+    const doc = primaryDoc(el);
     const frame = (doc.defaultView as Window & { frameElement: Element | null }).frameElement!;
     return (
       frame.getBoundingClientRect().left +

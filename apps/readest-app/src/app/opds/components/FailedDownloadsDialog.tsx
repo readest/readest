@@ -95,7 +95,12 @@ export function FailedDownloadsDialog({ catalogId, catalogName, onClose }: Props
           <div className='mb-4 flex items-start justify-between gap-4'>
             <div className='min-w-0'>
               <h3 className='font-bold'>{_('Failed downloads')}</h3>
-              <p className='text-base-content/60 truncate text-xs'>{catalogName}</p>
+              <p
+                dir='auto'
+                className='text-base-content/60 truncate text-xs [text-align:-webkit-match-parent] [text-align:match-parent]'
+              >
+                {catalogName}
+              </p>
             </div>
             <button
               type='button'
@@ -119,8 +124,15 @@ export function FailedDownloadsDialog({ catalogId, catalogName, onClose }: Props
                   className='border-base-300 flex items-start justify-between gap-3 rounded-sm border p-3'
                 >
                   <div className='min-w-0 flex-1'>
-                    <p className='truncate text-sm font-medium'>{entry.title}</p>
-                    <p className='text-base-content/60 truncate text-xs'>{entry.href}</p>
+                    <p
+                      dir='auto'
+                      className='truncate text-sm font-medium [text-align:-webkit-match-parent] [text-align:match-parent]'
+                    >
+                      {entry.title}
+                    </p>
+                    <p className='text-base-content/60 truncate text-xs rtl:text-right' dir='ltr'>
+                      {entry.href}
+                    </p>
                     <p className='text-base-content/50 mt-1 text-xs'>
                       {_('Attempts: {{count}}', { count: entry.attempts })}
                       {' · '}

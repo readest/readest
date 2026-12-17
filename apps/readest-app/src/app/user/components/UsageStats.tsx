@@ -9,7 +9,7 @@ const UsageStats: React.FC<UsageStatsProps> = ({ quotas }) => (
   <div className='rounded-lg'>
     <div className='p-0'>
       {quotas && quotas.length > 0 ? (
-        <Quota quotas={quotas} showProgress className='space-y-4' labelClassName='pl-4 pr-2' />
+        <Quota quotas={quotas} showProgress className='space-y-4' labelClassName='ps-4 pe-2' />
       ) : (
         <div className='h-10 animate-pulse'></div>
       )}

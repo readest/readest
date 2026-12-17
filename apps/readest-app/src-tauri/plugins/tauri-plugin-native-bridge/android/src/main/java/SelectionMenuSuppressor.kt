@@ -38,6 +38,17 @@ object SelectionMenuSuppressor {
     var suppressed = false
 
     /**
+     * Told when a drag of the WebView's selection handles starts (true) and
+     * ends (false). The handles are windows of their own, so the activity's
+     * dispatchTouchEvent never sees that drag (#8220). A scroll, which hides
+     * the menu too, is reported the same way; the page sees its touch.
+     */
+    @JvmStatic
+    var onHandleDrag: ((Boolean) -> Unit)? = null
+
+    private val handleDragCue = SelectionHandleDragCue { onHandleDrag?.invoke(it) }
+
+    /**
      * Returns a UI-less ActionMode when suppression applies, or null to let
      * the framework present the mode normally.
      */
@@ -87,9 +98,12 @@ object SelectionMenuSuppressor {
         // a real mode would make.
         override fun invalidate() {}
 
+        override fun hide(duration: Long) = handleDragCue.onHide(duration)
+
         override fun finish() {
             if (finished) return
             finished = true
+            handleDragCue.onFinish()
             callback.onDestroyActionMode(this)
         }
 
@@ -102,5 +116,31 @@ object SelectionMenuSuppressor {
         override fun getCustomView(): View? = null
 
         override fun getMenuInflater(): MenuInflater = MenuInflater(view.context)
+    }
+}
+
+/**
+ * Reads a selection-handle drag from what Chromium does to its floating menu
+ * (SelectionPopupControllerImpl): it hides the menu when a handle drag starts,
+ * renewing the hide with the platform default (2 s) for as long as it lasts,
+ * and on release finishes the mode and starts a new one. A short hide (its
+ * 300 ms show delay) brings a menu hidden for a scroll back. Only changes of
+ * state are reported.
+ */
+internal class SelectionHandleDragCue(private val notify: (Boolean) -> Unit) {
+    private var dragging = false
+
+    fun onHide(duration: Long) = update(duration > CHROMIUM_SHOW_DELAY_MS)
+
+    fun onFinish() = update(false)
+
+    private fun update(value: Boolean) {
+        if (dragging == value) return
+        dragging = value
+        notify(value)
+    }
+
+    private companion object {
+        const val CHROMIUM_SHOW_DELAY_MS = 300L
     }
 }

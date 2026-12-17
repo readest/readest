@@ -19,6 +19,8 @@ import { parseSSMLMarks } from '@/utils/ssml';
 import { DIALOGUE_SPAN_CLASS, manageDialogueHighlight } from '@/utils/dialogueHighlight';
 import { useTTSControl } from '@/app/reader/hooks/useTTSControl';
 import { useParagraphMode } from '@/app/reader/hooks/useParagraphMode';
+import { useTextTranslation } from '@/app/reader/hooks/useTextTranslation';
+import { googleProvider } from '@/services/translators/providers/google';
 import { createTTSNodeFilter } from '@/services/tts/nodeFilter';
 import type { Overlayer } from 'foliate-js/overlayer.js';
 
@@ -43,6 +45,7 @@ import type { Overlayer } from 'foliate-js/overlayer.js';
 // (the cross-section re-init needs the view to sit on the new section briefly).
 // Always restored in that test's finally so other tests keep the fast default.
 let speakDelayMs = 25;
+let capturePlayback: ((ssml: string) => void) | undefined;
 
 function makeMockTTSClient(name: string): TTSClient {
   return {
@@ -57,6 +60,7 @@ function makeMockTTSClient(name: string): TTSClient {
     ): AsyncGenerator<TTSMessageEvent> {
       // The preload path only warms a cache in real clients — emit nothing.
       if (preload) return;
+      capturePlayback?.(_ssml);
       await new Promise((r) => setTimeout(r, speakDelayMs));
       if (signal.aborted) return;
       yield { code: 'end' };
@@ -109,9 +113,13 @@ vi.mock('@/services/tts/NativeTTSClient', () => ({
 
 // useEnv/useAuth throw outside their providers; stub them (test-side module
 // mocks, not a production seam). A null appService exercises the web/desktop
-// code paths in useTTSControl (no mobile/iOS branches).
+// code paths in useTTSControl (no mobile/iOS branches). The translator opens
+// the book's synced translations through envConfig: none are stored.
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ envConfig: {}, appService: null }),
+  useEnv: () => ({
+    envConfig: { getAppService: async () => ({ readDirectory: async () => [] }) },
+    appService: null,
+  }),
   EnvProvider: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('@/context/AuthContext', () => ({
@@ -291,6 +299,99 @@ const opensInDialogueSpan = (range: Range) => {
   );
 };
 
+it('reads translated paragraphs in order beyond the initial window without page follow', async () => {
+  const viewSettings: ViewSettings = {
+    ...getDefaultViewSettings({
+      fs: {} as FileSystem,
+      isMobile: false,
+      isEink: false,
+      isAppDataSandbox: false,
+    }),
+    maxColumnCount: 1,
+    scrolled: false,
+    translationEnabled: true,
+    translationProvider: 'google',
+    translateTargetLang: 'ru',
+    showTranslateSource: true,
+    ttsReadAloudText: 'translated',
+  };
+  const { container, view } = createView(viewSettings);
+  container.style.height = '240px';
+  await view.open(bookDoc);
+  view.renderer.setAttribute('max-column-count', '1');
+  const translated = Array.from({ length: 20 }, (_, i) => `Русский абзац ${i + 1}.`);
+  const originals = translated.map((_, i) => `English paragraph ${i + 1}.`);
+  const prepareDocument = (event: Event) => {
+    const { doc, index } = (event as CustomEvent<{ doc: Document; index: number }>).detail;
+    if (index !== CH4_SECTION_INDEX) return;
+    doc.body.replaceChildren(
+      ...originals.map((text) => {
+        const p = doc.createElement('p');
+        p.style.margin = '0 0 90px';
+        p.textContent = text;
+        return p;
+      }),
+    );
+  };
+  view.addEventListener('load', prepareDocument);
+  seedStores(view, viewSettings);
+  wireRelocate(view);
+
+  const provider = vi
+    .spyOn(googleProvider, 'translate')
+    .mockImplementation(async (texts) =>
+      texts.map((text) => translated[originals.indexOf(text)] ?? text),
+    );
+  const { unmount } = renderHook(() => {
+    useTextTranslation(BOOK_KEY, view);
+    useTTSControl({ bookKey: BOOK_KEY });
+  });
+  const played: string[] = [];
+  speakDelayMs = 90;
+  capturePlayback = (ssml) => played.push(parseSSMLMarks(ssml).plainText.trim());
+  try {
+    await act(async () => {
+      await view.renderer.goTo({ index: CH4_SECTION_INDEX });
+    });
+    const { doc } = view.renderer.getContents().find(({ index }) => index === CH4_SECTION_INDEX)!;
+    const paragraphs = [...doc.querySelectorAll('p')];
+    await vi.waitFor(() =>
+      expect(paragraphs[0]?.querySelector('.translation-target')).toBeTruthy(),
+    );
+    // Let the initial viewport queue settle; the test must cross its end.
+    await act(async () => sleep(700));
+    expect(paragraphs[12]?.querySelector('.translation-target')).toBeNull();
+    const initialPage = useReaderStore.getState().getProgress(BOOK_KEY)?.location;
+    expect(initialPage).toBeTruthy();
+    const pageFollow = vi.spyOn(view.renderer, 'scrollToAnchor').mockResolvedValue(undefined);
+    try {
+      await act(async () => {
+        await eventDispatcher.dispatch('tts-speak', {
+          bookKey: BOOK_KEY,
+          index: CH4_SECTION_INDEX,
+        });
+      });
+      await act(async () => {
+        await vi.waitFor(() => expect(played.length).toBeGreaterThanOrEqual(15), {
+          timeout: 10000,
+        });
+      });
+      expect(useReaderStore.getState().getProgress(BOOK_KEY)?.location).toBe(initialPage);
+      expect(played.slice(0, 15)).toEqual(translated.slice(0, 15));
+    } finally {
+      pageFollow.mockRestore();
+    }
+  } finally {
+    await act(async () => {
+      await eventDispatcher.dispatch('tts-stop', { bookKey: BOOK_KEY });
+    });
+    unmount();
+    provider.mockRestore();
+    capturePlayback = undefined;
+    speakDelayMs = 25;
+  }
+}, 30000);
+
 describe('TTS position after the reader reopens', () => {
   it.each([
     ['sentence', 'plain text'],
@@ -468,7 +569,7 @@ describe('TTS from a saved sentence that opens with a dialogue quote', () => {
     }
   });
 
-  it('Read Aloud starts again on that sentence', async () => {
+  it('Read Aloud resumes on that sentence and highlights it or its paragraph without pausing', async () => {
     const viewSettings = dialogueSettings();
     const { view, range } = await openDialogueSentence(viewSettings);
     const cfi = view.getCFI(CH4_SECTION_INDEX, range);
@@ -493,6 +594,29 @@ describe('TTS from a saved sentence that opens with a dialogue quote', () => {
       expect(result.current.getController()?.getSpokenSentence()?.text).toBe(
         range.toString().trim(),
       );
+      const onHighlight = vi.fn();
+      eventDispatcher.on('create-tts-highlight', onHighlight);
+      try {
+        const state = result.current.getController()?.state;
+        await act(async () => {
+          await eventDispatcher.dispatch('tts-highlight', { bookKey: BOOK_KEY, unit: 'sentence' });
+          await eventDispatcher.dispatch('tts-highlight', { bookKey: BOOK_KEY, unit: 'paragraph' });
+        });
+        expect(onHighlight).toHaveBeenCalledTimes(2);
+        expect(onHighlight.mock.calls[0]?.[0].detail).toEqual({
+          bookKey: BOOK_KEY,
+          cfi,
+          text: range.toString().trim(),
+        });
+        const paragraph = range.startContainer.parentElement!.closest('p')!;
+        const { cfi: paragraphCfi, text } = onHighlight.mock.calls[1]![0].detail;
+        expect(text).toBe(paragraph.textContent!.trim());
+        const anchored = view.resolveCFI(paragraphCfi).anchor(paragraph.ownerDocument);
+        expect(anchored.toString()).toBe(text);
+        expect(result.current.getController()?.state).toBe(state);
+      } finally {
+        eventDispatcher.off('create-tts-highlight', onHighlight);
+      }
     } finally {
       speakDelayMs = 25;
       unmount();
@@ -835,20 +959,22 @@ describe('TTS auto-advance across a chapter boundary (browser e2e)', () => {
       // mode follows. The mock client never stops yielding 'end', so the walk
       // would run on forever — we STOP TTS the moment the iterator's current
       // paragraph belongs to Ch5's document, then assert on captured evidence.
+      // Each poll is its own act: inside one long act, the hooks' state updates
+      // wait for it to end, and the walk would run on past Ch5 unseen.
       let ch4CurrentSeenDuringWalk = false;
+      const deadline = Date.now() + 40000;
+      while (Date.now() < deadline) {
+        if (paragraphApi().ttsSyncStatus === 'following') syncStatusEverFollowing = true;
+        recordCurrent();
+        if (currentSection() === CH4_SECTION_INDEX) ch4CurrentSeenDuringWalk = true;
+        // Stop as soon as the iterator's current paragraph belongs to Ch5's
+        // document: this is the exact moment the re-target across the boundary
+        // succeeded.
+        if (currentSection() === CH5_SECTION_INDEX) break;
+        await act(() => sleep(50));
+      }
+      // Halt the (otherwise endless) walk so the view doesn't run past Ch5.
       await act(async () => {
-        const deadline = Date.now() + 40000;
-        while (Date.now() < deadline) {
-          if (paragraphApi().ttsSyncStatus === 'following') syncStatusEverFollowing = true;
-          recordCurrent();
-          if (currentSection() === CH4_SECTION_INDEX) ch4CurrentSeenDuringWalk = true;
-          // Stop as soon as the iterator's current paragraph belongs to Ch5's
-          // document: this is the exact moment the re-target across the boundary
-          // succeeded.
-          if (currentSection() === CH5_SECTION_INDEX) break;
-          await sleep(50);
-        }
-        // Halt the (otherwise endless) walk so the view doesn't run past Ch5.
         await eventDispatcher.dispatch('tts-stop', { bookKey: BOOK_KEY });
       });
 

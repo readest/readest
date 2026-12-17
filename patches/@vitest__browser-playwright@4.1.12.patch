@@ -1,0 +1,33 @@
+diff --git a/dist/index.js b/dist/index.js
+index f690b4d092a93d8a5fc5da4450eb24135a73c929..3918496b333bc414cec168d97857bdeaebc70ed4 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1056,15 +1056,19 @@ class PlaywrightBrowserProvider {
+ 			clear: async (sessionId) => {
+ 				const page = this.getPage(sessionId);
+ 				const ids = sessionIds.get(sessionId) ?? new Set();
+-				const promises = [...ids].map((id) => {
+-					const key = predicateKey(sessionId, id);
+-					const predicate = idPredicates.get(key);
+-					if (predicate) {
+-						return page.context().unroute(predicate).finally(() => idPredicates.delete(key));
+-					}
+-					return null;
+-				});
+-				await Promise.all(promises).finally(() => sessionIds.delete(sessionId));
++				for (const id of ids) {
++					idPredicates.delete(predicateKey(sessionId, id));
++				}
++				sessionIds.delete(sessionId);
++				// Readest patch: a mocked import can still be in flight when its
++				// file ends. Removing the last route turns interception off and
++				// Playwright continues that request, so the handler's later
++				// route.fulfill threw "Route is already handled!" (or its
++				// resolve() hit a closed rpc) as an unhandled rejection that
++				// aborted the run. Each session has its own context and these
++				// are its only routes, so drop them all and let Playwright
++				// ignore errors from handlers still running.
++				await page.context().unrouteAll({ behavior: "ignoreErrors" });
+ 			}
+ 		};
+ 	}

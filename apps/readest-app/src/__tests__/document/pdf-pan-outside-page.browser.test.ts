@@ -18,7 +18,7 @@ import { setupPanningEvents } from 'foliate-js/pdf.js';
 
 let scroller: HTMLElement | null = null;
 
-const PAGE = `<!doctype html><html><body style="margin:0">
+const PAGE = `<!doctype html><html style="touch-action:none"><body style="margin:0">
   <div class="textLayer" style="width:600px;height:600px"></div>
 </body></html>`;
 
@@ -81,6 +81,12 @@ const mouse = async (
   });
 };
 
+const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...points: [number, number][]) =>
+  cdp().send('Input.dispatchTouchEvent', {
+    type,
+    touchPoints: points.map(([x, y], id) => ({ ...toTop(x, y), id })),
+  });
+
 afterEach(() => {
   scroller?.remove();
   scroller = null;
@@ -108,5 +114,21 @@ describe('pdf page panning past the page edge (#7009)', () => {
     await mouse('mouseMoved', 200, 470);
     await mouse('mouseReleased', 200, 470, 0);
     expect(scroller!.scrollTop).toBe(20);
+  });
+});
+
+// A finger is the browser's to scroll, and more of them the renderer's. Moving
+// the page here too took it twice as far, or along with each finger of a pinch
+// in turn.
+describe('pdf page panning by touch', () => {
+  it.each([1, 2])('leaves the page to the browser and the renderer, fingers: %i', async (n) => {
+    await mountPage();
+    scroller!.scrollTop = 200;
+    const at = (y: number) => [180, 220].slice(0, n).map((x): [number, number] => [x, y]);
+    await touch('touchStart', ...at(440));
+    await touch('touchMove', ...at(410));
+    await touch('touchMove', ...at(390));
+    await touch('touchEnd');
+    expect(scroller!.scrollTop).toBe(200);
   });
 });

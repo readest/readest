@@ -82,9 +82,9 @@ describe('wrappedFoliateView goTo events', () => {
     view.addEventListener('reader-jump', showReturn);
     const wrapped = wrappedFoliateView(view);
 
-    await wrapped.goTo('B-1', { focus: true, step: true });
-    await wrapped.goTo('B-2', { focus: true, step: true });
-    await wrapped.goTo('C-1', { focus: true, step: true });
+    await wrapped.goTo('B-1', { focus: true, step: 'search' });
+    await wrapped.goTo('B-2', { focus: true, step: 'search' });
+    await wrapped.goTo('C-1', { focus: true, step: 'search' });
     expect(entries).toEqual(['A', 'C-1']);
     expect(showReturn.mock.calls.map(([e]) => e.detail)).toEqual([
       { from: 'A', to: 'B' },
@@ -94,7 +94,7 @@ describe('wrappedFoliateView goTo events', () => {
 
     // Any other jump ends the run: the next step stacks a new entry again.
     await wrapped.goTo('D', { focus: true });
-    await wrapped.goTo('E-1', { focus: true, step: true });
+    await wrapped.goTo('E-1', { focus: true, step: 'search' });
     expect(entries).toEqual(['A', 'C-1', 'D', 'E-1']);
     expect(showReturn.mock.lastCall?.[0].detail).toEqual({ from: 'D', to: 'E' });
 
@@ -102,18 +102,87 @@ describe('wrappedFoliateView goTo events', () => {
     // too: the next step keeps the page that was being read.
     view.lastLocation = { cfi: 'E-9', tocItem: { label: 'E', href: 'E', id: 0, index: 0 } };
     view.history.replaceState('E-9');
-    await wrapped.goTo('F-1', { focus: true, step: true });
+    await wrapped.goTo('F-1', { focus: true, step: 'search' });
     expect(entries).toEqual(['A', 'C-1', 'D', 'E-9', 'F-1']);
     expect(showReturn.mock.lastCall?.[0].detail).toEqual({ from: 'E', to: 'F' });
 
     // Slider moves are steps without focus: they still arm the return.
     view.lastLocation = { cfi: 'F-9', tocItem: { label: 'F', href: 'F', id: 0, index: 0 } };
     view.history.replaceState('F-9');
-    await wrapped.goTo('G-1', { step: true });
-    await wrapped.goTo('H-1', { step: true });
+    await wrapped.goTo('G-1', { step: 'slider' });
+    await wrapped.goTo('H-1', { step: 'slider' });
     expect(entries).toEqual(['A', 'C-1', 'D', 'E-9', 'F-9', 'H-1']);
     expect(showReturn.mock.lastCall?.[0].detail).toEqual({ from: 'F', to: 'H' });
+
+    // A step through another list starts its own run: Back from an annotation
+    // opened where the slider left the reader returns there, not to where the
+    // drag began.
+    await wrapped.goTo('I-1', { focus: true, step: 'booknotes' });
+    expect(entries).toEqual(['A', 'C-1', 'D', 'E-9', 'F-9', 'H-1', 'I-1']);
+    expect(showReturn.mock.lastCall?.[0].detail).toEqual({ from: 'H', to: 'I' });
   });
+
+  for (const cutShortEndsFirst of [true, false]) {
+    it(`keeps one entry for a step made before the last one landed (${cutShortEndsFirst ? 'cut-short step ends first' : 'later step lands first'})`, async () => {
+      // Mirrors foliate: goTo moves the page and pushes the target, and the
+      // renderer lets a later jump win: the jump it cut short ends without
+      // moving the page, before or after the later one lands.
+      const entries: unknown[] = ['A'];
+      let index = 0;
+      const view = makeFakeView(async (href) => {
+        await view.renderer.goTo(view.resolveNavigation(href));
+        entries.length = ++index;
+        entries[index] = href;
+      });
+      view.history = Object.assign(new EventTarget(), {
+        canGoBack: true,
+        canGoForward: false,
+        back: vi.fn(),
+        forward: vi.fn(),
+        clear: vi.fn(),
+        replaceState: (x: unknown) => {
+          entries[index] = x;
+        },
+      });
+      view.resolveNavigation = ((href: string | number) => ({
+        index: 0,
+        anchor: href,
+      })) as unknown as FoliateView['resolveNavigation'];
+      let jumps = 0;
+      const loads: (() => void)[] = [];
+      view.renderer = {
+        goTo: async ({ anchor }: { anchor?: unknown }) => {
+          const jump = ++jumps;
+          await new Promise<void>((resolve) => loads.push(resolve));
+          if (jump !== jumps) return;
+          const label = String(anchor).split('-')[0]!;
+          view.lastLocation = {
+            cfi: String(anchor),
+            tocItem: { label, href: label, id: 0, index: 0 },
+          };
+        },
+      } as unknown as FoliateView['renderer'];
+      view.lastLocation = { cfi: 'A', tocItem: { label: 'A', href: 'A', id: 0, index: 0 } };
+      const showReturn = vi.fn();
+      view.addEventListener('reader-jump', showReturn);
+      const wrapped = wrappedFoliateView(view);
+      const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+      const first = wrapped.goTo('B-1', { step: 'slider' });
+      const second = wrapped.goTo('C-1', { step: 'slider' });
+      await tick();
+      const [endFirst, landSecond] = loads;
+      for (const load of cutShortEndsFirst ? [endFirst, landSecond] : [landSecond, endFirst]) {
+        load!();
+        await tick();
+      }
+      await Promise.all([first, second]);
+
+      expect(entries).toEqual(['A', 'C-1']);
+      expect(view.lastLocation?.cfi).toBe('C-1');
+      expect(showReturn.mock.lastCall?.[0].detail).toEqual({ from: 'A', to: 'C' });
+    });
+  }
 
   it('dispatches navigate-end even when goTo rejects', async () => {
     const order: string[] = [];
@@ -123,5 +192,27 @@ describe('wrappedFoliateView goTo events', () => {
     const wrapped = wrappedFoliateView(view);
     await expect(wrapped.goTo('5')).rejects.toThrow('nav failed');
     expect(order).toEqual(['start', 'end']);
+  });
+
+  it('dispatches navigate-end only once the last navigation started has ended', async () => {
+    // A jump made while another loads cuts it short, and the earlier one
+    // can end first: the loading indicator must stay up for the later one.
+    const releases: (() => void)[] = [];
+    const gate = () => new Promise<void>((resolve) => releases.push(resolve));
+    const view = makeFakeView(gate);
+    view.goToHistoryState = gate;
+    const order: string[] = [];
+    view.addEventListener('navigate-start', () => order.push('start'));
+    view.addEventListener('navigate-end', () => order.push('end'));
+    const wrapped = wrappedFoliateView(view);
+
+    const back = wrapped.goToHistoryState('1');
+    const jump = wrapped.goTo('2');
+    releases[0]!();
+    await back;
+    expect(order).toEqual(['start', 'start']);
+    releases[1]!();
+    await jump;
+    expect(order).toEqual(['start', 'start', 'end']);
   });
 });

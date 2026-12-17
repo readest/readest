@@ -172,5 +172,9 @@
   "Standard": "Standard",
   "Brief": "Brief",
   "Study guide": "Study guide",
-  "Regenerate to apply this style.": "Regenerate to apply this style."
+  "Regenerate to apply this style.": "Regenerate to apply this style.",
+  "Back {{count}} Seconds_one": "Back {{count}} Second",
+  "Back {{count}} Seconds_other": "Back {{count}} Seconds",
+  "Forward {{count}} Seconds_one": "Forward {{count}} Second",
+  "Forward {{count}} Seconds_other": "Forward {{count}} Seconds"
 }

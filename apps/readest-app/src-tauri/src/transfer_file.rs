@@ -601,19 +601,48 @@ async fn download_into_file(
 }
 
 #[command]
+#[allow(clippy::too_many_arguments)]
 pub async fn upload_file<R: tauri::Runtime>(
     app: AppHandle<R>,
     url: &str,
     file_path: &str,
     method: &str,
     headers: HashMap<String, String>,
+    offset: Option<u64>,
+    length: Option<u64>,
     on_progress: Channel<ProgressPayload>,
 ) -> Result<String> {
     let allowed_path = ensure_path_allowed(&app, file_path)?;
-    let file_path = allowed_path.as_path();
+    upload_from_path(
+        url,
+        &allowed_path,
+        method,
+        headers,
+        offset,
+        length,
+        on_progress,
+    )
+    .await
+}
 
-    let file = File::open(file_path).await?;
-    let file_len = file.metadata().await.unwrap().len();
+/// Send the file, or only `length` bytes from `offset` (clamped to the file):
+/// Dropbox caps one request at 150 MiB, so a larger book goes up in parts.
+async fn upload_from_path(
+    url: &str,
+    file_path: &Path,
+    method: &str,
+    headers: HashMap<String, String>,
+    offset: Option<u64>,
+    length: Option<u64>,
+    on_progress: Channel<ProgressPayload>,
+) -> Result<String> {
+    use tokio::io::{AsyncReadExt, AsyncSeekExt};
+
+    let mut file = File::open(file_path).await?;
+    let file_len = file.metadata().await?.len();
+    let start = offset.unwrap_or(0).min(file_len);
+    let body_len = length.map_or(file_len - start, |l| l.min(file_len - start));
+    file.seek(std::io::SeekFrom::Start(start)).await?;
 
     let client = reqwest::Client::new();
     let mut request = match method.to_uppercase().as_str() {
@@ -623,8 +652,12 @@ pub async fn upload_file<R: tauri::Runtime>(
     };
 
     request = request
-        .header(reqwest::header::CONTENT_LENGTH, file_len)
-        .body(file_to_body(on_progress.clone(), file, file_len));
+        .header(reqwest::header::CONTENT_LENGTH, body_len)
+        .body(file_to_body(
+            on_progress.clone(),
+            file.take(body_len),
+            body_len,
+        ));
 
     for (key, value) in headers {
         request = request.header(&key, value);
@@ -641,7 +674,11 @@ pub async fn upload_file<R: tauri::Runtime>(
     }
 }
 
-fn file_to_body(channel: Channel<ProgressPayload>, file: File, file_len: u64) -> reqwest::Body {
+fn file_to_body(
+    channel: Channel<ProgressPayload>,
+    file: impl tokio::io::AsyncRead + Send + Sync + 'static,
+    file_len: u64,
+) -> reqwest::Body {
     let stream = FramedRead::new(file, BytesCodec::new()).map_ok(|r| r.freeze());
 
     let mut stats = TransferStats::default();
@@ -662,7 +699,7 @@ fn file_to_body(channel: Channel<ProgressPayload>, file: File, file_len: u64) ->
 mod tests {
     use super::{
         download_to_path, has_disallowed_components, is_within_app_storage, is_within_data_dir,
-        resolve_path, resolve_request, send,
+        resolve_path, resolve_request, send, upload_from_path,
     };
     use std::collections::HashMap;
     use std::path::{Path, PathBuf};
@@ -1384,5 +1421,77 @@ mod tests {
         assert!(requests[1].starts_with("get /done "));
         assert!(requests[2].starts_with("get /book "), "{}", requests[2]);
         assert!(!requests[2].contains("secret"));
+    }
+
+    /// Accepts one upload on 127.0.0.1, answers 200 and returns the body.
+    async fn receive_upload() -> (u16, tokio::task::JoinHandle<Vec<u8>>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut bytes = Vec::new();
+            let mut chunk = [0; 1024];
+            let (body_start, body_len) = loop {
+                let count = stream.read(&mut chunk).await.unwrap();
+                assert!(count > 0, "request ended before its headers");
+                bytes.extend_from_slice(&chunk[..count]);
+                if let Some(end) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&bytes[..end]).to_lowercase();
+                    let len = head
+                        .lines()
+                        .find_map(|line| line.strip_prefix("content-length: "))
+                        .expect("an upload names its length")
+                        .trim()
+                        .parse::<usize>()
+                        .unwrap();
+                    break (end + 4, len);
+                }
+            };
+            while bytes.len() < body_start + body_len {
+                let count = stream.read(&mut chunk).await.unwrap();
+                assert!(count > 0, "request ended before its body");
+                bytes.extend_from_slice(&chunk[..count]);
+            }
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                .await
+                .unwrap();
+            bytes.split_off(body_start)
+        });
+        (port, server)
+    }
+
+    #[tokio::test]
+    async fn uploads_the_whole_file_or_only_the_requested_range() {
+        let dir = TestDir::new();
+        let path = dir.join("book.pdf");
+        std::fs::write(&path, b"0123456789").unwrap();
+        let cases: [(Option<u64>, Option<u64>, &[u8]); 3] = [
+            (None, None, b"0123456789"),
+            (Some(3), Some(4), b"3456"),
+            // The last part of a session is whatever is left.
+            (Some(8), Some(4), b"89"),
+        ];
+        for (offset, length, expected) in cases {
+            let (port, server) = receive_upload().await;
+            let url = format!("http://127.0.0.1:{port}/upload");
+            let reply = upload_from_path(
+                &url,
+                &path,
+                "POST",
+                HashMap::new(),
+                offset,
+                length,
+                tauri::ipc::Channel::new(|_| Ok(())),
+            )
+            .await
+            .unwrap();
+            assert_eq!(reply, "{}");
+            assert_eq!(
+                finish_fixture(server).await,
+                expected,
+                "{offset:?} {length:?}"
+            );
+        }
     }
 }

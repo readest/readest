@@ -38,8 +38,32 @@ internal fun shouldCaptureNativeLearnKey(keyCode: Int): Boolean = when (keyCode)
     else -> false
 }
 
+private fun isVolumeKey(keyCode: Int): Boolean =
+    keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+
+// A volume key whose DOWN is intercepted must have its UP intercepted too.
+// BOOX firmware changes the volume on the key's UP, so a page turn intercepted
+// on DOWN alone still changed the volume when the button was released.
+internal class ConsumedKeyTracker {
+    private val consumed = mutableSetOf<Int>()
+
+    fun onDownConsumed(keyCode: Int) {
+        consumed.add(keyCode)
+    }
+
+    // A DOWN that goes to the system clears any stale entry (an UP that never
+    // arrived, e.g. after a focus change), so its own UP is not swallowed.
+    fun onDownPassedThrough(keyCode: Int) {
+        consumed.remove(keyCode)
+    }
+
+    fun shouldConsumeUp(keyCode: Int): Boolean = consumed.remove(keyCode)
+}
+
 class MainActivity : TauriActivity(), KeyDownInterceptor {
     private var wv: WebView? = null
+    private val consumedVolumeKeys = ConsumedKeyTracker()
+    private val barrelEraser = StylusBarrelEraser()
     private var interceptVolumeKeysEnabled = false
     private var interceptBackKeyEnabled = false
     private var interceptPageTurnerKeysEnabled = false
@@ -65,6 +89,10 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
         webView.settings.setNeedInitialFocus(false)
         ensureInitialPaint()
         focusWebView()
+        // #8220: a selection-handle drag never reaches dispatchTouchEvent.
+        SelectionMenuSuppressor.onHandleDrag = { dragging ->
+            webView.evaluateJavascript("window.onNativeSelectionHandleDrag?.($dragging)", null)
+        }
     }
 
     // After a cold launch (e.g. a widget tap) nothing holds focus, so the first
@@ -196,10 +224,18 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
             )
         }
 
-        return super.dispatchTouchEvent(event)
+        val converted = barrelEraser.convert(event) ?: return super.dispatchTouchEvent(event)
+        return try {
+            super.dispatchTouchEvent(converted)
+        } finally {
+            converted.recycle()
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_UP && consumedVolumeKeys.shouldConsumeUp(event.keyCode)) {
+            return true
+        }
         if (event.action == KeyEvent.ACTION_DOWN) {
             val keyCode = event.keyCode
 
@@ -217,6 +253,7 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
             // DOM identity and complete modifier chord are preserved.
             if (keyLearnModeEnabled && shouldCaptureNativeLearnKey(keyCode)) {
                 forwardKeyToWebView(keyNameFor(keyCode), keyCode)
+                if (isVolumeKey(keyCode)) consumedVolumeKeys.onDownConsumed(keyCode)
                 return true
             }
 
@@ -237,9 +274,11 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
 
                 if (shouldIntercept) {
                     forwardKeyToWebView(keyName, keyCode)
+                    if (isVolumeKey(keyCode)) consumedVolumeKeys.onDownConsumed(keyCode)
                     return true
                 }
             }
+            consumedVolumeKeys.onDownPassedThrough(keyCode)
         }
         return super.dispatchKeyEvent(event)
     }

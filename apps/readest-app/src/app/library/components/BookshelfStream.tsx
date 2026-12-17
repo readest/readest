@@ -22,7 +22,9 @@ import type { Book, BooksGroup } from '@/types/book';
 import type { BookshelfDefinition } from '@/types/bookshelf';
 import { bookshelfName } from '@/services/bookshelves/definitions';
 import { useTranslation } from '@/hooks/useTranslation';
+import { getDirFromUILanguage } from '@/utils/rtl';
 import { useLibraryPagination } from '../hooks/useLibraryPagination';
+import BookshelfMasonry from './BookshelfMasonry';
 
 export interface ShelfSection {
   definition: BookshelfDefinition;
@@ -50,6 +52,8 @@ interface StreamProps {
   navigationBottomInset?: number;
   /** Identifies the shelf view; its scroll state survives remounts (open a book, come back). */
   scrollKey?: string;
+  /** Remounts the scroller when it changes (into or out of a group), so each view restores its own position. */
+  navigationKey?: string;
 }
 // Module-scoped so the position outlives the library page while the reader is open.
 // Virtuoso's measured sizes are per row index, so a snapshot is kept with the
@@ -61,7 +65,7 @@ let lastStreamWidth = 0;
 type StreamRow = {
   key: string;
   section: ShelfSection;
-  type: 'divider' | 'heading' | 'empty' | 'carousel' | 'items';
+  type: 'divider' | 'heading' | 'empty' | 'carousel' | 'masonry' | 'items';
   items?: (Book | BooksGroup)[];
   hasImport?: boolean;
 };
@@ -96,6 +100,12 @@ export const buildBookshelfRows = (
     }
     if (section.definition.layout === 'carousel')
       return [...rows, { key: `${section.definition.id}:carousel`, section, type: 'carousel' }];
+    // Masonry tiles don't line up in rows; the shelf places and windows them itself.
+    if (section.definition.layout === 'masonry')
+      return [
+        ...rows,
+        { key: `${section.definition.id}:masonry`, section, type: 'masonry', hasImport },
+      ];
     const count = section.definition.layout === 'grid' ? columns : 1;
     for (let i = 0; i < section.items.length + Number(hasImport); i += count)
       rows.push({
@@ -138,6 +148,8 @@ export const BookshelfCarousel = ({
   hidePageButtons?: boolean;
 }) => {
   const _ = useTranslation();
+  // The start arrow sits on the right in an RTL UI; name each by its side.
+  const isRtl = getDirFromUILanguage() === 'rtl';
   const scroller = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState(0);
   const [viewportWidth, setViewportWidth] = useState(0);
@@ -201,7 +213,8 @@ export const BookshelfCarousel = ({
                 : next,
             );
           }}
-          className='no-scrollbar overflow-x-auto overflow-y-hidden overscroll-x-contain'
+          className='no-scrollbar -mb-2 overflow-x-auto overflow-y-hidden overscroll-x-contain pb-2'
+          data-shelf-viewport=''
           tabIndex={0}
           aria-label={_('Scroll books')}
         >
@@ -229,14 +242,14 @@ export const BookshelfCarousel = ({
             <button
               key={direction}
               type='button'
-              aria-label={direction < 0 ? _('Scroll left') : _('Scroll right')}
+              aria-label={direction < 0 !== isRtl ? _('Scroll left') : _('Scroll right')}
               onClick={() => scrollPage(direction, true)}
               style={{ top: coverCenter ?? '50%' }}
               className={`eink:hidden bg-base-100 border-base-content/10 hover:border-base-content/30 pointer-events-none absolute -translate-y-1/2 rounded-full border p-1 opacity-0 shadow-xs transition-[opacity,border-color] duration-200 group-hover/carousel:pointer-events-auto group-hover/carousel:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 ${direction < 0 ? 'start-2' : 'end-2'}`}
             >
               <Icon
                 size={20}
-                className='text-base-content/60 hover:text-base-content/80 rtl:rotate-180'
+                className='text-base-content/60 hover:text-base-content/80 rtl:-scale-x-100'
               />
             </button>
           );
@@ -271,7 +284,8 @@ const StreamItem = ({
   item,
   ...props
 }: ItemProps<StreamRow> & { context?: StreamContext }) => (
-  <div {...props} data-page-row={item.type}>
+  // A masonry shelf pages by its tiles, which carry their own page rows.
+  <div {...props} data-page-row={item.type === 'masonry' ? undefined : item.type}>
     {context && context.scale !== 1 ? (
       // Scale row content only: Virtuoso's viewport and spacers stay in screen pixels.
       <div style={{ zoom: context.scale }}>{children}</div>
@@ -290,6 +304,93 @@ const COMPONENTS: Components<StreamRow, StreamContext> = {
   Item: StreamItem,
   Footer: StreamFooter,
 };
+interface VirtuosoShelfProps {
+  scrollKey?: string;
+  rows: StreamRow[];
+  rowKeys: string;
+  scale: number;
+  overscan: number;
+  footerHeight: number;
+  importAction?: ReactNode;
+  handleScrollerRef: (element: HTMLElement | Window | null) => void;
+  setStart: (atTop: boolean) => void;
+  setEnd: (atBottom: boolean) => void;
+  renderRowContent: (row: StreamRow) => ReactNode;
+}
+const VirtuosoShelf = ({
+  scrollKey,
+  rows,
+  rowKeys,
+  scale,
+  overscan,
+  footerHeight,
+  importAction,
+  handleScrollerRef,
+  setStart,
+  setEnd,
+  renderRowContent,
+}: VirtuosoShelfProps) => {
+  const virtuoso = useRef<VirtuosoHandle>(null);
+  // When the rows changed while away (a new column count, a book added), the
+  // snapshot's measured sizes no longer fit; keep its offset alone.
+  const [restore] = useState(() => {
+    const saved = scrollKey === undefined ? undefined : savedScrollStates.get(scrollKey);
+    if (!saved) return {};
+    return saved.rowKeys === rowKeys
+      ? { state: saved.state }
+      : { scrollTop: saved.state.scrollTop };
+  });
+  const latest = useRef({ scrollKey, rowKeys });
+  useLayoutEffect(() => {
+    latest.current = { scrollKey, rowKeys };
+  });
+  // Save on unmount (leaving the library for the reader or switching group/shelf keys),
+  // even mid-scroll. Layout cleanup runs before Virtuoso's handle tears down.
+  useLayoutEffect(
+    () => () => {
+      const { scrollKey, rowKeys } = latest.current;
+      if (scrollKey === undefined) return;
+      virtuoso.current?.getState((state) => savedScrollStates.set(scrollKey, { rowKeys, state }));
+    },
+    [],
+  );
+  // Virtuoso mounts its footer before it has measured the viewport and placed
+  // any row, which flashed the import action at the top of the page on every
+  // library load. Hold it back until these rows are on screen (or there are
+  // none to wait for); a sort or search swaps the rows without a remount.
+  const [renderedRows, setRenderedRows] = useState<StreamRow[] | null>(null);
+  const showAction = renderedRows === rows || rows.length === 0;
+  const context = useMemo(
+    () => ({ height: footerHeight, action: showAction ? importAction : undefined, scale }),
+    [footerHeight, importAction, showAction, scale],
+  );
+  return (
+    // Hide native scrollbars before the deferred overlay initializes.
+    <div className='min-h-0 flex-1' data-overlayscrollbars-initialize=''>
+      <Virtuoso
+        ref={virtuoso}
+        restoreStateFrom={restore.state}
+        initialScrollTop={restore.scrollTop}
+        style={scale !== 1 ? { overflowX: 'hidden' } : undefined}
+        data={rows}
+        overscan={overscan}
+        defaultItemHeight={200}
+        context={context}
+        components={COMPONENTS}
+        scrollerRef={handleScrollerRef}
+        itemsRendered={(items) => {
+          if (items.length > 0) setRenderedRows(rows);
+        }}
+        atTopStateChange={setStart}
+        atBottomStateChange={setEnd}
+        atTopThreshold={1}
+        atBottomThreshold={1}
+        computeItemKey={(_, row) => row.key}
+        itemContent={(_index, row) => renderRowContent(row)}
+      />
+    </div>
+  );
+};
 export default function BookshelfStream({
   sections,
   autoColumns,
@@ -305,10 +406,10 @@ export default function BookshelfStream({
   hidePageButtons = false,
   navigationBottomInset = 0,
   scrollKey,
+  navigationKey,
 }: StreamProps) {
   const _ = useTranslation();
   const root = useRef<HTMLDivElement>(null);
-  const virtuoso = useRef<VirtuosoHandle>(null);
   const [width, setWidth] = useState(lastStreamWidth);
   const [height, setHeight] = useState(0);
   const [scroller, setScroller] = useState<HTMLElement | null>(null);
@@ -336,40 +437,94 @@ export default function BookshelfStream({
     return () => observer.disconnect();
   }, []);
   const columns = bookshelfColumns(width / scale, autoColumns, fixedColumns);
+  // E-ink paging needs the next page's rows mounted before it turns.
+  const overscan = pageNavigation ? Math.max(400, height) : 400;
   const includeImport = !!importTile;
   const rows = useMemo(
     () => buildBookshelfRows(sections, columns, includeImport),
     [sections, columns, includeImport],
   );
   const rowKeys = useMemo(() => rows.map((row) => row.key).join('\n'), [rows]);
-  const [restoreState] = useState(() => {
-    const saved = scrollKey === undefined ? undefined : savedScrollStates.get(scrollKey);
-    return saved?.rowKeys === rowKeys ? saved.state : undefined;
-  });
-  const latest = useRef({ scrollKey, rowKeys });
-  useLayoutEffect(() => {
-    latest.current = { scrollKey, rowKeys };
-  });
-  // Save on unmount (opening a book leaves the library), even mid-scroll. A
-  // layout cleanup runs before Virtuoso's own handle is torn down.
-  useLayoutEffect(
-    () => () => {
-      const { scrollKey, rowKeys } = latest.current;
-      if (scrollKey === undefined) return;
-      virtuoso.current?.getState((state) => savedScrollStates.set(scrollKey, { rowKeys, state }));
-    },
-    [],
-  );
-  // Virtuoso mounts its footer before it has measured the viewport and placed
-  // any row, which flashed the import action at the top of the page on every
-  // library load. Hold it back until these rows are on screen (or there are
-  // none to wait for); a shelf switch swaps the rows without a remount.
-  const [renderedRows, setRenderedRows] = useState<StreamRow[] | null>(null);
-  const showAction = renderedRows === rows || rows.length === 0;
-  const context = useMemo(
-    () => ({ height: footerHeight, action: showAction ? importAction : undefined, scale }),
-    [footerHeight, importAction, showAction, scale],
-  );
+  const renderRowContent = (row: StreamRow) => {
+    const { definition } = row.section;
+    const name = definition.name || _(bookshelfName(definition));
+    if (row.type === 'divider')
+      return (
+        <div
+          aria-hidden='true'
+          className={`transform-wrapper px-4 pt-1 sm:px-6 ${row.section.hideHeading ? 'pb-2' : 'pb-1'}`}
+        >
+          <hr className='border-base-content/10 eink:border-base-content border-t' />
+        </div>
+      );
+    if (row.type === 'heading')
+      return (
+        <h2
+          data-shelf-id={definition.id}
+          className='transform-wrapper px-4 pb-1 pt-2 text-sm font-semibold sm:px-6 sm:pt-4'
+        >
+          {name}
+        </h2>
+      );
+    if (row.type === 'empty')
+      return (
+        <p className='text-base-content/60 transform-wrapper px-4 py-8 text-sm sm:px-6'>
+          {row.section.hideHeading ? _('No books') : _('No books in {{name}}', { name })}
+        </p>
+      );
+    if (row.type === 'carousel')
+      return (
+        <div className='transform-wrapper'>
+          <BookshelfCarousel
+            section={row.section}
+            columns={columns}
+            width={width / scale}
+            renderItem={renderItem}
+            hidePageButtons={hidePageButtons}
+          />
+        </div>
+      );
+    if (row.type === 'masonry')
+      return (
+        <ShelfCovers definition={definition}>
+          <div data-shelf-layout='masonry' className='transform-wrapper px-4 sm:px-2'>
+            <BookshelfMasonry
+              items={row.section.items}
+              columns={columns}
+              width={width / scale}
+              scale={scale}
+              scroller={scroller}
+              overscan={overscan}
+              cacheKey={`${definition.id}:${!!definition.coverOnly}:${!!definition.hideCovers}`}
+              renderItem={(item) => renderItem(item, 'grid', definition)}
+              importTile={row.hasImport ? importTile : undefined}
+            />
+          </div>
+        </ShelfCovers>
+      );
+    return (
+      <ShelfCovers definition={definition}>
+        <div
+          data-shelf-layout={definition.layout}
+          className={clsx(
+            'bookshelf-items transform-wrapper grid',
+            // List rows carry their own responsive side padding.
+            definition.layout === 'grid' && 'gap-x-4 px-4 sm:gap-x-0 sm:px-2',
+          )}
+          style={{
+            gridTemplateColumns: `repeat(${definition.layout === 'grid' ? columns : 1}, minmax(0, 1fr))`,
+          }}
+        >
+          {row.items!.map((item) => (
+            <div key={`${definition.id}:${itemKey(item)}`} className='min-w-0'>
+              {renderItem(item, definition.layout === 'list' ? 'list' : 'grid', definition)}
+            </div>
+          ))}
+          {row.hasImport && <div className='min-w-0'>{importTile}</div>}
+        </div>
+      </ShelfCovers>
+    );
+  };
   return (
     <LibraryPageDurationsContext.Provider value={pageDurations || {}}>
       <div
@@ -377,94 +532,20 @@ export default function BookshelfStream({
         className='flex h-full min-h-0 w-full flex-col'
         data-testid='bookshelf-stream'
       >
-        {/* Hide native scrollbars before the deferred overlay initializes. */}
-        <div className='min-h-0 flex-1' data-overlayscrollbars-initialize=''>
-          <Virtuoso
-            ref={virtuoso}
-            restoreStateFrom={restoreState}
-            style={scale !== 1 ? { overflowX: 'hidden' } : undefined}
-            data={rows}
-            overscan={pageNavigation ? Math.max(400, height) : 400}
-            defaultItemHeight={200}
-            context={context}
-            components={COMPONENTS}
-            scrollerRef={handleScrollerRef}
-            itemsRendered={(items) => {
-              if (items.length > 0) setRenderedRows(rows);
-            }}
-            atTopStateChange={setStart}
-            atBottomStateChange={setEnd}
-            atTopThreshold={1}
-            atBottomThreshold={1}
-            computeItemKey={(_, row) => row.key}
-            itemContent={(_index, row) => {
-              const { definition } = row.section;
-              const name = definition.name || _(bookshelfName(definition));
-              if (row.type === 'divider')
-                return (
-                  <div
-                    aria-hidden='true'
-                    className={`transform-wrapper px-4 pt-1 sm:px-6 ${row.section.hideHeading ? 'pb-2' : 'pb-1'}`}
-                  >
-                    <hr className='border-base-content/10 eink:border-base-content border-t' />
-                  </div>
-                );
-              if (row.type === 'heading')
-                return (
-                  <h2
-                    data-shelf-id={definition.id}
-                    className='transform-wrapper px-4 pb-1 pt-2 text-sm font-semibold sm:px-6 sm:pt-4'
-                  >
-                    {name}
-                  </h2>
-                );
-              if (row.type === 'empty')
-                return (
-                  <p className='text-base-content/60 transform-wrapper px-4 py-8 text-sm sm:px-6'>
-                    {row.section.hideHeading ? _('No books') : _('No books in {{name}}', { name })}
-                  </p>
-                );
-              if (row.type === 'carousel')
-                return (
-                  <div className='transform-wrapper'>
-                    <BookshelfCarousel
-                      section={row.section}
-                      columns={columns}
-                      width={width / scale}
-                      renderItem={renderItem}
-                      hidePageButtons={hidePageButtons}
-                    />
-                  </div>
-                );
-              return (
-                <ShelfCovers definition={definition}>
-                  <div
-                    data-shelf-layout={definition.layout}
-                    className={clsx(
-                      'bookshelf-items transform-wrapper grid',
-                      // List rows carry their own responsive side padding.
-                      definition.layout === 'grid' && 'gap-x-4 px-4 sm:gap-x-0 sm:px-2',
-                    )}
-                    style={{
-                      gridTemplateColumns: `repeat(${definition.layout === 'grid' ? columns : 1}, minmax(0, 1fr))`,
-                    }}
-                  >
-                    {row.items!.map((item) => (
-                      <div key={`${definition.id}:${itemKey(item)}`} className='min-w-0'>
-                        {renderItem(
-                          item,
-                          definition.layout === 'list' ? 'list' : 'grid',
-                          definition,
-                        )}
-                      </div>
-                    ))}
-                    {row.hasImport && <div className='min-w-0'>{importTile}</div>}
-                  </div>
-                </ShelfCovers>
-              );
-            }}
-          />
-        </div>
+        <VirtuosoShelf
+          key={navigationKey ?? scrollKey ?? '__default__'}
+          scrollKey={scrollKey}
+          rows={rows}
+          rowKeys={rowKeys}
+          scale={scale}
+          overscan={overscan}
+          footerHeight={footerHeight}
+          importAction={importAction}
+          handleScrollerRef={handleScrollerRef}
+          setStart={setStart}
+          setEnd={setEnd}
+          renderRowContent={renderRowContent}
+        />
         {pageNavigation && !hidePageButtons && (
           <nav
             aria-label={_('Pagination')}

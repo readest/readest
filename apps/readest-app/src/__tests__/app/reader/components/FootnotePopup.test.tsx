@@ -9,10 +9,11 @@
  */
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { BookDoc } from '@/libs/document';
 import { eventDispatcher } from '@/utils/event';
+import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 
 const BOOK_KEY = 'bookid-0';
 
@@ -33,6 +34,10 @@ const hoisted = vi.hoisted(() => ({
   wordLensEnabled: false,
   loadGlossIndex: vi.fn().mockResolvedValue(null),
   vocabulary: { learning: new Map([['spice', 'seasoning']]), mastered: new Set<string>() },
+  appService: { isMobile: false, isIOSApp: false },
+  setSelectionSuppressed: vi.fn(async (_req: { target: string; suppressed: boolean }) => {}),
+  markXRayNames: vi.fn(),
+  xrayNameAt: vi.fn((): Range | null => null),
 }));
 
 vi.mock('foliate-js/footnotes.js', () => {
@@ -61,8 +66,27 @@ vi.mock('@/hooks/useResponsiveSize', () => ({
 }));
 
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ appService: { isMobile: false } }),
+  useEnv: () => ({ appService: hoisted.appService }),
 }));
+
+vi.mock('@/utils/bridge', () => ({
+  setSelectionSuppressed: hoisted.setSelectionSuppressed,
+}));
+
+vi.mock('@/app/reader/utils/xrayNames', () => ({
+  markXRayNames: hoisted.markXRayNames,
+  xrayNameAt: hoisted.xrayNameAt,
+}));
+
+vi.mock('@/services/xray/xrayService', async () => {
+  const { create } = await import('zustand');
+  return {
+    useXRayStore: create(() => ({ revision: 0 })),
+    isXRayAvailable: () => true,
+    useXRaySpoilerFree: () => true,
+    getBookXRay: async () => ({ entities: [{ name: 'Alice', aliases: ['Miss Alice'] }] }),
+  };
+});
 
 vi.mock('@/services/wordlens/glossPacks', () => ({
   loadGlossIndex: hoisted.loadGlossIndex,
@@ -199,6 +223,7 @@ const createPopupView = () => {
   };
   renderer.viewSize = 240;
   renderer.setStyles = vi.fn();
+  Object.assign(renderer, { getContents: () => [] });
   Object.defineProperty(view, 'renderer', { value: renderer });
   return view;
 };
@@ -394,6 +419,87 @@ describe('FootnotePopup Word Lens hints', () => {
   });
 });
 
+// #8227: the names the X-Ray underlines in the book are underlined in a
+// footnote too, and a tap on one opens its X-Ray, as in the book.
+describe('FootnotePopup X-Ray names (#8227)', () => {
+  const setInline = (xrayInline: boolean) =>
+    useCustomDictionaryStore.setState((state) => ({ settings: { ...state.settings, xrayInline } }));
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    hoisted.handlers.length = 0;
+    hoisted.onLinkClick.current = null;
+    hoisted.markXRayNames.mockReset();
+    hoisted.xrayNameAt.mockReset().mockReturnValue(null);
+    setInline(true);
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+
+  afterEach(() => {
+    setInline(false);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  // `highlighted`: a highlight drawn over the whole note.
+  const loadNote = async (highlighted = false) => {
+    await renderPopup();
+    const view = await openFootnotePopup();
+    const iframe = document.createElement('iframe');
+    document.body.appendChild(iframe);
+    const doc = iframe.contentDocument!;
+    doc.body.innerHTML = '<p>Alice wrote this note.</p>';
+    const overlayer = { hitTest: () => (highlighted ? ['note-1'] : []) };
+    Object.assign((view as unknown as { renderer: object }).renderer, {
+      getContents: () => [{ doc, index: 3, overlayer }],
+    });
+    await act(async () => {
+      view.dispatchEvent(new CustomEvent('load', { detail: { doc, index: 3 } }));
+    });
+    return doc;
+  };
+
+  it('underlines the names the X-Ray knows in the note', async () => {
+    const doc = await loadNote();
+
+    await waitFor(() =>
+      expect(
+        hoisted.markXRayNames.mock.calls.filter(([marked]) => marked === doc).at(-1)?.[1],
+      ).toEqual(['Alice', 'Miss Alice']),
+    );
+  });
+
+  const tapName = (doc: Document) => {
+    const name = doc.createRange();
+    name.setStart(doc.querySelector('p')!.firstChild!, 0);
+    name.setEnd(doc.querySelector('p')!.firstChild!, 5);
+    hoisted.xrayNameAt.mockReturnValue(name);
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+
+    doc.querySelector('p')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    return dispatch.mock.calls
+      .filter(
+        ([event, detail]) => event === 'footnote-selection' && (detail as { xray?: boolean }).xray,
+      )
+      .map(([, detail]) => (detail as { range: Range }).range.toString());
+  };
+
+  it('reports a tap on an underlined name as an X-Ray lookup of it', async () => {
+    expect(tapName(await loadNote())).toEqual(['Alice']);
+  });
+
+  it('leaves a tap on a highlighted name to the highlight', async () => {
+    expect(tapName(await loadNote(true))).toEqual([]);
+  });
+});
+
 describe('FootnotePopup jump to location', () => {
   beforeEach(() => {
     document.body.replaceChildren();
@@ -504,6 +610,23 @@ describe('FootnotePopup jump to location', () => {
       vi.unstubAllGlobals();
     });
 
+    // A click in the note moves focus into its frame, where the popup's own key
+    // handling can't hear.
+    it('closes on Escape typed inside the note, not on other keys', async () => {
+      const { doc, dispatch } = await loadPopupDoc();
+
+      await act(async () => {
+        for (const key of ['Enter', 'Tab', 'a', 'ArrowRight']) fireEvent.keyDown(doc.body, { key });
+      });
+      expect(screen.getByTestId('popup').dataset['open']).toBe('true');
+
+      await act(async () => {
+        fireEvent.keyDown(doc.body, { key: 'Escape' });
+      });
+      expect(screen.getByTestId('popup').dataset['open']).toBe('false');
+      expect(dispatch).toHaveBeenCalledWith('footnote-selection', { key: BOOK_KEY, closed: true });
+    });
+
     // A tap on a highlight opens the toolbar from its click, and on touch
     // devices the caret it drops lands after that; the debounced report of it
     // used to close the toolbar the tap had just opened.
@@ -605,6 +728,28 @@ describe('FootnotePopup jump to location', () => {
       doc.dispatchEvent(new Event('pointerup'));
 
       expect(cleared()).toBe(1);
+    });
+
+    // #8045: app text the user selected before (a definition in the Notebook)
+    // lets the iOS system menu through. A footnote selection shows Readest's
+    // toolbar, so it takes the menu back off at once, not after the debounce.
+    it('takes the iOS system menu off a footnote selection', async () => {
+      hoisted.appService = { isMobile: true, isIOSApp: true };
+      try {
+        const { doc } = await loadPopupDoc();
+        const { suppressSystemSelectionMenu } = await import('@/hooks/useSystemSelectionMenu');
+        suppressSystemSelectionMenu(false);
+
+        doc.getSelection()!.selectAllChildren(doc.body.firstChild!);
+        doc.dispatchEvent(new Event('selectionchange'));
+
+        expect(hoisted.setSelectionSuppressed.mock.calls.at(-1)?.[0]).toEqual({
+          target: 'menu',
+          suppressed: true,
+        });
+      } finally {
+        hoisted.appService = { isMobile: false, isIOSApp: false };
+      }
     });
   });
 

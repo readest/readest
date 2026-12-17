@@ -55,6 +55,12 @@ export const observeCoverForThumbnail = (
   };
 };
 
+/** The worker's cache layout, from src-tauri/src/cover_thumbnail.rs. */
+export const COVER_THUMBNAIL_CACHE_DIR = 'cover-thumbnails/v1';
+
+export const getCoverThumbnailFilename = (book: Book): string =>
+  `${book.hash}-${book.coverHash ?? 'legacy'}.jpg`;
+
 export const buildCoverThumbnailRequests = (books: Book[]): CoverThumbnailRequest[] =>
   books
     .filter((book) => !book.deletedAt)

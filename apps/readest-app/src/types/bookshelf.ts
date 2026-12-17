@@ -6,7 +6,8 @@ import type {
 } from './settings';
 import type { ReplicaRow } from './replica';
 
-export type BookshelfLayout = 'carousel' | 'grid' | 'list';
+/** 'masonry' is never stored: it comes from the View menu when a shelf renders. */
+export type BookshelfLayout = 'carousel' | 'grid' | 'list' | 'masonry';
 export type BookshelfFieldKind = 'text' | 'collection' | 'number' | 'date' | 'boolean';
 export type BookshelfDateUnit = 'days' | 'months' | 'years';
 export type BookshelfOperator =

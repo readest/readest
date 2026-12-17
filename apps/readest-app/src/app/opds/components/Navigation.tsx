@@ -5,7 +5,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FaSearch } from 'react-icons/fa';
 import { IoMdCloseCircle } from 'react-icons/io';
-import { IoChevronBack, IoChevronForward, IoHome, IoFilter, IoAdd } from 'react-icons/io5';
+import {
+  IoChevronBack,
+  IoChevronForward,
+  IoHome,
+  IoFilter,
+  IoAdd,
+  IoGridOutline,
+  IoListOutline,
+} from 'react-icons/io5';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useTrafficLight } from '@/hooks/useTrafficLight';
@@ -33,6 +41,9 @@ interface NavigationProps {
   resolveURL?: (url: string, base: string) => string;
   onNavigate?: (url: string) => void;
   onAddCatalog?: () => void;
+  /** Whether the feed shows rows; undefined hides the layout switch (no feed shown). */
+  listView?: boolean;
+  onToggleListView?: () => void;
 }
 
 export function Navigation({
@@ -49,6 +60,8 @@ export function Navigation({
   resolveURL,
   onNavigate,
   onAddCatalog,
+  listView,
+  onToggleListView,
 }: NavigationProps) {
   const _ = useTranslation();
   const router = useRouter();
@@ -128,7 +141,7 @@ export function Navigation({
               disabled={!canGoBack}
               title={_('Back')}
             >
-              <IoChevronBack className='h-6 w-6' />
+              <IoChevronBack className='h-6 w-6 rtl:-scale-x-100' />
             </button>
           )}
           {onForward && (
@@ -138,7 +151,7 @@ export function Navigation({
               disabled={!canGoForward}
               title={_('Forward')}
             >
-              <IoChevronForward className='h-6 w-6' />
+              <IoChevronForward className='h-6 w-6 rtl:-scale-x-100' />
             </button>
           )}
         </div>
@@ -149,7 +162,7 @@ export function Navigation({
 
       <div className='grow px-3 sm:px-5'>
         <div className='exclude-title-bar-mousedown relative flex w-full items-center'>
-          <span className='text-base-content/50 absolute left-3'>
+          <span className='text-base-content/50 absolute start-3'>
             <FaSearch className='h-4 w-4' />
           </span>
           <input
@@ -161,7 +174,7 @@ export function Navigation({
             onChange={handleSearchChange}
             spellCheck='false'
             className={clsx(
-              'window-drag-input input rounded-selector h-9 w-full pl-10 pr-4 sm:h-7',
+              'window-drag-input input rounded-selector h-9 w-full ps-10 pe-4 sm:h-7',
               viewSettings?.isEink
                 ? 'border-1 border-base-content focus:border-base-content'
                 : 'bg-base-300/45 border-none',
@@ -170,7 +183,7 @@ export function Navigation({
               'focus:outline-hidden focus:ring-0',
             )}
           />
-          <div className='text-base-content/50 absolute right-2 flex items-center space-x-2 sm:space-x-4'>
+          <div className='text-base-content/50 absolute end-2 flex items-center space-x-2 sm:space-x-4'>
             {searchQuery && (
               <button
                 type='button'
@@ -189,6 +202,20 @@ export function Navigation({
       </div>
 
       <div className='justify-end gap-2 px-1 flex items-center'>
+        {listView !== undefined && (
+          <button
+            className='btn btn-ghost btn-sm px-2 flex items-center justify-center'
+            title={listView ? _('Grid') : _('List')}
+            aria-label={listView ? _('Grid') : _('List')}
+            onClick={onToggleListView}
+          >
+            {listView ? (
+              <IoGridOutline className='h-5 w-5 text-base-content/85' />
+            ) : (
+              <IoListOutline className='h-5 w-5 text-base-content/85' />
+            )}
+          </button>
+        )}
         {hasFacets ? (
           <div className='lg:hidden flex items-center'>
             <Dropdown

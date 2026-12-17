@@ -5,7 +5,7 @@ import type { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useThemeStore } from '@/store/themeStore';
-import { useBookProgress } from '@/store/readerProgressStore';
+import { useBookProgress, usePagePreview } from '@/store/readerProgressStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useBookDataStore } from '@/store/bookDataStore';
 import {
@@ -106,8 +106,11 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   const bookData = getBookData(bookKey);
   const viewSettings = getViewSettings(bookKey)!;
   // Reactive: this is the on-screen footer that has to refresh on every
-  // page turn. Reads from readerProgressStore only.
-  const progress = useBookProgress(bookKey);
+  // page turn. Reads from readerProgressStore only: the reading position, or
+  // the page a native turn is capturing under its cover.
+  const preview = usePagePreview(bookKey);
+  const liveProgress = useBookProgress(bookKey);
+  const progress = preview?.progress ?? liveProgress;
   const { section, pageinfo } = progress || {};
 
   const showDoubleBorder = viewSettings.vertical && viewSettings.doubleBorder;
@@ -135,7 +138,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   // same pages (screenPages.ts). Fixed layout keeps its real page pairs,
   // scrolled mode has no spreads, and formats without section sizes keep the
   // byte-grid pair.
-  const { page: current = 0, pages: total = 0 } = view?.renderer || {};
+  const { page: current = 0, pages: total = 0 } = preview ?? view?.renderer ?? {};
   const sectionFractions = view?.getSectionFractions() ?? [];
   const sectionIndex = section?.current ?? 0;
   const sections = bookData?.bookDoc?.sections;
@@ -143,7 +146,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   // re-renders the pair.
   useSyncExternalStore(subscribeChapterScreens, getChapterScreensVersion);
   const calibratedPair = usesScreenPages(viewSettings, bookData?.isFixedLayout, sections)
-    ? getScreenPageInfo(bookKey, view, sections!, progress)
+    ? getScreenPageInfo(bookKey, view, sections!, progress, preview ?? view?.renderer)
     : null;
   const referenceInfo =
     readingProgressStyle === 'reference'
@@ -352,6 +355,9 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   return (
     <div
       role='presentation'
+      // Book chrome, laid out left to right in every UI language: in an RTL
+      // UI, inheriting <html dir> drew "3 / 5" as "5 / 3".
+      dir='ltr'
       className={clsx(
         'progressinfo pointer-events-none absolute bottom-0 z-10 flex items-center justify-between font-sans',
         isEink ? 'font-normal' : 'font-extralight',
@@ -411,8 +417,8 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
                     ),
                   }
                 : {
-                    // The reader never sets dir=rtl on this container, so
-                    // inline start is always the physical left.
+                    // This container is dir=ltr, so inline start is always
+                    // the physical left.
                     paddingInlineStart: inlinePadding(
                       contentInsets.left,
                       cornerClearance(cornerRadii.left),

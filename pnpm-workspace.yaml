@@ -23,6 +23,10 @@ patchedDependencies:
   mdast-util-gfm-autolink-literal@2.0.1: patches/mdast-util-gfm-autolink-literal@2.0.1.patch
   deepmerge@4.3.1: patches/deepmerge@4.3.1.patch
   '@vercel/og@1.0.3': patches/@vercel__og@1.0.3.patch
+  '@assistant-ui/react@0.11.58': patches/@assistant-ui__react@0.11.58.patch
+  '@vitest/browser-playwright@4.1.12': patches/@vitest__browser-playwright@4.1.12.patch
+  overtype@2.9.0: patches/overtype@2.9.0.patch
+  '@tauri-apps/plugin-http@2.6.0': patches/@tauri-apps__plugin-http@2.6.0.patch
 
 packageExtensions:
   '@vercel/og@1.0.3':

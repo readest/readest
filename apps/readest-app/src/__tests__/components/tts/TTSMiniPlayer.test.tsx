@@ -66,6 +66,7 @@ const makeProps = (overrides: Record<string, unknown> = {}) => ({
   onTogglePlay: vi.fn(),
   onBackward: vi.fn(),
   onForward: vi.fn(),
+  onSeekRelative: vi.fn(),
   onStop: vi.fn(),
   onExpand: vi.fn(),
   onGetPlaybackInfo: vi
@@ -172,6 +173,20 @@ describe('TTSMiniPlayer', () => {
     expect(screen.getByLabelText('Next Paragraph').closest('[dir="ltr"]')).toBeTruthy();
   });
 
+  test('a recorded narration skip interval replaces only the paragraph steps', () => {
+    viewSettingsOverride = { ttsPlayerStyle: 'minimal' };
+    const props = makeProps({ skipInterval: 3 });
+    render(<TTSMiniPlayer {...props} />);
+    expect(screen.queryByLabelText('Previous Paragraph')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Back 3 Seconds'));
+    fireEvent.click(screen.getByLabelText('Forward 3 Seconds'));
+    expect(props.onSeekRelative.mock.calls).toEqual([[-3], [3]]);
+    fireEvent.click(screen.getByLabelText('Previous Sentence'));
+    fireEvent.click(screen.getByLabelText('Next Sentence'));
+    expect(props.onBackward).toHaveBeenCalledExactlyOnceWith(true);
+    expect(props.onForward).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   test('a paired audiobook seeks and skips chapters from the same four transport slots', () => {
     viewSettingsOverride = { ttsPlayerStyle: 'minimal' };
     const props = makeProps({ audioTransport: true });
@@ -268,36 +283,6 @@ describe('TTSMiniPlayer', () => {
     expect(items[6]).toBe(screen.getByLabelText('Open Read Aloud player'));
   });
 
-  // The two end boxes share one fixed width -- with the skip glyphs paired off,
-  // that is what makes the item widths mirror, so the even between-spread gaps
-  // put the play glyph dead-center rather than merely near it.
-  test('minimal style gives the settings glyph the same fixed box as the time', () => {
-    viewSettingsOverride = { ttsPlayerStyle: 'minimal' };
-    render(<TTSMiniPlayer {...makeProps()} />);
-    expect(screen.getByLabelText('Playback settings').className).toContain('w-14');
-    expect(screen.getByLabelText('Open Read Aloud player').className).toContain('w-14');
-  });
-
-  // A content-sized box would re-center every glyph as the label narrows on
-  // "-10:00" -> "-9:59", so the time gets a fixed one.
-  test('minimal style gives the time a fixed box so the glyphs never shift', () => {
-    viewSettingsOverride = { ttsPlayerStyle: 'minimal' };
-    const width = (seconds: number) => {
-      const info = { position: 0, duration: seconds, measuredFraction: 0 };
-      render(
-        <TTSMiniPlayer {...makeProps({ onGetPlaybackInfo: vi.fn().mockReturnValue(info) })} />,
-      );
-      const time = screen.getByLabelText('Open Read Aloud player');
-      expect(time.className).not.toContain('flex-1');
-      const cls = time.className;
-      cleanup();
-      return cls;
-    };
-    // Same box class for a short and a long label; nothing is content-sized.
-    expect(width(83)).toContain('w-14');
-    expect(width(3599)).toContain('w-14');
-  });
-
   test('minimal style shows a bare countdown when there is no playback timeline', () => {
     viewSettingsOverride = { ttsPlayerStyle: 'minimal' };
     render(
@@ -332,6 +317,56 @@ describe('TTSMiniPlayer', () => {
     expect(btn.textContent).toBe('1.3×'); // DEFAULT_VIEW_CONFIG ttsRate
     fireEvent.click(btn);
     expect(props.onExpand).toHaveBeenCalled();
+  });
+
+  // #8498: saving a highlight from the minimal card took opening the sheet,
+  // tapping its Highlight tile and closing it again.
+  test('minimal style puts Highlight in the settings glyph slot when a passage can be highlighted', () => {
+    viewSettingsOverride = { ttsPlayerStyle: 'minimal' };
+    const onHighlight = vi.fn();
+    const props = makeProps({ onHighlight });
+    render(<TTSMiniPlayer {...props} />);
+    expect(screen.queryByLabelText('Playback settings')).toBeNull();
+    const play = screen.getByLabelText('Pause');
+    const items = Array.from(play.parentElement?.children ?? []);
+    // Same slot, same box: the row keeps seven items and its mirrored ends.
+    expect(items).toHaveLength(7);
+    const highlight = screen.getByLabelText('Highlight');
+    expect(items[0]).toBe(highlight);
+    expect(highlight.className).toContain('w-14');
+    fireEvent.click(highlight);
+    expect(onHighlight).toHaveBeenCalledOnce();
+    expect(props.onExpand).not.toHaveBeenCalled();
+  });
+
+  test('full style has no Highlight button', () => {
+    render(<TTSMiniPlayer {...makeProps({ onHighlight: vi.fn() })} />);
+    expect(screen.queryByLabelText('Highlight')).toBeNull();
+  });
+
+  // With the settings glyph gone, the time box is the one way into the sheet.
+  // Before the playback info is ready it has no time to show.
+  test('the time box shows an expand chevron while it has no time, once Highlight replaced settings', () => {
+    viewSettingsOverride = { ttsPlayerStyle: 'minimal' };
+    const blank = {
+      hasTimeline: false,
+      chapterRemainingSec: null,
+      onGetPlaybackInfo: vi.fn().mockReturnValue(null),
+    };
+    const { rerender } = render(
+      <TTSMiniPlayer {...makeProps({ ...blank, onHighlight: vi.fn() })} />,
+    );
+    const box = screen.getByLabelText('Open Read Aloud player');
+    expect(box.textContent).toBe('');
+    expect(box.querySelectorAll('svg')).toHaveLength(1);
+
+    // A time to show: the box is the time alone, as before.
+    rerender(<TTSMiniPlayer {...makeProps({ onHighlight: vi.fn() })} />);
+    expect(screen.getByLabelText('Open Read Aloud player').querySelector('svg')).toBeNull();
+
+    // The settings glyph still there: the blank box is unchanged.
+    rerender(<TTSMiniPlayer {...makeProps(blank)} />);
+    expect(screen.getByLabelText('Open Read Aloud player').querySelector('svg')).toBeNull();
   });
 
   test('rides above the bottom bar while it is up for this book', () => {
@@ -479,5 +514,27 @@ describe('TTSMiniPlayer', () => {
     const busy = screen.getByLabelText('Pause');
     expect(busy.getAttribute('aria-busy')).toBe('true');
     expect(busy.querySelector('svg circle')).toBeTruthy();
+  });
+
+  test('reports a pointer entering and leaving the card', () => {
+    const onPointerHoverChange = vi.fn();
+    render(<TTSMiniPlayer {...makeProps({ onPointerHoverChange })} />);
+    const card = screen.getByRole('status');
+
+    fireEvent.pointerEnter(card);
+    expect(onPointerHoverChange).toHaveBeenLastCalledWith(true);
+    fireEvent.pointerLeave(card);
+    expect(onPointerHoverChange).toHaveBeenLastCalledWith(false);
+  });
+
+  test('does not hold the card on the mouse events a touch tap emulates', () => {
+    // A tap on a touchscreen desktop fires a compatibility mouseenter with no
+    // mouseleave after it, so a hold keyed on mouse events never lets go.
+    const onPointerHoverChange = vi.fn();
+    render(<TTSMiniPlayer {...makeProps({ onPointerHoverChange })} />);
+
+    fireEvent.mouseEnter(screen.getByRole('status'));
+    expect(readerState.setHoveredBookKey).toHaveBeenCalledWith('');
+    expect(onPointerHoverChange).not.toHaveBeenCalled();
   });
 });

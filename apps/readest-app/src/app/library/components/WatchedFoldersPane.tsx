@@ -1,9 +1,8 @@
 import React from 'react';
 import { IoMdCloseCircleOutline } from 'react-icons/io';
-import { MdArrowBackIosNew, MdArrowForwardIos } from 'react-icons/md';
+import { MdArrowBackIosNew } from 'react-icons/md';
 
 import { useTranslation } from '@/hooks/useTranslation';
-import { getDirFromUILanguage } from '@/utils/rtl';
 import { getFilename } from '@/utils/path';
 import BoxedList from '@/components/settings/primitives/BoxedList';
 import SettingsSelect from '@/components/settings/primitives/SettingsSelect';
@@ -42,8 +41,6 @@ const WatchedFoldersPane: React.FC<WatchedFoldersPaneProps> = ({
   onSetFlatten,
 }) => {
   const _ = useTranslation();
-  const isRtl = getDirFromUILanguage() === 'rtl';
-  const BackIcon = isRtl ? MdArrowForwardIos : MdArrowBackIosNew;
 
   return (
     <div className='flex flex-col gap-3 pt-2'>
@@ -58,7 +55,7 @@ const WatchedFoldersPane: React.FC<WatchedFoldersPaneProps> = ({
             aria-label={_('Back')}
             title={_('Back')}
           >
-            <BackIcon className='h-4 w-4' />
+            <MdArrowBackIosNew className='h-4 w-4 rtl:-scale-x-100' />
           </button>
           <span className='text-base font-semibold tracking-tight'>{_('Watched Folders')}</span>
         </div>
@@ -78,10 +75,20 @@ const WatchedFoldersPane: React.FC<WatchedFoldersPaneProps> = ({
           {folders.map((folder) => (
             <div key={folder.path} className='flex items-center gap-2 py-2 pe-2'>
               <div className='min-w-0 flex-1'>
-                <div className='truncate font-medium' title={folder.path}>
+                <div
+                  dir='auto'
+                  className='truncate font-medium [text-align:-webkit-match-parent] [text-align:match-parent]'
+                  title={folder.path}
+                >
                   {getFilename(folder.path) || folder.path}
                 </div>
-                <div className='text-base-content/65 truncate text-[0.85em]'>{folder.path}</div>
+                {/* A path reads left to right in an RTL UI too. */}
+                <div
+                  className='text-base-content/65 truncate text-[0.85em] rtl:text-right'
+                  dir='ltr'
+                >
+                  {folder.path}
+                </div>
               </div>
               <SettingsSelect
                 value={folder.flatten ? 'flatten' : 'keep'}

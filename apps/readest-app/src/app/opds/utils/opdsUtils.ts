@@ -2,6 +2,7 @@ import { isOPDSCatalog } from 'foliate-js/opds.js';
 import { replace as expandURITemplate, getVariables } from 'foliate-js/uri-template.js';
 import { OPDSBaseLink, OPDSCatalog } from '@/types/opds';
 import { EXTS } from '@/libs/document';
+import { repairOPDSXML } from '@/services/opds/repairXML';
 import { fetchWithAuth } from './opdsReq';
 
 export const groupByArray = <T, K>(arr: T[] | undefined, f: (el: T) => K | K[]): Map<K, T[]> => {
@@ -109,7 +110,8 @@ const hasXMLParseError = (doc: Document): boolean =>
  * non-feed root, treat the response as HTML, find no OPDS link, and silently
  * navigate back.
  *
- * Recovery: on a parser error, re-parse the slice from the root element's start
+ * Recovery: on a parser error, escape bare ampersands (as the proxy does for
+ * the feeds it relays) and re-parse the slice from the root element's start
  * tag to its last matching end tag (dropping any leading prolog and trailing
  * junk). If recovery still fails, the original error document is returned so
  * callers fall through to their existing HTML/non-OPDS handling.
@@ -118,14 +120,15 @@ export const parseOPDSXML = (text: string): Document => {
   const doc = new DOMParser().parseFromString(text, getSafeDOMParserMimeType(MIME.XML));
   if (!hasXMLParseError(doc)) return doc;
 
-  const rootMatch = text.match(/<([A-Za-z_][\w.:-]*)/);
+  const repaired = repairOPDSXML(text);
+  const rootMatch = repaired.match(/<([A-Za-z_][\w.:-]*)/);
   const rootName = rootMatch?.[1];
   if (rootMatch && rootName !== undefined) {
     const startIdx = rootMatch.index ?? 0;
     const closeTag = `</${rootName}>`;
-    const closeIdx = text.lastIndexOf(closeTag);
+    const closeIdx = repaired.lastIndexOf(closeTag);
     if (closeIdx > startIdx) {
-      const sliced = text.slice(startIdx, closeIdx + closeTag.length);
+      const sliced = repaired.slice(startIdx, closeIdx + closeTag.length);
       const retry = new DOMParser().parseFromString(sliced, getSafeDOMParserMimeType(MIME.XML));
       if (!hasXMLParseError(retry)) return retry;
     }

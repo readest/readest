@@ -8,9 +8,11 @@ import {
   openQuote,
   stopXRayUpdate,
   updateXRay,
+  useXRaySpoilerFree,
   useXRayStore,
 } from '@/services/xray/xrayService';
-import type { XRayQuote } from '@/services/xray/types';
+import { inQuotes, type XRayQuote } from '@/services/xray/types';
+import { isSelfHosted } from '@/utils/access';
 import { useBookXRay } from '../../hooks/useBookXRay';
 
 const MENTIONS = 5;
@@ -27,7 +29,7 @@ const Quotes: React.FC<{ quotes: { text: string; open: () => void }[] }> = ({ qu
             onClick={open}
             className='not-eink:opacity-75 not-eink:hover:bg-base-300/60 min-h-8 w-full rounded-md px-1.5 py-1 text-start text-sm italic'
           >
-            “{text}”
+            {inQuotes(text)}
           </button>
         </li>
       ))}
@@ -49,6 +51,7 @@ export const XRayMentionList: React.FC<{ bookKey: string; names: readonly string
 }) => {
   const _ = useTranslation();
   const [mentions, setMentions] = useState<XRayMentions>();
+  const spoilerFree = useXRaySpoilerFree(bookKey);
   const key = names.join('\0');
   useEffect(() => {
     let stale = false;
@@ -58,7 +61,7 @@ export const XRayMentionList: React.FC<{ bookKey: string; names: readonly string
     return () => {
       stale = true;
     };
-  }, [bookKey, key]);
+  }, [bookKey, key, spoilerFree]);
   if (!mentions?.count) return null;
   return (
     <div className='w-full text-start'>
@@ -76,24 +79,39 @@ export const XRayMentionList: React.FC<{ bookKey: string; names: readonly string
 };
 
 /** Reads the book into its X-Ray, stops that, and says how the last one ended. */
-export const XRayUpdateButton: React.FC<{ bookKey: string }> = ({ bookKey }) => {
+/** Why the last update failed, and a catch-up left to Update. */
+export const XRayUpdateNotes: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const _ = useTranslation();
   const update = useXRayStore((s) => s.updates[bookKey.split('-')[0]!]);
   return (
-    <div className='flex flex-col items-center gap-2'>
-      <button
-        type='button'
-        className='btn btn-sm btn-contrast'
-        onClick={() => (update?.running ? stopXRayUpdate(bookKey) : void updateXRay(bookKey))}
-      >
-        {update?.running && <span className='loading loading-spinner loading-xs eink:hidden' />}
-        {update?.running ? _('Stop') : _('Update X-Ray')}
-      </button>
+    <>
       {update?.error && (
         <p role='alert' className='text-error text-sm'>
           {_(update.error)}
         </p>
       )}
+      {/* There before its text, so that a screen reader announces it. */}
+      <p role='status' className='not-eink:opacity-70 empty:sr-only text-center text-sm'>
+        {update?.behind && _('X-Ray is behind your page. Update X-Ray to catch up.')}
+      </p>
+    </>
+  );
+};
+
+const XRayUpdateButton: React.FC<{ bookKey: string }> = ({ bookKey }) => {
+  const _ = useTranslation();
+  const running = useXRayStore((s) => s.updates[bookKey.split('-')[0]!]?.running);
+  return (
+    <div className='flex flex-col items-center gap-2'>
+      <button
+        type='button'
+        className='btn btn-sm btn-contrast'
+        onClick={() => (running ? stopXRayUpdate(bookKey) : void updateXRay(bookKey))}
+      >
+        {running && <span className='loading loading-spinner loading-xs eink:hidden' />}
+        {running ? _('Stop') : _('Update X-Ray')}
+      </button>
+      <XRayUpdateNotes bookKey={bookKey} />
     </div>
   );
 };
@@ -102,18 +120,26 @@ export const XRayUpdateButton: React.FC<{ bookKey: string }> = ({ bookKey }) => 
 const XRayStatus: React.FC<{ bookKey: string; word?: string }> = ({ bookKey, word }) => {
   const _ = useTranslation();
   const xray = useBookXRay(bookKey);
+  const spoilerFree = useXRaySpoilerFree(bookKey);
   if (xray === undefined) return null;
   return (
     <div className='flex min-h-full flex-col items-center justify-center gap-4 px-4 py-3 text-center'>
-      {word && <XRayMentionList bookKey={bookKey} names={[word]} />}
       <p className='not-eink:opacity-70 text-sm'>
         {!isXRayAvailable()
-          ? _('Add an OpenAI-compatible translator in Custom Translators to use it.')
-          : xray
-            ? _('No X-Ray match found up to your current location.')
-            : _('X-Ray uses only what you have read.')}
+          ? isSelfHosted()
+            ? _('Add an OpenAI-compatible translator in Custom Translators to use it.')
+            : _('Sign in to use it.')
+          : !spoilerFree
+            ? xray
+              ? _('No X-Ray match found.')
+              : _('X-Ray reads the whole book, spoilers included.')
+            : xray
+              ? _('No X-Ray match found up to your current location.')
+              : _('X-Ray uses only what you have read.')}
       </p>
       {isXRayAvailable() && <XRayUpdateButton bookKey={bookKey} />}
+      {/* Below the update, which a popup would otherwise put out of sight. */}
+      {word && <XRayMentionList bookKey={bookKey} names={[word]} />}
     </div>
   );
 };

@@ -9,6 +9,8 @@ import {
 } from '@/app/reader/utils/bookmarkPullGesture';
 import { setLayeredTurnTouchClaimed } from '@/app/reader/utils/iframeEventHandlers';
 import { eventDispatcher } from '@/utils/event';
+import { setPagePreview, type PagePreview } from '@/store/readerProgressStore';
+import type { BookNote } from '@/types/book';
 
 const BOOK_KEY = 'book-1';
 
@@ -20,6 +22,7 @@ let currentLayout: string;
 let currentOverflowY: boolean;
 let currentScrollLocked: boolean;
 let selectionCollapsed: boolean;
+let currentBooknotes: BookNote[];
 
 vi.mock('@/store/readerStore', () => {
   const buildState = () => ({
@@ -43,6 +46,10 @@ vi.mock('@/store/readerStore', () => {
   useReaderStore.getState = buildState;
   return { useReaderStore };
 });
+
+vi.mock('@/store/bookDataStore', () => ({
+  useBookConfig: () => ({ booknotes: currentBooknotes }),
+}));
 
 vi.mock('@/store/themeStore', () => ({
   useThemeStore: () => ({ safeAreaInsets: { top: 48, right: 0, bottom: 0, left: 0 } }),
@@ -103,6 +110,7 @@ describe('BookmarkPullDown', () => {
     currentOverflowY = false;
     currentScrollLocked = false;
     selectionCollapsed = true;
+    currentBooknotes = [];
     doc = document.implementation.createHTMLDocument();
     vi.spyOn(doc, 'getSelection').mockImplementation(
       () => ({ isCollapsed: selectionCollapsed }) as Selection,
@@ -113,6 +121,7 @@ describe('BookmarkPullDown', () => {
   });
 
   afterEach(() => {
+    setPagePreview(BOOK_KEY, null);
     setBookmarkPullHandlers(BOOK_KEY, null);
     cleanup();
     vi.restoreAllMocks();
@@ -229,6 +238,51 @@ describe('BookmarkPullDown', () => {
 
     expect(dispatchSpy).not.toHaveBeenCalledWith('toggle-bookmark', { bookKey: BOOK_KEY });
     dispatchSpy.mockRestore();
+  });
+
+  it.each([
+    'touchstart',
+    'touchmove',
+  ])('springs back without toggling when a second finger joins, seen by %s', (type) => {
+    const { container } = renderComponent();
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    dispatchTouch('touchstart', 300);
+    dispatchTouch('touchmove', 300 + BOOKMARK_PULL_TRIGGER_PX + 20);
+    flushRaf(0);
+    expect(slide.style.transform).not.toBe('');
+
+    const joined = touchEvent(type, 300 + BOOKMARK_PULL_TRIGGER_PX + 20) as TouchEvent;
+    Object.assign(joined, { touches: [joined.touches[0], joined.touches[0]] });
+    act(() => {
+      doc.dispatchEvent(joined);
+    });
+    act(() => flushRaf(0));
+    act(() => flushRaf(300));
+    expect(slide.style.transform).toBe('');
+    expect(container.querySelector('.bookmark-pull-band')).toBeNull();
+
+    dispatchTouch('touchend', 300 + BOOKMARK_PULL_TRIGGER_PX + 20);
+    expect(dispatchSpy).not.toHaveBeenCalled();
+  });
+
+  it('does not toggle on a tap while the page springs back from a second finger', () => {
+    renderComponent();
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    const y = 300 + BOOKMARK_PULL_TRIGGER_PX + 20;
+    dispatchTouch('touchstart', 300);
+    dispatchTouch('touchmove', y);
+    act(() => flushRaf(0));
+    const joined = touchEvent('touchstart', y) as TouchEvent;
+    Object.assign(joined, { touches: [joined.touches[0], joined.touches[0]] });
+    act(() => {
+      doc.dispatchEvent(joined);
+    });
+    dispatchTouch('touchend', y);
+    act(() => flushRaf(1000));
+    act(() => flushRaf(1125)); // halfway back
+    dispatchTouch('touchstart', 300);
+    dispatchTouch('touchend', 300);
+    expect(dispatchSpy).not.toHaveBeenCalled();
   });
 
   it('dismisses the visible toolbars instead of engaging the pull', () => {
@@ -377,5 +431,50 @@ describe('BookmarkPullDown', () => {
 
     dispatchTouch('touchmove', 300 + BOOKMARK_PULL_TRIGGER_PX + 30);
     expect(getByText('Release to remove bookmark')).toBeTruthy();
+  });
+
+  // A native page turn (Curl, Page Flip) captures the next or previous page
+  // with the ribbon over it (#8076).
+  describe('while a page turn captures the next page', () => {
+    const bookmarkedPage = 'epubcfi(/6/8!/4/2,/1:0,/3:10)';
+    const plainPage = 'epubcfi(/6/10!/4/2,/1:0,/3:10)';
+    const bookmark = (cfi: string, deletedAt: number | null = null) =>
+      ({ id: cfi, type: 'bookmark', cfi, note: '', text: '', deletedAt }) as BookNote;
+    const previewPage = (location: string) =>
+      act(() => setPagePreview(BOOK_KEY, { progress: { location } } as PagePreview));
+    const endPreview = () => act(() => setPagePreview(BOOK_KEY, null));
+
+    it("shows the ribbon on a bookmarked page from a page that isn't", () => {
+      currentBooknotes = [bookmark('epubcfi(/6/8!/4/2/1:5)')];
+      const { container } = renderComponent();
+      expect(container.querySelector('.ribbon')).toBeNull();
+
+      previewPage(bookmarkedPage);
+      expect(container.querySelector('.ribbon')).not.toBeNull();
+
+      endPreview();
+      expect(container.querySelector('.ribbon')).toBeNull();
+    });
+
+    it('hides the ribbon on a page without a bookmark, then brings it back', () => {
+      currentRibbonVisible = true;
+      currentBooknotes = [bookmark('epubcfi(/6/8!/4/2/1:5)')];
+      const { container } = renderComponent();
+      expect(container.querySelector('.ribbon')).not.toBeNull();
+
+      previewPage(plainPage);
+      expect(container.querySelector('.ribbon')).toBeNull();
+
+      endPreview();
+      expect(container.querySelector('.ribbon')).not.toBeNull();
+    });
+
+    it('ignores a removed bookmark on the captured page', () => {
+      currentBooknotes = [bookmark('epubcfi(/6/8!/4/2/1:5)', 1)];
+      const { container } = renderComponent();
+
+      previewPage(bookmarkedPage);
+      expect(container.querySelector('.ribbon')).toBeNull();
+    });
   });
 });

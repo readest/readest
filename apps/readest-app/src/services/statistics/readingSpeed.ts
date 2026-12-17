@@ -17,7 +17,7 @@ const READING_PACE: Record<ReadingSpeedUnit, { slowest: number; fastest: number 
   characters: { slowest: 120, fastest: 2500 },
 };
 
-const isReadingPace = ({ unit, count, durationMs }: ReadingSpeedSample) => {
+export const isReadingPace = ({ unit, count, durationMs }: ReadingSpeedSample) => {
   if (durationMs < MIN_SAMPLE_MS || durationMs >= MAX_READING_SPEED_SAMPLE_MS) return false;
   const pace = (count * 60_000) / durationMs;
   return pace >= READING_PACE[unit].slowest && pace <= READING_PACE[unit].fastest;
@@ -35,6 +35,9 @@ const fallbackWord = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:['’][\p{L}\p{N}\p{M}]+)
 const segmenters = new Map<string, Intl.Segmenter>();
 // Include nearby text from the same node to segment words cut by a viewport edge.
 const WORD_CONTEXT_LENGTH = 64;
+const TRANSLATION_TARGET = '.translation-target[translation-element-mark]';
+
+const COUNTED_IN_CHARACTERS = /^(zh|ja|yue)(-|$)/i;
 
 const getLocale = (language: string) => {
   if (!language || /^(und|mul|zxx)$/i.test(language)) return '';
@@ -56,7 +59,7 @@ export const countReadingUnits = (
   const letters = !locale && eastAsian.test(source) ? source.match(/\p{L}/gu) : null;
   const predominantlyEastAsian =
     letters && letters.filter((letter) => eastAsian.test(letter)).length * 2 > letters.length;
-  if (/^(zh|ja|yue)(-|$)/i.test(locale) || predominantlyEastAsian) {
+  if (COUNTED_IN_CHARACTERS.test(locale) || predominantlyEastAsian) {
     return {
       unit: 'characters',
       count: text.normalize('NFC').match(/[\p{L}\p{N}]/gu)?.length ?? 0,
@@ -86,7 +89,8 @@ export const countReadingUnits = (
 };
 
 const hasReadableText = (range: Range) =>
-  readable.test(range.toString()) && readable.test(getRenderedTextFromRange(range));
+  readable.test(range.toString()) &&
+  readable.test(getRenderedTextFromRange(range, TRANSLATION_TARGET));
 
 /** Extract only text that was on screen and has now passed the viewport start. */
 const getPassedRange = (previous: VisiblePosition, next: VisiblePosition): Range | null => {
@@ -117,25 +121,43 @@ const getPassedRange = (previous: VisiblePosition, next: VisiblePosition): Range
   return hasReadableText(gap) ? null : passed;
 };
 
+const getBaseLanguage = (language: string) => {
+  const locale = getLocale(language);
+  return locale ? new Intl.Locale(locale).language : '';
+};
+
+/**
+ * A language to show for speed saved with none: the first of `languages`
+ * whose text counts in `unit`, as a base language, or ''.
+ */
+export const guessSpeedLanguage = (unit: ReadingSpeedUnit, ...languages: (string | undefined)[]) =>
+  languages
+    .map((language) => getBaseLanguage(language ?? ''))
+    .find((lang) => lang && (COUNTED_IN_CHARACTERS.test(lang) ? 'characters' : 'words') === unit) ??
+  '';
+
 /** Count the words or characters in `passed`, with the text around it for cut-off words. */
 const countPassedUnits = (passed: Range, language: string) => {
   const { startContainer, startOffset, endContainer, endOffset } = passed;
   const root = startContainer.ownerDocument?.documentElement;
   const startText =
-    startContainer.nodeType === Node.TEXT_NODE ? (startContainer.nodeValue ?? '') : '';
+    startContainer.nodeType === Node.TEXT_NODE &&
+    !startContainer.parentElement?.closest(TRANSLATION_TARGET)
+      ? (startContainer.nodeValue ?? '')
+      : '';
   const prefix = startText.slice(Math.max(0, startOffset - WORD_CONTEXT_LENGTH), startOffset);
   // Rendered extraction drops leading collapsible space. Keep its word boundary.
   const before = /[\t\n\r ]/.test(startText.charAt(startOffset)) ? `${prefix} ` : prefix;
   const after =
-    endContainer.nodeType === Node.TEXT_NODE
+    endContainer.nodeType === Node.TEXT_NODE &&
+    !endContainer.parentElement?.closest(TRANSLATION_TARGET)
       ? endContainer.nodeValue?.slice(endOffset, endOffset + WORD_CONTEXT_LENGTH)
       : '';
-  return countReadingUnits(
-    getRenderedTextFromRange(passed),
-    root?.getAttribute('lang') || root?.getAttribute('xml:lang') || language,
-    before,
-    after,
-  );
+  const lang = root?.getAttribute('lang') || root?.getAttribute('xml:lang') || language;
+  return {
+    ...countReadingUnits(getRenderedTextFromRange(passed, TRANSLATION_TARGET), lang, before, after),
+    lang: getBaseLanguage(lang),
+  };
 };
 
 /**
@@ -176,10 +198,10 @@ export class ReadingSpeedTracker {
       this.screen = null;
       return null;
     }
-    const { unit, count } = countPassedUnits(passed, language);
+    const { unit, count, lang } = countPassedUnits(passed, language);
 
     if (!scrolled) {
-      const sample = { unit, count, startTimeMs: old.timeMs, durationMs: nowMs - old.timeMs };
+      const sample = { unit, count, startTimeMs: old.timeMs, durationMs: nowMs - old.timeMs, lang };
       return isReadingPace(sample) ? sample : null;
     }
     // One scroll step says nothing about pace: the text passing the top edge
@@ -187,7 +209,7 @@ export class ReadingSpeedTracker {
     const screen =
       this.screen && (this.screen.sample.unit === unit || !count)
         ? this.screen
-        : { start: old, sample: { unit, count: 0, startTimeMs: old.timeMs, durationMs: 0 } };
+        : { start: old, sample: { unit, count: 0, startTimeMs: old.timeMs, durationMs: 0, lang } };
     screen.sample.count += count;
     screen.sample.durationMs = nowMs - screen.sample.startTimeMs;
     this.screen = hasLeftScreen(screen.start, next) ? null : screen;

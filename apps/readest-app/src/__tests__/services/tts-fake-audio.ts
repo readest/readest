@@ -7,6 +7,7 @@ import type {
   TTSAudioBuffer,
   TTSAudioBufferSourceNode,
   TTSAudioContext,
+  TTSAudioGainNode,
 } from '@/services/tts/WebAudioPlayer';
 
 export class FakeAudioBuffer implements TTSAudioBuffer {
@@ -32,7 +33,9 @@ export class FakeSourceNode implements TTSAudioBufferSourceNode {
   buffer: TTSAudioBuffer | null = null;
   onended: (() => void) | null = null;
   startedAt: number | null = null;
+  offset = 0;
   stopped = false;
+  stoppedAt: number | null = null;
   connected = false;
   endedFired = false;
 
@@ -41,20 +44,33 @@ export class FakeSourceNode implements TTSAudioBufferSourceNode {
   connect(_destination: unknown): void {
     this.connected = true;
   }
-  disconnect(): void {
-    this.connected = false;
-  }
-  start(when = 0): void {
+  start(when = 0, offset = 0): void {
     this.startedAt = Math.max(when, this.ctx.currentTime);
+    this.offset = offset;
     this.ctx.sources.push(this);
   }
-  stop(_when?: number): void {
+  stop(when = 0): void {
+    this.stoppedAt = Math.max(when, this.ctx.currentTime);
     this.stopped = true;
     this.onended?.();
   }
   get endTime(): number {
-    return (this.startedAt ?? 0) + (this.buffer?.duration ?? 0);
+    return (this.startedAt ?? 0) + (this.buffer?.duration ?? 0) - this.offset;
   }
+}
+
+export class FakeGainNode implements TTSAudioGainNode {
+  // [value, time] of each scheduled change, in call order.
+  changes: Array<[number, number]> = [];
+  gain = {
+    value: 1,
+    cancelScheduledValues: (time: number) => {
+      this.changes = this.changes.filter(([, at]) => at < time);
+    },
+    setValueAtTime: (value: number, time: number) => this.changes.push([value, time]),
+    linearRampToValueAtTime: (value: number, time: number) => this.changes.push([value, time]),
+  };
+  connect(_destination: unknown): void {}
 }
 
 export class FakeAudioContext implements TTSAudioContext {
@@ -64,16 +80,20 @@ export class FakeAudioContext implements TTSAudioContext {
   static instances: FakeAudioContext[] = [];
 
   currentTime = 0;
+  outputLatency = 0;
   state = 'running';
   destination = {};
   onstatechange: (() => void) | null = null;
   sources: FakeSourceNode[] = [];
+  gains: FakeGainNode[] = [];
   resumeCalls = 0;
   suspendCalls = 0;
   closeCalls = 0;
   sampleRate: number;
   // Overridable resume behavior for interruption-refusal tests.
   resumeImpl: (() => void) | null = null;
+  // Holds resume() pending until it settles, as a real context waking takes time.
+  resumeGate: Promise<void> | null = null;
   decodeImpl: (data: ArrayBuffer) => Promise<TTSAudioBuffer> = async (data) =>
     new FakeAudioBuffer(new Float32Array(data.byteLength), this.sampleRate);
 
@@ -84,6 +104,7 @@ export class FakeAudioContext implements TTSAudioContext {
 
   async resume(): Promise<void> {
     this.resumeCalls++;
+    if (this.resumeGate) await this.resumeGate;
     if (this.resumeImpl) {
       this.resumeImpl();
     } else {
@@ -103,6 +124,11 @@ export class FakeAudioContext implements TTSAudioContext {
   }
   createBufferSource(): FakeSourceNode {
     return new FakeSourceNode(this);
+  }
+  createGain(): FakeGainNode {
+    const gain = new FakeGainNode();
+    this.gains.push(gain);
+    return gain;
   }
   createBuffer(_channels: number, length: number, sampleRate: number): FakeAudioBuffer {
     return new FakeAudioBuffer(new Float32Array(length), sampleRate);

@@ -10,11 +10,13 @@ import { useThemeStore } from '@/store/themeStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useBookData, useBookDataStore } from '@/store/bookDataStore';
 import { useSidebarStore } from '@/store/sidebarStore';
+import { useNotebookStore } from '@/store/notebookStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTrafficLightStore } from '@/store/trafficLightStore';
 import { useTrafficLight } from '@/hooks/useTrafficLight';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
+import { useAnnotationHovered } from '@/app/reader/hooks/useAnnotationHovered';
 import { useSpatialNavigation } from '@/app/reader/hooks/useSpatialNavigation';
 import { useWindowFocusRestore } from '@/app/reader/hooks/useWindowFocusRestore';
 import { getHighlightColorHex } from '../utils/annotatorUtil';
@@ -24,6 +26,7 @@ import { saveViewSettings } from '@/helpers/settings';
 import { getHeaderTriggerHeight, getHorizontalInsetStyle } from '@/utils/insets';
 import { getBookDataAttributes } from '@/utils/book';
 import { eventDispatcher } from '@/utils/event';
+import { getDirFromUILanguage } from '@/utils/rtl';
 import { isForcedMobileLayout } from '../utils/mobileLayout';
 import { HighlighterIcon } from '@/components/HighlighterIcon';
 import Button from '@/components/Button';
@@ -71,6 +74,11 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const { bookKeys, hoveredBookKey } = useReaderStore();
   const { isDarkMode, systemUIVisible, statusBarHeight, isIPhoneDuo } = useThemeStore();
   const { isSideBarVisible, getIsSideBarVisible } = useSidebarStore();
+  const { isNotebookVisible, getIsNotebookVisible } = useNotebookStore();
+  // macOS draws the traffic lights at the window's top left, over the panel
+  // on that edge: the sidebar, or the notebook in an RTL UI.
+  const uiRtl = getDirFromUILanguage() === 'rtl';
+  const isTopLeftPanelVisible = uiRtl ? isNotebookVisible : isSideBarVisible;
   const { getView, getViewSettings, setHoveredBookKey } = useReaderStore();
   const viewSettings = getViewSettings(bookKey);
   const bookData = useBookData(bookKey);
@@ -97,8 +105,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const view = getView(bookKey);
   const iconSize18 = useResponsiveSize(18);
 
-  const docs = view?.renderer.getContents() ?? [];
-  const pointerInDoc = docs.some(({ doc }) => doc?.body?.style.cursor === 'pointer');
+  const annotationHovered = useAnnotationHovered(view);
   const isWindowFocusRestore = useWindowFocusRestore();
 
   const enableAnnotationQuickActions = viewSettings?.enableAnnotationQuickActions;
@@ -138,7 +145,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
     // asked for the buttons and hides them there (#6222). `getIsSideBarVisible`
     // is why an open sidebar masked this — it short-circuits the same hide.
     const timeout = setTimeout(() => {
-      if (!getIsSideBarVisible()) {
+      if (!(getDirFromUILanguage() === 'rtl' ? getIsNotebookVisible() : getIsSideBarVisible())) {
         setTrafficLightVisibility(false);
       }
     }, 100);
@@ -177,7 +184,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
 
   useSpatialNavigation(headerRef, isHeaderVisible);
   const trafficLightInHeader =
-    appService?.hasTrafficLight && !trafficLightInFullscreen && !isSideBarVisible && isTopLeft;
+    appService?.hasTrafficLight && !trafficLightInFullscreen && !isTopLeftPanelVisible && isTopLeft;
   const windowButtonVisible =
     appService?.hasWindowBar && !isTrafficLightVisible && !trafficLightInHeader;
 
@@ -211,7 +218,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
         tabIndex={-1}
         className={clsx(
           'absolute top-0 z-10 w-full',
-          isMobile || pointerInDoc ? 'pointer-events-none' : 'pointer-events-auto',
+          isMobile || annotationHovered ? 'pointer-events-none' : 'pointer-events-auto',
         )}
         style={{ height: `${triggerHeight}px` }}
         onClick={() => setHoveredBookKey(bookKey)}
@@ -228,7 +235,8 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
       <div
         className={clsx(
           'bg-base-100 absolute left-0 right-0 top-0 z-10',
-          appService?.hasRoundedWindow && 'rounded-window-top-right',
+          appService?.hasRoundedWindow &&
+            (uiRtl ? 'rounded-window-top-left' : 'rounded-window-top-right'),
           isHeaderVisible ? 'visible' : 'hidden',
         )}
         style={{
@@ -240,15 +248,21 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
         role='banner'
         aria-label={_('Header Bar')}
         className={clsx(
-          `header-bar bg-base-100 absolute top-0 flex h-11 w-full items-center pr-4`,
+          `header-bar bg-base-100 absolute top-0 flex h-11 w-full items-center`,
           // The desktop wrapper has no z-index, so at z-10 the open menu ties
           // with the page chrome rendered later (the footer's tap strip) and
           // loses where they overlap (#7966).
           isDropdownOpen ? 'z-20' : 'z-10',
           `shadow-xs eink:border-b eink:border-base-content transition-[opacity,margin-top] duration-300`,
-          trafficLightInHeader ? 'pl-20' : isSideBarVisible ? 'ps-4' : 'ps-4 sm:ps-1.5',
-          appService?.hasRoundedWindow && 'rounded-window-top-right',
-          !isSideBarVisible && appService?.hasRoundedWindow && 'rounded-window-top-left',
+          // The traffic lights sit on the left: the header's start, or its end
+          // in an RTL UI.
+          trafficLightInHeader && !uiRtl ? 'pl-20' : isSideBarVisible ? 'ps-4' : 'ps-4 sm:ps-1.5',
+          trafficLightInHeader && uiRtl ? 'pl-20' : 'pe-4',
+          appService?.hasRoundedWindow &&
+            (uiRtl ? 'rounded-window-top-left' : 'rounded-window-top-right'),
+          !isSideBarVisible &&
+            appService?.hasRoundedWindow &&
+            (uiRtl ? 'rounded-window-top-right' : 'rounded-window-top-left'),
           isHoveredAnim && 'hover-bar-anim',
           isHeaderVisible ? 'pointer-events-auto visible' : 'pointer-events-none opacity-0',
           isDropdownOpen && 'header-bar-pinned',
@@ -298,8 +312,14 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
               <VscLibrary size={iconSize18} className='fill-base-content' />
             </button>
             <BookmarkToggler bookKey={bookKey} />
-            <TranslationToggler bookKey={bookKey} />
             <DuoBookModeToggler bookKey={bookKey} />
+            {/* Last in the scroller, so it sits beside the Quick Action
+                button: the two instant tools stay together (#8044). */}
+            <Button
+              icon={<PiScribbleLoop size={iconSize18} />}
+              label={_('Instant {{action}}', { action: _('Draw') })}
+              onClick={() => eventDispatcher.dispatch('handwriting', { action: 'toggle', bookKey })}
+            />
           </div>
           {enableAnnotationQuickActions && (
             <Dropdown
@@ -361,11 +381,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
 
         <div className='header-tools-end bg-base-100 z-20 ms-auto flex h-full min-w-max items-center gap-x-4 ps-2 max-[350px]:gap-x-2'>
-          <Button
-            icon={<PiScribbleLoop size={iconSize18} />}
-            label={_('Instant {{action}}', { action: _('Draw') })}
-            onClick={() => eventDispatcher.dispatch('handwriting', { action: 'toggle', bookKey })}
-          />
+          <TranslationToggler bookKey={bookKey} />
           <NotebookToggler bookKey={bookKey} />
           <Dropdown
             label={_('View Options')}

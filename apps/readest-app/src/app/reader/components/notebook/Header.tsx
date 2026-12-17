@@ -1,18 +1,15 @@
 import clsx from 'clsx';
 import React from 'react';
 
-import {
-  MdArrowBackIosNew,
-  MdClose,
-  MdOutlinePushPin,
-  MdPushPin,
-  MdSettings,
-} from 'react-icons/md';
+import { MdArrowBackIosNew, MdOutlinePushPin, MdPushPin, MdSettings } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useTrafficLightStore } from '@/store/trafficLightStore';
 import { NotebookTab } from '@/store/notebookStore';
+import { getDirFromUILanguage } from '@/utils/rtl';
 import { getNotebookTabs } from './notebookTabs';
+import XRayMenu from './XRayMenu';
 
 const NotebookHeader: React.FC<{
   bookKey: string;
@@ -35,6 +32,11 @@ const NotebookHeader: React.FC<{
   const { setSettingsDialogBookKey, setActiveSettingsItemId, setSettingsDialogOpen } =
     useSettingsStore();
   const { title, titleIcon: TitleIcon, settings } = getNotebookTabs(_)[activeTab];
+  // An RTL UI puts the notebook at the window's top left, under the macOS
+  // traffic lights.
+  const { isTrafficLightVisible } = useTrafficLightStore();
+  const uiRtl = getDirFromUILanguage() === 'rtl';
+  const trafficLightRoom = isTrafficLightVisible && uiRtl;
 
   const openSettings = (id: string) => {
     setSettingsDialogBookKey(bookKey);
@@ -42,27 +44,31 @@ const NotebookHeader: React.FC<{
     setSettingsDialogOpen(true);
   };
 
-  const closeButton = (
-    <button
-      title={_('Close')}
-      aria-label={_('Close')}
-      onClick={handleClose}
-      className={clsx(
-        'btn btn-ghost btn-circle flex h-11 min-h-11 w-11 hover:bg-transparent',
-        !isFullScreenMobile && 'sm:hidden',
-      )}
-    >
-      {isFullScreenMobile ? <MdClose size={iconSize18} /> : <MdArrowBackIosNew />}
-    </button>
-  );
-
   return (
-    <div className='notebook-header relative flex h-11 items-center px-3' dir='ltr'>
-      <div className='absolute inset-0 z-[-1] flex items-center justify-center space-x-2'>
+    <div
+      className={clsx(
+        'notebook-header relative flex h-11 items-center px-3',
+        trafficLightRoom && 'sm:pl-20',
+      )}
+      dir={uiRtl ? 'rtl' : 'ltr'}
+    >
+      <div className='absolute inset-0 z-[-1] flex items-center justify-center gap-2'>
         <TitleIcon size={iconSize18} />
         <div className='notebook-title text-sm font-medium'>{title}</div>
       </div>
       <div className='flex w-full items-center gap-x-4'>
+        {/* Back at the start, full screen too: the end is the tab's, for its actions. */}
+        <button
+          title={_('Close')}
+          aria-label={_('Close')}
+          onClick={handleClose}
+          className={clsx(
+            'btn btn-ghost btn-circle flex h-11 min-h-11 w-11 hover:bg-transparent',
+            !isFullScreenMobile && 'sm:hidden',
+          )}
+        >
+          <MdArrowBackIosNew className={uiRtl ? 'rotate-180' : undefined} />
+        </button>
         <button
           title={isPinned ? _('Unpin Notebook') : _('Pin Notebook')}
           onClick={handleTogglePin}
@@ -74,8 +80,8 @@ const NotebookHeader: React.FC<{
         >
           {isPinned ? <MdPushPin size={iconSize15} /> : <MdOutlinePushPin size={iconSize15} />}
         </button>
-        {!isFullScreenMobile && closeButton}
-        <div className='ml-auto flex items-center'>
+        <div className='ms-auto flex items-center'>
+          {activeTab === 'xray' && <XRayMenu bookKey={bookKey} />}
           {settings && (
             <button
               title={settings.label}
@@ -86,7 +92,6 @@ const NotebookHeader: React.FC<{
               <MdSettings size={iconSize18} />
             </button>
           )}
-          {isFullScreenMobile && closeButton}
         </div>
       </div>
     </div>

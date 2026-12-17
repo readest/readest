@@ -92,6 +92,15 @@
           <string>readest-onedrive</string>
         </array>
       </dict>
+      <!-- Dropbox OAuth redirect, as for OneDrive above. -->
+      <dict>
+        <key>CFBundleURLName</key>
+        <string>com.bilingify.readest.dropbox-oauth</string>
+        <key>CFBundleURLSchemes</key>
+        <array>
+          <string>readest-dropbox</string>
+        </array>
+      </dict>
     </array>
     <key>UIApplicationSceneManifest</key>
     <dict>

@@ -55,7 +55,10 @@ vi.mock('@/hooks/useEinkMode', () => ({
   useEinkMode: () => ({ applyEinkMode: vi.fn() }),
 }));
 const platform = vi.hoisted(() => ({ tauri: false }));
-vi.mock('@/services/environment', () => ({ isTauriAppPlatform: () => platform.tauri }));
+vi.mock('@/services/environment', () => ({
+  isTauriAppPlatform: () => platform.tauri,
+  getInitializedAppService: () => null,
+}));
 vi.mock('@/utils/share', () => ({ canShareText: () => true }));
 vi.mock('@/utils/telemetry', () => ({ optInTelemetry: vi.fn(), optOutTelemetry: vi.fn() }));
 vi.mock('@/components/settings/PageTurnerSettings', () => ({ default: () => null }));

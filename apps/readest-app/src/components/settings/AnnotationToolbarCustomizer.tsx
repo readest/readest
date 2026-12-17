@@ -23,11 +23,12 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { saveViewSettings } from '@/helpers/settings';
-import { AnnotationToolType } from '@/types/annotator';
+import { AnnotationToolbarItem, AnnotationToolType } from '@/types/annotator';
 import { annotationToolButtons } from '@/app/reader/components/annotator/AnnotationTools';
 import {
   ALL_ANNOTATION_TOOL_TYPES,
   getAvailableToolTypes,
+  getToolbarItems,
   getToolbarToolTypes,
   addToolToToolbar,
   removeToolFromToolbar,
@@ -47,18 +48,31 @@ interface AnnotationToolbarCustomizerProps {
 const toolButtonOf = (type: AnnotationToolType) =>
   annotationToolButtons.find((button) => button.type === type);
 
+// The chips are keyed by id: a tool's type, `separator` for the one the tray
+// always offers, and `separator-<n>` for each separator on the toolbar.
+const itemOf = (id: string) =>
+  (id.startsWith('separator') ? 'separator' : id) as AnnotationToolbarItem;
+
+// The live toolbar's separator line, standing in for a tool's icon.
+const SeparatorIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <span className={clsx('flex justify-center', className ?? 'h-5')}>
+    <span className='bg-base-content/25 w-px' />
+  </span>
+);
+
 interface ToolChipProps {
-  type: AnnotationToolType;
+  id: string;
   label: string;
   variant: ZoneId;
   onActivate: () => void;
 }
 
-const ToolChip: React.FC<ToolChipProps> = ({ type, label, variant, onActivate }) => {
+const ToolChip: React.FC<ToolChipProps> = ({ id, label, variant, onActivate }) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: type,
+    id,
   });
-  const Icon = toolButtonOf(type)?.Icon;
+  const item = itemOf(id);
+  const Icon = item === 'separator' ? SeparatorIcon : toolButtonOf(item)?.Icon;
   const style: React.CSSProperties = {
     // `transform` is a relative translate, so the chip tracks the pointer
     // correctly even though the settings dialog is a transformed container
@@ -82,6 +96,8 @@ const ToolChip: React.FC<ToolChipProps> = ({ type, label, variant, onActivate })
         'flex cursor-grab touch-none select-none items-center active:cursor-grabbing',
         isToolbar
           ? // Mirror the live toolbar's AnnotationToolButton: icon-only 32×32.
+            // A separator keeps the same box, the 32px hit target DESIGN.md
+            // asks for, though it draws only a line.
             'h-8 min-h-8 w-8 justify-center rounded-md p-0 not-eink:hover:bg-base-200 eink:hover:border'
           : // Available tools are labeled so they're identifiable off the bar.
             'eink-bordered border-base-300 bg-base-100 gap-1.5 rounded-md border px-2.5 py-1.5 text-sm',
@@ -100,9 +116,9 @@ const ToolChip: React.FC<ToolChipProps> = ({ type, label, variant, onActivate })
 
 const Zone: React.FC<{
   id: ZoneId;
-  items: AnnotationToolType[];
+  items: string[];
   emptyHint: string;
-  renderChip: (type: AnnotationToolType) => React.ReactNode;
+  renderChip: (id: string) => React.ReactNode;
 }> = ({ id, items, emptyHint, renderChip }) => {
   const { setNodeRef } = useDroppable({ id });
   const isToolbar = id === 'toolbar';
@@ -139,7 +155,7 @@ const Zone: React.FC<{
             {emptyHint}
           </span>
         ) : (
-          items.map((type) => <React.Fragment key={type}>{renderChip(type)}</React.Fragment>)
+          items.map((id) => <React.Fragment key={id}>{renderChip(id)}</React.Fragment>)
         )}
       </div>
     </SortableContext>
@@ -164,22 +180,24 @@ const AnnotationToolbarCustomizer: React.FC<AnnotationToolbarCustomizerProps> = 
   // device that offers it (e.g. their phone) and it synced here, we must not
   // drop it just because the user edits the toolbar on this device — preserve
   // it across persists so that device keeps it.
-  const shownHere = getToolbarToolTypes(
-    viewSettings.annotationToolbarItems,
-    canShare,
-    canLookUpSystem,
-  );
+  const shownHere = getToolbarItems(viewSettings.annotationToolbarItems, canShare, canLookUpSystem);
   const hiddenSaved = getToolbarToolTypes(viewSettings.annotationToolbarItems, true, true).filter(
     (type) => !shownHere.includes(type),
   );
 
-  const [items, setItems] = useState<Record<ZoneId, AnnotationToolType[]>>(() => ({
-    toolbar: shownHere,
-    available: getAvailableToolTypes(
-      viewSettings.annotationToolbarItems,
-      canShare,
-      canLookUpSystem,
-    ),
+  // Gives each separator on the toolbar an id of its own, so it can be dragged.
+  const separatorCount = useRef(0);
+  const withSeparatorIds = (ids: string[]) =>
+    ids.map((id) => (id === 'separator' ? `separator-${separatorCount.current++}` : id));
+  // The hidden tools, then the separator the tray always offers.
+  const trayFor = (toolbar: AnnotationToolbarItem[] | undefined): string[] => [
+    ...getAvailableToolTypes(toolbar, canShare, canLookUpSystem),
+    'separator',
+  ];
+
+  const [items, setItems] = useState<Record<ZoneId, string[]>>(() => ({
+    toolbar: withSeparatorIds(shownHere),
+    available: trayFor(viewSettings.annotationToolbarItems),
   }));
   // dnd-kit invokes onDragEnd with the handler captured at drag start, so the
   // closed-over `items` is stale by the time a cross-zone drag finishes. Read
@@ -188,7 +206,7 @@ const AnnotationToolbarCustomizer: React.FC<AnnotationToolbarCustomizerProps> = 
   itemsRef.current = items;
   // Snapshot taken on drag start so an aborted drag can be fully reverted —
   // onDragOver mutates `items` live as the pointer crosses zones.
-  const beforeDragRef = useRef<Record<ZoneId, AnnotationToolType[]> | null>(null);
+  const beforeDragRef = useRef<Record<ZoneId, string[]> | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -210,7 +228,7 @@ const AnnotationToolbarCustomizer: React.FC<AnnotationToolbarCustomizerProps> = 
           const inner = closestCorners({
             ...args,
             droppableContainers: args.droppableContainers.filter(
-              (c) => c.id !== overId && ids.includes(c.id as AnnotationToolType),
+              (c) => c.id !== overId && ids.includes(c.id as string),
             ),
           });
           if (inner.length > 0) overId = inner[0]!.id;
@@ -221,29 +239,30 @@ const AnnotationToolbarCustomizer: React.FC<AnnotationToolbarCustomizerProps> = 
     [items],
   );
 
-  const persist = (toolbar: AnnotationToolType[]) => {
+  const persist = (toolbar: AnnotationToolbarItem[]) => {
     const toSave = [...toolbar, ...hiddenSaved.filter((type) => !toolbar.includes(type))];
     saveViewSettings(envConfig, bookKey, 'annotationToolbarItems', toSave, false, true);
   };
 
   // Commit a new toolbar order: keep the user's arrangement, recompute the
-  // available tray as its canonical-order complement, and persist.
-  const commit = (toolbar: AnnotationToolType[]) => {
-    setItems({ toolbar, available: getAvailableToolTypes(toolbar, canShare, canLookUpSystem) });
-    persist(toolbar);
+  // available tray as its canonical-order complement, and persist. A separator
+  // just taken from the tray gets an id of its own, and the tray offers another.
+  const commit = (ids: string[]) => {
+    const toolbar = withSeparatorIds(ids);
+    setItems({ toolbar, available: trayFor(toolbar.map(itemOf)) });
+    persist(toolbar.map(itemOf));
   };
 
-  const zoneOf = (id: string, state: Record<ZoneId, AnnotationToolType[]>): ZoneId | null => {
+  const zoneOf = (id: string, state: Record<ZoneId, string[]>): ZoneId | null => {
     if (id === 'toolbar' || id === 'available') return id;
-    if (state.toolbar.includes(id as AnnotationToolType)) return 'toolbar';
-    if (state.available.includes(id as AnnotationToolType)) return 'available';
+    if (state.toolbar.includes(id)) return 'toolbar';
+    if (state.available.includes(id)) return 'available';
     return null;
   };
 
-  const moveToToolbar = (type: AnnotationToolType) =>
-    commit(addToolToToolbar(itemsRef.current.toolbar, type));
-  const moveToAvailable = (type: AnnotationToolType) =>
-    commit(removeToolFromToolbar(itemsRef.current.toolbar, type));
+  const moveToToolbar = (id: string) => commit(addToolToToolbar(itemsRef.current.toolbar, id));
+  const moveToAvailable = (id: string) =>
+    commit(removeToolFromToolbar(itemsRef.current.toolbar, id));
 
   // "Add all" rebuilds the toolbar in the canonical predefined order (not the
   // user's prior arrangement); "Clear all" empties it.
@@ -259,18 +278,18 @@ const AnnotationToolbarCustomizer: React.FC<AnnotationToolbarCustomizerProps> = 
   const handleDragOver = (event: DragOverEvent) => {
     const { active, over } = event;
     if (!over) return;
-    const activeId = active.id as AnnotationToolType;
+    const activeId = active.id as string;
     const overId = over.id as string;
     setItems((prev) => {
       const from = zoneOf(activeId, prev);
       const to = zoneOf(overId, prev);
       if (!from || !to || from === to) return prev;
       const fromItems = prev[from].filter((t) => t !== activeId);
-      const overIndex = prev[to].indexOf(overId as AnnotationToolType);
+      const overIndex = prev[to].indexOf(overId);
       const insertAt = overIndex >= 0 ? overIndex : prev[to].length;
       const toItems = [...prev[to]];
       toItems.splice(insertAt, 0, activeId);
-      return { ...prev, [from]: fromItems, [to]: toItems } as Record<ZoneId, AnnotationToolType[]>;
+      return { ...prev, [from]: fromItems, [to]: toItems } as Record<ZoneId, string[]>;
     });
   };
 
@@ -282,7 +301,7 @@ const AnnotationToolbarCustomizer: React.FC<AnnotationToolbarCustomizerProps> = 
       commit(current.toolbar);
       return;
     }
-    const activeId = active.id as AnnotationToolType;
+    const activeId = active.id as string;
     const overId = over.id as string;
     // Reorder within the toolbar (cross-zone moves already applied in onDragOver).
     if (
@@ -291,7 +310,7 @@ const AnnotationToolbarCustomizer: React.FC<AnnotationToolbarCustomizerProps> = 
       overId !== 'available' &&
       zoneOf(overId, current) === 'toolbar'
     ) {
-      commit(reorderToolbar(current.toolbar, activeId, overId as AnnotationToolType));
+      commit(reorderToolbar(current.toolbar, activeId, overId));
       return;
     }
     commit(current.toolbar);
@@ -302,20 +321,24 @@ const AnnotationToolbarCustomizer: React.FC<AnnotationToolbarCustomizerProps> = 
     beforeDragRef.current = null;
   };
 
-  const renderToolbarChip = (type: AnnotationToolType) => (
+  const labelOf = (id: string) => {
+    const item = itemOf(id);
+    return item === 'separator' ? _('Separator') : _(toolButtonOf(item)?.label ?? item);
+  };
+  const renderToolbarChip = (id: string) => (
     <ToolChip
-      type={type}
-      label={_(toolButtonOf(type)?.label ?? type)}
+      id={id}
+      label={labelOf(id)}
       variant='toolbar'
-      onActivate={() => moveToAvailable(type)}
+      onActivate={() => moveToAvailable(id)}
     />
   );
-  const renderAvailableChip = (type: AnnotationToolType) => (
+  const renderAvailableChip = (id: string) => (
     <ToolChip
-      type={type}
-      label={_(toolButtonOf(type)?.label ?? type)}
+      id={id}
+      label={labelOf(id)}
       variant='available'
-      onActivate={() => moveToToolbar(type)}
+      onActivate={() => moveToToolbar(id)}
     />
   );
 
@@ -334,7 +357,7 @@ const AnnotationToolbarCustomizer: React.FC<AnnotationToolbarCustomizerProps> = 
               type='button'
               className='btn btn-ghost btn-xs'
               onClick={addAll}
-              disabled={items.available.length === 0}
+              disabled={items.available.every((id) => id === 'separator')}
             >
               {_('Add all')}
             </button>

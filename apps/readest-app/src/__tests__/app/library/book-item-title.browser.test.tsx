@@ -24,9 +24,14 @@ const book: Book = {
   updatedAt: 1,
 };
 
-const renderTitle = (title: string, width: number, mode: 'list' | 'grid' = 'list') => {
+const renderTitle = (
+  title: string,
+  width: number,
+  mode: 'list' | 'grid' = 'list',
+  dir?: 'ltr' | 'rtl',
+) => {
   render(
-    <div style={{ width }}>
+    <div dir={dir} style={{ width }}>
       <BookItem
         mode={mode}
         book={{ ...book, title }}
@@ -66,6 +71,39 @@ describe('library book titles', () => {
 
     expect(heading.clientHeight).toBeCloseTo(parseFloat(getComputedStyle(heading).lineHeight), 0);
     expect(heading.scrollHeight).toBeGreaterThan(heading.clientHeight);
+  });
+
+  // A title in the other script than the UI's is cut at its own end, so its
+  // first character stays in the tile.
+  it.each([
+    ['rtl', "A Room of One's Own and Three Guineas, with other essays"],
+    ['ltr', 'غرفة تخص المرء وحده ومقالات أخرى عن الكتابة والنساء'],
+  ] as const)('keeps the start of a title visible in a %s grid', async (dir, title) => {
+    await page.viewport(390, 844);
+    const heading = renderTitle(title, 160, 'grid', dir);
+    const first = document.createRange();
+    first.setStart(heading.firstChild!, 0);
+    first.setEnd(heading.firstChild!, 1);
+    const box = heading.getBoundingClientRect();
+
+    expect(heading.scrollWidth).toBeGreaterThan(heading.clientWidth);
+    expect(first.getBoundingClientRect().left).toBeGreaterThanOrEqual(box.left - 0.5);
+    expect(first.getBoundingClientRect().right).toBeLessThanOrEqual(box.right + 0.5);
+  });
+
+  // ...but still lines up with the UI, as every other title does.
+  it.each([
+    ['rtl', 'Night and Day', 'right'],
+    ['ltr', 'الأمواج', 'left'],
+  ] as const)('aligns a short title with a %s grid', async (dir, title, side) => {
+    await page.viewport(390, 844);
+    const heading = renderTitle(title, 160, 'grid', dir);
+    const text = document.createRange();
+    text.selectNodeContents(heading);
+    const box = heading.getBoundingClientRect();
+
+    expect(text.getBoundingClientRect().width).toBeLessThan(box.width - 40);
+    expect(text.getBoundingClientRect()[side]).toBeCloseTo(box[side], 0);
   });
 
   it('keeps titles to one line in a phone-width grid', async () => {
