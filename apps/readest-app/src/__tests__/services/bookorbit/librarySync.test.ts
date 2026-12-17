@@ -839,4 +839,37 @@ describe('BookOrbit bookshelf download auto-pairing', () => {
     expect(server.getManifest).not.toHaveBeenCalled();
     expect(saveBookConfig).not.toHaveBeenCalled();
   });
+
+  it('completes the ebook download when the audiobook manifest request stalls past the deadline', async () => {
+    vi.useFakeTimers();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      server.fetchBookFile.mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])));
+      server.getManifest.mockReturnValueOnce(new Promise(() => {}));
+      const destroy = vi.fn();
+      server.mockOpen.mockResolvedValueOnce({
+        book: { toc: [{ label: 'Chapter 1', href: 'ch1.xhtml' }], destroy },
+      });
+
+      const { appService, saveBookConfig } = makeDownloadAppService();
+      const book = makeBook({
+        metadata: makeMeta({
+          bookOrbitSource: 'bookorbit:ebook:42:101',
+          bookOrbitHasAudiobook: true,
+        }),
+      });
+
+      const pending = downloadBookOrbitEbook(appService, book);
+      await vi.advanceTimersByTimeAsync(15_000);
+      const ok = await pending;
+
+      expect(ok).toBe(true);
+      expect(book.downloadedAt).toBeDefined();
+      expect(destroy).toHaveBeenCalledTimes(1);
+      expect(saveBookConfig).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });
