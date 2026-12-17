@@ -78,9 +78,17 @@ describe('library book titles', () => {
   // gives it two and cuts the second.
   it.each([
     ['rtl', 1024, "A Room of One's Own and Three Guineas, with other essays"],
-    ['ltr', 1024, 'غرفة تخص المرء وحده ومقالات أخرى عن الكتابة والنساء'],
+    [
+      'ltr',
+      1024,
+      'غرفة تخص المرء وحده ومقالات أخرى عن الكتابة والنساء والحرية والعمل والمال والفن في المدينة الحديثة',
+    ],
     ['rtl', 390, "A Room of One's Own and Three Guineas, with other essays"],
-    ['ltr', 390, 'غرفة تخص المرء وحده ومقالات أخرى عن الكتابة والنساء'],
+    [
+      'ltr',
+      390,
+      'غرفة تخص المرء وحده ومقالات أخرى عن الكتابة والنساء والحرية والعمل والمال والفن في المدينة الحديثة',
+    ],
   ] as const)('keeps the start of a title visible in a %s grid at %ipx', async (dir, width, title) => {
     await page.viewport(width, 844);
     const heading = renderTitle(title, 160, 'grid', dir);
@@ -88,18 +96,25 @@ describe('library book titles', () => {
     first.setStart(heading.firstChild!, 0);
     first.setEnd(heading.firstChild!, 1);
     const box = heading.getBoundingClientRect();
+    // A glyph's box can reach past its line by a pixel when the font's ascent
+    // and descent are taller than the line (a fallback font before Inter has
+    // loaded), so a line is placed by its middle.
+    const middle = (rect: DOMRect) => (rect.top + rect.bottom) / 2;
 
     if (width < 640) expect(heading.scrollHeight).toBeGreaterThan(heading.clientHeight);
     else expect(heading.scrollWidth).toBeGreaterThan(heading.clientWidth);
     expect(first.getBoundingClientRect().left).toBeGreaterThanOrEqual(box.left - 0.5);
     expect(first.getBoundingClientRect().right).toBeLessThanOrEqual(box.right + 0.5);
-    expect(first.getBoundingClientRect().top).toBeGreaterThanOrEqual(box.top - 0.5);
+    expect(middle(first.getBoundingClientRect())).toBeGreaterThan(box.top);
+    expect(middle(first.getBoundingClientRect())).toBeLessThan(
+      box.top + parseFloat(getComputedStyle(heading).lineHeight),
+    );
     if (width < 640) {
       // The cut second line starts at the title's own start, so its ellipsis
       // has room at its end. Pushed against the other side, Blink clipped it.
       const text = document.createRange();
       text.selectNodeContents(heading);
-      const lines = [...text.getClientRects()].filter((line) => line.top < box.bottom);
+      const lines = [...text.getClientRects()].filter((line) => middle(line) < box.bottom);
       const second = lines[lines.length - 1]!;
       if (dir === 'rtl') expect(second.left).toBeCloseTo(box.left, 0);
       else expect(second.right).toBeCloseTo(box.right, 0);
