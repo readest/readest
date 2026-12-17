@@ -651,6 +651,7 @@ describe('BookOrbit bookshelf download auto-pairing', () => {
       now: 2000,
     });
     expect(ebookOnly[0]!.metadata?.bookOrbitHasAudiobook).toBeUndefined();
+    expect(ebookOnly[0]!.updatedAt).toBe(paired[0]!.updatedAt);
 
     // Detaching a downloaded book strips bookOrbitHasAudiobook along with bookOrbitSource.
     const downloaded = { ...paired[0]!, downloadedAt: 1500 };
@@ -693,6 +694,7 @@ describe('BookOrbit bookshelf download auto-pairing', () => {
       now: 2000,
     });
     expect(gainedAudio[0]!.metadata?.bookOrbitHasAudiobook).toBe(true);
+    expect(gainedAudio[0]!.updatedAt).toBe(edited.updatedAt);
   });
 
   it('strips bookOrbitHasAudiobook when removing BookOrbit library books from a downloaded copy', async () => {

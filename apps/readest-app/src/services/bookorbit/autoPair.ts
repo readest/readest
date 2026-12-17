@@ -48,15 +48,18 @@ export const autoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<bo
     const audiobook = buildBookOrbitPairing(manifest, ebookChapterIds);
     if (audiobook.chapters.length === 0) return false;
 
-    // Preserve config.updatedAt: audiobook pairing is local-only, so bumping
-    // the LWW timestamp would let stale local progress overwrite newer remote
-    // progress on WebDAV/S3 sync.
+    // Re-read config after async TOC/manifest work so concurrent sync pulls
+    // (progress, notes) are not overwritten by the pre-manifest snapshot, and
+    // preserve config.updatedAt so local-only pairing never advances LWW.
+    const latest = await appService.loadBookConfig(book, settings);
+    if (latest.audiobook) return false;
+
     await appService.saveBookConfig(
       book,
       {
-        ...config,
+        ...latest,
         audiobook,
-        viewSettings: { ...config.viewSettings, ttsUseNarration: true },
+        viewSettings: { ...latest.viewSettings, ttsUseNarration: true },
       } as BookConfig,
       settings,
     );

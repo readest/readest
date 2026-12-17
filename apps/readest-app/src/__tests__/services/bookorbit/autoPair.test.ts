@@ -102,6 +102,30 @@ describe('autoPairBookOrbitAudiobook', () => {
     expect(await autoPairBookOrbitAudiobook(deps)).toBe(false);
     expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
   });
+
+  it('merges onto the latest persisted config if sync updated it while fetching the manifest', async () => {
+    const loadBookConfig = vi
+      .fn()
+      .mockResolvedValueOnce({ updatedAt: 100, location: 'old-cfi', viewSettings: {} })
+      .mockResolvedValueOnce({
+        updatedAt: 200,
+        location: 'newer-synced-cfi',
+        booknotes: [{ id: 'n1' }],
+        viewSettings: {},
+      });
+    const saveBookConfig = vi.fn().mockResolvedValue(undefined);
+    const deps = makeDeps({
+      appService: { loadBookConfig, saveBookConfig },
+    } as never);
+
+    expect(await autoPairBookOrbitAudiobook(deps)).toBe(true);
+    expect(loadBookConfig).toHaveBeenCalledTimes(2);
+    const [, saved] = saveBookConfig.mock.calls[0]!;
+    expect(saved.updatedAt).toBe(200);
+    expect(saved.location).toBe('newer-synced-cfi');
+    expect(saved.booknotes).toEqual([{ id: 'n1' }]);
+    expect(saved.audiobook?.source).toMatchObject({ kind: 'bookorbit', bookId: 8 });
+  });
 });
 
 describe('loadEbookChapterIds', () => {

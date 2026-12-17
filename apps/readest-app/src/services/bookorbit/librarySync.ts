@@ -237,6 +237,8 @@ export const reconcileBookOrbitBooks = (input: {
           !sameSubject ||
           !stringArrayEqual(existing.tags, serverTags));
       const nextFormat = existing.downloadedAt ? existing.format : format;
+      const audiobookFlagChanged =
+        Boolean(existing.metadata?.bookOrbitHasAudiobook) !== hasAudiobook;
       const rowChanged =
         existing.title !== title ||
         existing.author !== author ||
@@ -245,10 +247,9 @@ export const reconcileBookOrbitBooks = (input: {
         existing.readingStatus !== nextStatus ||
         (existing.deletedAt ?? null) !== null ||
         existing.metadata?.bookOrbitSource !== source ||
-        existing.metadata?.bookOrbitFileHash !== fileHash ||
-        Boolean(existing.metadata?.bookOrbitHasAudiobook) !== hasAudiobook;
+        existing.metadata?.bookOrbitFileHash !== fileHash;
 
-      if (!rowChanged && !metaChanged) continue;
+      if (!rowChanged && !metaChanged && !audiobookFlagChanged) continue;
 
       const updated: Book = {
         ...existing,
