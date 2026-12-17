@@ -136,6 +136,39 @@ describe('PersistedOAuth', () => {
     await expect(auth.getAccessToken()).rejects.toMatchObject({ code: 'AUTH_FAILED' });
   });
 
+  test('forgets a refresh token the provider rejects, but not on a network or server error', async () => {
+    const expired = { accessToken: 'old', refreshToken: 'RT', expiresAt: 0 };
+    const build = (fetchFn: FetchFn, persistence: TokenPersistence) =>
+      new PersistedOAuth({
+        clientId: 'cid',
+        tokenEndpoint: TOKEN_ENDPOINT,
+        fetchFn,
+        persistence,
+        providerLabel: 'Test',
+        resolveAccountLabel: stubResolveAccountLabel,
+        now: () => 500,
+      });
+
+    // Revoked or past its lifetime: the stored token can never work again.
+    const revoked = makePersistence(expired);
+    const rejected = vi.fn(async () => json({ error: 'invalid_grant' }, 400));
+    await expect(build(rejected as unknown as FetchFn, revoked).getAccessToken()).rejects.toThrow(
+      'invalid_grant',
+    );
+    expect(revoked.clear).toHaveBeenCalledTimes(1);
+    expect(await revoked.load()).toBeNull();
+
+    // A dropped connection or a server error may pass: keep the token.
+    for (const fetchFn of [
+      vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
+      vi.fn(async () => json({ error: 'temporarily_unavailable' }, 503)),
+    ]) {
+      const kept = makePersistence(expired);
+      await expect(build(fetchFn as unknown as FetchFn, kept).getAccessToken()).rejects.toThrow();
+      expect(kept.clear).not.toHaveBeenCalled();
+    }
+  });
+
   test('accountLabel delegates to the injected resolver with the current access token', async () => {
     const resolveAccountLabel = vi.fn(async (accessToken: string) => `label-for-${accessToken}`);
     const auth = new PersistedOAuth({

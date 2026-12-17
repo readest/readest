@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FetchFn } from '@/services/sync/providers/oauth/tokenEndpoint';
+import { createOneDriveAuth } from '@/services/sync/providers/onedrive/onedriveAuth';
 import {
   WEB_OAUTH_CALLBACK_PATH,
   beginWebOneDriveRedirect,
@@ -166,6 +167,26 @@ describe('web token store', () => {
   test('hasValidWebOneDriveToken counts a refresh token past the access token expiry', () => {
     saveWebOneDriveToken({ accessToken: 'AT', refreshToken: 'RT', expiresAt: 5_000 });
     expect(hasValidWebOneDriveToken(9_000)).toBe(true);
+  });
+
+  test('a refresh token Microsoft rejects stops counting, so the form offers Reconnect', async () => {
+    // Microsoft's SPA refresh tokens last 24 hours, and a sign-out revokes them.
+    saveWebOneDriveToken({ accessToken: 'AT', refreshToken: 'RT', expiresAt: 0 });
+    const fetchFn = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ error: 'invalid_grant' }), {
+          status: 400,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const auth = createOneDriveAuth({
+      clientId: 'cid',
+      fetchFn: fetchFn as unknown as FetchFn,
+      persistence: webOneDriveTokenPersistence,
+    });
+
+    await expect(auth.getAccessToken()).rejects.toThrow('invalid_grant');
+    expect(hasValidWebOneDriveToken()).toBe(false);
   });
 });
 
