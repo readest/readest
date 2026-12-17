@@ -80,7 +80,13 @@ const DropboxForm: React.FC = () => {
   };
 
   const handleDisconnect = async () => {
-    await runDropboxDisconnect();
+    try {
+      await runDropboxDisconnect();
+    } catch (e) {
+      console.warn('[dropbox] disconnect failed', e);
+      eventDispatcher.dispatch('toast', { type: 'error', message: _('Failed to disconnect') });
+      return;
+    }
     await persistCloudProviderEnabled(envConfig, 'dropbox', false, (s) => ({
       ...s,
       dropbox: { ...s.dropbox, accountLabel: undefined },

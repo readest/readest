@@ -1149,6 +1149,23 @@ describe('useCapturedTurn scroll-lock gate', () => {
     expect(h.controller.turn).not.toHaveBeenCalled();
   });
 
+  test('turns without an animation while a zoom is previewed', async () => {
+    const view = makeView();
+    const originalNext = view.next as ReturnType<typeof vi.fn>;
+    renderHook(() => useCapturedTurn('book-1', { current: view }));
+
+    const pinching = vi
+      .spyOn(h.renderer, 'hasAttribute')
+      .mockImplementation((name) => name === 'pinching');
+    await view.next();
+    expect(originalNext).toHaveBeenCalledOnce();
+    expect(h.controller.turn).not.toHaveBeenCalled();
+
+    pinching.mockRestore();
+    await view.next();
+    expect(h.controller.turn).toHaveBeenCalledOnce();
+  });
+
   test.each(['end', 'cancel'] as const)('releases an unclaimed touch lease on %s', (phase) => {
     renderHook(() => useCapturedTurn('book-1', { current: makeView() }));
 

@@ -3195,6 +3195,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Kutubxonangiz, oʻqish jarayoni va belgilashlaringizni Dropbox bilan sinxronlang.",
   "Sync with Dropbox": "Dropbox bilan sinxronlash",
+  "Failed to disconnect": "Uzib boʻlmadi",
   "Text recognition failed on page {{page}}": "{{page}}-sahifada matnni aniqlab bo‘lmadi",
   "Text recognition failed": "Matnni aniqlab bo‘lmadi",
   "Recognize Text": "Matnni aniqlash",

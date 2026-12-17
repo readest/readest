@@ -3195,6 +3195,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Συγχρονίστε τη βιβλιοθήκη, την πρόοδο ανάγνωσης και τις επισημάνσεις σας με το Dropbox σας.",
   "Sync with Dropbox": "Συγχρονισμός με Dropbox",
+  "Failed to disconnect": "Αποτυχία αποσύνδεσης",
   "Text recognition failed on page {{page}}": "Η αναγνώριση κειμένου απέτυχε στη σελίδα {{page}}",
   "Text recognition failed": "Η αναγνώριση κειμένου απέτυχε",
   "Recognize Text": "Αναγνώριση κειμένου",

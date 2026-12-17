@@ -3511,6 +3511,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "زامن مكتبتك وتقدم القراءة والتمييزات مع Dropbox الخاص بك.",
   "Sync with Dropbox": "المزامنة مع Dropbox",
+  "Failed to disconnect": "فشل قطع الاتصال",
   "Text recognition failed on page {{page}}": "فشل التعرف على النص في الصفحة {{page}}",
   "Text recognition failed": "فشل التعرف على النص",
   "Recognize Text": "التعرف على النص",

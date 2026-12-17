@@ -3195,6 +3195,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "अपनी लाइब्रेरी, पढ़ने की प्रगति और हाइलाइट्स को अपने Dropbox से सिंक करें।",
   "Sync with Dropbox": "Dropbox के साथ सिंक करें",
+  "Failed to disconnect": "डिस्कनेक्ट करने में विफल",
   "Text recognition failed on page {{page}}": "पृष्ठ {{page}} पर टेक्स्ट पहचान विफल रही",
   "Text recognition failed": "टेक्स्ट पहचान विफल रही",
   "Recognize Text": "टेक्स्ट पहचान",

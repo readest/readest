@@ -3353,6 +3353,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Синхронізуйте свою бібліотеку, проґрес читання та виділення з вашим Dropbox.",
   "Sync with Dropbox": "Синхронізувати з Dropbox",
+  "Failed to disconnect": "Не вдалося відключитися",
   "Text recognition failed on page {{page}}": "Не вдалося розпізнати текст на сторінці {{page}}",
   "Text recognition failed": "Не вдалося розпізнати текст",
   "Recognize Text": "Розпізнавання тексту",

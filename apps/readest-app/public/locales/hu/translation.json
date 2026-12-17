@@ -3195,6 +3195,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Szinkronizálja könyvtárát, olvasási haladását és kiemeléseit a Dropboxával.",
   "Sync with Dropbox": "Dropbox szinkronizálása",
+  "Failed to disconnect": "A leválasztás nem sikerült",
   "Text recognition failed on page {{page}}": "A szövegfelismerés nem sikerült ezen az oldalon: {{page}}",
   "Text recognition failed": "A szövegfelismerés nem sikerült",
   "Recognize Text": "Szövegfelismerés",

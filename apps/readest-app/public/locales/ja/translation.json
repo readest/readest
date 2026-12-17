@@ -3118,6 +3118,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "ライブラリ、読書進捗、ハイライトをDropboxと同期します。",
   "Sync with Dropbox": "Dropboxと同期",
+  "Failed to disconnect": "切断できませんでした",
   "Text recognition failed on page {{page}}": "{{page}} ページの文字認識に失敗しました",
   "Text recognition failed": "文字認識に失敗しました",
   "Recognize Text": "文字認識",

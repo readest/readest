@@ -3116,6 +3116,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Sinkronkan perpustakaan, progres membaca, dan sorotan Anda dengan Dropbox Anda.",
   "Sync with Dropbox": "Sinkronkan dengan Dropbox",
+  "Failed to disconnect": "Gagal memutuskan sambungan",
   "Text recognition failed on page {{page}}": "Pengenalan teks gagal di halaman {{page}}",
   "Text recognition failed": "Pengenalan teks gagal",
   "Recognize Text": "Pengenalan Teks",

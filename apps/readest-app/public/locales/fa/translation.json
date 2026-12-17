@@ -3195,6 +3195,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "کتابخانه، وضعیت مطالعه و هایلایت‌های خود را با Dropbox خود همگام‌سازی کنید.",
   "Sync with Dropbox": "همگام‌سازی با Dropbox",
+  "Failed to disconnect": "قطع اتصال انجام نشد",
   "Text recognition failed on page {{page}}": "تشخیص متن در صفحه {{page}} ناموفق بود",
   "Text recognition failed": "تشخیص متن ناموفق بود",
   "Recognize Text": "تشخیص متن",

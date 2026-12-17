@@ -3274,6 +3274,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Synchronisez votre bibliothèque, votre progression de lecture et vos surlignages avec votre Dropbox.",
   "Sync with Dropbox": "Synchroniser avec Dropbox",
+  "Failed to disconnect": "Échec de la déconnexion",
   "Text recognition failed on page {{page}}": "Échec de la reconnaissance du texte à la page {{page}}",
   "Text recognition failed": "Échec de la reconnaissance du texte",
   "Recognize Text": "Reconnaissance du texte",

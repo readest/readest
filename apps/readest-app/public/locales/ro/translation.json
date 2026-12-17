@@ -3274,6 +3274,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Sincronizează-ți biblioteca, progresul citirii și evidențierile cu Dropbox-ul tău.",
   "Sync with Dropbox": "Sincronizare cu Dropbox",
+  "Failed to disconnect": "Nu s-a putut deconecta",
   "Text recognition failed on page {{page}}": "Recunoașterea textului a eșuat la pagina {{page}}",
   "Text recognition failed": "Recunoașterea textului a eșuat",
   "Recognize Text": "Recunoașterea textului",

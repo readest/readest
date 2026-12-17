@@ -3116,6 +3116,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Đồng bộ thư viện, tiến trình đọc và điểm nổi bật của bạn với Dropbox của bạn.",
   "Sync with Dropbox": "Đồng bộ với Dropbox",
+  "Failed to disconnect": "Không thể ngắt kết nối",
   "Text recognition failed on page {{page}}": "Không thể nhận dạng văn bản ở trang {{page}}",
   "Text recognition failed": "Không thể nhận dạng văn bản",
   "Recognize Text": "Nhận dạng văn bản",

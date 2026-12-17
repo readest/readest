@@ -3195,6 +3195,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Synka ditt bibliotek, dina läsframsteg och markeringar med din Dropbox.",
   "Sync with Dropbox": "Synka med Dropbox",
+  "Failed to disconnect": "Kunde inte koppla från",
   "Text recognition failed on page {{page}}": "Textigenkänning misslyckades på sidan {{page}}",
   "Text recognition failed": "Textigenkänning misslyckades",
   "Recognize Text": "Textigenkänning",

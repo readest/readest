@@ -3353,6 +3353,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Sinhronizirajte knjižnico, napredek branja in označbe s svojim Dropboxom.",
   "Sync with Dropbox": "Sinhroniziraj z Dropboxom",
+  "Failed to disconnect": "Prekinitev povezave ni uspela",
   "Text recognition failed on page {{page}}": "Prepoznavanje besedila na strani {{page}} ni uspelo",
   "Text recognition failed": "Prepoznavanje besedila ni uspelo",
   "Recognize Text": "Prepoznavanje besedila",

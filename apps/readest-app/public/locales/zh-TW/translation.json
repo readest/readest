@@ -3116,6 +3116,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "將您的書庫、閱讀進度和高亮與您的 Dropbox 同步。",
   "Sync with Dropbox": "與 Dropbox 同步",
+  "Failed to disconnect": "斷開連線失敗",
   "Text recognition failed on page {{page}}": "第 {{page}} 頁文字辨識失敗",
   "Text recognition failed": "文字辨識失敗",
   "Recognize Text": "文字辨識",

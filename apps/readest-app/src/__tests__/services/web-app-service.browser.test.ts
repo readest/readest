@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { zipSync } from 'fflate';
 import { cdp } from 'vitest/browser';
 import { WebAppService } from '@/services/webAppService';
+import { useBookDataStore } from '@/store/bookDataStore';
+import { useLibraryStore } from '@/store/libraryStore';
+import { useReaderStore } from '@/store/readerStore';
 import { RemoteFile } from '@/utils/file';
 import { fsTests } from './suites/fs-tests';
 import { libraryTests } from './suites/library-tests';
@@ -13,47 +17,22 @@ async function getBookFile(name: string): Promise<File> {
   return new File([blob], name, { type: blob.type });
 }
 
-/** Clear all records from the IndexedDB object store without deleting the database. */
-async function clearStore() {
-  return new Promise<void>((resolve, reject) => {
-    const request = indexedDB.open('AppFileSystem', 1);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains('files')) {
-        db.createObjectStore('files', { keyPath: 'path' });
-      }
-    };
-    request.onsuccess = () => {
-      const db = request.result;
-      const tx = db.transaction('files', 'readwrite');
-      tx.objectStore('files').clear();
-      tx.oncomplete = () => {
-        db.close();
-        resolve();
-      };
-      tx.onerror = () => {
-        db.close();
-        reject(tx.error);
-      };
-    };
-    request.onerror = () => reject(request.error);
-  });
-}
-
 async function withStore<T>(
   mode: IDBTransactionMode,
   run: (store: IDBObjectStore) => IDBRequest<T>,
 ): Promise<T> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open('AppFileSystem', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('files', { keyPath: 'path' });
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
   try {
     return await new Promise<T>((resolve, reject) => {
-      const request = run(db.transaction('files', mode).objectStore('files'));
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
+      const tx = db.transaction('files', mode);
+      const request = run(tx.objectStore('files'));
+      tx.oncomplete = () => resolve(request.result);
+      tx.onabort = () => reject(tx.error);
     });
   } finally {
     db.close();
@@ -92,7 +71,7 @@ describe('WebAppService', () => {
   let service: WebAppService;
 
   beforeEach(async () => {
-    await clearStore();
+    await withStore('readwrite', (store) => store.clear());
     await clearOpfs();
     service = new WebAppService();
     await service.init();
@@ -100,6 +79,41 @@ describe('WebAppService', () => {
 
   describe('book files in OPFS (#8367)', () => {
     afterEach(() => vi.restoreAllMocks());
+
+    it('reopens a comic saved under its filename without scanning the folder', async ({
+      onTestFinished,
+    }) => {
+      // One 1×1 PNG page and no ComicInfo.xml: the loader titles it "Weird Tales.cbz".
+      const png = Uint8Array.from(
+        atob(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+        ),
+        (c) => c.charCodeAt(0),
+      );
+      const cbz = new File([zipSync({ '001.png': png })], 'Weird Tales.cbz');
+      const book = (await service.importBook(cbz, []))!;
+      const key = `${book.hash}-1`;
+      const library = useLibraryStore.getState();
+      const reader = useReaderStore.getState();
+      const { getBookData, clearBookData } = useBookDataStore.getState();
+      // Older readers saved the comic's filename as its source title.
+      library.setLibrary([{ ...book, sourceTitle: 'Weird Tales.cbz' }]);
+      onTestFinished(async () => {
+        reader.clearViewState(key);
+        await getBookData(key)?.bookDoc?.destroy?.();
+        clearBookData(book.hash);
+        useLibraryStore.setState(library);
+      });
+      const scan = vi.spyOn(service.fs, 'readDir');
+
+      await reader.initViewState({ getAppService: async () => service }, book.hash, key);
+
+      const opened = getBookData(key)!;
+      expect(scan).not.toHaveBeenCalled();
+      expect(opened.bookDoc?.metadata.title).toBe('Weird Tales');
+      expect(opened.book?.sourceTitle).toBe('Weird Tales');
+      expect(opened.book?.metaHash).toBe(book.metaHash);
+    });
 
     it('writes a local book directly to OPFS in Chromium', async () => {
       const source = await getBookFile('sample-alice.txt');
@@ -284,8 +298,9 @@ describe('WebAppService', () => {
     // Firefox holds a site to 10 GB of storage until it is granted persistent
     // storage. A 1 MB quota override makes Chromium refuse the write the same
     // way, and granting persist() lifts the override, as Firefox lifts its cap.
+    const { origin } = location;
     const setQuota = (quotaSize?: number) =>
-      cdp().send('Storage.overrideQuotaForOrigin', { origin: location.origin, quotaSize });
+      cdp().send('Storage.overrideQuotaForOrigin', { origin, quotaSize });
     const book = () => new File([new Uint8Array(2 * 1024 * 1024)], 'book.pdf');
 
     beforeEach(() => setQuota(1024 * 1024));
@@ -294,17 +309,20 @@ describe('WebAppService', () => {
       await setQuota();
     });
 
-    it('asks for persistent storage and saves the book once it is granted', async () => {
+    it.each(['Books', 'Data'] as const)('retries the %s write after a grant', async (base) => {
+      // Make IndexedDB see the new quota even if the database was already open.
+      await cdp().send('Storage.clearDataForOrigin', { origin, storageTypes: 'indexeddb' });
+      const file = await getBookFile('sample-war-peace.mobi');
       vi.spyOn(navigator.storage, 'persisted').mockResolvedValue(false);
       const persist = vi.spyOn(navigator.storage, 'persist').mockImplementation(async () => {
         await setQuota();
         return true;
       });
 
-      await service.writeFile('full/book.pdf', 'Books', book());
+      await service.writeFile(file.name, base, file);
 
       expect(persist).toHaveBeenCalledTimes(1);
-      expect((await service.stats('full/book.pdf', 'Books')).size).toBe(2 * 1024 * 1024);
+      expect((await service.stats(file.name, base)).size).toBe(file.size);
     });
 
     it('fails with the quota error when persistent storage is refused', async () => {

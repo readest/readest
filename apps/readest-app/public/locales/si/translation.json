@@ -3195,6 +3195,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "ඔබේ පුස්තකාලය, කියවීමේ ප්‍රගතිය සහ ඉස්මතු කිරීම් ඔබේ Dropbox සමඟ සමමුහුර්ත කරන්න.",
   "Sync with Dropbox": "Dropbox සමඟ සමමුහුර්ත කරන්න",
+  "Failed to disconnect": "විසන්ධි කිරීමට අසමත් විය",
   "Text recognition failed on page {{page}}": "පිටුව {{page}} හි පෙළ හඳුනාගැනීම අසාර්ථක විය",
   "Text recognition failed": "පෙළ හඳුනාගැනීම අසාර්ථක විය",
   "Recognize Text": "පෙළ හඳුනාගැනීම",

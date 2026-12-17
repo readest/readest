@@ -21,6 +21,10 @@ const loadSettings = vi.fn<() => Promise<SystemSettings>>();
 const saveSettings = vi.fn<(settings: SystemSettings) => Promise<void>>();
 const envConfig = { getAppService: async () => ({ loadSettings, saveSettings }) };
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig }) }));
+// Each build is a new provider holding whichever account's tokens it loaded.
+vi.mock('@/services/sync/providers/dropbox/buildDropboxProvider', () => ({
+  buildDropboxProvider: vi.fn(async () => ({ rootPath: '/' })),
+}));
 
 import { DEFAULT_SYSTEM_SETTINGS } from '@/services/constants';
 import { useSettingsSync } from '@/hooks/useSettingsSync';
@@ -32,6 +36,7 @@ import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import { useCustomTextureStore } from '@/store/customTextureStore';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import { useCustomTTSStore } from '@/store/customTTSStore';
+import { createFileSyncProvider } from '@/services/sync/file/providerRegistry';
 
 const { loadCustomDictionaries, settings: defaultDictionarySettings } =
   useCustomDictionaryStore.getState();
@@ -251,6 +256,26 @@ describe('useSettingsSync (#8532)', () => {
     await useCustomDictionaryStore.getState().saveCustomDictionaries(envConfig as never);
 
     expect(saveSettings.mock.calls.at(-1)![0].dictionarySettings.providerOrder).toEqual(reordered);
+  });
+
+  test("drops this window's cached providers when another window switches one", async () => {
+    // Disconnect and Connect in another window clear only that window's cache.
+    const before = await createFileSyncProvider('dropbox', {});
+    expect(await createFileSyncProvider('dropbox', {})).toBe(before);
+    renderHook(() => useSettingsSync());
+
+    await receive();
+    await waitFor(() => expect(useSettingsStore.getState().settings.libraryColumns).toBe(5));
+    expect(await createFileSyncProvider('dropbox', {})).toBe(before);
+
+    await receive({
+      cloudSyncProviders: {
+        webdav: { enabled: true },
+        googleDrive: { enabled: false },
+        dropbox: { enabled: true },
+      },
+    });
+    await waitFor(async () => expect(await createFileSyncProvider('dropbox', {})).not.toBe(before));
   });
 
   test('ignores a broadcast before this window has loaded its settings', async () => {
