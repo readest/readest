@@ -342,8 +342,8 @@ export const useNotesSync = (bookKey: string) => {
       if (!newNotes.length) return;
       // Convert xpointer-only notes (from KOReader) to CFI
       const convertedNotes = await convertXPointersOnPull(newNotes);
-      const oldNotes = config.booknotes ?? [];
-      convertedNotes.forEach((note) => {
+      const oldNotes = getConfig(bookKey)?.booknotes ?? [];
+      const processedNotes = convertedNotes.map((note) => {
         if (note.deletedAt) {
           // Deleted on another device: clear the overlay drawn from the
           // local copy, which is the one holding the cfi it was drawn with,
@@ -355,16 +355,19 @@ export const useNotesSync = (bookKey: string) => {
             // tombstones the duplicate row under its book hash as well.
             note.updatedAt = Date.now();
           }
-        } else if (note.type === 'annotation' && note.cfi) {
-          const index = getIndexFromCfi(note.cfi);
+        }
+        const merged = processNewNote(note);
+        if (!merged.deletedAt && merged.type === 'annotation' && merged.cfi) {
+          const index = getIndexFromCfi(merged.cfi);
           if (index === view?.renderer.primaryIndex) {
-            view.addAnnotation(note);
+            view.addAnnotation(merged);
           }
         }
+        return merged;
       });
       const mergedNotes = [
         ...oldNotes.filter((oldNote) => !convertedNotes.some((n) => n.id === oldNote.id)),
-        ...convertedNotes.map(processNewNote),
+        ...processedNotes,
       ];
       // Answered: later copies of these notes are ordinary changes.
       convertedNotes.forEach((note) => pushedAtRef.current.delete(note.id));
