@@ -678,12 +678,14 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
   }, []);
 
   // Android sends no touchend once a long press has selected a word (the page
-  // gets touchcancel), so the pill follows the selection itself. A collapse
-  // leaves the pill: tapping it collapses the selection too. Android's floating
-  // menu is kept off the selection, as on the book page and in Paragraph Mode,
-  // so it doesn't cover the pill.
+  // gets touchcancel), so the pill follows the selection itself, and goes when
+  // the selection leaves the panel (pressing the pill keeps it, see below).
+  // Android's floating menu is kept off the selection, as on the book page and
+  // in Paragraph Mode, so it doesn't cover the pill. Hiding the context removes
+  // the selected text without a selectionchange, so both go with it.
   const isAndroidApp = !!appService?.isAndroidApp;
   useEffect(() => {
+    if (contextCollapsed) return;
     let menuSuppressed = false;
     const syncMenu = (suppressed: boolean) => {
       if (!isAndroidApp || menuSuppressed === suppressed) return;
@@ -698,13 +700,15 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
         !!contextPanelRef.current?.contains(selection.anchorNode);
       syncMenu(inPanel);
       if (inPanel) handleContextSelection();
+      else setLookup(null);
     };
     document.addEventListener('selectionchange', handleSelectionChange);
     return () => {
       document.removeEventListener('selectionchange', handleSelectionChange);
       syncMenu(false);
+      setLookup(null);
     };
-  }, [isAndroidApp, handleContextSelection]);
+  }, [isAndroidApp, handleContextSelection, contextCollapsed]);
 
   const openLookup = useCallback(() => {
     if (!lookup) return;
@@ -1576,6 +1580,9 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
             backgroundColor: accentColor,
             color: bgColor,
           }}
+          // Pressing the pill would collapse the selection and take the pill
+          // away before the click.
+          onMouseDown={(e) => e.preventDefault()}
           onClick={openLookup}
         >
           <IoSearch className='h-4 w-4' />
