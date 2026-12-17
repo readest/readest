@@ -84,7 +84,7 @@ describe('book content source resolution', () => {
     const copyFile = vi.fn();
     const saveFile = vi.fn().mockResolvedValue(true);
 
-    await exportBook(fs, book, resolveFilePath, copyFile, saveFile);
+    await exportBook(fs, book, { resolveFilePath, copyFile, saveFile });
 
     expect(resolveFilePath).toHaveBeenCalledWith('/Users/me/Library/sample.epub', 'None');
     expect(resolveFilePath).not.toHaveBeenCalledWith(getLocalBookFilename(book), 'Books');

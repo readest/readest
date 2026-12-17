@@ -5,14 +5,15 @@ import { WebAppService } from '@/services/webAppService';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
-import { RemoteFile } from '@/utils/file';
+import { getLocalBookFilename } from '@/utils/book';
 import { fsTests } from './suites/fs-tests';
 import { libraryTests } from './suites/library-tests';
 import { bookTests } from './suites/book-tests';
 
+const bookUrl = (name: string) => new URL(`../fixtures/data/${name}`, import.meta.url).href;
+
 async function getBookFile(name: string): Promise<File> {
-  const url = new URL(`../fixtures/data/${name}`, import.meta.url).href;
-  const response = await fetch(url);
+  const response = await fetch(bookUrl(name));
   const blob = await response.blob();
   return new File([blob], name, { type: blob.type });
 }
@@ -132,6 +133,26 @@ describe('WebAppService', () => {
       expect((await service.stats('h1/book.txt', 'Books')).size).toBe(source.size);
     });
 
+    it.each(['local', 'remote'])('exports a renamed %s book without copying it', async (kind) => {
+      const source = await getBookFile('sample-alice.epub');
+      const book = (await service.importBook(source, []))!;
+      if (kind === 'remote') {
+        await service.deleteFile(getLocalBookFilename(book), 'Books');
+        book.url = bookUrl(source.name);
+      }
+      const save = vi.spyOn(service, 'saveFile').mockResolvedValue(true);
+      const copy = vi.spyOn(service.fs, 'copyFile');
+      const write = vi.spyOn(service.fs, 'writeFile');
+
+      await service.exportBook({ ...book, title: 'My Alice' });
+
+      const [name, content] = save.mock.calls[0]!;
+      expect(name).toBe('My Alice.epub');
+      expect(await new Response(content).arrayBuffer()).toStrictEqual(await source.arrayBuffer());
+      expect(copy).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+    });
+
     it('keeps other folders in IndexedDB', async () => {
       await service.writeFile('notes.json', 'Data', '{}');
 
@@ -188,27 +209,10 @@ describe('WebAppService', () => {
     });
 
     it('saves a book opened from a URL with its bytes', async () => {
-      const bytes = new TextEncoder().encode('remote bytes');
-      const fetcher = (async (_url: RequestInfo | URL, init?: RequestInit) => {
-        if (init?.method === 'HEAD') {
-          return new Response(null, { headers: { 'content-length': `${bytes.length}` } });
-        }
-        const range = new Headers(init?.headers).get('Range')!.replace('bytes=', '');
-        const [start, end] = range.split('-').map(Number);
-        return new Response(bytes.slice(start, end! + 1), { status: 206 });
-      }) as typeof fetch;
-      // A RemoteFile holds no bytes of its own: they come from its stream().
-      const remote = await new RemoteFile(
-        'https://books.test/a.epub',
-        'a.epub',
-        '',
-        0,
-        fetcher,
-      ).open();
-
-      await service.writeFile('url/a.epub', 'Books', remote);
-
-      expect(await opfsText('Readest/Books/url/a.epub')).toBe('remote bytes');
+      const source = await getBookFile('sample-alice.txt');
+      const remote = await service.openFile(bookUrl(source.name), 'None');
+      await service.writeFile('url/alice.txt', 'Books', remote);
+      expect(await opfsText('Readest/Books/url/alice.txt')).toBe(await source.text());
     });
 
     it('removes only newly created files when a write fails', async ({ onTestFinished }) => {

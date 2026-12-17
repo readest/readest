@@ -1,5 +1,6 @@
 import { FileSystem, BaseDir, AppPlatform, ResolvedPath, FileItem } from '@/types/system';
 import { DatabaseOpts, DatabaseService } from '@/types/database';
+import type { Book } from '@/types/book';
 import { SchemaType } from '@/services/database/migrate';
 import { getOSPlatform, isValidURL } from '@/utils/misc';
 import { isSafariBrowser } from '@/utils/ua';
@@ -8,7 +9,8 @@ import { RemoteFile } from '@/utils/file';
 import { removeEntryWhenUnlocked } from '@/utils/opfs';
 import { detectViewTransitionGroup, detectViewTransitionsAPI } from '@/utils/viewTransition';
 import { isPWA } from './environment';
-import { BaseAppService } from './appService';
+import { openBookExport } from './bookService';
+import { BaseAppService, type SaveFileOptions } from './appService';
 import {
   DATA_SUBDIR,
   LOCAL_BOOKS_SUBDIR,
@@ -510,17 +512,17 @@ export class WebAppService extends BaseAppService {
     throw new Error('selectFiles is not supported in browser');
   }
 
+  override async exportBook(book: Book) {
+    const { source, file, filename, mimeType } = await openBookExport(this.fs, book);
+    // RemoteFile fetches its contents on demand. A local File is already a Blob.
+    const content = source.kind === 'url' ? await file.arrayBuffer() : file;
+    return this.saveFile(filename, content, { mimeType });
+  }
+
   async saveFile(
     filename: string,
-    content: string | ArrayBuffer | null,
-    options?: {
-      filePath?: string;
-      mimeType?: string;
-      share?: boolean;
-      // Web ignores `sharePosition` — `navigator.share()` anchors itself
-      // natively to the calling element on Safari / iOS.
-      sharePosition?: { x: number; y: number; preferredEdge?: 'top' | 'bottom' | 'left' | 'right' };
-    },
+    content: string | ArrayBuffer | File | null,
+    options?: SaveFileOptions,
   ): Promise<boolean> {
     const mimeType = options?.mimeType || 'application/octet-stream';
     // Web has no filesystem path to read from, so `null` content (only the
