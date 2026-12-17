@@ -99,7 +99,7 @@ export const sanitizerTransformer: Transformer = {
     // character references, breaking Persian/Arabic text shaping. Both the
     // literal character and its numeric-entity form (produced by XMLSerializer)
     // must be restored to the literal after serialization, just like U+00A0.
-    const result = ctx.content.replaceAll('&nbsp;', '&#160;');
+    const result = unprefixChapterElements(ctx.content.replaceAll('&nbsp;', '&#160;'));
 
     const sanitized = DOMPurify.sanitize(result, {
       WHOLE_DOCUMENT: true,
@@ -202,6 +202,49 @@ function dropElementPrefixes(root: Element): Element {
   const clean = rebuild(root);
   doc.replaceChild(clean, root);
   return clean;
+}
+
+// An EPUB 3 XHTML chapter can write its MathML or inline SVG with a namespace prefix:
+// `<m:math>` is the MathML `<math>` and `<svg:svg>` is the SVG `<svg>`. The chapter
+// sanitizer hands the markup to DOMPurify as a string, which parses it as text/html, and
+// the HTML parser does not resolve namespace prefixes: the prefixed element becomes an
+// unknown HTML element named "m:math" and is dropped with its children, leaving only the
+// text of the formula (issue #8861).
+//
+// A chapter that holds a prefixed element is parsed as XML and every element rewritten to
+// its local name in the same namespace before DOMPurify sees it, so the HTML parser then
+// meets the `<math xmlns="...">` and `<svg xmlns="...">` it knows. Attribute prefixes are
+// kept as they are: `epub:type`, `xlink:href` and `xml:lang` are names the app reads by
+// prefix. Chapters without a prefixed element — and chapters that are not well-formed
+// XML, which the text/html parse tolerates — keep the path they always took.
+const PREFIXED_ELEMENT_TAG = /<\/?[A-Za-z_][\w.-]*:[A-Za-z_]/;
+
+// An `xmlns:m` declaration still in scope would let XMLSerializer name the rebuilt MathML
+// element `<m:math>` again, so a declaration whose prefix nothing uses any more goes with
+// the elements that used it.
+function dropUnusedPrefixDeclarations(root: Element): void {
+  const elements = [root, ...root.getElementsByTagName('*')];
+  const used = new Set<string>();
+  for (const el of elements) {
+    if (el.prefix) used.add(el.prefix);
+    for (const attr of el.attributes)
+      if (attr.prefix && attr.prefix !== 'xmlns') used.add(attr.prefix);
+  }
+  for (const el of elements) {
+    for (const attr of [...el.attributes]) {
+      if (attr.prefix === 'xmlns' && !used.has(attr.localName)) el.removeAttributeNode(attr);
+    }
+  }
+}
+
+function unprefixChapterElements(content: string): string {
+  if (!PREFIXED_ELEMENT_TAG.test(content)) return content;
+  const doc = new DOMParser().parseFromString(content, 'application/xhtml+xml');
+  if (doc.querySelector('parsererror') || !doc.documentElement) return content;
+  if (!hasPrefixedElement(doc.documentElement)) return content;
+  const root = dropElementPrefixes(doc.documentElement);
+  dropUnusedPrefixDeclarations(root);
+  return new XMLSerializer().serializeToString(root);
 }
 
 // SVG spine sections are active documents too. Keep the SVG root/namespace;
