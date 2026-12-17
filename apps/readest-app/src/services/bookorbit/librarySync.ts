@@ -30,6 +30,14 @@ const EBOOK_FORMAT_MAP: Record<string, BookFormat> = {
   txt: 'TXT',
 };
 
+const AUDIO_FORMATS = new Set(['m4b', 'mp3', 'm4a', 'opus', 'ogg', 'flac']);
+
+const hasBookOrbitAudiobook = (files: BookOrbitBookFileRef[] | undefined): boolean =>
+  !!files?.some(
+    (file) =>
+      typeof file.format === 'string' && AUDIO_FORMATS.has(file.format.trim().toLowerCase()),
+  );
+
 export const makeBookOrbitEbookSource = (bookId: number, fileId: number): string =>
   `${BOOKORBIT_EBOOK_SOURCE_PREFIX}${bookId}:${fileId}`;
 
@@ -94,6 +102,7 @@ const applyBookOrbitMetadata = (
   fields: {
     bookOrbitSource: string;
     bookOrbitFileHash?: string;
+    bookOrbitHasAudiobook?: boolean;
     series?: string;
     seriesIndex?: number;
     subject?: string[];
@@ -103,6 +112,8 @@ const applyBookOrbitMetadata = (
   const next: Record<string, unknown> = { ...base, bookOrbitSource: fields.bookOrbitSource };
   if (fields.bookOrbitFileHash) next['bookOrbitFileHash'] = fields.bookOrbitFileHash;
   else delete next['bookOrbitFileHash'];
+  if (fields.bookOrbitHasAudiobook) next['bookOrbitHasAudiobook'] = true;
+  else delete next['bookOrbitHasAudiobook'];
   if (!keepMetadata) {
     for (const key of ['series', 'seriesIndex', 'subject'] as const) {
       if (fields[key] !== undefined) next[key] = fields[key];
@@ -122,6 +133,7 @@ const stripBookOrbitMetadata = (metadata: BookMetadata | undefined): BookMetadat
   const next: Record<string, unknown> = { ...metadata };
   delete next['bookOrbitSource'];
   delete next['bookOrbitFileHash'];
+  delete next['bookOrbitHasAudiobook'];
   return Object.keys(next).length ? (next as BookMetadata) : undefined;
 };
 
@@ -156,6 +168,7 @@ export const reconcileBookOrbitBooks = (input: {
 
     seenBookIds.add(card.id);
     const { file, format } = selected;
+    const hasAudiobook = hasBookOrbitAudiobook(card.files);
     const source = makeBookOrbitEbookSource(card.id, file.id);
     const fileHash = file.fileHash?.trim() || undefined;
     const hash = fileHash ?? md5(source);
@@ -227,7 +240,8 @@ export const reconcileBookOrbitBooks = (input: {
         existing.readingStatus !== nextStatus ||
         (existing.deletedAt ?? null) !== null ||
         existing.metadata?.bookOrbitSource !== source ||
-        existing.metadata?.bookOrbitFileHash !== fileHash;
+        existing.metadata?.bookOrbitFileHash !== fileHash ||
+        Boolean(existing.metadata?.bookOrbitHasAudiobook) !== hasAudiobook;
 
       if (!rowChanged && !metaChanged) continue;
 
@@ -248,6 +262,7 @@ export const reconcileBookOrbitBooks = (input: {
           {
             bookOrbitSource: source,
             bookOrbitFileHash: fileHash,
+            bookOrbitHasAudiobook: hasAudiobook,
             series,
             seriesIndex,
             subject: serverSubjects,
@@ -277,6 +292,7 @@ export const reconcileBookOrbitBooks = (input: {
           {
             bookOrbitSource: source,
             bookOrbitFileHash: fileHash,
+            bookOrbitHasAudiobook: hasAudiobook,
             series,
             seriesIndex,
             subject: serverSubjects,
@@ -457,6 +473,21 @@ export const downloadBookOrbitEbook = async (
   book.downloadedAt = now;
   book.updatedAt = now;
   recordFlow({ ...LIBRARY_PULL, bookTitle: book.title });
+
+  if (book.metadata?.bookOrbitHasAudiobook) {
+    const { autoPairBookOrbitAudiobook, loadEbookChapterIds } = await import(
+      '@/services/bookorbit/autoPair'
+    );
+    await autoPairBookOrbitAudiobook({
+      book,
+      bookId: parsed.bookId,
+      loadManifest: (id) => client.getManifest(id),
+      loadTocChapterIds: (target) => loadEbookChapterIds(appService, target),
+      appService,
+      settings: useSettingsStore.getState().settings,
+    });
+  }
+
   return true;
 };
 

@@ -122,6 +122,7 @@ export type BookMetadata = {
   // BookOrbit bookshelf sync identity (`bookorbit:ebook:<bookId>:<fileId>`).
   bookOrbitSource?: string;
   bookOrbitFileHash?: string;
+  bookOrbitHasAudiobook?: boolean;
 };
 
 export type BookMediaSource =
