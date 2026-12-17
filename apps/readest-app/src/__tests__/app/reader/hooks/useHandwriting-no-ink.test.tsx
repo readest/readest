@@ -86,8 +86,14 @@ const mountView = () => {
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 100)));
 
-/** Mounts the hook, lets it settle, then writes a style in the paginator as a turn does. */
-const renderAndTurn = async () => {
+const rect = (left: number) =>
+  ({ left, top: 0, width: 600, height: 800, right: left + 600, bottom: 800 }) as DOMRect;
+
+/**
+ * Mounts the hook, lets it settle, then writes a style in the paginator as a
+ * turn does. A pinch also moves what the hook measures, to `left`.
+ */
+const renderAndTurn = async (left = 0) => {
   const { view, container } = mountView();
   h.readerState.getView = () => view;
   let renders = 0;
@@ -96,18 +102,12 @@ const renderAndTurn = async () => {
     return useHandwriting('book-1');
   });
   const cell = document.createElement('div');
-  vi.spyOn(cell, 'getBoundingClientRect').mockReturnValue({
-    left: 0,
-    top: 0,
-    width: 600,
-    height: 800,
-    right: 600,
-    bottom: 800,
-  } as DOMRect);
+  const measured = vi.spyOn(cell, 'getBoundingClientRect').mockReturnValue(rect(0));
   act(() => result.current.containerRef(cell));
   await settle();
   renders = 0;
   createInkAnchoring.mockClear();
+  measured.mockReturnValue(rect(left));
   act(() => {
     container.style.transform = 'translateX(-600px)';
   });
@@ -125,6 +125,10 @@ afterEach(() => {
 describe('useHandwriting on a layout change', () => {
   it('does nothing in a book with no ink and the pen off', async () => {
     expect(await renderAndTurn()).toEqual({ renders: 0, anchorings: 0 });
+  });
+
+  it('does nothing there for a pinch either', async () => {
+    expect(await renderAndTurn(-40)).toEqual({ renders: 0, anchorings: 0 });
   });
 
   it('re-anchors the ink of a book that has some', async () => {
