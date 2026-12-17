@@ -1,6 +1,41 @@
 // @vitest-environment node
+import { readFile } from 'node:fs/promises';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { RemoteFile } from '@/utils/file';
+import { partialMD5 } from '@/utils/md5';
+
+it.each([
+  [Infinity, 2],
+  [64 * 1024, 3],
+])('shares EPUB reads with a %s byte limit and keeps transferred slices independent', async (limit, requests) => {
+  const bytes = await readFile(new URL('../fixtures/data/sample-alice.epub', import.meta.url));
+  const book = new File([new Uint8Array(bytes)], 'alice.epub');
+  const fetcher = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const range = new Headers(init?.headers).get('Range');
+    if (!range) return new Response(null, { headers: { 'Content-Length': String(book.size) } });
+    const [from, to] = range.slice(6).split('-').map(Number) as [number, number];
+    const end = Math.min(to + 1, from + limit);
+    return new Response(book.slice(from, end), {
+      status: 206,
+      headers: { 'Content-Range': 'bytes ' + from + '-' + (end - 1) + '/' + book.size },
+    });
+  });
+  const file = await new RemoteFile(
+    'https://example.test/alice.epub',
+    book.name,
+    '',
+    0,
+    fetcher,
+  ).open();
+  fetcher.mockClear();
+  const header = () => file.slice(0, 5).arrayBuffer();
+  const [first, second, hash] = await Promise.all([header(), header(), partialMD5(file)]);
+  structuredClone(first, { transfer: [first] });
+
+  expect(new Uint8Array(second)).toEqual(new Uint8Array(bytes.subarray(0, 5)));
+  expect(hash).toBe(await partialMD5(book));
+  expect(fetcher).toHaveBeenCalledTimes(requests);
+});
 
 // RemoteFile.fromNativePath serves a local file through the `rangefile` custom
 // URI scheme, carrying the byte range in the URL query (?start=&end=) rather
