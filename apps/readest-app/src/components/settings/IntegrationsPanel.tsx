@@ -675,6 +675,8 @@ const IntegrationsPanel: React.FC = () => {
     lastError: onedriveLastError,
     syncBooks: settings.onedrive?.syncBooks ?? false,
     booksBackedUpElsewhere: booksBackedUpBy('onedrive'),
+    // Web OneDrive loses its sessionStorage token with the tab.
+    needsReauth: !canBackendRun('onedrive'),
   });
   const icloudStatus = getThirdPartyRowStatus(_, {
     enabled: !!settings.icloud?.enabled,
