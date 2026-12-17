@@ -58,8 +58,8 @@ describe('paginator loads the section before the page (browser)', () => {
 
   const loaded = (el: Renderer) => el.getContents().map((c) => c.index as number);
 
-  const fireTouch = (el: Renderer, type: string) => {
-    const touch = new Touch({ identifier: 1, target: el, screenX: 400, screenY: 300 });
+  const fireTouch = (el: Renderer, type: string, screenX = 400) => {
+    const touch = new Touch({ identifier: 1, target: el, screenX, screenY: 300 });
     el.dispatchEvent(
       new TouchEvent(type, {
         bubbles: true,
@@ -169,10 +169,9 @@ describe('paginator loads the section before the page (browser)', () => {
     }
   });
 
-  it('turns back onto the section before once it renders', async () => {
-    const a = makeSection(pages('a', 6));
-    const aSrc = a.load();
-    // Hold a's iframe load: its view stays blank until released
+  // Hold a section's iframe load: its view stays blank until released
+  const holdRender = (section: Section) => {
+    const src = section.load();
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     const add = HTMLIFrameElement.prototype.addEventListener;
@@ -185,12 +184,24 @@ describe('paginator loads the section before the page (browser)', () => {
       if (type === 'load' && typeof listener === 'function') {
         const onLoad = listener;
         listener = (e: Event) => {
-          if (this.src === aSrc) void gate.then(() => onLoad.call(this, e));
+          if (this.src === src) void gate.then(() => onLoad.call(this, e));
           else onLoad.call(this, e);
         };
       }
       if (listener) add.call(this, type, listener, options);
     } as typeof add;
+    return {
+      release,
+      restore: () => {
+        HTMLIFrameElement.prototype.addEventListener = add;
+        release();
+      },
+    };
+  };
+
+  it('turns back onto the section before once it renders', async () => {
+    const a = makeSection(pages('a', 6));
+    const held = holdRender(a);
     try {
       const { el, reasons } = open([a, makeSection(pages('b', 6))]);
       await el.goTo({ index: 1 });
@@ -202,15 +213,14 @@ describe('paginator loads the section before the page (browser)', () => {
       // not onto a's blank view
       expect(el.primaryIndex).toBe(1);
       expect(el.start).toBe(0);
-      release();
+      held.release();
       await turn;
       await sleep(300);
       expect(el.primaryIndex).toBe(0);
       expect(el.page).toBe(el.pages - 1);
       expect(reasons).not.toContain('navigation');
     } finally {
-      HTMLIFrameElement.prototype.addEventListener = add;
-      release();
+      held.restore();
     }
   });
 
@@ -242,5 +252,164 @@ describe('paginator loads the section before the page (browser)', () => {
     await sleep(500);
     release();
     await vi.waitFor(() => expect(loaded(el)).toContain(5), { timeout: 3000 });
+  });
+
+  // readest#8798: a swipe into a section still loading, past the pages loaded
+  // or onto its blank view before the page, waits for it and turns onto its
+  // page, as a key turn does, rather than jump there or land on the wrong page
+  describe('a swipe while the section it heads into loads', () => {
+    // A section whose content comes only once released
+    const hold = (section: Section) => {
+      const src = section.load();
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      let loads = 0;
+      section.load = () => {
+        loads++;
+        return gate.then(() => src);
+      };
+      return { release, loads: () => loads };
+    };
+
+    // Back moves the finger right
+    const swipe = async (el: Renderer, dir: number) => {
+      const xs = [400, 420, 460, 520, 600].map((x) => (dir < 0 ? x : 800 - x));
+      fireTouch(el, 'touchstart', xs[0]);
+      for (const x of xs.slice(1)) {
+        await sleep(16);
+        fireTouch(el, 'touchmove', x);
+      }
+      fireTouch(el, 'touchend', xs.at(-1));
+    };
+
+    // b's first page, with a, the section before it, still loading
+    const openOnB = async () => {
+      const sections = [makeSection(pages('a', 6)), makeSection(pages('b', 6))];
+      const a = hold(sections[0]!);
+      const { el, reasons } = open(sections);
+      el.setAttribute('animated', '');
+      await el.goTo({ index: 1 });
+      await vi.waitFor(() => expect(a.loads()).toBe(1));
+      reasons.length = 0;
+      return { el, reasons, a };
+    };
+
+    it('turns back onto the section before once it loads', async () => {
+      const { el, reasons, a } = await openOnB();
+      await swipe(el, -1);
+      await sleep(300);
+      expect(a.loads(), 'a jump loads a again').toBe(1);
+      a.release();
+      await vi.waitFor(() => expect(el.primaryIndex).toBe(0), { timeout: 3000 });
+      await sleep(500);
+      expect(el.page).toBe(el.pages - 1);
+      expect(reasons).not.toContain('navigation');
+    });
+
+    // Its view goes in before the page, blank until it renders, and the
+    // swipe drags that blank page in
+    it.each([
+      ['after', 400],
+      ['while', 0],
+    ])('turns back onto the section before rendering %s the drag settles', async (_, delay) => {
+      const a = makeSection(pages('a', 6));
+      const held = holdRender(a);
+      try {
+        const { el, reasons } = open([a, makeSection(pages('b', 6))]);
+        el.setAttribute('animated', '');
+        await el.goTo({ index: 1 });
+        await vi.waitFor(() => expect(loaded(el)).toContain(0));
+        await sleep(300);
+        reasons.length = 0;
+        await swipe(el, -1);
+        await sleep(delay);
+        // back on b's first page, not on a's blank one
+        if (delay)
+          expect({ index: el.primaryIndex, start: el.start }).toEqual({ index: 1, start: 0 });
+        held.release();
+        await vi.waitFor(() => expect(el.primaryIndex).toBe(0), { timeout: 3000 });
+        await sleep(500);
+        expect(el.page).toBe(el.pages - 1);
+        expect(reasons).not.toContain('navigation');
+      } finally {
+        held.restore();
+      }
+    });
+
+    it('lands a turn it catches before it waits', async () => {
+      const { el, a } = await openOnB();
+      await el.next();
+      await sleep(400);
+      // The swipe catches the turn back to b's first page as it starts, and
+      // leaves it most of a page short
+      void el.prev();
+      await swipe(el, -1);
+      await sleep(300);
+      a.release();
+      await vi.waitFor(() => expect(el.primaryIndex).toBe(0), { timeout: 3000 });
+      await sleep(500);
+      expect(el.page).toBe(el.pages - 1);
+    });
+
+    it('turns on onto the section after once it loads', async () => {
+      const sections = [makeSection(pages('a', 2)), makeSection(pages('b', 6))];
+      const b = hold(sections[1]!);
+      const { el, reasons } = open(sections);
+      el.setAttribute('animated', '');
+      await el.goTo({ index: 0, anchor: 1 });
+      await vi.waitFor(() => expect(b.loads()).toBe(1));
+      reasons.length = 0;
+      const from = el.containerPosition;
+      await swipe(el, 1);
+      await sleep(300);
+      expect(b.loads(), 'a jump loads b again').toBe(1);
+      b.release();
+      await vi.waitFor(() => expect(el.primaryIndex).toBe(1), { timeout: 3000 });
+      await sleep(500);
+      // b starts beside a's end: one page on from there, as a key turn goes
+      expect(el.containerPosition).toBe(from + el.size);
+      expect(reasons).not.toContain('navigation');
+    });
+
+    it.each([
+      // a tap leaves the page where it is
+      [
+        'touch',
+        (el: Renderer) => {
+          fireTouch(el, 'touchstart');
+          fireTouch(el, 'touchend');
+          return () => ({ index: 1, page: 0 });
+        },
+      ],
+      // one page back, not two
+      [
+        'turn',
+        (el: Renderer) => {
+          void el.prev();
+          return () => ({ index: 0, page: el.pages - 1 });
+        },
+      ],
+      // where the jump went
+      [
+        'jump',
+        async (el: Renderer) => {
+          await el.goTo({ index: 1, anchor: 0.6 });
+          const page = el.page;
+          expect(page).toBeGreaterThan(0);
+          return () => ({ index: 1, page });
+        },
+      ],
+    ])('drops the swipe for a %s made while it waits', async (_, act) => {
+      const { el, a } = await openOnB();
+      await swipe(el, -1);
+      await sleep(100);
+      const expected = await act(el);
+      await sleep(100);
+      a.release();
+      // past a's load, then a late turn and its slide
+      await vi.waitFor(() => expect(loaded(el)).toContain(0), { timeout: 3000 });
+      await sleep(1000);
+      expect({ index: el.primaryIndex, page: el.page }).toEqual(expected());
+    });
   });
 });
