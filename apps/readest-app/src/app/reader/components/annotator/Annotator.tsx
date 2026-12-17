@@ -278,12 +278,17 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   // While Read Aloud runs, the popups stay above the band the minimal player
   // keeps clear, as the page text does: drawn over the player, they took the
   // taps meant for its Pause button (#8829).
-  const popupInsets = useMemo(() => {
-    const clearance = ttsEnabled
-      ? getTTSMiniPlayerClearance(viewSettings, gridInsets.bottom * 0.33)
-      : 0;
-    return clearance > gridInsets.bottom ? { ...gridInsets, bottom: clearance } : gridInsets;
-  }, [gridInsets, viewSettings, ttsEnabled]);
+  // Read on every render: the settings writer changes viewSettings in place.
+  const miniPlayerClearance = ttsEnabled
+    ? getTTSMiniPlayerClearance(viewSettings, gridInsets.bottom * 0.33)
+    : 0;
+  const popupInsets = useMemo(
+    () =>
+      miniPlayerClearance > gridInsets.bottom
+        ? { ...gridInsets, bottom: miniPlayerClearance }
+        : gridInsets,
+    [gridInsets, miniPlayerClearance],
+  );
   const primaryLang = bookData.book?.primaryLanguage || 'en';
 
   const containerRef = React.useRef<HTMLDivElement>(null);

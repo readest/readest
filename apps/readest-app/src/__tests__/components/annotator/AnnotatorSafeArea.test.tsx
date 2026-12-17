@@ -309,6 +309,44 @@ test.each([
   expect(h.toolbar?.point).toEqual({ x: 120, y: 140 + 59 });
 });
 
+// The settings writer changes viewSettings in place, so a switch of player
+// style while Read Aloud runs must still move the bounds (#8829).
+test('follows a player style switched in place while Read Aloud is on', () => {
+  h.viewStates = { 'book-1': { ttsEnabled: true } };
+  const gridCell = document.createElement('div');
+  gridCell.id = 'gridcell-book-1';
+  gridCell.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, right: 393, bottom: 852, width: 393, height: 852 }) as DOMRect;
+  document.body.appendChild(gridCell);
+  const insets = { top: 59, right: 0, bottom: 34, left: 0 };
+  const { rerender } = render(
+    <Annotator
+      bookKey='book-1'
+      contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
+      gridInsets={insets}
+    />,
+  );
+  const doc = document.implementation.createHTMLDocument('page');
+  doc.body.innerHTML = '<p>a passage</p>';
+  const range = doc.createRange();
+  range.selectNodeContents(doc.body.firstChild!);
+  const select = (cfi: string) =>
+    act(() => h.setSelection!({ key: 'book-1', text: 'a passage', page: 1, range, index: 2, cfi }));
+  select('epubcfi(/6/4!/4/2,/1:0,/1:9)');
+  expect(h.rects.at(-1)?.bottom).toBe(818);
+
+  h.viewSettings.ttsPlayerStyle = 'minimal';
+  rerender(
+    <Annotator
+      bookKey='book-1'
+      contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
+      gridInsets={insets}
+    />,
+  );
+  select('epubcfi(/6/4!/4/2,/1:0,/1:8)');
+  expect(h.rects.at(-1)?.bottom).toBe(852 - (16 + 56 + 34 * 0.33));
+});
+
 // #8829: a toolbar that opens downward draws the style/color strip below
 // itself, so the two are clamped as one block, or the strip hangs past the
 // bounds onto the Read Aloud player.
