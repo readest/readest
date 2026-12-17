@@ -237,7 +237,7 @@ const RecentShelf: React.FC<RecentShelfProps> = ({
         <div
           ref={scrollerRef}
           onScroll={updateArrows}
-          className='no-scrollbar overflow-x-auto overflow-y-hidden overscroll-x-contain px-4 sm:px-2'
+          className='no-scrollbar -mb-2 overflow-x-auto overflow-y-hidden overscroll-x-contain px-4 pb-2 sm:px-2'
         >
           <div
             className={clsx('flex gap-x-4 sm:gap-x-0 [--rs-gap:1rem] sm:[--rs-gap:0px]', colsClass)}
