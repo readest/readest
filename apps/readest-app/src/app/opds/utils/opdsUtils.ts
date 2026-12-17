@@ -4,6 +4,7 @@ import { OPDSBaseLink, OPDSCatalog } from '@/types/opds';
 import { EXTS } from '@/libs/document';
 import { repairOPDSXML } from '@/services/opds/repairXML';
 import { fetchWithAuth } from './opdsReq';
+import { readOPDSAuthDocument } from './opdsAuth';
 
 export const groupByArray = <T, K>(arr: T[] | undefined, f: (el: T) => K | K[]): Map<K, T[]> => {
   const map = new Map<K, T[]>();
@@ -271,6 +272,8 @@ export const validateOPDSURL = async (
 
     if (!res.ok) {
       if (res.status === 401) {
+        // It signs in through its Authentication Document once opened (#8711).
+        if (await readOPDSAuthDocument(res)) return { isValid: true };
         return {
           isValid: false,
           error: 'Authentication required. Please check your username and password.',

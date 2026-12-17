@@ -220,6 +220,32 @@ describe('OPDS auto-download orchestrator', () => {
     });
   });
 
+  // #8711: a catalog signed in through its OPDS Authentication Document.
+  it("downloads with the catalog's sign-in token", async () => {
+    vi.mocked(checkFeedForNewItems).mockResolvedValue([
+      {
+        entryId: 'urn:shelf:1',
+        title: 'Issue 1',
+        acquisitionHref: 'https://shelf.example.com/dl/1.epub',
+        mimeType: 'application/epub+zip',
+        baseURL: 'https://shelf.example.com/opds',
+      },
+    ]);
+    const catalog: OPDSCatalog = {
+      id: 'cat-1',
+      name: 'Shelf',
+      url: 'https://shelf.example.com/opds',
+      autoDownload: true,
+      accessToken: 'AT',
+    };
+
+    vi.mocked(downloadFile).mockClear();
+    await syncSubscribedCatalogs([catalog], appService, []);
+    expect(vi.mocked(downloadFile).mock.calls[0]![0].headers).toMatchObject({
+      Authorization: 'Bearer AT',
+    });
+  });
+
   it('applies the feed-provided cover to the imported book (issue #5270)', async () => {
     const catalogs: OPDSCatalog[] = [
       {

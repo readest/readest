@@ -8,7 +8,7 @@ import {
   probeAuth,
   withOriginSuppressed,
 } from '@/app/opds/utils/opdsReq';
-import { normalizeCustomHeaders } from '@/utils/customHeaders';
+import { getOPDSCatalogHeaders } from '@/app/opds/utils/opdsAuth';
 import { allowsSelfSignedCertAt, tlsFetch } from '@/utils/tls';
 import { trackWidePages, type WidePagesOptions } from '@/utils/spread';
 import type { BookFormat } from '@/types/book';
@@ -41,7 +41,7 @@ export const createPseStreamPageLoader = (data: PseStreamData) => {
   const catalog = settings.opdsCatalogs?.find((c) => c.id === data.catalogId);
   const username = catalog?.username || '';
   const password = catalog?.password || '';
-  const customHeaders = normalizeCustomHeaders(catalog?.customHeaders);
+  const customHeaders = getOPDSCatalogHeaders(catalog);
   let authHeaderPromise: Promise<string | null> | null = null;
 
   return async (pageIndex: number): Promise<Blob> => {

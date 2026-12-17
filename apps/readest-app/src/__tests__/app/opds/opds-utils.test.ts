@@ -700,6 +700,32 @@ describe('opdsUtils', () => {
       expect(result.error).toContain('Authentication required');
     });
 
+    // #8711: eBooks.com's bookshelf answers 401 with an OPDS Authentication
+    // Document; the catalog signs in when it is opened.
+    it('accepts a catalog whose 401 offers a browser sign-in', async () => {
+      const authDoc = JSON.stringify({
+        id: 'https://library.ebooks.com',
+        title: 'My Library',
+        authentication: [
+          {
+            type: 'http://opds-spec.org/auth/oauth/implicit',
+            links: [{ rel: 'authenticate', href: 'https://auth.ebooks.com/connect/authorize' }],
+          },
+        ],
+      });
+      mockFetchWithAuth.mockResolvedValue({
+        ok: false,
+        status: 401,
+        statusText: 'Unauthorized',
+        url: 'https://gateway.ebooks.com/library/v1/library',
+        text: () => Promise.resolve(authDoc),
+        headers: new Headers({ 'Content-Type': 'application/opds-authentication+json' }),
+      } as Response);
+
+      const result = await validateOPDSURL('https://gateway.ebooks.com/library/v1/library');
+      expect(result.isValid).toBe(true);
+    });
+
     it('should return error for non-OK HTTP response', async () => {
       mockFetchWithAuth.mockResolvedValue({
         ok: false,

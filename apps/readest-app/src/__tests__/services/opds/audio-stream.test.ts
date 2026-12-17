@@ -133,6 +133,14 @@ describe('resolveOpdsAudioAuth credential handling', () => {
     expect(auth.authHeader).toBeNull();
     expect(needsAudioAuth(auth)).toBe(false);
   });
+
+  // #8711: a catalog signed in through its OPDS Authentication Document.
+  it("sends a signed-in catalog's token with every track", async () => {
+    const auth = await load({ id: 'cat-1', url: CATALOG, accessToken: 'AT' });
+
+    expect(auth.customHeaders['Authorization']).toBe('Bearer AT');
+    expect(needsAudioAuth(auth)).toBe(true);
+  });
 });
 
 // Duration must come from the file header when it can: the media-element probe

@@ -199,6 +199,28 @@ const awaitRedirectWithFallback = (
   });
 
 /**
+ * Open `authUrl` in the default browser and resolve with the redirect the OS
+ * routes back to `redirectUri`, for a sign-in that ends there rather than in a
+ * code exchange (the OPDS implicit grant, #8711). Same fallback and deadline.
+ */
+export const openDesktopAuthSession = async (
+  authUrl: string,
+  redirectUri: string,
+  deps: DesktopDeepLinkDeps = defaultDesktopDeepLinkDeps,
+): Promise<string> => {
+  const redirect = awaitRedirectWithFallback(redirectUri, Promise.resolve(authUrl), deps);
+  try {
+    await deps.openDefaultBrowser(authUrl);
+  } catch (error) {
+    // Nothing will come back. The listeners still end at the deadline; its
+    // rejection then has no one waiting for it.
+    redirect.catch(() => {});
+    throw error;
+  }
+  return redirect;
+};
+
+/**
  * Run the desktop reverse-DNS deep-link OAuth flow and return the resulting
  * tokens. Wires {@link runOAuthFlow} with the desktop mechanics: open consent in
  * the default browser and resolve with the redirect the OS routes back, falling

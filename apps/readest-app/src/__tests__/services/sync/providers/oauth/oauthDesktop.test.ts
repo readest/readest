@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, test, vi } from 'vitest';
 import {
+  openDesktopAuthSession,
   runDesktopDeepLinkOAuth,
   type DesktopDeepLinkDeps,
 } from '@/services/sync/providers/oauth/oauthDesktop';
@@ -137,5 +138,49 @@ describe('runDesktopDeepLinkOAuth', () => {
     await expect(runDesktopDeepLinkOAuth(CONFIG, exchangeFetch(), deps)).rejects.toThrow(
       'Sign-in did not complete in time',
     );
+  });
+});
+
+describe('openDesktopAuthSession', () => {
+  test('opens the page and resolves with the redirect routed back to it', async () => {
+    let onUrl!: (url: string) => void;
+    const deps = baseDeps({
+      subscribeRedirects: vi.fn(async (cb) => {
+        onUrl = cb;
+        return () => {};
+      }),
+      openDefaultBrowser: vi.fn(async () => {
+        queueMicrotask(() => {
+          onUrl('readest://book/abc');
+          onUrl('opds://authorize/#access_token=AT&state=S');
+        });
+      }),
+    });
+
+    const redirect = await openDesktopAuthSession(
+      'https://auth.example/authorize?state=S',
+      'opds://authorize/',
+      deps,
+    );
+
+    expect(deps.openDefaultBrowser).toHaveBeenCalledWith('https://auth.example/authorize?state=S');
+    expect(redirect).toBe('opds://authorize/#access_token=AT&state=S');
+  });
+
+  test('stops waiting when the browser cannot be opened', async () => {
+    const unlisten = vi.fn();
+    const deps = baseDeps({
+      subscribeRedirects: vi.fn(async () => unlisten),
+      openDefaultBrowser: vi.fn(async () => {
+        throw new Error('no browser');
+      }),
+      connectDeadlineMs: 20,
+    });
+
+    await expect(
+      openDesktopAuthSession('https://auth.example/authorize', 'opds://authorize/', deps),
+    ).rejects.toThrow('no browser');
+    await delay(40);
+    expect(unlisten).toHaveBeenCalled();
   });
 });

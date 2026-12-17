@@ -230,6 +230,26 @@ describe('customOPDSStore', () => {
       expect(merged?.password).toBe('hunter2');
       expect(publishReplicaUpsert).not.toHaveBeenCalled();
     });
+
+    // #8711: the token from an OPDS sign-in never syncs, so a remote update
+    // can't carry it and must not drop it.
+    test('keeps the device-local sign-in token when overlaying a remote update', () => {
+      const local = useCustomOPDSStore.getState().addCatalog({
+        id: 'l1',
+        name: 'Local',
+        url: 'https://example.com/opds',
+        accessToken: 'AT',
+      });
+      useCustomOPDSStore.getState().applyRemoteCatalog({
+        id: local.contentId!,
+        contentId: local.contentId,
+        name: 'Renamed remotely',
+        url: 'https://example.com/opds',
+      });
+      const merged = useCustomOPDSStore.getState().findByContentId(local.contentId!);
+      expect(merged?.name).toBe('Renamed remotely');
+      expect(merged?.accessToken).toBe('AT');
+    });
   });
 
   describe('softDeleteByContentId', () => {

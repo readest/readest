@@ -13,7 +13,7 @@ import { REL } from '@/types/opds';
 import { isWebAppPlatform } from '@/services/environment';
 import { fetchWithAuth } from '@/app/opds/utils/opdsReq';
 import { resolveURL, looksLikeXMLContent, parseOPDSXML } from '@/app/opds/utils/opdsUtils';
-import { normalizeCustomHeaders } from '@/utils/customHeaders';
+import { getOPDSCatalogHeaders } from '@/app/opds/utils/opdsAuth';
 import { allowsSelfSignedCertAt } from '@/utils/tls';
 import { pickAudioLinks } from './audiobook';
 import { getOPDSCoverHref } from './cover';
@@ -362,7 +362,7 @@ async function crawlFeeds(
 
 /** Throws, or resolves false, when the catalog's root feed can't be read. */
 export async function checkCatalogFeed(catalog: OPDSCatalog): Promise<boolean> {
-  const customHeaders = normalizeCustomHeaders(catalog.customHeaders);
+  const customHeaders = getOPDSCatalogHeaders(catalog);
   const root = await fetchFeed(
     catalog.url,
     catalog.username ?? '',
@@ -392,7 +392,7 @@ export async function checkFeedForNewItems(
   state: OPDSSubscriptionState,
 ): Promise<PendingItem[]> {
   const knownIds = new Set(state.knownEntryIds);
-  const customHeaders = normalizeCustomHeaders(catalog.customHeaders);
+  const customHeaders = getOPDSCatalogHeaders(catalog);
   const username = catalog.username ?? '';
   const password = catalog.password ?? '';
   const visited = new Set<string>([catalog.url]);
