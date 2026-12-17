@@ -33,3 +33,10 @@ export const SAMPLE_PDF = path.join(
  * spine items (cover, colophon, three chapters) so TOC jumps land in prose.
  */
 export const ADAPTIVE_EPUB = path.join(fixturesDir, 'books/orientation-bilingual.epub');
+
+/**
+ * A 2 KB zh-Hant EPUB set in `writing-mode: vertical-rl`, with one chapter:
+ * corner quotes nested (`#nested`), corner quotes in a span (`#corner`) and
+ * curly quotes (`#curly`), the passages of #8873.
+ */
+export const VERTICAL_QUOTES_EPUB = path.join(fixturesDir, 'books/vertical-quotes.epub');

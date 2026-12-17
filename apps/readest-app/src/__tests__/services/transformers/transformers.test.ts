@@ -544,6 +544,34 @@ describe('punctuationTransformer', () => {
       // Hans reverse vertical: "\uFE43" (﹃) -> "\u201C" (")
       expect(result).toBe('\u201C');
     });
+
+    // A selection is taken from the page and turned back with the same
+    // context, so it must come out as the book has it (#8873).
+    describe.each([
+      ['Hans (default)', {}],
+      ['Hant by book language', { primaryLanguage: 'zh-Hant' }],
+      ['Hant by interface language', { userLocale: 'zh-TW' }],
+    ])('round trip with the %s map', (_name, overrides: Partial<TransformContext>) => {
+      test.each([
+        '他說：「外『內』外」。',
+        '他說：<span>「AI」</span>。',
+        '他說：“外‘內’外”。',
+        '「彼は『はい』と言った」',
+      ])('gives back %s', async (text) => {
+        const shown = await punctuationTransformer.transform(
+          makeCtx({ content: text, viewSettings: settings, ...overrides }),
+        );
+        const selected = await punctuationTransformer.transform(
+          makeCtx({
+            content: shown,
+            viewSettings: settings,
+            reversePunctuationTransform: true,
+            ...overrides,
+          }),
+        );
+        expect(selected).toBe(text);
+      });
+    });
   });
 
   describe('combined variant and vertical conversion', () => {
@@ -554,11 +582,11 @@ describe('punctuationTransformer', () => {
     } as ViewSettings;
 
     test('applies variant conversion first, then vertical conversion', async () => {
-      // s2t converts "\u201C" -> "\u300C" (「), then vertical Hans converts "\u300C" -> "\uFE41" (﹁)
+      // s2t converts "\u201C" -> "\u300C" (「), which vertical conversion keeps
       const result = await punctuationTransformer.transform(
         makeCtx({ content: '\u201C', viewSettings: settings }),
       );
-      expect(result).toBe('\uFE41');
+      expect(result).toBe('\u300C');
     });
   });
 

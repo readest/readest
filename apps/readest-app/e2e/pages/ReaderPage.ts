@@ -270,6 +270,23 @@ export class ReaderPage extends BasePage {
   }
 
   /**
+   * Settings -> Layout -> Writing Mode, by its button's title (`Vertical
+   * Direction`, …). A vertical or RTL mode reloads the book, which can take
+   * the focus an Escape would need, so the dialog is closed by its button.
+   */
+  async setWritingMode(title: string): Promise<void> {
+    await this.openSettings();
+    await this.page.locator('[data-tab="Layout"]').click();
+    await this.page
+      .locator('[data-setting-id="settings.layout.writingMode"]')
+      .locator(`button[title="${title}"]`)
+      .click();
+    const dialog = this.page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+
+  /**
    * Geometry of the topmost line of book text on the current page, in
    * top-document coordinates, plus whatever element the browser hit-tests at
    * its middle (`'reader'` when the press would reach the book).
@@ -496,6 +513,44 @@ export class ReaderPage extends BasePage {
       selection?.addRange(range);
       return range.toString();
     });
+  }
+
+  /** An element of the book's text, in a book with a single section. */
+  bookElement(selector: string): Locator {
+    return this.page.frameLocator('.foliate-viewer iframe').locator(selector);
+  }
+
+  /**
+   * Select all the text of the book element matching `selector` and raise the
+   * annotation popup, with the same signals as {@link selectText}. For a book
+   * with a single section, whose page already shows that element.
+   */
+  async selectElementText(selector: string): Promise<void> {
+    await this.bookElement(selector).evaluate((target) => {
+      const doc = target.ownerDocument;
+      const walker = doc.createTreeWalker(target, NodeFilter.SHOW_TEXT);
+      const first = walker.nextNode();
+      let last = first;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) last = node;
+      if (!first || !last) throw new Error(`no text in ${target.id}`);
+      const range = doc.createRange();
+      range.setStart(first, 0);
+      range.setEnd(last, last.textContent?.length ?? 0);
+      const selection = doc.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+
+      const rect = range.getBoundingClientRect();
+      doc.dispatchEvent(
+        new PointerEvent('pointerup', {
+          clientX: rect.left + rect.width / 2,
+          clientY: rect.top + rect.height / 2,
+          bubbles: true,
+          pointerType: 'mouse',
+        }),
+      );
+    });
+    await this.annotationPopup.waitFor({ state: 'visible' });
   }
 
   /** The text currently selected inside the on-screen book section. */
