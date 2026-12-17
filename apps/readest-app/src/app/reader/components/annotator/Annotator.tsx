@@ -63,6 +63,7 @@ import {
   getRenderedRunsFromRange,
 } from '@/utils/sel';
 import { getPopupBounds, offsetPosition } from '@/utils/insets';
+import { getTTSMiniPlayerClearance } from '../../utils/ttsMiniPlayerPosition';
 import { eventDispatcher } from '@/utils/event';
 import { findTocItemBS } from '@/services/nav';
 import { throttle } from '@/utils/throttle';
@@ -273,6 +274,21 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const bookData = getBookData(bookKey)!;
   const view = getView(bookKey);
   const viewSettings = getViewSettings(bookKey)!;
+  const ttsEnabled = useReaderStore((s) => !!s.viewStates?.[bookKey]?.ttsEnabled);
+  // While Read Aloud runs, the popups stay above the band the minimal player
+  // keeps clear, as the page text does: drawn over the player, they took the
+  // taps meant for its Pause button (#8829).
+  // Read on every render: the settings writer changes viewSettings in place.
+  const miniPlayerClearance = ttsEnabled
+    ? getTTSMiniPlayerClearance(viewSettings, gridInsets.bottom * 0.33)
+    : 0;
+  const popupInsets = useMemo(
+    () =>
+      miniPlayerClearance > gridInsets.bottom
+        ? { ...gridInsets, bottom: miniPlayerClearance }
+        : gridInsets,
+    [gridInsets, miniPlayerClearance],
+  );
   const primaryLang = bookData.book?.primaryLanguage || 'en';
 
   const containerRef = React.useRef<HTMLDivElement>(null);
@@ -385,7 +401,16 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const popupPadding = useResponsiveSize(10);
   const trianglePadding = popupPadding * 2 + 6;
   const maxWidth = window.innerWidth - 2 * popupPadding;
-  const maxHeight = window.innerHeight - 2 * popupPadding;
+  // While the Read Aloud band is kept clear, a popup gets only the room above
+  // it in the book cell: sized to the window, a tall one was pushed past the
+  // cell's top edge (a phone in landscape, the lower of two stacked books).
+  const bandCell =
+    miniPlayerClearance > gridInsets.bottom
+      ? document.querySelector(`#gridcell-${bookKey}`)?.getBoundingClientRect()
+      : undefined;
+  const maxHeight =
+    (bandCell ? bandCell.height - gridInsets.top - miniPlayerClearance : window.innerHeight) -
+    2 * popupPadding;
   const dictPopupWidth = Math.min(480, maxWidth);
   // Tall enough to fit a header + 2-3 expanded cards comfortably. The popup
   // shows all enabled providers stacked (no tabs) so it needs more vertical
@@ -478,6 +503,11 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     setToolbarBlock(shared ? { dir: position.dir, size } : null);
     return position;
   };
+  // A toolbar opening downward carries its style/color strip below it: clamp
+  // the two together, or the strip hangs past the bounds onto whatever they
+  // keep clear, such as the Read Aloud player (#8829).
+  const getAnnotPopupBlock = (dir: Position['dir']) =>
+    annotPopupHeight + (highlightOptionsAvailable && dir === 'down' ? highlightOptionsBlock : 0);
   const androidSelectionHandlerHeight = 0;
 
   // The keyboard a popup's text field raises can shorten the window, and the
@@ -516,13 +546,13 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     // cutout or iPhone Duo's status strip can otherwise sit under a popup,
     // #6307, #7389). The points come back relative to that region; they are
     // shifted to cell coordinates below.
-    const { rect, origin } = getPopupBounds(gridFrame.getBoundingClientRect(), gridInsets);
+    const { rect, origin } = getPopupBounds(gridFrame.getBoundingClientRect(), popupInsets);
     const triangPos = getToolbarPosition(selection, rect);
     const annotPopupPos = getPopupPosition(
       triangPos,
       rect,
       viewSettings.vertical ? annotPopupHeight : annotPopupWidth,
-      viewSettings.vertical ? annotPopupWidth : annotPopupHeight,
+      viewSettings.vertical ? annotPopupWidth : getAnnotPopupBlock(triangPos.dir),
       popupPadding,
     );
     if (annotPopupPos.dir === 'down' && osPlatform === 'android') {
@@ -561,7 +591,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   }, [
     selection,
     bookKey,
-    gridInsets,
+    popupInsets,
     viewSettings.vertical,
     annotPopupWidth,
     annotPopupHeight,
@@ -1565,13 +1595,13 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       // cutout or iPhone Duo's status strip can otherwise sit under a popup,
       // #6307, #7389). The points come back relative to that region; they are
       // shifted to cell coordinates below.
-      const { rect, origin } = getPopupBounds(gridFrame.getBoundingClientRect(), gridInsets);
+      const { rect, origin } = getPopupBounds(gridFrame.getBoundingClientRect(), popupInsets);
       const triangPos = getToolbarPosition(selection, rect);
       const annotPopupPos = getPopupPosition(
         triangPos,
         rect,
         viewSettings.vertical ? annotPopupHeight : annotPopupWidth,
-        viewSettings.vertical ? annotPopupWidth : annotPopupHeight,
+        viewSettings.vertical ? annotPopupWidth : getAnnotPopupBlock(triangPos.dir),
         popupPadding,
       );
       if (annotPopupPos.dir === 'down' && osPlatform === 'android') {
