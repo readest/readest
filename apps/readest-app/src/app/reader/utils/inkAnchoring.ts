@@ -222,18 +222,22 @@ export const createInkAnchoring = (
   const markedLine = (points: InkPoint[]) => {
     const samples = strokeSamples(points);
     if (vertical) return rangeOf(samples, coveredAt);
-    const middleOf = (hit: Range) => {
-      const box = boxOf(hit)!;
-      return box.top + box.height / 2;
-    };
-    const middles = samples
+    const middleOf = (box: AnchorBox) => box.top + box.height / 2;
+    const boxes = samples
       .flatMap(([x, y]) => coveredAt(x, y) ?? [])
-      .map(middleOf)
-      .sort((a, b) => a - b);
-    const line = middles[Math.floor(middles.length / 2)];
+      .map((hit) => boxOf(hit)!)
+      .sort((a, b) => middleOf(a) - middleOf(b));
+    const line = boxes[Math.floor(boxes.length / 2)];
+    // Measured by the taller of the two, so an inline image on the line and
+    // the words beside it stay together.
     const onLine = (x: number, y: number) => {
       const hit = coveredAt(x, y);
-      return hit && Math.abs(middleOf(hit) - line!) < boxOf(hit)!.height / 2 ? hit : null;
+      const box = hit && boxOf(hit)!;
+      return box &&
+        line &&
+        Math.abs(middleOf(box) - middleOf(line)) < Math.max(box.height, line.height) / 2
+        ? hit
+        : null;
     };
     const range = rangeOf(samples, onLine);
     // A word broken across lines would bring in the next line, where the end

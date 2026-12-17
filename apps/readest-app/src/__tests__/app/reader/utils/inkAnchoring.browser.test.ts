@@ -223,4 +223,27 @@ describe('a stroke stays where it was drawn until the text moves', () => {
     expect(last[0] * PAGE.width).toBeCloseTo(first!.right + 6, 0);
     expect(last[1] * PAGE.height).toBeCloseTo(y, 0);
   });
+
+  // An inline image twice the text's height sits on the same line; its middle
+  // is further from the text's than the text is tall.
+  it('keeps a strike-through across a tall inline image on the words beside it', async () => {
+    const { text, view, anchoring } = await setup({
+      body: '<p style="margin:0">see ab <svg width="200" height="40"></svg> cd here</p>',
+      style: '',
+    });
+    const ab = text.ownerDocument.createRange();
+    ab.setStart(text, 4);
+    ab.setEnd(text, 6);
+    const box = ab.getBoundingClientRect();
+    const svg = text.ownerDocument.querySelector('svg')!.getBoundingClientRect();
+    const y = box.top + box.height / 2;
+    const drawn = toPage(
+      Array.from({ length: 30 }, (_, i) => [box.left + ((svg.right + 20 - box.left) * i) / 29, y]),
+    );
+
+    const pinned = anchoring.pin(drawn)!;
+
+    const marked = (view.resolveCFI(pinned.anchor!).anchor as () => Range)();
+    expect(marked.toString().replace(/\s+/g, ' ').trim(), 'the words on both sides').toBe('ab cd');
+  });
 });
