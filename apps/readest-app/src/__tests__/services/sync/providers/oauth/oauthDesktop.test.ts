@@ -217,6 +217,28 @@ describe('openDesktopAuthSession', () => {
     expect(deps.spawnFreshBrowser).not.toHaveBeenCalled();
   });
 
+  // Abandoned while the browser is still starting: the caller hears at once,
+  // and nothing is left rejecting unobserved.
+  test('ends at once when aborted before the browser has opened', async () => {
+    const unlisten = vi.fn();
+    const deps = baseDeps({
+      subscribeRedirects: vi.fn(async () => unlisten),
+      openDefaultBrowser: vi.fn(() => new Promise<void>(() => {})),
+    });
+    const abort = new AbortController();
+
+    const session = openDesktopAuthSession(
+      'https://auth.example/authorize',
+      'opds://authorize/',
+      deps,
+      abort.signal,
+    );
+    await delay(0);
+    abort.abort(new Error('left'));
+    await expect(session).rejects.toThrow('left');
+    expect(unlisten).toHaveBeenCalled();
+  });
+
   test('stops waiting at once when the browser cannot be opened', async () => {
     const unlisten = vi.fn();
     const deps = baseDeps({

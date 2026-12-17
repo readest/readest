@@ -228,12 +228,13 @@ export const openDesktopAuthSession = async (
     state: new URL(authUrl).searchParams.get('state'),
     signal: launch.signal,
   });
+  // An abort can end the wait before the browser has opened: observe it now.
+  redirect.catch(() => {});
   try {
-    await deps.openDefaultBrowser(authUrl);
+    await Promise.race([deps.openDefaultBrowser(authUrl), redirect]);
   } catch (error) {
     // Nothing will come back: stop listening, and don't open the fallback browser.
     launch.abort(error);
-    redirect.catch(() => {});
     throw error;
   }
   return redirect;
