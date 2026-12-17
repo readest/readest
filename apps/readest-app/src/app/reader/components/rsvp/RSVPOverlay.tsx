@@ -494,12 +494,23 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
     }
   }, [state]);
 
-  // Auto-scroll: keep highlighted word in view. Suppressed while the user is
-  // selecting text or has the dictionary open, so the panel does not yank the
-  // selection out from under them (#4475).
+  // Auto-scroll the context a window at a time: the highlighted word reads down
+  // from the second line, and once it reaches the second-to-last line (or
+  // leaves the view) its line becomes the second line again. Suppressed while
+  // the user is selecting text or has the dictionary open, so the panel does
+  // not yank the selection out from under them (#4475).
   useEffect(() => {
     if (contextCollapsed || lookup || dict) return;
-    contextWordRef.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    const word = contextWordRef.current;
+    const scroller = contextPanelRef.current?.parentElement;
+    if (!word || !scroller) return;
+    const lineHeight = parseFloat(getComputedStyle(contextPanelRef.current!).lineHeight);
+    const rect = word.getBoundingClientRect();
+    const lineTop =
+      rect.top + rect.height / 2 - lineHeight / 2 - scroller.getBoundingClientRect().top;
+    const line = Math.round(lineTop / lineHeight);
+    const lines = Math.round(scroller.clientHeight / lineHeight);
+    if (line < 1 || line >= lines - 2) scroller.scrollTop += lineTop - lineHeight;
   }, [state.currentIndex, contextCollapsed, lookup, dict]);
 
   useEffect(() => {
