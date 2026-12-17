@@ -175,6 +175,7 @@ vi.mock('@/app/reader/hooks/useHardcoverSync', () => ({
   useHardcoverSync: (key: string) => {
     h.followers++;
     useBookProgress(key);
+    return {};
   },
 }));
 vi.mock('@/app/reader/hooks/usePageboundSync', () => ({

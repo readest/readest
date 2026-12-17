@@ -26,6 +26,8 @@ import {
   IoLockClosed,
 } from 'react-icons/io5';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useEnv } from '@/context/EnvContext';
+import { setSelectionSuppressed } from '@/utils/bridge';
 import { getPopupPosition, Position } from '@/utils/sel';
 import { Overlay } from '@/components/Overlay';
 import DictionarySheet from '@/app/reader/components/annotator/DictionarySheet';
@@ -240,6 +242,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
   onShowInPage,
 }) => {
   const _ = useTranslation();
+  const { appService } = useEnv();
   const { themeCode, isDarkMode: _isDarkMode } = useThemeStore();
   const isSettingsDialogOpen = useSettingsStore((s) => s.isSettingsDialogOpen);
   const [state, setState] = useState<RsvpState>(controller.currentState);
@@ -673,6 +676,35 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
     const left = Math.min(window.innerWidth - 8, Math.max(8, rect.left + rect.width / 2));
     setLookup({ text, range, left, top: rect.top });
   }, []);
+
+  // Android sends no touchend once a long press has selected a word (the page
+  // gets touchcancel), so the pill follows the selection itself. A collapse
+  // leaves the pill: tapping it collapses the selection too. Android's floating
+  // menu is kept off the selection, as on the book page and in Paragraph Mode,
+  // so it doesn't cover the pill.
+  const isAndroidApp = !!appService?.isAndroidApp;
+  useEffect(() => {
+    let menuSuppressed = false;
+    const syncMenu = (suppressed: boolean) => {
+      if (!isAndroidApp || menuSuppressed === suppressed) return;
+      menuSuppressed = suppressed;
+      setSelectionSuppressed({ target: 'menu', suppressed }).catch(() => {});
+    };
+    const handleSelectionChange = () => {
+      const selection = window.getSelection();
+      const inPanel =
+        !!selection &&
+        !selection.isCollapsed &&
+        !!contextPanelRef.current?.contains(selection.anchorNode);
+      syncMenu(inPanel);
+      if (inPanel) handleContextSelection();
+    };
+    document.addEventListener('selectionchange', handleSelectionChange);
+    return () => {
+      document.removeEventListener('selectionchange', handleSelectionChange);
+      syncMenu(false);
+    };
+  }, [isAndroidApp, handleContextSelection]);
 
   const openLookup = useCallback(() => {
     if (!lookup) return;
