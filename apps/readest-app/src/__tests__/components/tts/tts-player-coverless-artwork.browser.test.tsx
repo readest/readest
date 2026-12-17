@@ -3,7 +3,8 @@
  * Read Aloud player's layout. The cover slot used to render nothing, so the
  * sheet's cover view collapsed: the title moved up under the close button and
  * the sheet shrank. A placeholder now holds the cover's place, in the sheet's
- * cover view, in its lyric-view thumbnail and in the mini player.
+ * cover view, in its lyric-view thumbnail, in the mini player and in the
+ * library's now-playing bar.
  *
  * Needs real layout and the real stylesheet, so it runs as a browser test.
  */
@@ -25,7 +26,8 @@ vi.mock('@/hooks/useTranslation', () => ({
 vi.mock('@/components/Dialog', () => ({
   default: ({ isOpen, children }: { isOpen: boolean; children: React.ReactNode }) =>
     isOpen ? (
-      <div data-testid='sheet' className='px-4' style={{ width: 420 }}>
+      // A fixed height, as the real sheet has: the lyric view fills it.
+      <div data-testid='sheet' className='px-4' style={{ width: 420, height: 700 }}>
         {children}
       </div>
     ) : null,
@@ -62,9 +64,17 @@ vi.mock('@/store/readerProgressStore', () => ({
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: null, token: null }) }));
 vi.mock('@/hooks/useQuotaStats', () => ({ useQuotaStats: () => ({ userProfilePlan: 'free' }) }));
+// The library's now-playing bar shows while a Read Aloud session is alive.
+vi.mock('@/services/tts', () => ({
+  ttsSessionManager: Object.assign(new EventTarget(), {
+    getActiveSession: () => ({ bookHash: 'b', bookKey: 'b1', controller: { state: 'playing' } }),
+    getSleepTimer: () => null,
+  }),
+}));
 
 const { default: TTSPlayerSheet } = await import('@/app/reader/components/tts/TTSPlayerSheet');
 const { default: TTSMiniPlayer } = await import('@/app/reader/components/tts/TTSMiniPlayer');
+const { default: NowPlayingBar } = await import('@/app/library/components/NowPlayingBar');
 await import('@/styles/globals.css');
 
 // A 2:3 cover, the common book shape.
@@ -155,6 +165,8 @@ const renderMini = () =>
     />,
   );
 
+const renderNowPlaying = () => render(<NowPlayingBar isSelectMode={false} />);
+
 /** The title's box, relative to the container's, once any cover image has loaded. */
 const titleBox = async (cover: string | null, mount: () => ReturnType<typeof render>) => {
   current.book = { title: 'Plain Text Story', coverImageUrl: cover };
@@ -165,6 +177,14 @@ const titleBox = async (cover: string | null, mount: () => ReturnType<typeof ren
       expect(img?.complete && img.naturalWidth > 0).toBe(true);
     });
   }
+  // Let entrance transitions (the now-playing bar slides up) finish.
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  await Promise.all(
+    document
+      .getAnimations()
+      .filter((a) => a instanceof CSSTransition)
+      .map((a) => a.finished),
+  );
   const origin = container.getBoundingClientRect();
   const title = screen.getByText('Plain Text Story').getBoundingClientRect();
   cleanup();
@@ -176,6 +196,7 @@ describe('Read Aloud player without a book cover', () => {
     ['the sheet cover view', () => renderSheet(false)],
     ['the sheet lyric view', () => renderSheet(true)],
     ['the mini player', renderMini],
+    ['the library now-playing bar', renderNowPlaying],
   ] as const) {
     it(`keeps the title where a cover puts it in ${label}`, async () => {
       const withCover = await titleBox(COVER, mount);
