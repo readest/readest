@@ -88,7 +88,6 @@ private class BooxPenInputController : PenInputController {
         if (!canRawDraw()) return
         val maxPressure = EpdController.getMaxTouchPressure().takeIf { it > 0f } ?: 1f
         fun report(points: TouchPointList, kind: PenEventKind) {
-            Log.i(TAG, "$kind points=${points.points.size}")
             onBatch(
                 points.points.map {
                     PenPoint(it.x, it.y, (it.pressure / maxPressure).coerceIn(0f, 1f), it.timestamp)
