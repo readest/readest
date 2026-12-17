@@ -608,10 +608,11 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
     if (event.changedTouches.length !== 1) return;
 
     // Touches starting on the header or footer controls (progress bar, buttons,
-    // dropdowns) own their own gestures — never let a horizontal drag here be
-    // hijacked as a speed-change swipe, or a tap as a region tap.
+    // dropdowns), on any other button, or in the dictionary lookup own their own
+    // gestures — never let a horizontal drag here be hijacked as a speed-change
+    // swipe, or a tap as a region tap (#8879: closing the sheet started playback).
     const target = event.target as HTMLElement;
-    if (target.closest('.rsvp-controls') || target.closest('.rsvp-header')) {
+    if (target.closest('.rsvp-controls, .rsvp-header, .rsvp-lookup, button')) {
       return;
     }
 
@@ -1600,41 +1601,45 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
           {_('Look up')}
         </button>
       )}
-      {dict &&
+      {dict && (
+        // `rsvp-lookup` keeps the lookup's touches out of the tap zones above.
         // Below `sm` (or short landscape) present a bottom sheet; otherwise an
         // anchored popup — mirroring the reader's selection dictionary.
-        (window.innerWidth < 640 || window.innerHeight < 640 ? (
-          <DictionarySheet
-            word={dict.word}
-            lang={lang}
-            capture={dict.capture}
-            onDismiss={closeLookup}
-            onManage={onManageDictionary}
-          />
-        ) : (
-          // Transparent full-screen catcher so a click outside the popup
-          // dismisses it (the popup container sits above it at z-50).
-          <>
-            <Overlay onDismiss={closeLookup} />
-            <DictionaryPopup
+        <div className='rsvp-lookup contents'>
+          {window.innerWidth < 640 || window.innerHeight < 640 ? (
+            <DictionarySheet
               word={dict.word}
               lang={lang}
               capture={dict.capture}
-              position={dict.position}
-              trianglePosition={dict.trianglePosition}
-              popupWidth={Math.min(
-                DICT_POPUP_MAX_WIDTH,
-                window.innerWidth - 2 * DICT_POPUP_PADDING,
-              )}
-              popupHeight={Math.min(
-                DICT_POPUP_MAX_HEIGHT,
-                window.innerHeight - 2 * DICT_POPUP_PADDING,
-              )}
               onDismiss={closeLookup}
               onManage={onManageDictionary}
             />
-          </>
-        ))}
+          ) : (
+            // Transparent full-screen catcher so a click outside the popup
+            // dismisses it (the popup container sits above it at z-50).
+            <>
+              <Overlay onDismiss={closeLookup} />
+              <DictionaryPopup
+                word={dict.word}
+                lang={lang}
+                capture={dict.capture}
+                position={dict.position}
+                trianglePosition={dict.trianglePosition}
+                popupWidth={Math.min(
+                  DICT_POPUP_MAX_WIDTH,
+                  window.innerWidth - 2 * DICT_POPUP_PADDING,
+                )}
+                popupHeight={Math.min(
+                  DICT_POPUP_MAX_HEIGHT,
+                  window.innerHeight - 2 * DICT_POPUP_PADDING,
+                )}
+                onDismiss={closeLookup}
+                onManage={onManageDictionary}
+              />
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 };

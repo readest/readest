@@ -337,6 +337,19 @@ describe('RSVPOverlay — progress bar drag on mobile', () => {
     expect(controller.decreaseSpeed).not.toHaveBeenCalled();
   });
 
+  // The Context toggle sits between the header and the footer (#8879).
+  test('tapping the Context toggle does not toggle playback', () => {
+    const state = buildState({
+      words: [{ text: 'a', orpIndex: 0, pauseMultiplier: 1 }],
+      currentIndex: 0,
+    });
+    const { container, controller } = renderOverlay(state);
+    const toggle = container.querySelector('[aria-label="Hide context"]') as HTMLElement;
+    fireEvent.touchStart(toggle, { touches: [{ clientX: 512, clientY: 100 }] });
+    fireEvent.touchEnd(toggle, { changedTouches: [{ clientX: 512, clientY: 100 }] });
+    expect(controller.togglePlayPause).not.toHaveBeenCalled();
+  });
+
   test('progress bar uses touch-action: none so pointer capture survives on mobile', () => {
     const state = buildState({
       words: [{ text: 'a', orpIndex: 0, pauseMultiplier: 1 }],
@@ -727,6 +740,45 @@ describe('RSVPOverlay — dictionary lookup (#4475)', () => {
     mockSelection('w3 w4', panel);
     fireEvent.click(container.querySelector('[data-rsvp-word-index="3"]') as HTMLElement);
     expect(controller.seekToIndex).not.toHaveBeenCalled();
+  });
+
+  // The lookup UI renders inside the overlay, so React hands its touches to the
+  // overlay's tap zones too (#8879).
+  const tap = (el: Element, clientX: number) => {
+    fireEvent.touchStart(el, { touches: [{ clientX, clientY: 300 }] });
+    fireEvent.touchEnd(el, { changedTouches: [{ clientX, clientY: 300 }] });
+  };
+
+  test('a tap that closes the dictionary sheet leaves playback alone (#8879)', () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(420);
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(720);
+    const { container, controller } = renderOverlay(wordsState());
+    const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
+    mockSelection('serendipity', panel);
+    fireEvent.mouseUp(panel);
+    fireEvent.click(container.querySelector('[aria-label="Look up"]') as HTMLElement);
+    tap(container.querySelector('[data-testid="rsvp-dict-sheet"]')!, 210);
+    expect(controller.togglePlayPause).not.toHaveBeenCalled();
+  });
+
+  test('a tap that closes the dictionary popup leaves playback alone (#8879)', () => {
+    const { container, controller } = renderOverlay(wordsState());
+    const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
+    mockSelection('serendipity', panel);
+    fireEvent.mouseUp(panel);
+    fireEvent.click(container.querySelector('[aria-label="Look up"]') as HTMLElement);
+    tap(container.querySelector('.overlay')!, 512);
+    tap(container.querySelector('[data-testid="rsvp-dict-popup"]')!, 512);
+    expect(controller.togglePlayPause).not.toHaveBeenCalled();
+  });
+
+  test('tapping Look up near the edge does not skip words (#8879)', () => {
+    const { container, controller } = renderOverlay(wordsState());
+    const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
+    mockSelection('serendipity', panel);
+    fireEvent(document, new Event('selectionchange'));
+    tap(container.querySelector('[aria-label="Look up"]')!, 40);
+    expect(controller.skipBackward).not.toHaveBeenCalled();
   });
 });
 
