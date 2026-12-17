@@ -186,6 +186,7 @@ describe('library search actions', () => {
           expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
         });
       }
+      if (width <= 480) continue;
       it(`centers Select Books between Import and the input end at ${width}px in ${dir}`, async () => {
         await page.viewport(width, 900);
         document.documentElement.dir = dir;
@@ -209,6 +210,33 @@ describe('library search actions', () => {
         );
       });
     }
+  }
+  for (const dir of ['ltr', 'rtl']) {
+    it(`brings Select Books closer to Import on a phone in ${dir}`, async () => {
+      document.documentElement.dir = dir;
+      const distanceAt = async (width: number) => {
+        await page.viewport(width, 900);
+        const { getByRole } = renderHeader();
+        const plusButton = getByRole('button', { name: 'Import Books' });
+        const selectButton = getByRole('button', { name: 'Select Books' });
+        const plus = plusButton.getBoundingClientRect();
+        const select = selectButton.getBoundingClientRect();
+        // A tap anywhere on either button still lands on that button.
+        for (const button of [plusButton, selectButton]) {
+          const box = button.getBoundingClientRect();
+          const y = (box.top + box.bottom) / 2;
+          for (let x = box.left + 0.5; x < box.right; x += 1) {
+            expect(document.elementFromPoint(x, y)?.closest('button')).toBe(button);
+          }
+        }
+        cleanup();
+        return Math.abs((select.left + select.right - plus.left - plus.right) / 2);
+      };
+      const wide = await distanceAt(768);
+      for (const width of [320, 390]) {
+        expect(await distanceAt(width)).toBeLessThan(wide);
+      }
+    });
   }
 });
 

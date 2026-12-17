@@ -125,11 +125,6 @@ export function useHandwriting(bookKey: string) {
         ? fixedPageKey(sectionIndex)
         : sectionPageKey(sectionIndex);
 
-  const needsAnchoringRef = useRef(needsAnchoring);
-  useEffect(() => {
-    needsAnchoringRef.current = needsAnchoring;
-  }, [needsAnchoring]);
-
   const visible = !!pageKey;
   const editable = visible;
   useEffect(() => {
@@ -208,14 +203,14 @@ export function useHandwriting(bookKey: string) {
   // fixed-layout frames resizing (zoom), and the live transform a pinch
   // applies before the zoom commits, so ink tracks the page frame by frame.
   useEffect(() => {
-    if (!cellEl) return;
+    if (!cellEl || !needsAnchoring) return;
     let frameRequest = 0;
     const update = () => {
       if (frameRequest) return;
       frameRequest = requestAnimationFrame(() => {
         frameRequest = 0;
         measure();
-        if (needsAnchoringRef.current) setLayoutTick((n) => n + 1);
+        setLayoutTick((n) => n + 1);
       });
     };
     measure();
@@ -243,7 +238,7 @@ export function useHandwriting(bookKey: string) {
       mo.disconnect();
       renderer?.removeEventListener('scroll', update);
     };
-  }, [cellEl, measure, isFixedLayout, getView, bookKey, location, sectionIndex]);
+  }, [cellEl, measure, isFixedLayout, getView, bookKey, location, sectionIndex, needsAnchoring]);
 
   /**
    * Every loaded page or section shows its ink, placed from its own frame or

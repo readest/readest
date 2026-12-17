@@ -3115,5 +3115,6 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest 只会访问它在您的 Dropbox 中创建的文件。",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "将您的书库、阅读进度和高亮与您的 Dropbox 同步。",
-  "Sync with Dropbox": "与 Dropbox 同步"
+  "Sync with Dropbox": "与 Dropbox 同步",
+  "Failed to disconnect": "断开连接失败"
 }

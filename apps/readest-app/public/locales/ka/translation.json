@@ -3194,5 +3194,6 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest მხოლოდ იმ ფაილებზე წვდება, რომლებსაც თავად ქმნის თქვენს Dropbox-ში.",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "დაასინქრონეთ თქვენი ბიბლიოთეკა, კითხვის პროგრესი და მარკირებები თქვენს Dropbox-თან.",
-  "Sync with Dropbox": "სინქრონიზაცია Dropbox-თან"
+  "Sync with Dropbox": "სინქრონიზაცია Dropbox-თან",
+  "Failed to disconnect": "გათიშვა ვერ მოხერხდა"
 }
