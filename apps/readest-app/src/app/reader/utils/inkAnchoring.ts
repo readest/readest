@@ -186,8 +186,12 @@ export const createInkAnchoring = (
       : null;
   };
 
-  /** The words and elements found at the samples, or null when there are none. */
-  const rangeOf = (samples: InkPoint[], at: (x: number, y: number) => Range | null) => {
+  /** The content found at the samples, grown to whole words, or null when there is none. */
+  const rangeOf = (
+    samples: InkPoint[],
+    at: (x: number, y: number) => Range | null,
+    wholeWords = true,
+  ) => {
     let first: Range | null = null;
     let last: Range | null = null;
     for (const [x, y] of samples) {
@@ -198,7 +202,7 @@ export const createInkAnchoring = (
     }
     if (!first || !last) return null;
     const range = spanning(first, last);
-    expandToWords(range);
+    if (wholeWords) expandToWords(range);
     return range;
   };
 
@@ -207,8 +211,39 @@ export const createInkAnchoring = (
     return points.filter((_, i) => i % step === 0);
   };
 
-  /** What an underline or strike-through marks: the text along it, or just above. */
+  /** The text along a stroke, or just above it. */
   const markedText = (points: InkPoint[]) => rangeOf(strokeSamples(points), coveredAt);
+
+  /**
+   * What an underline or strike-through marks: text on one line. Between two
+   * lines a hand's wobble touches both, and a range over both would run the
+   * mark along each of them to the line's end.
+   */
+  const markedLine = (points: InkPoint[]) => {
+    const samples = strokeSamples(points);
+    if (vertical) return rangeOf(samples, coveredAt);
+    const middleOf = (box: AnchorBox) => box.top + box.height / 2;
+    const boxes = samples
+      .flatMap(([x, y]) => coveredAt(x, y) ?? [])
+      .map((hit) => boxOf(hit)!)
+      .sort((a, b) => middleOf(a) - middleOf(b));
+    const line = boxes[Math.floor(boxes.length / 2)];
+    // Measured by the taller of the two, so an inline image on the line and
+    // the words beside it stay together.
+    const onLine = (x: number, y: number) => {
+      const hit = coveredAt(x, y);
+      const box = hit && boxOf(hit)!;
+      return box &&
+        line &&
+        Math.abs(middleOf(box) - middleOf(line)) < Math.max(box.height, line.height) / 2
+        ? hit
+        : null;
+    };
+    const range = rangeOf(samples, onLine);
+    // A word broken across lines would bring in the next line, where the end
+    // of a mark drawn past this one would land.
+    return range && linesOf(range).length > 1 ? rangeOf(samples, onLine, false) : range;
+  };
 
   /**
    * What a circle, box or scribble marks: the content it encloses, or failing
@@ -296,7 +331,7 @@ export const createInkAnchoring = (
         const flat = classifyShape(bounds, lineHeight, true) === 'flow';
         const path = flat ? densify(ink, lineHeight / 2) : ink;
         // A short mark encloses nothing; it still marks the text it sits on.
-        const covered = flat ? markedText(path) : (enclosedContent(ink) ?? markedText(path));
+        const covered = flat ? markedLine(path) : (enclosedContent(ink) ?? markedText(path));
         const lines = covered ? linesOf(covered) : [];
         const box = columnBox(lines);
         // The space ending a paragraph is laid out with no width (no height in
@@ -330,9 +365,14 @@ export const createInkAnchoring = (
         }
       }
       const reused = reuse ? resolve(reuse) : null;
-      const box = boxOf(reused ?? nearest);
+      const at = reused ?? nearest;
+      const box = boxOf(at);
       if (!box) return null;
-      return { anchor: reused ? reuse! : cfiOf(nearest), points: toAnchorBox(ink, box) };
+      const anchor = reused ? reuse! : cfiOf(nearest);
+      // A stroke without a shape is placed by what it is bound to: rigidly by a
+      // character, fitted to anything wider, as when it joins a stroke on a word.
+      if (isCharacter(at)) return { anchor, points: toAnchorBox(ink, box) };
+      return box.width ? { anchor, points: fitToBox(ink, box) } : null;
     },
 
     place(stroke) {

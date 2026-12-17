@@ -336,6 +336,32 @@ describe('paginator loads the section before the page (browser)', () => {
       }
     });
 
+    // readest#8857: only the section a turn heads into holds it. A slow load
+    // of the section after, ahead of the preload of the one before, doesn't.
+    it.each([
+      ['swipe', (el: Renderer) => swipe(el, -1)],
+      ['key turn', (el: Renderer) => void el.prev()],
+    ])('turns back by %s past a slow load of the section after', async (_, turn) => {
+      const sections = ['a', 'b', 'c', 'd'].map((name) => makeSection(pages(name, 6)));
+      const c = hold(sections[2]!);
+      const { el } = open(sections);
+      el.setAttribute('animated', '');
+      await el.goTo({ index: 1 });
+      await vi.waitFor(() => expect(c.loads()).toBe(1));
+      await sleep(300);
+      expect({ index: el.primaryIndex, page: el.page }).toEqual({ index: 1, page: 0 });
+      await turn(el);
+      await vi.waitFor(() => expect(el.primaryIndex, 'still on b').toBe(0), { timeout: 3000 });
+      await sleep(500);
+      expect(el.page).toBe(el.pages - 1);
+      // c joining the strip later leaves the page
+      c.release();
+      await vi.waitFor(() => expect(loaded(el)).toContain(2), { timeout: 3000 });
+      await sleep(500);
+      expect({ index: el.primaryIndex, page: el.page }).toEqual({ index: 0, page: el.pages - 1 });
+      expect(c.loads()).toBe(1);
+    });
+
     it('lands a turn it catches before it waits', async () => {
       const { el, a } = await openOnB();
       await el.next();
