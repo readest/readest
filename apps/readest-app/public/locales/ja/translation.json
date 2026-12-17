@@ -3117,5 +3117,6 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readestがアクセスするのは、Dropbox内に作成したファイルのみです。",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "ライブラリ、読書進捗、ハイライトをDropboxと同期します。",
-  "Sync with Dropbox": "Dropboxと同期"
+  "Sync with Dropbox": "Dropboxと同期",
+  "Failed to disconnect": "切断できませんでした"
 }

@@ -1,8 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { WebAudioPlayer, type WebAudioPlayerEvent } from '@/services/tts/WebAudioPlayer';
-import { FakeAudioContext, makeBuffer } from './tts-fake-audio';
+import {
+  WebAudioPlayer,
+  setKeepAliveNativePlayout,
+  startAudioKeepAlive,
+  stopAudioKeepAlive,
+  type WebAudioPlayerEvent,
+} from '@/services/tts/WebAudioPlayer';
+import { FakeAudioContext, FakeToneContext, makeBuffer } from './tts-fake-audio';
 
 const SAFETY = 0.03;
 
@@ -622,5 +628,56 @@ describe('WebAudioPlayer buffers', () => {
     const buffer = await player.decode(new ArrayBuffer(96000));
     expect(buffer.sampleRate).toBe(48000);
     expect(buffer.duration).toBeCloseTo(2, 5);
+  });
+});
+
+// Some Bluetooth headphones whine at any non-zero signal, however quiet, so the
+// tone plays only when a frozen page would miss a headset Play (#8708).
+describe('audio keep-alive tone', () => {
+  const show = (value: 'visible' | 'hidden') => {
+    setVisibility(value);
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+
+  beforeEach(() => {
+    FakeToneContext.oscillators = [];
+    vi.stubGlobal('AudioContext', FakeToneContext);
+  });
+
+  afterEach(() => {
+    stopAudioKeepAlive();
+    setKeepAliveNativePlayout(false);
+    vi.unstubAllGlobals();
+  });
+
+  test('plays only while the page is hidden', () => {
+    startAudioKeepAlive();
+    expect(FakeToneContext.sounding).toBe(false);
+    show('hidden');
+    expect(FakeToneContext.sounding).toBe(true);
+    show('visible');
+    expect(FakeToneContext.sounding).toBe(false);
+    show('hidden');
+    expect(FakeToneContext.sounding).toBe(true);
+    stopAudioKeepAlive();
+    expect(FakeToneContext.sounding).toBe(false);
+    show('visible');
+    show('hidden');
+    expect(FakeToneContext.sounding).toBe(false);
+  });
+
+  test('starts at once when asked for while the page is hidden', () => {
+    show('hidden');
+    startAudioKeepAlive();
+    expect(FakeToneContext.sounding).toBe(true);
+  });
+
+  test('stays off while the media service resumes the native player itself', () => {
+    show('hidden');
+    startAudioKeepAlive();
+    setKeepAliveNativePlayout(true);
+    expect(FakeToneContext.sounding).toBe(false);
+    setKeepAliveNativePlayout(false);
+    expect(FakeToneContext.sounding).toBe(true);
   });
 });

@@ -3115,5 +3115,6 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest chỉ truy cập các tệp do chính nó tạo trong Dropbox của bạn.",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Đồng bộ thư viện, tiến trình đọc và điểm nổi bật của bạn với Dropbox của bạn.",
-  "Sync with Dropbox": "Đồng bộ với Dropbox"
+  "Sync with Dropbox": "Đồng bộ với Dropbox",
+  "Failed to disconnect": "Không thể ngắt kết nối"
 }

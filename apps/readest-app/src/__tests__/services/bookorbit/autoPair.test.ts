@@ -67,6 +67,9 @@ describe('autoPairBookOrbitAudiobook', () => {
     expect(config.audiobook?.mappings).toEqual([{ ebookChapterId: 'c1', audioChapterId: 'ch_a' }]);
     // Without this the pairing exists but the reader never narrates from it.
     expect(config.viewSettings?.ttsUseNarration).toBe(true);
+    // Preserves the existing LWW timestamp so local-only pairing never overwrites
+    // newer remote reading progress on WebDAV/S3 sync.
+    expect(config.updatedAt).toBe(1);
   });
 
   // Re-importing must not silently discard a pairing the user adjusted by hand.
@@ -99,6 +102,30 @@ describe('autoPairBookOrbitAudiobook', () => {
     expect(await autoPairBookOrbitAudiobook(deps)).toBe(false);
     expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
   });
+
+  it('merges onto the latest persisted config if sync updated it while fetching the manifest', async () => {
+    const loadBookConfig = vi
+      .fn()
+      .mockResolvedValueOnce({ updatedAt: 100, location: 'old-cfi', viewSettings: {} })
+      .mockResolvedValueOnce({
+        updatedAt: 200,
+        location: 'newer-synced-cfi',
+        booknotes: [{ id: 'n1' }],
+        viewSettings: {},
+      });
+    const saveBookConfig = vi.fn().mockResolvedValue(undefined);
+    const deps = makeDeps({
+      appService: { loadBookConfig, saveBookConfig },
+    } as never);
+
+    expect(await autoPairBookOrbitAudiobook(deps)).toBe(true);
+    expect(loadBookConfig).toHaveBeenCalledTimes(2);
+    const [, saved] = saveBookConfig.mock.calls[0]!;
+    expect(saved.updatedAt).toBe(200);
+    expect(saved.location).toBe('newer-synced-cfi');
+    expect(saved.booknotes).toEqual([{ id: 'n1' }]);
+    expect(saved.audiobook?.source).toMatchObject({ kind: 'bookorbit', bookId: 8 });
+  });
 });
 
 describe('loadEbookChapterIds', () => {
@@ -114,5 +141,18 @@ describe('loadEbookChapterIds', () => {
 
     expect(await loadEbookChapterIds(appService, book)).toEqual(['one.xhtml']);
     expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes a native ClosableFile handle even when opening fails', async () => {
+    const close = vi.fn().mockResolvedValue(undefined);
+    const file = Object.assign(new File([''], 'b.epub'), { close });
+    mockOpen.mockRejectedValueOnce(new Error('corrupt epub'));
+    const appService = {
+      loadBookContent: vi.fn().mockResolvedValue({ file }),
+      resolveNativeBookFilePath: vi.fn().mockResolvedValue('/tmp/b.epub'),
+    };
+
+    await expect(loadEbookChapterIds(appService, book)).rejects.toThrow('corrupt epub');
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });

@@ -41,11 +41,14 @@ msgstr "ჩამოტვირთულია %1 / %2 (გამოტოვ�
 msgid "Downloaded %1 of %2."
 msgstr "ჩამოტვირთულია %1 / %2."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "ჩამოტვირთვის ჩასართავად ჯერ ფაილთა მენეჯერში მიუთითეთ მთავარი საქაღალდე."
-
 msgid "No books to download."
 msgstr "ჩამოსატვირთი წიგნები არ არის."
+
+msgid "Pick a folder for downloaded books"
+msgstr "აირჩიეთ საქაღალდე ჩამოტვირთული წიგნებისთვის"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "ჩამოტვირთვის ჩასართავად ჯერ ფაილთა მენეჯერში მიუთითეთ მთავარი საქაღალდე."
 
 msgid "Library view"
 msgstr "ბიბლიოთეკის ხედი"
@@ -95,6 +98,15 @@ msgstr "კლებადობით"
 msgid "Ascending"
 msgstr "ზრდადობით"
 
+msgid "Download to"
+msgstr "ჩამოტვირთვის ადგილი"
+
+msgid "Download folder"
+msgstr "ჩამოტვირთვის საქაღალდე"
+
+msgid "Ask each time"
+msgstr "ყოველ ჯერზე კითხვა"
+
 msgid "Actions"
 msgstr "მოქმედებები"
 
@@ -112,9 +124,6 @@ msgstr "ბიბლიოთეკის ხელახლა სკანი�
 
 msgid "Download folder…"
 msgstr "ჩამოტვირთვის საქაღალდე…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "აირჩიეთ საქაღალდე ჩამოტვირთული წიგნებისთვის"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "ბიბლიოთეკის გასახსნელად შედით Readest-ში"

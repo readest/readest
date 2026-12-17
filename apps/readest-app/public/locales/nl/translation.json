@@ -3194,5 +3194,6 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest heeft alleen toegang tot de bestanden die het zelf in je Dropbox aanmaakt.",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Synchroniseer je bibliotheek, leesvoortgang en markeringen met je Dropbox.",
-  "Sync with Dropbox": "Synchroniseren met Dropbox"
+  "Sync with Dropbox": "Synchroniseren met Dropbox",
+  "Failed to disconnect": "Verbinding verbreken mislukt"
 }

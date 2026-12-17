@@ -3115,5 +3115,6 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest hanya mengakses file yang dibuatnya di Dropbox Anda.",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Sinkronkan perpustakaan, progres membaca, dan sorotan Anda dengan Dropbox Anda.",
-  "Sync with Dropbox": "Sinkronkan dengan Dropbox"
+  "Sync with Dropbox": "Sinkronkan dengan Dropbox",
+  "Failed to disconnect": "Gagal memutuskan sambungan"
 }
