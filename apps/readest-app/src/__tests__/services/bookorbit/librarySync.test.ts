@@ -859,8 +859,14 @@ describe('BookOrbit bookshelf download auto-pairing', () => {
         }),
       });
 
-      const pending = downloadBookOrbitEbook(appService, book);
+      let settled = false;
+      const pending = downloadBookOrbitEbook(appService, book).finally(() => {
+        settled = true;
+      });
+      // The deadline starts with the manifest request, after autoPair's dynamic import.
+      await vi.waitFor(() => expect(server.getManifest).toHaveBeenCalledWith(42));
       await vi.advanceTimersByTimeAsync(15_000);
+      expect(settled, 'the download should finish once the manifest deadline passes').toBe(true);
       const ok = await pending;
 
       expect(ok).toBe(true);
