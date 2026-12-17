@@ -65,7 +65,11 @@ export const tlsFetch = async (
     if (!location) return res;
     await res.body?.cancel();
     url = new URL(location, url).href;
-    if (res.status !== 307 && res.status !== 308 && request.method !== 'HEAD') {
+    // As the HTTP client does: a 303 makes anything but HEAD a GET, a 301 or
+    // 302 only a POST. A KOSync PUT sent as a GET gets a 404 (#8888).
+    if (
+      res.status === 303 ? request.method !== 'HEAD' : res.status < 307 && request.method === 'POST'
+    ) {
       request = { ...request, method: 'GET', body: undefined };
     }
     if (new URL(url).origin !== new URL(start).origin) {
