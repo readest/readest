@@ -83,8 +83,7 @@ async function updateStoredFiles(write: (store: IDBObjectStore) => void) {
     const transaction = db.transaction('files', 'readwrite');
     write(transaction.objectStore('files'));
     transaction.oncomplete = () => resolve();
-    transaction.onabort = () =>
-      reject(transaction.error ?? new DOMException('Write aborted', 'AbortError'));
+    transaction.onabort = () => reject(transaction.error);
   });
 }
 
@@ -388,11 +387,13 @@ const writeWebFile = async (path: string, base: BaseDir, content: string | Array
 let persistRequest: Promise<boolean> | null = null;
 /** Whether the site has persistent storage, asking for it when it has not. */
 const requestPersistence = async () => {
-  if (!navigator.storage?.persist) return false;
   if (await navigator.storage.persisted()) return true;
-  persistRequest ??= navigator.storage.persist().finally(() => {
-    persistRequest = null;
-  });
+  persistRequest ??= navigator.storage
+    .persist()
+    .catch(() => false)
+    .finally(() => {
+      persistRequest = null;
+    });
   return persistRequest;
 };
 
@@ -425,7 +426,7 @@ const webFileSystem: FileSystem = {
       // Firefox holds a site to 10 GB until it has persistent storage: ask for
       // it when a write runs out of room, and write once more if it is granted.
       if ((error as DOMException | null)?.name !== 'QuotaExceededError') throw error;
-      if (!(await requestPersistence().catch(() => false))) throw error;
+      if (!(await requestPersistence())) throw error;
       await writeWebFile(path, base, content);
     }
   },
